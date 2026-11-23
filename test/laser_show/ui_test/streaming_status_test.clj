@@ -8,6 +8,7 @@
             [laser-show.app :as app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.backend.streaming-engine :as engine]
             [laser-show.css.core :as css]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
@@ -225,9 +226,17 @@
         (ui/wait-for! #(some? (ui/query "#projector-dot-a")))
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(str/ends-with? (str (ui/node-text "#projector-status-a")) "(limited by scan rate)"))
-        (is (re-matches #"Streaming · 2[456]\.\d fps \(limited by scan rate\)"
-                        (ui/node-text "#projector-status-a"))
-            "1 001 samples at 25 000 pts/s: about 25 fps")
+        (let [text (ui/node-text "#projector-status-a")
+              [_ fps] (re-matches #"Streaming · (\d+\.\d) fps \(limited by scan rate\)" (str text))
+              ceiling 25.0]
+          (is fps text)
+          (is (= 40000 (:frame-duration-us (engine/get-stats (get-in (output-runtime/registry) [:a :engine]))))
+              "1 001 samples, the first untimed (Stream §6.2), at 25 000 pts/s: each frame takes 40 ms to draw")
+          ;; The fps falls short of the ceiling while a slow machine sends
+          ;; late (it is 10^6 / max(send interval, frame time)), so only the
+          ;; ceiling is the scan rate's: 25 fps, and the shown 0.1 rounds
+          (is (<= (parse-double (or fps "0")) (+ ceiling 0.05))
+              (str text ": no more than the scan rate allows, 25 fps")))
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-a")))))))
 
