@@ -317,8 +317,13 @@
     (ui/assert-visible! "#vibe-countdown")
     (ui/assert-text! "#vibe-countdown" "ACTIVE 0:00 / 0:45")
     (testing "it counts the vibe's time"
-      (vibe-runtime! {:current :vibe-1 :entered-at (- (System/currentTimeMillis) 31500)})
-      (ui/wait-for! #(re-matches #"ACTIVE 0:3[12] / 0:45" (str (ui/node-text "#vibe-countdown")))))
+      ;; drawn at the wall clock's now when it renders, which a slow machine
+      ;; can do seconds later: 31 s, or as many more as have gone by
+      (let [entered-at (- (System/currentTimeMillis) 31500)
+            shown-secs #(some->> (ui/node-text "#vibe-countdown") (re-matches #"ACTIVE 0:(\d\d) / 0:45") second parse-long)]
+        (vibe-runtime! {:current :vibe-1 :entered-at entered-at})
+        (ui/wait-for! #(when-let [s (shown-secs)]
+                         (<= 31 s (quot (- (System/currentTimeMillis) entered-at) 1000))))))
     (testing "a session's choice: no undo step, nothing unsaved"
       (is (empty? (get-in (app-state) [:history :undo-stack])))
       (is (false? (get-in (app-state) [:project :dirty?]))))
