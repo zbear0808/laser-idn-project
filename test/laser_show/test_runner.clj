@@ -9,6 +9,10 @@
    - --list: print the selected tests instead of running them
    - --skip-dir: never load the namespaces in a directory. The unit aliases
      skip test/laser_show/ui_test, which needs the :test-ui classpath (TestFX).
+   - --shard I/N: only the I-th of N shards of the namespaces (shard-split),
+     for CI jobs that run a suite in parallel, e.g.
+     `clj -M:test-ui:mac-arm:test-ui-headless --shard 2/4`; with --list it
+     shows that shard's tests
    - selecting no tests is an error instead of a silent \"Ran 0 tests\"
    - the rig file (state.persistent/default-rig-file) is a temp folder's,
      unless -Dlaser-show.rig-file says otherwise
@@ -29,12 +33,22 @@
 (defn- accumulate [m k v]
   (update m k (fnil conj #{}) v))
 
+(defn- parse-shard
+  "\"i/n\" as [i n], or nil unless 1 <= i <= n."
+  [s]
+  (when-let [[_ i n] (re-matches #"(\d+)/(\d+)" (str s))]
+    (let [i (parse-long i) n (parse-long n)]
+      (when (<= 1 i n) [i n]))))
+
 (def ^:private cli-options
   (conj runner/cli-options
         ["-l" "--list" "List the selected tests instead of running them."]
         [nil "--skip-dir DIRNAME" "Directory whose namespaces are never loaded."
          :parse-fn str
-         :assoc-fn accumulate]))
+         :assoc-fn accumulate]
+        [nil "--shard I/N" "Only shard I of N (1-based): see shard-split."
+         :parse-fn parse-shard
+         :validate [some? "--shard takes I/N with 1 <= I <= N, e.g. --shard 2/4"]]))
 
 (defn- namespaces-in [dirs]
   (into (sorted-set) (mapcat #(find/find-namespaces-in-dir (io/file %))) dirs))
@@ -59,6 +73,32 @@
        (sort-by (fn [v]
                   (let [{test-ns :ns line :line} (meta v)]
                     [(str test-ns) (or line 0)])))))
+
+(defn shard-split
+  "Split namespaces n ways for --shard: test-counts is {namespace number of
+   tests}; returns a vector of n sets of namespaces. Largest first (ties by
+   name), each namespace goes to the shard with the fewest tests so far (ties
+   to the first), so the shards' test counts come out about even. It depends
+   on test-counts alone, so every shard of a run, given the same namespaces,
+   computes the same split: each namespace is in exactly one shard, a new one
+   too, with no list to keep."
+  [test-counts n]
+  (->> test-counts
+       (sort-by (fn [[ns-sym c]] [(- c) (str ns-sym)]))
+       (reduce (fn [{:keys [totals] :as acc} [ns-sym c]]
+                 (let [i (first (sort-by (fn [i] [(nth totals i) i]) (range n)))]
+                   (-> acc
+                       (update-in [:shards i] conj ns-sym)
+                       (update-in [:totals i] + c))))
+               {:shards (vec (repeat n #{})) :totals (vec (repeat n 0))})
+       :shards))
+
+(defn- in-shard
+  "The namespaces of nses in shard [i n] (shard-split)."
+  [[i n] nses]
+  (let [shard (nth (shard-split (into {} (map (juxt identity #(count (test-vars [%])))) nses) n)
+                   (dec i))]
+    (filterv shard nses)))
 
 (defn- tag-filter
   "-i/-e: keep tests that have any -i metadata key and none of the -e ones."
@@ -100,11 +140,15 @@
   "Lists or runs the selected tests and returns the process exit code."
   [options patterns]
   (let [dirs (or (:dir options) #{"test"})
-        nses (candidate-namespaces (assoc options :dir dirs))
-        _ (run! require nses)
+        all-nses (candidate-namespaces (assoc options :dir dirs))
+        _ (run! require all-nses)
+        nses (cond->> all-nses (:shard options) (in-shard (:shard options)))
         unresolved (remove resolve (:var options))
         eligible (filterv (tag-filter options) (test-vars nses))
         selected (filterv (name-filter options patterns) eligible)]
+    (when-let [[i n] (:shard options)]
+      (println (str "Shard " i "/" n ": " (count nses) " of " (count all-nses) " namespaces, "
+                    (count eligible) (if (= 1 (count eligible)) " test" " tests"))))
     (cond
       (seq unresolved)
       (do (println "Could not resolve test var(s):" (str/join ", " unresolved))
@@ -141,7 +185,8 @@
   (println "ignoring case. For example:\n")
   (println "  clj -M:test-ui:win tap-tempo    UI tests with \"tap-tempo\" in the name")
   (println "  clj -M:test-ui:win --list       list the UI tests without running them")
-  (println "  clj -M:win:test history         unit tests with \"history\" in the name\n")
+  (println "  clj -M:win:test history         unit tests with \"history\" in the name")
+  (println "  clj -M:test-ui:win --shard 2/4  the second of four shards of the UI tests\n")
   (println summary)
   (println "\nAll options may be repeated for a logical OR effect.")
   (println "If neither -n nor -r is supplied, namespaces ending in '-test' are used."))
