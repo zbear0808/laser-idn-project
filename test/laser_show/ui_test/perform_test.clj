@@ -20,7 +20,8 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.vibes.library :as library])
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk.quantum WindowStage]
            [javafx.event Event]
@@ -167,18 +168,34 @@
       (is (events/flush!))
       (is (= 1 (rt :started)) "one cue picked"))))
 
+(defn- vibe-setting [k] (k (library/settings (app-state))))
+
+(defn- taps-stay-taps!
+  "A VIBE press held :lock-hold-ms (600 ms) or more locks instead of
+   switching, and a busy machine can stretch a click's press and release
+   that far apart (the macOS CI runner did): raise it out of reach."
+  []
+  (events/write-state! assoc-in [:config :vibes :settings :lock-hold-ms] 60000))
+
 (deftest vibe-pad-tap-switches-and-long-press-locks-test
-  (let [robot (ui/robot)]
+  (let [robot (ui/robot)
+        lock-ms (vibe-setting :lock-hold-ms)]
+    (taps-stay-taps!)
     (open-perform! robot)
     (ui/mouse-click! robot "#vibe-pad-vibe")
     (ui/wait-for! #(= :vibe-2 (rt :current)))
     (ui/assert-text! "#vibe-header-name" "LINES")
     (ui/wait-for! #(ui/has-style-class? "#vibe-chip-vibe-2" "vibe-chip-current"))
     (ui/assert-text! "#vibe-pad-vibe-now" "→ Shapes")
+    (is (not= :locked (rt :rotation)))
     (testing "a long press locks the rotation and keeps the vibe"
+      ;; The app's own threshold again; the press counts from when its event
+      ;; is handled (seen below as :held), so the sleep is a lower bound on
+      ;; the hold however slow the machine
+      (events/write-state! assoc-in [:config :vibes :settings :lock-hold-ms] lock-ms)
       (ui/press-node! robot "#vibe-pad-vibe")
       (ui/wait-for! #(some? (rt :held :vibe)))
-      (Thread/sleep 800)
+      (Thread/sleep (+ lock-ms 200))
       (ui/release-node! robot "#vibe-pad-vibe")
       (ui/wait-for! #(= :locked (rt :rotation)))
       (is (= :vibe-2 (rt :current)))
@@ -353,6 +370,7 @@
   (let [robot (ui/robot)
         t0 (System/nanoTime)
         tick! #(show-clock/tick! (+ t0 (* % 1000000)))]
+    (taps-stay-taps!)
     (open-perform! robot)
     (tick! 0)
     (is (= 0.0 (opacity "#vibe-pad-hit-pulse")) "dark before any press")
