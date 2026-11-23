@@ -51,12 +51,20 @@ jobs:
 
   # Same headless UI suite on macOS and Windows, so platform-specific input
   # (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
-  # Timeouts, measured at 296 UI tests (run 45001123968, 2026-11-22): the
-  # suite takes about 15 min on Windows (and on an M-series Mac), but every
-  # namespace runs 3.5-4.6x slower on the macOS runner, about 60 min. No
-  # test waits out a timeout; the runner is slow. Each limit is about 1.5x
-  # that, so a slow day passes and a hang still stops.
+  # At 314 UI tests (run 45095850634, 2026-11-23) the suite takes about 15
+  # min on Windows (and on an M-series Mac), but every namespace runs
+  # 3.5-4.6x slower on the macOS runner, about 67 min. So macOS runs it in 4
+  # shards in parallel (--shard I/4, test/laser_show/test_runner.clj: the
+  # namespaces split by test count, each in exactly one shard, new ones
+  # too): 15-19 min of tests each at run 45095850634's per-namespace times.
+  # Windows stays one job: it already ends before build-and-test does.
+  # No test waits out a timeout; the runner is slow. Each limit is about
+  # 1.5x the longest, so a slow day passes and a hang still stops.
+  # LASER_SHOW_TEST_TIME_SCALE (macOS only) stretches every UI wait's
+  # timeout by that much (ui_test/testfx.clj time-scale), never a threshold
+  # the app itself uses. The add-on loader's tests run in one macOS shard.
   ui-tests:
+    name: ui-tests (${{ matrix.platform }}${{ matrix.shards && format(', shard {0}/{1}', matrix.shard, matrix.shards) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -64,11 +72,37 @@ jobs:
           - os: macos-latest
             platform: mac-arm
             shell: bash
-            timeout: 90
+            timeout: 30
+            shard: 1
+            shards: 4
+            time_scale: 4
+            addons: true
+          - os: macos-latest
+            platform: mac-arm
+            shell: bash
+            timeout: 30
+            shard: 2
+            shards: 4
+            time_scale: 4
+          - os: macos-latest
+            platform: mac-arm
+            shell: bash
+            timeout: 30
+            shard: 3
+            shards: 4
+            time_scale: 4
+          - os: macos-latest
+            platform: mac-arm
+            shell: bash
+            timeout: 30
+            shard: 4
+            shards: 4
+            time_scale: 4
           - os: windows-latest
             platform: win
             shell: pwsh
             timeout: 30
+            addons: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout }}
 
@@ -104,7 +138,9 @@ jobs:
           ${{ runner.os }}-clojure-
 
     - name: Run headless UI tests
-      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless'
+      env:
+        LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale }}
+      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' ${{ matrix.shards && format('--shard {0}/{1}', matrix.shard, matrix.shards) || '' }}
 
     # The add-on loader's tests (output drivers D3) on macOS and Windows too,
     # where jars get locked, paths have drive letters and folders have their
@@ -112,15 +148,17 @@ jobs:
     # -n loads just that namespace. :test-ui-headless keeps JavaFX headless
     # in case anything it loads pulls in cljfx. Runs even when the UI tests
     # failed. The same quoting works in bash and pwsh (clojure.exe on Windows).
+    # Once per platform: in one macOS shard.
     - name: Run add-on loader tests
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && matrix.addons }}
       run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test
 
+    # One artifact per job: ui-test-results-mac-arm-2of4, ui-test-results-win
     - name: Upload UI test results and screenshots
       if: failure()
       uses: actions/upload-artifact@v7
       with:
-        name: ui-test-results-${{ matrix.platform }}
+        name: ui-test-results-${{ matrix.platform }}${{ matrix.shards && format('-{0}of{1}', matrix.shard, matrix.shards) || '' }}
         path: test-results/
         if-no-files-found: ignore
         retention-days: 14
