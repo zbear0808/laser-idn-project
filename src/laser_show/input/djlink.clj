@@ -477,8 +477,11 @@
     (catch InterruptedException _
       {:cancelled? true})
     (catch Throwable t
-      (log/warn t "CDJ network: could not start")
-      {:error (error-sentence t)})))
+      (let [sentence (error-sentence t)]
+        (if (= port-in-use sentence)
+          (log/warn "CDJ network: could not start:" (ex-message t))
+          (log/warn t "CDJ network: could not start"))
+        {:error sentence}))))
 
 (defn- shut-down!
   "Take the connection active down: its coalescer, its listeners, the
@@ -513,13 +516,12 @@
                                                ^Runnable (bound-fn* #(tick! session))
                                                (long coalesce-ms) (long coalesce-ms) TimeUnit/MILLISECONDS)]
         (swap! !active #(if (= session (:session %)) (assoc % :coalescer coalescer) %))
-        (log/info "CDJ network: online as player" player-number (when warning (str "- " warning)))
+        (log/info (cond-> (str "CDJ network: online as player " player-number) warning (str " - " warning)))
         (dispatch (status-event session {:state :online :error nil :warning warning :player-number player-number})))
       (do
         ;; Failed, or overtaken by a :stop or release! (cancelled): undone
         (shut-down! {:listeners listeners})
         (when error
-          (log/warn "CDJ network:" error)
           (dispatch (status-event session {:state :error :error error})))))))
 
 (defn- perform
