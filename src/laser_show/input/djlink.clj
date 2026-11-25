@@ -520,6 +520,8 @@
         (dispatch (status-event session {:connection :online :error nil :warning warning :player-number player-number})))
       (do
         ;; Failed, or overtaken by a :stop or release! (cancelled): undone
+        (locking lock
+          (when (= session @!wanted) (reset! !wanted nil)))
         (shut-down! {:listeners listeners})
         (when error
           (dispatch (status-event session {:connection :error :error error})))))))
@@ -532,7 +534,9 @@
     :stop (do (some-> (take-active!) shut-down!)
               (dispatch (status-event session {:connection :offline :error nil})))
     :lost (when-let [active (locking lock
-                              (when (= session (:session @!active)) (take-active!)))]
+                              (when (= session (:session @!active))
+                                (when (= session @!wanted) (reset! !wanted nil))
+                                (take-active!)))]
             (shut-down! active)
             (dispatch (status-event session {:connection :error :error lost-network})))))
 
