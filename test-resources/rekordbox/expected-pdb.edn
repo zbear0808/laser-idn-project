@@ -1,0 +1,98 @@
+;; What test-resources/rekordbox/usb-pdb contains, checked on 2026-11-25 with
+;; crate-digger 0.2.1 and beat-link 8.0.0 (laser-show.rekordbox.pdb).
+;; Signatures were computed offline (SignatureFinder.computeTrackSignature);
+;; they have NOT been compared with a CDJ's yet (R0 k4 needs hardware).
+{:tracks
+ {"t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3"
+  {:title "Demo Track 1" :artist "Loopmasters" :album nil :genre nil :key "Fm"
+   :bpm 128.0 :duration-ms 172000 :isrc nil :master-id nil
+   :usb-path "/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3" :file-size 6899624
+   :anlz {:dat "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.DAT"
+          :ext "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT"}}
+  "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3"
+  {:title "Demo Track 2" :artist "Loopmasters" :album nil :genre nil :key "Fm"
+   :bpm 120.0 :duration-ms 128000 :isrc nil :master-id nil
+   :usb-path "/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3" :file-size 5124342
+   :anlz {:dat "/PIONEER/USBANLZ/P053/0001D21F/ANLZ0000.DAT"
+          :ext "/PIONEER/USBANLZ/P053/0001D21F/ANLZ0000.EXT"}}
+  "t:/Contents/UnknownArtist/UnknownAlbum/HORN.wav"
+  {:title "HORN" :artist nil :album nil :genre nil :key nil
+   :bpm nil :duration-ms 7000 :isrc nil :master-id nil
+   :usb-path "/Contents/UnknownArtist/UnknownAlbum/HORN.wav" :file-size 2010816
+   :anlz {:dat "/PIONEER/USBANLZ/P021/00006D2B/ANLZ0000.DAT"
+          :ext "/PIONEER/USBANLZ/P021/00006D2B/ANLZ0000.EXT"}}
+  "t:/Contents/UnknownArtist/UnknownAlbum/NOISE.wav"
+  {:title "NOISE" :artist nil :album nil :genre nil :key nil
+   :bpm nil :duration-ms 5000 :isrc nil :master-id nil
+   :usb-path "/Contents/UnknownArtist/UnknownAlbum/NOISE.wav" :file-size 1382226
+   :anlz {:dat "/PIONEER/USBANLZ/P019/00020AA9/ANLZ0000.DAT"
+          :ext "/PIONEER/USBANLZ/P019/00020AA9/ANLZ0000.EXT"}}
+  "t:/Contents/UnknownArtist/UnknownAlbum/SINEWAVE.wav"
+  {:title "SINEWAVE" :artist nil :album nil :genre nil :key nil
+   :bpm nil :duration-ms 5000 :isrc nil :master-id nil
+   :usb-path "/Contents/UnknownArtist/UnknownAlbum/SINEWAVE.wav" :file-size 1515258
+   :anlz {:dat "/PIONEER/USBANLZ/P043/00011517/ANLZ0000.DAT"
+          :ext "/PIONEER/USBANLZ/P043/00011517/ANLZ0000.EXT"}}
+  "t:/Contents/UnknownArtist/UnknownAlbum/SIREN.wav"
+  {:title "SIREN" :artist nil :album nil :genre nil :key nil
+   :bpm nil :duration-ms 7000 :isrc nil :master-id nil
+   :usb-path "/Contents/UnknownArtist/UnknownAlbum/SIREN.wav" :file-size 1941204
+   :anlz {:dat "/PIONEER/USBANLZ/P017/00009B77/ANLZ0000.DAT"
+          :ext "/PIONEER/USBANLZ/P017/00009B77/ANLZ0000.EXT"}}}
+
+ :playlists
+ [{:id 3 :name "Playlist 1" :folder? false
+   :tracks ["t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3"
+            "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3"]}
+  {:id 1 :name "Folder" :folder? true
+   :children [{:id 2 :name "Sub Playlist" :folder? false
+               :tracks ["t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3"
+                        "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3"]}]}]
+
+ ;; The export has no history playlists.
+ :histories []
+
+ ;; track-analysis per track. The four .wav samples were analysed without a
+ ;; beat grid (their PQTZ has no beats), but still have a colour waveform,
+ ;; so they get a signature.
+ :analysis
+ {"t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3"
+  {:first-beat-ms 25 :beat-count 368
+   :first-beats [{:beat-in-bar 1 :ms 25 :bpm 128.0} {:beat-in-bar 2 :ms 494 :bpm 128.0}
+                 {:beat-in-bar 3 :ms 963 :bpm 128.0} {:beat-in-bar 4 :ms 1432 :bpm 128.0}
+                 {:beat-in-bar 1 :ms 1900 :bpm 128.0}]
+   :signature "dd04289a7a2b5febd4fe602c59ec0c0e6d4cf3cb"}
+  "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3"
+  {:first-beat-ms 25 :beat-count 257
+   :first-beats [{:beat-in-bar 1 :ms 25 :bpm 120.0} {:beat-in-bar 2 :ms 525 :bpm 120.0}
+                 {:beat-in-bar 3 :ms 1025 :bpm 120.0} {:beat-in-bar 4 :ms 1525 :bpm 120.0}
+                 {:beat-in-bar 1 :ms 2025 :bpm 120.0}]
+   :signature "26e1310cba4437b04385e2d1b550cfda3b07fa40"}
+  "t:/Contents/UnknownArtist/UnknownAlbum/HORN.wav"
+  {:first-beat-ms nil :beat-count 0 :first-beats []
+   :signature "4ec43da5272c9bbd4ee9d8acb411436704d6b277"}
+  "t:/Contents/UnknownArtist/UnknownAlbum/NOISE.wav"
+  {:first-beat-ms nil :beat-count 0 :first-beats []
+   :signature "a1702b421e1689309f701dd135acfc49072bdebb"}
+  "t:/Contents/UnknownArtist/UnknownAlbum/SINEWAVE.wav"
+  {:first-beat-ms nil :beat-count 0 :first-beats []
+   :signature "97fe4b1d3211f6bc2fdf1ea3b9f582d2cebef881"}
+  "t:/Contents/UnknownArtist/UnknownAlbum/SIREN.wav"
+  {:first-beat-ms nil :beat-count 0 :first-beats []
+   :signature "846ffdc8a9f69fb4dc577b4764c59db88318c030"}}
+
+ ;; PSSI (song structure, in the .EXT files) on crate-digger 0.2.1: present
+ ;; and decoded for the two demo tracks (masked, mood :mid, bank default),
+ ;; absent for the four samples. Not read by laser-show yet (R6).
+ :phrases
+ {"t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3"
+  {:mood :mid :end-beat 353
+   :phrases [[1 :chorus] [37 :verse-1] [73 :verse-1] [121 :verse-2] [129 :verse-3]
+             [141 :verse-4] [161 :verse-3] [173 :verse-4] [193 :verse-5] [201 :bridge]
+             [209 :verse-5] [225 :verse-5] [241 :bridge] [257 :chorus] [273 :chorus]
+             [289 :chorus] [305 :chorus] [321 :chorus] [337 :chorus]]}
+  "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3"
+  {:mood :mid :end-beat 257
+   :phrases [[1 :intro] [33 :verse-1] [61 :verse-2] [93 :verse-2] [109 :verse-3]
+             [125 :bridge] [157 :bridge] [173 :verse-4] [189 :verse-5] [205 :verse-4]
+             [221 :outro]]}}}
