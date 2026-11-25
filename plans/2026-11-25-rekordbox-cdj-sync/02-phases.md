@@ -107,12 +107,17 @@ Done when the three readers return `expected.edn` for the fixtures, from the REP
 
 ## R2 · Import and matching (~2.5 d)
 
+**Progress (2026-11-25):** the pure core is built and tested: `rekordbox.match`, `rekordbox.apply`, the `timeline/model.clj` doc comment, and their tests. The effects, handlers, dialog, menu item and UI test remain.
+
 **Changes**
 - `laser-show.rekordbox.match` (NEW, pure):
   - `normalise-name [s]`: lower case, accents removed, whitespace and punctuation collapsed, `feat.`/`ft.` parts and `(original mix)` dropped;
   - `match-track [shows track]` (RK-4 and the §7 table);
-  - `match-playlist [shows library playlist-id]` → rows `[{:track-key :track :match {...} :choice …}]`. The choice defaults to the matched show, `:new` for `:none` (Q-4), and nothing for `:suggested` or `:ambiguous` until you pick.
-- `laser-show.rekordbox.apply` (NEW, pure): `apply-import [state rows opts]` → state. It writes:
+  - `base-title [s]`: `normalise-name` without the version (`00` §7, row 4);
+  - `track-identity [track]` → the `:show/track` map;
+  - `match-playlist [shows library playlist-id]` → rows `[{:index :track-key :track :match {...} :choice …}]`. The choice defaults to the matched show, `:new` for `:none` (Q-4), and nothing for `:suggested` or `:ambiguous` until you pick. A later row matched to a show an earlier row has is `:suggested` with `:claimed-by`;
+  - `find-playlist [library id]` (folders, then histories; `[:history id]`) and `claimed-by [rows show-id]` for the dialog's `set-row`.
+- `laser-show.rekordbox.apply` (NEW, pure): `apply-import [shows rows {:new-key-fn :timecode}]` → `{:shows :created :counts :rows :timecode}` (`00` §7). The handler puts `:shows` back where shows live and passes `:new-key-fn` (free grid cells before timeline-shows S2, `random-uuid` after). It writes:
   - `:show/track` on every chosen show;
   - `:show/anchor-ms` (RK-5, Q-3);
   - `:timeline/tempo-bpm` (RK-6);
@@ -140,11 +145,13 @@ Done when the three readers return `expected.edn` for the fixtures, from the REP
   - `never-stores-rekordbox-id-test`
   - `ambiguous-is-not-auto-picked-test`
   - `one-show-per-import-test`
+  - `match-playlist-searches-folders-test`
 - `T/rekordbox/apply_test.clj` NEW:
   - `apply-keeps-clips-test`
   - `new-show-from-track-test` (name, info, BPM, length in beats)
   - `existing-tempo-kept-test` (RK-6)
   - `anchor-for-hand-aligned-show-test` (Q-3)
+  - `apply-with-timecode-test` (R3)
 - `T/events/rekordbox_import_handlers_test.clj` NEW:
   - `stale-read-result-ignored-test`
   - `apply-is-one-undo-step-test`
@@ -155,12 +162,14 @@ Done when importing the fixture XML and the fixture stick fills the Shows tab wi
 
 ## R3 · Timecode assignment (~1 d)
 
+**Progress (2026-11-25):** the pure core is built and tested: `rekordbox.timecode`, timecode in `apply-import`, the `:nudge-alignment` op, and their tests. The dialog's Timecode section, Copy offset list and the UI test remain.
+
 **Changes**
 - `laser-show.rekordbox.timecode` (NEW, pure):
-  - `assign [rows {:scheme :hour-per-track|:back-to-back|:none :gap-s :fps}]` → `{show-id tc-start}` or `{:refused [{:index :reason}]}` (§7 table). It checks the timeline-shows overlap rule on the result.
-  - `offset-list [rows assignments]` → text, one line per track: `01:00:00:03  Strobe — deadmau5`.
+  - `assign [rows shows {:scheme :hour-per-track|:back-to-back|:none :gap-s :fps}]` → `{:assignments {show-key tc-start} :refused [{:index :reason}]}` (§7 table). It checks the timeline-shows overlap rule on the result, against the other enabled shows too. Until `timeline.shows` exists it carries its own copy of `tc-range`/`tc-overlap?` (TS-6: half-open, 1 µs); S4 should make it call those.
+  - `offset-list [rows assignments fps]` → text, one line per track: `01:00:00:03  Strobe — deadmau5`.
 - `rekordbox.apply/apply-import` writes the assigned `:timeline/tc-start` and `:timeline/chase :mtc`. It uses the import's fps as `:timeline/tc-fps`.
-- `timeline/model.clj` `apply-op` (:629-707): NEW op `{:op :nudge-alignment :ms}`. It adds to `:show/anchor-ms` and, when the show has a `:timeline/tc-start`, adds `ms/1000` to it too. `op-label` (:712-743): "Nudge Alignment". It joins the committed ops list (:692-693).
+- `timeline/model.clj` `apply-op` (:629-707): NEW op `{:op :nudge-alignment :ms}`. It adds to `:show/anchor-ms` and, when the show has a `:timeline/tc-start`, adds `ms/1000` to it too, clamped so neither goes below 0 (`00` §7). `op-label` (:712-743): "Nudge Alignment". It joins the committed ops list (:692-693).
 - The dialog gets a **Timecode** section with the scheme combo, the gap and the fps, plus a live preview column in the rows table. **Copy offset list** uses `:clipboard/write` (`events/core.clj:1024`).
 
 **Tests**

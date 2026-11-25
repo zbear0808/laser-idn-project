@@ -467,3 +467,37 @@
         (is (= [:fx0 :fx1] (mapv :id (:effects (model/find-track (:tracks f) :f)))))
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
     (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
+
+(deftest nudge-alignment-keeps-slot-test
+  (let [cue {:editor-type :timeline :items [] :tracks []
+             :show/anchor-ms 120.0 :timeline/tc-start 3600.12}
+        slot #(- (:timeline/tc-start %) (/ (:show/anchor-ms %) 1000.0))
+        nudge #(model/apply-op %1 {:op :nudge-alignment :ms %2})]
+    (testing "anchor and tc-start move together, so the slot stays"
+      (let [c (nudge cue 10)]
+        (is (== 130.0 (:show/anchor-ms c)))
+        (is (< (Math/abs (- 3600.13 (:timeline/tc-start c))) 1e-9))
+        (is (< (Math/abs (- 3600.0 (slot c))) 1e-9)))
+      (let [c (nudge cue -50)]
+        (is (== 70.0 (:show/anchor-ms c)))
+        (is (< (Math/abs (- 3600.0 (slot c))) 1e-9))))
+    (testing "clamped at an anchor of 0; tc-start moves by the same clamped amount"
+      (let [c (nudge cue -500)]
+        (is (== 0.0 (:show/anchor-ms c)))
+        (is (< (Math/abs (- 3600.0 (:timeline/tc-start c))) 1e-9))))
+    (testing "tc-start never goes below 0 either"
+      (let [c (nudge {:editor-type :timeline :show/anchor-ms 900.0 :timeline/tc-start 0.2} -1000)]
+        (is (== 700.0 (:show/anchor-ms c)))
+        (is (< (Math/abs (:timeline/tc-start c)) 1e-9))))
+    (testing "without a tc-start only the anchor moves, from a default of 0"
+      (let [c (nudge {:editor-type :timeline :items []} 25)]
+        (is (== 25.0 (:show/anchor-ms c)))
+        (is (not (contains? c :timeline/tc-start)))))
+    (testing "a nudge clamped to nothing is a no-op"
+      (let [c {:editor-type :timeline :items []}]
+        (is (identical? c (nudge c -10)))))
+    (testing "normalize keeps the keys; label"
+      (is (= 120.0 (:show/anchor-ms (model/normalize-timeline-cue (assoc cue :items [{:id :a}])))))
+      (is (= {:title "Strobe"} (:show/track (model/normalize-timeline-cue (assoc cue :show/track {:title "Strobe"} :items [{:id :a}])))))
+      (is (contains? model/op-types :nudge-alignment))
+      (is (= "Nudge Alignment" (model/op-label {:op :nudge-alignment :ms 10}))))))
