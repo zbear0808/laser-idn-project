@@ -169,7 +169,7 @@ Subscriptions (NEW, `subs.clj`):
 
 ## 7. Data examples and invariants
 
-**Matching** (`rekordbox.match/match-track [shows track]` → `{:status :matched|:suggested|:ambiguous|:none :show-id :by}`).
+**Matching** (`rekordbox.match/match-track [shows track]` → `{:status :matched|:suggested|:ambiguous|:none :show-id :by}`, or `{:status :ambiguous :by :candidates}`). Shows are `{show-key show}`; the keys are opaque (`[col row]` today, show ids after timeline-shows S2), so the matcher, `apply` and `timecode` work before and after that plan.
 
 The track is `{:title "Strobe (Original Mix)" :artist "deadmau5" :duration-ms 637000 :isrc "CAU120900112" :signature "a3f…"}`.
 
@@ -178,9 +178,16 @@ The track is `{:title "Strobe (Original Mix)" :artist "deadmau5" :duration-ms 63
 | s1 `:show/track {:isrc "CAU120900112"}` | `{:status :matched :show-id s1 :by :isrc}` |
 | s1 `{:signature "a3f…"}`, s2 `{:isrc "CAU120900112"}` | `{:status :matched :show-id s1 :by :signature}` (signature first) |
 | s1 `{:title "Strobe" :artist "Deadmau5" :duration-ms 636400}` | `:matched :by :name+duration` (normalised: lower case, accents and "(original mix)" removed; 0.6 s apart) |
-| s1 `{:title "Strobe (Radio Edit)" :artist "deadmau5" :duration-ms 214000}` | `{:status :suggested :show-id s1 :by :name}` (same name, different length) |
-| s1 and s2 both `{:title "Strobe" :artist "deadmau5" :duration-ms 637000}` | `{:status :ambiguous :candidates [s1 s2]}` |
+| s1 `{:title "Strobe (Radio Edit)" :artist "deadmau5" :duration-ms 214000}` | `{:status :suggested :show-id s1 :by :name}` (same title once the version is ignored, different length) |
+| s1 and s2 both `{:title "Strobe" :artist "deadmau5" :duration-ms 637000}` | `{:status :ambiguous :by :name+duration :candidates [s1 s2]}` (candidates in `(str key)` order) |
 | s3 with no `:show/track`, `:name "strobe"`, `:show/info {:artist "deadmau5"}` | `{:status :suggested :show-id s3 :by :show-name}` |
+
+How the rows were settled when the pure core was built (2026-11-25):
+- **Two name forms.** `normalise-name` drops only "(original mix)" (also `[…]` and " - Original Mix"), so `:name+duration` compares "strobe" with "strobe radio edit" and doesn't match. The `:name` level (row 4) compares NEW `base-title`, which also drops every `(…)`/`[…]` part and a trailing " - … Mix/Edit/Remix". Without it row 4 couldn't be a suggestion.
+- **Levels in order:** `:signature`, `:isrc` (upper case, hyphens and spaces ignored), `:master-id`, `:name+duration` (≤ 2000 ms, inclusive), `:name`, `:show-name`. The first level with any hit wins; two or more hits there are `:ambiguous`. A show with a `:show/track` is never matched by its `:name`. A `:show-name` show with no `:show/info :artist` matches on the title alone (still only suggested).
+- **`match-playlist [shows library playlist-id]`** finds the playlist anywhere in the `:playlists` folder tree, then in `:histories`. `[:history id]` names a history only, because history and playlist ids are separate sequences on a stick. A folder gives no rows. Track keys missing from `:tracks` are left out. `:index` is 0-based and is the set-list position minus 1.
+- **One show per import, in the defaults:** the first row matched to a show gets it. A later row matched to the same show becomes `{:status :suggested … :claimed-by i}` with no choice, and a track listed twice defaults to `:skip` with `:duplicate-of i`. `match/claimed-by [rows show-id]` is what the dialog's `set-row` uses to refuse a second claim, and `apply-import` skips a second row choosing a show anyway.
+- **Choices** are `{:show-id k}`, `:new`, `:skip` or nil (not picked; applied as a skip).
 
 Invariants:
 - Applying an import never changes a show's clips or tracks.
@@ -188,7 +195,13 @@ Invariants:
 - `:show/track` never holds a rekordbox track ID.
 - An import is exactly one undo step.
 
-**Timecode assignment** (R3, `rekordbox.timecode/assign [rows scheme]` → `{show-id tc-start-seconds}`, fps 30).
+**Applying** (`rekordbox.apply/apply-import [shows rows {:new-key-fn :timecode}]` → `{:shows :created :counts {:matched :created :skipped} :rows :timecode {:assignments :refused}}`). It takes and returns the shows map, not the app state, so the handler decides where shows live; new shows' keys come from `(new-key-fn n)`, n counting from 0. `:rows` comes back with every choice resolved to `{:show-id k}` or `:skip`; the dialog's preview calls it with placeholder keys.
+- **Anchor** (`apply/anchor-ms`), first that applies: the show's own `:show/anchor-ms` (so a re-import keeps a nudge, and a back-to-back slot isn't mistaken for an hour); its `tc-start` minus the whole hour (Q-3: 3600.12 → 120.0 ms, rounded to 1 µs); the track's `:first-beat-ms`; 0.
+- **Identity:** a row whose matcher found this very show (`:matched`) merges the new identity over the stored one, so an XML import doesn't drop a stick's signature. A suggestion you ticked, or a show you picked, gets the new identity outright.
+- **New shows** (`apply/new-show [track]`): `:name` the title (else the file name, else "Untitled"), `:show/info` with blanks left out, `:timeline/tempo-bpm`, `:show/anchor-ms` the first downbeat, `:timeline/length` = `(duration-ms − anchor) / 60000 × bpm` beats, one empty track, then `normalize-timeline-cue`. No BPM gives no tempo and no length.
+- `apply/tempo-difference [show track]` gives `{:show-bpm :track-bpm}` for RK-6's "shows the difference".
+
+**Timecode assignment** (R3, `rekordbox.timecode/assign [rows shows {:scheme :gap-s :fps}]` → `{:assignments {show-key tc-start-seconds} :refused [{:index :reason}]}`, fps 30). Rows are the resolved rows `apply-import` returns; a row with no chosen show takes no slot. The arithmetic of every row below was checked by `T/rekordbox/timecode_test.clj`; it was right as written.
 
 | Set list position | Scheme | anchor-ms | Show length | tc-start | Shown |
 |---|---|---|---|---|---|
@@ -196,12 +209,22 @@ Invariants:
 | 3 | hour per track | 0 | 5:00 | 10800.0 | `03:00:00:00` |
 | 2 (track 1 is 6:12) | back to back, 5 s gap | 80 | 4:30 | 3600 + 420 + 0.08 = 4020.08 (slot = 01:06:12 + 5 s rounded up to 01:07:00) | `01:07:00:02` |
 | 24 | hour per track | — | — | refused: "Timecode stops at 23:59:59. Use back to back for sets over 23 tracks." | — |
-| 1 | hour per track | 0 | 1:04:00 | refused for this row: overlaps track 2 (timeline-shows TS-6) | — |
+| 1 | hour per track | 0 | 1:04:00 | refused for this row: "Overlaps track 2 (02:00:00:00–02:05:00:00)" (timeline-shows TS-6) | — |
+
+How the rules were settled when the pure core was built (2026-11-25):
+- **Hour per track uses the set-list position** (`:index` + 1), so a skipped row leaves its hour empty and the other tracks keep theirs. Back to back packs only the rows that chose a show.
+- **Who is refused on an overlap.** Hour per track checks later rows first, so the show too long for its hour is refused (row 5), not the track after it. Back to back can only overlap shows outside the import, and is checked in order. The other range is named like TS-6's notices: "track n" for a row, `'Name'` at that show's own fps for an enabled show outside the import; its end is rounded **up** to a frame.
+- **Other shows:** the ranges checked are the enabled (`:timeline/chase :mtc`) shows that no row moves. A show a row chose doesn't block itself with its old range.
+- **24 h:** a start at or past 24:00:00:00 is refused with the sentence above (back to back: "Timecode stops at 23:59:59. The set is too long to fit."). A show that would run past 24:00:00:00 is refused with "Timecode stops at 23:59:59. This show would run past it."
+- **Other refusals:** "Needs a BPM.", "The show is empty." (TS-6's two other reasons), and "Another row has this show." Back to back moves its next slot past every placed show, even one refused for an overlap, so a refusal doesn't shift the rest of the set.
+- **Back-to-back rounding:** an end that is exactly a whole minute (gap 0) stays (a float tolerance of 60 ns); the ranges are half-open, so it doesn't overlap.
+- `apply-import` writes the assignments as `:timeline/tc-start`, `:timeline/chase :mtc` and `:timeline/tc-fps` (the import's fps, 30 if it isn't one of `tc/frame-rates`). A refused row's show keeps the timecode it had.
+- `timecode/offset-list [rows assignments fps]` → one string, a line per assigned row in set-list order: the start as `tc/format-tc`, two spaces, the track's title, and " — artist" when there is one.
 
 Invariants:
 - Slots are increasing in set-list order.
 - `tc-start − anchor-ms/1000` is the slot.
-- `:nudge-alignment` keeps the slot: it changes `anchor-ms` and `tc-start` by the same amount, in one undo step.
+- `:nudge-alignment` keeps the slot: it changes `anchor-ms` and `tc-start` by the same amount, in one undo step. **It is clamped** so that neither goes below 0; both then move by the clamped amount (`{:anchor 120 :tc 3600.12}` nudged −500 ms gives `{:anchor 0 :tc 3600.0}`). Without a `tc-start` only the anchor moves, from a default of 0.
 - No two shows the import enables overlap.
 
 **CDJ position → show beat** (`playback/djlink-beat [show pos now-ns latency-ms]`, bpm 128, anchor 120 ms, length 512 beats).
