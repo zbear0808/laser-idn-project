@@ -40,6 +40,8 @@ So this plan does both, in this order:
 
 R1 → R2 → R3 are worth having on their own, even with no CDJs on the network. R4 can be built alongside R1–R3. R5 needs R2 and R4.
 
+**Scope of the first build (2026-11-25):** the parts that don't need the Shows library: the R1 readers, the pure R2/R3 core (`rekordbox.match`, `rekordbox.apply`, `rekordbox.timecode`, the `:nudge-alignment` op) and R4 (the CDJ connection, Settings, the simulated deck). The import dialog (rest of R2–R3) and the CDJ follow (R5) wait until `plans/2026-11-25-timeline-shows/` S2 and S4 are in. The pure core is key-agnostic (a show key is opaque), so it serves either.
+
 **Decisions to answer before R2:** Q-1 (the deck rule), Q-2 (the hour-per-track default) and Q-3 (where beat 0 goes for shows you already aligned). The rest can wait.
 
 ## 1. Current behaviour (file:line)
