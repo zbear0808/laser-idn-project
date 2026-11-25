@@ -55,7 +55,7 @@
      ~@body))
 
 (defn- online? [sent session]
-  (some #(and (= session (:session %)) (= :online (:state %))) (statuses sent)))
+  (some #(and (= session (:session %)) (= :online (:connection %))) (statuses sent)))
 
 (deftest start-order-and-online-status-test
   (let [calls (atom [])
@@ -65,8 +65,8 @@
       (is (eventually? #(online? sent :s1)))
       (is (= [:add-listeners :device-finder :virtual-cdj :finders] @calls)
           "listeners first, so nothing found while starting is missed")
-      (is (= {:event/type :djlink/status :session :s1 :state :online :error nil :warning nil :player-number 5}
-             (first (filter #(= :online (:state %)) (statuses sent)))))
+      (is (= {:event/type :djlink/status :session :s1 :connection :online :error nil :warning nil :player-number 5}
+             (first (filter #(= :online (:connection %)) (statuses sent)))))
       (is (djlink/active?)))))
 
 (deftest coalescer-sends-only-changes-test
@@ -131,7 +131,7 @@
       (djlink/submit! {:op :start :session :s1} dispatch)
       (is (eventually? #(online? sent :s1)))
       (djlink/submit! {:op :stop :session :s1} dispatch)
-      (is (eventually? #(some (fn [e] (= :offline (:state e))) (statuses sent))))
+      (is (eventually? #(some (fn [e] (= :offline (:connection e))) (statuses sent))))
       (is (not (djlink/active?)))
       (djlink/release! 2000)
       (is (= 1 (count (filter #{:stop} @calls)))))))
@@ -147,7 +147,7 @@
         (with-redefs [djlink/start-device-finder! #(throw (BindException. "Address already in use"))]
           (djlink/submit! {:op :start :session :s1} dispatch)
           (is (eventually? #(seq (statuses sent))))
-          (is (= {:event/type :djlink/status :session :s1 :state :error :error djlink/port-in-use}
+          (is (= {:event/type :djlink/status :session :s1 :connection :error :error djlink/port-in-use}
                  (first (statuses sent))))
           (is (not (djlink/active?)))
           (is (= [:add-listeners :remove-listeners :stop] @calls) "what started is undone"))))))
@@ -172,7 +172,7 @@
         (Thread/sleep 150)
         (djlink/submit! {:op :stop :session :s1} dispatch)
         (is (eventually? #(seq (statuses sent)) 1500) "gives up at once, not after device-wait-ms")
-        (is (= [:offline] (mapv :state (statuses sent))) "a cancelled start sends no error")
+        (is (= [:offline] (mapv :connection (statuses sent))) "a cancelled start sends no error")
         (is (not (some #{:virtual-cdj} @calls)))))))
 
 (deftest interfaces-warning-test
@@ -193,7 +193,7 @@
       (djlink/submit! {:op :start :session :s1} dispatch)
       (is (eventually? #(online? sent :s1)))
       (djlink/submit! {:op :lost :session :s1} dispatch)
-      (is (eventually? #(some (fn [e] (= :error (:state e))) (statuses sent))))
+      (is (eventually? #(some (fn [e] (= :error (:connection e))) (statuses sent))))
       (is (= djlink/lost-network (:error (last (statuses sent)))))
       (is (not (djlink/active?))))))
 

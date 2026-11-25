@@ -293,6 +293,8 @@
          :doc "OSC server settings"}
    :midi {:default {:enabled? false :device nil}
           :doc "MIDI input settings"}
+   :djlink {:default {:enabled? false :latency-ms 0}
+            :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
    :input {:default {:trigger-map {} :macro-map {}}
            :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map ([:config] merges shallowly on load): read nil as {}"}
    :cue {:default {:trigger-mode :default}
@@ -576,7 +578,18 @@
                     :latency-ms 0                  ;; Latency compensation
                     :link-bpm nil                  ;; Current Link session BPM
                     :link-peers 0}                 ;; Number of Link peers
-          :doc "Ableton Link state. Carabiner auto-connects on startup. Button toggles Link sync mode. Plain data: the connection and its status listener belong to their owner (laser-show.input.link), which reports their status back as events"}})
+          :doc "Ableton Link state. Carabiner auto-connects on startup. Button toggles Link sync mode. Plain data: the connection and its status listener belong to their owner (laser-show.input.link), which reports their status back as events"}
+   :djlink {:default {:state :offline
+                      :error nil
+                      :warning nil
+                      :player-number nil
+                      :devices []
+                      :decks {}
+                      :driving nil
+                      :mixer? false
+                      :session nil
+                      :simulated? false}
+            :doc "The CDJ network connection, for the session (rekordbox plan R4): :state :offline, :starting, :online or :error, with :error (a sentence for Settings) and :warning (more than one network interface sees the players); :player-number, the one this app joined as (5 or up); :devices [{:number :name}] announced; :decks {player deck} (laser-show.djlink.decks: :model :loaded? :track (identity, nil when not identified) :bpm :playing? :on-air? :master? :started-at :caps {:precise? :metadata? :beats?}, plus :show-id); :driving, the player whose show plays (decks/driving); :mixer?, a mixer on the network. :session is the running connection's id, made by events/handlers/djlink.clj, which ignores what an earlier one reports; :simulated?, the simulated decks (laser-show.input.djlink-sim) feed it. Plain data: beat-link belongs to its owner (laser-show.input.djlink), which reports back as events; positions live in its runtime atom. Never saved or undone"}})
 
 
 (defstate history

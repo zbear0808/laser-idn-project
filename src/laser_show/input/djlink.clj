@@ -517,12 +517,12 @@
                                                (long coalesce-ms) (long coalesce-ms) TimeUnit/MILLISECONDS)]
         (swap! !active #(if (= session (:session %)) (assoc % :coalescer coalescer) %))
         (log/info (cond-> (str "CDJ network: online as player " player-number) warning (str " - " warning)))
-        (dispatch (status-event session {:state :online :error nil :warning warning :player-number player-number})))
+        (dispatch (status-event session {:connection :online :error nil :warning warning :player-number player-number})))
       (do
         ;; Failed, or overtaken by a :stop or release! (cancelled): undone
         (shut-down! {:listeners listeners})
         (when error
-          (dispatch (status-event session {:state :error :error error})))))))
+          (dispatch (status-event session {:connection :error :error error})))))))
 
 (defn- perform
   "Do request on the worker thread."
@@ -530,11 +530,11 @@
   (case op
     :start (start-session! request dispatch generation executor)
     :stop (do (some-> (take-active!) shut-down!)
-              (dispatch (status-event session {:state :offline :error nil})))
+              (dispatch (status-event session {:connection :offline :error nil})))
     :lost (when-let [active (locking lock
                               (when (= session (:session @!active)) (take-active!)))]
             (shut-down! active)
-            (dispatch (status-event session {:state :error :error lost-network})))))
+            (dispatch (status-event session {:connection :error :error lost-network})))))
 
 (defn- run-request!
   [request dispatch generation executor]
@@ -563,7 +563,7 @@
           false)
 
       (and (= :start op) @!simulated)
-      (do (dispatch (status-event session {:state :error :error simulation-running}))
+      (do (dispatch (status-event session {:connection :error :error simulation-running}))
           false)
 
       :else

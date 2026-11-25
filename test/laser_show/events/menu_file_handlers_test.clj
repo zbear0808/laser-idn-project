@@ -468,7 +468,8 @@
   (testing "same effect maps as before the guard existed"
     (let [new-result (menu/handle {:event/type :file/new-project :state clean-document-state})]
       (is (= 120.0 (get-in new-result [:state :timing :bpm])))
-      (is (= #{:state} (set (keys new-result))) "nothing but the new show"))
+      (is (= #{:state :dispatch} (set (keys new-result))) "nothing but the new show")
+      (is (= {:event/type :djlink/sync} (:dispatch new-result)) "and the CDJ network following its switch"))
     (is (nil? (:multi-engine/refresh
                (events/handle-event-pipeline
                 {:event/type :file/new-project

@@ -58,7 +58,7 @@
 
 (def prefs-config-keys
   "[:config k] entries that are saved and mark the project unsaved, but are not undoable."
-  #{:preview :window :idn :osc :midi :cue})
+  #{:preview :window :idn :osc :midi :cue :djlink})
 
 (def live-item-paths
   "Paths inside any chain map with an :id that hold view/live state.

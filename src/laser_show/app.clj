@@ -32,6 +32,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.devices :as devices]
+            [laser-show.input.djlink :as djlink]
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.input.gamepad :as gamepad]
@@ -239,6 +240,7 @@
     (output-runtime/install-shutdown-hook!)
     (devices/open!)
     (link/open!)
+    (djlink/open!)
     (rig-store/install-shutdown-hook!)
 
     (let [app (create-app)]
@@ -263,6 +265,10 @@
   ;; Carabiner, unless Auto-connect is off: the Link owner connects on its
   ;; own thread (input.link), and its status comes back as events
   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
+
+  ;; The CDJ network, if its switch is on: beat-link starts on the djlink
+  ;; thread (input.djlink), and the decks come back as events
+  (events/dispatch! {:event/type :djlink/sync})
 
   ;; Auto-scan for IDN devices on startup
   (log/info "Starting automatic device discovery...")
@@ -290,11 +296,11 @@
       (log/warn "Error stopping streaming engines:" (.getMessage e)))))
 
 (defn- release-devices!
-  "Close the MIDI inputs and the OSC server (input.devices/release!) and the
-   Carabiner connection with its status listener (input.link/release!):
-   what their owners have open, whatever state says. Each is closed once,
-   in its own try, and nothing is written back: the next start replaces app
-   state."
+  "Close the MIDI inputs and the OSC server (input.devices/release!), the
+   Carabiner connection with its status listener (input.link/release!) and
+   the CDJ network (input.djlink/release!): what their owners have open,
+   whatever state says. Each is closed once, in its own try, and nothing is
+   written back: the next start replaces app state."
   []
   (try
     (devices/release! 1000)
@@ -303,7 +309,11 @@
   (try
     (link/release! 1000)
     (catch Exception e
-      (log/warn "Error disconnecting from Carabiner:" (.getMessage e)))))
+      (log/warn "Error disconnecting from Carabiner:" (.getMessage e))))
+  (try
+    (djlink/release! 1000)
+    (catch Exception e
+      (log/warn "Error disconnecting from the CDJ network:" (.getMessage e)))))
 
 (defn- stop-rig-file!
   "Write the rig change still pending, and wait for the write running (at
@@ -326,6 +336,7 @@
    the UI, the show clock, the input mapper, the gamepad poller, the
    streaming engines (the output runtime is drained), the add-ons' drivers
    (unregistered, their jars closed), input devices, the Carabiner link,
+   the CDJ network (input.djlink/release!),
    a learn attempt's listener and waiter (input.learn/retire!), the rig
    file (its pending change written and the write running finished, then
    its lock let go: stop-rig-file!) and the open press's deadline
@@ -423,6 +434,7 @@
      (output-runtime/open!)
      (devices/open!)
      (link/open!)
+     (djlink/open!)
      (let [app (create-app)]
        (reset! *app app)
        (events/set-dispatch-fn! (:handler app))

@@ -21,6 +21,7 @@
    [laser-show.events.handlers.modulator :as modulator]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.events.handlers.input :as input]
+   [laser-show.events.handlers.djlink :as djlink]
    [laser-show.events.handlers.triggers :as triggers]
    [laser-show.events.handlers.vibes :as vibes]
    [laser-show.events.handlers.timeline :as timeline]
@@ -74,6 +75,7 @@
       "modulator" (modulator/handle event)
       "keyframe" (keyframe/handle event)
       "input" (input/handle event)  ; MIDI and OSC input management
+      "djlink" (djlink/handle event)  ; The CDJ network (Pro DJ Link) connection
       "trigger" (triggers/handle event)
       "vibe" (vibes/handle event)  ; Vibe mode's five roles
       "timeline" (timeline/handle event)  ; Timeline editor operations
