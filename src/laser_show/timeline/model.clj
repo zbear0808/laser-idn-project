@@ -465,6 +465,17 @@
 ;; :timeline/tc-start   timecode of beat 0, in seconds (default 0)
 ;; :timeline/tc-fps     24, 25, 29.97 (drop-frame) or 30 (default 30)
 ;; :timeline/chase      nil, or :mtc to follow incoming MIDI timecode
+;;
+;; Written by the rekordbox import (laser-show.rekordbox.apply):
+;; :show/track      the recording the show is for, as rekordbox describes it:
+;;                  {:title :artist :duration-ms :isrc :master-id :signature
+;;                   :usb-path :file-size}, every key optional. Never a
+;;                  rekordbox track id (those change per stick)
+;; :show/anchor-ms  track time of show beat 0, in ms (default 0). With a
+;;                  :timeline/tc-start, tc-start - anchor-ms/1000 is the
+;;                  show's timecode slot; :nudge-alignment moves both
+;;
+;; normalize-timeline-cue never touches these keys.
 
 
 (defn content-end
@@ -623,6 +634,21 @@
       (into (conj (subvec effects 0 i) fx) (subvec effects i)))
     (conj effects fx)))
 
+(defn- nudge-alignment
+  "Move the music under beat 0 by ms: :show/anchor-ms and, when set,
+   :timeline/tc-start shift by the same amount, so the slot
+   (tc-start - anchor-ms/1000) is kept. The nudge is clamped so neither
+   goes below 0; both then move by the clamped amount."
+  [cue ms]
+  (let [anchor (double (or (:show/anchor-ms cue) 0.0))
+        tc (:timeline/tc-start cue)
+        floor (cond-> (- anchor) (some? tc) (max (* -1000.0 (double tc))))
+        d (max floor (double (or ms 0.0)))]
+    (if (zero? d)
+      cue
+      (cond-> (assoc cue :show/anchor-ms (+ anchor d))
+        (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
+
 (defn- edit-loop [cue f]
   (update cue :loop #(f (or % {:enabled? false :start 0.0 :duration default-clip-length}))))
 
@@ -681,6 +707,7 @@
     :set-chase (if (= :mtc (:source o))
                  (assoc cue :timeline/chase :mtc)
                  (dissoc cue :timeline/chase))
+    :nudge-alignment (nudge-alignment cue (:ms o))
     cue))
 
 (def op-types
@@ -690,7 +717,7 @@
     :add-folder :delete-tracks :move-tracks :rename-track :set-track-color
     :set-track-muted :set-collapsed :set-loop :move-loop :trim-loop-start
     :trim-loop-end :set-length :set-tempo :set-tc-start :set-tc-fps
-    :set-chase :set-effect-enabled :move-effect})
+    :set-chase :set-effect-enabled :move-effect :nudge-alignment})
 
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
@@ -740,4 +767,5 @@
     :set-tempo "Set Timeline Tempo"
     :set-chase "Set Follow Timecode"
     (:set-tc-start :set-tc-fps) "Set Timecode"
+    :nudge-alignment "Nudge Alignment"
     "Edit Timeline"))
