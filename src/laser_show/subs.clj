@@ -38,6 +38,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
+            [laser-show.rekordbox.shows :as shows]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.input :as input]
             [laser-show.output.driver :as driver]
@@ -1998,7 +1999,7 @@
 
 (defn- deck-row
   "One deck as a row of Settings' deck table."
-  [{:keys [player model loaded? track show-id playing? master? on-air? caps]} driving? shows]
+  [{:keys [player model loaded? track show-id playing? master? on-air? caps]} driving? named]
   {:player player
    :model (or model "—")
    :track (cond
@@ -2015,7 +2016,8 @@
    :show (cond
            (not loaded?) "—"
            (not track) "track not identified"
-           show-id (or (get-in shows [show-id :name]) (str show-id))
+           ;; A show that was deleted after its track loaded is no show
+           show-id (or (shows/show-name named show-id) "no show")
            :else "no show")
    :driving? driving?
    :warning (decks/unsupported-warning model)})
@@ -2028,8 +2030,15 @@
    unsupported player's, or nil)}."
   [context]
   (let [{:keys [decks driving]} (fx/sub-val context get-in [:backend :djlink])
-        shows (fx/sub-val context get-in [:chains :shows])]
-    (mapv (fn [[n deck]] (deck-row deck (= n driving) shows))
+        ;; Only the shows the decks name, cell by cell, so an edit to
+        ;; another cue doesn't redo the table (whole-map-reads-test)
+        named (into {}
+                    (keep (fn [{:keys [show-id]}]
+                            (when show-id
+                              (when-let [cue (fx/sub-val context get-in (shows/show-path show-id))]
+                                [show-id cue]))))
+                    (vals decks))]
+    (mapv (fn [[n deck]] (deck-row deck (= n driving) named))
           (sort-by key decks))))
 
 

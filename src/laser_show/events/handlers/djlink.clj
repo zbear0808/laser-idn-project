@@ -20,7 +20,9 @@
    and picks the deck that drives the lasers (decks/driving, the deck rule,
    Q-1 A)."
   (:require [laser-show.djlink.decks :as decks]
-            [laser-show.events.helpers :as h]))
+            [laser-show.events.helpers :as h]
+            [laser-show.rekordbox.match :as match]
+            [laser-show.rekordbox.shows :as shows]))
 
 
 (def ^:private path [:backend :djlink])
@@ -39,13 +41,16 @@
 ;; The show for a deck's track
 
 (defn deck-show
-  "The id of the show for track (a deck's loaded track identity,
-   decks/track-identity), or nil. This is where a track on a deck meets the
-   show library, through the same matcher the rekordbox import uses
-   (rekordbox.match/match-track): that is wired in R5, at the merge with the
-   import. Until then no track has a show, so no deck drives."
-  [_state _track]
-  nil)
+  "The key of the show for track (a deck's loaded track identity,
+   decks/track-identity), or nil: the show the rekordbox matcher
+   (rekordbox.match/match-track) finds :matched among the show library
+   (rekordbox.shows/library), the same matcher the import uses. A
+   suggestion (same name, different length) or a tie is no show: the
+   lasers never guess."
+  [state track]
+  (when track
+    (let [{:keys [status show-id]} (match/match-track (shows/library state) track)]
+      (when (= :matched status) show-id))))
 
 (defn- with-shows
   "new-decks, each with its :show-id: kept from old-decks while its track
