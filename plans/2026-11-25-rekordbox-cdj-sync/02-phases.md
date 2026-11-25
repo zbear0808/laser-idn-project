@@ -1,6 +1,6 @@
 # Rekordbox and CDJ sync — phases
 
-**Status:** In progress (R4 built on `rk-djlink`, not yet checked on CDJs)   **Last verified against:** `63240576` (R4 against `9c34546c`)
+**Status:** In progress: R1 done; R2–R3 pure core done; R4 done, not yet checked on CDJs; the R2–R3 dialog and R5 wait for the Shows library (see `00` Start here)   **Last verified against:** `63240576` (R4 against `9c34546c`)
 
 Paths are under `src/laser_show/`, and `T/` means `test/laser_show/`. **NEW** marks anything that doesn't exist yet. Decisions (RK-n) and questions (Q-n) are in `00-overview.md`.
 

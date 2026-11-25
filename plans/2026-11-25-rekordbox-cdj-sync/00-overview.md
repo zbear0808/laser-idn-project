@@ -15,6 +15,15 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `d
 
 ## Start here
 
+**Built so far (2026-11-25, branch `rekordbox-cdj-sync`, not yet on `master`; 2275 unit and 456 UI tests pass):**
+- **R1, done.** `rekordbox/read.clj` `read-source` reads a stick (export.pdb, OneLibrary or both, merged) or an XML export; `with-analysis` adds each playlist track's first downbeat and signature.
+- **R2–R3, pure core done.** `rekordbox.match`, `rekordbox.apply`, `rekordbox.timecode`, and the `:nudge-alignment` op. The import dialog and File menu item wait for the Shows library.
+- **R4, done (no hardware check yet).** Settings → CDJ network, with simulated decks (`input/djlink_sim.clj`; REPL helper in `dev/user.clj`). A deck's track finds its show through the same matcher. Until the Shows library lands, the shows are the grid's timeline cues; `rekordbox/shows.clj` is the one place that says so.
+- **Known gaps:**
+  - A deck is matched when its track changes, so a show given that track's identity while it is loaded is found at the next load (R5 moves matching to where the clock reads it).
+  - After an error the connection doesn't retry by itself.
+  - k4–k6 need hardware.
+
 **What you asked for:** put the CDJ stick in the computer, and the app assigns a laser show to each song and sets each one's timecode offset.
 
 **What the research says** (`01` §1):
