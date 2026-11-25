@@ -464,4 +464,11 @@
   
   ;; Debug
   (save-state-debug!)               ;; Save app state to timestamped EDN file
+
+  ;; Simulated CDJs (no hardware; Settings → CDJ network shows them)
+  (require '[laser-show.input.djlink-sim :as sim])
+  (sim/add-deck! 1 {:track {:title "Strobe" :artist "deadmau5" :duration-ms 637000} :bpm 128.0})
+  (sim/add-deck! 2 {:model "CDJ-2000NXS2" :caps {:precise? false :metadata? true :beats? true}})
+  (sim/play! 1) (sim/set-master! 1) (sim/set-pitch! 1 1.06) (sim/seek! 1 60000)
+  (sim/stop!)
   )

@@ -36,7 +36,8 @@
      the FX thread: file chooser; the output runtime's status thread; the
      rig writer; the input device worker, input.devices, which owns the
      MIDI inputs and the OSC server; the Link thread, input.link, which
-     owns the Carabiner connection)
+     owns the Carabiner connection; the djlink thread, input.djlink, which
+     owns beat-link and the CDJ network)
      only do their side effect there. Their result goes through the
      dispatch fn the effect was given, which queues it on the agent behind the
      current event
@@ -96,6 +97,7 @@
             [laser-show.events.handlers.output-sync :as output-sync]
             [laser-show.common.util :as u]
             [laser-show.input.devices :as devices]
+            [laser-show.input.djlink :as djlink]
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.animation.show-time :as show-time])
@@ -540,6 +542,17 @@
   [op]
   (fn [request dispatch]
     (devices/submit! (assoc request :op op) dispatch)))
+
+;; CDJ Network Effects
+
+(defn- djlink-request
+  "The effect that hands its value, {:session s}, to the CDJ network's
+   worker (input.djlink/submit!) as a request of kind op: it starts or
+   stops beat-link off the event thread, then dispatches the connection's
+   status and decks, plain data with that session, through dispatch."
+  [op]
+  (fn [request dispatch]
+    (djlink/submit! (assoc request :op op) dispatch)))
 
 ;; Add-on Effects
 
@@ -987,6 +1000,9 @@
      disconnect one (or all), start or stop the OSC server, on the device
      worker (input.devices); its result comes back (later, input-devices
      thread)
+   - :djlink/start, :djlink/stop - connect to the CDJ network (beat-link) or
+     disconnect, on the djlink worker (input.djlink); :djlink/status and
+     :djlink/decks come back (later, djlink thread)
    - :multi-engine/start, :multi-engine/refresh - queue a sync of the engines
      with {:projectors …} on the output thread; :output/status comes back
      later through dispatch (later, output-status thread)
@@ -1033,6 +1049,9 @@
     :input/midi-disconnect (device-request :midi/disconnect)
     :input/osc-start (device-request :osc/start)
     :input/osc-stop (device-request :osc/stop)
+    ;; The CDJ network (on the djlink worker)
+    :djlink/start (djlink-request :start)
+    :djlink/stop (djlink-request :stop)
     ;; Streaming engines (queued on the output runtime)
     :multi-engine/start effect-output-sync
     :multi-engine/stop effect-output-stop

@@ -37,6 +37,7 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
+            [laser-show.djlink.decks :as decks]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.input :as input]
             [laser-show.output.driver :as driver]
@@ -1980,6 +1981,56 @@
    - :link-bpm - Current Link BPM (or nil)"
   [context]
   (fx/sub-val context ex/link-data))
+
+
+;; Level 2: CDJ network (Pro DJ Link)
+
+
+(defn djlink-status
+  "The CDJ network connection for Settings: the switch and the latency
+   ([:config :djlink] :enabled? :latency-ms) with the connection's :state
+   (:offline :starting :online :error), :error, :warning, :player-number,
+   :devices and :simulated? ([:backend :djlink])."
+  [context]
+  (merge (select-keys (fx/sub-val context get-in [:config :djlink]) [:enabled? :latency-ms])
+         (select-keys (fx/sub-val context get-in [:backend :djlink])
+                      [:state :error :warning :player-number :devices :simulated?])))
+
+(defn- deck-row
+  "One deck as a row of Settings' deck table."
+  [{:keys [player model loaded? track show-id playing? master? on-air? caps]} driving? shows]
+  {:player player
+   :model (or model "—")
+   :track (cond
+            (not loaded?) "—"
+            track (str/join " — " (remove str/blank? [(:title track) (:artist track)]))
+            :else "Not identified")
+   :playing? (boolean playing?)
+   :master? (boolean master?)
+   :on-air? (boolean on-air?)
+   :quality (case (decks/quality caps)
+              :exact "Exact"
+              :beat-estimated "Beat-estimated"
+              "—")
+   :show (cond
+           (not loaded?) "—"
+           (not track) "track not identified"
+           show-id (or (get-in shows [show-id :name]) (str show-id))
+           :else "no show")
+   :driving? driving?
+   :warning (decks/unsupported-warning model)})
+
+(defn djlink-decks
+  "The decks on the CDJ network as rows for Settings' table, by player:
+   {:player :model :track :playing? :master? :on-air? :quality (\"Exact\",
+   \"Beat-estimated\" or \"—\") :show (the matched show's name, \"no
+   show\", \"track not identified\" or \"—\") :driving? :warning (an
+   unsupported player's, or nil)}."
+  [context]
+  (let [{:keys [decks driving]} (fx/sub-val context get-in [:backend :djlink])
+        shows (fx/sub-val context get-in [:chains :shows])]
+    (mapv (fn [[n deck]] (deck-row deck (= n driving) shows))
+          (sort-by key decks))))
 
 
 ;; Stylesheet Subscriptions (CSS Hot-Reload)
