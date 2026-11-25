@@ -32,6 +32,16 @@ Scripts in `plans/2026-11-25-rekordbox-cdj-sync/probes/` (NEW), run like the out
 
 Done when the fixtures exist, k4 says equal or not (if not, RK-4 drops signature to a hint), and k5's numbers are in this table.
 
+**R0 results (k1, k3), 2026-11-25, no hardware.** Fixture: pyrekordbox's public test export, in `test-resources/rekordbox/usb-pdb/` (6 tracks, 2 playlists in a folder tree, no history; see its `README.md`). What it contains is in `test-resources/rekordbox/expected-pdb.edn` (not `expected.edn`: each reader gets its own file until `readers-agree-on-fixture-test`).
+- **k1:** `Database` reads it, and rekordcrate's 3886-track `num_rows/export.pdb` (one history playlist) too. `read-pdb` on the 3886 tracks: 130 ms the first time in a JVM, 51 ms after (Apple Silicon, internal SSD; a USB stick will be slower). So a 2000-track stick is well under a second.
+  - `playlistIndex`/`historyPlaylistIndex` lists are indexed by rekordbox's 1-based entry index, so slot 0 holds a `0` track id; the reader drops 0 and unknown ids.
+  - The ISRC string comes through `Database/getText` garbled (a 0x03-prefixed ASCII string read as UTF-16LE). `pdb/decode-isrc` recovers it by re-encoding; unverified on a real ISRC (the fixture has none).
+- **k3:** `BeatGrid(DataReference, RekordboxAnlz)` gives the `PQTZ` beats (first downbeat 25 ms on both demo tracks; the `.wav` samples have an empty grid). **`PSSI` decodes on crate-digger 0.2.1** (masked; mood, bank, end beat and phrase kinds come out plausible: Demo Track 2 is Intro … Outro). The newer mask variant (pyrekordbox 0.5.0) isn't in the fixture, so it is unchecked.
+  - `RekordboxAnlz/fromFile` maps the file and leaves it open; the reader parses from the bytes instead, so nothing stays open on the stick.
+  - `computeTrackSignature` is an instance method on `SignatureFinder/getInstance`; no finder needs starting. It throws unless the `WaveformDetail` is RGB, so the reader asks for `WaveformFinder$WaveformStyle/RGB` (PWV5). Analysis per track: ~1–2 ms once warm.
+- **k4 not done:** the offline signatures are recorded in `expected-pdb.edn` but not compared with a CDJ. So `T/rekordbox/pdb_test.clj` has `offline-signature-is-stable-test` (40 hex digits, the same twice, as recorded) in place of `offline-signature-matches-expected-test`.
+- **k7, partly:** on the `:test` classpath SLF4J finds logback and the Timbre provider and picks logback (warning printed at startup). The app classpath is unchecked.
+
 ## R1 · Readers (~2 d)
 
 **Changes**
