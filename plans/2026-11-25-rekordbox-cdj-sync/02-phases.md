@@ -32,6 +32,30 @@ Scripts in `plans/2026-11-25-rekordbox-cdj-sync/probes/` (NEW), run like the out
 
 Done when the fixtures exist, k4 says equal or not (if not, RK-4 drops signature to a hint), and k5's numbers are in this table.
 
+### R0 results (k2), 2026-11-25, no stick
+
+Run on fixtures, not a real stick (Q-9). Code: `rekordbox/onelibrary.clj`, `rekordbox/xml.clj`; fixtures in `test-resources/rekordbox/README.md` § XML and OneLibrary fixtures.
+
+- **No public `exportLibrary.db` written by rekordbox exists.** pyrekordbox's `.testdata` has only `master.db`; onelibrary-connect's `tests/fixtures/test-onelibrary.db` is a mock (MIT, kept as `test-resources/rekordbox/onelibrary-connect/`); fourfour's `library.db` fixtures are its own format. So `T/rekordbox/onelibrary_fixture.clj` (NEW) builds the stick at test time, with the documented schema and the same tracks as `collection.xml`. The planned `usb-onelibrary/` and `expected.edn` still wait for a real stick.
+- **Opening works with no new dependency:** `SQLiteMCSqlCipherConfig/getV4Defaults` → `.withKey` → `.build`, then `.setReadOnly true` and `.createConnection "jdbc:sqlite:<copy>"` (`javap`-checked on sqlite-jdbc 3.49.0.0). The same settings open onelibrary-connect's mock, which another SQLCipher implementation wrote (better-sqlite3-multiple-ciphers, `cipher=sqlcipher`, `legacy=4`). fourfour also says plain SQLCipher 4 defaults. A wrong key fails on the first query with `SQLITE_NOTADB` (code 26); the reader turns that into a sentence, `:reason :not-decryptable`.
+- **Schema** (pyrekordbox docs and models, onelibrary-connect `schema.ts` and fourfour `PIONEER.md` §9 agree on names):
+  - `content`: `content_id`, `title`, `artist_id_artist`, `album_id`, `genre_id`, `key_id` (foreign keys to `artist`, `album`, `genre`, `key`, each `<t>_id`, `name`), `bpmx100`, `length`, `isrc`, `masterDbId`, `masterContentId`, `path` (USB path, `/Contents/…`), `fileSize`, `bitrate` (kbps), `analysisDataFilePath` (`/PIONEER/USBANLZ/P…/…/ANLZ0000.DAT` per fourfour; the mock leaves the extension off, so both are handled).
+  - `playlist` (`playlist_id`, `sequenceNo`, `name`, `attribute` 1 = folder, `playlist_id_parent` 0 or NULL at the root) and `playlist_content` (`playlist_id`, `content_id`, `sequenceNo`).
+  - `history` (same columns with `history_id`; `history_id_parent` exists, so histories could be in folders; the reader lists them flat and skips folders) and `history_content`.
+  - `cue` times are `inUsec`/`outUsec` (µs), as `01` §4 says. Not read in R1.
+  - The reader asks `PRAGMA table_info` first and reads only the columns that exist, so a schema with a column missing still reads.
+- **`content.length` units are still unknown.** fourfour's writer (sticks it reports loading on CDJ-3000s) and onelibrary-connect store **whole seconds**, like `export.pdb` and `master.db`; pyrekordbox's model docstring says **milliseconds**. The reader decides per row: of the two readings, the one nearer `fileSize × 8 / bitrate` wins (they're 1000× apart), and with no size or bitrate it's seconds unless that is over a day. Check on a real stick and drop the guess if it's always seconds.
+- **`masterDbId` + `masterContentId`**: NULL in the mock, so their real values are unverified. The fixture sets `masterContentId` to the XML `TrackID` (both should be the desktop library's content ID; *unverified*).
+- **WAL:** sticks carry `exportLibrary.db-wal` and `-shm` (fourfour). Rows not yet checkpointed exist only in the `-wal`, so the reader copies all three. `opens-a-copy-not-the-stick-test` builds such a stick (the main file alone has no rows) and checks the stick's files keep their bytes and mtimes.
+- **Seen in passing (k7):** on the `:test` classpath SLF4J warns about two providers (logback and slf4j-timbre) and picks logback.
+
+**Corrections to R1 from k2:**
+- `read-xml` uses StAX (`javax.xml.stream`), not `javax.xml.parsers`: it streams, so a big collection isn't held as a DOM. It refuses any DOCTYPE (rekordbox never writes one), which also rules out external entities.
+- XML tracks carry one extra key, `:location`: the decoded laptop path, which is also the track key after `"x:"`. `:usb-path` is nil for XML.
+- XML playlists have no ids, so they are numbered in document order (stable for one file only).
+- A track with no path (OneLibrary) or no Location (XML) is skipped, and playlists drop keys that match no track. BPM 0 (not analysed) is nil in both readers.
+- More tests than R1 lists: `xml-test/first-downbeat-battito-test` and `rejects-external-entities-test`; `onelibrary-test/playlists-and-history-test`, `wrong-key-gives-clear-error-test` and `reads-a-db-written-by-another-tool-test`.
+
 ## R1 · Readers (~2 d)
 
 **Changes**
