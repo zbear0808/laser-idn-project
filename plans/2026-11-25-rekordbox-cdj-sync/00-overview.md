@@ -20,7 +20,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `d
 - **R2–R3, pure core done.** `rekordbox.match`, `rekordbox.apply`, `rekordbox.timecode`, and the `:nudge-alignment` op. The import dialog and File menu item wait for the Shows library.
 - **R4, done (no hardware check yet).** Settings → CDJ network, with simulated decks (`input/djlink_sim.clj`; REPL helper in `dev/user.clj`). A deck's track finds its show through the same matcher. Until the Shows library lands, the shows are the grid's timeline cues; `rekordbox/shows.clj` is the one place that says so.
 - **Known gaps:**
-  - A deck is matched when its track changes, so a show given that track's identity while it is loaded is found at the next load (R5 moves matching to where the clock reads it).
+  - ~~A deck is matched when its track changes, so a show given that track's identity while it is loaded is found at the next load.~~ Fixed in R5: decks are matched again whenever the library's track identities change (`02` R5 As built).
   - After an error the connection doesn't retry by itself.
   - k4–k6 need hardware.
 
