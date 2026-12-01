@@ -3214,3 +3214,98 @@
         "shows only, in key-order")
     (is (= [] (ps (np-state nil {ku {:run r}} false))) "none while Stop holds them")
     (is (= [] (ps (np-state nil {} true))))))
+
+
+;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync R5, views)
+
+(def ^:private cdj-a #uuid "00000000-0000-0000-0000-0000000006a1")
+(def ^:private cdj-b #uuid "00000000-0000-0000-0000-0000000006a2")
+(def ^:private cdj-c #uuid "00000000-0000-0000-0000-0000000006a3")
+
+(defn- cdj-state
+  "a a CDJ show with a track, b a CDJ show with neither track nor tempo, c a
+   timecode show; deck 2 plays a's track and drives, deck 3 b's."
+  []
+  (-> base-state
+      (assoc-in [:chains :shows] {cdj-a (assoc np-show :name "Strobe" :timeline/chase :djlink
+                                               :show/track {:title "Strobe" :artist "deadmau5" :isrc "X"}
+                                               :show/anchor-ms 120.0)
+                                  cdj-b (-> np-show (assoc :name "Bare" :timeline/chase :djlink)
+                                            (dissoc :timeline/tempo-bpm))
+                                  cdj-c (assoc np-show :name "TC" :timeline/chase :mtc)})
+      (assoc-in [:backend :djlink] {:state :online
+                                    :decks {2 {:show-id cdj-a :playing? true :master? true}
+                                            3 {:show-id cdj-b :playing? true}}
+                                    :driving 2})))
+
+(deftest show-sync-and-cdj-deck-test
+  (let [ctx (context (cdj-state))]
+    (is (= {:player 2 :show-id cdj-a :playing? true} (fx/sub-ctx ctx subs/djlink-driving)))
+    (is (= [:djlink :djlink :mtc] (mapv #(fx/sub-ctx ctx subs/show-sync %) [cdj-a cdj-b cdj-c])))
+    (is (= 2 (fx/sub-ctx ctx subs/show-cdj-deck cdj-a)) "the driving deck plays a's track")
+    (is (nil? (fx/sub-ctx ctx subs/show-cdj-deck cdj-b)) "deck 3 has b loaded, but doesn't drive")
+    (testing "the deck's show is no CDJ show (switched to Off): no deck"
+      (is (nil? (fx/sub-ctx (fx/swap-context ctx update-in [:chains :shows cdj-a] dissoc :timeline/chase)
+                            subs/show-cdj-deck cdj-a))))
+    (testing "nobody drives"
+      (let [ctx' (fx/swap-context ctx assoc-in [:backend :djlink :driving] nil)]
+        (is (nil? (fx/sub-ctx ctx' subs/djlink-driving)))
+        (is (nil? (fx/sub-ctx ctx' subs/show-cdj-deck cdj-a)))))
+    (testing "a deck change that isn't the driving deck's show keeps the value"
+      (let [v (fx/sub-ctx ctx subs/djlink-driving)
+            ctx' (fx/swap-context ctx update-in [:backend :djlink :decks] assoc-in [3 :playing?] false)
+            ctx'' (fx/swap-context ctx' assoc-in [:backend :djlink :decks 2 :on-air?] true)]
+        (is (identical? v (fx/sub-ctx ctx' subs/djlink-driving)))
+        (is (= v (fx/sub-ctx ctx'' subs/djlink-driving)))))))
+
+(deftest show-cdj-problem-test
+  (let [ctx (context (cdj-state))
+        problem #(fx/sub-ctx %1 subs/show-cdj-problem %2)]
+    (is (nil? (problem ctx cdj-a)) "a track and a tempo")
+    (is (= {:reason :no-track} (problem ctx cdj-b)) "the track comes first")
+    (is (= {:reason :no-bpm}
+           (problem (fx/swap-context ctx assoc-in [:chains :shows cdj-b :show/track] {:title "Bare"}) cdj-b)))
+    (is (nil? (problem ctx cdj-c)) "a timecode show: the timecode problem's to say")
+    (is (nil? (problem ctx #uuid "00000000-0000-0000-0000-0000000006ff")) "no such show")))
+
+(deftest show-alignment-test
+  (let [ctx (context (cdj-state))
+        align #(fx/sub-ctx %1 subs/show-alignment %2)]
+    (is (= {:anchor-ms 120.0 :track {:title "Strobe" :artist "deadmau5"} :bpm 122.7} (align ctx cdj-a))
+        "the track as title and artist only")
+    (is (= {:anchor-ms 0.0 :track nil :bpm nil} (align ctx cdj-b)) "no anchor: 0; no track; no tempo")
+    (is (nil? (align ctx #uuid "00000000-0000-0000-0000-0000000006ff")))
+    (testing "an edit to another show, or to a's clips, keeps a's value"
+      (let [v (align ctx cdj-a)]
+        (is (identical? v (align (fx/swap-context ctx assoc-in [:chains :shows cdj-b :name] "X") cdj-a)))
+        (is (identical? v (align (fx/swap-context ctx assoc-in [:chains :shows cdj-a :items] [{:id 9}]) cdj-a)))))
+    (testing "a nudge changes it"
+      (is (= 130.0 (:anchor-ms (align (fx/swap-context ctx assoc-in [:chains :shows cdj-a :show/anchor-ms] 130.0)
+                                      cdj-a)))))))
+
+(deftest now-playing-cdj-test
+  (let [ctx (context (cdj-state))
+        np #(select-keys (fx/sub-ctx % subs/now-playing) [:show-id :source :state :deck :title])]
+    (is (= {:show-id cdj-a :source :djlink :state :playing :deck 2 :title "Strobe"} (np ctx))
+        "the driving deck's CDJ show, before any intent")
+    (testing "a CDJ show a chase drives while the driving deck says nothing of it: no deck"
+      (let [ctx' (-> ctx
+                     (fx/swap-context assoc-in [:backend :djlink :driving] nil)
+                     (fx/swap-context assoc-in [:playback :active-cues (shows/play-key cdj-b)] {:chasing? true :timeline? true}))]
+        (is (= {:show-id cdj-b :source :djlink :state :playing :deck nil :title "Bare"} (np ctx')))))
+    (testing "a timecode show stays :timecode, without :deck"
+      (let [s (-> (cdj-state)
+                  (assoc-in [:backend :djlink :driving] nil)
+                  (assoc-in [:playback :active-cues (shows/play-key cdj-c)] {:chasing? true :timeline? true}))
+            v (fx/sub-ctx (context s) subs/now-playing)]
+        (is (= :timecode (:source v)))
+        (is (not (contains? v :deck)))))
+    (testing "the show played by hand still wins while it plays"
+      (let [s (-> (cdj-state)
+                  (assoc-in [:ui :shows :manual] cdj-c)
+                  (assoc-in [:playback :active-cues (shows/play-key cdj-c)] {:run (random-uuid)}))]
+        (is (= :manual (:source (fx/sub-ctx (context s) subs/now-playing))))))
+    (testing "a deck change elsewhere leaves it identical"
+      (let [v (fx/sub-ctx ctx subs/now-playing)]
+        (is (identical? v (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :djlink :decks 3 :playing?] false)
+                                      subs/now-playing)))))))
