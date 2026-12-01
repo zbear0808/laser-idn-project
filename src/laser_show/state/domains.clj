@@ -202,6 +202,12 @@
                        :unsaved-confirm {:open? false
                                          :pending nil}
                        :rig-report {:open? false}
+                       ;; File → Import from rekordbox… (events/handlers/
+                       ;; rekordbox_import.clj, its closed)
+                       :rekordbox-import {:open? false :request-id nil :reading? false
+                                          :source nil :library nil :error nil
+                                          :playlist-id nil :rows []
+                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps 30}}
                        :confirm {:open? false}
                        :about {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}

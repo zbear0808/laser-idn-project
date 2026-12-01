@@ -203,3 +203,10 @@
      :counts counts
      :rows rows
      :timecode tc-result}))
+
+(defn preview
+  "What applying rows would do now, for the dialog (its TC column, counts
+   and offset list): apply-import with placeholder keys [::new n] for the
+   shows it would create. nil rows: an empty preview."
+  [shows rows timecode]
+  (apply-import (or shows {}) (or rows []) {:new-key-fn (fn [n] [::new n]) :timecode timecode}))
