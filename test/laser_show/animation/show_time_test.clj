@@ -58,7 +58,7 @@
 (defn- step
   "One step at now-ms with app state as it is now: {:runtime :reports}."
   ([runtime now-ms] (step runtime now-ms nil))
-  ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) mtc-pos now-ms)))
+  ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) {:mtc mtc-pos} now-ms)))
 
 (defn- run-at
   "The runtime after stepping at each of now-mss in turn."
@@ -859,7 +859,7 @@
       (let [undos (count (get-in (state/get-raw-state) [:history :undo-stack]))]
         (follow! CS false)
         (is (= (inc undos) (count (get-in (state/get-raw-state) [:history :undo-stack]))))
-        (is (= "Set Follow Timecode" (history/undo-label (:history (state/get-raw-state)))))
+        (is (= "Set Sync" (history/undo-label (:history (state/get-raw-state)))))
         (handle! {:event/type :edit/undo})
         (let [v (version CS)
               undone (state/get-raw-state)]
@@ -889,7 +889,7 @@
     (is (= [true {B b C nil} C] (transport)) "C:k1, B:b")
     (testing "a snapshot that lost C's cue but kept its marker: the Off for that marker"
       (is (= [(off-report C nil [:chase k1])]
-             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) (mtc-at 100) 100.0)))))
+             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) {:mtc (mtc-at 100)} 100.0)))))
     (testing "clearing C instead: no C position, nothing drawn there, no Off"
       (state/reset-state! playing)
       (handle! {:event/type :grid/clear-cell :col 2 :row 0})

@@ -678,8 +678,8 @@
         options (snap-options ruler-opts)
         locked (:timeline/tempo-bpm cue)
         playing? (= :playing transport)
-        chasing? (playback/chases-mtc? cue)
-        chase-tip "Following MIDI timecode"]
+        chasing? (playback/chases? cue)
+        chase-tip (if (playback/chases-djlink? cue) "Following the CDJs" "Following MIDI timecode")]
     {:fx/type :h-box
      :style-class "tl-toolbar"
      :children
@@ -700,7 +700,7 @@
                              :disable (or chasing? (= :stopped transport))
                              :on-action {:event/type :timeline/stop :show-id show-id}})
                {:fx/type readout :show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
-               (when chasing? {:fx/type mtc-chip})
+               (when (playback/chases-mtc? cue) {:fx/type mtc-chip})
                (separator)
                {:fx/type :label
                 :id "timeline-tempo"

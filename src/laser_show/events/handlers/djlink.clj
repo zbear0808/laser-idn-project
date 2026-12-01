@@ -18,7 +18,10 @@
 
    :djlink/decks gives each deck whose track changed its show (deck-show)
    and picks the deck that drives the lasers (decks/driving, the deck rule,
-   Q-1 A)."
+   Q-1 A). When the library's track identities change instead (an import,
+   an edit, a delete, undo, New, Open), the timeline middleware
+   (events.handlers.timeline/wrap-normalize-timelines) finds every loaded
+   deck's show again (rematch-decks)."
   (:require [laser-show.djlink.decks :as decks]
             [laser-show.events.helpers :as h]
             [laser-show.rekordbox.match :as match]))
@@ -63,6 +66,43 @@
                                            (= track (:track old)) (:show-id old)
                                            :else (deck-show state track)))])))
         new-decks))
+
+(defn identities-changed?
+  "Could a deck's show (deck-show) differ between the show libraries old
+   and new ({id show})? Only a show's :show/track decides a :matched
+   result (rekordbox.match: a name alone is only ever suggested), so: a
+   show added or removed, or one whose :show/track changed. identical?
+   first, so an edit of a show's clips costs a pointer check per show."
+  [old new]
+  (and (not (identical? old new))
+       (or (not= (count old) (count new))
+           (boolean (some (fn [[id show]]
+                            (let [o (get old id ::none)]
+                              (or (identical? o ::none)
+                                  (let [a (:show/track show) b (:show/track o)]
+                                    (and (not (identical? a b)) (not= a b))))))
+                          new)))))
+
+(defn rematch-decks
+  "state with each loaded deck's show found again (deck-show) in its
+   library and the driving deck picked again (decks/driving), when the
+   library's identities changed since old-shows (identities-changed?): a
+   show given the loaded track's identity (an import, an edit) is found
+   while the deck has it, and a deleted show or one that lost its track
+   stops driving. Otherwise state as it is. At most six decks; no matching
+   unless the identities changed."
+  [state old-shows]
+  (let [ds (get-in state (conj path :decks))]
+    (if (or (empty? ds) (not (identities-changed? old-shows (get-in state [:chains :shows]))))
+      state
+      (let [ds' (into (sorted-map)
+                      (map (fn [[n deck]] [n (assoc deck :show-id (deck-show state (:track deck)))]))
+                      ds)]
+        (if (= ds ds')
+          state
+          (update-in state path assoc
+                     :decks ds'
+                     :driving (decks/driving ds' (boolean (get-in state (conj path :mixer?))))))))))
 
 
 ;; Turning the connection on and off

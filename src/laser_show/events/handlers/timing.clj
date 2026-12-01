@@ -189,7 +189,7 @@
     {:state (if (and (some? run)
                      (= run (:run intent))
                      (not (:chasing? intent))
-                     (not (playback/chases-mtc? (shows/cue-at state cell)))
+                     (not (playback/chases? (shows/cue-at state cell)))
                      (= position-ids (cue-timing/position-ids playback cell)))
               (update state :playback cue-timing/deactivate-cue cell)
               state)}))

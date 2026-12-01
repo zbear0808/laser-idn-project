@@ -82,9 +82,10 @@
     ;; audience
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
-    ;; A show's timecode (timeline shows S4): it starts or stops light, as
-    ;; timecode runs through the show
-    :shows/set-timecode
+    ;; A show's timecode (timeline shows S4) and its sync, Off, Timecode or
+    ;; CDJ (rekordbox plan R5): it starts or stops light, as timecode runs
+    ;; or a deck plays through the show
+    :shows/set-timecode :shows/set-sync
     ;; A show's tempo and TC start move what lights when, and deleting one
     ;; can stop it mid-show (plans/2026-11-25-timeline-shows 00 §6); the
     ;; table's edit of either is refused by commit-edit-refused?

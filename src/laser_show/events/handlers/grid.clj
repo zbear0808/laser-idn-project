@@ -44,7 +44,7 @@
   ([state col row] (start-cue state col row {}))
   ([state col row {:keys [decay-beats hold? run]}]
    (let [cue (get-in state [:chains :cue-chains [col row]])]
-     (if (playback/chases-mtc? cue)
+     (if (playback/chases? cue)
        state
        (-> state
            (update :playback cue-timing/activate-cue [col row] (or run (random-uuid))
@@ -79,7 +79,7 @@
    for an episode (stop-chase)?"
   [state cell]
   (and (contains? (get-in state [:playback :chase-stopped]) cell)
-       (playback/chases-mtc? (get-in state [:chains :cue-chains cell]))))
+       (playback/chases? (get-in state [:chains :cue-chains cell]))))
 
 (defn- follow-again
   "state with the cue at cell following timecode again: its stop let go

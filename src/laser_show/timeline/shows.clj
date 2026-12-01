@@ -87,22 +87,30 @@
         (compare (pr-str a) (pr-str b))))))
 
 
-;; Shows that follow timecode
+;; Shows that follow timecode or the CDJs
 
 (defn- follows-mtc? [cue]
   (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
 
+(defn- follows-djlink? [cue]
+  (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))
+
+(defn- chased? [cue]
+  (or (follows-mtc? cue) (follows-djlink? cue)))
+
 (defn playable-shows
-  "{(play-key id) show} for every show that follows MIDI timecode: the cues
-   the show clock's chase walks (show-time/chase). Only followers, as
-   playback/apply-chase visits every entry it is given. Until the grid
-   holds no timelines (plans/2026-11-25-timeline-shows S2), grid cells whose
-   cue follows timecode are merged in too, keyed by their cell."
+  "{(play-key id) show} for every show that follows MIDI timecode or the
+   CDJs: the cues the show clock's chase walks (show-time/chase). Only
+   followers, as playback/apply-chase and apply-djlink-chase visit every
+   entry they are given. Until the grid holds no timelines
+   (plans/2026-11-25-timeline-shows S2), grid cells whose cue follows are
+   merged in too, keyed by their cell (a deck only ever drives a show, so
+   a grid cue following the CDJs never plays)."
   [state]
-  (let [grid (reduce-kv (fn [acc cell cue] (if (follows-mtc? cue) (assoc acc cell cue) acc))
+  (let [grid (reduce-kv (fn [acc cell cue] (if (chased? cue) (assoc acc cell cue) acc))
                         {}
                         (or (get-in state [:chains :cue-chains]) {}))]
-    (reduce-kv (fn [acc id show] (if (follows-mtc? show) (assoc acc (play-key id) show) acc))
+    (reduce-kv (fn [acc id show] (if (chased? show) (assoc acc (play-key id) show) acc))
                grid
                (or (get-in state [:chains :shows]) {}))))
 
@@ -192,26 +200,84 @@
           (recur kept more (conj bad [id p]))
           (recur (assoc kept id (get ranges id)) more bad))))))
 
+
+;; Following the CDJs (rekordbox plan RK-8)
+
+(defn- has-track? [show]
+  (let [t (:show/track show)]
+    (and (map? t) (boolean (seq t)))))
+
+(defn djlink-problem
+  "Why show can't follow the CDJs, or nil: {:reason :no-track} without a
+   :show/track (the deck finds its show by the track: rekordbox.match),
+   {:reason :no-bpm} without a locked tempo, {:reason :empty} when its
+   length is 0. It never overlaps anything: a CDJ show is picked by its
+   track, not by a timecode range."
+  [show]
+  (let [bpm (:timeline/tempo-bpm show)
+        len (model/effective-length show)]
+    (cond
+      (not (has-track? show)) {:reason :no-track}
+      (not (and (number? bpm) (pos? bpm))) {:reason :no-bpm}
+      (not (and (number? len) (pos? len))) {:reason :empty}
+      :else nil)))
+
+(defn sync-problem
+  "Why show id of library ({id show}) can't take the sync sync (nil, :mtc
+   or :djlink), or nil when it can (or there is no such show): for :mtc
+   timecode-problem's (TS-6, against the other shows following timecode;
+   CDJ shows take no part), for :djlink djlink-problem's; Off is always
+   fine. global-bpm is accepted for symmetry with the table's other
+   readers and not used: both syncs need the show's own locked tempo."
+  ([library id sync] (sync-problem library id sync nil))
+  ([library id sync _global-bpm]
+   (when-let [show (get library id)]
+     (case sync
+       :mtc (timecode-problem library id)
+       :djlink (djlink-problem show)
+       nil))))
+
+(defn invalid-sync-ids
+  "The changed shows (ids in changed-ids) whose sync an edit left
+   impossible, as [[id problem] …]: those following MTC as
+   invalid-timecode-ids gives them, then those following the CDJs with a
+   djlink-problem (it lost its track, its BPM or its length), in (str id)
+   order. CDJ shows never overlap (RK-8)."
+  [shows changed-ids]
+  (into (invalid-timecode-ids shows changed-ids)
+        (keep (fn [id]
+                (let [show (get shows id)]
+                  (when (follows-djlink? show)
+                    (when-let [p (djlink-problem show)] [id p])))))
+        (sort-by str (set changed-ids))))
+
 (defn invariant-violations
   "Every breach of TS-6 among the shows that follow MTC, as [[id problem] …]
    (problem as timecode-problem's): no locked tempo, empty, or overlapping
-   an earlier-starting one. [] when they all hold. For tests."
+   an earlier-starting one; then every show following the CDJs that can't
+   (djlink-problem: no track, no locked tempo, empty), in (str id) order.
+   CDJ shows take no part in the overlap rule. [] when they all hold. For
+   tests."
   [shows]
   (let [enabled (by-id-str (filter #(follows-mtc? (val %)) (or shows {})))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)
         ranged (sort-by (juxt (comp :start second) (comp str first))
-                        (keep (fn [[id show]] (when-let [r (tc-range show)] [id r])) enabled))]
-    (into (vec unranged)
-          (second
-           (reduce (fn [[latest bad] [id r :as entry]]
-                     ;; latest: the [id range] seen so far that ends last
-                     (let [[lid lr] latest]
-                       [(if (or (nil? latest) (> (:end r) (:end lr))) entry latest)
-                        (if (and latest (tc-overlap? r lr))
-                          (conj bad [id {:reason :overlap :with lid :range lr}])
-                          bad)]))
-                   [nil []]
-                   ranged)))))
+                        (keep (fn [[id show]] (when-let [r (tc-range show)] [id r])) enabled))
+        djlink (keep (fn [[id show]] (when (follows-djlink? show)
+                                       (when-let [p (djlink-problem show)] [id p])))
+                     (by-id-str (or shows {})))]
+    (-> (vec unranged)
+        (into (second
+               (reduce (fn [[latest bad] [id r :as entry]]
+                         ;; latest: the [id range] seen so far that ends last
+                         (let [[lid lr] latest]
+                           [(if (or (nil? latest) (> (:end r) (:end lr))) entry latest)
+                            (if (and latest (tc-overlap? r lr))
+                              (conj bad [id {:reason :overlap :with lid :range lr}])
+                              bad)]))
+                       [nil []]
+                       ranged)))
+        (into djlink))))
 
 (defn title
   "What a notice calls show: its :name, or \"Untitled\"."

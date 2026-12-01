@@ -7,6 +7,8 @@
    - Playing by hand (:shows/play, :shows/stop: one show at a time, TS-9)
    - A trigger's toggle (:shows/toggle-run: a pad starts or stops its own
      show as a grid press does, TS-11)
+   - A show's sync (:shows/set-sync: Off, Timecode or CDJ; rekordbox plan
+     R5; :shows/set-timecode, the TC column's tick, stays)
    - The Shows table (S3): metadata, tempo and TC start edits, the one
      edit field, Duplicate, Delete, and the table's search, sort and
      selection; :from-row and :from-selection name shows as the table
@@ -59,15 +61,16 @@
     (some? chase-id) (assoc-in [:playback :chase-stopped k] chase-id)))
 
 (defn- chase-stopped?
-  "Is show k one that follows timecode and that a toggle stopped for an
-   episode (stop-chase)?"
+  "Is show k one that follows a chase source (timecode or the CDJs) and
+   that a toggle stopped for an episode (stop-chase)?"
   [state k]
   (and (contains? (get-in state [:playback :chase-stopped]) k)
-       (playback/chases-mtc? (shows/cue-at state k))))
+       (playback/chases? (shows/cue-at state k))))
 
 (defn- follow-again
-  "state with show k following timecode again: the show clock takes it over
-   at its next tick while timecode runs inside it."
+  "state with show k following its source again: the show clock takes it
+   over at its next tick while timecode runs (or its deck plays) inside
+   it."
   [state k]
   (update-in state [:playback :chase-stopped] dissoc k))
 
@@ -162,11 +165,12 @@
 
 (defn- handle-toggle-run
   "A trigger's toggle of show :show-id, as a grid press on a timeline cell:
-   - timecode drives it: stopped for this episode, until timecode enters
-     it again (stop-chase);
-   - so stopped: it follows timecode again (follow-again);
+   - timecode or a CDJ drives it: stopped for this episode, until its
+     source enters it again (stop-chase);
+   - so stopped: it follows again (follow-again);
    - it plays: stopped;
-   - it follows timecode but isn't driven: left alone, timecode starts it;
+   - it follows timecode or the CDJs but isn't driven: left alone, its
+     source starts it;
    - otherwise: started from beat 0, with the :cue pulse every cue start
      gives the tap reactions.
    [:ui :shows :manual] is left alone: a pad plays its own show."
@@ -178,14 +182,21 @@
                 (:chasing? intent) (stop-chase state k (:chase-id intent))
                 (some? intent) (stop-show state k)
                 (chase-stopped? state k) (follow-again state k)
-                (playback/chases-mtc? show) state
+                (playback/chases? show) state
                 :else (-> (start-show state k)
                           (update-in [:playback :pulses :cue :id] (fnil inc 0))))})
     {:state state}))
 
+(defn- by-hand-refusal
+  "Why show, which follows a chase source, can't be played by hand."
+  [show]
+  (if (playback/chases-djlink? show)
+    "Follows the CDJs. Set Sync to Off to play it by hand."
+    "Follows timecode. Untick TC to play it by hand."))
+
 (defn- handle-play
   "Play show :show-id by hand, from beat 0 (TS-9). A show that follows
-   timecode is refused with a notice. The show played by hand before it
+   timecode or the CDJs is refused with a notice (by-hand-refusal). The show played by hand before it
    ([:ui :shows :manual]) stops, unless timecode drives it; grid cues play
    on. :manual becomes this show."
   [{:keys [show-id state]}]
@@ -196,8 +207,8 @@
       (nil? show)
       {:state state}
 
-      (playback/chases-mtc? show)
-      (h/show-notice state "Follows timecode. Untick TC to play it by hand." :info)
+      (playback/chases? show)
+      (h/show-notice state (by-hand-refusal show) :info)
 
       :else
       {:state (cond-> state
@@ -214,7 +225,7 @@
    it again. A show timecode drives is left alone."
   [{:keys [state]}]
   (let [manual (get-in state [:ui :shows :manual])]
-    (if (or (nil? manual) (playback/chases-mtc? (show-at state manual)))
+    (if (or (nil? manual) (playback/chases? (show-at state manual)))
       {:state state}
       {:state (stop-show state (shows/play-key manual))})))
 
@@ -551,13 +562,13 @@
   "The table's selection, as JavaFX shows it after a gesture."
   [{:keys [show-ids state]}]
   {:state (assoc-in state [:ui :shows :selected] (set show-ids))})
-;; Timecode (S4)
+;; Sync (S4; rekordbox plan R5): Off, Timecode or CDJ
 
 
 (defn- timecode-order
-  "The show ids of ids in the library, in the order :shows/set-timecode
-   takes them: the Shows table's (shows/visible-ids), then the ones it
-   doesn't show, by (str id)."
+  "The show ids of ids in the library, in the order :shows/set-sync takes
+   them: the Shows table's (shows/visible-ids), then the ones it doesn't
+   show, by (str id)."
   [state ids]
   (let [library (get-in state [:chains :shows])
         ids (into #{} (filter #(contains? library %)) ids)
@@ -565,42 +576,46 @@
     (into visible (sort-by str (remove (set visible) ids)))))
 
 (defn- refusal-text
-  "The notice for the shows :shows/set-timecode couldn't enable: refused
-   [[id problem] …] (shows/timecode-problem's), library the shows checked
-   against (01 §4.2)."
-  [library refused]
+  "The notice for the shows :shows/set-sync couldn't give sync (:mtc or
+   :djlink): refused [[id problem] …] (shows/sync-problem's), library the
+   shows checked against (01 §4.2)."
+  [library refused sync]
   (let [name-of #(str "'" (shows/title (get library %)) "'")]
     (if (= 1 (count refused))
       (let [[id {:keys [reason with range]}] (first refused)]
         (str (name-of id)
              (case reason
-               :no-bpm " needs a BPM to follow timecode"
+               :no-track " needs a track. Import it from rekordbox first."
+               :no-bpm (if (= :djlink sync) " needs a BPM to follow the CDJs" " needs a BPM to follow timecode")
                :empty " is empty"
                :overlap (str " overlaps " (name-of with) " (" (shows/tc-range-text range) ")"))))
       (str (count refused) " shows not enabled: "
            (str/join ", " (map (fn [[id {:keys [reason with]}]]
                                  (str (name-of id) " ("
                                       (case reason
+                                        :no-track "needs a track"
                                         :no-bpm "needs a BPM"
                                         :empty "empty"
                                         :overlap (str "overlaps " (name-of with)))
                                       ")"))
                                refused))))))
 
-(defn- enable-timecode
-  "Turn timecode on for ids (timecode-order), each checked against the
-   shows that follow already and the ones before it (TS-6). Those that pass
-   go on in one edit, \"Enable Timecode\"; any refused are named in a
-   notice. All refused: the notice only, so no undo step."
-  [state ids]
+(defn- enable-sync
+  "Give ids (timecode-order) the sync sync (:mtc or :djlink), each checked
+   (shows/sync-problem): timecode against the shows that follow it already
+   and the ones before it (TS-6), the CDJs for a track and a BPM (RK-8).
+   Those that pass go on in one edit labelled label; any refused are named
+   in a notice. All refused: the notice only, so no undo step. A show
+   already so is left alone."
+  [state ids sync label]
   (let [[library on refused]
         (reduce (fn [[library on refused :as acc] id]
                   (let [show (get library id)]
-                    (if (= :mtc (:timeline/chase show))
+                    (if (= sync (:timeline/chase show))
                       acc
-                      (if-let [p (shows/timecode-problem library id)]
+                      (if-let [p (shows/sync-problem library id sync)]
                         [library on (conj refused [id p])]
-                        [(assoc library id (model/apply-op show {:op :set-chase :source :mtc}))
+                        [(assoc library id (model/apply-op show {:op :set-chase :source sync}))
                          (conj on id)
                          refused]))))
                 [(get-in state [:chains :shows]) [] []]
@@ -608,39 +623,62 @@
         state' (assoc-in state [:chains :shows] library)]
     (cond
       (and (empty? on) (empty? refused)) {:state state}
-      (empty? on) (h/show-notice state (refusal-text library refused) :warning)
-      (empty? refused) {:state state' :history/description "Enable Timecode"}
-      :else (assoc (h/show-notice state' (refusal-text library refused) :warning)
-                   :history/description "Enable Timecode"))))
+      (empty? on) (h/show-notice state (refusal-text library refused sync) :warning)
+      (empty? refused) {:state state' :history/description label}
+      :else (assoc (h/show-notice state' (refusal-text library refused sync) :warning)
+                   :history/description label))))
 
-(defn- disable-timecode
-  "Turn timecode off for ids: never refused. \"Disable Timecode\"."
-  [state ids]
+(defn- disable-sync
+  "Turn the sync off for those of ids whose :timeline/chase off? accepts:
+   never refused. One edit labelled label."
+  [state ids off? label]
   (let [library (get-in state [:chains :shows])
         library' (reduce (fn [library id]
-                           (if (= :mtc (get-in library [id :timeline/chase]))
+                           (if (off? (get-in library [id :timeline/chase]))
                              (update library id model/apply-op {:op :set-chase :source nil})
                              library))
                          library
                          ids)]
     (if (identical? library library')
       {:state state}
-      {:state (assoc-in state [:chains :shows] library') :history/description "Disable Timecode"})))
+      {:state (assoc-in state [:chains :shows] library') :history/description label})))
+
+(defn- event-ids
+  "The shows a sync event means, in timecode-order: :from-row and
+   :from-selection as target-ids reads them, else :show-ids and :show-id."
+  [state {:keys [show-ids show-id] :as event}]
+  (timecode-order state
+                  (if (or (contains? event :from-row) (contains? event :from-selection))
+                    (target-ids state event)
+                    (cond-> (set show-ids) (some? show-id) (conj show-id)))))
+
+(def sync-labels
+  "The undo label of each sync :shows/set-sync sets."
+  {:mtc "Sync to Timecode" :djlink "Sync to CDJ" nil "Sync Off"})
+
+(defn- handle-set-sync
+  "The Sync column's choice: :sync nil (Off), :mtc (Timecode) or :djlink
+   (CDJ) for the shows the event means (event-ids; the choice's :fx/event
+   when the event has no :sync). Timecode and CDJ are checked
+   (enable-sync); Off is never refused. Anything else changes nothing."
+  [{:keys [state] :as event}]
+  (let [sync (if (contains? event :sync) (:sync event) (:fx/event event))
+        ids (event-ids state event)]
+    (case sync
+      (:mtc :djlink) (enable-sync state ids sync (sync-labels sync))
+      nil (disable-sync state ids some? (sync-labels nil))
+      {:state state})))
 
 (defn- handle-set-timecode
-  "The TC column's tick: timecode on (:enabled? true) or off for the shows
-   :show-ids (or the one :show-id; :from-row and :from-selection as
-   target-ids reads them; :on? reads as :enabled?). On is checked against
-   TS-6 (enable-timecode); a show already so, or missing, is left alone
-   (07 §4.5)."
-  [{:keys [show-ids show-id enabled? on? state] :as event}]
-  (let [ids (timecode-order state
-                            (if (or (contains? event :from-row) (contains? event :from-selection))
-                              (target-ids state event)
-                              (cond-> (set show-ids) (some? show-id) (conj show-id))))]
+  "The TC column's tick (before the Sync column; it stays working):
+   timecode on (:enabled? true; :on? reads as :enabled?), as :shows/set-sync
+   :mtc, \"Enable Timecode\", or off for the shows following timecode
+   (one following the CDJs is left alone), \"Disable Timecode\"."
+  [{:keys [enabled? on? state] :as event}]
+  (let [ids (event-ids state event)]
     (if (if (contains? event :enabled?) enabled? on?)
-      (enable-timecode state ids)
-      (disable-timecode state ids))))
+      (enable-sync state ids :mtc "Enable Timecode")
+      (disable-sync state ids #{:mtc} "Disable Timecode"))))
 
 
 
@@ -652,10 +690,11 @@
 
 
 (defn- by-hand?
-  "Can show id be played by hand: it is there and doesn't follow timecode?"
+  "Can show id be played by hand: it is there and follows neither timecode
+   nor the CDJs?"
   [state id]
   (let [show (show-at state id)]
-    (and (some? show) (not (playback/chases-mtc? show)))))
+    (and (some? show) (not (playback/chases? show)))))
 
 (defn- manual-intent [state manual]
   (get-in state [:playback :active-cues (shows/play-key manual)]))
@@ -759,6 +798,7 @@
     :shows/set-sort (handle-set-sort event)
     :shows/select (handle-select event)
     :shows/set-timecode (handle-set-timecode event)
+    :shows/set-sync (handle-set-sync event)
     :shows/toggle-play (handle-toggle-play event)
     :shows/seek (handle-seek event)
     :shows/next (handle-step event 1)

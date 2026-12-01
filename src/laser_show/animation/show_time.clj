@@ -15,9 +15,10 @@
    - [:playback :active-cues key]: an intent, with no position:
      {:run id :timeline? :start-beat :paused? :seek {:id :beat} :decay-beats :hold?},
      or {:chasing? true :timeline? true :chase-id k} for a timeline following
-     MIDI timecode, k the episode it was installed for;
-   - [:playback :chase-sources]: the version of each cue following timecode,
-     which an episode belongs to (timeline.playback/source-version);
+     MIDI timecode or the CDJs (a chase source), k the episode it was
+     installed for;
+   - [:playback :chase-sources]: the version of each cue following a chase
+     source, which an episode belongs to (timeline.playback/source-version);
    - [:playback :chase-stopped]: {key chase-id}, a follower a press
      stopped for that episode, which the clock goes on chasing unseen
      (chase's :stopped?) until a new one begins there;
@@ -68,8 +69,9 @@
    :vibe-sent {}})
 
 (defonce ^{:doc "Show time ({:tick :t0-ns :global :pulse-clock :pulses {source stamp}
-                 :runs {run-id timing} :chase {key timing, with its :chase-id and
-                 :start} :applied {kind request-id}
+                 :runs {run-id timing} :chase {key timing, with its :chase-id,
+                 :start and :source (:mtc, or :djlink with :player and :deck)}
+                 :applied {kind request-id}
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
                  :routing-cache {:inputs :routing}}, the last routing and what it
                  was worked out from, routing.rig/cached-routing). Only the show
@@ -151,9 +153,10 @@
 ;; Runs: one per intent, keyed by run id
 
 (defn- chased?
-  "Is the key's cue driven by timecode rather than its own run?"
+  "Is the key's cue driven by a chase source (timecode or the CDJs) rather
+   than its own run?"
   [intent cue]
-  (or (:chasing? intent) (playback/chases-mtc? cue)))
+  (or (:chasing? intent) (playback/chases? cue)))
 
 (defn- run-for
   "The run the intent names (started now if the runtime doesn't have it yet),
@@ -231,31 +234,58 @@
          (= doc (document-id state))
          (= version (playback/source-version state k)))))
 
+(defn- djlink-deck
+  "The deck a CDJ episode belongs to, from the tick's CDJ inputs: [driving
+   player, its track identity]. Another deck driving, or another track on
+   it, is another episode; a seek or a loop on the same deck isn't."
+  [djlink]
+  [(:driving djlink) (:track djlink)])
+
+(defn- same-source?
+  "Is the episode timing still of its source as the tick's inputs give it:
+   always for timecode, for the CDJs only while the same deck (djlink-deck)
+   drives."
+  [timing djlink]
+  (or (not= :djlink (:source timing))
+      (= (:deck timing) (djlink-deck djlink))))
+
 (defn- chase
-  "The chased cues one tick on (playback/apply-chase): from the episodes
-   still of their cue (current-episode?: none of another show's, of a cue
-   replaced or no longer following), every following timeline inside its
-   window at the timecode's beat: a show's or, until the grid holds no
-   timelines, a grid cell's (shows/playable-shows). An episode keeps its
-   timing and :chase-id while timecode runs, freewheels or locates inside
-   the window; a cue entering it, again or for the first time, starts a new
-   one at the timecode's beat, with :chase-id [document-id key version
-   origin-ns tick] (the clock's :t0-ns and this tick's number) and :start,
-   what may start the transport for it, as it was then: {:restart (the
-   restart request's id) :allowed? (free-to-start?)}. One a press stopped
+  "The chased cues one tick on (playback/apply-chase for the timelines
+   following timecode, playback/apply-djlink-chase for those following the
+   CDJs): from the episodes still of their cue (current-episode?: none of
+   another show's, of a cue replaced or no longer following) and of their
+   source (same-source?: a CDJ episode only while the same deck, with the
+   same track, drives), every following timeline inside its window at its
+   source's beat: a show's or, until the grid holds no timelines, a grid
+   cell's (shows/playable-shows). An episode keeps its timing and
+   :chase-id while timecode runs, freewheels or locates inside the window,
+   or its deck plays, seeks or loops inside it; a cue entering it, again or
+   for the first time, starts a new one at the source's beat, with
+   :chase-id [document-id key version origin-ns tick] (the clock's :t0-ns
+   and this tick's number), :source (:mtc or :djlink; a CDJ one also with
+   :player, the driving deck, and :deck, djlink-deck) and :start, what may
+   start the transport for it, as it was then: {:restart (the restart
+   request's id) :allowed? (free-to-start?)}. One a press stopped
    ([:playback :chase-stopped], follow-up B7) goes on as the same episode,
    :stopped? true: it is neither drawn, positioned nor reported."
-  [runtime state mtc-pos bpm now-ms]
-  (let [seed (into {} (filter (fn [[k timing]] (current-episode? state k timing))) (:chase runtime))
+  [runtime state {:keys [mtc djlink]} bpm now-ms]
+  (let [seed (into {} (filter (fn [[k timing]] (and (current-episode? state k timing)
+                                                    (same-source? timing djlink))))
+                   (:chase runtime))
         stopped (get-in state [:playback :chase-stopped])
-        chased (:active-cues (playback/apply-chase {:active-cues seed}
-                                                   (shows/playable-shows state)
-                                                   mtc-pos bpm now-ms))
+        cues (shows/playable-shows state)
+        chased (-> {:active-cues seed}
+                   (playback/apply-chase cues mtc bpm now-ms)
+                   (playback/apply-djlink-chase cues djlink bpm now-ms)
+                   :active-cues)
         entry (fn [k]
-                {:chase-id [(document-id state) k (playback/source-version state k)
-                            (:t0-ns runtime) (inc (long (:tick runtime 0)))]
-                 :start {:restart (get-in state [:playback :requests :restart :id])
-                         :allowed? (free-to-start? state)}})]
+                (merge {:chase-id [(document-id state) k (playback/source-version state k)
+                                   (:t0-ns runtime) (inc (long (:tick runtime 0)))]
+                        :start {:restart (get-in state [:playback :requests :restart :id])
+                                :allowed? (free-to-start? state)}}
+                       (if (playback/chases-djlink? (get cues k))
+                         {:source :djlink :player (:driving djlink) :deck (djlink-deck djlink)}
+                         {:source :mtc})))]
     (assoc runtime :chase
            (reduce-kv (fn [acc k timing]
                         (let [timing (if (:chase-id timing) timing (merge timing (entry k)))
@@ -287,7 +317,7 @@
         ks (sort shows/key-order
                  (distinct (concat (keys chase)
                                    (keep (fn [[k intent]]
-                                           (when (or (:chasing? intent) (playback/chases-mtc? (shows/cue-at state k)))
+                                           (when (or (:chasing? intent) (playback/chases? (shows/cue-at state k)))
                                              k))
                                          intents))))]
     (keep (fn [k]
@@ -355,27 +385,40 @@
 (defn step
   "Show time one tick on, at now-ms (fractional milliseconds on the clock's
    monotonic time base), from app state's intents, requests and presses and
-   the MTC position (laser-show.input.mtc/position, or nil). Pure: returns
-   {:runtime r :reports [event …]}. In order:
+   the chase sources' inputs (nil for none):
+     {:mtc     the MTC position (laser-show.input.mtc/position), or nil
+      :djlink  the CDJs (rekordbox plan R5), or nil:
+               {:positions  {player entry} (input.djlink/positions)
+                :driving    the player driving the lasers ([:backend :djlink
+                            :driving], decks/driving), or nil
+                :show-key   the playback key of its show (shows/play-key of
+                            its deck's :show-id), or nil
+                :track      its deck's track identity (a new one is a new
+                            episode)
+                :latency-ms [:config :djlink :latency-ms]
+                :now-ns     the tick's System/nanoTime, where positions are
+                            read (decks/position-at)}}
+   Pure: returns {:runtime r :reports [event …]}. In order:
    1. requests not applied yet (restart, align, shift);
    2. runs: started, moved, paused, seeked or dropped to match the intents;
    3. every clock advanced to now-ms;
    4. the presses stamped on the pulse clock (pulses/stamp), so a press and
       the cue it starts reach the render at the same tick;
-   5. the timelines following timecode set from it (chase): an episode only
-      while its show and its cue's version are app state's, so a cue
-      removed, replaced or no longer following is gone from this tick on;
+   5. the timelines following timecode or the CDJs set from them (chase):
+      an episode only while its show and its cue's version are app
+      state's, so a cue removed, replaced or no longer following is gone
+      from this tick on;
    6. reports for app state, each at most every report-interval-ms.
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
-  [runtime state mtc-pos now-ms]
+  [runtime state inputs now-ms]
   (let [bpm (double (or (ex/bpm state) 120.0))
         rt (-> runtime
                (apply-requests (get-in state [:playback :requests]))
                (reconcile-runs state now-ms)
                (advance state bpm now-ms)
                (stamp-pulses state)
-               (chase state mtc-pos bpm now-ms)
+               (chase state inputs bpm now-ms)
                (update :tick inc))
         [sent reports] (due-reports (:sent rt) (pending-reports rt state) now-ms)]
     {:runtime (assoc rt :sent sent)
@@ -398,6 +441,38 @@
         (concat (map (fn [run] [(:cell run) (:accumulated-beats run)]) (vals (:runs runtime)))
                 (keep (fn [[k timing]] (when-not (:stopped? timing) [k (:accumulated-beats timing)])) (:chase runtime)))))
 
+(defn chase-sources
+  "{key source} of every chased cue in runtime but an episode a press
+   stopped: source :mtc (timecode drives it) or :djlink (a CDJ does)."
+  [runtime]
+  (into {} (keep (fn [[k timing]] (when-not (:stopped? timing) [k (:source timing :mtc)])))
+        (:chase runtime)))
+
+(defn djlink-player
+  "The player whose track drives a chased cue in runtime (a CDJ episode
+   not stopped), or nil."
+  [runtime]
+  (some (fn [timing] (when (and (= :djlink (:source timing)) (not (:stopped? timing)))
+                       (:player timing)))
+        (vals (:chase runtime))))
+
+(defn djlink-inputs
+  "The CDJ inputs step reads (its :djlink, see there) from app state's
+   [:backend :djlink] (the driving deck, its show and track) and
+   [:config :djlink :latency-ms], positions (input.djlink/positions) and
+   now-ns. Only lookups: no matching, no strings (the show clock calls it
+   60 times a second)."
+  [state positions now-ns]
+  (let [{:keys [driving decks]} (get-in state [:backend :djlink])
+        deck (when (some? driving) (get decks driving))
+        show-id (:show-id deck)]
+    {:positions positions
+     :driving (when (some? show-id) driving)
+     :show-key (when (some? show-id) (shows/play-key show-id))
+     :track (:track deck)
+     :latency-ms (get-in state [:config :djlink :latency-ms] 0)
+     :now-ns now-ns}))
+
 (defn active-runs
   "The cues to render: [{:cell :run :cue-chain :cue-timing} …], :cell the
    playback key and :cue-chain the cue it plays (shows/cue-at), in the order
@@ -415,7 +490,7 @@
          from-intents (u/keepv (fn [[k intent]]
                                  (cond
                                    (:chasing? intent) (entry k nil (get chase k))
-                                   (playback/chases-mtc? (shows/cue-at state k)) nil
+                                   (playback/chases? (shows/cue-at state k)) nil
                                    :else (entry k (:run intent) (get runs (:run intent)))))
                                intents)
          chased-later (keep (fn [k]
@@ -458,7 +533,10 @@
 
 (defonce ^{:private true
            :doc "The newest tick's snapshot, nil before the first: {:tick :at-ns :playing? :cues
-                 [{:cell :run :zone-frames}] :positions {key beats} :pulses (pulse-view)
+                 [{:cell :run :zone-frames}] :positions {key beats} :chase-sources {key
+                 :mtc|:djlink} (chase-sources: what drives each chased key that draws)
+                 :djlink-player (djlink-player: the CDJ whose track drives one, or nil)
+                 :pulses (pulse-view)
                  :faders {slot value} (vibes.faders/fader-values) :routing (routing.rig/routing:
                  every ref's lasers and each laser's halves, scan rate and fit, which the
                  engines compose from) :engine-inputs (multi-engine/engine-inputs: each
