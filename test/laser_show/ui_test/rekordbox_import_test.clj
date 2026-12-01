@@ -80,6 +80,16 @@
     (is (= "128.00" (ui/node-text "#rekordbox-row-0-bpm")))
     (is (= "10:37" (ui/node-text "#rekordbox-row-0-length")))
     (is (= "01:00:00:03" (ui/node-text "#rekordbox-row-0-sync")) "the preview: hour 1 plus the first downbeat")
+    (testing "back to back, with a gap: the preview follows"
+      (ui/click! robot "#rekordbox-sync-back-to-back")
+      (ui/wait-for! #(= :back-to-back (get-in (dialog) [:timecode :scheme])))
+      (ui/select! robot "#rekordbox-sync-gap" "5")
+      (ui/wait-for! #(= 5 (get-in (dialog) [:timecode :gap-s])))
+      ;; Strobe ends at 01:10:37; + 5 s, rounded up to 01:11:00, plus Innerbloom's 211 ms
+      (ui/wait-for! #(= "01:11:00:06" (ui/node-text "#rekordbox-row-1-sync")))
+      (ui/click! robot "#rekordbox-sync-hour-per-track")
+      (ui/wait-for! #(= "02:00:00:06" (ui/node-text "#rekordbox-row-1-sync")))
+      (ui/assert-no-node! "#rekordbox-sync-gap"))
     (testing "a row set to Skip"
       (ui/select! robot "#rekordbox-row-1-show" "Skip")
       (ui/wait-for! #(= :skip (get-in (dialog) [:rows 1 :choice])))
