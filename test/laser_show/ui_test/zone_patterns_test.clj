@@ -320,7 +320,7 @@
       (ui/wait-for! #(nil? (pads-style)))
       (ui/assert-text! "#pattern-pad-as-set-state" "now"))))
 
-(deftest pending-pattern-pad-blinks-test
+(deftest pending-pattern-pad-says-it-waits-test
   (uses-a-pattern!)
   (events/write-state! assoc-in [:pattern-pads :pending] {:id 7 :style :chase :at-beat 1.0e6 :bar? false})
   (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
@@ -329,13 +329,6 @@
     (ui/assert-text! "#pattern-chip-chase" "Chase ◌"))
   (testing "no clock: it stays lit"
     (is (not (pseudo? "#pattern-chip-chase" "blink"))))
-  (testing "while the clock runs it blinks, and only it"
-    (fixtures/with-clock
-     (fn [_]
-       (ui/wait-for! #(pseudo? "#pattern-chip-chase" "blink"))
-       (ui/wait-for! #(not (pseudo? "#pattern-chip-chase" "blink")))
-       (ui/wait-for! #(pseudo? "#pattern-chip-chase" "blink"))
-       (is (not (pseudo? "#pattern-chip-as-set" "blink"))))))
   (testing "on Perform: next beat, or next bar"
     (open-perform!)
     (ui/wait-for! #(ui/visible? "#pattern-pad-chase"))

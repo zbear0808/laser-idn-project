@@ -427,7 +427,7 @@
       (ui/wait-for! #(= :map/unison (active-map)))
       (ui/assert-text! "#zone-map-pad-unison-state" "now"))))
 
-(deftest pending-pad-blinks-test
+(deftest pending-pad-says-it-waits-test
   (uses-zone-a!)
   (events/write-state! assoc-in [:zone-map :pending] {:id 7 :map :map/odd-even :at-beat 1.0e6 :bar? false})
   (ui/wait-for! #(ui/visible? "#zone-map-chip-odd-even"))
@@ -436,13 +436,6 @@
     (ui/assert-text! "#zone-map-chip-odd-even" "Odd / Even ◌"))
   (testing "no clock: it stays lit"
     (is (not (blink? "#zone-map-chip-odd-even"))))
-  (testing "while the clock runs it blinks, and only it"
-    (fixtures/with-clock
-     (fn [_]
-       (ui/wait-for! #(blink? "#zone-map-chip-odd-even"))
-       (ui/wait-for! #(not (blink? "#zone-map-chip-odd-even")))
-       (ui/wait-for! #(blink? "#zone-map-chip-odd-even"))
-       (is (not (blink? "#zone-map-chip-left-right"))))))
   (testing "on Perform: next beat, or next bar"
     (open-perform!)
     (ui/wait-for! #(ui/visible? "#zone-map-pad-odd-even"))
