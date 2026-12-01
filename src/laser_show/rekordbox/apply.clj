@@ -2,12 +2,14 @@
   "Apply an import's rows to the shows. Pure.
    
    Shows are a map {show-key show}; the keys are opaque, so new shows get
-   theirs from the caller's :new-key-fn. Only show-level keys are written:
-   a show's :items and :tracks are never changed."
+   theirs from the caller's :new-key-fn (the import's handler passes
+   random-uuid, the library's ids). Only show-level keys are written: a
+   show's :items and :tracks are never changed."
   (:require [clojure.string :as str]
             [laser-show.rekordbox.match :as match]
             [laser-show.rekordbox.timecode :as rtc]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
 (defn- present [s]
@@ -60,9 +62,11 @@
       {:show-bpm s :track-bpm t})))
 
 (defn new-show
-  "An empty show for a track (Q-4): its title, info, BPM, identity, the
-   first downbeat as its anchor and the track's length in beats, with one
-   empty track to put clips on."
+  "An empty show for a track (Q-4), made as the Shows tab's New Show makes
+   one (shows/new-show: a Default folder holding one track to put clips
+   on), with the track's title as its name (else the file's, else
+   \"Untitled\"), its info, BPM, identity, the first downbeat as its anchor
+   and the track's length in beats."
   [track]
   (let [anchor (anchor-ms nil track)
         bpm (track-bpm track)
@@ -70,12 +74,9 @@
         info (show-info track)
         file (some-> (present (:usb-path track)) (str/split #"/") last)]
     (model/normalize-timeline-cue
-     (cond-> {:name (or (present (:title track)) file "Untitled")
-              :editor-type :timeline
-              :items []
-              :tracks [(model/create-track {:name "Track 1" :color (model/palette-color 0)})]
-              :show/track (match/track-identity track)
-              :show/anchor-ms anchor}
+     (cond-> (assoc (shows/new-show {:name (or (present (:title track)) file)})
+                    :show/track (match/track-identity track)
+                    :show/anchor-ms anchor)
        bpm (assoc :timeline/tempo-bpm bpm)
        length (assoc :timeline/length length)
        (seq info) (assoc :show/info info)))))
@@ -138,6 +139,41 @@
              shows
              assignments))
 
+(def needs-track
+  "Why a show can't follow the CDJs without an identity (RK-8)."
+  "Needs a track. Import it from rekordbox first.")
+
+(defn follow-djlink
+  "The shows rows chose (rows with :choice {:show-id k}, k in shows) that
+   can follow the CDJs (RK-8): {:followers [k …] :refused [{:index
+   :reason}]}. A show needs a :show/track (needs-track) and a locked BPM
+   (rtc/needs-bpm); a second row with the same show is refused as
+   rtc/assign does. In row order."
+  [rows shows]
+  (:out (reduce (fn [{:keys [seen] :as acc} row]
+                  (let [k (get-in row [:choice :show-id])
+                        show (get shows k)
+                        bpm (:timeline/tempo-bpm show)
+                        refuse #(update-in acc [:out :refused] conj {:index (:index row) :reason %})]
+                    (cond
+                      (or (nil? k) (nil? show)) acc
+                      (seen k) (refuse "Another row has this show.")
+                      (empty? (:show/track show)) (refuse needs-track)
+                      (not (and (number? bpm) (pos? (double bpm)))) (refuse rtc/needs-bpm)
+                      :else (-> acc
+                                (update :seen conj k)
+                                (update-in [:out :followers] conj k)))))
+                {:seen #{} :out {:followers [] :refused []}}
+                (sort-by :index rows))))
+
+(defn- sync-result
+  "What the sync choice does to the resolved rows' shows: rtc/assign for a
+   timecode scheme, follow-djlink for :djlink ({:assignments {} :refused
+   :followers}), nothing for :none."
+  [rows shows {:keys [scheme] :as timecode}]
+  (if (= :djlink scheme)
+    (assoc (follow-djlink rows shows) :assignments {})
+    (rtc/assign rows shows (or timecode {:scheme :none}))))
 (defn apply-import
   "Apply the dialog's rows to shows ({show-key show}). Each row's :choice:
    - {:show-id k}  update that show (update-show); a show already chosen
@@ -146,17 +182,22 @@
                    the shows created so far from 0
    - :skip or nil  nothing
    opts: {:new-key-fn (fn [n] key)
-          :timecode {:scheme :hour-per-track|:back-to-back|:none :gap-s :fps}}.
+          :timecode {:scheme :hour-per-track|:back-to-back|:djlink|:none
+                     :gap-s :fps}}.
    With a timecode scheme, the assigned shows get :timeline/tc-start,
    :timeline/chase :mtc and :timeline/tc-fps (rekordbox.timecode/assign).
+   With :djlink, the shows that can follow the CDJs (follow-djlink) get
+   :timeline/chase :djlink, their timecode start kept.
    
    Returns {:shows shows' :created [key …] :counts {:matched :created :skipped}
-            :rows rows-with-resolved-choices :timecode {:assignments :refused}}.
+            :rows rows-with-resolved-choices
+            :timecode {:assignments :refused (:followers with :djlink)}}.
    For a preview, call it with a :new-key-fn of placeholder keys."
   [shows rows {:keys [new-key-fn timecode]}]
   (let [{:keys [shows created counts rows]} (apply-rows shows rows new-key-fn)
-        tc-result (rtc/assign rows shows (or timecode {:scheme :none}))
-        fps (or (some #(when (== % (double (:fps timecode 0))) (:fps timecode)) tc/frame-rates) 30)]
+        tc-result (sync-result rows shows timecode)
+        fps (or (some #(when (== % (double (:fps timecode 0))) (:fps timecode)) tc/frame-rates) 30)
+        shows (reduce #(assoc-in %1 [%2 :timeline/chase] :djlink) shows (:followers tc-result))]
     {:shows (write-timecode shows (:assignments tc-result) fps)
      :created created
      :counts counts

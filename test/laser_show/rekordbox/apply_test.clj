@@ -3,7 +3,8 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.rekordbox.apply :as apply]
             [laser-show.rekordbox.match :as match]
-            [laser-show.timeline.model :as model]))
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]))
 
 (def strobe
   {:title "Strobe (Original Mix)" :artist "deadmau5" :album "For Lack of a Better Name"
@@ -56,7 +57,12 @@
       (is (< (Math/abs (- 1358.6773 (:timeline/length s))) 1e-3)))
     (is (= (match/track-identity strobe) (:show/track s)))
     (is (= [] (:items s)))
-    (is (= 1 (count (:tracks s))) "one track to put clips on")
+    (is (= 1 (count (model/leaf-track-ids (:tracks s)))) "one track to put clips on")
+    (testing "made as the Shows tab's New Show makes one, but for its name and the track's keys"
+      (is (= (update (shows/new-show {:name "x"}) :tracks count)
+             (-> (select-keys s [:items :tracks :editor-type])
+                 (assoc :name "x")
+                 (update :tracks count)))))
     (is (cue-chains/timeline-cue? s))
     (is (identical? s (model/normalize-timeline-cue s)))
     (is (not (contains? s :id)) "a show's id is only its key")
@@ -140,3 +146,24 @@
       (let [out (apply/apply-import shows [(row 0 strobe {:show-id :s})] {:timecode {:scheme :none}})]
         (is (= 3600.12 (get-in out [:shows :s :timeline/tc-start])))
         (is (not (contains? (get-in out [:shows :s]) :timeline/chase)))))))
+
+(deftest follow-the-cdjs-test
+  (let [shows {:s (assoc aligned-show :timeline/tempo-bpm 126.0 :timeline/chase :mtc)
+               :free aligned-show}
+        rows [(row 0 strobe {:show-id :s})
+              (row 1 ghosts :new)
+              (row 2 (dissoc ghosts :bpm) {:show-id :free})
+              (row 3 strobe :skip)]
+        out (apply/apply-import shows rows {:new-key-fn keys-from :timecode {:scheme :djlink}})]
+    (testing "RK-8: the chosen shows with a track and a BPM follow the CDJs"
+      (is (= :djlink (get-in out [:shows :s :timeline/chase])))
+      (is (= :djlink (get-in out [:shows [:new 0] :timeline/chase])))
+      (is (= 3600.12 (get-in out [:shows :s :timeline/tc-start])) "the TC start is kept"))
+    (testing "a show without a BPM is refused, and keeps its sync"
+      (is (= [{:index 2 :reason "Needs a BPM."}] (get-in out [:timecode :refused])))
+      (is (not (contains? (get-in out [:shows :free]) :timeline/chase))))
+    (is (= [:s [:new 0]] (get-in out [:timecode :followers])))
+    (is (= {} (get-in out [:timecode :assignments]))))
+  (testing "a show with no track can't follow: follow-djlink on its own"
+    (is (= {:followers [] :refused [{:index 0 :reason apply/needs-track}]}
+           (apply/follow-djlink [(row 0 strobe {:show-id :s})] {:s (assoc aligned-show :timeline/tempo-bpm 120.0)})))))
