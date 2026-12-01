@@ -902,6 +902,9 @@
   (events/dispatch! {:event/type :timeline/set-name :show-id (sid) :name "One More Time"})
   (ui/wait-for! #(= "One More Time" (get-in (state/get-raw-state) (show-path :name))))
   (ui/wait-for! #(title-showing? "Timeline Editor - One More Time"))
+  (ui/assert-text! ".dialog-name-label" "One More Time")
+  (is (every? string? (ui/on-fx-thread #(vec (.getStyleClass (ui/query ".dialog-name-label")))))
+      "the dev renderer only accepts strings as style classes")
   (is (= "Rename Show" (undo-label))))
 
 (deftest inspector-chase-refused-snaps-back-test
