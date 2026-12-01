@@ -2,9 +2,10 @@
   "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows 01 §7,
    07 §4.8): ⏮ ⏯ ⏹ ⏭, the title and artist, elapsed and remaining time, a
    seek bar, the show timecode, HELD while Stop holds the output, and ✎.
-   Which show it names is subs/now-playing's choice; while timecode drives
-   that show, the transport and the seek bar are disabled and a TC chip
-   stands in for ⏯.
+   Which show it names is subs/now-playing's choice; while timecode or the
+   CDJs drive that show, the transport and the seek bar are disabled and a
+   TC or CDJ n chip stands in for ⏯. A CDJ show gets the alignment nudges
+   (plans/2026-11-25-rekordbox-cdj-sync R5).
 
    The times, the timecode and the seek bar's thumb are drawn from the show
    clock's newest tick (clock-view/ext-clock-redraw, redraw-now-playing!),
@@ -19,12 +20,13 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
-            [laser-show.views.components.gesture :as gesture])
+            [laser-show.views.components.gesture :as gesture]
+            [laser-show.views.components.show-sync :as show-sync])
   (:import [javafx.application Platform]
            [javafx.event EventHandler]
            [javafx.scene.control Label Slider]
            [javafx.scene.input MouseButton MouseEvent]
-           [javafx.scene.layout HBox]))
+           [javafx.scene.layout HBox Region]))
 
 
 ;; Drawn from the clock
@@ -136,11 +138,18 @@
 
 (defn now-playing-bar
   "The bar (subs/now-playing). With nothing to show it reads \"Nothing
-   playing\"; ⏯ then plays the first selected show."
+   playing\"; ⏯ then plays the first selected show. While a chase drives
+   the show, a chip stands in for ⏯ and the transport is disabled: TC for
+   timecode; CDJ n for the CDJs (n the deck that plays its track), with
+   the alignment nudges, which work as it plays."
   [{:keys [fx/context]}]
-  (let [{:keys [show-id title artist source state held?] :as np} (fx/sub-ctx context subs/now-playing)
+  (let [{:keys [show-id title artist source state held? deck approx? bpm] :as np} (fx/sub-ctx context subs/now-playing)
         tc? (= :timecode source)
-        tc-tip "Timecode drives this show"]
+        cdj? (= :djlink source)
+        chased? (or tc? cdj?)
+        tc-tip "Timecode drives this show"
+        cdj-tip "Follows the CDJs"
+        chase-tip (if cdj? cdj-tip tc-tip)]
     {:fx/type :h-box
      :id "now-playing"
      :style-class "tl-toolbar"
@@ -148,12 +157,12 @@
      :spacing 6
      :children
      (into [(icon-button {:id "now-playing-prev" :icon :backward-step
-                          :tooltip (if tc? tc-tip "Previous show")
-                          :disable tc?
+                          :tooltip (if chased? chase-tip "Previous show")
+                          :disable chased?
                           :on-action {:event/type :shows/previous}})
             (icon-button {:id "now-playing-toggle" :icon (if (= :playing state) :pause :play)
                           :tooltip (if (= :playing state) "Pause" "Play")
-                          :visible (not tc?)
+                          :visible (not chased?)
                           :on-action {:event/type :shows/toggle-play}})
             {:fx/type :label
              :id "now-playing-tc-chip"
@@ -162,13 +171,22 @@
              :tooltip {:fx/type :tooltip :text tc-tip}
              :visible tc?
              :managed tc?}
+            {:fx/type :label
+             :id "now-playing-cdj-chip"
+             :min-width Region/USE_PREF_SIZE
+             :style-class ["label" "tl-mtc-chip" "tl-mtc-running"]
+             :text (if deck (str "CDJ " deck) "CDJ")
+             :tooltip {:fx/type :tooltip
+                       :text (if deck (str cdj-tip ": CDJ " deck " plays this show's track") cdj-tip)}
+             :visible cdj?
+             :managed cdj?}
             (icon-button {:id "now-playing-stop" :icon :stop
-                          :tooltip (if tc? tc-tip "Stop")
-                          :disable (or tc? (nil? np) (= :stopped state))
+                          :tooltip (if chased? chase-tip "Stop")
+                          :disable (or chased? (nil? np) (= :stopped state))
                           :on-action {:event/type :shows/stop}})
             (icon-button {:id "now-playing-next" :icon :forward-step
-                          :tooltip (if tc? tc-tip "Next show")
-                          :disable tc?
+                          :tooltip (if chased? chase-tip "Next show")
+                          :disable chased?
                           :on-action {:event/type :shows/next}})]
            (if (nil? np)
              [{:fx/type :label
@@ -187,7 +205,12 @@
                :text (or artist "")
                :visible (some? artist)
                :managed (some? artist)}
-              (clock-box (assoc np :tc? tc?))
+              (clock-box (assoc np :tc? chased?))
+              (assoc (show-sync/nudge-buttons {:id-prefix "now-playing-nudge" :show-id show-id
+                                               :bpm (when-not approx? bpm)})
+                     :id "now-playing-nudges"
+                     :visible cdj?
+                     :managed cdj?)
               {:fx/type :label
                :id "now-playing-held"
                :style-class "output-held-chip"
