@@ -30,7 +30,7 @@
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
-            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.keys :as keys])
   (:import [javafx.animation PauseTransition]
            [javafx.application Platform]
@@ -40,6 +40,7 @@
            [javafx.scene.control SortEvent TableCell TableColumn TableColumn$SortType TableRow TableView
             TextField TextInputControl]
            [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
+           [javafx.scene.layout Region]
            [javafx.util Callback Duration]))
 
 
@@ -49,7 +50,7 @@
 (def ^:private sort-keys
   "Each sortable column's key in [:ui :shows :sort] (a row key,
    timeline.shows/sort-columns)."
-  {:tc :timecode? :title :title :artist :artist :album :album :bpm :bpm :key :key :genre :genre
+  {:sync :timecode? :title :title :artist :artist :album :album :bpm :bpm :key :key :genre :genre
    :duration :duration-s :tc-start :tc-start-s :tc-end :tc-end-s})
 
 (def ^:private column-of-sort (into {} (map (fn [[c s]] [s c])) sort-keys))
@@ -349,14 +350,25 @@
               (cell-label (:id row) :duration (duration-text (or (:duration-s row) 0.0)) nil))}))
 
 (defn- status-cell
-  "▶ while the show plays, TC while timecode drives it (subs/show-row-status,
-   not the rows)."
+  "▶ while the show plays by hand; while a chase drives it, TC, or CDJ n
+   for a CDJ show (n the deck that plays its track, subs/show-cdj-deck).
+   A CDJ show the driving deck holds says CDJ n even before its beat 0. It
+   reads subs/show-row-status, not the rows."
   [{:keys [fx/context show-id]}]
-  (case (get (fx/sub-ctx context subs/show-row-status) show-id)
-    :manual {:fx/type :label :id (str "shows-status-" show-id) :text "▶" :style-class ["label" "shows-status"]}
-    :timecode {:fx/type :label :id (str "shows-status-" show-id) :text "TC"
-               :style-class ["label" "shows-tc-chip" "shows-tc-running"]}
-    {:fx/type :region}))
+  (let [status (get (fx/sub-ctx context subs/show-row-status) show-id)
+        deck (fx/sub-ctx context subs/show-cdj-deck show-id)
+        cdj? (= :djlink (fx/sub-ctx context subs/show-sync show-id))
+        chip (fn [text tip]
+               {:fx/type :label :id (str "shows-status-" show-id) :text text
+                :min-width Region/USE_PREF_SIZE
+                :style-class ["label" "shows-tc-chip" "shows-tc-running"]
+                :tooltip {:fx/type :tooltip :text tip}})]
+    (cond
+      (some? deck) (chip (str "CDJ " deck) (str "CDJ " deck " plays this show's track"))
+      (and cdj? (= :timecode status)) (chip "CDJ" "The CDJs drive this show")
+      (= :timecode status) (chip "TC" "Timecode drives this show")
+      (= :manual status) {:fx/type :label :id (str "shows-status-" show-id) :text "▶" :style-class ["label" "shows-status"]}
+      :else {:fx/type :region})))
 
 (defn- status-cell-desc [row]
   (if (nil? (:id row)) no-row {:text nil :graphic {:fx/type status-cell :show-id (:id row)}}))
@@ -385,28 +397,54 @@
        :tooltip {:fx/type :tooltip :text (problem-text problem with-title)}})
     {:fx/type :region}))
 
-(defn- tc-cell
-  "The TC check box: :shows/set-timecode for its row, showing what applies
-   (a refused tick unticks itself, 07 §4.10), and its ⚠."
-  [{:keys [show-id timecode?]}]
+(defn- cdj-problem-text [{:keys [reason]}]
+  (case reason
+    :no-track "Needs a track. Import it from rekordbox (File menu)"
+    :no-bpm "Needs a BPM"))
+
+(defn- sync-problem
+  "The Sync column's ⚠: a CDJ show's reason it can't follow the CDJs
+   (subs/show-cdj-problem), else why the show can't follow timecode
+   (tc-problem). Each its own subscription, so the rows hold no problem."
+  [{:keys [fx/context show-id]}]
+  (if-let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
+    {:fx/type :label
+     :id (str "shows-cdj-problem-" show-id)
+     :text "⚠"
+     :style-class ["label" "shows-tc-problem"]
+     :tooltip {:fx/type :tooltip :text (cdj-problem-text problem)}}
+    (if (= :djlink (fx/sub-ctx context subs/show-sync show-id))
+      {:fx/type :region}
+      {:fx/type tc-problem :show-id show-id})))
+
+(def ^:private sync-tooltips
+  {nil "Off: plays by hand"
+   :mtc "TC: follows MIDI timecode from its TC start"
+   :djlink "CDJ: follows the CDJ that plays its track (Settings → CDJ network)"})
+
+(defn- sync-cell
+  "Off · TC · CDJ: :shows/set-sync for its row, showing what applies (a
+   refused choice unselects itself, 07 §4.10), and its ⚠."
+  [{:keys [fx/context show-id]}]
   {:fx/type :h-box
    :alignment :center-left
    :spacing 2
-   :children [{:fx/type applied-value/applied-control
-               :property :selected
-               :address [:show show-id :timecode]
-               :value (boolean timecode?)
-               :on-change (fn [v] {:event/type :shows/set-timecode :show-ids #{show-id} :enabled? v})
-               :desc {:fx/type :check-box
-                      :id (str "shows-tc-" show-id)
-                      :focus-traversable false}}
-              {:fx/type tc-problem :show-id show-id}]})
+   :children [{:fx/type show-sync/sync-segments
+               :show-id show-id
+               :sync (fx/sub-ctx context subs/show-sync show-id)
+               :ids {nil (str "shows-sync-off-" show-id)
+                     :mtc (str "shows-sync-tc-" show-id)
+                     :djlink (str "shows-sync-cdj-" show-id)}
+               :texts {nil "Off" :mtc "TC" :djlink "CDJ"}
+               :tooltips sync-tooltips
+               :style-class ["shows-sync-segment"]}
+              {:fx/type sync-problem :show-id show-id}]})
 
-(defn- tc-cell-desc [row]
+(defn- sync-cell-desc [row]
   (if (nil? (:id row))
     no-row
     {:text nil
-     :graphic {:fx/type tc-cell :show-id (:id row) :timecode? (boolean (:timecode? row))}}))
+     :graphic {:fx/type sync-cell :show-id (:id row)}}))
 
 (def ^:private describe-title (partial text-cell :title))
 (def ^:private describe-artist (partial text-cell :artist))
@@ -430,8 +468,8 @@
 
 (def ^:private columns
   "The columns, in order: [ref description]."
-  [[:status (column :status "▶" 28 status-cell-desc :min-width 28 :max-width 28 :resizable false)]
-   [:tc (column :tc "TC" 56 tc-cell-desc :min-width 56 :max-width 56 :resizable false)]
+  [[:status (column :status "▶" 64 status-cell-desc :min-width 64 :max-width 64 :resizable false)]
+   [:sync (column :sync "Sync" 112 sync-cell-desc :min-width 112 :max-width 112 :resizable false)]
    [:title (column :title "Title" 220 describe-title :min-width 120)]
    [:artist (column :artist "Artist" 160 describe-artist)]
    [:album (column :album "Album" 160 describe-album)]
@@ -508,7 +546,7 @@
 (defn- row-desc
   "A row: its id, its menu (whose events say :from-row, as a row can't see
    the selection) and its clicks."
-  [{:keys [id timecode?]}]
+  [{:keys [id]}]
   (if (nil? id)
     {}
     {:id (str "shows-row-" id)
@@ -518,8 +556,13 @@
                            :on-action {:event/type :shows/play :from-row id}}
                           {:fx/type :menu-item :text "Open in Editor"
                            :on-action {:event/type :shows/open-editor :from-row id}}
-                          {:fx/type :menu-item :text (if timecode? "Disable Timecode" "Enable Timecode")
-                           :on-action {:event/type :shows/set-timecode :from-row id :enabled? (not timecode?)}}
+                          {:fx/type :separator-menu-item}
+                          {:fx/type :menu-item :text "Sync: Off"
+                           :on-action {:event/type :shows/set-sync :from-row id :sync nil}}
+                          {:fx/type :menu-item :text "Sync: Timecode"
+                           :on-action {:event/type :shows/set-sync :from-row id :sync :mtc}}
+                          {:fx/type :menu-item :text "Sync: CDJ"
+                           :on-action {:event/type :shows/set-sync :from-row id :sync :djlink}}
                           {:fx/type :separator-menu-item}
                           {:fx/type :menu-item :text "Duplicate"
                            :on-action {:event/type :shows/duplicate :from-row id}}
