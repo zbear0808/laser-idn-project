@@ -501,3 +501,20 @@
       (is (= {:title "Strobe"} (:show/track (model/normalize-timeline-cue (assoc cue :show/track {:title "Strobe"} :items [{:id :a}])))))
       (is (contains? model/op-types :nudge-alignment))
       (is (= "Nudge Alignment" (model/op-label {:op :nudge-alignment :ms 10}))))))
+
+(deftest set-chase-accepts-djlink-test
+  (testing "a show's sync is nil, :mtc or :djlink (rekordbox plan RK-8)"
+    (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})]
+      (is (= :djlink (:timeline/chase (model/apply-op cue {:op :set-chase :source :djlink}))))
+      (is (= :mtc (:timeline/chase (model/apply-op cue {:op :set-chase :source :mtc}))))
+      (is (= :mtc (:timeline/chase (-> cue
+                                       (model/apply-op {:op :set-chase :source :djlink})
+                                       (model/apply-op {:op :set-chase :source :mtc}))))
+          "CDJ to timecode")
+      (is (not (contains? (model/apply-op (assoc cue :timeline/chase :djlink) {:op :set-chase :source nil})
+                          :timeline/chase))
+          "Off removes the key")
+      (is (not (contains? (model/apply-op (assoc cue :timeline/chase :djlink) {:op :set-chase :source :osc})
+                          :timeline/chase))
+          "anything else is Off")
+      (is (= "Set Sync" (model/op-label {:op :set-chase :source :djlink}))))))
