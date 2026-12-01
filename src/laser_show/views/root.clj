@@ -35,6 +35,7 @@
    [laser-show.views.dialogs.cell-trigger-editor :as cell-trigger-editor]
    [laser-show.views.dialogs.unsaved-confirm :as unsaved-confirm]
    [laser-show.views.dialogs.rig-report :as rig-report]
+   [laser-show.views.dialogs.rekordbox-import :as rekordbox-import]
    [laser-show.views.dialogs.confirm :as confirm]
    [laser-show.views.dialogs.about :as about]
    [laser-show.views.status-bar :as status-bar]
@@ -247,6 +248,7 @@
    [:trigger-editor #'cell-trigger-editor/cell-trigger-editor-dialog]
    [:unsaved-confirm #'unsaved-confirm/unsaved-confirm-dialog]
    [:rig-report #'rig-report/rig-report-dialog]
+   [:rekordbox-import #'rekordbox-import/rekordbox-import-dialog]
    [:confirm #'confirm/confirm-dialog]
    [:about #'about/about-dialog]])
 

@@ -113,7 +113,7 @@
 
 (deftest unimplemented-menu-items-are-gone-test
   (is (not-any? #{"Export..."} (menu-items "#file-menu")) "no exporter yet")
-  (is (= ["New Project" "Open..." "Save" "Save As..." "Exit"] (menu-items "#file-menu")))
+  (is (= ["New Project" "Open..." "Save" "Save As..." "Import from rekordbox…" "Exit"] (menu-items "#file-menu")))
   (is (not-any? #{"Check for Updates"} (menu-items "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (menu-items "#help-menu")) "About stays")
   (is (= ["Show Preview" "Fullscreen"] (menu-items "#view-menu"))))

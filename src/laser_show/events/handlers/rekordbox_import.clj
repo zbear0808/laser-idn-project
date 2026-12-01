@@ -169,7 +169,8 @@
 (defn- handle-set-row
   "Set row :index's :choice: {:show-id id}, :new, :skip or nil. A show
    another row has is refused, with a notice naming that row (one show per
-   track, 00 §7); so is one that isn't in the library."
+   track, 00 §7); so is one that isn't in the library. A combo's nil
+   (:fx/event nil) changes nothing."
   [{:keys [index state] :as event}]
   (let [rows (:rows (dialog state))
         choice (row-choice event)
@@ -177,6 +178,8 @@
         claimer (when k (match/claimed-by rows k))]
     (cond
       (not (and (int? index) (< -1 index (count rows)))) {:state state}
+      ;; A combo cleared as its items change: no pick of the user's
+      (and (contains? event :fx/event) (nil? (:fx/event event))) {:state state}
       (not (or (nil? choice) (#{:new :skip} choice) (and k (contains? (library-shows state) k)))) {:state state}
       (and claimer (not= claimer index))
       (h/show-notice state (str "Track " (inc claimer) " already has '" (shows/title (get (library-shows state) k))
