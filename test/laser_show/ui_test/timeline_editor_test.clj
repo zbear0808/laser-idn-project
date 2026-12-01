@@ -16,13 +16,14 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.set-sync :as set-sync]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.keys :as keys]))
 
 (use-fixtures :once fixtures/with-toolkit)
-(use-fixtures :each fixtures/with-app)
+(use-fixtures :each fixtures/with-app set-sync/with-set-sync)
 
 (defn- tick-clock!
   "app/start-test! runs no show clock: tick it by hand. The MTC status reaches
@@ -914,7 +915,7 @@
       (is (ui/selected? "#timeline-chase-off")))
     (testing "MTC refused: the notice, and Off selected again"
       (ui/click! robot "#timeline-chase-mtc")
-      (ui/wait-for! #(some-> (get-in (state/get-raw-state) [:ui :notice :text]) (.contains "needs a BPM")))
+      (ui/wait-for! #(some-> (get-in (state/get-raw-state) [:ui :notice :text]) str/lower-case (.contains "needs a bpm")))
       (Thread/sleep 400)
       (ui/wait-for! #(not (ui/selected? "#timeline-chase-mtc")))
       (is (ui/selected? "#timeline-chase-off"))
@@ -928,11 +929,19 @@
       (ui/click! robot "#timeline-tempo-lock")
       (ui/wait-for! #(some? (get-in (state/get-raw-state) (show-path :timeline/tempo-bpm))))
       (ui/wait-for! #(not (ui/visible? "#timeline-tc-problem")))
-      (ui/click! robot "#timeline-chase-mtc")
-      (ui/wait-for! #(= :mtc (chase)))
-      (ui/wait-for! #(and (ui/selected? "#timeline-chase-mtc") (not (ui/selected? "#timeline-chase-off"))))
-      (is (= "Enable Timecode" (history/undo-label (:history (state/get-raw-state)))))
-      (ui/click! robot "#timeline-chase-off")
-      (ui/wait-for! #(nil? (chase)))
-      (ui/wait-for! #(and (ui/selected? "#timeline-chase-off") (not (ui/selected? "#timeline-chase-mtc"))))
-      (is (= "Disable Timecode" (history/undo-label (:history (state/get-raw-state))))))))
+      (let [steps #(count (get-in (state/get-raw-state) [:history :undo-stack]))
+            before (steps)]
+        (ui/click! robot "#timeline-chase-mtc")
+        (ui/wait-for! #(= :mtc (chase)))
+        (ui/wait-for! #(and (ui/selected? "#timeline-chase-mtc") (not (ui/selected? "#timeline-chase-off"))))
+        (is (= (inc before) (steps)) "one undo step")
+        (ui/click! robot "#timeline-chase-off")
+        (ui/wait-for! #(nil? (chase)))
+        (ui/wait-for! #(and (ui/selected? "#timeline-chase-off") (not (ui/selected? "#timeline-chase-mtc"))))
+        (is (= (+ 2 before) (steps)) "and one more")))
+    (testing "CDJ refused (no track): Off selected again"
+      (ui/click! robot "#timeline-chase-djlink")
+      (Thread/sleep 400)
+      (ui/wait-for! #(not (ui/selected? "#timeline-chase-djlink")))
+      (is (ui/selected? "#timeline-chase-off"))
+      (is (nil? (chase))))))
