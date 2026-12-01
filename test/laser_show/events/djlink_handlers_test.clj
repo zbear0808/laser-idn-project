@@ -6,7 +6,8 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.djlink :as djlink]
             [laser-show.input.djlink-fixtures :as fx]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.timeline.shows :as shows]))
 
 (def ^:private base (domains/build-initial-state))
 
@@ -90,7 +91,7 @@
                                                           :caps {:precise? true :metadata? false :beats? true})]))]
           (is (nil? (get-in (backend r) [:decks 1 :show-id])))
           (is (nil? (:driving (backend r)))))))
-    (testing "with no show for any track (no timeline in the grid), nobody drives"
+    (testing "with no show for any track (an empty library), nobody drives"
       (let [r (run on (fx/decks-event session [(fx/deck 1 :playing? true :master? true)]))]
         (is (nil? (:driving (backend r))))))))
 
@@ -149,23 +150,23 @@
       (is (true? (get-in (:state result) [:project :dirty?])))
       (is (some? (:djlink/start result))))))
 
-(deftest deck-track-finds-its-grid-timeline-test
-  ;; deck-show unstubbed: the rekordbox matcher over the grid's timeline
-  ;; cues (rekordbox.shows/library), as a deck loading a track meets them
+(deftest deck-track-finds-its-show-test
+  ;; deck-show unstubbed: the rekordbox matcher over the show library
+  ;; ([:chains :shows]), as a deck loading a track meets it
   (let [[on session] (enabled)
-        timeline (fn [nm track] (cond-> {:name nm :editor-type :timeline :items [] :tracks []}
-                                  track (assoc :show/track track)))
-        with-cues (assoc-in on [:chains :cue-chains]
-                            {[0 0] (timeline "Opener" {:title "Strobe" :artist "deadmau5" :duration-ms 637400})
-                             [1 0] (timeline "Radio edit" {:title "Strobe (Radio Edit)" :artist "deadmau5"
-                                                           :duration-ms 214000})
-                             [2 0] {:items [{:preset-id :circle}] :editor-type :cue-chain}})
-        r (run with-cues (fx/decks-event session [(fx/deck 1 :playing? true :master? true)]))]
-    (testing "matched by title, artist and length: that cell's show drives"
-      (is (= [0 0] (get-in (backend r) [:decks 1 :show-id])))
+        opener (random-uuid)
+        radio (random-uuid)
+        show (fn [nm track] (assoc (shows/new-show {:name nm}) :show/track track))
+        with-shows (assoc-in on [:chains :shows]
+                             {opener (show "Opener" {:title "Strobe" :artist "deadmau5" :duration-ms 637400})
+                              radio (show "Radio edit" {:title "Strobe (Radio Edit)" :artist "deadmau5"
+                                                        :duration-ms 214000})})
+        r (run with-shows (fx/decks-event session [(fx/deck 1 :playing? true :master? true)]))]
+    (testing "matched by title, artist and length: that show drives"
+      (is (= opener (get-in (backend r) [:decks 1 :show-id])))
       (is (= 1 (:driving (backend r)))))
     (testing "only a suggestion (same name, another length) is no show"
-      (let [only-radio (update-in with-cues [:chains :cue-chains] dissoc [0 0])
+      (let [only-radio (update-in with-shows [:chains :shows] dissoc opener)
             r (run only-radio (fx/decks-event session [(fx/deck 1 :playing? true :master? true)]))]
         (is (nil? (get-in (backend r) [:decks 1 :show-id])))
         (is (nil? (:driving (backend r))))))))

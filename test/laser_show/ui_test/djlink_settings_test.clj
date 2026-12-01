@@ -8,6 +8,7 @@
             [laser-show.input.djlink-fixtures :as fx]
             [laser-show.input.djlink-sim :as sim]
             [laser-show.state.core :as state]
+            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
@@ -61,18 +62,19 @@
   (ui/assert-text! "#djlink-status" "Off")
   (ui/assert-text! "#djlink-no-decks" "No decks on the network."))
 
+(def ^:private opener #uuid "00000000-0000-4000-8000-000000000001")
+
 (deftest deck-table-shows-matched-show
-  ;; No stub: a timeline in the grid carries Strobe's identity, and the
+  ;; No stub: a show in the library carries Strobe's identity, and the
   ;; simulated deck loading Strobe finds it through the rekordbox matcher
   (open-settings!)
-  (events/write-state! assoc-in [:chains :cue-chains [0 0]]
-                       {:name "Opener" :editor-type :timeline :items [] :tracks []
-                        :show/track fx/strobe})
+  (events/write-state! assoc-in [:chains :shows opener]
+                       (assoc (shows/new-show {:name "Opener"}) :show/track fx/strobe))
   (sim/add-deck! 1 {:track fx/strobe :bpm 128.0})
   (ui/assert-text! "#djlink-deck-1-show" "Opener")
   (sim/play! 1)
   (ui/wait-for! #(= 1 (get-in (state/get-raw-state) [:backend :djlink :driving])))
-  (is (= [0 0] (get-in (state/get-raw-state) [:backend :djlink :decks 1 :show-id]))))
+  (is (= opener (get-in (state/get-raw-state) [:backend :djlink :decks 1 :show-id]))))
 
 (deftest latency-field-sets-the-pref
   (open-settings!)

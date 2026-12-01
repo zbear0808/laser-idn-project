@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.handlers.timing :as timing]
+            [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap-tempo]))
 
 
@@ -16,7 +17,15 @@
                  :state state}
           result (timing/handle event)]
       (is (= 140.0 (get-in result [:state :timing :bpm])))
-      (is (double? (get-in result [:state :timing :bpm]))))))
+      (is (double? (get-in result [:state :timing :bpm])))))
+  (testing "While the app follows Link's tempo a typed BPM changes nothing; Link on without Sync BPM, or Sync BPM kept with Link off, it sets"
+    (let [state {:timing {:bpm 128.0}
+                 :backend {:link {:carabiner-connected? true :link-enabled? true :sync-enabled? true}}}
+          set-bpm #(:state (timing/handle {:event/type :timing/set-bpm :bpm 140 :state %}))]
+      (is (identical? state (set-bpm state)))
+      (doseq [link [{:link-enabled? true :sync-enabled? false}
+                    {:link-enabled? false :sync-enabled? true}]]
+        (is (= 140.0 (get-in (set-bpm (assoc-in state [:backend :link] link)) [:timing :bpm])) (pr-str link))))))
 
 
 (defn- taps
@@ -105,6 +114,21 @@
     (is (= [1000 1500] (get-in s2 [:timing :tap :taps])) "the input's own time, not when the tap was handled")
     (is (= 120.0 (get-in s2 [:timing :bpm])) "handled 100 ms apart, pressed 500 ms apart")
     (is (= [1000 1500 2000] (get-in (handle s2 {:time 2000}) [:timing :tap :taps])) "with no input time, the pipeline's")))
+
+(deftest taps-do-nothing-while-the-app-follows-link-test
+  (let [state {:timing {:bpm 128.0 :tap (taps [1000])} :playback {}
+               :backend {:link {:carabiner-connected? true :link-enabled? true :sync-enabled? true}}}]
+    (is (identical? state (tap state 1500))
+        "following Link's tempo: no tap kept, no tempo from it, no realign of the beat")
+    (is (identical? state (:state (timing/handle {:event/type :timing/tap-tempo :state state :time 1600 :input-time 1500})))
+        "nor a mapped control's tap, at its own time")
+    (testing "Link on without Sync BPM, or Sync BPM kept with Link off: taps work"
+      (doseq [link [{:link-enabled? true :sync-enabled? false}
+                    {:link-enabled? false :sync-enabled? true}]]
+        (let [tapped (tap (assoc-in state [:backend :link] link) 1500)]
+          (is (= [1000 1500] (get-in tapped [:timing :tap :taps])) (pr-str link))
+          (is (= 120.0 (get-in tapped [:timing :bpm])))
+          (is (uuid? (get-in tapped [:playback :requests :align :id]))))))))
 
 
 (deftest transport-play-test
@@ -290,6 +314,30 @@
                ["a duplicate Off: the cell empty" state off]
                ["an Off with no owner named" (assoc-in state [:playback :active-cues c] marker) (dissoc off :expected-owner)]]]
         (is (= {} (handle st event)) why)))))
+
+
+(deftest show-key-end-and-chase-guards-test
+  (let [u #uuid "00000000-0000-0000-0000-0000000000f1"
+        sk (shows/play-key u)
+        r #uuid "00000000-0000-0000-0000-000000000001"
+        k #uuid "00000000-0000-0000-0000-00000000000a"
+        state {:chains {:cue-chains {} :shows {u {:editor-type :timeline :items []}}}
+               :playback {:playing? true
+                          :active-cell sk
+                          :active-cues {sk {:run r :timeline? true :start-beat 0.0}}
+                          :requests {:restart {:id k}}}}
+        end {:event/type :show-clock/cue-ended :cell sk :run r :position-ids {:restart k :seek nil}}
+        handle (fn [state event] (timing/handle (assoc event :state state)))]
+    (testing "a show's run that ended where it is now stops, as a cell's does"
+      (is (= [false {} nil] ((juxt :playing? :active-cues :active-cell)
+                             (get-in (handle state end) [:state :playback])))))
+    (testing "while the show follows timecode now, its end is the chase's to stop"
+      (let [st (assoc-in state [:chains :shows u :timeline/chase] :mtc)
+            result (handle st end)]
+        (is (identical? st (:state result)))))
+    (testing "the guard reads the show, never a cue-chains entry under its key"
+      (let [st (assoc-in state [:chains :cue-chains sk] {:editor-type :timeline :timeline/chase :mtc :items []})]
+        (is (= {} (get-in (handle st end) [:state :playback :active-cues])))))))
 
 
 (deftest timing-tap-tempo-phase-alignment-test

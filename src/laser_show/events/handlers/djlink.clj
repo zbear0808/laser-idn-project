@@ -21,8 +21,7 @@
    Q-1 A)."
   (:require [laser-show.djlink.decks :as decks]
             [laser-show.events.helpers :as h]
-            [laser-show.rekordbox.match :as match]
-            [laser-show.rekordbox.shows :as shows]))
+            [laser-show.rekordbox.match :as match]))
 
 
 (def ^:private path [:backend :djlink])
@@ -44,12 +43,12 @@
   "The key of the show for track (a deck's loaded track identity,
    decks/track-identity), or nil: the show the rekordbox matcher
    (rekordbox.match/match-track) finds :matched among the show library
-   (rekordbox.shows/library), the same matcher the import uses. A
+   ([:chains :shows], by id), the same matcher the import uses. A
    suggestion (same name, different length) or a tie is no show: the
    lasers never guess."
   [state track]
   (when track
-    (let [{:keys [status show-id]} (match/match-track (shows/library state) track)]
+    (let [{:keys [status show-id]} (match/match-track (get-in state [:chains :shows]) track)]
       (when (= :matched status) show-id))))
 
 (defn- with-shows
