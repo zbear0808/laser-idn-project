@@ -1,7 +1,10 @@
 # Timeline shows: a library tab of their own
 
 **Decision 2026-11-25 (user): no backward compatibility, so no migration.** Old files open as before: a timeline cell stays a grid cue, and is not editable as a show. `migration/timeline-shows`, the banner and `[:ui :shows :migrated]` were built and then removed (`354f98b1`). A timeline cell left in an older file still plays, chases and normalizes by a grid press, but the editor's `:timeline/*` events (play, seek, edits) only address shows, so it can't be edited. The editor clears `:effect-ui` when it opens a different show and keeps it when the same show reopens (its UI modes are keyed by that show's items); this overrides `05` §5. Wherever these docs describe the migration (`01` §6, `04` §4.3–§4.4, §7.1, TS-11's rewrite, TS-12, TS-15's column-target carry), read it as dropped.
-**Written:** 2026-11-25   **Status:** In progress (S1 and S2 started on branch `shows/integration`)   **Last verified against:** `63240576`; implementation is against `385b6bac`
+**Written:** 2026-11-25   **Status:** Done (2026-12-01)   **Last verified against:** `4a020452`
+
+**Live acceptance:** Created and renamed a show, filtered five shows down to two by artist, sorted the table, and played, paused, sought and opened a named show. Synthetic MIDI timecode handed off from Daybreak to Afterglow at 00:07:00 with exactly one active show on either side; an overlapping third show was refused and its checkbox reset. [Screenshot](../../test-results/shows-library.png). The 1000-show acceptance check was deferred by request.
+
 **Master moved after verification.** `385b6bac` merged 62 follow-up commits. Line numbers in these docs may be a few lines out in `show_time.clj`, `events/core.clj`, `grid.clj`, `history.clj`, `menu.clj`, `timing.clj`, `subs.clj`, `state/history.clj`, `vibes/refs.clj` and the timeline `device_chain.clj`, so implementers re-check each citation as they go.
 - **One semantic change:** follow-up B7 is fixed (`1a75392a`). A grid press now stops a chased cue for its episode. It records the stop at NEW-to-us `[:playback :chase-stopped] {cell chase-id}` (`state/domains.clj:87`, `animation/show_time.clj:244-261`, `events/handlers/grid.clj:66-88`, `events/handlers/timing.clj:239`).
 - **What S1 does with it:** `:chase-stopped` is a cell-keyed path, so S1 keys it by playback key like `:chase-sources`.
