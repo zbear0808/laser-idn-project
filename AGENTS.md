@@ -135,8 +135,8 @@ Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.ref
 ## REPL and the Live App
 
 - Evaluate in the app's nREPL with the `app-repl` skill, and drive the UI with the `plorer` skill.
-- Default to a REPL you started, in test mode: `(laser-show.app/start-test!)` mounts the UI with no network scan, MIDI, OSC, gamepad, Link or show clock (start the clock with `laser-show.services.show-clock/start!`). Ask before using the owner's REPL, and before `start!` or `(start)`: they scan the network and open devices.
-- To see what reaches the lasers, use `laser-show.output-watch/watch!` (loopback, bounded; the `app-repl` skill shows how) rather than a hand-made receiver.
+- Default to a REPL you started, in test mode: `(laser-show.app/start-test!)` mounts the UI with no network scan, MIDI, OSC, gamepad, Link or show clock (start the clock with `laser-show.services.show-clock/start!`), and `laser-show.app/test-mode?` is true until `start!` or `stop!`. Ask before using the owner's REPL, and before `start!` or `(start)`: they scan the network and open devices.
+- To see what reaches the lasers, use `laser-show.output-watch/watch!` (loopback, bounded, test mode only; the `app-repl` skill shows how) rather than a hand-made receiver.
 - In a `:dev` REPL, `(help :label)` lists a cljfx type's props.
 
 ## Skills and Commands
