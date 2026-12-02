@@ -47,31 +47,84 @@
               0x00 0x00 0xFF 0xFF 0xFF 0x00]
              (unsigned-octets (first fragments)))))))
 
+(deftest sequel-fragment-octets-test
+  (testing "C1's sequel: its channel message header (CNL 0xC0: here the last fragment; chunk type
+            0xC0; timestamp 4096 + 1), then samples 2-4 straight after it: a chunk has one header,
+            and a sequel no configuration (Stream §2.1, §6)"
+    (is (= [0x00 0x1A 0xC0 0xC0 0x00 0x00 0x10 0x01
+            0x40 0x40 0xFF 0x00 0x00 0x00
+            0x7F 0x7F 0x00 0xFF 0x00 0x00
+            0xC0 0x40 0x00 0x00 0xFF 0x00]
+           (unsigned-octets (second (c1-fragments)))))))
+
+(defn- data-section-octets
+  "A channel message's octets after its header and, unless it is a sequel
+   fragment, its configuration (Stream §2.1, §2.2)."
+  [^bytes message]
+  (let [octets (unsigned-octets message)
+        config? (and (< (octets 3) 0xC0) (bit-test (octets 2) 6))]
+    (subvec octets (if config? (+ 12 (* 4 (octets 8))) 8))))
+
+(deftest fragments-carry-one-chunk-test
+  (testing "a frame's fragments, their data sections joined, are the chunk it has as one message:
+            its header and samples, octet for octet (Stream §6)"
+    (doseq [config [default-config standard-config compact-config (output-config/make-config 16 8)]
+            mtu [576 1400 0xFF04]
+            n [2 500 2001]
+            with-config? [true false]]
+      (let [frame (vec (for [i (range n)] [(- (/ (double i) n) 0.5) 0.25 (if (zero? i) 0.0 1.0) 0.5 0.0]))
+            buf (idn-stream/create-packet-buffer)
+            fragments (sut/frame->fragmented-packets buf frame 0 1000 16666
+                                                     :output-config config :include-config? with-config?
+                                                     :target-mtu mtu)
+            whole (if with-config?
+                    (idn-stream/frame->packet-with-config buf frame 0 1000 16666 :output-config config)
+                    (idn-stream/frame->packet buf frame 0 1000 16666 :output-config config))]
+        (is (= (data-section-octets whole) (into [] (mapcat data-section-octets) fragments))
+            (str (output-config/config-name config) ", MTU " mtu ", " n " points, "
+                 (count fragments) " fragments"))))))
+
+(deftest fragment-budget-test
+  (testing "samples one fragment holds, its datagram (with the 4-octet Hello header) within the MTU
+            and the 0xFF00 message limit: the first has room for the configuration; a sequel is its
+            8-octet header and samples (Stream §2.1, §6)"
+    (doseq [[config mtu first-fragment sequel] [[default-config 1400 136 138]
+                                                [standard-config 1400 170 173]
+                                                [compact-config 1400 228 231]
+                                                [(output-config/make-config 16 8) 1400 170 173]
+                                                [default-config 0xFF04 6524 6527]
+                                                [standard-config 0xFF04 8156 8159]
+                                                [compact-config 0xFF04 10875 10878]
+                                                [(output-config/make-config 16 8) 0xFF04 8156 8159]]]
+      (is (= [first-fragment sequel]
+             [(sut/calculate-max-points-per-fragment config :target-mtu mtu)
+              (sut/calculate-max-points-per-fragment config :target-mtu mtu :sequel? true)])
+          (str (output-config/config-name config) ", MTU " mtu)))))
+
 
 ;; calculate-max-points-per-fragment Tests
 
 
 (deftest calculate-max-points-per-fragment-test
   (testing "Standard config (16-bit XY, 8-bit RGB = 8 bytes/pt with NOP padding)"
-    (let [max-with-config (sut/calculate-max-points-per-fragment 
-                           standard-config
-                           :target-mtu 1400
-                           :include-config? true)
-          max-without-config (sut/calculate-max-points-per-fragment 
-                              standard-config
-                              :target-mtu 1400
-                              :include-config? false)]
-      ;; With config should have lower capacity due to header overhead
-      (is (< max-with-config max-without-config))
+    (let [max-first (sut/calculate-max-points-per-fragment
+                     standard-config
+                     :target-mtu 1400)
+          max-sequel (sut/calculate-max-points-per-fragment
+                      standard-config
+                      :target-mtu 1400
+                      :sequel? true)]
+      ;; The first fragment has the config and chunk headers, a sequel neither
+      (is (< max-first max-sequel))
       ;; Should be reasonable values (around 180-198 for standard config)
-      (is (> max-with-config 150))
-      (is (< max-with-config 250))))
+      (is (> max-first 150))
+      (is (< max-first 250))))
   
   (testing "Default config (16-bit XY, 16-bit RGB = 10 bytes/pt)"
     (let [max-pts (sut/calculate-max-points-per-fragment 
                    default-config
                    :target-mtu 1400
-                   :include-config? false)]
+                   :sequel? true)]
       ;; Should be lower than standard due to larger point size
       (is (> max-pts 100))
       (is (< max-pts 180))))
@@ -80,15 +133,14 @@
     (let [max-pts (sut/calculate-max-points-per-fragment
                    compact-config
                    :target-mtu 1400
-                   :include-config? false)]
+                   :sequel? true)]
       ;; Should be higher due to smaller point size
       (is (> max-pts 200))))
   
   (testing "Minimum points enforced"
     (let [max-pts (sut/calculate-max-points-per-fragment 
                    standard-config
-                   :target-mtu 50  ; Very small MTU
-                   :include-config? true)]
+                   :target-mtu 50)] ; Very small MTU
       (is (>= max-pts sut/MIN_POINTS_PER_FRAGMENT)))))
 
 
@@ -107,16 +159,14 @@
   (testing "Boundary case - exactly at max doesn't need fragmentation"
     (let [max-pts (sut/calculate-max-points-per-fragment 
                    standard-config
-                   :target-mtu 1400
-                   :include-config? true)
+                   :target-mtu 1400)
           frame (make-test-frame max-pts)]
       (is (not (sut/needs-fragmentation? frame standard-config)))))
   
   (testing "Boundary case - one over max needs fragmentation"
     (let [max-pts (sut/calculate-max-points-per-fragment 
                    standard-config
-                   :target-mtu 1400
-                   :include-config? true)
+                   :target-mtu 1400)
           frame (make-test-frame (inc max-pts))]
       (is (sut/needs-fragmentation? frame standard-config)))))
 
@@ -171,10 +221,10 @@
   (testing "All fragments are within size limits"
     (let [frame (make-test-frame 1000)
           fragments (sut/split-frame-into-fragments frame standard-config)
-          max-first (sut/calculate-max-points-per-fragment 
-                     standard-config :include-config? true)
-          max-sequel (sut/calculate-max-points-per-fragment 
-                      standard-config :include-config? false)]
+          max-first (sut/calculate-max-points-per-fragment
+                     standard-config)
+          max-sequel (sut/calculate-max-points-per-fragment
+                      standard-config :sequel? true)]
       (is (<= (count (first fragments)) max-first))
       (doseq [frag (rest fragments)]
         (is (<= (count frag) max-sequel)))))
