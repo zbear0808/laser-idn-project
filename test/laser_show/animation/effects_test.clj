@@ -673,6 +673,20 @@
   (testing "the zone stage's parameters too: a pattern's Rate runs -8 to 8"
     (is (= 8.0 (:rate (effects/resolve-effect-params {:effect-id :zone-pattern :params {:rate (cc-7 0.0 20.0)}} cc-7-up))))))
 
+(deftest a-step-gliding-round-stays-inside-its-parameter-test
+  ;; A Step's glide round carries on from the other end of its circle, so the
+  ;; parameter it drives doesn't stop at its end (agent practices follow-up #5)
+  (let [at (fn [effect-id k step pulse]
+             (k (effects/resolve-effect-params {:effect-id effect-id :params {k step}} (assoc cc-7-up :pulses {:hit pulse}))))]
+    (is (close-to? 135.0 (at :hue-shift :degrees
+                             {:type :step :active? true :source :hit :min -180.0 :max 180.0 :steps 4 :order :down :wrap? true :glide 1.0}
+                             {:count 4 :beats 0.5}))
+        "Hue Shift half way from -180 down to 90: 135, not held at -180")
+    (is (close-to? 30.9375 (at :rotation :angle
+                               {:type :step :active? true :source :hit :values [315.0 45.0] :order :up :wrap? true :glide 1.0}
+                               {:count 3 :beats 0.75}))
+        "Rotation from 315 up to 45: past 360 it goes on from 0, not held at 360")))
+
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)
         cycle (effects/get-effect :zone-map-cycle)

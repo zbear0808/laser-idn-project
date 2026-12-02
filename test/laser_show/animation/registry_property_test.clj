@@ -63,8 +63,9 @@
 
 (def ^:private range-exemptions
   "Modulator parameters that, when on, may take the value past [:min,
-   :max]."
-  {[:step :wrap?] "a glide goes the shorter way round a circle of max - min, so it can pass max"})
+   :max]. A Step's glide round carries on from the other end of its
+   circle (pulses/step-value), so it needs none."
+  {})
 
 
 ;; Random inputs
