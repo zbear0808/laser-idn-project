@@ -94,30 +94,14 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 
 **Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call.
 
-### UI Regression Requirement
+## Testing
 
-Any change to `src/laser_show/views/`, UI event handlers, subscriptions, state
-used by the UI, CSS, or application lifecycle must preserve the headless
-TestFX suite. It uses JavaFX's built-in headless platform
-(`-Dglass.platform=headless`), so it behaves the same locally and in GitHub
-Actions (Linux, macOS, Windows jobs). During development, first run the smallest
-relevant UI test namespace or test var, along with related unit tests. Do not
-rerun the complete TestFX suite after every edit when a focused test can cover
-the change. Before considering UI work complete, after focused checks pass:
+- **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. The full matrix (the UI suite on Linux, macOS and Windows; unit, integration and the JAR on Linux) runs on CI before the merge (see Merging). A red run gets looked at, not re-run.
+- Every new workflow, dialog, navigation path or interaction that could regress gets a TestFX test, and every new control a stable `:id`. Wrap each state assertion after an interaction in `ui/wait-for!`. Keep hardware, discovery, MIDI, OSC, Link and gamepad services off or mocked. A failing UI test saves `test-results/<ns>/<test>.png`.
 
-1. Run the relevant unit tests.
-2. Run `clj -M:test-ui:win:test-ui-headless` (or your platform alias).
-3. Run `clj -M:win:test` (or your platform alias) for the complete unit suite.
-4. Ensure the GitHub Actions headless UI test jobs pass.
+## Plans, Branches and Merging
 
-Wrap every state assertion after an interaction in `ui/wait-for!`.
-On failure, a screenshot is saved to `test-results/<ns>/<test>.png`.
-
-New interactive controls should have stable JavaFX `:id` values so they can be
-queried by CSS selectors. Add or update a TestFX regression test for every
-new user workflow, dialog, navigation path, or interaction whose behavior
-could regress. Keep hardware, network discovery, MIDI, OSC, Link, and gamepad
-services disabled or mocked in UI tests.
+- **Merging:** integration branches merge into master through a PR: `gh pr create --base master`, then `gh pr checks --watch`, and merge (locally is fine) only when it's green.
 
 ### REPL Utilities (in `user` namespace)
 ```clojure
