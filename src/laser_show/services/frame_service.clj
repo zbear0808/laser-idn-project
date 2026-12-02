@@ -80,20 +80,6 @@
   []
   (get-in (state/get-raw-state) [:config :preview :zone-group-filter]))
 
-(defn- matches-preview-zone?
-  "Check if a cue's final target zones match the preview zone filter.
-   
-   Matching logic:
-   - If preview-zone is nil: show all (master view) -> always true
-   - If final-targets contains preview-zone: direct match -> true
-   - Otherwise: no match -> false
-   
-   Note: Zone groups like :all are just names, not special. Content routed
-   to :all only appears in preview when filter is :all or nil (master view)."
-  [preview-zone final-targets]
-  (or (nil? preview-zone)                    ;; nil = show all (master view)
-      (contains? final-targets preview-zone))) ;; direct match only
-
 (defn- zone-stage?
   "Is fx (an effect, not a group) a zone-stage one (animation.effects/
    zone-stage-effect?): a zone pattern or a Map cycle?"

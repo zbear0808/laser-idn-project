@@ -3,10 +3,8 @@
   #_#_:unused-namespace {:level :off}
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
-  ;; Tests call these through the var: the fallback chain-wise, and a
-  ;; matcher nothing in src/ calls any more.
-  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one
-                                  laser-show.services.frame-service/matches-preview-zone?}}
+  ;; Tests call this through the var: the chain-wise fallback.
+  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one}}
   ;; Two lanes' same-named private test helpers silently replaced each other
   ;; (c08ca5ab, 8ea4862f; agent practices 14).
   :redefined-var {:level :error}
