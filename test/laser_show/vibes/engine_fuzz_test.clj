@@ -23,9 +23,10 @@
    the vibe by itself are worked out here, not with laser-show.vibes.library
    or laser-show.vibes.rotation.
    A failure prints the seed and the events up to the failing step, the
-   shortest failing prefix. To run one seed: VIBE_FUZZ_SEED=<seed>; seeds 1
-   to n: VIBE_FUZZ_SEEDS=<n>. The soak test (engine-soak-test) walks the
-   same way for longer."
+   shortest failing prefix, then those events shrunk
+   (test-support.walk/shrink), kept on the same invariant. To run one seed:
+   VIBE_FUZZ_SEED=<seed>; seeds 1 to n: VIBE_FUZZ_SEEDS=<n>. The soak test
+   (engine-soak-test) walks the same way for longer."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -34,6 +35,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.templates :as templates]
+            [laser-show.test-support.walk :as walk]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
             [laser-show.vibes.library :as library]
@@ -969,12 +971,37 @@
             {:seed seed :step i :problems problems :prefix prefix}
             (recur world' (inc i) prefix)))))))
 
+(defn- replay
+  "nil, or {:step :problems} for the first of the recorded steps that
+   breaks an invariant or throws, taken on a new world (for
+   test-support.walk/shrink)."
+  [recorded]
+  (loop [world (new-world) i 0 recorded (seq recorded)]
+    (when recorded
+      (let [step (first recorded)
+            [world' problems] (take-step world (dissoc step :dt) (:dt step))]
+        (if-let [problems (seq (remove nil? problems))]
+          {:step i :problems problems}
+          (recur world' (inc i) (next recorded)))))))
+
+(defn- problem-kind
+  "A problem's invariant, the words before its first colon (\"inv 7\",
+   \"06 inv 2\"), so a shrink keeps to the failure it started from."
+  [problem]
+  (first (str/split (str problem) #":")))
+
 (deftest engine-invariants-hold-for-random-events-test
   (doseq [seed seeds]
     (let [failure (walk seed)]
       (when failure
-        (println (str "VIBE FUZZ FAILURE, seed " seed " (VIBE_FUZZ_SEED=" seed "), step " (:step failure) ":\n"
-                      (str/join "\n" (:problems failure))
-                      "\nShortest failing prefix (" (count (:prefix failure)) " steps):\n"
-                      (pr-str (:prefix failure)))))
+        (let [{shrunk :steps again :failure} (walk/shrink (:prefix failure) replay
+                                                          {:same? #(= (problem-kind (first (:problems %1)))
+                                                                      (problem-kind (first (:problems %2))))})]
+          (println (str "VIBE FUZZ FAILURE, seed " seed " (VIBE_FUZZ_SEED=" seed "), step " (:step failure) ":\n"
+                        (str/join "\n" (:problems failure))
+                        "\nShortest failing prefix (" (count (:prefix failure)) " steps):\n"
+                        (pr-str (:prefix failure))
+                        "\nShrunk to " (count shrunk) " steps"
+                        (if again (str ", failing with: " (first (:problems again))) ", which didn't fail again when replayed")
+                        ":\n" (pr-str shrunk)))))
       (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))
