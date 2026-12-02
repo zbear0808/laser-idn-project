@@ -105,7 +105,18 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 
 ## Plans, Branches and Merging
 
+- **Plans:** read `.agents/rules/planning-guide.md` before you plan; OpenCode and Copilot don't load it by themselves. It decides how much plan a change needs, and how a plan is written.
+- A plan's live copy lives on its branch, never untracked on master.
 - **Merging:** integration branches merge into master through a PR: `gh pr create --base master`, then `gh pr checks --watch`, and merge (locally is fine) only when it's green.
+
+## Parallel Agents
+
+- Read-only work (reviews, research, plan surveys) fans out freely, as `/review-plan` does.
+- Implementation fans out only after the plan's open decisions are answered. Split lanes by the files and interfaces each one owns. A lane runs its focused tests on every commit, never the full UI suite.
+- One owner integrates: merges the lanes, fixes what breaks where they meet, and runs the full unit and UI suites once on the merged tree. `^:timing` tests and performance numbers wait until no lane is running.
+- One long-lived agent, alone on the machine, does profiling, flaky or timing tests, live acceptance with plorer, and any phase whose steps share one function or state shape.
+- Name new test helpers uniquely per lane: two lanes' same-named private helpers merge cleanly and one silently replaces the other (kondo's `:redefined-var` is an error).
+- Keep worktrees out of the temp folder, which gets wiped, and remove them once their branch is merged.
 
 ### REPL Utilities (in `user` namespace)
 ```clojure
