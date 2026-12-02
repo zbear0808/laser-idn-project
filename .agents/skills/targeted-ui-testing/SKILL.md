@@ -1,6 +1,6 @@
 ---
 name: targeted-ui-testing
-description: Use targeted TestFX UI tests first, then run the complete UI and unit suites only as the final regression check.
+description: Use targeted TestFX UI tests while working; the complete UI and unit suites run on CI before the merge and once locally on the merged tree. Also how to show a change to frames with contact sheets.
 ---
 
 # Targeted UI testing workflow
@@ -31,7 +31,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
    clj -M:win:test <part-of-test-name>
    ```
 
-6. Only after the focused checks pass, run the complete UI suite and the complete unit suite as the final regression check:
+6. While you work, run focused tests locally (steps 3–5). The full UI and unit matrix runs on CI before the merge (a PR for integration branches); a red run gets looked at, not re-run. Whoever integrates runs the full suites once on the merged tree:
 
    ```powershell
    clj -M:test-ui:win:test-ui-headless
@@ -45,7 +45,7 @@ Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); withou
 - Prefer a single test var over a namespace when debugging one workflow.
 - Prefer a namespace when several tests cover the same feature area.
 - Do not run the complete TestFX suite after every edit unless the change is cross-cutting or the focused test cannot isolate the affected behavior.
-- Do not treat a focused pass as sufficient completion; the full UI and unit suites remain required before declaring the change ready.
+- A focused pass isn't the whole check: the full matrix still runs on CI before the merge (step 6).
 
 ## Test design guidance
 
@@ -68,6 +68,12 @@ Use the [project's reactive state rules](../../../docs/CLJFX_STATE_MANAGEMENT.md
 - **Callback lifetime:** open A, reuse the editor for B, then press the key or commit the edit. Assert that B changed and A did not. For an asynchronous operation, delay the original result until after replacement/cancellation and assert it cannot overwrite the current state.
 - **Subscriptions:** use a real `fx/create-context` and derive successors with `fx/swap-context`. Check a relevant change updates the selector and an unrelated change doesn't repeat expensive work. For a cache-size claim, count view calls on a representative mounted tree as well: one selector in isolation can't reveal eviction across a whole tab.
 
+## Frames
+
+A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect: sheet a cue before (on master) and after with `laser-show.test-support.contact-sheet/cue-sheet!` (its docstring says how), read both PNGs, and name them in the as-built note, with what changed between them. A sheet is evidence for the reader, not a test.
+
+`LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
+
 ## Completion evidence
 
-When reporting validation, state which focused namespace or test var was run during development and whether the final full UI and unit suites passed. If the full suites could not run, say so explicitly instead of presenting focused results as complete validation.
+When reporting validation, name the focused namespaces or test vars you ran and their results, and the CI run of the merge: its pull request, and whether it was green. Whoever integrates also reports the one local run of the full suites on the merged tree. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.
