@@ -67,7 +67,7 @@ The **Shows** tab is the project's library of timelines. Choose **+ New Show** f
 
 In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
 
-[See the Shows tab with a show playing and two shows enabled for timecode.](test-results/shows-library.png)
+[See the Shows tab with a show playing and two shows enabled for timecode.](docs/images/shows-library.png)
 
 From the REPL:
 
