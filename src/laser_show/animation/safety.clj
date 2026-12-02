@@ -56,7 +56,8 @@
   [r what]
   (when-not (and (sequential? r) (= 4 (count r)) (every? finite-number? r))
     (bad (str "A safety " what " needs four numbers: " (pr-str r)) {:rect r}))
-  (let [[a b c d] (map double r)]
+  (let [[a b c d] r
+        a (double a) b (double b) c (double c) d (double d)]
     [(clamp1 (Math/min a c)) (clamp1 (Math/min b d)) (clamp1 (Math/max a c)) (clamp1 (Math/max b d))]))
 
 (defn normalize
