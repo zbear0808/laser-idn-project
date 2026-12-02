@@ -464,7 +464,10 @@
 ;; :timeline/tempo-bpm  locked tempo; nil = follow the global BPM
 ;; :timeline/tc-start   timecode of beat 0, in seconds (default 0)
 ;; :timeline/tc-fps     24, 25, 29.97 (drop-frame) or 30 (default 30)
-;; :timeline/chase      nil, or :mtc to follow incoming MIDI timecode
+;; :timeline/chase      the show's sync: nil (Off: played by hand), :mtc to
+;;                      follow incoming MIDI timecode, or :djlink to follow
+;;                      the CDJ that plays its track (rekordbox plan RK-8:
+;;                      needs :show/track and a locked tempo)
 ;;
 ;; Written by the rekordbox import (laser-show.rekordbox.apply):
 ;; :show/track      the recording the show is for, as rekordbox describes it:
@@ -704,8 +707,8 @@
     :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
                   (assoc cue :timeline/tc-fps (:fps o))
                   cue)
-    :set-chase (if (= :mtc (:source o))
-                 (assoc cue :timeline/chase :mtc)
+    :set-chase (if (#{:mtc :djlink} (:source o))
+                 (assoc cue :timeline/chase (:source o))
                  (dissoc cue :timeline/chase))
     :nudge-alignment (nudge-alignment cue (:ms o))
     ;; The show's own target, already in normal form; none clears it
@@ -767,7 +770,7 @@
     (:set-loop :move-loop :trim-loop-start :trim-loop-end) "Edit Loop"
     :set-length "Set Timeline Length"
     :set-tempo "Set Timeline Tempo"
-    :set-chase "Set Follow Timecode"
+    :set-chase "Set Sync"
     :set-cue-target "Change Show Target"
     (:set-tc-start :set-tc-fps) "Set Timecode"
     :nudge-alignment "Nudge Alignment"

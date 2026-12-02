@@ -1004,3 +1004,22 @@
         (is (some? (get-in s [:ui :show-lock-notice])))))
     (testing "unlocked: it goes on"
       (is (= :mtc (get-in (run s0 event) [:chains :shows id :timeline/chase]))))))
+
+(deftest locked-refuses-set-sync-test
+  (let [id #uuid "00000000-0000-0000-0000-0000000005c2"
+        s0 (-> (starter)
+               (assoc-in [:chains :shows id] {:name "A" :editor-type :timeline :timeline/tempo-bpm 120.0
+                                              :show/track {:title "Strobe" :artist "deadmau5"}
+                                              :tracks [{:id :t :type :track}]
+                                              :items [{:id :c :type :preset :preset-id :circle :track-id :t
+                                                       :enabled? true :effects []
+                                                       :timeline/start 0.0 :timeline/duration 8.0}]})
+               (history/mark-clean))
+        event {:event/type :shows/set-sync :show-ids #{id} :sync :djlink}]
+    (is (contains? show-lock/blocked-events :shows/set-sync))
+    (testing "locked: refused, the document as it was, a notice"
+      (let [s (run (lock s0) event)]
+        (is (= (history/extract-document-state s0) (history/extract-document-state s)))
+        (is (some? (get-in s [:ui :show-lock-notice])))))
+    (testing "unlocked: it goes on"
+      (is (= :djlink (get-in (run s0 event) [:chains :shows id :timeline/chase]))))))

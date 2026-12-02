@@ -198,7 +198,7 @@
   [state cell cue groups]
   (cond
     (empty? (:items cue)) :empty
-    (playback/chases-mtc? cue) :timecode
+    (playback/chases? cue) :timecode
     (and groups (audience-cue? state cell cue groups)) :crowd))
 
 (defn playable-cells

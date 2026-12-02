@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.djlink :as djlink]
+            [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.input.djlink-fixtures :as fx]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.shows :as shows]))
@@ -170,3 +171,78 @@
             r (run only-radio (fx/decks-event session [(fx/deck 1 :playing? true :master? true)]))]
         (is (nil? (get-in (backend r) [:decks 1 :show-id])))
         (is (nil? (:driving (backend r))))))))
+
+;; Re-matching when the library changes (rekordbox plan R5)
+
+(defn- pipeline-run
+  "Run event through the whole pipeline: [state' effects]."
+  [state event]
+  (let [effects (events/handle-event-pipeline (assoc event :state state))]
+    [(or (:state effects) state) effects]))
+
+(defn- loaded
+  "The connection on with Strobe playing on deck 1 (the master), library
+   shows: [state session]."
+  [library]
+  (let [[on session] (enabled)
+        s (assoc-in on [:chains :shows] library)]
+    [(:state (run s (fx/decks-event session [(fx/deck 1 :playing? true :master? true)]))) session]))
+
+(deftest show-given-the-loaded-track-is-found-test
+  (let [id (random-uuid)
+        [s0] (loaded {id (shows/new-show {:name "Opener"})})]
+    (is (nil? (get-in s0 [:backend :djlink :decks 1 :show-id])) "no identity yet: no show")
+    (is (nil? (get-in s0 [:backend :djlink :driving])))
+    (testing "an edit gives the show Strobe's identity while it is loaded: found at once, and it drives"
+      (let [;; The identity arrives with the import, an edit of [:chains :shows];
+            ;; written here directly, as the import's :state does
+            [s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})
+            [s2] (pipeline-run s1 {:event/type :shows/set-info :show-id id :field :album :value "x"})]
+        (is (nil? (get-in s2 [:backend :djlink :decks 1 :show-id])) "a name alone is never a match")
+        (let [with-track (fn [{:keys [state]}] {:state (assoc-in state [:chains :shows id :show/track] fx/strobe)})
+              s3 (:state ((timeline-handlers/wrap-normalize-timelines with-track)
+                          {:event/type :test/import :state s2}))]
+          (is (= id (get-in s3 [:backend :djlink :decks 1 :show-id])))
+          (is (= 1 (get-in s3 [:backend :djlink :driving])))
+          (testing "; clearing it lets go"
+            (let [clear (fn [{:keys [state]}] {:state (update-in state [:chains :shows id] dissoc :show/track)})
+                  s4 (:state ((timeline-handlers/wrap-normalize-timelines clear)
+                              {:event/type :test/clear :state s3}))]
+              (is (nil? (get-in s4 [:backend :djlink :decks 1 :show-id])))
+              (is (nil? (get-in s4 [:backend :djlink :driving]))))))))))
+
+(deftest deleted-show-stops-driving-test
+  (let [id (random-uuid)
+        [s0] (loaded {id (assoc (shows/new-show {:name "Opener"}) :show/track fx/strobe)})]
+    (is (= [id 1] [(get-in s0 [:backend :djlink :decks 1 :show-id]) (get-in s0 [:backend :djlink :driving])]))
+    (let [[s1] (pipeline-run s0 {:event/type :shows/delete :show-ids [id]})]
+      (is (nil? (get-in s1 [:chains :shows id])))
+      (is (nil? (get-in s1 [:backend :djlink :decks 1 :show-id])))
+      (is (nil? (get-in s1 [:backend :djlink :driving])))
+      (testing "undo brings the show back, and the deck finds it again"
+        (let [[s2] (pipeline-run s1 {:event/type :edit/undo})]
+          (is (= id (get-in s2 [:backend :djlink :decks 1 :show-id])))
+          (is (= 1 (get-in s2 [:backend :djlink :driving]))))))))
+
+(deftest rematch-only-when-identities-change-test
+  (let [id (random-uuid)
+        show (assoc (shows/new-show {:name "Opener"}) :show/track fx/strobe)
+        library {id show}]
+    (testing "identities-changed?"
+      (is (false? (djlink/identities-changed? library library)) "identical")
+      (is (false? (djlink/identities-changed? library {id (assoc show :name "Renamed")})) "a rename")
+      (is (false? (djlink/identities-changed? library {id (assoc show :show/track (into {} fx/strobe))}))
+          "an equal identity")
+      (is (true? (djlink/identities-changed? library {id (assoc show :show/track {:title "Other"})})))
+      (is (true? (djlink/identities-changed? library {})) "deleted")
+      (is (true? (djlink/identities-changed? library (assoc library (random-uuid) show))) "added")
+      (is (true? (djlink/identities-changed? library {(random-uuid) show})) "replaced under another id"))
+    (testing "no matching at all for an edit that leaves identities alone"
+      (let [[s0] (loaded library)
+            asked (atom 0)]
+        (with-redefs [djlink/deck-show (fn [& _] (swap! asked inc) nil)]
+          (let [[s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})]
+            (is (= 0 @asked))
+            (is (= id (get-in s1 [:backend :djlink :decks 1 :show-id])))))))
+    (testing "no decks: nothing to do"
+      (is (= base (djlink/rematch-decks base {}))))))
