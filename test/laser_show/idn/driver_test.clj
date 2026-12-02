@@ -1,6 +1,6 @@
 (ns laser-show.idn.driver-test
   "The :idn driver's configuration cadence (Stream §2.2; the timelines of
-   plans/2026-12-02-idn-conformance/00-overview.md, C2) on a fake clock:
+   plans/2026-12-02-idn-conformance/00-overview.md@40257272, C2) on a fake clock:
    timing/nanotime is redefined, so each message's timestamp is exactly when
    the test sends its frame. The driver sends to a fake DAC on loopback, and
    fake-dac/check measures from one configuration to the next."

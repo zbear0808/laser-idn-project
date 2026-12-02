@@ -1,6 +1,6 @@
 (ns laser-show.output-watch
   "Watch what one projector sends, from the REPL (the app-repl skill;
-   plans/2026-12-01-agent-practices-review/10 §5.3).
+   plans/2026-12-01-agent-practices-review/10@40257272 §5.3).
 
    watch! points one projector, or a temporary one, at a loopback fake DAC
    that keeps only the last datagrams (idn.fake-dac, in test/, on the :dev

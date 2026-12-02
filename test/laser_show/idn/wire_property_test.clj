@@ -20,7 +20,7 @@
    through fragmentation/frame->fragmented-packets at a random target MTU,
    and the fake DAC puts them back together (Stream §2.1, §6): every point
    comes back uncut, no datagram is over the MTU, and every sequel but the
-   last is full (plans/2026-12-02-idn-conformance/00-overview.md, C1).
+   last is full (plans/2026-12-02-idn-conformance/00-overview.md@40257272, C1).
    A failure prints the seed, the case and what broke. One seed:
    IDN_FUZZ_SEED=<seed>; seeds 1 to n: IDN_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]

@@ -219,7 +219,7 @@
 ;; should say about 25 fps. Those runs took :draw-fps from each frame's
 ;; max(send interval, frame duration), smoothed, so a send more than 40 ms
 ;; after the one before lowered it. streaming-engine/update-stats now smooths
-;; the two apart and takes the larger (plans/2026-12-02-idn-conformance/00-overview.md,
+;; the two apart and takes the larger (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
 ;; Round 2): 25 fps while the sends average under 40 ms apart, which a macOS
 ;; CI run would have to show before the tag goes. Sends further apart than
 ;; that (at background priority, `taskpolicy -b`, they were) make the sends,

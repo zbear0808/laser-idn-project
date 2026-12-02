@@ -1,6 +1,6 @@
 (ns laser-show.backend.output-runtime-walk-test
   "A seeded walk of lifecycle steps and driver faults through the real output
-   runtime (plans/2026-12-01-agent-practices-review/09 §5). Two projectors
+   runtime (plans/2026-12-01-agent-practices-review/09@40257272 §5). Two projectors
    stream through recording drivers (laser-show.output.recording-driver) and
    one through IDN to fake DACs on loopback. Each walk picks from its seed
    each projector's frame rate (60, 10, 3 or 1 fps: its engines' :fps) and
@@ -14,7 +14,7 @@
    block the next close; drain! (giving the command running 0 ms to 2 s) and
    open! again with streaming off, as an app restart does; pause the clock's
    ticks for 50-230 ms, under show-time/STALE_MS, so the engines it paces
-   send the newest frame again (plans/2026-12-02-idn-conformance/00-overview.md,
+   send the newest frame again (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
    Round 3); wait. Each step comes 0-200 ms after the one before, so most
    land while the runtime is still busy with earlier ones.
 

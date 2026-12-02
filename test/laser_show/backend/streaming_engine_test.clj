@@ -448,7 +448,7 @@
 
 
 ;; The longest an engine goes between sends (Stream §2.2, Hello §7.2;
-;; plans/2026-12-02-idn-conformance/00-overview.md, Round 3)
+;; plans/2026-12-02-idn-conformance/00-overview.md@40257272, Round 3)
 
 (def ^:private longest-send-gap-ms
   "The longest an engine may go from one send to the next, by frame rate:

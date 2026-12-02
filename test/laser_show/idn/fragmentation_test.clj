@@ -19,7 +19,7 @@
   (vec (repeat n [0.0 0.0 1.0 1.0 1.0])))
 
 
-;; The contract's fragments (plans/2026-12-02-idn-conformance/00-overview.md,
+;; The contract's fragments (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
 ;; C1): five points at 8/8, a 44-octet MTU, a first fragment of 2 samples and
 ;; one sequel of 3. Expected octets are literals from Stream §2.1, §2.2, §6
 

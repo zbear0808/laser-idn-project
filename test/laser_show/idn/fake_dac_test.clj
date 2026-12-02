@@ -204,7 +204,7 @@
 
 
 ;; Fragments (Stream §2.1, §6), from literal octets rather than our encoder:
-;; the contract's five points at 8/8 (plans/2026-12-02-idn-conformance/00-overview.md, C1)
+;; the contract's five points at 8/8 (plans/2026-12-02-idn-conformance/00-overview.md@40257272, C1)
 
 (defn- literal-datagram
   "A datagram from port 1000: the IDN-Hello header (channel message, sequence sq), then octets."
