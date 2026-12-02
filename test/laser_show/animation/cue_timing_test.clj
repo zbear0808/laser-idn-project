@@ -33,6 +33,19 @@
     (let [r (tick (assoc (timeline-at 16.0) :ended? true) 1.0 {:length 16.0} no-loop)]
       (is (= 16.0 (:accumulated-beats r))))))
 
+(deftest a-held-timeline-past-its-length-moves-to-it-test
+  (testing "its show made shorter under it (agent practices follow-up #4): a paused one moves to the new end, still paused"
+    (let [r (tick (assoc (timeline-at 10.0) :paused? true) 0.5 {:length 6.0} no-loop)]
+      (is (= [6.0 true] ((juxt :accumulated-beats :paused?) r)))))
+  (testing "an ended one, its end not handled yet, too"
+    (is (= 6.0 (:accumulated-beats (tick (assoc (timeline-at 16.0) :ended? true) 0.5 {:length 6.0} no-loop)))))
+  (testing "a playing one ends there, as it did"
+    (is (= [6.0 true] ((juxt :accumulated-beats :ended?) (tick (timeline-at 10.0) 0.5 {:length 6.0} no-loop)))))
+  (testing "a playing one in a loop that reaches past the end plays on to the loop's end, as it did"
+    (is (= 7.5 (:accumulated-beats (tick (timeline-at 7.0) 0.5 {:length 6.0} {:enabled? true :start 4.0 :duration 4.0})))))
+  (testing "a cue that isn't a timeline has no end"
+    (is (= 10.0 (:accumulated-beats (tick {:paused? true :accumulated-beats 10.0 :last-frame-time 0} 0.5 {:length 6.0} no-loop))))))
+
 (deftest timeline-cue-ignores-phase-alignment-test
   (let [t (assoc (timeline-at 3.3) :phase-offset 0.0)]
     (is (identical? t (ct/align-cue-timing-phase t))))

@@ -143,6 +143,39 @@
       (handle! {:event/type :timeline/play :show-id tl})
       (is (close? 3.0 (beats (run-at rt 1000.0) TL)) "resumed from where it paused"))))
 
+(deftest a-paused-show-made-shorter-moves-to-its-new-end-test
+  ;; Agent practices follow-up #4: however it gets shorter, the next tick
+  ;; reads its new length
+  (init! {} {tl (timeline {})})
+  (handle! {:event/type :timeline/play :show-id tl :from 10.0})
+  (handle! {:event/type :timeline/pause :show-id tl})
+  (let [r (run-id TL)
+        op! #(handle! {:event/type :timeline/apply-op :show-id tl :op %})
+        rt (run-at (:runtime start) 0.0 100.0)
+        _ (is (close? 10.0 (beats rt TL)) "paused at 10 of its 16 beats")
+        _ (op! {:op :set-length :beats 6.0})
+        rt (run-at rt 200.0)]
+    (testing "its end handle drawn in to 6: at 6, still paused, the same run"
+      (is (close? 6.0 (beats rt TL)))
+      (is (= [true r] [(:paused? (run-of rt TL)) (run-id TL)])))
+    (let [_ (handle! {:event/type :edit/undo})
+          rt (run-at rt 300.0)
+          _ (is (close? 6.0 (beats rt TL)) "16 beats again by Undo: it stays where it was")
+          _ (op! {:op :delete-clips :clip-ids #{:a}})
+          rt (run-at rt 400.0)]
+      (testing "its only clip deleted: the show ends at 0, and so does the playhead"
+        (is (close? 0.0 (beats rt TL))))
+      (let [_ (handle! {:event/type :edit/undo})
+            _ (op! {:op :set-length :beats 30.0})
+            _ (handle! {:event/type :timeline/seek :show-id tl :beat 25.0})
+            rt (run-at rt 500.0)
+            _ (is (close? 25.0 (beats rt TL)))
+            _ (handle! {:event/type :edit/undo})
+            rt (run-at rt 600.0)]
+        (testing "made 30 beats long, seeked to 25, then Undo: back at its clip's end, 16"
+          (is (close? 16.0 (beats rt TL)))
+          (is (true? (:paused? (run-of rt TL)))))))))
+
 (deftest seek-request-applies-once-test
   (init! {} {tl (timeline {})})
   (handle! {:event/type :timeline/play :show-id tl :from 3.0})

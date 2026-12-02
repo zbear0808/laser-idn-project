@@ -1,6 +1,7 @@
 (ns laser-show.timeline.transport-walk-test
   "A seeded walk of the transport (agent practices 08 §5.3): Play, Stop
-   and Retrigger; shows played, paused, stopped and seeked by hand; grid
+   and Retrigger; shows played, paused, stopped and seeked by hand, and
+   made shorter or longer; grid
    presses (a cue, one that retriggers, and an older file's grid timeline
    that follows timecode); timecode running, stopping and jumping; a CDJ
    playing, pausing and seeking a show that follows it, and loading a
@@ -243,13 +244,25 @@
 
 (defn- one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
+(defn- length-event
+  "A show played by hand made shorter or longer, as its end handle does
+   (:set-length), now and then back to its clips' end (64 beats). The
+   looping one's loop, 4 to 8, stays inside it."
+  [^SplittableRandom rng]
+  (let [id (one-of rng manual-shows)]
+    {:event/type :timeline/apply-op :show-id id
+     :op {:op :set-length :beats (when (pos? (.nextInt rng 8))
+                                   (if (= id long-show)
+                                     (+ 8.0 (* 0.5 (.nextInt rng 49)))
+                                     (* 0.5 (inc (.nextInt rng 8)))))}}))
+
 (defn- random-step
   "A random step: {:kind :event :event e}, {:kind :tick :n :seed},
    {:kind :mtc :mtc}, {:kind :deck :track :playing? :ms}, {:kind :late
    :back i :of type} (the ith report from the newest the clock made, of
    that type if given), or {:kind
    :quiet}: everything played by hand stopped, so the transport is free
-   again."
+   again. Events include a show's length set (length-event)."
   [^SplittableRandom rng]
   (let [event (fn [e] {:kind :event :event e})
         show #(one-of rng (if (zero? (.nextInt rng 4)) all-shows manual-shows))
@@ -274,7 +287,8 @@
                                      {:state :running :seconds (+ 3595.0 (* 0.5 (.nextInt rng 34))) :fps 25})}
       (< r100 80) {:kind :deck :track (if (zero? (.nextInt rng 5)) opus strobe)
                    :playing? (pos? (.nextInt rng 3)) :ms (* 1000 (.nextInt rng 40))}
-      (< r100 92) {:kind :late :back (.nextInt rng 6) :of (one-of rng [nil :show-clock/cue-ended :show-clock/chase])}
+      (< r100 90) {:kind :late :back (.nextInt rng 6) :of (one-of rng [nil :show-clock/cue-ended :show-clock/chase])}
+      (< r100 92) (event (length-event rng))
       (< r100 95) {:kind :quiet}
       (< r100 98) (event {:event/type :timeline/apply-op :show-id (one-of rng [mtc-show cdj-show])
                           :op {:op :set-chase :source (one-of rng [nil :mtc :djlink])}})
