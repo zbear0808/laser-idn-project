@@ -67,7 +67,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
   ```
 - **Colours:** the `laser-show.css.core` accessors in views, `theme/semantic-colors` in CSS modules; never a hex literal (`docs/CSS_COLOR_SYSTEM.md`).
 - **Points:** a LaserPoint is `[x y r g b]`, x and y in -1..1, colours in 0..1. The output driver converts them for the wire (`docs/OUTPUT_DRIVERS.md` §2).
-- **Comments** say why, not what. No section-header or history comments in new code. When behaviour changes, fix or delete the comments and docstrings about it in the same commit. A workaround names its cause and a plan or finding id, or the cause gets fixed; CI fails a TODO, FIXME, XXX, HACK, "workaround" or "for now" comment in `src/` that names neither. In old, comment-heavy files this rule overrides "match the surrounding comment density".
+- **Comments** say why, not what. No section-header or history comments in new code. When behaviour changes, fix or delete the comments and docstrings about it in the same commit. A workaround names its cause and a plan or finding id, or the cause gets fixed; CI fails a TODO, FIXME, XXX, HACK, "workaround" or "for now" comment in `src/` that cites no plan or finding id. In old, comment-heavy files this rule overrides "match the surrounding comment density".
 - **File names:** the namespace `laser-show.css.grid-cells` is `src/laser_show/css/grid_cells.clj`.
 
 ## Development Commands
@@ -132,16 +132,25 @@ The safety stage decides where light may go and what reaches the wire. Stay bold
 
 Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.reference-test` come from outside this repo. Don't edit, regenerate or loosen them to make a test pass: stop and report the mismatch. A deliberate change carries an `Oracle-change: <reason>` commit trailer (CI fails without one).
 
-### REPL Utilities (in `user` namespace)
-```clojure
-(start)           ; Start app
-(stop)            ; Stop app
-(watch-styles!)   ; CSS hot-reload
-(help :label)     ; cljfx component docs
-```
+## REPL and the Live App
+
+- Evaluate in the app's nREPL with the `app-repl` skill, and drive the UI with the `plorer` skill.
+- Default to a REPL you started, in test mode: `(laser-show.app/start-test!)` mounts the UI with no network scan, MIDI, OSC, gamepad, Link or show clock (start the clock with `laser-show.services.show-clock/start!`). Ask before using the owner's REPL, and before `start!` or `(start)`: they scan the network and open devices.
+- To see what reaches the lasers, use `laser-show.output-watch/watch!` (loopback, bounded) rather than a hand-made receiver.
+- In a `:dev` REPL, `(help :label)` lists a cljfx type's props.
+
+## Skills and Commands
+
+- `app-repl` (`.agents/skills/app-repl/`): start or reuse the app's nREPL, evaluate forms, read state, dispatch events.
+- `plorer`: inspect and drive the live UI: find controls, click, type, wait for results, take screenshots.
+- `targeted-ui-testing`: which UI tests to run while working, how to write them, and the frame contact sheet.
+- `next-plan`: survey `plans/` and recommend the next plan, phase or step.
+- `/review-plan` (`.opencode/commands/`): parallel read-only reviews of the codebase, merged into one improvement plan.
+- `/doc-audit`: run the docs test, then check what it can't (this file's directory table, harness files that disagree, plan status headers).
 
 ## Key Documentation
-- `docs/CLJFX_STATE_MANAGEMENT.md` - Context vs atoms, subscription patterns
-- `docs/STALE_CLOSURES.md` - Common cljfx pitfall and solutions
-- `docs/CSS_COLOR_SYSTEM.md` - Theme architecture
-- `docs/PROFILING.md` - clj-async-profiler and JFR usage
+- `docs/CLJFX_STATE_MANAGEMENT.md`: context vs atoms, subscriptions, where state lives
+- `docs/STALE_CLOSURES.md`: the cljfx stale-closure pitfall and its fixes
+- `docs/OUTPUT_DRIVERS.md`: the output driver contract (C-1…C-11), LSPS, add-on jars
+- `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
+- `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR
