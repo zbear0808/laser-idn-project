@@ -6,11 +6,12 @@
    or disable a projector; move the IDN projector's port to the other fake
    DAC, or change a recording driver's Port; make the next open fail
    (plainly or busy) or block (giving up once cancelled, or not); make the
-   next send throw (plainly, {:reopen? true} or {:busy? true}) or block;
-   block the next close; drain! (giving the command running 0 ms to 2 s)
-   and open! again with streaming off, as an app restart does; wait. Each
-   step comes 0-200 ms after the one before, so most land while the runtime
-   is still busy with earlier ones.
+   next send throw (plainly, {:reopen? true} or {:busy? true}) or block
+   (then return, or throw one of those: an error that comes late when the
+   engine was stopped meanwhile); block the next close; drain! (giving the
+   command running 0 ms to 2 s) and open! again with streaming off, as an
+   app restart does; wait. Each step comes 0-200 ms after the one before,
+   so most land while the runtime is still busy with earlier ones.
 
    A wait lets the runtime settle (settle!): nothing queued or running, no
    injected block left, the threads of the engines out of the registry
@@ -83,8 +84,8 @@
 
 (defn- take-fault!
   "The fault the walk left for projector id's next call of kind (:open-fail
-   :open-block :send-throw :send-block :close-block), taken: only that call
-   gets it."
+   :open-block :send-throw :send-block :close-block, or [:send-throw i] for
+   send i's own after its block), taken: only that call gets it."
   [world id kind]
   (let [[old] (swap-vals! (:faults world) dissoc [id kind])]
     (get old [id kind])))
@@ -101,6 +102,14 @@
     (finally
       (swap! (:blocked world) dec))))
 
+(defn- fault-data
+  "The ex-data a fault of kind throws with."
+  [kind]
+  (case kind
+    :plain {}
+    :reopen {:reopen? true}
+    :busy {:busy? true :holder "Walk test"}))
+
 (defn- walk-driver
   "A recording driver with a Port field for projector id, whose calls take
    the walk's faults (take-fault!). :opened holds the sessions an open
@@ -115,12 +124,18 @@
                            (block! world ms (when gives-up? cancelled?))
                            (when (and gives-up? (cancelled?))
                              (throw (ex-info "test: open gave up" {})))))
-              ;; It blocks itself, so that the block is counted
-              :block-send-ms (fn [_]
-                               (when-let [ms (take-fault! world id :send-block)]
-                                 (block! world ms nil))
+              ;; It blocks itself, so that the block is counted. A block that
+              ;; ends in an error leaves it for this very send (i), which
+              ;; asks :fail-send? next: a late error, if the engine was
+              ;; stopped meanwhile
+              :block-send-ms (fn [i]
+                               (when-let [{:keys [ms then]} (take-fault! world id :send-block)]
+                                 (block! world ms nil)
+                                 (when then
+                                   (swap! (:faults world) assoc [id [:send-throw i]] (fault-data then))))
                                nil)
-              :fail-send? (fn [_] (take-fault! world id :send-throw))})
+              :fail-send? (fn [i] (or (take-fault! world id [:send-throw i])
+                                      (take-fault! world id :send-throw)))})
         {:keys [open send-frame! close!]} (:driver rec)
         opened (atom #{})
         reopens (atom {})]
@@ -241,7 +256,7 @@
   (let [r (.nextInt rng 100)
         pick #(nth % (.nextInt rng (count %)))
         rec-id #(pick [:a :b])
-        ms #(+ 100 (.nextInt rng 1100))]
+        ms #(+ 100 (.nextInt rng 1400))]
     (cond
       (< r 13) {:step :stream}
       (< r 23) {:step :stop}
@@ -252,18 +267,10 @@
       (< r 51) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
       (< r 56) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
       (< r 65) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
-      (< r 72) {:step :block-send :id (rec-id) :ms (ms)}
+      (< r 72) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
       (< r 78) {:step :block-close :id (rec-id) :ms (ms)}
       (< r 85) {:step :drain :timeout-ms (pick [0 50 250 2000])}
       :else {:step :wait})))
-
-(defn- fault-data
-  "The ex-data a fault of kind throws with."
-  [kind]
-  (case kind
-    :plain {}
-    :reopen {:reopen? true}
-    :busy {:busy? true :holder "Walk test"}))
 
 (defn- dispatch! [event]
   (events/event-handler event))
@@ -287,7 +294,7 @@
     :fail-open (swap! (:faults world) assoc [id :open-fail] (fault-data kind))
     :block-open (swap! (:faults world) assoc [id :open-block] (select-keys s [:ms :gives-up?]))
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
-    :block-send (swap! (:faults world) assoc [id :send-block] ms)
+    :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
     :drain (let [t0 (System/nanoTime)]
              (output-runtime/drain! timeout-ms)
