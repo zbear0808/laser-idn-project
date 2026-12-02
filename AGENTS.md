@@ -98,6 +98,10 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 
 - **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. The full matrix (the UI suite on Linux, macOS and Windows; unit, integration and the JAR on Linux) runs on CI before the merge (see Merging). A red run gets looked at, not re-run.
 - Every new workflow, dialog, navigation path or interaction that could regress gets a TestFX test, and every new control a stable `:id`. Wrap each state assertion after an interaction in `ui/wait-for!`. Keep hardware, discovery, MIDI, OSC, Link and gamepad services off or mocked. A failing UI test saves `test-results/<ns>/<test>.png`.
+- **Seeded tests:** a fixed default seed; a failure prints the seed and the failing input; `<AREA>_FUZZ_SEED=<n>` runs one seed and `<AREA>_FUZZ_SEEDS=<n>` seeds 1 to n. Examples: `test/laser_show/idn/frame_rules_test.clj`, `test/laser_show/vibes/engine_fuzz_test.clj`.
+- **Output lifecycle:** a change to `backend/output_runtime.clj`, the streaming engine or the driver contract (C-1…C-11 in `docs/OUTPUT_DRIVERS.md`) adds its step to `laser-show.backend.output-runtime-walk-test` and runs `OUTPUT_WALK_SEEDS=200` before merging.
+- **Speed claims:** a claim of faster code, less garbage or no allocation quotes the scorecard before and after (`clj -M:<platform>:test scorecard`), or a probe naming the machine and its load, or says *unverified*. Raising a scorecard baseline needs a reason in the commit.
+- **Frames:** a change to `animation/`, `routing/`, `services/frame_service.clj` or an effect looks at a frame contact sheet before and after (`laser-show.test-support.contact-sheet`; see the `targeted-ui-testing` skill), and the as-built note names both.
 
 ## Plans, Branches and Merging
 
