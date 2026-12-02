@@ -239,16 +239,4 @@
 
   :build
   {:deps {io.github.clojure/tools.build {:mvn/version "0.10.6"}}
-   :ns-default build}
-
-  :repl-mcp {:main-opts ["-m" "is.simm.repl-mcp"]
-             :extra-paths ["test"] ;; If you want it to be able to run the tests
-             ;; Option for clj-async-profiler
-             :jvm-opts ["-Djavafx.enablePreview=true"
-                        "-Djavafx.suppressPreviewWarning=true"
-                        "-Djdk.attach.allowAttachSelf"
-                        "-XX:+UnlockDiagnosticVMOptions"
-                        "-XX:+DebugNonSafepoints"
-                        "-XX:+EnableDynamicAgentLoading"
-                        "--enable-native-access=ALL-UNNAMED"]
-             :extra-deps {is.simm/repl-mcp {:git/url "https://github.com/simm-is/repl-mcp" :git/sha "latest-sha"}}}}}
+   :ns-default build}}}
