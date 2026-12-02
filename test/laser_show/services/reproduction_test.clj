@@ -108,8 +108,8 @@
               (println "Packet" i "size:" (count pkt))
               ;; Verify sample data is properly aligned to bytes-per-sample.
               ;; First packet: 8 (Chan) + 4 (Config) + 16 (Tags) + 4 (Frame) = 32 bytes overhead.
-              ;; Sequel packet: 8 (Chan) + 4 (Frame) = 12 bytes overhead.
-              (let [overhead (if (zero? i) 32 12)
+              ;; Sequel packet: 8 (Chan), its samples straight after (Stream §2.1, §6).
+              (let [overhead (if (zero? i) 32 8)
                     sample-data-size (- (count pkt) overhead)]
                 (is (zero? (mod sample-data-size bps))
                     (str "Packet " i " sample data (" sample-data-size " bytes) should be divisible by bytes-per-sample (" bps ")")))))

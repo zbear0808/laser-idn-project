@@ -463,7 +463,9 @@
    
    CNL byte structure:
    - Bit 7: Always 1 for channel messages
-   - Bit 6: CCLF (config present)
+   - Bit 6: CCLF: a configuration follows, except on a sequel fragment
+     (chunk type 0xC0-0xFF), which can't have one; there it marks the last
+     fragment, :last-fragment? (Section 2.1)
    - Bits 5-0: Channel ID"
   [^bytes packet]
   (when (>= (alength packet) 8)
@@ -472,13 +474,15 @@
       (let [total-size (bit-and (.getShort buf) 0xFFFF)
             cnl-byte (bit-and (.get buf) 0xFF)
             chunk-type (bit-and (.get buf) 0xFF)
-            timestamp (.getInt buf)]
-        {:total-size total-size
-         :is-channel-msg? (bit-test cnl-byte 7)  ; Bit 7: always 1 for channel messages
-         :has-config? (bit-test cnl-byte 6)      ; Bit 6: CCLF (config present)
-         :channel-id (bit-and cnl-byte 0x3F)
-         :chunk-type chunk-type
-         :timestamp timestamp}))))
+            timestamp (.getInt buf)
+            sequel? (>= chunk-type CHUNK_TYPE_FRAME_SAMPLES_SEQUEL)]
+        (cond-> {:total-size total-size
+                 :is-channel-msg? (bit-test cnl-byte 7)  ; Bit 7: always 1 for channel messages
+                 :has-config? (and (not sequel?) (bit-test cnl-byte 6))
+                 :channel-id (bit-and cnl-byte 0x3F)
+                 :chunk-type chunk-type
+                 :timestamp timestamp}
+          sequel? (assoc :last-fragment? (bit-test cnl-byte 6)))))))
 
 (defn parse-channel-config-header
   "Parse channel configuration header from byte array at given offset.

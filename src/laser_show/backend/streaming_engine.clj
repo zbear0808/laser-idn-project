@@ -168,8 +168,10 @@
      - :target-mtu - Target MTU for fragmentation (default 1400)
      - :fragmentation-enabled? - Enable application-layer fragmentation (default false).
        Off by default: frames up to the 0xFF00 message limit are sent in one message
-       (Stream spec §6.2 prefers IP fragmentation), larger frames are truncated.
-       The sequel-fragment layout has not been checked against a reference receiver.
+       (Stream §6.2 prefers transport fragmentation), larger frames are truncated.
+       Fragments follow Stream §2.1 and §6 (a sequel is its channel message header and
+       the chunk's next samples); laser-show.idn.wire-property-test sends them through
+       the fake DAC, which puts them back together.
      - :frame-signal - The show clock's ticks to send on (see create-driver-engine)
    
    NOTE: channel-id is for logical multiplexing (0-63), service-id targets physical outputs (0-255).

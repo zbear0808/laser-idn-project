@@ -292,6 +292,26 @@
         (is (bit-test cfl 1) "Close flag should be set")))))
 
 
+;; Sequel fragments (Section 2.1: on chunk types 0xC0-0xFF, CCLF marks the last fragment)
+
+
+(deftest parse-sequel-header-test
+  (testing "a sequel's CCLF bit says it is the last fragment, and no configuration is read from it"
+    (let [sequel (fn [cnl] (byte-array (map unchecked-byte [0x00 0x14 cnl 0xC0 0x00 0x00 0x10 0x01
+                                                             0x03 0x01 0x01 0x02 0x40 0x40 0xFF 0x00
+                                                             0x00 0x00 0x7F 0x7F])))]
+      (is (= {:has-config? false :last-fragment? true :chunk-type 0xC0 :timestamp 4097}
+             (select-keys (stream/packet-info (sequel 0xC0)) [:has-config? :last-fragment? :chunk-type :timestamp :config])))
+      (is (= {:has-config? false :last-fragment? false}
+             (select-keys (stream/packet-info (sequel 0x80)) [:has-config? :last-fragment? :config])))))
+  (testing "a whole chunk's CCLF bit still says a configuration follows"
+    (let [whole (stream/frame->packet-with-config (stream/create-packet-buffer)
+                                                  [(t/make-point 0 0 0 0 0) (t/make-point 0.5 0 1 1 1)]
+                                                  0 1000 33333)]
+      (is (= {:has-config? true :config {:scwc 5 :flags 0x01 :service-id 0 :service-mode 0x02}}
+             (select-keys (stream/packet-info whole) [:has-config? :last-fragment? :config]))))))
+
+
 ;; Timestamp Wrapping Tests (Section 2.1 - "Wraps must be taken care of on consumer side")
 
 
