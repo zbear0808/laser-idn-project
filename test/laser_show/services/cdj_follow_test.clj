@@ -11,6 +11,9 @@
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.djlink-sim :as sim]
+            [laser-show.rekordbox.apply :as apply]
+            [laser-show.rekordbox.match :as match]
+            [laser-show.rekordbox.read :as read]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -165,3 +168,35 @@
   (let [e (entry 1)]
     (is (close? (+ (:ms e) 250.0) (decks/position-at e (+ (:at-ns e) 250000000))))
     (is (close? (beat-at 1 250 1.0) (show-time/cue-beats (tick-after! 1 250) SA)))))
+
+(deftest imported-playlist-follows-simulated-deck-test
+  ;; The whole way, as the user meets it: a rekordbox playlist (the XML
+  ;; fixture) read, matched against an empty library and applied with
+  ;; "Follow the CDJs"; then a deck loads one of its tracks, as a CDJ
+  ;; reports it (title, artist, whole seconds), and plays: the new show
+  ;; follows it from the track's first downbeat
+  (let [library (read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})
+        friday (some (fn walk [p] (if (= "Friday" (:name p)) (:id p) (some walk (:children p))))
+                     (:playlists library))
+        rows (match/match-playlist {} library friday)
+        ids (vec (repeatedly (count rows) random-uuid))
+        {:keys [shows created]} (apply/apply-import {} rows {:new-key-fn ids :timecode {:scheme :djlink}})
+        strobe-id (some (fn [[id s]] (when (= "Strobe (Original Mix)" (:name s)) id)) shows)
+        k (shows/play-key strobe-id)]
+    (is (= 3 (count created)))
+    (is (every? #(= :djlink (:timeline/chase %)) (vals shows)) "every imported show follows the CDJs")
+    (is (== 120 (get-in shows [strobe-id :show/anchor-ms])) "beat 0 on the first downbeat")
+    (state/init-state! (-> (domains/build-initial-state)
+                           (assoc-in [:project :document-id] (random-uuid))
+                           (assoc-in [:chains :shows] shows)))
+    (show-time/reset-runtime!)
+    (sim/start! {:dispatch events/event-handler})
+    (sim/add-deck! 2 {:track {:title "Strobe (Original Mix)" :artist "deadmau5" :duration-ms 637000}
+                      :bpm 128.0 :master? true})
+    (is (= strobe-id (get-in (state/get-raw-state) [:backend :djlink :decks 2 :show-id])))
+    (sim/seek! 2 60120)
+    (sim/play! 2)
+    (let [snap (tick-after! 2 0)]
+      (is (= {k :djlink} (:chase-sources snap)))
+      (is (= 2 (:djlink-player snap)))
+      (is (close? 128.0 (show-time/cue-beats snap k)) "(60120 − 120) × 128 / 60000"))))
