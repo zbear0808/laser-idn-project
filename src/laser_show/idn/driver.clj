@@ -8,8 +8,8 @@
    - 8-bit or 16-bit color (RGB)
    - 8-bit or 16-bit position (XY)
 
-   Supports optional application-layer frame fragmentation per IDN-Stream spec
-   Section 6.2 (disabled by default).
+   Supports optional application-layer frame fragmentation (Stream §2.1 and
+   §6), off by default: §6.2 prefers fragmentation by the transport (IP).
 
    A session (what :open returns) holds one stream's socket, packet buffer,
    sequence counter, config timer and resolved address. Each engine opens its
@@ -115,11 +115,13 @@
 (defn- should-resend-config?
   "True when no config has gone out yet, or when the next frame, one frame
    interval after now-ns, would come CONFIG_RESEND_INTERVAL_MS or more after
-   the last one (Stream §2.2). From one config to the next that is at most
-   200 ms less the interval plus the gap before the frame that carries it: at
-   most 200 ms while frames keep their interval, at most 250 ms while each
-   comes within 50 ms of it (the engine's keepalive at 60 fps, jitter). Once
-   the interval is 200 ms or more, every frame carries it."
+   the last one (Stream §2.2). From one config to the next that is less than
+   200 ms less the interval plus the gap before the frame that carries it:
+   less than 200 ms while frames keep their interval, and less than 235 ms
+   with the engine's longest gap (streaming-engine/max-gap-ns). At 60 fps the
+   11th or the 12th frame carries it, about 183-200 ms on: the 11th misses by
+   less than 1 µs on an exact clock. Once the interval is 200 ms or more,
+   every frame carries it."
   [session ^long now-ns]
   (let [last-ns @(:last-config-ns session)]
     (or (nil? last-ns)
