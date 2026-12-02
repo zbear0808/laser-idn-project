@@ -33,8 +33,7 @@
   {:chains {:cue-chains (assoc one-per-place [9 9] {:target :left
                                                     :items [(preset "other" :target :right)]})
             :effect-chains {[0 0] {:items [{:effect-id :scale :params {}}]}}}
-   :config {:preview {:zone-group-filter :balcony
-                      :grid-cells [{:target nil} {:target :balcony} {:target :right}]}}
+   :config {:preview {:grid-cells [{:target nil} {:target :balcony} {:target :right}]}}
    :projectors {:p1 {:zone-groups [:all :balcony]}}
    :virtual-projectors {:vp {:zone-groups [:balcony]}}})
 
@@ -60,8 +59,8 @@
         "every cue that named :balcony now names :left, beside [9 9], which already did")
     (is (= :left (get-in state [:chains :cue-chains [0 0] :target])))
     (is (= :left (get-in state [:chains :cue-chains [3 1] :items 0 :items 0 :target])) "a clip in a group clip")
-    (is (= [{:target nil} {:target :left} {:target :right}] (get-in state [:config :preview :grid-cells])))
-    (is (= :left (get-in state [:config :preview :zone-group-filter])))))
+    (is (= [{:target nil} {:target :left} {:target :right}] (get-in state [:config :preview :grid-cells]))
+        "the preview's one place: its cells")))
 
 (deftest replace-refs-to-nil-inherits-test
   (let [state (refs/replace-refs (show-state) {:balcony nil})
@@ -76,9 +75,8 @@
       (is (not (contains? (get-in cues [[0 1] :tracks 0]) :target)))
       (is (not (contains? (get-in cues [[1 1] :tracks 0]) :target)))
       (is (not (contains? (get-in cues [[3 1] :items 0 :items 0]) :target))))
-    (testing "the preview cell shows the master view, the filter All"
-      (is (= {:target nil} (get-in state [:config :preview :grid-cells 1])))
-      (is (= :all (get-in state [:config :preview :zone-group-filter]))))))
+    (testing "the preview cell shows the master view"
+      (is (= {:target nil} (get-in state [:config :preview :grid-cells 1]))))))
 
 (deftest replace-refs-leaves-membership-alone-test
   (let [before (show-state)
@@ -122,7 +120,12 @@
                  :config {:preview {:grid-cells [{:zone-group-id :balcony}]}}}]
       (is (= #{} (refs/cues-using old :balcony)))
       (is (= #{:all} (refs/cue-refs (get old [0 0]))) "no target of its own: All")
-      (is (identical? state (refs/replace-refs state {:balcony :left}))))))
+      (is (identical? state (refs/replace-refs state {:balcony :left})))))
+  (testing "nor is the preview's old zone-group filter: loading drops it (state.migration/retired-keys)"
+    (let [state (assoc-in (show-state) [:config :preview :zone-group-filter] :balcony)
+          after (refs/replace-refs state {:balcony :left})]
+      (is (= :balcony (get-in after [:config :preview :zone-group-filter])))
+      (is (= {:target :left} (get-in after [:config :preview :grid-cells 1])) "the cells are re-pointed"))))
 
 
 ;; Zones plan Z4: :target everywhere, the grid's columns, the show default,

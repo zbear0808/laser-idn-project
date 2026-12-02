@@ -278,6 +278,23 @@
         (is (= (select-keys loaded [:projectors :zone-groups :rig :chains]) (select-keys again [:projectors :zone-groups :rig :chains])))
         (is (= (get-in loaded [:config :preview]) (get-in again [:config :preview])))))))
 
+(deftest old-show-loses-the-preview-zone-filter-test
+  (testing "the old fixture shows hold :zone-group-filter :all, and open without it, clean"
+    (doseq [show ["preview" "starter"]
+            :let [loaded (legacy/open-show show)]]
+      (is (= :all (get-in (legacy/show-file show) ["project-metadata.edn" :config :preview :zone-group-filter]))
+          (str show ": the file has it"))
+      (is (not (contains? (get-in loaded [:config :preview]) :zone-group-filter)) show)
+      (is (seq (get-in loaded [:config :preview :grid-cells])) (str show ": the rest of the preview stays"))
+      (is (false? (get-in loaded [:project :dirty?])) (str show ": dropped before the baseline, not an unsaved change"))))
+  (testing "one naming a built-in that Z2 converts goes too, and a save writes none"
+    (let [files (assoc-in (pre-z2-show-files) ["project-metadata.edn" :config :preview :zone-group-filter] :left)
+          loaded (persistent/apply-loaded-project (domains/build-initial-state) files "old.zip")]
+      (is (not (contains? (get-in loaded [:config :preview]) :zone-group-filter)))
+      (is (= [nil :left :auto/right :auto/center] (mapv :target (get-in loaded [:config :preview :grid-cells]))))
+      (is (not (contains? (get-in (persistent/project-files loaded) ["project-metadata.edn" :config :preview])
+                          :zone-group-filter))))))
+
 (deftest test-obsolete-domains-removed
   (testing "Obsolete domains are not in registered domains"
     (let [domains (state/get-registered-domains)]

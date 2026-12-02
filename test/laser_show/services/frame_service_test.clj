@@ -2,8 +2,8 @@
   "Tests for frame service, particularly zone routing.
    
    These tests verify:
-   - Frames by zone and the cue destinations don't depend on the preview's
-     zone filter
+   - Frames by zone and the cue destinations don't depend on what the
+     preview shows
    - What the preview shows for a tick's rendered cues (preview-data)
    - Per-item zone routing generates separate frames per zone"
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -30,8 +30,8 @@
 (use-fixtures :each setup-test-state)
 
 
-;; Frames by zone ignore the preview's zone filter: applied to IDN
-;; streaming, it gave a cue routed elsewhere nil frames (BUG-2026-01-25-2).
+;; Frames by zone don't depend on the preview: when its zone filter applied
+;; to IDN streaming, a cue routed elsewhere got nil frames (BUG-2026-01-25-2).
 
 
 (def ^:private test-timing-ctx
@@ -114,12 +114,12 @@
       (is (= {[5 0] #{:all} [6 0] #{:left}} cue-dests)
           "the cue routed to :left is there too (the bug fix), each with its zones"))))
 
-(deftest test-cue-destinations-not-affected-by-preview-filter
-  (testing "cue-destinations tracking is independent of preview zone filter setting"
-    (doseq [filter-zone [nil :all :left :right :center]]
-      (state/assoc-in-state! [:config :preview :zone-group-filter] filter-zone)
+(deftest test-cue-destinations-not-affected-by-preview-cells
+  (testing "cue-destinations tracks every cue, whatever the preview's cells show"
+    (doseq [target [nil :all :left :right :auto/center]]
+      (state/assoc-in-state! [:config :preview :grid-cells] [{:target target}])
       (is (= #{[5 0] [6 0]} (set (keys (:cue-destinations (frame-service/preview-data (two-cues))))))
-          (str "with filter=" filter-zone)))))
+          (str "with one cell on " target)))))
 
 (deftest test-frame-data-contains-combined-points
   (testing ":points joins every cue's zones, blanked between them"

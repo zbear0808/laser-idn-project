@@ -13,7 +13,9 @@
 
    Z4's rows (zones-z4, cue-z4; 06 §8.3) run after them, so a reference to a
    removed built-in already names the automatic group: every way an old show
-   routed becomes a :target, and the Zone Selector goes."
+   routed becomes a :target, and the Zone Selector goes.
+
+   retired-keys runs last: it drops what nothing reads any more."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
@@ -310,3 +312,17 @@
                      (update-same config :preview
                                   (fn [preview]
                                     (update-same preview :grid-cells #(if (vector? %) (mapv-same cell-z4 %) %))))))))
+
+(defn retired-keys
+  "state without the keys nothing reads any more, so an old show doesn't
+   carry them on: the preview's zone-group filter, [:config :preview
+   :zone-group-filter] (no view has one). The same state (identical?) when
+   it has none."
+  [state]
+  (update-same state :config
+               (fn [config]
+                 (update-same config :preview
+                              (fn [preview]
+                                (if (and (map? preview) (contains? preview :zone-group-filter))
+                                  (dissoc preview :zone-group-filter)
+                                  preview))))))
