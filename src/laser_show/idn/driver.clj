@@ -34,9 +34,9 @@
 ;; Default IDN channel - most systems use channel 0 for primary output
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
-;; Per IDN-Stream spec Section 2.2: Channel configuration must be present
-;; at least every 200ms to allow consumers to recover from packet loss.
-;; This ensures robust streaming even with occasional network issues.
+;; Stream §2.2: on unreliable links the configuration SHALL be present every
+;; 200 or 250 ms. A frame carries it when the next one, a frame interval
+;; later, would come this long or more after the last (should-resend-config?)
 (def ^:const CONFIG_RESEND_INTERVAL_MS 200)
 
 ;; Default target MTU for fragmentation (conservative for Ethernet)
@@ -70,6 +70,9 @@
      :service-id (or service-id 0)
      :output-config output-config
      :fps fps
+     ;; One frame interval at fps, µs: an empty frame's duration, and how far
+     ;; ahead should-resend-config? looks for the next frame
+     :frame-interval-us (idn-stream/frame-duration-us fps)
      :scan-rate scan-rate
      ;; Samples that fit one message, with and without config. A frame is cut to
      ;; this (stream/frame->packet), so its duration counts only what is sent
@@ -110,12 +113,17 @@
   (quot (- now-ns (long (:start-ns session))) 1000))
 
 (defn- should-resend-config?
-  "True when no config has gone out yet, or the last one is
-   CONFIG_RESEND_INTERVAL_MS old at now-ns (Stream §2.2)."
+  "True when no config has gone out yet, or when the next frame, one frame
+   interval after now-ns, would come CONFIG_RESEND_INTERVAL_MS or more after
+   the last one (Stream §2.2). From one config to the next that is at most
+   200 ms less the interval plus the gap before the frame that carries it: at
+   most 200 ms while frames keep their interval, at most 250 ms while each
+   comes within 50 ms of it (the engine's keepalive at 60 fps, jitter). Once
+   the interval is 200 ms or more, every frame carries it."
   [session ^long now-ns]
   (let [last-ns @(:last-config-ns session)]
     (or (nil? last-ns)
-        (>= (- now-ns (long last-ns))
+        (>= (+ (- now-ns (long last-ns)) (* 1000 (long (:frame-interval-us session))))
             (* CONFIG_RESEND_INTERVAL_MS 1000000)))))
 
 
@@ -130,7 +138,7 @@
   ^long [session frame include-config?]
   (let [n (count frame)]
     (if (zero? n)
-      (idn-stream/frame-duration-us (:fps session))
+      (long (:frame-interval-us session))
       (idn-stream/scan-duration-us
        (if (:fragmentation-enabled? session)
          n
