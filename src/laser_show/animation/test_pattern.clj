@@ -17,6 +17,22 @@
   "Identify's pattern is lit this long, then dark this long."
   250)
 
+(def ^:const min-brightness
+  "The dimmest the test pattern can be set to."
+  0.05)
+
+(def ^:const max-brightness
+  "The brightest the test pattern can be set to: half power."
+  0.5)
+
+(defn clamp-brightness
+  "brightness, a number, held to min-brightness-max-brightness. The handler
+   that sets it and the engines that draw the pattern both clamp, so a
+   brightness written around the handler can't make the pattern brighter
+   (agent practices 20 §5.3)."
+  [brightness]
+  (max min-brightness (min max-brightness (double brightness))))
+
 (defn- white [brightness]
   (let [b (double brightness)] [b b b]))
 

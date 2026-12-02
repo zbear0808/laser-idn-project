@@ -963,7 +963,7 @@
   "Set the brightness for calibration test pattern."
   [{:keys [brightness state]}]
   {:state (assoc-in state [:projector-ui :calibration-brightness]
-                    (max 0.05 (min 0.5 (double brightness))))})
+                    (test-pattern/clamp-brightness brightness))})
 
 
 
