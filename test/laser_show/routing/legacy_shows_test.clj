@@ -7,7 +7,9 @@
    its calibration) and what every preview cell shows must be what
    golden.edn holds: record-golden! wrote it before Z4 changed anything
    (at c067030, and again at 64fab99 when digest moved to steps of 1/65536),
-   so Z4's conversion has to route every one the same.
+   so Z4's conversion has to route every one the same. When a cue's frames
+   don't, a contact sheet of what it draws now goes to
+   test-results/legacy-shows/<show>-<col>-<row>.png, named in the failure.
 
    The rig: Laser 1, Laser 2 (in Graphics, a smaller safety zone), Laser 3
    (in the manual Left), Laser 4 (off, in Graphics) and Crowd (excluded from
@@ -23,6 +25,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.compose :as compose]
+            [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -188,6 +191,36 @@
 (defn- golden []
   (edn/read-string (slurp (io/resource "laser_show/routing/legacy_shows/golden.edn"))))
 
+(defn- sheet-file
+  "Where the contact sheet of show's cue at cell goes when its frames
+   changed."
+  [show [col row]]
+  (str "test-results/legacy-shows/" show "-" col "-" row ".png"))
+
+(defn- changed-sheet!
+  "Draw what the cue at cell of show draws now (played, play's frames): a
+   row per laser, then one per preview cell, a column per beat. Says where
+   it went, for the failure; or why there is none, as the mismatch is
+   reported all the same."
+  [opened show cell played]
+  (try
+    (let [bs (vec (keys played))
+          target #(if (contains? % :target) (:target %) (:zone-group-id %))]
+      (str " (what the cue draws now: "
+           (contact-sheet/sheet!
+            (sheet-file show cell)
+            (concat (for [pid (into (sorted-set) (mapcat (comp keys :lasers)) (vals played))]
+                      {:label (rig/projector-name opened pid)
+                       :frames (mapv #(get-in played [% :lasers pid :frame]) bs)})
+                    (map-indexed (fn [i c]
+                                   {:label (str "Preview " (inc i) ": " (if-some [t (target c)] (rig/ref-name opened t) "Master"))
+                                    :frames (mapv #(get-in played [% :preview i]) bs)})
+                                 (get-in opened [:config :preview :grid-cells])))
+            {:columns bs :corner "beat" :label-width 150})
+           ")"))
+    (catch Exception e
+      (str " (no contact sheet: " (.getMessage e) ")"))))
+
 (deftest old-shows-route-as-before-test
   (let [expected (golden)]
     (is (= (set show-names) (set (keys expected))) "every show was recorded")
@@ -196,12 +229,15 @@
       (is (= (sort (keys (get expected show))) (cue-cells opened)) (str show ": the same cues"))
       (doseq [cell (cue-cells opened)]
         (testing (str show " " cell " " (get-in opened [:chains :cue-chains cell :name]))
-          (let [got (digests (play opened cell))]
+          (let [played (play opened cell)
+                got (digests played)
+                sheet (when (some #(not= (get-in expected [show cell %]) (get got %)) beats)
+                        (changed-sheet! opened show cell played))]
             (doseq [b beats]
               (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers]))
-                  (str "every laser at beat " b))
+                  (str "every laser at beat " b sheet))
               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview]))
-                  (str "every preview cell at beat " b)))))))))
+                  (str "every preview cell at beat " b sheet)))))))))
 
 (def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
 
