@@ -224,11 +224,11 @@
 
 (defn- changed-sheet!
   "Draw what the cue at cell of show draws now (played, play's frames with
-   golden-and-sent): two rows a laser, as cue-sheet! draws by default, its
-   render row what the golden compares (compose's frame) and its sent row
-   what its engine sends; then a row per preview cell; a column per beat.
-   Says where it went, for the failure; or why there is none, as the
-   mismatch is reported all the same."
+   golden-and-sent): two rows a laser, composed, what the golden compares
+   (compose's frame, before the fit guard, so not cue-sheet!'s render
+   row), and sent, what its engine sends; then a row per preview cell; a
+   column per beat. Says where it went, for the failure; or why there is
+   none, as the mismatch is reported all the same."
   [opened show cell played]
   (try
     (let [bs (vec (keys played))
@@ -237,7 +237,7 @@
            (contact-sheet/sheet!
             (sheet-file show cell)
             (concat (for [pid (into (sorted-set) (mapcat (comp keys :lasers)) (vals played))
-                          [stage frame-at] [["render" #(get-in played [% :lasers pid :frame])]
+                          [stage frame-at] [["composed" #(get-in played [% :lasers pid :frame])]
                                             ["sent" #(get-in played [% :sent pid])]]]
                       {:label (str (rig/projector-name opened pid) "\n" stage)
                        :frames (mapv frame-at bs)})
@@ -268,22 +268,22 @@
               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview]))
                   (str "every preview cell at beat " b sheet)))))))))
 
-(deftest a-changed-cue-is-sheeted-as-each-laser-renders-it-and-is-sent-it-test
+(deftest a-changed-cue-is-sheeted-as-each-laser-composes-it-and-is-sent-it-test
   (let [opened (assoc-in (open-show "starter") [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked []})
         played (play opened [0 0] golden-and-sent)
         drawn (atom nil)]
     (with-redefs [contact-sheet/sheet! (fn [path rows _] (reset! drawn rows) path)]
       (changed-sheet! opened "starter" [0 0] played))
     (let [frames (into {} (map (juxt :label :frames)) @drawn)]
-      (is (= ["Laser 1\nrender" "Laser 1\nsent" "Laser 2\nrender" "Laser 2\nsent"
-              "Laser 3\nrender" "Laser 3\nsent" "Crowd\nrender" "Crowd\nsent"]
+      (is (= ["Laser 1\ncomposed" "Laser 1\nsent" "Laser 2\ncomposed" "Laser 2\nsent"
+              "Laser 3\ncomposed" "Laser 3\nsent" "Crowd\ncomposed" "Crowd\nsent"]
              (take 8 (map :label @drawn)))
-          "two rows a laser, as cue-sheet! draws by default, then the preview cells")
-      (is (= (mapv #(get-in played [% :lasers :p3 :frame]) beats) (get frames "Laser 3\nrender"))
-          "the render row is what the golden compares")
+          "two rows a laser, then the preview cells")
+      (is (= (mapv #(get-in played [% :lasers :p3 :frame]) beats) (get frames "Laser 3\ncomposed"))
+          "the composed row is what the golden compares, before the fit guard")
       (is (= (mapv #(get-in played [% :sent :p3]) beats) (get frames "Laser 3\nsent"))
           "the sent row what the engine sends")
-      (is (not= (get frames "Laser 3\nrender") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
+      (is (not= (get frames "Laser 3\ncomposed") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
 
 (def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
 
