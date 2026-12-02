@@ -591,6 +591,16 @@
   (str (if (= :idn (:driver-id engine)) "idn-streaming-" "output-streaming-")
        (id-name engine)))
 
+(defn- join-within
+  "Wait up to ms for thread to end. An interrupt ends this wait and every
+   later one at once, and stays set: the caller goes on as it does when the
+   time runs out."
+  [^Thread thread ms]
+  (try
+    (.join thread (long ms))
+    (catch InterruptedException _
+      (.interrupt (Thread/currentThread)))))
+
 (defn- close-session!
   "Call the driver's :close! on session on a daemon thread
    output-close-<id>, and wait for it up to CLOSE_MS. One that takes longer
@@ -607,7 +617,7 @@
                         ^String (str "output-close-" (id-name engine)))]
     (.setDaemon thread true)
     (.start thread)
-    (.join thread (long CLOSE_MS))
+    (join-within thread CLOSE_MS)
     (when (.isAlive thread)
       (log/warn "Output driver" (:driver-id engine) "is still closing" (:id engine)
                 "after" CLOSE_MS "ms; leaving it behind"))))
@@ -739,14 +749,18 @@
    result or report an error, or its end; then joins each thread (sharing
    one STOP_JOIN_MS deadline) and closes its driver session (for IDN, the
    close pair). Engines that aren't running, or that another stop-all!
-   already claimed, are skipped. Returns the engines this call stopped."
+   already claimed, are skipped. An interrupt (drain! giving up on the
+   command running, output-runtime) ends the waits, never the closes: no
+   other stop-all! would take an engine this one claimed, so each is still
+   closed (join-within) and returned. Returns the engines this call
+   stopped."
   [engines]
   (let [stopping (filterv #(compare-and-set! (:running? %) true false) engines)
         deadline (+ (System/nanoTime) (* STOP_JOIN_MS 1000000))]
     (run! revoke-run! stopping)
     (doseq [engine stopping]
       (when-let [^Thread thread @(:thread engine)]
-        (.join thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
+        (join-within thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
       (close! engine))
     stopping))
 
