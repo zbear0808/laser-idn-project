@@ -280,7 +280,7 @@
 
 
 ;; Both grids: an edit builds again only the cells it changes
-;; (plans/2026-11-23-cljfx-reactivity/35)
+;; (plans/2026-11-23-cljfx-reactivity/35@385b6bac)
 
 (defn- comparison-context
   "A context whose cache keeps every entry these tests make (4,096, nothing
@@ -1091,7 +1091,7 @@
       (is (= 2 (:cue-count (fx/sub-ctx (context base-state) subs/zone-group-usage :all)))))))
 
 
-;; Safety (plans/2026-11-18-vibe-mode/07)
+;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43)
 
 (deftest vibe-output-banner-sub-test
   (let [streaming (fn [ctx running? status]
@@ -1139,7 +1139,7 @@
       (is (false? (fx/sub-ctx (context (assoc-in allowing [:vibe-runtime :current] :vibe-2)) subs/vibe-audience?))))))
 
 
-;; Audience indication (plans/2026-11-23-cljfx-reactivity/12): the pads, the
+;; Audience indication (plans/2026-11-23-cljfx-reactivity/12@385b6bac): the pads, the
 ;; picker and the full state agree on what can reach the crowd, a cue whose
 ;; zone pattern alone names a custom group too
 
@@ -1441,7 +1441,7 @@
                                    subs/vibes-tab-label)))))
 
 
-;; Derived input costs (plans/2026-11-23-cljfx-reactivity/37): the lint, the
+;; Derived input costs (plans/2026-11-23-cljfx-reactivity/37@385b6bac): the lint, the
 ;; Playing list's sort and the pattern fold run again when what they read
 ;; changes, not for a live edit beside it. Counted inside the function, each
 ;; successor made from its parent once that was asked, as the app's next
@@ -2249,7 +2249,7 @@
         (is (= {:pattern-pads? false :map-pads? false} (pads gone)) "the last one gone: neither")))))
 
 (deftest pattern-only-zone-catalogue-follows-edits-in-either-grid-test
-  ;; plans/2026-11-23-cljfx-reactivity/28 §7.5: no cue, column or show target;
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue, column or show target;
   ;; a cue pattern's source, an inactive effect cell's lane and a sparse
   ;; keyframe's steps name the zones
   (let [s (-> (domains/build-initial-state)
@@ -2529,7 +2529,7 @@
           (fx/sub-ctx ctx subs/map-pad-ids))))
 
 (deftest map-editor-mode-and-takeover-test
-  ;; plans/2026-11-23-cljfx-reactivity/29 §7: the editor says how the map is
+  ;; plans/2026-11-23-cljfx-reactivity/29@385b6bac §7: the editor says how the map is
   ;; chosen, never which one a tick routed by; Use now takes over whenever it
   ;; would change something
   (let [s (domains/build-initial-state)
@@ -2650,7 +2650,7 @@
 ;; Who uses a group (zones plan Z4, 06 §8.7)
 
 (deftest shows-count-in-the-zone-subs-test
-  ;; plans/2026-11-25-timeline-shows 04 §4.6: a library show names zones and
+  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6: a library show names zones and
   ;; draws as a cue does, with no column
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         s (-> (domains/build-initial-state)
@@ -2887,7 +2887,7 @@
       (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:zones [:zone/a] :steps [[:zone/a]]} :copied-at 1})))))))
 
 
-;; The registries as data (plans/2026-11-23-cljfx-reactivity/17): what the
+;; The registries as data (plans/2026-11-23-cljfx-reactivity/17@385b6bac): what the
 ;; effect banks offer and what the tap reactions follow come from what
 ;; :registries/published last put in app state
 
@@ -2983,7 +2983,7 @@
 
 
 
-;; The Shows table (plans/2026-11-25-timeline-shows 06 §4.4, §8)
+;; The Shows table (plans/2026-11-25-timeline-shows@f4086ea1 06 §4.4, §8)
 
 (def ^:private table-ids
   (mapv #(parse-uuid (str "00000000-0000-0000-0000-0000000000a" %)) (range 1 5)))
@@ -3066,7 +3066,7 @@
            (status (context (assoc-in base-state [:chains :shows] {})))))))
 
 
-;; Shows table: editing and row status (S3, plans/2026-11-25-timeline-shows 06 §4.4, §8)
+;; Shows table: editing and row status (S3, plans/2026-11-25-timeline-shows@f4086ea1 06 §4.4, §8)
 
 (defn- through-handler
   "ctx after event, run by its handler on ctx's state, as a commit swaps
@@ -3119,7 +3119,7 @@
     (is (= {:direct 1 :through 0 :zones []}
            (fx/sub-ctx (context (assoc-in s [:chains :shows] {})) subs/ref-usage :zone/k))
         "no show: no :shows")))
-;; Shows: timecode (plans/2026-11-25-timeline-shows 07 §4.7, S4)
+;; Shows: timecode (plans/2026-11-25-timeline-shows@f4086ea1 07 §4.7, S4)
 
 (deftest show-timecode-problem-test
   (let [[a b c d] (map #(parse-uuid (str "00000000-0000-0000-0000-0000000000f" %)) (range 1 5))
@@ -3144,7 +3144,7 @@
 
 
 
-;; Shows: now playing (S5), plans/2026-11-25-timeline-shows 07 §4.7, §7.4
+;; Shows: now playing (S5), plans/2026-11-25-timeline-shows@f4086ea1 07 §4.7, §7.4
 
 (def ^:private np-u #uuid "00000000-0000-0000-0000-0000000005b1")
 (def ^:private np-v #uuid "00000000-0000-0000-0000-0000000005b2")

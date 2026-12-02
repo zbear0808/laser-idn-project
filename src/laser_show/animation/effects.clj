@@ -23,7 +23,7 @@
    - r, g, b: colors in [0.0, 1.0]
    
    Access via index constants: (pt t/X), (pt t/Y), (pt t/R), (pt t/G), (pt t/B)
-   Update via helper functions: t/update-point-xy, t/update-point-rgb, t/update-point-all
+   Update via helper functions: t/update-point-xy, t/update-point-rgb
    
    Point index is obtained via map-indexed in per-point effect paths,
    and point-count is available in ctx parameter."

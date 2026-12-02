@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.timeline-visual-test
-  "Opt-in screenshot baseline for the timeline editor (plans/2026-11-08-
-   timeline-rework/05-visual-design.md §4). Skipped unless
-   LASER_SHOW_VISUAL=1 is set:
+  "Opt-in screenshot baseline for the timeline editor
+   (plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §4).
+   Skipped unless LASER_SHOW_VISUAL=1 is set:
    
      LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot
    

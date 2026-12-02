@@ -3,7 +3,7 @@
 
    Shows live at [:chains :shows] as {show-id show}: show-id a uuid, a show a
    timeline cue map (laser-show.timeline.model) that holds no :id of its own
-   (plans/2026-11-25-timeline-shows). A show plays under the playback key
+   (plans/2026-11-25-timeline-shows@f4086ea1). A show plays under the playback key
    [:show id], beside the grid's [col row] cells, in [:playback
    :active-cues], [:playback :chase-sources :cells], [:playback
    :chase-stopped] and the show clock's runs, chase and positions.
@@ -103,7 +103,7 @@
    CDJs: the cues the show clock's chase walks (show-time/chase). Only
    followers, as playback/apply-chase and apply-djlink-chase visit every
    entry they are given. Until the grid holds no timelines
-   (plans/2026-11-25-timeline-shows S2), grid cells whose cue follows are
+   (plans/2026-11-25-timeline-shows@f4086ea1 S2), grid cells whose cue follows are
    merged in too, keyed by their cell (a deck only ever drives a show, so
    a grid cue following the CDJs never plays)."
   [state]
@@ -115,7 +115,7 @@
                (or (get-in state [:chains :shows]) {}))))
 
 
-;; Timecode ranges (plans/2026-11-25-timeline-shows/07 §4.4)
+;; Timecode ranges (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.4)
 
 (def ^:private tc-eps
   "Seconds two ranges may share and still not overlap: float slack."
@@ -175,7 +175,7 @@
    {:reason :empty} when its length is 0, {:reason :overlap :with id2
    :range (tc-range id2's show)} for the first it overlaps; nil when it
    can (or there is no show id). Whether id itself follows doesn't matter.
-   TS-6 (plans/2026-11-25-timeline-shows/07 §4.4)."
+   TS-6 (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.4)."
   [shows id]
   (when-let [show (get shows id)]
     (problem-against show (by-id-str (dissoc (enabled-ranges shows) id)))))
@@ -293,7 +293,7 @@
   (str (tc/format-tc (tc/seconds->tc start fps)) "–" (tc/format-tc (tc/seconds->tc-ceil end fps))))
 
 
-;; The table (plans/2026-11-25-timeline-shows/01 §3, 06 §4)
+;; The table (plans/2026-11-25-timeline-shows/01@f4086ea1 §3, 06 §4)
 
 (def ^:private fallback-bpm
   "The tempo an unlocked show is worked out at when no global BPM is given,

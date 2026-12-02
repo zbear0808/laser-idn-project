@@ -188,7 +188,7 @@
       (is (nil? (get-in state [:config :default-target]))))))
 
 
-;; Zone patterns' own fields (plans/2026-11-23-cljfx-reactivity/28): the
+;; Zone patterns' own fields (plans/2026-11-23-cljfx-reactivity/28@385b6bac): the
 ;; places, the source and the lit steps of every stored parameter map, on a
 ;; cue and in an effect cell
 
@@ -357,7 +357,7 @@
           "the cue's implicit All is read only: no target, and no source, is put in"))))
 
 
-;; Timeline shows ([:chains :shows], plans/2026-11-25-timeline-shows 04 §4.6)
+;; Timeline shows ([:chains :shows], plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6)
 
 (def ^:private show-a #uuid "00000000-0000-0000-0000-00000000000a")
 (def ^:private show-b #uuid "00000000-0000-0000-0000-00000000000b")

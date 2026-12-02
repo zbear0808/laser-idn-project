@@ -16,7 +16,7 @@
    A number field sends its own coordinate only
    (:projectors/set-safety-coordinate), which the handler sets in the zone
    stored then, so fields committed from one render all apply
-   (plans/2026-11-23-cljfx-reactivity/08); a blocked area's field and its ✕
+   (plans/2026-11-23-cljfx-reactivity/08@385b6bac); a blocked area's field and its ✕
    send the layout their row is in, so they never edit or remove another
    row. A zone that can't be read is drawn as the whole range, but nothing
    edits it except Reset (:projectors/reset-safety)."

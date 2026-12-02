@@ -18,7 +18,7 @@
      group copy with the restored membership (restore-snapshot)
    - Deriving the unsaved-changes flag by comparing against the saved document
    
-   Document policy (see plans/2026-11-08-undo-history-boundary.md):
+   Document policy (see plans/2026-11-08-undo-history-boundary.md@779b0cf8):
    | Data                                              | Undo? | Unsaved? |
    |---------------------------------------------------|-------|----------|
    | show content (cue and effect chains, zone groups, | yes   | yes      |

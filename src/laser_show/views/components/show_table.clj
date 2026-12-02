@@ -1,5 +1,5 @@
 (ns laser-show.views.components.show-table
-  "The Shows tab's table (plans/2026-11-25-timeline-shows 06 §4.1-§4.3), the
+  "The Shows tab's table (plans/2026-11-25-timeline-shows@f4086ea1 06 §4.1-§4.3), the
    app's first TableView: one row per show, in the order, filter and
    selection the app state holds.
 

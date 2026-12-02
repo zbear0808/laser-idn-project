@@ -1,6 +1,6 @@
 (ns laser-show.views.components.slider-meters
   "The Perform tab's two meters, under the pads: where the faders are, 1
-   Intensity and 2 Morph (plans/2026-11-18-vibe-mode/05). Each draws its
+   Intensity and 2 Morph (plans/2026-11-18-vibe-mode/05@f4139d43). Each draws its
    fader from the show clock's newest tick (the snapshot's :faders, the
    values the render used: the control learned for each fader now,
    vibes.faders/fader-values) on each screen refresh

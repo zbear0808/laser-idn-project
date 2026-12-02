@@ -1,6 +1,6 @@
 (ns laser-show.vibes.faders-test
   "laser-show.vibes.faders: the Master and Morph templates, where they go,
-   and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05 §7)."
+   and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]

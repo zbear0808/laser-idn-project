@@ -148,7 +148,7 @@
                                                                                        {:editor-type :timeline :tracks [{:id "t1" :type :track :target :auto.laser/projector-10-0-0-5-1}] :items []})
                                                                              hardware)
                                                       [:chains :shows #uuid "00000000-0000-0000-0000-0000000000aa" :tracks 0 :target]))
-        "and a show's track (plans/2026-11-25-timeline-shows 04 §4.6)")
+        "and a show's track (plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6)")
     (is (= :auto.laser/projector-10-0-0-7-1 (target renamed [1 0])) "Laser R has the same id here")
     (is (= :auto.laser/projector-10-0-0-9-1 (target renamed [2 0])) "a laser that isn't here keeps its id, which reaches nothing")
     (is (= :graphics (target renamed [4 0])) "groups are left alone")
@@ -401,7 +401,7 @@
     (is (= [:projector-10-0-0-9-1 :projector-10-0-0-10-1] (:new-lasers report)) "the show's lasers that aren't here")
     (is (= {:show-lasers 4 :rig-lasers 2} (select-keys report [:show-lasers :rig-lasers])))))
 
-;; Pins in zone patterns (plans/2026-11-23-cljfx-reactivity/28)
+;; Pins in zone patterns (plans/2026-11-23-cljfx-reactivity/28@385b6bac)
 
 (defn- patterned
   "s with every place, source and lit step of a cue's pattern and of an
@@ -493,7 +493,7 @@
     (is (= 5 (rig-file/warning-count report)))))
 
 (deftest report-counts-shows-test
-  ;; plans/2026-11-25-timeline-shows 04 §4.6: a show names groups and pins as a cue
+  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6: a show names groups and pins as a cue
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         s (assoc-in (rig-here) [:chains :shows id]
                     {:editor-type :timeline :target :crowd

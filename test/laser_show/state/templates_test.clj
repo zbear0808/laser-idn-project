@@ -36,7 +36,7 @@
                         [:config :vibes :settings :quick-tap-ms]))))))
 
 
-;; The faders' cells (plans/2026-11-18-vibe-mode/05 §7): neutral until a
+;; The faders' cells (plans/2026-11-18-vibe-mode/05@f4139d43 §7): neutral until a
 ;; fader moves
 
 (def ^:private master-fader

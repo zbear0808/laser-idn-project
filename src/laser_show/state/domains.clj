@@ -232,7 +232,7 @@
            :doc "the Vibes tab (views/tabs/vibes.clj): :selected, the vibe edited (nil: the first); :slot, what a click on the picker fills (vibes.library/slots); for the session, not saved. Learn all is a learn attempt ([:ui :input-learn])"}
    :shows {:default {:query "" :scope :all :sort {:column :title :dir :asc}
                      :selected #{} :editing nil :manual nil}
-           :doc "the Shows tab (plans/2026-11-25-timeline-shows), for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
+           :doc "the Shows tab (plans/2026-11-25-timeline-shows@f4086ea1), for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
    :input-learn {:default {:active nil :settings {}}
                  :doc "Learning an input (reactivity plan 24, events/handlers/input.clj), for the session: never saved or undone, and New and Open start it afresh. :active, the one attempt waiting for an input, or nil: {:learn-id (new for each attempt, each Learn all step and retry too) :owner (:settings Settings' identify, :binding a cell's, a pad's, a role's or a fader's learn, :trigger-editor, :learn-all) :capture (:observe, :press, :continuous)}, with :source (:midi, :osc) for :settings, else :document-id (the show it binds into, [:project :document-id]) and :target-action (what it binds, for the trigger editor with the behaviour shown), and for :learn-all :wizard {:queue (its role first) :done :refused}. :settings {source {:status :captured :input-event (what it says: :type :source :channel :note ...)} or {:status :timeout|:failed}}: what each Settings card identified last. Only plain data: the listener, its gate and its waiter are laser-show.input.learn's"}
    :zone-maps {:default {:selected nil}
@@ -307,7 +307,7 @@
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
    :input {:default {:trigger-map {} :macro-map {}}
-           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map ([:config] merges shallowly on load): read nil as {}"}
+           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map ([:config] merges shallowly on load): read nil as {}"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
    :zone-map-pads {:default {}
@@ -538,7 +538,7 @@
    :projector-effects {:default {}
                        :doc "Map of projector-id -> {:items [...]} - RGB curves and corner-pin for calibration"}
    :shows {:default {}
-           :doc "{show-id (uuid) show}: the timeline show library (plans/2026-11-25-timeline-shows). A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
+           :doc "{show-id (uuid) show}: the timeline show library (plans/2026-11-25-timeline-shows@f4086ea1). A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
 
 
 ;; Backend State Domain

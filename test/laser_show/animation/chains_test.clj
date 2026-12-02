@@ -360,7 +360,7 @@
     (is (uuid? (:id (chains/deep-copy-item {:id :a :preset-id :circle}))) "and one with a keyword id a uuid, as before")))
 
 
-;; What an effects cell stores, on or off (plans/2026-11-23-cljfx-reactivity/11)
+;; What an effects cell stores, on or off (plans/2026-11-23-cljfx-reactivity/11@385b6bac)
 
 (def ^:private stored-pattern
   {:id #uuid "00000000-0000-0000-0000-000000000032"

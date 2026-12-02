@@ -511,7 +511,7 @@
 
 
 ;; Level 2: The effect and modulator registries, as data
-;; (laser-show.animation.registries, plans/2026-11-23-cljfx-reactivity/17)
+;; (laser-show.animation.registries, plans/2026-11-23-cljfx-reactivity/17@385b6bac)
 
 
 (defn effect-descriptors
@@ -1575,7 +1575,7 @@
 
 (defn editor-map-switch
   "What the map editor says of how the map is chosen, editing map id
-   (plans/2026-11-23-cljfx-reactivity/29): {:mode (:manual while the
+   (plans/2026-11-23-cljfx-reactivity/29@385b6bac): {:mode (:manual while the
    Manual mark shows, manual-map-marker-id; :cycle while a Map cycle runs)
    :manual-name (the manual map's, active-zone-map) :queued? (a switch
    waits: [:zone-map :pending], CYCLE's too) :can-use-now? (would Use now
@@ -2685,7 +2685,7 @@
   (fx/sub-ctx context pick-fx-label col row))
 
 ;; What the lint, the checklist and the Vibes tab's tap reactions read
-;; (plans/2026-11-23-cljfx-reactivity/37): a vibe's slots and the cells
+;; (plans/2026-11-23-cljfx-reactivity/37@385b6bac): a vibe's slots and the cells
 ;; they name, not which cell is on, so an effect cell switched on or off
 ;; (by hand, or by a vibe as it plays) runs none of them again. One lint
 ;; serves the tab's badge and its rows. The tap reactions also follow the
@@ -2846,7 +2846,7 @@
       {:role (:role target-action) :step (inc (count done)) :of (+ (count queue) (count done)) :refused refused})))
 
 
-;; The faders (plans/2026-11-18-vibe-mode/05): the Controls panel's fader
+;; The faders (plans/2026-11-18-vibe-mode/05@f4139d43): the Controls panel's fader
 ;; rows and buttons, and the Perform tab's meters. Where a fader is never
 ;; comes here: the meters draw it from the input store.
 
@@ -2907,7 +2907,7 @@
      :vibe-name vibe-name}))
 
 
-;; Safety (plans/2026-11-18-vibe-mode/07): the show lock, the NO OUTPUT
+;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43): the show lock, the NO OUTPUT
 ;; banner and the audience marks on the Perform tab, and the Vibes tab's
 ;; lint badge
 
@@ -2960,7 +2960,7 @@
     (if (pos? n) (str "Vibes ⚠ " n) "Vibes")))
 
 
-;; The Shows tab (plans/2026-11-25-timeline-shows 01 §7)
+;; The Shows tab (plans/2026-11-25-timeline-shows@f4086ea1 01 §7)
 
 (defn- show-title
   "Show id's title, its :name, or nil while it has none (blank is none)."
@@ -2980,7 +2980,7 @@
 
 
 
-;; The Shows table (plans/2026-11-25-timeline-shows 06 §4.4)
+;; The Shows table (plans/2026-11-25-timeline-shows@f4086ea1 06 §4.4)
 
 (defn show-rows
   "Every show's table row (timeline.shows/rows), in library order. No
@@ -3137,9 +3137,9 @@
 
 
 ;; Shows: now playing (S5)
-;; The now-playing bar and the status bar's Playing line (plans/2026-11-25-
-;; timeline-shows 07 §4.7). No positions: the bar draws those from the show
-;; clock's tick itself (views/components/now_playing.clj).
+;; The now-playing bar and the status bar's Playing line
+;; (plans/2026-11-25-timeline-shows@f4086ea1 07 §4.7). No positions: the bar draws
+;; those from the show clock's tick itself (views/components/now_playing.clj).
 
 (defn- show-play-state
   "How show id plays, from its intent: nil (none), :chasing (timecode

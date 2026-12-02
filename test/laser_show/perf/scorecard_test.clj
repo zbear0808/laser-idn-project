@@ -1,0 +1,312 @@
+(ns laser-show.perf.scorecard-test
+  "The allocation scorecard (agent practices review 16 §5): the bytes this
+   thread allocates per call on the hot path, a count, not a timing, against
+   the baseline in scorecard.edn next to this file. Each metric warms up for
+   3,000 calls, then averages 500, with fixed inputs at fixed times:
+
+   - chain-1fx: effects/apply-effect-chain on 1,000 points, one Intensity;
+   - chain-4fx: the same with Intensity, Scale, Rotation and Hue Shift,
+     probe v17's chain (plans/2026-11-19-zones/probes/vibe_probes_test.clj);
+   - encode: what an engine does to a frame before it sends it
+     (frame-rules/sanitize-frame, stream/frame->packet,
+     hello/wrap-channel-message), 1,000 points;
+   - tick: show-clock/tick! on a fake clock, four 1,000-point cues under a
+     four-effect FX set (chain-4fx's).
+
+   The counting runs in a JVM of the test's own with escape analysis off
+   (counting-jvm-opts), so a count is what the code allocates: the same in
+   every run, whatever ran before it in the test JVM. Starting that JVM and
+   loading the app in it makes this test take about 20 s.
+
+   A metric fails above its baseline × 1.15, and below × 0.85 with the
+   number to lower the baseline to, so a gain lands in the same diff as its
+   claim. Each is printed next to its floor, the bytes its output needs. On
+   a JDK of another feature version the test is skipped with a note.
+
+   Run it alone: clj -M:<platform>:test scorecard"
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.events.core :as events]
+            [laser-show.idn.frame-rules :as frame-rules]
+            [laser-show.idn.hello :as hello]
+            [laser-show.idn.output-config :as output-config]
+            [laser-show.idn.stream :as stream]
+            [laser-show.input.store :as input-store]
+            [laser-show.services.show-clock :as show-clock]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains])
+  (:import [com.sun.management ThreadMXBean]
+           [java.io File]
+           [java.lang.management ManagementFactory]
+           [java.util Map]
+           [java.util.concurrent TimeUnit]))
+
+(def ^:private baseline-file "test/laser_show/perf/scorecard.edn")
+
+(def ^:private ^:const warm-up 3000)
+(def ^:private ^:const measured 500)
+
+(def ^:private counting-jvm-opts
+  ;; Escape analysis off. With it on, how much C2 removes depends on what it
+  ;; inlined, which differs between JVMs and with what ran before: the same
+  ;; code counted 184 or 248 KB for chain-1fx and 5.5 to 7.8 MB for the tick
+  ;; from one JVM to the next, and encode 80 KB in a JVM of its own but
+  ;; 249 KB after the chains. Off, every run counts the same bytes. A 1 GB
+  ;; heap keeps references compressed, as in the test JVM; the serial
+  ;; collector adds no threads. JavaFX loads headless, with the :test alias's
+  ;; options
+  ["-XX:-DoEscapeAnalysis" "-XX:+UseSerialGC" "-Xmx1g"
+   "-Djavafx.enablePreview=true" "-Djavafx.suppressPreviewWarning=true" "--enable-native-access=ALL-UNNAMED"
+   "-Dglass.platform=headless" "-Dprism.order=sw" "-Djava.awt.headless=true"])
+
+
+;; Counting
+
+(defn- allocated-bytes ^long []
+  (.getCurrentThreadAllocatedBytes ^ThreadMXBean (ManagementFactory/getThreadMXBean)))
+
+(defn- counts-allocations? []
+  (let [mx (ManagementFactory/getThreadMXBean)]
+    (and (instance? ThreadMXBean mx) (.isThreadAllocatedMemorySupported ^ThreadMXBean mx))))
+
+(defn- bytes-per-call
+  "Bytes this thread allocates per call of (f i), i the call's number from
+   0: the mean of the 500 calls after 3,000 to warm up."
+  ^double [f]
+  (dotimes [i warm-up] (f i))
+  (let [before (allocated-bytes)]
+    (dotimes [i measured] (f (+ warm-up i)))
+    (/ (- (allocated-bytes) before) (double measured))))
+
+
+;; The inputs
+
+(defn- circle-frame
+  "n lit points on a circle: probe v17's frame."
+  [n]
+  (vec (for [i (range n)]
+         (let [a (* 2.0 Math/PI (/ i (double n)))]
+           [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) 1.0 0.6 0.2]))))
+
+(defn- drive
+  "A parameter that follows CC 7 from lo to hi: v17's stand-in for the
+   pulse modulators, which cost the same (vibe Phase 4a's as-built cost
+   table, f3ef771)."
+  [lo hi]
+  {:type :midi :channel 1 :cc 7 :min lo :max hi})
+
+(def ^:private input-values {[:midi 0 7] 0.7})
+
+(defn- effect [n effect-id params]
+  {:id (java.util.UUID. 0 n) :effect-id effect-id :enabled? true :params params})
+
+(def ^:private four-effects
+  [(effect 1 :intensity {:amount (drive 1.0 2.0)})
+   (effect 2 :scale {:x-scale (drive 1.0 1.3) :y-scale (drive 1.0 1.3)})
+   (effect 3 :rotation {:angle (drive 0.0 25.0)})
+   (effect 4 :hue-shift {:degrees (drive 0.0 40.0)})])
+
+(defn- points-floor
+  "The bytes n points need: five doubles each."
+  [n]
+  {:bytes (* 40 n) :what (format "%,d points × 5 doubles" n)})
+
+
+;; The metrics: each {:bytes per call, :floor {:bytes :what}} and what the
+;; test checks of its inputs
+
+(defn- chain [fx]
+  (output-errors/clear!)
+  (let [frame (circle-frame 1000)
+        chain {:effects fx}
+        ctx (assoc (cue-timing/get-global-timing-context {} 120.0) :input-values input-values)
+        out (effects/apply-effect-chain frame chain ctx)]
+    {:bytes (bytes-per-call (fn [_] (effects/apply-effect-chain frame chain ctx)))
+     :floor (points-floor (count out))
+     :changed? (not= frame out)
+     :errors (output-errors/snapshot)}))
+
+(defn- encode []
+  (let [frame (circle-frame 1000)
+        buf (stream/create-packet-buffer)
+        ;; What a projector added in the app sends (8-bit colour, 16-bit XY),
+        ;; 1,001 samples at 25,000 a second
+        encode (fn [_]
+                 (let [points (frame-rules/sanitize-frame frame)
+                       packet (stream/frame->packet buf points 0 1000 40040 :output-config output-config/standard-config)]
+                   (hello/wrap-channel-message packet {:sequence 1})))]
+    {:bytes (bytes-per-call encode)
+     :floor {:bytes (alength ^bytes (encode 0)) :what "the packet"}}))
+
+(defn- cue
+  "A 1,000-point circle (999 and its dark first point) of radius 0.5,
+   turning once a beat as show-clock-test's cues do."
+  [n]
+  {:items [{:id (java.util.UUID. 1 n) :type :preset :preset-id :circle :enabled? true
+            :params {:num-points 999}
+            :effects [(effect (+ 100 n) :rotation {:angle {:type :sine :min 0.0 :max 360.0 :period 1.0}})]}]})
+
+(def ^:private ^:const tick-ns 16666667)
+
+(defn- tick
+  "Four cues playing, under an FX set of four-effects: the effects grid cell
+   a vibe's FX set switches on. The tick's events are left out: without the
+   app, events/dispatch! would handle each on this thread, which the app
+   does on the event thread (show-clock-test leaves them out to count a
+   tick's reads too). Fresh app state, show time, input store and output
+   errors before and after."
+  []
+  (state/init-state! (-> (domains/build-initial-state)
+                         (assoc-in [:chains :cue-chains] (into {} (for [col (range 4)] [[col 0] (cue col)])))
+                         (assoc-in [:chains :effect-chains] {[0 3] {:name "FX set" :active? true :items four-effects}})
+                         (assoc-in [:timing :bpm] 120.0)))
+  (show-time/reset-runtime!)
+  (output-errors/clear!)
+  (input-store/clear-continuous-values!)
+  (try
+    (doseq [[k v] input-values] (input-store/set-continuous-value! k v))
+    (doseq [col (range 4)]
+      (events/event-handler {:event/type :grid/trigger-cell :col col :row 0}))
+    (with-redefs [events/dispatch! (fn [_])]
+      (let [per-call (bytes-per-call (fn [i] (show-clock/tick! (* (long i) tick-ns))))
+            frames (mapcat (comp vals :zone-frames) (:cues (show-clock/tick! (* (+ warm-up measured) tick-ns))))]
+        {:bytes per-call
+         :floor (points-floor (reduce + (map count frames)))
+         :points (mapv count frames)
+         :radius (reduce max 0.0 (for [frame frames [x y] frame] (Math/hypot x y)))
+         :errors (output-errors/snapshot)}))
+    (finally
+      (input-store/clear-continuous-values!)
+      (show-time/reset-runtime!)
+      (output-errors/clear!)
+      (state/init-state! (domains/build-initial-state)))))
+
+(defn- count-metrics []
+  [[:chain-1fx (chain (subvec four-effects 0 1))]
+   [:chain-4fx (chain four-effects)]
+   [:encode (encode)]
+   [:tick (tick)]])
+
+(defn write-counts!
+  "Count every metric and write them to file as EDN: what the counting JVM
+   runs."
+  [file]
+  (spit file (pr-str (count-metrics))))
+
+
+;; The counting JVM
+
+(defn- tail [s n]
+  (str/join "\n" (take-last n (str/split-lines s))))
+
+(defn- count-in-own-jvm
+  "Run write-counts! in a JVM started with counting-jvm-opts, on this one's
+   JDK and classpath: {:results [[metric counts] …]}, or {:failure what went
+   wrong, with the end of its output}."
+  []
+  (let [results (File/createTempFile "scorecard" ".edn")
+        output (File/createTempFile "scorecard" ".log")
+        ;; The test runner's temporary rig file and add-ons folder, so nothing
+        ;; it loads can reach the user's own
+        props (for [p ["laser-show.rig-file" "laser-show.addons-dir"]
+                    :let [v (System/getProperty p)]
+                    :when v]
+                (str "-D" p "=" v))
+        form (format "(require 'laser-show.perf.scorecard-test) (laser-show.perf.scorecard-test/write-counts! %s) (System/exit 0)"
+                     (pr-str (str results)))
+        pb (doto (ProcessBuilder. ^java.util.List (-> [(str (io/file (System/getProperty "java.home") "bin" "java"))]
+                                                      (into counting-jvm-opts)
+                                                      (into props)
+                                                      (into ["-cp" (System/getProperty "java.class.path") "clojure.main" "-e" form])))
+             (.redirectErrorStream true)
+             (.redirectOutput output))]
+    ;; Options from the environment would change the counting JVM
+    (doto ^Map (.environment pb)
+      (.remove "JAVA_TOOL_OPTIONS")
+      (.remove "JDK_JAVA_OPTIONS")
+      (.remove "_JAVA_OPTIONS"))
+    (try
+      (let [process (.start pb)]
+        (cond
+          (not (.waitFor process 5 TimeUnit/MINUTES))
+          (do (.destroyForcibly process)
+              {:failure (str "no counts after 5 minutes:\n" (tail (slurp output) 60))})
+
+          (not (zero? (.exitValue process)))
+          {:failure (str "exit " (.exitValue process) ":\n" (tail (slurp output) 60))}
+
+          :else
+          {:results (edn/read-string (slurp results))}))
+      (finally
+        (.delete results)
+        (.delete output)))))
+
+
+;; The check
+
+(defn- jdk [] (.feature (Runtime/version)))
+
+(defn- check
+  "Is bytes within 15 % of baseline? The failure says what to do."
+  [metric bytes baseline]
+  (let [n (Math/round (double bytes))]
+    (is (<= bytes (* 1.15 baseline))
+        (format "%s allocates %,d bytes per call, more than its baseline of %,d × 1.15. Find what allocates more; if it's meant, raise the baseline in %s to %d and say why in the commit."
+                (name metric) n baseline baseline-file n))
+    (is (>= bytes (* 0.85 baseline))
+        (format "%s allocates %,d bytes per call, less than its baseline of %,d × 0.85: lower the baseline to %d in %s, in the commit that claims the gain."
+                (name metric) n baseline n baseline-file))))
+
+(defn- report [results baselines recorded-on]
+  (println (format "Allocation scorecard, bytes per call with escape analysis off (JDK %d, %s %s), against %s (%s):"
+                   (jdk) (System/getProperty "os.name") (System/getProperty "os.arch") baseline-file recorded-on))
+  (doseq [[metric {:keys [bytes floor]}] results
+          :let [baseline (get baselines metric)]]
+    (println (format "  %-10s %,11d   %s   floor %,9d (%s): %.1f×"
+                     (name metric) (Math/round (double bytes))
+                     (if baseline
+                       (format "baseline %,11d %+6.1f %%" baseline (* 100.0 (/ (- bytes baseline) baseline)))
+                       (format "%-29s" "no baseline"))
+                     (:bytes floor) (:what floor) (/ bytes (:bytes floor))))))
+
+(deftest allocation-scorecard-test
+  (let [{baselines :bytes-per-call baseline-jdk :jdk recorded-on :recorded-on}
+        (edn/read-string (slurp (io/resource "laser_show/perf/scorecard.edn")))]
+    (cond
+      (not (counts-allocations?))
+      (println "Allocation scorecard skipped: this JVM doesn't count the bytes a thread allocates.")
+
+      (not= baseline-jdk (jdk))
+      (println (str "Allocation scorecard skipped: " baseline-file " has counts from JDK " baseline-jdk
+                    ", this is JDK " (jdk) ", and counts differ between JDKs. To move it, set :jdk to "
+                    (jdk) " and take the numbers the failures then give."))
+
+      :else
+      (let [{:keys [results failure]} (count-in-own-jvm)
+            by-metric (into {} results)]
+        (is (nil? failure) (str "The counting JVM failed: " failure))
+        (when results
+          (report results baselines (str "recorded on " recorded-on))
+          (testing "the inputs are what the metrics say"
+            (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
+            (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
+            (is (= (+ 4 8 4 (* 8 1001)) (get-in by-metric [:encode :floor :bytes]))
+                "encode's packet: a dark point in front, then the 1,000")
+            (is (= [1000 1000 1000 1000] (get-in by-metric [:tick :points])) "the tick: four cues of 1,000 points, in one zone each")
+            (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
+            (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
+          (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
+          (doseq [[metric {:keys [bytes]}] results
+                  :let [baseline (get baselines metric)]
+                  :when baseline]
+            (testing (name metric)
+              (check metric bytes baseline))))))))

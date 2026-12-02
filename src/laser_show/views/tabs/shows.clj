@@ -1,5 +1,5 @@
 (ns laser-show.views.tabs.shows
-  "The Shows tab (plans/2026-11-25-timeline-shows 01 §7, 06 §4.5): the header
+  "The Shows tab (plans/2026-11-25-timeline-shows@f4086ea1 01 §7, 06 §4.5): the header
    (+ New Show, the search and its scope, the count, incoming MIDI
    timecode) over the table (views/components/show_table.clj). The preview
    stays beside it (views/root.clj). ⌘F goes to the search; ⌘N stays File >

@@ -173,7 +173,7 @@
 
 
 ;; A click names its cell: what the cell holds when the click is handled
-;; decides what it does (plans/2026-11-23-cljfx-reactivity/10)
+;; decides what it does (plans/2026-11-23-cljfx-reactivity/10@385b6bac)
 
 (defn- recorded-click!
   "The events a real primary click on selector dispatches, recorded instead
@@ -454,7 +454,7 @@
   (ui/sync-fx!))
 
 (deftest new-tap-reaction-on-an-effects-cell-test
-  (testing "an empty effects cell's menu makes it a tap reaction, on: no vibes needed (plans/2026-11-18-vibe-mode/04)"
+  (testing "an empty effects cell's menu makes it a tap reaction, on: no vibes needed (plans/2026-11-18-vibe-mode/04@f4139d43)"
     (let [robot (ui/robot)
           cell #(get-in (state/get-raw-state) [:chains :effect-chains [2 1]])]
       (ui/click! robot "#effects-tab")
@@ -481,7 +481,7 @@
 
 
 ;; A cell that stores only disabled effects is occupied
-;; (plans/2026-11-23-cljfx-reactivity/11)
+;; (plans/2026-11-23-cljfx-reactivity/11@385b6bac)
 
 (defn- menu-items
   "The items of the menu a cell's right-click opens."
@@ -583,7 +583,7 @@
 
 
 ;; A cell's LEARN badge and ⚡ follow its own learn and keys
-;; (plans/2026-11-23-cljfx-reactivity/35)
+;; (plans/2026-11-23-cljfx-reactivity/35@385b6bac)
 
 (defn- key-press!
   "A press of the key id, as the router gets one from the keyboard."
@@ -655,7 +655,7 @@
 
 
 ;; A cell's drag when the target can't see its content: only the live node
-;; that started it can supply it (plans/2026-11-23-cljfx-reactivity/38)
+;; that started it can supply it (plans/2026-11-23-cljfx-reactivity/38@385b6bac)
 
 (defn- format-of
   "drag-type's private DataFormat, the one drag-content puts on a board."

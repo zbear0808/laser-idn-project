@@ -1,7 +1,7 @@
 (ns laser-show.animation.pulses-test
   "laser-show.animation.pulses: the stamps the show clock makes of presses,
    what effects see of them, Restart on, and the Envelope, Step and Energy
-   maths (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md §7)."
+   maths (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]))

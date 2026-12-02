@@ -1,6 +1,6 @@
 (ns laser-show.views.dialogs.timeline-cue-editor
   "The timeline editor dialog: the editor of one library show
-   (plans/2026-11-25-timeline-shows/05-editor-rekey.md §4.3).
+   (plans/2026-11-25-timeline-shows/05-editor-rekey.md@f4086ea1 §4.3).
 
    The dialog's data names the show by :show-id. Provides:
    - Timeline view for sequencing items with start/duration

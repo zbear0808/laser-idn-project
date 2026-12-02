@@ -49,9 +49,6 @@
                                                       (resolve! engine)))}
       f)))
 
-(defn- label-text []
-  (ui/node-text "#streaming-status-label"))
-
 (defn- fill-of [selector]
   (.getFill ^Circle (ui/query selector)))
 

@@ -156,7 +156,7 @@
                    (range 1 5))})
 
 
-;; Tap reactions (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md)
+;; Tap reactions (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43)
 
 (def ^:private role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
@@ -338,7 +338,7 @@
                        [{:fx/type :label :style-class "label-hint" :text "Nothing to fix"}]))}))
 
 (def ^:private rules
-  "plans/2026-11-18-vibe-mode/00-overview.md §4."
+  "plans/2026-11-18-vibe-mode/00-overview.md@f4139d43 §4."
   ["One feel per vibe: the same colours and energy; the shapes may differ."
    "3 to 6 cues in HIT. Two repeat too visibly, and ten hide what you could cut."
    "ACCENT: one to three bigger or rarer cues."

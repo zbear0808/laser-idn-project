@@ -3,7 +3,7 @@
    continuous ones to the input store, and a learn keeps the press it
    catches (K-15) but not the releases. A control learned for a fader writes
    its own key only: the render derives the fader from it
-   (plans/2026-11-18-vibe-mode/05 §11)."
+   (plans/2026-11-18-vibe-mode/05@f4139d43 §11)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input-handlers]
@@ -218,7 +218,7 @@
         "a gamepad's axis")))
 
 
-;; All Notes Off and All Sound Off (plans/2026-11-18-vibe-mode/07 §7,
+;; All Notes Off and All Sound Off (plans/2026-11-18-vibe-mode/07@f4139d43 §7,
 ;; invariant 4): a controller's way to say every key is up
 
 (defn- with-held-roles

@@ -1,7 +1,7 @@
 # Manual checks owed: real hardware, a display, a Link peer
 
 **Status:** Open (each check needs equipment the test suites don't have) · **Written:** 2026-11-25, against `f1f553d9` (`master`)
-**Supersedes:** `plans/2026-11-24-reactivity-follow-ups.md`, deleted: everything else on it is done (merges `4c5eae64`, `385b6bac`, `9b0758d9`, `b875b628`) · **Related:** the output runtime's and the zones plan's own hardware checks (H1)
+**Supersedes:** `plans/2026-11-24-reactivity-follow-ups.md`, deleted: everything else on it is done (merges `4c5eae64`, `385b6bac`, `9b0758d9`, `b875b628`) · **Related:** H1, H10 and H11 carry the checks the keyboard, output-runtime and zones plans still owe (copied in on 2026-12-01). Each cites its source as `<path>@17e72eab`, which still resolves after a plan is deleted.
 
 None of these can be proved by the unit or headless UI suites. Each needs a projector and an IDN DAC, a desktop where test windows may open, a GPU, or a second Link peer. Paths are under `src/laser_show/` unless stated otherwise. Priorities: **P1** can aim light wrongly or mislead during a show; **P2** is wrong but recoverable; **P3** is cost or cleanup.
 
@@ -9,30 +9,46 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 
 | P | Check | Needs | Done |
 |---|---|---|---|
-| P1 | [H1 · Projector and DAC](#h1--projector-and-dac-p1) | An IDN DAC with a projector | ☐ |
+| P1 | [H1 · Projector and DAC](#h1--projector-and-dac-p1) | An IDN DAC with a projector (three or four of them for parts of step 3) | ☐ |
 | P1 | [H5 · Right-click selection](#h5--right-click-selection-on-a-real-display-p1) | macOS and Windows desktops | ☐ |
 | P2 | [H8 · Beat alignment with Link](#h8--beat-alignment-with-a-real-link-session-p2) | Carabiner and a Link peer such as Live | ☐ |
 | P2 | [H9 · CDJs and a rekordbox stick](#h9--cdjs-and-a-rekordbox-stick-p2) | A rekordbox 7 stick, CDJs on a switch (a CDJ-3000 and an older player if possible) | ☐ |
 | P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
+| P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
+| P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
-The keyboard plan's macOS window-focus and held-key checks (`plans/2026-11-13-keyboard-focus-window-lifecycle/05` §8) need the same kind of desktop session as H2 and H5, so they're worth doing at the same sitting.
+H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
 
 ## H1 · Projector and DAC (P1)
 
-**Why:** the output path is tested against a loopback fake DAC only. The repairs changed what is reported and sent on it, and nothing automated proves light reaches a projector.
+**Why:** the output path is tested against a loopback fake DAC only. The repairs changed what is reported and sent on it, and nothing automated proves light reaches a projector. Nothing the zones plan built has been seen on a laser either.
 
-1. **Frame timing on a DAC:** the "Hardware check, before release" in `plans/2026-11-16-output-runtime/05-phase5-frame-timing.md` §8.
+1. **Frame timing on a DAC** (`plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hardware check, before release"):
    - Compare a 10-point square with a 3000-point frame: small frames repeat, big ones slow down rather than distort, and the status line's fps matches what is drawn.
-   - Log the DAC's acknowledge replies (latency estimate, link quality, error flags).
-   - 1000-point frames at 25 000 pts/s: a change shows within about 40 ms.
-   - Quit the app, and separately kill the JVM, while streaming: the projector goes dark within 1 s.
-   - Record the DAC model and firmware.
-2. **Hidden window** (no DAC needed): the "Hidden-window check" in the same §8. Stream for a minute with the app hidden (minimized and covered by a full-screen app on Windows, behind a full-screen app on macOS) and watch each projector's fps on its status line.
-3. **Zones on real projectors:** Z1 (nothing lights inside a blocked box; the test pattern and Identify work; it decides `edge-dwell`), Z3 (R-1: two images on one laser don't flicker or look dim), Z4, Z5, Z6 and 11. See `plans/2026-11-19-zones/00-overview.md` §4 and each phase doc.
+   - Log the DAC's acknowledge replies. Every 0.5 s, send one channel message with an acknowledge request (0x41) and log the reply (0x47, Hello §6.3). The reply carries the DAC's own latency estimate, its link quality and its error flags (SeqErr, BPErr, LAErr, OVErr, MCLErr). No flag set means the DAC accepts the timestamps, sequence numbers and frame sizes. The app doesn't do this yet: `idn/hello.clj` has `send-rt-channel-message-with-ack`, and nothing reads the reply.
+   - 1000-point frames at 25 000 pts/s (drawn at 25 fps, sent at 60): a change shows within about one frame (40 ms). That means the DAC drops older frames rather than queueing them (Stream §3.3). The status line's fps and the show clock's latency both assume it.
+   - Quit the app, and separately kill the JVM, while streaming: the projector goes dark within 1 s (Hello §7.2).
+   - Two shapes in one frame: the jump between them stays dark, with no line along it. Each jump gets 2 blank points (`concatenate-frames` in `animation/frames.clj`).
+   - Record the DAC model and firmware here.
+2. **Hidden window** (no DAC needed; `plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hidden-window check, before a show"): stream for a minute with the app hidden and watch each projector's fps on its status line. On Windows, minimize the app, then cover it with a full-screen app; on macOS, put a full-screen app in front. The fps stays as it was with the app in front. Every pacing number so far is from macOS with the app in front, and two things may lower it:
+   - on Windows, `LockSupport/parkNanos` rounds to whole milliseconds and depends on the process's timer resolution. JavaFX raises that to 1 ms, but Windows 11 may not honour it for a hidden window;
+   - on macOS, App Nap throttles the timers of background apps.
+
+   The show clock's `STALE_MS` (250 ms, `animation/show_time.clj`) is settled after this check.
+3. **Zones on real projectors.** They are built in code only, and each phase still owes its look on a laser (`plans/2026-11-19-zones/00-overview.md@17e72eab`, its status line and §4):
+   - **Z1 · Safety zones** (`plans/2026-11-19-zones/03-phase-z1-safety.md@17e72eab` §9, §13). At low brightness, at 25 and 40 kpps, draw a blocked area. Sweep a line through it, and play a shape that jumps across it. Nothing lights inside the area, and no light bleeds into it where the beam comes back on. The test pattern and Identify work. What bleeds in decides `edge-dwell`, so note it at each rate.
+   - **Z3 · Split lasers and the fit guard** (`plans/2026-11-19-zones/05-phase-z3-routing-core.md@17e72eab` §8, §9, §13; R-1 in `plans/2026-11-19-zones/00-overview.md@17e72eab` §7, first in `plans/2026-11-19-zones-needs/07-plan.md@17e72eab` §8). At 25 and 40 kpps:
+     - one laser, with a cue whose first track draws a circle into Left and whose second draws a wave into Right: the circle shows in the left half and the wave in the right, both inside the safety limit. The two images don't flicker or look dim (R-1);
+     - a 3,000-point cue with Draw fewer points below it (FIT GUARD, Projectors tab) on and off, then with the Master pulled down and up again: the laser's card stays as it was while the show is dark;
+     - Identify still works.
+   - **Z4 · Zone maps** (`plans/2026-11-19-zones/06-phase-z4-zones-maps-targets.md@17e72eab` §7, §13). At 25 and 40 kpps, play a cue that draws into zones A and B. Under Left / Right, A lands on the lasers in Left and B on those in Right; under Odd / Even, on Odd and Even; under Unison, both on every laser. Press a map pad while the show plays: the lasers switch on the next beat, and until then the pad blinks amber and says "next beat".
+   - **Z5 · Zone patterns** (`plans/2026-11-19-zones/07-phase-z5-zone-patterns.md@17e72eab` §13). At 25 and 40 kpps: Alternate on one laser puts the picture in its left half, then its right, in turn; a Chase runs it across three lasers in order; a Map cycle on the bar changes the map at each bar. None of them flickers.
+   - **Z6 · Step grid** (`plans/2026-11-19-zones/08-phase-z6-step-grid.md@17e72eab` §8, §13). A grid with rows A, B and C and 8 steps, A · rest · B · rest · A B · rest · C · A B C, at 2 steps a beat under Left / Right. On one laser, A lights the left half, B the right half, A B the whole laser once, and C the left half again; a rest is dark. On four lasers, A lights the left two, B the right two, and A B all four, once each. Then step it by HIT (Step on: HIT): it moves on each HIT and holds between them.
+   - **11 · Zone tap reactions**, vibe Phase 8 (`plans/2026-11-19-zones/11-vibe-phase8-zone-effects.md@17e72eab` §12, §13). With three lasers and a cue drawn into All, Zone hop moves the picture to the next laser on each HIT; it sits on the first until the first HIT. Under Left / Right, with a cue drawn into zones A and B, Zone swap trades what A and B draw on each ACCENT, and the next ACCENT trades it back. Zone chase runs the All picture across the lasers, one a beat, while FLASH is held. Each FLASH starts it from the first laser, and it's off once FLASH is let go.
 4. **The IDN config after an outage** (follow-up N11): while streaming, unplug the DAC's network or power-cycle it, then reconnect. The projector shows the stream again, drawn right, without restarting output (`idn/driver.clj` `send-frame!`: a send that fails leaves the channel config due for the next frame).
 
-**If not:** start from the plan section named in each step; for step 4, `send-frame!` and `should-resend-config?`.
+**If not:** start from the source named in each step. For step 2, on Windows call `SetProcessInformation` with `PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION` (through FFM; the app already enables native access), and on macOS set `NSAppSleepDisabled` in the bundle's `Info.plist`. For Z1, light that bleeds in means `edge-dwell` (1 sample now, `animation/safety.clj`) is too short; if one count doesn't suit both rates or every projector, it becomes a time or a per-projector setting. For step 4, `send-frame!` and `should-resend-config?`.
 
 ## H5 · Right-click selection on a real display (P1)
 
@@ -85,6 +101,29 @@ clj -M:test-ui:mac-arm -v laser-show.ui-test.grid-test/native-cell-drag-clears-o
 ```
 
 It passes with 0 failures.
+
+## H10 · Held keys and window focus (P2)
+
+**Why:** keyboard triggers are tested with the headless robot only. It can't hold a key long enough for the OS to repeat it, or give the focus to another app. A lost release would leave a momentary cue playing after you let go. These are the two manual checks in `plans/2026-11-13-keyboard-focus-window-lifecycle/05-phase5-keyboard-triggers.md@17e72eab` §8, and its §10 says they weren't done.
+
+On a macOS desktop, bind a key first: right-click a cue cell, choose **Configure Triggers...**, choose **While held (momentary)**, click **Learn Next Input** and press **1**. Close the editor, and make sure no text field (such as BPM) has the focus.
+
+1. **A held key:** hold 1 for a few seconds, long enough for the key to repeat. The cue starts once, plays while you hold, and stops when you let go. It doesn't restart while held.
+2. **Focus to another app:** hold 1, and while holding it, click another app's window. Then let go. The cue stops as soon as the app loses the focus. Click back into the app: the cue stays stopped, and 1 plays it again as before.
+
+**If not:** `views/key_triggers.clj` (each window's held keys, `release-all!` and its focus listener) and `decide` in `input/keyboard.clj`.
+
+## H11 · Quit with unsaved changes on macOS (P2)
+
+**Why:** ⌘Q should ask about unsaved changes, as the window's close button does. That was read from the JavaFX jar, not tried with a real keypress: ⌘Q sends every window the same close request, then tells macOS not to end the process (`plans/2026-11-13-keyboard-focus-window-lifecycle/01-phase1-unsaved-guard.md@17e72eab` §8, §10).
+
+On a macOS desktop, start the app with `clj -M:mac-arm:laser-show` (`:mac` on an Intel Mac), not from a dev REPL, so a confirmed exit quits.
+
+1. Edit the show (a cue or the grid, not the rig, which saves itself) and press ⌘Q. The question "Save changes to … before closing?" opens, as it does for the close button.
+2. Click **Cancel**. The app keeps running, with your edit.
+3. Press ⌘Q again and click **Don't Save**. The app quits.
+
+**If not:** the main window's `:on-close-request` in `views/root.clj`, and `:file/exit` in `events/handlers/menu.clj`.
 
 ## H6 · GPU memory after start/stop (P3)
 

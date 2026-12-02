@@ -1,6 +1,6 @@
 (ns laser-show.animation.show-time-test
   "show-time/step: the clock's pure step from app state's intents and requests
-   (plans/2026-11-17-show-clock/01 §7). App state is built by the real
+   (plans/2026-11-17-show-clock/01@779b0cf8 §7). App state is built by the real
    handlers through events/event-handler, so intents have their real shape."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -30,7 +30,7 @@
 
 (def ^:private tl
   "The show the timeline cases play: a timeline is a library show, played by
-   :timeline/* events under its key TL (plans/2026-11-25-timeline-shows 05
+   :timeline/* events under its key TL (plans/2026-11-25-timeline-shows@f4086ea1 05
    §8.1)."
   #uuid "00000000-0000-0000-0000-0000000000a0")
 
@@ -304,7 +304,7 @@
 
 
 ;; An end names the position that ended, and Stop stays in force
-;; (plans/2026-11-23-cljfx-reactivity/03 §7, §8)
+;; (plans/2026-11-23-cljfx-reactivity/03@385b6bac §7, §8)
 
 (def ^:private short-timeline
   "A timeline 0.25 beats long: 125 ms at 120 BPM."
@@ -435,7 +435,7 @@
       (is (= [false {} nil] (transport))))))
 
 
-;; Vibe mode's decay (plans/2026-11-18-vibe-mode/01 §7 "The clock's side")
+;; Vibe mode's decay (plans/2026-11-18-vibe-mode/01@f4139d43 §7 "The clock's side")
 
 (defn- init-vibes!
   "The starter cue chains and vibes, HIT not tapping the tempo."
@@ -493,7 +493,7 @@
         (is (true? (:ended? (get-in rt'' [:runs run]))) "it ends at its beat")
         (is (= [{:event/type :show-clock/cue-ended :cell cell :run run :position-ids {:restart nil :seek nil}}] reports))))))
 
-;; Following timecode (plans/2026-11-23-cljfx-reactivity/15 §7, §8): an
+;; Following timecode (plans/2026-11-23-cljfx-reactivity/15@385b6bac §7, §8): an
 ;; episode belongs to one show and one version of its cue, and a report
 ;; applies only while the owner it found is still there
 
@@ -746,7 +746,7 @@
       (is (not-any? #{[3 0]} (map :cell (show-time/active-runs (state/get-raw-state) rt)))))))
 
 
-;; Tap reactions: the pulse clock and its stamps (plans/2026-11-18-vibe-mode/04 §7)
+;; Tap reactions: the pulse clock and its stamps (plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 
 (deftest step-stamps-pulses-test
   (init-vibes!)
@@ -795,7 +795,7 @@
 
 
 ;; Following timecode, continued: what an edit, Stop and a later report do
-;; (plans/2026-11-23-cljfx-reactivity/15 §7 examples 2-5, §8)
+;; (plans/2026-11-23-cljfx-reactivity/15@385b6bac §7 examples 2-5, §8)
 
 (defn- b-and-c-playing!
   "B's circle triggered, then C's follower taken by timecode at 3,605.55 s
@@ -1165,7 +1165,7 @@
 
 
 ;; Shows play under [:show id] beside the grid's cells
-;; (plans/2026-11-25-timeline-shows/03 §8, §10): the same runs, ends, chase
+;; (plans/2026-11-25-timeline-shows/03@f4086ea1 §8, §10): the same runs, ends, chase
 ;; and reports, the cue from [:chains :shows id]
 
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
@@ -1329,7 +1329,7 @@
           (is (= {S1 1} (drawn rt3))))))))
 
 
-;; Timecode on and off (plans/2026-11-25-timeline-shows/07 §8, S4)
+;; Timecode on and off (plans/2026-11-25-timeline-shows/07@f4086ea1 §8, S4)
 
 (deftest turned-off-show-stops-next-tick-test
   ;; Trace 1: u1 plays [3600, 3632) under timecode, u2 follows at [3632,

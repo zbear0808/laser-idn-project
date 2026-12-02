@@ -245,7 +245,7 @@
     (is (= [] (vibe cleared :vibe-2 :flash :fx)))))
 
 (deftest cue-start-pulses-test
-  (testing "every cue start pulses :cue for the tap reactions that follow it (plans/2026-11-18-vibe-mode/04)"
+  (testing "every cue start pulses :cue for the tap reactions that follow it (plans/2026-11-18-vibe-mode/04@f4139d43)"
     (let [s0 (-> (domains/build-initial-state) (templates/apply-starter-cue-chains))
           cue-pulse #(get-in % [:playback :pulses :cue])
           run (fn [s event] (:state (grid-handlers/handle (assoc event :state s))))]

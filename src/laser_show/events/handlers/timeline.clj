@@ -13,7 +13,7 @@
    - The wrap-normalize-timelines pipeline middleware
    
    Every addressed event names a show by :show-id (a uuid in the library,
-   plans/2026-11-25-timeline-shows 05), or, without one, the open editor's
+   plans/2026-11-25-timeline-shows@f4086ea1 05), or, without one, the open editor's
    show. None reads :col or :row, and none creates a show: an event that
    names a show that isn't there changes nothing.
 

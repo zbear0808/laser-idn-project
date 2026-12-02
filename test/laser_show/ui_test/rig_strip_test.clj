@@ -155,7 +155,7 @@
       (drop! :a :c 5 :drop? false)
       (ui/wait-for! #(nil? (get-in (app-state) [:rig-ui :drop])))
       (is (= [:a :b :c] (order)) "nothing moved"))
-    (testing "its own drag with the content hidden at the target: the card that started it (plans/2026-11-23-cljfx-reactivity/38)"
+    (testing "its own drag with the content hidden at the target: the card that started it (plans/2026-11-23-cljfx-reactivity/38@385b6bac)"
       (let [hidden (doto (ClipboardContent.) (.put (key (first (dnd/drag-content :rig-card {}))) nil))
             c (ui/query "#rig-card-c")
             scene (ui/on-fx-thread #(.getScene ^Node c))
@@ -397,7 +397,7 @@
     (is (every? #(get-in (app-state) [:projectors % :enabled?]) [:a :b :c]) "no On box changed")))
 
 
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13): the control shows
+;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the control shows
 ;; what applies
 
 (deftest locked-on-box-shows-the-applied-value-test

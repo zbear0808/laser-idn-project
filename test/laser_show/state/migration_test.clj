@@ -43,7 +43,7 @@
                         :vp-2 {:name "VP 2" :parent-projector-id :projector-10-0-0-7-1 :zone-groups [:graphics]}}
    :zone-groups (assoc old-zone-groups :group-balcony {:id :group-balcony :name "Balcony" :color "#123456"})})
 
-(defn- selector [id zone & keyframe-zones]
+(defn- old-selector [id zone & keyframe-zones]
   (cond-> {:id id :effect-id :zone-selector :enabled? false :params {:target-zone zone}}
     (seq keyframe-zones) (assoc :keyframe-modulator {:enabled? true
                                                      :keyframes (mapv (fn [z] {:position 0.0 :params {:target-zone z}})
@@ -61,7 +61,7 @@
                    :items [{:id "c1" :type :preset :preset-id :circle :zone-group-id :center}]}]}
    [2 0] {:name "Selector"
           :items [{:id "i3" :type :preset :preset-id :circle
-                   :effects [(selector "z1" :left :center :graphics)]}]}
+                   :effects [(old-selector "z1" :left :center :graphics)]}]}
    [3 0] {:name "Mine" :destination-zone {:zone-group-id :group-balcony} :items []}})
 
 (def ^:private old-preview
@@ -73,7 +73,7 @@
   (-> (domains/build-initial-state)
       (merge old-hardware)
       (assoc-in [:chains :cue-chains] old-cues)
-      (assoc-in [:chains :effect-chains] {[0 3] {:items [(selector "z2" :center)]}})
+      (assoc-in [:chains :effect-chains] {[0 3] {:items [(old-selector "z2" :center)]}})
       (assoc-in [:config :preview] old-preview)))
 
 (def ^:private migrated (migration/zones-z2 old-state old-hardware))
@@ -347,7 +347,7 @@
         "a cue copied from an older build routes the same here")))
 
 
-;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28 §4.5)
+;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28@385b6bac §4.5)
 
 (deftest mixed-show-converts-only-declared-pattern-refs-test
   (let [cue-pattern {:id "zp" :effect-id :zone-pattern :enabled? true

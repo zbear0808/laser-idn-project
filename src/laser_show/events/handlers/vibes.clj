@@ -18,7 +18,7 @@
    selection, :learn-all and :wizard-cancel its Learn all (one learn
    attempt, handlers/input.clj): UI state, never undone.
 
-   Its Controls panel's faders (plans/2026-11-18-vibe-mode/05):
+   Its Controls panel's faders (plans/2026-11-18-vibe-mode/05@f4139d43):
    :vibe/add-master and :vibe/add-morph make their effect cells
    (vibes.faders), and :vibe/clear-control with a :slot unbinds a fader.
 

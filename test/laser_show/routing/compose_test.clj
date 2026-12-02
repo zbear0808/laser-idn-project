@@ -306,8 +306,6 @@
     (java.util.Collections/shuffle entries rng)
     (assoc c :zone-frames (apply array-map (mapcat identity entries)))))
 
-(defn- dark? [pt] (= [0.0 0.0 0.0] (subvec pt 2 5)))
-
 (deftest composition-invariants-test
   (let [rng (java.util.Random. 20261120)]
     (dotimes [_ 2000]

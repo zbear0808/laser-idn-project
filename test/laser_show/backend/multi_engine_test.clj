@@ -593,6 +593,33 @@
     (is (every? #(= [0.25 0.25 0.25] (subvec % 2 5)) (lit-points out))
         "the pattern skips the render, so a Master at 0 can't hide it")))
 
+(deftest test-pattern-is-never-brighter-than-half-test
+  ;; The handler holds the brightness to 0.05-0.5 (events/handlers/projector.clj);
+  ;; one written straight into state can't make the pattern brighter either
+  ;; (agent practices 20 §5.3)
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projector-ui :calibrating-projector-id] :p)))
+  (let [colours (fn [brightness & {:keys [projector wall-ms] :or {projector :p}}]
+                  (state/assoc-in-state! [:projector-ui :calibration-brightness] brightness)
+                  (mapcat #(subvec % 2 5) (#'me/projector-frame projector (snapshot [] :playing? false :wall-ms wall-ms))))]
+    (testing "1.0 written straight into state: half power, the handler's ceiling"
+      (is (= 0.5 (apply max (colours 1.0))))
+      (is (= 0.5 (:brightness (me/engine-inputs (state/get-raw-state) 5)))))
+    (testing "and the same for anything over it"
+      (doseq [b [0.51 2.0 1e9]]
+        (is (= 0.5 (apply max (colours b))) (str b))))
+    (testing "Identify's flash too"
+      (state/swap-state! #(-> %
+                              (assoc-in [:projectors :q] {:zone-groups [:all]})
+                              (assoc-in [:projector-ui :identify :q] 10000)))
+      (is (= 0.5 (apply max (colours 1.0 :projector :q :wall-ms 7000)))))
+    (testing "like the handler, never under 0.05"
+      (is (= 0.05 (apply max (colours 0.0)))))
+    (testing "a brightness that isn't a finite number shows nothing"
+      (doseq [b [##Inf ##NaN nil "0.3"]]
+        (is (zero? (count (colours b))) (pr-str b))))))
+
 (deftest blackout-hides-the-test-pattern-test
   (state/swap-state! #(-> %
                           (assoc-in [:projectors :p] {:zone-groups [:all]})
@@ -764,7 +791,7 @@
         (is (not (contains? (fit-of 2700) :effect-points)))))))
 
 
-;; Every frame from one tick (plans/2026-11-20-state-integrity/01): the
+;; Every frame from one tick (plans/2026-11-20-state-integrity/01@307e4001): the
 ;; snapshot carries what the engines took from app state, and no engine reads
 ;; it
 

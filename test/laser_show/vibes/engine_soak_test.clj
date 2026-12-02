@@ -3,7 +3,7 @@
    events by default, about half an hour (VIBE_SOAK_EVENTS=<n> for another
    number, VIBE_SOAK_SEED=<seed> for another walk). Every step's invariants,
    as the fuzz checks them, and two of its own
-   (plans/2026-11-18-vibe-mode/07 §8): what vibe mode keeps stays bounded,
+   (plans/2026-11-18-vibe-mode/07@f4139d43 §8): what vibe mode keeps stays bounded,
    and the last 1,000 presses cost no more than 3 times the first 1,000 (no
    growth). Tagged ^:performance, so only the timing alias runs it:
    clj -M:mac-arm:test-timing soak"

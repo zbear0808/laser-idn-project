@@ -13,8 +13,7 @@
 (defn clamp
   "Clamps numeric values (inclusive).
   If either boundary is nil, it will be ignored.
-  If `x` is nil, the `default` value is returned.
-  Note: For primitive performance, use clamp-double instead."
+  If `x` is nil, the `default` value is returned."
   ([x low]
    (clamp x low nil nil))
   ([x low high]

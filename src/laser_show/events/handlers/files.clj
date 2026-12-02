@@ -3,9 +3,8 @@
    
    Handles:
    - Save timestamps
-   - Project folder/file path"
-  (:require [clojure.tools.logging :as log]
-            [laser-show.events.helpers :as h]
+   - The project's file path, after a save"
+  (:require [laser-show.events.helpers :as h]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]))
 
@@ -27,13 +26,6 @@
       then (assoc :dispatch then))))
 
 
-;; TODO: Implement :project/set-folder handler - set project folder/file path after loading
-(defn- handle-project-set-folder
-  [event]
-  (log/error "TODO: Handler not implemented for :project/set-folder" event)
-  {})
-
-
 ;; Public API
 
 
@@ -44,7 +36,6 @@
   [{:keys [event/type] :as event}]
   (case type
     :project/mark-clean (handle-project-mark-clean event)
-    :project/set-folder (handle-project-set-folder event)
     
     ;; Unknown event in this domain
     {}))

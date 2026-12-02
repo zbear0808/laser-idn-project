@@ -1,5 +1,5 @@
 (ns laser-show.services.show-clock-test
-  "The show clock thread and its tick (plans/2026-11-17-show-clock/01–04 §8).
+  "The show clock thread and its tick (plans/2026-11-17-show-clock/01@779b0cf8–04 §8).
    Most tests tick by hand; the ones that need the thread start it."
   (:require [cljfx.api :as fx]
             [cljfx.event-handler :as event-handler]
@@ -768,7 +768,7 @@
 
 
 ;; Tap reactions: every cue's and the effects grid's render sees the presses,
-;; calibration never does (plans/2026-11-18-vibe-mode/04 §4)
+;; calibration never does (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
 
 (defn- punch [lo hi] {:type :envelope :source :hit :min lo :max hi :attack 0.0 :release 1.0 :curve :linear :hold? false})
 
@@ -817,7 +817,7 @@
 
 
 ;; The faders: what the render sees follows the bindings as they are now,
-;; never a stored copy (plans/2026-11-18-vibe-mode/05 §11)
+;; never a stored copy (plans/2026-11-18-vibe-mode/05@f4139d43 §11)
 
 (defn- brightness [snapshot]
   (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot) [_ frame] zone-frames [_ _ r g b] frame] (+ r g b))))
@@ -974,7 +974,7 @@
         (io/delete-file file true)))))
 
 
-;; The stuck-key guard (plans/2026-11-18-vibe-mode/07 §7)
+;; The stuck-key guard (plans/2026-11-18-vibe-mode/07@f4139d43 §7)
 
 (deftest watchdog-event-is-sent-once-per-interval-test
   (testing "a key held past :max-hold-secs: a tick sends its release with auto-advance's reports,

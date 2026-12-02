@@ -1,6 +1,6 @@
 (ns laser-show.views.dialogs.zone-pattern-editor-test
   "The pattern window's and the step grid window's titles, for a grid cue
-   and for a show (plans/2026-11-25-timeline-shows/05 §4.11)."
+   and for a show (plans/2026-11-25-timeline-shows/05@f4086ea1 §4.11)."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-editor]))

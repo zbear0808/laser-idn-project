@@ -44,7 +44,7 @@
   (:import [java.net BindException NetworkInterface]
            [java.util.concurrent Executors ScheduledExecutorService ScheduledFuture ThreadFactory TimeUnit]
            [org.deepsymmetry.beatlink Beat BeatFinder BeatListener CdjStatus DeviceAnnouncement
-            DeviceAnnouncementListener DeviceFinder DeviceUpdate DeviceUpdateListener LifecycleListener
+            DeviceAnnouncementListener DeviceFinder DeviceUpdateListener LifecycleListener
             MixerStatus PrecisePosition PrecisePositionListener VirtualCdj]
            [org.deepsymmetry.beatlink.data BeatGridFinder CrateDigger MetadataFinder SearchableItem
             SignatureFinder SignatureListener SignatureUpdate TimeFinder TrackMetadata TrackMetadataListener

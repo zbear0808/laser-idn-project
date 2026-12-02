@@ -59,22 +59,6 @@
              :br-x 1.0 :br-y -1.0}}])
 
 
-;; Path Helpers
-
-
-(defn- projector-effects-path
-  "Get the path to a projector's effects in state.
-   Uses unified :chains domain structure."
-  [projector-id]
-  [:chains :projector-effects projector-id :items])
-
-
-(defn- projector-ui-state-path
-  "Get the path to projector effect chain UI state."
-  [projector-id]
-  [:ui :projector-effect-ui-state projector-id])
-
-
 ;; Projector Configuration Factory
 
 
@@ -963,7 +947,7 @@
   "Set the brightness for calibration test pattern."
   [{:keys [brightness state]}]
   {:state (assoc-in state [:projector-ui :calibration-brightness]
-                    (max 0.05 (min 0.5 (double brightness))))})
+                    (test-pattern/clamp-brightness brightness))})
 
 
 

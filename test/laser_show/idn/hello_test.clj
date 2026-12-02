@@ -8,11 +8,13 @@
 ;; Test Fixtures - Pre-defined byte arrays for testing
 
 
-;; Valid scan response: command=0x11, struct-size=36, version=2.5, status=0x91 (malfunction+occupied+realtime)
+;; Valid scan response: command=0x11, struct-size=40 (Hello §4.1.2: 4 octets, a
+;; 16-octet unit ID and a 20-octet host name; a real device's says 40, see
+;; reference-test), version=2.5, status=0x91 (malfunction+occupied+realtime)
 ;; Hostname "TestDAC" starts at byte 24
 (def valid-scan-response
   (byte-array [0x11 0x00 0x00 0x00   ; header (command 0x11)
-               36 0x25 0x91 0x00     ; struct-size=36, version=2.5, status=0x91, reserved
+               40 0x25 0x91 0x00     ; struct-size=40, version=2.5, status=0x91, reserved
                0x00 0x00 0x00 0x00   ; bytes 8-11
                0x00 0x00 0x00 0x00   ; bytes 12-15
                0x00 0x00 0x00 0x00   ; bytes 16-19
@@ -50,6 +52,17 @@
     (is (nil? (idn/parse-packet-header (byte-array [0x40 0x00]))))
     (is (nil? (idn/parse-packet-header nil)))))
 
+(deftest command-words-test
+  (testing "each command is the Hello draft's word (Hello §2.1; IDNCMD_* in Wireshark's packet-idn.c)"
+    (is (= [0x08 0x09 0x0C 0x0D 0x10 0x11 0x12 0x13 0x40 0x41 0x44 0x45 0x46 0x47]
+           [idn/CMD_PING_REQUEST idn/CMD_PING_RESPONSE
+            idn/CMD_CLIENT_GROUP_REQUEST idn/CMD_CLIENT_GROUP_RESPONSE
+            idn/CMD_SCAN_REQUEST idn/CMD_SCAN_RESPONSE
+            idn/CMD_SERVICE_MAP_REQUEST idn/CMD_SERVICE_MAP_RESPONSE
+            idn/CMD_RT_CHANNEL_MESSAGE idn/CMD_RT_CHANNEL_MESSAGE_ACK
+            idn/CMD_RT_CLOSE idn/CMD_RT_CLOSE_ACK
+            idn/CMD_RT_ABORT idn/CMD_RT_ACKNOWLEDGE]))))
+
 (deftest bytes-to-hex-test
   (testing "Converts bytes to hex string"
     (is (= "40 00 01 02" (idn/bytes-to-hex (byte-array [0x40 0x00 0x01 0x02]))))
@@ -63,7 +76,7 @@
 (deftest parse-scan-response-test
   (testing "Parses valid scan response"
     (let [parsed (idn/parse-scan-response valid-scan-response)]
-      (is (= 36 (:struct-size parsed)))
+      (is (= 40 (:struct-size parsed)))
       (is (= {:major 2 :minor 5} (:protocol-version parsed)))
       (is (:malfunction (:status parsed)))
       (is (:occupied (:status parsed)))

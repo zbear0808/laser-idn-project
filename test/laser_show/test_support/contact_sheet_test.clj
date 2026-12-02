@@ -1,0 +1,184 @@
+(ns laser-show.test-support.contact-sheet-test
+  "The contact sheet (agent practices 06 §5): sheet! puts each frame in its
+   cell, where its docstring says the cells are, and draws it as the
+   preview does: a lit segment in the colour of its first point, nothing
+   for a blanked move, nothing outside the cell. cue-sheet! sheets a cue of
+   a fixture show (routing.legacy-shows-test, which also checks that
+   cue-ticks sees the show clock's frames) and writes nothing else: no
+   event, no app state, no show time, no tick."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.events.core :as events]
+            [laser-show.routing.legacy-shows-test :as legacy]
+            [laser-show.state.core :as state]
+            [laser-show.test-support.contact-sheet :as contact-sheet])
+  (:import [java.awt.image BufferedImage]
+           [java.io File]
+           [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]
+           [java.util Arrays]
+           [javax.imageio ImageIO]))
+
+(defn- temp-png
+  "A path for name.png in a new temp folder."
+  [name]
+  (str (File. (.toFile (Files/createTempDirectory "contact-sheet-test" (make-array FileAttribute 0)))
+              (str name ".png"))))
+
+(defn- png ^BufferedImage [path]
+  (ImageIO/read (File. ^String path)))
+
+(defn- same-file? [a b]
+  (Arrays/equals (Files/readAllBytes (.toPath (File. ^String a))) (Files/readAllBytes (.toPath (File. ^String b)))))
+
+(defn- rgb
+  "[r g b] of the pixel at x, y."
+  [^BufferedImage img x y]
+  (let [v (.getRGB img (int x) (int y))]
+    [(bit-and (bit-shift-right v 16) 0xff) (bit-and (bit-shift-right v 8) 0xff) (bit-and v 0xff)]))
+
+(defn- size
+  "[width height] of a sheet of n-rows × n-cols cells, drawn with layout's
+   :cell and :label-width, as sheet!'s docstring lays them out: cells 1 px
+   apart, right of the row labels and below the 18 px row of column
+   labels."
+  [{:keys [cell label-width]} n-rows n-cols]
+  [(+ label-width 1 (* n-cols (inc cell))) (+ 18 1 (* n-rows (inc cell)))])
+
+(defn- origin
+  "The top-left pixel of the cell at [row column] of a sheet drawn with
+   layout."
+  [{:keys [cell label-width]} [r c]]
+  [(+ label-width 1 (* c (inc cell))) (+ 18 1 (* r (inc cell)))])
+
+(defn- at
+  "[r g b] at x, y inside the cell at rc of img, drawn with layout."
+  [img layout rc [x y]]
+  (let [[x0 y0] (origin layout rc)]
+    (rgb img (+ x0 x) (+ y0 y))))
+
+(defn- brightest
+  "The pixel with the most of channel i among points of the cell at rc: an
+   antialiased line lights the rows on either side of its centre."
+  [img layout rc points i]
+  (apply max-key #(nth % i) (map #(at img layout rc %) points)))
+
+(defn- black-cell? [img {:keys [cell] :as layout} rc]
+  (every? #(= [0 0 0] (at img layout rc %)) (for [x (range cell) y (range cell)] [x y])))
+
+
+;; sheet!
+
+(def ^:private small {:cell 40 :label-width 50})
+
+;; Points [x y r g b]: in a 40 px cell, x -0.5, 0 and 0.5 are 10, 20 and 30
+;; px from its left; y 0.5, 0 and -0.5 are 10, 20 and 30 px from its top.
+
+(def ^:private red-line
+  "A lit red line across the middle, on past the cell's right edge."
+  [[-0.5 0.0 1.0 0.0 0.0] [3.0 0.0 1.0 0.0 0.0]])
+
+(def ^:private travel
+  "Two lit points, the blanked move between them going down, across and
+   up."
+  [[-0.5 0.5 1.0 0.0 0.0] [-0.5 -0.5 0.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
+
+(def ^:private green-to-red
+  "A segment from a green point to a red one."
+  [[-0.5 -0.5 0.0 1.0 0.0] [0.5 -0.5 1.0 0.0 0.0]])
+
+(deftest sheet-draws-each-frame-in-its-cell-test
+  (let [path (temp-png "sheet")
+        rows [{:label "Master" :frames [red-line nil travel]}
+              {:label "Laser 1" :frames [[] green-to-red]}]
+        returned (contact-sheet/sheet! path rows (assoc small :columns [0 0.25 0.5]))
+        img (png path)]
+    (is (= path returned) "it returns the path it wrote")
+    (is (= (size small 2 3) [(.getWidth img) (.getHeight img)]) "two rows of three cells: the most frames in a row")
+    (testing "a lit line is drawn in its cell, in its colour"
+      (let [[r g b] (brightest img small [0 0] [[20 19] [20 20] [20 21]] 0)]
+        (is (<= 128 r) "red")
+        (is (= [0 0] [g b]) "and only red"))
+      (is (<= 128 (first (brightest img small [0 0] [[38 19] [38 20] [38 21]] 0))) "up to the cell's edge"))
+    (testing "a segment takes the colour of its first point"
+      (let [[r g b] (brightest img small [1 1] [[20 29] [20 30] [20 31]] 1)]
+        (is (<= 128 g) "green")
+        (is (= [0 0] [r b]) "not the red of its second")))
+    (testing "a blanked travel move stays black"
+      (is (<= 128 (first (brightest img small [0 2] [[9 9] [10 9] [9 10] [10 10]] 0))) "its lit start is drawn")
+      (is (= [0 0 0] (at img small [0 2] [10 20])) "the move down")
+      (is (= [0 0 0] (at img small [0 2] [20 30])) "across")
+      (is (= [0 0 0] (at img small [0 2] [30 20])) "and up"))
+    (testing "the cell layout"
+      (is (black-cell? img small [0 1]) "no frame: a black cell, which the line beside it doesn't reach")
+      (is (black-cell? img small [1 0]) "an empty frame")
+      (is (black-cell? img small [1 2]) "a row with fewer frames: black at the end")
+      (let [[x0 y0] (origin small [0 1])
+            grey? (fn [[r g b]] (and (= r g b) (< 0 r 128)))]
+        (is (grey? (rgb img (dec x0) (+ y0 20))) "a grid line between two columns")
+        (is (grey? (rgb img (+ x0 20) (+ y0 40))) "and between two rows")))))
+
+
+;; cue-sheet!
+
+(deftest cue-sheet-draws-the-master-view-and-each-laser-at-each-beat-test
+  (let [opened (legacy/open-show "starter")
+        layout {:cell 32 :label-width 96}
+        path (temp-png "starter-0-0")
+        returned (contact-sheet/cue-sheet! path [0 0] {:state opened :cell 32})
+        img (png path)]
+    (is (= path returned))
+    (is (= (size layout 5 17) [(.getWidth img) (.getHeight img)])
+        "the master view, then Lasers 1-3 and Crowd (Laser 4 is off), at 0, ¼ … 4 beats")
+    (is (not (black-cell? img layout [0 0])) "its circle in the master view at beat 0")
+    (is (not (black-cell? img layout [1 16])) "and on Laser 1 at beat 4")
+    (is (every? #(black-cell? img layout [4 %]) (range 17)) "never on Crowd, which All leaves out")
+    (testing "without :state, the app's"
+      (let [again (temp-png "again")]
+        (state/init-state! opened)
+        (contact-sheet/cue-sheet! again [0 0] {:cell 32})
+        (is (same-file? path again))))
+    (testing ":beats and :cell"
+      (let [p (temp-png "two-beats")]
+        (contact-sheet/cue-sheet! p [0 0] {:state opened :beats [0 2] :cell 20})
+        (is (= (size {:cell 20 :label-width 96} 5 2) (let [img (png p)] [(.getWidth img) (.getHeight img)])))))))
+
+(deftest cue-sheet-sheets-a-show-test
+  (let [opened (legacy/open-show "timeline")
+        id (random-uuid)
+        with-show (assoc-in opened [:chains :shows id] (get-in opened [:chains :cue-chains [0 0]]))
+        by-key (temp-png "by-key")
+        layout {:cell 16 :label-width 96}]
+    (contact-sheet/cue-sheet! by-key [:show id] {:state with-show :cell 16})
+    (is (not (black-cell? (png by-key) layout [0 0])) "by its playback key, [:show id]")
+    (let [by-id (temp-png "by-id")]
+      (contact-sheet/cue-sheet! by-id id {:state with-show :cell 16})
+      (is (same-file? by-key by-id) "or by its id"))
+    (let [chasing (temp-png "chasing")]
+      (contact-sheet/cue-sheet! chasing [:show id] {:state (assoc-in with-show [:chains :shows id :timeline/chase] :mtc)
+                                                    :cell 16})
+      (is (same-file? by-key chasing) "one that follows timecode as if played by hand"))))
+
+(deftest cue-sheet-writes-only-its-png-test
+  (state/init-state! (legacy/open-show "timeline"))
+  (let [app-state (state/get-raw-state)
+        runtime @show-time/!runtime
+        tick (show-time/latest)
+        dispatched (atom [])
+        path (temp-png "pure")]
+    (with-redefs [events/dispatch! #(swap! dispatched conj %)]
+      (contact-sheet/cue-sheet! path [0 0] {:cell 16}))
+    (is (.exists (File. ^String path)))
+    (is (identical? app-state (state/get-raw-state)) "app state as it was")
+    (is (identical? runtime @show-time/!runtime) "show time as it was")
+    (is (identical? tick (show-time/latest)) "no tick published, so no laser is sent one")
+    (is (empty? @dispatched) "no event")))
+
+(deftest cue-sheet-says-what-is-missing-test
+  (with-redefs [state/get-raw-state (constantly nil)]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No app state"
+                          (contact-sheet/cue-sheet! (temp-png "no-state") [0 0]))
+        "no app running and no :state"))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No cue at \[7 3\]"
+                        (contact-sheet/cue-sheet! (temp-png "no-cue") [7 3] {:state (legacy/open-show "starter")}))
+      "an empty cell"))

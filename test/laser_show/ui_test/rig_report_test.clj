@@ -222,7 +222,7 @@
     (is (= "Re-pin References" (get-in (app-state) [:history :undo-stack 0 :description])))))
 
 (deftest effect-only-missing-pin-is-visible-and-repairable-test
-  ;; plans/2026-11-23-cljfx-reactivity/28 §7.5: the show's only warning is an
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: the show's only warning is an
   ;; inactive effect cell's pattern, pinned to Balcony, which isn't on this rig
   (let [robot (ui/robot)
         keyframes #(get-in (app-state) [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes])

@@ -135,21 +135,13 @@
 
 (def ^:private macro-params
   "Fader (:macro) parameters: the fader it follows, whichever control is
-   learned for it (plans/2026-11-18-vibe-mode/05), the range its 0..1 maps
+   learned for it (plans/2026-11-18-vibe-mode/05@f4139d43), the range its 0..1 maps
    to, and where it is taken to be (0..1) until it first moves."
   [{:key :slot :label "Fader" :type :choice :choices [:slider-1 :slider-2]
     :labels {:slider-1 "1: Intensity" :slider-2 "2: Morph"} :default :slider-1}
    {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :default :label "Until moved" :type :float :min 0.0 :max 1.0 :default 0.0}])
-
-(def ^:private generic-input-params
-  "Generic Input (MIDI/OSC/Keyboard) modulator parameters."
-  [{:key :source-key :label "Input Source Key" :type :text :default "[:midi 1 1]"}
-   {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
-   {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
-   {:key :raw-min :label "Raw Min" :type :float :min -1000.0 :max 1000.0 :default 0.0}
-   {:key :raw-max :label "Raw Max" :type :float :min -1000.0 :max 1000.0 :default 1.0}])
 
 (def ^:private point-index-params
   "Point index modulator parameters."
@@ -230,7 +222,7 @@
   :retrigger?  true})
 
 
-;; Pulse Modulators: they follow a press (plans/2026-11-18-vibe-mode/04)
+;; Pulse Modulators: they follow a press (plans/2026-11-18-vibe-mode/04@f4139d43)
 
 
 (reg/register-modulator!

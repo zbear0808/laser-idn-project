@@ -285,7 +285,7 @@
       (is (not (contains? domains :cue-lists)))
       (is (not (contains? domains :effect-registry))))))
 
-;; Timeline show ids (plans/2026-11-25-timeline-shows)
+;; Timeline show ids (plans/2026-11-25-timeline-shows@f4086ea1)
 
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
@@ -324,7 +324,7 @@
           (is (false? (get-in loaded [:project :dirty?])) "normalized before the saved baseline")
           (is (empty? (get-in loaded [:history :undo-stack]))))))))
 
-;; Timeline shows (plans/2026-11-25-timeline-shows/04 §4.2, §8)
+;; Timeline shows (plans/2026-11-25-timeline-shows/04@f4086ea1 §4.2, §8)
 
 (def ^:private library
   "Two shows as the library holds them: normalized, with :show/info, and a
@@ -447,7 +447,7 @@
                                                                      test-project-file)))))))
 
 
-;; The faders (plans/2026-11-18-vibe-mode/05)
+;; The faders (plans/2026-11-18-vibe-mode/05@f4139d43)
 
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
@@ -759,7 +759,7 @@
     (is (false? (get-in loaded [:project :dirty?])))))
 
 (defn- pinned-patterns
-  "plans/2026-11-23-cljfx-reactivity/28 §7.1's pattern fields, every pin
+  "plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.1's pattern fields, every pin
    to pin: a cue's step grid (a rest first and last), an effect cell's
    pattern in a group, a base source and two sparse keyframes."
   [pin]
@@ -841,7 +841,7 @@
 
 
 ;; Only a readable show opens, and a save replaces the file only once what it
-;; wrote reads back (plans/2026-11-23-cljfx-reactivity/02)
+;; wrote reads back (plans/2026-11-23-cljfx-reactivity/02@385b6bac)
 
 (def ^:private empty-grids
   "content.edn of a show with both grids empty."

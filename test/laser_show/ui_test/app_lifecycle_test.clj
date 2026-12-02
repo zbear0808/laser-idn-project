@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.app-lifecycle-test
   "The app's events and writes while it runs
-   (plans/2026-11-20-state-integrity/02-direct-state-writes.md): every app
+   (plans/2026-11-20-state-integrity/02-direct-state-writes.md@307e4001): every app
    instance's events run on one thread, events/event-thread-name (W3 A),
    tests write app state on it with events/write-state! (W5 A), the Link
    connection comes in by event, stop! writes nothing and closes each device

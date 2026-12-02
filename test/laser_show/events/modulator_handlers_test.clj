@@ -585,7 +585,7 @@
       (is (contains? new-value :time-unit)))))
 
 
-;; The Step's palette (plans/2026-11-18-vibe-mode/04 §4)
+;; The Step's palette (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
 
 (deftest number-list-param-parses-the-palette-test
   (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values [1.0]}

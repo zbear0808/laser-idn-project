@@ -57,11 +57,29 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-clojure-kondo-
 
-    # Fails only on kondo errors; warnings are reported but don't block.
-    # dev/ is not linted yet: dev/cljfx/dev/help.clj is an in-ns override of
-    # cljfx.dev internals that kondo can't resolve.
+    # Fails on kondo warnings as well as errors (agent practices 04 §5): fix
+    # the finding. dev/ is not linted yet: dev/cljfx/dev/help.clj is an
+    # in-ns override of cljfx.dev internals that kondo can't resolve.
     - name: Lint (clj-kondo)
-      run: clojure -M:kondo --lint src test --parallel --fail-level error
+      run: clojure -M:kondo --lint src test --parallel --fail-level warning
+
+    # A TODO, FIXME, XXX, HACK, "workaround" or "for now" comment in src/
+    # must cite the plan or finding that tracks it (agent practices 03
+    # §5.3): a plans/ path, a finding id (capital letters and digits, parts
+    # joined by -, ending in a digit: MR1, D-28, RK-14, Q-Z1-5) or #n, on
+    # the comment's line. Runs even when kondo failed.
+    - name: Excuse comments cite a plan
+      if: ${{ !cancelled() }}
+      run: |
+        hits=$(git grep -n -I -i -E ';(.*[^[:alnum:]])?(todo|fixme|xxx|hack)([^[:alnum:]]|$)|;.*(workaround|for now)' -- src \
+               | grep -v -E 'plans/|(^|[^[:alnum:]])([A-Z][A-Z0-9]*(-[A-Z0-9]+)*[0-9]|#[0-9]+)([^[:alnum:]]|$)' || true)
+        if [ -n "$hits" ]; then
+          while IFS=: read -r file line _; do
+            echo "::error file=$file,line=$line::A TODO, FIXME, XXX, HACK, \"workaround\" or \"for now\" comment in src/ must cite a plan or finding id. Fix the cause, or cite the plan that tracks it."
+          done <<< "$hits"
+          echo "$hits"
+          exit 1
+        fi
 
   # The headless UI suite on macOS, Windows and Linux, so platform-specific
   # input (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
@@ -186,7 +204,8 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
 
-  # Unit and integration tests, then the JAR: about 3 min.
+  # The reflection check, unit and integration tests, then the JAR: about
+  # 3 min.
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -224,6 +243,12 @@ jobs:
     # soon as it loads and the runner has no display, so every test step uses
     # JavaFX's headless platform (the :test-ui-headless alias). The UI tests
     # run in the ui-tests jobs.
+    # The reflection check loads every src/ namespace, headless too: no
+    # reflection in the output path, no boxed math, no file over its count in
+    # test-resources/reflection-baseline.edn (agent practices 04 §5).
+    - name: Reflection check
+      run: clojure -M:linux:reflection
+
     - name: Run unit tests
       run: clojure -M:linux:test:test-ui-headless
     
@@ -242,3 +267,14 @@ jobs:
         name: laser-show-jar
         path: target/laser-show-*-standalone.jar
         retention-days: 30
+
+    # What a failing unit test wrote, such as a golden's pictures (agent
+    # practices 06 §5.2), as the UI jobs do.
+    - name: Upload unit test results
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: unit-test-results
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14

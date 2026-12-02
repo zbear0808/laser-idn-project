@@ -1,6 +1,6 @@
 (ns laser-show.views.components.show-table-test
   "The Shows table's columns, and what a keystroke in its edit field runs
-   (plans/2026-11-25-timeline-shows 06 §8)."
+   (plans/2026-11-25-timeline-shows@f4086ea1 06 §8)."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [clojure.test :refer [deftest is testing]]

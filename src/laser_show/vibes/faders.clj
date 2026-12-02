@@ -1,5 +1,5 @@
 (ns laser-show.vibes.faders
-  "The two faders (plans/2026-11-18-vibe-mode/05): 1 Intensity, a master
+  "The two faders (plans/2026-11-18-vibe-mode/05@f4139d43): 1 Intensity, a master
    dimmer, and 2 Morph, whatever the vibe that plays wires to it. A fader is
    a slot, :slider-1 or :slider-2, and a Fader modulator ({:type :macro
    :slot}) on any parameter follows it. Where a fader is comes from the

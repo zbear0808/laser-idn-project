@@ -1,6 +1,5 @@
 (ns laser-show.triggers.matcher
-  "Matching helpers for internal trigger events."
-  (:require [clojure.walk :as walk]))
+  "Matching helpers for internal trigger events.")
 
 (defn- value-matches? [actual expected]
   (cond

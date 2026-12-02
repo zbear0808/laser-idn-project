@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.shows-tab-test
-  "The Shows tab (plans/2026-11-25-timeline-shows 01 §7, 06 §8): the table of
+  "The Shows tab (plans/2026-11-25-timeline-shows@f4086ea1 01 §7, 06 §8): the table of
    shows, sorted by its headers, filtered by its search, edited in its
    cells, played and opened from its rows, and its keys. The preview stays
    beside it."

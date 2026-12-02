@@ -9,7 +9,6 @@
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zp]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
 
@@ -528,7 +527,7 @@
   (let [tree {:active? true
               :items [{:id #uuid "77777777-0000-0000-0000-000000000001" :type :group :name "Outer"
                        :items [{:id #uuid "77777777-0000-0000-0000-000000000002" :type :group :name "Off" :enabled? false
-                                :items [(assoc (zone-patterns/preset-instance :chase :cell)
+                                :items [(assoc (zp/preset-instance :chase :cell)
                                                :id #uuid "77777777-0000-0000-0000-000000000003")
                                         {:id #uuid "77777777-0000-0000-0000-000000000004" :effect-id :scale}]}]}]}
         cell #(get-in %1 [:chains :effect-chains %2])
@@ -921,7 +920,7 @@
     (is (= label (get history-handlers/event-descriptions event-type)) (str event-type))))
 
 (deftest coordinate-edits-are-separate-rig-undo-steps-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §5: each field commit that changes
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §5: each field commit that changes
   ;; the zone, and Reset, is one undo step of the rig. The show stays saved,
   ;; the rig file follows, the engines aren't rebuilt. Effects are only
   ;; looked at, never run

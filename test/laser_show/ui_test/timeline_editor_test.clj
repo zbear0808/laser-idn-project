@@ -428,7 +428,7 @@
         (is (= "Rotation" (ui/node-text "#timeline-device-name-0")))))))
 
 
-;; Detail panel height and show switches (plans/2026-11-08-timeline-rework/10-detail-panel-size.md)
+;; Detail panel height and show switches (plans/2026-11-08-timeline-rework/10-detail-panel-size.md@779b0cf8)
 
 (defn- canvas-width []
   (.getWidth ^javafx.scene.canvas.Canvas (ui/query "#timeline-canvas")))
@@ -498,7 +498,7 @@
       (is (pos? (canvas-width)) "and the lanes are still drawn"))))
 
 
-;; Drag from the browser (plans/2026-11-08-timeline-rework/08-drag-from-browser.md).
+;; Drag from the browser (plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8).
 ;; Headless, drops are synthetic DragEvents (ui/fire-drop!): the headless glass
 ;; platform can't run a real drag-and-drop. timeline-real-drag-from-browser
 ;; drags with the mouse and only runs in windowed mode.
@@ -640,7 +640,7 @@
           (is (= (+ 2 before) (count (items)))))))))
 
 ;; A bank drag whose content the targets can't see: the button that started
-;; it supplies it until its drag is done (plans/2026-11-23-cljfx-reactivity/38)
+;; it supplies it until its drag is done (plans/2026-11-23-cljfx-reactivity/38@385b6bac)
 
 (defn- hidden-bank
   "A board's content announcing the :bank-item format with the content
@@ -820,7 +820,7 @@
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
 
 
-;; The show the editor addresses (plans/2026-11-25-timeline-shows/05-editor-rekey.md §5.1-§5.3)
+;; The show the editor addresses (plans/2026-11-25-timeline-shows/05-editor-rekey.md@f4086ea1 §5.1-§5.3)
 
 (defn- title-showing? [title] (some #{title} (ui/window-titles)))
 

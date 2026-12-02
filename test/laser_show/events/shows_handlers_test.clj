@@ -332,7 +332,7 @@
     (is (= {} (shows-handlers/handle {:event/type :shows/nope :state (base)})))))
 
 
-;; The table (S3, plans/2026-11-25-timeline-shows 06 §6-§8)
+;; The table (S3, plans/2026-11-25-timeline-shows@f4086ea1 06 §6-§8)
 
 (def w #uuid "00000000-0000-0000-0000-0000000000a3")
 (def x #uuid "00000000-0000-0000-0000-0000000000a4")
@@ -576,7 +576,7 @@
                 :shows/set-query :shows/set-scope :shows/set-sort :shows/select]]
     (let [s (base)]
       (is (contains? (handlers/handle-event {:event/type type :state s}) :state) (str type)))))
-;; Timecode (plans/2026-11-25-timeline-shows 01 §4, 07 §4.2, §4.5, §8)
+;; Timecode (plans/2026-11-25-timeline-shows@f4086ea1 01 §4, 07 §4.2, §4.5, §8)
 
 (def sa #uuid "00000000-0000-0000-0000-0000000000d1")
 (def sb #uuid "00000000-0000-0000-0000-0000000000d2")
@@ -846,7 +846,7 @@
 
 
 
-;; Transport (S5): plans/2026-11-25-timeline-shows 01 §5, 07 §4.5, §8
+;; Transport (S5): plans/2026-11-25-timeline-shows@f4086ea1 01 §5, 07 §4.5, §8
 
 (def show-a #uuid "00000000-0000-0000-0000-0000000005a3")
 (def show-b #uuid "00000000-0000-0000-0000-0000000005a1")

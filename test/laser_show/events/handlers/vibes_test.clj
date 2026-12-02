@@ -80,7 +80,7 @@
           (is (false? (get-in s [:project :dirty?]))))))))
 
 
-;; Auto-advance (Phase 6, plans/2026-11-18-vibe-mode/06 §7, "What the handlers
+;; Auto-advance (Phase 6, plans/2026-11-18-vibe-mode/06@f4139d43 §7, "What the handlers
 ;; do"): 45 s, then a gap of 2 beats at 120 BPM
 
 (defn- rt [state & ks] (get-in state (into [:vibe-runtime] ks)))
@@ -511,7 +511,7 @@
         (is (not (on? (run s2 {:event/type :vibe/select :vibe :vibe-2}))))))))
 
 
-;; Tap reactions (Phase 4, plans/2026-11-18-vibe-mode/04 §7)
+;; Tap reactions (Phase 4, plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 
 (deftest add-reaction-uses-the-first-empty-effect-cell-test
   (let [s0 (history/mark-clean (starter))
@@ -689,7 +689,7 @@
       (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint swap))))))
 
 
-;; The faders (Phase 5, plans/2026-11-18-vibe-mode/05)
+;; The faders (Phase 5, plans/2026-11-18-vibe-mode/05@f4139d43)
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -803,7 +803,7 @@
         (is (= (:chains s) (:chains (run s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
 
 
-;; Safety (plans/2026-11-18-vibe-mode/07)
+;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43)
 
 (deftest clear-control-lets-go-of-a-held-role-test
   (testing "the key that holds HIT is cleared: its release would reach nothing, so HIT lets go now (04 §11)"

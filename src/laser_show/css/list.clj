@@ -21,7 +21,6 @@
             [laser-show.css.theme :as theme]))
 
 
-#_{:clj-kondo/ignore [:redefined-var]}
 (def list
   "Hierarchical list styles."
   (css/register ::list

@@ -19,12 +19,11 @@
 (def u2 #uuid "00000000-0000-0000-0000-00000000e002")
 
 (defn- show-state
-  "base-state with cue as show u (plans/2026-11-25-timeline-shows 05 §8.1)."
+  "base-state with cue as show u (plans/2026-11-25-timeline-shows@f4086ea1 05 §8.1)."
   ([cue] (show-state base-state cue))
   ([state cue] (assoc-in state [:chains :shows u] cue)))
 
 (defn- show-of [s] (get-in s [:chains :shows u]))
-(defn- view-of [s] (get-in s [:ui :timeline-editor u]))
 (defn- empty-show [] (model/normalize-timeline-cue {:editor-type :timeline :items []}))
 
 (defn- run [state event]
@@ -576,7 +575,7 @@
       (is (= (dissoc (get-in base-state [:ui :timeline-prefs]) :detail-height)
              (dissoc (get-in s [:ui :timeline-prefs]) :detail-height))))))
 
-;; Drag from the browser (plans/2026-11-08-timeline-rework/08-drag-from-browser.md)
+;; Drag from the browser (plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8)
 
 (defn- drop-state
   "Show u, its editor open (drops come from it)."

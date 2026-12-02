@@ -33,7 +33,7 @@
 
 
 (def ^:const ^long max-busy-wait-nanos 
-  "Maximum time to busy-wait (15ms in nanoseconds)"
+  "Maximum time to busy-wait (5ms in nanoseconds)"
   5000000)
 
 (defn precise-sleep-until

@@ -17,8 +17,7 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]
-           [javafx.stage Window]))
+           [javafx.scene.control CheckBox ComboBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -583,7 +582,7 @@
                           (ui/query-all ".zone-map-item-manual"))))
 
 (deftest map-editor-can-take-over-on-the-manual-map-test
-  ;; plans/2026-11-23-cljfx-reactivity/29 §7: while a Map cycle runs, the
+  ;; plans/2026-11-23-cljfx-reactivity/29@385b6bac §7: while a Map cycle runs, the
   ;; manual map, edited, isn't called in use, and Use now on it takes over
   (let [robot (ui/robot)
         paused? #(true? (get-in (app-state) [:zone-map :cycle-paused?]))]
@@ -645,7 +644,7 @@
     (is (empty? (ui/query-all "#zone-tab")))))
 
 
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13): the controls show
+;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the controls show
 ;; the targets that apply
 
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))

@@ -1,5 +1,5 @@
 (ns laser-show.vibes.watchdog
-  "The stuck-key guard (plans/2026-11-18-vibe-mode/07 §7): a role held for
+  "The stuck-key guard (plans/2026-11-18-vibe-mode/07@f4139d43 §7): a role held for
    :max-hold-secs or longer is let go of as if its release had come, and the
    pad says its key stuck. A release that never comes (a pad pulled out
    mid-hold, a lost note-off) mustn't hold a cue, a flash, a tap reaction

@@ -1,6 +1,6 @@
 (ns laser-show.animation.registries
   "The effect and modulator registries as data for app state
-   (plans/2026-11-23-cljfx-reactivity/17).
+   (plans/2026-11-23-cljfx-reactivity/17@385b6bac).
 
    The registries (animation.effects, animation.modulator-registry) are
    namespace atoms. They change when a namespace registers into them, at

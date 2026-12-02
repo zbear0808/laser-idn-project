@@ -1,6 +1,6 @@
 (ns laser-show.vibes.rotation-test
   "laser-show.vibes.rotation/due, what the show clock sends when
-   (plans/2026-11-18-vibe-mode/06 §7): settings 45 s and 2 beats, 120 BPM (a
+   (plans/2026-11-18-vibe-mode/06@f4139d43 §7): settings 45 s and 2 beats, 120 BPM (a
    beat is 500 ms), three vibes, auto on; vibe-1 entered at 0."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]

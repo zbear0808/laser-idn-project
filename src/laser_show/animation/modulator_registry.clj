@@ -48,7 +48,7 @@
    - :wave      - Wave-based oscillators (sine, triangle, sawtooth, square, random)
    - :special   - Per-point/position based (pos-x, pos-y, radial, point-index)
    - :external  - External input (midi, osc, and macro: a fader, whichever control is learned for it)
-   - :pulse     - Follow a press (envelope, step, energy): plans/2026-11-18-vibe-mode/04
+   - :pulse     - Follow a press (envelope, step, energy): plans/2026-11-18-vibe-mode/04@f4139d43
    - :internal  - Internal helpers (e.g. :unified-keyframe-param) - not exposed in UI"
   #{:wave
     :special

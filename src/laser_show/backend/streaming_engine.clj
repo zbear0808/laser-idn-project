@@ -163,7 +163,7 @@
      - :port - Target UDP port (default 7255)
      - :channel-id - IDN channel ID for message header (default 0)
      - :service-id - IDN service ID for config header (default 0) - targets specific laser output
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :scan-rate - Points per second the projector draws (see create-driver-engine)
      - :target-mtu - Target MTU for fragmentation (default 1400)
      - :fragmentation-enabled? - Enable application-layer fragmentation (default false).
@@ -228,9 +228,10 @@
    of this id left under [:engine id] goes: from now on the errors there
    are this run's."
   [engine]
-  (let [run (next-token)]
-    (locking (:thumbnail engine)
-      (reset! (:thumbnail engine) {:run-token run :session-token nil :knowledge :unknown :last-ok nil})
+  (let [run (next-token)
+        slot (:thumbnail engine)]
+    (locking slot
+      (reset! slot {:run-token run :session-token nil :knowledge :unknown :last-ok nil})
       (output-errors/forget! [:engine (:id engine)]))
     run))
 
@@ -238,14 +239,16 @@
   "Clear the slot if run still owns it (a start that failed, the streaming
    thread's end)."
   [engine run]
-  (locking (:thumbnail engine)
-    (swap! (:thumbnail engine) #(when-not (= run (:run-token %)) %))))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (swap! slot #(when-not (= run (:run-token %)) %)))))
 
 (defn- revoke-run!
   "Stop: whatever run owns the slot owns it no more (stop-all!)."
   [engine]
-  (locking (:thumbnail engine)
-    (reset! (:thumbnail engine) nil)))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (reset! slot nil))))
 
 (defn- owns?
   "Does run still own engine (no stop, newer start or thread end since)?
@@ -347,11 +350,12 @@
    or a newer start replaced reports nothing when it throws late, so the
    engine's next run never shows its error."
   [engine run e]
-  (locking (:thumbnail engine)
-    (when (owns? engine run)
-      (let [busy? (boolean (:busy? (ex-data e)))]
-        (reset! (:busy? engine) busy?)
-        (output-errors/report! [:engine (:id engine)] (if busy? (busy-message e) e))))))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (when (owns? engine run)
+        (let [busy? (boolean (:busy? (ex-data e)))]
+          (reset! (:busy? engine) busy?)
+          (output-errors/report! [:engine (:id engine)] (if busy? (busy-message e) e)))))))
 
 (defn- report-ok!
   "run's frame went out: its error under [:engine id], if any, is over
@@ -359,11 +363,12 @@
    the engine, as for report-error!: a stopped run's late return clears
    nothing of the next run's."
   [engine run]
-  (locking (:thumbnail engine)
-    (when (owns? engine run)
-      (output-errors/ok! [:engine (:id engine)])
-      (when @(:busy? engine)
-        (reset! (:busy? engine) false)))))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (when (owns? engine run)
+        (output-errors/ok! [:engine (:id engine)])
+        (when @(:busy? engine)
+          (reset! (:busy? engine) false))))))
 
 (defn- reopen?
   "Whether a driver's error asks for its session to be closed and opened
@@ -587,9 +592,19 @@
 (defn- thread-name
   "idn-streaming-<projector id> for IDN, output-streaming-<projector id> for
    any other driver, so each engine's thread shows in a thread dump."
-  [engine]
+  ^String [engine]
   (str (if (= :idn (:driver-id engine)) "idn-streaming-" "output-streaming-")
        (id-name engine)))
+
+(defn- join-within
+  "Wait up to ms for thread to end. An interrupt ends this wait and every
+   later one at once, and stays set: the caller goes on as it does when the
+   time runs out."
+  [^Thread thread ms]
+  (try
+    (.join thread (long ms))
+    (catch InterruptedException _
+      (.interrupt (Thread/currentThread)))))
 
 (defn- close-session!
   "Call the driver's :close! on session on a daemon thread
@@ -607,7 +622,7 @@
                         ^String (str "output-close-" (id-name engine)))]
     (.setDaemon thread true)
     (.start thread)
-    (.join thread (long CLOSE_MS))
+    (join-within thread CLOSE_MS)
     (when (.isAlive thread)
       (log/warn "Output driver" (:driver-id engine) "is still closing" (:id engine)
                 "after" CLOSE_MS "ms; leaving it behind"))))
@@ -739,14 +754,18 @@
    result or report an error, or its end; then joins each thread (sharing
    one STOP_JOIN_MS deadline) and closes its driver session (for IDN, the
    close pair). Engines that aren't running, or that another stop-all!
-   already claimed, are skipped. Returns the engines this call stopped."
+   already claimed, are skipped. An interrupt (drain! giving up on the
+   command running, output-runtime) ends the waits, never the closes: no
+   other stop-all! would take an engine this one claimed, so each is still
+   closed (join-within) and returned. Returns the engines this call
+   stopped."
   [engines]
   (let [stopping (filterv #(compare-and-set! (:running? %) true false) engines)
         deadline (+ (System/nanoTime) (* STOP_JOIN_MS 1000000))]
     (run! revoke-run! stopping)
     (doseq [engine stopping]
       (when-let [^Thread thread @(:thread engine)]
-        (.join thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
+        (join-within thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
       (close! engine))
     stopping))
 

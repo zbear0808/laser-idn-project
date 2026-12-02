@@ -12,7 +12,7 @@
    through their handlers, keys that stick (a press, then the clock past the
    hold limit, which the clock's stuck-key reports end) and stuck-key reports
    that come late. After every step it checks invariants 1-12
-   of plans/2026-11-18-vibe-mode/01-phase1-engine-core.md §7, the pulses
+   of plans/2026-11-18-vibe-mode/01-phase1-engine-core.md@f4139d43 §7, the pulses
    presses write for tap reactions (04 §7, check-pulses), auto-advance's
    invariants 1-4 (06 §7, check-auto, check-rotation), and 07's: what the
    lock refuses changes nothing but the notice and the rest does what it
@@ -23,9 +23,10 @@
    the vibe by itself are worked out here, not with laser-show.vibes.library
    or laser-show.vibes.rotation.
    A failure prints the seed and the events up to the failing step, the
-   shortest failing prefix. To run one seed: VIBE_FUZZ_SEED=<seed>; seeds 1
-   to n: VIBE_FUZZ_SEEDS=<n>. The soak test (engine-soak-test) walks the
-   same way for longer."
+   shortest failing prefix, then those events shrunk
+   (test-support.walk/shrink), kept on the same invariant. To run one seed:
+   VIBE_FUZZ_SEED=<seed>; seeds 1 to n: VIBE_FUZZ_SEEDS=<n>. The soak test
+   (engine-soak-test) walks the same way for longer."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -34,6 +35,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.templates :as templates]
+            [laser-show.test-support.walk :as walk]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
             [laser-show.vibes.library :as library]
@@ -569,7 +571,7 @@
                     (requests-without-ids (assoc-in (run (assoc-in before [:ui :show-lock?] false) event t) [:ui :show-lock?] true)))
           [(bad "07 inv 8: " type " " (:role event) " did otherwise while locked")])))))
 (defn- check-pulses
-  "Phase 4's pulses (plans/2026-11-18-vibe-mode/04 §7): a HIT, ACCENT or
+  "Phase 4's pulses (plans/2026-11-18-vibe-mode/04@f4139d43 §7): a HIT, ACCENT or
    FLASH press outside blackout pulses, held, whatever it plays; every
    release lets its pulse go, and release-all those its source held;
    BLACKOUT never pulses; :vibe pulses once per change a VIBE tap, a select
@@ -600,7 +602,7 @@
              (when vibe-change? ", for a change"))]))))
 
 
-;; Auto-advance (plans/2026-11-18-vibe-mode/06 §7): what may change the vibe
+;; Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43 §7): what may change the vibe
 ;; by itself is worked out here, not with laser-show.vibes.rotation
 
 (defn- blockers
@@ -969,12 +971,37 @@
             {:seed seed :step i :problems problems :prefix prefix}
             (recur world' (inc i) prefix)))))))
 
+(defn- replay
+  "nil, or {:step :problems} for the first of the recorded steps that
+   breaks an invariant or throws, taken on a new world (for
+   test-support.walk/shrink)."
+  [recorded]
+  (loop [world (new-world) i 0 recorded (seq recorded)]
+    (when recorded
+      (let [step (first recorded)
+            [world' problems] (take-step world (dissoc step :dt) (:dt step))]
+        (if-let [problems (seq (remove nil? problems))]
+          {:step i :problems problems}
+          (recur world' (inc i) (next recorded)))))))
+
+(defn- problem-kind
+  "A problem's invariant, the words before its first colon (\"inv 7\",
+   \"06 inv 2\"), so a shrink keeps to the failure it started from."
+  [problem]
+  (first (str/split (str problem) #":")))
+
 (deftest engine-invariants-hold-for-random-events-test
   (doseq [seed seeds]
     (let [failure (walk seed)]
       (when failure
-        (println (str "VIBE FUZZ FAILURE, seed " seed " (VIBE_FUZZ_SEED=" seed "), step " (:step failure) ":\n"
-                      (str/join "\n" (:problems failure))
-                      "\nShortest failing prefix (" (count (:prefix failure)) " steps):\n"
-                      (pr-str (:prefix failure)))))
+        (let [{shrunk :steps again :failure} (walk/shrink (:prefix failure) replay
+                                                          {:same? #(= (problem-kind (first (:problems %1)))
+                                                                      (problem-kind (first (:problems %2))))})]
+          (println (str "VIBE FUZZ FAILURE, seed " seed " (VIBE_FUZZ_SEED=" seed "), step " (:step failure) ":\n"
+                        (str/join "\n" (:problems failure))
+                        "\nShortest failing prefix (" (count (:prefix failure)) " steps):\n"
+                        (pr-str (:prefix failure))
+                        "\nShrunk to " (count shrunk) " steps"
+                        (if again (str ", failing with: " (first (:problems again))) ", which didn't fail again when replayed")
+                        ":\n" (pr-str shrunk)))))
       (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))
