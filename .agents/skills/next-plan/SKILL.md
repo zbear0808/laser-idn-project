@@ -11,35 +11,37 @@ An optional focus from the user (an area, a time budget like "half a day", "no h
 
 ## 1. Inventory
 
-1. `ls plans/` and note each folder or top-level file. Dated names (`YYYY-MM-DD-topic`) give age; newer usually supersedes older.
-2. For each folder, read its entry doc (`00-overview.md`, `00-README.md` or `README.md`): the `**Status:**` header, `## Start here`, the phase/doc table (its *Size*, *Needs* and *Depends on* columns) and any "Next is …" sentence. Then read only the `**Status:**` header (the first ~6 lines) of each phase doc. Read deeper only for candidates that survive step 2.
-3. Also mine the latest `*-improvement-review/00-overview.md` ranked-priority table for rows marked **Open** or **Partly**, and its "Next" or carry-over sections. These are candidates even when no plan folder covers them yet.
+1. From the repo root, run `clj -M .agents/skills/next-plan/plans_check.clj` and read its output first. It has one row per plan doc: the status word (✗ when the header starts with another word), commits since its Last verified against, each Depends on target with that target's state, and who needs or supersedes the doc. Then per plan: its unmerged branches and its untracked or changed files. Then warnings. Use it to choose which docs to read, and to cut the git checks of step 2 down to the candidates.
+2. `ls plans/` and note each folder or top-level file. Dated names (`YYYY-MM-DD-topic`) give age; newer usually supersedes older.
+3. For each folder, read its entry doc (`00-overview.md`, `00-README.md` or `README.md`): the `**Status:**` header, `## Start here`, the phase/doc table (its *Size*, *Needs* and *Depends on* columns) and any "Next is …" sentence. Read phase docs past their header only for candidates that survive step 2.
+4. Also mine the latest `*-improvement-review/00-overview.md` ranked-priority table for rows marked **Open** or **Partly**, and its "Next" or carry-over sections. These are candidates even when no plan folder covers them yet.
    For UI/state work, also check the latest relevant audit in `plans/`. Treat dated findings and probes as leads to verify against the current code, not as an implementation plan or a permanent priority list.
-4. With many folders, give each folder to a parallel `explore` subagent ("quick") that returns the per-item fields below, so the main context stays small.
+5. With many folders, give each folder to a parallel `explore` subagent ("quick") that returns the per-item fields below, so the main context stays small.
 
 Record one row per **work item** (a phase or step, not a whole folder):
 
 | Field | Where it comes from |
 |---|---|
-| Plan / item | path and phase id (e.g. `2026-11-20-state-integrity/02`, commit 5) |
+| Plan / item | path and phase id (e.g. `2026-11-19-output-drivers/02`, D5) |
 | State | see step 2 |
 | Blocked on | open decision ids (`D4`, `W1–W6`, `Q-Z1`…), another item, real hardware, or nothing |
 | ★ defaults? | whether each open decision has a recommended option (★). "Answer only where you disagree" means it's a soft block: one reply from the user unblocks it |
 | Size | the plan's own estimate |
 | Severity / impact | the plan's own H/M/L, finding ids, or "data loss" / "safety" wording |
-| Unblocks | items whose *Needs* or *Depends on* name this one |
+| Unblocks | items whose *Needs* or *Depends on* name this one (plans_check's "needed by") |
 | Last verified against | the commit in the header |
 
 ## 2. Classify, and check against reality
 
-Classify each item: **Done**, **In progress**, **Ready**, **Soft-blocked** (open questions, all with ★), **Blocked** (questions with no default, or an unfinished dependency), **Hardware-only** (needs a real DAC or projector, e.g. "still owed: the check on a real projector"), **Design only** (research or options, no plan yet; the planning guide says it needs a plan before work), **Future / not scheduled**, **Superseded**. Drop Done, Superseded and Future unless the user asks about them.
+Classify each item: **Done**, **In progress**, **Ready**, **Soft-blocked** (open questions, all with ★), **Blocked** (questions with no default, or an unfinished dependency), **Hardware-only** (needs a real DAC or projector, e.g. "still owed: the check on a real projector"), **Design only** (research or options, no plan yet; before work it needs a plan only if it's tier 2 in the planning guide's "How much plan", while tier 0 and 1 work starts from a test or a brief), **Future / not scheduled**, **Superseded**. A header's **Proposed** becomes Ready, Soft-blocked or Blocked here, by its open questions. Drop Done, Superseded and Future unless the user asks about them.
 
-Don't trust headers alone. Check cheaply:
+Don't trust headers alone. `plans_check.clj` has already counted the commits since each Last verified against, found the unmerged branches named after each plan, and resolved each Depends on. For the candidates, check cheaply:
 
-- **Done claims:** `git log --oneline -1 <sha>` for the cited commits; `git branch --no-merged master` for work that is built but not merged (an item "done on branch X" isn't done on `master`).
+- **Done claims:** `git log --oneline -1 <sha>` for the cited commits. An item "done on branch X" isn't done on `master`.
 - **Open claims:** grep `git log --oneline` and the other plans for the item's id or topic. Plans cross-reference each other (e.g. a step in one folder is done by another), and the newer header wins.
-- **Drift:** `git rev-list --count <last-verified>..HEAD` and `git diff --stat <last-verified>..HEAD -- <files the item cites>`. Heavy churn in cited files means a re-check is owed before starting; add that to the item's cost.
+- **Drift:** `git diff --stat <last-verified>..HEAD -- <files the item cites>`. Heavy churn in cited files means a re-check is owed before starting; add that to the item's cost.
 - **Conflicts:** unmerged branches or uncommitted changes (`git status --short`) touching the same files.
+- **Untracked plan files** (plans_check lists them, with any branch that has the file committed): the live copy is on that branch, so read it there (`git show <branch>:<path>`), not the stale one in this checkout. On `master`, report them under Plan hygiene.
 
 For cljfx candidates, trace one actual interaction against [Reactive state in this app](../../../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app): what the view subscribes to through its supplied `:fx/context`, which ID and value the event carries, and what the handler reads from its current `:state`. For delayed results, identify which request/document still owns them. Distinguish a legitimate frame or gesture store from a second writer of the app database. Give a reproduced wrong-target edit or persistence failure more weight than a proposed cache increase; a cache-size recommendation needs measurements on a representative tab or editor.
 
@@ -76,7 +78,7 @@ First step: the first commit or test the plan names.
 One line each: hardware-only items, design-only folders, future work.
 
 ## Plan hygiene (only if found)
-Headers that disagree with git or with each other, stale "Next is" pointers, done plans that rule 11 of `.agents/rules/planning-guide.md` says to delete.
+Headers that disagree with git or with each other, stale "Next is" pointers, done plans that rule 11 of `.agents/rules/planning-guide.md` says to delete, and the warnings plans_check printed (a Status that doesn't start with a status word, a missing Depends on target, a one-sided Supersedes, untracked plan files on master).
 ```
 
-Cite every claim with a plan path and section (`02-direct-state-writes.md` §10) or a commit. End by asking whether to start the top pick, answer its open questions, or pick another.
+Cite every claim with a plan path and section (`02-phases.md` § D5) or a commit. End by asking whether to start the top pick, answer its open questions, or pick another.
