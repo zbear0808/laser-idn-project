@@ -224,8 +224,8 @@
   (* t t (- 3.0 (* 2.0 t))))
 
 (defn- turns
-  "The whole turns of span from to to the place of it nearer from: none
-   without a span."
+  "How many whole turns of span lie between from and the copy of to nearest
+   it, the rounded (to - from) / span; 0 without a span."
   ^double [^double from ^double to ^double span]
   (if (pos? span)
     (Math/rint (/ (- to from) span))
@@ -238,9 +238,8 @@
    position over that many beats (smoothstep), and with :wrap? the shorter
    way round its circle: from :min to :max, or 360 from :min for a palette
    (hues, from 0). A glide round that passes an end of the circle carries on
-   from its other end, so the Step stays inside its own range and the
-   parameter it drives doesn't stop at its end (agent practices follow-up
-   #5)."
+   from its other end, so the Step stays inside its own range, and the
+   parameter it drives isn't held at its declared end."
   ^double [{:keys [order glide wrap? values min max] :as config} pulse]
   (let [n (position-count config)
         k (long (or (:count pulse) 0))

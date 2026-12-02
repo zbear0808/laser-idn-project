@@ -167,8 +167,10 @@
   "params with what a modulator gives each parameter effect-def declares a
    :min or :max for kept in that range: a modulator config's value wherever
    it is evaluated (mod/bounded), and, when from-keyframes? (the values of a
-   keyframe animation), each number now. A static number is the user's and
-   stays as it is (agent practices follow-up #5)."
+   keyframe animation), each number now. A switched-off modulator's value
+   is clamped with its modulator (follow-up #5), and a plain number isn't:
+   it is the user's (follow-up #15;
+   plans/2026-12-01-agent-practices-review/00-overview.md@40257272)."
   [params effect-def from-keyframes?]
   (reduce (fn [ps {:keys [key min max]}]
             (let [v (get ps key)]

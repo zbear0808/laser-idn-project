@@ -737,8 +737,10 @@
       (assoc lp :start (max 0.0 (- end duration)) :duration (min duration end)))))
 
 (defn loop-inside
-  "The timeline cue an edit made from was, its switched-on loop kept inside
-   it, in the same edit; cue itself when it needs nothing.
+  "Returns cue with its switched-on loop kept inside the show, or cue
+   itself when the loop needs no change. was is the same timeline before
+   the edit that made cue (nil for a new one); comparing the two tells a
+   show made shorter from an edited loop:
    - The show got shorter and its loop wasn't touched: a loop that passes
      the new end ends there, unless less than min-clip-length of it would
      be left (its start at or past the end, say); then it is switched off

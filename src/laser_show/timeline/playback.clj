@@ -34,7 +34,7 @@
   "Where a seek of timeline cue to beat lands, or a start there: inside [0,
    length] (model/effective-length). The show clock ends a timeline at its
    end only while it runs, so a paused one seeked past its end waits at its
-   end (agent practices follow-up #4)."
+   end."
   [cue beat]
   (max 0.0 (min (double (model/effective-length cue)) (double beat))))
 

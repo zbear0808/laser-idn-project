@@ -189,8 +189,9 @@
    wherever it is evaluated: evaluate-modulator, resolve-param (a
    switched-off one's value too) and compile-per-point-modulator. Its own
    :min and :max can be past the parameter's, from a file or a paste, and
-   some modulators pass their own (a Step's glide round, an Input past its
-   raw range): agent practices follow-up #5."
+   some modulators pass their own: a Step's palette glides round a circle
+   of 360 past its values (330 and 0 glide through 345), and an Input
+   passes its range when its raw value passes its raw range."
   [config lo hi]
   (assoc config ::bounds [lo hi]))
 
