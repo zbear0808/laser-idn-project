@@ -847,8 +847,7 @@
       (try
         ;; Send channel messages with incrementing sequence numbers
         (dotimes [i 10]
-          (send-rt-channel-message socket "192.168.1.100" i 0 nil)
-          (Thread/sleep 100))
+          (send-rt-channel-message socket "192.168.1.100" i 0 nil))
         
         ;; Close the connection gracefully
         (send-rt-close socket "192.168.1.100" 10 0)
