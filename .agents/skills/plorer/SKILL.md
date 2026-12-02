@@ -7,20 +7,20 @@ description: Inspect and drive the running laser show UI with cljfx.plorer from 
 
 [cljfx.plorer](https://github.com/cljfx/plorer) inspects and drives the live JavaFX scene graph from the app's REPL. It is a `:dev` dependency in `deps.edn`.
 
-This skill assumes the app's REPL is already running: started with the `:dev` alias, with its port in `.nrepl-port`. If it isn't, use the `app-repl` skill to start one. For repeatable regression tests, use the `targeted-ui-testing` skill instead.
+This skill assumes your own app REPL is running: started with the `:dev` alias, with its port in `.nrepl-port`. If it isn't, use the `app-repl` skill to start one; use a REPL you didn't start, such as the owner's Calva REPL, only when the owner says so. For repeatable regression tests, use the `targeted-ui-testing` skill instead.
 
 ## Evaluating the forms
 
 Everything below is a Clojure form to evaluate in that REPL. From the repo root:
 
 ```sh
-clj -M:dev .agents/skills/app-repl/nrepl_eval.clj '(windows)'
-clj -M:dev .agents/skills/app-repl/nrepl_eval.clj @debug-output/step.clj
+clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj '(windows)'
+clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj @debug-output/step.clj
 ```
 
-- Each call takes about two seconds, so put several forms in one call. The call prints what the forms print, then each form's value.
+- Each call takes a second or two, so put several forms in one call. The call prints what the forms print, then each form's value. The app-repl skill describes the client's options: a timeout, stdin, the output caps.
 - Inside the shell's single quotes, write `(quote x)` for `'x`. Put multi-line forms, and forms with single quotes, in a file under `debug-output/` (gitignored) and pass `@path`.
-- A form that throws doesn't stop the later forms in the same call, but the call exits with status 1. Wrap steps that depend on each other in `(do ...)`.
+- A form that throws doesn't stop the later forms in the same call, but it prints its stack trace and the call exits with status 1. Wrap steps that depend on each other in `(do ...)`.
 - `def`s and the app persist between calls. A `dlg` reference is useful while that window remains mounted; after a close/reopen or editor retarget, find the window and its controls again and check which entity is displayed.
 
 If you reach the REPL another way, such as Calva or an MCP eval tool, evaluate the same forms in the `user` namespace.
@@ -28,13 +28,13 @@ If you reach the REPL another way, such as Calva or an MCP eval tool, evaluate t
 ## Setup, once per REPL session
 
 ```sh
-clj -M:dev .agents/skills/app-repl/nrepl_eval.clj @.agents/skills/plorer/helpers.clj
-clj -M:dev .agents/skills/app-repl/nrepl_eval.clj '(windows)'
+clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj @.agents/skills/plorer/helpers.clj
+clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj '(windows)'
 ```
 
 The helpers file also requires plorer as `p`.
 
-`(windows)` should list the main stage. In your own fresh test REPL, start the test app and wait for its window as shown below. In a shared REPL, check with the user before remounting; `start-test!` replaces the current state.
+`(windows)` should list the main stage. In your own fresh test REPL, start the test app and wait for its window as shown below. In the owner's REPL, ask before remounting; `start-test!` replaces the current state.
 
 ```clojure
 (require 'laser-show.app)
@@ -44,7 +44,7 @@ The helpers file also requires plorer as `p`.
 
 Loading the helpers or the app prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
 
-Ask the user before running `(start)`, which starts the real app: it scans the network for projectors and starts MIDI, OSC and Link.
+Ask the owner before running `(start)`, which starts the real app: it scans the network for projectors and starts MIDI, OSC and Link.
 
 ## The loop: look, act, wait, check
 
@@ -112,8 +112,24 @@ Open a screenshot with the `read` tool to see it.
 | Active tab | `[:ui :active-tab]`, such as `:grid` |
 | Dialogs | `[:ui :dialogs]`, such as `[:ui :dialogs :cue-chain-editor :open?]` |
 | Unsaved changes | `[:project :dirty?]` |
+| Stream switched on | `[:backend :streaming :running?]`, what the Stream button asked for |
+| What streams | `[:backend :streaming :status]`: `{:engines :wanted :pending? :projectors {id {:state :fps …}}}`, nil when nothing runs. `:state` is `:streaming`, `:starting` or `:error` (with `:error`); `:fps` is the frames a second the projector draws; `:load` is its fit guard's record. Published at most every 250 ms |
 
-`(keys (state))` lists the top-level keys.
+`(keys (state))` lists the top-level keys. `(state)` alone is the whole app state, which the client cuts at 20 000 bytes; read a path instead.
+
+Frame counts come from the engines themselves, which never live in app state:
+
+```clojure
+(require '[laser-show.backend.output-runtime :as output-runtime]
+         '[laser-show.backend.streaming-engine :as engine])
+(update-vals (output-runtime/registry)
+             #(select-keys (engine/get-stats (:engine %)) [:frames-sent :send-fps :draw-fps :scan-limited?]))
+;; => {:projector-1 {:frames-sent 91, :send-fps 59.7, :draw-fps 57.9, :scan-limited? true}}
+```
+
+`output-runtime/registry` is `{projector-id {:engine :fingerprint :started-ms}}` for every engine that exists. To see what a projector is sent, frame by frame, use `laser-show.output-watch/watch!` (the app-repl skill).
+
+With nothing playing, or without the show clock (`start-test!` runs none), engines send empty frames.
 
 ## Recipes
 
@@ -212,13 +228,13 @@ Input functions take a window or scene and a position in that scene's coordinate
 - `(p/one javafx.stage.Window)` fails as soon as a dialog, menu or combo list is open, because each of them is a window.
 - `(click! target :secondary)` opens no context menu. A real right-click also sends a context-menu request, which `right-click!` adds.
 - A double-click is two clicks at one point in quick succession, which is what `double-click!` sends. Clicks in separate calls stay single clicks.
-- Drag-and-drop can't be driven: moving cells, reordering lists, dragging from the timeline browser. In headless mode, starting a drag throws `UnsupportedOperationException`. In a visible window, the OS drag doesn't follow plorer's synthetic mouse. Dispatching the intended event checks the handler only; to check the installed drop handler and its target, use `fire-drop!` from `test/laser_show/ui_test/testfx.clj` on the actual node.
+- Drag-and-drop can't be driven: moving cells, reordering lists, dragging from the timeline browser. In headless mode, starting a drag throws `UnsupportedOperationException`. In a visible window, the OS drag doesn't follow plorer's synthetic mouse. Dispatching the intended event checks the handler only; to check the installed drop handler and its target, use `fire-drop!` from `test/laser_show/ui_test/testfx.clj` on the actual node. That namespace needs TestFX, which only `:test-ui` brings: start the REPL with it before `:repl`, as in `clj -M:<platform>:dev:laser-show:test-ui:repl:test-ui-headless`.
 - The app's text fields apply their value on Enter. `fill!` presses it. After `type!`, press it yourself with `(p/key-tap! window :enter)`.
 - Keys go to the focused node of the window you pass, so click the field first. To see what has focus: `(describe (:focus-owner (p/props (.getScene (main-window)) :only [:focus-owner])))`.
 - Escape sent to a popup's own window doesn't close it. Send it to the main window, or click somewhere else in the main window.
 - A window's screenshot leaves out its popups. Take one of the popup itself: `(shot! (popup) "menu")`.
 - Text cut off with "..." in a screenshot is still whole in the node. Read it with `text-of`.
 - Clicking a grid cell triggers its cue. In a `(start)` session with projectors connected and streaming, that sends laser output.
-- Clicks change the real app. Connecting projectors, changing MIDI or OSC settings, and saving or deleting files all take effect, so ask the user first.
+- Clicks change the real app. Connecting projectors, changing MIDI or OSC settings, and saving or deleting files all take effect, so ask the owner first.
 - Never call `System/exit`. Closing the main window asks about unsaved changes and then stops the app in a `(start)` session. In a `start-test!` session it only logs a warning and the window stays open. Use `(laser-show.app/stop!)` to close the UI.
 - plorer relies on JavaFX internals for input and scrolling, and `right-click!` uses one more. If a JavaFX upgrade breaks them, look for a newer plorer release.

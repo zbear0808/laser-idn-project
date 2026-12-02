@@ -20,31 +20,51 @@
 
 ;; Receiver
 
+(defn- conj-kept
+  "v with x added, cut to its last n items (all of them when n is nil). The
+   cut is a copy, so the datagrams it drops can be collected."
+  [v n x]
+  (let [v (conj v x)
+        c (count v)]
+    (if (and n (> c (long n)))
+      (into [] (subvec v (- c (long n))))
+      v)))
+
 (defn start!
   "Bind 127.0.0.1 on a free port and start recording datagrams on a daemon
-   thread. Returns {:port … :received atom …}; stop it with stop!."
-  []
-  (let [socket (doto (DatagramSocket. 0 (InetAddress/getLoopbackAddress))
-                 (.setSoTimeout 50)
-                 (.setReceiveBufferSize (* 4 1024 1024)))
-        received (atom [])
-        thread (doto (Thread.
-                      (fn []
-                        (let [buf (byte-array 65536)
-                              pkt (DatagramPacket. buf (alength buf))]
-                          (while (not (.isClosed socket))
-                            (try
-                              (.setLength pkt (alength buf))
-                              (.receive socket pkt)
-                              (swap! received conj {:port (.getPort pkt)
-                                                    :ns (System/nanoTime)
-                                                    :bytes (Arrays/copyOf buf (.getLength pkt))})
-                              (catch SocketTimeoutException _)
-                              (catch SocketException _)))))
-                      "fake-dac")
-                 (.setDaemon true)
-                 (.start))]
-    {:port (.getLocalPort socket) :socket socket :thread thread :received received}))
+   thread. Returns {:port … :received atom :arrived atom …}: :received
+   holds the datagrams in arrival order, :arrived counts every one that
+   arrived. Stop it with stop!.
+
+   opts:
+   - :keep - keep only the last n datagrams in :received (default: all of
+     them), so a long watch can't fill the heap"
+  ([] (start! {}))
+  ([{n :keep}]
+   {:pre [(or (nil? n) (pos-int? n))]}
+   (let [socket (doto (DatagramSocket. 0 (InetAddress/getLoopbackAddress))
+                  (.setSoTimeout 50)
+                  (.setReceiveBufferSize (* 4 1024 1024)))
+         received (atom [])
+         arrived (atom 0)
+         thread (doto (Thread.
+                       (fn []
+                         (let [buf (byte-array 65536)
+                               pkt (DatagramPacket. buf (alength buf))]
+                           (while (not (.isClosed socket))
+                             (try
+                               (.setLength pkt (alength buf))
+                               (.receive socket pkt)
+                               (swap! received conj-kept n {:port (.getPort pkt)
+                                                            :ns (System/nanoTime)
+                                                            :bytes (Arrays/copyOf buf (.getLength pkt))})
+                               (swap! arrived inc)
+                               (catch SocketTimeoutException _)
+                               (catch SocketException _)))))
+                       "fake-dac")
+                  (.setDaemon true)
+                  (.start))]
+     {:port (.getLocalPort socket) :socket socket :thread thread :received received :arrived arrived})))
 
 (defn stop!
   "Close the socket and wait for the receiver thread to end."
@@ -191,8 +211,8 @@
   "True if no datagram arrives within the next ms milliseconds. Returns false
    as soon as one does."
   [dac ms]
-  (let [n (count @(:received dac))]
-    (not (wait-for! #(> (count @(:received dac)) n) ms))))
+  (let [n @(:arrived dac)]
+    (not (wait-for! #(> @(:arrived dac) n) ms))))
 
 
 ;; Checking a stream against the rules

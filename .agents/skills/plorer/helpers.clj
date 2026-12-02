@@ -1,7 +1,7 @@
 ;; Helpers for the plorer skill. They are defined in the user namespace.
 ;; Load them once per REPL session, from the repo root:
 ;;
-;;   clj -M:dev .agents/skills/app-repl/nrepl_eval.clj @.agents/skills/plorer/helpers.clj
+;;   clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj @.agents/skills/plorer/helpers.clj
 ;;
 ;; Then, for example: (windows), (ids), (click! "#effects-tab"), (shot!).
 (require '[clojure.java.io :as io]
