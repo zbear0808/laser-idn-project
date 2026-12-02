@@ -1,5 +1,5 @@
 (ns laser-show.idn.driver
-  "The built-in :idn output driver (plans/2026-11-19-output-drivers/01 §1):
+  "The built-in :idn output driver (plans/2026-11-19-output-drivers/01@639000ae §1):
    IDN-Stream over UDP, wrapped in IDN-Hello. It only handles the wire; the
    streaming engine (backend/streaming_engine.clj) paces the frames, keeps
    the stats and blanks on errors.

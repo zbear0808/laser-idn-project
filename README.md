@@ -83,7 +83,7 @@ From the REPL:
 
 ## Rekordbox and CDJs
 
-Shows can be matched to the songs in a DJ's rekordbox library and kept in sync with Pioneer CDJs. See [`plans/2026-11-25-rekordbox-cdj-sync/`](plans/2026-11-25-rekordbox-cdj-sync/).
+Shows can be matched to the songs in a DJ's rekordbox library and kept in sync with Pioneer CDJs. Its plan, now built and deleted, is `plans/2026-11-25-rekordbox-cdj-sync@639000ae` (`git show 639000ae:plans/2026-11-25-rekordbox-cdj-sync/00-overview.md`).
 
 - **File → Import from rekordbox…** reads a CDJ USB stick (choose its top folder, the one holding `PIONEER`) or a rekordbox XML export (rekordbox: File → Export Collection in xml format). Pick a playlist: each track is matched to a show (by track fingerprint, ISRC, library ID, or title, artist and length), or gets a new show with its title, artist, BPM, key and length. Beat 0 lands on the track's first downbeat. Then choose how the shows sync:
   - **Timecode, one hour per track** (track 1 at 01:00:00:00) or **back to back**, for setups where another program sends timecode (ShowKontrol, Beat Link Trigger, TimecodeLink). **Copy offset list** gives the start of each track.

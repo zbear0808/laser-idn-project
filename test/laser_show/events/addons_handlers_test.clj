@@ -1,5 +1,5 @@
 (ns laser-show.events.addons-handlers-test
-  "The add-on events (plans/2026-11-19-output-drivers/00 §6): :addons/loaded
+  "The add-on events (plans/2026-11-19-output-drivers/00@639000ae §6): :addons/loaded
    puts the drivers' descriptors and the add-ons' statuses into app state,
    which is never saved, undone or counted as an unsaved change; Install
    add-on… (the chooser, the install effect, its notice and the pending

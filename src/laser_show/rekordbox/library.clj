@@ -3,7 +3,7 @@
    exportLibrary.db, rekordbox XML), plus pure helpers on it. Plain data
    only: no reader keeps a file, a connection or a Java object in it.
 
-   The shape (plans/2026-11-25-rekordbox-cdj-sync/02-phases.md R1):
+   The shape (plans/2026-11-25-rekordbox-cdj-sync/02-phases.md@639000ae R1):
 
      {:source {:kind :usb :path \"/Volumes/DJ\" :formats #{:pdb :onelibrary}}
       :tracks {\"t:/Contents/deadmau5/Strobe.mp3\"

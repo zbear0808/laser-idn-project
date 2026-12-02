@@ -1,5 +1,5 @@
 (ns laser-show.rekordbox.read
-  "One entry point for every rekordbox source (plans/2026-11-25-rekordbox-cdj-sync
+  "One entry point for every rekordbox source (plans/2026-11-25-rekordbox-cdj-sync@639000ae
    02-phases.md R1): a mounted stick, read from whichever libraries it has
    (export.pdb, exportLibrary.db, or both, merged), or a rekordbox XML
    export. Returns the library shape (laser-show.rekordbox.library).

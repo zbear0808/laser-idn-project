@@ -1,5 +1,5 @@
 (ns laser-show.output.addons
-  "Output drivers from add-on jars (plans/2026-11-19-output-drivers/01 §4).
+  "Output drivers from add-on jars (plans/2026-11-19-output-drivers/01@639000ae §4).
 
    - addons-dir: where the jars go (the laser-show.addons-dir JVM property,
      else ~/LaserShowProjects/addons).

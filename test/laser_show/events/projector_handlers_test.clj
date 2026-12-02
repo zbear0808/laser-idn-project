@@ -1696,7 +1696,7 @@
 
 
 
-;; Projectors with another output driver (plans/2026-11-19-output-drivers,
+;; Projectors with another output driver (plans/2026-11-19-output-drivers@639000ae,
 ;; D2: 01 §5.1, §5.3, §5.4, OD-11)
 
 

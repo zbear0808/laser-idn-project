@@ -5,7 +5,7 @@
    Which show it names is subs/now-playing's choice; while timecode or the
    CDJs drive that show, the transport and the seek bar are disabled and a
    TC or CDJ n chip stands in for ⏯. A CDJ show gets the alignment nudges
-   (plans/2026-11-25-rekordbox-cdj-sync R5).
+   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5).
 
    The times, the timecode and the seek bar's thumb are drawn from the show
    clock's newest tick (clock-view/ext-clock-redraw, redraw-now-playing!),

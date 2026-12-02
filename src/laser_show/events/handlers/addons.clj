@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.addons
-  "Add-on and output driver events (plans/2026-11-19-output-drivers/00 §6).
+  "Add-on and output driver events (plans/2026-11-19-output-drivers/00@639000ae §6).
    Pure. Everything they write is under [:backend :output]: never saved and
    never undone ([:backend] isn't a document root).
 

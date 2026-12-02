@@ -1,6 +1,6 @@
 (ns laser-show.output.recording-driver
   "A driver for tests that records every call made to it
-   (plans/2026-11-19-output-drivers/02 D1). Not a -test namespace: tests
+   (plans/2026-11-19-output-drivers/02@639000ae D1). Not a -test namespace: tests
    require it.")
 
 (defn- answers

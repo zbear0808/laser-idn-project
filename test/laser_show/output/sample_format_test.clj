@@ -1,5 +1,5 @@
 (ns laser-show.output.sample-format-test
-  "The point encoder (plans/2026-11-19-output-drivers/01 §2): scaling,
+  "The point encoder (plans/2026-11-19-output-drivers/01@639000ae §2): scaling,
    rounding, clamping, the sources, byte order, layout checks, and the
    invariants E-1 to E-5."
   (:require [clojure.test :refer [deftest is testing]]

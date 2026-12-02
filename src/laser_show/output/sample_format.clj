@@ -1,5 +1,5 @@
 (ns laser-show.output.sample-format
-  "The point encoder (plans/2026-11-19-output-drivers/01 §2): a driver
+  "The point encoder (plans/2026-11-19-output-drivers/01@639000ae §2): a driver
    describes its sample layout as data and frames are encoded into a
    java.nio.ByteBuffer.
 

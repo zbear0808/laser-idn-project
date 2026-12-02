@@ -1,7 +1,7 @@
 # rekordbox test fixtures
 
 Fixtures for the rekordbox readers in `src/laser_show/rekordbox/`
-(plans/2026-11-25-rekordbox-cdj-sync/02-phases.md, Fixtures and R0). There is
+(plans/2026-11-25-rekordbox-cdj-sync/02-phases.md@639000ae, Fixtures and R0). There is
 no real stick yet, so they come from public test exports. **No audio files**:
 only the libraries and analysis files.
 
@@ -33,7 +33,7 @@ open the files by path from the repository root.
 
 Used by `test/laser_show/rekordbox/xml_test.clj` and
 `test/laser_show/rekordbox/onelibrary_test.clj`
-(plans/2026-11-25-rekordbox-cdj-sync/02-phases.md R0, R1).
+(plans/2026-11-25-rekordbox-cdj-sync/02-phases.md@639000ae R0, R1).
 
 | Path | What | Source and licence |
 |---|---|---|
