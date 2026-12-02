@@ -104,15 +104,11 @@
 
 (deftest service-config-tags-test
   (testing "Default tags match ISP-DB25 compatibility (Section 3.4.10/3.4.11)"
-    ;; 7 descriptor tags for X(16-bit), Y(16-bit), R, G, B
-    ;; Plus TAG_NOP for sample padding (8 tags = 16 bytes = 4 words)
-    (let [expected-tags [stream/TAG_X stream/TAG_PRECISION
-                         stream/TAG_Y stream/TAG_PRECISION
-                         stream/TAG_COLOR_RED
-                         stream/TAG_COLOR_GREEN
-                         stream/TAG_COLOR_BLUE
-                         stream/TAG_NOP]]  ; NOP padding byte per Section 3.4.5
-      (is (= expected-tags stream/default-graphic-tags))))
+    ;; X and Y with 16-bit precision, red 638 nm, green 532 nm, blue 460 nm
+    ;; (Stream §3.4.5, §3.4.7, §3.4.10; IDNTAG_* in Wireshark's packet-idn.c),
+    ;; then NOP for the eighth octet (§3.4.5). Literal words, so a wrong
+    ;; constant can't pass by agreeing with itself (agent practices 07 §2)
+    (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/default-graphic-tags)))
 
   (testing "Tags are written correctly to packet"
     (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
@@ -123,10 +119,28 @@
       (.order read-buf ByteOrder/BIG_ENDIAN)
       (.position read-buf tags-offset)
 
-      (is (= stream/TAG_X (.getShort read-buf)) "First tag should be X")
-      (is (= stream/TAG_PRECISION (.getShort read-buf)) "Second tag should be PRECISION")
-      (is (= stream/TAG_Y (.getShort read-buf)) "Third tag should be Y")
-      (is (= stream/TAG_PRECISION (.getShort read-buf)) "Fourth tag should be PRECISION"))))
+      (is (= 0x4200 (.getShort read-buf)) "First tag should be X")
+      (is (= 0x4010 (.getShort read-buf)) "Second tag should be PRECISION")
+      (is (= 0x4210 (.getShort read-buf)) "Third tag should be Y")
+      (is (= 0x4010 (.getShort read-buf)) "Fourth tag should be PRECISION"))))
+
+(deftest tag-words-on-the-wire-test
+  (testing "every output config's tag array, as words on the wire (Stream §2.2: SCWC 32-bit words from octet 12)"
+    (doseq [[config words] [[output-config/default-config
+                             [0x4200 0x4010 0x4210 0x4010 0x527E 0x4010 0x5214 0x4010 0x51CC 0x4010]]
+                            [output-config/standard-config
+                             [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000]]
+                            [output-config/compact-config
+                             [0x4200 0x4210 0x527E 0x5214 0x51CC 0x4000]]
+                            [(output-config/make-config 16 8)
+                             [0x4200 0x4210 0x527E 0x4010 0x5214 0x4010 0x51CC 0x4010]]]]
+      (let [packet (stream/frame->packet-with-config (stream/create-packet-buffer)
+                                                     [(t/make-point 0 0 0 0 0) (t/make-point 0.5 0.5 1.0 1.0 1.0)]
+                                                     0 1000 33333 :output-config config)
+            scwc (get-byte packet 8)]
+        (is (= (count words) (* 2 scwc)) (output-config/config-name config))
+        (is (= words (mapv #(bit-and (get-short packet (+ 12 (* 2 %))) 0xFFFF) (range (* 2 scwc))))
+            (output-config/config-name config))))))
 
 
 ;; Frame Samples Data Chunk Tests (Section 6.2)
