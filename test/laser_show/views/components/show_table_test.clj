@@ -13,7 +13,7 @@
 
 (deftest columns-and-ids-test
   (let [descs show-table/column-descs]
-    (is (= #{"shows-col-status" "shows-col-tc" "shows-col-title" "shows-col-artist" "shows-col-album"
+    (is (= #{"shows-col-status" "shows-col-sync" "shows-col-title" "shows-col-artist" "shows-col-album"
              "shows-col-bpm" "shows-col-key" "shows-col-genre" "shows-col-duration" "shows-col-tc-start"
              "shows-col-tc-end"}
            (set (map :id (vals descs)))))
