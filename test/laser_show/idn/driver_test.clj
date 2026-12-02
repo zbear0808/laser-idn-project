@@ -9,7 +9,8 @@
             [laser-show.common.timing :as timing]
             [laser-show.idn.driver :as driver]
             [laser-show.idn.fake-dac :as dac]
-            [laser-show.idn.output-config :as oc]))
+            [laser-show.idn.output-config :as oc])
+  (:import [java.util Random]))
 
 (def ^:private lit
   [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
@@ -57,11 +58,35 @@
   [ms]
   (into [[-0.5 0.0 0.0 0.0 0.0]] (for [i (range ms)] [(- (/ (double i) ms) 0.5) 0.0 1.0 1.0 1.0])))
 
-(deftest config-every-12th-frame-at-60-fps-test
-  (testing "timeline A: at 60 fps the configuration goes with every 12th frame, 200 ms apart"
+(def ^:private jitter-seeds
+  "The seeds of the jittered clock: one, IDN_FUZZ_SEED=<seed>; 1 to n,
+   IDN_FUZZ_SEEDS=<n>; else 1."
+  (cond
+    (System/getenv "IDN_FUZZ_SEED") [(parse-long (System/getenv "IDN_FUZZ_SEED"))]
+    (System/getenv "IDN_FUZZ_SEEDS") (range 1 (inc (parse-long (System/getenv "IDN_FUZZ_SEEDS"))))
+    :else [1]))
+
+(deftest config-every-11th-or-12th-frame-at-60-fps-test
+  (testing "timeline A: at 60 fps the 11th frame after a configuration misses the rule's 200 ms by
+            less than 1 µs (183.333 ms on, plus the 16 666 µs interval), so on an exact clock the
+            12th carries the next, 200 ms on"
     (let [sent (stream-at! {} (at-60-fps 0 37) (constantly lit))]
       (is (= [0 12 24 36] (config-frames sent)))
-      (is (= [] (dac/check sent))))))
+      (is (= [] (dac/check sent)))))
+  (testing "frames 16 666 666 ns apart, as the engine sends them, each up to 1 ms early or late (a
+            seeded clock): the 11th or the 12th carries the next configuration, about half the time
+            each, 181-202 ms on, under 250"
+    (doseq [seed jitter-seeds]
+      (let [rng (Random. (long seed))
+            times (vec (for [k (range 361)]
+                         (/ (+ 10000000 (* k 16666666) (- (.nextInt rng 2000001) 1000000)) 1e6)))
+            sent (stream-at! {} times (constantly lit))
+            configs (config-frames sent)
+            apart (mapv - (rest configs) configs)
+            ms-apart (mapv #(- (times %2) (times %1)) configs (rest configs))]
+        (is (= #{11 12} (set apart)) (str "seed " seed " (IDN_FUZZ_SEED=" seed "): frames apart " apart))
+        (is (every? #(< 181.0 % 202.0) ms-apart) (str "seed " seed ": ms apart " ms-apart))
+        (is (= [] (dac/check sent)) (str "seed " seed))))))
 
 (deftest config-at-most-250-ms-apart-test
   (testing "timeline B: frames 150 ms apart each carry it, lit or empty (an empty frame lasts the

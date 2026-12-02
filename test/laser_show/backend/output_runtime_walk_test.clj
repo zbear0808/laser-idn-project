@@ -4,19 +4,21 @@
    stream through recording drivers (laser-show.output.recording-driver) and
    one through IDN to fake DACs on loopback. Each walk picks from its seed
    each projector's frame rate (60, 10, 3 or 1 fps: its engines' :fps) and
-   whether a show clock ticks every 16 ms; without one, the engines pace
-   themselves. The steps: Stream, Stop, enable or disable a projector; move
-   the IDN projector's port to the other fake DAC, or change a recording
-   driver's Port; make the next open fail (plainly or busy) or block (giving
-   up once cancelled, or not); make the next send throw (plainly,
-   {:reopen? true} or {:busy? true}) or block (then return, or throw one of
-   those: an error that comes late when the engine was stopped meanwhile);
-   block the next close; drain! (giving the command running 0 ms to 2 s) and
-   open! again with streaming off, as an app restart does; pause the clock's
-   ticks for 50-230 ms, under show-time/STALE_MS, so the engines it paces
-   send the newest frame again (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
-   Round 3); wait. Each step comes 0-200 ms after the one before, so most
-   land while the runtime is still busy with earlier ones.
+   whether a show clock ticks every 16 ms at first; without one, the engines
+   pace themselves. The steps: Stream, Stop, enable or disable a projector;
+   move the IDN projector's port to the other fake DAC, or change a
+   recording driver's Port; make the next open fail (plainly or busy) or
+   block (giving up once cancelled, or not); make the next send throw
+   (plainly, {:reopen? true} or {:busy? true}) or block (then return, or
+   throw one of those: an error that comes late when the engine was stopped
+   meanwhile); block the next close; drain! (giving the command running 0 ms
+   to 2 s) and open! again with streaming off, as an app restart does; pause
+   the clock's ticks for 50-230 ms, under show-time/STALE_MS, so the engines
+   it paces send the newest frame again; stop the clock if it runs, or start
+   it, so the engines go from one pace to the other mid-stream
+   (plans/2026-12-02-idn-conformance/00-overview.md@40257272, Round 3); wait.
+   Each step comes 0-200 ms after the one before, so most land while the
+   runtime is still busy with earlier ones.
 
    A wait lets the runtime settle (settle!): nothing queued or running, no
    injected block left, the threads of the engines out of the registry
@@ -209,9 +211,10 @@
       stopped)))
 
 (defn- walk-setup
-  "What a walk keeps from start to end, from seed: each projector's frame
-   rate, and whether a show clock ticks. From a SplittableRandom of its own:
-   java.util.Random's first draws hardly change from one seed to the next."
+  "How a walk starts, from seed: each projector's frame rate, which its
+   engines keep to the end, and whether a show clock ticks. From a
+   SplittableRandom of its own: java.util.Random's first draws hardly change
+   from one seed to the next."
   [seed]
   (let [r (SplittableRandom. (long seed))]
     {:fps (into (sorted-map) (for [id [:a :b :i]] [id (nth [60 10 3 1] (.nextInt r 4))]))
@@ -219,17 +222,33 @@
 
 (defn- start-walk-clock!
   "A thread that publishes an empty tick every 16 ms, as the show clock
-   would, but none until :paused-until (System/nanoTime) passes, until
-   :clock-done? is set."
+   would, while :clock-on? holds and :paused-until (System/nanoTime) has
+   passed, until :clock-done? is set. It publishes under :clock-lock, so
+   no tick comes after the clock stops (set-walk-clock!)."
   ^Thread [world]
-  (doto (Thread. (fn []
-                   (while (not @(:clock-done? world))
-                     (Thread/sleep 16)
-                     (when (< (long @(:paused-until world)) (System/nanoTime))
-                       (show-time/publish! {:at-ns (System/nanoTime) :playing? true :cues []}))))
-                 "walk-clock")
-    (.setDaemon true)
-    (.start)))
+  (let [lock (:clock-lock world)]
+    (doto (Thread. (fn []
+                     (while (not @(:clock-done? world))
+                       (Thread/sleep 16)
+                       (locking lock
+                         (when (and @(:clock-on? world) (< (long @(:paused-until world)) (System/nanoTime)))
+                           (show-time/publish! {:at-ns (System/nanoTime) :playing? true :cues []})))))
+                   "walk-clock")
+      (.setDaemon true)
+      (.start))))
+
+(defn- set-walk-clock!
+  "Start or stop the walk's show clock. Stopped, it leaves no tick behind,
+   as before it first ran (app/start-test!), so the engines pace themselves
+   and the frame providers draw nothing instead of reporting a stalled
+   clock."
+  [world on?]
+  (let [lock (:clock-lock world)]
+    (locking lock
+      (reset! (:clock-on? world) (boolean on?))
+      (show-time/set-clock-running! (boolean on?))
+      (when-not on?
+        (show-time/reset-runtime!)))))
 
 (defn- with-world
   "(f world) on a fresh world: two fake DACs, the walk's recording drivers
@@ -246,6 +265,8 @@
                :blocked (atom 0)
                :engines (atom [])
                :problems (atom [])
+               :clock-lock (Object.)
+               :clock-on? (atom false)
                :paused-until (atom 0)
                :clock-done? (atom false)
                :timing? timing?}
@@ -257,10 +278,10 @@
         ok! output-errors/ok!]
     (output-runtime/open!)
     (output-errors/clear!)
-    (show-time/reset-runtime!)
-    (show-time/set-clock-running! (:clock? setup))
+    (set-walk-clock! world false)
+    (set-walk-clock! world (:clock? setup))
     (run! (comp driver/register! :driver) (vals (:recs world)))
-    (let [clock (when (:clock? setup) (start-walk-clock! world))]
+    (let [clock (start-walk-clock! world)]
       (try
         (state/init-state! (-> (domains/build-initial-state)
                                (assoc :projectors (projectors (:port (first dacs))))
@@ -283,9 +304,8 @@
           (run! (comp se/stop! :engine) @(:engines world))
           (dac/wait-for! #(zero? @(:blocked world)) 3000)
           (reset! (:clock-done? world) true)
-          (when clock (.join ^Thread clock 1000))
-          (show-time/set-clock-running! false)
-          (show-time/reset-runtime!)
+          (.join clock 1000)
+          (set-walk-clock! world false)
           (output-runtime/open!)
           (output-errors/clear!)
           (run! driver/unregister! (vals recording))
@@ -302,19 +322,20 @@
         rec-id #(pick [:a :b])
         ms #(+ 100 (.nextInt rng 1400))]
     (cond
-      (< r 13) {:step :stream}
-      (< r 22) {:step :stop}
-      (< r 28) {:step :enable :id (pick [:a :b :i])}
-      (< r 34) {:step :disable :id (pick [:a :b :i])}
-      (< r 39) {:step :edit-port}
-      (< r 45) {:step :edit-config :id (rec-id) :value (inc (.nextInt rng 4))}
-      (< r 50) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
-      (< r 55) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
-      (< r 63) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
-      (< r 70) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
-      (< r 76) {:step :block-close :id (rec-id) :ms (ms)}
-      (< r 82) {:step :drain :timeout-ms (pick [0 50 250 2000])}
-      (< r 87) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
+      (< r 12) {:step :stream}
+      (< r 21) {:step :stop}
+      (< r 27) {:step :enable :id (pick [:a :b :i])}
+      (< r 33) {:step :disable :id (pick [:a :b :i])}
+      (< r 38) {:step :edit-port}
+      (< r 44) {:step :edit-config :id (rec-id) :value (inc (.nextInt rng 4))}
+      (< r 49) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
+      (< r 54) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
+      (< r 61) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
+      (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
+      (< r 74) {:step :block-close :id (rec-id) :ms (ms)}
+      (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000])}
+      (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
+      (< r 88) {:step :clock}
       :else {:step :wait})))
 
 (defn- dispatch! [event]
@@ -323,9 +344,10 @@
 (defn- run-step!
   "Take step: an event through the pipeline, a fault left for the next
    call it names, drain! and open! again, a pause in the clock's ticks
-   (nothing without a clock), or nothing (a wait). Notes drain! leaving an
-   engine in the registry, or (with :timing?) taking longer than its timeout
-   plus STOP_JOIN_MS, CLOSE_MS for each projector, and 300 ms."
+   (nothing without a clock), the clock started if it is stopped and stopped
+   if it runs, or nothing (a wait). Notes drain! leaving an engine in the
+   registry, or (with :timing?) taking longer than its timeout plus
+   STOP_JOIN_MS, CLOSE_MS for each projector, and 300 ms."
   [world {:keys [step id kind ms timeout-ms] :as s}]
   (case step
     :stream (dispatch! {:event/type :idn/start-multi-streaming})
@@ -353,6 +375,7 @@
              (output-runtime/open!)
              (state/assoc-in-state! [:backend :streaming :running?] false))
     :pause-ticks (reset! (:paused-until world) (+ (System/nanoTime) (* (long ms) 1000000)))
+    :clock (set-walk-clock! world (not @(:clock-on? world)))
     :wait nil))
 
 
