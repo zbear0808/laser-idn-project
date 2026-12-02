@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.discovery-drivers-test
-  "Scan finds every driver's devices (plans/2026-11-19-output-drivers 02 §
+  "Scan finds every driver's devices (plans/2026-11-19-output-drivers@639000ae 02 §
    D4): a driver's :discover is run by Scan, each output it finds becomes a
    card on the rig strip, a later scan that doesn't find it says so, the
    card menu turns on every output of its device, a discoverer that fails

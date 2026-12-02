@@ -1,5 +1,5 @@
 (ns laser-show.output.driver-test
-  "The output driver registry and its checks (plans/2026-11-19-output-drivers/01
+  "The output driver registry and its checks (plans/2026-11-19-output-drivers/01@639000ae
    §1, §5.2, §5.4): validation, registering, the pure-data descriptors, the
    config a projector's driver opens with, and the context classloader."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]

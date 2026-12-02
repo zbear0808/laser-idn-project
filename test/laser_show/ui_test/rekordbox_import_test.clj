@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.rekordbox-import-test
-  "File → Import from rekordbox… (plans/2026-11-25-rekordbox-cdj-sync 02
+  "File → Import from rekordbox… (plans/2026-11-25-rekordbox-cdj-sync@639000ae 02
    R2-R3): read the XML fixture (the chooser stubbed by its answer, the read
    real), pick a playlist and a show per track, apply, and the Shows tab
    lists the shows; with one hour per track, MIDI timecode plays them; a

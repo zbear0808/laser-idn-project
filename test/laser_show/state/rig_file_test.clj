@@ -636,7 +636,7 @@
                                                     (assoc-in [:rig-file :group-copy :group-old] {:id :group-old :name "Old"})))
                           :group-old))))))
 
-;; Projectors with another output driver (plans/2026-11-19-output-drivers D2)
+;; Projectors with another output driver (plans/2026-11-19-output-drivers@639000ae D2)
 
 (def ^:private bridge
   "An LSPS laser added by hand on this rig."

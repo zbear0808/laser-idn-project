@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.shows-cdj-views-test
   "Shows that follow the CDJs, as the views show them
-   (plans/2026-11-25-rekordbox-cdj-sync R5): the Shows table's Sync column
+   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5): the Shows table's Sync column
    (Off · TC · CDJ, its ⚠ and the deck that plays a show), the timeline
    inspector's CDJ follow and Alignment row, and the now-playing bar for a
    CDJ show with its nudges. The decks are written to [:backend :djlink] as

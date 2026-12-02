@@ -1,8 +1,9 @@
 (ns laser-show.ui-test.projector-drivers-test
-  "Projectors with another output driver than IDN (plans/2026-11-19-output-
-   drivers D2): the Add Projector dialog's Type and driver fields, a
-   projector's driver settings, one whose driver isn't installed, and what
-   the output driver says on the projector's card, through the real output
+  "Projectors with another output driver than IDN
+   (plans/2026-11-19-output-drivers@639000ae D2): the Add Projector dialog's
+   Type and driver fields, a projector's driver settings, one whose driver
+   isn't installed, and what the output driver says on the projector's
+   card, through the real output
    runtime. The LSPS tests stream to the loopback receiver
    (laser-show.output.lsps-receiver); the others to a recording driver
    (laser-show.output.recording-driver). An add-on's driver comes from a real

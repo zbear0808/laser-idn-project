@@ -169,7 +169,7 @@
 
 (defn manual-stable-id
   "The stable id of a projector of another driver than IDN added by hand
-   (plans/2026-11-19-output-drivers/01 §5.3): [:manual driver projector-id],
+   (plans/2026-11-19-output-drivers/01@639000ae §5.3): [:manual driver projector-id],
    its own, so a scan never matches it and two never share one."
   [driver projector-id]
   [:manual driver projector-id])
@@ -663,7 +663,7 @@
 
 (defn driver-projector-id
   "A new projector's id for output-id of another driver's device
-   (plans/2026-11-19-output-drivers/01 §5.3): \"projector-\", the driver's
+   (plans/2026-11-19-output-drivers/01@639000ae §5.3): \"projector-\", the driver's
    namespace and name, the device key and the output, joined by -, every
    character outside [A-Za-z0-9-] made -: :projector-acme-nova-NV-00123-0."
   [driver device-key output-id]

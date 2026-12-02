@@ -1,6 +1,6 @@
 (ns laser-show.views.components.show-sync
   "What drives a show, and where its beat 0 sits in its track
-   (plans/2026-11-25-rekordbox-cdj-sync R5): the Off · TC · CDJ segments
+   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5): the Off · TC · CDJ segments
    the Shows table's Sync column and the inspector's Follow row share, and
    the −1 beat · −10 ms · +10 ms · +1 beat nudges the inspector's
    Alignment row and the now-playing bar share."

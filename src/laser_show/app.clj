@@ -136,7 +136,7 @@
 (declare stop! exit!)
 
 (defn- load-addons
-  "Load the add-on jars (output.addons/load-all!, plans/2026-11-19-output-drivers/01
+  "Load the add-on jars (output.addons/load-all!, plans/2026-11-19-output-drivers/01@639000ae
    §4.2) from opts' :dir, else the add-ons folder (~/LaserShowProjects/addons),
    with the rest of opts for load-all!, and log what loaded and how long each
    took. {:addons [status …] :dir the folder's path}."

@@ -1,6 +1,6 @@
 (ns laser-show.output.lsps-receiver
   "A receive-only LSPS v1 receiver on loopback, for tests
-   (plans/2026-11-19-output-drivers/01 §3), built like
+   (plans/2026-11-19-output-drivers/01@639000ae §3), built like
    laser-show.idn.fake-dac.
 
    start! binds 127.0.0.1 on a free port and records every datagram with

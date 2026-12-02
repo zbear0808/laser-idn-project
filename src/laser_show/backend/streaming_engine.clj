@@ -1,6 +1,6 @@
 (ns laser-show.backend.streaming-engine
   "Streaming engine - streams one projector's frames through its output
-   driver (plans/2026-11-19-output-drivers/01 §1). Each engine runs its own
+   driver (plans/2026-11-19-output-drivers/01@639000ae §1). Each engine runs its own
    streaming thread, which decides when a frame goes out (the show clock's
    ticks or its own deadline, keepalive, a device-paced driver's :ready?),
    checks it (frame-rules/sanitize-frame), keeps the stats and blanks after

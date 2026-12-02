@@ -1,6 +1,6 @@
 (ns laser-show.views.components.driver-fields
   "An output driver's settings, built from its field specs
-   (plans/2026-11-19-output-drivers/01 §5.4): a text field for :host,
+   (plans/2026-11-19-output-drivers/01@639000ae §5.4): a text field for :host,
    :string and :int, a combo box for :choice, a check box for :boolean. Each
    control's id is driver-field-<key>, and a field's problem shows under it
    as driver-field-<key>-error. The Add Projector dialog and the projector
