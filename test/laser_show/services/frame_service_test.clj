@@ -1,8 +1,9 @@
 (ns laser-show.services.frame-service-test
-  "Tests for frame service, particularly zone filtering behavior.
+  "Tests for frame service, particularly zone routing.
    
    These tests verify:
-   - Preview zone filtering works correctly for UI preview
+   - Frames by zone and the cue destinations don't depend on the preview's
+     zone filter
    - What the preview shows for a tick's rendered cues (preview-data)
    - Per-item zone routing generates separate frames per zone"
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -29,24 +30,8 @@
 (use-fixtures :each setup-test-state)
 
 
-;; Preview Zone Filter Tests
-;; 
-;; These tests verify the fix for BUG-2026-01-25-2:
-;; Frame service was applying preview zone filter to IDN streaming,
-;; causing frames to be nil when cue destination didn't match preview filter.
-
-
-(deftest get-preview-zone-filter-test
-  (testing "defaults to :all"
-    (is (= :all (frame-service/get-preview-zone-filter))))
-
-  (testing "returns configured filter"
-    (state/assoc-in-state! [:config :preview :zone-group-filter] :left)
-    (is (= :left (frame-service/get-preview-zone-filter))))
-
-  (testing "returns nil when set to nil (master view)"
-    (state/assoc-in-state! [:config :preview :zone-group-filter] nil)
-    (is (nil? (frame-service/get-preview-zone-filter)))))
+;; Frames by zone ignore the preview's zone filter: applied to IDN
+;; streaming, it gave a cue routed elsewhere nil frames (BUG-2026-01-25-2).
 
 
 (def ^:private test-timing-ctx
