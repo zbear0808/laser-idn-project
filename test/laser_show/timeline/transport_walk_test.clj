@@ -1,7 +1,8 @@
 (ns laser-show.timeline.transport-walk-test
   "A seeded walk of the transport (agent practices 08 §5.3): Play, Stop
-   and Retrigger; shows played, paused, stopped and seeked by hand, and
-   made shorter or longer; grid
+   and Retrigger; shows played, paused, stopped and seeked by hand, made
+   shorter or longer, and their loops switched on or off, dragged and
+   trimmed; grid
    presses (a cue, one that retriggers, and an older file's grid timeline
    that follows timecode); timecode running, stopping and jumping; a CDJ
    playing, pausing and seeking a show that follows it, and loading a
@@ -21,7 +22,8 @@
      the current position takes its cue out, and any report handled again
      at once changes nothing;
    - Stop keeps every intent;
-   - every show's loop stays inside the show;
+   - every show's switched-on loop stays inside the show (one switched off
+     may wait past its end until it is switched on again);
    - every playhead (show-time/positions) stays in [0, length] of its
      timeline.
    A failure prints the seed and the steps, shrunk
@@ -211,8 +213,9 @@
     (str "the playhead of " cell " is at " beats (when length (str ", outside [0, " length "]")))))
 
 (defn- loop-problems
-  "Every show's switched-on loop inside [0, length] of it: an edit that
-   shortens a show trims its loop (agent practices follow-up #25)."
+  "Every show's switched-on loop inside [0, length] of it: loop edits stop
+   at the show's end, Loop on fits the loop in, and an edit that shortens a
+   show trims its loop."
   [state]
   (for [id all-shows
         :let [show (get-in state (shows/show-path id))
@@ -267,13 +270,25 @@
                                      (* 0.5 (inc (.nextInt rng 64)))
                                      (* 0.5 (inc (.nextInt rng 8)))))}}))
 
+(defn- loop-event
+  "A show played by hand with its loop switched on or off (the Loop
+   button), dragged, or its end trimmed (the loop band), some of these past
+   the show's end."
+  [^SplittableRandom rng]
+  (let [id (one-of rng manual-shows)]
+    (case (.nextInt rng 3)
+      0 {:event/type :timeline/toggle-loop :show-id id}
+      1 {:event/type :timeline/apply-op :show-id id :op {:op :move-loop :delta (- (* 0.5 (.nextInt rng 33)) 8.0)}}
+      {:event/type :timeline/apply-op :show-id id :op {:op :trim-loop-end :to (* 0.5 (.nextInt rng 81))}})))
+
 (defn- random-step
   "A random step: {:kind :event :event e}, {:kind :tick :n :seed},
    {:kind :mtc :mtc}, {:kind :deck :track :playing? :ms}, {:kind :late
    :back i :of type} (the ith report from the newest the clock made, of
    that type if given), or {:kind
    :quiet}: everything played by hand stopped, so the transport is free
-   again. Events include a show's length set (length-event)."
+   again. Events include a show's length set (length-event) and its loop
+   edited (loop-event)."
   [^SplittableRandom rng]
   (let [event (fn [e] {:kind :event :event e})
         show #(one-of rng (if (zero? (.nextInt rng 4)) all-shows manual-shows))
@@ -298,7 +313,8 @@
                                      {:state :running :seconds (+ 3595.0 (* 0.5 (.nextInt rng 34))) :fps 25})}
       (< r100 80) {:kind :deck :track (if (zero? (.nextInt rng 5)) opus strobe)
                    :playing? (pos? (.nextInt rng 3)) :ms (* 1000 (.nextInt rng 40))}
-      (< r100 90) {:kind :late :back (.nextInt rng 6) :of (one-of rng [nil :show-clock/cue-ended :show-clock/chase])}
+      (< r100 88) {:kind :late :back (.nextInt rng 6) :of (one-of rng [nil :show-clock/cue-ended :show-clock/chase])}
+      (< r100 90) (event (loop-event rng))
       (< r100 92) (event (length-event rng))
       (< r100 95) {:kind :quiet}
       (< r100 98) (event {:event/type :timeline/apply-op :show-id (one-of rng [mtc-show cdj-show])
@@ -399,7 +415,6 @@
 (deftest a-paused-show-seeked-past-its-end-stays-in-range-test
   ;; The timeline editor's ruler can seek past the end, and the show clock
   ;; ends a timeline only while it runs, so the seek stops at the end
-  ;; (agent practices follow-up #4)
   (let [k (shows/play-key short-show)
         s (reduce (fn [s [e t]] (run s e t))
                   (world-state)

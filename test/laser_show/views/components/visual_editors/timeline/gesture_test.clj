@@ -85,7 +85,7 @@
       (let [g (gesture/update (gesture/start h {:x (first from) :y (second from)} cue view)
                               {:x (first to) :y (second to)} cue view)]
         (is (= (gesture/preview cue g snap)
-               (model/apply-op cue (:op (gesture/finish g)) snap))
+               (model/loop-inside cue (model/apply-op cue (:op (gesture/finish g)) snap)))
             (pr-str (:type h) (:edge h)))))))
 
 (deftest click-without-move-is-selection-only-test

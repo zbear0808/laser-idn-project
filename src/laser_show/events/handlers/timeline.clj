@@ -550,9 +550,10 @@
           after
           (assoc-in after path normalized))))))
 
-(defn- trim-loops
-  "after with the loop of each timeline at path that the event made shorter
-   kept inside it (model/loops-inside); identical when none needs it."
+(defn- fit-loops
+  "after with each timeline at path that the event changed keeping its
+   switched-on loop inside it (model/loops-inside); identical when none
+   needs it."
   [before after path]
   (let [old (get-in before path)
         new (get-in after path)]
@@ -611,8 +612,9 @@
 (defn wrap-normalize-timelines
   "Middleware: after the handler runs, enforce the timeline invariants
    (model/normalize-timeline-cue) on every show and every cue chain the
-   event changed, keep the loop of each one the edit made shorter inside
-   it (trim-loops, agent practices follow-up #25), turn the sync off for
+   event changed, keep each one's switched-on loop inside it (fit-loops:
+   loop edits stop at its end, Loop on fits the loop in, a show made
+   shorter trims it), turn the sync off for
    each show the edit left breaking
    TS-6 or RK-8 (turn-off-invalid: it overlaps another, or lost its BPM,
    its length or, following the CDJs, its track),
@@ -622,16 +624,16 @@
    marker in this same event, and find the loaded CDJ decks' shows again
    when the library's track identities changed (djlink/rematch-decks: an
    import, an edit, a delete; rekordbox plan R5). Undo and redo restore theirs as they were
-   (not normalized again, no turn-off, no loop trimmed), and are versioned
-   too, as is a new show (New, Open: no turn-off and no loop trimmed either,
+   (not normalized again, no turn-off, no loop fitted), and are versioned
+   too, as is a new show (New, Open: no turn-off and no loop fitted either,
    so Open leaves the file saved, an old file's loop past its end too).
    Every edit to a show passes here, whichever handler made it (the
    timeline's ops, a track list's change that deletes the clips on a track,
-   any later one), so a show made shorter keeps its loop inside it.
+   any later one), so none leaves a switched-on loop past its show's end.
    Runs innermost, so undo snapshots and the unsaved flag see normalized
-   state, the turn-off and the trim in the edit's own step. Events that
-   touch neither or replace the document only pay two identical? checks and
-   a document id comparison."
+   state, the turn-off and the loop's fit in the edit's own step. Events
+   that touch neither or replace the document only pay two identical?
+   checks and a document id comparison."
   [handler]
   (fn [event]
     (let [effects (handler event)
@@ -646,14 +648,14 @@
               normalized (if restore?
                            after
                            (reduce (fn [s [path]] (normalize-domain before s path)) after cue-domains))
-              trimmed (if as-saved?
-                        normalized
-                        (reduce (fn [s [path]] (trim-loops before s path)) normalized cue-domains))
-              library (get-in trimmed [:chains :shows])
+              fitted (if as-saved?
+                       normalized
+                       (reduce (fn [s [path]] (fit-loops before s path)) normalized cue-domains))
+              library (get-in fitted [:chains :shows])
               [library' off] (if as-saved?
                                [library []]
                                (turn-off-invalid (get-in before [:chains :shows]) library))
-              checked (if (seq off) (assoc-in trimmed [:chains :shows] library') trimmed)
+              checked (if (seq off) (assoc-in fitted [:chains :shows] library') fitted)
               after' (-> (reconcile-chase-sources before checked)
                          (djlink/rematch-decks (get-in before [:chains :shows])))
               effects' (if (identical? after' after) effects (assoc effects :state after'))]
