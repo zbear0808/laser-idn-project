@@ -7,6 +7,7 @@
    sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
    plays it, from cue-ticks, which plays it without the clock."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
@@ -94,6 +95,10 @@
 
 (def ^:private text-color (Color. 200 200 200))
 
+(def ^:private line-height
+  "A label's lines are this far apart, in px."
+  13)
+
 (defn- text
   "A label as drawn: a number (a beat) as 0, 0.25 or 1.5, nil as nothing."
   ^String [v]
@@ -104,22 +109,25 @@
     :else (str v)))
 
 (defn- label!
-  "v (text) at the top left of the w × h box at x, y, cut off at its edge."
+  "v (text) at the top left of the w × h box at x, y, a line for each \\n
+   in it, cut off at its edge."
   [^Graphics2D g x y w h v]
   (let [s (text v)]
     (when (seq s)
       (let [box ^Graphics2D (.create g (int x) (int y) (int w) (int h))]
         (try
           (.setColor box text-color)
-          (.drawString box s (int 4) (int 13))
+          (doseq [[i ^String line] (map-indexed vector (str/split-lines s))]
+            (.drawString box line (int 4) (int (* line-height (inc (long i))))))
           (finally
             (.dispose box)))))))
 
 (defn sheet!
   "Draw rows of frames to a PNG at path, making its folders, and return
    path. rows: [{:label \"Laser 1\" :frames [frame …]} …], usually the
-   master view's row and then one per laser; a frame is [[x y r g b] …], x
-   and y in -1..1 (+y up), r, g and b in 0..1, and nil or [] is none.
+   master view's row and then one per laser; a label's \\n starts a new
+   line. A frame is [[x y r g b] …], x and y in -1..1 (+y up), r, g and b
+   in 0..1, and nil or [] is none.
 
    Each frame gets a black cell and is drawn as the preview draws it
    (views.components.preview/draw-preview): each segment between two drawn

@@ -66,6 +66,12 @@
 (defn- black-cell? [img {:keys [cell] :as layout} rc]
   (every? #(= [0 0 0] (at img layout rc %)) (for [x (range cell) y (range cell)] [x y])))
 
+(defn- text-in?
+  "Is any pixel of the label column (label-width wide) between rows y0 and
+   y1 of img text, not the margin's grey?"
+  [img label-width y0 y1]
+  (boolean (some #(not= [24 24 24] (apply rgb img %)) (for [x (range label-width) y (range y0 y1)] [x y]))))
+
 
 ;; sheet!
 
@@ -117,6 +123,18 @@
             grey? (fn [[r g b]] (and (= r g b) (< 0 r 128)))]
         (is (grey? (rgb img (dec x0) (+ y0 20))) "a grid line between two columns")
         (is (grey? (rgb img (+ x0 20) (+ y0 40))) "and between two rows")))))
+
+(deftest sheet-draws-a-label-line-by-line-test
+  (let [one (temp-png "one-line")
+        two (temp-png "two-lines")
+        ;; Row 0's label box starts at y 19; its first line's text sits on
+        ;; y 32, the second's 13 px lower
+        second-line? #(text-in? (png %) 50 (+ 19 16) (+ 19 28))]
+    (contact-sheet/sheet! one [{:label "Laser 1" :frames [[]]}] small)
+    (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] small)
+    (is (text-in? (png two) 50 19 (+ 19 15)) "its first line")
+    (is (second-line? two) "a \\n starts a second line below it")
+    (is (not (second-line? one)) "which a one-line label leaves empty")))
 
 
 ;; cue-sheet!
