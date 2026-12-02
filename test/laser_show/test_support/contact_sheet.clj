@@ -6,7 +6,8 @@
 
    sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
    plays it, from cue-ticks, which plays it without the clock: each laser
-   as rendered, after its calibration and as it is sent (follow-up #11)."
+   as rendered and as it is sent, and after its calibration when asked
+   (follow-up #11)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -336,6 +337,11 @@
   "The stages of a laser's frame cue-sheet! can draw, in the engine's order."
   [:render :calibrated :sent])
 
+(def ^:private default-stages
+  "The stages cue-sheet! draws unless asked: what a laser's preview cell
+   shows and what it is sent."
+  [:render :sent])
+
 (defn- stage-frame
   "The frame laser pid draws of tick (cue-ticks') at stage: :render, what
    its preview cell shows (composed and fitted, before its calibration);
@@ -370,8 +376,8 @@
    at path (sheet!) of what it draws at 0, ¼ … 4 beats after it starts, a
    column per beat, and return path. The first row is the master view
    (every zone, as the preview's Master cell shows it). Then come the
-   lasers that are on, left to right, each with a row per stage, labelled
-   with its name and the stage:
+   lasers that are on, left to right, each with a row per stage of
+   :stages, labelled with its name and the stage:
    - :render, what it draws, composed and fitted as its engine does it,
      before its calibration (as its preview cell shows it);
    - :calibrated, after its projector effects (its calibration): what its
@@ -391,16 +397,18 @@
    opts: :state, the app state to play it in (default: the running app's,
    state/get-raw-state); :beats, the cue's beats to show (default 0, ¼ …
    4); :cell, a cell's side in px (default 80); :stages, each laser's rows,
-   in that order (default [:render :calibrated :sent]: all three, so the
-   sheet shows what reaches each laser and at which stage a difference
-   begins; a change upstream can look right in the preview yet be moved by
-   a calibration or cut by a safety zone, and a change to a projector
-   effect shows only below the render row).
+   in that order (default [:render :sent]: what the preview shows and what
+   reaches the laser, two rows a laser, which keeps a sheet short; when
+   they differ, [:render :calibrated :sent] shows the stage where the
+   difference starts, its calibration or its safety zone).
 
    Pure but for the PNG: it dispatches no event, writes neither app state
    nor show time, and publishes no tick, so no laser is sent anything. An
    effect or an engine stage that fails reports it as the clock's and the
-   engines' do (backend.output-errors).
+   engines' do (backend.output-errors). In a running app a sheet runs the
+   engines' real safety stage, and its calibrated row runs it without the
+   laser's zone: a laser whose zone is failing has its error cleared for a
+   moment and reported again, with a \"recovered\" line in the log.
 
    Before and after: when a change can alter what a laser draws
    (animation/, routing/, services/frame_service.clj, an effect), sheet
@@ -414,7 +422,7 @@
      (sheet/cue-sheet! \"debug-output/chase-before.png\" [0 0]) ; on master
      (sheet/cue-sheet! \"debug-output/chase-after.png\" [0 0])  ; on the branch
      (sheet/cue-sheet! \"debug-output/intro.png\" [:show id] {:beats [0 1 2 3 4]})
-     (sheet/cue-sheet! \"debug-output/sent.png\" [0 0] {:stages [:sent]})
+     (sheet/cue-sheet! \"debug-output/stages.png\" [0 0] {:stages [:render :calibrated :sent]})
 
    Without the app, pass a state, e.g. a fixture show on its rig:
    {:state (laser-show.routing.legacy-shows-test/open-show \"item-zones\")}.
@@ -422,7 +430,7 @@
    loads cljfx (through state.core), which starts JavaFX, and its thread
    keeps the JVM alive after the PNG is written."
   ([path k] (cue-sheet! path k {}))
-  ([path k {:keys [beats cell stages] :or {beats default-beats cell 80 stages all-stages} :as opts}]
+  ([path k {:keys [beats cell stages] :or {beats default-beats cell 80 stages default-stages} :as opts}]
    (when-not (and (sequential? stages) (every? (set all-stages) stages))
      (throw (ex-info "stages: any of :render, :calibrated and :sent" {:stages stages})))
    (let [state (or (:state opts)
