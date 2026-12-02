@@ -232,7 +232,7 @@ The lanes raised 13 more questions (the final reply of 2026-12-01). The owner ag
 
 | # | Decision | Lane |
 |---|---|---|
-| 1 | Fix `idn/hello.clj` from the specs: names stop at their zero padding (Hello §4.1.2, §4.2.3); a scan reply shorter than its 40-octet struct returns nil instead of throwing (§4.1.2); the command octet reads unsigned (§2.1). Service type 0x01 stays dropped: Stream §1.2 defines 0x80 as the laser projector, and 0x00-0x3F are reserved for interfaces | G1 |
+| 1 | Fix `idn/hello.clj` from the specs: names stop at their zero padding (Hello §4.1.2, §4.2.3); a scan reply shorter than its 40-octet struct returns nil instead of throwing (§4.1.2); the command octet reads unsigned (§2.1); a service of type 0x01 is kept as laser output. Hello §4.2.3 defers service types to IDN-Stream, which first defined them in rev 002 (0x80, §1.2); units from before then report 0x01, the number of the Laser Projector Graphic service mode (Stream §2.2), and Wireshark reads it the same way. Other types stay out | G1 |
 | 2 | **The spec decides.** Stream §2.1 (Chunk Type) and §6: a fragmented chunk is split across the data sections of several messages, and a chunk has one header. So a sequel fragment (0xC0) carries no chunk header: drop the 4 octets `fragmentation.clj` writes, and count them out of the budget. Fragmentation stays off by default | G1 |
 | 3 | `fake-dac/check` measures config to config: at most 250 ms (Stream §2.2, a SHALL). The engine must meet it at every frame rate. The Uni Bonn trace's 302 ms is recorded as that producer's deviation | G1 |
 | 4 | A paused show seeked past its end stops at its end | G2 |
