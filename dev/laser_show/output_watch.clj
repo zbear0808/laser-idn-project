@@ -131,6 +131,18 @@
 (defn- round1 [x]
   (/ (Math/round (* 10.0 (double x))) 10.0))
 
+(defn- frame-stats
+  "How many frames msgs (fake-dac/decode-all's, in arrival order) hold,
+   their samples, and their rate by arrival: {:frames :points :fps}."
+  [msgs]
+  (let [frames (filterv #(= stream/CHUNK_TYPE_FRAME_SAMPLES (:chunk-type %)) msgs)
+        points (mapv (comp count :samples) frames)
+        secs (when (< 1 (count frames))
+               (/ (- (long (:ns (peek frames))) (long (:ns (first frames)))) 1e9))]
+    {:frames (count frames)
+     :points (when (seq points) {:min (apply min points) :max (apply max points) :last (peek points)})
+     :fps (when (and secs (pos? secs)) (round1 (/ (dec (count frames)) secs)))}))
+
 (defn- summary
   "What fake received, for watch!'s result. With datagrams dropped by the
    :keep cap, what was kept counts from its first message with a
@@ -142,18 +154,11 @@
         start (if (pos? dropped)
                 (or (first (keep-indexed (fn [i m] (when (:has-config? m) i)) msgs)) (count msgs))
                 0)
-        kept (subvec kept start)
-        msgs (subvec msgs start)
-        frames (filterv #(= stream/CHUNK_TYPE_FRAME_SAMPLES (:chunk-type %)) msgs)
-        points (mapv (comp count :samples) frames)
-        secs (when (< 1 (count frames))
-               (/ (- (long (:ns (peek frames))) (long (:ns (first frames)))) 1e9))]
-    {:frames (count frames)
-     :points (when (seq points) {:min (apply min points) :max (apply max points) :last (peek points)})
-     :fps (when (and secs (pos? secs)) (round1 (/ (dec (count frames)) secs)))
-     :violations (dac/check kept)
-     :close-arrived? (close-pair? kept)
-     :dropped dropped}))
+        kept (subvec kept start)]
+    (merge (frame-stats (subvec msgs start))
+           {:violations (dac/check kept)
+            :close-arrived? (close-pair? kept)
+            :dropped dropped})))
 
 
 ;; Public API
