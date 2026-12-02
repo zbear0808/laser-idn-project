@@ -204,7 +204,8 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
 
-  # Unit and integration tests, then the JAR: about 3 min.
+  # The reflection check, unit and integration tests, then the JAR: about
+  # 3 min.
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -242,6 +243,12 @@ jobs:
     # soon as it loads and the runner has no display, so every test step uses
     # JavaFX's headless platform (the :test-ui-headless alias). The UI tests
     # run in the ui-tests jobs.
+    # The reflection check loads every src/ namespace, headless too: no
+    # reflection in the output path, no boxed math, no file over its count in
+    # test-resources/reflection-baseline.edn (agent practices 04 §5).
+    - name: Reflection check
+      run: clojure -M:linux:reflection
+
     - name: Run unit tests
       run: clojure -M:linux:test:test-ui-headless
     
@@ -260,3 +267,14 @@ jobs:
         name: laser-show-jar
         path: target/laser-show-*-standalone.jar
         retention-days: 30
+
+    # What a failing unit test wrote, such as a golden's pictures (agent
+    # practices 06 §5.2), as the UI jobs do.
+    - name: Upload unit test results
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: unit-test-results
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14
