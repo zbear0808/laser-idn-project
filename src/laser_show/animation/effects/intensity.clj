@@ -156,7 +156,8 @@
              ;; Peak brightness is always 1.0
              intensity (if (and (>= distance 0.0)
                                 (<= distance tail-length))
-                         (let [t (/ distance tail-length)
+                         (let [;; A modulator can take the tail to 0: then only the head is in it
+                               t (if (pos? tail-length) (/ distance tail-length) 0.0)
                                fade (calculate-fade wave-shape t)]
                            (+ min-val (* (- 1.0 min-val) fade)))
                          min-val)
