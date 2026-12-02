@@ -5,7 +5,8 @@
    evidence to look at, not a test: nothing compares it with anything.
 
    sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
-   plays it, from cue-ticks, which plays it without the clock."
+   plays it, from cue-ticks, which plays it without the clock: each laser
+   as rendered, after its calibration and as it is sent (follow-up #11)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -329,28 +330,53 @@
           (recur runtime more (cond-> ticks
                                 (contains? wanted b) (assoc b (tick playing runtime input-values now-ms)))))))))
 
+(def ^:private all-stages
+  "The stages of a laser's frame cue-sheet! can draw, in the engine's order."
+  [:render :calibrated :sent])
+
+(defn- stage-frame
+  "The frame laser pid draws of tick (cue-ticks') at stage: :render, what
+   its preview cell shows (composed and fitted, before its calibration);
+   :sent, the frame its engine sends (multi-engine's projector-frame,
+   through its calibration and then its safety zone); :calibrated, that
+   frame with the laser's safety zone left out of the tick, which
+   safety/apply-safety's default zone leaves as it is: what its safety
+   stage is given."
+  [tick pid stage]
+  (case stage
+    :render (some-> (:preview tick) deref (get-in [:projector-frames pid]) deref :frame)
+    :calibrated (#'multi-engine/projector-frame
+                 pid (update-in tick [:engine-inputs :projectors] #(cond-> % (contains? % pid) (update pid dissoc :safety))))
+    :sent (#'multi-engine/projector-frame pid tick)))
+
 (defn- cue-rows
   "The rows cue-sheet! draws of ticks (cue-ticks) at beats: the master
-   view's, then one per laser that's on, in the rig's order, each what its
-   preview cell shows."
-  [state ticks beats]
-  (let [previews (mapv #(some-> (get ticks (double %)) :preview deref) beats)
+   view's, then for each laser that's on, in the rig's order, a row per
+   stage of stages (stage-frame), labelled with its name and the stage."
+  [state ticks beats stages]
+  (let [at (mapv #(get ticks (double %)) beats)
         outputs (:outputs (:routing (val (first ticks))))]
-    (into [{:label "Master" :frames (mapv :points previews)}]
-          (comp (filter #(contains? outputs %))
-                (map (fn [pid]
-                       {:label (rig/projector-name state pid)
-                        :frames (mapv #(some-> (get-in % [:projector-frames pid]) deref :frame) previews)})))
-          (rig/effective-order (get-in state [:rig :order]) (:projectors state)))))
+    (into [{:label "Master" :frames (mapv #(some-> % :preview deref :points) at)}]
+          (for [pid (rig/effective-order (get-in state [:rig :order]) (:projectors state))
+                :when (contains? outputs pid)
+                stage stages]
+            {:label (str (rig/projector-name state pid) "\n" (name stage))
+             :frames (mapv #(stage-frame % pid stage) at)}))))
 
 (defn cue-sheet!
   "Sheet the cue at playback key k as the show clock plays it: write a PNG
    at path (sheet!) of what it draws at 0, ¼ … 4 beats after it starts, a
    column per beat, and return path. The first row is the master view
-   (every zone, as the preview's Master cell shows it), then a row per
-   laser that's on, left to right: what that laser draws, composed and
-   fitted as its engine does it, before its calibration and safety zone
-   (as its preview cell shows it).
+   (every zone, as the preview's Master cell shows it). Then come the
+   lasers that are on, left to right, each with a row per stage, labelled
+   with its name and the stage:
+   - :render, what it draws, composed and fitted as its engine does it,
+     before its calibration (as its preview cell shows it);
+   - :calibrated, after its projector effects (its calibration): what its
+     safety stage is given;
+   - :sent, after its safety zone: what it is sent.
+   The last two are its engine's own frames of the tick (multi-engine's
+   projector-frame).
 
    k is a grid cell, [col row], or a show: [:show id] (shows/play-key), or
    just its id. The cue plays alone from its top, as a press or Play starts
@@ -361,10 +387,17 @@
 
    opts: :state, the app state to play it in (default: the running app's,
    state/get-raw-state); :beats, the cue's beats to show (default 0, ¼ …
-   4); :cell, a cell's side in px (default 80).
+   4); :cell, a cell's side in px (default 80); :stages, each laser's rows,
+   in that order (default [:render :calibrated :sent]: all three, so the
+   sheet shows what reaches each laser and at which stage a difference
+   begins; a change upstream can look right in the preview yet be moved by
+   a calibration or cut by a safety zone, and a change to a projector
+   effect shows only below the render row).
 
    Pure but for the PNG: it dispatches no event, writes neither app state
-   nor show time, and publishes no tick, so no laser is sent anything.
+   nor show time, and publishes no tick, so no laser is sent anything. An
+   effect or an engine stage that fails reports it as the clock's and the
+   engines' do (backend.output-errors).
 
    Before and after: when a change can alter what a laser draws
    (animation/, routing/, services/frame_service.clj, an effect), sheet
@@ -378,13 +411,16 @@
      (sheet/cue-sheet! \"debug-output/chase-before.png\" [0 0]) ; on master
      (sheet/cue-sheet! \"debug-output/chase-after.png\" [0 0])  ; on the branch
      (sheet/cue-sheet! \"debug-output/intro.png\" [:show id] {:beats [0 1 2 3 4]})
+     (sheet/cue-sheet! \"debug-output/sent.png\" [0 0] {:stages [:sent]})
 
    Without the app, pass a state, e.g. a fixture show on its rig:
    {:state (laser-show.routing.legacy-shows-test/open-show \"item-zones\")}."
   ([path k] (cue-sheet! path k {}))
-  ([path k {:keys [beats cell] :or {beats default-beats cell 80} :as opts}]
+  ([path k {:keys [beats cell stages] :or {beats default-beats cell 80 stages all-stages} :as opts}]
+   (when-not (and (sequential? stages) (every? (set all-stages) stages))
+     (throw (ex-info "stages: any of :render, :calibrated and :sent" {:stages stages})))
    (let [state (or (:state opts)
                    (state/get-raw-state)
                    (throw (ex-info "No app state: pass :state, or run it where the app runs" {})))
          ticks (cue-ticks state k beats)]
-     (sheet! path (cue-rows state ticks beats) {:columns beats :corner "beat" :cell cell}))))
+     (sheet! path (cue-rows state ticks beats stages) {:columns beats :corner "beat" :cell cell}))))
