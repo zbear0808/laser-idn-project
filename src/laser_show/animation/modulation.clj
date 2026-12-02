@@ -5,7 +5,8 @@
    - Context creation for parameter resolution
    - Modulator type detection
    - Per-point detection for position-based modulators
-   - Parameter resolution (evaluating modulators)
+   - Parameter resolution (evaluating modulators), each value kept inside
+     the range of the parameter it drives once bound to it (bounded)
    
    Implementation details (evaluator functions) are in modulator-evaluators.clj
    Modulator registrations are in modulators.clj
@@ -172,6 +173,34 @@
   (-> (u/map-into :key :default (reg/get-params mod-type))
       (u/filter-vals some?)))
 
+(defn within
+  "v kept inside [lo, hi], either nil for no bound on that side: a number
+   past an end is that end, as a double; anything else, NaN included, is v."
+  [v lo hi]
+  (cond
+    (not (number? v)) v
+    (and (some? hi) (> (double v) (double hi))) (double hi)
+    (and (some? lo) (< (double v) (double lo))) (double lo)
+    :else v))
+
+(defn bounded
+  "config, the modulator of a parameter declared over [lo, hi] (either nil
+   for no bound on that side), with its value kept inside that range
+   wherever it is evaluated: evaluate-modulator, resolve-param (a
+   switched-off one's value too) and compile-per-point-modulator. Its own
+   :min and :max can be past the parameter's, from a file or a paste, and
+   some modulators pass their own (a Step's glide round, an Input past its
+   raw range): agent practices follow-up #5."
+  [config lo hi]
+  (assoc config ::bounds [lo hi]))
+
+(defn- in-bounds
+  "v kept inside the range config was bound to (bounded), if it was."
+  [v config]
+  (if-let [[lo hi] (::bounds config)]
+    (within v lo hi)
+    v))
+
 (defn evaluate-modulator
   "Evaluate a modulator config with the given context.
    Uses the modulator registry to look up the evaluator fn (hot path).
@@ -179,19 +208,22 @@
    A config whose :restart-on names a source (not :own) is evaluated at
    the time since that source's newest press (pulses/rebase; a Decay
    counts as once-mode).
-   Returns the calculated value, or default from :value/:min if evaluator not found."
+   Returns the calculated value, or default from :value/:min if evaluator
+   not found, inside the range the config was bound to (bounded)."
   [config context]
-  (if-let [eval-fn (reg/get-evaluator (:type config))]
-    (let [defaults (get-defaults-for-type (:type config))
-          full-config (merge defaults config)
-          source (:restart-on full-config)]
-      (eval-fn full-config
-               (if (or (nil? source) (= :own source))
-                 context
-                 (pulses/rebase context source (and (not= :decay (:type full-config))
-                                                    (not= :once (:loop-mode full-config)))))))
-    ;; Default fallback for unknown types
-    (get config :value (get config :min 0.0))))
+  (in-bounds
+   (if-let [eval-fn (reg/get-evaluator (:type config))]
+     (let [defaults (get-defaults-for-type (:type config))
+           full-config (merge defaults config)
+           source (:restart-on full-config)]
+       (eval-fn full-config
+                (if (or (nil? source) (= :own source))
+                  context
+                  (pulses/rebase context source (and (not= :decay (:type full-config))
+                                                     (not= :once (:loop-mode full-config)))))))
+     ;; Default fallback for unknown types
+     (get config :value (get config :min 0.0)))
+   config))
 
 
 ;; Parameter Resolution
@@ -201,7 +233,8 @@
   "Resolve a parameter value.
    - If the param is a modulator config map (pure data), evaluate it if :active? is true
    - If :active? is false, extract and return the static :value field or midpoint
-   - If it's a static value (number, string, etc.), return it as-is."
+   - If it's a static value (number, string, etc.), return it as-is.
+   A modulator's value is inside the range it was bound to (bounded)."
   [param context]
   (cond
     (not (modulator-config? param))
@@ -213,10 +246,11 @@
     :else
     ;; Inactive modulator - return :value field or fall back to midpoint
     (let [{:keys [min max value]} param]
-      (or value
-          (when (and min max)
-            (/ (+ (double min) (double max)) 2.0))
-          0.0))))
+      (in-bounds (or value
+                     (when (and min max)
+                       (/ (+ (double min) (double max)) 2.0))
+                     0.0)
+                 param))))
 
 (defn resolve-params
   "Resolve all parameters in a params map."
@@ -236,6 +270,7 @@
    1. Looks up the compiler from the registry
    2. Merges defaults with config
    3. Calls the compiler to produce an optimized function
+   4. Keeps its values inside the range config was bound to (bounded)
    
    If no compiler is registered for the modulator type, returns nil
    (caller should fall back to interpreter path).
@@ -248,8 +283,11 @@
   [config point-count]
   (when-let [compiler (reg/get-compiler (:type config))]
     (let [defaults (get-defaults-for-type (:type config))
-          full-config (merge defaults config)]
-      (compiler full-config point-count))))
+          full-config (merge defaults config)
+          f (compiler full-config point-count)]
+      (if-let [[lo hi] (::bounds config)]
+        (fn [x y idx] (within (f x y idx) lo hi))
+        f))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
