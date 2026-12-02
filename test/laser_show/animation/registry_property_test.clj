@@ -16,8 +16,8 @@
    - A modulator's value is finite and between its :min and :max; a
      per-point one gives the same value compiled as interpreted.
    - A parameter following a modulator is read by its effect inside the
-     :min and :max the effect declares for it (agent practices follow-up
-     #5), however far past them the modulator goes.
+     :min and :max the effect declares for it, however far past them the
+     modulator goes.
    What is exempt, and why, is in the tables below. A failure prints the
    seed, the input, and the input shrunk (test-support.walk/shrink): the
    frame's points, then the parameters, each cut kept while it still fails.

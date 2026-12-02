@@ -144,8 +144,7 @@
       (is (close? 3.0 (beats (run-at rt 1000.0) TL)) "resumed from where it paused"))))
 
 (deftest a-paused-show-made-shorter-moves-to-its-new-end-test
-  ;; Agent practices follow-up #4: however it gets shorter, the next tick
-  ;; reads its new length
+  ;; However it gets shorter, the next tick reads its new length
   (init! {} {tl (timeline {})})
   (handle! {:event/type :timeline/play :show-id tl :from 10.0})
   (handle! {:event/type :timeline/pause :show-id tl})

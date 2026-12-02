@@ -510,7 +510,7 @@
           "seeking to the same beat again is a new request"))))
 
 (deftest seek-past-the-end-stops-at-the-end-test
-  ;; Agent practices follow-up #4: the ruler can seek past the end
+  ;; The ruler can seek past the end
   (let [after (fn [s & events] (reduce #(:state (run %1 %2)) s events))
         paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/pause})]
     (testing "a paused show seeked past its 16 beats is asked to 16, and stays paused"

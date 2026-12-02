@@ -628,8 +628,8 @@
     (is (= :swap (:style (effects/resolve-effect-params {:effect-id :zone-pattern :params {:style :swap}} half-a-beat-in))))))
 
 
-;; A modulated parameter stays in its declared range (agent practices
-;; follow-up #5): Scale's X Scale runs -5 to 5
+;; A modulated parameter stays in its declared range: Scale's X Scale runs
+;; -5 to 5
 
 (def ^:private cc-7-up
   "A timing context with MIDI CC 7 on channel 1 all the way up."
@@ -675,7 +675,7 @@
 
 (deftest a-step-gliding-round-stays-inside-its-parameter-test
   ;; A Step's glide round carries on from the other end of its circle, so the
-  ;; parameter it drives doesn't stop at its end (agent practices follow-up #5)
+  ;; parameter it drives isn't held at its declared end
   (let [at (fn [effect-id k step pulse]
              (k (effects/resolve-effect-params {:effect-id effect-id :params {k step}} (assoc cc-7-up :pulses {:hit pulse}))))]
     (is (close-to? 135.0 (at :hue-shift :degrees
