@@ -2,7 +2,7 @@
 
 Bytes that other people's IDN software and hardware sent, for
 `test/laser_show/idn/reference_test.clj` (`laser-show.idn.reference-test`,
-plans/2026-12-01-agent-practices-review/07-differential-testing.md §5.1). They
+plans/2026-12-01-agent-practices-review/07-differential-testing.md@40257272 §5.1). They
 check our decoders, and the encoder's choices where it sends the same format,
 against something that doesn't share our reading of the specs.
 
@@ -53,7 +53,7 @@ are the document's (Source, below).
   | `IDN-scan-multiple-service-units.pcapng` | 8 792 | `f725cd2c5c1af21440705365aa17d5dc506ec1728f44bab37500da87b8c958c6` |
 
 - **Licence: none stated.** Neither the document nor the share gives one. So,
-  as decided in Q7 (plans/2026-12-01-agent-practices-review/00-overview.md),
+  as decided in Q7 (plans/2026-12-01-agent-practices-review/00-overview.md@40257272),
   only these short extracts are committed (7 of the three traces' 592 UDP
   datagrams, 11 740 octets) with this citation, and the traces themselves are
   not. Ask laser-light-lab@uni-bonn.de before adding more.

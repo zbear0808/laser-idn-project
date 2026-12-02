@@ -15,9 +15,9 @@
    Oracle-change: trailer.
 
    Where a trace breaks a spec, the test records that producer's deviation
-   (plans/2026-12-02-idn-conformance/00-overview.md); where the traces and
+   (plans/2026-12-02-idn-conformance/00-overview.md@40257272); where the traces and
    this repo differ, the difference is an open question in
-   plans/2026-12-01-agent-practices-review/as-built/d1.md. Neither is a
+   plans/2026-12-01-agent-practices-review/as-built/d1.md@40257272. Neither is a
    tolerance here."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -134,7 +134,7 @@
     (testing "dac/check finds that and nothing else: Stream §2.2 says the configuration SHALL be
               present every 200 or 250 ms on unreliable links, from one to the next. This
               producer's deviation, recorded, not a tolerance: the rule stays 250 ms
-              (plans/2026-12-02-idn-conformance/00-overview.md, C2)"
+              (plans/2026-12-02-idn-conformance/00-overview.md@40257272, C2)"
       (let [found (dac/check datagrams)]
         (is (= [{:rule :config :port 40119 :seq 273}] (mapv #(select-keys % [:rule :port :seq]) found)))
         (is (str/includes? (str (:detail (first found))) "301680"))))))
