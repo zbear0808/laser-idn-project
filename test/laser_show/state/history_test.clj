@@ -46,9 +46,9 @@
       (is (= "Main" (get-in d [:projectors :proj-1 :name])))
       (is (= 1 (count (get-in d [:chains :cue-chains [0 0] :items]))))
       ;; Runtime fields must NOT be in document state
-      (is (nil? (:playback d)))
-      (is (nil? (:backend d)))
-      (is (nil? (:ui d)))
+      (is (not (contains? d :playback)))
+      (is (not (contains? d :backend)))
+      (is (not (contains? d :ui)))
       (is (nil? (get-in d [:timing :beat-index]))))))
 
 (deftest rig-is-undoable-content-test

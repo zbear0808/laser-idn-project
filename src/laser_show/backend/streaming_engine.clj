@@ -228,9 +228,10 @@
    of this id left under [:engine id] goes: from now on the errors there
    are this run's."
   [engine]
-  (let [run (next-token)]
-    (locking (:thumbnail engine)
-      (reset! (:thumbnail engine) {:run-token run :session-token nil :knowledge :unknown :last-ok nil})
+  (let [run (next-token)
+        slot (:thumbnail engine)]
+    (locking slot
+      (reset! slot {:run-token run :session-token nil :knowledge :unknown :last-ok nil})
       (output-errors/forget! [:engine (:id engine)]))
     run))
 
@@ -238,14 +239,16 @@
   "Clear the slot if run still owns it (a start that failed, the streaming
    thread's end)."
   [engine run]
-  (locking (:thumbnail engine)
-    (swap! (:thumbnail engine) #(when-not (= run (:run-token %)) %))))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (swap! slot #(when-not (= run (:run-token %)) %)))))
 
 (defn- revoke-run!
   "Stop: whatever run owns the slot owns it no more (stop-all!)."
   [engine]
-  (locking (:thumbnail engine)
-    (reset! (:thumbnail engine) nil)))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (reset! slot nil))))
 
 (defn- owns?
   "Does run still own engine (no stop, newer start or thread end since)?
@@ -347,11 +350,12 @@
    or a newer start replaced reports nothing when it throws late, so the
    engine's next run never shows its error."
   [engine run e]
-  (locking (:thumbnail engine)
-    (when (owns? engine run)
-      (let [busy? (boolean (:busy? (ex-data e)))]
-        (reset! (:busy? engine) busy?)
-        (output-errors/report! [:engine (:id engine)] (if busy? (busy-message e) e))))))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (when (owns? engine run)
+        (let [busy? (boolean (:busy? (ex-data e)))]
+          (reset! (:busy? engine) busy?)
+          (output-errors/report! [:engine (:id engine)] (if busy? (busy-message e) e)))))))
 
 (defn- report-ok!
   "run's frame went out: its error under [:engine id], if any, is over
@@ -359,11 +363,12 @@
    the engine, as for report-error!: a stopped run's late return clears
    nothing of the next run's."
   [engine run]
-  (locking (:thumbnail engine)
-    (when (owns? engine run)
-      (output-errors/ok! [:engine (:id engine)])
-      (when @(:busy? engine)
-        (reset! (:busy? engine) false)))))
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (when (owns? engine run)
+        (output-errors/ok! [:engine (:id engine)])
+        (when @(:busy? engine)
+          (reset! (:busy? engine) false))))))
 
 (defn- reopen?
   "Whether a driver's error asks for its session to be closed and opened

@@ -119,7 +119,7 @@
     (is (= {:auto/left [(w 1)] :auto/right [(w 3)] :auto/center [(w 1) (w 3)] :auto/odd [(w 1)] :auto/even [(w 3)]}
            (select-keys groups five))
         "the others fold without it (D-33)")
-    (is (= [(w 2)] (:auto.laser/p2 groups)) "it keeps its own group")
+    (is (= [(w 2)] (get groups :auto.laser/p2)) "it keeps its own group")
     (is (= [(w 1) (w 3)] (:all (rig/ref-entries (rig/rig-inputs state)))))
     (is (= [:auto.laser/p2] (rig/refs-for state :p2)))
     (is (= [:graphics :auto.laser/p2]

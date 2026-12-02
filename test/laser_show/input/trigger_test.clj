@@ -1,7 +1,6 @@
 (ns laser-show.input.trigger-test
   "Unit tests for external trigger mapping, conversion, and learning."
   (:require [clojure.test :refer [deftest testing is]]
-            [laser-show.input.events :as events]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.events.handlers.input :as input-handlers]))
