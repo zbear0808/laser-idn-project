@@ -2045,7 +2045,7 @@
     (is (nil? (fx/sub-ctx (context s) subs/projector-driver-info :a)))))
 
 
-;; Settings → Add-ons (plans/2026-11-19-output-drivers/02 § D3)
+;; Settings → Add-ons (plans/2026-11-19-output-drivers/02@639000ae § D3)
 
 
 (deftest addon-rows-test
@@ -3216,7 +3216,7 @@
     (is (= [] (ps (np-state nil {} true))))))
 
 
-;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync R5, views)
+;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5, views)
 
 (def ^:private cdj-a #uuid "00000000-0000-0000-0000-0000000006a1")
 (def ^:private cdj-b #uuid "00000000-0000-0000-0000-0000000006a2")

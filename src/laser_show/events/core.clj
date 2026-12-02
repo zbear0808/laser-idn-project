@@ -658,7 +658,7 @@
 
 (defn- effect-system-open-folder
   "Effect that opens a folder in the OS's file manager, off the agent
-   thread (plans/2026-11-19-output-drivers/01 §4.4): it makes the folder if
+   thread (plans/2026-11-19-output-drivers/01@639000ae §4.4): it makes the folder if
    it is missing, then tries Desktop/open when OPEN is supported, then
    xdg-open on Linux. If none of that works it dispatches :on-failed with
    :path, the folder's full path, for a notice.

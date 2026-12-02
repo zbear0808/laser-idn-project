@@ -70,7 +70,7 @@
    Without :stable-id, it is the one routing.rig/stable-id gives. A new
    projector lists no group and plays All (:exclude-from-all? false).
    
-   Any other driver (plans/2026-11-19-output-drivers/01 §5.1): :driver,
+   Any other driver (plans/2026-11-19-output-drivers/01@639000ae §5.1): :driver,
    :driver-config (filled in by Add Manual, as reported by Scan) and :stable-id
    (required), and no :host, :port, :service-id or :output-config.
    
@@ -235,8 +235,8 @@
    - a projector added by hand, or known by its address, takes the unit's
      identity;
    - any other output is a new projector, disabled, with a free id and the
-     default calibration (another driver's: driver-projector-id, plans/
-     2026-11-19-output-drivers/01 §5.3).
+     default calibration (another driver's: driver-projector-id,
+     plans/2026-11-19-output-drivers/01@639000ae §5.3).
    :warnings (a discoverer that failed or timed out, a device left out) show
    as one :warning notice, after any move's.
    
@@ -349,7 +349,7 @@
    its form). Manual projectors are enabled by default. The Add Projector
    dialog closes, and opens blank next time.
    
-   With :driver other than :idn (plans/2026-11-19-output-drivers/01 §5.1),
+   With :driver other than :idn (plans/2026-11-19-output-drivers/01@639000ae §5.1),
    :driver-config is the typed field values, checked by driver/coerce-config
    against the driver's descriptor: the defaults fill in, and with any
    error, or a driver that isn't installed, nothing is added. Its stable id

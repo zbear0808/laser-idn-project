@@ -9,7 +9,7 @@
       :histories [{:id 1 :name \"HISTORY 001\" :tracks […]}]}
 
    The database is SQLCipher 4 with default parameters and one published
-   key, the same on every device (plans/2026-11-25-rekordbox-cdj-sync/01 §4).
+   key, the same on every device (plans/2026-11-25-rekordbox-cdj-sync/01@639000ae §4).
    It is opened through the SQLCipher support in io.github.willena/sqlite-jdbc,
    which beat-link already brings.
 

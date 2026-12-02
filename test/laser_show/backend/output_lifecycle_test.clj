@@ -710,7 +710,7 @@
     (is (empty? (output-runtime/registry)))))
 
 
-;; Drivers (plans/2026-11-19-output-drivers/01 §1.4, §5.5; 02 D1)
+;; Drivers (plans/2026-11-19-output-drivers/01@639000ae §1.4, §5.5; 02 D1)
 
 (defn- with-driver
   "Run f with rec's driver registered."

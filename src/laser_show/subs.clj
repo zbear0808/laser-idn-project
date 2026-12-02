@@ -760,7 +760,7 @@
 
 ;; Level 2: The rekordbox import dialog (views/dialogs/rekordbox_import.clj;
 ;; its state at [:ui :dialogs :rekordbox-import], events/handlers/
-;; rekordbox_import.clj; plans/2026-11-25-rekordbox-cdj-sync 02 R2-R3)
+;; rekordbox_import.clj; plans/2026-11-25-rekordbox-cdj-sync@639000ae 02 R2-R3)
 
 (defn rekordbox-import
   "The import dialog's state: :source :reading? :error :library
@@ -3069,7 +3069,7 @@
       (shows/timecode-problem library show-id))))
 
 
-;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync R5, views)
+;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5, views)
 ;; What the Sync column, the inspector's Follow and Alignment rows and the
 ;; now-playing bar read of a show's sync and of the deck that drives. Each
 ;; reads its own show's keys, and the driving deck through djlink-driving,

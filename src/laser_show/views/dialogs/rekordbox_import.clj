@@ -1,5 +1,5 @@
 (ns laser-show.views.dialogs.rekordbox-import
-  "File → Import from rekordbox… (plans/2026-11-25-rekordbox-cdj-sync 02
+  "File → Import from rekordbox… (plans/2026-11-25-rekordbox-cdj-sync@639000ae 02
    R2-R3): read a USB stick or an XML export, pick a playlist, a show per
    track, and how the shows sync (timecode one hour per track or back to
    back, follow the CDJs, or as they are), then Apply as one undo step.

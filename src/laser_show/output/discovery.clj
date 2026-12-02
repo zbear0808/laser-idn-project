@@ -1,5 +1,5 @@
 (ns laser-show.output.discovery
-  "Scan (plans/2026-11-19-output-drivers/01 §5.3): IDN's own discovery and
+  "Scan (plans/2026-11-19-output-drivers/01@639000ae §5.3): IDN's own discovery and
    every registered driver's :discover, all at once, each in its own future.
 
    - interfaces reads the machine's network interfaces as data, and

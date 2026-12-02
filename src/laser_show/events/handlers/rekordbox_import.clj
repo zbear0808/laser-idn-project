@@ -1,8 +1,8 @@
 (ns laser-show.events.handlers.rekordbox-import
-  "Event handlers for File → Import from rekordbox… (plans/2026-11-25-
-   rekordbox-cdj-sync 00 §6, 02 R2–R3): pick a stick or an XML export, a
-   playlist, a show per track, how the shows sync, then apply it to the
-   show library as one undo step.
+  "Event handlers for File → Import from rekordbox…
+   (plans/2026-11-25-rekordbox-cdj-sync@639000ae 00 §6, 02 R2–R3): pick a
+   stick or an XML export, a playlist, a show per track, how the shows
+   sync, then apply it to the show library as one undo step.
 
    State: [:ui :dialogs :rekordbox-import] (dialog-path), UI state, never
    saved or undone:
