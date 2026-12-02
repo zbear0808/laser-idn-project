@@ -94,7 +94,7 @@
    :fit nil})
 
 (def ^:const KEEPALIVE_INTERVALS
-  "A send comes at most this many frame intervals after the last
+  "A send comes at most this many frame intervals after the last attempt
    (max-gap-ns): 50 ms at 60 fps."
   3)
 
@@ -104,9 +104,9 @@
   35)
 
 (def ^:const MAX_GAP_MS
-  "A send comes at most this long after the last, at any frame rate: an
-   engine runs at MIN_FPS or more, and its keepalive comes at most this long
-   after the last send (max-gap-ns)."
+  "A send comes at most this long after the last attempt, at any frame rate:
+   an engine runs at MIN_FPS or more, and its keepalive comes at most this
+   long after the last attempt (max-gap-ns)."
   200)
 
 (def ^:const MIN_FPS
@@ -115,22 +115,26 @@
   (quot 1000 MAX_GAP_MS))
 
 (defn- max-gap-ns
-  "How long after the last send the next one comes at the latest, for frame
-   interval interval-ns: KEEPALIVE_INTERVALS intervals, one interval and
-   KEEPALIVE_SLACK_MS, or MAX_GAP_MS, whichever is least. That is 50 ms at
-   60 fps, 85 ms at 20, 135 ms at 10 and 200 ms at 6 or less. Paced by the
-   show clock, an engine that gets no tick for that long sends the newest
-   frame again (in discrete mode the DAC repeats the last frame anyway,
-   Stream §3.3); paced by itself, it sends every interval, which is never
-   longer.
+  "How long after the last attempt to send (one that failed, or a tick a
+   device-paced driver wasn't ready for, counts) the next one comes at the
+   latest, for frame interval interval-ns: KEEPALIVE_INTERVALS intervals, one
+   interval and KEEPALIVE_SLACK_MS, or MAX_GAP_MS, whichever is least. That
+   is 50 ms at 60 fps, 85 ms at 20, 135 ms at 10 and 200 ms at 6 or less.
+   Paced by the show clock, an engine that gets no tick for that long sends
+   the newest frame again (in discrete mode the DAC repeats the last frame
+   anyway, Stream §3.3); paced by itself, it sends every interval, which is
+   never longer.
 
    The sends keep the link alive (Hello §7.2: it times out after 1 s) and the
    IDN configuration within Stream §2.2's 250 ms. The driver sends it with a
    frame once its age plus one interval is 200 ms or more
    (idn-driver/should-resend-config?), so from one configuration to the next
    is less than 200 ms − the interval + the gap before the frame that
-   carries it: less than 235 ms at every rate, and 233.3 ms at 60 fps. That
-   leaves 15 ms for the thread to wake and build the frame."
+   carries it: less than 235 ms at every rate, and 233.3 ms at 60 fps. The
+   gap runs from one frame's timestamp, read as its send starts, to the
+   next one's, and the wait from the end of the attempt before, so the 15 ms
+   left must cover the previous frame's encode and send, the thread's
+   wake-up and the next frame's build."
   ^long [^long interval-ns]
   (min (* KEEPALIVE_INTERVALS interval-ns)
        (+ interval-ns (* KEEPALIVE_SLACK_MS 1000000))
@@ -150,8 +154,8 @@
      - :id - Names the engine in output-errors and its threads (default the
        driver's id)
      - :fps - Target frames per second (default 60), at least MIN_FPS: one
-       below it counts as MIN_FPS, so no two frames are more than MAX_GAP_MS
-       apart (max-gap-ns)
+       below it counts as MIN_FPS, so the engine's own pace never leaves more
+       than MAX_GAP_MS between frames (max-gap-ns)
      - :scan-rate - Points per second the projector draws (default
        idn-stream/DEFAULT_SCAN_RATE, clamped by idn-stream/clamp-scan-rate). It
        sets each frame's duration, so the galvos never run faster than it
@@ -465,7 +469,11 @@
      time between them: 10^6 / max(:interval-us, :frame-time-us). Smoothing
      each on its own keeps jitter in the sends from counting as a slow scan;
    - :scan-limited?: frames take more than 2 % longer to draw than the send
-     interval, so the scan rate, not the send rate, sets :draw-fps;
+     interval, so the scan rate, not the send rate, sets :draw-fps. An empty
+     frame lasts one interval at :fps, so an idle engine that a clock ticking
+     faster than its :fps paces (60 ticks a second, below 60 fps) reads
+     scan-limited at its :fps: the DAC holds each empty frame that long. The
+     app's engines run at 60 fps (docs/OUTPUT_DRIVERS.md §1.5);
    - :tick-to-send-us: how long after the show clock published a tick its
      frame went out (tick-to-send-us, nil for frames of no new tick)."
   ([stats now-ns duration-us packet-count target-us]
