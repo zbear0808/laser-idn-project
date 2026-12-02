@@ -72,13 +72,13 @@ Use the [project's reactive state rules](../../../docs/CLJFX_STATE_MANAGEMENT.md
 
 A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect: sheet a cue before (on master) and after with `laser-show.test-support.contact-sheet/cue-sheet!` (its docstring says how), read both PNGs, and name them in the as-built note, with what changed between them. A sheet is evidence for the reader, not a test.
 
-Under the master view, each laser that's on gets a row per stage, labelled with its name and the stage:
+By default each laser that's on gets two rows under the master view, labelled with its name and the stage: `render`, what its preview cell shows (composed and fitted, before its calibration), and `sent`, what the laser is sent (after its calibration and its safety zone). Two rows a laser keep a sheet short. A third stage, `calibrated`, is the frame after its projector effects, as its safety stage gets it. The calibrated and sent rows are the engine's own frames (`projector-frame` in `backend/multi_engine.clj`).
 
-- `render`: what its preview cell shows, composed and fitted, before its calibration;
-- `calibrated`: after its projector effects, as its safety stage gets it;
-- `sent`: after its safety zone, which is what the laser is sent.
+- When a difference shows in the render row, the change is upstream of the engine.
+- When only the sent row differs, sheet again with `{:stages [:render :calibrated :sent]}` to find the stage where it starts: in the calibrated row, a projector effect made it; only in the sent row, the safety zone did.
+- `{:stages [:sent]}` draws one row per laser. Any subset of the three, in any order, works.
 
-The calibrated and sent rows are the engine's own frames (`projector-frame` in `backend/multi_engine.clj`). So when a difference starts in the render row, the change is upstream of the engine; when it starts in the calibrated row, a projector effect made it; and when only the sent row differs, the safety zone did. `{:stages [:sent]}` draws one row per laser, and any subset in any order works. The sheet plays the cue as if no laser showed the test pattern or Identify.
+The sheet plays the cue as if no laser showed the test pattern or Identify. The mismatch sheet of `test/laser_show/routing/legacy_shows_test.clj` has the same two rows per laser (its render row is what the golden compares), then a row per preview cell.
 
 `LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
 
