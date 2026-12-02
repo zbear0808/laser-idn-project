@@ -1010,7 +1010,7 @@
     (testing "paused: it seeks too"
       (let [s' (-> s (send-event {:event/type :shows/toggle-play}) (send-event {:event/type :shows/seek :beat 2.0}))]
         (is (= 2.0 (get-in (intent s' ku) [:seek :beat])))))
-    (testing "past its 8 beats: to 8, and a paused one stays paused (agent practices follow-up #4); before 0: to 0"
+    (testing "past its 8 beats: to 8, and a paused one stays paused; before 0: to 0"
       (let [paused (send-event s {:event/type :shows/toggle-play})]
         (is (= [8.0 true] ((juxt (comp :beat :seek) :paused?) (intent (send-event paused {:event/type :shows/seek :beat 20.0}) ku))))
         (is (= 8.0 (get-in (intent (send-event s {:event/type :shows/seek :beat 20.0}) ku) [:seek :beat])))

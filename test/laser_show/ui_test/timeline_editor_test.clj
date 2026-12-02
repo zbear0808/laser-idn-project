@@ -246,9 +246,9 @@
       (some-> canvas .getUserData :interaction deref :preview-value :cue))))
 
 (deftest timeline-end-marker-drawn-in-trims-the-loop
-  ;; Agent practices follow-up #25. The end marker is drawn and grabbed only
-  ;; while the loop is off (layout/end-beat), so the loop here is off; the
-  ;; trim keeps it inside the show all the same, for when it's switched on.
+  ;; The end marker is drawn and grabbed only while the loop is off
+  ;; (layout/end-beat), so the loop here is off; the trim keeps it inside
+  ;; the show all the same, for when it's switched on.
   (let [robot (ui/robot)
         span (fn [cue] [(:timeline/length cue) (:loop cue)])
         committed #(span (get-in (state/get-raw-state) (show-path)))
@@ -275,6 +275,33 @@
         (events/dispatch! {:event/type :edit/undo})
         (ui/wait-for! #(= as-set (committed)))
         (is (= as-set (committed)))))))
+
+(deftest timeline-loop-dragged-past-the-end-stops-there
+  (let [robot (ui/robot)
+        loop-of #(:loop (get-in (state/get-raw-state) (show-path)))
+        as-set {:enabled? true :start 1.0 :duration 2.0}
+        stopped {:enabled? true :start 2.0 :duration 2.0}]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
+    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? true :start 1.0 :duration 2.0}})
+    (ui/wait-for! #(= as-set (loop-of)))
+    (let [before (undo-count)]
+      ;; 50 px per beat: the loop band (the ruler's bottom 6 px) grabbed in
+      ;; its middle, beat 2, and dragged 100 px right, to end at beat 5
+      (ui/drag-by! robot "#timeline-canvas" 100 33 100 0 {:steps 5 :hold? true})
+      (testing "while dragging, the preview stops the loop at the show's end, its length kept"
+        (ui/wait-for! #(= stopped (some-> (previewed-cue) :loop)))
+        (is (= stopped (some-> (previewed-cue) :loop)))
+        (is (= as-set (loop-of)) "nothing committed yet"))
+      (ui/release! robot)
+      (testing "released, it stops there too, in one undo step"
+        (ui/wait-for! #(= stopped (loop-of)))
+        (is (= stopped (loop-of)))
+        (is (= (inc before) (undo-count))))
+      (testing "one Undo puts it back"
+        (events/dispatch! {:event/type :edit/undo})
+        (ui/wait-for! #(= as-set (loop-of)))
+        (is (= as-set (loop-of)))))))
 
 
 (defn- scene-min-y ^double [^javafx.scene.Node n]

@@ -238,7 +238,7 @@
   (testing "a palette on a circle of 360: hues glide the short way"
     (is (close? 345.0 (pulses/step-value {:values [330 0] :wrap? true :order :up :glide 1.0} (pulse 0.5 :count 3)))
         "from 330 on to 0 (= 360) through 345, not back through 165"))
-  (testing "a glide round that passes an end of the Step's circle carries on from its other end (agent practices follow-up #5)"
+  (testing "a glide round that passes an end of the Step's circle carries on from its other end"
     (let [hue {:min -180.0 :max 180.0 :steps 4 :order :down :wrap? true :glide 1.0}]
       (is (close? -180.0 (pulses/step-value hue (pulse 0.0 :count 4))) "Hue Shift's Step from -180 down to 90")
       (is (close? 135.0 (pulses/step-value hue (pulse 0.5 :count 4))) "half way, -225 is 135: the same hue")

@@ -34,7 +34,7 @@
       (is (= 16.0 (:accumulated-beats r))))))
 
 (deftest a-held-timeline-past-its-length-moves-to-it-test
-  (testing "its show made shorter under it (agent practices follow-up #4): a paused one moves to the new end, still paused"
+  (testing "its show made shorter under it: a paused one moves to the new end, still paused"
     (let [r (tick (assoc (timeline-at 10.0) :paused? true) 0.5 {:length 6.0} no-loop)]
       (is (= [6.0 true] ((juxt :accumulated-beats :paused?) r)))))
   (testing "an ended one, its end not handled yet, too"

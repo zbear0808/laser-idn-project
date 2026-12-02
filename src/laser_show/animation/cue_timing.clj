@@ -138,8 +138,7 @@
    accumulated = effective beats), don't move while :paused?, and without an
    enabled loop stop at :length with :ended? true. A paused or ended one past
    :length moves to it: the show clock passes each tick's length, so a show
-   made shorter under its playhead, by any edit, is caught here (agent
-   practices follow-up #4). A cue with :decay-beats
+   made shorter under its playhead, by any edit, is caught here. A cue with :decay-beats
    (vibe mode) ends with :ended? true once its accumulated beats reach them
    while :hold? is false. Missing accumulators and phase keys count as 0, and
    a missing resync-rate as 4 beats.
