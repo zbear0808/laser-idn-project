@@ -12,6 +12,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.input.store :as input-store]
             [laser-show.routing.rig :as rig]
@@ -247,38 +248,47 @@
   "show-clock's render of runs: each cue's frames by target
    (frame-service/generate-frames-by-zone) at its run's timing and its
    tempo, with the tick's one render context, a grid cell's with its
-   column's default target. [{:cell :run :zone-frames} …]"
+   column's default target; and the context the projector effects run at,
+   the first run's timing at the global tempo with the tick's input values
+   (nil with no run). {:cues [{:cell :run :zone-frames} …] :projector-ctx}"
   [state input-values global runs pulses zone-ctx]
   (let [bpm (double (or (ex/bpm state) 120.0))
         render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)]
-    (mapv (fn [{:keys [cell run cue-chain] timing :cue-timing}]
-            (let [ctx (assoc (cue-timing/get-cue-timing-context timing (playback/cue-bpm cue-chain bpm))
-                             :input-values (:input-values render-ctx)
-                             :pulses (:pulses render-ctx))
-                  column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))]
-              {:cell cell
-               :run run
-               :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx
-                                                                   (assoc render-ctx :column-target column-target))}))
-          runs)))
+    {:cues (mapv (fn [{:keys [cell run cue-chain] timing :cue-timing}]
+                   (let [ctx (assoc (cue-timing/get-cue-timing-context timing (playback/cue-bpm cue-chain bpm))
+                                    :input-values (:input-values render-ctx)
+                                    :pulses (:pulses render-ctx))
+                         column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))]
+                     {:cell cell
+                      :run run
+                      :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx
+                                                                          (assoc render-ctx :column-target column-target))}))
+                 runs)
+     :projector-ctx (when (seq runs)
+                      (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
+                             :input-values (:input-values render-ctx)))}))
 
 (defn- tick
-  "What show-clock/tick! publishes of runtime's tick that the preview and
-   the engines draw from, {:cues :routing :preview}, worked out as tick!
-   does: the zone map in use at the global beats (with the Map cycle's
-   pick), its routing, what the zone stage reads, then every playing cue
-   rendered."
-  [state runtime input-values]
+  "What show-clock/tick! publishes of runtime's tick at now-ms that the
+   preview and the engines draw from, {:cues :projector-ctx :routing
+   :playing? :engine-inputs :preview}, worked out as tick! does: the zone
+   map in use at the global beats (with the Map cycle's pick), its routing,
+   what the zone stage reads, then every playing cue rendered, and what the
+   engines take from state (multi-engine/engine-inputs, now-ms its wall
+   clock)."
+  [state runtime input-values now-ms]
   (let [pulses (show-time/pulse-view runtime)
         beats (show-time/global-beats runtime)
         global (:global runtime)
         map-id (zone-maps/effective-map-id state beats (cycle-map state global input-values pulses beats))
         routing (rig/routing (rig/routing-inputs state map-id))
         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
-        cues (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx)]
-    {:cues cues
-     :routing routing
-     :preview (delay (frame-service/preview-data cues routing))}))
+        {:keys [cues] :as rendered} (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx)]
+    (assoc rendered
+           :routing routing
+           :playing? (boolean (get-in state [:playback :playing?]))
+           :engine-inputs (multi-engine/engine-inputs state now-ms)
+           :preview (delay (frame-service/preview-data cues routing)))))
 
 (defn- cue-key [k]
   (if (uuid? k) (shows/play-key k) k))
@@ -286,15 +296,18 @@
 (defn cue-ticks
   "The cue at playback key k (cue-sheet!'s k) in state, played alone from
    its top as the show clock plays it, at each of beats (the cue's beats,
-   at its tempo): {beat {:cues :routing :preview}}, what show-clock/tick!
-   publishes for the preview and the engines to draw from (the rendered
-   cues, the routing, and frame-service/preview-data as a delay). Show
-   time is stepped as the clock steps it (show-time/step), every quarter
-   beat from a fresh start; each tick is worked out as tick! works it out:
-   the zone map and its Map cycle, the routing, the zone stage's context,
-   the render. Pure: nothing is published, dispatched or written, and the
-   step's reports are dropped. A render or Map cycle that throws throws
-   here, where the clock would log it and draw nothing for it."
+   at its tempo): {beat snapshot}, what show-clock/tick! publishes for the
+   preview and the engines to draw from: the rendered cues (:cues), the
+   routing, frame-service/preview-data as a delay (:preview), and what the
+   engines read (:playing?, :projector-ctx, :engine-inputs), so
+   multi-engine's projector-frame makes each laser's frame from it as from
+   the clock's. Show time is stepped as the clock steps it
+   (show-time/step), every quarter beat from a fresh start; each tick is
+   worked out as tick! works it out: the zone map and its Map cycle, the
+   routing, the zone stage's context, the render. Pure: nothing is
+   published, dispatched or written, and the step's reports are dropped. A
+   render or Map cycle that throws throws here, where the clock would log
+   it and draw nothing for it."
   [state k beats]
   (let [k (cue-key k)
         cue (or (shows/cue-at state k)
@@ -311,9 +324,10 @@
            ticks (sorted-map)]
       (if (nil? b)
         ticks
-        (let [runtime (:runtime (show-time/step runtime playing nil (* (double b) ms-per-beat)))]
+        (let [now-ms (* (double b) ms-per-beat)
+              runtime (:runtime (show-time/step runtime playing nil now-ms))]
           (recur runtime more (cond-> ticks
-                                (contains? wanted b) (assoc b (tick playing runtime input-values)))))))))
+                                (contains? wanted b) (assoc b (tick playing runtime input-values now-ms)))))))))
 
 (defn- cue-rows
   "The rows cue-sheet! draws of ticks (cue-ticks) at beats: the master
