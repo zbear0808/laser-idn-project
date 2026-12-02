@@ -244,8 +244,8 @@ jobs:
     # JavaFX's headless platform (the :test-ui-headless alias). The UI tests
     # run in the ui-tests jobs.
     # The reflection check loads every src/ namespace, headless too: no
-    # reflection in the output path, no boxed math, no file over its count in
-    # test-resources/reflection-baseline.edn (agent practices 04 §5).
+    # reflection in the output path, no boxed math, no file over or under its
+    # count in test-resources/reflection-baseline.edn (agent practices 04 §5).
     - name: Reflection check
       run: clojure -M:linux:reflection
 

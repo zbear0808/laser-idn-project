@@ -92,7 +92,7 @@ clj -M:test-ui:<platform>:test-ui-headless             # the whole suite (see Pa
 
 Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse, and on macOS the terminal needs Accessibility permission.
 
-**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call.
+**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call, and lower the baseline in the same commit as the fix (the check fails on a file under its count too).
 
 ## Testing
 
