@@ -19,6 +19,35 @@
   (vec (repeat n [0.0 0.0 1.0 1.0 1.0])))
 
 
+;; The contract's fragments (plans/2026-12-02-idn-conformance/00-overview.md,
+;; C1): five points at 8/8, a 44-octet MTU, a first fragment of 2 samples and
+;; one sequel of 3. Expected octets are literals from Stream §2.1, §2.2, §6
+
+(def ^:private c1-frame
+  [[-1.0 -1.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0] [0.5 0.5 1.0 0.0 0.0]
+   [1.0 1.0 0.0 1.0 0.0] [-0.5 0.5 0.0 0.0 1.0]])
+
+(defn- c1-fragments []
+  (sut/frame->fragmented-packets (idn-stream/create-packet-buffer) c1-frame 0 4096 160
+                                 :output-config compact-config :service-id 1 :target-mtu 44))
+
+(defn- unsigned-octets [^bytes b]
+  (mapv #(bit-and (long %) 0xFF) b))
+
+(deftest first-fragment-octets-test
+  (testing "C1's first fragment: channel message header (CNL 0xC0: configuration follows; chunk type
+            0x03), configuration, tags X Y R G B NOP, chunk header (duration 160 µs), samples 0 and 1"
+    (let [fragments (c1-fragments)]
+      (is (= 2 (count fragments)))
+      (is (= [0x00 0x28 0xC0 0x03 0x00 0x00 0x10 0x00
+              0x03 0x01 0x01 0x02
+              0x42 0x00 0x42 0x10 0x52 0x7E 0x52 0x14 0x51 0xCC 0x40 0x00
+              0x00 0x00 0x00 0xA0
+              0x81 0x81 0x00 0x00 0x00 0x00
+              0x00 0x00 0xFF 0xFF 0xFF 0x00]
+             (unsigned-octets (first fragments)))))))
+
+
 ;; calculate-max-points-per-fragment Tests
 
 
