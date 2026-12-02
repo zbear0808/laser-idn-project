@@ -5,9 +5,9 @@
    - any boxed-math warning (only files that opt in to *unchecked-math*
      :warn-on-boxed print them);
    - any other file with more warnings than its count in baseline-file;
-   - any file with fewer: the commit that hinted it lowers its count (a
-     file with none has no entry);
-   - a namespace that doesn't load.
+   - any file with fewer: the commit that hinted it lowers its count, and a
+     file with none has no entry (an entry of 0 fails too);
+   - a namespace that doesn't load (then its file's count isn't checked).
 
    Counts only go down. Run it with a platform alias, e.g.
    clj -M:mac-arm:reflection (agent practices 04 §5). It is not a test: the
@@ -50,13 +50,19 @@
                  (into [] (keep #(try (require %) nil (catch Throwable t [% t]))) nses))]
     {:lines (distinct (str/split-lines (str err))) :failed failed}))
 
+(defn- ns-file
+  "The resource path of namespace ns's source, as warnings name it."
+  [ns]
+  (str (-> (name ns) (str/replace "-" "_") (str/replace "." "/")) ".clj"))
+
 (defn- report
   "What failed, as lines to print."
   [found failed base]
   (let [hot? #(re-matches hot %)
         counted (remove (fn [[_ kind file]] (or (hot? file) (= kind "Boxed math"))) found)
         counts (frequencies (map #(nth % 2) counted))
-        over (sort (for [[file n] counts :when (> n (get base file 0))] file))]
+        over (sort (for [[file n] counts :when (> n (get base file 0))] file))
+        unloaded (set (map (comp ns-file first) failed))]
     {:errors
      (concat
       (for [[n ^Throwable t] failed
@@ -72,8 +78,12 @@
                            ": type-hint the new call, don't raise the baseline.")
                       (for [[line _ f] counted :when (= f file)] line)))
               over)
-      (sort (for [[file n] base :when (< (get counts file 0) n)]
-              (str "Lower the baseline: " file " now has " (get counts file 0) " (" baseline-file ")"))))
+      (sort (for [[file n] base
+                  :let [now (get counts file 0)]
+                  :when (and (not (unloaded file)) (or (zero? now) (< now n)))]
+              (if (zero? now)
+                (str "Lower the baseline: " file " now has none: delete its entry (" baseline-file ")")
+                (str "Lower the baseline: " file " now has " now " (" baseline-file ")")))))
      :total (count counted)}))
 
 (defn -main [& _]

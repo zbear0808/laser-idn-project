@@ -426,10 +426,9 @@
    refs; with none left the key goes and the level inherits), a column
    default goes, the show default is none (All), a map lane is left empty
    and an override goes; a preview cell shows the master view (nil); a
-   zone pattern drops it from its places and
-   steps, and a source of it goes (map-pattern-refs). Membership lists are
-   left alone. Returns state itself (identical?) when nothing names an old
-   id."
+   zone pattern drops it from its places and steps, and a source of it
+   goes (map-pattern-refs). Membership lists are left alone. Returns state
+   itself (identical?) when nothing names an old id."
   [state smap]
   (if (empty? smap)
     state

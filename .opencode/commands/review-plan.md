@@ -35,7 +35,7 @@ Each agent's prompt must include its area, its scope, its output path (`OUT/<fil
 
 ## After all agents finish
 
-Write `OUT/00-overview.md` containing:
+Write `OUT/00-overview.md`. Under its title, put the header `.agents/skills/next-plan/plans_check.clj` reads: `**Status:** Review (DATE)   **Last verified against:** <HEAD's short hash>`. Then:
 - A table of area plans with finding counts.
 - **Cross-cutting themes**: issues reported by two or more areas, with one central fix each.
 - **Ranked priorities** grouped into phases: Phase 0 safety net (tests/CI), Phase 1 quick correctness wins, Phase 2 structural fixes, Phase 3 performance and polish. Tag each item with the area numbers.

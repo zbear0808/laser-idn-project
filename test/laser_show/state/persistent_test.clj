@@ -286,7 +286,8 @@
           (str show ": the file has it"))
       (is (not (contains? (get-in loaded [:config :preview]) :zone-group-filter)) show)
       (is (seq (get-in loaded [:config :preview :grid-cells])) (str show ": the rest of the preview stays"))
-      (is (false? (get-in loaded [:project :dirty?])) (str show ": dropped before the baseline, not an unsaved change"))))
+      (is (= (history/extract-document-state loaded) (get-in loaded [:project :saved-document]))
+          (str show ": dropped before the saved baseline was taken, so opening it isn't an unsaved change"))))
   (testing "one naming a built-in that Z2 converts goes too, and a save writes none"
     (let [files (assoc-in (pre-z2-show-files) ["project-metadata.edn" :config :preview :zone-group-filter] :left)
           loaded (persistent/apply-loaded-project (domains/build-initial-state) files "old.zip")]
