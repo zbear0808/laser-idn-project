@@ -10,9 +10,8 @@
    (css/all-stylesheet-urls) => vector of all CSS URLs for :stylesheets
    
    Access theme colors via accessor functions:
-   (css/bg-primary)      => \"#1E1E1E\"
-   (css/accent-success)  => \"#4CAF50\"
-   (css/status-color :online) => \"#4CAF50\""
+   (css/bg-primary)      => \"#121212\"
+   (css/accent-success)  => \"#3D8B40\""
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]
             [laser-show.css.typography :as typography]

@@ -163,7 +163,7 @@
      - :port - Target UDP port (default 7255)
      - :channel-id - IDN channel ID for message header (default 0)
      - :service-id - IDN service ID for config header (default 0) - targets specific laser output
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :scan-rate - Points per second the projector draws (see create-driver-engine)
      - :target-mtu - Target MTU for fragmentation (default 1400)
      - :fragmentation-enabled? - Enable application-layer fragmentation (default false).

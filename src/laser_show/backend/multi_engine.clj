@@ -53,7 +53,7 @@
 ;; Logging is controlled by dev-config/idn-stream-logging? (disabled by default)
 
 (def ^:private routing-log-counter (atom 0))
-(def ^:const ROUTING_LOG_INTERVAL 300) ;; Log routing info every N frames (~5 seconds at 60fps)
+(def ^:const ROUTING_LOG_INTERVAL 300) ;; Log routing info every N frames, counted over all projectors (~5 seconds at 60fps with one)
 
 
 ;; Frame Provider Creation

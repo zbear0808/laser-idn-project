@@ -735,7 +735,9 @@
                                           {:fx/type projector-add-effect-menu
                                            :projector-id projector-id}]}
                               {:fx/type projector-effects-sidebar
-                               :fx/key projector-id  ;; Force recreation when projector changes to avoid stale closures
+                               ;; A fresh list per projector. Not a stale-closure fix: the list
+                               ;; editor reads its target from :user-data when input comes (list.clj)
+                               :fx/key projector-id
                                :projector-id projector-id}
                               {:fx/type :separator}
                               {:fx/type :button

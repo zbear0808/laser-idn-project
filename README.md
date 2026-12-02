@@ -47,7 +47,7 @@ Implements ILDA Digital Network Hello Protocol and IDN Stream Protocol:
 
 **IDN Hello Default Port**: UDP 7255
 
-Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [`src/laser_show/backend/idn_stream.clj`](src/laser_show/backend/idn_stream.clj) and [`src/laser_show/backend/streaming_engine.clj`](src/laser_show/backend/streaming_engine.clj).
+Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [`src/laser_show/idn/stream.clj`](src/laser_show/idn/stream.clj) (the IDN-Stream encoding) and [`src/laser_show/backend/streaming_engine.clj`](src/laser_show/backend/streaming_engine.clj) (one streaming thread per projector). Other outputs plug in as drivers: see [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
 
 ## Input System
 
@@ -67,7 +67,7 @@ The **Shows** tab is the project's library of timelines. Choose **+ New Show** f
 
 In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
 
-[See the Shows tab with a show playing and two shows enabled for timecode.](test-results/shows-library.png)
+[See the Shows tab with a show playing and two shows enabled for timecode.](docs/images/shows-library.png)
 
 From the REPL:
 
@@ -174,11 +174,10 @@ clj -M:win:test history          # unit tests with "history" in the name
 ```
 
 The TestFX UI tests live in `test/laser_show/ui_test/`, one namespace per
-feature (toolbar, main window, grid, trigger editor, menu bar, preview, cue
-chain list, timeline editor). Add `:test-ui-headless` to run them in the
-background: no windows, no mouse movement, no display needed. It uses the
-headless platform built into JavaFX 26+, so it works the same on Windows,
-macOS and Linux (and in CI):
+feature area (`--list` below prints them all). Add `:test-ui-headless` to run
+them in the background: no windows, no mouse movement, no display needed. It
+uses the headless platform built into JavaFX 26+, so it works the same on
+Windows, macOS and Linux (and in CI):
 
 ```bash
 clj -M:test-ui:win:test-ui-headless --list        # list every UI test

@@ -202,7 +202,6 @@
   ;;   clj -M:test-ui:win:test-ui-headless tap-tempo  ; tests matching "tap-tempo"
   ;;   clj -M:test-ui:win:test-ui-headless            ; whole suite
   ;;   clj -M:test-ui:win:test-ui-headless --shard 2/4  ; 2nd of 4 parts (CI runs all 4 at once)
-  ;; The LLM vision helpers (ui_test/cases) also need a .env file (see .env.example).
   :test-ui
   {:extra-paths ["test"]
    :jvm-opts ["-Djavafx.enablePreview=true"
@@ -211,8 +210,7 @@
               "--add-exports=javafx.graphics/com.sun.javafx.application=ALL-UNNAMED"
               "--add-exports=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED"
               "--add-opens=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED"]
-   :extra-deps {org.clojure/data.json {:mvn/version "2.5.1"}
-                io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
+   :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
                                                       :git/sha "dfb30dd"}
                 org.testfx/testfx-core {:mvn/version "4.0.18"}}
    :main-opts ["-m" "laser-show.test-runner"
@@ -239,16 +237,4 @@
 
   :build
   {:deps {io.github.clojure/tools.build {:mvn/version "0.10.6"}}
-   :ns-default build}
-
-  :repl-mcp {:main-opts ["-m" "is.simm.repl-mcp"]
-             :extra-paths ["test"] ;; If you want it to be able to run the tests
-             ;; Option for clj-async-profiler
-             :jvm-opts ["-Djavafx.enablePreview=true"
-                        "-Djavafx.suppressPreviewWarning=true"
-                        "-Djdk.attach.allowAttachSelf"
-                        "-XX:+UnlockDiagnosticVMOptions"
-                        "-XX:+DebugNonSafepoints"
-                        "-XX:+EnableDynamicAgentLoading"
-                        "--enable-native-access=ALL-UNNAMED"]
-             :extra-deps {is.simm/repl-mcp {:git/url "https://github.com/simm-is/repl-mcp" :git/sha "latest-sha"}}}}}
+   :ns-default build}}}

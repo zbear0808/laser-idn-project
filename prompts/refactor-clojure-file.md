@@ -50,7 +50,7 @@ You are an expert Clojure developer. Your task is to refactor the provided Cloju
    - Boolean keywords should end with `?` (e.g., `:active?`)
    - Boolean symbols should end with `?` (e.g., `active?`)
 
-10. **Minimize comments** - Code should be self-documenting through clear naming
+10. **Comments say why, not what** - Code should be self-documenting through clear naming. Delete comments that restate the code, section headers and history; keep the ones that give a reason (a JavaFX quirk, a spec rule, a thread-safety argument)
 
 ### Utility Functions Available
 

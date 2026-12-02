@@ -71,17 +71,17 @@ If you use VS Code with Calva, starting a REPL should automatically launch the a
 
 ### Start a REPL for Interactive Development
 
-The aliases are composable - combine them as needed:
+The aliases are composable - combine them as needed. `:repl` comes last, so its nREPL server starts instead of the app; connect your editor and run `(start)`:
 
 ```bash
 # Basic development (Windows)
-clj -M:dev:jfr:laser-show:win
+clj -M:win:dev:jfr:laser-show:repl
 
-# Development (macOS)
-clj -M:dev:jfr:laser-show:mac
+# Development (macOS; use :mac-arm on Apple Silicon)
+clj -M:mac:dev:jfr:laser-show:repl
 
 # Development (Linux)
-clj -M:dev:jfr:laser-show:linux
+clj -M:linux:dev:jfr:laser-show:repl
 
 # REPL-only (no app, just nREPL server - needs platform)
 clj -M:win:repl
@@ -92,6 +92,7 @@ clj -M:win:repl
 - **`:laser-show`** - JVM opts (ZGC, native-access) + main entry point
 - **`:dev`** - Dev mode flag, async-profiler support, extra dev dependencies
 - **`:jfr`** - Java Flight Recorder continuous recording (5min rolling buffer)
+- **`:repl`** - nREPL server for your editor; without it, `:laser-show` starts the app with no REPL
 
 ### VS Code with Calva
 
@@ -110,13 +111,14 @@ clj -M:win:repl
 For performance analysis, see [docs/PROFILING.md](docs/PROFILING.md).
 
 **Quick JFR profiling:**
-1. Start with `:jfr` alias: `clj -M:dev:laser-show:jfr:win` (use your platform alias)
+1. Start with the `:jfr` alias: `clj -M:win:dev:jfr:laser-show:repl` (use your platform alias)
 2. Open JDK Mission Control and connect to the running JVM
-3. The "continuous" recording is already running with 5-minute history
-4. Dump recordings from REPL:
+3. The "continuous" recording is already running with 5-minute history; save it from Mission Control, or with `jcmd <pid> JFR.dump name=continuous filename=my-recording.jfr`
+4. Or record from the REPL: this is a recording of its own, not the `:jfr` alias's, and the dump goes to `profiling-results/jfr/`
    ```clojure
    (require '[laser-show.profiling.jfr-profiler :as jfr])
-   (jfr/dump-recording "my-recording.jfr")
+   (jfr/start-recording!)
+   (jfr/dump-recording! "my-recording.jfr")
    ```
 
 ### Running Tests
