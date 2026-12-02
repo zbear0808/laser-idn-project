@@ -1,12 +1,12 @@
 # The encoder's garbage
 
 **Status:** Proposed (low priority, 2026-12-02)   **Last verified against:** `af7e3825` (the base of `agent-practices-review/followups`)
-**Depends on:** none   **Supersedes:** none   **Related findings:** agent practices review 16 §5 and follow-up #7; `as-built/d4.md`'s findings
+**Depends on:** none   **Supersedes:** none   **Related findings:** agent practices review 16 §5 (`plans/2026-12-01-agent-practices-review/16-perf-scorecards.md@40257272`) and follow-up #7; `plans/2026-12-01-agent-practices-review/as-built/d4.md@40257272`'s findings
 
-Tier 1: no state, events, effects or wire bytes change. Checked against the base only: lane G1 is changing `idn/fragmentation.clj`, `idn/hello.clj` and the IDN driver's config resend at the same time, so this brief changes none of them. The encode runs on each projector's streaming thread, at the engine's frame rate (sanitize at `backend/streaming_engine.clj:536`, encode and send in `idn/driver.clj:189`).
+Tier 1: no state, events, effects or wire bytes change. Checked against `af7e3825`, before the IDN conformance work (`plans/2026-12-02-idn-conformance/00-overview.md@40257272`) changed `idn/fragmentation.clj`, `idn/hello.clj`, `idn/stream.clj`'s parser and the IDN driver: re-check the lines cited here first. This brief changes none of those. The encode runs on each projector's streaming thread, at the engine's frame rate (sanitize at `backend/streaming_engine.clj:536`, encode and send in `idn/driver.clj:189`).
 
 ## Repro
-`clj -M:mac-arm:test scorecard`: `encode` (`test/laser_show/perf/scorecard_test.clj:138`: `sanitize-frame`, `frame->packet` and `wrap-channel-message` on 1,000 points) counts **488,930 bytes per call** for an 8,024-byte packet (60.9×). Counted 2026-12-02 on an Apple M1 (16 GB), Homebrew OpenJDK 25.0.5, the counting JVM's `-XX:-DoEscapeAnalysis -XX:+UseSerialGC -Xmx1g`, load 2.1–2.3. A probe (`as-built/g5.md`: ThreadMXBean, 3,000 calls to warm up, 500 counted, a fresh JVM per number, same machine, load 2–10) splits it by step:
+`clj -M:mac-arm:test scorecard`: `encode` (`test/laser_show/perf/scorecard_test.clj:138`: `sanitize-frame`, `frame->packet` and `wrap-channel-message` on 1,000 points) counts **488,930 bytes per call** for an 8,024-byte packet (60.9×). Counted 2026-12-02 on an Apple M1 (16 GB), Homebrew OpenJDK 25.0.5, the counting JVM's `-XX:-DoEscapeAnalysis -XX:+UseSerialGC -Xmx1g`, load 2.1–2.3. A probe (`plans/2026-12-01-agent-practices-review/as-built/g5.md@40257272`, with its source: ThreadMXBean, 3,000 calls to warm up, 500 counted, a fresh JVM per number, same machine, load 2–10) splits it by step:
 
 | JVM | encode | sanitize | packet | wrap |
 |---|---|---|---|---|
@@ -28,9 +28,10 @@ The rest: `into` putting the dark point in front (`idn/frame_rules.clj:27`, 5.7 
 - **The wire bytes don't change:** the same clamping, the same truncation (`(short …)` and `(int …)` truncate as a `long` cast does), NaN still encodes as 0. `laser-show.idn.reference-test`, `laser-show.idn.wire-property-test` and `laser-show.backend.idn-stream-test` stay green with no change to them, as do `laser-show.idn.output-config-test`, `laser-show.idn.frame-rules-test/sanitize-examples-test`, `…/sanitize-invariants-test` and `laser-show.output.sample-format-test`.
 - `laser-show.perf.scorecard-test/allocation-scorecard-test`: `encode`'s baseline in `test/laser_show/perf/scorecard.edn` goes down in the same commit (the test fails below × 0.85 until it does). About 27 KB is expected, *unverified* until counted. The commit quotes the probe's escape-analysis-on row before and after.
 - Lint at `--fail-level warning`, and `clj -M:mac-arm:reflection` adds no reflection in `idn/`.
+- `idn/frame_rules.clj` is on AGENTS.md's safety ask-first list. Change 2 is a refactor that leaves its assertions alone, which the list leaves free; its commit carries `Safety-reviewed:` all the same, or CI warns.
 
 ## Out of scope
-- The copies (source 3): removing one changes what `frame->packet` returns, which `fragmentation.clj` and the driver use, and G1 owns those now. A later brief, after G1 merges.
+- The copies (source 3): removing one changes what `frame->packet` returns, which `fragmentation.clj` and the driver use. A later brief.
 - Fragmented frames and `frame->packet-with-config` (they share the conversions, so change 1 helps them for nothing); the `chain-*` and `tick` metrics; times (no µs claim here).
 
 ## As built
