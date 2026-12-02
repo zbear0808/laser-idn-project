@@ -55,14 +55,6 @@
 
 (defn- signed-16 [v] (if (>= (long v) 0x8000) (- (long v) 0x10000) v))
 
-(defn- unpadded
-  "A name field's text without its zero padding (Hello §4.1.2, §4.2.3: the
-   field is padded with binary zeros). hello/parse-* keep the padding,
-   because str/trim leaves U+0000 (as-built d1). Only zeros at the end are
-   cut, so anything else in the name still fails."
-  [s]
-  (str/replace s #"\u0000+$" ""))
-
 
 (deftest fixtures-are-as-fetched-test
   (testing "each fixture is the one fetched, octet for octet"
@@ -189,7 +181,8 @@
           "0x01: RT alone (Hello §4.1.2)")
       (is (= "07 01 00 04 A3 93 DB FB 00 00 00 00 00 00 00 00" (:unit-id parsed))
           "7 octets: category 0x01, the EUI-48 00:04:A3:93:DB:FB, then zeros (Hello §4.1.2)")
-      (is (= "Graphics1" (unpadded (:host-name parsed)))))))
+      (is (= "Graphics1" (:host-name parsed))
+          "the name ends where its zero padding begins (Hello §4.1.2)"))))
 
 (deftest service-map-test
   (testing "a unit with one service, Center (page 9)"
@@ -201,8 +194,9 @@
              (dissoc parsed :services))
           "Hello §4.2.2, §4.2.3")
       (is (= [{:service-id 1 :service-type 0x80 :flags {:default-service false} :relay-number 0 :name "Center"}]
-             (mapv #(update % :name unpadded) (:services parsed)))
-          "type 0x80, a standard laser projector (Stream §1.2)")))
+             (:services parsed))
+          "type 0x80, a standard laser projector (Stream §1.2)")
+      (is (= (:services parsed) (hello/filter-laser-services (:services parsed))) "a laser output")))
   (testing "a unit with ten (page 10), each of type 0x01"
     (let [parsed (hello/parse-service-map-response (fixture "scan-multiple-17.bin"))]
       (is (= [4 24 0 10] ((juxt :struct-size :entry-size :relay-count :service-count) parsed)))
@@ -210,4 +204,7 @@
       (is (= (repeat 10 0x01) (map :service-type (:services parsed))))
       (is (= ["Left 3" "Left 2" "Left 1" "Center" "Right 1" "Right 2" "Right 3"
               "Graphic 1 (Graphic)" "Graphic 2 (Graphic)" "Graphic 3 (Graphic)"]
-             (map (comp unpadded :name) (:services parsed)))))))
+             (map :name (:services parsed))))
+      (is (= (:services parsed) (hello/filter-laser-services (:services parsed)))
+          "each a laser output: Stream rev 002 defined the service types (§1.2, §7.2), and a unit
+           made before it says 0x01 (Hello §4.2.3 leaves the types to IDN-Stream)"))))
