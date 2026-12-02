@@ -60,7 +60,7 @@
   ;; Dev extras - combine with :laser-show for full dev environment
   ;; Use: clj -M:dev:laser-show
   :dev
-  {:extra-paths ["dev"]
+  {:extra-paths ["dev" "test"] ; test/: the loopback stand-ins dev/laser_show/output_watch.clj uses
    :jvm-opts ["-Dlaser-show.dev=true"
               ;; Required for clj-async-profiler
               "-Djdk.attach.allowAttachSelf"
