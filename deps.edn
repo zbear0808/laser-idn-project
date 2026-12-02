@@ -71,8 +71,11 @@
   :dev
   {:extra-paths ["dev" "test"] ; test/: the loopback stand-ins dev/laser_show/output_watch.clj uses
    :jvm-opts ["-Dlaser-show.dev=true"
-              ;; Required for clj-async-profiler
+              ;; Attach to this JVM: clj-async-profiler (below) profiles
+              ;; with an agent it attaches, and nREPL stops an eval that
+              ;; ignores its interrupt with one (Java 21 and later)
               "-Djdk.attach.allowAttachSelf"
+              ;; For clj-async-profiler
               "-XX:+UnlockDiagnosticVMOptions"
               "-XX:+DebugNonSafepoints"
               "-Dclj-async-profiler.output-dir=./profiling-results"
