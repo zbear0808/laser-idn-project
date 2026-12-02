@@ -17,11 +17,6 @@
    - Each preset can have its own parameters and effect chain
    - Presets render one after another in time
    
-   Zone Group Filtering:
-   - Preview can be filtered by zone group to show only content routed to specific zones
-   - Default filter is :all (shows content routed to :all zone group)
-   - Filter nil means show all content regardless of routing (master view)
-   
    Calibration Mode:
    - The test pattern (animation/test_pattern.clj) is made by the engine
      (backend/multi_engine.clj projector-frame), not here: only the calibrating
@@ -69,16 +64,7 @@
 ;; subscription. The show clock samples it once per tick and passes the
 ;; tick's render inputs (render-context-with-inputs); the two-argument
 ;; generate-frames-by-zone samples them itself (state/get-raw-state, the
-;; input store, the show clock: render-context), as get-preview-zone-filter
-;; does.
-
-(defn get-preview-zone-filter
-  "Get the current preview zone group filter from state.
-   Returns:
-   - nil - show all content regardless of destination (master view) - DEFAULT
-   - :all, :left, :right, etc. - show only content routed to that zone group"
-  []
-  (get-in (state/get-raw-state) [:config :preview :zone-group-filter]))
+;; input store, the show clock: render-context).
 
 (defn- zone-stage?
   "Is fx (an effect, not a group) a zone-stage one (animation.effects/
