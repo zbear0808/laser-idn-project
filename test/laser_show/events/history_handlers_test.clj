@@ -920,7 +920,7 @@
     (is (= label (get history-handlers/event-descriptions event-type)) (str event-type))))
 
 (deftest coordinate-edits-are-separate-rig-undo-steps-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §5: each field commit that changes
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §5: each field commit that changes
   ;; the zone, and Reset, is one undo step of the rig. The show stays saved,
   ;; the rig file follows, the engines aren't rebuilt. Effects are only
   ;; looked at, never run

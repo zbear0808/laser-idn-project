@@ -1,6 +1,6 @@
 (ns laser-show.vibes.engine-test
   "laser-show.vibes.engine: one test per row of the press-and-release table
-   (plans/2026-11-18-vibe-mode/01 §7), then the beyond-vibe cases. States are
+   (plans/2026-11-18-vibe-mode/01@f4139d43 §7), then the beyond-vibe cases. States are
    the starter cues and vibes; times are the events' own (ms)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -606,7 +606,7 @@
       (is (not (fx-on? s1 [1 3]))))))
 
 
-;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04 §7, "What a press writes")
+;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04@f4139d43 §7, "What a press writes")
 
 (defn- pulse [state source] (get-in state [:playback :pulses source]))
 (defn- pulse-of [state source] (select-keys (pulse state source) [:id :held?]))
@@ -693,7 +693,7 @@
       (is (= {:id 1 :held? false} (pulse (release (press none :accent 1000) :accent 1100) :accent))))))
 
 
-;; One tap tempo (plans/2026-11-18-vibe-mode/06, V3 A)
+;; One tap tempo (plans/2026-11-18-vibe-mode/06@f4139d43, V3 A)
 
 (deftest hit-skips-the-tap-while-link-sync-is-on-test
   (let [linked (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)

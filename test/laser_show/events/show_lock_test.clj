@@ -1,5 +1,5 @@
 (ns laser-show.events.show-lock-test
-  "The show lock (plans/2026-11-18-vibe-mode/07 §7): while it is on, the
+  "The show lock (plans/2026-11-18-vibe-mode/07@f4139d43 §7): while it is on, the
    events that would move or remove what the show is built from change
    nothing but the notice; the performer's events go on as before. Every
    event runs through the real pipeline (events/handle-event-pipeline), as
@@ -442,7 +442,7 @@
       (is (= [-1.0 -1.0 1.0 1.0] (:limit (zone (run s0 (drag whole)))))))))
 
 (deftest coordinate-and-reset-respect-current-review-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §6, §7 examples 3-5: a coordinate
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §6, §7 examples 3-5: a coordinate
   ;; field's edit or Reset is judged by what it does to the zone stored when
   ;; it is handled; its question is its own, and its Allow applies only to
   ;; the zone it asked about
@@ -985,7 +985,7 @@
           (is (= show (get-in s1 [:chains :shows id])) (str (:event/type event)))
           (is (not (get-in s1 [:ui :dialogs :confirm :open?])) (str (:event/type event))))))))
 
-;; Timeline shows (plans/2026-11-25-timeline-shows 00 Show lock, S4)
+;; Timeline shows (plans/2026-11-25-timeline-shows@f4086ea1 00 Show lock, S4)
 
 (deftest locked-refuses-set-timecode-test
   (let [id #uuid "00000000-0000-0000-0000-0000000005c1"

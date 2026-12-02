@@ -3,7 +3,7 @@
    types that follow a press (Envelope, Step, Energy) in its dropdown, what
    a press source and Restart on are called in it, the Step's palette, and
    none of that for calibration, which never sees a press
-   (plans/2026-11-18-vibe-mode/04 §4, invariant 4). And the Fader, which
+   (plans/2026-11-18-vibe-mode/04@f4139d43 §4, invariant 4). And the Fader, which
    follows fader 1 or 2 (05). And a number typed into a parameter's field
    with Enter, while its modulator is off or keyframes set it: a number is
    stored, other text is put back. And the selected keyframe's Value and
@@ -501,7 +501,7 @@
     (ui/wait-for! #(= "ACCENT" (shown "#keyframe-restart-on")))))
 
 (deftest fader-type-follows-a-slot-test
-  (testing "the Fader (plans/2026-11-18-vibe-mode/05): on any parameter, it follows fader 1 until told otherwise"
+  (testing "the Fader (plans/2026-11-18-vibe-mode/05@f4139d43): on any parameter, it follows fader 1 until told otherwise"
     (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
     (choose! "#modulator-type-amount" (first (filter #(= :macro (:id %)) (items "#modulator-type-amount"))))
     (ui/wait-for! #(= :macro (:type (amount))))

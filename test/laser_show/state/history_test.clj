@@ -540,7 +540,7 @@
           (is (true? (history/derive-dirty clean edit))))))))
 
 
-;; Timeline shows (plans/2026-11-25-timeline-shows/04 §4.1): [:chains :shows]
+;; Timeline shows (plans/2026-11-25-timeline-shows/04@f4086ea1 §4.1): [:chains :shows]
 ;; is one more chain domain, so it is undoable, unsaved show content with no
 ;; change to history, and a track's :muted? stays live
 

@@ -12,7 +12,7 @@
    through their handlers, keys that stick (a press, then the clock past the
    hold limit, which the clock's stuck-key reports end) and stuck-key reports
    that come late. After every step it checks invariants 1-12
-   of plans/2026-11-18-vibe-mode/01-phase1-engine-core.md §7, the pulses
+   of plans/2026-11-18-vibe-mode/01-phase1-engine-core.md@f4139d43 §7, the pulses
    presses write for tap reactions (04 §7, check-pulses), auto-advance's
    invariants 1-4 (06 §7, check-auto, check-rotation), and 07's: what the
    lock refuses changes nothing but the notice and the rest does what it
@@ -571,7 +571,7 @@
                     (requests-without-ids (assoc-in (run (assoc-in before [:ui :show-lock?] false) event t) [:ui :show-lock?] true)))
           [(bad "07 inv 8: " type " " (:role event) " did otherwise while locked")])))))
 (defn- check-pulses
-  "Phase 4's pulses (plans/2026-11-18-vibe-mode/04 §7): a HIT, ACCENT or
+  "Phase 4's pulses (plans/2026-11-18-vibe-mode/04@f4139d43 §7): a HIT, ACCENT or
    FLASH press outside blackout pulses, held, whatever it plays; every
    release lets its pulse go, and release-all those its source held;
    BLACKOUT never pulses; :vibe pulses once per change a VIBE tap, a select
@@ -602,7 +602,7 @@
              (when vibe-change? ", for a change"))]))))
 
 
-;; Auto-advance (plans/2026-11-18-vibe-mode/06 §7): what may change the vibe
+;; Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43 §7): what may change the vibe
 ;; by itself is worked out here, not with laser-show.vibes.rotation
 
 (defn- blockers

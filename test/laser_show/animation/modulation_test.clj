@@ -595,7 +595,7 @@
 ;; Once mode through the app's own path: a grid cue started at the wall-clock
 ;; time, its timing advanced like the preview tick, the context from
 ;; get-cue-timing-context, the effect through apply-effect-chain
-;; (plans/2026-11-17-modulator-time-base.md §7)
+;; (plans/2026-11-17-modulator-time-base.md@779b0cf8 §7)
 
 (defn- cue-timing
   "The timing of a grid cue started at the wall-clock time t0 and played for ms
@@ -1078,7 +1078,7 @@
 
 
 
-;; Tap reactions: presses reach modulators (plans/2026-11-18-vibe-mode/04 §7)
+;; Tap reactions: presses reach modulators (plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 
 (defn- with-press
   "ctx with source pressed (or switched) beats ago, the count-th time."
@@ -1162,7 +1162,7 @@
           (is (= before (at (assoc cfg :restart-on :own) pressed)) (str (:type cfg) " with :own")))))))
 
 
-;; The faders (plans/2026-11-18-vibe-mode/05 §7): a Fader follows a slot of
+;; The faders (plans/2026-11-18-vibe-mode/05@f4139d43 §7): a Fader follows a slot of
 ;; the input store, which the input mapper writes for the control learned
 
 (deftest macro-reads-its-slot-test

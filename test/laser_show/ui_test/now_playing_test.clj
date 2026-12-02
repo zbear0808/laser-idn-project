@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.now-playing-test
-  "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows 07 §4.8,
+  "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows@f4086ea1 07 §4.8,
    §8): its times follow the show clock, the seek bar seeks once on
    release, timecode disables the transport, and HELD while Stop holds the
    output. app/start-test! runs no show clock: these tests tick it by hand,

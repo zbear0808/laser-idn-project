@@ -486,7 +486,7 @@
             "applying the effects one at a time gives the same frame")))))
 
 
-;; One timing context down the chain (plans/2026-11-17-show-clock/04)
+;; One timing context down the chain (plans/2026-11-17-show-clock/04@779b0cf8)
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 

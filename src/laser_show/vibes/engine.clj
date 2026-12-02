@@ -2,7 +2,7 @@
   "Vibe mode's five buttons on the current vibe (laser-show.vibes.library):
    HIT and ACCENT play the next cue of their pool, FLASH holds the big
    moment, VIBE switches (a tap) or locks (a hold), BLACKOUT kills everything
-   until pressed again (plans/2026-11-18-vibe-mode/00-overview.md §4).
+   until pressed again (plans/2026-11-18-vibe-mode/00-overview.md@f4139d43 §4).
 
    Pure: press, release, select and release-all take state and the event
    ({:role :input-time :time :src}, {:vibe}, {:only}) and return {:state}
@@ -132,7 +132,7 @@
     (first (library/playable-cells state vibe [cell]))))
 
 
-;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04)
+;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04@f4139d43)
 
 (defn- pulse-press
   "role's pulse after a press from src: the next id, held."

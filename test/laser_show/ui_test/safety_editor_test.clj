@@ -208,7 +208,7 @@
       (is (= 0.5 (get-in (zone) [:limit 2]))))))
 
 (deftest two-coordinate-commits-from-one-render-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §1: each field sends its own
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §1: each field sends its own
   ;; coordinate, so a second commit from the same render keeps the first
   (let [undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (with-projector! {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
@@ -238,7 +238,7 @@
       (is (= 4 (undo-depth))))))
 
 (deftest blocked-area-fields-commit-from-one-render-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §7 example 2, after the rows moved:
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §7 example 2, after the rows moved:
   ;; a blocked area's fields send the layout the editor shows now
   (let [robot (ui/robot)]
     (with-projector! {:limit [-0.5 -0.5 0.5 0.5]
@@ -293,7 +293,7 @@
     (ui/wait-for! #(ui/enabled? "#projector-identify-button"))))
 
 (deftest locked-coordinate-allows-shrinking-and-restores-a-refused-widening-test
-  ;; plans/2026-11-23-cljfx-reactivity/13 §7: the show lock lets a zone get
+  ;; plans/2026-11-23-cljfx-reactivity/13@385b6bac §7: the show lock lets a zone get
   ;; smaller and refuses a larger one; the field shows what is stored
   (let [robot (ui/robot)
         notice-id #(get-in (app-state) [:ui :notice :id])
@@ -324,7 +324,7 @@
         (is (= depth (undo-depth)) "no undo step")))))
 
 (deftest unreadable-coordinate-fields-require-reset-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §7 example 5: a zone that can't be
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §7 example 5: a zone that can't be
   ;; read is drawn as the whole range, but only Reset replaces it
   (let [robot (ui/robot)
         bad {:limit [0 0]}

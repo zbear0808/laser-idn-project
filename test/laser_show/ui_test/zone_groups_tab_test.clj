@@ -124,7 +124,7 @@
     (ui/wait-for! #(= "□" (ui/node-text "#rig-cell-graphics-a")))))
 
 
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13): the boxes show
+;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the boxes show
 ;; the rig
 
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))

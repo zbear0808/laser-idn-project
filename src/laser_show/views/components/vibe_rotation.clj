@@ -1,5 +1,5 @@
 (ns laser-show.views.components.vibe-rotation
-  "The Perform tab's auto-advance (plans/2026-11-18-vibe-mode/06): the AUTO
+  "The Perform tab's auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43): the AUTO
    switch, the session's choice over the saved :mode (:vibe/set-auto), and,
    while the vibe can change by itself, how long it has played of its time,
    \"ACTIVE 0:31 / 0:45\", then \"ARMED → next: Build\", pulsing twice a

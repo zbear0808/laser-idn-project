@@ -1,7 +1,7 @@
 (ns laser-show.vibes.reactions-test
   "laser-show.vibes.reactions: the tap reaction templates, where a new one
    goes, and which cells react to which role
-   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md §7)."
+   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]

@@ -97,7 +97,7 @@
           "its own; none for an ordinary cue or an empty cell; 0 for a follower no edit versioned"))))
 
 (deftest source-version-reads-show-keys-test
-  (testing "a show's version, by its playback key (plans/2026-11-25-timeline-shows/03 §10)"
+  (testing "a show's version, by its playback key (plans/2026-11-25-timeline-shows/03@f4086ea1 §10)"
     (let [u #uuid "00000000-0000-0000-0000-000000000001"
           u2 #uuid "00000000-0000-0000-0000-000000000002"
           state {:chains {:shows {u chasing-cue}}

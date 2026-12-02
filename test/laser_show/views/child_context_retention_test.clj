@@ -10,7 +10,7 @@
 
    Each test mounts what it checks on a context of its own (views.harness).
    The supplied probe's parent and child
-   (plans/probes/cljfx_reactivity_2026_11_23.clj) show what the checks see."
+   (plans/probes/cljfx_reactivity_2026_11_23.clj@385b6bac) show what the checks see."
   (:require [cljfx.api :as fx]
             [clojure.core.cache :as cache]
             [clojure.test :refer [deftest is testing]]

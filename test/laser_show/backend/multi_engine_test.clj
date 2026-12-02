@@ -791,7 +791,7 @@
         (is (not (contains? (fit-of 2700) :effect-points)))))))
 
 
-;; Every frame from one tick (plans/2026-11-20-state-integrity/01): the
+;; Every frame from one tick (plans/2026-11-20-state-integrity/01@307e4001): the
 ;; snapshot carries what the engines took from app state, and no engine reads
 ;; it
 

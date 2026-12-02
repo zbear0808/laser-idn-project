@@ -120,7 +120,7 @@
       (.delete (io/file test-file)))))
 
 
-;; A project zip, read strictly (plans/2026-11-23-cljfx-reactivity/02)
+;; A project zip, read strictly (plans/2026-11-23-cljfx-reactivity/02@385b6bac)
 
 
 (defn- little-endian

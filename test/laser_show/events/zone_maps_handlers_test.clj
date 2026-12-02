@@ -318,7 +318,7 @@
     (let [s (run (with-cycle) {:event/type :zone-map/schedule :map :map/unison :clock (clock 16.04)})]
       (is (= :map/unison (get-in s [:zone-map :active])))
       (is (paused? s))))
-  (testing "Use now on the manual map itself takes over, whatever the cycle picked (plans/2026-11-23-cljfx-reactivity/29 §7)"
+  (testing "Use now on the manual map itself takes over, whatever the cycle picked (plans/2026-11-23-cljfx-reactivity/29@385b6bac §7)"
     (let [slot #(select-keys (:zone-map %) [:active :pending :cycle-paused?])
           taken (run (with-cycle) {:event/type :zone-maps/use-now :map :map/unison})
           waiting (run taken {:event/type :zone-map/schedule :map :cycle :clock (clock 7.5 :id 7)})

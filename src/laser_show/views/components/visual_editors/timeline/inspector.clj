@@ -2,7 +2,7 @@
   "Timeline inspector: the properties column at the left of the bottom detail
    panel. Shows the selected clip, clips, track or folder, or the timeline
    when nothing is selected; their effects sit next to it (device-chain).
-   See plans/2026-11-08-timeline-rework/05-visual-design.md §3.8."
+   See plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.8."
   (:require [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.presets :as presets]

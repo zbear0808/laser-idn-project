@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.preview-test
   "Preview panel: layout selector, the per-cell zone picker, and the cells
-   drawing the show clock's newest tick (plans/2026-11-17-show-clock/03 §8)."
+   drawing the show clock's newest tick (plans/2026-11-17-show-clock/03@779b0cf8 §8)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -29,7 +29,7 @@
     (ui/assert-text! "#preview-zone-label-0 .label" "A · Beams")))
 
 (deftest picker-selects-a-zone-named-only-in-a-pattern-test
-  ;; plans/2026-11-23-cljfx-reactivity/28 §7.5: no cue, column or show target
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue, column or show target
   ;; names a zone; an inactive effect cell's pattern does, in its lane and a
   ;; sparse keyframe's steps
   (let [robot (ui/robot)]

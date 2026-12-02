@@ -1,5 +1,5 @@
 (ns laser-show.events.show-lock
-  "The show lock (plans/2026-11-18-vibe-mode/07 §7): the Perform tab's
+  "The show lock (plans/2026-11-18-vibe-mode/07@f4139d43 §7): the Perform tab's
    switch ([:ui :show-lock?], for the session, never saved,
    :vibe/set-show-lock). While it is on, the events that would move or
    remove what the show is built from are refused: cells, vibes, projectors
@@ -87,7 +87,7 @@
     ;; or a deck plays through the show
     :shows/set-timecode :shows/set-sync
     ;; A show's tempo and TC start move what lights when, and deleting one
-    ;; can stop it mid-show (plans/2026-11-25-timeline-shows 00 §6); the
+    ;; can stop it mid-show (plans/2026-11-25-timeline-shows@f4086ea1 00 §6); the
     ;; table's edit of either is refused by commit-edit-refused?
     :shows/set-bpm :shows/set-tc-start :shows/request-delete :shows/delete
     ;; A cue's zone pattern and a new pattern or Map cycle cell (zones plan

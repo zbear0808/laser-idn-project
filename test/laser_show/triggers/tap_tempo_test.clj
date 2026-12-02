@@ -1,5 +1,5 @@
 (ns laser-show.triggers.tap-tempo-test
-  "The one tap-tempo algorithm (plans/2026-11-18-vibe-mode/06 §7), with
+  "The one tap-tempo algorithm (plans/2026-11-18-vibe-mode/06@f4139d43 §7), with
    beyond-vibe's tests ported (engine/tap_tempo.rs:95-118)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.triggers.tap-tempo :as tap]))

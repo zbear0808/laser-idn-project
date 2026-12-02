@@ -527,7 +527,7 @@
       (is (not-any? vibe-text? (texts "#effects-cell-1-0 .label"))))))
 
 
-;; The lint badge (plans/2026-11-18-vibe-mode/07)
+;; The lint badge (plans/2026-11-18-vibe-mode/07@f4139d43)
 
 (deftest vibes-tab-label-counts-lint-errors-test
   (let [robot (ui/robot)
@@ -541,7 +541,7 @@
     (ui/wait-for! #(= "Vibes" (tab-text)))))
 
 
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13): the control shows
+;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the control shows
 ;; what applies
 
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))

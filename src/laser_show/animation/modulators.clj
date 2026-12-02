@@ -135,7 +135,7 @@
 
 (def ^:private macro-params
   "Fader (:macro) parameters: the fader it follows, whichever control is
-   learned for it (plans/2026-11-18-vibe-mode/05), the range its 0..1 maps
+   learned for it (plans/2026-11-18-vibe-mode/05@f4139d43), the range its 0..1 maps
    to, and where it is taken to be (0..1) until it first moves."
   [{:key :slot :label "Fader" :type :choice :choices [:slider-1 :slider-2]
     :labels {:slider-1 "1: Intensity" :slider-2 "2: Morph"} :default :slider-1}
@@ -222,7 +222,7 @@
   :retrigger?  true})
 
 
-;; Pulse Modulators: they follow a press (plans/2026-11-18-vibe-mode/04)
+;; Pulse Modulators: they follow a press (plans/2026-11-18-vibe-mode/04@f4139d43)
 
 
 (reg/register-modulator!

@@ -1,5 +1,5 @@
 (ns laser-show.animation.pulses
-  "Pulses: presses as effects see them (plans/2026-11-18-vibe-mode/04).
+  "Pulses: presses as effects see them (plans/2026-11-18-vibe-mode/04@f4139d43).
 
    App state counts presses at [:playback :pulses] {source {:id n :held?}}:
    each HIT, ACCENT and FLASH press, held until its release (the vibe

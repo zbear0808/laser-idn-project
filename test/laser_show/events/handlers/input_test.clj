@@ -772,7 +772,7 @@
       (stop-learning!))))
 
 ;; What a key holds lets go when the key can't let go itself
-;; (plans/2026-11-18-vibe-mode/07)
+;; (plans/2026-11-18-vibe-mode/07@f4139d43)
 
 (defn- vibe-world []
   (-> (shown)

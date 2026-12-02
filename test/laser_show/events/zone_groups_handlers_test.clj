@@ -345,7 +345,7 @@
       (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target))))))
 
 (deftest effect-only-group-use-offers-and-applies-clear-test
-  ;; plans/2026-11-23-cljfx-reactivity/28: only a pattern nested in an effect
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac: only a pattern nested in an effect
   ;; group names the group, in a place, its source, a step and a keyframe
   (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
                 :params {:style :steps :zones [:zone/a :group-balcony] :from :group-balcony
@@ -380,7 +380,7 @@
         (is (= "Deleted Balcony · references in 1 effect cell now name Graphics" (get-in s [:ui :notice :text])))))))
 
 (deftest delete-counts-shows-test
-  ;; plans/2026-11-25-timeline-shows 04 §4.6: a show in the library names a
+  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6: a show in the library names a
   ;; group as a cue does
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         state (assoc-in balcony-state [:chains :shows id]

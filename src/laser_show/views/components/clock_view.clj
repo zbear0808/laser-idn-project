@@ -2,7 +2,7 @@
   "Widgets that redraw themselves from runtime data on the FX thread,
    without app state. Most draw the show clock's newest tick
    (show-time/latest) on each screen refresh: the preview cells, the
-   timeline's playhead and readout (plans/2026-11-17-show-clock/03). A rig
+   timeline's playhead and readout (plans/2026-11-17-show-clock/03@779b0cf8). A rig
    card's thumbnail samples its laser's last driver return instead, on its
    own clock (:sample-every-interval?). Their cljfx descs re-render only when
    their own props change.

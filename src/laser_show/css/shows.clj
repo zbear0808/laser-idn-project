@@ -1,6 +1,6 @@
 (ns laser-show.css.shows
   "Styles for the Shows tab: its header, the table and its cells
-   (plans/2026-11-25-timeline-shows/06 §4.7). There is no row-level
+   (plans/2026-11-25-timeline-shows/06@f4086ea1 §4.7). There is no row-level
    \"playing\" style: the ▶ cell shows what plays (06 §2, P9)."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))

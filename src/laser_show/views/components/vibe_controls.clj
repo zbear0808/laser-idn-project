@@ -7,7 +7,7 @@
    pressed is another control's already. Learn sends the show it is in
    (:document-id), Cancel the attempt it shows (subs/learn-for-target).
 
-   Then the two faders (plans/2026-11-18-vibe-mode/05), each learned on its
+   Then the two faders (plans/2026-11-18-vibe-mode/05@f4139d43), each learned on its
    own: a fader, a knob, a gamepad trigger or an OSC value that moves
    (:input/start-learn with :capture :continuous); and the buttons that wire
    them: Add master intensity, and Add Morph for the vibe edited."

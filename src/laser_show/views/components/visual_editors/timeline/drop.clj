@@ -4,7 +4,7 @@
    item in, the one event the drop dispatches and the preview to draw while
    hovering out. A drop is one stateless decision, unlike the
    press-move-release gestures in timeline.gesture.
-   See plans/2026-11-08-timeline-rework/08-drag-from-browser.md §4.4."
+   See plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8 §4.4."
   (:require [laser-show.timeline.model :as model]))
 
 (defn valid-payload?

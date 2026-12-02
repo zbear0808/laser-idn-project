@@ -403,7 +403,7 @@
       (is (< (Math/abs (- 50.0 (:v (kf/eval-keyframe config context)))) 0.001)))))
 
 ;; =============================================================================
-;; Restart on (plans/2026-11-18-vibe-mode/04 §7)
+;; Restart on (plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 ;; =============================================================================
 
 (deftest keyframe-restart-on-press-test

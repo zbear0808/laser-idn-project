@@ -863,7 +863,7 @@
                         [:state :ui :notice]))))))
 
 (deftest a-show-pinned-to-the-laser-counts-test
-  ;; plans/2026-11-25-timeline-shows 04 §4.6
+  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         pinned (assoc-in removable-state [:chains :shows id]
                          {:editor-type :timeline :target :auto.laser/p1 :tracks [] :items []})
@@ -879,7 +879,7 @@
     (is (= "Removed Laser L · references in 1 show now name Left" (get-in state [:ui :notice :text])))))
 
 (deftest effect-only-pin-gets-a-retarget-choice-test
-  ;; plans/2026-11-23-cljfx-reactivity/28: no cue is pinned to Laser L, only a
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac: no cue is pinned to Laser L, only a
   ;; pattern nested in an effect cell's group names it
   (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
                 :params {:zones [:auto.laser/p1 :zone/b] :from :auto.laser/p1 :steps [[:auto.laser/p1] [:zone/b]]}
@@ -1130,7 +1130,7 @@
         (str (:event/type event)))))
 
 (deftest a-drag-leaves-a-zone-that-cant-be-read-test
-  ;; plans/2026-11-23-cljfx-reactivity/08 §4: Reset is its own event now, so
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §4: Reset is its own event now, so
   ;; nothing from the canvas replaces a zone that can't be read
   (let [s (with-zone (assoc-in outputting-state [:backend :streaming :running?] false) :p1 {:limit [0 0]})]
     (is (identical? s (:state (handled s (drag [:limit] {0 -0.5 1 -0.5 2 0.5 3 0.5})))))))
@@ -1146,7 +1146,7 @@
     (is (not (contains? history-handlers/event-descriptions :projectors/set-safety)))))
 
 
-;; One coordinate of a zone (plans/2026-11-23-cljfx-reactivity/08)
+;; One coordinate of a zone (plans/2026-11-23-cljfx-reactivity/08@385b6bac)
 
 
 (def ^:private two-rows

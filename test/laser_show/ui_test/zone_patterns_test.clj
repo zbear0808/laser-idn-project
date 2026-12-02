@@ -476,7 +476,7 @@
     (is (window-open?))))
 
 
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13): the controls show
+;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the controls show
 ;; what applies
 
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
@@ -754,7 +754,7 @@
         (is (= (+ depth 5) (undo-depth)))))))
 
 ;; Stored, not playing: a disabled pattern or Map cycle still shows its pads
-;; (plans/2026-11-23-cljfx-reactivity/11 §7)
+;; (plans/2026-11-23-cljfx-reactivity/11@385b6bac §7)
 
 (deftest stored-pattern-and-cycle-show-pads-without-running-test
   (let [nested {:active? true

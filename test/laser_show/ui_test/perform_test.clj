@@ -298,7 +298,7 @@
     (ui/wait-for! #(empty? (rt :held)))))
 
 
-;; Auto-advance (plans/2026-11-18-vibe-mode/06 §4)
+;; Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43 §4)
 
 (defn- vibe-runtime! [m]
   (events/write-state! update :vibe-runtime merge m))
@@ -359,7 +359,7 @@
       (is (= 1.0 (countdown-opacity))))))
 
 
-;; Tap reactions (plans/2026-11-18-vibe-mode/04 §4)
+;; Tap reactions (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
 
 (defn- opacity [selector]
   (let [^Node n (first (ui/query-all selector))]
@@ -436,7 +436,7 @@
       (ui/assert-text! "#vibe-pad-hit-now" "Nothing to play"))))
 
 
-;; The faders' meters (plans/2026-11-18-vibe-mode/05)
+;; The faders' meters (plans/2026-11-18-vibe-mode/05@f4139d43)
 
 (defn- progress [selector]
   (let [^ProgressBar bar (first (ui/query-all selector))]
@@ -512,7 +512,7 @@
         (store/clear-continuous-values!)))))
 
 
-;; Safety (plans/2026-11-18-vibe-mode/07)
+;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43)
 
 (deftest show-lock-switch-blocks-a-cell-move-test
   (let [robot (ui/robot)
@@ -581,7 +581,7 @@
       (is (not (ui/visible? "#vibe-pad-hit-audience"))))))
 
 (deftest audience-indicators-follow-the-checkbox-test
-  ;; plans/2026-11-23-cljfx-reactivity/12 §7 on Shapes: its one HIT cue
+  ;; plans/2026-11-23-cljfx-reactivity/12@385b6bac §7 on Shapes: its one HIT cue
   ;; reaches the crowd only through :balcony, a custom group its zone pattern
   ;; names and only the scanner is in
   (let [robot (ui/robot)

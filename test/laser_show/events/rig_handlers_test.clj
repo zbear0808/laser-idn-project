@@ -332,7 +332,7 @@
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
 
 (deftest repin-patterns-is-one-show-edit-test
-  ;; plans/2026-11-23-cljfx-reactivity/28 §7.5: no cue names Balcony, a laser
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue names Balcony, a laser
   ;; of the show that isn't here; an inactive effect cell's pattern does, in
   ;; its lane and in a keyframe
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []

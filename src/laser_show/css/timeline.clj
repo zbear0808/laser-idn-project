@@ -1,7 +1,7 @@
 (ns laser-show.css.timeline
   "Styles for the timeline editor's node chrome: toolbar, header column,
    detail panel (inspector + device chain) and browser. The canvas itself draws with laser-show.css.canvas.
-   See plans/2026-11-08-timeline-rework/05-visual-design.md §3.5-§3.10."
+   See plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.5-§3.10."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

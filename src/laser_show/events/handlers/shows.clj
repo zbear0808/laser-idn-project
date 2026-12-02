@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.shows
-  "Event handlers for the timeline show library (plans/2026-11-25-timeline-shows).
+  "Event handlers for the timeline show library (plans/2026-11-25-timeline-shows@f4086ea1).
 
    Handles:
    - Library edits: a new show, a new show copied from a grid cue
@@ -232,7 +232,7 @@
 
 ;; The table (S3): which shows an event means, metadata edits, the one edit
 ;; field, Duplicate and Delete, and the table's own UI state
-;; (plans/2026-11-25-timeline-shows 06 §4.6, §6)
+;; (plans/2026-11-25-timeline-shows@f4086ea1 06 §4.6, §6)
 
 
 (defn- selected-visible
@@ -683,7 +683,7 @@
 
 
 ;; Transport (S5)
-;; The now-playing bar's buttons (plans/2026-11-25-timeline-shows 01 §5,
+;; The now-playing bar's buttons (plans/2026-11-25-timeline-shows@f4086ea1 01 §5,
 ;; 07 §4.5). Each acts on the show played by hand ([:ui :shows :manual]),
 ;; and does nothing while timecode drives it. They change only
 ;; [:playback] and [:ui], so they're never undo steps.

@@ -1,6 +1,6 @@
 (ns laser-show.events.registries-handlers-test
   "The effect and modulator registries as data in app state
-   (plans/2026-11-23-cljfx-reactivity/17): what :registries/published
+   (plans/2026-11-23-cljfx-reactivity/17@385b6bac): what :registries/published
    stores, and that a code reload publishes them."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]

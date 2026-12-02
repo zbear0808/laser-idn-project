@@ -347,7 +347,7 @@
         "a cue copied from an older build routes the same here")))
 
 
-;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28 §4.5)
+;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28@385b6bac §4.5)
 
 (deftest mixed-show-converts-only-declared-pattern-refs-test
   (let [cue-pattern {:id "zp" :effect-id :zone-pattern :enabled? true

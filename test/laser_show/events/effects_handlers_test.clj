@@ -213,7 +213,7 @@
       (is (empty? (get-in result [:state :chains :effect-chains [0 0] :items]))))))
 
 
-;; Tap reactions on the effects grid (plans/2026-11-18-vibe-mode/04 §4)
+;; Tap reactions on the effects grid (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
 
 (deftest new-reaction-fills-an-empty-cell-test
   (let [s0 (build-initial-state)

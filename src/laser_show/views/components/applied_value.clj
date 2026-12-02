@@ -1,6 +1,6 @@
 (ns laser-show.views.components.applied-value
   "A native control that shows the value that applies, after an edit the
-   app refused too (plans/2026-11-23-cljfx-reactivity/13). JavaFX changes a
+   app refused too (plans/2026-11-23-cljfx-reactivity/13@385b6bac). JavaFX changes a
    check box, a radio button, a check menu item, a combo box, a slider, a
    spinner or a text field as it is used, before the app decides. An edit
    that applies renders its own value; one the app refuses (the show lock)

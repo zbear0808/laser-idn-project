@@ -1,5 +1,5 @@
 (ns laser-show.views.components.now-playing
-  "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows 01 §7,
+  "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows@f4086ea1 01 §7,
    07 §4.8): ⏮ ⏯ ⏹ ⏭, the title and artist, elapsed and remaining time, a
    seek bar, the show timecode, HELD while Stop holds the output, and ✎.
    Which show it names is subs/now-playing's choice; while timecode or the

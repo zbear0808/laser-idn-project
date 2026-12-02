@@ -202,7 +202,7 @@
               (se/stop! engine))))))))
 
 
-;; Paced by the show clock's ticks (plans/2026-11-17-show-clock/02 §4, §7)
+;; Paced by the show clock's ticks (plans/2026-11-17-show-clock/02@779b0cf8 §4, §7)
 
 (defn- tick-frame
   "A frame that shows the tick it was built from: x is (tick mod 1000) / 1000."

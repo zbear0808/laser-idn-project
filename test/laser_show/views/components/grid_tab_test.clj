@@ -31,7 +31,7 @@
     (is (= 12 (grid-tab/label-size 166 48)))))
 
 
-;; Which cells an edit describes again (plans/2026-11-23-cljfx-reactivity/35)
+;; Which cells an edit describes again (plans/2026-11-23-cljfx-reactivity/35@385b6bac)
 
 (def ^:private described
   "The cells the two adapters below described, [action-type [col row]] each."

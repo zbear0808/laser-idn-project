@@ -2,7 +2,7 @@
   "Pre-built JavaFX Colors and Fonts for canvas drawing, derived from the theme.
    Canvas code uses these instead of calling Color/web or Font. while drawing.
    
-   Timeline tokens follow plans/2026-11-08-timeline-rework/05-visual-design.md §3.1."
+   Timeline tokens follow plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.1."
   (:require [laser-show.css.theme :as theme])
   (:import [java.util.concurrent ConcurrentHashMap]
            [java.util.function Function]

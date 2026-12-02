@@ -91,7 +91,7 @@
 (defn merge-notice
   "effects, a handler's (with :state), with a notice of text at level added
    safely: for a middleware that adds a notice to effects it didn't write
-   (plans/2026-11-25-timeline-shows/07 §4.1). before is the event's own
+   (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.1). before is the event's own
    :state co-effect.
    - A notice the handler set in this event (its id differs from before's
      [:ui :notice :id]) is fresh: the two become one notice, the texts

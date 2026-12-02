@@ -1,6 +1,6 @@
 (ns laser-show.vibes.watchdog-test
   "laser-show.vibes.watchdog: a role held for :max-hold-secs or longer is let
-   go of, as a stuck key (plans/2026-11-18-vibe-mode/07 §7, the watchdog
+   go of, as a stuck key (plans/2026-11-18-vibe-mode/07@f4139d43 §7, the watchdog
    table). The starter cues and vibes, the limit 60 s; presses at 1000 ms,
    through the engine as the pipeline would hand them on."
   (:require [clojure.test :refer [deftest is testing]]
