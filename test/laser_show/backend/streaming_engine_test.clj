@@ -165,6 +165,28 @@
         (is (near? 60.0 (:draw-fps s)))
         (is (false? (:scan-limited? s)))))))
 
+(deftest stats-see-past-send-jitter-test
+  (testing "the projector keeps up with the sends on average unless frames take longer to draw
+            than the time between them (Stream §3.3), so jitter in the sends alone doesn't make
+            the scan rate the limit"
+    (let [run (fn [intervals-us duration-us]
+                (first (reduce (fn [[stats t] dt]
+                                 (let [t (+ t (* 1000 dt))]
+                                   [(update-stats stats t duration-us 1 16666) t]))
+                               [(se/get-stats (se/create-engine "127.0.0.1" (constantly []))) 0]
+                               intervals-us)))
+          near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
+      (testing "an idle projector: empty frames of one interval, 16 666 µs, sent 15.0 and 18.4 ms
+                apart in turn"
+        (let [s (run (take 60 (cycle [15000 18400])) 16666)]
+          (is (false? (:scan-limited? s)))
+          (is (near? (:send-fps s) (:draw-fps s)) (str (:draw-fps s) " fps drawn, " (:send-fps s) " sent"))))
+      (testing "20 ms frames sent every 16.7 ms: limited by the scan rate, at about 50 fps"
+        (let [s (run (repeat 60 16667) 20000)]
+          (is (true? (:scan-limited? s)))
+          (is (near? 50.0 (:draw-fps s)))
+          (is (near? 60.0 (:send-fps s))))))))
+
 (defn- eventually
   "Wait up to 2 s for (pred) to be true; its last value."
   [pred]
