@@ -1,7 +1,6 @@
-# Laser Show Project - AI Coding Instructions
+# Laser Show: agent instructions
 
-## Project Overview
-Clojure desktop application for controlling laser shows via ILDA Digital Network (IDN) protocol. Uses **cljfx** (functional JavaFX wrapper) for UI with a re-frame-inspired architecture.
+Clojure 1.12 desktop app that drives laser projectors over ILDA Digital Network (IDN, UDP) and add-on output drivers. The UI is **cljfx** (functional JavaFX) with a re-frame-like event loop. This file is an index: one line per rule, with the detail in the doc or skill it names.
 
 ## Architecture
 
@@ -10,20 +9,36 @@ Clojure desktop application for controlling laser shows via ILDA Digital Network
 UI Events → Event Handlers (pure) → Effects → State Update → Subscriptions → UI Re-render
 ```
 
-### Key Directories
+### Key Directories (`src/laser_show/`)
 | Path | Purpose |
 |------|---------|
-| `src/laser_show/state/` | State management - `core.clj` (context atom), `extractors.clj` (pure state queries) |
-| `src/laser_show/events/` | Event system - `core.clj` (effects/co-effects), `handlers/` (domain handlers) |
-| `src/laser_show/subs.clj` | Memoized subscriptions for UI (use `fx/sub-val` and `fx/sub-ctx`) |
-| `src/laser_show/views/` | cljfx UI components |
-| `src/laser_show/css/` | CSS-in-Clojure via cljfx/css |
-| `src/laser_show/animation/` | Frame generation, effects, modulators |
-| `src/laser_show/backend/` | IDN streaming to laser hardware |
-| `src/laser_show/vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. All pure |
+| `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
+| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj`, `rig_file.clj` and `migration.clj` (saved files) |
+| `events/` | `core.clj` (the pipeline, effects, co-effects), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
+| `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
+| `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
+| `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
+| `animation/` | Frames, effects, modulators, presets, show time, the safety zone (`safety.clj`). No I/O (registries and caches only) |
+| `routing/` | The rig as data, zones, zone groups, maps and patterns, the step grid; composes what each laser draws. No I/O |
+| `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
+| `vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
+| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data) |
+| `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
+| `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery |
+| `idn/` | The built-in IDN driver: Hello, Stream encoding, fragmentation, bit depths, the frame sanitizer (`frame_rules.clj`) |
+| `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the input router, learn, the store for continuous values |
+| `djlink/` | CDJ decks as plain data. Pure |
+| `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
+| `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
+| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives) |
+| `profiling/` | Frame profiler, JFR and clj-async-profiler wrappers (`docs/PROFILING.md`) |
+| `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
+| `experiments/` | One-off experiments the app doesn't load |
+
+**Dependency direction** (kondo errors): only views, css, subs and `app` require UI code; views and the pure dirs (animation, routing, timeline, vibes) don't require device namespaces (`idn.driver`, `output.lsps`, `backend.streaming-engine`, `input.midi` …); the pure dirs don't require `state.core`.
 
 ### State Management Pattern
-- **UI reads**: Subscribe through the component's supplied `:fx/context`: `fx/sub-val` for cheap lookups, `fx/sub-ctx` for derived values. Child components get their own context. See [Reactive state in this app](../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
+- **UI reads**: Subscribe through the component's supplied `:fx/context`: `fx/sub-val` for cheap lookups, `fx/sub-ctx` for derived values. Child components get their own context. See [Reactive state in this app](docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
 - **Backend reads**: Use `state/get-raw-state` with extractors (thread-safe, no memoization)
 - **Writes**: Only through events: a handler returns `{:state new-state}` and the event pipeline writes it on the event thread. Never call `state/swap-state!`, `assoc-in-state!` or `reset-state!` directly: while an app runs they throw off the event thread (dev mode, tests) or log an ERROR (production), and kondo flags them in `src/`. From another thread, dispatch an event. Tests and the REPL use `events/write-state!` and `events/flush!` (see `docs/CLJFX_STATE_MANAGEMENT.md`)
 - **Vibe presses are pure events** (`:vibe/press`, `:vibe/release`, handled by `vibes/engine.clj`); **faders never go through the agent**: a CC goes to the input store, and the render derives each fader from it every tick
