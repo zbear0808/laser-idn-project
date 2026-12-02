@@ -417,7 +417,10 @@
      (sheet/cue-sheet! \"debug-output/sent.png\" [0 0] {:stages [:sent]})
 
    Without the app, pass a state, e.g. a fixture show on its rig:
-   {:state (laser-show.routing.legacy-shows-test/open-show \"item-zones\")}."
+   {:state (laser-show.routing.legacy-shows-test/open-show \"item-zones\")}.
+   A script run with clojure.main ends with (System/exit 0): this namespace
+   loads cljfx (through state.core), which starts JavaFX, and its thread
+   keeps the JVM alive after the PNG is written."
   ([path k] (cue-sheet! path k {}))
   ([path k {:keys [beats cell stages] :or {beats default-beats cell 80 stages all-stages} :as opts}]
    (when-not (and (sequential? stages) (every? (set all-stages) stages))
