@@ -75,7 +75,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 `<platform>` is `win`, `mac`, `mac-arm` or `linux`. Always add one: without it the JavaFX version differs from the one the app ships with.
 
 ```bash
-clj -M:<platform>:dev:laser-show      # the app (Calva's jack-in adds :repl and runs (start))
+clj -M:<platform>:dev:laser-show      # the full app, which scans the network and opens devices: ask first
 clj -M:kondo --lint src test --parallel --fail-level warning   # lint, as CI runs it
 clj -M:<platform>:reflection          # reflection check, about 15 s
 
