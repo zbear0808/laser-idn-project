@@ -114,7 +114,7 @@
       (is (zero? (:frames-sent stats)) "Initial frames-sent should be zero"))))
 
 
-;; Pacing and stats (plans/2026-11-16-output-runtime/05 §7)
+;; Pacing and stats (plans/2026-11-16-output-runtime/05@aa01c324 §7)
 
 (def ^:private update-stats #'se/update-stats)
 

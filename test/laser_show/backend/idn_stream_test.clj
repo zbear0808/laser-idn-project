@@ -445,7 +445,7 @@
       (is (= 24 (stream/packet-size-without-config 2 config)) "2 points: 8 + 4 + 12 = 24"))))
 
 
-;; Frame duration from the scan rate (plans/2026-11-16-output-runtime/05 §7)
+;; Frame duration from the scan rate (plans/2026-11-16-output-runtime/05@aa01c324 §7)
 
 
 (deftest scan-duration-examples-test

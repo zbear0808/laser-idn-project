@@ -2,9 +2,9 @@
   "One clipboard (keyboard plan Phase 4, Step 4a): copy writes [:ui :clipboard]
    in its handler's state and puts the clip's EDN on the OS clipboard; paste
    reads the slot, and the OS clipboard only while the slot is empty. Each
-   test names the probe it comes from (plans/2026-11-13-keyboard-focus-window-
-   lifecycle/probes/keyboard_probes_test.clj) and what that probe printed
-   before Step 4a.
+   test names the probe it comes from
+   (plans/2026-11-13-keyboard-focus-window-lifecycle/probes/keyboard_probes_test.clj@aa01c324)
+   and what that probe printed before Step 4a.
 
    The OS clipboard here is the headless platform's. Each test starts from a
    text it sets, and the fixture puts back whatever text was there before,
