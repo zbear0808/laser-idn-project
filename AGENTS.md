@@ -37,52 +37,38 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 
 **Dependency direction** (kondo errors): only views, css, subs and `app` require UI code; views and the pure dirs (animation, routing, timeline, vibes) don't require device namespaces (`idn.driver`, `output.lsps`, `backend.streaming-engine`, `input.midi` …); the pure dirs don't require `state.core`.
 
-### State Management Pattern
-- **UI reads**: Subscribe through the component's supplied `:fx/context`: `fx/sub-val` for cheap lookups, `fx/sub-ctx` for derived values. Child components get their own context. See [Reactive state in this app](docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
-- **Backend reads**: Use `state/get-raw-state` with extractors (thread-safe, no memoization)
-- **Writes**: Only through events: a handler returns `{:state new-state}` and the event pipeline writes it on the event thread. Never call `state/swap-state!`, `assoc-in-state!` or `reset-state!` directly: while an app runs they throw off the event thread (dev mode, tests) or log an ERROR (production), and kondo flags them in `src/`. From another thread, dispatch an event. Tests and the REPL use `events/write-state!` and `events/flush!` (see `docs/CLJFX_STATE_MANAGEMENT.md`)
-- **Vibe presses are pure events** (`:vibe/press`, `:vibe/release`, handled by `vibes/engine.clj`); **faders never go through the agent**: a CC goes to the input store, and the render derives each fader from it every tick
+### State
+- **UI reads:** through the component's supplied `:fx/context`: `fx/sub-val` for cheap lookups, `fx/sub-ctx` for derived values. Child components get their own context. See [Reactive state in this app](docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
+- **Backend reads:** `state/get-raw-state` with extractors (thread-safe, no memoization).
+- **Writes:** only through events: a handler returns `{:state new-state}` and the event pipeline writes it on the event thread. kondo bans the direct writers (`state/swap-state!` and the rest) in `src/`, and while an app runs they throw off the event thread. From another thread, dispatch an event. Tests and the REPL use `events/write-state!` and `events/flush!`.
+- **Vibe presses are pure events** (`:vibe/press`, `:vibe/release`, handled by `vibes/engine.clj`); **faders never go through the event agent**: a CC goes to the input store, and the render derives each fader from it every tick.
 
 ```clojure
-;; UI component pattern
+;; A component subscribes through its supplied context
 (defn my-component [{:keys [fx/context]}]
-  (let [bpm (fx/sub-ctx context subs/bpm)]  ; Memoized subscription
+  (let [bpm (fx/sub-ctx context subs/bpm)]
     {:fx/type :label :text (str bpm " BPM")}))
 
-;; Event handler pattern (pure function)
+;; A handler is pure: it returns effects, here the new state
 (defn handle [{:keys [state] :as event}]
-  {:state (assoc-in state [:timing :bpm] 120.0)})  ; Return effects map
+  {:state (assoc-in state [:timing :bpm] 120.0)})
+
+;; Events are namespaced keywords, routed by domain in events/handlers.clj
+{:event/type :timing/set-bpm :bpm 140.0}
 ```
 
-### Event Routing
-Events use namespaced keywords routed by domain in `events/handlers.clj`:
-```clojure
-{:event/type :grid/trigger-cell :col 0 :row 0}  ; → grid handler
-{:event/type :timing/set-bpm :bpm 140.0}        ; → timing handler
-```
+## Conventions
 
-## Critical Conventions
-
-### Avoid Stale Closures (see `docs/STALE_CLOSURES.md`)
-Prefer event maps carrying a stable target ID and typed input. The handler reads current `:state`; a queued map can carry a stale value just like a closure. A native handler installed once on a retargetable node can read the current ID from declarative `:user-data` when the event arrives:
-```clojure
-;; ❌ BAD - stale closure
-:on-created (fn [node] (.setOnKeyPressed node (fn [_] (do-something items))))
-
-;; ✅ GOOD - dispatch event
-:on-key-pressed {:event/type :my/action}
-```
-
-### CSS Colors
-Use accessor functions from `laser-show.css.core`, never hardcode hex values:
-```clojure
-(require '[laser-show.css.core :as css])
-(css/bg-primary)     ; => "#1E1E1E"
-(css/text-primary)   ; => "#E0E0E0"
-```
-
-### Animation Types
-LaserPoint is `[x y r g b]` vector with **normalized values** (-1.0 to 1.0 for coords, 0.0 to 1.0 for colors). Conversion to hardware format happens at IDN output stage.
+- **kondo bans** (errors whose message names the replacement): `fx/on-fx-thread` (from an effect, call `Platform/runLater` and dispatch the result); `Thread/sleep` outside the timing primitives (`common.timing`; a delayed event is `:dispatch-later`); blocking or mutating calls in `events/handlers/` (return a registered effect); `Platform/runLater` outside views, `events.core` and `app`; `KeyCode/CONTROL` in tests (use `SHORTCUT`).
+- **Stale closures** (`docs/STALE_CLOSURES.md`): an event map carries a stable target id and typed input, and the handler reads the current `:state`; a queued map can carry a stale value just like a closure. A native listener installed once reads its target from the node's `:user-data` when the input comes.
+  ```clojure
+  :on-created (fn [node] (.setOnKeyPressed node (fn [_] (do-something items))))  ; ❌ items is stale
+  :on-key-pressed {:event/type :my/action}                                       ; ✅ an event map
+  ```
+- **Colours:** the `laser-show.css.core` accessors in views, `theme/semantic-colors` in CSS modules; never a hex literal (`docs/CSS_COLOR_SYSTEM.md`).
+- **Points:** a LaserPoint is `[x y r g b]`, x and y in -1..1, colours in 0..1. The output driver converts them for the wire (`docs/OUTPUT_DRIVERS.md` §2).
+- **Comments** say why, not what. No section-header or history comments in new code. When behaviour changes, fix or delete the comments and docstrings about it in the same commit. A workaround names its cause and a plan or finding id, or the cause gets fixed; CI fails a TODO, FIXME, XXX, HACK, "workaround" or "for now" comment in `src/` that names neither. In old, comment-heavy files this rule overrides "match the surrounding comment density".
+- **File names:** the namespace `laser-show.css.grid-cells` is `src/laser_show/css/grid_cells.clj`.
 
 ## Development Commands
 
@@ -129,8 +115,7 @@ the change. Before considering UI work complete, after focused checks pass:
 3. Run `clj -M:win:test` (or your platform alias) for the complete unit suite.
 4. Ensure the GitHub Actions headless UI test jobs pass.
 
-Use `KeyCode/SHORTCUT` (not `CONTROL`) for shortcut modifier clicks in UI
-tests, and wrap every state assertion after an interaction in `ui/wait-for!`.
+Wrap every state assertion after an interaction in `ui/wait-for!`.
 On failure, a screenshot is saved to `test-results/<ns>/<test>.png`.
 
 New interactive controls should have stable JavaFX `:id` values so they can be
@@ -146,10 +131,6 @@ services disabled or mocked in UI tests.
 (watch-styles!)   ; CSS hot-reload
 (help :label)     ; cljfx component docs
 ```
-
-## File Naming
-- Clojure: `kebab-case` namespaces → `snake_case` filenames
-- Example: `laser-show.css.grid-cells` → `css/grid_cells.clj`
 
 ## Key Documentation
 - `docs/CLJFX_STATE_MANAGEMENT.md` - Context vs atoms, subscription patterns
