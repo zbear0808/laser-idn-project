@@ -82,9 +82,10 @@
     ;; audience
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
-    ;; A show's timecode (timeline shows S4): it starts or stops light, as
-    ;; timecode runs through the show
-    :shows/set-timecode
+    ;; A show's timecode (timeline shows S4) and its sync, Off, Timecode or
+    ;; CDJ (rekordbox plan R5): it starts or stops light, as timecode runs
+    ;; or a deck plays through the show
+    :shows/set-timecode :shows/set-sync
     ;; A show's tempo and TC start move what lights when, and deleting one
     ;; can stop it mid-show (plans/2026-11-25-timeline-shows 00 §6); the
     ;; table's edit of either is refused by commit-edit-refused?
@@ -101,7 +102,10 @@
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
-    :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste})
+    :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
+    ;; An import from rekordbox (rekordbox plan R2-R3): it changes shows'
+    ;; tempo, beat 0 and timecode, so what lights when
+    :rekordbox-import/apply})
 
 (def ^:private chain-edit-namespaces
   "The events that edit an effect's parameters, modulators and keyframes

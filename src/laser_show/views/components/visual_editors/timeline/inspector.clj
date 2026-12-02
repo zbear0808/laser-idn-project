@@ -12,7 +12,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
-            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control])
   (:import [javafx.scene.control TextField]))
 
@@ -179,29 +179,71 @@
              (str "Incoming " (fps-name incoming) " fps, timeline set to " (fps-name fps) " fps")
              "")}))
 
+(def ^:private chase-tooltips
+  {:mtc (str "Follow MIDI timecode from the connected MIDI inputs. Beat 0 sits at "
+             "'Starts at'; the timeline plays while timecode runs inside it.")
+   :djlink (str "Follow the CDJ that plays this show's track (Settings → CDJ network). "
+                "Beat 0 sits at the track time under Alignment. Needs a track and a locked tempo.")})
+
 (defn- chase-toggle
-  "Off and MTC: :shows/set-timecode for the show (TS-6 may refuse MTC), each
-   showing what applies, so a refused MTC unselects itself (07 §4.11). A
-   click on the one already selected is no edit."
+  "Off, MTC and CDJ: :shows/set-sync for the show (it may refuse one), each
+   showing what applies, so a refused choice unselects itself (07 §4.11).
+   A click on the one already selected is no edit."
   [show-id chase]
-  (let [segment (fn [id text selected? enabled? more]
-                  {:fx/type applied-value/applied-control
-                   :property :selected
-                   :address [:show show-id :chase (if enabled? :mtc :off)]
-                   :value selected?
-                   :on-change #(when % {:event/type :shows/set-timecode :show-ids #{show-id} :enabled? enabled?})
-                   :desc (merge {:fx/type :toggle-button
-                                 :id id
-                                 :text text
-                                 :style-class ["toggle-button" "tl-toggle" "tl-segment"]
-                                 :focus-traversable false}
-                                more)})]
-    {:fx/type :h-box
-     :children [(segment "timeline-chase-off" "Off" (nil? chase) false nil)
-                (segment "timeline-chase-mtc" "MTC" (= :mtc chase) true
-                         {:tooltip {:fx/type :tooltip
-                                    :text (str "Follow MIDI timecode from the connected MIDI inputs. Beat 0 sits at "
-                                               "'Starts at'; the timeline plays while timecode runs inside it.")}})]}))
+  (show-sync/sync-segments {:show-id show-id
+                            :sync chase
+                            :ids {nil "timeline-chase-off" :mtc "timeline-chase-mtc" :djlink "timeline-chase-djlink"}
+                            :texts {nil "Off" :mtc "MTC" :djlink "CDJ"}
+                            :tooltips chase-tooltips}))
+
+(defn- cdj-problem-hint
+  "#timeline-cdj-problem: why a CDJ show can't follow the CDJs
+   (subs/show-cdj-problem), hidden when it can or isn't one."
+  [{:keys [fx/context show-id]}]
+  (let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
+    {:fx/type :label
+     :id "timeline-cdj-problem"
+     :style-class "tl-warning"
+     :wrap-text true
+     :visible (some? problem)
+     :managed (some? problem)
+     :text (case (:reason problem)
+             :no-track "Needs a track to follow the CDJs: import it from rekordbox (File menu)."
+             :no-bpm "Lock the tempo to follow the CDJs."
+             "")}))
+
+(defn- alignment-section
+  "Alignment: the track time of beat 0 (:show/anchor-ms) and the track the
+   show is bound to, with the nudges (subs/show-alignment)."
+  [{:keys [fx/context show-id]}]
+  (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context subs/show-alignment show-id)]
+    {:fx/type :v-box
+     :spacing 4
+     :children [(field-label "Alignment")
+                {:fx/type :label
+                 :id "timeline-alignment-anchor"
+                 :style-class "shows-anchor"
+                 :text (str "Beat 0 at " (show-sync/anchor-text anchor-ms))}
+                {:fx/type :label
+                 :id "timeline-alignment-track"
+                 :style-class (if track "shows-track" "tl-field-label")
+                 :wrap-text true
+                 :text (if track (show-sync/track-text track) "No track")}
+                {:fx/type :label
+                 :id "timeline-alignment-hint"
+                 :style-class "tl-field-label"
+                 :wrap-text true
+                 :visible (nil? track)
+                 :managed (nil? track)
+                 :text "Import from rekordbox (File menu) to bind one"}
+                (show-sync/nudge-buttons {:id-prefix "timeline-nudge" :show-id show-id :bpm bpm})
+                {:fx/type :label
+                 :id "timeline-nudge-beat-hint"
+                 :style-class "tl-field-label"
+                 :wrap-text true
+                 :visible (nil? bpm)
+                 :managed (nil? bpm)
+                 :text "Lock the tempo to nudge by a beat."}]}))
 
 (defn- tc-problem-text
   "Why the show can't follow timecode, as the inspector says it, with-title
@@ -214,9 +256,11 @@
 
 (defn- tc-problem-hint
   "#timeline-tc-problem: why the show can't follow timecode yet
-   (subs/show-timecode-problem), hidden when it can or does."
+   (subs/show-timecode-problem), hidden when it can or does, and for a CDJ
+   show (cdj-problem-hint)."
   [{:keys [fx/context show-id]}]
-  (let [problem (fx/sub-ctx context subs/show-timecode-problem show-id)
+  (let [problem (when-not (= :djlink (fx/sub-ctx context subs/show-sync show-id))
+                  (fx/sub-ctx context subs/show-timecode-problem show-id))
         with-title (when-let [w (:with problem)]
                      (shows/title (fx/sub-val context get-in [:chains :shows w])))]
     {:fx/type :label
@@ -281,10 +325,12 @@
                                            :describe (fn [f] {:text (fps-name f)})}
                             :on-value-changed (fn [f] (when (and f (not= f fps))
                                                         (apply-op! show-id {:op :set-tc-fps :fps f})))})
-                 (cell 4 0 (field-label "Follow timecode"))
+                 (cell 4 0 (field-label "Follow"))
                  (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}
      {:fx/type tc-problem-hint :show-id show-id}
+     {:fx/type cdj-problem-hint :show-id show-id}
+     {:fx/type alignment-section :show-id show-id}
      {:fx/type :check-box
       :text "Loop"
       :selected (boolean enabled?)

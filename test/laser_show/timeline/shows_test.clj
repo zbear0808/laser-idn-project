@@ -472,3 +472,65 @@
       (is (= [u4 u3 u2 u1] (shows/visible-ids (state {:sort {:column :duration-s :dir :asc}} 1200.0))) "Ghosts 12.8 s")
       (is (= [u4] (shows/visible-ids (state {:scope :duration :query "2:08"} 120.0)))))
     (is (= [] (shows/visible-ids {})) "no library, no UI state")))
+
+;; Sync (rekordbox plan R5): Off, Timecode or CDJ
+
+(def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
+
+(defn- cdj [show] (assoc show :timeline/chase :djlink :show/track strobe))
+
+(deftest sync-problem-test
+  (let [a (timed 128.0 512.0 0.0 :show/track strobe)]
+    (testing ":djlink needs a track, a locked BPM and a length, in that order"
+      (is (nil? (shows/sync-problem {u1 a} u1 :djlink)))
+      (is (nil? (shows/sync-problem {u1 a} u1 :djlink 120.0)) "the global BPM changes nothing")
+      (is (= {:reason :no-track} (shows/sync-problem {u1 (dissoc a :show/track)} u1 :djlink)))
+      (is (= {:reason :no-track} (shows/sync-problem {u1 (assoc a :show/track {})} u1 :djlink)) "an empty identity")
+      (is (= {:reason :no-track} (shows/sync-problem {u1 (dissoc a :show/track :timeline/tempo-bpm)} u1 :djlink))
+          "the track first")
+      (is (= {:reason :no-bpm} (shows/sync-problem {u1 (dissoc a :timeline/tempo-bpm)} u1 :djlink)))
+      (is (= {:reason :no-bpm} (shows/sync-problem {u1 (dissoc a :timeline/tempo-bpm)} u1 :djlink 128.0))
+          "a global BPM is no lock")
+      (is (= {:reason :empty} (shows/sync-problem {u1 (assoc a :items [])} u1 :djlink))))
+    (testing ":mtc is timecode-problem's"
+      (is (= {:reason :overlap :with u1 :range (shows/tc-range a)}
+             (shows/sync-problem {u1 (on a) u2 (timed 128.0 64.0 10.0)} u2 :mtc)))
+      (is (nil? (shows/sync-problem {u1 (on a)} u1 :mtc)) "no track needed for timecode"))
+    (testing "Off, and no such show"
+      (is (nil? (shows/sync-problem {u1 (dissoc a :timeline/tempo-bpm)} u1 nil)))
+      (is (nil? (shows/sync-problem {} u1 :djlink))))))
+
+(deftest djlink-excluded-from-overlap-test
+  (testing "RK-8: a CDJ show never occupies a timecode range"
+    (let [a (cdj (timed 120.0 600.0 0.0))
+          b (timed 120.0 600.0 100.0)]
+      (is (nil? (shows/timecode-problem {u1 a u2 b} u2)) "B may follow timecode over A's old range")
+      (is (nil? (shows/sync-problem {u1 a u2 b} u2 :mtc)))
+      (is (nil? (shows/sync-problem {u1 (on b) u2 a} u2 :djlink)) "A may follow the CDJs over B's range")
+      (is (= [] (shows/invariant-violations {u1 a u2 (on b)})))
+      (is (= [] (shows/invalid-sync-ids {u1 a u2 (on b)} #{u1 u2})))
+      (is (= [] (shows/invalid-timecode-ids {u1 a u2 (on b)} #{u1 u2})))))
+  (testing "two CDJ shows with the same range don't overlap either"
+    (is (= [] (shows/invariant-violations {u1 (cdj (timed 120.0 600.0 0.0)) u2 (cdj (timed 120.0 600.0 0.0))})))))
+
+(deftest djlink-turned-off-when-track-removed-test
+  (let [a (cdj (timed 128.0 512.0 0.0))]
+    (testing "invalid-sync-ids: a changed CDJ show that lost its track, BPM or length"
+      (is (= [[u1 {:reason :no-track}]] (shows/invalid-sync-ids {u1 (dissoc a :show/track)} #{u1})))
+      (is (= [[u1 {:reason :no-bpm}]] (shows/invalid-sync-ids {u1 (dissoc a :timeline/tempo-bpm)} #{u1})))
+      (is (= [[u1 {:reason :empty}]] (shows/invalid-sync-ids {u1 (assoc a :items [])} #{u1})))
+      (is (= [] (shows/invalid-sync-ids {u1 (dissoc a :show/track)} #{})) "only the changed shows")
+      (is (= [] (shows/invalid-sync-ids {u1 (dissoc a :show/track :timeline/chase)} #{u1})) "not following"))
+    (testing "timecode problems first, then the CDJ ones, each in (str id) order"
+      (is (= [[u2 {:reason :no-bpm}] [u1 {:reason :no-track}] [u3 {:reason :no-bpm}]]
+             (shows/invalid-sync-ids {u1 (dissoc a :show/track)
+                                      u2 (on (dissoc (timed 120.0 64.0 0.0) :timeline/tempo-bpm))
+                                      u3 (dissoc a :timeline/tempo-bpm)}
+                                     #{u1 u2 u3}))))
+    (testing "invariant-violations names them too"
+      (is (= [[u1 {:reason :no-track}]] (shows/invariant-violations {u1 (dissoc a :show/track)}))))))
+
+(deftest playable-shows-includes-djlink-test
+  (let [a (cdj (timed 128.0 64.0 0.0))]
+    (is (= {[:show u1] a [:show u2] follower}
+           (shows/playable-shows {:chains {:shows {u1 a u2 follower u3 not-following}}})))))

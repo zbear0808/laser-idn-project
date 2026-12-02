@@ -274,6 +274,7 @@
    :shows/delete "Delete Show"
    :shows/create "New Show"
    :shows/new-from-cue "New Show from Cue"
+   :rekordbox-import/apply "Import Set List"
    :projectors/add-manual "Add Projector"
    :projectors/submit-manual-form "Add Projector"
    :projectors/remove "Remove Projector"

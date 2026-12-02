@@ -12,6 +12,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P1 | [H1 · Projector and DAC](#h1--projector-and-dac-p1) | An IDN DAC with a projector | ☐ |
 | P1 | [H5 · Right-click selection](#h5--right-click-selection-on-a-real-display-p1) | macOS and Windows desktops | ☐ |
 | P2 | [H8 · Beat alignment with Link](#h8--beat-alignment-with-a-real-link-session-p2) | Carabiner and a Link peer such as Live | ☐ |
+| P2 | [H9 · CDJs and a rekordbox stick](#h9--cdjs-and-a-rekordbox-stick-p2) | A rekordbox 7 stick, CDJs on a switch (a CDJ-3000 and an older player if possible) | ☐ |
 | P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
@@ -62,6 +63,16 @@ On macOS and on Windows, in the item list of a Cue Chain Editor (open one from a
 Bars don't need to line up, only beats (bar sync is parked, below).
 
 **If not:** `input/link.clj` (`check-beat!`, `beat-correction`, `aligning?`), `:timing/align-to-link-beat` in `events/handlers/timing.clj`, and `show-time/global-beats-at` in `animation/show_time.clj`.
+
+## H9 · CDJs and a rekordbox stick (P2)
+
+**Why:** the rekordbox readers ran on public and generated fixtures, and the CDJ follow on simulated decks (`plans/2026-11-25-rekordbox-cdj-sync/`). Nothing automated proves a real stick reads the same, or that a real deck drives a show in time. Details are in that plan's `02-phases.md`: R0 (probes k2, k4–k6) and R5 ("Done when").
+
+1. **A real stick** written by rekordbox 7 (both libraries): File → Import from rekordbox… lists its playlists and History; titles, BPM and lengths match rekordbox. Note whether OneLibrary's `content.length` is seconds or ms, and what `masterDbId`/`masterContentId` hold (k2).
+2. **Signature (k4):** a track imported from the stick, then loaded on a CDJ, is matched by signature (the import row says "Matched by signature" on a second import after the deck has played it, or compare `pdb/track-analysis` with `SignatureFinder` from the REPL).
+3. **Follow (R5):** a matched track playing on a CDJ plays its show at the right beat; ±8 % pitch stays in step; moving Master switches shows; on a CDJ-3000 a hot-cue jump moves the show at once; pause goes dark. Record the position jitter (k5) and the latency setting that looks right.
+4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
+5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
 
 ## H2 · Windowed cell drag test (P2)
 

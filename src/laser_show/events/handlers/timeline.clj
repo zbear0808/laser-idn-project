@@ -27,6 +27,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.events.handlers.djlink :as djlink]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
             [laser-show.events.handlers.list.helpers :as list-helpers]
@@ -380,7 +381,7 @@
 
 
 (defn- unless-chasing [handler {:keys [show-id state] :as event}]
-  (if (playback/chases-mtc? (show-at state show-id))
+  (if (playback/chases? (show-at state show-id))
     {:state state}
     (handler event)))
 
@@ -494,7 +495,7 @@
   (into {}
         (for [[path key-of] cue-domains
               [k cue] (get-in state path)
-              :when (playback/chases-mtc? cue)]
+              :when (playback/chases? cue)]
           [(key-of k) 0])))
 
 (defn reconcile-chase-sources
@@ -524,7 +525,7 @@
                             (let [cue (get new k ::none)]
                               (cond
                                 (identical? cue (get old k ::none)) state
-                                (playback/chases-mtc? (get new k)) (versioned state (key-of k))
+                                (playback/chases? (get new k)) (versioned state (key-of k))
                                 :else (unversioned state (key-of k)))))
                           state
                           (distinct (concat (keys new) (keys old)))))))
@@ -545,50 +546,62 @@
           (assoc-in after path normalized))))))
 
 (defn- turn-off-reason
-  "Why a show's timecode went off, after its title: \"needs a BPM\"…"
+  "Why a show's sync went off, after its title: \"needs a BPM\"…"
   [shows {:keys [reason with]}]
   (case reason
+    :no-track "needs a track"
     :no-bpm "needs a BPM"
     :empty "empty"
     :overlap (str "overlaps '" (shows/title (get shows with)) "'")))
 
 (defn- turn-off-text
-  "The notice for the shows whose timecode an edit turned off: off is
-   invalid-timecode-ids' [[id problem] …], shows the library before the
-   turn-off (07 §4.2)."
+  "The notice for the shows whose sync an edit turned off: off is
+   invalid-sync-ids' [[id problem] …], shows the library before the
+   turn-off (07 §4.2). Timecode alone reads \"Timecode off\", the CDJs
+   alone \"CDJ sync off\", a mix \"Sync off\"."
   [shows off]
-  (if (= 1 (count off))
-    (let [[id {:keys [reason with range]}] (first off)]
-      (str "Timecode off for '" (shows/title (get shows id)) "': "
-           (case reason
-             :no-bpm "it needs a BPM"
-             :empty "it is empty"
-             :overlap (str "it now overlaps '" (shows/title (get shows with)) "' ("
-                           (shows/tc-range-text range) ")"))))
-    (str "Timecode off for " (count off) " shows: "
-         (str/join ", " (map (fn [[id p]] (str "'" (shows/title (get shows id)) "' (" (turn-off-reason shows p) ")"))
-                             off)))))
+  (let [sources (set (map (fn [[id]] (get-in shows [id :timeline/chase])) off))
+        what (cond (= #{:mtc} sources) "Timecode off"
+                   (= #{:djlink} sources) "CDJ sync off"
+                   :else "Sync off")]
+    (if (= 1 (count off))
+      (let [[id {:keys [reason with range]}] (first off)]
+        (str what " for '" (shows/title (get shows id)) "': "
+             (case reason
+               :no-track "it needs a track"
+               :no-bpm "it needs a BPM"
+               :empty "it is empty"
+               :overlap (str "it now overlaps '" (shows/title (get shows with)) "' ("
+                             (shows/tc-range-text range) ")"))))
+      (str what " for " (count off) " shows: "
+           (str/join ", " (map (fn [[id p]] (str "'" (shows/title (get shows id)) "' (" (turn-off-reason shows p) ")"))
+                               off))))))
 
 (defn- turn-off-invalid
-  "TS-6 after an edit: [library' off], library' the library (new) with
-   timecode turned off for each show the edit changed (not identical? to
-   old's) that now breaks it, off those as invalid-timecode-ids' pairs."
+  "TS-6 and RK-8 after an edit: [library' off], library' the library (new)
+   with the sync turned off for each show the edit changed (not identical?
+   to old's) that now can't keep it (a timecode show overlapping another,
+   or lost its BPM or length; a CDJ show that lost its track, BPM or
+   length), off those as invalid-sync-ids' pairs."
   [old new]
   (if (identical? old new)
     [new []]
     (let [changed (keep (fn [[id show]] (when-not (identical? show (get old id)) id)) new)
-          off (shows/invalid-timecode-ids new changed)]
+          off (shows/invalid-sync-ids new changed)]
       [(reduce (fn [m [id]] (update m id dissoc :timeline/chase)) new off) off])))
 
 (defn wrap-normalize-timelines
   "Middleware: after the handler runs, enforce the timeline invariants
    (model/normalize-timeline-cue) on every show and every cue chain the
-   event changed, turn timecode off for each show the edit left breaking
-   TS-6 (turn-off-invalid: it overlaps another, or lost its BPM or length),
+   event changed, turn the sync off for each show the edit left breaking
+   TS-6 or RK-8 (turn-off-invalid: it overlaps another, or lost its BPM,
+   its length or, following the CDJs, its track),
    saying so in a notice merged into the handler's (h/merge-notice), and
    follow the change with the versions of the cues that follow timecode
    (reconcile-chase-sources), which also drops a turned-off show's chase
-   marker in this same event. Undo and redo restore theirs as they were
+   marker in this same event, and find the loaded CDJ decks' shows again
+   when the library's track identities changed (djlink/rematch-decks: an
+   import, an edit, a delete; rekordbox plan R5). Undo and redo restore theirs as they were
    (not normalized again, no turn-off), and are versioned too, as is a new
    show (New, Open: no turn-off either, so Open leaves the file saved).
    Runs innermost, so undo snapshots and the unsaved flag see normalized
@@ -613,7 +626,8 @@
                                [library []]
                                (turn-off-invalid (get-in before [:chains :shows]) library))
               checked (if (seq off) (assoc-in normalized [:chains :shows] library') normalized)
-              after' (reconcile-chase-sources before checked)
+              after' (-> (reconcile-chase-sources before checked)
+                         (djlink/rematch-decks (get-in before [:chains :shows])))
               effects' (if (identical? after' after) effects (assoc effects :state after'))]
           (if (seq off)
             (h/merge-notice effects' before (turn-off-text library off) :warning)

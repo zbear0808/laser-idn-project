@@ -37,9 +37,11 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
+            [laser-show.djlink.decks :as decks]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.input :as input]
             [laser-show.output.driver :as driver]
+            [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
@@ -754,6 +756,135 @@
   [context dialog-id]
   (dissoc (get (fx/sub-val context ex/dialogs) dialog-id) :open?))
 
+
+
+;; Level 2: The rekordbox import dialog (views/dialogs/rekordbox_import.clj;
+;; its state at [:ui :dialogs :rekordbox-import], events/handlers/
+;; rekordbox_import.clj; plans/2026-11-25-rekordbox-cdj-sync 02 R2-R3)
+
+(defn rekordbox-import
+  "The import dialog's state: :source :reading? :error :library
+   :playlist-id :rows :timecode."
+  [context]
+  (fx/sub-ctx context dialog-data :rekordbox-import))
+
+(defn rekordbox-import-playlists
+  "The library's playlist tree as the dialog lists it, flattened: folders
+   and playlists in order, each {:id :name :depth :folder? :count
+   :selected?}, then the histories under one \"History\" heading (Q-7), as
+   {:id [:history id] …}. [] before a library is read."
+  [context]
+  (let [{:keys [library playlist-id]} (fx/sub-ctx context rekordbox-import)
+        entry (fn [id p depth]
+                {:id id :name (or (:name p) "Untitled") :depth depth :folder? (boolean (:folder? p))
+                 :count (count (:tracks p)) :selected? (= id playlist-id)})
+        walk (fn walk [nodes depth]
+               (mapcat (fn [p] (cons (entry (:id p) p depth)
+                                     (when (:folder? p) (walk (:children p) (inc depth)))))
+                       nodes))
+        histories (:histories library)]
+    (vec (concat (walk (:playlists library) 0)
+                 (when (seq histories)
+                   (cons {:id ::history :name "History" :depth 0 :folder? true :heading? true}
+                         (map #(entry [:history (:id %)] % 1) histories)))))))
+
+(defn rekordbox-import-preview
+  "What Apply would do now (rekordbox.apply/preview): the resolved rows,
+   :counts, and :timecode {:assignments :refused :followers}."
+  [context]
+  (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)]
+    (rk-apply/preview (fx/sub-val context get-in [:chains :shows]) rows timecode)))
+
+(def ^:private match-by-text
+  {:signature "Matched by signature" :isrc "Matched by ISRC" :master-id "Matched by library ID"
+   :name+duration "Matched by name"})
+
+(defn- import-status
+  "A row's status chip: {:kind :text :tip}."
+  [{:keys [match duplicate-of]}]
+  (let [{:keys [status by claimed-by]} match]
+    (cond
+      duplicate-of {:kind :duplicate :text "Duplicate" :tip (str "Track " (inc duplicate-of) " is the same track.")}
+      claimed-by {:kind :used :text "Already used" :tip (str "Track " (inc claimed-by) " has its show.")}
+      (= :matched status) {:kind :matched :text (get match-by-text by "Matched") :tip "This show was made for this track."}
+      (= :suggested status) {:kind :suggested :text "Suggested"
+                             :tip (if (= :show-name by)
+                                    "The show's name is the track's title. Pick it to use it."
+                                    "Same title, different length or version. Pick it to use it.")}
+      (= :ambiguous status) {:kind :ambiguous :text "Ambiguous" :tip "More than one show fits. Pick one."}
+      :else {:kind :new :text "New" :tip "No show has this track yet."})))
+
+(defn- import-options
+  "The Show combo's items for row: its matched or suggested show, an
+   ambiguous match's candidates and its current show, none another row has;
+   then New show and Skip. Each {:choice :name}."
+  [row rows library]
+  (let [{:keys [show-id candidates]} (:match row)
+        current (get-in row [:choice :show-id])
+        taken (into #{} (keep #(when (not= (:index %) (:index row)) (get-in % [:choice :show-id]))) rows)
+        ks (distinct (filter #(and (some? %) (contains? library %) (not (taken %)))
+                             (concat [current show-id] candidates)))]
+    (conj (mapv (fn [k] {:choice {:show-id k} :name (shows/title (get library k))}) ks)
+          {:choice :new :name "New show"}
+          {:choice :skip :name "Skip"})))
+
+(defn- import-bpm-text [bpm]
+  (when (and (number? bpm) (pos? bpm)) (format "%.2f" (double bpm))))
+
+(defn- import-length-text [ms]
+  (when (and (number? ms) (pos? ms))
+    (let [s (long (Math/round (/ (double ms) 1000.0)))]
+      (format "%d:%02d" (quot s 60) (rem s 60)))))
+
+(defn- import-sync
+  "The Sync column for a resolved row: {:text :refused?}."
+  [prow {:keys [scheme fps]} {:keys [assignments refused followers]}]
+  (let [k (get-in prow [:choice :show-id])
+        reason (some #(when (= (:index prow) (:index %)) (:reason %)) refused)]
+    (cond
+      reason {:text reason :refused? true}
+      (nil? k) {:text "—"}
+      (= :djlink scheme) {:text (if (some #{k} followers) "CDJ" "—")}
+      (contains? assignments k) {:text (tc/format-tc (tc/seconds->tc (get assignments k) (or fps 30)))}
+      :else {:text "—"})))
+
+(defn rekordbox-import-rows
+  "One view row per track of the picked playlist: {:index :number :title
+   :artist :bpm :length :options :selected :status :tempo :sync}. :selected
+   is the option of the row's choice, nil until one is picked; :tempo
+   {:show-bpm :track-bpm} when its show's locked tempo isn't the track's
+   (RK-6: the import keeps the show's); :sync the preview's TC start, CDJ,
+   or why the row is refused."
+  [context]
+  (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)
+        library (or (fx/sub-val context get-in [:chains :shows]) {})
+        preview (fx/sub-ctx context rekordbox-import-preview)
+        prows (into {} (map (juxt :index identity)) (:rows preview))]
+    (mapv (fn [{:keys [index track choice] :as row}]
+            (let [options (import-options row rows library)
+                  k (when (map? choice) (:show-id choice))]
+              {:index index
+               :number (inc index)
+               :title (or (:title track) "Untitled")
+               :artist (:artist track)
+               :bpm (import-bpm-text (:bpm track))
+               :length (import-length-text (:duration-ms track))
+               :options options
+               :selected (some #(when (= choice (:choice %)) %) options)
+               :status (import-status row)
+               :tempo (when-let [show (get library k)] (rk-apply/tempo-difference show track))
+               :sync (import-sync (get prows index) timecode (:timecode preview))}))
+          rows)))
+
+(defn rekordbox-import-summary
+  "The footer's counts, \"1 matched · 2 new · 0 skipped\", and whether
+   there is anything to apply (:can-apply?) and to copy (:offsets?)."
+  [context]
+  (let [{:keys [rows reading?]} (fx/sub-ctx context rekordbox-import)
+        {{:keys [matched created skipped]} :counts tcr :timecode} (fx/sub-ctx context rekordbox-import-preview)]
+    {:text (when (seq rows) (str matched " matched · " created " new · " skipped " skipped"))
+     :can-apply? (and (seq rows) (not reading?))
+     :offsets? (boolean (seq (:assignments tcr)))}))
 
 ;; Frame/Preview Subscriptions
 ;;
@@ -2053,6 +2184,64 @@
   (fx/sub-val context ex/link-data))
 
 
+;; Level 2: CDJ network (Pro DJ Link)
+
+
+(defn djlink-status
+  "The CDJ network connection for Settings: the switch and the latency
+   ([:config :djlink] :enabled? :latency-ms) with the connection's :state
+   (:offline :starting :online :error), :error, :warning, :player-number,
+   :devices and :simulated? ([:backend :djlink])."
+  [context]
+  (merge (select-keys (fx/sub-val context get-in [:config :djlink]) [:enabled? :latency-ms])
+         (select-keys (fx/sub-val context get-in [:backend :djlink])
+                      [:state :error :warning :player-number :devices :simulated?])))
+
+(defn- deck-row
+  "One deck as a row of Settings' deck table."
+  [{:keys [player model loaded? track show-id playing? master? on-air? caps]} driving? named]
+  {:player player
+   :model (or model "—")
+   :track (cond
+            (not loaded?) "—"
+            track (str/join " — " (remove str/blank? [(:title track) (:artist track)]))
+            :else "Not identified")
+   :playing? (boolean playing?)
+   :master? (boolean master?)
+   :on-air? (boolean on-air?)
+   :quality (case (decks/quality caps)
+              :exact "Exact"
+              :beat-estimated "Beat-estimated"
+              "—")
+   :show (cond
+           (not loaded?) "—"
+           (not track) "track not identified"
+           ;; A show that was deleted after its track loaded is no show
+           show-id (if-let [show (get named show-id)] (shows/title show) "no show")
+           :else "no show")
+   :driving? driving?
+   :warning (decks/unsupported-warning model)})
+
+(defn djlink-decks
+  "The decks on the CDJ network as rows for Settings' table, by player:
+   {:player :model :track :playing? :master? :on-air? :quality (\"Exact\",
+   \"Beat-estimated\" or \"—\") :show (the matched show's name, \"no
+   show\", \"track not identified\" or \"—\") :driving? :warning (an
+   unsupported player's, or nil)}."
+  [context]
+  (let [{:keys [decks driving]} (fx/sub-val context get-in [:backend :djlink])
+        ;; Only the shows the decks name, cell by cell, so an edit to
+        ;; another cue doesn't redo the table (whole-map-reads-test)
+        named (into {}
+                    (keep (fn [{:keys [show-id]}]
+                            (when show-id
+                              (when-let [cue (fx/sub-val context get-in (shows/show-path show-id))]
+                                [show-id cue]))))
+                    (vals decks))]
+    (mapv (fn [[n deck]] (deck-row deck (= n driving) named))
+          (sort-by key decks))))
+
+
 ;; Stylesheet Subscriptions (CSS Hot-Reload)
 
 
@@ -2880,6 +3069,72 @@
       (shows/timecode-problem library show-id))))
 
 
+;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync R5, views)
+;; What the Sync column, the inspector's Follow and Alignment rows and the
+;; now-playing bar read of a show's sync and of the deck that drives. Each
+;; reads its own show's keys, and the driving deck through djlink-driving,
+;; so a deck update (≤ 4 Hz) or an edit to another show re-runs none of the
+;; views that show something else.
+
+(defn- driving-deck
+  "{:player :show-id :playing?} of the deck that drives, or nil."
+  [state]
+  (let [{:keys [driving decks]} (get-in state [:backend :djlink])]
+    (when (some? driving)
+      (when-let [deck (get decks driving)]
+        {:player driving :show-id (:show-id deck) :playing? (boolean (:playing? deck))}))))
+
+(defn djlink-driving
+  "The deck that drives the shows (djlink.decks/driving's choice) as
+   {:player :show-id :playing?}, or nil. It keeps its value while the decks
+   change otherwise."
+  [context]
+  (fx/sub-val context driving-deck))
+
+(defn show-sync
+  "What drives show id: nil (nothing: it plays by hand), :mtc or :djlink
+   (its :timeline/chase)."
+  [context id]
+  (fx/sub-val context get-in [:chains :shows id :timeline/chase]))
+
+(defn show-cdj-deck
+  "The player of the deck that drives show id, while it is a CDJ show and
+   that deck's track is its own; else nil."
+  [context id]
+  (let [{:keys [player show-id]} (fx/sub-ctx context djlink-driving)]
+    (when (and (some? player) (= id show-id) (= :djlink (fx/sub-ctx context show-sync id)))
+      player)))
+
+(defn- locked-bpm [bpm]
+  (when (and (number? bpm) (pos? bpm)) (double bpm)))
+
+(defn show-cdj-problem
+  "Why CDJ show id can't follow the CDJs: {:reason :no-track} without a
+   :show/track, {:reason :no-bpm} without a locked tempo; nil when it can,
+   or when it isn't a CDJ show."
+  [context id]
+  (when (= :djlink (fx/sub-ctx context show-sync id))
+    (cond
+      (empty? (fx/sub-val context get-in [:chains :shows id :show/track])) {:reason :no-track}
+      (nil? (locked-bpm (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))) {:reason :no-bpm}
+      :else nil)))
+
+(defn- has-show? [state id]
+  (contains? (get-in state [:chains :shows]) id))
+
+(defn show-alignment
+  "Show id's alignment, for the inspector and the nudge buttons:
+   {:anchor-ms (0 without one) :track {:title :artist} (nil without a
+   :show/track) :bpm (its locked tempo, or nil)}. nil when there is no such
+   show."
+  [context id]
+  (when (fx/sub-val context has-show? id)
+    (let [track (fx/sub-val context get-in [:chains :shows id :show/track])
+          anchor (fx/sub-val context get-in [:chains :shows id :show/anchor-ms])]
+      {:anchor-ms (if (number? anchor) (double anchor) 0.0)
+       :track (when (seq track) (select-keys track [:title :artist]))
+       :bpm (locked-bpm (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
+
 
 ;; Shows: now playing (S5)
 ;; The now-playing bar and the status bar's Playing line (plans/2026-11-25-
@@ -2928,24 +3183,32 @@
 (defn now-playing
   "The show the now-playing bar shows, in this order of choice: the show
    played by hand ([:ui :shows :manual]) while it has an intent (:source
-   :manual); else the first show timecode drives (:source :timecode); else
-   the one played by hand, stopped or ended (:source :manual :state
-   :stopped); else nil. As now-playing-show's map, with :source, :state
-   (:playing, :paused or :stopped) and :held? (it has an intent while Stop
-   holds the output). It changes when a show starts, pauses or stops, a
-   chase marker comes or goes, the show is edited, or Stop holds or Play
-   resumes; never with its position."
+   :manual); else the CDJ show the driving deck plays (:source :djlink,
+   :deck its player), with an intent or not (before its beat 0); else the
+   first show a chase drives (:source :timecode, or :djlink for a CDJ show,
+   with :deck while the driving deck plays it); else the one played by
+   hand, stopped or ended (:source :manual :state :stopped); else nil. As
+   now-playing-show's map, with :source, :state (:playing, :paused or
+   :stopped) and :held? (it has an intent while Stop holds the output). It
+   changes when a show starts, pauses or stops, a chase marker comes or
+   goes, the driving deck changes, the show is edited, or Stop holds or
+   Play resumes; never with its position."
   [context]
   (let [manual (fx/sub-val context get-in [:ui :shows :manual])
         manual-state (when (some? manual) (fx/sub-val context show-play-state manual))
         chased (fx/sub-val context first-chased-show)
+        driving (:show-id (fx/sub-ctx context djlink-driving))
+        cdj-driven (when (some? driving) (when (fx/sub-ctx context show-cdj-deck driving) driving))
         held? (not (fx/sub-ctx context playing?))
         with (fn [id source state]
                (when-let [show (fx/sub-ctx context now-playing-show id)]
-                 (assoc show :source source :state state
-                        :held? (and held? (not= :stopped state)))))]
+                 (cond-> (assoc show :source source :state state
+                                :held? (and held? (not= :stopped state)))
+                   (= :djlink source) (assoc :deck (fx/sub-ctx context show-cdj-deck id)))))]
     (or (when (#{:playing :paused} manual-state) (with manual :manual manual-state))
-        (when (some? chased) (with chased :timecode :playing))
+        (when (some? cdj-driven) (with cdj-driven :djlink :playing))
+        (when (some? chased)
+          (with chased (if (= :djlink (fx/sub-ctx context show-sync chased)) :djlink :timecode) :playing))
         (when (some? manual) (with manual :manual :stopped)))))
 
 (defn playing-shows

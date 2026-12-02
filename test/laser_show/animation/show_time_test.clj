@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.mtc-test :as mtc-test]
@@ -58,7 +59,7 @@
 (defn- step
   "One step at now-ms with app state as it is now: {:runtime :reports}."
   ([runtime now-ms] (step runtime now-ms nil))
-  ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) mtc-pos now-ms)))
+  ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) {:mtc mtc-pos} now-ms)))
 
 (defn- run-at
   "The runtime after stepping at each of now-mss in turn."
@@ -859,7 +860,7 @@
       (let [undos (count (get-in (state/get-raw-state) [:history :undo-stack]))]
         (follow! CS false)
         (is (= (inc undos) (count (get-in (state/get-raw-state) [:history :undo-stack]))))
-        (is (= "Set Follow Timecode" (history/undo-label (:history (state/get-raw-state)))))
+        (is (= "Set Sync" (history/undo-label (:history (state/get-raw-state)))))
         (handle! {:event/type :edit/undo})
         (let [v (version CS)
               undone (state/get-raw-state)]
@@ -889,7 +890,7 @@
     (is (= [true {B b C nil} C] (transport)) "C:k1, B:b")
     (testing "a snapshot that lost C's cue but kept its marker: the Off for that marker"
       (is (= [(off-report C nil [:chase k1])]
-             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) (mtc-at 100) 100.0)))))
+             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) {:mtc (mtc-at 100)} 100.0)))))
     (testing "clearing C instead: no C position, nothing drawn there, no Off"
       (state/reset-state! playing)
       (handle! {:event/type :grid/clear-cell :col 2 :row 0})
@@ -1381,3 +1382,138 @@
     (is (some? (show-time/global-beats-at runtime 120.0 (at-ms 4250.0))))
     (is (nil? (show-time/global-beats-at runtime 120.0 (at-ms 4300.0))) "its last tick too old: the clock isn't running")
     (is (nil? (show-time/global-beats-at show-time/initial-runtime 120.0 (at-ms 0.0))) "before its first tick")))
+
+
+;; Following the CDJs (rekordbox plan R5)
+
+(def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
+(def ^:private opus {:title "Opus" :artist "Eric Prydz" :duration-ms 543000})
+
+(defn- cdj-show
+  "00 §7's show: bpm 128, anchor 120 ms, 512 beats, following the CDJs, for track."
+  [track]
+  (timeline {:timeline/chase :djlink :timeline/tempo-bpm 128.0 :show/anchor-ms 120
+             :show/track track :timeline/length 512.0}))
+
+(def ^:private da #uuid "00000000-0000-0000-0000-0000000000da")
+(def ^:private db #uuid "00000000-0000-0000-0000-0000000000db")
+(def ^:private DA (shows/play-key da))
+(def ^:private DB (shows/play-key db))
+
+(def ^:private t-ns 7000000000)
+
+(defn- deck [player track show-id & {:as more}]
+  (merge {:player player :loaded? true :track track :show-id show-id :playing? true :on-air? true
+          :master? false :caps {:precise? true :metadata? true :beats? true}}
+         more))
+
+(defn- decks! [ds]
+  (state/swap-state! update-in [:backend :djlink] assoc
+                     :decks ds :driving (decks/driving ds false)))
+
+(defn- playing-at [ms] {:ms ms :at-ns t-ns :pitch 1.0 :playing? true})
+
+(defn- cdj-inputs
+  "The tick's inputs as the show clock reads them (show-time/djlink-inputs)
+   from app state, with positions read at t-ns."
+  ([positions] (cdj-inputs positions nil))
+  ([positions mtc-pos]
+   {:mtc mtc-pos :djlink (show-time/djlink-inputs (state/get-raw-state) positions t-ns)}))
+
+(defn- step-cdj [rt now-ms inputs]
+  (show-time/step rt (state/get-raw-state) inputs now-ms))
+
+(deftest djlink-inputs-test
+  (init! {} {da (cdj-show strobe)})
+  (is (= {:positions {} :driving nil :show-key nil :track nil :latency-ms 0 :now-ns t-ns}
+         (show-time/djlink-inputs (state/get-raw-state) {} t-ns))
+      "no decks")
+  (decks! {2 (deck 2 strobe da)})
+  (state/swap-state! assoc-in [:config :djlink :latency-ms] 25)
+  (is (= {:positions {2 (playing-at 0)} :driving 2 :show-key DA :track strobe :latency-ms 25 :now-ns t-ns}
+         (show-time/djlink-inputs (state/get-raw-state) {2 (playing-at 0)} t-ns))))
+
+(deftest djlink-chase-episode-test
+  (init! {} {da (cdj-show strobe)})
+  (decks! {2 (deck 2 strobe da) 3 (deck 3 strobe da :playing? false)})
+  (let [{rt1 :runtime reports1 :reports} (step-cdj (:runtime start) 100.0 (cdj-inputs {2 (playing-at 60120)}))
+        k1 (chase-id rt1 DA)]
+    (is (close? 128.0 (chase-at rt1 DA)) "00 §7 row 1")
+    (is (= [doc-id DA 0 nil (:tick rt1)] k1) "the episode id keeps its shape")
+    (is (= {:source :djlink :player 2 :deck [2 strobe]} (select-keys (get-in rt1 [:chase DA]) [:source :player :deck])))
+    (is (= {DA :djlink} (show-time/chase-sources rt1)))
+    (is (= 2 (show-time/djlink-player rt1)))
+    (is (= [(on-report DA 0 :none k1 {:restart nil :allowed? true})] reports1))
+    (deliver! rt1 reports1)
+    (is (= (marker k1) (intent DA)) "the same marker as timecode's")
+    (testing "a seek and a loop on the same deck: the same episode, where the deck is"
+      (let [{rt2 :runtime r2 :reports} (step-cdj rt1 200.0 (cdj-inputs {2 (playing-at 120120)}))
+            {rt3 :runtime r3 :reports} (step-cdj rt2 300.0 (cdj-inputs {2 (playing-at 60120)}))]
+        (is (close? 256.0 (chase-at rt2 DA)))
+        (is (close? 128.0 (chase-at rt3 DA)))
+        (is (= k1 (chase-id rt2 DA) (chase-id rt3 DA)))
+        (is (= [] r2 r3))))
+    (testing "the same show on another deck that now drives: a new episode"
+      (decks! {2 (deck 2 strobe da :playing? false) 3 (deck 3 strobe da)})
+      (let [{rt :runtime reports :reports} (step-cdj rt1 400.0 (cdj-inputs {2 (playing-at 60120) 3 (playing-at 90120)}))
+            k (chase-id rt DA)]
+        (is (close? 192.0 (chase-at rt DA)) "deck 3's position")
+        (is (not= k1 k))
+        (is (= 3 (show-time/djlink-player rt)))
+        (is (= [(on-report DA 0 [:chase k1] k {:restart nil :allowed? true})] reports)
+            "rebinds the marker (the transport plays)")))
+    (testing "another track on the driving deck finding the same show: a new episode"
+      (decks! {2 (deck 2 (assoc strobe :signature "re-analysed") da)})
+      (let [{rt :runtime} (step-cdj rt1 400.0 (cdj-inputs {2 (playing-at 60120)}))]
+        (is (some? (chase-id rt DA)))
+        (is (not= k1 (chase-id rt DA)))))
+    (testing "paused: dark at once (Q-6), off reported; playing again is another episode"
+      (decks! {2 (deck 2 strobe da)})
+      (let [{rt :runtime reports :reports} (step-cdj rt1 400.0 (cdj-inputs {2 (assoc (playing-at 60120) :playing? false)}))]
+        (is (= {} (:chase rt)))
+        (is (= [(off-report DA 0 [:chase k1])] reports))
+        (let [{rt' :runtime} (step-cdj rt 500.0 (cdj-inputs {2 (playing-at 60120)}))]
+          (is (not= k1 (chase-id rt' DA))))))))
+
+(deftest mtc-and-djlink-shows-coexist-test
+  (init! {} {da (cdj-show strobe) u1 follower})
+  (decks! {1 (deck 1 strobe da)})
+  (let [{rt :runtime reports :reports} (step-cdj (:runtime start) 70.0 (cdj-inputs {1 (playing-at 60120)} (mtc-at 70)))]
+    (is (close? 11.10 (chase-at rt S1)) "the timecode show at the timecode's beat")
+    (is (close? 128.0 (chase-at rt DA)) "the CDJ show at its deck's")
+    (is (= {S1 :mtc DA :djlink} (show-time/chase-sources rt)))
+    (is (= #{S1 DA} (set (map :cell reports))))
+    (is (= {S1 1 DA 1} (drawn rt)))
+    (testing "timecode stopping leaves the CDJ show playing, and the deck pausing the timecode show"
+      (let [rt' (:runtime (step-cdj rt 670.0 (cdj-inputs {1 (playing-at 60120)} (mtc-at 670))))]
+        (is (= #{DA} (set (keys (:chase rt'))))))
+      (let [rt' (:runtime (step-cdj rt 370.0 (cdj-inputs {1 (assoc (playing-at 60120) :playing? false)} (mtc-at 370))))]
+        (is (= #{S1} (set (keys (:chase rt'))))))))
+  (testing "a CDJ show isn't moved by timecode, nor a timecode show by a deck"
+    (init! {} {da (cdj-show strobe) u1 follower})
+    (is (= {} (:chase (:runtime (step-cdj (:runtime start) 70.0 {:mtc (running 3700.0) :djlink nil})))))))
+
+(deftest driving-deck-switch-test
+  ;; Q-1: the master moves from deck 1 to deck 2, through the real handler
+  (init! {} {da (cdj-show strobe) db (cdj-show opus)})
+  (let [sid (random-uuid)
+        decks-event (fn [ds] (handle! {:event/type :djlink/decks :session sid :mixer? false :decks ds}))
+        positions {1 (playing-at 60120) 2 (playing-at 30120)}]
+    (state/swap-state! assoc-in [:backend :djlink :session] sid)
+    (decks-event {1 (dissoc (deck 1 strobe nil :master? true) :show-id) 2 (dissoc (deck 2 opus nil) :show-id)})
+    (is (= [1 da db] [(get-in (state/get-raw-state) [:backend :djlink :driving])
+                      (get-in (state/get-raw-state) [:backend :djlink :decks 1 :show-id])
+                      (get-in (state/get-raw-state) [:backend :djlink :decks 2 :show-id])])
+        "each deck's track found its show; the master drives")
+    (let [{rt1 :runtime r1 :reports} (step-cdj (:runtime start) 100.0 (cdj-inputs positions))]
+      (is (= #{DA} (set (keys (:chase rt1)))) "only the master's show")
+      (deliver! rt1 r1)
+      (decks-event {1 (dissoc (deck 1 strobe nil) :show-id) 2 (dissoc (deck 2 opus nil :master? true) :show-id)})
+      (is (= 2 (get-in (state/get-raw-state) [:backend :djlink :driving])))
+      (let [{rt2 :runtime r2 :reports} (step-cdj rt1 200.0 (cdj-inputs positions))]
+        (is (= #{DB} (set (keys (:chase rt2)))) "the other show, at its deck's position")
+        (is (close? 64.0 (chase-at rt2 DB)))
+        (is (= 2 (show-time/djlink-player rt2)))
+        (is (= #{[DA false] [DB true]} (set (map (juxt :cell :active?) r2))) "A off, B on")
+        (deliver! rt2 r2)
+        (is (= [{DB nil} DB] ((juxt #(update-vals (:active-cues %) :run) :active-cell) (:playback (state/get-raw-state)))))))))

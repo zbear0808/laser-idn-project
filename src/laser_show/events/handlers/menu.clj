@@ -168,14 +168,16 @@
 
 (defn- handle-file-new-project
   "Replace the document with a fresh starter project.
-   Backend/runtime state (streaming, Link, MIDI/OSC) is left untouched.
+   Backend/runtime state (streaming, Link, MIDI/OSC) is left untouched; the
+   CDJ network follows the new show's switch (:djlink/sync).
    Asks first when the project has unsaved changes."
   [{:keys [state] :as event}]
   (if (guard-needed? state event)
     (ask-first state event)
     (do
       (log/info "File > New Project")
-      {:state (persistent/new-project-state state)})))
+      {:state (persistent/new-project-state state)
+       :dispatch {:event/type :djlink/sync}})))
 
 (defn- handle-file-open
   "Open a project from disk using file chooser dialog.
@@ -246,7 +248,8 @@
                :pins (rig-file/pin-map state hardware)})))
 
 (defn- handle-file-project-loaded
-  "Replace the show with the loaded project contents (prepare-open). When
+  "Replace the show with the loaded project contents (prepare-open), then
+   bring the CDJ network in line with its switch (:djlink/sync). When
    they can't be opened, nothing is replaced: :file/project-load-failed
    says so, and the show, its selection and its history stay. When the
    chooser's :authorized no longer covers the show open now (may-discard?:
@@ -265,7 +268,9 @@
                         (log/error "Project can't be opened:" file-path "-" (ex-message e))
                         nil))]
       (do (log/info "Project loaded:" file-path)
-          {:state opened})
+          ;; The CDJ network follows the show's switch ([:config :djlink])
+          {:state opened
+           :dispatch {:event/type :djlink/sync}})
       {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
 
 (defn- handle-file-project-load-failed

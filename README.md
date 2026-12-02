@@ -63,7 +63,7 @@ The **Shows** tab is the project's library of timelines. Choose **+ New Show** f
 
 - **Find and edit:** type in the search field or click a column header to sort. To change metadata, select the cell, click it again, type, and press Enter. To edit tracks and clips, right-click the row and choose **Open in Editor**.
 - **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show. Space in the table pauses or resumes the show.
-- **Follow MIDI timecode (MTC):** give the show a locked BPM, a duration and a **TC start**, then tick **TC**. Beat zero falls at that start time. The project saves the setting, and overlapping shows can't both be enabled from the table. Untick TC to play the show by hand. For an LTC source, use an LTC-to-MTC converter.
+- **Follow MIDI timecode (MTC):** give the show a locked BPM, a duration and a **TC start**, then set **Sync** to **TC**. Beat zero falls at that start time. The project saves the setting, and overlapping shows can't both be enabled from the table. Set Sync to Off to play the show by hand. For an LTC source, use an LTC-to-MTC converter.
 
 In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
 
@@ -80,6 +80,19 @@ From the REPL:
 (laser-show.events.core/dispatch!
   {:event/type :shows/open-editor :show-id show-id})
 ```
+
+## Rekordbox and CDJs
+
+Shows can be matched to the songs in a DJ's rekordbox library and kept in sync with Pioneer CDJs. See [`plans/2026-11-25-rekordbox-cdj-sync/`](plans/2026-11-25-rekordbox-cdj-sync/).
+
+- **File → Import from rekordbox…** reads a CDJ USB stick (choose its top folder, the one holding `PIONEER`) or a rekordbox XML export (rekordbox: File → Export Collection in xml format). Pick a playlist: each track is matched to a show (by track fingerprint, ISRC, library ID, or title, artist and length), or gets a new show with its title, artist, BPM, key and length. Beat 0 lands on the track's first downbeat. Then choose how the shows sync:
+  - **Timecode, one hour per track** (track 1 at 01:00:00:00) or **back to back**, for setups where another program sends timecode (ShowKontrol, Beat Link Trigger, TimecodeLink). **Copy offset list** gives the start of each track.
+  - **Follow the CDJs**: no timecode at all.
+- **Settings → CDJ network (Pro DJ Link)** joins the players' network. Use a wired connection on the players' switch, and don't run rekordbox on the same computer (both need the same network port). The deck table shows each deck's track, whether its position is exact (CDJ-3000) or estimated from beats (older players), and the show it matched. Players that only read OneLibrary (CDJ-3000X, XDJ-AZ, Opus Quad) don't report their tracks yet: use timecode with those.
+- A show set to **Sync: CDJ** (Shows tab, or the timeline inspector) plays whenever the driving deck plays its track, at that track's position, through pitch changes (and, on CDJ-3000s, exactly through loops and cue jumps; older players catch up at the next beat). The driving deck is the tempo master, else the most recently started on-air deck. Paused means dark. Nudge a show's alignment by ±10 ms or ±1 beat from the now-playing bar while it plays.
+- No CDJs at hand? Simulated decks run from the REPL: see `laser-show.input.djlink-sim` and the helper in `dev/user.clj`.
+
+This uses [beat-link](https://github.com/Deep-Symmetry/beat-link) and [crate-digger](https://github.com/Deep-Symmetry/crate-digger) by Deep Symmetry. The Pro DJ Link protocol is reverse-engineered, not certified by AlphaTheta, and a player firmware update may break it.
 
 ## Vibe Mode
 

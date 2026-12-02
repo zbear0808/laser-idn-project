@@ -60,7 +60,7 @@
                :project/save :project/load :fx/show-file-chooser :system/exit :system/open-url
                :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read
                :projectors/scan :addons/install :system/open-folder :window/set-fullscreen
-               :rig/write :rig/flush :history/gesture-alarm]))
+               :rig/write :rig/flush :history/gesture-alarm :rekordbox/read]))
   (is (not-any? #(contains? events/effects %) [:clipboard/copy-effects :clipboard/paste-effects])
       "no effect copies or pastes behind the clipboard's handlers (keyboard plan Step 4a)")
   (is (not (contains? events/effects :clipboard/paste-projector-effects))
@@ -206,6 +206,60 @@
     (let [got (promise)]
       ((get events/effects :window/set-fullscreen) true #(deliver got %))
       (is (= {:event/type :view/fullscreen-changed :fullscreen? false} (deref got 5000 ::timeout))))))
+
+
+;; Choosers and the rekordbox read
+
+
+(deftest directory-mode-makes-a-directory-chooser-test
+  (let [dir (System/getProperty "java.io.tmpdir")
+        c (#'events/make-chooser {:mode :directory :title "Choose the USB stick" :initial-directory dir
+                                  :extension-filters [{:description "x" :extensions ["*.x"]}]})]
+    (is (instance? javafx.stage.DirectoryChooser c))
+    (is (= "Choose the USB stick" (.getTitle ^javafx.stage.DirectoryChooser c)))
+    (is (= (.getCanonicalPath (File. dir)) (.getCanonicalPath (.getInitialDirectory ^javafx.stage.DirectoryChooser c)))))
+  (testing ":open and :save still make a FileChooser, with its filters"
+    (let [c (#'events/make-chooser {:mode :open :extension-filters [{:description "rekordbox XML" :extensions ["*.xml"]}]})]
+      (is (instance? javafx.stage.FileChooser c))
+      (is (= ["*.xml"] (vec (.getExtensions ^javafx.stage.FileChooser$ExtensionFilter
+                                            (first (.getExtensionFilters ^javafx.stage.FileChooser c))))))))
+  (testing "a missing initial directory is left out"
+    (is (nil? (.getInitialDirectory ^javafx.stage.DirectoryChooser
+                                    (#'events/make-chooser {:mode :directory :initial-directory "/no/such/dir"}))))))
+
+(deftest rekordbox-read-calls-back-with-the-library-test
+  (let [read! (fn [args]
+                (let [got (promise)]
+                  ((get events/effects :rekordbox/read) args #(deliver got %))
+                  (deref got 10000 ::timeout)))
+        on-result {:event/type :rekordbox-import/read-result}]
+    (testing "an XML export: the library, with the request id"
+      (let [r (read! {:source {:kind :xml :path "test-resources/rekordbox/collection.xml"} :request-id 7 :on-result on-result})]
+        (is (= :rekordbox-import/read-result (:event/type r)))
+        (is (= 7 (:request-id r)))
+        (is (= 5 (count (get-in r [:library :tracks]))))
+        (is (not (contains? r :error)))))
+    (testing "a stick: with a :playlist-id, that playlist's analysis too"
+      (let [r (read! {:source {:kind :usb :path "test-resources/rekordbox/usb-pdb"} :request-id 8 :on-result on-result})
+            p (first (remove :folder? (tree-seq :folder? :children {:folder? true :children (get-in r [:library :playlists])})))
+            r2 (read! {:source {:kind :usb :path "test-resources/rekordbox/usb-pdb"} :library (:library r)
+                       :playlist-id (:id p) :request-id 9 :on-result on-result})]
+        (is (= (:id p) (:playlist-id r2)))
+        (is (some #(get-in r2 [:library :tracks % :first-beat-ms]) (:tracks p)) "a first downbeat was read")
+        (is (not-any? #(get-in r [:library :tracks % :first-beat-ms]) (:tracks p)) "not without the playlist")))
+    (testing "nothing there: the reader's sentence"
+      (let [r (read! {:source {:kind :usb :path "/no/such/stick"} :request-id 10 :on-result on-result})]
+        (is (= 10 (:request-id r)))
+        (is (str/starts-with? (:error r) "There is no rekordbox library on /no/such/stick."))
+        (is (not (contains? r :library)))))
+    (testing "an unreadable file: a sentence naming it"
+      (let [r (read! {:source {:kind :xml :path "/no/such/file.xml"} :request-id 11 :on-result on-result})]
+        (is (string? (:error r)))
+        (is (str/includes? (:error r) "/no/such/file.xml"))))))
+
+(deftest clipboard-write-takes-plain-text-test
+  (is (= "01:00:00:00  Strobe" (#'events/clipboard-text "01:00:00:00  Strobe")))
+  (is (str/starts-with? (#'events/clipboard-text {:type :cue-chain :data {}}) "{")))
 
 
 ;; No-app fallback

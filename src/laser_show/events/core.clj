@@ -36,7 +36,8 @@
      the FX thread: file chooser; the output runtime's status thread; the
      rig writer; the input device worker, input.devices, which owns the
      MIDI inputs and the OSC server; the Link thread, input.link, which
-     owns the Carabiner connection)
+     owns the Carabiner connection; the djlink thread, input.djlink, which
+     owns beat-link and the CDJ network)
      only do their side effect there. Their result goes through the
      dispatch fn the effect was given, which queues it on the agent behind the
      current event
@@ -96,10 +97,12 @@
             [laser-show.events.handlers.output-sync :as output-sync]
             [laser-show.common.util :as u]
             [laser-show.input.devices :as devices]
+            [laser-show.input.djlink :as djlink]
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
+            [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.animation.show-time :as show-time])
-  (:import [javafx.stage FileChooser FileChooser$ExtensionFilter Stage]
+  (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
            [javafx.application Platform]
            [javafx.scene.input Clipboard ClipboardContent]
            [java.awt Desktop Desktop$Action]
@@ -432,12 +435,19 @@
   (let [cb (Clipboard/getSystemClipboard)]
     (when (.hasString cb) (.getString cb))))
 
+(defn- clipboard-text
+  "What :clipboard/write puts on the OS clipboard: a string as it is, a
+   clip as its EDN (clipboard/->system-text)."
+  [clip]
+  (if (string? clip) clip (clipboard/->system-text clip)))
+
 (defn- effect-clipboard-write
   "Effect that puts a clip's EDN (clipboard/->system-text, serialized here)
-   on the OS clipboard, on the FX thread. Nothing waits for it and no event
-   follows; a failure is logged."
+   on the OS clipboard, on the FX thread; a string goes on as it is, plain
+   text for another app (the rekordbox import's offset list). Nothing waits
+   for it and no event follows; a failure is logged."
   [clip _dispatch]
-  (let [text (clipboard/->system-text clip)]
+  (let [text (clipboard-text clip)]
     (try
       (Platform/runLater
        (fn []
@@ -539,6 +549,17 @@
   [op]
   (fn [request dispatch]
     (devices/submit! (assoc request :op op) dispatch)))
+
+;; CDJ Network Effects
+
+(defn- djlink-request
+  "The effect that hands its value, {:session s}, to the CDJ network's
+   worker (input.djlink/submit!) as a request of kind op: it starts or
+   stops beat-link off the event thread, then dispatches the connection's
+   status and decks, plain data with that session, through dispatch."
+  [op]
+  (fn [request dispatch]
+    (djlink/submit! (assoc request :op op) dispatch)))
 
 ;; Add-on Effects
 
@@ -724,64 +745,99 @@
         (log/warn "Could not change fullscreen:" (.getMessage t))
         (report! false)))))
 
+(defn- make-chooser
+  "The chooser for a :fx/show-file-chooser request: a DirectoryChooser for
+   :mode :directory (its :extension-filters and :initial-file-name don't
+   apply), else a FileChooser."
+  [{:keys [title mode initial-directory initial-file-name extension-filters]}]
+  (let [dir (when initial-directory
+              (let [d (File. ^String initial-directory)]
+                (when (.isDirectory d) d)))]
+    (if (= :directory mode)
+      (cond-> (DirectoryChooser.)
+        title (doto (.setTitle title))
+        dir (doto (.setInitialDirectory dir)))
+      (let [^FileChooser chooser (cond-> (FileChooser.)
+                      title (doto (.setTitle title))
+                      dir (doto (.setInitialDirectory dir))
+                      initial-file-name (doto (.setInitialFileName initial-file-name)))]
+        (doseq [{:keys [description extensions]} extension-filters]
+          (.add (.getExtensionFilters chooser)
+                (FileChooser$ExtensionFilter. ^String description ^"[Ljava.lang.String;" (into-array String extensions))))
+        chooser))))
+
+(defn- show-chooser
+  "Show chooser (make-chooser's) over stage for mode; the File picked, or nil."
+  ^File [chooser mode stage]
+  (case mode
+    :directory (.showDialog ^DirectoryChooser chooser stage)
+    :save (.showSaveDialog ^FileChooser chooser stage)
+    (.showOpenDialog ^FileChooser chooser stage)))
+
 (defn- effect-show-file-chooser
-  "Effect that shows a JavaFX FileChooser dialog.
+  "Effect that shows a JavaFX FileChooser dialog, or a DirectoryChooser.
    
    Parameters:
    - :title - Dialog title (string)
-   - :mode - :open or :save (defaults to :open)
+   - :mode - :open, :save or :directory (defaults to :open)
    - :initial-directory - Starting directory path (string)
    - :initial-file-name - Default filename for save mode (string)
    - :extension-filters - Vector of {:description string :extensions [\"*.ext\"]}
+     (not for :directory)
    - :on-result - Event map to dispatch with result, will have :file-path added
    
    The dialog runs on the JavaFX thread and dispatches the result event
-   with :file-path set to the selected file path (or nil if cancelled)."
-  [{:keys [title mode initial-directory initial-file-name extension-filters on-result]} dispatch]
+   with :file-path set to the selected file's or folder's path (or nil if
+   cancelled)."
+  [{:keys [mode on-result] :as request} dispatch]
   (Platform/runLater
    (fn []
      (try
-       (let [chooser (FileChooser.)
-              stage (main-stage)]
+       (let [selected-file (show-chooser (make-chooser request) mode (main-stage))
+             file-path (when selected-file
+                         (.getAbsolutePath selected-file))]
 
-         ;; Set title
-         (when title
-           (.setTitle chooser title))
+         (log/debug "File chooser result:" file-path)
 
-         ;; Set initial directory
-         (when initial-directory
-           (let [dir (File. initial-directory)]
-             (when (.exists dir)
-               (.setInitialDirectory chooser dir))))
-
-         ;; Set initial filename (for save mode)
-         (when initial-file-name
-           (.setInitialFileName chooser initial-file-name))
-
-         ;; Add extension filters
-         (doseq [{:keys [description extensions]} extension-filters]
-           (let [exts (into-array String extensions)
-                 filter (FileChooser$ExtensionFilter. description exts)]
-             (.add (.getExtensionFilters chooser) filter)))
-
-         ;; Show dialog based on mode
-         (let [selected-file (case mode
-                               :save (.showSaveDialog chooser stage)
-                               (.showOpenDialog chooser stage))
-               file-path (when selected-file
-                           (.getAbsolutePath selected-file))]
-
-           (log/debug "File chooser result:" file-path)
-
-           ;; Dispatch result event with file path
-           (when on-result
-             (dispatch (assoc on-result :file-path file-path)))))
+         ;; Dispatch result event with file path
+         (when on-result
+           (dispatch (assoc on-result :file-path file-path))))
 
        (catch Exception e
          (log/error "Error showing file chooser:" (.getMessage e))
          ;; Dispatch result with nil to indicate failure/cancellation
          (when on-result
            (dispatch (assoc on-result :file-path nil))))))))
+
+;; Reading a rekordbox library
+
+(defn- read-error-sentence
+  "What the import dialog says when source can't be read: the reader's own
+   sentence (an ex-info's message), else one naming the path."
+  [source ^Throwable t]
+  (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
+    (ex-message t)
+    (str "Couldn't read " (:path source) ": " (or (ex-message t) (.getSimpleName (class t))) ".")))
+
+(defn- effect-rekordbox-read
+  "Effect that reads a rekordbox library off the event agent, on a future:
+   rekordbox.read/read-source for :source ({:kind :usb|:xml :path}), or the
+   :library given (already read), then with a :playlist-id that playlist's
+   track analysis (rekordbox.read/with-analysis). Continues with
+   :on-result, :request-id and :playlist-id added, and :library or :error
+   (a sentence), through dispatch (later, future). The handler ignores a
+   result whose :request-id isn't the one it is waiting for.
+   Args: {:source :library :playlist-id :request-id :on-result}"
+  [{:keys [source library playlist-id request-id on-result]} dispatch]
+  (future
+    (let [result (try
+                   (let [lib (or library (rekordbox-read/read-source source))]
+                     {:library (cond-> lib
+                                 (some? playlist-id) (rekordbox-read/with-analysis playlist-id))})
+                   (catch Throwable t
+                     (log/warn t "Couldn't read the rekordbox library at" (:path source))
+                     {:error (read-error-sentence source t)}))]
+      (dispatch (merge on-result {:request-id request-id :playlist-id playlist-id} result)))))
 
 ;; Output Effects
 
@@ -987,6 +1043,9 @@
      disconnect one (or all), start or stop the OSC server, on the device
      worker (input.devices); its result comes back (later, input-devices
      thread)
+   - :djlink/start, :djlink/stop - connect to the CDJ network (beat-link) or
+     disconnect, on the djlink worker (input.djlink); :djlink/status and
+     :djlink/decks come back (later, djlink thread)
    - :multi-engine/start, :multi-engine/refresh - queue a sync of the engines
      with {:projectors …} on the output thread; :output/status comes back
      later through dispatch (later, output-status thread)
@@ -1001,7 +1060,11 @@
    - :addons/install - check an add-on jar and copy it into the add-ons
      folder as <name>.jar.new; :addons/installed or :addons/install-failed
      comes back (later, future)
-   - :fx/show-file-chooser - show file open/save dialog (later, FX thread)
+   - :fx/show-file-chooser - show file open/save dialog, or a folder chooser
+     (:mode :directory) (later, FX thread)
+   - :rekordbox/read - read a rekordbox stick or XML (and a playlist's track
+     analysis), then dispatch :on-result with :library or :error (later,
+     future)
    - :window/set-fullscreen - set fullscreen on the main window (FX thread)
    - :system/exit - end the application through the fn registered with set-exit-fn!
    - :system/open-url - open a URL in the system browser
@@ -1012,8 +1075,8 @@
    - :dev/deliver - deliver events/flush!'s promise (:dev/flush)
    - :dev/swap-state - events/write-state!'s write: (apply swap-state! f
      args) on the event thread, after this turn's :state (:dev/write-state)
-   - :clipboard/write - put a clip's EDN on the OS clipboard (FX thread, no
-     follow-up)
+   - :clipboard/write - put a clip's EDN, or a string as it is, on the OS
+     clipboard (FX thread, no follow-up)
    - :clipboard/read - read the OS clipboard, then dispatch :then with
      :clipboard/system (later, FX thread)
    - :projectors/scan - scan for IDN devices and every driver's (later, future)"
@@ -1032,6 +1095,9 @@
     :input/midi-disconnect (device-request :midi/disconnect)
     :input/osc-start (device-request :osc/start)
     :input/osc-stop (device-request :osc/stop)
+    ;; The CDJ network (on the djlink worker)
+    :djlink/start (djlink-request :start)
+    :djlink/stop (djlink-request :stop)
     ;; Streaming engines (queued on the output runtime)
     :multi-engine/start effect-output-sync
     :multi-engine/stop effect-output-stop
@@ -1047,6 +1113,8 @@
     :addons/install effect-addons-install
     ;; File chooser dialog
     :fx/show-file-chooser effect-show-file-chooser
+    ;; The rekordbox import's reads
+    :rekordbox/read effect-rekordbox-read
     ;; The main window
     :window/set-fullscreen effect-window-set-fullscreen
     ;; System

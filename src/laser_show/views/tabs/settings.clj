@@ -3,6 +3,7 @@
    
    Includes:
    - Ableton Link configuration
+   - The CDJ network (Pro DJ Link)
    - MIDI input configuration
    - OSC input configuration
    - Keyboard triggers
@@ -10,6 +11,7 @@
   (:require
    [laser-show.css.core :as css]
    [laser-show.views.components.addon-settings :as addon-settings]
+   [laser-show.views.components.djlink-settings :as djlink-settings]
    [laser-show.views.components.keyboard-settings :as keyboard-settings]
    [laser-show.views.components.link-settings :as link-settings]
    [laser-show.views.components.midi-settings :as midi-settings]
@@ -51,6 +53,9 @@
                         
                         ;; Ableton Link Configuration Section
                         {:fx/type link-settings/link-settings-section}
+
+                        ;; The CDJ network (Pro DJ Link)
+                        {:fx/type djlink-settings/djlink-settings-section}
                         
                         ;; Input Devices Section Header
                         {:fx/type :label

@@ -3,8 +3,9 @@
    It owns show time.
 
    Each tick (tick!):
-   1. steps show time from app state's intents and requests and the MIDI
-      timecode (show-time/step);
+   1. steps show time from app state's intents and requests, the MIDI
+      timecode and the CDJs' positions (input.djlink/positions, with the
+      driving deck and its show from [:backend :djlink]: show-time/step);
    2. works out the zone map in use at the tick's beats (a pending switch
       once its beat is reached, else the Map cycle's pick while one runs
       and isn't paused, routing.zone-maps/effective-map-id; the cycle's
@@ -51,6 +52,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
+            [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.store :as input-store]
             [laser-show.profiling.frame-profiler :as profiler]
@@ -282,11 +284,16 @@
                                    (get-in state [:config :input :macro-map]))
         input-values (:input-values inputs)
         mtc-pos (mtc/current)
+        ;; The CDJs: the driving deck and its show are app state's, worked
+        ;; out on :djlink/decks; each deck's position comes from its
+        ;; runtime entry, read at this tick's now-ns (only lookups here)
+        chase-inputs {:mtc mtc-pos
+                      :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)}
         before @show-time/!runtime
         t0 (or (:t0-ns before) now-ns)
         now-ms (/ (- (long now-ns) (long t0)) 1e6)
         ;; The origin from the first tick on: it names a timecode episode
-        {:keys [runtime reports]} (show-time/step (assoc before :t0-ns t0) state mtc-pos now-ms)
+        {:keys [runtime reports]} (show-time/step (assoc before :t0-ns t0) state chase-inputs now-ms)
         pulses (show-time/pulse-view runtime)
         beats (show-time/global-beats runtime)
         ;; The Map cycle's pick (zones plan Z5), then the map in use at this
@@ -307,6 +314,8 @@
                                             :at-ns (System/nanoTime)
                                             :playing? playing?
                                             :positions (show-time/positions runtime)
+                                            :chase-sources (show-time/chase-sources runtime)
+                                            :djlink-player (show-time/djlink-player runtime)
                                             :pulses pulses
                                             :faders (:faders inputs)
                                             :routing (cond-> routing cycle (assoc :cycle cycle))

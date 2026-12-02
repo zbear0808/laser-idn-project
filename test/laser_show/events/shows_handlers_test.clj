@@ -1044,3 +1044,137 @@
         (is (= #{sa sb} (on-ids {:state s1})))
         (is (= #{} (on-ids {:state s2})))
         (is (= "Disable Timecode" (history/undo-label (:history s2))))))))
+
+
+;; Sync: Off, Timecode or CDJ (rekordbox plan R5)
+
+(def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
+
+(defn- cdj-show
+  "tc-show with a track identity: ready to follow the CDJs."
+  [title clip-id tc-start beats & {:as extra}]
+  (merge (tc-show title clip-id tc-start beats) {:show/track strobe} extra))
+
+(defn- set-sync [state ids sync]
+  (pipeline {:event/type :shows/set-sync :show-ids ids :sync sync :state state}))
+
+(deftest set-sync-test
+  (testing "CDJ: on, one undo step, Sync to CDJ; versioned for the chase"
+    (let [s0 (tc-state {sa (cdj-show "A" ca 0.0 600.0)})
+          result (set-sync s0 #{sa} :djlink)
+          s1 (:state result)]
+      (is (= :djlink (chase-of s1 sa)))
+      (is (not (contains? result :dispatch-later)) "no notice")
+      (is (= 1 (undo-count s1)))
+      (is (= "Sync to CDJ" (history/undo-label (:history s1))))
+      (is (number? (get-in s1 [:playback :chase-sources :cells (shows/play-key sa)])))
+      (testing "; then Timecode, then Off"
+        (let [s2 (:state (set-sync s1 #{sa} :mtc))
+              s3 (:state (set-sync s2 #{sa} nil))]
+          (is (= [:mtc nil] [(chase-of s2 sa) (chase-of s3 sa)]))
+          (is (= ["Sync to Timecode" "Sync Off"] [(history/undo-label (:history s2)) (history/undo-label (:history s3))]))
+          (is (= 3 (undo-count s3)))
+          (is (= :djlink (chase-of (run s2 {:event/type :edit/undo}) sa)) "undo goes back to CDJ")))))
+  (testing "CDJ refusals: no track, no BPM, empty; no undo step"
+    (let [refused (fn [show]
+                    (let [s0 (tc-state {sa show})
+                          result (set-sync s0 #{sa} :djlink)]
+                      (is (nil? (chase-of (:state result) sa)))
+                      (is (not (contains? result :history/description)))
+                      (get-in result [:state :ui :notice :text])))]
+      (is (= "'A' needs a track. Import it from rekordbox first." (refused (tc-show "A" ca 0.0 600.0))))
+      (is (= "'A' needs a BPM to follow the CDJs" (refused (dissoc (cdj-show "A" ca 0.0 600.0) :timeline/tempo-bpm))))
+      (is (= "'A' is empty" (refused (assoc (cdj-show "A" ca 0.0 600.0) :items []))))))
+  (testing "several: those that pass go on, the rest named in one notice"
+    (let [s0 (tc-state {sa (cdj-show "A" ca 0.0 600.0)
+                        sb (tc-show "B" cb 0.0 600.0)
+                        sc (dissoc (cdj-show "C" cc 0.0 8.0) :timeline/tempo-bpm)})
+          result (set-sync s0 #{sa sb sc} :djlink)]
+      (is (= [:djlink nil nil] (map #(chase-of (:state result) %) [sa sb sc])))
+      (is (= "2 shows not enabled: 'B' (needs a track), 'C' (needs a BPM)" (get-in result [:state :ui :notice :text])))
+      (is (= "Sync to CDJ" (history/undo-label (get-in result [:state :history]))))))
+  (testing "CDJ shows take no part in the timecode overlap rule"
+    (let [s0 (tc-state {sa (assoc (cdj-show "A" ca 0.0 600.0) :timeline/chase :djlink)
+                        sb (tc-show "B" cb 100.0 600.0)})
+          s1 (:state (set-sync s0 #{sb} :mtc))]
+      (is (= [:djlink :mtc] [(chase-of s1 sa) (chase-of s1 sb)]) "B follows timecode over A's range")
+      (let [s2 (:state (set-sync s1 #{sa} :mtc))]
+        (is (= :djlink (chase-of s2 sa)) "but A can't then follow timecode there")
+        (is (= "'A' overlaps 'B' (00:01:40:00–00:06:40:00)" (get-in s2 [:ui :notice :text]))))))
+  (testing "Off turns off either; set-timecode off leaves a CDJ show alone"
+    (let [s0 (tc-state {sa (assoc (cdj-show "A" ca 0.0 600.0) :timeline/chase :djlink)
+                        sb (on (tc-show "B" cb 300.0 600.0))})]
+      (is (= [nil nil] (map #(chase-of (:state (set-sync s0 #{sa sb} nil)) %) [sa sb])))
+      (is (= [:djlink nil] (map #(chase-of (:state (set-tc s0 #{sa sb} false)) %) [sa sb])))))
+  (testing "targets as set-timecode's: :show-id, :from-row, :from-selection"
+    (let [s0 (-> (tc-state {sa (cdj-show "A" ca 0.0 600.0) sb (cdj-show "B" cb 0.0 600.0)})
+                 (assoc-in [:ui :shows :selected] #{sa sb}))]
+      (is (= :djlink (chase-of (:state (handle s0 {:event/type :shows/set-sync :show-id sa :sync :djlink})) sa)))
+      (is (= #{sa sb} (set (filter #(= :djlink (chase-of (:state (pipeline {:event/type :shows/set-sync :from-row sa :sync :djlink :state s0})) %))
+                                   [sa sb]))))
+      (is (= #{sa sb} (set (filter #(= :djlink (chase-of (:state (pipeline {:event/type :shows/set-sync :from-selection true :sync :djlink :state s0})) %))
+                                   [sa sb]))))))
+  (testing "already so, a missing show, an unknown sync: nothing"
+    (let [s0 (tc-state {sa (assoc (cdj-show "A" ca 0.0 600.0) :timeline/chase :djlink) sb (tc-show "B" cb 0.0 600.0)})]
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sa} :sync :djlink})))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sb} :sync nil})))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sc} :sync :djlink})))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sb} :sync :osc}))))))
+
+(deftest djlink-show-not-playable-by-hand-test
+  (let [ku (shows/play-key u)
+        kv (shows/play-key v)
+        cdj (assoc a-show :timeline/chase :djlink :show/track strobe)]
+    (testing ":shows/play is refused, with the CDJ sentence"
+      (let [s (with-shows (play-state) {u a-show v cdj})
+            result (handle s {:event/type :shows/play :show-id v})]
+        (is (= "Follows the CDJs. Set Sync to Off to play it by hand." (get-in result [:state :ui :notice :text])))
+        (is (= (:playback s) (get-in result [:state :playback])))))
+    (testing "the transport leaves it alone: ⏯ ⏹ seek ⏭ ⏮"
+      (let [s (-> (with-shows (play-state) {u cdj v a-show})
+                  (assoc-in [:ui :shows :manual] u)
+                  (assoc-in [:playback :active-cues ku] {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]}))]
+        (doseq [event [{:event/type :shows/toggle-play} {:event/type :shows/stop}
+                       {:event/type :shows/seek :show-id u :beat 4.0} {:event/type :shows/next}]]
+          (is (= {:state s} (handle s event)) (str (:event/type event))))))
+    (testing "⏯ with nothing played by hand skips it"
+      (let [s (with-shows (play-state) {u cdj v a-show})]
+        (is (= v (manual (send-event s {:event/type :shows/toggle-play}))))))
+    (testing "the editor's transport ignores it (unless-chasing)"
+      (let [s (with-shows (play-state) {u cdj})]
+        (is (= {:state s} (handle s {:event/type :timeline/play :show-id u})))
+        (is (nil? (intent (send-event s {:event/type :timeline/toggle-play :show-id u}) ku)))))
+    (testing "a trigger's toggle: stopped for the episode, then follows again (B7)"
+      (let [episode [:d ku 0 nil 1]
+            s (-> (with-shows (play-state) {u cdj})
+                  (assoc-in [:playback :active-cues ku] {:chasing? true :timeline? true :chase-id episode}))
+            held (send-event s {:event/type :shows/toggle-run :show-id u})
+            again (send-event held {:event/type :shows/toggle-run :show-id u})]
+        (is (= episode (get-in held [:playback :chase-stopped ku])))
+        (is (nil? (intent held ku)))
+        (is (not (contains? (get-in again [:playback :chase-stopped]) ku)))
+        (is (nil? (intent again ku)) "the clock takes it over")
+        (is (= s (send-event s {:event/type :shows/toggle-run :show-id kv})) "none for a missing show")
+        (is (nil? (intent (send-event (with-shows (play-state) {u cdj}) {:event/type :shows/toggle-run :show-id u}) ku))
+            "not driven: left alone, the deck starts it")))))
+
+(deftest djlink-turned-off-after-edit-test
+  (let [s0 (tc-state {sa (assoc (cdj-show "A" ca 0.0 600.0) :timeline/chase :djlink)})]
+    (testing "unlocking the tempo turns CDJ sync off, with a notice, in the edit's step"
+      (let [s1 (:state (pipeline {:event/type :timeline/apply-op :show-id sa :op {:op :set-tempo :bpm nil} :state s0}))]
+        (is (nil? (chase-of s1 sa)))
+        (is (= "CDJ sync off for 'A': it needs a BPM" (get-in s1 [:ui :notice :text])))
+        (is (= "Set Timeline Tempo" (history/undo-label (:history s1))))
+        (is (= :djlink (chase-of (run s1 {:event/type :edit/undo}) sa)) "undo brings it back")))
+    (testing "losing the track too"
+      (let [drop-track (fn [{:keys [state]}] {:state (update-in state [:chains :shows sa] dissoc :show/track)})
+            s1 (:state ((timeline-handlers/wrap-normalize-timelines drop-track) {:event/type :test/edit :state s0}))]
+        (is (nil? (chase-of s1 sa)))
+        (is (= "CDJ sync off for 'A': it needs a track" (get-in s1 [:ui :notice :text])))))
+    (testing "a mix of both kinds"
+      (let [s0 (tc-state {sa (assoc (cdj-show "A" ca 0.0 600.0) :timeline/chase :djlink)
+                          sb (on (tc-show "B" cb 300.0 600.0))})
+            unlock (fn [{:keys [state]}] {:state (reduce #(update-in %1 [:chains :shows %2] dissoc :timeline/tempo-bpm) state [sa sb])})
+            s1 (:state ((timeline-handlers/wrap-normalize-timelines unlock) {:event/type :test/edit :state s0}))]
+        (is (= [nil nil] (map #(chase-of s1 %) [sa sb])))
+        (is (= "Sync off for 2 shows: 'B' (needs a BPM), 'A' (needs a BPM)" (get-in s1 [:ui :notice :text])))))))
