@@ -1,7 +1,7 @@
 # Zones: model and routing spec (the contract every phase follows)
 
 **Written:** 2026-11-19   **Written for commit:** `f9fc352` (`master`)
-**Status:** Proposed. It records D-1 to D-32 (`00-overview.md` §2). Each phase doc (`02`–`09`) implements part of this spec. If a phase finds the code disagrees with the spec, it says so in its "Spec questions" section. It doesn't quietly drift.
+**Status:** Built: `00-overview.md:4` says Z0–Z6 and ZR, the phases that implement it, are done on `master`. It records D-1 to D-32 (`00-overview.md` §2). Each phase doc (`02`–`09`) implements part of this spec. If a phase finds the code disagrees with the spec, it says so in its "Spec questions" section. It doesn't quietly drift.
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks anything that doesn't exist yet.
 
