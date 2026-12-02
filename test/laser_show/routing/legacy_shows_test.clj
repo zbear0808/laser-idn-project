@@ -101,24 +101,27 @@
      :hash (hash (mapv #(mapv step %) frame))}))
 
 (defn- lasers
-  "{projector-id digest} of what each laser of the tick's routing draws,
-   with :regions (how many halves), or nil when nothing reaches it."
+  "{projector-id {:frame :regions}} of what each laser of the tick's
+   routing draws (:regions how many halves), or nil when nothing reaches
+   it."
   [snapshot]
   (into (sorted-map)
         (map (fn [pid]
-               [pid (when-let [{:keys [frame regions]} (compose/projector-frame (:cues snapshot) (:routing snapshot) pid)]
-                      (assoc (digest frame) :regions regions))]))
+               [pid (some-> (compose/projector-frame (:cues snapshot) (:routing snapshot) pid)
+                            (select-keys [:frame :regions]))]))
         (sort (keys (get-in snapshot [:routing :outputs])))))
 
 (defn- preview-cells
-  "What each of the preview's cells shows of the tick, as digests."
+  "What each of the preview's cells shows of the tick: its points, nil for
+   none."
   [state snapshot]
   (let [p (some-> (:preview snapshot) deref)]
-    (mapv #(digest (not-empty (preview/cell-points p %))) (get-in state [:config :preview :grid-cells]))))
+    (mapv #(not-empty (preview/cell-points p %)) (get-in state [:config :preview :grid-cells]))))
 
 (defn play
   "Cue cell of the opened state played alone, ticked every quarter beat:
-   {beat {:lasers :preview}} at each of beats."
+   {beat {:lasers :preview}} at each of beats, as frames (lasers,
+   preview-cells). digests makes what golden.edn holds of them."
   [opened [col row]]
   (state/init-state! opened)
   (show-time/reset-runtime!)
@@ -135,16 +138,29 @@
     (finally
       (show-time/reset-runtime!))))
 
+(defn- digests
+  "play's frames as golden.edn holds them: each frame as its digest, each
+   laser's with its :regions."
+  [played]
+  (into (sorted-map)
+        (map (fn [[b {:keys [lasers preview]}]]
+               [b {:lasers (into (sorted-map)
+                                 (map (fn [[pid l]] [pid (when l (assoc (digest (:frame l)) :regions (:regions l)))]))
+                                 lasers)
+                   :preview (mapv digest preview)}]))
+        played))
+
 (defn- cue-cells [state]
   (sort (keys (get-in state [:chains :cue-chains]))))
 
 (defn routes
-  "{show {cell (play …)}} for every fixture show and every one of its cues."
+  "{show {cell (digests (play …))}} for every fixture show and every one of
+   its cues."
   []
   (into (sorted-map)
         (for [show show-names
               :let [opened (open-show show)]]
-          [show (into (sorted-map) (for [cell (cue-cells opened)] [cell (play opened cell)]))])))
+          [show (into (sorted-map) (for [cell (cue-cells opened)] [cell (digests (play opened cell))]))])))
 
 (def ^:private golden-file "test/laser_show/routing/legacy_shows/golden.edn")
 
@@ -171,7 +187,7 @@
       (is (= (sort (keys (get expected show))) (cue-cells opened)) (str show ": the same cues"))
       (doseq [cell (cue-cells opened)]
         (testing (str show " " cell " " (get-in opened [:chains :cue-chains cell :name]))
-          (let [got (play opened cell)]
+          (let [got (digests (play opened cell))]
             (doseq [b beats]
               (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers]))
                   (str "every laser at beat " b))
