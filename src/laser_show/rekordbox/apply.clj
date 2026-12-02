@@ -146,23 +146,26 @@
 (defn follow-djlink
   "The shows rows chose (rows with :choice {:show-id k}, k in shows) that
    can follow the CDJs (RK-8): {:followers [k …] :refused [{:index
-   :reason}]}. A show needs a :show/track (needs-track) and a locked BPM
-   (rtc/needs-bpm); a second row with the same show is refused as
-   rtc/assign does. In row order."
+   :reason}]}. A show must pass the Shows library's own rule
+   (shows/djlink-problem: a :show/track, a locked BPM, a length); a second
+   row with the same show is refused as rtc/assign does. In row order."
   [rows shows]
   (:out (reduce (fn [{:keys [seen] :as acc} row]
                   (let [k (get-in row [:choice :show-id])
                         show (get shows k)
-                        bpm (:timeline/tempo-bpm show)
                         refuse #(update-in acc [:out :refused] conj {:index (:index row) :reason %})]
                     (cond
                       (or (nil? k) (nil? show)) acc
                       (seen k) (refuse "Another row has this show.")
-                      (empty? (:show/track show)) (refuse needs-track)
-                      (not (and (number? bpm) (pos? (double bpm)))) (refuse rtc/needs-bpm)
-                      :else (-> acc
-                                (update :seen conj k)
-                                (update-in [:out :followers] conj k)))))
+                      :else
+                      (if-let [{:keys [reason]} (shows/djlink-problem show)]
+                        (refuse (case reason
+                                  :no-track needs-track
+                                  :no-bpm rtc/needs-bpm
+                                  rtc/empty-show))
+                        (-> acc
+                            (update :seen conj k)
+                            (update-in [:out :followers] conj k))))))
                 {:seen #{} :out {:followers [] :refused []}}
                 (sort-by :index rows))))
 
@@ -197,7 +200,8 @@
   (let [{:keys [shows created counts rows]} (apply-rows shows rows new-key-fn)
         tc-result (sync-result rows shows timecode)
         fps (or (some #(when (== % (double (:fps timecode 0))) (:fps timecode)) tc/frame-rates) 30)
-        shows (reduce #(assoc-in %1 [%2 :timeline/chase] :djlink) shows (:followers tc-result))]
+        shows (reduce #(update %1 %2 model/apply-op {:op :set-chase :source :djlink})
+                      shows (:followers tc-result))]
     {:shows (write-timecode shows (:assignments tc-result) fps)
      :created created
      :counts counts
