@@ -6,7 +6,8 @@
    written. Silent, idempotent, and every projector draws what it drew
    before, but for content aimed at an empty built-in (04 S-2). Then zones
    plan Z4's rows (06 §8.3): every way a show routed becomes a :target, and
-   the Zone Selector goes."
+   the Zone Selector goes. Last, retired-keys drops the preview's zone
+   filter, which nothing reads."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.grid :as grid]
@@ -345,6 +346,20 @@
         pasted (grid/handle {:event/type :grid/paste-cell :col 3 :row 1 :state state})]
     (is (= section-8-3-after (get-in pasted [:state :chains :cue-chains [3 1]]))
         "a cue copied from an older build routes the same here")))
+
+(deftest retired-keys-test
+  (testing "the preview's zone-group filter goes: nothing reads it"
+    (let [state (migration/retired-keys old-state)]
+      (is (= :left (get-in old-state [:config :preview :zone-group-filter])))
+      (is (= (dissoc old-preview :zone-group-filter) (get-in state [:config :preview]))
+          "the rest of the preview as it was")))
+  (testing "a show without one comes back identical"
+    (let [once (migration/retired-keys old-state)
+          fresh (domains/build-initial-state)]
+      (is (identical? once (migration/retired-keys once)) "twice is once")
+      (is (identical? fresh (migration/retired-keys fresh)) "a new show has none")
+      (is (= {} (migration/retired-keys {})))
+      (is (= {:config {:preview nil}} (migration/retired-keys {:config {:preview nil}}))))))
 
 
 ;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28@385b6bac §4.5)

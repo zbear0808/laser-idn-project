@@ -290,14 +290,13 @@
           :doc "grid dimensions config"}
    :window {:default {:width default-window-width :height default-window-height}
             :doc "window dimensions, and :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65)"}
-   :preview {:default {:zone-group-filter :all
-                       :grid-layout [2 2]
+   :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}    ;; nil = master view (show all)
                                     {:target :auto/left}
                                     {:target :auto/right}
                                     {:target :auto/center}]
                        :show-labels? true}
-             :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
+             :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config), and an old show's :zone-group-filter goes when it opens (state.migration/retired-keys). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
    :idn {:default {:host nil :port 7255}
          :doc "default IDN connection settings"}
    :osc {:default {:enabled? false :port default-osc-port}
