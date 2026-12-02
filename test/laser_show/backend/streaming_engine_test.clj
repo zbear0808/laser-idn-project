@@ -411,7 +411,8 @@
                                              (do (swap! attempts inc)
                                                  (throw (java.net.SocketException. "test: Network is unreachable")))
                                              (apply send-packet-to args)))]
-        (with-clock-engine {:skip [:sequence]}
+        ;; The network is gone for 300 ms, so the config can't be there every 250 ms either
+        (with-clock-engine {:skip [:sequence :config]}
           (fn [fake engine port]
             (let [a (publish!)]
               (is (dac/wait-for! #(seq (sent fake port [a])) 1000) "a frame goes out first")

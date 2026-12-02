@@ -304,8 +304,8 @@
 ;; Checking a stream against the rules
 
 (def ^:private max-config-gap-us
-  "Stream §2.2: on unreliable links the configuration is resent every 200 or
-   250 ms."
+  "Stream §2.2: on unreliable links the configuration SHALL be present every
+   200 or 250 ms, so from one message with it to the next at most this."
   250000)
 
 (defn- sample-size
@@ -401,6 +401,8 @@
                       (mapv #(u16 payload (+ 12 (* 2 %))) (range (* 2 scwc))))
         tags (or config-tags tags)
         data (if headers? (Arrays/copyOfRange payload (int data-at) n) (byte-array 0))
+        since-config (when (and configured? (not sequel?) (not back?) (not close?))
+                       (bit-and (- ts (long last-config-ts)) 0xFFFFFFFF))
         found (cond-> []
                 (not (bit-test cnl-byte 7))
                 (conj {:rule :message-size :detail "CNL bit 7 (channel message) is clear"})
@@ -414,11 +416,8 @@
                 (and (not sequel?) (not has-config?) (not configured?))
                 (conj {:rule :config :detail "the first message on the channel has no configuration"})
 
-                (and (not sequel?) (not back?) (not has-config?) configured?
-                     (> (bit-and (- ts (long last-config-ts)) 0xFFFFFFFF) max-config-gap-us))
-                (conj {:rule :config
-                       :detail (str (quot (bit-and (- ts (long last-config-ts)) 0xFFFFFFFF) 1000)
-                                    " ms after the last configuration")})
+                (and since-config (> (long since-config) max-config-gap-us))
+                (conj {:rule :config :detail (str since-config " µs after the last configuration")})
 
                 (and has-config? (not (zero? (bit-and cfl 0xFC))))
                 (conj {:rule :unused-bits :detail (format "CFL 0x%02X: SDM or reserved bits set" cfl)})
@@ -447,8 +446,11 @@
    - :timestamps: never decrease on a sender's channel, wrapping at 32 bits,
      sequel fragments left out (Stream §2.1)
    - :config: on each channel the first message (and the first after a close)
-     carries the configuration, and no message comes more than 250 ms after
-     the last one that did, by the messages' own timestamps (Stream §2.2)
+     carries the configuration, and from one message that carries it to the
+     next, by the messages' own timestamps, at most 250 ms; a message without
+     it more than 250 ms after the last also breaks the rule. Sequel
+     fragments and the message that closes the channel are left out
+     (Stream §2.2)
    - :fragments: a sequel fragment follows a first fragment on its channel,
      with the first's timestamp plus its number, and the chunk gets its last
      fragment (CCLF set) before any other message on the channel and before

@@ -14,8 +14,10 @@
    and report the mismatch. A commit that changes them carries an
    Oracle-change: trailer.
 
-   Where the traces and this repo differ, the difference is an open question
-   in plans/2026-12-01-agent-practices-review/as-built/d1.md, not a
+   Where a trace breaks a spec, the test records that producer's deviation
+   (plans/2026-12-02-idn-conformance/00-overview.md); where the traces and
+   this repo differ, the difference is an open question in
+   plans/2026-12-01-agent-practices-review/as-built/d1.md. Neither is a
    tolerance here."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -127,19 +129,23 @@
       (is (= 404 (count (:samples msg))))
       (is (= [0 0 0] (subvec (first (:samples msg)) 2 5))))))
 
-(deftest a-real-producers-stream-keeps-the-rules-test
+(deftest a-real-producers-stream-test
   (let [datagrams (mapv datagram ["discrete-mode-121.bin" "discrete-mode-123.bin"
                                   "discrete-mode-125.bin" "discrete-mode-127.bin"])
         msgs (dac/decode-all datagrams)]
     (testing "one sequence number more each time (Hello §6), and rising timestamps (Stream §2.1)"
       (is (= [270 271 272 273] (map :seq msgs)))
       (is (apply < (map :timestamp msgs))))
-    (testing "the configuration comes with every third message, 301 680 µs apart: more than
-              the 200 or 250 ms Stream §2.2 asks for on unreliable links (as-built d1)"
+    (testing "the configuration comes with every third message, 301 680 µs apart"
       (is (= [true false false true] (map :has-config? msgs)))
       (is (= 301680 (- (long (:timestamp (nth msgs 3))) (long (:timestamp (nth msgs 0)))))))
-    (testing "dac/check finds nothing wrong: no message comes more than 250 ms after a configuration"
-      (is (= [] (dac/check datagrams))))))
+    (testing "dac/check finds that and nothing else: Stream §2.2 says the configuration SHALL be
+              present every 200 or 250 ms on unreliable links, from one to the next. This
+              producer's deviation, recorded, not a tolerance: the rule stays 250 ms
+              (plans/2026-12-02-idn-conformance/00-overview.md, C2)"
+      (let [found (dac/check datagrams)]
+        (is (= [{:rule :config :port 40119 :seq 273}] (mapv #(select-keys % [:rule :port :seq]) found)))
+        (is (str/includes? (str (:detail (first found))) "301680"))))))
 
 (deftest encoder-writes-what-the-producer-wrote-test
   ;; The trace's frames are 16-bit X and Y and 8-bit R, G and B, the format of

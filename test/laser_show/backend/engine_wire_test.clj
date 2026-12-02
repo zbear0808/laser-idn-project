@@ -234,7 +234,8 @@
 (deftest failed-sends-leave-the-config-due-test
   (testing "Stream §2.2: sends that fail while the config falls due (the network went away) don't
             count as sending it, so the first frame once they work again carries it"
-    (breaks! :sequence)
+    ;; Nothing reaches the DAC for 300 ms, so the config can't be there every 250 ms
+    (breaks! :sequence :config)
     (let [failing? (atom false)
           send-packet-to hello/send-packet-to]
       (with-redefs [hello/send-packet-to (fn [& args]
