@@ -1,6 +1,6 @@
 # IDN conformance: sequel fragments, config cadence, Hello replies
 
-**Status:** In progress (2026-12-02)   **Last verified against:** af7e3825
+**Status:** Done (2026-12-02, 3be19b80…0c9c8e05)   **Last verified against:** af7e3825 (§1 describes the code before the change)
 **Depends on:** none   **Supersedes:** none   **Related findings:** agent practices follow-ups #1, #2, #3 (`plans/2026-12-01-agent-practices-review/00-overview.md`, "Follow-up decisions"); as-built d1, "Where the outside sources and this repo differ", items 1, 3-7; 07 §5.4 (MR1)
 
 Tier 2 (planning guide: wire formats, config resend). The owner's rule for this plan: **the spec documents are the source of truth**, `docs/ILDA-IDN-Stream-rev002.pdf` and `docs/IDN-Hello-2022-03-27-draft.pdf`. Wireshark's dissector (`epan/dissectors/packet-idn.c` at `ae9af7ff`), OpenIDN and DexLogic only back them up.
@@ -16,7 +16,7 @@ Tier 2 (planning guide: wire formats, config resend). The owner's rule for this 
 
 ## Start here
 
-The plan is committed; nothing is built yet. Next is P1 step 1. Read the Contract first, then §1 and §7. All three phases are built on this lane's branch, `idn-conformance/p1`, as the lane brief asks (instead of one branch per phase). Phase order: P1, P2, P3.
+All three phases are built on this lane's branch, `idn-conformance/p1`, as the lane brief asks (instead of one branch per phase); the commits are in "Phases and status", and "As built" is the lane's note. Next is the integrator's: merge into `agent-practices-review/followups`, run the full suites and the 200-seed output walk once on the merged tree. Then delete this plan (rule 11), pinning the code's links to it first: `clj -M .agents/skills/next-plan/plan_links.clj plans/2026-12-02-idn-conformance`. Read the Contract first, then §1 and §7.
 
 ## Contract
 
@@ -81,7 +81,7 @@ Timelines. Each is a list of frame times in ms; **bold** frames carry the config
 | B′ | B with empty frames (each lasts 150 ms on the wire) | 300 ms ✗ | 150 ms ✓ |
 | C | at most 120 ms apart: 0, 80, 199, 319 | **0**, 80, 199, **319**: 319 ms ✗ | every one: 80, 119, 120 ✓ |
 | D | 60 fps; the config's frame went out 1 ms late, then the clock stalls and a keepalive comes 52 ms after the last tick: …, 182.3, 199.0, 251.0 | **0** … 199.0, **251.0**: 251 ms ✗ | **0** … **199.0**, 251.0 ✓ |
-| E | 60 fps, each frame 300 ms to draw (7 501 points at 25 000 pts/s) | as A: a frame's duration doesn't change when frames go out | as A |
+| E | 60 fps, each frame 120 or 300 ms to draw (300 ms is 7 501 points at 25 000 pts/s) | as A: a frame's draw time doesn't change when frames go out | as A |
 | F | 300 ms apart (an engine below 4 fps) | every one: 300 ms ✗ | every one: 300 ms ✗, the engine's pace (Questions) |
 
 The Uni Bonn trace's producer sends the config with every third 100 ms frame, 301 680 µs apart (`test-resources/idn-reference/README.md`, frames 121 and 127). `check` now reports exactly that, and the reference test records it as that producer's deviation, not a tolerance.
@@ -196,6 +196,7 @@ Each pin passes on the old code and must still pass after:
   - `wire-duration-us` uses `:frame-interval-us` for an empty frame.
   - `current-timestamp-us` takes a time; `send-close-pair!` reads `timing/nanotime`.
   - The comment on `CONFIG_RESEND_INTERVAL_MS` says what the rule guarantees.
+- `laser-show.backend.engine-wire-test` and `laser-show.backend.streaming-engine-test` (existing; the second outside this lane's files): a test that cuts the network for 300 ms on purpose now says it breaks `:config` too (`failed-sends-leave-the-config-due-test`'s `breaks!`, `failing-sends-wait-for-the-next-tick-test`'s `:skip`).
 
 **P3, Hello replies**
 - `laser-show.idn.hello` (existing):
@@ -255,7 +256,7 @@ P1:
 - `laser-show.backend.idn-stream-test/parse-sequel-header-test` (NEW): `:last-fragment?`, and no config read from a sequel.
 
 P2:
-- `laser-show.idn.fake-dac-test/violations-find-each-broken-rule-test` (existing): adds a config 300 ms after the last (red on today's `check`), and a close 300 ms after the last config (passes).
+- `laser-show.idn.fake-dac-test/violations-find-each-broken-rule-test` (existing): adds a config 300 ms after the last (red on today's `check`), configs 250 ms apart and a close 300 ms after the last config (both allowed).
 - `laser-show.idn.reference-test/a-real-producers-stream-test` (renamed from `a-real-producers-stream-keeps-the-rules-test`): `check` finds exactly one violation, `:config` at sequence 273, 301 680 µs. Oracle-change.
 - `laser-show.idn.driver-test` (NEW namespace). The `:idn` driver streams to a fake DAC on loopback, with `timing/nanotime` redefined to a fake clock, so timestamps are exact:
   - `config-every-12th-frame-at-60-fps-test` (the pin): timeline A.
@@ -268,7 +269,8 @@ P3:
 - `laser-show.idn.hello-test/packet-header-test` (existing): adds command 0xC5 and sequence 0xFFFE.
 - `laser-show.idn.hello-test/parse-scan-response-test` (existing): adds the name cut at 0x00, a full 20-octet name, and C3's short and longer replies.
 - `laser-show.idn.hello-test/parse-service-map-response-test` (NEW): names cut, sizes checked, a 28-octet entry.
-- `laser-show.idn.hello-test/filter-laser-services-test` (NEW): 0x80 and 0x01 kept, 0x00, 0x05 and 0x84 left out.
+- `laser-show.idn.hello-test/filter-laser-services-test` (NEW): 0x80 and 0x01 kept, 0x00, 0x02, 0x05 and 0x84 left out.
+- `laser-show.idn.hello-test/discover-devices-leaves-out-malformed-replies-test` (NEW): with `send-scan-request` and `receive-packet` redefined (nothing is sent), a 40-octet reply is left out and the next one listed.
 - `laser-show.idn.reference-test/scan-response-test` and `service-map-test` (existing): names compared exactly (`unpadded` goes), and `filter-laser-services` keeps the ten-service unit's ten. Oracle-change.
 - `laser-show.output.discovery-test/idn-device-names-test` (NEW): with `idn-hello/discover-devices-with-services` redefined, a nameless unit gets its address, and a nameless service loses its `:name`.
 
@@ -283,6 +285,7 @@ Run before merging (lane brief): `reference-test`, `wire-property-test`, `fake-d
 - **Cutting fragments at any octet,** as DexLogic does: legal (§6), but cutting at samples is simpler and also legal. The fake DAC accepts both.
 - **The first fragment's budget** always leaves room for the config, even when the config isn't due: unchanged.
 - **The service map's 1 024-octet receive buffer** (`hello.clj:707`) holds 42 entries. A larger unit's map would be cut and return nil: unchanged.
+- **Service types 0x81-0x83.** Stream §1.2: types 0x80-0xBF "use two LSB … for future extension versioning", so a later laser projector may report 0x81. The decision keeps 0x80 and 0x01 only (Questions).
 - **Wave samples (chunk type 0x01)** aren't decoded by the fake DAC: unchanged.
 - **Replace or refactor:** refactor in place. Each change is local to functions that keep their callers; no module is replaced.
 
@@ -294,18 +297,41 @@ One lane, agent practices follow-up lane G1, on `idn-conformance/p1`, from `agen
 
 | Phase | Steps | Status |
 |---|---|---|
-| P1 sequel fragments | 1 pin the first fragment; 2 the fake DAC reassembles; 3 sequels without a chunk header, with the red tests; 4 `:last-fragment?` in the stream parser | Not started |
-| P2 config cadence | 1 the driver reads one clock a frame, and the 60 fps pin; 2 `check` measures config to config, with the reference test's deviation; 3 the driver's rule | Not started |
-| P3 Hello replies | 1 names, sizes, unsigned header; 2 service type 0x01; 3 the reference test compares exactly; 4 discovery's blank service names | Not started |
+| P1 sequel fragments | 1 pin the first fragment; 2 the fake DAC reassembles; 3 sequels without a chunk header, with the red tests; 4 `:last-fragment?` in the stream parser | Done: 3be19b80, 71ff6aba, b1e9aa6a, 4862a0c9 |
+| P2 config cadence | 1 the driver reads one clock a frame, and the 60 fps pin; 2 `check` measures config to config, with the reference test's deviation; 3 the driver's rule | Done: d4eca31f, d3a34fed (Oracle-change), c6f67f90 |
+| P3 Hello replies | 1 names, sizes, unsigned header; 2 service type 0x01; 3 the reference test compares exactly; 4 discovery's blank service names | Done: 84582845, c2ebda6c, 4bcb921b (Oracle-change), 0c9c8e05 |
 
 ## As built
 
-Not started.
+**Branch:** `idn-conformance/p1`, from `agent-practices-review/followups` at `af7e3825`. The plan is `a0a2a778`.
+
+**What changed, by follow-up:**
+- **#2, sequel fragments (P1).** A sequel is its 8-octet channel message header and the chunk's next samples, C1's octets exactly; the budget counts 12 octets for a sequel's datagram, not 16 (§7's table). `calculate-max-points-per-fragment`'s `:sequel? true` replaces `:include-config? false`, which had meant a sequel. `stream/parse-channel-message-header` gives a sequel `:last-fragment?` and no config. The fake DAC puts fragments back together the way a DAC would and checks them (`:fragments`: the first fragment's timestamp plus n, a first fragment before each sequel, the last before anything else); the frame rules run on the joined chunk. Fragmentation stays off by default; the engine's docstring cites §6.2 and the round trip.
+- **#3, config cadence (P2).** `check` measures from one config to the next: at most 250 ms by the messages' timestamps, the close left out, the gap in µs. The Uni Bonn trace's 301 680 µs is recorded in `reference-test` as that producer's deviation, and nothing else is found in it. The driver reads its clock once a frame (`timing/nanotime`) and sends the config with a frame when its age plus the frame interval is 200 ms or more (C2). At 60 fps that is every 12th frame, as before.
+- **#1, Hello replies (P3).** Names end at their first 0x00; scan replies and service maps whose structs are too small or cut short return nil; command and sequence read unsigned; type 0x01 is a laser output. `reference-test` compares names exactly and keeps all ten services. Discovery drops a blank service name, so a nameless service's projector is named after its unit. `discovery.clj` held nothing else that worked around the padding: its blank-host-name fallback now fires for a nameless unit.
+
+**Tests run** (macOS arm64, Java 25, 8 cores, load average 2-5 from the other lanes):
+- Before any change, green: the lane's 10 namespaces (66 tests, 782 assertions) and the other fake DAC users (113 tests, 766 assertions).
+- Red first, each recorded in its commit: `fake-dac-test`'s reassembly tests threw on a sequel's CCLF read as a configuration; `fragmentation-test` failed its sequel octets, 32 of 72 joined chunks and 8 of 8 budgets; `idn-fragmented-round-trip-test` failed on case 0 of the default seed ("94932 octets of samples, not a whole number of 10-octet samples"); `parse-sequel-header-test` read a configuration from a sequel's samples; the old `check` passed a config 300 ms after the last and found nothing in the trace; with the stricter `check` and the old rule, `driver-test` failed 8 of 19 (configs 300, 319 and 251 ms apart) and `engine-wire-test` found 333-335 ms at 6 fps, lit and empty; `hello-test` failed 11 and errored 3 of 74; `reference-test` failed 4 against the old `hello.clj`; `filter-laser-services-test` kept [1] of [1 2]; `idn-device-names-test` found `{:name ""}`.
+- `IDN_FUZZ`: 100 seeds of the fragmented round trip and 40 of the one-message round trip pass (139 s in the REPL). Warm, the default seed takes 0.8-1.0 s fragmented and 1.1-1.6 s one-message.
+- After each phase, the other users of the fake DAC (`show-clock-test`, `streaming-engine-test`, `output-lifecycle-test`, `output-runtime-walk-test` at its default seed, `engine-wire-test`): P1 129 tests, 896 assertions; P2 149 tests, 1 013 assertions, 0 failures. `events.core-test` with the Hello namespaces: 63 tests, 357 assertions. UI `discovery-drivers-test` and `streaming-status-test`: 15 tests, 78 assertions. All green.
+- kondo at `--fail-level warning` on every changed file: 0 errors, 0 warnings. `clj -M:mac-arm:reflection` passes, and the changed `src/` namespaces reload with `*warn-on-reflection*` and no warning.
+- The final run on the branch's head, in one JVM: 19 namespaces (the lane's list with `driver-test`, `fake-dac-keep-test`, `output-config-test` and `frame-rules-test`, the other users of the fake DAC, `reproduction-test`, `events.core-test` and `docs-test`), 247 tests, 19 094 assertions, 0 failures. kondo on `src test` as CI runs it: 0 errors, 0 warnings. The reflection check passes.
+
+**Deviations:**
+- **Two files outside the lane's list, one line each,** that the change would have turned red: `test/laser_show/services/reproduction_test.clj` expected a 12-octet sequel overhead (now 8); `test/laser_show/backend/streaming_engine_test.clj`'s `failing-sends-wait-for-the-next-tick-test` cuts the network for 300 ms on purpose, so it skips `:config` as it already skipped `:sequence` (it failed once at 421 550 µs).
+- **A little more than the brief, each from the same spec sections:** the sequence number reads unsigned beside the command (Hello §2.1); the service map's struct and entry sizes are checked and its names read from octets 4-23 (§4.2.2-§4.2.3); `discover-devices` leaves out a reply that doesn't parse instead of ending the scan; `enumerate-device-services` no longer throws on a reply under 4 octets; the stream parser's `:last-fragment?`; discovery's blank service names; and `check` reports a message whose headers don't fit (`:message-size`) instead of throwing.
+- **The brief's "long frames (e.g. 120 ms and 300 ms)"** are covered both ways: frames that far apart (timelines C and F) and frames that take that long to draw at 60 fps (E). A frame's draw time doesn't change when frames are sent, so E passed before too. Frames 300 ms apart (F) can't meet 250 ms whatever the driver does (Questions).
+- All three phases are on one branch, as the brief asks.
+
+**Left for later:** a flaky-run risk to watch. The stricter `check` holds every test that streams to a fake DAC to 250 ms from config to config, so a streaming thread stalled for more than about 50 ms just as the config falls due shows up as `:config`. It didn't happen in the 4 runs of the streaming suites (`engine-wire-test`, `streaming-engine-test`, `show-clock-test`, `output-lifecycle-test`, `output-runtime-walk-test`) with the new rule, nor in the one with the old rule, whose one failure was the outage test above. If it does on CI, the stall is real: look at the machine before loosening anything.
 
 ## Requests for other lanes
 
-None yet.
+- **Integrator:** the 200-seed output walk (`OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test`) and the full suites, since `check` is stricter for every test that streams to a fake DAC, and the driver's config rule changed. Mark follow-ups #1-#3 built in `plans/2026-12-01-agent-practices-review/00-overview.md`. After the merge, delete this plan, pinning its links first (Start here).
+- **No lane owns it:** `dev/laser_show/output_watch.clj`'s `summary` counts frames of chunk type 0x02 only. A fragmented stream's first fragments (0x03) would be missed; `fake-dac/frames` keeps both. It doesn't arise while no projector fragments.
 
 ## Questions for the owner
 
-1. Below 4 fps, frames are more than 250 ms apart, and no rule in the driver can meet §2.2 (timeline F). The app always streams at 60 fps. Should the engine (or a driver thread) send something in between at such rates, or is 60 fps the only rate that must hold it?
+1. Frames more than 250 ms apart (an engine below 4 fps, or one paced by the show clock below 12 fps when ticks stop) can't meet §2.2 by any rule in the driver (timeline F). The app always streams at 60 fps. Should the engine's keepalive cap its gap, or a driver thread send config-only void messages (`docs/OUTPUT_DRIVERS.md` §1.10 allows keepalives), or is 60 fps the only rate that must hold it?
+2. Stream §1.2 keeps the two low bits of types 0x80-0xBF for "future extension versioning", so a later laser projector could report 0x81-0x83. `filter-laser-services` keeps 0x80 and 0x01 only, as decided. Keep it so?
