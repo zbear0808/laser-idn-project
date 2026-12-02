@@ -389,11 +389,12 @@
   (get-in state [:playback :active-cues (shows/play-key show-id)]))
 
 (defn- start-beat
-  "Where Play starts: :from, else the cursor; a position at or past the end
-   of a timeline that doesn't loop starts from 0."
+  "Where Play starts: :from, else the cursor, inside the show
+   (playback/seek-beat); at its end, a timeline that doesn't loop starts
+   from 0."
   [state show-id from]
   (let [cue (show-at state show-id)
-        beat (double (or from (view-get state show-id :cursor-beat) 0.0))
+        beat (playback/seek-beat cue (or from (view-get state show-id :cursor-beat) 0.0))
         length (model/effective-length cue)]
     (if (and (not (get-in cue [:loop :enabled?])) (pos? length) (>= beat length))
       0.0
@@ -402,7 +403,8 @@
 (defn- handle-play
   "Play show :show-id from :from (default: the cursor), as a new run.
    Paused: resume (seeking to :from if given). Playing: seek to :from.
-   The show clock does the moving; this only writes the intent."
+   A seek stops at the show's ends (playback/seek-beat). The show clock
+   does the moving; this only writes the intent."
   [{:keys [show-id from state]}]
   (let [k (shows/play-key show-id)]
     {:state
@@ -412,7 +414,8 @@
        (update-in state [:playback :active-cues k]
                   (fn [i]
                     (cond-> (assoc i :paused? false :timeline? true)
-                      (some? from) (cue-timing/request-seek from (random-uuid))))))}))
+                      (some? from) (cue-timing/request-seek (playback/seek-beat (show-at state show-id) from)
+                                                            (random-uuid))))))}))
 
 (defn- handle-pause
   "Pause or resume the playing show. No-op when it isn't playing."
@@ -436,13 +439,15 @@
 
 (defn- handle-seek
   "Move the cursor to :beat; a playing (or paused) show jumps there too, at
-   the show clock's next tick."
+   the show clock's next tick, but no further than its ends
+   (playback/seek-beat), so a paused one seeked past its end waits at its
+   end. The cursor may stay past the end, where a lane press can put it."
   [{:keys [show-id beat state]}]
   (let [beat (max 0.0 (double (or beat 0.0)))]
     {:state (cond-> (view-assoc state show-id :cursor-beat beat)
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
-                         cue-timing/request-seek beat (random-uuid)))}))
+                         cue-timing/request-seek (playback/seek-beat (show-at state show-id) beat) (random-uuid)))}))
 
 (defn- handle-set-ruler-mode
   "Ruler labels: :bars (bar.beat) or :time (show timecode)."

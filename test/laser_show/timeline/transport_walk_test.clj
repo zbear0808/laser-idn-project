@@ -26,7 +26,7 @@
    (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
    TRANSPORT_FUZZ_SEEDS=<n> for seeds 1 to n."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is]]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
@@ -194,19 +194,18 @@
     [(assoc world :state again) (report-problems world held before after again)]))
 
 (defn- playhead-problems
-  "Every playhead in runtime inside [0, length] of its timeline. A paused
-   one past its end is let be, an open question for now:
-   a-paused-show-seeked-past-its-end-stays-in-range-test."
+  "Every playhead in runtime inside [0, length] of its timeline, a paused
+   one too."
   [state runtime]
-  (for [{:keys [cell accumulated-beats paused?]} (concat (vals (:runs runtime))
-                                                        (map (fn [[k t]] (assoc t :cell k))
-                                                             (remove (comp :stopped? val) (:chase runtime))))
+  (for [{:keys [cell accumulated-beats]} (concat (vals (:runs runtime))
+                                                (map (fn [[k t]] (assoc t :cell k))
+                                                     (remove (comp :stopped? val) (:chase runtime))))
         :let [cue (shows/cue-at state cell)
               length (when (cue-chains/timeline-cue? cue) (model/effective-length cue))
               beats accumulated-beats]
         :when (or (not (number? beats))
                   (neg? (double beats))
-                  (and length (not paused?) (> (double beats) (+ (double length) 1e-9))))]
+                  (and length (> (double beats) (+ (double length) 1e-9))))]
     (str "the playhead of " cell " is at " beats (when length (str ", outside [0, " length "]")))))
 
 (defn- tick
@@ -371,26 +370,25 @@
   [problem]
   (first (str/split (str/replace (str problem) #"[0-9.]+" "N") #"[{\[#]")))
 
-(deftest ^:pending a-paused-show-seeked-past-its-end-stays-in-range-test
-  ;; Pending: an open question (agent practices, as-built d3). The walk
-  ;; found it (seed 4242, shrunk to: play from 32.5, pause, a tick): a
-  ;; paused show seeked past its end, which the timeline editor's ruler
-  ;; allows (it doesn't clamp a seek to the show), keeps its playhead
-  ;; there, since cue-timing/update-cue-timing ends a timeline only while
-  ;; it runs. Whether such a seek should stop at the end, end the show or
-  ;; start it from 0 as Play does is the owner's to decide; any of them
-  ;; passes this. PENDING_TESTS=1 runs it; it fails today. Once decided,
-  ;; drop the when, and the paused exception in playhead-problems.
-  (when (System/getenv "PENDING_TESTS")
-    (let [k (shows/play-key short-show)
-          s (reduce (fn [s [e t]] (run s e t))
-                    (world-state)
-                    [[{:event/type :timeline/play :show-id short-show} 1000]
-                     [{:event/type :timeline/pause :show-id short-show} 1001]
-                     [{:event/type :timeline/seek :show-id short-show :beat 3.0} 1002]])
-          rt (reduce #(:runtime (show-time/step %1 s nil %2)) show-time/initial-runtime [1003.0 1020.0])]
-      (is (every? #(<= 0.0 (double %) 2.0) (keep (show-time/positions rt) [k]))
-          (str "the 2-beat show's playhead: " (get (show-time/positions rt) k))))))
+(deftest a-paused-show-seeked-past-its-end-stays-in-range-test
+  ;; The timeline editor's ruler can seek past the end, and the show clock
+  ;; ends a timeline only while it runs, so the seek stops at the end
+  ;; (agent practices follow-up #4)
+  (let [k (shows/play-key short-show)
+        s (reduce (fn [s [e t]] (run s e t))
+                  (world-state)
+                  [[{:event/type :timeline/play :show-id short-show} 1000]
+                   [{:event/type :timeline/pause :show-id short-show} 1001]
+                   [{:event/type :timeline/seek :show-id short-show :beat 3.0} 1002]])
+        rt (reduce #(:runtime (show-time/step %1 s nil %2)) show-time/initial-runtime [1003.0 1020.0])]
+    (is (every? #(<= 0.0 (double %) 2.0) (keep (show-time/positions rt) [k]))
+        (str "the 2-beat show's playhead: " (get (show-time/positions rt) k)))
+    (is (= 2.0 (get (show-time/positions rt) k)) "at its end")
+    (is (true? (get-in s [:playback :active-cues k :paused?])) "still paused")
+    (testing "Play from there resumes it at its end, so the next tick ends it, as at the end before"
+      (let [played (run s {:event/type :timeline/play :show-id short-show} 1021)
+            {:keys [reports]} (show-time/step rt played nil 1030.0)]
+        (is (some #(and (= :show-clock/cue-ended (:event/type %)) (= k (:cell %))) reports))))))
 
 (deftest transport-invariants-hold-for-random-steps-test
   (doseq [seed seeds]
