@@ -1,6 +1,6 @@
 # Agent practices review — overview (2026-12-01)
 
-**Status:** In progress. Q1–Q7 answered 2026-12-01: all ★. Implementation runs as lanes A–F2 off `practices/integration` (see "Lanes" at the end)   **Last verified against:** `d37a9449` (the reviews started at `0bb4814d`; since then `src/` changed only in 4 lines of `inline_edit.clj`, and `24542dec` deleted `plans/2026-11-25-timeline-shows/`, which some reports cite at `24542dec^`). Master has since moved to `41a7a5ec` (rekordbox import and CDJ sync: new `src/laser_show/djlink/` and `src/laser_show/rekordbox/`); the lanes start there
+**Status:** In progress. Q1–Q7 answered 2026-12-01: all ★. All nine lanes are built and merged into `practices/integration` (see "As built" at the end); it merges into master through a PR (Q2)   **Last verified against:** `d37a9449` (the reviews started at `0bb4814d`; since then `src/` changed only in 4 lines of `inline_edit.clj`, and `24542dec` deleted `plans/2026-11-25-timeline-shows/`, which some reports cite at `24542dec^`). Master has since moved to `41a7a5ec` (rekordbox import and CDJ sync: new `src/laser_show/djlink/` and `src/laser_show/rekordbox/`); the lanes start there
 **Supersedes / Superseded by:** none   **Related findings:** `plans/2026-11-07-improvement-review/` 06 F8, F18, M3; overview row 17
 
 Twenty read-only reviews ran in parallel, one per recommendation in the "software factory / anti-slop" list. The list was written for a DMX/Art-Net/USB lighting app. Each reviewer translated its recommendation to this app (IDN over UDP, add-on drivers, a 60 Hz show clock, one streaming thread per projector, safety zones). Then it checked what the repo already has, whether the failure the recommendation prevents has happened here, and what it would cost one developer. No code, config or git state was changed. The reports are `01-*.md` to `20-*.md` in this folder.
@@ -193,3 +193,35 @@ Each lane is a branch off `practices/integration` in its own worktree, with one 
 | F2 | `practices/f2-contact-sheet` | 06 | `test/laser_show/test_support/contact_sheet.clj`, `legacy_shows_test.clj`, `timeline_visual_test.clj` |
 
 After the lanes: the plan-link rewrite (`path@sha`), Q4's plan clean-up, the full suites, and the PR.
+
+## As built (2026-12-01)
+
+Every lane's note is in `as-built/`. After the merges, the integrator:
+- fixed 3 plan links by hand (`4907d3b4`). Then `plan_links.clj` pinned the 191 links to deleted plans in 103 files (`aa01c324`) and the 4 into Q4's plans (`090293b5`);
+- deleted the keyboard, output-runtime and zones-ux plans and `zones-needs/07` (`61577347`), once `manual-checks.md` carried their owed steps (`30951611`);
+- resolved the one conflict, `test/laser_show/output/recording_driver.clj` (D2's session numbers, F1's `:keep`), keeping both;
+- brought `AGENTS.md` in line with the lanes' notes (the scorecard, the walk, seeded walks, the test pattern's clamp).
+
+On the merged tree:
+- kondo: 0 errors, 0 warnings.
+- The reflection check passes: none in the output path, and 102 elsewhere, within the baseline.
+- The docs test passes, 5 of 5.
+- The trailer check over the branch's 95 commits finds no failure and no warning.
+
+| Lane | Built | What it found |
+|---|---|---|
+| A | `AGENTS.md`, which OpenCode loads, with a pointer left at the old path. README, QUICKSTART, PROFILING and the CSS doc fixed. Deleted: the LLM harness, `:repl-mcp`, `prompts/start-work.md`, `:project/set-folder` | The profiling wrappers in `dev/user.clj` and `profiling/async_profiler.clj` don't work |
+| B | Planning tiers, rule 12, rule 11's `@sha`, resume habits, one-word statuses and `Depends on`. `plans_check.clj`, `plan_links.clj`, the docs test, `/doc-audit` | 33 of 63 plan docs don't start their Status with a status word |
+| C | Five API bans, four boundaries, `:redefined-var` an error. kondo's 22 warnings and 26 new-linter findings fixed, then `--fail-level warning`. The reflection check, the TODO tripwire, `commit-trailers.yml`, the unit job's upload. Gemini reads `AGENTS.md` | Output-path reflection 20 → 0, including the per-frame one in `safety.clj` |
+| D1 | Uni Bonn trace fixtures with SHA-256s; `laser-show.idn.reference-test`; the fake DAC's own literals; the Hello struct size is 40; the IDN round trip; the 50 % clamp, shared through `animation/test_pattern.clj` | Three `hello.clj` parser bugs. MR1's sequel chunk header confirmed wrong by three outside sources. The config repeat cadence |
+| D2 | The drain test (4 failures before the fix) and its fix; `output-runtime-walk-test` (200 seeds twice, clean, about 11 min each) | `drain!` during a slow Stop left engines open: fixed (`b4c0ad2a`) |
+| D3 | Undo round trip, transport walk, registry property, `walk/shrink` | Trace Fade lit NaN at tail 0: fixed (`a34d1e22`). A paused show seeked past its end stays there: pending test |
+| D4 | The allocation scorecard (escape analysis off, about 40 s, 0 % spread) | Encode counts 489 KB per 1,000-point frame for an 8 KB packet (escape analysis off) |
+| F1 | `nrepl_eval.clj`: exits 2 on a timeout, stack traces, a print quota, stdin. The app-repl and plorer skills; `output-watch/watch!`; `:keep` caps; `test` on `:dev` | — |
+| F2 | `contact-sheet/sheet!` and `cue-sheet!`; `legacy_shows_test` draws a mismatch | — |
+
+Not done:
+- 07 step 4 (an OpenIDN loopback job), and the MR1 fix, which waits on the owner.
+- 11 item 3 (a pilot of running tests in a REPL), which needs a quiet machine.
+- 13's event recorder, deferred by Q6.
+- 14's worktree clean-up, which is the owner's call.
