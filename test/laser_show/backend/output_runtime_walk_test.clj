@@ -2,16 +2,21 @@
   "A seeded walk of lifecycle steps and driver faults through the real output
    runtime (plans/2026-12-01-agent-practices-review/09 §5). Two projectors
    stream through recording drivers (laser-show.output.recording-driver) and
-   one through IDN to fake DACs on loopback. The steps: Stream, Stop, enable
-   or disable a projector; move the IDN projector's port to the other fake
-   DAC, or change a recording driver's Port; make the next open fail
-   (plainly or busy) or block (giving up once cancelled, or not); make the
-   next send throw (plainly, {:reopen? true} or {:busy? true}) or block
-   (then return, or throw one of those: an error that comes late when the
-   engine was stopped meanwhile); block the next close; drain! (giving the
-   command running 0 ms to 2 s) and open! again with streaming off, as an
-   app restart does; wait. Each step comes 0-200 ms after the one before,
-   so most land while the runtime is still busy with earlier ones.
+   one through IDN to fake DACs on loopback. Each walk picks from its seed
+   each projector's frame rate (60, 10, 3 or 1 fps: its engines' :fps) and
+   whether a show clock ticks every 16 ms; without one, the engines pace
+   themselves. The steps: Stream, Stop, enable or disable a projector; move
+   the IDN projector's port to the other fake DAC, or change a recording
+   driver's Port; make the next open fail (plainly or busy) or block (giving
+   up once cancelled, or not); make the next send throw (plainly,
+   {:reopen? true} or {:busy? true}) or block (then return, or throw one of
+   those: an error that comes late when the engine was stopped meanwhile);
+   block the next close; drain! (giving the command running 0 ms to 2 s) and
+   open! again with streaming off, as an app restart does; pause the clock's
+   ticks for 50-230 ms, under show-time/STALE_MS, so the engines it paces
+   send the newest frame again (plans/2026-12-02-idn-conformance/00-overview.md,
+   Round 3); wait. Each step comes 0-200 ms after the one before, so most
+   land while the runtime is still busy with earlier ones.
 
    A wait lets the runtime settle (settle!): nothing queued or running, no
    injected block left, the threads of the engines out of the registry
@@ -33,13 +38,14 @@
       its own thread (checked as they are reported).
    At every step too: no engine starts while another of its projector runs
    (Phase 4 invariant 1), and drain! leaves the registry empty. At the end,
-   what reached the fake DACs keeps the IDN stream rules (fake-dac/check).
-   Invariant 6, how long Stop and drain! take, is
+   what reached the fake DACs keeps the IDN stream rules (fake-dac/check),
+   the configuration at most 250 ms from the last (Stream §2.2) among them,
+   at every frame rate. Invariant 6, how long Stop and drain! take, is
    output-runtime-walk-timing-test (^:timing).
 
-   A failure prints the seed, the steps up to it, what failed and what the
-   runtime held. To run one seed: OUTPUT_WALK_SEED=<seed>; seeds 1 to n:
-   OUTPUT_WALK_SEEDS=<n>."
+   A failure prints the seed, the frame rates and clock it picked, the steps
+   up to it, what failed and what the runtime held. To run one seed:
+   OUTPUT_WALK_SEED=<seed>; seeds 1 to n: OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -55,7 +61,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains])
   (:import [java.net DatagramSocket]
-           [java.util Random]))
+           [java.util Random SplittableRandom]))
 
 (def ^:private steps 15)
 
@@ -202,21 +208,49 @@
         (problem! world (str "inv 6: stop-all! of " (count stopped) " engine(s) took " (long ms) " ms")))
       stopped)))
 
+(defn- walk-setup
+  "What a walk keeps from start to end, from seed: each projector's frame
+   rate, and whether a show clock ticks. From a SplittableRandom of its own:
+   java.util.Random's first draws hardly change from one seed to the next."
+  [seed]
+  (let [r (SplittableRandom. (long seed))]
+    {:fps (into (sorted-map) (for [id [:a :b :i]] [id (nth [60 10 3 1] (.nextInt r 4))]))
+     :clock? (.nextBoolean r)}))
+
+(defn- start-walk-clock!
+  "A thread that publishes an empty tick every 16 ms, as the show clock
+   would, but none until :paused-until (System/nanoTime) passes, until
+   :clock-done? is set."
+  ^Thread [world]
+  (doto (Thread. (fn []
+                   (while (not @(:clock-done? world))
+                     (Thread/sleep 16)
+                     (when (< (long @(:paused-until world)) (System/nanoTime))
+                       (show-time/publish! {:at-ns (System/nanoTime) :playing? true :cues []}))))
+                 "walk-clock")
+    (.setDaemon true)
+    (.start)))
+
 (defn- with-world
   "(f world) on a fresh world: two fake DACs, the walk's recording drivers
    registered, app state with :a, :b and :i enabled and streaming off, the
-   runtime open. Afterwards the runtime is drained, every engine the walk
-   started stopped, its blocks waited out, and the drivers and the DACs
-   gone. With timing?, stop-all! is timed too."
-  [timing? f]
+   runtime open, and setup's (walk-setup): each projector's engines at its
+   frame rate, and the show clock ticking or not. Afterwards the runtime is
+   drained, every engine the walk started stopped, its blocks waited out,
+   the clock stopped, and the drivers and the DACs gone. With timing?,
+   stop-all! is timed too."
+  [timing? setup f]
   (let [dacs [(dac/start!) (dac/start!)]
         world {:dacs dacs
                :faults (atom {})
                :blocked (atom 0)
                :engines (atom [])
                :problems (atom [])
+               :paused-until (atom 0)
+               :clock-done? (atom false)
                :timing? timing?}
         world (assoc world :recs {:a (walk-driver world :a) :b (walk-driver world :b)})
+        create-driver-engine se/create-driver-engine
         start! se/start!
         stop-all! se/stop-all!
         report! output-errors/report!
@@ -224,28 +258,38 @@
     (output-runtime/open!)
     (output-errors/clear!)
     (show-time/reset-runtime!)
+    (show-time/set-clock-running! (:clock? setup))
     (run! (comp driver/register! :driver) (vals (:recs world)))
-    (try
-      (state/init-state! (-> (domains/build-initial-state)
-                             (assoc :projectors (projectors (:port (first dacs))))
-                             (assoc-in [:backend :output :drivers] (driver/descriptors))))
-      (with-redefs [se/start! (tracking-start! world start!)
-                    se/stop-all! (if timing? (timed-stop-all! world stop-all!) stop-all!)
-                    output-errors/report! (fn [k e]
-                                            (reported-by-its-engine! world k)
-                                            (report! k e))
-                    output-errors/ok! (fn [k]
-                                        (reported-by-its-engine! world k)
-                                        (ok! k))]
-        (f world))
-      (finally
-        (output-runtime/drain! 2000)
-        (run! (comp se/stop! :engine) @(:engines world))
-        (dac/wait-for! #(zero? @(:blocked world)) 3000)
-        (output-runtime/open!)
-        (output-errors/clear!)
-        (run! driver/unregister! (vals recording))
-        (run! dac/stop! dacs)))))
+    (let [clock (when (:clock? setup) (start-walk-clock! world))]
+      (try
+        (state/init-state! (-> (domains/build-initial-state)
+                               (assoc :projectors (projectors (:port (first dacs))))
+                               (assoc-in [:backend :output :drivers] (driver/descriptors))))
+        (with-redefs [se/create-driver-engine (fn [driver config provider & opts]
+                                                (let [id (:id (apply hash-map opts))]
+                                                  (apply create-driver-engine driver config provider
+                                                         :fps (get-in setup [:fps id] se/DEFAULT_FPS) opts)))
+                      se/start! (tracking-start! world start!)
+                      se/stop-all! (if timing? (timed-stop-all! world stop-all!) stop-all!)
+                      output-errors/report! (fn [k e]
+                                              (reported-by-its-engine! world k)
+                                              (report! k e))
+                      output-errors/ok! (fn [k]
+                                          (reported-by-its-engine! world k)
+                                          (ok! k))]
+          (f world))
+        (finally
+          (output-runtime/drain! 2000)
+          (run! (comp se/stop! :engine) @(:engines world))
+          (dac/wait-for! #(zero? @(:blocked world)) 3000)
+          (reset! (:clock-done? world) true)
+          (when clock (.join ^Thread clock 1000))
+          (show-time/set-clock-running! false)
+          (show-time/reset-runtime!)
+          (output-runtime/open!)
+          (output-errors/clear!)
+          (run! driver/unregister! (vals recording))
+          (run! dac/stop! dacs))))))
 
 
 ;; Steps
@@ -259,17 +303,18 @@
         ms #(+ 100 (.nextInt rng 1400))]
     (cond
       (< r 13) {:step :stream}
-      (< r 23) {:step :stop}
-      (< r 29) {:step :enable :id (pick [:a :b :i])}
-      (< r 35) {:step :disable :id (pick [:a :b :i])}
-      (< r 40) {:step :edit-port}
-      (< r 46) {:step :edit-config :id (rec-id) :value (inc (.nextInt rng 4))}
-      (< r 51) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
-      (< r 56) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
-      (< r 65) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
-      (< r 72) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
-      (< r 78) {:step :block-close :id (rec-id) :ms (ms)}
-      (< r 85) {:step :drain :timeout-ms (pick [0 50 250 2000])}
+      (< r 22) {:step :stop}
+      (< r 28) {:step :enable :id (pick [:a :b :i])}
+      (< r 34) {:step :disable :id (pick [:a :b :i])}
+      (< r 39) {:step :edit-port}
+      (< r 45) {:step :edit-config :id (rec-id) :value (inc (.nextInt rng 4))}
+      (< r 50) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
+      (< r 55) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
+      (< r 63) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
+      (< r 70) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
+      (< r 76) {:step :block-close :id (rec-id) :ms (ms)}
+      (< r 82) {:step :drain :timeout-ms (pick [0 50 250 2000])}
+      (< r 87) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       :else {:step :wait})))
 
 (defn- dispatch! [event]
@@ -277,9 +322,10 @@
 
 (defn- run-step!
   "Take step: an event through the pipeline, a fault left for the next
-   call it names, drain! and open! again, or nothing (a wait). Notes drain!
-   leaving an engine in the registry, or (with :timing?) taking longer than
-   its timeout plus STOP_JOIN_MS, CLOSE_MS for each projector, and 300 ms."
+   call it names, drain! and open! again, a pause in the clock's ticks
+   (nothing without a clock), or nothing (a wait). Notes drain! leaving an
+   engine in the registry, or (with :timing?) taking longer than its timeout
+   plus STOP_JOIN_MS, CLOSE_MS for each projector, and 300 ms."
   [world {:keys [step id kind ms timeout-ms] :as s}]
   (case step
     :stream (dispatch! {:event/type :idn/start-multi-streaming})
@@ -306,6 +352,7 @@
                (problem! world (str "drain! left " (vec (keys (output-runtime/registry))) " in the registry")))
              (output-runtime/open!)
              (state/assoc-in-state! [:backend :streaming :running?] false))
+    :pause-ticks (reset! (:paused-until world) (+ (System/nanoTime) (* (long ms) 1000000)))
     :wait nil))
 
 
@@ -549,38 +596,40 @@
   (first (reset-vals! (:problems world) [])))
 
 (defn- walk
-  "nil, or {:seed :step :problems :steps :held} for the first step after
-   which an invariant fails. Step 0 is Stream, then come steps random ones."
+  "nil, or {:seed :setup :step :problems :steps :held} for the first step
+   after which an invariant fails. The seed picks the setup (walk-setup) and
+   the steps: step 0 is Stream, then come steps random ones."
   [seed timing?]
-  (with-world timing?
-    (fn [world]
-      (let [rng (Random. (long seed))
-            settle-and-check (fn []
-                               (if-let [why (settle! world)]
-                                 [(str "the runtime did not settle within " SETTLE_MS " ms: " why)]
-                                 (check world)))]
-        (loop [i 0
-               taken []]
-          (cond
-            (and (zero? i) (seq (output-runtime/registry)))
-            {:seed seed :step 0 :steps []
-             :problems [(str "the runtime holds " (vec (keys (output-runtime/registry))) " from before this walk")]
-             :held (held world)}
+  (let [rng (Random. (long seed))
+        setup (walk-setup seed)]
+    (with-world timing? setup
+      (fn [world]
+        (let [settle-and-check (fn []
+                                 (if-let [why (settle! world)]
+                                   [(str "the runtime did not settle within " SETTLE_MS " ms: " why)]
+                                   (check world)))
+              failure (fn [step problems taken]
+                        {:seed seed :setup setup :step step :problems problems :steps taken :held (held world)})]
+          (loop [i 0
+                 taken []]
+            (cond
+              (and (zero? i) (seq (output-runtime/registry)))
+              (failure 0 [(str "the runtime holds " (vec (keys (output-runtime/registry))) " from before this walk")] [])
 
-            (< steps i)
-            (when-let [problems (seq (concat (taken-problems! world) (settle-and-check) (stream-rules world)))]
-              {:seed seed :step i :problems problems :steps taken :held (held world)})
+              (< steps i)
+              (when-let [problems (seq (concat (taken-problems! world) (settle-and-check) (stream-rules world)))]
+                (failure i problems taken))
 
-            :else
-            (let [step (if (zero? i) {:step :stream} (next-step rng))
-                  gap-ms (if (zero? i) 0 (.nextInt rng 200))
-                  taken (conj taken (assoc step :gap-ms gap-ms))]
-              (Thread/sleep gap-ms)
-              (run-step! world step)
-              (if-let [problems (seq (concat (taken-problems! world)
-                                             (when (= :wait (:step step)) (settle-and-check))))]
-                {:seed seed :step i :problems problems :steps taken :held (held world)}
-                (recur (inc i) taken)))))))))
+              :else
+              (let [step (if (zero? i) {:step :stream} (next-step rng))
+                    gap-ms (if (zero? i) 0 (.nextInt rng 200))
+                    taken (conj taken (assoc step :gap-ms gap-ms))]
+                (Thread/sleep gap-ms)
+                (run-step! world step)
+                (if-let [problems (seq (concat (taken-problems! world)
+                                               (when (= :wait (:step step)) (settle-and-check))))]
+                  (failure i problems taken)
+                  (recur (inc i) taken))))))))))
 
 (defn- run-walks [timing?]
   (doseq [seed seeds]
@@ -588,6 +637,7 @@
       (when failure
         (println (str "OUTPUT WALK FAILURE, seed " seed " (OUTPUT_WALK_SEED=" seed "), step " (:step failure) ":\n"
                       (str/join "\n" (:problems failure))
+                      "\nSetup: " (pr-str (:setup failure))
                       "\nSteps (" (count (:steps failure)) "):\n"
                       (str/join "\n" (map pr-str (:steps failure)))
                       "\nThe runtime held:\n" (pr-str (:held failure)))))
