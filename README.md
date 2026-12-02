@@ -56,6 +56,19 @@ To play a cue from your keyboard, right-click its cell, choose **Configure Trigg
 
 Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound; Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
 
+## Rekordbox and CDJs
+
+Shows can be matched to the songs in a DJ's rekordbox library and kept in sync with Pioneer CDJs. See [`plans/2026-11-25-rekordbox-cdj-sync/`](plans/2026-11-25-rekordbox-cdj-sync/).
+
+- **File → Import from rekordbox…** reads a CDJ USB stick (choose its top folder, the one holding `PIONEER`) or a rekordbox XML export (rekordbox: File → Export Collection in xml format). Pick a playlist: each track is matched to a show (by track fingerprint, ISRC, library ID, or title, artist and length), or gets a new show with its title, artist, BPM, key and length. Beat 0 lands on the track's first downbeat. Then choose how the shows sync:
+  - **Timecode, one hour per track** (track 1 at 01:00:00:00) or **back to back**, for setups where another program sends timecode (ShowKontrol, Beat Link Trigger, TimecodeLink). **Copy offset list** gives the start of each track.
+  - **Follow the CDJs**: no timecode at all.
+- **Settings → CDJ network (Pro DJ Link)** joins the players' network. Use a wired connection on the players' switch, and don't run rekordbox on the same computer (both need the same network port). The deck table shows each deck's track, whether its position is exact (CDJ-3000) or estimated from beats (older players), and the show it matched. Players that only read OneLibrary (CDJ-3000X, XDJ-AZ, Opus Quad) don't report their tracks yet: use timecode with those.
+- A show set to **Sync: CDJ** (Shows tab, or the timeline inspector) plays whenever the driving deck plays its track, at that track's position, through pitch changes (and, on CDJ-3000s, exactly through loops and cue jumps; older players catch up at the next beat). The driving deck is the tempo master, else the most recently started on-air deck. Paused means dark. Nudge a show's alignment by ±10 ms or ±1 beat from the now-playing bar while it plays.
+- No CDJs at hand? Simulated decks run from the REPL: see `laser-show.input.djlink-sim` and the helper in `dev/user.clj`.
+
+This uses [beat-link](https://github.com/Deep-Symmetry/beat-link) and [crate-digger](https://github.com/Deep-Symmetry/crate-digger) by Deep Symmetry. The Pro DJ Link protocol is reverse-engineered, not certified by AlphaTheta, and a player firmware update may break it.
+
 ## Vibe Mode
 
 Busk a show with five keys and two faders. Cues are grouped into **vibes**, each a feel ("Calm", "Groove", "Peak"): a pool of cues for each key, an optional bed underneath, and an FX set of effect cells that switch on with the vibe. A key means the same in every vibe, only what is behind it changes, and a pool never plays the same cue twice in a row. Set up on the **Vibes** tab, play on the **Perform** tab (with the mouse, a touchscreen, or learned keyboard, MIDI, OSC or gamepad controls). See [`src/laser_show/vibes/`](src/laser_show/vibes/).

@@ -1,6 +1,6 @@
 # Rekordbox and CDJ sync — phases
 
-**Status:** In progress: R1 done; R2–R3 done (2026-12-01); R4 done, not yet checked on CDJs; R5's engine and rules built on the simulated decks (2026-12-01, see R5 As built); R5's views in progress   **Last verified against:** `63240576` (R4 against `9c34546c`)
+**Status:** Built (2026-12-01, branch `rekordbox-cdj-sync`): R1–R5 done on fixtures and simulated decks; R0 k4–k6 and R5's hardware checks still owed; R6 not started   **Last verified against:** `63240576` (each phase's As built note gives its own commit and line numbers)
 
 Paths are under `src/laser_show/`, and `T/` means `test/laser_show/`. **NEW** marks anything that doesn't exist yet. Decisions (RK-n) and questions (Q-n) are in `00-overview.md`.
 

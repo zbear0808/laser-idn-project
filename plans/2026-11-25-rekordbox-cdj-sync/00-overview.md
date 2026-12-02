@@ -1,8 +1,8 @@
 # Rekordbox and CDJ sync — overview
 
-**Written:** 2026-11-25   **Status:** In progress (branch `rekordbox-cdj-sync`). Q-1, Q-2, Q-3 answered 2026-11-25: as proposed. Q-9 answered 2026-11-25: no CDJs to test on yet, so it must work across player types (RK-14), and R0's hardware probes wait for hardware   **Last verified against:** `63240576` (master is now `385b6bac`: `show_time.clj`, `app.clj`, `events/core.clj`, `input/link.clj`, `state/domains.clj` and `state/history.clj` changed, so line numbers there are re-checked as each phase starts)
+**Written:** 2026-11-25   **Status:** Built on branch `rekordbox-cdj-sync` (2026-12-01), R1–R5 on simulated decks and fixtures; the hardware checks (R0 k4–k6, R5's checklist) are still owed. Q-1, Q-2, Q-3 answered 2026-11-25: as proposed. Q-9 answered 2026-11-25: no CDJs to test on yet, so it must work across player types (RK-14), and R0's hardware probes wait for hardware   **Last verified against:** `63240576` (master is now `385b6bac`: `show_time.clj`, `app.clj`, `events/core.clj`, `input/link.clj`, `state/domains.clj` and `state/history.clj` changed, so line numbers there are re-checked as each phase starts)
 **Supersedes / Superseded by:** none
-**Depends on:** `plans/2026-11-25-timeline-shows/` (Proposed). That plan adds the show library at `[:chains :shows]`, `:show/info`, `[:show id]` playback keys and the Shows tab's TC column (its TS-1, TS-2, TS-4, TS-6). This plan builds on its S2 and S4.
+**Depends on:** `plans/2026-11-25-timeline-shows/` (built, on `master` since `99447455`). That plan adds the show library at `[:chains :shows]`, `:show/info`, `[:show id]` playback keys and the Shows tab's TC column (its TS-1, TS-2, TS-4, TS-6). This plan builds on its S2 and S4.
 **Related:** `plans/2026-11-21-live-performance-ux/research/08-music-aware-and-audio-reactive-shows.md:245` (feasibility level 3, "CDJ / rekordbox data"; its open question at :260, bridge or embed, is answered here: embed).
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `docs/`. **NEW** marks anything that doesn't exist yet.
@@ -15,14 +15,17 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `d
 
 ## Start here
 
-**Built so far (2026-11-25, branch `rekordbox-cdj-sync`, not yet on `master`; 2275 unit and 456 UI tests pass):**
-- **R1, done.** `rekordbox/read.clj` `read-source` reads a stick (export.pdb, OneLibrary or both, merged) or an XML export; `with-analysis` adds each playlist track's first downbeat and signature.
-- **R2–R3, done (2026-12-01, branch `rk-import`).** File → **Import from rekordbox…** reads a stick or an XML, matches a playlist against the Shows library, and applies it as one undo step, with a sync choice: timecode one hour per track (default) or back to back, follow the CDJs, or leave as is. See `02` R2/R3 "As built".
-- **R4, done (no hardware check yet).** Settings → CDJ network, with simulated decks (`input/djlink_sim.clj`; REPL helper in `dev/user.clj`). A deck's track finds its show through the same matcher. Until the Shows library lands, the shows are the grid's timeline cues; `rekordbox/shows.clj` is the one place that says so.
-- **Known gaps:**
-  - ~~A deck is matched when its track changes, so a show given that track's identity while it is loaded is found at the next load.~~ Fixed in R5: decks are matched again whenever the library's track identities change (`02` R5 As built).
+**Built (2026-12-01, branch `rekordbox-cdj-sync`, merged with `master` at `2ffe380b`; 2455 unit and 491 UI tests):**
+- **R1.** `rekordbox/read.clj` `read-source` reads a stick (export.pdb, OneLibrary or both, merged) or an XML export; `with-analysis` adds each playlist track's first downbeat and signature.
+- **R2–R3.** File → **Import from rekordbox…** reads a stick or an XML, matches a playlist against the Shows library and applies it as one undo step, with a sync choice: timecode one hour per track (default) or back to back, follow the CDJs, or leave as is; Copy offset list. See `02` R2/R3 "As built".
+- **R4.** Settings → CDJ network, with simulated decks (`input/djlink_sim.clj`; REPL helper in `dev/user.clj`). A deck's track finds its show in `[:chains :shows]` through the import's matcher, again whenever the library's track identities change.
+- **R5.** A show's sync is Off · TC · CDJ (Shows table, inspector). A CDJ show plays at the driving deck's track position (RK-10), dark when paused; the now-playing bar says "CDJ 2" and nudges alignment ±10 ms / ±1 beat. End to end: `T/services/cdj_follow_test.clj` (`imported-playlist-follows-simulated-deck-test` goes from the XML fixture to a playing deck). See `02` R5 "As built" and "Views as built".
+- **Still owed:**
+  - Hardware: R0 k4–k6 (offline signature vs a CDJ's, position jitter, network failure modes and the macOS Local Network prompt) and R5's done-when checks on real CDJs.
+  - A real stick: OneLibrary's `content.length` units and master IDs (R0 k2).
   - After an error the connection doesn't retry by itself.
-  - k4–k6 need hardware.
+  - A deck's `:caps` aren't consulted by the follow (a deck with no position entry just stays dark).
+  - R6.
 
 **What you asked for:** put the CDJ stick in the computer, and the app assigns a laser show to each song and sets each one's timecode offset.
 
