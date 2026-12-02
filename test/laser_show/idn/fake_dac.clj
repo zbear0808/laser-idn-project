@@ -8,11 +8,15 @@
    samples laid out by the last config seen on that sender's channel.
    violations checks everything that arrived against the stream rules.
 
+   It reads with its own words, as the specs give them, not with the
+   encoder's constants or parser, so a constant laser-show.idn.stream gets
+   wrong fails the tests instead of agreeing with itself (agent practices 07
+   §2). reference-test checks it against captures of other people's IDN
+   traffic.
+
    Waits are bounded by deadlines (wait-for!, quiet?), never fixed sleeps.
 
    Not a test namespace: the runner only selects namespaces ending in -test."
-  (:require [laser-show.idn.hello :as hello]
-            [laser-show.idn.stream :as stream])
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException SocketTimeoutException]
            [java.nio ByteBuffer ByteOrder]
            [java.util Arrays]))
@@ -55,24 +59,48 @@
 
 ;; Decoding
 
+;; The words a DAC reads, as the specs give them and Wireshark's IDN dissector
+;; (epan/dissectors/packet-idn.c) names them
+
+(def ^:private ^:const cmd-channel-message 0x40) ; Hello §2.1, IDNCMD_MESSAGE
+(def ^:private ^:const cmd-close 0x44)           ; Hello §2.1, IDNCMD_MESSAGE_CLOSE
+(def ^:private ^:const chunk-frame-samples 0x02) ; Stream §2.1, IDNCT_LP_FRAME_CHUNK
+(def ^:private ^:const chunk-sequel 0xC0)        ; Stream §2.1: 0xC0 and up are later fragments, IDNCT_LP_FRAME_SF
+(def ^:private ^:const max-total-size 0xFF00)    ; Stream §2.1: Total Size is 0x0008-0xFF00
+(def ^:private ^:const tag-void 0x0000)          ; Stream §3.4.2: aligns the tag array, describes no octet
+(def ^:private ^:const tag-nop 0x4000)           ; Stream §3.4.5, IDNTAG_NOP: an octet that is ignored
+(def ^:private ^:const tag-precision 0x4010)     ; Stream §3.4.5, IDNTAG_PRECISION: one more octet for the tag before
+
+(def ^:private tag-fields
+  "The octet descriptors a sample is drawn from: X and Y (Stream §3.4.7) and
+   the ISP-DB25 red, green and blue at 638, 532 and 460 nm (§3.4.10), as
+   packet-idn.c's IDNTAG_COORD_X, IDNTAG_COORD_Y and IDNTAG_COLOR_RED,
+   _GREEN and _BLUE."
+  {0x4200 :x
+   0x4210 :y
+   0x527E :r
+   0x5214 :g
+   0x51CC :b})
+
+(defn- u8 ^long [^bytes b i] (bit-and (aget b (int i)) 0xFF))
+
+(defn- u16 ^long [^bytes b i] (bit-or (bit-shift-left (u8 b i) 8) (u8 b (inc (long i)))))
+
+(defn- u32 ^long [^bytes b i] (bit-or (bit-shift-left (u16 b i) 16) (u16 b (+ 2 (long i)))))
+
 (defn- field-layout
   "[[field bytes] …] for a tag array: X, Y, red, green, blue, or :skip for
-   padding (NOP). A field followed by a precision tag takes 2 bytes."
+   an octet nothing here draws (NOP, a descriptor it doesn't know). A field
+   followed by a precision tag takes 2 bytes; a void tag takes none."
   [tags]
   (loop [[tag & more] tags
          acc []]
     (cond
       (nil? tag) acc
-      (= tag stream/TAG_VOID) (recur more acc)
-      (= tag stream/TAG_NOP) (recur more (conj acc [:skip 1]))
-      :else (let [field (condp = tag
-                          stream/TAG_X :x
-                          stream/TAG_Y :y
-                          stream/TAG_COLOR_RED :r
-                          stream/TAG_COLOR_GREEN :g
-                          stream/TAG_COLOR_BLUE :b
-                          :skip)
-                  wide? (= stream/TAG_PRECISION (first more))]
+      (= tag tag-void) (recur more acc)
+      (= tag tag-nop) (recur more (conj acc [:skip 1]))
+      :else (let [field (get tag-fields tag :skip)
+                  wide? (= tag-precision (first more))]
               (recur (if wide? (rest more) more)
                      (conj acc [field (if wide? 2 1)]))))))
 
@@ -118,7 +146,7 @@
                             :service-mode (:service-mode config)
                             :tags (:tags config)
                             :close? (bit-test (:flags config) 1)))]
-    (if (= chunk-type stream/CHUNK_TYPE_FRAME_SAMPLES)
+    (if (= chunk-type chunk-frame-samples)
       (let [flags (bit-and (.get buf) 0xFF)
             duration (bit-or (bit-shift-left (bit-and (.get buf) 0xFF) 16)
                              (bit-shift-left (bit-and (.get buf) 0xFF) 8)
@@ -133,15 +161,18 @@
 (defn decode-all
   "Decode recorded datagrams ({:port :ns :bytes}) in arrival order. Samples of a
    message without config are decoded with the last config that sender sent on
-   that channel (nil :samples if there was none yet)."
+   that channel (nil :samples if there was none yet). A datagram shorter than
+   the 4-octet IDN-Hello header (Hello §2.1) has nil :cmd and :seq."
   [datagrams]
   (first
    (reduce (fn [[acc configs] {:keys [port ^bytes bytes] :as d}]
-             (let [{:keys [command sequence payload]} (hello/parse-packet-header bytes)
-                   cmd (bit-and command 0xFF)
-                   base (assoc (dissoc d :bytes) :cmd cmd :seq (bit-and sequence 0xFFFF))]
-               (if (and (= cmd hello/CMD_RT_CHANNEL_MESSAGE) payload)
-                 (let [channel (bit-and (aget payload 2) 0x3F)
+             (let [n (alength bytes)
+                   header? (>= n 4)
+                   cmd (when header? (u8 bytes 0))
+                   base (assoc (dissoc d :bytes) :cmd cmd :seq (when header? (u16 bytes 2)))
+                   payload (when (> n 4) (Arrays/copyOfRange bytes 4 n))]
+               (if (and (= cmd cmd-channel-message) payload (>= (alength ^bytes payload) 8))
+                 (let [channel (bit-and (aget ^bytes payload 2) 0x3F)
                        msg (decode-channel-message payload (get configs [port channel]))]
                    [(conj acc (merge base msg))
                     (cond-> configs
@@ -163,7 +194,7 @@
 (defn frames
   "Frame-sample messages only. Same options as messages."
   [dac & opts]
-  (filterv #(= stream/CHUNK_TYPE_FRAME_SAMPLES (:chunk-type %))
+  (filterv #(= chunk-frame-samples (:chunk-type %))
            (apply messages dac opts)))
 
 (defn senders
@@ -202,12 +233,6 @@
    250 ms."
   250000)
 
-(defn- u8 ^long [^bytes b i] (bit-and (aget b (int i)) 0xFF))
-
-(defn- u16 ^long [^bytes b i] (bit-or (bit-shift-left (u8 b i) 8) (u8 b (inc (long i)))))
-
-(defn- u32 ^long [^bytes b i] (bit-or (bit-shift-left (u16 b i) 16) (u16 b (+ 2 (long i)))))
-
 (defn- sample-size
   "Octets per sample for a tag array, or nil when it describes none."
   [tags]
@@ -224,7 +249,7 @@
         cnl-byte (u8 payload 2)
         chunk-type (u8 payload 3)
         ts (u32 payload 4)
-        sequel? (>= chunk-type stream/CHUNK_TYPE_FRAME_SAMPLES_SEQUEL)
+        sequel? (>= chunk-type chunk-sequel)
         back? (and (not sequel?) last-ts
                    (>= (bit-and (- ts (long last-ts)) 0xFFFFFFFF) 0x80000000))
         has-config? (and (not sequel?) (bit-test cnl-byte 6))
@@ -256,7 +281,7 @@
 
                 (and has-config? (not routing?) (not (zero? (bit-or scwc service-id service-mode))))
                 (conj {:rule :unused-bits :detail "SCWC, service ID or mode set without Routing"}))
-        frame (when (and (= chunk-type stream/CHUNK_TYPE_FRAME_SAMPLES) (<= (+ data-at 4) n))
+        frame (when (and (= chunk-type chunk-frame-samples) (<= (+ data-at 4) n))
                 (let [flags (u8 payload data-at)
                       octets (- n data-at 4)
                       size (sample-size tags)]
@@ -279,7 +304,7 @@
                                 [[_ _ r g b]] (decode-samples (.slice buf) tags)]
                             (when-not (= 0 r g b)
                               [{:rule :frame :detail (str "the first sample is lit: " [r g b])}]))))))]
-    [(if (or (not= total-size n) (< total-size 8) (> total-size stream/MAX_MESSAGE_SIZE))
+    [(if (or (not= total-size n) (< total-size 8) (> total-size max-total-size))
        (conj found {:rule :message-size :detail (str "total size " total-size ", message " n " octets")})
        (into found frame))
      (cond
@@ -321,13 +346,13 @@
                     payload (when (> (alength bytes) 4) (Arrays/copyOfRange bytes 4 (alength bytes)))
                     channel (when (and payload (>= (alength payload) 3)) (bit-and (aget payload 2) 0x3F))
                     [msg-found cnl'] (if (and payload (>= (alength payload) 8)
-                                              (#{hello/CMD_RT_CHANNEL_MESSAGE hello/CMD_RT_CLOSE} cmd))
+                                              (#{cmd-channel-message cmd-close} cmd))
                                        (message-violations payload channel (get channels [port channel] {}))
                                        [(when payload
                                           [{:rule :message-size :detail (str (alength payload) " octets after the header")}])
                                         nil])
                     found (cond-> []
-                            (not (#{hello/CMD_RT_CHANNEL_MESSAGE hello/CMD_RT_CLOSE} cmd))
+                            (not (#{cmd-channel-message cmd-close} cmd))
                             (conj {:rule :hello-header :detail (format "command 0x%02X" cmd)})
 
                             (not (zero? (bit-and flags 0xF0)))
