@@ -1,6 +1,6 @@
 # Agent practices review — overview (2026-12-01)
 
-**Status:** In progress. Q1–Q7 answered 2026-12-01: all ★. All nine lanes are built and merged into `practices/integration` (see "As built" at the end); it merges into master through a PR (Q2)   **Last verified against:** `d37a9449` (the reviews started at `0bb4814d`; since then `src/` changed only in 4 lines of `inline_edit.clj`, and `24542dec` deleted `plans/2026-11-25-timeline-shows/`, which some reports cite at `24542dec^`). Master has since moved to `41a7a5ec` (rekordbox import and CDJ sync: new `src/laser_show/djlink/` and `src/laser_show/rekordbox/`); the lanes start there
+**Status:** In progress. Q1–Q7 (answered 2026-12-01: all ★) are built and on master (PR #3, `639000ae`; see "As built"). The follow-ups (2026-12-02, at the end) are being built on `agent-practices-review/followups`, which merges into master through a PR   **Last verified against:** `d37a9449` (the reviews started at `0bb4814d`; since then `src/` changed only in 4 lines of `inline_edit.clj`, and `24542dec` deleted `plans/2026-11-25-timeline-shows/`, which some reports cite at `24542dec^`). Master has since moved to `41a7a5ec` (rekordbox import and CDJ sync: new `src/laser_show/djlink/` and `src/laser_show/rekordbox/`); the lanes start there
 **Supersedes / Superseded by:** none   **Related findings:** `plans/2026-11-07-improvement-review/` 06 F8, F18, M3; overview row 17
 
 Twenty read-only reviews ran in parallel, one per recommendation in the "software factory / anti-slop" list. The list was written for a DMX/Art-Net/USB lighting app. Each reviewer translated its recommendation to this app (IDN over UDP, add-on drivers, a 60 Hz show clock, one streaming thread per projector, safety zones). Then it checked what the repo already has, whether the failure the recommendation prevents has happened here, and what it would cost one developer. No code, config or git state was changed. The reports are `01-*.md` to `20-*.md` in this folder.
@@ -247,3 +247,24 @@ The lanes raised 13 more questions (the final reply of 2026-12-01). The owner ag
 | 13 | Remove the old merged worktrees | another agent |
 
 Lanes branch off `agent-practices-review/followups` and merge back into it; it merges into master through a PR. G1 is tier 2 (wire formats, config resend), so it writes `plans/2026-12-02-idn-conformance/` first.
+
+**Built** and merged into `agent-practices-review/followups`: #1–#3 (`266d9828`, `plans/2026-12-02-idn-conformance/`), #4–#5 (`9617724c`, `as-built/g2.md`), #7 (`5477ed3c`, `plans/2026-12-02-encode-garbage.md`), #8–#10 and #12 (`f927a464`, `as-built/g3.md`), #11 (`3ee83a43`, `as-built/g4.md`). #13 was done by agent aff2f19 (17 worktrees, 55 branches; PR #4).
+
+### Round 2 (2026-12-02)
+
+The lanes' questions, answered the same day. #14–#21 are the owner's answers; all but #19 as recommended.
+
+| # | Question | Decision | Lane |
+|---|---|---|---|
+| 14 | A Step's Wrap-round glide can pass its parameter's end, so #5 holds it there and then jumps | The glide wraps inside the Step's own range; the registry property's Step exemption goes | G2 |
+| 15 | Static values past an end (only from files: the editor clamps what is typed) | Left as they are; Decimate keeps its clamp | – |
+| 16 | A paused show shortened under its playhead still waits past its end | It moves to its new end | G2 |
+| 17 | clj-async-profiler ships in the jar, and nothing in `src/` uses it | Moved to `:dev` | G3 |
+| 18 | `frame-service/get-preview-zone-filter` has no caller outside its test | Deleted with its test | G3 |
+| 19 | Contact sheets' default rows | `[:render :sent]`; `:calibrated` on request (the recommendation was all three) | G4 |
+| 20 | A sheet in a running app clears a failing safety error and reports it again | Left; the docstring says so. `multi_engine.clj` unchanged | G4 |
+| 21 | An idle projector reads "limited by scan rate" (`as-built/f1.md`): send jitter lifts the per-frame max(interval, duration) | Fixed: the smoothed duration is compared with the smoothed interval | G1 |
+| 22 | Frames more than 250 ms apart (an engine below 4 fps) can't meet Stream §2.2 whatever the driver does | Open | – |
+| 23 | Stream §1.2 keeps the low two bits of 0x80–0xBF for versioning: accept 0x81–0x83? | Open | – |
+
+Also G1's request: `dev/laser_show/output_watch.clj` counts only whole-chunk (0x02) frames, so it misses fragmented ones (G3).
