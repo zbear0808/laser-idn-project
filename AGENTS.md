@@ -118,6 +118,20 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 - Name new test helpers uniquely per lane: two lanes' same-named private helpers merge cleanly and one silently replaces the other (kondo's `:redefined-var` is an error).
 - Keep worktrees out of the temp folder, which gets wiped, and remove them once their branch is merged.
 
+## Safety Stage: Ask First
+
+The safety stage decides where light may go and what reaches the wire. Stay bold elsewhere on the output path; here:
+- **Files:** `animation/safety.clj`, `idn/frame_rules.clj`, `events/safety_guard.clj`, `guard-safety` and `projector-frame` in `backend/multi_engine.clj`, the sanitize call in `backend/streaming_engine.clj`, and their tests.
+- **Invariants:** the safety zone is the last stage, every driver gets sanitized frames, and a failure goes dark.
+- **Free:** tightening, new tests, and refactors that leave the safety assertions alone.
+- **Needs the owner's yes:** a limit's value (the scan-rate bounds, the test pattern's 50 % ceiling, `edge-dwell`); a safety test's expected value, tolerance or seed count; deleting a safety test; moving a stage; anything that lets light reach somewhere new.
+- When a safety test fails: fix the code, or stop and report.
+- An approved change carries a `Safety-reviewed: <reason>` commit trailer (CI warns without one).
+
+## Outside Oracles
+
+Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.reference-test` come from outside this repo. Don't edit, regenerate or loosen them to make a test pass: stop and report the mismatch. A deliberate change carries an `Oracle-change: <reason>` commit trailer (CI fails without one).
+
 ### REPL Utilities (in `user` namespace)
 ```clojure
 (start)           ; Start app
