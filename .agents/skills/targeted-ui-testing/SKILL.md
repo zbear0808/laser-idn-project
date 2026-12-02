@@ -31,7 +31,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
    clj -M:win:test <part-of-test-name>
    ```
 
-6. The complete UI and unit suites on all three OSes run on CI before the merge: the integration branch goes into `master` through a pull request, merged only once its checks are green. A red run gets looked at, not re-run until it passes. Locally, the complete suites are one run by whoever integrates, on the merged tree, while no lane is running:
+6. While you work, run focused tests locally (steps 3–5). The full UI and unit matrix runs on CI before the merge (a PR for integration branches); a red run gets looked at, not re-run. Whoever integrates runs the full suites once on the merged tree:
 
    ```powershell
    clj -M:test-ui:win:test-ui-headless
@@ -45,7 +45,7 @@ Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); withou
 - Prefer a single test var over a namespace when debugging one workflow.
 - Prefer a namespace when several tests cover the same feature area.
 - Do not run the complete TestFX suite after every edit unless the change is cross-cutting or the focused test cannot isolate the affected behavior.
-- A focused pass isn't the whole check: the complete suites still run on CI before the merge (step 6).
+- A focused pass isn't the whole check: the full matrix still runs on CI before the merge (step 6).
 
 ## Test design guidance
 
@@ -70,14 +70,10 @@ Use the [project's reactive state rules](../../../docs/CLJFX_STATE_MANAGEMENT.md
 
 ## Frames
 
-A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect gets a contact sheet before and after: run `laser-show.test-support.contact-sheet/cue-sheet!` (its docstring says how) on master and on your branch, read both PNGs, and name them in the as-built note with what changed between them. A sheet is evidence for the reader, not a test.
+A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect: sheet a cue before (on master) and after with `laser-show.test-support.contact-sheet/cue-sheet!` (its docstring says how), read both PNGs, and name them in the as-built note, with what changed between them. A sheet is evidence for the reader, not a test.
 
-For the timeline editor's look, the opt-in tour `LASER_SHOW_VISUAL=1` (`test/laser_show/ui_test/timeline_visual_test.clj`) writes screenshots to `test-output/timeline/` and asserts nothing:
-
-```powershell
-$env:LASER_SHOW_VISUAL = "1"; clj -M:test-ui:win:test-ui-headless timeline-screenshot
-```
+`LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
 
 ## Completion evidence
 
-When reporting validation, name the focused namespaces or test vars you ran and their results, and the CI run of the merge: its pull request, and whether it was green. Whoever integrates also reports the one local run of the complete suites on the merged tree. If the complete suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.
+When reporting validation, name the focused namespaces or test vars you ran and their results, and the CI run of the merge: its pull request, and whether it was green. Whoever integrates also reports the one local run of the full suites on the merged tree. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.
