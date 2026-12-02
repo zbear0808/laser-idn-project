@@ -3,9 +3,11 @@
    cell, where its docstring says the cells are, and draws it as the
    preview does: a lit segment in the colour of its first point, nothing
    for a blanked move, nothing outside the cell. cue-sheet! sheets a cue of
-   a fixture show (routing.legacy-shows-test, which also checks that
-   cue-ticks sees the show clock's frames) and writes nothing else: no
-   event, no app state, no show time, no tick."
+   a fixture show, each laser as rendered, after its calibration and as it
+   is sent (follow-up #11; routing.legacy-shows-test also checks that
+   cue-ticks sees the show clock's frames and makes the engines' sent
+   ones), and writes nothing else: no event, no app state, no show time,
+   no tick."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
