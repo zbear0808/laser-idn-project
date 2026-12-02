@@ -18,7 +18,7 @@
             [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control ButtonBase Control Labeled Menu MenuButton MenuItem]
+           [javafx.scene.control ButtonBase Control Labeled MenuButton MenuItem]
            [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
            [javafx.stage Stage Window WindowEvent]))
 

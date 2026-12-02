@@ -487,7 +487,7 @@
   (when (>= (alength packet) (+ offset 4))
     (let [buf (ByteBuffer/wrap packet)]
       (.order buf ByteOrder/BIG_ENDIAN)
-      (.position buf offset)
+      (.position buf (int offset))
       {:scwc (bit-and (.get buf) 0xFF)
        :flags (bit-and (.get buf) 0xFF)
        :service-id (bit-and (.get buf) 0xFF)

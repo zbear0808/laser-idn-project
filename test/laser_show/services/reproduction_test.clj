@@ -2,8 +2,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.types :as t]
-            [laser-show.animation.generators :as gen]
-            [laser-show.animation.effects.intensity :as intensity]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.fragmentation :as frag]))
 

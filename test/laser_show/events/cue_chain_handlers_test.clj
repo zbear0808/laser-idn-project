@@ -15,7 +15,6 @@
    [laser-show.events.handlers.chain :as chain]
    [laser-show.events.handlers.list :as list]
    [laser-show.views.components.list :as list-comp]
-   [laser-show.views.dialogs.cue-chain-editor :as cue-chain-editor]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 

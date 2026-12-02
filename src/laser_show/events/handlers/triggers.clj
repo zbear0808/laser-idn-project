@@ -191,23 +191,23 @@
 (defn- update-runtime [state input-event action time]
   (let [key (lookup-key input-event)
         press? (pressed? input-event)
-        trigger-id (or (:trigger-id action) key)]
-    (let [state' (assoc-in state [:trigger-runtime :last-input-time] time)
-          state'' (if key
-                    (update-in state' [:trigger-runtime :held-inputs]
-                               (if press?
-                                 (fnil conj #{})
-                                 (fnil disj #{}))
-                               key)
-                    state')]
-      (if trigger-id
-        (if press?
-          (assoc-in state'' [:trigger-runtime :active-triggers trigger-id]
-                    {:started-at time
-                     :input key
-                     :behavior (:behavior action :retrigger)})
-          (update-in state'' [:trigger-runtime :active-triggers] dissoc trigger-id))
-        state''))))
+        trigger-id (or (:trigger-id action) key)
+        state' (assoc-in state [:trigger-runtime :last-input-time] time)
+        state'' (if key
+                  (update-in state' [:trigger-runtime :held-inputs]
+                             (if press?
+                               (fnil conj #{})
+                               (fnil disj #{}))
+                             key)
+                  state')]
+    (if trigger-id
+      (if press?
+        (assoc-in state'' [:trigger-runtime :active-triggers trigger-id]
+                  {:started-at time
+                   :input key
+                   :behavior (:behavior action :retrigger)})
+        (update-in state'' [:trigger-runtime :active-triggers] dissoc trigger-id))
+      state'')))
 
 (defn- run-action [state input-event action time]
   (let [next-state (if (quiet-action? (:type action))

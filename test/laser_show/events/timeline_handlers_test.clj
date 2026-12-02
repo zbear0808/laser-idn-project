@@ -24,7 +24,6 @@
   ([state cue] (assoc-in state [:chains :shows u] cue)))
 
 (defn- show-of [s] (get-in s [:chains :shows u]))
-(defn- view-of [s] (get-in s [:ui :timeline-editor u]))
 (defn- empty-show [] (model/normalize-timeline-cue {:editor-type :timeline :items []}))
 
 (defn- run [state event]

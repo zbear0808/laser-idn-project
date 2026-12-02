@@ -33,8 +33,7 @@
            [javafx.scene.control Labeled]
            [javafx.scene.layout Pane]
            [javafx.scene.paint Color]
-           [javafx.scene.text Font]
-           [javafx.util StringConverter]))
+           [javafx.scene.text Font]))
 
 
 ;; Frame Drawing
@@ -330,38 +329,6 @@
                                    {:fx/type :v-box
                                     :id (str "rig-card-meter-" id)
                                     :children (if meter [meter] [])}]}]}}))
-
-
-;; Zone Group Dropdown Helpers
-
-
-(defn- zone-filter-converter
-  "StringConverter for zone filter combo-box items."
-  []
-  (proxy [StringConverter] []
-    (toString [item]
-      (cond
-        (nil? item) "Select Zone"
-        (nil? (:id item)) "All Content"
-        (keyword? (:id item)) (str "Zone: " (name (:id item)))
-        :else (str item)))
-    (fromString [_s] nil)))
-
-(defn- build-zone-filter-items
-  "Build items for zone filter combo-box.
-   Returns vector of maps with :id and :name keys."
-  [zone-groups]
-  (into [{:id nil :name "All Content"}]  ;; nil = master view (show all)
-        (mapv (fn [zg]
-                {:id (:id zg)
-                 :name (str "Zone: " (:name zg))})
-              zone-groups)))
-
-(defn- find-selected-item
-  "Find the selected item in the list based on zone-filter value."
-  [items zone-filter]
-  (or (u/seek #(= (:id %) zone-filter) items)
-      (first items)))
 
 
 ;; Zone Selector Components

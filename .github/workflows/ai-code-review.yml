@@ -31,3 +31,7 @@ jobs:
         ai_provider: 'google'
         google_api_key: ${{ secrets.GOOGLE_API_KEY }}
         google_model: 'gemini-3-flash-preview'
+        # The repo's agent instructions, added to the reviewer's system
+        # prompt. The action reads the file at the PR's head commit through
+        # the API, so this job needs no checkout.
+        review_rules_file: 'AGENTS.md'

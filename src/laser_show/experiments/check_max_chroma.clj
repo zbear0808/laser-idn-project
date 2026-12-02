@@ -1,6 +1,5 @@
 (ns laser-show.experiments.check-max-chroma
-  (:require [laser-show.animation.colors :as colors]
-            [laser-show.common.util :as u]))
+  (:require [laser-show.animation.colors :as colors]))
 
 (defn check-max-chroma [L]
   (let [hues (range 0 360 1)
