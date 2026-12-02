@@ -182,7 +182,10 @@
     :title "Remove Intro?"}
    {:id :about
     :open {:event/type :help/about}
-    :title "About Laser Show"}])
+    :title "About Laser Show"}
+   {:id :rekordbox-import
+    :open {:event/type :rekordbox-import/open}
+    :title "Import from rekordbox"}])
 
 (deftest each-dialog-opens-with-its-expected-title-test
   (a1-pattern!)

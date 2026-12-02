@@ -28,7 +28,8 @@
             [laser-show.css.timeline :as timeline]
             [laser-show.css.vibes :as vibes]
             [laser-show.css.zones :as zones]
-            [laser-show.css.shows :as shows]))
+            [laser-show.css.shows :as shows]
+            [laser-show.css.rekordbox-import :as rekordbox-import]))
 
 
 
@@ -58,7 +59,8 @@
    (::css/url timeline/timeline)
    (::css/url vibes/vibes)
    (::css/url zones/zones)
-   (::css/url shows/shows)])
+   (::css/url shows/shows)
+   (::css/url rekordbox-import/rekordbox-import)])
 
 (defn bg-primary
   "Root/window background color. Darkest."

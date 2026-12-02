@@ -11,9 +11,12 @@
    A row is refused, with a sentence, when its show has no locked BPM or no
    length, when it would start or run past 24:00:00:00, or when it would
    overlap another show (timeline-shows TS-6: half-open [start, end) ranges
-   in plain seconds, 1 µs tolerance, no loop, no 24 h wrap)."
+   in plain seconds, 1 µs tolerance, no loop, no 24 h wrap). The ranges, the
+   overlap test and a show's own refusal are timeline.shows' (tc-range,
+   tc-overlap?, timecode-problem), so the import and the Shows tab's TC
+   column refuse the same shows."
   (:require [clojure.string :as str]
-            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
 (def day-s 86400.0)
@@ -29,33 +32,32 @@
 (def empty-show "The show is empty.")
 
 (defn length-s
-  "The show's length in seconds at its locked tempo, or nil without a
-   :timeline/tempo-bpm or with no length."
+  "The show's length in seconds at its locked tempo (the span of
+   shows/tc-range), or nil without a :timeline/tempo-bpm or with no length."
   [show]
-  (let [bpm (:timeline/tempo-bpm show)
-        beats (model/effective-length show)]
-    (when (and bpm (pos? (double bpm)) (pos? (double beats)))
-      (tc/beats->seconds beats bpm))))
-
-(defn- overlap? [a b]
-  (and (< (:start a) (- (:end b) eps)) (< (:start b) (- (:end a) eps))))
+  (when-let [{:keys [start end]} (shows/tc-range show)]
+    (- (double end) (double start))))
 
 (defn- ceil-minute [s]
   (* 60.0 (Math/ceil (- (/ (double s) 60.0) 1e-9))))
 
 (defn- format-start [s fps] (tc/format-tc (tc/seconds->tc s fps)))
 
-(defn- format-end
-  "The first frame at or after s, so a range's shown end is never inside it."
-  [s fps]
-  (let [frames (Math/ceil (- (* (double s) (double fps)) eps))]
-    (tc/format-tc (tc/seconds->tc (/ frames (double fps)) fps))))
-
 (defn- overlap-reason
-  "Names the other range at its own fps (an external show's), else fps."
-  [{:keys [start end what] :as other} fps]
-  (let [fps (or (:fps other) fps)]
-    (str "Overlaps " what " (" (format-start start fps) "–" (format-end end fps) ")")))
+  "Names the other range at its own fps (an external show's), else fps, as
+   the Shows tab's notices write a range (shows/tc-range-text: its end the
+   first frame at or after it)."
+  [{:keys [what] :as other} fps]
+  (str "Overlaps " what " (" (shows/tc-range-text (assoc other :fps (or (:fps other) fps))) ")"))
+
+(defn- own-problem
+  "Why show can't follow timecode at all, on its own (shows/timecode-problem
+   against no other show): needs-bpm or empty-show; nil when it can."
+  [show]
+  (case (:reason (shows/timecode-problem {::self show} ::self))
+    :no-bpm needs-bpm
+    :empty empty-show
+    nil))
 
 (defn- chosen-key [row] (get-in row [:choice :show-id]))
 
@@ -82,11 +84,9 @@
   [shows moved]
   (vec (for [[k show] (sort-by (comp str key) shows)
              :when (and (= :mtc (:timeline/chase show)) (not (contains? moved k)))
-             :let [len (length-s show)
-                   s (double (or (:timeline/tc-start show) 0.0))]
-             :when len]
-         {:start s :end (+ s len) :fps (tc/cue-fps show)
-          :what (str "'" (or (:name show) "Untitled") "'")})))
+             :let [r (shows/tc-range show)]
+             :when r]
+         (assoc r :what (str "'" (shows/title show) "'")))))
 
 (defn- place
   "The candidate at slot: its range, or a refusal."
@@ -105,7 +105,7 @@
   (:out (reduce (fn [{:keys [kept] :as acc} c]
                   (if (:reason c)
                     (update acc :out conj c)
-                    (if-let [other (first (filter #(overlap? c %) kept))]
+                    (if-let [other (first (filter #(shows/tc-overlap? c %) kept))]
                       (update acc :out conj (assoc c :reason (overlap-reason other fps)))
                       (-> acc (update :kept conj c) (update :out conj c)))))
                 {:kept external :out []}
@@ -132,7 +132,9 @@
   (if-not (#{:hour-per-track :back-to-back} scheme)
     {:assignments {} :refused []}
     (let [cands (candidates rows shows)
-          unsized (filter #(and (:key %) (nil? (:length %))) cands)
+          unsized (keep #(when (and (:key %) (nil? (:length %)))
+                           (assoc % :reason (or (own-problem (:show %)) empty-show)))
+                        cands)
           sized (filter :length cands)
           placed (if (= :hour-per-track scheme)
                    (hour-per-track sized)
@@ -144,7 +146,7 @@
                     (reverse (check-overlaps (reverse placed) (external-ranges shows moved) fps))
                     (check-overlaps placed (external-ranges shows moved) fps))
           refusals (concat (remove :key cands)
-                           (map #(assoc % :reason (if (:timeline/tempo-bpm (:show %)) empty-show needs-bpm)) unsized)
+                           unsized
                            (filter :reason checked))]
       {:assignments (into {} (comp (remove :reason) (map (juxt :key :start))) checked)
        :refused (vec (sort-by :index (map #(select-keys % [:index :reason]) refusals)))})))

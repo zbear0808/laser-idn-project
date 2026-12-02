@@ -102,7 +102,10 @@
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
-    :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste})
+    :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
+    ;; An import from rekordbox (rekordbox plan R2-R3): it changes shows'
+    ;; tempo, beat 0 and timecode, so what lights when
+    :rekordbox-import/apply})
 
 (def ^:private chain-edit-namespaces
   "The events that edit an effect's parameters, modulators and keyframes

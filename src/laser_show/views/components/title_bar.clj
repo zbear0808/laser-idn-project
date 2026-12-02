@@ -86,6 +86,13 @@
       :on-action {:event/type :file/save-as}}
      
      {:fx/type :separator-menu-item}
+
+     {:fx/type :menu-item
+      :id "menu-import-rekordbox"
+      :text "Import from rekordbox…"
+      :on-action {:event/type :rekordbox-import/open}}
+
+     {:fx/type :separator-menu-item}
      
      {:fx/type :menu-item
       :text "Exit"
