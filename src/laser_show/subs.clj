@@ -3137,9 +3137,9 @@
 
 
 ;; Shows: now playing (S5)
-;; The now-playing bar and the status bar's Playing line (plans/2026-11-25-
-;; timeline-shows 07 §4.7). No positions: the bar draws those from the show
-;; clock's tick itself (views/components/now_playing.clj).
+;; The now-playing bar and the status bar's Playing line
+;; (plans/2026-11-25-timeline-shows 07 §4.7). No positions: the bar draws
+;; those from the show clock's tick itself (views/components/now_playing.clj).
 
 (defn- show-play-state
   "How show id plays, from its intent: nil (none), :chasing (timecode
