@@ -50,6 +50,7 @@ The paths a change touches set the tier, not how small the change feels.
 - One branch per phase, named `<slug>/<phase>`, where the slug is the plan's folder name without its date.
 - After each step, commit and put the hash in the phase's Status.
 - Before stopping mid-step, commit on the branch and write "Next is …" in Start here.
+- On a phase branch, if fresh agent code still fails its named tests after 2–3 fix rounds, reset the branch and re-run the phase with a tighter contract.
 - A plan's live copy lives on its branch, never untracked on master.
 
 ## Template
