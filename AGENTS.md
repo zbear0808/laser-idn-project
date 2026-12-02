@@ -72,32 +72,27 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 
 ## Development Commands
 
-### Running the App
-```bash
-# Windows (add :mac or :linux for other platforms)
-clj -M:win:dev:laser-show
+`<platform>` is `win`, `mac`, `mac-arm` or `linux`. Always add one: without it the JavaFX version differs from the one the app ships with.
 
-# VS Code + Calva: Jack-in auto-selects correct aliases and runs (start)
+```bash
+clj -M:<platform>:dev:laser-show      # the app (Calva's jack-in adds :repl and runs (start))
+clj -M:kondo --lint src test --parallel --fail-level warning   # lint, as CI runs it
+clj -M:<platform>:reflection          # reflection check, about 15 s
+
+clj -M:<platform>:test                # unit tests (no TestFX, no ^:timing tests)
+clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
+clj -M:<platform>:test history        # tests whose ns/name contains "history"
+
+# TestFX UI tests, headless: no windows, no mouse movement, no display needed
+clj -M:test-ui:<platform>:test-ui-headless --list      # list them
+clj -M:test-ui:<platform>:test-ui-headless tap-tempo   # by part of a name
+clj -M:test-ui:<platform>:test-ui-headless -n laser-show.ui-test.toolbar-test   # one namespace
+clj -M:test-ui:<platform>:test-ui-headless             # the whole suite (see Parallel agents)
 ```
 
-### Testing
-```bash
-clj -M:win:test  # unit tests; use :mac/:mac-arm/:linux on other platforms. Coverage is incomplete
-clj -M:win:test -n laser-show.events.grid-handlers-test  # one unit test namespace
+Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse, and on macOS the terminal needs Accessibility permission.
 
-clj -M:win:test history  # unit tests whose ns/name contains "history"
-
-# TestFX UI tests. Headless by default: no windows, no mouse movement, no
-# display needed (any OS, incl. CI). Run only what you need:
-clj -M:test-ui:win:test-ui-headless --list                              # list UI tests
-clj -M:test-ui:win:test-ui-headless tap-tempo                           # tests matching a name
-clj -M:test-ui:win:test-ui-headless -n laser-show.ui-test.toolbar-test  # one feature namespace
-clj -M:test-ui:win:test-ui-headless                                     # whole UI suite
-
-# Visible mode (drop :test-ui-headless) shows real windows and moves the mouse.
-# On macOS it needs Accessibility permission for the terminal/IDE.
-clj -M:test-ui:win tap-tempo
-```
+**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call.
 
 ### UI Regression Requirement
 
