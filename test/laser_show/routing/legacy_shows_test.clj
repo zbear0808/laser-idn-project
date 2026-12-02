@@ -12,7 +12,10 @@
    The rig: Laser 1, Laser 2 (in Graphics, a smaller safety zone), Laser 3
    (in the manual Left), Laser 4 (off, in Graphics) and Crowd (excluded from
    All, in Crowd Scanning, scanning the audience). Lasers 1-3 make All and
-   the automatic groups, Laser 2 the split middle."
+   the automatic groups, Laser 2 the split middle.
+
+   The contact sheet (test-support.contact-sheet/cue-ticks) plays every
+   cue the same way without the show clock, and must see the same frames."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -24,6 +27,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.timeline.shows :as shows]
             [laser-show.views.components.preview :as preview]))
 
 (def show-names
@@ -119,15 +124,19 @@
     (mapv #(not-empty (preview/cell-points p %)) (get-in state [:config :preview :grid-cells]))))
 
 (defn play
-  "Cue cell of the opened state played alone, ticked every quarter beat:
-   {beat {:lasers :preview}} at each of beats, as frames (lasers,
-   preview-cells). digests makes what golden.edn holds of them."
-  [opened [col row]]
+  "The cue at playback key k of the opened state played alone, as a press
+   (a grid cell, [col row]) or the Shows tab's Play (a show, [:show id])
+   starts it, ticked every quarter beat: {beat {:lasers :preview}} at each
+   of beats, as frames (lasers, preview-cells). digests makes what
+   golden.edn holds of them."
+  [opened k]
   (state/init-state! opened)
   (show-time/reset-runtime!)
   (try
     (with-redefs [events/dispatch! (fn [_])]
-      (events/event-handler {:event/type :grid/trigger-cell :col col :row row})
+      (events/event-handler (if (shows/play-key? k)
+                              {:event/type :shows/play :show-id (shows/key-show-id k)}
+                              {:event/type :grid/trigger-cell :col (nth k 0) :row (nth k 1)}))
       (into (sorted-map)
             (keep (fn [b]
                     (let [s (show-clock/tick! (tick-ns b))]
@@ -193,6 +202,42 @@
                   (str "every laser at beat " b))
               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview]))
                   (str "every preview cell at beat " b)))))))))
+
+(def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
+
+(defn- beyond-the-fixtures
+  "[what state k] for what no fixture show has: on the starter show, column
+   1's default target zone A, the effects grid scaling every point, and a
+   Map cycle that sends zone A to Left (Left / Right), then from beat 4 to
+   Lasers 1 and 3 (Odd / Even); the timeline fixture's Beat as a show."
+  []
+  (let [timeline (open-show "timeline")]
+    [["starter, zone A in column 1, scaled, on a Map cycle"
+      (-> (open-show "starter")
+          (assoc-in [:grid :column-targets] {1 :zone/a})
+          (update-in [:chains :effect-chains] assoc
+                     [1 3] {:active? true
+                            :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
+                     [2 3] {:active? true
+                            :items [{:id "cycle" :effect-id :zone-map-cycle :enabled? true
+                                     :params {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0
+                                              :path :loop :step-on :clock}}]}))
+      [1 0]]
+     ["timeline's Beat as a show"
+      (assoc-in timeline [:chains :shows show-id] (get-in timeline [:chains :cue-chains [0 0]]))
+      (shows/play-key show-id)]]))
+
+(deftest the-contact-sheet-plays-a-cue-as-the-show-clock-does-test
+  (doseq [[what opened k] (concat (for [show show-names
+                                        :let [opened (open-show show)]
+                                        cell (cue-cells opened)]
+                                    [show opened cell])
+                                  (beyond-the-fixtures))]
+    (testing (str what " " k)
+      (is (= (play opened k)
+             (update-vals (contact-sheet/cue-ticks opened k beats)
+                          (fn [tick] {:lasers (lasers tick) :preview (preview-cells opened tick)})))
+          "what every laser draws and every preview cell shows at each of beats"))))
 
 (deftest digest-is-the-same-on-every-platform-test
   (let [digest #'digest
