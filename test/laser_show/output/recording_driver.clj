@@ -22,6 +22,16 @@
   (when-let [failed (and fail? (fail? i))]
     (throw (ex-info (str "test: " kind " " i " failed") (if (map? failed) failed {})))))
 
+(defn- conj-kept
+  "v with x added, cut to its last n items (all of them when n is nil). The
+   cut is a copy, so the frames it drops can be collected."
+  [v n x]
+  (let [v (conj v x)
+        c (count v)]
+    (if (and n (> c (long n)))
+      (into [] (subvec v (- c (long n))))
+      v)))
+
 (defn recording-driver
   "{:driver d :calls (atom [...]) :frames (atom [...]) :threads (atom [...])}.
 
@@ -48,11 +58,16 @@
    - :block-close-ms - :close! blocks that long
    - :result - (result frame) is what a send returns (default nil)
    - :status - (status session) is the driver's :status (01 §1); without it
-     the driver has none"
+     the driver has none
+   - :keep - :frames keeps only the last n frames sent (default: every
+     one), so a long run can't fill the heap; :calls still records every
+     send"
   ([] (recording-driver {}))
   ([{:keys [id ready fail-open? block-open-ms on-open fail-send? block-send-ms fail-ready?
             block-close-ms result status]
+     keep-n :keep
      :or {id :test/recording}}]
+   {:pre [(or (nil? keep-n) (pos-int? keep-n))]}
    (let [calls (atom [])
          frames (atom [])
          threads (atom [])
@@ -82,7 +97,7 @@
                                  {:config config}))
                        :send-frame! (fn [_session frame]
                                       (let [i (swap! sends inc)]
-                                        (swap! frames conj frame)
+                                        (swap! frames conj-kept keep-n frame)
                                         (record! [:send (count frame)])
                                         (when-let [ms (and block-send-ms (block-send-ms i))]
                                           (Thread/sleep (long ms)))
