@@ -252,7 +252,7 @@ Lanes branch off `agent-practices-review/followups` and merge back into it; it m
 
 ### Round 2 (2026-12-02)
 
-The lanes' questions, answered the same day. #14–#21 are the owner's answers; all but #19 as recommended.
+The lanes' questions, answered the same day; all as recommended except #19, #22, #24 and #25. #14–#21 are built: G1 `223b1859`, G2 `bedea744`, G3 `51060074`, G4 `c41c2263`; #24 is G3's `5ef1aa5f`.
 
 | # | Question | Decision | Lane |
 |---|---|---|---|
@@ -264,7 +264,9 @@ The lanes' questions, answered the same day. #14–#21 are the owner's answers; 
 | 19 | Contact sheets' default rows | `[:render :sent]`; `:calibrated` on request (the recommendation was all three) | G4 |
 | 20 | A sheet in a running app clears a failing safety error and reports it again | Left; the docstring says so. `multi_engine.clj` unchanged | G4 |
 | 21 | An idle projector reads "limited by scan rate" (`as-built/f1.md`): send jitter lifts the per-frame max(interval, duration) | Fixed: the smoothed duration is compared with the smoothed interval | G1 |
-| 22 | Frames more than 250 ms apart (an engine below 4 fps) can't meet Stream §2.2 whatever the driver does | Open | – |
-| 23 | Stream §1.2 keeps the low two bits of 0x80–0xBF for versioning: accept 0x81–0x83? | Open | – |
+| 22 | Frames more than 250 ms apart (an engine below 4 fps) can't meet Stream §2.2 whatever the driver does | The engine caps its send gap, so every frame rate keeps the config within 250 ms (the owner's pick; the recommendation was to document the limit) | G1 |
+| 23 | Stream §1.2 keeps the low two bits of 0x80–0xBF for versioning: accept 0x81–0x83? | No: 0x80 and 0x01 only, until a real device reports another | – |
+| 24 | No view uses the preview's zone-group filter (G3) | Deleted: its state key, event, handler and subscription; old files drop the key when they open (the owner's pick; the recommendation was a plan of its own) | G3 |
+| 25 | A show shortened below its loop's end plays past its end until the loop wraps (G2) | Any edit that shortens a show trims its loop in the same undoable edit (the owner's pick; the recommendation was a cap at playback) | G2 |
 
 Also G1's request: `dev/laser_show/output_watch.clj` counts only whole-chunk (0x02) frames, so it misses fragmented ones (G3).
