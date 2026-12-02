@@ -170,11 +170,13 @@
 
 (deftest filter-laser-services-test
   (testing "laser outputs: type 0x80, IDN-Stream rev 002's standard laser projector (§1.2), and 0x01,
-            which units made before rev 002 report (Hello §4.2.3 leaves types to IDN-Stream)"
+            which units made before rev 002 report (Hello §4.2.3 leaves types to IDN-Stream). Not
+            0x81-0x83, the versions §1.2 keeps the low two bits for (the owner's decision #23)"
     (is (= [1 2] (mapv :service-id (idn/filter-laser-services
                                     [{:service-id 1 :service-type 0x80} {:service-id 2 :service-type 0x01}
                                      {:service-id 3 :service-type 0x00} {:service-id 4 :service-type 0x05}
-                                     {:service-id 5 :service-type 0x84} {:service-id 6 :service-type 0x02}]))))))
+                                     {:service-id 5 :service-type 0x84} {:service-id 6 :service-type 0x02}
+                                     {:service-id 7 :service-type 0x81} {:service-id 8 :service-type 0x83}]))))))
 
 (deftest discover-devices-leaves-out-malformed-replies-test
   (testing "a scan response that doesn't parse is left out, and the scan goes on (Hello §4.1.2)"
