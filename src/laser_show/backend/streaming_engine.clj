@@ -94,11 +94,47 @@
    :fit nil})
 
 (def ^:const KEEPALIVE_INTERVALS
-  "While paced by the show clock, an engine that gets no tick for this many
-   frame intervals (50 ms at 60 fps) sends the newest frame again. In discrete
-   mode the DAC repeats the last frame anyway (Stream §3.3); this keeps the
-   link alive (Hello §7.2) and the config at most 250 ms apart (Stream §2.2)."
+  "A send comes at most this many frame intervals after the last
+   (max-gap-ns): 50 ms at 60 fps."
   3)
+
+(def ^:const KEEPALIVE_SLACK_MS
+  "A send comes at most this long after the next frame would have
+   (max-gap-ns)."
+  35)
+
+(def ^:const MAX_GAP_MS
+  "A send comes at most this long after the last, at any frame rate: an
+   engine runs at MIN_FPS or more, and its keepalive comes at most this long
+   after the last send (max-gap-ns)."
+  200)
+
+(def ^:const MIN_FPS
+  "The lowest frame rate an engine runs at, a frame every MAX_GAP_MS: a
+   lower :fps counts as this."
+  (quot 1000 MAX_GAP_MS))
+
+(defn- max-gap-ns
+  "How long after the last send the next one comes at the latest, for frame
+   interval interval-ns: KEEPALIVE_INTERVALS intervals, one interval and
+   KEEPALIVE_SLACK_MS, or MAX_GAP_MS, whichever is least. That is 50 ms at
+   60 fps, 85 ms at 20, 135 ms at 10 and 200 ms at 6 or less. Paced by the
+   show clock, an engine that gets no tick for that long sends the newest
+   frame again (in discrete mode the DAC repeats the last frame anyway,
+   Stream §3.3); paced by itself, it sends every interval, which is never
+   longer.
+
+   The sends keep the link alive (Hello §7.2: it times out after 1 s) and the
+   IDN configuration within Stream §2.2's 250 ms. The driver sends it with a
+   frame once its age plus one interval is 200 ms or more
+   (idn-driver/should-resend-config?), so from one configuration to the next
+   is less than 200 ms − the interval + the gap before the frame that
+   carries it: less than 235 ms at every rate, and 233.3 ms at 60 fps. That
+   leaves 15 ms for the thread to wake and build the frame."
+  ^long [^long interval-ns]
+  (min (* KEEPALIVE_INTERVALS interval-ns)
+       (+ interval-ns (* KEEPALIVE_SLACK_MS 1000000))
+       (* MAX_GAP_MS 1000000)))
 
 (defn create-driver-engine
   "Create a streaming engine that sends through driver (a driver map, 01 §1).
@@ -113,14 +149,16 @@
    - opts:
      - :id - Names the engine in output-errors and its threads (default the
        driver's id)
-     - :fps - Target frames per second (default 60)
+     - :fps - Target frames per second (default 60), at least MIN_FPS: one
+       below it counts as MIN_FPS, so no two frames are more than MAX_GAP_MS
+       apart (max-gap-ns)
      - :scan-rate - Points per second the projector draws (default
        idn-stream/DEFAULT_SCAN_RATE, clamped by idn-stream/clamp-scan-rate). It
        sets each frame's duration, so the galvos never run faster than it
      - :frame-signal - The show clock's ticks to send on (show-time/frame-signal):
        {:tick :running? :await}. While (:running?) is true the engine sends each
-       new tick's frame as soon as it is published, and the newest one again after
-       KEEPALIVE_INTERVALS without a tick; otherwise, and without a signal, it
+       new tick's frame as soon as it is published, and the newest one again once
+       max-gap-ns passes without a tick; otherwise, and without a signal, it
        paces itself at :fps
 
    Returns an engine map that can be started with start!. Its :session holds
@@ -134,7 +172,7 @@
    :session (atom nil)
    :frame-provider frame-provider
    :frame-signal frame-signal
-   :fps fps
+   :fps (max fps MIN_FPS)
    :scan-rate (or (idn-stream/clamp-scan-rate scan-rate) idn-stream/DEFAULT_SCAN_RATE)
    :running? (atom false)
    :thread (atom nil)
@@ -159,7 +197,7 @@
      create-driver-engine)
    - opts: Optional map with:
      - :id - Names the engine in output-errors (default \"host:port/channel\")
-     - :fps - Target frames per second (default 60)
+     - :fps - Target frames per second (see create-driver-engine)
      - :port - Target UDP port (default 7255)
      - :channel-id - IDN channel ID for message header (default 0)
      - :service-id - IDN service ID for config header (default 0) - targets specific laser output
@@ -466,13 +504,13 @@
    driver's session. Records timing metrics for streaming profiling.
    
    Paced by the show clock while it runs (:frame-signal): each new tick's
-   frame goes out as soon as the tick is published, and after
-   KEEPALIVE_INTERVALS without one the newest frame goes out again.
-   Otherwise paced by deadline on System/nanoTime: each frame is due one
-   interval after the last (timing/next-deadline), and the thread parks until
-   then. In that mode, and after an error, no frame goes out less than half an
-   interval after the one before, so a frame that overran can't be followed
-   by a burst.
+   frame goes out as soon as the tick is published, and once max-gap-ns
+   passes without one the newest frame goes out again. Otherwise paced by
+   deadline on System/nanoTime: each frame is due one interval after the
+   last (timing/next-deadline), and the thread parks until then. In that
+   mode, and after an error, no frame goes out less than half an interval
+   after the one before, so a frame that overran can't be followed by a
+   burst.
 
    A device-paced driver (:ready?) is asked after the wait, before the
    provider runs, so the newest frame goes out (await-ready!). A tick it isn't
@@ -499,14 +537,14 @@
         device-paced? (some? (:ready? driver))
         interval-ns (timing/fps->interval-nanos fps)
         min-gap-ns (quot interval-ns 2)
-        keepalive-ns (* KEEPALIVE_INTERVALS interval-ns)
+        keepalive-ns (max-gap-ns interval-ns)
         target-us (quot interval-ns 1000)
         keep-running? (fn [] @running?)
         clock-paced? (fn [] (boolean (and frame-signal ((:running? frame-signal)))))
         deadline (volatile! (System/nanoTime))
         last-sent (volatile! nil)
         ;; When the last frame was tried, sent or not: a keepalive is due
-        ;; KEEPALIVE_INTERVALS after it, so failing sends wait for a tick too
+        ;; keepalive-ns after it, so failing sends wait for a tick too
         last-attempt (volatile! nil)
         ;; The newest clock tick this engine has tried to send
         seen (volatile! -1)

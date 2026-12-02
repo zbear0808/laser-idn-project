@@ -87,8 +87,9 @@
         (is (= [] (dac/check sent)) (str ms " ms"))))))
 
 (deftest frames-over-250-ms-apart-test
-  (testing "timeline F: frames 300 ms apart each carry it, and check still finds each 300 ms gap:
-            the engine's pace, which no rule in the driver can close (the plan's question 1)"
+  (testing "timeline F: frames 300 ms apart each carry it, and check still finds each 300 ms gap,
+            which no rule in the driver can close; no engine sends frames that far apart
+            (streaming-engine-test/engine-sends-again-before-the-longest-gap-test)"
     (let [sent (stream-at! {:fps 10/3} (range 0 1500 300) (constantly lit))
           found (dac/check sent)]
       (is (= [0 1 2 3 4] (config-frames sent)))
