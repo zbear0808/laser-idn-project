@@ -1,7 +1,7 @@
 # Manual checks owed: real hardware, a display, a Link peer
 
 **Status:** Open (each check needs equipment the test suites don't have) · **Written:** 2026-11-25, against `f1f553d9` (`master`)
-**Supersedes:** `plans/2026-11-24-reactivity-follow-ups.md`, deleted: everything else on it is done (merges `4c5eae64`, `385b6bac`, `9b0758d9`, `b875b628`) · **Related:** H1, H10 and H11 carry the checks the keyboard, output-runtime and zones plans still owe (copied in on 2026-12-01). Each cites its source as `<path>@17e72eab`, which still resolves after a plan is deleted.
+**Supersedes:** `plans/2026-11-24-reactivity-follow-ups.md`, deleted: everything else on it is done (merges `4c5eae64`, `385b6bac`, `9b0758d9`, `b875b628`) · **Related:** H1, H10 and H11 carry the checks the keyboard, output-runtime and zones plans still owe (copied in on 2026-12-01). Each cites its source as `<path>@17e72eab`, which still resolves after a plan is deleted. H9 and H12 carry the rekordbox and output-drivers plans' checks (2026-12-02), cited at `@639000ae`.
 
 None of these can be proved by the unit or headless UI suites. Each needs a projector and an IDN DAC, a desktop where test windows may open, a GPU, or a second Link peer. Paths are under `src/laser_show/` unless stated otherwise. Priorities: **P1** can aim light wrongly or mislead during a show; **P2** is wrong but recoverable; **P3** is cost or cleanup.
 
@@ -13,6 +13,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P1 | [H5 · Right-click selection](#h5--right-click-selection-on-a-real-display-p1) | macOS and Windows desktops | ☐ |
 | P2 | [H8 · Beat alignment with Link](#h8--beat-alignment-with-a-real-link-session-p2) | Carabiner and a Link peer such as Live | ☐ |
 | P2 | [H9 · CDJs and a rekordbox stick](#h9--cdjs-and-a-rekordbox-stick-p2) | A rekordbox 7 stick, CDJs on a switch (a CDJ-3000 and an older player if possible) | ☐ |
+| P2 | [H12 · A USB DAC through an add-on](#h12--a-usb-dac-through-an-add-on-p2) | A device-paced USB DAC, its add-on jar (built in its own repo) and a projector; each OS the add-on supports | ☐ |
 | P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
 | P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
@@ -82,13 +83,29 @@ Bars don't need to line up, only beats (bar sync is parked, below).
 
 ## H9 · CDJs and a rekordbox stick (P2)
 
-**Why:** the rekordbox readers ran on public and generated fixtures, and the CDJ follow on simulated decks (`plans/2026-11-25-rekordbox-cdj-sync/`). Nothing automated proves a real stick reads the same, or that a real deck drives a show in time. Details are in that plan's `02-phases.md`: R0 (probes k2, k4–k6) and R5 ("Done when").
+**Why:** the rekordbox readers ran on public and generated fixtures, and the CDJ follow on simulated decks (`plans/2026-11-25-rekordbox-cdj-sync@639000ae`). Nothing automated proves a real stick reads the same, or that a real deck drives a show in time. Details are in that plan's `02-phases.md@639000ae`: R0 (probes k2, k4–k6) and R5 ("Done when"). The software gaps it left are `plans/2026-12-02-cdj-follow-gaps.md`.
 
 1. **A real stick** written by rekordbox 7 (both libraries): File → Import from rekordbox… lists its playlists and History; titles, BPM and lengths match rekordbox. Note whether OneLibrary's `content.length` is seconds or ms, and what `masterDbId`/`masterContentId` hold (k2).
 2. **Signature (k4):** a track imported from the stick, then loaded on a CDJ, is matched by signature (the import row says "Matched by signature" on a second import after the deck has played it, or compare `pdb/track-analysis` with `SignatureFinder` from the REPL).
 3. **Follow (R5):** a matched track playing on a CDJ plays its show at the right beat; ±8 % pitch stays in step; moving Master switches shows; on a CDJ-3000 a hot-cue jump moves the show at once; pause goes dark. Record the position jitter (k5) and the latency setting that looks right.
 4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
 5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
+
+## H12 · A USB DAC through an add-on (P2)
+
+**Why:** every output driver other than IDN has run against loopback receivers and recording drivers only. Nothing has proved the add-on path on USB hardware, or a device-paced DAC's `:ready?` (`plans/2026-11-19-output-drivers/02-phases.md@639000ae` D5). The add-on is built in its own repo (OD-8); this repo only fixes what it shows is missing or wrong in the contract (`docs/OUTPUT_DRIVERS.md`), `laser-show.output.api` or the loader, and bumps `api-version` if a fix breaks API 1.
+
+The add-on's driver has a qualified id, `:transport :usb` and `:platforms` for the OSes it ships native libraries for; `:discover` lists devices by the SDK's vendor and product ids, `:ready?` reads the device's status, and `:capabilities` (points per frame, scan-rate range) come from the SDK. At low brightness, on each OS the add-on supports:
+
+1. The jar loads from the add-ons folder (Settings → Add-ons lists it as loaded).
+2. Scan finds the device.
+3. It streams at 25k and 30k pts/s.
+4. Stop goes dark within about one frame.
+5. Unplugging it while streaming gives an error status, and other projectors are unaffected.
+6. Plugging it back in and pressing Scan resumes.
+7. Quitting is clean: no stuck `output-close-*` thread in a thread dump.
+
+**If not:** `backend/streaming_engine.clj` (`:ready?` and reopen), `output/addons.clj` (loading) and `output/discovery.clj` (Scan).
 
 ## H2 · Windowed cell drag test (P2)
 
