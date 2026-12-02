@@ -3,11 +3,11 @@
    cell, where its docstring says the cells are, and draws it as the
    preview does: a lit segment in the colour of its first point, nothing
    for a blanked move, nothing outside the cell. cue-sheet! sheets a cue of
-   a fixture show, each laser as rendered, after its calibration and as it
-   is sent (follow-up #11; routing.legacy-shows-test also checks that
-   cue-ticks sees the show clock's frames and makes the engines' sent
-   ones), and writes nothing else: no event, no app state, no show time,
-   no tick."
+   a fixture show, each laser as rendered and as it is sent, and after its
+   calibration when asked (follow-up #11; routing.legacy-shows-test also
+   checks that cue-ticks sees the show clock's frames and makes the
+   engines' sent ones), and writes nothing else: no event, no app state,
+   no show time, no tick."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
@@ -148,12 +148,12 @@
         returned (contact-sheet/cue-sheet! path [0 0] {:state opened :cell 32})
         img (png path)]
     (is (= path returned))
-    (is (= (size layout 13 17) [(.getWidth img) (.getHeight img)])
-        "the master view, then Lasers 1-3 and Crowd (Laser 4 is off), each rendered, calibrated and sent, at 0, ¼ … 4 beats")
+    (is (= (size layout 9 17) [(.getWidth img) (.getHeight img)])
+        "the master view, then Lasers 1-3 and Crowd (Laser 4 is off), each rendered and sent, at 0, ¼ … 4 beats")
     (is (not (black-cell? img layout [0 0])) "its circle in the master view at beat 0")
     (is (not (black-cell? img layout [1 16])) "and on Laser 1 at beat 4")
-    (is (not (black-cell? img layout [3 16])) "which it is sent")
-    (is (every? #(black-cell? img layout %) (for [r [10 11 12] c (range 17)] [r c])) "never on Crowd, which All leaves out")
+    (is (not (black-cell? img layout [2 16])) "which it is sent")
+    (is (every? #(black-cell? img layout %) (for [r [7 8] c (range 17)] [r c])) "never on Crowd, which All leaves out")
     (testing "without :state, the app's"
       (let [again (temp-png "again")]
         (state/init-state! opened)
@@ -162,7 +162,7 @@
     (testing ":beats and :cell"
       (let [p (temp-png "two-beats")]
         (contact-sheet/cue-sheet! p [0 0] {:state opened :beats [0 2] :cell 20})
-        (is (= (size {:cell 20 :label-width 96} 13 2) (let [img (png p)] [(.getWidth img) (.getHeight img)])))))))
+        (is (= (size {:cell 20 :label-width 96} 9 2) (let [img (png p)] [(.getWidth img) (.getHeight img)])))))))
 
 (defn- rows-drawn
   "The rows cue-sheet! hands sheet! for k in state with opts."
@@ -174,17 +174,17 @@
 
 (deftest cue-sheet-labels-each-laser-row-with-its-stage-test
   (let [opened (legacy/open-show "starter")]
-    (is (= ["Master"
-            "Laser 1\nrender" "Laser 1\ncalibrated" "Laser 1\nsent"
-            "Laser 2\nrender" "Laser 2\ncalibrated" "Laser 2\nsent"
-            "Laser 3\nrender" "Laser 3\ncalibrated" "Laser 3\nsent"
-            "Crowd\nrender" "Crowd\ncalibrated" "Crowd\nsent"]
+    (is (= ["Master" "Laser 1\nrender" "Laser 1\nsent" "Laser 2\nrender" "Laser 2\nsent"
+            "Laser 3\nrender" "Laser 3\nsent" "Crowd\nrender" "Crowd\nsent"]
            (mapv :label (rows-drawn opened [0 0] {:beats [0]})))
-        "every stage by default, in the engine's order, under each laser's name")
-    (is (= ["Master" "Laser 1\nsent" "Laser 1\nrender" "Laser 2\nsent" "Laser 2\nrender"
-            "Laser 3\nsent" "Laser 3\nrender" "Crowd\nsent" "Crowd\nrender"]
-           (mapv :label (rows-drawn opened [0 0] {:beats [0] :stages [:sent :render]})))
-        ":stages chooses them and their order")))
+        "by default what it renders and what it is sent, under each laser's name")
+    (is (= ["Master"
+            "Laser 1\nsent" "Laser 1\ncalibrated" "Laser 1\nrender"
+            "Laser 2\nsent" "Laser 2\ncalibrated" "Laser 2\nrender"
+            "Laser 3\nsent" "Laser 3\ncalibrated" "Laser 3\nrender"
+            "Crowd\nsent" "Crowd\ncalibrated" "Crowd\nrender"]
+           (mapv :label (rows-drawn opened [0 0] {:beats [0] :stages [:sent :calibrated :render]})))
+        ":stages chooses them, the calibrated one too, and their order")))
 
 (def ^:private lift
   "A calibration that moves every point up by 0.5."
@@ -218,9 +218,11 @@
 (defn- cell-pixels [img rc]
   (for [x (range 40) y (range 40)] (at img cell-40 rc [x y])))
 
+(def ^:private every-stage [:render :calibrated :sent])
+
 (deftest cue-sheet-draws-a-laser-after-its-calibration-test
   (let [path (temp-png "calibrated")
-        _ (contact-sheet/cue-sheet! path [0 0] {:state (line-on-the-rig) :beats [0] :cell 40})
+        _ (contact-sheet/cue-sheet! path [0 0] {:state (line-on-the-rig) :beats [0] :cell 40 :stages every-stage})
         img (png path)]
     (testing "Laser 1's render row: the line where the cue draws it"
       (is (lit-at? img [1 0] 20 20))
@@ -235,7 +237,7 @@
 
 (deftest cue-sheet-draws-what-a-laser-is-sent-test
   (let [path (temp-png "sent")
-        _ (contact-sheet/cue-sheet! path [0 0] {:state (line-on-the-rig) :beats [0] :cell 40})
+        _ (contact-sheet/cue-sheet! path [0 0] {:state (line-on-the-rig) :beats [0] :cell 40 :stages every-stage})
         img (png path)]
     (testing "Laser 3's calibrated row: the whole line, before its safety zone"
       (is (lit-at? img [8 0] 17 20) "across the blocked area")
@@ -250,11 +252,11 @@
   (let [opened (legacy/open-show "starter")
         plain (temp-png "plain")
         patterned (temp-png "patterned")]
-    (contact-sheet/cue-sheet! plain [0 0] {:state opened :beats [0 1] :cell 16})
+    (contact-sheet/cue-sheet! plain [0 0] {:state opened :beats [0 1] :cell 16 :stages every-stage})
     (contact-sheet/cue-sheet! patterned [0 0] {:state (update opened :projector-ui assoc
                                                               :calibrating-projector-id :p1
                                                               :identify {:p2 2000})
-                                               :beats [0 1] :cell 16})
+                                               :beats [0 1] :cell 16 :stages every-stage})
     (is (same-file? plain patterned)
         "Laser 1 calibrating and Laser 2 flashing Identify are sheeted with the cue on them")))
 

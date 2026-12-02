@@ -8,8 +8,9 @@
    golden.edn holds: record-golden! wrote it before Z4 changed anything
    (at c067030, and again at 64fab99 when digest moved to steps of 1/65536),
    so Z4's conversion has to route every one the same. When a cue's frames
-   don't, a contact sheet of what it draws now goes to
-   test-results/legacy-shows/<show>-<col>-<row>.png, named in the failure.
+   don't, a contact sheet of what it draws now, and what each laser is
+   sent, goes to test-results/legacy-shows/<show>-<col>-<row>.png, named
+   in the failure.
 
    The rig: Laser 1, Laser 2 (in Graphics, a smaller safety zone), Laser 3
    (in the manual Left), Laser 4 (off, in Graphics) and Crowd (excluded from
@@ -145,6 +146,11 @@
         (map (fn [pid] [pid (#'multi-engine/projector-frame pid snapshot)]))
         (sort (keys (get-in snapshot [:routing :outputs])))))
 
+(defn- golden-and-sent
+  "golden-frames, and what every laser is sent (:sent, sent-frames)."
+  [state snapshot]
+  (assoc (golden-frames state snapshot) :sent (sent-frames snapshot)))
+
 (defn play
   "The cue at playback key k of the opened state played alone, as a press
    (a grid cell, [col row]) or the Shows tab's Play (a show, [:show id])
@@ -217,10 +223,12 @@
   (str "test-results/legacy-shows/" show "-" col "-" row ".png"))
 
 (defn- changed-sheet!
-  "Draw what the cue at cell of show draws now (played, play's frames): a
-   row per laser, then one per preview cell, a column per beat. Says where
-   it went, for the failure; or why there is none, as the mismatch is
-   reported all the same."
+  "Draw what the cue at cell of show draws now (played, play's frames with
+   golden-and-sent): two rows a laser, as cue-sheet! draws by default, its
+   render row what the golden compares (compose's frame) and its sent row
+   what its engine sends; then a row per preview cell; a column per beat.
+   Says where it went, for the failure; or why there is none, as the
+   mismatch is reported all the same."
   [opened show cell played]
   (try
     (let [bs (vec (keys played))
@@ -228,9 +236,11 @@
       (str " (what the cue draws now: "
            (contact-sheet/sheet!
             (sheet-file show cell)
-            (concat (for [pid (into (sorted-set) (mapcat (comp keys :lasers)) (vals played))]
-                      {:label (rig/projector-name opened pid)
-                       :frames (mapv #(get-in played [% :lasers pid :frame]) bs)})
+            (concat (for [pid (into (sorted-set) (mapcat (comp keys :lasers)) (vals played))
+                          [stage frame-at] [["render" #(get-in played [% :lasers pid :frame])]
+                                            ["sent" #(get-in played [% :sent pid])]]]
+                      {:label (str (rig/projector-name opened pid) "\n" stage)
+                       :frames (mapv frame-at bs)})
                     (map-indexed (fn [i c]
                                    {:label (str "Preview " (inc i) ": " (if-some [t (target c)] (rig/ref-name opened t) "Master"))
                                     :frames (mapv #(get-in played [% :preview i]) bs)})
@@ -248,7 +258,7 @@
       (is (= (sort (keys (get expected show))) (cue-cells opened)) (str show ": the same cues"))
       (doseq [cell (cue-cells opened)]
         (testing (str show " " cell " " (get-in opened [:chains :cue-chains cell :name]))
-          (let [played (play opened cell)
+          (let [played (play opened cell golden-and-sent)
                 got (digests played)
                 sheet (when (some #(not= (get-in expected [show cell %]) (get got %)) beats)
                         (changed-sheet! opened show cell played))]
@@ -257,6 +267,23 @@
                   (str "every laser at beat " b sheet))
               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview]))
                   (str "every preview cell at beat " b sheet)))))))))
+
+(deftest a-changed-cue-is-sheeted-as-each-laser-renders-it-and-is-sent-it-test
+  (let [opened (assoc-in (open-show "starter") [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked []})
+        played (play opened [0 0] golden-and-sent)
+        drawn (atom nil)]
+    (with-redefs [contact-sheet/sheet! (fn [path rows _] (reset! drawn rows) path)]
+      (changed-sheet! opened "starter" [0 0] played))
+    (let [frames (into {} (map (juxt :label :frames)) @drawn)]
+      (is (= ["Laser 1\nrender" "Laser 1\nsent" "Laser 2\nrender" "Laser 2\nsent"
+              "Laser 3\nrender" "Laser 3\nsent" "Crowd\nrender" "Crowd\nsent"]
+             (take 8 (map :label @drawn)))
+          "two rows a laser, as cue-sheet! draws by default, then the preview cells")
+      (is (= (mapv #(get-in played [% :lasers :p3 :frame]) beats) (get frames "Laser 3\nrender"))
+          "the render row is what the golden compares")
+      (is (= (mapv #(get-in played [% :sent :p3]) beats) (get frames "Laser 3\nsent"))
+          "the sent row what the engine sends")
+      (is (not= (get frames "Laser 3\nrender") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
 
 (def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
 
@@ -292,16 +319,15 @@
       [0 0]]]))
 
 (deftest the-contact-sheet-plays-a-cue-as-the-show-clock-does-test
-  (let [of-tick (fn [state tick] (assoc (golden-frames state tick) :sent (sent-frames tick)))]
-    (doseq [[what opened k] (concat (for [show show-names
-                                          :let [opened (open-show show)]
-                                          cell (cue-cells opened)]
-                                      [show opened cell])
-                                    (beyond-the-fixtures))]
-      (testing (str what " " k)
-        (is (= (play opened k of-tick)
-               (update-vals (contact-sheet/cue-ticks opened k beats) #(of-tick opened %)))
-            "what every laser draws, every preview cell shows and every laser is sent at each of beats")))))
+  (doseq [[what opened k] (concat (for [show show-names
+                                        :let [opened (open-show show)]
+                                        cell (cue-cells opened)]
+                                    [show opened cell])
+                                  (beyond-the-fixtures))]
+    (testing (str what " " k)
+      (is (= (play opened k golden-and-sent)
+             (update-vals (contact-sheet/cue-ticks opened k beats) #(golden-and-sent opened %)))
+          "what every laser draws, every preview cell shows and every laser is sent at each of beats"))))
 
 (deftest digest-is-the-same-on-every-platform-test
   (let [digest #'digest
