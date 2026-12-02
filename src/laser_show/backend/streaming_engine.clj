@@ -587,7 +587,7 @@
 (defn- thread-name
   "idn-streaming-<projector id> for IDN, output-streaming-<projector id> for
    any other driver, so each engine's thread shows in a thread dump."
-  [engine]
+  ^String [engine]
   (str (if (= :idn (:driver-id engine)) "idn-streaming-" "output-streaming-")
        (id-name engine)))
 

@@ -63,10 +63,10 @@
 (defn create-udp-socket
   "Creates a UDP socket for sending IDN messages.
    Optionally binds to a specific port."
-  ([]
+  (^DatagramSocket []
    (DatagramSocket.))
-  ([port]
-   (DatagramSocket. port)))
+  (^DatagramSocket [port]
+   (DatagramSocket. (int port))))
 
 (defn send-packet-to
   "Sends a byte array as a UDP datagram to an already-resolved address.
@@ -323,10 +323,10 @@
      - :sequence - Sequence number (default auto-increment)
    
    Returns: byte array with IDN-Hello header + IDN-Stream message"
-  ([idn-stream-message]
+  (^bytes [idn-stream-message]
    (wrap-channel-message idn-stream-message {}))
-  ([^bytes idn-stream-message {:keys [client-group sequence]
-                               :or {client-group 0}}]
+  (^bytes [^bytes idn-stream-message {:keys [client-group sequence]
+                                      :or {client-group 0}}]
    (let [seq-num (or sequence (swap! sequence-counter #(bit-and (inc %) 0xFFFF)))
          header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group seq-num)
          result (byte-array (+ 4 (alength idn-stream-message)))]
@@ -346,7 +346,7 @@
 (defn parse-packet-header
   "Parses the 4-byte IDN-Hello packet header from received data.
    Returns a map with :command, :client-group, and :sequence"
-  [data]
+  [^bytes data]
   (when (>= (count data) 4)
     (let [buf (ByteBuffer/wrap data)]
       (.order buf ByteOrder/BIG_ENDIAN)
@@ -539,7 +539,7 @@
    Returns true if sent successfully, false if DAC not found."
   ([dac-id socket idn-stream-message]
    (send-to-dac! dac-id socket idn-stream-message {}))
-  ([dac-id socket idn-stream-message {:keys [log-fn]}]
+  ([dac-id socket ^bytes idn-stream-message {:keys [log-fn]}]
    (if-let [dac (get-dac dac-id)]
      (let [{:keys [address port client-group]} dac
            seq-num (get-dac-sequence dac-id)
@@ -620,13 +620,13 @@
          (if-let [response (receive-packet socket 1024 1000)]
            (do
              (log/debug (format "Received response from %s:%d"
-                               (.getHostAddress (:address response))
+                               (.getHostAddress ^InetAddress (:address response))
                                (:port response)))
              (let [header (parse-packet-header (:data response))]
                (if (= (:command header) CMD_SCAN_RESPONSE)
                  (let [device-info (parse-scan-response (:data response))
                        full-info (assoc device-info
-                                        :address (.getHostAddress (:address response))
+                                        :address (.getHostAddress ^InetAddress (:address response))
                                         :port (:port response))]
                    (log/debug "Device info:" device-info)
                    (recur (conj devices full-info)))
@@ -707,7 +707,7 @@
        (if-let [response (receive-packet socket 1024 timeout-ms)]
          (do
            (log/debug (format "Received response from %s:%d, length=%d bytes"
-                             (.getHostAddress (:address response))
+                             (.getHostAddress ^InetAddress (:address response))
                              (:port response)
                              (:length response))) 
            (let [header (parse-packet-header (:data response))
