@@ -44,7 +44,8 @@ jobs:
         # form it is in, match the pattern: guard-safety and projector-frame,
         # the sanitize call, and the safety tests among the others.
         shared=(
-          'src/laser_show/backend/multi_engine.clj ^(@@|[-+]).*(guard-safety|[^a-z-]projector-frame([^a-z-]|$))'
+          'src/laser_show/backend/multi_engine.clj ^(@@|[-+]).*(guard-safety|[^a-z-]projector-frame([^a-z-]|$)|clamp-brightness)'
+          'src/laser_show/animation/test_pattern.clj ^[-+].*(min-brightness|max-brightness|clamp-brightness)'
           'src/laser_show/backend/streaming_engine.clj ^[-+].*sanitize-frame'
           'test/laser_show/backend/multi_engine_test.clj ^(@@|[-+]).*(safety|sanitiz)'
           'test/laser_show/backend/streaming_engine_test.clj ^(@@|[-+]).*(safety|sanitiz)'

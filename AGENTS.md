@@ -121,7 +121,7 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 ## Safety Stage: Ask First
 
 The safety stage decides where light may go and what reaches the wire. Stay bold elsewhere on the output path; here:
-- **Files:** `animation/safety.clj`, `idn/frame_rules.clj`, `events/safety_guard.clj`, `guard-safety` and `projector-frame` in `backend/multi_engine.clj`, the sanitize call in `backend/streaming_engine.clj`, and their tests.
+- **Files:** `animation/safety.clj`, `idn/frame_rules.clj`, `events/safety_guard.clj`, `guard-safety`, `projector-frame` and the test pattern's brightness clamp in `engine-inputs` in `backend/multi_engine.clj`, `min-brightness`, `max-brightness` and `clamp-brightness` in `animation/test_pattern.clj`, the sanitize call in `backend/streaming_engine.clj`, and their tests.
 - **Invariants:** the safety zone is the last stage, every driver gets sanitized frames, and a failure goes dark.
 - **Free:** tightening, new tests, and refactors that leave the safety assertions alone.
 - **Needs the owner's yes:** a limit's value (the scan-rate bounds, the test pattern's 50 % ceiling, `edge-dwell`); a safety test's expected value, tolerance or seed count; deleting a safety test; moving a stage; anything that lets light reach somewhere new.
