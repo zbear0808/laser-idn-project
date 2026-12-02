@@ -422,7 +422,12 @@
   "Close the runtime and stop every engine, on the calling thread: queued
    commands are dropped, the running one gets up to timeout-ms to finish, then
    every engine in the registry is stopped together. Later submits are dropped
-   until open!. Idempotent."
+   until open!. Idempotent.
+
+   A running command that takes longer is interrupted: it waits for nothing
+   more but still closes the engines it was stopping
+   (streaming-engine/stop-all!), and gets up to CLOSE_MS for that, so they
+   are out of the registry when this returns."
   [timeout-ms]
   (let [{:keys [^ExecutorService executor ^ScheduledExecutorService ticker]}
         (locking lock
@@ -436,7 +441,8 @@
       (.shutdown executor)
       (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
         (log/warn "Output: the running command did not finish within" timeout-ms "ms")
-        (.shutdownNow executor)))
+        (.shutdownNow executor)
+        (.awaitTermination executor engine/CLOSE_MS TimeUnit/MILLISECONDS)))
     (stop-engines! (keys @!registry))
     (reset! !intent {:wanted nil :failed {} :busy? false})
     nil))

@@ -32,6 +32,11 @@
       (into [] (subvec v (- c (long n))))
       v)))
 
+(defn- of-session
+  "call, numbered with session's number (its metadata's :session)."
+  [session call]
+  (with-meta call {:session (:session (meta session))}))
+
 (defn recording-driver
   "{:driver d :calls (atom [...]) :frames (atom [...]) :threads (atom [...])}.
 
@@ -40,6 +45,12 @@
    [:on-error], [:close], [:status]. :frames holds every frame sent, in
    order, and :threads [kind thread-name] for each call. A call is recorded
    before it blocks or throws.
+
+   Sessions are numbered by the open that made them, from 0 (as :fail-open?
+   counts opens). The number is :session in the metadata of the session, of
+   every call made with it, and of the [:open …] that made it (that open's
+   number, whether it returned a session or threw). Metadata, so the calls
+   compare as they did without numbers.
 
    opts:
    - :id - the driver's id (default :test/recording)
@@ -88,33 +99,33 @@
                        :fields []
                        :open (fn [config ctx]
                                (let [i (swap! opens inc)]
-                                 (record! [:open config ctx])
+                                 (record! (with-meta [:open config ctx] {:session i}))
                                  (when-let [ms (and block-open-ms (block-open-ms i))]
                                    (Thread/sleep (long ms)))
                                  (when on-open
                                    (on-open i config ctx))
                                  (fail! fail-open? "open" i)
-                                 {:config config}))
-                       :send-frame! (fn [_session frame]
+                                 (with-meta {:config config} {:session i})))
+                       :send-frame! (fn [session frame]
                                       (let [i (swap! sends inc)]
                                         (swap! frames conj-kept keep-n frame)
-                                        (record! [:send (count frame)])
+                                        (record! (of-session session [:send (count frame)]))
                                         (when-let [ms (and block-send-ms (block-send-ms i))]
                                           (Thread/sleep (long ms)))
                                         (fail! fail-send? "send" i)
                                         (when result (result frame))))
-                       :on-error (fn [_session _throwable]
-                                   (record! [:on-error]))
-                       :close! (fn [_session]
-                                 (record! [:close])
+                       :on-error (fn [session _throwable]
+                                   (record! (of-session session [:on-error])))
+                       :close! (fn [session]
+                                 (record! (of-session session [:close]))
                                  (when block-close-ms
                                    (Thread/sleep (long block-close-ms))))}
-                ready-fn (assoc :ready? (fn [_session]
+                ready-fn (assoc :ready? (fn [session]
                                           (let [i (swap! readies inc)
                                                 answer (boolean (ready-fn))]
-                                            (record! [:ready? answer])
+                                            (record! (of-session session [:ready? answer]))
                                             (fail! fail-ready? "ready?" i)
                                             answer)))
                 status (assoc :status (fn [session]
-                                        (record! [:status])
+                                        (record! (of-session session [:status]))
                                         (status session))))})))
