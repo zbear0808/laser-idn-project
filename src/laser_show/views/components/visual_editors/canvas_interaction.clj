@@ -248,7 +248,6 @@
    :on-deleted (fn [canvas] (gesture/finish! canvas nil :dispose))
    :desc (cond->
           {:fx/type :canvas
-          :id id
           :managed (if (some? managed) managed true)
           :width width
           :height height
@@ -382,7 +381,9 @@
                 (dispatch-result! (:dispatch result))
                 (when (:consumed? result)
                   (.consume e)))))}
-          ;; cljfx can't set a nil style-class list
+          ;; cljfx can't set a nil style-class list, and cljfx.dev (the :dev
+          ;; alias) rejects a nil :id
+          id (assoc :id id)
           style-class (assoc :style-class style-class)
 
           on-drag-over
