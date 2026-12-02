@@ -225,3 +225,25 @@ Not done:
 - 11 item 3 (a pilot of running tests in a REPL), which needs a quiet machine.
 - 13's event recorder, deferred by Q6.
 - 14's worktree clean-up, which is the owner's call.
+
+## Follow-up decisions (2026-12-02)
+
+The lanes raised 13 more questions (the final reply of 2026-12-01). The owner agreed with every recommendation except #2: "use the spec doc as the source of truth". #13 (old worktrees) belongs to another agent.
+
+| # | Decision | Lane |
+|---|---|---|
+| 1 | Fix `idn/hello.clj` from the specs: names stop at their zero padding (Hello §4.1.2, §4.2.3); a scan reply shorter than its 40-octet struct returns nil instead of throwing (§4.1.2); the command octet reads unsigned (§2.1). Service type 0x01 stays dropped: Stream §1.2 defines 0x80 as the laser projector, and 0x00-0x3F are reserved for interfaces | G1 |
+| 2 | **The spec decides.** Stream §2.1 (Chunk Type) and §6: a fragmented chunk is split across the data sections of several messages, and a chunk has one header. So a sequel fragment (0xC0) carries no chunk header: drop the 4 octets `fragmentation.clj` writes, and count them out of the budget. Fragmentation stays off by default | G1 |
+| 3 | `fake-dac/check` measures config to config: at most 250 ms (Stream §2.2, a SHALL). The engine must meet it at every frame rate. The Uni Bonn trace's 302 ms is recorded as that producer's deviation | G1 |
+| 4 | A paused show seeked past its end stops at its end | G2 |
+| 5 | A modulated parameter is clamped to its declared range, as Decimate already does | G2 |
+| 6 | The scorecard stays in the unit suite | – |
+| 7 | A low-priority brief on the encoder's garbage | G5 |
+| 8 | Delete the broken profiling wrappers and `matches-preview-zone?` | G3 |
+| 9 | The reflection check fails when a file's count falls below its baseline | G3 |
+| 10 | `start-test!` marks the app as in test mode; `watch!` checks that instead of `:agent-repl? true` | G3 |
+| 11 | Contact sheets add rows after calibration and the safety stage | G4 |
+| 12 | "Review" is a status word; 15's "reset the branch after 2-3 failed fix rounds" joins the planning guide | G3 |
+| 13 | Remove the old merged worktrees | another agent |
+
+Lanes branch off `agent-practices-review/followups` and merge back into it; it merges into master through a PR. G1 is tier 2 (wire formats, config resend), so it writes `plans/2026-12-02-idn-conformance/` first.
