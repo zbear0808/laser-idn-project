@@ -93,7 +93,7 @@
    TAG_COLOR_RED          ; Red, 8-bit
    TAG_COLOR_GREEN        ; Green, 8-bit
    TAG_COLOR_BLUE         ; Blue, 8-bit
-   TAG_NOP])              ; NOP padding byte for even tag count             ; Padding for 32-bit alignment
+   TAG_NOP])              ; NOP padding byte for even tag count
 
 (def tags-16bit-xy-16bit-color
   "High precision: 16-bit XY, 16-bit RGB"
@@ -110,7 +110,7 @@
    TAG_COLOR_RED          ; Red, 8-bit
    TAG_COLOR_GREEN        ; Green, 8-bit
    TAG_COLOR_BLUE         ; Blue, 8-bit
-   TAG_NOP])              ; NOP padding byte for even tag count             ; Padding (5 bytes -> 6 for alignment)
+   TAG_NOP])              ; NOP padding byte for even tag count
 
 (def tags-8bit-xy-16bit-color
   "High color: 8-bit XY, 16-bit RGB (8 bytes per sample, even tag count)"
@@ -118,7 +118,7 @@
    TAG_Y                          ; Y, 8-bit
    TAG_COLOR_RED TAG_PRECISION    ; Red, 16-bit
    TAG_COLOR_GREEN TAG_PRECISION  ; Green, 16-bit
-   TAG_COLOR_BLUE TAG_PRECISION]) ; Blue, 16-bit                 ; Padding for alignment
+   TAG_COLOR_BLUE TAG_PRECISION]) ; Blue, 16-bit
 
 ;; Default tags (for backward compatibility)
 (def default-graphic-tags tags-16bit-xy-8bit-color)
@@ -358,7 +358,7 @@
    - opts: Optional map with:
      - :service-id - Target service ID (default 0)
      - :service-mode - Service mode (default GRAPHIC_DISCRETE)
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :close? - Set close flag (default false)
      - :single-scan? - Draw frame only once (default false)
    
@@ -403,7 +403,7 @@
    - timestamp-us: Timestamp in microseconds
    - duration-us: Frame duration in microseconds
    - opts: Optional map with:
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :single-scan? - Draw frame only once (default false)
    
    Returns: byte array ready to send"
