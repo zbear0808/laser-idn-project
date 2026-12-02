@@ -114,7 +114,8 @@
   (is (= :auto/center (get-in migrated [:chains :effect-chains [0 3] :items 0 :params :target-zone])) "an effect cell's")
   (is (= [nil :auto/left :right :auto/center] (mapv :zone-group-id (get-in migrated [:config :preview :grid-cells])))
       "the preview's cells")
-  (is (= :auto/left (get-in migrated [:config :preview :zone-group-filter])) "and its filter"))
+  (is (= :left (get-in migrated [:config :preview :zone-group-filter]))
+      "its old zone filter is no ref place, so Z2 leaves it: retired-keys drops it (retired-keys-test)"))
 
 (deftest built-ins-with-members-become-manual-test
   (is (= (assoc (:right old-zone-groups) :name "Right (manual)") (get-in migrated [:zone-groups :right]))
