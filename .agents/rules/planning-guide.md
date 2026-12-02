@@ -81,6 +81,6 @@ Replace or refactor (rule 12): which, and why.
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 ```
 
-- **Status** starts with one of next-plan's states: Proposed, Ready, In progress, Blocked, Hardware-only, Done, Superseded, Design only, Future. Prose about it goes in Start here.
+- **Status** starts with one of next-plan's states: Proposed, Ready, In progress, Blocked, Hardware-only, Done, Superseded, Design only, Future, Review (a read-only review's report). Prose about it goes in Start here.
 - **Depends on** names what this plan needs, by folder (with or without its date) and phase or item id. Store that direction only, and don't copy the target's status: `clj -M .agents/skills/next-plan/plans_check.clj` shows each target's state, and the reverse edges. A newer plan names the one it **supersedes**; the older one's Status becomes Superseded.
 - **Lanes**, when agents build a plan in parallel: split them by the files and interfaces each owns, once the plan's decisions are answered. One owner merges them and runs the full suites once on the merged tree.
