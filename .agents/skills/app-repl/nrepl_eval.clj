@@ -13,9 +13,10 @@
 ;;
 ;; Each call evaluates in a session of its own, cloned and closed after.
 ;; What comes back prints as it arrives: printed output and values on
-;; stdout, err on stderr. Each of the three is cut after 20 000 characters,
-;; and each value after 20 000 bytes (nREPL's print quota); it says what it
-;; cut. An error prints its stack trace (clojure.repl/pst) on stderr.
+;; stdout, err on stderr. Printed output and err are each cut after 20 000
+;; characters, and each value after 20 000 bytes (nREPL's print quota); it
+;; says what it cut. An error prints its stack trace (clojure.repl/pst) on
+;; stderr.
 ;;
 ;; Exit status: 0 evaluated; 1 an eval error, or no REPL to talk to; 2 timed
 ;; out, after asking the REPL to interrupt the eval.
@@ -26,8 +27,8 @@
          '[nrepl.transport :as transport])
 
 (def ^:private limit
-  "Characters printed at most of each kind of output (printed out, values,
-   err); also the print quota, in bytes, for each value."
+  "Characters printed at most of out, and again of err; also the print
+   quota, in bytes, for each value."
   20000)
 
 (def ^:private usage
@@ -87,20 +88,19 @@
     :else form))
 
 (defn- budget
-  "At most limit characters of one kind of output, on stream s."
+  "At most limit characters of out or err, on stream s."
   [s]
   (volatile! {:stream s :left limit :cut 0}))
 
 (defn- emit!
   "Write text on b's stream as far as b's budget goes, and count the rest as
-   cut. Returns how many characters it wrote."
+   cut."
   [b ^String text]
   (let [{:keys [stream left]} @b
         n (count text)
         shown (min n (long left))]
     (write! stream (subs text 0 shown))
-    (vswap! b #(-> % (update :left - shown) (update :cut + (- n shown))))
-    shown))
+    (vswap! b #(-> % (update :left - shown) (update :cut + (- n shown))))))
 
 (defn- status? [msg s]
   (boolean (some #{s} (:status msg))))
@@ -168,20 +168,18 @@
     (if-not session
       (do (note! "Timed out after " timeout-s " s: the REPL opened no session.") 2)
       (let [out (budget stdout)
-            values (budget stdout)
             err (budget stderr)
             eval-id (str (random-uuid))
             failed? (volatile! false)
-            cut-value? (volatile! false)
+            cut-values (volatile! 0)
             show! (fn [m]
                     (some->> (:out m) (emit! out))
                     (some->> (:err m) (emit! err))
                     (when (contains? m :value)
                       (end-line! stdout)
-                      (when (pos? (emit! values (:value m)))
-                        (end-line! stdout))
+                      (write! stdout (str (:value m) "\n"))
                       (when (status? m "nrepl.middleware.print/truncated")
-                        (vreset! cut-value? true)))
+                        (vswap! cut-values inc)))
                     (when (status? m "eval-error")
                       (vreset! failed? true))
                     (when (status? m "namespace-not-found")
@@ -204,10 +202,9 @@
         (end-line! stdout)
         (when (pos? (:cut @out))
           (note! "Cut " (:cut @out) " characters of printed output after the first " limit "." more))
-        (when (pos? (:cut @values))
-          (note! "Cut " (:cut @values) " characters of values after the first " limit "." more))
-        (when @cut-value?
-          (note! "A value was cut at " limit " bytes (nREPL's print quota)." more))
+        (when (pos? @cut-values)
+          (note! (if (= 1 @cut-values) "A value was" (str @cut-values " values were"))
+                 " cut at " limit " bytes (nREPL's print quota)." more))
         (when (pos? (:cut @err))
           (note! "Cut " (:cut @err) " characters of err after the first " limit "."))
         (when interrupted
