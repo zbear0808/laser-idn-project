@@ -496,10 +496,12 @@
 (def ^:const SERVICE_TYPE_MIDI 0x08)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
 (def ^:const SERVICE_TYPE_AUDIO 0x84)
+(def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
 (def service-type-names
   "Human-readable names for IDN service types"
   {0x00 "Void/Unknown"
+   0x01 "Laser Projector (before IDN-Stream rev 002)"
    0x04 "Generic UART Interface"
    0x05 "Generic DMX512 Interface"
    0x08 "Generic MIDI Interface"
@@ -722,7 +724,8 @@
    Returns {:relays [...] :services [...]} or nil if no response.
    Each service entry contains:
    - :service-id - Unique service identifier (1-255)
-   - :service-type - Type of service (1 = laser output)
+   - :service-type - Type of service: 0x80 for a laser output, 0x01 from a
+     unit made before IDN-Stream rev 002 (filter-laser-services)
    - :name - Human-readable service name
    - :flags - {:default-service true/false}"
   ([host]
@@ -764,13 +767,20 @@
          (.close socket))))))
 
 (defn filter-laser-services
-  "Filter services to only include laser output services (type 1).
+  "The laser outputs among services: type 0x80, IDN-Stream rev 002's
+   standard laser projector (Stream §1.2), and type 0x01. Hello §4.2.3 leaves
+   service types to IDN-Stream, which first defined them in rev 002 (§7.2);
+   units made before then report 0x01, the number of the Laser Projector
+   Graphic service mode (Stream §2.2), and Wireshark's dissector reads the
+   field with the service mode names too. Other types (void, DMX512, audio …)
+   are left out.
    
    - services: Vector of service maps from enumerate-device-services
    
    Returns filtered vector of laser output services."
   [services]
-  (filterv #(= (:service-type %) SERVICE_TYPE_LASER_OUTPUT) services))
+  (filterv #(contains? #{SERVICE_TYPE_LASER_OUTPUT SERVICE_TYPE_LASER_OUTPUT_PRE_REV002} (:service-type %))
+           services))
 
 (defn discover-devices-with-services
   "Discover devices and enumerate their services in one operation.
