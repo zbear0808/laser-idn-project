@@ -133,9 +133,14 @@
 
 (defn- frame-stats
   "How many frames msgs (fake-dac/decode-all's, in arrival order) hold,
-   their samples, and their rate by arrival: {:frames :points :fps}."
+   their samples, and their rate by arrival: {:frames :points :fps}. A
+   frame is a whole chunk (0x02) or a fragmented one's first fragment
+   (0x03), which fake-dac gives the whole frame's samples once its last
+   fragment arrives (Stream §2.1, §6); its sequels (0xC0) are no frames
+   of their own."
   [msgs]
-  (let [frames (filterv #(= stream/CHUNK_TYPE_FRAME_SAMPLES (:chunk-type %)) msgs)
+  (let [frame? #{stream/CHUNK_TYPE_FRAME_SAMPLES stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST}
+        frames (filterv #(frame? (:chunk-type %)) msgs)
         points (mapv (comp count :samples) frames)
         secs (when (< 1 (count frames))
                (/ (- (long (:ns (peek frames))) (long (:ns (first frames)))) 1e9))]
@@ -182,7 +187,7 @@
    empty: trigger a cue first.
 
    Returns {:projector-id :ms
-            :frames - frame messages that arrived
+            :frames - frames that arrived, a fragmented one once
             :points - {:min :max :last} samples per frame, as sent (with the
                       dark first sample the engine adds to a lit frame)
             :fps - frames a second, by arrival time
