@@ -417,12 +417,15 @@
 
 (defn- update-stats
   "Stats after a frame of duration-us went out at now-ns in packet-count
-   packets. The rates are smoothed over about 10 frames (an EMA); target-us is
+   packets. The send interval and the frame duration are each smoothed over
+   about 10 frames (an EMA): :interval-us and :frame-time-us; target-us is
    the send interval assumed before the first one is measured.
    - :send-fps: frames sent per second, on the monotonic clock;
    - :draw-fps: new frames the projector draws per second. It draws each frame
-     for its duration, then the newest one it has (Stream §3.3), so this is
-     10^6 / max(send interval, duration);
+     for its duration, then the newest one it has (Stream §3.3), so it keeps
+     up with the sends on average unless frames take longer to draw than the
+     time between them: 10^6 / max(:interval-us, :frame-time-us). Smoothing
+     each on its own keeps jitter in the sends from counting as a slow scan;
    - :scan-limited?: frames take more than 2 % longer to draw than the send
      interval, so the scan rate, not the send rate, sets :draw-fps;
    - :tick-to-send-us: how long after the show clock published a tick its
@@ -434,13 +437,12 @@
    (let [interval (if last-send-ns
                     (/ (- now-ns last-send-ns) 1000.0)
                     (double target-us))
-         frame-time (max interval (double duration-us))
          smooth (fn [old x]
                   (if (pos? frames-sent)
                     (+ (* 0.9 old) (* 0.1 x))
                     x))
          interval' (smooth interval-us interval)
-         frame-time' (smooth frame-time-us frame-time)]
+         frame-time' (smooth frame-time-us (double duration-us))]
      (cond-> (assoc stats
                     :frames-sent (inc frames-sent)
                     :packets-sent (+ packets-sent packet-count)
@@ -452,7 +454,7 @@
                     :interval-us interval'
                     :frame-time-us frame-time'
                     :send-fps (/ 1e6 interval')
-                    :draw-fps (/ 1e6 frame-time')
+                    :draw-fps (/ 1e6 (max interval' frame-time'))
                     :scan-limited? (> frame-time' (* 1.02 interval')))
        tick-to-send-us (update :tick-to-send-us
                                #(if % (+ (* 0.9 (double %)) (* 0.1 (double tick-to-send-us)))

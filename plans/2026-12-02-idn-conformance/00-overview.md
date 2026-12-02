@@ -326,6 +326,16 @@ One lane, agent practices follow-up lane G1, on `idn-conformance/p1`, from `agen
 
 **Left for later:** a flaky-run risk to watch. The stricter `check` holds every test that streams to a fake DAC to 250 ms from config to config, so a streaming thread stalled for more than about 50 ms just as the config falls due shows up as `:config`. It didn't happen in the 4 runs of the streaming suites (`engine-wire-test`, `streaming-engine-test`, `show-clock-test`, `output-lifecycle-test`, `output-runtime-walk-test`) with the new rule, nor in the one with the old rule, whose one failure was the outage test above. If it does on CI, the stall is real: look at the machine before loosening anything.
 
+### Round 2: a false "limited by scan rate"
+
+After the merge into `agent-practices-review/followups` (`266d9828`); the owner approved the fix.
+- **Symptom** (`plans/2026-12-01-agent-practices-review/as-built/f1.md`, "Seen, not investigated"): an idle projector, sending empty frames, showed "Streaming · 57.8 fps (limited by scan rate)" while it sent at 59.7.
+- **Cause:** `streaming-engine/update-stats` smoothed each frame's max(send interval, duration). An empty frame lasts exactly one interval (16 666 µs), so an early send counted at the duration and a late one at its own interval. Jitter alone then lifted the smoothed value about 5 % above the smoothed interval: 17.5 ms against 16.7 for sends 15.0 and 18.4 ms apart in turn.
+- **Fix:** the interval and the duration are smoothed apart (`:interval-us`, and `:frame-time-us`, which now holds the smoothed duration). `:draw-fps` is 10^6 over the larger of the two, and `:scan-limited?` means the duration is more than 2 % over the interval. That is Stream §3.3's model: the projector draws each frame for its duration, then the newest it has, so it keeps up with the sends on average unless frames take longer than the time between them. Nothing in the code needed otherwise: `:frame-time-us` had no reader outside `update-stats`.
+- **Test, red first:** `streaming-engine-test/stats-see-past-send-jitter-test`. The idle case was scan-limited, 56.9 fps drawn for 59.6 sent; it now draws at the send rate. 20 ms frames sent every 16.7 ms are scan-limited at about 50 fps, before and after.
+- **Comment kept current:** `streaming-status-test`'s `^:flaky-mac` note explained its macOS failures (21-23 fps) by the old formula. It now says the cause is fixed, and that a macOS CI run has to show it before the tag goes.
+- **Runs:** `streaming-engine-test`, `engine-wire-test`, `output-lifecycle-test`, `show-clock-test` and `output-runtime-walk-test` (its default seed): 130 tests, 873 assertions, 0 failures. UI `streaming-status-test`, the `^:flaky-mac` test included: 10 tests, 53 assertions, 0 failures. kondo on the changed files: 0 warnings. The integrator runs the 200-seed walk.
+
 ## Requests for other lanes
 
 - **Integrator:** the 200-seed output walk (`OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test`) and the full suites, since `check` is stricter for every test that streams to a fake DAC, and the driver's config rule changed. Mark follow-ups #1-#3 built in `plans/2026-12-01-agent-practices-review/00-overview.md`. After the merge, delete this plan, pinning its links first (Start here).
