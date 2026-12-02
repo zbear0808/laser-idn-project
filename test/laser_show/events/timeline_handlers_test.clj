@@ -217,6 +217,51 @@
     (is (false? (get-in (show-of (:state res)) [:loop :enabled?])))
     (is (== 2.0 (get-in (show-of (:state res)) [:loop :start])))))
 
+(deftest shortening-a-show-trims-its-loop-test
+  ;; Agent practices follow-up #25: in the same edit, so one Undo puts both back
+  (let [clip (fn [id start] {:id id :type :preset :preset-id :circle :track-id :t :timeline/start start :timeline/duration 8.0})
+        s0 (-> (show-state {:editor-type :timeline :tracks [{:id :t :type :track}]
+                            :items [(clip :a 0.0) (clip :b 8.0)]
+                            :loop {:enabled? true :start 8.0 :duration 6.0}})
+               (history/mark-clean))
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :show-id u :state s))))
+        op (fn [s o] (pipe s {:event/type :timeline/apply-op :op o}))
+        loop-of #(:loop (show-of %))]
+    (testing "the end handle drawn in to 12, inside the loop: the loop ends there too"
+      (let [s (op s0 {:op :set-length :beats 12.0})]
+        (is (= [12.0 {:enabled? true :start 8.0 :duration 4.0}] [(:timeline/length (show-of s)) (loop-of s)]))
+        (testing "and one Undo puts both back"
+          (let [undone (pipe s {:event/type :edit/undo})]
+            (is (= (show-of s0) (show-of undone)))
+            (is (= (show-of s) (show-of (pipe undone {:event/type :edit/redo}))) "Redo: both again")))
+        (testing "lengthened again, the loop stays as it was trimmed"
+          (is (= {:enabled? true :start 8.0 :duration 4.0} (loop-of (op s {:op :set-length :beats 20.0})))))))
+    (testing "drawn in to the loop's start or before it: the loop is switched off, where it was"
+      (doseq [beats [8.0 6.0]]
+        (is (= {:enabled? false :start 8.0 :duration 6.0} (loop-of (op s0 {:op :set-length :beats beats}))) (str beats))))
+    (testing "less than the shortest loop left inside: switched off too"
+      (let [s (assoc-in s0 [:chains :shows u :loop :start] (- 12.0 (/ model/min-clip-length 2.0)))]
+        (is (false? (:enabled? (loop-of (op s {:op :set-length :beats 12.0})))))))
+    (testing "the last clip deleted under the loop: the show ends at 8, and the loop is switched off"
+      (let [s (op s0 {:op :delete-clips :clip-ids #{:b}})]
+        (is (= 8.0 (model/effective-length (show-of s))))
+        (is (= {:enabled? false :start 8.0 :duration 6.0} (loop-of s)))
+        (is (= (show-of s0) (show-of (pipe s {:event/type :edit/undo}))) "one Undo"))
+      (let [s (op (assoc-in s0 [:chains :shows u :loop] {:enabled? true :start 4.0 :duration 6.0})
+                  {:op :delete-clips :clip-ids #{:b}})]
+        (is (= {:enabled? true :start 4.0 :duration 4.0} (loop-of s)) "one that starts inside ends at 8")))
+    (testing "an edit that doesn't shorten the show leaves the loop alone"
+      (is (= (loop-of s0) (loop-of (op s0 {:op :set-length :beats 32.0}))))
+      (let [past (assoc-in s0 [:chains :shows u :loop] {:enabled? true :start 20.0 :duration 4.0})]
+        (is (= {:enabled? true :start 20.0 :duration 4.0} (loop-of (op past {:op :rename-track :track-id :t :name "Lasers"})))
+            "an old file's loop past its end stays as it was opened")))
+    (testing "a file opened over it, another document, is as it was saved: its loop past its end too"
+      (let [opened (-> s0
+                       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000d0c9")
+                       (assoc-in [:chains :shows u :timeline/length] 4.0))
+            wrapped ((timeline/wrap-normalize-timelines (fn [_] {:state opened})) {:event/type :file/opened :state s0})]
+        (is (= {:enabled? true :start 8.0 :duration 6.0} (loop-of (:state wrapped))))))))
+
 (deftest trim-ops-keep-the-other-edge-test
   (let [s0 (show-state {:tracks [{:id :t :type :track}]
                         :items [{:id :c :track-id :t :timeline/start 1.0 :timeline/duration 4.0}]})

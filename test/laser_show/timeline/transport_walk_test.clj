@@ -21,6 +21,7 @@
      the current position takes its cue out, and any report handled again
      at once changes nothing;
    - Stop keeps every intent;
+   - every show's loop stays inside the show;
    - every playhead (show-time/positions) stays in [0, length] of its
      timeline.
    A failure prints the seed and the steps, shrunk
@@ -209,6 +210,17 @@
                   (and length (> (double beats) (+ (double length) 1e-9))))]
     (str "the playhead of " cell " is at " beats (when length (str ", outside [0, " length "]")))))
 
+(defn- loop-problems
+  "Every show's switched-on loop inside [0, length] of it: an edit that
+   shortens a show trims its loop (agent practices follow-up #25)."
+  [state]
+  (for [id all-shows
+        :let [show (get-in state (shows/show-path id))
+              {:keys [enabled? start duration]} (:loop show)
+              length (model/effective-length show)]
+        :when (and enabled? (> (+ (double start) (double duration)) (+ (double length) 1e-9)))]
+    (str "the loop of " id " runs to " (+ (double start) (double duration)) ", past the show's end at " length)))
+
 (defn- tick
   "[world problems] after n ticks of the show clock: each reads app state,
    the timecode (running on as the ticks go) and the CDJ, and its reports
@@ -246,14 +258,13 @@
 
 (defn- length-event
   "A show played by hand made shorter or longer, as its end handle does
-   (:set-length), now and then back to its clips' end (64 beats). The
-   looping one's loop, 4 to 8, stays inside it."
+   (:set-length), now and then back to its clips' end (64 beats)."
   [^SplittableRandom rng]
   (let [id (one-of rng manual-shows)]
     {:event/type :timeline/apply-op :show-id id
      :op {:op :set-length :beats (when (pos? (.nextInt rng 8))
                                    (if (= id long-show)
-                                     (+ 8.0 (* 0.5 (.nextInt rng 49)))
+                                     (* 0.5 (inc (.nextInt rng 64)))
                                      (* 0.5 (inc (.nextInt rng 8)))))}}))
 
 (defn- random-step
@@ -338,7 +349,8 @@
                  (when (and (not (playing? before)) (playing? after) (not (openers type)))
                    [(str type " opened the stopped transport")])
                  (when (and (= :transport/stop type) (or (playing? after) (not= (intents before) (intents after))))
-                   ["Stop didn't keep the intents and close the transport"]))]))))
+                   ["Stop didn't keep the intents and close the transport"])
+                 (loop-problems after))]))))
 
 (defn- new-world []
   (let [state (world-state)]

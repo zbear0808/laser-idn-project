@@ -724,6 +724,41 @@
     :trim-loop-end :set-length :set-tempo :set-tc-start :set-tc-fps
     :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target})
 
+(defn loop-inside
+  "cue, the timeline an edit left of was, with its loop kept inside it when
+   the edit made it shorter (agent practices follow-up #25): a loop that
+   passes the new end ends there; one that would keep less than
+   min-clip-length inside, its start at or past the end among them, is
+   switched off where it is. Otherwise cue itself. Lengthening the show
+   again brings neither back; Undo restores the edit's document."
+  [was cue]
+  (let [end (double (effective-length cue))
+        {:keys [start duration] :as lp} (:loop cue)]
+    (cond
+      (not (and lp (number? start) (number? duration) (cue-chains/timeline-cue? cue)
+                (< end (double (effective-length was)))
+                (> (+ (double start) (double duration)) end)))
+      cue
+
+      (< (- end (double start)) min-clip-length) (cond-> cue (:enabled? lp) (assoc-in [:loop :enabled?] false))
+      :else (assoc-in cue [:loop :duration] (- end (double start))))))
+
+(defn loops-inside
+  "loop-inside over a {key -> cue} map an edit changed: each cue there
+   before and not identical? to old's at its key. new itself when no loop
+   changes."
+  [old new]
+  (if-not (and (map? old) (map? new))
+    new
+    (reduce-kv (fn [acc k cue]
+                 (let [was (get old k ::none)]
+                   (if (or (identical? cue was) (= ::none was))
+                     acc
+                     (let [cue' (loop-inside was cue)]
+                       (if (identical? cue' cue) acc (assoc acc k cue'))))))
+               new
+               new)))
+
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
    (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged.
