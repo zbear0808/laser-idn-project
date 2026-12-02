@@ -617,8 +617,13 @@
               (vswap! seen max (long t)))
             (let [now (System/nanoTime)]
               (vreset! last-attempt now)
-              (swap! stats assoc :last-attempt-ns now))
-            (vswap! deadline timing/next-deadline (System/nanoTime) interval-ns)))))
+              (swap! stats assoc :last-attempt-ns now)
+              ;; Ticks can come faster than the interval: while they pace it,
+              ;; the deadline stays an interval from now, so an engine the clock
+              ;; stops under goes on at its own pace from its last frame
+              (if paced?
+                (vreset! deadline (+ now interval-ns))
+                (vswap! deadline timing/next-deadline now interval-ns)))))))
     (when @reopen
       (log/info "Output driver" (:driver-id engine) "asked to reopen" (:id engine))
       true)))

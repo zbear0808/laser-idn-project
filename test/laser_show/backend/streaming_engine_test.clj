@@ -540,6 +540,43 @@
           (is (empty? found) (pr-str (take 5 found))))
         (dac/stop! fake)))))
 
+(deftest engine-paces-itself-once-the-clock-stops-test
+  (testing "a 10 fps engine that 60 ticks a second paced for 1 s paces itself once the clock
+            stops: a frame every 100 ms from then, not first the 5 s of deadlines the ticks ran up"
+    (let [fake (dac/start!)
+          frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
+          engine (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
+                                   :output-config oc/standard-config :frame-signal show-time/frame-signal)
+          stopped (atom nil)]
+      (show-time/reset-runtime!)
+      (show-time/set-clock-running! true)
+      (try
+        (se/start! engine)
+        (let [port (local-port engine)
+              t0 (System/nanoTime)]
+          (doseq [k (range 60)]
+            (park-until! (+ t0 (* k 16666667)))
+            (publish!))
+          (reset! stopped (System/nanoTime))
+          (show-time/set-clock-running! false)
+          (Thread/sleep 700)
+          (let [looked (System/nanoTime)
+                fs (filterv (comp #{port} :port) (dac/frames fake))
+                [before after] (split-with #(< (long (:ns %)) (long @stopped)) fs)
+                gaps (send-gaps-ms (cons (last before) after))
+                tail (/ (- looked (long (:ns (peek fs)))) 1e6)]
+            (is (<= 6 (count after)) (str (count after) " frames in the 700 ms after the clock stopped"))
+            (is (every? #(<= % 130.0) (conj gaps tail))
+                (str "gaps of " (vec (distinct (map #(Math/round (double %)) gaps))) " ms from the last tick's frame, then "
+                     (Math/round (double tail)) " ms without one"))))
+        (finally
+          (se/stop! engine)
+          (show-time/set-clock-running! false)
+          (show-time/reset-runtime!)
+          (let [found (dac/violations fake)]
+            (is (empty? found) (pr-str (take 5 found))))
+          (dac/stop! fake))))))
+
 
 ;; Through a driver (plans/2026-11-19-output-drivers/01@639000ae §1, 02 D1)
 
