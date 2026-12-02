@@ -195,6 +195,21 @@
   {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
    :main-opts ["-m" "clj-kondo.main"]}
 
+  ;; Reflection check (test/laser_show/reflection_check.clj): loads every
+  ;; src/ namespace, headless, and fails on reflection in the output path,
+  ;; on boxed math, or on a file over its count in
+  ;; test-resources/reflection-baseline.edn. About 10 s.
+  ;; Use: clj -M:mac-arm:reflection (or :win, :mac, :linux)
+  :reflection
+  {:extra-paths ["test"]
+   :jvm-opts ["-Djavafx.enablePreview=true"
+              "-Djavafx.suppressPreviewWarning=true"
+              "--enable-native-access=ALL-UNNAMED"
+              "-Dglass.platform=headless"
+              "-Dprism.order=sw"
+              "-Djava.awt.headless=true"]
+   :main-opts ["-m" "laser-show.reflection-check"]}
+
   ;; TestFX UI tests. Combine with a platform alias, and usually with
   ;; :test-ui-headless (background, no windows). Without it they open real
   ;; windows and move the mouse.
