@@ -4,7 +4,8 @@
    - a backticked or linked repo path in an instruction file is gone;
    - a clj -M:/-T: alias in one isn't in deps.edn;
    - an (alias/fn in a fenced Clojure block of AGENTS.md or docs/*.md doesn't
-     resolve, with alias taken from that doc's own require forms;
+     resolve, with alias taken from that doc's own require forms, or a
+     backticked laser-show.x/name in any of them doesn't;
    - a plans/ link in src/, test/ or dev/ points at a deleted plan and
      carries no @<sha> (pin it: clj -M .agents/skills/next-plan/plan_links.clj).
    Run from the repo root. Reads files and loads the namespaces the docs
@@ -97,11 +98,16 @@
          :when (not (re-find #"^(https?|mailto):|^#" target))]
      {:path (str/replace target #"#.*$" "") :link? true})))
 
-(defn- path-exists? [doc {:keys [path link?]}]
+(defn- path-exists?
+  "Whether a path names something in the repo: from the root, from the
+   doc's folder, under src/laser_show/ (AGENTS.md writes src paths short),
+   or, for a backticked path, as the end of any repo path."
+  [doc {:keys [path link?]}]
   (let [t (str/replace path #"/$" "")
         from-doc (rel (.normalize (.toPath (io/file (or (.getParent (io/file doc)) ".") t))))]
     (or (contains? @repo-paths t)
         (contains? @repo-paths from-doc)
+        (contains? @repo-paths (str "src/laser_show/" t))
         (and (not link?) (some #(str/ends-with? % (str "/" t)) @repo-paths)))))
 
 (deftest instruction-paths-exist
@@ -177,6 +183,18 @@
                              why (when ns (unresolved ns sym-name))]
                        :when why]
                    (str doc ":" n ": " (subs form 1) " — " why))]
+    (is (zero? (count problems)) (str/join "\n" problems))))
+
+(deftest prose-names-resolve
+  ;; Prose writes a function out in full (`laser-show.output-watch/watch!`),
+  ;; so it needs no alias to check.
+  (let [problems (for [doc (instruction-files)
+                       [n line fence] (numbered-lines doc)
+                       :when (nil? fence)
+                       [_ ns sym-name] (distinct (re-seq #"`\(?(laser-show\.[\w.-]+)/([^\s()\[\]{}\"',;@^`~]+)" line))
+                       :let [why (unresolved ns sym-name)]
+                       :when why]
+                   (str doc ":" n ": " ns "/" sym-name " — " why))]
     (is (zero? (count problems)) (str/join "\n" problems))))
 
 (defn- plan-target-exists? [path]
