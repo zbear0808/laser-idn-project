@@ -95,10 +95,11 @@ Run it in test mode:
 ```clojure
 (require 'laser-show.app)      ; a fresh REPL hasn't loaded it yet
 (laser-show.app/start-test!)   ; stops any running app, then mounts the UI from starter state
+(laser-show.app/test-mode?)    ; true: start-test! mounted the app running now
 (laser-show.app/stop!)         ; unmounts the UI and stops what the app started; safe to call any time
 ```
 
-`start-test!` mounts the real UI and event pipeline, and starts none of the hardware or background services: no IDN scan, no MIDI, OSC or gamepad input, no Link (Carabiner) or CDJ connection, no rig file or add-ons unless you pass them (see its docstring), and no show clock.
+`start-test!` mounts the real UI and event pipeline, and starts none of the hardware or background services: no IDN scan, no MIDI, OSC or gamepad input, no Link (Carabiner) or CDJ connection, no rig file or add-ons unless you pass them (see its docstring), and no show clock. `test-mode?` stays true until `start!` or `stop!`.
 
 Without the show clock nothing renders, so streaming engines send empty frames. Start it with `(laser-show.services.show-clock/start!)`; `(laser-show.services.show-clock/running?)` says whether it runs. `stop!` stops it, and so does `start-test!`, which calls `stop!` first. `(laser-show.services.show-clock/stop!)` stops the clock alone.
 
@@ -116,17 +117,17 @@ Traps:
 
 ## Watch what a projector is sent
 
-`laser-show.output-watch/watch!` (`dev/laser_show/output_watch.clj`) streams one projector to a loopback fake DAC for a set time, then says what arrived: loopback, bounded. It is for a `start-test!` app in a REPL you started. Nothing in the app can tell that, so you say it with `:agent-repl? true`; it refuses an app `start!` started, no app, and an app that is already streaming.
+`laser-show.output-watch/watch!` (`dev/laser_show/output_watch.clj`) streams one projector to a loopback fake DAC for a set time, then says what arrived: loopback, bounded. It runs only while `(laser-show.app/test-mode?)` is true, on an app `start-test!` mounted; it refuses an app `start!` started, no app, and an app that is already streaming.
 
 ```clojure
 (require '[laser-show.output-watch :as watch]
          '[laser-show.events.core :as events])
 (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})  ; play the starter circle
-(watch/watch! {:agent-repl? true})
+(watch/watch!)
 ;; => {:projector-id :output-watch, :ms 2000, :frames 117, :points {:min 0, :max 65, :last 65},
 ;;     :fps 58.2, :violations [], :close-arrived? true, :status {:state :streaming, :fps 61.5, ...},
 ;;     :dropped 0}
-(watch/watch! {:agent-repl? true :projector-id :projector-1 :ms 5000})  ; one of the show's IDN projectors
+(watch/watch! {:projector-id :projector-1 :ms 5000})  ; one of the show's IDN projectors
 ```
 
 - Without `:projector-id` it watches a temporary IDN projector that plays All. With one, that projector's host and port point at the fake DAC meanwhile.

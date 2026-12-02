@@ -7,7 +7,8 @@
    once (W4 A), and while the app runs a direct write from another thread
    throws (W2 A). Once stopped, an app instance's late work (an event still
    running, a scan, a learn, the rig writer's results, Exit coming back)
-   changes nothing in the app started after it (reactivity plan 19)."
+   changes nothing in the app started after it (reactivity plan 19). Only
+   an app start-test! mounted is in test mode (app/test-mode?)."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging.test :as log-test]
@@ -26,8 +27,10 @@
             [laser-show.input.router :as input-router]
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [taoensso.timbre :as timbre])
   (:import [java.io File]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
@@ -208,6 +211,21 @@
                   (is (false? result))
                   (is (< ms 900) (str ms " ms")))
                 (is (events/flush!) "then the queue empties"))))))
+
+(deftest test-mode-from-start-test-until-start-or-stop-test
+  (is (true? (app/test-mode?)) "start-test! mounted this app")
+  (app/stop!)
+  (is (false? (app/test-mode?)) "stop! ends it")
+  (app/start-test!)
+  (is (true? (app/test-mode?)) "start-test! again")
+  (testing "start! ends it before its first step"
+    ;; Its first two steps throw, so it reaches no rig file, add-on, device
+    ;; or network
+    (let [stop-here (fn [& _] (throw (ex-info "start! stops here" {})))]
+      (with-redefs [timbre/merge-config! stop-here
+                    persistent/default-rig-file stop-here]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"start! stops here" (app/start!)))))
+    (is (false? (app/test-mode?)) "while the test-mode app is still mounted")))
 
 
 ;; A stopped app's late work (reactivity plan 19)

@@ -204,7 +204,7 @@
 
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,
-  ;; on boxed math, or on a file over its count in
+  ;; on boxed math, or on a file over or under its count in
   ;; test-resources/reflection-baseline.edn. About 10 s.
   ;; Use: clj -M:mac-arm:reflection (or :win, :mac, :linux)
   :reflection

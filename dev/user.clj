@@ -15,12 +15,9 @@
      (help-ui)         - Open interactive reference browser
      (explain-desc desc) - Validate a cljfx description
      
-   Profiling (clj-async-profiler - CPU/allocation flamegraphs):
-      (profile-cpu 10)  - Profile CPU for 10 seconds
-      (profile-alloc 10) - Profile allocations for 10 seconds
-      (profile-section! #(...)) - Profile a code section
-      (view-flamegraph) - Open latest flamegraph
-      (profiler-ui 8080) - Start profiler web UI
+   Profiling (CPU/allocation flamegraphs: call clj-async-profiler directly,
+   docs/PROFILING.md):
+      (profiler-ui 8080) - Browse them in its web UI
       
    JFR Profiling (low-overhead continuous profiling):
       (jfr-start)       - Start continuous JFR recording
@@ -249,50 +246,9 @@
 ;; Profiling Support
 
 
-(defn profile-cpu
-  "Profile CPU usage for the specified duration.
-   
-   Parameters:
-   - duration-sec: How long to profile (in seconds)
-   
-   Example:
-     (profile-cpu 30)  ; Profile for 30 seconds"
-  [duration-sec]
-  (require 'laser-show.profiling.async-profiler)
-  ((resolve 'laser-show.profiling.async-profiler/profile-cpu!) duration-sec))
-
-(defn profile-alloc
-  "Profile memory allocations for the specified duration.
-   
-   Parameters:
-   - duration-sec: How long to profile (in seconds)
-   
-   Example:
-     (profile-alloc 30)  ; Profile allocations for 30 seconds"
-  [duration-sec]
-  (require 'laser-show.profiling.async-profiler)
-  ((resolve 'laser-show.profiling.async-profiler/profile-alloc!) duration-sec))
-
-(defn profile-section!
-  "Profile a specific section of code (CPU profiling).
-   
-   Parameters:
-   - f: A zero-argument function to profile
-   
-   Example:
-     (profile-section! #(dotimes [i 1000] (expensive-fn i)))"
-  [f]
-  (require 'laser-show.profiling.async-profiler)
-  ((resolve 'laser-show.profiling.async-profiler/profile-section!) f))
-
-(defn view-flamegraph
-  "Open the most recent flamegraph in the browser."
-  []
-  (require 'laser-show.profiling.async-profiler)
-  ((resolve 'laser-show.profiling.async-profiler/view-latest!)))
-
 (defn profiler-ui
-  "Start the profiler web UI for browsing all profiles.
+  "Start clj-async-profiler's web UI, to browse and compare the flamegraphs
+   it saved (docs/PROFILING.md), at http://localhost:<port>.
    
    Parameters:
    - port: Port number to serve on (default: 8080)
@@ -302,14 +258,8 @@
   ([]
    (profiler-ui 8080))
   ([port]
-   (require 'laser-show.profiling.async-profiler)
-   ((resolve 'laser-show.profiling.async-profiler/serve-ui!) port)))
-
-(defn profiler-status
-  "Print the current profiler status."
-  []
-  (require 'laser-show.profiling.async-profiler)
-  ((resolve 'laser-show.profiling.async-profiler/print-status)))
+   ((requiring-resolve 'clj-async-profiler.core/serve-ui) port)
+   (println (format "🌐 Profiler UI started at http://localhost:%d" port))))
 
 
 ;; JFR (Java Flight Recorder) Profiling
@@ -443,13 +393,11 @@
   (help-ui)                         ;; Open interactive browser
   (explain-desc {:fx/type :label :text "Hello"})  ;; Validate description
   
-  ;; Profiling (async-profiler - flamegraphs)
-  (profile-cpu 30)                  ;; Profile CPU for 30 seconds
-  (profile-alloc 30)                ;; Profile allocations for 30 seconds
-  (profile-section! prn #_(your-code))   ;; Profile specific code
-  (view-flamegraph)                 ;; Open latest flamegraph
-  (profiler-ui 8080)                ;; Start web UI
-  (profiler-status)                 ;; Check profiler status
+  ;; Profiling (clj-async-profiler, docs/PROFILING.md)
+  (require '[clj-async-profiler.core :as prof])
+  (prof/profile-for 30)                  ;; CPU flamegraph of 30 seconds
+  (prof/profile-for 30 {:event :alloc})  ;; Allocations
+  (profiler-ui 8080)                     ;; Browse them at http://localhost:8080
   
   ;; JFR Profiling (low-overhead continuous profiling)
   (jfr-start)                       ;; Start continuous recording

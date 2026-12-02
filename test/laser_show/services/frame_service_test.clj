@@ -49,22 +49,6 @@
     (is (nil? (frame-service/get-preview-zone-filter)))))
 
 
-(deftest matches-preview-zone-test
-  (testing "nil preview-zone matches everything (master view)"
-    (is (#'frame-service/matches-preview-zone? nil #{:left}))
-    (is (#'frame-service/matches-preview-zone? nil #{:right}))
-    (is (#'frame-service/matches-preview-zone? nil #{:all}))
-    (is (#'frame-service/matches-preview-zone? nil #{})))
-
-  (testing "matches when final-targets contains preview-zone"
-    (is (#'frame-service/matches-preview-zone? :left #{:left :right}))
-    (is (#'frame-service/matches-preview-zone? :all #{:all})))
-
-  (testing "does not match when final-targets doesn't contain preview-zone"
-    (is (not (#'frame-service/matches-preview-zone? :left #{:right})))
-    (is (not (#'frame-service/matches-preview-zone? :all #{:left :right})))))
-
-
 (def ^:private test-timing-ctx
   {:accumulated-beats 2.0
    :accumulated-ms 1000.0

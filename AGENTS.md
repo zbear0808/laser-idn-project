@@ -31,7 +31,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives) |
-| `profiling/` | Frame profiler, JFR and clj-async-profiler wrappers (`docs/PROFILING.md`) |
+| `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 | `experiments/` | One-off experiments the app doesn't load |
 
@@ -92,7 +92,7 @@ clj -M:test-ui:<platform>:test-ui-headless             # the whole suite (see Pa
 
 Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse, and on macOS the terminal needs Accessibility permission.
 
-**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call.
+**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call, and lower the baseline in the same commit as the fix (the check fails on a file under its count too).
 
 ## Testing
 
@@ -135,8 +135,8 @@ Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.ref
 ## REPL and the Live App
 
 - Evaluate in the app's nREPL with the `app-repl` skill, and drive the UI with the `plorer` skill.
-- Default to a REPL you started, in test mode: `(laser-show.app/start-test!)` mounts the UI with no network scan, MIDI, OSC, gamepad, Link or show clock (start the clock with `laser-show.services.show-clock/start!`). Ask before using the owner's REPL, and before `start!` or `(start)`: they scan the network and open devices.
-- To see what reaches the lasers, use `laser-show.output-watch/watch!` (loopback, bounded; the `app-repl` skill shows how) rather than a hand-made receiver.
+- Default to a REPL you started, in test mode: `(laser-show.app/start-test!)` mounts the UI with no network scan, MIDI, OSC, gamepad, Link or show clock (start the clock with `laser-show.services.show-clock/start!`), and `laser-show.app/test-mode?` is true until `start!` or `stop!`. Ask before using the owner's REPL, and before `start!` or `(start)`: they scan the network and open devices.
+- To see what reaches the lasers, use `laser-show.output-watch/watch!` (loopback, bounded, test mode only; the `app-repl` skill shows how) rather than a hand-made receiver.
 - In a `:dev` REPL, `(help :label)` lists a cljfx type's props.
 
 ## Skills and Commands

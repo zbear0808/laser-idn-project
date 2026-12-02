@@ -44,6 +44,8 @@
 
 (defonce ^{:private true :doc "The cljfx app instance."} *app (atom nil))
 
+(defonce ^{:private true :doc "Whether start-test! mounted the app (test-mode?)."} *test-mode (atom false))
+
 (defn- default-error-handler
   "Error handler for cljfx renderer: what a render throws (create-app gives
    it to fx/create-app as :renderer-error-handler).
@@ -216,8 +218,9 @@
    loads the add-on jars (~/LaserShowProjects/addons) before the output
    runtime opens, creates renderer, and mounts the UI.
    Auto-scans for IDN devices on startup, matched against the loaded rig.
-   Returns the app instance."
+   Returns the app instance. Test mode ends first (test-mode?)."
   []
+  (reset! *test-mode false)
   ;; Configure Timbre logging levels (used by beat-carabiner transitive dependency)
   ;; Suppress DEBUG logs from beat-carabiner (read timeout messages are normal)
   (timbre/merge-config!
@@ -342,7 +345,8 @@
    its lock let go: stop-rig-file!) and the open press's deadline
    wake-up (events/dispose-gesture-alarm!). dispatch!
    falls back to the synchronous handler afterwards, and the write guard
-   start! or start-test! installed is removed.
+   start! or start-test! installed is removed. Test mode ends first
+   (test-mode?).
 
    It writes nothing to app state. The devices are closed after the events
    already queued have run (within 1 s; on the event thread, as on Quit, it
@@ -359,6 +363,7 @@
    This is intentionally idempotent so UI fixtures can safely call it from
    `finally` blocks after a failed startup or test."
   []
+  (reset! *test-mode false)
   (let [[app] (reset-vals! *app nil)]
     (when-let [{:keys [renderer]} app]
       (fx/unmount-renderer (state/get-context-atom) renderer))
@@ -416,7 +421,9 @@
    says which folder Settings → Add-ons shows and installs into: that one,
    else output.addons/addons-dir (a temp folder in tests, test_runner.clj).
    :registries/published puts the effects and modulators in app state, as
-   app/start! does. initial-state nil is the starter state."
+   app/start! does. initial-state nil is the starter state.
+
+   Once the app is mounted, test-mode? is true, until start! or stop!."
   ([]
    (start-test! (starter-state)))
   ([initial-state]
@@ -442,7 +449,16 @@
        (dispatch-drivers-loaded! loaded-addons)
        (dispatch-registries-published!)
        (after-rig-loaded! rig)
+       (reset! *test-mode true)
        app))))
+
+(defn test-mode?
+  "Whether the app running now is one start-test! mounted, which starts no
+   hardware, network or background service. True from the end of
+   start-test! until start! or stop! begins; false before any start. A
+   flag of this namespace, not app state."
+  []
+  @*test-mode)
 
 
 

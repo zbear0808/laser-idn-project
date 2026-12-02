@@ -3,10 +3,8 @@
   #_#_:unused-namespace {:level :off}
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
-  ;; Tests call these through the var: the fallback chain-wise, and a
-  ;; matcher nothing in src/ calls any more.
-  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one
-                                  laser-show.services.frame-service/matches-preview-zone?}}
+  ;; Tests call this through the var: the chain-wise fallback.
+  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one}}
   ;; Two lanes' same-named private test helpers silently replaced each other
   ;; (c08ca5ab, 8ea4862f; agent practices 14).
   :redefined-var {:level :error}
@@ -110,9 +108,7 @@
   ;; Device threads that poll, never output: the gamepad's poll loop, and the
   ;; CDJ worker waiting for DeviceFinder to see a player (await-devices!).
   laser-show.input.gamepad {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
-  laser-show.input.djlink {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
-  ;; A profile runs for the duration asked for.
-  laser-show.profiling.async-profiler {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}}
+  laser-show.input.djlink {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}}
 
  :hooks
  {:analyze-call

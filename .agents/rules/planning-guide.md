@@ -50,6 +50,7 @@ The paths a change touches set the tier, not how small the change feels.
 - One branch per phase, named `<slug>/<phase>`, where the slug is the plan's folder name without its date.
 - After each step, commit and put the hash in the phase's Status.
 - Before stopping mid-step, commit on the branch and write "Next is …" in Start here.
+- On a phase branch, if fresh agent code still fails its named tests after 2–3 fix rounds, reset the branch and re-run the phase with a tighter contract.
 - A plan's live copy lives on its branch, never untracked on master.
 
 ## Template
@@ -81,6 +82,6 @@ Replace or refactor (rule 12): which, and why.
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 ```
 
-- **Status** starts with one of next-plan's states: Proposed, Ready, In progress, Blocked, Hardware-only, Done, Superseded, Design only, Future. Prose about it goes in Start here.
+- **Status** starts with one of next-plan's states: Proposed, Ready, In progress, Blocked, Hardware-only, Done, Superseded, Design only, Future, Review (a read-only review's report). Prose about it goes in Start here.
 - **Depends on** names what this plan needs, by folder (with or without its date) and phase or item id. Store that direction only, and don't copy the target's status: `clj -M .agents/skills/next-plan/plans_check.clj` shows each target's state, and the reverse edges. A newer plan names the one it **supersedes**; the older one's Status becomes Superseded.
 - **Lanes**, when agents build a plan in parallel: split them by the files and interfaces each owns, once the plan's decisions are answered. One owner merges them and runs the full suites once on the merged tree.
