@@ -1,6 +1,6 @@
 # IDN conformance: sequel fragments, config cadence, Hello replies
 
-**Status:** Done (2026-12-02, 3be19b80…0c9c8e05)   **Last verified against:** af7e3825 (§1 describes the code before the change)
+**Status:** Done (2026-12-02, 3be19b80…0c9c8e05; round 2 3ffcc510; round 3 7e21e7f2…a95b6387)   **Last verified against:** af7e3825 (§1 describes the code before the change)
 **Depends on:** none   **Supersedes:** none   **Related findings:** agent practices follow-ups #1, #2, #3 (`plans/2026-12-01-agent-practices-review/00-overview.md`, "Follow-up decisions"); as-built d1, "Where the outside sources and this repo differ", items 1, 3-7; 07 §5.4 (MR1)
 
 Tier 2 (planning guide: wire formats, config resend). The owner's rule for this plan: **the spec documents are the source of truth**, `docs/ILDA-IDN-Stream-rev002.pdf` and `docs/IDN-Hello-2022-03-27-draft.pdf`. Wireshark's dissector (`epan/dissectors/packet-idn.c` at `ae9af7ff`), OpenIDN and DexLogic only back them up.
@@ -16,7 +16,7 @@ Tier 2 (planning guide: wire formats, config resend). The owner's rule for this 
 
 ## Start here
 
-All three phases are built on this lane's branch, `idn-conformance/p1`, as the lane brief asks (instead of one branch per phase); the commits are in "Phases and status", and "As built" is the lane's note. Next is the integrator's: merge into `agent-practices-review/followups`, run the full suites and the 200-seed output walk once on the merged tree. Then delete this plan (rule 11), pinning the code's links to it first: `clj -M .agents/skills/next-plan/plan_links.clj plans/2026-12-02-idn-conformance`. Read the Contract first, then §1 and §7.
+All three phases are built on this lane's branch, `idn-conformance/p1`, as the lane brief asks (instead of one branch per phase); the commits are in "Phases and status", and "As built" is the lane's note, with rounds 2 and 3 after it. Next is the integrator's: merge into `agent-practices-review/followups`, run the full suites and the 200-seed output walk once on the merged tree. Then delete this plan (rule 11), pinning the code's links to it first: `clj -M .agents/skills/next-plan/plan_links.clj plans/2026-12-02-idn-conformance`. Read the Contract first, then §1 and §7.
 
 ## Contract
 
@@ -82,7 +82,7 @@ Timelines. Each is a list of frame times in ms; **bold** frames carry the config
 | C | at most 120 ms apart: 0, 80, 199, 319 | **0**, 80, 199, **319**: 319 ms ✗ | every one: 80, 119, 120 ✓ |
 | D | 60 fps; the config's frame went out 1 ms late, then the clock stalls and a keepalive comes 52 ms after the last tick: …, 182.3, 199.0, 251.0 | **0** … 199.0, **251.0**: 251 ms ✗ | **0** … **199.0**, 251.0 ✓ |
 | E | 60 fps, each frame 120 or 300 ms to draw (300 ms is 7 501 points at 25 000 pts/s) | as A: a frame's draw time doesn't change when frames go out | as A |
-| F | 300 ms apart (an engine below 4 fps) | every one: 300 ms ✗ | every one: 300 ms ✗, the engine's pace (Questions) |
+| F | 300 ms apart (an engine below 4 fps) | every one: 300 ms ✗ | every one: 300 ms ✗, which no rule in the driver can close. Round 3 (decision #22): no engine sends frames more than 200 ms apart |
 
 The Uni Bonn trace's producer sends the config with every third 100 ms frame, 301 680 µs apart (`test-resources/idn-reference/README.md`, frames 121 and 127). `check` now reports exactly that, and the reference test records it as that producer's deviation, not a tolerance.
 
@@ -280,12 +280,12 @@ Run before merging (lane brief): `reference-test`, `wire-property-test`, `fake-d
 
 - **Config with every frame.** The simplest rule that holds. Rejected: §2.2 calls separating the config from the data "an optimisation", and it would cut frames near 0xFF00 a few samples shorter (`max-points-per-message` with config).
 - **The frame's wire duration in the rule.** It says how long the DAC draws, not when the next frame is sent (timeline E). A rule using it fails for short lit frames: a 400 µs frame lets the config go just before 250 ms, and the next frame lands after.
-- **A driver thread that sends config-only void messages** (`docs/OUTPUT_DRIVERS.md` §1.10 allows keepalives) would meet 250 ms below 4 fps (timeline F). Not now: a thread and a shared sequence counter per stream for a pace the app doesn't use. See Questions.
+- **A driver thread that sends config-only void messages** (`docs/OUTPUT_DRIVERS.md` §1.10 allows keepalives) would meet 250 ms below 4 fps (timeline F). Rejected by the owner's decision #22: the engine caps its send gap instead (Round 3), so no stream needs a thread and a shared sequence counter, and every driver gets the frames.
 - **Padding: VOID with 7 octets or NOP with 8** (d1 item 2): not decided here.
 - **Cutting fragments at any octet,** as DexLogic does: legal (§6), but cutting at samples is simpler and also legal. The fake DAC accepts both.
 - **The first fragment's budget** always leaves room for the config, even when the config isn't due: unchanged.
 - **The service map's 1 024-octet receive buffer** (`hello.clj:707`) holds 42 entries. A larger unit's map would be cut and return nil: unchanged.
-- **Service types 0x81-0x83.** Stream §1.2: types 0x80-0xBF "use two LSB … for future extension versioning", so a later laser projector may report 0x81. The decision keeps 0x80 and 0x01 only (Questions).
+- **Service types 0x81-0x83.** Stream §1.2: types 0x80-0xBF "use two LSB … for future extension versioning", so a later laser projector may report 0x81. The owner's decision #23 keeps 0x80 and 0x01 only.
 - **Wave samples (chunk type 0x01)** aren't decoded by the fake DAC: unchanged.
 - **Replace or refactor:** refactor in place. Each change is local to functions that keep their callers; no module is replaced.
 
@@ -336,12 +336,32 @@ After the merge into `agent-practices-review/followups` (`266d9828`); the owner 
 - **Comment kept current:** `streaming-status-test`'s `^:flaky-mac` note explained its macOS failures (21-23 fps) by the old formula. It now says the cause is fixed, and that a macOS CI run has to show it before the tag goes.
 - **Runs:** `streaming-engine-test`, `engine-wire-test`, `output-lifecycle-test`, `show-clock-test` and `output-runtime-walk-test` (its default seed): 130 tests, 873 assertions, 0 failures. UI `streaming-status-test`, the `^:flaky-mac` test included: 10 tests, 53 assertions, 0 failures. kondo on the changed files: 0 warnings. The integrator runs the 200-seed walk.
 
+### Round 3: a frame at least every 200 ms, at every frame rate
+
+After the merge of round 2 (`223b1859`), on the owner's decisions #22 and #23 (Questions).
+- **Problem** (timeline F): the engine sent its keepalive only after 3 frame intervals without a tick, and paced itself at its `:fps`. So a clock-paced engine below 12 fps whose ticks stopped, or any engine below 4 fps, sent frames more than 250 ms apart, and no rule in the driver could keep the configuration within §2.2's 250 ms. At 1 fps the gap also came near Hello §7.2's 1 s link timeout and C-5's `STUCK_MS`.
+- **The cap** (`streaming-engine/max-gap-ns`): the next send comes at most 3 intervals, one interval and 35 ms (`KEEPALIVE_SLACK_MS`), or 200 ms (`MAX_GAP_MS`) after the last, whichever is least: 50 ms at 60 fps, 85 at 20, 135 at 10, 200 at 6 and below. Paced by the clock, no tick for that long sends the newest frame again, as the keepalive did. An engine runs at 5 fps or more (`MIN_FPS`; a lower `:fps` counts as 5, in its driver's ctx too), so paced by itself it sends every interval, which is never longer than the cap.
+- **Why it always holds:** the driver sends the configuration once its age plus I is 200 ms or more, so from one to the next is less than 200 ms − I + g, g being the gap before the frame that carries it (C2). With g ≤ I + 35 ms that is less than 235 ms. With g ≤ 3I (58 fps and up) it is less than 200 ms + 2I, at most 234.5 ms (233.3 at 60 fps). At 6 fps (g ≤ 200 ms) it is less than 233.3 ms, and at 5 fps (I = 200 ms) every frame carries it, at most 200 ms apart. So less than 235 ms at every rate: 15 ms are left for the thread to wake and build the frame. The integrator's I + 50 ms reaches 250 ms exactly, with nothing left for a late wake-up. The 5 fps floor keeps an engine's empty frames (one interval each) as long as the time between its sends, so its status doesn't read "limited by scan rate".
+- **The driver's rule stays.** With the real gap since the last send as its look-ahead, the configuration would go out a frame early whenever a 60 fps frame came late (the 11th, not the 12th), and the look-ahead still couldn't see the longer gap once the ticks stop: the last real gap is a tick's. With the engine's cap as its look-ahead, 60 fps would send it every 9th or 10th frame. Both change the wire at 60 fps; I does the job with the cap.
+- **60 fps is unchanged:** the keepalive is 3 intervals, 49 999 998 ns as before (`longest-send-gap-by-frame-rate-test`), the engine paces at 16.7 ms, and every 12th frame carries the configuration (`driver-test/config-every-12th-frame-at-60-fps-test`, unchanged). Only an engine below 58 fps gets a shorter keepalive, and one below 5 fps runs at 5.
+- **Every driver** gets the cap and the floor, which are the engine's. `docs/OUTPUT_DRIVERS.md` §1.4 now says how often a frame comes, §1.10 that a driver needs no keepalive thread for that, and LSPS (§3.2) that a stream is never quiet for more than 200 ms. C-1…C-11 hold as they are: a resend goes through the provider, the safety zone and `sanitize-frame` like any frame (C-1, C-11), on the streaming thread (C-3, C-7), and C-5's 1 s no longer comes near a working engine at 1 fps.
+- **The walk** (`output-runtime-walk-test`): each seed picks each projector's frame rate (60, 10, 3 or 1 fps) and a ticking show clock or none, from a `SplittableRandom` (`java.util.Random`'s first draws hardly change between nearby seeds). A new step pauses the ticks for 50-230 ms, under `STALE_MS`, so the engines the clock paces send their keepalives. The walk's stream rules then hold the configuration to 250 ms at every rate, through every step. A failure prints the seed's setup.
+- **Tests, red first** (each recorded in its commit):
+  - `streaming-engine-test/engine-sends-again-before-the-longest-gap-test` (NEW): engines at 1, 3, 5, 10 and 20 fps, paced by themselves and by a clock whose ticks stop after 300 ms, on one fake DAC, then their gaps, the gap to the stop, the pace once the ticks are gone, and `check`. Red: 1 001 ms between frames at 1 fps and 333 at 3 fps paced by themselves; once the ticks stopped, 1 206 ms of silence at 1 fps and 1 003, 602, 302 and 152 ms at 3, 5, 10 and 20 fps; configurations 291-1 003 ms apart. Green in every run since.
+  - `streaming-engine-test/longest-send-gap-by-frame-rate-test` (NEW): the cap at 120 to 1 fps, and the floor. Red against the old rule, 3 intervals at every rate.
+  - The walk's default seeds on the old engine: seed 1 (the IDN projector at 3 fps, no clock: configurations 333-334 ms apart) and seed 10 (1 fps: 999-1 001 ms) broke the stream rules. 10 of 10 pass now.
+  - Two device-paced tests chose 1 and 10 fps for their long keepalives (3 s and 300 ms). Both now run at 5 fps, whose keepalive and interval, 200 ms, are the longest there are.
+- **Commits:** `7e21e7f2` (the engine, its tests), `fd0ac26a` (the walk), `a95b6387` (`docs/OUTPUT_DRIVERS.md`), then this note.
+- **Runs** (macOS arm64, Java 25), on the final code: `streaming-engine-test`, `engine-wire-test`, `idn.driver-test`, `fake-dac-test`, `output-lifecycle-test`, `show-clock-test` and `output-runtime-walk-test` (its 10 default seeds) in one JVM: 140 tests, 992 assertions, 0 failures. UI `streaming-status-test`: 10 tests, 53 assertions, 0 failures. `docs-test`: 5 tests, 0 failures. kondo on `src test` as CI runs it: 0 errors, 0 warnings. The reflection check passes. The integrator runs the 200-seed walk.
+
 ## Requests for other lanes
 
-- **Integrator:** the 200-seed output walk (`OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test`) and the full suites, since `check` is stricter for every test that streams to a fake DAC, and the driver's config rule changed. Mark follow-ups #1-#3 built in `plans/2026-12-01-agent-practices-review/00-overview.md`. After the merge, delete this plan, pinning its links first (Start here).
+- **Integrator:** the 200-seed output walk (`OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test`) and the full suites, since `check` is stricter for every test that streams to a fake DAC, and the driver's config rule changed. Since round 3 the walk also varies frame rates and the clock (about 4 s a seed here, so about 13 minutes for 200). Mark follow-ups #1-#3 built in `plans/2026-12-01-agent-practices-review/00-overview.md`, #22 built and #23 decided (no change). After the merge, delete this plan, pinning its links first (Start here).
 - **No lane owns it:** `dev/laser_show/output_watch.clj`'s `summary` counts frames of chunk type 0x02 only. A fragmented stream's first fragments (0x03) would be missed; `fake-dac/frames` keeps both. It doesn't arise while no projector fragments.
 
 ## Questions for the owner
 
-1. Frames more than 250 ms apart (an engine below 4 fps, or one paced by the show clock below 12 fps when ticks stop) can't meet §2.2 by any rule in the driver (timeline F). The app always streams at 60 fps. Should the engine's keepalive cap its gap, or a driver thread send config-only void messages (`docs/OUTPUT_DRIVERS.md` §1.10 allows keepalives), or is 60 fps the only rate that must hold it?
-2. Stream §1.2 keeps the two low bits of types 0x80-0xBF for "future extension versioning", so a later laser projector could report 0x81-0x83. `filter-laser-services` keeps 0x80 and 0x01 only, as decided. Keep it so?
+Both answered on 2026-12-02 (`plans/2026-12-01-agent-practices-review/00-overview.md`, Round 2, #22 and #23):
+
+1. Frames more than 250 ms apart (an engine below 4 fps, or one paced by the show clock below 12 fps when ticks stop) can't meet §2.2 by any rule in the driver (timeline F). Should the engine's keepalive cap its gap, or a driver thread send config-only void messages, or is 60 fps the only rate that must hold it? **Decision #22: cap the engine's send gap; every frame rate must meet §2.2.** Built in Round 3.
+2. Stream §1.2 keeps the two low bits of types 0x80-0xBF for "future extension versioning", so a later laser projector could report 0x81-0x83. Keep `filter-laser-services` to 0x80 and 0x01? **Decision #23: yes, 0x80 and 0x01 only.** Nothing changes.
