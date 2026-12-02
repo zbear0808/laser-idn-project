@@ -678,8 +678,9 @@
         options (snap-options ruler-opts)
         locked (:timeline/tempo-bpm cue)
         playing? (= :playing transport)
+        cdj? (playback/chases-djlink? cue)
         chasing? (playback/chases? cue)
-        chase-tip (if (playback/chases-djlink? cue) "Following the CDJs" "Following MIDI timecode")]
+        chase-tip (if cdj? "Follows the CDJs" "Following MIDI timecode")]
     {:fx/type :h-box
      :style-class "tl-toolbar"
      :children

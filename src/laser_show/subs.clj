@@ -3069,6 +3069,72 @@
       (shows/timecode-problem library show-id))))
 
 
+;; Shows: sync and the CDJs (plans/2026-11-25-rekordbox-cdj-sync R5, views)
+;; What the Sync column, the inspector's Follow and Alignment rows and the
+;; now-playing bar read of a show's sync and of the deck that drives. Each
+;; reads its own show's keys, and the driving deck through djlink-driving,
+;; so a deck update (≤ 4 Hz) or an edit to another show re-runs none of the
+;; views that show something else.
+
+(defn- driving-deck
+  "{:player :show-id :playing?} of the deck that drives, or nil."
+  [state]
+  (let [{:keys [driving decks]} (get-in state [:backend :djlink])]
+    (when (some? driving)
+      (when-let [deck (get decks driving)]
+        {:player driving :show-id (:show-id deck) :playing? (boolean (:playing? deck))}))))
+
+(defn djlink-driving
+  "The deck that drives the shows (djlink.decks/driving's choice) as
+   {:player :show-id :playing?}, or nil. It keeps its value while the decks
+   change otherwise."
+  [context]
+  (fx/sub-val context driving-deck))
+
+(defn show-sync
+  "What drives show id: nil (nothing: it plays by hand), :mtc or :djlink
+   (its :timeline/chase)."
+  [context id]
+  (fx/sub-val context get-in [:chains :shows id :timeline/chase]))
+
+(defn show-cdj-deck
+  "The player of the deck that drives show id, while it is a CDJ show and
+   that deck's track is its own; else nil."
+  [context id]
+  (let [{:keys [player show-id]} (fx/sub-ctx context djlink-driving)]
+    (when (and (some? player) (= id show-id) (= :djlink (fx/sub-ctx context show-sync id)))
+      player)))
+
+(defn- locked-bpm [bpm]
+  (when (and (number? bpm) (pos? bpm)) (double bpm)))
+
+(defn show-cdj-problem
+  "Why CDJ show id can't follow the CDJs: {:reason :no-track} without a
+   :show/track, {:reason :no-bpm} without a locked tempo; nil when it can,
+   or when it isn't a CDJ show."
+  [context id]
+  (when (= :djlink (fx/sub-ctx context show-sync id))
+    (cond
+      (empty? (fx/sub-val context get-in [:chains :shows id :show/track])) {:reason :no-track}
+      (nil? (locked-bpm (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))) {:reason :no-bpm}
+      :else nil)))
+
+(defn- has-show? [state id]
+  (contains? (get-in state [:chains :shows]) id))
+
+(defn show-alignment
+  "Show id's alignment, for the inspector and the nudge buttons:
+   {:anchor-ms (0 without one) :track {:title :artist} (nil without a
+   :show/track) :bpm (its locked tempo, or nil)}. nil when there is no such
+   show."
+  [context id]
+  (when (fx/sub-val context has-show? id)
+    (let [track (fx/sub-val context get-in [:chains :shows id :show/track])
+          anchor (fx/sub-val context get-in [:chains :shows id :show/anchor-ms])]
+      {:anchor-ms (if (number? anchor) (double anchor) 0.0)
+       :track (when (seq track) (select-keys track [:title :artist]))
+       :bpm (locked-bpm (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
+
 
 ;; Shows: now playing (S5)
 ;; The now-playing bar and the status bar's Playing line (plans/2026-11-25-
@@ -3117,24 +3183,32 @@
 (defn now-playing
   "The show the now-playing bar shows, in this order of choice: the show
    played by hand ([:ui :shows :manual]) while it has an intent (:source
-   :manual); else the first show timecode drives (:source :timecode); else
-   the one played by hand, stopped or ended (:source :manual :state
-   :stopped); else nil. As now-playing-show's map, with :source, :state
-   (:playing, :paused or :stopped) and :held? (it has an intent while Stop
-   holds the output). It changes when a show starts, pauses or stops, a
-   chase marker comes or goes, the show is edited, or Stop holds or Play
-   resumes; never with its position."
+   :manual); else the CDJ show the driving deck plays (:source :djlink,
+   :deck its player), with an intent or not (before its beat 0); else the
+   first show a chase drives (:source :timecode, or :djlink for a CDJ show,
+   with :deck while the driving deck plays it); else the one played by
+   hand, stopped or ended (:source :manual :state :stopped); else nil. As
+   now-playing-show's map, with :source, :state (:playing, :paused or
+   :stopped) and :held? (it has an intent while Stop holds the output). It
+   changes when a show starts, pauses or stops, a chase marker comes or
+   goes, the driving deck changes, the show is edited, or Stop holds or
+   Play resumes; never with its position."
   [context]
   (let [manual (fx/sub-val context get-in [:ui :shows :manual])
         manual-state (when (some? manual) (fx/sub-val context show-play-state manual))
         chased (fx/sub-val context first-chased-show)
+        driving (:show-id (fx/sub-ctx context djlink-driving))
+        cdj-driven (when (some? driving) (when (fx/sub-ctx context show-cdj-deck driving) driving))
         held? (not (fx/sub-ctx context playing?))
         with (fn [id source state]
                (when-let [show (fx/sub-ctx context now-playing-show id)]
-                 (assoc show :source source :state state
-                        :held? (and held? (not= :stopped state)))))]
+                 (cond-> (assoc show :source source :state state
+                                :held? (and held? (not= :stopped state)))
+                   (= :djlink source) (assoc :deck (fx/sub-ctx context show-cdj-deck id)))))]
     (or (when (#{:playing :paused} manual-state) (with manual :manual manual-state))
-        (when (some? chased) (with chased :timecode :playing))
+        (when (some? cdj-driven) (with cdj-driven :djlink :playing))
+        (when (some? chased)
+          (with chased (if (= :djlink (fx/sub-ctx context show-sync chased)) :djlink :timecode) :playing))
         (when (some? manual) (with manual :manual :stopped)))))
 
 (defn playing-shows
