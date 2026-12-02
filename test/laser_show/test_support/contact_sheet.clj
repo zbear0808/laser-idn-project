@@ -112,16 +112,19 @@
     :else (str v)))
 
 (defn- label!
-  "v (text) at the top left of the w × h box at x, y, a line for each \\n
-   in it, cut off at its edge."
+  "v (text) at the top left of the w × h box at x, y, cut off at its edge:
+   a line for each \\n in it, or, in a box too short for them, all on one,
+   joined by a middle dot (\"Laser 1 · sent\")."
   [^Graphics2D g x y w h v]
   (let [s (text v)]
     (when (seq s)
       (let [box ^Graphics2D (.create g (int x) (int y) (int w) (int h))]
         (try
           (.setColor box text-color)
-          (doseq [[i ^String line] (map-indexed vector (str/split-lines s))]
-            (.drawString box line (int 4) (int (* line-height (inc (long i))))))
+          (let [lines (str/split-lines s)
+                fit? (<= (+ (* line-height (count lines)) (.getDescent (.getFontMetrics box))) (long h))]
+            (doseq [[i ^String line] (map-indexed vector (if fit? lines [(str/join " · " lines)]))]
+              (.drawString box line (int 4) (int (* line-height (inc (long i)))))))
           (finally
             (.dispose box)))))))
 
@@ -129,8 +132,10 @@
   "Draw rows of frames to a PNG at path, making its folders, and return
    path. rows: [{:label \"Laser 1\" :frames [frame …]} …], usually the
    master view's row and then one per laser; a label's \\n starts a new
-   line. A frame is [[x y r g b] …], x and y in -1..1 (+y up), r, g and b
-   in 0..1, and nil or [] is none.
+   line, or in a row too short for its lines (cells under about 29 px)
+   joins them with a middle dot, \"Laser 1 · sent\". A frame is [[x y r g
+   b] …], x and y in -1..1 (+y up), r, g and b in 0..1, and nil or [] is
+   none.
 
    Each frame gets a black cell and is drawn as the preview draws it
    (views.components.preview/draw-preview): each segment between two drawn
