@@ -728,10 +728,11 @@
           {:state state})))))
 
 (defn- handle-seek
-  "Move the show played by hand to :beat, at the show clock's next tick.
-   Only while it plays or is paused, and when :show-id, if given, is still
-   that show: a release that comes after another show took over seeks
-   nothing."
+  "Move the show played by hand to :beat, at the show clock's next tick,
+   but no further than its ends (playback/seek-beat), so a paused one
+   seeked past its end waits at its end. Only while it plays or is paused,
+   and when :show-id, if given, is still that show: a release that comes
+   after another show took over seeks nothing."
   [{:keys [show-id beat state]}]
   (let [manual (get-in state [:ui :shows :manual])
         intent (when (some? manual) (manual-intent state manual))]
@@ -741,7 +742,7 @@
              (or (nil? show-id) (= show-id manual))
              (by-hand? state manual))
       {:state (update-in state [:playback :active-cues (shows/play-key manual)]
-                         cue-timing/request-seek beat (random-uuid))}
+                         cue-timing/request-seek (playback/seek-beat (show-at state manual) beat) (random-uuid))}
       {:state state})))
 
 (defn- neighbour

@@ -627,6 +627,66 @@
   (testing "a static choice is its own value"
     (is (= :swap (:style (effects/resolve-effect-params {:effect-id :zone-pattern :params {:style :swap}} half-a-beat-in))))))
 
+
+;; A modulated parameter stays in its declared range: Scale's X Scale runs
+;; -5 to 5
+
+(def ^:private cc-7-up
+  "A timing context with MIDI CC 7 on channel 1 all the way up."
+  {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 1 7] 1.0}})
+
+(defn- cc-7 [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
+
+(defn- scaled-x
+  "Where a Scale whose X Scale is x-scale (a number or a modulator), or
+   follows keyframes, puts a point at x 0.1, through the chain."
+  [x-scale & {:keys [keyframes]}]
+  (ffirst (effects/apply-effect-chain [[0.1 0.0 1.0 1.0 1.0]]
+                                      {:effects [(cond-> {:id :s :effect-id :scale :enabled? true
+                                                          :params {:x-scale x-scale :y-scale 1.0}}
+                                                   keyframes (assoc :keyframe-modulator keyframes))]}
+                                      cc-7-up)))
+
+(defn- close-to? [expected actual] (< (Math/abs (- (double expected) (double actual))) 1e-9))
+
+(deftest a-modulated-parameter-stays-in-its-declared-range-test
+  (testing "a modulator past the max gives the max: CC 7 up on 0 to 10 is 10, so 5"
+    (is (close-to? 0.5 (scaled-x (cc-7 0.0 10.0)))))
+  (testing "past the min, the min"
+    (is (close-to? -0.5 (scaled-x (cc-7 0.0 -10.0)))))
+  (testing "inside the range, as it is"
+    (is (close-to? 0.3 (scaled-x (cc-7 0.0 3.0)))))
+  (testing "per point, compiled and interpreted: pos-x from 0 to 10 is 5.5 at x 0.1, so 5"
+    (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0})))
+    (with-redefs [mod/compile-per-point-modulator (constantly nil)]
+      (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0})))))
+  (testing "a switched-off modulator holding 8: 5"
+    (is (close-to? 0.5 (scaled-x {:type :sine :active? false :min 0.0 :max 10.0 :value 8.0}))))
+  (testing "a keyframe animation's 8, by time and per point: 5"
+    (let [keyframes (fn [driver] {:enabled? true :driver driver :period 4.0 :time-unit :beats
+                                  :keyframes [{:position 0.0 :params {:x-scale 8.0 :y-scale 1.0}}
+                                              {:position 1.0 :params {:x-scale 8.0 :y-scale 1.0}}]})]
+      (is (close-to? 0.5 (scaled-x 1.0 :keyframes (keyframes :time))))
+      (is (close-to? 0.5 (scaled-x 1.0 :keyframes (keyframes :pos-x))))))
+  (testing "a static 8 is the user's: as it is"
+    (is (close-to? 0.8 (scaled-x 8.0))))
+  (testing "the zone stage's parameters too: a pattern's Rate runs -8 to 8"
+    (is (= 8.0 (:rate (effects/resolve-effect-params {:effect-id :zone-pattern :params {:rate (cc-7 0.0 20.0)}} cc-7-up))))))
+
+(deftest a-step-gliding-round-stays-inside-its-parameter-test
+  ;; A Step's glide round carries on from the other end of its circle, so the
+  ;; parameter it drives isn't held at its declared end
+  (let [at (fn [effect-id k step pulse]
+             (k (effects/resolve-effect-params {:effect-id effect-id :params {k step}} (assoc cc-7-up :pulses {:hit pulse}))))]
+    (is (close-to? 135.0 (at :hue-shift :degrees
+                             {:type :step :active? true :source :hit :min -180.0 :max 180.0 :steps 4 :order :down :wrap? true :glide 1.0}
+                             {:count 4 :beats 0.5}))
+        "Hue Shift half way from -180 down to 90: 135, not held at -180")
+    (is (close-to? 30.9375 (at :rotation :angle
+                               {:type :step :active? true :source :hit :values [315.0 45.0] :order :up :wrap? true :glide 1.0}
+                               {:count 3 :beats 0.75}))
+        "Rotation from 315 up to 45: past 360 it goes on from 0, not held at 360")))
+
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)
         cycle (effects/get-effect :zone-map-cycle)

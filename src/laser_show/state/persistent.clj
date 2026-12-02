@@ -365,9 +365,10 @@
    first (checked-project-files): contents that aren't a show throw, and
    replace nothing.
    An old show is converted (state.migration: Z2's rows, its groups judged by
-   its own hardware, then Z4's, its routing as :target) before the saved
-   baseline is taken, so it isn't \"unsaved\" right after loading. The show
-   opened has a new identity (reset-session)."
+   its own hardware, then Z4's, its routing as :target, then retired-keys,
+   which drops what nothing reads) before the saved baseline is taken, so it
+   isn't \"unsaved\" right after loading. The show opened has a new identity
+   (reset-session)."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
@@ -381,6 +382,7 @@
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (migration/zones-z2-show hardware)
         (migration/zones-z4)
+        (migration/retired-keys)
         (rig-file/rename-pins hardware)
         (rig-file/with-group-copy outgoing-copy)
         history/mark-clean

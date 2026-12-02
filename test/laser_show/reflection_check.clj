@@ -5,10 +5,11 @@
    - any boxed-math warning (only files that opt in to *unchecked-math*
      :warn-on-boxed print them);
    - any other file with more warnings than its count in baseline-file;
-   - a namespace that doesn't load.
+   - any file with fewer: the commit that hinted it lowers its count, and a
+     file with none has no entry (an entry of 0 fails too);
+   - a namespace that doesn't load (then its file's count isn't checked).
 
-   Counts only go down: a file below its count is named, so the commit that
-   hinted it lowers the count. Run it with a platform alias, e.g.
+   Counts only go down. Run it with a platform alias, e.g.
    clj -M:mac-arm:reflection (agent practices 04 §5). It is not a test: the
    test runner skips it."
   (:require [clojure.edn :as edn]
@@ -49,13 +50,19 @@
                  (into [] (keep #(try (require %) nil (catch Throwable t [% t]))) nses))]
     {:lines (distinct (str/split-lines (str err))) :failed failed}))
 
+(defn- ns-file
+  "The resource path of namespace ns's source, as warnings name it."
+  [ns]
+  (str (-> (name ns) (str/replace "-" "_") (str/replace "." "/")) ".clj"))
+
 (defn- report
-  "What failed, as lines to print, and the files to lower in the baseline."
+  "What failed, as lines to print."
   [found failed base]
   (let [hot? #(re-matches hot %)
         counted (remove (fn [[_ kind file]] (or (hot? file) (= kind "Boxed math"))) found)
         counts (frequencies (map #(nth % 2) counted))
-        over (sort (for [[file n] counts :when (> n (get base file 0))] file))]
+        over (sort (for [[file n] counts :when (> n (get base file 0))] file))
+        unloaded (set (map (comp ns-file first) failed))]
     {:errors
      (concat
       (for [[n ^Throwable t] failed
@@ -70,21 +77,24 @@
                 (cons (str file " has " (counts file) " warnings, its baseline " (get base file 0)
                            ": type-hint the new call, don't raise the baseline.")
                       (for [[line _ f] counted :when (= f file)] line)))
-              over))
-     :lower (sort (for [[file n] base :when (< (get counts file 0) n)]
-                    (str "Lower the baseline: " file " now has " (get counts file 0) ", not " n)))
+              over)
+      (sort (for [[file n] base
+                  :let [now (get counts file 0)]
+                  :when (and (not (unloaded file)) (or (zero? now) (< now n)))]
+              (if (zero? now)
+                (str "Lower the baseline: " file " now has none: delete its entry (" baseline-file ")")
+                (str "Lower the baseline: " file " now has " now " (" baseline-file ")")))))
      :total (count counted)}))
 
 (defn -main [& _]
   (let [{:keys [lines failed]} (load-all (src-nses))
         found (keep #(re-matches warning %) lines)
         base (edn/read-string (slurp baseline-file))
-        {:keys [errors lower total]} (report found failed base)]
-    (run! println lower)
+        {:keys [errors total]} (report found failed base)]
     (run! println errors)
     (println (if (seq errors)
                "Reflection check failed."
-               (str "Reflection check passed: " total " warnings outside the output path, within "
+               (str "Reflection check passed: " total " warnings outside the output path, each file at its count in "
                     baseline-file ".")))
     (flush)
     (shutdown-agents)

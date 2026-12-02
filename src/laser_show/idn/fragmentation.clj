@@ -1,26 +1,21 @@
 (ns laser-show.idn.fragmentation
-  "IDN-Stream frame fragmentation support.
-   
-   Implements application-layer fragmentation per IDN-Stream spec Section 6.2.
-   Splits large frames into multiple IDN messages that fit within MTU limits.
-   
-   Fragmentation is preferred over IP fragmentation for:
-   - Better reliability (each fragment is independent UDP packet)
-   - Predictable buffer management on receiver
-   - Avoids PMTUD issues with firewalls
-   
-   Chunk Types for Fragmentation:
-   - 0x02 - Frame Samples (entire chunk, no fragmentation)
-   - 0x03 - Frame Samples (first fragment)
-   - 0xC0 - Frame Samples (sequel fragment)
-   
-   CCLF Bit Behavior:
-   - For first fragment (0x03): CCLF=1 means configuration header present
-   - For sequel fragments (0xC0): CCLF=1 means LAST fragment of the data chunk
-   
-   Timestamp Field for Fragments:
-   - First fragment: Normal timestamp in microseconds
-   - Sequel fragments: Timestamp field contains first_fragment_timestamp + fragment_number"
+  "IDN-Stream frame fragmentation (Stream §2.1, §6): one frame's chunk, its
+   4-octet header and its samples, split across the data sections of several
+   messages so each datagram fits a target MTU.
+
+   - The first fragment has chunk type 0x03 (frame samples, first fragment).
+     Its CCLF bit says a configuration follows, as on a whole chunk (0x02),
+     and its data section starts with the chunk header.
+   - Each sequel has chunk type 0xC0 (frame samples, sequel fragment). It is
+     the 8-octet channel message header followed directly by the chunk's next
+     octets: no configuration and no chunk header. CCLF set marks the last
+     one, and its timestamp is the first fragment's plus its number, 1, 2, …
+
+   Fragments are cut at sample boundaries, which §6 allows (it allows any
+   octet). Stream §6.2 prefers transport fragmentation (IP's) to this, so the
+   driver fragments only when its config says :fragmentation-enabled?
+   (streaming-engine/create-engine's option); a projector's config never does
+   (output.driver/projector-config)."
   (:require [laser-show.idn.stream :as idn-stream]
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer]))
@@ -38,7 +33,9 @@
   4)
 
 (def ^:const MIN_POINTS_PER_FRAGMENT
-  "Minimum points per fragment (spec requires at least 2 for start/end)"
+  "Fewest samples a fragment gets however small the target MTU, so a split
+   always moves on. Stream §6.2's 2-sample minimum is a frame's, not a
+   fragment's."
   2)
 
 (def ^:const MAX_FRAGMENTS_PER_FRAME
@@ -50,30 +47,32 @@
 
 
 (defn calculate-max-points-per-fragment
-  "Calculate maximum points that fit in a single fragment.
-   
+  "Most samples one fragment holds, its datagram (with the IDN-Hello header)
+   within the target MTU and the 0xFF00 message limit (Stream §2.1).
+
    Parameters:
    - output-config: OutputConfig for bit depth settings
    - opts: Optional map with:
      - :target-mtu - Target packet size in bytes (default 1400)
-     - :include-config? - Whether first fragment includes config (default true)
-   
+     - :sequel? - A sequel fragment: the channel message header and samples
+       alone (Stream §2.1, §6). Default false: the first fragment, with its
+       chunk header and room for the configuration
+
    Returns: Integer max points per fragment"
   [{:keys [color-bit-depth xy-bit-depth] :as out-config}
-   & {:keys [target-mtu include-config?]
+   & {:keys [target-mtu sequel?]
       :or {target-mtu DEFAULT_TARGET_MTU
-           include-config? true}}]
+           sequel? false}}]
   (let [bytes-per-pt (output-config/bytes-per-sample out-config)
         tags (idn-stream/get-tags-for-config out-config)
         [_scwc padded-tags] (idn-stream/calculate-scwc tags)
         ;; Available space for sample data
-        overhead (if include-config?
+        overhead (if sequel?
+                   (+ idn-stream/channel-message-header-size
+                      IDN_HELLO_HEADER_SIZE)
                    (+ idn-stream/channel-message-header-size
                       idn-stream/channel-config-header-size
                       (idn-stream/service-config-size padded-tags)
-                      idn-stream/frame-chunk-header-size
-                      IDN_HELLO_HEADER_SIZE)
-                   (+ idn-stream/channel-message-header-size
                       idn-stream/frame-chunk-header-size
                       IDN_HELLO_HEADER_SIZE))
         available-bytes (- (min target-mtu (+ idn-stream/MAX_MESSAGE_SIZE IDN_HELLO_HEADER_SIZE))
@@ -95,8 +94,7 @@
   (let [point-count (count frame)
         ;; First fragment has config overhead
         max-first (calculate-max-points-per-fragment out-config
-                                                     :target-mtu target-mtu
-                                                     :include-config? true)]
+                                                     :target-mtu target-mtu)]
     (> point-count max-first)))
 
 (defn fragment-count
@@ -111,11 +109,10 @@
   [point-count out-config & {:keys [target-mtu]
                              :or {target-mtu DEFAULT_TARGET_MTU}}]
   (let [max-first (calculate-max-points-per-fragment out-config
-                                                     :target-mtu target-mtu
-                                                     :include-config? true)
+                                                     :target-mtu target-mtu)
         max-sequel (calculate-max-points-per-fragment out-config
                                                       :target-mtu target-mtu
-                                                      :include-config? false)]
+                                                      :sequel? true)]
     (if (<= point-count max-first)
       1
       (let [remaining (- point-count max-first)
@@ -137,11 +134,10 @@
                        :or {target-mtu DEFAULT_TARGET_MTU}}]
   (let [point-count (count frame)
         max-first (calculate-max-points-per-fragment out-config
-                                                     :target-mtu target-mtu
-                                                     :include-config? true)
+                                                     :target-mtu target-mtu)
         max-sequel (calculate-max-points-per-fragment out-config
                                                       :target-mtu target-mtu
-                                                      :include-config? false)]
+                                                      :sequel? true)]
     (if (<= point-count max-first)
       ;; No fragmentation needed
       [frame]
@@ -248,7 +244,10 @@
       result)))
 
 (defn write-sequel-fragment-packet!
-  "Write a sequel fragment (not first, possibly last) to buffer.
+  "Write a sequel fragment (not first, possibly last) to buffer: the channel
+   message header, then the fragment's samples straight after it. The chunk
+   header went with the first fragment, and a sequel carries no
+   configuration (Stream §2.1, §6).
    
    Uses chunk type 0xC0 (CHUNK_TYPE_FRAME_SAMPLES_SEQUEL).
    CCLF bit indicates whether this is the last fragment.
@@ -259,7 +258,8 @@
    - fragment: Vector of points for this fragment
    - channel-id: IDN channel ID
    - base-timestamp-us: Timestamp from first fragment
-   - fragment-number: 1-based fragment number
+   - fragment-number: its number, counting the first fragment as 0 (Stream
+     §2.1), so 1 for the first sequel
    - last?: Whether this is the last fragment
    - opts: Map with :output-config
    
@@ -268,18 +268,13 @@
    {:keys [output-config]
     :or {output-config output-config/default-config}}]
   (let [point-count (count fragment)
-        total-size (idn-stream/packet-size-without-config point-count output-config)
-        ;; Sequel fragments don't have the SCM/Once flags - just continuation data
-        ;; Duration field is 0 for sequels per spec
-        chunk-flags 0x00
-        sequel-duration-us 0]
+        total-size (+ idn-stream/channel-message-header-size
+                      (* (output-config/bytes-per-sample output-config) point-count))]
     
     (.clear buf)
     
     (write-sequel-channel-message-header! buf total-size channel-id
                                           base-timestamp-us fragment-number last?)
-    
-    (idn-stream/write-frame-chunk-header! buf chunk-flags sequel-duration-us)
     
     (write-points! buf fragment output-config)
     

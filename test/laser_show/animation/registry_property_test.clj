@@ -15,6 +15,9 @@
      point is dark.
    - A modulator's value is finite and between its :min and :max; a
      per-point one gives the same value compiled as interpreted.
+   - A parameter following a modulator is read by its effect inside the
+     :min and :max the effect declares for it, however far past them the
+     modulator goes.
    What is exempt, and why, is in the tables below. A failure prints the
    seed, the input, and the input shrunk (test-support.walk/shrink): the
    frame's points, then the parameters, each cut kept while it still fails.
@@ -60,8 +63,9 @@
 
 (def ^:private range-exemptions
   "Modulator parameters that, when on, may take the value past [:min,
-   :max]."
-  {[:step :wrap?] "a glide goes the shorter way round a circle of max - min, so it can pass max"})
+   :max]. A Step's glide round carries on from the other end of its
+   circle (pulses/step-value), so it needs none."
+  {})
 
 
 ;; Random inputs
@@ -297,6 +301,52 @@
         {:problem (str (:type config) " " p)}))
     (catch Throwable e {:problem (str (:type config) " threw " (.getName (class e)) ": " (.getMessage e))})))
 
+(defn- reads
+  "[key value] for each value effect-id reads of its parameters on frame:
+   what effects/make-param-resolver's resolvers give it at each point it
+   asks for and what effects/resolve-params-global gives it, its transducer
+   built as the chain builds it (effects/make-effect-transducer). A
+   zone-stage effect's transducer reads nothing: its stage reads
+   effects/resolve-effect-params."
+  [effect-id params frame ctx]
+  (if (effects/zone-stage-effect? (effects/get-effect effect-id))
+    (vec (effects/resolve-effect-params {:effect-id effect-id :params params} ctx))
+    (let [read (volatile! [])
+          param-resolver effects/make-param-resolver
+          resolve-global effects/resolve-params-global
+          global (fn [raw time-ms bpm c] (let [r (resolve-global raw time-ms bpm c)] (vswap! read into r) r))]
+      (try
+        (with-redefs [effects/make-param-resolver (fn [k ps time-ms bpm c]
+                                                    (let [f (param-resolver k ps time-ms bpm c)]
+                                                      (fn [x y idx] (let [v (f x y idx)] (vswap! read conj [k v]) v))))
+                      effects/resolve-params-global (fn
+                                                      ([raw time-ms bpm] (global raw time-ms bpm nil))
+                                                      ([raw time-ms bpm c] (global raw time-ms bpm c)))]
+          (when-let [xf (effects/make-effect-transducer {:effect-id effect-id :enabled? true :params params}
+                                                        {:point-count (count frame) :timing-ctx ctx})]
+            (into [] xf frame)))
+        (finally (oe/clear!)))
+      @read)))
+
+(defn- outside? [v lo hi]
+  (and (number? v)
+       (or (and (some? lo) (< (double v) (- (double lo) 1e-9)))
+           (and (some? hi) (> (double v) (+ (double hi) 1e-9))))))
+
+(defn- param-range-problem
+  "A parameter following a modulator that the effect read outside the range
+   it declares for it."
+  [{:keys [effect-id params frame ctx]}]
+  (try
+    (let [ranges (into {} (keep (fn [{:keys [key min max]}] (when (or (number? min) (number? max)) [key [min max]])))
+                       (:parameters (effects/get-effect effect-id)))]
+      (when-let [[k v] (first (filter (fn [[k v]] (and (mod/modulator-config? (get params k))
+                                                       (contains? ranges k)
+                                                       (apply outside? v (ranges k))))
+                                      (reads effect-id params frame ctx)))]
+        {:problem (str effect-id " read " k " " v ", outside " (ranges k))}))
+    (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
+
 
 ;; Trials and shrinking
 
@@ -367,6 +417,15 @@
                      {:effect-id id :params params :frame (random-frame rng) :ctx (timing-ctx rng (configs-in params))}))
                  effect-problem))))
 
+(deftest every-modulated-parameter-stays-in-its-declared-range-test
+  (doseq [{:keys [id] :as effect} (sort-by :id (effects/list-effects))]
+    (testing (str id)
+      (check-all (str "effect " id "'s modulated parameters")
+                 (fn [rng]
+                   (let [params (effect-params rng effect)]
+                     {:effect-id id :params params :frame (random-frame rng) :ctx (timing-ctx rng (configs-in params))}))
+                 param-range-problem))))
+
 (deftest every-chain-keeps-its-output-in-range-test
   (let [ids (vec (sort (map :id (effects/list-effects))))]
     (check-all "chain"
@@ -412,4 +471,8 @@
                        "isn't finite"))
     (is (some? (frame-problem [[0.0 0.0 1.0 1.0 1.0]] [[1.5 0.0 1.0 1.0 1.0]] :kept)))
     (is (some? (frame-problem [[0.0 0.0 1.0 1.0 1.0] [0.1 0.0 0.0 0.0 0.0]] [[0.0 0.0 1.0 1.0 1.0]] :kept)))
-    (is (some? (frame-problem [[0.0 0.0 1.0 1.0 1.0]] [[0.0 0.0 0.5 1.0 1.0]] :thinned)))))
+    (is (some? (frame-problem [[0.0 0.0 1.0 1.0 1.0]] [[0.0 0.0 0.5 1.0 1.0]] :thinned))))
+  (testing "a parameter read past an end of its range; a choice has none"
+    (is (outside? 5.5 -5.0 5.0))
+    (is (outside? -5.5 -5.0 nil))
+    (is (not-any? #(outside? % -5.0 5.0) [5.0 -5.0 0.0 :chase]))))

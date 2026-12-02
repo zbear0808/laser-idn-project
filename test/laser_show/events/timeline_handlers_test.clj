@@ -217,6 +217,94 @@
     (is (false? (get-in (show-of (:state res)) [:loop :enabled?])))
     (is (== 2.0 (get-in (show-of (:state res)) [:loop :start])))))
 
+(deftest shortening-a-show-trims-its-loop-test
+  ;; In the same edit, so one Undo puts both back
+  (let [clip (fn [id start] {:id id :type :preset :preset-id :circle :track-id :t :timeline/start start :timeline/duration 8.0})
+        s0 (-> (show-state {:editor-type :timeline :tracks [{:id :t :type :track}]
+                            :items [(clip :a 0.0) (clip :b 8.0)]
+                            :loop {:enabled? true :start 8.0 :duration 6.0}})
+               (history/mark-clean))
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :show-id u :state s))))
+        op (fn [s o] (pipe s {:event/type :timeline/apply-op :op o}))
+        loop-of #(:loop (show-of %))]
+    (testing "the end handle drawn in to 12, inside the loop: the loop ends there too"
+      (let [s (op s0 {:op :set-length :beats 12.0})]
+        (is (= [12.0 {:enabled? true :start 8.0 :duration 4.0}] [(:timeline/length (show-of s)) (loop-of s)]))
+        (testing "and one Undo puts both back"
+          (let [undone (pipe s {:event/type :edit/undo})]
+            (is (= (show-of s0) (show-of undone)))
+            (is (= (show-of s) (show-of (pipe undone {:event/type :edit/redo}))) "Redo: both again")))
+        (testing "lengthened again, the loop stays as it was trimmed"
+          (is (= {:enabled? true :start 8.0 :duration 4.0} (loop-of (op s {:op :set-length :beats 20.0})))))))
+    (testing "drawn in to the loop's start or before it: the loop is switched off, where it was"
+      (doseq [beats [8.0 6.0]]
+        (is (= {:enabled? false :start 8.0 :duration 6.0} (loop-of (op s0 {:op :set-length :beats beats}))) (str beats))))
+    (testing "less than the shortest loop left inside: switched off too"
+      (let [s (assoc-in s0 [:chains :shows u :loop :start] (- 12.0 (/ model/min-clip-length 2.0)))]
+        (is (false? (:enabled? (loop-of (op s {:op :set-length :beats 12.0})))))))
+    (testing "the last clip deleted under the loop: the show ends at 8, and the loop is switched off"
+      (let [s (op s0 {:op :delete-clips :clip-ids #{:b}})]
+        (is (= 8.0 (model/effective-length (show-of s))))
+        (is (= {:enabled? false :start 8.0 :duration 6.0} (loop-of s)))
+        (is (= (show-of s0) (show-of (pipe s {:event/type :edit/undo}))) "one Undo"))
+      (let [s (op (assoc-in s0 [:chains :shows u :loop] {:enabled? true :start 4.0 :duration 6.0})
+                  {:op :delete-clips :clip-ids #{:b}})]
+        (is (= {:enabled? true :start 4.0 :duration 4.0} (loop-of s)) "one that starts inside ends at 8")))
+    (testing "a grid timeline (an older file's, in [:chains :cue-chains]) made shorter: its loop too"
+      (let [cell (show-of s0)
+            s (-> s0 (assoc-in [:chains :cue-chains [0 0]] cell) (history/mark-clean))
+            out (pipe s {:event/type :chain/set-items :domain :timeline-items :entity-key [0 0] :items [(clip :a 0.0)]})]
+        (is (= {:enabled? false :start 8.0 :duration 6.0} (get-in out [:chains :cue-chains [0 0] :loop])))))
+    (testing "an edit that doesn't shorten the show leaves a loop inside it alone"
+      (is (= (loop-of s0) (loop-of (op s0 {:op :set-length :beats 32.0})))))
+    (testing "a file opened over it, another document, is as it was saved: its loop past its end too"
+      (let [opened (-> s0
+                       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000d0c9")
+                       (assoc-in [:chains :shows u :timeline/length] 4.0))
+            wrapped ((timeline/wrap-normalize-timelines (fn [_] {:state opened})) {:event/type :file/opened :state s0})]
+        (is (= {:enabled? true :start 8.0 :duration 6.0} (loop-of (:state wrapped))))))))
+
+(deftest every-switched-on-loop-stays-inside-its-show-test
+  ;; Loop edits stop at the show's end, and Loop on fits the loop inside it,
+  ;; in the edit's own undo step. A loop switched off may wait past the end
+  (let [clip (fn [id start] {:id id :type :preset :preset-id :circle :track-id :t :timeline/start start :timeline/duration 8.0})
+        show (fn [loop] (cond-> {:editor-type :timeline :tracks [{:id :t :type :track}] :items [(clip :a 0.0) (clip :b 8.0)]}
+                          loop (assoc :loop loop)))
+        at (fn [cue] (history/mark-clean (show-state cue)))
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :show-id u :state s))))
+        op (fn [s o] (pipe s {:event/type :timeline/apply-op :op o}))
+        loop-of #(:loop (show-of %))]
+    (testing "Loop on with no loop yet fits the default 4 beats into a 2-beat show"
+      (let [s (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items [] :timeline/length 2.0})
+                    {:event/type :timeline/toggle-loop})]
+        (is (= {:enabled? true :start 0.0 :duration 2.0} (loop-of s)))))
+    (testing "Loop on fits a loop switched off past the end back inside, keeping its length"
+      (let [off (op (at (show {:enabled? true :start 8.0 :duration 6.0})) {:op :set-length :beats 6.0})
+            _ (is (= {:enabled? false :start 8.0 :duration 6.0} (loop-of off)))
+            on (pipe off {:event/type :timeline/toggle-loop})]
+        (is (= {:enabled? true :start 0.0 :duration 6.0} (loop-of on)))
+        (is (= (loop-of off) (loop-of (pipe on {:event/type :edit/undo}))) "one Undo")))
+    (testing "Loop on with a loop that starts inside ends it at the end"
+      (is (= {:enabled? true :start 10.0 :duration 6.0}
+             (loop-of (pipe (at (show {:enabled? false :start 10.0 :duration 8.0})) {:event/type :timeline/toggle-loop})))))
+    (testing "a loop dragged past the end stops there, its length kept"
+      (let [s0 (at (show {:enabled? true :start 8.0 :duration 6.0}))
+            s (op s0 {:op :move-loop :delta 4.0})]
+        (is (= {:enabled? true :start 10.0 :duration 6.0} (loop-of s)))
+        (is (= (loop-of s0) (loop-of (pipe s {:event/type :edit/undo}))) "one Undo")
+        (is (= {:enabled? false :start 10.0 :duration 6.0}
+               (loop-of (op (at (show {:enabled? false :start 8.0 :duration 6.0})) {:op :move-loop :delta 4.0})))
+            "a loop switched off too")))
+    (testing "a loop's end trimmed past the show's end stops there"
+      (is (= {:enabled? true :start 8.0 :duration 8.0}
+             (loop-of (op (at (show {:enabled? true :start 8.0 :duration 6.0})) {:op :trim-loop-end :to 20.0})))))
+    (testing "a show too short for any loop: Loop on leaves it off"
+      (is (false? (:enabled? (loop-of (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
+                                            {:event/type :timeline/toggle-loop}))))))
+    (testing "an old file's switched-on loop past its end fits in at its first edit"
+      (is (= {:enabled? true :start 10.0 :duration 6.0}
+             (loop-of (op (at (show {:enabled? true :start 20.0 :duration 6.0})) {:op :rename-track :track-id :t :name "Lasers"})))))))
+
 (deftest trim-ops-keep-the-other-edge-test
   (let [s0 (show-state {:tracks [{:id :t :type :track}]
                         :items [{:id :c :track-id :t :timeline/start 1.0 :timeline/duration 4.0}]})
@@ -420,6 +508,31 @@
       (is (uuid? (get-in (timing-at s2) [:seek :id])))
       (is (not= (get-in (timing-at s2) [:seek :id]) (get-in (timing-at s3) [:seek :id]))
           "seeking to the same beat again is a new request"))))
+
+(deftest seek-past-the-end-stops-at-the-end-test
+  ;; The ruler can seek past the end
+  (let [after (fn [s & events] (reduce #(:state (run %1 %2)) s events))
+        paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/pause})]
+    (testing "a paused show seeked past its 16 beats is asked to 16, and stays paused"
+      (let [s (after paused {:event/type :timeline/seek :beat 20.0})]
+        (is (= 16.0 (get-in (timing-at s) [:seek :beat])))
+        (is (true? (:paused? (timing-at s))))
+        (is (= 20.0 (get-in s [:ui :timeline-editor u :cursor-beat]))
+            "the cursor is the editor's: it may be past the end, as a lane press puts it")
+        (testing "Play from there resumes the same run where it is, as Play at the end did"
+          (let [played (after s {:event/type :timeline/play})]
+            (is (= [false (:run (timing-at s)) (:seek (timing-at s))]
+                   ((juxt :paused? :run :seek) (timing-at played))))))))
+    (testing "before 0: 0"
+      (is (= 0.0 (get-in (timing-at (after paused {:event/type :timeline/seek :beat -3.0})) [:seek :beat]))))
+    (testing "Play :from past the end, paused or playing: the end too"
+      (is (= 16.0 (get-in (timing-at (after paused {:event/type :timeline/play :from 30.0})) [:seek :beat])))
+      (is (= 16.0 (get-in (timing-at (after paused {:event/type :timeline/play} {:event/type :timeline/play :from 30.0}))
+                          [:seek :beat]))))
+    (testing "started past its end: a looping show at its end, from where its loop takes it; one that doesn't loop from 0"
+      (let [looping (assoc-in (transport-state) [:chains :shows u :loop] {:enabled? true :start 4.0 :duration 4.0})]
+        (is (= 16.0 (:start-beat (timing-at (after looping {:event/type :timeline/play :from 30.0})))))
+        (is (= 0.0 (:start-beat (timing-at (after (transport-state) {:event/type :timeline/play :from 30.0})))))))))
 
 (deftest stop-keeps-cursor-test
   (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 4.0)

@@ -26,7 +26,7 @@
   "The states of next-plan's step 2 (SKILL.md), which the planning guide's
    template asks a Status line to start with."
   ["In progress" "Design only" "Hardware-only" "Proposed" "Ready" "Blocked"
-   "Done" "Superseded" "Future"])
+   "Done" "Superseded" "Future" "Review"])
 
 (defn- git-result [& args]
   (apply shell/sh "git" args))

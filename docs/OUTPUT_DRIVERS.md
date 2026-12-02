@@ -91,11 +91,13 @@ The `config` your `:open` gets is the projector's stored settings over the field
 |---|---|---|
 | start | the output lifecycle thread | starts the projector's streaming thread. It never calls into your driver |
 | open | the projector's own streaming thread, `output-streaming-<id>` (`idn-streaming-<id>` for IDN) | the thread's first job: `:open`. If it throws (or returns `nil`), the projector's status shows the error and the thread tries again `REOPEN_MS` = 1000 ms later, for as long as the projector runs. Nothing is sent without a session |
-| each frame | the same | waits for the show clock's next tick (or a deadline) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) → `:send-frame!` → statistics |
+| each frame | the same | waits for the show clock's next tick (or a deadline, or the keepalive below) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) → `:send-frame!` → statistics |
 | error | the same | reports the error, calls `:on-error`, then `:send-frame!` with `[]` |
 | reopen | the same | an error whose `ex-data` has `:reopen?` (§1.8): reports it, calls `:close!` on `output-close-<id>` (as stop does), then `:open` again `REOPEN_MS` later. No `:on-error` and no `[]` for the dead session |
 | status | the output status thread, `output-status` | every `STATUS_INTERVAL_MS` = 250 ms, `:status` for each running projector that has a session (§1.9) |
 | stop | the lifecycle thread | clears every projector's running flag (so `(:cancelled? ctx)` turns true), stops every streaming thread (it waits up to `STOP_JOIN_MS` = 1000 ms in all), then calls `:close!` on a new daemon thread `output-close-<id>`, which it waits for up to `CLOSE_MS` = 500 ms. A close that takes longer is logged and left behind |
+
+**How often a frame comes.** On each tick of the show clock, or, while the projector paces itself, once a frame interval at its frame rate (`:fps` in `ctx`, 5 or more: a lower rate counts as 5). When no tick comes, the newest frame goes out again, the **keepalive**: three frame intervals, one interval and 35 ms, or `MAX_GAP_MS` = 200 ms after the last attempt, whichever is least (50 ms at 60 fps). A send that threw counts as an attempt, and so does a tick that `:ready?` (§1.6) let pass. So while the device is ready and no call blocks, `:send-frame!` is called about every 200 ms at the least, at every frame rate: waking up and building the frame add a little. IDN needs that to keep its configuration within 250 ms (Stream §2.2) and its link from timing out after 1 s (Hello §7.2).
 
 Every call into an add-on's driver runs with the add-on's own classloader as the thread's context classloader, so `require` and `Class/forName` find the add-on's classes.
 
@@ -114,6 +116,8 @@ The app never interrupts a projector's streaming thread to stop a driver: an int
 | `{:transfers -1}` or a value that isn't a number | treated as missing, with a warning logged once per projector |
 
 A buffered DAC whose driver queues a frame more than once (to keep the device's buffer filled until the next frame) should return the time of everything it queued as `:duration-us`; the statistics otherwise count too little. For such a DAC, C-2's "as soon as it can" is once the points already queued have played.
+
+An empty frame lasts one frame interval at the projector's `:fps`, as IDN's does on the wire. While the show clock paces a projector whose `:fps` is below its 60 ticks a second, a frame goes out on each tick and each empty one still claims the longer interval, so an idle projector reads "limited by scan rate" at its `:fps`: the device does hold each empty frame that long. An empty frame that lasted until the next send would need the driver to know when that comes. The app's projectors all run at 60 fps, where the two agree.
 
 ### 1.6 Device-paced drivers (`:ready?`)
 
@@ -196,7 +200,7 @@ With `:status`, the device's own state shows on the projector's card: an open in
 
 ### 1.10 Threads of your own
 
-A driver may start daemon threads in `:open`, for example to read a device's replies, answer retransmit requests, send keepalives, or drain a USB endpoint. The rules:
+A driver may start daemon threads in `:open`, for example to read a device's replies, answer retransmit requests, send keepalives (the app already sends a frame about every 200 ms at the least, §1.4, so only a device that needs one more often does), or drain a USB endpoint. The rules:
 
 - start them in `:open` (they then inherit the add-on's context classloader), mark them daemon, and name them after the driver, what they do and the device (`nova-io-10.0.0.9`);
 - stop them in `:close!`, within `CLOSE_MS`;
@@ -456,7 +460,7 @@ This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s1
 - **Empty frame** (go dark): one packet, flags `LAST`, total 0, index 0, count 0, the duration of one frame interval, and no points.
 - **Close** (the stream ends): one packet, flags `CLOSE`. Frame number, total, index, count and duration are all 0, and there are no points. It is the last packet of the stream. If the stream's last send is stuck when Laser Show stops it, the close packet may come from a different source port.
 
-Laser Show sends frames at its frame rate (60 fps by default), and resends the current frame when nothing changes, so a healthy stream never goes quiet for long.
+Laser Show sends frames at its frame rate (60 fps by default), and sends the newest frame again when no new one comes, so a healthy stream is never quiet for much more than 200 ms (50 ms at 60 fps, §1.4).
 
 ### 3.3 Examples
 

@@ -98,21 +98,27 @@
                (select-keys first-msg [:seq :channel-id :has-config? :service-id
                                        :service-mode :close? :tags])))))))
 
+(defn- config-to-config-us
+  "µs between the frames from port that carried the configuration."
+  [port]
+  (let [ts (into [] (comp (filter (comp #{port} :port)) (filter :has-config?) (map :timestamp))
+                 (dac/frames *dac*))]
+    (mapv - (rest ts) ts)))
+
 (deftest config-repeats-within-250ms-test
-  (testing "No frame goes out more than 250 ms (engine clock) after the last config"
-    (let [engine (start-engine! (constantly frame) :output-config oc/standard-config)]
-      (is (dac/wait-for! #(<= 4 (count (filter :has-config? (dac/frames *dac*)))) 3000)
-          "config repeats")
-      (se/stop! engine)
-      (let [fs (dac/frames *dac*)]
-        (is (:has-config? (first fs)))
-        (doseq [[last-config-ts msg] (rest (reductions (fn [[ts _] m]
-                                                         [(if (:has-config? m) (:timestamp m) ts) m])
-                                                       [(:timestamp (first fs)) (first fs)]
-                                                       (rest fs)))]
-          (is (< (- (:timestamp msg) last-config-ts) 250000)
-              (str "seq " (:seq msg) " is " (- (:timestamp msg) last-config-ts)
-                   " µs after the last config")))))))
+  (testing "From one config to the next at most 250 ms (engine clock; Stream §2.2): at 60 fps, and at
+            6 fps (frames 166.7 ms apart) lit and empty. The fixture's check holds every frame to it too"
+    (doseq [[fps provided frames-to-wait] [[60 frame 30] [6 frame 6] [6 [] 6]]]
+      (let [engine (start-engine! (constantly provided) :fps fps :output-config oc/standard-config)
+            port (port-of engine)
+            mine #(filterv (comp #{port} :port) (dac/frames *dac*))
+            label (str fps " fps, " (if (seq provided) "lit" "empty"))]
+        (is (dac/wait-for! #(<= frames-to-wait (count (mine))) 3000) label)
+        (se/stop! engine)
+        (is (:has-config? (first (mine))) label)
+        (let [gaps (config-to-config-us port)]
+          (is (seq gaps) (str label ": the config repeats"))
+          (is (every? #(<= % 250000) gaps) (str label ": " gaps " µs from config to config")))))))
 
 (deftest samples-match-quantized-input-test
   (doseq [[output-config expected]
@@ -234,7 +240,8 @@
 (deftest failed-sends-leave-the-config-due-test
   (testing "Stream §2.2: sends that fail while the config falls due (the network went away) don't
             count as sending it, so the first frame once they work again carries it"
-    (breaks! :sequence)
+    ;; Nothing reaches the DAC for 300 ms, so the config can't be there every 250 ms
+    (breaks! :sequence :config)
     (let [failing? (atom false)
           send-packet-to hello/send-packet-to]
       (with-redefs [hello/send-packet-to (fn [& args]

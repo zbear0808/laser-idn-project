@@ -237,6 +237,72 @@
       (is (= 0.0 (clip-start id)) "the clip didn't move")
       (is (= before (undo-count)) "nothing was committed"))))
 
+(defn- previewed-cue
+  "The cue the timeline canvas draws for the drag in progress (its
+   interaction state's :preview-value), or nil."
+  []
+  (ui/on-fx-thread
+   #(let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
+      (some-> canvas .getUserData :interaction deref :preview-value :cue))))
+
+(deftest timeline-end-marker-drawn-in-trims-the-loop
+  ;; The end marker is drawn and grabbed only while the loop is off
+  ;; (layout/end-beat), so the loop here is off; the trim keeps it inside
+  ;; the show all the same, for when it's switched on.
+  (let [robot (ui/robot)
+        span (fn [cue] [(:timeline/length cue) (:loop cue)])
+        committed #(span (get-in (state/get-raw-state) (show-path)))
+        as-set [4.0 {:enabled? false :start 1.0 :duration 3.0}]
+        trimmed [3.0 {:enabled? false :start 1.0 :duration 2.0}]]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? false :start 1.0 :duration 3.0}})
+    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
+    (ui/wait-for! #(= as-set (committed)))
+    (let [before (undo-count)]
+      ;; 50 px per beat: the end marker at beat 4, high in the ruler (above
+      ;; the loop band), drawn in 50 px to beat 3
+      (ui/drag-by! robot "#timeline-canvas" 200 12 -50 0 {:steps 5 :hold? true})
+      (testing "while dragging, the preview ends the loop at the new end"
+        (ui/wait-for! #(= trimmed (some-> (previewed-cue) span)))
+        (is (= trimmed (some-> (previewed-cue) span)))
+        (is (= as-set (committed)) "nothing committed yet"))
+      (ui/release! robot)
+      (testing "released, the show and its loop end at 3, in one undo step"
+        (ui/wait-for! #(= trimmed (committed)))
+        (is (= trimmed (committed)))
+        (is (= (inc before) (undo-count))))
+      (testing "one Undo puts both back"
+        (events/dispatch! {:event/type :edit/undo})
+        (ui/wait-for! #(= as-set (committed)))
+        (is (= as-set (committed)))))))
+
+(deftest timeline-loop-dragged-past-the-end-stops-there
+  (let [robot (ui/robot)
+        loop-of #(:loop (get-in (state/get-raw-state) (show-path)))
+        as-set {:enabled? true :start 1.0 :duration 2.0}
+        stopped {:enabled? true :start 2.0 :duration 2.0}]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
+    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? true :start 1.0 :duration 2.0}})
+    (ui/wait-for! #(= as-set (loop-of)))
+    (let [before (undo-count)]
+      ;; 50 px per beat: the loop band (the ruler's bottom 6 px) grabbed in
+      ;; its middle, beat 2, and dragged 100 px right, to end at beat 5
+      (ui/drag-by! robot "#timeline-canvas" 100 33 100 0 {:steps 5 :hold? true})
+      (testing "while dragging, the preview stops the loop at the show's end, its length kept"
+        (ui/wait-for! #(= stopped (some-> (previewed-cue) :loop)))
+        (is (= stopped (some-> (previewed-cue) :loop)))
+        (is (= as-set (loop-of)) "nothing committed yet"))
+      (ui/release! robot)
+      (testing "released, it stops there too, in one undo step"
+        (ui/wait-for! #(= stopped (loop-of)))
+        (is (= stopped (loop-of)))
+        (is (= (inc before) (undo-count))))
+      (testing "one Undo puts it back"
+        (events/dispatch! {:event/type :edit/undo})
+        (ui/wait-for! #(= as-set (loop-of)))
+        (is (= as-set (loop-of)))))))
+
 
 (defn- scene-min-y ^double [^javafx.scene.Node n]
   (.getMinY (.localToScene n (.getBoundsInLocal n))))

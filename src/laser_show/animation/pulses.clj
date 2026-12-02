@@ -223,20 +223,23 @@
 (defn- smoothstep ^double [^double t]
   (* t t (- 3.0 (* 2.0 t))))
 
-(defn- nearer
-  "to, moved by whole turns of span to the side of from it is nearer."
+(defn- turns
+  "How many whole turns of span lie between from and the copy of to nearest
+   it, the rounded (to - from) / span; 0 without a span."
   ^double [^double from ^double to ^double span]
   (if (pos? span)
-    (let [d (- to from)]
-      (+ from (- d (* span (Math/rint (/ d span))))))
-    to))
+    (Math/rint (/ (- to from) span))
+    0.0))
 
 (defn step-value
   "A Step's value: the position step-index gives for the press count, among
    the palette's :values in the order typed, when there are any, else :steps
    even steps from :min to :max. With :glide it moves there from the last
    position over that many beats (smoothstep), and with :wrap? the shorter
-   way round, a circle of :max - :min, or of 360 for a palette (hues)."
+   way round its circle: from :min to :max, or 360 from :min for a palette
+   (hues, from 0). A glide round that passes an end of the circle carries on
+   from its other end, so the Step stays inside its own range, and the
+   parameter it drives isn't held at its declared end."
   ^double [{:keys [order glide wrap? values min max] :as config} pulse]
   (let [n (position-count config)
         k (long (or (:count pulse) 0))
@@ -245,9 +248,16 @@
         beats (double (or (:beats pulse) 0.0))]
     (if (and (pos? k) (pos? glide) (< beats glide))
       (let [from (position config n (step-index order n (dec k)))
-            span (if (seq values) 360.0 (- (double (or max 1.0)) (double (or min 0.0))))
-            to (if wrap? (nearer from to span) to)]
-        (+ from (* (smoothstep (/ beats glide)) (- to from))))
+            lo (double (or min 0.0))
+            hi (if (seq values) (+ lo 360.0) (double (or max 1.0)))
+            span (- hi lo)
+            round (if wrap? (turns from to span) 0.0)
+            v (+ from (* (smoothstep (/ beats glide)) (- (- to (* round span)) from)))]
+        (cond
+          (zero? round) v
+          (> v hi) (- v span)
+          (< v lo) (+ v span)
+          :else v))
       to)))
 
 (defn energy

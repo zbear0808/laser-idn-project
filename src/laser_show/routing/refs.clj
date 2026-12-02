@@ -8,8 +8,7 @@
    - the :target of every item and group, recursively (cue chain items,
      timeline clips and group clips), and of every timeline track and folder,
      a ref inside a union too;
-   - the preview's [:config :preview :grid-cells i :target] and
-     [:config :preview :zone-group-filter];
+   - the preview's [:config :preview :grid-cells i :target];
    - the grid's column defaults, [:grid :column-targets col], and the
      show's, [:config :default-target] (Z4);
    - every zone map's lanes and overrides, [:zone-maps id :lanes i] and
@@ -67,16 +66,6 @@
   (if (and (some? id) (contains? smap id))
     [true (get smap id)]
     [false id]))
-
-(defn- rewrite-value
-  "A value that can't be absent (the preview filter): re-pointed, or
-   else-value when its new value is nil."
-  [id smap else-value]
-  (let [[found? new] (replaced smap id)]
-    (cond
-      (not found?) id
-      (nil? new) else-value
-      :else new)))
 
 
 ;; A target (zones plan Z4): one ref, or a union
@@ -413,10 +402,6 @@
                                               (let [[found? new] (replaced smap (get cell :target))]
                                                 (if (and found? (contains? cell :target)) (assoc cell :target new) cell)))
                                             cells))))}
-   {:kind :preview-filter
-    :replace (fn [state smap]
-               (update-in-same state [:config :preview :zone-group-filter]
-                               #(rewrite-value % smap :all)))}
    {:kind :column-targets
     :replace (fn [state smap]
                (update-in-same state [:grid]
@@ -440,11 +425,10 @@
    A nil new clears it: the ref leaves a target (a union keeps its other
    refs; with none left the key goes and the level inherits), a column
    default goes, the show default is none (All), a map lane is left empty
-   and an override goes; a preview cell shows the master view (nil) and
-   the preview filter :all; a zone pattern drops it from its places and
-   steps, and a source of it goes (map-pattern-refs). Membership lists are
-   left alone. Returns state itself (identical?) when nothing names an old
-   id."
+   and an override goes; a preview cell shows the master view (nil); a
+   zone pattern drops it from its places and steps, and a source of it
+   goes (map-pattern-refs). Membership lists are left alone. Returns state
+   itself (identical?) when nothing names an old id."
   [state smap]
   (if (empty? smap)
     state

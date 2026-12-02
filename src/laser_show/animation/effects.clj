@@ -163,6 +163,25 @@
   [effect-id params]
   (merge (get-default-params effect-id) params))
 
+(defn- in-declared-ranges
+  "params with what a modulator gives each parameter effect-def declares a
+   :min or :max for kept in that range: a modulator config's value wherever
+   it is evaluated (mod/bounded), and, when from-keyframes? (the values of a
+   keyframe animation), each number now. A switched-off modulator's value
+   is clamped with its modulator (follow-up #5), and a plain number isn't:
+   it is the user's (follow-up #15;
+   plans/2026-12-01-agent-practices-review/00-overview.md@40257272)."
+  [params effect-def from-keyframes?]
+  (reduce (fn [ps {:keys [key min max]}]
+            (let [v (get ps key)]
+              (cond
+                (not (or (number? min) (number? max))) ps
+                (mod/modulator-config? v) (assoc ps key (mod/bounded v min max))
+                (and from-keyframes? (number? v)) (assoc ps key (mod/within v min max))
+                :else ps)))
+          params
+          (:parameters effect-def)))
+
 
 
 ;; Effect Instance Checking
@@ -266,6 +285,9 @@
    
    For spatial keyframe drivers (point-index, pos-x, pos-y, radial), creates synthetic
    per-point modulator configs that get evaluated per-point by make-param-resolver.
+
+   What a modulator or a keyframe animation gives a parameter stays inside
+   the :min and :max the effect declares for it (in-declared-ranges).
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
@@ -298,7 +320,7 @@
                             :else
                             (:params effect-instance))
               
-              merged-params (merge-with-defaults effect-id user-params)]
+              merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
           ;; Note: We pass merged-params (may contain modulators) to the transducer factory
           ;; The transducer is responsible for resolving them (either globally or per-point)
           ;; frame-ctx now includes :timing-ctx for modulator beat accumulation
@@ -537,16 +559,20 @@
   "An effect instance's parameters at timing-ctx, as its transducer would
    get them (make-effect-transducer, without a spatial driver): an enabled
    keyframe animation's, else its params, over the effect's defaults, each
-   modulator resolved once (resolve-params-global); then each :modulatable?
-   choice a modulator gave a number picks its choice by index (choice-at).
-   For a zone-stage effect, which no transducer reads (vibe Phase 8)."
+   modulator resolved once (resolve-params-global), what a modulator or the
+   keyframes give a parameter inside its declared range
+   (in-declared-ranges); then each :modulatable? choice a modulator gave a
+   number picks its choice by index (choice-at). For a zone-stage effect,
+   which no transducer reads (vibe Phase 8)."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
+        effect-def (get-effect effect-id)
         km (:keyframe-modulator effect-instance)
-        user-params (if (and km (:enabled? km))
+        keyframes? (boolean (and km (:enabled? km)))
+        user-params (if keyframes?
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
-        resolved (resolve-params-global (merge-with-defaults effect-id user-params)
+        resolved (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframes?))
                                         (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)]
     (reduce (fn [params {:keys [key type choices modulatable?]}]
               (let [v (get params key)]
@@ -554,7 +580,7 @@
                   (assoc params key (choice-at choices v))
                   params)))
             resolved
-            (:parameters (get-effect effect-id)))))
+            (:parameters effect-def))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

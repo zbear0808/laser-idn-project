@@ -6,7 +6,6 @@
    - Dialog management
    - The status bar's notice (clearing it)
    - Where the divider between a tab and the preview sits
-   - Preview zone filtering
    - Preview grid layout"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
@@ -128,22 +127,6 @@
     {:state (assoc-in state [:config :window :grid-split] (double position))}
     {}))
 
-(defn- handle-preview-set-zone-filter
-  "Set the preview zone group filter.
-   
-   Filter values:
-   - nil: show all content (master view, ignores routing)
-   - :all: show only content routed to :all zone group
-   - :left, :right, etc.: show only content routed to that zone group"
-  [{:keys [state] :as event}]
-  (let [;; :fx/event is the selected item from combo-box (a map with :id key)
-        evt (:fx/event event)
-        zone-group-id (if (map? evt)
-                        (:id evt)
-                        evt)]
-    (log/debug "Setting preview zone filter:" zone-group-id)
-    {:state (assoc-in state [:config :preview :zone-group-filter] zone-group-id)}))
-
 (defn- parse-grid-layout
   "Parse grid layout string like '2x2' to [cols rows]."
   [s]
@@ -221,7 +204,6 @@
     :ui/clear-notice (handle-ui-clear-notice event)
     :ui/confirm (handle-ui-confirm event)
     :ui/set-grid-split (handle-ui-set-grid-split event)
-    :preview/set-zone-filter (handle-preview-set-zone-filter event)
     :preview/set-grid-layout (handle-preview-set-grid-layout event)
     :preview/set-cell-zone (handle-preview-set-cell-zone event)
     :preview/open-zone-selector (handle-preview-open-zone-selector event)

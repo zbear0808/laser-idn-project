@@ -63,7 +63,7 @@
       "transport" (timing/handle event)  ; Transport grouped with timing
       "show-clock" (timing/handle event)  ; What the show clock reports back
       "ui" (ui/handle event)
-      "preview" (ui/handle event)  ; Preview settings (zone filter) -> UI handler
+      "preview" (ui/handle event)  ; Preview settings (grid layout, cells) -> UI handler
       "project" (project/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)

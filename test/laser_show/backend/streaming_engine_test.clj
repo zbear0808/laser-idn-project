@@ -165,6 +165,28 @@
         (is (near? 60.0 (:draw-fps s)))
         (is (false? (:scan-limited? s)))))))
 
+(deftest stats-see-past-send-jitter-test
+  (testing "the projector keeps up with the sends on average unless frames take longer to draw
+            than the time between them (Stream §3.3), so jitter in the sends alone doesn't make
+            the scan rate the limit"
+    (let [run (fn [intervals-us duration-us]
+                (first (reduce (fn [[stats t] dt]
+                                 (let [t (+ t (* 1000 dt))]
+                                   [(update-stats stats t duration-us 1 16666) t]))
+                               [(se/get-stats (se/create-engine "127.0.0.1" (constantly []))) 0]
+                               intervals-us)))
+          near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
+      (testing "an idle projector: empty frames of one interval, 16 666 µs, sent 15.0 and 18.4 ms
+                apart in turn"
+        (let [s (run (take 60 (cycle [15000 18400])) 16666)]
+          (is (false? (:scan-limited? s)))
+          (is (near? (:send-fps s) (:draw-fps s)) (str (:draw-fps s) " fps drawn, " (:send-fps s) " sent"))))
+      (testing "20 ms frames sent every 16.7 ms: limited by the scan rate, at about 50 fps"
+        (let [s (run (repeat 60 16667) 20000)]
+          (is (true? (:scan-limited? s)))
+          (is (near? 50.0 (:draw-fps s)))
+          (is (near? 60.0 (:send-fps s))))))))
+
 (defn- eventually
   "Wait up to 2 s for (pred) to be true; its last value."
   [pred]
@@ -411,7 +433,8 @@
                                              (do (swap! attempts inc)
                                                  (throw (java.net.SocketException. "test: Network is unreachable")))
                                              (apply send-packet-to args)))]
-        (with-clock-engine {:skip [:sequence]}
+        ;; The network is gone for 300 ms, so the config can't be there every 250 ms either
+        (with-clock-engine {:skip [:sequence :config]}
           (fn [fake engine port]
             (let [a (publish!)]
               (is (dac/wait-for! #(seq (sent fake port [a])) 1000) "a frame goes out first")
@@ -422,6 +445,137 @@
               (is (<= 2 @attempts 30) (str @attempts " sends tried in 300 ms"))
               (is (.isAlive ^Thread @(:thread engine))))))))
     (output-errors/clear!)))
+
+
+;; The longest an engine goes between sends (Stream §2.2, Hello §7.2;
+;; plans/2026-12-02-idn-conformance/00-overview.md@40257272, Round 3)
+
+(def ^:private longest-send-gap-ms
+  "The longest an engine may go from one send to the next, by frame rate:
+   3 frame intervals, one interval and 35 ms, or 200 ms, whichever is least.
+   Paced by the show clock, the newest frame goes out again that long after
+   the last send."
+  {1 200.0 3 200.0 5 200.0 10 135.0 20 85.0})
+
+(def ^:private own-send-pace-ms
+  "How often an engine pacing itself sends, by frame rate: every frame
+   interval, and every 200 ms below 5 fps, which counts as 5."
+  {1 200.0 3 200.0 5 200.0 10 100.0 20 50.0})
+
+(defn- send-gaps-ms
+  "The ms from each frame to the next, by the frames' own timestamps (the
+   engine's clock)."
+  [frames]
+  (let [ts (mapv :timestamp frames)]
+    (mapv #(/ (- (long %2) (long %1)) 1000.0) ts (rest ts))))
+
+(deftest longest-send-gap-by-frame-rate-test
+  (testing "3 intervals, one interval and 35 ms, or 200 ms, whichever is least: 60 fps keeps its
+            keepalive of 3 intervals"
+    (let [max-gap-ns #'se/max-gap-ns]
+      (is (= {120 24999999 60 49999998 30 68333333 20 85000000 10 135000000 6 200000000 5 200000000
+              1 200000000}
+             (into {} (for [fps [120 60 30 20 10 6 5 1]]
+                        [fps (max-gap-ns (quot 1000000000 fps))]))))))
+  (testing "an engine asked for less than 5 fps runs at 5, a frame every 200 ms, and says so to its
+            driver (:fps in :open's ctx)"
+    (is (= [5 5 5 6 60] (mapv #(:fps (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly [])
+                                                               :fps %))
+                              [1 3 5 6 60])))))
+
+(deftest engine-sends-again-before-the-longest-gap-test
+  (testing "at 1, 3, 5, 10 and 20 fps, paced by itself and by a show clock whose ticks stop, an
+            engine sends the newest frame again before its longest gap passes, so its IDN config is
+            never more than 250 ms from the last (Stream §2.2) and its link never idles for the
+            1 s timeout (Hello §7.2)"
+    (let [fake (dac/start!)
+          frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
+          cases (vec (for [fps [1 3 5 10 20] clock? [false true]] [fps clock?]))
+          ticks-ended (atom nil)
+          ended (atom nil)]
+      (show-time/reset-runtime!)
+      (show-time/set-clock-running! true)
+      (let [engines (mapv (fn [[fps clock?]]
+                            (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps fps
+                                              :output-config oc/standard-config
+                                              :frame-signal (when clock? show-time/frame-signal)))
+                          cases)
+            ports (atom [])]
+        (try
+          (run! se/start! engines)
+          (reset! ports (mapv local-port engines))
+          ;; Ticks for 300 ms, then none: the clock-paced engines go on alone
+          (let [t0 (System/nanoTime)]
+            (doseq [k (range 18)]
+              (park-until! (+ t0 (* k 16666667)))
+              (publish!)))
+          (reset! ticks-ended (System/nanoTime))
+          (Thread/sleep 1200)
+          (finally
+            (reset! ended (System/nanoTime))
+            (se/stop-all! engines)
+            (show-time/set-clock-running! false)
+            (show-time/reset-runtime!)))
+        (is (dac/wait-for! #(= (count engines) (count (filter (comp #{hello/CMD_RT_CLOSE} :cmd)
+                                                              (dac/messages fake))))
+                           2000)
+            "every engine sent its close pair")
+        (doseq [[[fps clock?] port] (map vector cases @ports)
+                :let [label (str fps " fps, " (if clock? "paced by the clock" "paced by itself"))
+                      fs (filterv (comp #{port} :port) (dac/frames fake))
+                      gaps (send-gaps-ms fs)
+                      ;; From the last frame to the stop, which has no frame after it
+                      tail (when (seq fs) (/ (- (long @ended) (long (:ns (peek fs)))) 1e6))
+                      ;; Once the ticks are long gone: the keepalive, or the engine's own pace
+                      steady (send-gaps-ms (filterv #(> (long (:ns %)) (+ (long @ticks-ended) 250000000)) fs))
+                      pace ((if clock? longest-send-gap-ms own-send-pace-ms) fps)]]
+          (is (<= 4 (count gaps)) (str label ": " (count gaps) " gaps"))
+          (is (every? #(<= % (+ (longest-send-gap-ms fps) 30.0)) (cond-> gaps tail (conj tail)))
+              (str label ": gaps of " (vec (distinct (map #(Math/round (double %)) gaps)))
+                   " ms, then " (some-> tail double Math/round) " ms to the stop"))
+          (is (and (<= 2 (count steady)) (every? #(<= (- pace 15.0) % (+ pace 30.0)) steady))
+              (str label ": every " pace " ms once the ticks are gone, not "
+                   (vec (distinct (map #(Math/round (double %)) steady))))))
+        (let [found (dac/violations fake)]
+          (is (empty? found) (pr-str (take 5 found))))
+        (dac/stop! fake)))))
+
+(deftest engine-paces-itself-once-the-clock-stops-test
+  (testing "a 10 fps engine that 60 ticks a second paced for 1 s paces itself once the clock
+            stops: a frame every 100 ms from then, not first the 5 s of deadlines the ticks ran up"
+    (let [fake (dac/start!)
+          frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
+          engine (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
+                                   :output-config oc/standard-config :frame-signal show-time/frame-signal)
+          stopped (atom nil)]
+      (show-time/reset-runtime!)
+      (show-time/set-clock-running! true)
+      (try
+        (se/start! engine)
+        (let [port (local-port engine)
+              t0 (System/nanoTime)]
+          (doseq [k (range 60)]
+            (park-until! (+ t0 (* k 16666667)))
+            (publish!))
+          (reset! stopped (System/nanoTime))
+          (show-time/set-clock-running! false)
+          (Thread/sleep 700)
+          (let [looked (System/nanoTime)
+                fs (filterv (comp #{port} :port) (dac/frames fake))
+                [before after] (split-with #(< (long (:ns %)) (long @stopped)) fs)
+                gaps (send-gaps-ms (cons (last before) after))
+                tail (/ (- looked (long (:ns (peek fs)))) 1e6)]
+            (is (<= 6 (count after)) (str (count after) " frames in the 700 ms after the clock stopped"))
+            (is (every? #(<= % 130.0) (conj gaps tail))
+                (str "gaps of " (vec (distinct (map #(Math/round (double %)) gaps))) " ms from the last tick's frame, then "
+                     (Math/round (double tail)) " ms without one"))))
+        (finally
+          (se/stop! engine)
+          (show-time/set-clock-running! false)
+          (show-time/reset-runtime!)
+          (let [found (dac/violations fake)]
+            (is (empty? found) (pr-str (take 5 found))))
+          (dac/stop! fake))))))
 
 
 ;; Through a driver (plans/2026-11-19-output-drivers/01@639000ae §1, 02 D1)
@@ -521,10 +675,10 @@
                                              (if (and @slow-tick (= @slow-tick @woken-for))
                                                (< 2 (swap! polls inc))
                                                true))})]
-      ;; At 1 fps no keepalive of a (3 s on) is under way when b is published, and a
-      ;; stalled JVM can't stretch b's polls (about 1 ms) past one interval into a skip
+      ;; At 5 fps, the lowest, no keepalive of a (200 ms on) is under way when b is published,
+      ;; and a stalled JVM can't stretch b's polls (about 1 ms) past one interval into a skip
       ;; (case C)
-      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 1}
+      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
         (fn [engine]
           (let [a (publish!)]
             (is (dac/wait-for! #(some #{(mod a 1000)} (sent-ticks rec)) 1000) "a ready driver gets the tick at once")
@@ -546,9 +700,9 @@
     (let [woken-for (atom nil)
           blocked-tick (atom nil)
           rec (rd/recording-driver {:ready #(not (and @blocked-tick (= @blocked-tick @woken-for)))})]
-      ;; At 10 fps it asks for 100 ms before it skips b, and no keepalive (300 ms on) wakes
+      ;; At 5 fps it asks for 200 ms before it skips b, and no keepalive (200 ms on) wakes
       ;; it for b again while the test looks for a poll
-      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 10}
+      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
         (fn [engine]
           (let [a (publish!)]
             (is (dac/wait-for! #(some #{(mod a 1000)} (sent-ticks rec)) 1000))

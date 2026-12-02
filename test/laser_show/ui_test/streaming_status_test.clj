@@ -216,12 +216,15 @@
 ;; there in all 3 runs since 2026-11-23 (21.4, 22.5 and 23.1 fps) and passes
 ;; on Windows, Linux and locally. A 1 001-sample frame at 25 000 pts/s scans
 ;; for 40 ms and the engine sends up to 60 frames a second, so the card
-;; should say about 25 fps. But :draw-fps is 10^6 over the smoothed
-;; max(send interval, frame duration) (streaming-engine/update-stats): a send
-;; more than 40 ms after the one before lowers it, and nothing raises it
-;; above 25. On the slow runner sends come late often enough to bring it
-;; under the test's 24-26. At background priority (`taskpolicy -b`) they come
-;; so late that within the test's 3 s it never says "limited by scan rate".
+;; should say about 25 fps. Those runs took :draw-fps from each frame's
+;; max(send interval, frame duration), smoothed, so a send more than 40 ms
+;; after the one before lowered it. streaming-engine/update-stats now smooths
+;; the two apart and takes the larger (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
+;; Round 2): 25 fps while the sends average under 40 ms apart, which a macOS
+;; CI run would have to show before the tag goes. Sends further apart than
+;; that (at background priority, `taskpolicy -b`, they were) make the sends,
+;; not the scan, the limit, and the card rightly doesn't say "limited by scan
+;; rate".
 (deftest ^:flaky-mac projector-status-says-when-the-scan-rate-limits-the-fps-test
   (let [robot (ui/robot)
         lit (vec (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]

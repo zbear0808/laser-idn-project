@@ -1,9 +1,10 @@
-;; Reflection and case performance warnings allowed per file outside the
-;; output path (laser-show.reflection-check, agent practices 04 §5). Counts
-;; only go down: when the check names a file below its count, lower the count
-;; in the same commit; never raise one, hint the call. The output path (idn,
-;; backend, output, animation, routing, services, views/components/preview.clj)
-;; allows none, so it has no entries. Delete this file when it is empty.
+;; Reflection and case performance warnings per file outside the output path
+;; (laser-show.reflection-check, agent practices 04 §5). The check fails on a
+;; file over its count and on one under it: lower the count in the commit
+;; that hinted the call, and delete the entry of a file with none. Never
+;; raise one: hint the call. The output path (idn, backend, output,
+;; animation, routing, services, views/components/preview.clj) allows none,
+;; so it has no entries. Delete this file when it is empty.
 {"laser_show/app.clj" 2
  "laser_show/events/core.clj" 1
  "laser_show/events/handlers/keyframe.clj" 2
@@ -12,7 +13,6 @@
  "laser_show/experiments/dnd_repro.clj" 2
  "laser_show/input/link.clj" 1
  "laser_show/input/midi.clj" 1
- "laser_show/profiling/async_profiler.clj" 8
  "laser_show/profiling/jfr_profiler.clj" 13
  "laser_show/state/rig_store.clj" 1
  "laser_show/state/serialization.clj" 6

@@ -1079,7 +1079,7 @@
         (rx/stop! receiver)))))
 
 
-;; drain! during a Stop that outlasts its wait (plans/2026-12-01-agent-practices-review/09 §5)
+;; drain! during a Stop that outlasts its wait (plans/2026-12-01-agent-practices-review/09@40257272 §5)
 
 (deftest drain-during-a-slow-stop-closes-every-session-test
   (testing "four engines whose sends block 1.5 s and whose :close! blocks 600 ms: their Stop takes

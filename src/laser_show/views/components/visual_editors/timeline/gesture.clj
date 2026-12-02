@@ -174,10 +174,11 @@
 
 
 (defn preview
-  "The cue as it would be if the gesture were released now."
+  "The cue as it would be if the gesture were released now, its loop kept
+   inside it as the commit keeps it (model/loop-inside)."
   [cue gesture opts]
   (if-let [op (and (:moved? gesture) (:op gesture))]
-    (model/apply-op cue op opts)
+    (model/loop-inside cue (model/apply-op cue op opts))
     cue))
 
 

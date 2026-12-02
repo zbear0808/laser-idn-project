@@ -1,6 +1,6 @@
 ---
 name: targeted-ui-testing
-description: Use targeted TestFX UI tests while working; the complete UI and unit suites run on CI before the merge and once locally on the merged tree. Also how to show a change to frames with contact sheets.
+description: Use targeted TestFX UI tests while working; the complete UI and unit suites run once locally on the merged tree before it goes into master, and on CI after the push. Also how to show a change to frames with contact sheets.
 ---
 
 # Targeted UI testing workflow
@@ -31,7 +31,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
    clj -M:win:test <part-of-test-name>
    ```
 
-6. While you work, run focused tests locally (steps 3–5). The full UI and unit matrix runs on CI before the merge (a PR for integration branches); a red run gets looked at, not re-run. Whoever integrates runs the full suites once on the merged tree:
+6. While you work, run focused tests locally (steps 3–5). Whoever integrates runs the full suites once on the merged tree before it goes into master, and CI runs the full UI and unit matrix after the push; a red run gets looked at, not re-run:
 
    ```powershell
    clj -M:test-ui:win:test-ui-headless
@@ -45,7 +45,7 @@ Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); withou
 - Prefer a single test var over a namespace when debugging one workflow.
 - Prefer a namespace when several tests cover the same feature area.
 - Do not run the complete TestFX suite after every edit unless the change is cross-cutting or the focused test cannot isolate the affected behavior.
-- A focused pass isn't the whole check: the full matrix still runs on CI before the merge (step 6).
+- A focused pass isn't the whole check: the full suites still run on the merged tree before the merge (step 6).
 
 ## Test design guidance
 
@@ -72,8 +72,16 @@ Use the [project's reactive state rules](../../../docs/CLJFX_STATE_MANAGEMENT.md
 
 A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect: sheet a cue before (on master) and after with `laser-show.test-support.contact-sheet/cue-sheet!` (its docstring says how), read both PNGs, and name them in the as-built note, with what changed between them. A sheet is evidence for the reader, not a test.
 
+By default each laser that's on gets two rows under the master view, labelled with its name and the stage: `render`, what its preview cell shows (composed and fitted, before its calibration), and `sent`, what the laser is sent (after its calibration and its safety zone). Two rows a laser keep a sheet short. A third stage, `calibrated`, is the frame after its projector effects, as its safety stage gets it. The calibrated and sent rows are the engine's own frames (`projector-frame` in `backend/multi_engine.clj`).
+
+- When a difference shows in the render row, the change is upstream of the engine.
+- When only the sent row differs, sheet again with `{:stages [:render :calibrated :sent]}` to find the stage where it starts: in the calibrated row, a projector effect made it; only in the sent row, the safety zone did.
+- `{:stages [:sent]}` draws one row per laser. Any subset of the three, in any order, works.
+
+The sheet plays the cue as if no laser showed the test pattern or Identify. The mismatch sheet of `test/laser_show/routing/legacy_shows_test.clj` has two rows per laser, then a row per preview cell. Its `composed` row is what the golden compares: the composed frame before the fit guard, not `cue-sheet!`'s render row, which is after it. Its `sent` row is what the laser is sent. A change to the fit guard therefore shows only in its sent row.
+
 `LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
 
 ## Completion evidence
 
-When reporting validation, name the focused namespaces or test vars you ran and their results, and the CI run of the merge: its pull request, and whether it was green. Whoever integrates also reports the one local run of the full suites on the merged tree. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.
+When reporting validation, name the focused namespaces or test vars you ran and their results. Whoever integrates also reports the one local run of the full suites on the merged tree, and the CI run on master after the push once it finishes. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.

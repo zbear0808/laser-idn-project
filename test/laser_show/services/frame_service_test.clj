@@ -1,8 +1,9 @@
 (ns laser-show.services.frame-service-test
-  "Tests for frame service, particularly zone filtering behavior.
+  "Tests for frame service, particularly zone routing.
    
    These tests verify:
-   - Preview zone filtering works correctly for UI preview
+   - Frames by zone and the cue destinations don't depend on what the
+     preview shows
    - What the preview shows for a tick's rendered cues (preview-data)
    - Per-item zone routing generates separate frames per zone"
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -29,40 +30,8 @@
 (use-fixtures :each setup-test-state)
 
 
-;; Preview Zone Filter Tests
-;; 
-;; These tests verify the fix for BUG-2026-01-25-2:
-;; Frame service was applying preview zone filter to IDN streaming,
-;; causing frames to be nil when cue destination didn't match preview filter.
-
-
-(deftest get-preview-zone-filter-test
-  (testing "defaults to :all"
-    (is (= :all (frame-service/get-preview-zone-filter))))
-
-  (testing "returns configured filter"
-    (state/assoc-in-state! [:config :preview :zone-group-filter] :left)
-    (is (= :left (frame-service/get-preview-zone-filter))))
-
-  (testing "returns nil when set to nil (master view)"
-    (state/assoc-in-state! [:config :preview :zone-group-filter] nil)
-    (is (nil? (frame-service/get-preview-zone-filter)))))
-
-
-(deftest matches-preview-zone-test
-  (testing "nil preview-zone matches everything (master view)"
-    (is (#'frame-service/matches-preview-zone? nil #{:left}))
-    (is (#'frame-service/matches-preview-zone? nil #{:right}))
-    (is (#'frame-service/matches-preview-zone? nil #{:all}))
-    (is (#'frame-service/matches-preview-zone? nil #{})))
-
-  (testing "matches when final-targets contains preview-zone"
-    (is (#'frame-service/matches-preview-zone? :left #{:left :right}))
-    (is (#'frame-service/matches-preview-zone? :all #{:all})))
-
-  (testing "does not match when final-targets doesn't contain preview-zone"
-    (is (not (#'frame-service/matches-preview-zone? :left #{:right})))
-    (is (not (#'frame-service/matches-preview-zone? :all #{:left :right})))))
+;; Frames by zone don't depend on the preview: when its zone filter applied
+;; to IDN streaming, a cue routed elsewhere got nil frames (BUG-2026-01-25-2).
 
 
 (def ^:private test-timing-ctx
@@ -145,12 +114,12 @@
       (is (= {[5 0] #{:all} [6 0] #{:left}} cue-dests)
           "the cue routed to :left is there too (the bug fix), each with its zones"))))
 
-(deftest test-cue-destinations-not-affected-by-preview-filter
-  (testing "cue-destinations tracking is independent of preview zone filter setting"
-    (doseq [filter-zone [nil :all :left :right :center]]
-      (state/assoc-in-state! [:config :preview :zone-group-filter] filter-zone)
+(deftest test-cue-destinations-not-affected-by-preview-cells
+  (testing "cue-destinations tracks every cue, whatever the preview's cells show"
+    (doseq [target [nil :all :left :right :auto/center]]
+      (state/assoc-in-state! [:config :preview :grid-cells] [{:target target}])
       (is (= #{[5 0] [6 0]} (set (keys (:cue-destinations (frame-service/preview-data (two-cues))))))
-          (str "with filter=" filter-zone)))))
+          (str "with one cell on " target)))))
 
 (deftest test-frame-data-contains-combined-points
   (testing ":points joins every cue's zones, blanked between them"

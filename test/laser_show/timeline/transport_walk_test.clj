@@ -1,6 +1,8 @@
 (ns laser-show.timeline.transport-walk-test
   "A seeded walk of the transport (agent practices 08 §5.3): Play, Stop
-   and Retrigger; shows played, paused, stopped and seeked by hand; grid
+   and Retrigger; shows played, paused, stopped and seeked by hand, made
+   shorter or longer, and their loops switched on or off, dragged and
+   trimmed; grid
    presses (a cue, one that retriggers, and an older file's grid timeline
    that follows timecode); timecode running, stopping and jumping; a CDJ
    playing, pausing and seeking a show that follows it, and loading a
@@ -20,13 +22,15 @@
      the current position takes its cue out, and any report handled again
      at once changes nothing;
    - Stop keeps every intent;
+   - every show's switched-on loop stays inside the show (one switched off
+     may wait past its end until it is switched on again);
    - every playhead (show-time/positions) stays in [0, length] of its
      timeline.
    A failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
    TRANSPORT_FUZZ_SEEDS=<n> for seeds 1 to n."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is]]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
@@ -194,20 +198,31 @@
     [(assoc world :state again) (report-problems world held before after again)]))
 
 (defn- playhead-problems
-  "Every playhead in runtime inside [0, length] of its timeline. A paused
-   one past its end is let be, an open question for now:
-   a-paused-show-seeked-past-its-end-stays-in-range-test."
+  "Every playhead in runtime inside [0, length] of its timeline, a paused
+   one too."
   [state runtime]
-  (for [{:keys [cell accumulated-beats paused?]} (concat (vals (:runs runtime))
-                                                        (map (fn [[k t]] (assoc t :cell k))
-                                                             (remove (comp :stopped? val) (:chase runtime))))
+  (for [{:keys [cell accumulated-beats]} (concat (vals (:runs runtime))
+                                                (map (fn [[k t]] (assoc t :cell k))
+                                                     (remove (comp :stopped? val) (:chase runtime))))
         :let [cue (shows/cue-at state cell)
               length (when (cue-chains/timeline-cue? cue) (model/effective-length cue))
               beats accumulated-beats]
         :when (or (not (number? beats))
                   (neg? (double beats))
-                  (and length (not paused?) (> (double beats) (+ (double length) 1e-9))))]
+                  (and length (> (double beats) (+ (double length) 1e-9))))]
     (str "the playhead of " cell " is at " beats (when length (str ", outside [0, " length "]")))))
+
+(defn- loop-problems
+  "Every show's switched-on loop inside [0, length] of it: loop edits stop
+   at the show's end, Loop on fits the loop in, and an edit that shortens a
+   show trims its loop."
+  [state]
+  (for [id all-shows
+        :let [show (get-in state (shows/show-path id))
+              {:keys [enabled? start duration]} (:loop show)
+              length (model/effective-length show)]
+        :when (and enabled? (> (+ (double start) (double duration)) (+ (double length) 1e-9)))]
+    (str "the loop of " id " runs to " (+ (double start) (double duration)) ", past the show's end at " length)))
 
 (defn- tick
   "[world problems] after n ticks of the show clock: each reads app state,
@@ -244,13 +259,36 @@
 
 (defn- one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
+(defn- length-event
+  "A show played by hand made shorter or longer, as its end handle does
+   (:set-length), now and then back to its clips' end (64 beats)."
+  [^SplittableRandom rng]
+  (let [id (one-of rng manual-shows)]
+    {:event/type :timeline/apply-op :show-id id
+     :op {:op :set-length :beats (when (pos? (.nextInt rng 8))
+                                   (if (= id long-show)
+                                     (* 0.5 (inc (.nextInt rng 64)))
+                                     (* 0.5 (inc (.nextInt rng 8)))))}}))
+
+(defn- loop-event
+  "A show played by hand with its loop switched on or off (the Loop
+   button), dragged, or its end trimmed (the loop band), some of these past
+   the show's end."
+  [^SplittableRandom rng]
+  (let [id (one-of rng manual-shows)]
+    (case (.nextInt rng 3)
+      0 {:event/type :timeline/toggle-loop :show-id id}
+      1 {:event/type :timeline/apply-op :show-id id :op {:op :move-loop :delta (- (* 0.5 (.nextInt rng 33)) 8.0)}}
+      {:event/type :timeline/apply-op :show-id id :op {:op :trim-loop-end :to (* 0.5 (.nextInt rng 81))}})))
+
 (defn- random-step
   "A random step: {:kind :event :event e}, {:kind :tick :n :seed},
    {:kind :mtc :mtc}, {:kind :deck :track :playing? :ms}, {:kind :late
    :back i :of type} (the ith report from the newest the clock made, of
    that type if given), or {:kind
    :quiet}: everything played by hand stopped, so the transport is free
-   again."
+   again. Events include a show's length set (length-event) and its loop
+   edited (loop-event)."
   [^SplittableRandom rng]
   (let [event (fn [e] {:kind :event :event e})
         show #(one-of rng (if (zero? (.nextInt rng 4)) all-shows manual-shows))
@@ -275,7 +313,9 @@
                                      {:state :running :seconds (+ 3595.0 (* 0.5 (.nextInt rng 34))) :fps 25})}
       (< r100 80) {:kind :deck :track (if (zero? (.nextInt rng 5)) opus strobe)
                    :playing? (pos? (.nextInt rng 3)) :ms (* 1000 (.nextInt rng 40))}
-      (< r100 92) {:kind :late :back (.nextInt rng 6) :of (one-of rng [nil :show-clock/cue-ended :show-clock/chase])}
+      (< r100 88) {:kind :late :back (.nextInt rng 6) :of (one-of rng [nil :show-clock/cue-ended :show-clock/chase])}
+      (< r100 90) (event (loop-event rng))
+      (< r100 92) (event (length-event rng))
       (< r100 95) {:kind :quiet}
       (< r100 98) (event {:event/type :timeline/apply-op :show-id (one-of rng [mtc-show cdj-show])
                           :op {:op :set-chase :source (one-of rng [nil :mtc :djlink])}})
@@ -325,7 +365,8 @@
                  (when (and (not (playing? before)) (playing? after) (not (openers type)))
                    [(str type " opened the stopped transport")])
                  (when (and (= :transport/stop type) (or (playing? after) (not= (intents before) (intents after))))
-                   ["Stop didn't keep the intents and close the transport"]))]))))
+                   ["Stop didn't keep the intents and close the transport"])
+                 (loop-problems after))]))))
 
 (defn- new-world []
   (let [state (world-state)]
@@ -371,26 +412,24 @@
   [problem]
   (first (str/split (str/replace (str problem) #"[0-9.]+" "N") #"[{\[#]")))
 
-(deftest ^:pending a-paused-show-seeked-past-its-end-stays-in-range-test
-  ;; Pending: an open question (agent practices, as-built d3). The walk
-  ;; found it (seed 4242, shrunk to: play from 32.5, pause, a tick): a
-  ;; paused show seeked past its end, which the timeline editor's ruler
-  ;; allows (it doesn't clamp a seek to the show), keeps its playhead
-  ;; there, since cue-timing/update-cue-timing ends a timeline only while
-  ;; it runs. Whether such a seek should stop at the end, end the show or
-  ;; start it from 0 as Play does is the owner's to decide; any of them
-  ;; passes this. PENDING_TESTS=1 runs it; it fails today. Once decided,
-  ;; drop the when, and the paused exception in playhead-problems.
-  (when (System/getenv "PENDING_TESTS")
-    (let [k (shows/play-key short-show)
-          s (reduce (fn [s [e t]] (run s e t))
-                    (world-state)
-                    [[{:event/type :timeline/play :show-id short-show} 1000]
-                     [{:event/type :timeline/pause :show-id short-show} 1001]
-                     [{:event/type :timeline/seek :show-id short-show :beat 3.0} 1002]])
-          rt (reduce #(:runtime (show-time/step %1 s nil %2)) show-time/initial-runtime [1003.0 1020.0])]
-      (is (every? #(<= 0.0 (double %) 2.0) (keep (show-time/positions rt) [k]))
-          (str "the 2-beat show's playhead: " (get (show-time/positions rt) k))))))
+(deftest a-paused-show-seeked-past-its-end-stays-in-range-test
+  ;; The timeline editor's ruler can seek past the end, and the show clock
+  ;; ends a timeline only while it runs, so the seek stops at the end
+  (let [k (shows/play-key short-show)
+        s (reduce (fn [s [e t]] (run s e t))
+                  (world-state)
+                  [[{:event/type :timeline/play :show-id short-show} 1000]
+                   [{:event/type :timeline/pause :show-id short-show} 1001]
+                   [{:event/type :timeline/seek :show-id short-show :beat 3.0} 1002]])
+        rt (reduce #(:runtime (show-time/step %1 s nil %2)) show-time/initial-runtime [1003.0 1020.0])]
+    (is (every? #(<= 0.0 (double %) 2.0) (keep (show-time/positions rt) [k]))
+        (str "the 2-beat show's playhead: " (get (show-time/positions rt) k)))
+    (is (= 2.0 (get (show-time/positions rt) k)) "at its end")
+    (is (true? (get-in s [:playback :active-cues k :paused?])) "still paused")
+    (testing "Play from there resumes it at its end, so the next tick ends it, as at the end before"
+      (let [played (run s {:event/type :timeline/play :show-id short-show} 1021)
+            {:keys [reports]} (show-time/step rt played nil 1030.0)]
+        (is (some #(and (= :show-clock/cue-ended (:event/type %)) (= k (:cell %))) reports))))))
 
 (deftest transport-invariants-hold-for-random-steps-test
   (doseq [seed seeds]

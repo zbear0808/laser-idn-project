@@ -1212,3 +1212,27 @@
   (testing "a Step following it steps on each of its presses"
     (is (= 2.0 (mod/resolve-param {:type :step :active? true :source :zone-step :min 0.0 :max 3.0 :steps 4}
                                   (mod/make-context {:time-ms 0.0 :bpm 120.0 :pulses {:zone-step {:count 2 :beats 0.1}}}))))))
+
+
+;; A parameter's declared range (modulation/within, modulation/bounded)
+
+(deftest within-keeps-a-number-inside-its-range-test
+  (is (= [5.0 -5.0 2.5] (mapv #(mod/within % -5.0 5.0) [7.5 -7.5 2.5])) "an end, as a double; inside, as it is")
+  (is (= 3 (mod/within 3 0.0 5.0)) "inside, a long is left a long")
+  (testing "a range with one side"
+    (is (= [-100.0 5.0] (mapv #(mod/within % nil 5.0) [-100.0 7.5])) "no min")
+    (is (= [100.0 -5.0] (mapv #(mod/within % -5.0 nil) [100.0 -7.5])) "no max")
+    (is (= 42.0 (mod/within 42.0 nil nil)) "neither"))
+  (testing "what isn't a number passes through"
+    (is (Double/isNaN (double (mod/within ##NaN -5.0 5.0))) "NaN: the sanitiser drops a point it reaches")
+    (is (= [:chase nil "8"] (mapv #(mod/within % -5.0 5.0) [:chase nil "8"])))))
+
+(deftest a-bounded-modulator-is-clamped-wherever-it-is-evaluated-test
+  (let [ctx (mod/make-context {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 1 7] 1.0}})
+        cc (fn [hi] {:type :midi :channel 1 :cc 7 :min 0.0 :max hi})]
+    (is (= 10.0 (mod/evaluate-modulator (cc 10.0) ctx)) "unbound, as it gives")
+    (is (= 5.0 (mod/evaluate-modulator (mod/bounded (cc 10.0) nil 5.0) ctx)))
+    (is (= 5.0 (mod/resolve-param (mod/bounded (assoc (cc 10.0) :active? false :value 8.0) 0.0 5.0) ctx))
+        "a switched-off one's value too")
+    (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1) 0.5 0.0 0))
+        "compiled per point: pos-x 7.5 at x 0.5")))

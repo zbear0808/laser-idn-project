@@ -724,6 +724,81 @@
     :trim-loop-end :set-length :set-tempo :set-tc-start :set-tc-fps
     :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target})
 
+(defn- within-end
+  "loop ending no later than end, which is at least min-clip-length: its
+   start kept and its end at end when that leaves min-clip-length of it,
+   unless moved? (its length kept, it slides back to end at end); else it
+   slides back, at most end long."
+  [{:keys [start duration] :as lp} end moved?]
+  (let [start (double start)
+        duration (double duration)]
+    (if (and (not moved?) (>= (- end start) min-clip-length))
+      (assoc lp :duration (- end start))
+      (assoc lp :start (max 0.0 (- end duration)) :duration (min duration end)))))
+
+(defn loop-inside
+  "Returns cue with its switched-on loop kept inside the show, or cue
+   itself when the loop needs no change. was is the same timeline before
+   the edit that made cue (nil for a new one); comparing the two tells a
+   show made shorter from an edited loop:
+   - The show got shorter and its loop wasn't touched: a loop that passes
+     the new end ends there, unless less than min-clip-length of it would
+     be left (its start at or past the end, say); then it is switched off
+     where it is. Lengthening the show again brings neither back; Undo
+     does.
+   - The loop was edited (switched on, dragged, trimmed, set): it ends at
+     the show's end. A drag stops there, its length kept; otherwise its
+     start is kept when there is room for the shortest loop, and it slides
+     back when there isn't.
+   - A switched-on loop past the end that no edit touched (an old file's)
+     comes inside the same way at the show's next edit.
+   - A show shorter than min-clip-length has room for no loop: one
+     switched on is switched off.
+   A loop that is switched off may wait past the end until it is switched
+   on again."
+  [was cue]
+  (let [end (double (effective-length cue))
+        {:keys [start duration enabled?] :as lp} (:loop cue)
+        old (:loop was)]
+    (cond
+      (not (and lp (number? start) (number? duration) (cue-chains/timeline-cue? cue)
+                (> (+ (double start) (double duration)) end)))
+      cue
+
+      (< end min-clip-length)
+      (cond-> cue enabled? (assoc-in [:loop :enabled?] false))
+
+      (= lp old)
+      (cond
+        (< end (double (effective-length was)))
+        (if (>= (- end (double start)) min-clip-length)
+          (assoc-in cue [:loop :duration] (- end (double start)))
+          (cond-> cue enabled? (assoc-in [:loop :enabled?] false)))
+
+        enabled? (assoc cue :loop (within-end lp end false))
+        :else cue)
+
+      :else
+      (assoc cue :loop (within-end lp end (and (some? old)
+                                               (= (double duration) (double (:duration old default-clip-length)))
+                                               (not= (double start) (double (:start old 0.0)))))))))
+
+(defn loops-inside
+  "loop-inside over a {key -> cue} map an edit changed, each cue not
+   identical? to old's at its key (nil for a new one); new itself when no
+   loop changes."
+  [old new]
+  (if-not (map? new)
+    new
+    (reduce-kv (fn [acc k cue]
+                 (let [was (get old k)]
+                   (if (identical? cue was)
+                     acc
+                     (let [cue' (loop-inside was cue)]
+                       (if (identical? cue' cue) acc (assoc acc k cue'))))))
+               new
+               new)))
+
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
    (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged.

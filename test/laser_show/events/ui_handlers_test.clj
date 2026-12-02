@@ -324,3 +324,8 @@
            (mapv #(fx/sub-ctx ctx subs/preview-cell-config %) (range 4)))
         "{:zone-group-id x} reads as {:target x}; a cell with both is its target")
     (is (= {:target nil} (fx/sub-ctx ctx subs/preview-cell-config 9)) "a cell past the end: the master view")))
+
+(deftest preview-has-no-zone-filter-test
+  (is (= {} (ui/handle {:event/type :preview/set-zone-filter :fx/event {:id :left} :state base-state}))
+      "the event is gone, like the filter it set: nothing read it")
+  (is (not (contains? (get-in base-state [:config :preview]) :zone-group-filter)) "and a new show has none"))
