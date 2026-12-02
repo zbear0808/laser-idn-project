@@ -193,3 +193,90 @@
         (finally
           (se/stop! engine)
           (dac/stop! fake))))))
+
+
+;; Fragments (Stream §2.1, §6), from literal octets rather than our encoder:
+;; the contract's five points at 8/8 (plans/2026-12-02-idn-conformance/00-overview.md, C1)
+
+(defn- literal-datagram
+  "A datagram from port 1000: the IDN-Hello header (channel message, sequence sq), then octets."
+  [sq octets]
+  {:port 1000 :ns sq
+   :bytes (byte-array (map unchecked-byte (concat [0x40 0x00 (bit-shift-right sq 8) (bit-and sq 0xFF)] octets)))})
+
+(defn- literal-message
+  "A channel message: the 8-octet header, its total size counted, then octets."
+  [cnl chunk-type ts octets]
+  (let [total (+ 8 (count octets))]
+    (concat [(bit-shift-right total 8) (bit-and total 0xFF) cnl chunk-type
+             (bit-and (bit-shift-right ts 24) 0xFF) (bit-and (bit-shift-right ts 16) 0xFF)
+             (bit-and (bit-shift-right ts 8) 0xFF) (bit-and ts 0xFF)]
+            octets)))
+
+(def ^:private c1-configuration
+  "SCWC 3, Routing, service 1, graphic discrete; tags X Y R G B NOP."
+  [0x03 0x01 0x01 0x02 0x42 0x00 0x42 0x10 0x52 0x7E 0x52 0x14 0x51 0xCC 0x40 0x00])
+
+(def ^:private c1-chunk
+  "The chunk: flags 0, duration 160 µs, then five samples of X Y R G B NOP."
+  [0x00 0x00 0x00 0xA0
+   0x81 0x81 0x00 0x00 0x00 0x00
+   0x00 0x00 0xFF 0xFF 0xFF 0x00
+   0x40 0x40 0xFF 0x00 0x00 0x00
+   0x7F 0x7F 0x00 0xFF 0x00 0x00
+   0xC0 0x40 0x00 0x00 0xFF 0x00])
+
+(def ^:private c1-samples
+  [[-127 -127 0 0 0] [0 0 255 255 255] [64 64 255 0 0] [127 127 0 255 0] [-64 64 0 0 255]])
+
+(defn- c1-cut
+  "The chunk with its configuration on channel 0, cut after the given octets
+   of the chunk: a first fragment (0x03, CNL 0xC0, timestamp 4096), then
+   sequels (0xC0, timestamp 4096 + n, CCLF on the last), sequence 1, 2, …"
+  [& cuts]
+  (let [bounds (concat [0] cuts [(count c1-chunk)])
+        parts (mapv #(subvec c1-chunk %1 %2) bounds (rest bounds))
+        last-i (dec (count parts))]
+    (vec (map-indexed (fn [i part]
+                        (literal-datagram (inc i)
+                                          (if (zero? i)
+                                            (literal-message 0xC0 0x03 4096 (concat c1-configuration part))
+                                            (literal-message (if (= i last-i) 0xC0 0x80) 0xC0 (+ 4096 i) part))))
+                      parts))))
+
+(def ^:private fragment-keys
+  [:chunk-type :has-config? :last-fragment? :timestamp :duration-us :once? :fragments :samples])
+
+(deftest reassembles-fragments-test
+  (testing "two fragments cut at a sample, as our encoder cuts: the first carries the whole frame"
+    (let [[first-fragment sequel] (dac/decode-all (c1-cut 16))]
+      (is (= {:chunk-type 0x03 :has-config? true :timestamp 4096 :duration-us 160 :once? false
+              :fragments 2 :samples c1-samples}
+             (select-keys first-fragment fragment-keys)))
+      (is (= {:chunk-type 0xC0 :has-config? false :last-fragment? true :timestamp 4097}
+             (select-keys sequel fragment-keys))
+          "CCLF on a sequel: the last fragment, not a configuration; no samples of its own")))
+  (testing "three, cut inside samples 1 and 2, as DexLogic's sender cuts at any octet (Stream §6)"
+    (let [msgs (dac/decode-all (c1-cut 11 21))]
+      (is (= [c1-samples nil nil] (mapv :samples msgs)))
+      (is (= [nil false true] (mapv :last-fragment? msgs)))
+      (is (= 3 (:fragments (first msgs))))))
+  (testing "a frame is a whole chunk or a first fragment, never a sequel"
+    (is (= [c1-samples] (mapv :samples (dac/frames {:received (atom (c1-cut 16))})))))
+  (testing "a first fragment whose last fragment never came has no samples"
+    (is (nil? (:samples (first (dac/decode-all [(first (c1-cut 16))]))))))
+  (testing "both keep every stream rule"
+    (is (= [] (dac/check (c1-cut 16))))
+    (is (= [] (dac/check (c1-cut 11 21))))))
+
+(deftest fragment-violations-test
+  (testing "a sequel's timestamp is the first fragment's plus its number (Stream §2.1)"
+    (let [[a b] (c1-cut 16)]
+      (is (= #{:fragments} (rules [a (update b :bytes #(doto (aclone ^bytes %) (aset-byte 11 (unchecked-byte 0x05))))])))))
+  (testing "a sequel needs a first fragment before it"
+    (is (= #{:fragments} (rules [(literal-datagram 1 (literal-message 0xC0 0xC0 4097 (subvec c1-chunk 16)))]))))
+  (testing "a chunk gets its last fragment before the next message on its channel"
+    (is (= #{:fragments} (rules [(first (c1-cut 16))
+                                 (literal-datagram 2 (literal-message 0x80 0x02 5000 c1-chunk))]))))
+  (testing "and before the stream ends"
+    (is (= #{:fragments} (rules [(first (c1-cut 16))])))))
