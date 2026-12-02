@@ -11,6 +11,7 @@ A Clojure project for controlling laser shows with multiple projectors using the
 - [Animation System](#animation-system)
 - [IDN Protocol Support](#idn-protocol-support)
 - [Input System](#input-system)
+- [Timeline Shows](#timeline-shows)
 - [Vibe Mode](#vibe-mode)
 - [Testing](#testing)
 - [Current Work](#current-work)
@@ -55,6 +56,30 @@ Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_s
 To play a cue from your keyboard, right-click its cell, choose **Configure Triggers...**, click **Learn Next Input**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. **Settings → Keyboard** turns keyboard triggers on or off for the session.
 
 Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound; Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
+
+## Timeline Shows
+
+The **Shows** tab is the project's library of timelines. Choose **+ New Show** for a blank timeline, or **New Show from Cue** in the cue chain editor to copy a grid cue. The original cue stays in the grid.
+
+- **Find and edit:** type in the search field or click a column header to sort. To change metadata, select the cell, click it again, type, and press Enter. To edit tracks and clips, right-click the row and choose **Open in Editor**.
+- **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show. Space in the table pauses or resumes the show.
+- **Follow MIDI timecode (MTC):** give the show a locked BPM, a duration and a **TC start**, then set **Sync** to **TC**. Beat zero falls at that start time. The project saves the setting, and overlapping shows can't both be enabled from the table. Set Sync to Off to play the show by hand. For an LTC source, use an LTC-to-MTC converter.
+
+In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
+
+[See the Shows tab with a show playing and two shows enabled for timecode.](test-results/shows-library.png)
+
+From the REPL:
+
+```clojure
+;; Copy the cue at A1 into a new show and open the editor on it
+(laser-show.events.core/dispatch!
+  {:event/type :shows/new-from-cue :col 0 :row 0})
+
+;; Open the editor on a show already in the library
+(laser-show.events.core/dispatch!
+  {:event/type :shows/open-editor :show-id show-id})
+```
 
 ## Rekordbox and CDJs
 
@@ -213,45 +238,16 @@ also, if you're looking for live audio bpm syncing use [WLEDAudioSyncRTBeat](htt
 
  This is because features that i want to implement down the road like timecode syncing and tempo adjustment become MUCH harder when you also have to deal with an audio stream, and that's not even considering various formats' audio decoding. 
 
-**Instead**: Use existing tools that can already play various audio formats with tempo adjustment (TouchDesigner, Max for Ableton Live) to handle audio playback and send timecode (MIDI timecode or LTC) to this application. This app will sync to the incoming timecode and/or MIDI messages, (note we don't have a timeline feature yet, but it's planned)
+**Instead**: Play audio in an external tool such as TouchDesigner or Max for Live, and send MIDI timecode to a [timeline show](#timeline-shows).
 
 ## Future Possibilities
 
-The following feature is planned for future development but is not currently being worked on due to its complexity:
+Possible additions to the timeline editor:
 
-### Timeline System
-
-A timeline system for fully pre-recorded shows:
-
-- **Timecode Integration**: Full support for MIDI timecode (MTC) and LTC timecode
-- **Seeking/Scrubbing**: Navigate within the timeline, jump to specific cues
+- **Native LTC input** alongside MIDI timecode
 - **Pre-compilation**: Option to pre-render all IDN frames for maximum stability during playback
 - **Live Recording**: Record MIDI/OSC inputs to record triggered cues and modified effect parameters and play them back
 - **Beat Quantization**: Snap cue triggers to beat boundaries when recording to timeline
-
-
-
-**Status**: the timeline editor works: tracks and clips, play/pause/seek/stop from the
-editor (Space plays from the cursor), timelines stop at their end unless they loop, a
-lockable per-timeline tempo, and a timecode readout and ruler (`Bars | Time`). A timeline
-can follow incoming MIDI timecode (inspector → "Follow timecode: MTC"; beat 0 sits at its
-"Starts at" timecode) from any connected, enabled MIDI input. LTC isn't supported; use an
-LTC→MTC converter.
-Timelines are shows in the Shows tab's library. Make one with "+ New Show" on the Shows
-tab, or copy a grid cue into a new show with "New Show from Cue" in the cue chain editor.
-Open a show with its ✎ (Open in Editor) button, or through the REPL:
-
-```clojure
-;; Copy the cue at A1 into a new show and open the editor on it
-(laser-show.events.core/dispatch!
-  {:event/type :shows/new-from-cue :col 0 :row 0})
-
-;; Open the editor on a show already in the library
-(laser-show.events.core/dispatch!
-  {:event/type :shows/open-editor :show-id show-id})
-```
-
-
 
 For more help, see [`QUICKSTART.md`](QUICKSTART.md).
 
