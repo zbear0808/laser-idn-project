@@ -67,15 +67,20 @@
    :blackout? :wall-ms}. The maps are state's own (the very
    :projector-effects the routing's Decimate budgets come from,
    rig/routing-inputs), so a frame's chain, zone and budget are one state's.
-   Pure."
+   The test pattern's :brightness is clamped as the handler clamps it
+   (test-pattern/clamp-brightness), so state written around the handler
+   can't make the pattern brighter; one that isn't a finite number is nil,
+   and the pattern then fails dark (guard-safety). Pure."
   [state wall-ms]
-  {:projectors (:projectors state)
-   :projector-effects (get-in state [:chains :projector-effects])
-   :calibrating (get-in state [:projector-ui :calibrating-projector-id])
-   :brightness (get-in state [:projector-ui :calibration-brightness] 0.1)
-   :identify (get-in state [:projector-ui :identify])
-   :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
-   :wall-ms wall-ms})
+  (let [brightness (get-in state [:projector-ui :calibration-brightness] 0.1)]
+    {:projectors (:projectors state)
+     :projector-effects (get-in state [:chains :projector-effects])
+     :calibrating (get-in state [:projector-ui :calibrating-projector-id])
+     :brightness (when (and (number? brightness) (Double/isFinite (double brightness)))
+                   (test-pattern/clamp-brightness brightness))
+     :identify (get-in state [:projector-ui :identify])
+     :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
+     :wall-ms wall-ms}))
 
 (defn- report-skips!
   "A calibration effect that throws is skipped and the rest of the chain runs
