@@ -74,6 +74,13 @@
   [img label-width y0 y1]
   (boolean (some #(not= [24 24 24] (apply rgb img %)) (for [x (range label-width) y (range y0 y1)] [x y]))))
 
+(defn- label-pixels
+  "The pixels of row r's label box in img, drawn with layout: label-width
+   wide, a cell high."
+  [img {:keys [cell label-width]} r]
+  (let [y0 (+ 18 1 (* r (inc cell)))]
+    (for [x (range label-width) y (range y0 (+ y0 cell))] (rgb img x y))))
+
 
 ;; sheet!
 
@@ -136,7 +143,15 @@
     (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] small)
     (is (text-in? (png two) 50 19 (+ 19 15)) "its first line")
     (is (second-line? two) "a \\n starts a second line below it")
-    (is (not (second-line? one)) "which a one-line label leaves empty")))
+    (is (not (second-line? one)) "which a one-line label leaves empty")
+    (testing "in a row too short for two lines, they go on one"
+      (let [short-row {:cell 16 :label-width 96}
+            one (temp-png "one-line-16")
+            two (temp-png "two-lines-16")]
+        (contact-sheet/sheet! one [{:label "Laser 1" :frames [[]]}] short-row)
+        (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] short-row)
+        (is (not= (label-pixels (png one) short-row 0) (label-pixels (png two) short-row 0))
+            "so the second line still shows")))))
 
 
 ;; cue-sheet!
@@ -162,7 +177,13 @@
     (testing ":beats and :cell"
       (let [p (temp-png "two-beats")]
         (contact-sheet/cue-sheet! p [0 0] {:state opened :beats [0 2] :cell 20})
-        (is (= (size {:cell 20 :label-width 96} 9 2) (let [img (png p)] [(.getWidth img) (.getHeight img)])))))))
+        (is (= (size {:cell 20 :label-width 96} 9 2) (let [img (png p)] [(.getWidth img) (.getHeight img)])))))
+    (testing "at 16 px cells, too short for a label's two lines"
+      (let [p (temp-png "small-cells")
+            small-cells {:cell 16 :label-width 96}]
+        (contact-sheet/cue-sheet! p [0 0] {:state opened :beats [0] :cell 16})
+        (is (not= (label-pixels (png p) small-cells 1) (label-pixels (png p) small-cells 2))
+            "Laser 1's render and sent rows still name their stage")))))
 
 (defn- rows-drawn
   "The rows cue-sheet! hands sheet! for k in state with opts."
