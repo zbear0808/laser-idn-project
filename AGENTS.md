@@ -31,7 +31,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives) |
-| `profiling/` | Frame profiler, JFR and clj-async-profiler wrappers (`docs/PROFILING.md`) |
+| `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 | `experiments/` | One-off experiments the app doesn't load |
 

@@ -110,9 +110,7 @@
   ;; Device threads that poll, never output: the gamepad's poll loop, and the
   ;; CDJ worker waiting for DeviceFinder to see a player (await-devices!).
   laser-show.input.gamepad {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
-  laser-show.input.djlink {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
-  ;; A profile runs for the duration asked for.
-  laser-show.profiling.async-profiler {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}}
+  laser-show.input.djlink {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}}
 
  :hooks
  {:analyze-call
