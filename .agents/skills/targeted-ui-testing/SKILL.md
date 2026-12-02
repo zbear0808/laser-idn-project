@@ -1,6 +1,6 @@
 ---
 name: targeted-ui-testing
-description: Use targeted TestFX UI tests while working; the complete UI and unit suites run on CI before the merge and once locally on the merged tree. Also how to show a change to frames with contact sheets.
+description: Use targeted TestFX UI tests while working; the complete UI and unit suites run once locally on the merged tree before it goes into master, and on CI after the push. Also how to show a change to frames with contact sheets.
 ---
 
 # Targeted UI testing workflow
@@ -31,7 +31,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
    clj -M:win:test <part-of-test-name>
    ```
 
-6. While you work, run focused tests locally (steps 3–5). The full UI and unit matrix runs on CI before the merge (a PR for integration branches); a red run gets looked at, not re-run. Whoever integrates runs the full suites once on the merged tree:
+6. While you work, run focused tests locally (steps 3–5). Whoever integrates runs the full suites once on the merged tree before it goes into master, and CI runs the full UI and unit matrix after the push; a red run gets looked at, not re-run:
 
    ```powershell
    clj -M:test-ui:win:test-ui-headless
@@ -45,7 +45,7 @@ Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); withou
 - Prefer a single test var over a namespace when debugging one workflow.
 - Prefer a namespace when several tests cover the same feature area.
 - Do not run the complete TestFX suite after every edit unless the change is cross-cutting or the focused test cannot isolate the affected behavior.
-- A focused pass isn't the whole check: the full matrix still runs on CI before the merge (step 6).
+- A focused pass isn't the whole check: the full suites still run on the merged tree before the merge (step 6).
 
 ## Test design guidance
 
@@ -84,4 +84,4 @@ The sheet plays the cue as if no laser showed the test pattern or Identify. The 
 
 ## Completion evidence
 
-When reporting validation, name the focused namespaces or test vars you ran and their results, and the CI run of the merge: its pull request, and whether it was green. Whoever integrates also reports the one local run of the full suites on the merged tree. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.
+When reporting validation, name the focused namespaces or test vars you ran and their results. Whoever integrates also reports the one local run of the full suites on the merged tree, and the CI run on master after the push once it finishes. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.

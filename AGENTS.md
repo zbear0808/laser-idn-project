@@ -96,7 +96,7 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 
 ## Testing
 
-- **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. The full matrix (the UI suite on Linux, macOS and Windows; unit, integration and the JAR on Linux) runs on CI before the merge (see Merging). A red run gets looked at, not re-run.
+- **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. The full matrix (the UI suite on Linux, macOS and Windows; unit, integration and the JAR on Linux) runs on CI after each push to master (see Merging). A red run gets looked at, not re-run.
 - Every new workflow, dialog, navigation path or interaction that could regress gets a TestFX test, and every new control a stable `:id`. Wrap each state assertion after an interaction in `ui/wait-for!`. Keep hardware, discovery, MIDI, OSC, Link and gamepad services off or mocked. A failing UI test saves `test-results/<ns>/<test>.png`.
 - **Seeded walks and properties:** a fixed default seed; `<AREA>_FUZZ_SEED=<n>` runs one seed and `<AREA>_FUZZ_SEEDS=<n>` seeds 1 to n; a failure prints the seed and its input, shrunk with `laser-show.test-support.walk/shrink`. A hand sweep of 200 seeds before merging catches what the default seeds miss. Examples: `test/laser_show/vibes/engine_fuzz_test.clj`, `test/laser_show/animation/registry_property_test.clj`.
 - **Output lifecycle:** a change to `backend/output_runtime.clj`, the streaming engine or the driver contract (C-1…C-11 in `docs/OUTPUT_DRIVERS.md`) adds its step or fault to `laser-show.backend.output-runtime-walk-test` and runs `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` (about 11 minutes) before merging.
@@ -107,7 +107,7 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse,
 
 - **Plans:** read `.agents/rules/planning-guide.md` before you plan; OpenCode and Copilot don't load it by themselves. It decides how much plan a change needs, and how a plan is written.
 - A plan's live copy lives on its branch, never untracked on master.
-- **Merging:** integration branches merge into master through a PR: `gh pr create --base master`, then `gh pr checks --watch`, and merge (locally is fine) only when it's green.
+- **Merging:** no PRs. Whoever integrates reviews the branch's whole diff (read-only reviewers can fan out by area) and fixes what the review finds, merges master into the branch and resolves any conflicts there, and runs the full suites once on that tree. Then they merge it into master with `git merge --no-ff` and push. CI runs on the push; a red run on master gets fixed there before anything else lands.
 
 ## Parallel Agents
 
