@@ -29,7 +29,7 @@ Open the returned HTML file in a browser.
 (prof/serve-ui 8080)                      ; Browse and compare profiles at http://localhost:8080
 ```
 
-Don't use the `user` wrappers for these yet. `(profile-cpu 30)` profiles nothing and throws "Profiler is not active" when the time is up; `(profile-alloc 30)` and `(profile-section! …)` call functions that don't exist (review 04 finding 24, `plans/2026-11-07-improvement-review/04-output-pipeline.md`); `(view-flamegraph)` and `(profiler-status)` look for flamegraphs in the wrong folder.
+Call clj-async-profiler directly. `user` wraps only its web UI: `(profiler-ui 8080)` is `(prof/serve-ui 8080)`.
 
 ### Frame Profiler (always on)
 
