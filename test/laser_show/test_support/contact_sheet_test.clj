@@ -244,6 +244,18 @@
       (is (dark-at? img [9 0] 17 20) "the blanked move across the blocked area stays dark")
       (is (dark-at? img [9 0] 28 20) "and nothing is drawn past the limit"))))
 
+(deftest cue-sheet-leaves-the-test-pattern-out-test
+  (let [opened (legacy/open-show "starter")
+        plain (temp-png "plain")
+        patterned (temp-png "patterned")]
+    (contact-sheet/cue-sheet! plain [0 0] {:state opened :beats [0 1] :cell 16})
+    (contact-sheet/cue-sheet! patterned [0 0] {:state (update opened :projector-ui assoc
+                                                              :calibrating-projector-id :p1
+                                                              :identify {:p2 2000})
+                                               :beats [0 1] :cell 16})
+    (is (same-file? plain patterned)
+        "Laser 1 calibrating and Laser 2 flashing Identify are sheeted with the cue on them")))
+
 (deftest cue-sheet-sheets-a-show-test
   (let [opened (legacy/open-show "timeline")
         id (random-uuid)

@@ -212,11 +212,13 @@
    its top as a new run: a grid cell's as a press starts it
    (grid/start-cue, with the :cue press tap reactions follow), a show's as
    the Shows tab's Play does. One that follows timecode or the CDJs is
-   started as if it didn't: no timecode or deck plays here."
+   started as if it didn't: no timecode or deck plays here. No laser shows
+   the test pattern or Identify, which would replace the cue on it."
   [state k]
   (let [state (-> state
                   (assoc-in [:playback :active-cues] {})
-                  (update-in (shows/cue-path k) dissoc :timeline/chase))
+                  (update-in (shows/cue-path k) dissoc :timeline/chase)
+                  (update :projector-ui dissoc :calibrating-projector-id :identify))
         run (random-uuid)]
     (if (shows/grid-cell? k)
       (grid/start-cue state (nth k 0) (nth k 1) {:run run})
@@ -380,10 +382,11 @@
 
    k is a grid cell, [col row], or a show: [:show id] (shows/play-key), or
    just its id. The cue plays alone from its top, as a press or Play starts
-   it; one that follows timecode or the CDJs as if started by hand. Show
-   time starts fresh, as when the show clock starts, so a sheet doesn't
-   depend on when it is made; the input store (the faders) is read as it
-   is. The frames are cue-ticks'.
+   it; one that follows timecode or the CDJs as if started by hand, and no
+   laser shows the test pattern or Identify instead. Show time starts
+   fresh, as when the show clock starts, so a sheet doesn't depend on when
+   it is made; the input store (the faders) is read as it is. The frames
+   are cue-ticks'.
 
    opts: :state, the app state to play it in (default: the running app's,
    state/get-raw-state); :beats, the cue's beats to show (default 0, ¼ …
