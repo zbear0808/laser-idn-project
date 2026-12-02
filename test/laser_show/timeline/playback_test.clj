@@ -30,6 +30,13 @@
   (is (= {:length 6.0} (playback/timeline-cfg {:items [{:timeline/start 2.0 :timeline/duration 4.0}]})))
   (is (= {:length 32.0} (playback/timeline-cfg {:timeline/length 32.0 :items []}))))
 
+(deftest seek-beat-test
+  (let [cue {:items [{:timeline/start 2.0 :timeline/duration 4.0}]}]
+    (is (= [3.0 6.0 6.0 0.0] (mapv #(playback/seek-beat cue %) [3 6.0 9.5 -1.0]))
+        "inside [0, 6], its last clip's end")
+    (is (= 32.0 (playback/seek-beat {:timeline/length 32.0 :items []} 40.0)) "a set length")
+    (is (= 0.0 (playback/seek-beat {:items []} 2.0)) "an empty show is 0 beats long")))
+
 (deftest editor-and-renderer-agree-test
   (testing "for timeline cues the playhead (accumulated beats) is the rendered position (effective beats)"
     (let [rnd (java.util.Random. 11)]

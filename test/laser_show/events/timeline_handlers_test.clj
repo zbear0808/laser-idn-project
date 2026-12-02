@@ -421,6 +421,31 @@
       (is (not= (get-in (timing-at s2) [:seek :id]) (get-in (timing-at s3) [:seek :id]))
           "seeking to the same beat again is a new request"))))
 
+(deftest seek-past-the-end-stops-at-the-end-test
+  ;; Agent practices follow-up #4: the ruler can seek past the end
+  (let [after (fn [s & events] (reduce #(:state (run %1 %2)) s events))
+        paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/pause})]
+    (testing "a paused show seeked past its 16 beats is asked to 16, and stays paused"
+      (let [s (after paused {:event/type :timeline/seek :beat 20.0})]
+        (is (= 16.0 (get-in (timing-at s) [:seek :beat])))
+        (is (true? (:paused? (timing-at s))))
+        (is (= 20.0 (get-in s [:ui :timeline-editor u :cursor-beat]))
+            "the cursor is the editor's: it may be past the end, as a lane press puts it")
+        (testing "Play from there resumes the same run where it is, as Play at the end did"
+          (let [played (after s {:event/type :timeline/play})]
+            (is (= [false (:run (timing-at s)) (:seek (timing-at s))]
+                   ((juxt :paused? :run :seek) (timing-at played))))))))
+    (testing "before 0: 0"
+      (is (= 0.0 (get-in (timing-at (after paused {:event/type :timeline/seek :beat -3.0})) [:seek :beat]))))
+    (testing "Play :from past the end, paused or playing: the end too"
+      (is (= 16.0 (get-in (timing-at (after paused {:event/type :timeline/play :from 30.0})) [:seek :beat])))
+      (is (= 16.0 (get-in (timing-at (after paused {:event/type :timeline/play} {:event/type :timeline/play :from 30.0}))
+                          [:seek :beat]))))
+    (testing "started past its end: a looping show at its end, from where its loop takes it; one that doesn't loop from 0"
+      (let [looping (assoc-in (transport-state) [:chains :shows u :loop] {:enabled? true :start 4.0 :duration 4.0})]
+        (is (= 16.0 (:start-beat (timing-at (after looping {:event/type :timeline/play :from 30.0})))))
+        (is (= 0.0 (:start-beat (timing-at (after (transport-state) {:event/type :timeline/play :from 30.0})))))))))
+
 (deftest stop-keeps-cursor-test
   (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 4.0)
         s1 (:state (run s0 {:event/type :timeline/play}))
