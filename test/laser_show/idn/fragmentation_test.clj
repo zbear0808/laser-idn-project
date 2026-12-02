@@ -281,16 +281,15 @@
           (let [info (idn-stream/parse-channel-message-header pkt)]
             (is (= idn-stream/CHUNK_TYPE_FRAME_SAMPLES_SEQUEL (:chunk-type info)))))))
     
-    (testing "Last sequel packet has CCLF bit set"
+    (testing "Only the last sequel packet has CCLF set, which on a sequel marks the last fragment"
       (let [frame (make-test-frame 500)
             packets (sut/frame->fragmented-packets 
                      buf frame channel-id timestamp-us duration-us
                      :output-config standard-config)
-            last-packet (last packets)
-            info (idn-stream/parse-channel-message-header last-packet)]
-        ;; For sequel fragments, CCLF=1 means last fragment
-        (when (> (count packets) 1)
-          (is (:has-config? info) "Last sequel packet should have CCLF=1 (last fragment)"))))))
+            infos (map idn-stream/parse-channel-message-header (rest packets))]
+        (is (< 2 (count packets)))
+        (is (= (concat (repeat (- (count packets) 2) false) [true]) (map :last-fragment? infos)))
+        (is (not-any? :has-config? infos) "a sequel carries no configuration")))))
 
 
 ;; fragmentation-stats Tests
