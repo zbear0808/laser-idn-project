@@ -16,7 +16,7 @@
             [clojure.pprint :as pprint]
             [clojure.tools.logging :as log])
   (:import [java.util.zip ZipOutputStream ZipInputStream ZipEntry ZipFile CRC32]
-           [java.io ByteArrayOutputStream ByteArrayInputStream PushbackReader StringReader]
+           [java.io ByteArrayOutputStream PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 

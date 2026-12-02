@@ -23,7 +23,7 @@
    - Sequel fragments: Timestamp field contains first_fragment_timestamp + fragment_number"
   (:require [laser-show.idn.stream :as idn-stream]
             [laser-show.idn.output-config :as output-config])
-  (:import [java.nio ByteBuffer ByteOrder]))
+  (:import [java.nio ByteBuffer]))
 
 
 ;; Configuration Constants

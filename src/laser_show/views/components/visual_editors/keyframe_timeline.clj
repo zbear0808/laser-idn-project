@@ -16,7 +16,7 @@
    [laser-show.css.theme :as theme]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input MouseButton MouseEvent]
+           [javafx.scene.input MouseButton]
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight TextAlignment]))
 
@@ -26,7 +26,6 @@
 
 (def ^:private marker-size 10)
 (def ^:private marker-half (/ marker-size 2))
-(def ^:private timeline-height 20)
 (def ^:private padding-left 30)
 (def ^:private padding-right 30)
 (def ^:private padding-top 25)

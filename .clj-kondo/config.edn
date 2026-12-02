@@ -1,13 +1,19 @@
 {:linters
- {:unused-import {:level :off}
-  :unused-binding {:level :off}
+ {:unused-binding {:level :off}
   #_#_:unused-namespace {:level :off}
-  :unused-private-var {:level :off}
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
+  ;; Tests call these through the var: the fallback chain-wise, and a
+  ;; matcher nothing in src/ calls any more.
+  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one
+                                  laser-show.services.frame-service/matches-preview-zone?}}
   ;; Two lanes' same-named private test helpers silently replaced each other
   ;; (c08ca5ab, 8ea4862f; agent practices 14).
   :redefined-var {:level :error}
+  :redundant-fn-wrapper {:level :warning}
+  :redundant-call {:level :warning}
+  :redundant-let-binding {:level :warning}
+  :used-underscored-binding {:level :warning}
   :clojure-lsp/unused-public-var {:exclude #{laser-show.idn.hello
                                              laser-show.idn.stream}
                                   :exclude-when-defined-by #{laser-show.state.core/defstate}}

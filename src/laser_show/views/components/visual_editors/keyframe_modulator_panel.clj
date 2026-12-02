@@ -351,61 +351,6 @@
                   :enabled? enabled?
                   :on-normalize-change on-normalize-change})])})
 
-(defn- settings-row
-  "Row with period, time-unit, and loop-mode controls."
-  [{:keys [period time-unit loop-mode on-settings-event enabled?]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :spacing 15
-   :style-class "keyframe-panel-settings"
-   :disable (not enabled?)
-   :children [;; Period
-              {:fx/type :h-box
-               :alignment :center-left
-               :spacing 5
-               :children [{:fx/type :label
-                           :text "Period:"}
-                          {:fx/type :spinner
-                           :pref-width 80
-                           :value-factory {:fx/type :double-spinner-value-factory
-                                           :min 0.25
-                                           :max 64.0
-                                           :amount-to-step-by 0.25
-                                           :value (or period 4.0)}
-                           :on-value-changed (assoc on-settings-event :setting-key :period)}]}
-              
-              ;; Time unit
-              {:fx/type :h-box
-               :alignment :center-left
-               :spacing 5
-               :children [{:fx/type :combo-box
-                           :pref-width 90
-                           :value (or time-unit :beats)
-                           :items [:beats :seconds]
-                           :button-cell (fn [item]
-                                          {:text (name item)})
-                           :cell-factory {:fx/cell-type :list-cell
-                                          :describe (fn [item]
-                                                      {:text (name item)})}
-                           :on-value-changed (assoc on-settings-event :setting-key :time-unit)}]}
-              
-              ;; Loop mode
-              {:fx/type :h-box
-               :alignment :center-left
-               :spacing 5
-               :children [{:fx/type :label
-                           :text "Loop:"}
-                          {:fx/type :combo-box
-                           :pref-width 90
-                           :value (or loop-mode :loop)
-                           :items [:loop :once]
-                           :button-cell (fn [item]
-                                          {:text (name item)})
-                           :cell-factory {:fx/cell-type :list-cell
-                                          :describe (fn [item]
-                                                      {:text (name item)})}
-                           :on-value-changed (assoc on-settings-event :setting-key :loop-mode)}]}]})
-
 (defn- timeline-row
   "Row containing the timeline canvas.
    Props:
