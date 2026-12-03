@@ -6,6 +6,7 @@
 - The questions are grouped by the phase they block. The earlier a phase comes, the sooner its questions matter.
 - Already decided: D-1 to D-34 (`00-overview.md` §2).
 - **Round 3 (2026-11-19):** Q-Z2-1 **B** and Q-Z1-1 **A** are confirmed (D-33, D-34). Q1 is still open.
+- **Round 4 (2026-12-03):** Q-Z1 **C**, Q-Z2 **B**, Q-Z3 **A**, Q-Z4 **A**, Q-Z5 **A** and Q-Z6 **B**; Q1: "it shouldn't matter, because this system is designed to be extensible from just 1 or 2 lasers up to over 100". What these change, and the seven questions they raise (Q-ZV1 to Q-ZV7), are in `plans/2026-12-03-zones-revisions.md`.
 
 ## Before anything starts
 
