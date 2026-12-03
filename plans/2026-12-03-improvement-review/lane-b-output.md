@@ -12,7 +12,7 @@ Lane B of the 2026-12-03 improvement review (`00-overview.md` § 3, § 4; `04-ou
 3. **1.4** · the scan rate stays in the driver's range (tier 1, tightening: `Safety-reviewed:`);
 4. **0.5** · the scorecard counts each projector's path (tier 0, baselines only).
 
-Next is item 1.15: its failing tests first.
+Item 1.15 is built (its As built below). Next is item 0.4: the walk's clock publishes a lit cue.
 
 Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEEDS=200 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` in the background (items 1.15 and 0.4 change the walk), the full unit and UI suites on the merged tree, and the `^:timing` walk (`output-runtime-walk-timing-test`) once no lane runs. Expected meeting points: `scorecard_test.clj` and `scorecard.edn` with lane D's `:calibration`; `routing/rig.clj` with `zones-revisions/zv0`.
 
@@ -34,6 +34,11 @@ Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEED
 - The walk (AGENTS.md § Testing): **NEW** step `:color-depth` toggles `:i`'s colour depth between 8 and 12 (`:projectors/update-settings`, `events/handlers/projector.clj:475-508`). It takes 4 of the 12 `:wait` percents (`test/laser_show/backend/output_runtime_walk_test.clj:317-339`) and draws nothing more from the seed, so every other step of a seed stays as it was. Settling (`:390-406`) and invariant 2 (`:470-499`) count a wanted projector whose config can't be built as settled once it reads `{:state :error :error <its message>}`, and require it to have no engine. Default seeds only.
 
 ### As built
+- `d358dc0d` fix: `create-engine` catches any `Throwable` (`backend/output_runtime.clj:150-168`); `idn-bit-depth` in `idn-config` (`output/driver.clj:189-212`); the docstrings of `projector-config`, `status` and `create-engine-for-projector` say what throws. `start-engine!` is unchanged (see Change).
+- `7b040478` the walk: step `:color-depth`, `b-cant-build`, settling and invariant 2 as above.
+- Before the fix: `one-bad-projector-starts-the-others-test` failed 7 assertions (registry `#{}`, A and C `{:state :starting}`, nothing at the fake DAC), `unknown-bit-depth-is-reported-test` errored (the `AssertionError`). After: both pass, and `-n laser-show.backend.output-lifecycle-test -n laser-show.output.driver-test` ran 55 tests, 452 assertions, 0 failures.
+- The walk, default seeds 1–10: 0 failures (42 s; the bad depth was refused 13 times). With the new walk on the old `src/` (stashed), seeds 7, 8 and 9 fail: "the runtime did not settle within 10000 ms: not streaming: {:i {:state :starting}}".
+- kondo clean on the changed files; `clj -M:mac-arm:reflection` passed (baseline unchanged).
 
 ## Item 0.4 · The output-runtime walk streams light (04 #11, QW3)
 
