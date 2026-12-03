@@ -1,6 +1,6 @@
 # Zones revisions: the owner's round-4 answers (Q-Z1 C, Q-Z2 B, Q-Z6 B, Q1)
 
-**Status:** Proposed (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** zones `00-overview.md` §9, `10-questions.md`
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `00:89`, `01:92`, `05:362` and so on are lines of `plans/2026-11-19-zones/00-overview.md`, `01-model-and-routing-spec.md`, `05-phase-z3-routing-core.md` and that folder's other docs. **NEW** marks what doesn't exist yet.
@@ -13,7 +13,9 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **The contract:** the EDN in §5 and §7, and the pin that ZV0 commits before anything changes: shows saved since Z4, and what every laser draws of them at `426648c2`. No version.
 
-**Next is** the owner's answers to Q-ZV1 to Q-ZV7 (§9); the phases assume every ★. Then ZV0. Read §1 and §2, then your phase in §4. In all, about 7–9.5 days.
+**What changed (2026-12-03):** the owner took the ★ of Q-ZV1 to Q-ZV6, and changed Q-ZV7: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'" (§9). So ZV4 keeps the Each laser map, the scale tests (with a 100-laser rig whose lasers share a few groups and zones) and the timing probe, and the compact cards, the faster reordering, the laser submenus and the shared thumbnail timer wait (§10). Then the owner asked for the work to be built.
+
+**Next is** ZV0. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
 
 | Phase | What you can do after it | Size | Needs |
 |---|---|---|---|
@@ -21,7 +23,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 | ZV1 | A target that names both halves of a laser draws in each half (Q-Z2 B) | 0.5–1 d | ZV0 |
 | ZV2 | Zones past a map's lanes go nowhere, and the author is told where they work; Unison still sends every zone to All (Q-Z1 C) | 1.5–2 d | ZV0 |
 | ZV3 | A zone reads by its name everywhere: "Beams", not "A · Beams" (Q-Z6 B) | 1–1.5 d | ZV2 |
-| ZV4 | 1 to over 100 lasers: compact cards, one thumbnail timer, menus that fit, an Each laser map, scale tests, a timing probe | 3.5–4.5 d | 4a: ZV1 to merge; 4b: ZV2, ZV3 |
+| ZV4 | 1 to over 100 lasers in the routing: an Each laser map, scale tests from 1 to 100 lasers (most of them sharing a few zones), a timing probe | 1.5–2 d | ZV1 (the tests); ZV2, ZV3 (the map) |
 
 ## 0. The owner's answers (2026-12-03)
 
@@ -77,7 +79,7 @@ Each behaviour in §1 is a ★ answer built as written: D-25's wrapping (`target
 | Q-Z1 C | `zone-lane` without `mod`; a rule for Unison (Q-ZV1); new warnings and defaults | NEW `[:zone-maps id :past-lanes]`; no migration | only taken away | 1.5–2 d |
 | Q-Z2 B | a `:both` region in `compose` | none | moves, inside the safe area | 0.5–1 d |
 | Q-Z6 B | names shown in place of letters (Q-ZV6) | none | none | 1–1.5 d |
-| Q1 | cards, timers, menus and maps that scale; tests and a probe at 100 | `[:zone-map :active]` may hold `:map/each-laser` | Each laser sends zones to lasers | 3.5–4.5 d |
+| Q1 | an Each laser map; tests and a probe at 100 lasers (Q-ZV7: the UI as it is) | `[:zone-map :active]` may hold `:map/each-laser` | Each laser sends zones to lasers | 1.5–2 d |
 
 ## 3. Reuse / extend
 
@@ -91,8 +93,6 @@ Each behaviour in §1 is a ★ answer built as written: D-25's wrapping (`target
 | `region-of`, `merge-pictures`, `plan-of` (`compose.clj:53-59, :86-99, :125-138`) | gain `:both`; `plan-points` and `cue-points` (:149-157, :201-207) then count it twice by themselves |
 | `targets/names` and its `:labels` (`targets.clj:327-336`); `h/show-notice` (`events/helpers.clj:73`) | the names ZV3 shows, and its refusal of a name that's taken |
 | `play`, `digests`, `record-golden!` (`legacy_shows_test.clj:154-214`); `contact-sheet/cue-sheet!` (`test/laser_show/test_support/contact_sheet.clj:379`) | ZV0 reads and records frames as the legacy golden does; the before-and-after sheets |
-| `ext-clock-redraw`, `running-timers` (`clock_view.clj:86-104, :26-30`) | the shared thumbnail timer, and its test |
-| needs/08 R-14 (`08-rig-setup-ux-future.md:127-130`) | the compact card: the meter as a dot, nothing drawn off screen |
 | `zone-remap/lane`'s one-laser rule, `e-order`, `laser-ref` (`zone_remap.clj:133`; `rig.clj:286-289, :49-52`) | the Each laser map's lanes |
 
 ## 4. Phases
@@ -154,22 +154,19 @@ Branch `zones-revisions/zv3`, after ZV2: they share files (§11). Assumes Q-ZV6 
 
 **Sheets:** no frame changes; one sheet of ZV0's [0 0], before and after, shows that, and screenshots of the Target menu, a badge and the map editor at 1200 × 800 show the names. **Done when** those pass, and a named zone shows its letters nowhere but the map editor's row.
 
-### ZV4 · From 1 to over 100 lasers (3.5–4.5 d)
-Branch `zones-revisions/zv4`. 4a can start at once and merges after ZV1, whose rule its scale test checks; 4b waits for ZV2 and ZV3. Assumes Q-ZV4 A and Q-ZV7 A.
+### ZV4 · From 1 to over 100 lasers, in the routing (1.5–2 d)
+Branch `zones-revisions/zv4`, after ZV3: the Each laser map shares `zone_maps.clj`, `rig.clj`, `subs.clj` and `vibes/library.clj` with ZV2 and ZV3, and the scale tests check ZV1's rule. Assumes Q-ZV4 A. Q-ZV7 as answered (§9): the strip, the menus and the thumbnails stay as they are, since a big rig puts many lasers in one zone; what has to hold from 1 to over 100 lasers is the routing.
 
-**4a: the strip, the menus, the tests and the probe (2.5–3 d)**
-- `laser-show.views.components.rig-strip`: past 12 cards, the cards turn compact (NEW, 76 px wide): place and name, the status dot, the On box, a 28 px thumbnail and the load meter as a dot (R-14). The address, the driver line and the fit note move into the card's tooltip (`card-sections` :330-337, `rig-card` :391-454; heights :503-518). Shift+Alt+←/→ moves the selected card 10 places (`key-filter` :470-485), and `events.handlers.rig/handle-nudge-projector` (:44-53) moves |delta| places, stopping at the ends. `group-matrix` (:153-190): its columns follow the card's width, and compact cells have no tooltip of their own (the row name's says what a click does).
-- `laser-show.views.components.clock-view` (:86-104): NEW `:timer-group`. Widgets of one group share one AnimationTimer, made with the first and stopped with the last. Each pulse it draws only the widgets whose window shows (:32-33) and whose bounds meet their scroll pane's viewport. `running-timers` (:26-30) counts it once. `preview/output-thumbnail` (`preview.clj:299-331`) passes `:timer-group :rig-thumbnails`.
-- `laser-show.views.components.target-control` (`menu-model` :51-120, `menu-items` :138-174): past 12 lasers, the lasers' rows go into a "Lasers ▸" submenu, in GROUPS and in Combine. `safety-editor/copy-menu` (:258-275) does the same, with "Every other projector" kept on top.
-- NEW `test/laser_show/test_support/rigs.clj` (`laser-show.test-support.rigs`): `rig-state [n & {:keys [middle groups excluded disabled limits]}]`, :p1 … :pn at unique 10.x.y.z hosts. Three private copies exist (`compose_test.clj:24-34`, `rig_test.clj:19-28`, `rig_strip_test.clj:31-38`) and stay; the new tests share this one.
-- NEW `laser-show.routing.scale-test`: `fold-holds-from-1-to-100-lasers-test` (spec §3 at 1, 2, 3, 8, 24 and 100 lasers, every middle policy), `composition-holds-from-1-to-100-lasers-test` (seeded: ZV1's once per region, at most 2 halves, the point count), `cue-warnings-at-100-lasers-test`.
-- NEW `^:performance` `laser-show.routing.scale-timing-test/compose-and-warnings-at-100-lasers-test`: 100 lasers and 10 cues of 3 keys (All, a zone, a union) with 1,000-point frames. It prints the µs per tick of every laser's `projector-frame` and of one `cue-warnings`, with the machine and its load, and asserts only that they finish. Run it alone on the machine: `clj -M:<platform>:test-timing scale`. Until it has run, every speed claim in this plan is *unverified*.
+**4a: the scale tests and the probe (0.5–1 d)**
+- NEW `test/laser_show/test_support/rigs.clj` (`laser-show.test-support.rigs`): `rig-state [n & {:keys [middle groups excluded disabled limits]}]`, :p1 … :pn at unique 10.x.y.z hosts; and `shared-rig`, 100 lasers in three custom groups of neighbours (Front p1–p45, Mid p41–p70, Back p71–p100, so p41–p45 are in two) and a map whose lanes are those groups (§7.4). Three private copies of a rig maker exist (`compose_test.clj:24-34`, `rig_test.clj:19-28`, `rig_strip_test.clj:31-38`) and stay; the new tests share this one.
+- NEW `laser-show.routing.scale-test`: `fold-holds-from-1-to-100-lasers-test` (spec §3 at 1, 2, 3, 8, 24 and 100 lasers, every middle policy), `composition-holds-from-1-to-100-lasers-test` (seeded: ZV1's once per region, at most 2 halves, the point count), `shared-zones-at-100-lasers-test` (the shared rig: each zone reaches its group's lasers, whole, each of them draws its zone's picture once, and a laser in two groups draws both), `cue-warnings-at-100-lasers-test`.
+- NEW `^:performance` `laser-show.routing.scale-timing-test/compose-and-warnings-at-100-lasers-test`: 100 lasers and 10 cues of 3 keys (All, a zone, a union) with 1,000-point frames, on the shared rig and under Each laser. It prints the µs per tick of every laser's `projector-frame` and of one `cue-warnings`, with the machine and its load, and asserts only that they finish. Run it alone on the machine: `clj -M:<platform>:test-timing scale`. Until it has run, every speed claim in this plan is *unverified*.
 
-**4b: the Each laser map (1 d), after ZV2 and ZV3**
+**4b: the Each laser map (1 d)**
 - `laser-show.routing.zone-maps` (:28-33): NEW built-in `{:id :map/each-laser :name "Each laser" :lanes [] :each-laser? true :overrides {} :built-in? true}`, with no `:past-lanes`.
 - `laser-show.routing.rig`: NEW `map-lanes [inputs m]`: m's own lanes; for `:each-laser?`, E's lasers' own refs (`laser-ref` :49-52, `e-order` :286-289), or one laser's halves, as `zone_remap.clj:133` has them. `routing` (:430-452) takes its lanes from it, and so do `subs/zone-map` (`subs.clj:1345-1348`; through it `active-zone-map`, :1350-1357) and the audience rule (`vibes/library.clj:102-111, :491-539`). The step grid's Every laser note (`subs.clj:1820-1828`) names Each laser.
 
-**Tests:** `laser-show.routing.scale-test` NEW `each-laser-map-lanes-test`; `laser-show.routing.zone-maps-test` NEW `each-laser-is-a-built-in-test`; `laser-show.vibes.library-test` NEW `each-laser-counts-for-the-audience-test`; `laser-show.state.persistent-test/show-reopens-on-its-map-test` (:727) with Each laser; `laser-show.events.rig-handlers-test` NEW `nudge-moves-delta-places-test`; `laser-show.views.components.target-control-test` NEW `lasers-go-into-a-submenu-past-twelve-test`. UI (the same fixtures): `laser-show.ui-test.rig-strip-test` NEW `compact-cards-past-twelve-test`, `hundred-cards-scroll-and-nudge-test`; `laser-show.ui-test.rig-card-test` NEW `one-timer-draws-every-thumbnail-test` and `off-screen-thumbnails-are-not-drawn-test` (a redef of `#'preview/redraw-thumbnail!` counts the draws of each laser), and `thumbnail-sampler-stops-with-its-node-test` (:242) for the shared timer; `laser-show.ui-test.projectors-layout-test/a-card-that-grows-is-never-cut-test` (:184) passes.
+**Tests:** `laser-show.routing.scale-test` NEW `each-laser-map-lanes-test`; `laser-show.routing.zone-maps-test` NEW `each-laser-is-a-built-in-test`; `laser-show.vibes.library-test` NEW `each-laser-counts-for-the-audience-test`; `laser-show.state.persistent-test/show-reopens-on-its-map-test` (:727) with Each laser. A fourth built-in is a fourth map pad and a fourth row in the map list: the zones UI tests (`laser-show.ui-test.zones-test`) run.
 
 **Sheets:** ZV0's [0 0] under Each laser, on 3 and on 8 lasers. **Done when** those pass and the probe's numbers are in the as-built note. If composing for 100 lasers takes more than about 1 ms of a laser's frame, or a cue-warnings run more than about 10 ms, a follow-up adds the per-laser index (§10).
 
@@ -183,8 +180,6 @@ Branch `zones-revisions/zv4`. 4a can start at once and merges after ZV1, whose r
 | `[:zones :labels]`, now the zones' names | ZV3 | document (`persistent.clj:90`) | `:zones/set-label`, which refuses a taken name | yes / yes (`history.clj:90, :392`) |
 | NEW built-in `:map/each-laser` | ZV4 | derived, never saved; its lanes from E | – | – |
 | `[:zone-map :active] :map/each-laser` | ZV4 | saved with the show, live (`persistent.clj:76`; `01:93`) | the map pads and Use now, as today | no / no |
-| compact cards | ZV4 | derived from the number of cards | – | – |
-| NEW shared thumbnail timer | ZV4 | runtime, FX thread (`clock_view.clj`) | made with the first thumbnail, stopped with the last | – |
 
 ### 5.1 What a show saved since Z4 looks like afterwards
 Nothing is migrated: a show saved at or before `426648c2` opens with its data as saved, not unsaved, with no notice (`zone-shows-open-as-saved-test`).
@@ -209,7 +204,6 @@ A show saved by this build may hold `:past-lanes` (ZV2) and `:map/each-laser` (Z
 | NEW `:zone-maps/set-past-lanes {:map id :target ref-or-nil}` | ZV2 | the NEW Past the lanes chip, in the map editor (`zone_maps_panel.clj:232-298`) | pure, through `edit-map` and `lane-ref` (built-ins refused); "Edit Zone Map"; refused under the show lock |
 | `:zone-maps/duplicate {:map id}` | yes, `events/handlers/zone_maps.clj:81-89` | `zone_maps_panel.clj:259-263` | pure; now copies `:past-lanes` |
 | `:zones/set-label {:zone :label}` | yes, `:40-48` | `zone_maps_panel.clj:56-60` | pure; ZV3 refuses a taken name with a notice (`events/helpers.clj:73`), and then nothing else changes |
-| `:rig/nudge-projector {:projector-id :delta}` | yes, `events/handlers/rig.clj:44-53` | `rig_strip.clj:482, :491-501`; ZV4 adds Shift+Alt+←/→ with `:delta` ±10 | pure; moves \|delta\| places, clamped; "Move Projector" |
 
 No new effect, and no I/O: every change is a pure handler or a view.
 
@@ -329,9 +323,16 @@ Swap A ⇄ B and an override C → Center play as before.
 | p1 p2 p3 | `[:auto.laser/p1 :auto.laser/p2 :auto.laser/p3]` | p1 | p3 | – | – |
 | p1 … p100 | 100 lanes | p1 | p3 | p100 | – |
 
-Cards: 1–12 full (136 px, a 44 px thumbnail); 13 or more compact (76 px, 28 px, the meter as a dot). `{:event/type :rig/nudge-projector :delta 10}` on place 95 of 100 moves the card to place 100.
+The shared rig (Q-ZV7: "most of them would have the same 'zone'"): 100 lasers, Front p1–p45, Mid p41–p70 (so p41–p45 are in both), Back p71–p100, and a map `{:lanes [:front :mid :back]}`:
 
-**Invariants:** one AnimationTimer serves every rig thumbnail; a thumbnail outside its strip's viewport, or in a window that isn't showing, isn't drawn; the fold, composition and cue-warning properties hold at 1, 2, 3, 8, 24 and 100 lasers; under Each laser, zone i goes to the (i+1)-th laser of E, and a zone past E goes nowhere.
+| Cue | p1 | p43 | p60 | p100 |
+|---|---|---|---|---|
+| `{:zone/a A}` | A, whole | A | – | – |
+| `{:zone/a A :zone/b B}` | A | A + B, overlaid | B | – |
+| `{[:zone/a :zone/c] A}` | A | A | – | A |
+| `{:all A}` | A | A | A | A |
+
+**Invariants:** the fold, composition and cue-warning properties hold at 1, 2, 3, 8, 24 and 100 lasers; on the shared rig a zone reaches exactly its lane's lasers, whole, and each of them draws a picture at most once; under Each laser, zone i goes to the (i+1)-th laser of E, and a zone past E goes nowhere.
 
 ## 8. Tests and fixtures
 
@@ -339,38 +340,40 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 
 ## 9. Questions for the owner
 
-**Q-ZV1 · Unison once zones stop wrapping.** Its one lane is All (`zone_maps.clj:33`), and only wrapping sends B, C… there.
+**Answered 2026-12-03.** Q-ZV1 to Q-ZV6: the ★ (A), by the rule "you only need to answer the ones where you disagree" (`plans/2026-11-19-zones/10-questions.md:5`). Q-ZV7: none of A–C, in the owner's words "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'". So ZV4 builds the Each laser map (Q-ZV4 A), the scale tests at 1, 2, 3, 8, 24 and 100 lasers (one rig with most of its 100 lasers in a few shared groups and zones) and the timing probe; A's UI is later work (§10). The owner then asked for the work to be built.
+
+**Q-ZV1 · Unison once zones stop wrapping.** **Answered A.** Its one lane is All (`zone_maps.clj:33`), and only wrapping sends B, C… there.
 - **A ★** A map field, `:past-lanes`: where the zones past a map's lanes go. Unison's is All; Left / Right's and Odd / Even's is none; a duplicate copies it; your maps can set it ("Past the lanes" in the map editor). Unison keeps every zone on All (spec invariant 10). One more field in your saved maps.
 - **B** Unison is special-cased by its id. No saved field, but a duplicate of Unison sends only zone A to All.
 - **C** Unison sends only zone A, as Q-Z1 C reads literally. Invariant 10 goes, and so do the "doesn't move under Unison" texts (`zone_patterns.clj:342-343, :388-389`).
 
-**Q-ZV2 · Shows built with wrapped zones** (saved since Z4, using zones past a map's lanes).
+**Q-ZV2 · Shows built with wrapped zones** (saved since Z4, using zones past a map's lanes). **Answered A.**
 - **A ★** They go dark there, with the warning, and the author maps them, as Q-Z1 C says. No migration: the files open as saved (§5.1).
 - **B** Converted on open: in each of your maps, a zone the show uses past the lanes gets an override to the lane it wrapped to. Built-in maps can't hold overrides, so under those it goes dark anyway, unless the open also makes copies of them.
 - **C** Shows saved before keep wrapping, through a saved `:wrap?` flag per show that the author turns off.
 
-**Q-ZV3 · Where "goes nowhere" shows.**
+**Q-ZV3 · Where "goes nowhere" shows.** **Answered A.**
 - **A ★** Where authors work: the map editor's warnings, the Target chip and menu ("C → nothing ⚠"), the cue and timeline editors (the timeline's compact chips gain ⚠), the pattern window and the vibe lint. Not on the live map pads.
 - **B** Also on the map pads: a ⚠ on a pad whose map sends a zone the show uses nowhere.
 - **C** Also a toolbar chip while a playing cue draws into a zone that goes nowhere.
 
-**Q-ZV4 · The defaults built for wrapping.** Shift's preset, and so the Zone shift reaction, is A–D (`zone_patterns.clj:121`, `vibes/reactions.clj:76-77`), and a step grid made from Every laser gets one zone per laser (`step_grid.clj:259-273`).
+**Q-ZV4 · The defaults built for wrapping.** **Answered A.** Shift's preset, and so the Zone shift reaction, is A–D (`zone_patterns.clj:121`, `vibes/reactions.clj:76-77`), and a step grid made from Every laser gets one zone per laser (`step_grid.clj:259-273`).
 - **A ★** Shift and Zone shift start on A–B, and a built-in **Each laser** map is added (lane k is E's k-th laser; one laser, its halves), so a show's zones have somewhere to go on any rig. On two places a Shift is a Swap, so a new Zone shift does what Zone swap does until the author adds zones.
 - **B** A–B, and no new map.
 - **C** As many zones as the map in use has lanes when the pattern is made: A–B under Left / Right, A–D under a 4-lane map.
 - **D** Keep A–D: they warn at once under the 2-lane maps.
 
-**Q-ZV5 · Drawing twice, beyond one laser.**
+**Q-ZV5 · Drawing twice, beyond one laser.** **Answered A.**
 - **A ★** The split middle laser of an odd rig draws twice too, once in each half, as Q-Z2 B says of any laser whose two halves a target names. A whole entry (All, Center, a custom group) still wins, and the picture is drawn once, whole. A `:both` middle is unchanged.
 - **B** Only a one-laser rig draws twice; the split middle still draws such a target once, whole.
 
-**Q-ZV6 · What a free name is.**
+**Q-ZV6 · What a free name is.** **Answered A.**
 - **A ★** A name shown in place of the letters. The zone stays `:zone/a` underneath and keeps its place, so the first zone is still lane 1. Names are unique in a show. A cue pasted into another project keeps its places: zone A there, by that show's name. No saved-format change.
 - **B** Truly free zones, with ids of their own and an order you edit: a saved-format change and a migration, 3–5 days (§10).
 - **C** As A, but a pasted cue matches zones by name, making a zone when the other show has none of that name.
 
-**Q-ZV7 · From 1 to over 100 lasers on screen.** Please also tell us the layouts you run (a line on a truss, sides + center, front and back, audience scanners): they set ZV4's test rigs' groups, and which built-in maps come after Each laser.
-- **A ★** Compact cards past 12 (a small thumbnail, the meter as a dot: R-14), the strip scrolling, Shift+Alt+←/→ moving a card 10 places, and the lasers in a submenu in the Target and copy menus. This is what ZV4 builds.
+**Q-ZV7 · From 1 to over 100 lasers on screen.** **Answered: none of these** (2026-12-03): "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'". The layouts weren't given, so ZV4's shared rig is front, middle and back groups of neighbours (§7.4). Please also tell us the layouts you run (a line on a truss, sides + center, front and back, audience scanners): they set ZV4's test rigs' groups, and which built-in maps come after Each laser.
+- **A ★** Compact cards past 12 (a small thumbnail, the meter as a dot: R-14), the strip scrolling, Shift+Alt+←/→ moving a card 10 places, and the lasers in a submenu in the Target and copy menus. Was ZV4's; now later (§10).
 - **B** Past 24 lasers, a table of lasers instead of cards.
 - **C** A Wall of every laser's thumbnail, and a stage map in 2-D (needs/08 R-14 and its stage map).
 
@@ -380,7 +383,8 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 - **Unison by its id** (Q-ZV1 B), **converting wrapped zones on open** (Q-ZV2 B) and **a per-show wrap flag** (Q-ZV2 C): see §9.
 - **Two contributions for a both-halves key**, instead of one with `:both`: the same frames, but "each key once" could no longer count keys. **Dropping a `:both` picture on a laser with no room for halves**, as half-only content is dropped: a tiny safe area would go dark where it drew before, so it is drawn whole instead.
 - **Each laser through positional refs** (NEW `:auto.place/<k>`): Pin (`targets.clj:120-125`) would save them into shows. Its lanes are each laser's own ref instead.
-- **A virtual flow for the strip** (only the visible cards made): the group rows line up with the cards in one grid (`rig_strip.clj:552-602`); compact cards keep that grid.
+- **Later (Q-ZV7, 2026-12-03): the UI for big rigs.** Compact cards past 12 (a 28 px thumbnail, the meter as a dot: needs/08 R-14, `08-rig-setup-ux-future.md:127-130`; the address, driver line and fit note in the card's tooltip, `rig_strip.clj:330-337, :391-454`); Shift+Alt+←/→ moving a card 10 places, with `:rig/nudge-projector` (`events/handlers/rig.clj:44-53`) moving |delta| places; the lasers in a "Lasers ▸" submenu of the Target and Combine menus (`target_control.clj:51-174`) and of Copy to… (`safety_editor.clj:258-275`); one AnimationTimer for every rig thumbnail, which skips those off screen (`clock_view.clj:86-104`, `preview.clj:299-331`). The owner: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'".
+- **A virtual flow for the strip** (only the visible cards made): the group rows line up with the cards in one grid (`rig_strip.clj:552-602`), which a flow would split.
 - **An index of each laser's entries in the routing**, now: it waits for the probe (rule 9).
 - **Later:** thirds, quarters and other maps that grow with the rig (Q-ZV7); a Wall and a stage map (needs/08); the zones plan's owed real-projector checks (`00:4`); the live-performance plan's big-rig stage view (`plans/2026-11-21-live-performance-ux/designs/E-stage-view.md:113`).
 - **Replace or refactor (rule 12):** every change is a refactor in place; nothing is replaced.
@@ -393,9 +397,9 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 | ZV1 | `zones-revisions/zv1` | `routing/compose.clj`; `map-frames-once`'s docstring; ZV1's tests in `compose_test.clj` | `compose-test`, `zone-shows-test`, `legacy-shows-test` | ZV0 |
 | ZV2 | `zones-revisions/zv2` | `zone-lane`, `pin`, `goes-nowhere?` (`targets.clj`); `zone_maps.clj`; `rig/routing`; `refs.clj`; `zone_patterns.clj`; `events/handlers/zone_maps.clj`; `show_lock.clj`; the history labels; `lane-note`, `map-warnings` (`subs.clj`); `zone_maps_panel.clj`; `step_grid_editor.clj`; the `:past-lanes` scope and compact chip (`target_control.clj`); `nowhere-rows` (`vibes/library.clj`) | ZV2's (§4) | ZV0 |
 | ZV3 | `zones-revisions/zv3` | the names in `targets.clj`; the display sites of §1.3; `handle-set-label` | ZV3's (§4) | ZV2 |
-| ZV4a | `zones-revisions/zv4` | `rig_strip.clj`, `group_matrix.clj`, `clock_view.clj`, `preview.clj`, `events/handlers/rig.clj`, `safety_editor.clj`, the submenus in `target_control.clj`, `test_support/rigs.clj`, the scale tests | ZV4's (§4) | ZV1 (its scale test checks ZV1's rule) |
+| ZV4a | `zones-revisions/zv4` | `test_support/rigs.clj`, `scale_test.clj`, `scale_timing_test.clj` | ZV4's (§4) | ZV1 (its scale test checks ZV1's rule) |
 | ZV4b | `zones-revisions/zv4` | the Each laser built-in (`zone_maps.clj`), `map-lanes` (`rig.clj`), `zone-map` (`subs.clj`), the audience rule (`vibes/library.clj`) | ZV4's (§4) | ZV2, ZV3 |
 
-- **Side by side:** ZV1, ZV2 and ZV4a, once ZV0 is in; ZV4a is rebased onto ZV1 before it merges. ZV1 and ZV2 both edit `compose_test.clj` (different tests) and both add rows to `zone-shows-test`'s `expected-changes`: the integrator merges the rows. ZV2, ZV3 and ZV4a touch different functions of `target_control.clj`.
+- **Side by side:** ZV1, ZV2 and ZV4a, once ZV0 is in; ZV4a is rebased onto ZV1 before it merges. ZV1 and ZV2 both edit `compose_test.clj` (different tests) and both add rows to `zone-shows-test`'s `expected-changes`: the integrator merges the rows. ZV2 and ZV3 touch different functions of `target_control.clj`.
 - **One after another:** ZV3 after ZV2, since they share `targets.clj`, `zone_maps.clj`, `zone_patterns.clj`, `subs.clj`, `vibes/library.clj`, `zone_maps_panel.clj`, `target_control.clj` and `events/handlers/zone_maps.clj`. ZV4b after ZV2 and ZV3 (`zone_maps.clj`, `rig.clj`, `subs.clj`, `vibes/library.clj`).
 - Each lane names its new test helpers uniquely (AGENTS.md). One integrator merges the lanes, runs the full unit and UI suites once on the merged tree, and runs the timing probe last, alone on the machine.
