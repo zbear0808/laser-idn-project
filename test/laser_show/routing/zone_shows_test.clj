@@ -159,11 +159,28 @@
 (defn- golden []
   (edn/read-string (slurp (io/resource (str "laser_show/routing/zone_shows/" golden-file)))))
 
+(def ^:private both-halves-rows
+  "ZV1 (Q-Z2 B, Q-ZV5 A): the laser whose halves zones A and B are draws
+   [1 0]'s circle on A + B, and [3 0]'s step that lights A and B (beat
+   1.5), once in each half: 2P + 2 points, 2 halves. On one laser under
+   the maps whose A and B are Left and Right or Odd and Even; on the legacy
+   rig the split middle, Laser 2, under those that are Left and Right."
+  (into {}
+        (for [[rig-id pid map-ids now] [[:one-laser :p1 [:map/left-right :map/odd-even :map/custom-1]
+                                         {:points 132 :hash -1103803028 :regions 2}]
+                                        [:legacy :p2 [:map/left-right :map/custom-1]
+                                         {:points 132 :hash -1776470405 :regions 2}]]
+              map-id map-ids
+              [cell beats] [[[1 0] [0.0 1.5 7.25]] [[3 0] [1.5]]]
+              beat beats]
+          [[rig-id map-id cell beat pid] {:why :both-halves :now now}])))
+
 (def expected-changes
   "The golden's entries that a change since 426648c2 means to route
    otherwise: {[rig map cell beat laser] {:why (the change) :now (the
-   digest it draws now, nil for nothing)}}. Empty at ZV0."
-  {})
+   digest it draws now, nil for nothing)}}, each phase's rows recorded
+   from its build once its contact sheets showed the change."
+  both-halves-rows)
 
 
 ;; The tests
