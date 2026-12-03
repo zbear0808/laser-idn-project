@@ -1,6 +1,6 @@
 # PR-R detail: the capture path
 
-**Status:** Proposed (2026-12-02)   **Last verified against:** `426648c2`
+**Status:** Ready (2026-12-03: as `02-record.md`)   **Last verified against:** `426648c2`
 **Depends on:** performance-recording/T1, performance-recording/Q1 (as `02-record.md`)   **Supersedes:** none
 
 This is the detail of `02-record.md` (PR-R) for 00 C-5: how what a pass records gets its show beats and reaches the document. 02 is the plan: its §4–§8 name the namespaces, state, events and tests that these rules become. Paths are under `src/laser_show/`. **NEW** marks what doesn't exist yet.
@@ -12,7 +12,7 @@ This is the detail of `02-record.md` (PR-R) for 00 C-5: how what a pass records 
 | what a press did: the voice it started, the one it cut | yes: the handler's before and after | only what is left at the next tick: a press and its release in one tick (16.7 ms), or a voice replaced in the same tick, leave nothing to see | event side |
 | when it happened | `:input-time`, else the pipeline's `:time` (`events/handlers/triggers.clj:126-130`, `events/core.clj:125`) | not in state: `[:vibe-runtime :held]` has `:at` (`state/domains.clj:130-131`), but a release leaves no time | event side |
 | the show's beat at a moment | only the global clock's last tick (`events/core.clj:510-525`) | yes (`animation/show_time.clj:436` `positions`) | clock |
-| a loop wrap, a seek applied at the next tick, BLACKOUT's `:restart` (it puts a playing show back at beat 0: probe 5), a CDJ jumping back | no event says so | yes: it applies them (`show_time.clj:122-150`, `:252-295`) | clock |
+| a loop wrap, a seek applied at the next tick, Stop's or Retrigger's `:restart` (it puts a playing show back at beat 0: probe 5), a CDJ jumping back | no event says so | yes: it applies them (`show_time.clj:122-150`, `:252-295`) | clock |
 | a fader moving (PR-P) | never an event (`vibes/faders.clj:41`, `services/show_clock.clj:283`) | yes, every tick | clock |
 | the vibe's look switching cells (PR-P) | yes: `[:vibe-runtime :fx-on]` and the cells' `:active?` before and after | only what is left at the next tick | event side |
 
@@ -22,7 +22,7 @@ So the event side writes **what happened and when** (wall-clock ms) into a log i
 
 **Where:** `[:recording :log]` (**NEW**), a vector of entries in order, numbered by `[:recording :next-seq]`. **Written by** `recording/wrap-capture` (**NEW**, `events/handlers/recording.clj`), a pipeline wrapper put just outside `show-lock/wrap-show-lock` in `handle-event-pipeline` (`events/core.clj:953-954`), so it sees what the lock let through and runs inside `wrap-normalize-timelines` and `wrap-history`. `[:recording]` is no document root (`state/history.clj:68`), so nothing it writes is undone or unsaved. **When:** in R1, while `[:recording :session]` exists and has no `:stop`; in R2, always (Capture's window, §6). Otherwise it returns the handler's effects untouched, after one `get`.
 
-**How:** it compares the event's `:state` with the result's `:state` on eight paths, each skipped while `identical?`: `[:playback :pulses]`, `[:vibe-runtime :voices]`, `[:vibe-runtime :fx-on]`, `[:vibe-runtime :current]`, `[:vibe-runtime :blackout?]`, `[:playback :active-cues]`, `[:playback :playing?]` and `[:chains :effect-chains]`. Every entry gets `:t (or (:input-time event) (:time event))`, the rule `engine/event-time` uses (`vibes/engine.clj:495`). It doesn't read the event's type, so every cause is covered:
+**How:** it compares the event's `:state` with the result's `:state` on eight paths, each skipped while `identical?`: `[:playback :pulses]`, `[:vibe-runtime :voices]`, `[:vibe-runtime :fx-on]`, `[:vibe-runtime :current]`, `[:vibe-runtime :blackout?]`, `[:playback :active-cues]`, `[:playback :playing?]` and `[:chains :effect-chains]`. Every entry gets `:t (or (:input-time event) (:time event))`, the rule `engine/event-time` uses (`vibes/engine.clj:495`). It reads the event's type only to tell a Stop from BLACKOUT's stop (the table's stop row). Otherwise what changed covers every cause:
 - a press or release from a pad (`events/handlers/vibes.clj:77-79`) or an input (`events/handlers/triggers.clj:128`);
 - release-all (`vibes.clj:88`, `triggers.clj:306`) and the watchdog (`services/show_clock.clj:243`);
 - auto-advance (`:242`, `vibes/engine.clj:559`);
@@ -38,14 +38,16 @@ So the event side writes **what happened and when** (wall-clock ms) into a log i
 | `[:vibe-runtime :voices v]` names a `{:cell :run}` it didn't name before (`:292`, `:222`, `:375`, `:442-443`) | `{:kind :voice-start :voice v :role (v, but :vibe for :bed) :cell :run :mode :vibe :cue (the cue chain value now) :target (its resolution) :cause seq}` |
 | a voice the log has open no longer has its run at `[:playback :active-cues cell :run]` | `{:kind :voice-end :run}` |
 | `[:vibe-runtime :current]` changed (`:246`) | `{:kind :vibe-change :to :from (nil for the show's first vibe, which pulses nothing: :249-258) :src (:input, :pad, :select, :auto)}` |
-| `[:vibe-runtime :blackout?]` went false to true (`:485-490`) | `{:kind :blackout}`, and the session gets `:stop {:t :why :blackout}` |
+| `[:vibe-runtime :blackout?]` went false to true (`:485-490`) | `{:kind :blackout :on? true}`: the dark opens. The session goes on: BLACKOUT's stop carries `:reason :blackout`, and while a session exists its restart keeps the recorded show and the global clock (02 §11 S-2) |
+| the dark closes: `[:vibe-runtime :blackout?]` went true to false (`:476-484`), or, with it still true, `[:playback :playing?]` went false to true (a Play or a cue start lit the output in the dark, `animation/cue_timing.clj:350`) | `{:kind :blackout :on? false}`. A release after such a Play logs a second one, which closes nothing (§5). What the release brings back (the bed, the look) is logged as usual, with this entry as its cause |
 | the **look set** gained a cell: the cells in `[:vibe-runtime :fx-on]` and `[:vibe-runtime :voices :flash :fx-on]` that are `:active?` (`state/domains.clj:132-137`), what the engine switched on and not the vibe's `:fx` list (04 §12.1). Only while a route takes `:fx` (P1) | `{:kind :fx-on :cell :chain (the cell's chain value now) :by :set\|:flash :cause seq}` |
 | the look set lost a cell (a vibe change, FLASH let go, BLACKOUT, a hand toggle, `reconcile`) | `{:kind :fx-off :cell :cause seq}` |
-| the session's show lost its intent, was paused, or `[:playback :playing?]` went false (a show the clock chases excepted) | the session gets `:stop {:t :why :stop}` |
+| the session's show lost its intent or was paused (a show the clock chases excepted) | the session gets `:stop {:t :why :stop}` |
+| the event is a `:transport/stop` whose `:reason` isn't `:blackout`: the toolbar's and title bar's Stop (`views/toolbar.clj:57`, `views/components/title_bar.clj:154`, `:163`), and the `{:type :stop-all}` and `{:type :blackout}` bindings (`events/handlers/triggers.clj:172-173`), during BLACKOUT too | the session gets `:stop {:t :why :stop}` |
 | the session's show left the library | `:stop {:t :why :show-gone}` |
 
 - `:cue` is the chain at `[:chains :cue-chains cell]` as the event left it: a reference, so it costs nothing. The pass handler deep-copies it (02 §7). `:target` is `(:target (targets/cue-fallback (:target cue) (get-in state [:grid :column-targets col]) (get-in state [:config :default-target])))` (`routing/targets.clj:133`): never nil, and `:all` when nothing sets one, so a show's own target can't take the clip elsewhere (S-1).
-- `:cause` is the seq of the event's `:press` or `:vibe-change` entry, else of its `:release` (a solo flash let go starts what it stepped aside, `vibes/engine.clj:363-384`). An entry with no such entry in its event (a hand toggle, `reconcile`) is its own cause. The pass handler gives a voice clip, and an FX item, its cause's beat. So a press, the clip it starts and the cells it switches on share one double (R-2, and PR-Q's group rule, `01-quantize.md` §7 "Groups", which 04 §7.8 extends to FX items).
+- `:cause` is the seq of the event's `:press` or `:vibe-change` entry, else of its `:release` (a solo flash let go starts what it stepped aside, `vibes/engine.clj:363-384`), else of its `:blackout` entry (BLACKOUT's release brings the look back). An entry with no such entry in its event (a hand toggle, `reconcile`) is its own cause. The pass handler gives a voice clip, and an FX item, its cause's beat. So a press, the clip it starts and the cells it switches on share one double (R-2, and PR-Q's group rule, `01-quantize.md` §7 "Groups", which 04 §7.8 extends to FX items).
 - A VIBE key's press and release make no entry; the change they make does, as the `:vibe` pulse does (`:258`). A VIBE hold that locks the rotation (`:451-457`) records nothing: it changes no light.
 
 **Examples:**
@@ -57,8 +59,11 @@ So the event side writes **what happened and when** (wall-clock ms) into a log i
 | `:show-clock/cue-ended {:cell [2 0] :run r1}` handled at 101068 | `{:seq 4 :t 101068 :kind :voice-end :run r1}` |
 | a VIBE tap at 101400 switches v1 to v2 | `{:seq 5 :kind :vibe-change :to v2 :from v1 :src :pad}`, `{:seq 6 :kind :voice-end :run r0}`, `{:seq 7 :kind :voice-start :voice :bed :role :vibe :cell [1 1] :run r2 :cause 5 …}` |
 | a HIT press while a solo flash is held, `:decay` mode (`:328-329`) | only `{:kind :press :role :hit …}`: nothing played |
-| BLACKOUT at 102300 | `{:kind :blackout}` and the voices' `:voice-end`s; the session's `:stop` |
-| any press during BLACKOUT | nothing: nothing changes (`:507`) |
+| BLACKOUT at 102300 | `{:seq 8 :kind :blackout :on? true}`, then the voices' `:voice-end`s (seq 9 for r2). The session goes on |
+| any press during BLACKOUT | nothing: nothing changes (`:507`). A `:vibe/select` does change `:current` (`:566-572`) and logs a `:vibe-change`, which pulsed nothing live (`:256-258`) |
+| BLACKOUT's release at 103300 | `{:seq 10 :kind :blackout :on? false}`, then v2's bed as a new run, `{:seq 11 :kind :voice-start :voice :bed :role :vibe :cell [1 1] :run r3 :cause 10 …}`, and, while a route takes `:fx`, the look's `:fx-on`s |
+| a Stop during BLACKOUT | the session's `:stop`; the dark is cut there (§5) |
+| the Stop at 104300 | the session's `:stop`, and no entry: neither Stop ends the bed (the editor's removes only the show's intent, `events/handlers/timeline.clj:435-438`; the transport's leaves every intent, `subs.clj:352-354`), so r3 is still open |
 
 **Invariants:** the log only grows between pass writes, in seq order; `wrap-capture` writes only `[:recording]`; with no session (R1) the result is `identical?` to the handler's.
 
@@ -82,6 +87,7 @@ A pass anchors at its start, then again whenever its rate changes (a tap, Link) 
 | pass 1 `[52300 8.0 0.002]`; pass 2 opened by a wrap at m 56300 (16 → 8, loop [8 16)) | 56295 | 56316.7 (pass 1 closed) | pass 2's start: 8.0 |
 | `[52300 8.0 0.002]`, the BPM tapped to 128 at m 53000: anchor `[53000 9.4 0.0021333]` | 53500 | 53516.7 | 10.4667 |
 | the session's count-in, no pass yet | 51900 | 51916.7 | none (a voice-start becomes an open voice) |
+| `[52300 8.0 0.002]`, BLACKOUT on at m 54300 (beat 12.0): its restart kept the show's run, so the anchor stands | 55300 (the release) | 55316.7 | 14.0 |
 
 **Invariants:** a stamp is a function of (t, the pass anchors, the offset), so two entries with the same t in the same pass get the same double; every stamp lies in its pass's span; stamps of one pass never decrease with t.
 
@@ -120,12 +126,13 @@ At the opening tick, the clock fills in two things:
 | Cause | Seen as | End beat | `:ended` | Next pass |
 |---|---|---|---|---|
 | loop wrap | no new restart or seek id, and the show's position went down (`cue_timing.clj:183-187` wraps runs) | the loop's end | `:wrap` | opens at the loop's start, `:loop? true` |
-| seek, Retrigger, Stop's `:restart` | the run's `:seek-id` or the restart request's id changed (`show_time.clj:177-181`, `:144`) | old position at this tick | `:jump` | opens at the new position |
+| seek, Retrigger, Stop's `:restart` | the run's `:seek-id` or the restart request's id changed (`show_time.clj:177-181`, `:144`), unless the request's `:keep` holds the session's key | old position at this tick | `:jump` | opens at the new position |
 | a CDJ or timecode jump | a chased position off by more than 20 % of the tick's expected advance, or 0.05 beats | same | `:jump` | same |
 | the session's `:stop` (Record again, Stop, pause) | `[:recording :session :stop]` | `beat(t)` of the stop | `:stop` | none: the session ends |
-| BLACKOUT | `:stop` with `:why :blackout` | `beat(t)` of the BLACKOUT | `:blackout` | none (S-2) |
 | Punch with the loop off | the position reaches the brace's end | the brace's end | `:punch-out` | none until Stop |
 | the chase stops playing it | the episode went, or `:stopped?` | the last position | `:paused` | opens when it plays again |
+
+BLACKOUT closes no pass. Its restart keeps the session's run and the global clock (02 §4), so the position runs on in the dark, and a loop wraps there as it does in the light (02 §7.3). When one tick sees both the session's `:stop` and a restart (a Stop asks for one, during BLACKOUT too), the `:stop` row wins: the pass ends at `beat(t)` of the stop, and none opens.
 
 **Order inside `show-time/step`** (`animation/show_time.clj:414-425`): requests, runs, the clocks, the pulses and the chase as now; then **NEW** `recording/clock-step`, given the runtime from before the step (the previous tick's positions) and the one after it. It stamps, then closes and opens passes, then adds its reports to `pending-reports`' (`:337`), so `due-reports` (`:362`) sends each at most every 250 ms (`report-interval-ms`, `:96`).
 
@@ -133,12 +140,12 @@ At the opening tick, the clock fills in two things:
 
 ```clojure
 {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1
- :span [8.0 12.0] :loop? false :ended :blackout :last? true
- :stamps {1 8.5, 2 8.5, 3 8.62, 4 9.536, 5 10.2, 6 10.2, 7 10.2, 8 12.0, 9 12.0}
- :offsets {r0 37.25} :beat-offset 56.0 :samples {} :stamped-to 9}
+ :span [8.0 16.0] :loop? false :ended :stop :last? true
+ :stamps {1 8.5, 2 8.5, 3 8.62, 4 9.536, 5 10.2, 6 10.2, 7 10.2, 8 12.0, 9 12.0, 10 14.0, 11 14.0}
+ :offsets {r0 37.25} :beat-offset 56.0 :samples {} :stamped-to 11}
 ```
 
-That is 02 §7's pass; §2's examples are its first seven entries, and the BLACKOUT's `:blackout` and `:voice-end r2` are seq 8 and 9. On the clock's base the wall clock is 48 000 ms ahead there (o), so §3's first rows (m 52300 for wall 100300) are the same pass. The show's 8.0 sat on global beat 64.0, hence `:beat-offset` 56.0.
+That is 02 §7.2's pass. §2's examples are its entries: the first seven, then BLACKOUT's `:blackout` and `:voice-end r2` (seq 8 and 9), and its release's `:blackout` and the bed's return (seq 10 and 11). The Stop at wall 104300 logs none and ends the pass at 16.0. On the clock's base the wall clock is 48 000 ms ahead there (o), so §3's first rows (m 52300 for wall 100300) are the same pass, and so is its BLACKOUT row: the restart kept the run, so one anchor serves the whole pass. The show's 8.0 sat on global beat 64.0, hence `:beat-offset` 56.0, which the kept global clock holds to the end.
 
 `:last? true` when the session stopped with it. A stop with no pass open sends `{:event/type :recording/session-ended :session rec-1}` instead. Both are the same map at every tick, so `due-reports` can tell them apart (they carry no tick time, the rule `chase-reports` keeps, `show_time.clj:310-313`). The clock forgets a pass once `[:recording :written]` has `[session pass]`, and the whole runtime once the session is gone (a written `:last?` pass, `:session-ended`, New or Open).
 
@@ -158,13 +165,16 @@ Writing at once, rather than after a grace, matters for overdub: a loop's next p
 | `:press` p and its `:release` | a press item from p's stamp, duration to the release (at least `min-clip-length`, `timeline/model.clj:195`), with `:recorded {:session :pass}` |
 | `:press` held at the pass's end | cut there; the next pass gets `:press {:continued? true}` from its start, with that pass's `:recorded {:session :pass}` |
 | `:vibe-change` | `{:type :press :role :vibe :timeline/duration 0.0625 :press {:to :from :src} :recorded {:session :pass}}`, at the change, never at the VIBE key's press (04 §11.1) |
+| `:blackout :on? true` b and the first `:blackout :on? false` f after it, in the pass | `{:type :blackout :timeline/start (b's stamp) :timeline/duration (f's − b's) :recorded {:session :pass}}`. It has no role, so it is in no Quantize group (01 §7). Equal stamps give no item, and an `:on? false` with no dark open closes nothing |
+| a dark still open at the pass's end (a wrap, a jump, a Stop in the dark) | cut there; the next pass, if any, gets one from its start |
+| the session's `:dark?` at the pass's start (Record in the dark, or a dark carried on) | a `:blackout` item from the start to the first `:on? false` |
 | a `:voice-start` whose cue has enabled `:zone-patterns`, or is a timeline (`cue-chains/timeline-cue?`) | no clip; the pass's notice counts it (S-1, 02 §8) |
 | the session's `:open-look` at the pass's start, then `:fx-on` and `:fx-off` (P1, a route takes `:fx`) | `replay/fx-items` (04 §7.8) makes FX items. Its input is `[{:beat (the span's start) :on {cell chain} :vibe} {:beat (the entry's stamp) :on … :off … :by … :vibe} …]` and `{:span :beat-offset :session :pass}`. Each change names its vibe, since a pass can change vibes (02 §13) |
 | the report's `:samples` (P2, a route takes a fader) | `replay/automation-items` (04 §7.8): `{slot points}` and `{:span :pass}` |
 
-**Routing:** `:hit`, `:accent` and `:flash` items go to tracks whose input has that role; `:vibe` items and bed clips to tracks whose input has `:vibe`. FX items go to `:fx` tracks, and a slot's automation to `:fader-1` or `:fader-2` tracks. A press and the clip it started get the same role, start, track, session and pass, so Quantize moves them together (`01-quantize.md` §7). The groups need equal `[:recorded :session]` and `[:recorded :pass]`, so items of different passes never join. An FX item shares their start, session and pass, so 04 §7.8's extension of the groups moves it too. A track that got nothing from a pass gets no take (02 Q-R7). That includes a fader that didn't move: `automation-items` gives it nothing, so its earlier curve stays (04 §12.4).
+**Routing:** `:hit`, `:accent` and `:flash` items go to tracks whose input has that role; `:vibe` items and bed clips to tracks whose input has `:vibe`; `:blackout` items to tracks whose input has `:blackout`. FX items go to `:fx` tracks, and a slot's automation to `:fader-1` or `:fader-2` tracks. A press and the clip it started get the same role, start, track, session and pass, so Quantize moves them together (`01-quantize.md` §7). The groups need equal `[:recorded :session]` and `[:recorded :pass]`, so items of different passes never join. An FX item shares their start, session and pass, so 04 §7.8's extension of the groups moves it too. A track that got nothing from a pass gets no take (02 Q-R7). That includes a fader that didn't move: `automation-items` gives it nothing, so its earlier curve stays (04 §12.4).
 
-After the write the session carries forward what is still open at the pass's end: voices, holds, and the look set (`:open-look`). Then it drops the pass's entries.
+After the write the session carries forward what is still open at the pass's end: voices, holds, the look set (`:open-look`) and the dark (`:dark?`). Then it drops the pass's entries.
 
 ## 6. What R1 builds for PR-P, and what R2 adds
 
@@ -177,6 +187,7 @@ After the write the session carries forward what is still open at the pass's end
   - `wrap-capture` logs always, keeping the last `capture-window-ms` (**NEW**, 120 000).
   - With no session, the clock stamps each new entry with the global clock's beat instead (`show-time/global-beats`, `show_time.clj:507`), into `(:capture runtime)`.
   - `:recording/capture` reads those through `:show-clock/read` (02 §4).
+  - With no session, BLACKOUT's stop asks for the restart it asks for today (02 §4), and that puts the global clock back to 0, as a Stop or a Retrigger does. So Capture takes nothing from before the last restart, whose stamps are on the old count. A dark inside the window becomes a `:blackout` item, as in a pass (§5).
 
 ## 7. Cost on the clock thread (R-7)
 

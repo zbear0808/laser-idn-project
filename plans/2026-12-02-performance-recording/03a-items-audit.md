@@ -1,16 +1,16 @@
 # PR-T detail: every reader of a show's `:items`
 
-**Status:** Proposed (2026-12-02)   **Last verified against:** `426648c2`
+**Status:** Ready (2026-12-03: the owner answered `03` §14)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `03-takes-and-comping.md` §1 (probes P-1…P-9), 00 C-2
 
-The audit `03-takes-and-comping.md` §5 works from. Found by grepping `src/` for `:items`, `clip-start`, `clip-end`, `effective-length`, `content-end`, `layout/rows`, `cue-refs` and `fresh-ids`, then keeping the readers a show's `:items` reach (a show is a timeline cue map in `[:chains :shows id]`; grid cells are readers only where a show can get into one). For each reader: what it must do with **lane items** (items with a `:take-id`) and with the **no-light types** (`:press`, `:fx`, `:automation`, 00 C-2 as `03` §4 words it). "None" means the reader is right as it is; the test that pins it is named in `03` §9. Paths are under `src/laser_show/`.
+The audit `03-takes-and-comping.md` §5 works from. Found by grepping `src/` for `:items`, `clip-start`, `clip-end`, `effective-length`, `content-end`, `layout/rows`, `cue-refs` and `fresh-ids`, then keeping the readers a show's `:items` reach (a show is a timeline cue map in `[:chains :shows id]`; grid cells are readers only where a show can get into one). For each reader: what it must do with **lane items** (items with a `:take-id`) and with the **no-light types** (`:press`, `:fx`, `:automation`, `:blackout`, 00 C-2 as `03` §4 words it). "None" means the reader is right as it is; the test that pins it is named in `03` §9. Paths are under `src/laser_show/`.
 
 ## 1. What plays and how it is drawn (the show clock thread)
 
 | # | Reader (file:line) | Reads | Lane items | No-light items | Change |
 |---|---|---|---|---|---|
 | 1 | `generate-frames-by-zone`, the mute filter (`services/frame_service.clj:476-478`) | every top-level item but a muted track's | play today (P-3) | render `{}` | T1: items are `model/playing-items` (main lanes, or an auditioned lane; minus what a pass quiets) |
-| 2 | `render-item-tree-by-zone` (`frame_service.clj:254-316`) | `:preset` and groups; `:else {}` (`:316`) | — | `{}`, so they draw nothing (P-3) | none; `no-light-items-draw-nothing-test` pins it |
+| 2 | `render-item-tree-by-zone` (`frame_service.clj:254-316`) | `:preset` and groups; `:else {}` (`:316`) | — | `{}`, so they draw nothing (P-3), a `:blackout` too; PR-P's replay reads `:fx`, `:automation` and `:blackout` (a `:blackout` darkens its show's own frames for its span) | none; `no-light-items-draw-nothing-test` pins it |
 | 3 | each clip's clock (`frame_service.clj:491`, `timeline/playback.clj:41-60`) | `:timeline/start` | — | an `:fx` item's effects run on the look's clock (PR-P §7.5), not this one | T1: `local` adds `:timeline/offset` (P-9) |
 | 4 | track effects (`frame_service.clj:494-503`, `render-track-tree` `:371`) | items grouped by `:track-id` | get the filtered items | — | none |
 | 5 | `:item-points` (`frame_service.clj:518-526`) → cue warnings (`routing/compose.clj:212`, `:244`) | the filtered items' points | not counted unless auditioned | no points | none |
@@ -46,18 +46,18 @@ The audit `03-takes-and-comping.md` §5 works from. Found by grepping `src/` for
 | 25 | `layout/rows` (`timeline/layout.clj:51`) | `:clips` by `:track-id` (`:86`) | drawn on the main row today (P-8) | drawn as clips | T1: main rows hold main-lane items only (PR-R §13); T2: lane rows |
 | 26 | `layout/content-beats` (`:98`) | item and loop ends | — | — | T2: span ends too |
 | 27 | `clip-rect`, `clip-draw-order`, `hit-test` (`:327`, `:338`, `:366`) | row clips | from lane rows | a press is a mark (`mark-rect`) and hits first | T2 |
-| 28 | `draw-overlaps!` (`views/components/visual_editors/timeline_editor.clj:169`) | overlapping row clips | per row | a press overlaps its own clip: skip marks and curves | T2 |
-| 29 | `draw-clips!` (`:185`) | row clips | dimmed, comp regions bright | presses as ticks, `:fx` as named bars, `:automation` as curves (PR-P §12) | T2 |
+| 28 | `draw-overlaps!` (`views/components/visual_editors/timeline_editor.clj:169`) | overlapping row clips | per row | a press overlaps its own clip: skip marks, curves and blackout bands | T2 |
+| 29 | `draw-clips!` (`:185`) | row clips | dimmed, comp regions bright | presses as ticks, `:fx` as named bars, `:automation` as curves (PR-P §12), `:blackout` as a dark band | T2 |
 | 30 | `draw-empty-state!` (`:255`, `(empty? (:items cue))` `:263`) | any item | a show with only takes shows no hint | — | none |
 | 31 | `preview-value` (`:345-360`) | `layout/rows` of the dragged cue | the same rows | — | none (row 25) |
 | 32 | ⌘A (`:440-443`) | every item | would select hidden lanes, so Delete could remove them | — | T2: `layout/visible-item-ids` |
 | 33 | ⌘D (`:434-438`), nudge (`events/handlers/timeline.clj:233`), Delete (`:200`) | the selection | stay on their lane | — | after Q1: partners (row 13–18) |
 | 34 | `gesture/marquee-ids` (`views/components/visual_editors/timeline/gesture.clj:93`) | rows' `:clips` | shown lanes' items are selectable | — | none |
 | 35 | `gesture/update`'s move (`gesture.clj:127-136`) | `to-track` for a `:track` row | — | — | T2: `:to-take` for lane rows |
-| 36 | `inspector/selection-target`, `clip-section`, `timeline-section` (`views/components/visual_editors/timeline/inspector.clj:41`, `:72`, `:286`) | one item; the item count | "On Take 2"; the track combo lands on a main lane | a PRESS or AUTOMATION section; `:fx` without a Target field | T2 |
-| 37 | `device-chain` (`views/components/visual_editors/timeline/device_chain.clj:23-48`) | the selected clip's `:effects` | like any | an `:fx` item's chain shows; a press or curve has none | T2 (by row 36) |
-| 38 | `drop/preset-target`, `effect-target` (`views/components/visual_editors/timeline/drop.clj:26`, `:44`) | the hit row and clip | `(:id row)` is `[t k]` on a lane row: use `:track-id` | effects refused on a press or curve, taken by an `:fx` item | T2 |
-| 39 | `handle-add-effect-to-timeline-item` (`events/handlers/timeline.clj:347`) | the target id | like any | refuses a press or curve | T2 |
+| 36 | `inspector/selection-target`, `clip-section`, `timeline-section` (`views/components/visual_editors/timeline/inspector.clj:41`, `:72`, `:286`) | one item; the item count | "On Take 2"; the track combo lands on a main lane | a PRESS, AUTOMATION or BLACKOUT section, with no target or effects; `:fx` without a Target field | T2 |
+| 37 | `device-chain` (`views/components/visual_editors/timeline/device_chain.clj:23-48`) | the selected clip's `:effects` | like any | an `:fx` item's chain shows; a press, curve or blackout has none | T2 (by row 36) |
+| 38 | `drop/preset-target`, `effect-target` (`views/components/visual_editors/timeline/drop.clj:26`, `:44`) | the hit row and clip | `(:id row)` is `[t k]` on a lane row: use `:track-id` | effects refused on a press, curve or blackout, taken by an `:fx` item | T2 |
+| 39 | `handle-add-effect-to-timeline-item` (`events/handlers/timeline.clj:347`) | the target id | like any | refuses a press, curve or blackout | T2 |
 | 40 | `prune-selection` (`events/handlers/timeline.clj:132`) | `(:items cue)` ids | kept | kept | T2: also prunes `:range` and `:audition` |
 | 41 | `header-row` (`views/components/visual_editors/timeline/header.clj:174`) | rows | `take-header-row` for `:kind :take` | — | T2 |
 | 42 | the `:timeline-items` effect domain (`events/handlers/chain/helpers.clj:36-60`) | paths into `[:chains :shows id :items]` | top-level, so paths work | an `:fx` item's effects edit here | none |

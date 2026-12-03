@@ -1,6 +1,6 @@
 # Performance recording, PR-Q: Quantize
 
-**Status:** Proposed (2026-12-02)   **Last verified against:** `426648c2`
+**Status:** Ready (2026-12-03: the owner answered §13)   **Last verified against:** `426648c2`
 **Depends on:** none (it reads C-2's keys, which PR-R and PR-T write later)   **Supersedes:** none   **Related findings:** improvement review 02 #21 and M6 (`plans/2026-11-07-improvement-review/02-events-state.md:160`, `:294`: `:cue-queue` is dead)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. "00" is `00-overview.md` in this folder. Ids in the examples are short names, as in 00.
@@ -8,9 +8,16 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 ## Start here
 
 - **One contract item couldn't work as first written** (`d22c700a`; 00 §4 C-4 now says what this plan does). C-4 puts `quantize-items` in a NEW `laser-show.timeline.quantize`, which `apply-op*` (`timeline/model.clj:658`) must call. But quantizing an item needs `move-clip` (`:248`, which also moves a group clip's children) and `trim-end` (`:267`, the shortest clip), and both are in `model.clj`. The two namespaces would require each other. So this plan keeps the beat math, the grids and the settings in the new namespace, which requires nothing, and puts `quantize-items` and the op in `model.clj` (§11 A). C-3's `takes/add-take` has the same cycle if `apply-op*` calls it (PR-T).
-- **What you get:** select clips (and presses) in a show and press ⌘U. Each start moves to the nearest grid line, by the Amount. ⌘⇧U opens Quantize Settings: the grid (the toolbar's snap value, or 1 bar … 1/32, with 1/8T and 1/16T), Start and/or End, and Amount 0–100 %. The same function quantizes a pass as it is written (Record Quantization), for PR-R.
-- **Decided here:** triplets are in and swing is out (§9). The settings last for the session, like snap (Q-2). A press item moves with the clip it started (00 D-1: "Quantize moves them with their clips"). The two dead quantization keys are deleted (§1).
-- **Next:** the owner answers §13 and the integrator rules on §11. Then build Q1. Read 00 §4 (C-2, C-4) and §7 here first.
+- **What you get:** select clips (and presses) in a show and press ⌘U. Each start moves to the nearest grid line, by the Amount. ⌘⇧U opens Quantize Settings: the grid (the toolbar's snap value, or 1 bar … 1/32, with 1/8T and 1/16T), Start and/or End, and Amount 0–100 %. Record Quantization runs the same op on each pass right after the pass is written, as an undo step of its own (PR-R dispatches it).
+- **Decided here, and answered by the owner (2026-12-03, §13):**
+  - Triplets are in; swing and mixed grids come later (Q-5).
+  - Record Quantization is its own undo step after the take (Q-1).
+  - The settings last for the session, like snap (Q-2).
+  - Q3 builds the clip menu (Q-3).
+  - Quantize goes through the show lock, as any clip edit (Q-4).
+  - A press item moves with the clip it started (00 D-1: "Quantize moves them with their clips").
+  - The two dead quantization keys are deleted (§1).
+- **Next is Q1** (§14). Read 00 §4 (C-2, C-4) and §7 here first.
 
 ## 1. Current behaviour (file:line)
 
@@ -108,7 +115,7 @@ The toolbar reads the prefs through `subs/timeline-prefs` (`subs.clj:280`), whic
 
 | Event / effect key | Exists? | Dispatched from (file:line) | Pure? |
 |---|---|---|---|
-| `:timeline/apply-op` with `{:op :quantize …}` | the event exists (`events/handlers/timeline.clj:162`); the op is **NEW** | PR-R's pass handler if §11 C is accepted; tests | yes |
+| `:timeline/apply-op` with `{:op :quantize …}` | the event exists (`events/handlers/timeline.clj:162`); the op is **NEW** | `:recording/pass-ended`'s `:dispatch`, right after the take's step, when Record Quantization is on (§11 C, PR-R §7.2); tests | yes |
 | `:timeline/quantize-selection` `{:show-id}` | **NEW** | `on-key` ⌘U (`timeline_editor.clj:418`); the toolbar menu (after `:767`); the clip menu (Q3) | yes |
 | `:timeline/set-quantize` `{:grid :amount :starts? :ends? :record}` | **NEW** (C-6) | the dialog's controls; Q4's items | yes |
 | `:timeline/open-quantize-settings` `{:show-id}` | **NEW** | `on-key` ⌘⇧U; the toolbar menu; the clip menu | yes |
@@ -150,7 +157,7 @@ The show lock refuses none of these (`events/show_lock.clj:34`). A Quantize whil
 
 **"Quantize Start" moves the clip; it doesn't trim it.** Its `:timeline/offset` (C-2) and length are kept and its children move with it, so the light plays from its own beginning at the new start. A trim would cut the attack when the start moves later, and would need a negative offset when it moves earlier.
 
-**The `:pass` rule (Record Quantization).** Start only, amount 1, grid 0.25:
+**The `:pass` rule (Record Quantization).** Start only, amount 1, grid 0.25. `:loop? true` only for a pass that covers the whole loop: it began at the loop's start and ended at its end (`:ended :wrap`, PR-R §0, §12 g). A first pass that began inside the loop, and a pass that ended any other way (`:stop`, `:jump`, `:punch-out`, `:paused`), is `:loop? false`. A BLACKOUT ends no pass (owner, 2026-12-03); its `:blackout` item quantizes like a clip, wherever it falls:
 
 | `:pass` | played start | result | why |
 |---|---|---|---|
@@ -160,20 +167,23 @@ The show lock refuses none of these (`events/show_lock.clj:34`). A Quantize whil
 | `{:span [8 16] :loop? true}` | 15.95 | 8.00 | |
 | `{:span [0 17.9] :loop? false}`, grid 1.0 | 17.60 | 17.60 | it would leave the pass, so it stays as played |
 | `{:span [0.1 8] :loop? false}` | 0.11 | 0.11 | it would start before the pass, so it stays as played |
+| `{:span [18 24] :loop? false}`: the first pass of a loop `[16 24)`, begun inside it, ended by its wrap | 23.90 | 23.90 | it would round onto the end, and the pass didn't cover the loop, so it stays as played rather than jump to 18 |
 
-A pass, as PR-R gathers it before `add-take` (C-4), and what `model/quantize-items` gives:
+The pass's items, and what the Record Quantization step does to them. The take's step has already put them on their lane, with copies on the main lane, and the op gets both:
 
 ```clojure
 [{:id p1 :type :press :role :hit :track-id t-hit :timeline/start 3.92 :timeline/duration 0.30}
  {:id v1 :type :group :recorded {:role :hit} :track-id t-hit :timeline/start 3.92 :timeline/duration 0.94 :items [...]}
  {:id p2 :type :press :role :hit :track-id t-hit :timeline/start 15.90 :timeline/duration 0.20}
  {:id v2 :type :group :recorded {:role :hit} :track-id t-hit :timeline/start 15.90 :timeline/duration 0.94 :items [...]}]
-;; (model/quantize-items items {:grid 0.25 :amount 1.0 :starts? true :ends? false
-;;                              :pass {:span [0.0 16.0] :loop? true}})
+;; The step after the take's (Q-1), dispatched by :recording/pass-ended, for a pass that wrapped:
+;; {:op :quantize :clip-ids #{p1 v1 p2 v2, and their main-lane copies} :grid 0.25 :amount 1.0
+;;  :starts? true :ends? false :pass {:span [0.0 16.0] :loop? true}}
+;; It runs model/quantize-items on them, labelled "Record Quantization":
 ;; → p1 and v1 start at 4.0, p2 and v2 at 0.0. Lengths are kept, and the pairs stay together.
 ```
 
-**Groups (a press and the clip it started).** An item's role is a press's `:role`, or a clip's `[:recorded :role]`; an item with neither has no group. A clip's `[:recorded :voice]` (`:hit :accent :flash :bed`) doesn't count, so a bed clip's role is `:vibe`, the role of the VIBE press that started it. Items share a group when they have the same `:track-id`, the same `:take-id` (or neither has one), the same `:timeline/start` (`==`), the same role, and the same `[:recorded :session]` and `[:recorded :pass]`. Press items carry `:recorded {:session :pass}` too (PR-R §0). The pass matters in overdub: a main lane holds copies from several passes, so without it a press from pass 2 and a clip from pass 3 that quantize to the same start would join. The fixture below is on grid 0.25:
+**Groups (a press and the clip it started).** An item's role is a press's `:role`, or a clip's `[:recorded :role]`; an item with neither has no group. So a recorded BLACKOUT (`{:type :blackout :timeline/start on :timeline/duration (off − on) :recorded {:session :pass}}`, PR-R §0), which has neither, is in no group. A clip's `[:recorded :voice]` (`:hit :accent :flash :bed`) doesn't count, so a bed clip's role is `:vibe`, the role of the VIBE press that started it. Items share a group when they have the same `:track-id`, the same `:take-id` (or neither has one), the same `:timeline/start` (`==`), the same role, and the same `[:recorded :session]` and `[:recorded :pass]`. Press items carry `:recorded {:session :pass}` too (PR-R §0). The pass matters in overdub: a main lane holds copies from several passes, so without it a press from pass 2 and a clip from pass 3 that quantize to the same start would join. The fixture below is on grid 0.25:
 
 ```clojure
 {:editor-type :timeline
@@ -208,6 +218,7 @@ A pass, as PR-R gathers it before `add-take` (C-4), and what `model/quantize-ite
 | `:clip-ids #{:m1} :grid 4.0 :starts? true` | `:m1` becomes [4.0 8.0) |
 | `:clip-ids #{:m1} :grid 1.0 :amount 0.5 :starts? true :ends? true` | `:m1` becomes [3.95 7.95) |
 | `:clip-ids #{:p7c} :grid 0.25 :ends? true` | `:p7c` becomes [12.1 12.5) and `:v7c` [12.1 13.0): each gets its own end |
+| `:clip-ids #{:bk} :grid 0.25 :starts? true :ends? true`, with a recorded BLACKOUT `{:id :bk :type :blackout :track-id :t-hit :timeline/start 12.1 :timeline/duration 2.0 :recorded {:session :s1 :pass 1}}` on the main lane | `:bk` becomes [12.0 14.0), as a clip would. It is in no group: `:v7c` and `:p7c` share its start, track, lane, session and pass but don't move, and `#{:v7c}` doesn't move `:bk` |
 | `#{:zz}`; `#{:n1}` (a child); grid 0 or −1; Start and End both off | the cue comes back identical, so there is no undo step |
 
 **Settings and the handler:**
@@ -229,9 +240,9 @@ A pass, as PR-R gathers it before `add-take` (C-4), and what `model/quantize-ite
 5. At amount 1.0 each start lands on a grid line (the same double `model/snap` gives), and a second Quantize changes nothing. At amount 0 nothing changes.
 6. Starts keep their order: s1 ≤ s2 gives s1′ ≤ s2′, though the two may meet. A pass's wrap is again the exception.
 7. A group that starts together before Quantize starts together after it, as the same double.
-8. Only the given items and their groups change. A copy on another lane doesn't.
+8. Only the given items and their groups change. A copy on another lane doesn't, and a `:blackout` item, which is in no group, moves only when it is given.
 9. The loop brace and `:timeline/length` never move. A show that now ends earlier fits its switched-on loop inside, as after any edit (`loop-inside`, `timeline/model.clj:739`), and Undo restores both.
-10. With `:pass`, each start lands inside [s, e) or stays as played.
+10. With `:pass`, each start lands inside [s, e) or stays as played. Only a pass that covers the whole loop (`:loop? true`) moves a start back one loop length.
 
 ## 8. Tests (named test vars and their fixtures)
 
@@ -275,6 +286,7 @@ No frame contact sheet is needed: nothing in `animation/`, `routing/` or `servic
 - **⌘U as a window-wide menu accelerator:** rejected. The chord would then have two handlers. `on-key` is how ⌘D and ⌘A work.
 - **A settings dialog whose changes count only when you press Quantize** (Live 11's dialog, manual 10.4.7): rejected in favour of live settings, as Live 12's Quantize tool keeps them (11.1: its parameter changes aren't undo steps). That way the settings can be changed without quantizing anything.
 - **⌘U with nothing selected quantizes everything,** as a Live Transformation acts on the whole clip loop when nothing is selected (11.1): rejected. Here "everything" is the whole show, and moving all of it by accident is costly.
+- **Record Quantization inside the pass's own step** (C-4 as first written: PR-R runs `model/quantize-items` on a pass before `add-take`): rejected by Q-1 (2026-12-03). One Undo would then take away the whole take, and the timing as you played it would never be kept.
 - **Replace or refactor:** refactor in place. `model.clj` gains one op case and two functions, and `snap`'s rounding moves into `quantize/grid-line` with its results unchanged.
 
 ## 10. Lanes and merge order
@@ -288,10 +300,10 @@ No frame contact sheet is needed: nothing in `animation/`, `routing/` or `servic
 
 ## 11. Contract changes proposed
 
-- **A. C-4: where `quantize-items` lives** (it can't work as written; see Start here). It becomes `model/quantize-items`, and `laser-show.timeline.quantize` keeps the math with no requires. PR-R calls `model/quantize-items`. PR-T should check C-3's `takes/add-take` for the same cycle.
+- **A. C-4: where `quantize-items` lives** (it couldn't work as first written; see Start here). It becomes `model/quantize-items`, and `laser-show.timeline.quantize` keeps the math with no requires. PR-R's Record Quantization step is the `:quantize` op, which runs `model/quantize-items`. PR-T should check C-3's `takes/add-take` for the same cycle.
 - **B. C-4: the op.** It is `{:op :quantize :clip-ids #{…} :grid <beats> :amount a :starts? b :ends? b}`, plus an optional `:pass {:span [s e] :loop? b}`. The grid is always resolved to beats, never `:current`. The op moves each item's group (00 D-1). Its labels are "Quantize n Clips", or "Record Quantization" with `:pass`.
-- **C. R-3 and C-4: Record Quantization gets its own undo step, as in Live.** The manual: "When recording into the Arrangement, record quantization is an independent step in Live's Undo history … using the Edit menu's Undo command would undo only the quantization and leave your recording otherwise intact" (§19.5, https://www.ableton.com/en/live-manual/12/recording-new-clips/). For PR-R this means: write the take as played, then dispatch the `:quantize` op with `:pass` on the pass's new items (the lane items and their main-lane copies) in the same turn (`:dispatch` runs inline, as its own pipeline turn: `events/core.clj:186-192`, `:262-265`). R-3 would then read "one undo step per pass, plus one for Record Quantization when it is on", and 00 §2's row would gain "an undo step of its own". Q-1 asks the owner. Until then, this plan builds what C-4 says (`quantize-items` before `add-take`); the op accepts `:pass` either way.
-- **D. C-4: the pass rule.** A quantized start that reaches the pass's end wraps back one loop length in a loop pass, and otherwise stays as played (§7). PR-R provides `:span` and `:loop?`.
+- **C. R-3 and C-4: Record Quantization gets its own undo step, as in Live (Q-1, answered 2026-12-03).** The manual: "When recording into the Arrangement, record quantization is an independent step in Live's Undo history … using the Edit menu's Undo command would undo only the quantization and leave your recording otherwise intact" (§19.5, https://www.ableton.com/en/live-manual/12/recording-new-clips/). PR-R writes the take as played. Then, in the same turn, it dispatches the `:quantize` op with `:pass` on the pass's new items (the lane items and their main-lane copies); `:dispatch` runs inline, as its own pipeline turn (`events/core.clj:186-192`, `:262-265`). R-3 reads "one undo step per pass, plus one for Record Quantization when it is on", and 00 §2's row says it is an undo step of its own.
+- **D. C-4: the pass rule.** A quantized start that reaches the pass's end wraps back one loop length in a loop pass, and otherwise stays as played (§7). PR-R provides `:span` and `:loop?`, and `:loop?` is true only for a pass that ended at the loop's end (`:ended :wrap`).
 - **E. C-6: names.** PR-Q also owns `:timeline/quantize-selection`, `:timeline/open-quantize-settings`, `:timeline/apply-quantize-settings` and `[:ui :dialogs :quantize-settings]`. Its session state is `[:ui :timeline-prefs :quantize]`, including `:record`, and is not saved.
 - **F. R-2 must be exact.** A voice clip's `:timeline/start` is the same double as its press item's (not within a tick), and its `[:recorded :role]` is the press's `:role` (`:vibe` for a bed clip). Both also carry the same `[:recorded :session]` and `[:recorded :pass]`; press items carry `:recorded {:session :pass}` (PR-R §0). Groups depend on all three.
 - **G. A fact correction for 00 §1 and PR-R.** `:timeline/apply-op` ignores an event's own `:history/description` (probe 1). A "Record Take 3" label must come from `op-label` or from the pass handler's own effects. Q1 fixes the docstring.
@@ -301,7 +313,7 @@ No frame contact sheet is needed: nothing in `animation/`, `routing/` or `servic
 - **PR-R (02):**
   - Keep F, including the session and pass on press items.
   - Read `[:ui :timeline-prefs :quantize :record]` once, when Record starts, and use it for all of that recording's passes. Live: "the Record Quantization setting cannot be changed mid-recording".
-  - Pass each pass's `:span` and `:loop?`. Then either call `model/quantize-items` with `{:grid g :amount 1.0 :starts? true :ends? false :pass …}` before `add-take`, or dispatch the op after the take if C is accepted.
+  - Right after each take's step, dispatch the `:quantize` op `{:grid g :amount 1.0 :starts? true :ends? false :pass {:span [s e] :loop? b}}` on the pass's new items (§11 C). Use `:loop? true` only for a pass that covers the whole loop (it began at the loop's start and ended with `:ended :wrap`). Any other pass is `:loop? false`, so its last items never wrap.
   - Whether the live preview (C-5.4) shows quantized starts is your call; `quantize/quantize-span` is pure.
 - **PR-T (03):**
   - Copies keep `:timeline/start`, `:role` and `:recorded` exactly (its session and pass included), as C-3 says, so a press and its clip stay one group on the main lane. A split's second half starts elsewhere and leaves its group, which is right.
@@ -311,27 +323,29 @@ No frame contact sheet is needed: nothing in `animation/`, `routing/` or `servic
   - Move, nudge, duplicate and delete don't carry a press along with its clip. If they should, reuse `model/with-partners`.
 - **PR-P (04):** replay reads a press item's start, quantized or not, so nothing is needed for that. P1 extends the group rule to FX items. They sit on another track, so for them the track condition goes, but the session and pass conditions stay.
 
-## 13. Questions for the owner
+## 13. Questions for the owner (answered 2026-12-03)
 
-1. **Q-1. Record Quantization and Undo** (§11 C).
-   - **Its own undo step after the take, as in Live (Recommended).** One Undo gives you the take as you played it. PR-R dispatches the op after the take.
-   - **Part of the pass's single step** (C-4 as written). Undo removes the whole take, and the as-played timing is never kept.
-2. **Q-2. Where Quantize's settings live.**
-   - **For the session, like snap (Recommended).** No saved key, so this plan stays out of tier 2.
+All five took the recommended answer (2026-12-03), under the zones plan's rule that an unanswered question takes its recommendation (★) (`plans/2026-11-19-zones/10-questions.md:5`). The plan is written to those answers.
+
+1. **Q-1. Record Quantization and Undo** (§11 C). **Answered: its own step.**
+   - **Its own undo step after the take, as in Live (Recommended) ★ answered.** One Undo gives you the take as you played it. PR-R dispatches the op after the take.
+   - **Part of the pass's single step** (C-4 as first written; §9). Undo removes the whole take, and the as-played timing is never kept.
+2. **Q-2. Where Quantize's settings live.** **Answered: for the session.**
+   - **For the session, like snap (Recommended) ★ answered.** No saved key, so this plan stays out of tier 2.
    - **Saved with each project**, as a pref at `[:config :timeline :quantize]` (saved, marks the project unsaved, not undone). That adds a saved key, a `persistent_test` round trip and an entry in `state/history.clj:59-61`.
-3. **Q-3. A right-click menu on clips.**
-   - **Build it in Q3, with Quantize, Quantize Settings… and Delete; PR-T adds Split there (Recommended).**
+3. **Q-3. A right-click menu on clips.** **Answered: Q3 builds it.**
+   - **Build it in Q3, with Quantize, Quantize Settings… and Delete; PR-T adds Split there (Recommended) ★ answered.**
    - **Not now.** ⌘U, ⌘⇧U and the toolbar's Quantize menu only.
-4. **Q-4. Quantize while the show lock is on.**
-   - **Allowed, like every clip edit; its Undo waits for the unlock (Recommended, S-5 unchanged).**
+4. **Q-4. Quantize while the show lock is on.** **Answered: allowed.**
+   - **Allowed, like every clip edit; its Undo waits for the unlock (Recommended, S-5 unchanged) ★ answered.**
    - **Refused while locked.** That needs a reason under S-5, and it would be the only clip edit the lock refuses.
-5. **Q-5. Mixed grids (1/8 + 1/8T) and swing.**
-   - **Later (Recommended).**
+5. **Q-5. Mixed grids (1/8 + 1/8T) and swing.** **Answered: later.**
+   - **Later (Recommended) ★ answered.**
    - **Mixed grids now:** each start goes to the nearest line of either grid.
 
 ## 14. Phases
 
 - **Q1 · Quantize in the document** (~1 d). Contents: the NEW namespace, the op, `with-partners`, `quantize-items`, `snap`'s rounding, the four handlers, the prefs default and the dead keys. Done when §8's Q1 tests pass (`clj -M:mac-arm:test -n laser-show.timeline.quantize-test`, then `-n laser-show.timeline.model-test` and `-n laser-show.events.timeline-handlers-test`), kondo is clean, and `persistent_test` and `history_test` are green.
 - **Q2 · The command in the editor** (~1 d): ⌘U, ⌘⇧U, the toolbar's Quantize menu and the Quantize Settings dialog. Done when §8's Q2 UI tests pass headless, along with `shortcuts-test`.
-- **Q3 · The clip menu** (~1 d, if Q-3 says yes). Done when §8's Q3 tests pass headless. They are `^:os-specific`, so CI runs them on every OS.
+- **Q3 · The clip menu** (~1 d; Q-3 answered yes). Done when §8's Q3 tests pass headless. They are `^:os-specific`, so CI runs them on every OS.
 - **Q4 · Record Quantization's control** (~¼ d, after R1). Done when `record-quantization-menu-sets-the-pref-test` and PR-R's pass test with Record Quantization on both pass.
