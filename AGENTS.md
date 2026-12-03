@@ -72,40 +72,43 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 
 ## Development Commands
 
-`<platform>` is `win`, `mac`, `mac-arm` or `linux`. Always add one: without it the JavaFX version differs from the one the app ships with.
+`<platform>` is `win`, `mac` (Intel), `mac-arm` (Apple silicon) or `linux`: the machine you're on. Always add one: without it the JavaFX version differs from the one the app ships with.
 
 ```bash
 clj -M:<platform>:dev:laser-show      # the full app, which scans the network and opens devices: ask first
 clj -M:kondo --lint src test --parallel --fail-level warning   # lint, as CI runs it
-clj -M:<platform>:reflection          # reflection check, about 15 s
+clj -M:<platform>:reflection          # reflection check
 
 clj -M:<platform>:test                # unit tests (no TestFX, no ^:timing tests)
 clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
 clj -M:<platform>:test history        # tests whose ns/name contains "history"
+clj -M:<platform>:test-integration    # integration tests (test/integration)
+clj -M:<platform>:test-timing         # ^:timing and ^:performance tests only (see Parallel agents)
 
 # TestFX UI tests, headless: no windows, no mouse movement, no display needed
 clj -M:test-ui:<platform>:test-ui-headless --list      # list them
 clj -M:test-ui:<platform>:test-ui-headless tap-tempo   # by part of a name
 clj -M:test-ui:<platform>:test-ui-headless -n laser-show.ui-test.toolbar-test   # one namespace
+clj -M:test-ui:<platform>:test-ui-headless -i :os-specific   # only the ^:os-specific tests
 clj -M:test-ui:<platform>:test-ui-headless             # the whole suite (see Parallel agents)
 ```
 
-Drop `:test-ui-headless` to watch a UI test in real windows: it moves the mouse, and on macOS the terminal needs Accessibility permission.
+Drop `:test-ui-headless` to watch a UI test in real windows: it takes over the mouse and keyboard, and the OS may need to grant the terminal permission to do that.
 
 **Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call, and lower the baseline in the same commit as the fix (the check fails on a file under its count too).
 
 ## Testing
 
-- **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. The full matrix (the UI suite on Linux and Windows, its `^:os-specific` tests on macOS; unit, integration and the JAR on Linux) runs on CI after each push to master (see Merging), and the whole UI suite on macOS nightly. A test whose outcome can differ by OS gets `^:os-specific` (`targeted-ui-testing` skill). A red run gets looked at, not re-run.
+- **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. CI runs the full matrix after each push to master (see Merging); `.github/workflows/build-and-test.yml` says which suites run on which OS, and when. A test whose outcome can differ by OS (shortcuts, the clipboard, drag and drop, menus, files, window sizes) gets `^:os-specific`, so every OS runs it on each push (`targeted-ui-testing` skill). A red run gets looked at, not re-run.
 - Every new workflow, dialog, navigation path or interaction that could regress gets a TestFX test, and every new control a stable `:id`. Wrap each state assertion after an interaction in `ui/wait-for!`. Keep hardware, discovery, MIDI, OSC, Link and gamepad services off or mocked. A failing UI test saves `test-results/<ns>/<test>.png`.
 - **Seeded walks and properties:** a fixed default seed; `<AREA>_FUZZ_SEED=<n>` runs one seed and `<AREA>_FUZZ_SEEDS=<n>` seeds 1 to n; a failure prints the seed and its input, shrunk with `laser-show.test-support.walk/shrink`. A hand sweep of 200 seeds before merging catches what the default seeds miss. Examples: `test/laser_show/vibes/engine_fuzz_test.clj`, `test/laser_show/animation/registry_property_test.clj`.
-- **Output lifecycle:** a change to `backend/output_runtime.clj`, the streaming engine or the driver contract (C-1…C-11 in `docs/OUTPUT_DRIVERS.md`) adds its step or fault to `laser-show.backend.output-runtime-walk-test` and runs `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` (about 11 minutes) before merging.
-- **Speed claims:** a claim of faster code, less garbage or no allocation quotes the allocation scorecard before and after (`clj -M:<platform>:test scorecard`: bytes per call with escape analysis off, about 40 s), or a probe naming the machine and its load, or says *unverified*. Lower a baseline in the commit that claims the gain; raising one needs a reason in the commit.
+- **Output lifecycle:** a change to `backend/output_runtime.clj`, the streaming engine or the driver contract (C-1…C-11 in `docs/OUTPUT_DRIVERS.md`) adds its step or fault to `laser-show.backend.output-runtime-walk-test` and runs `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` (it takes many minutes: run it in the background) before merging.
+- **Speed claims:** a claim of faster code, less garbage or no allocation quotes the allocation scorecard before and after (`clj -M:<platform>:test scorecard`: bytes per call with escape analysis off), or a probe naming the machine and its load, or says *unverified*. Lower a baseline in the commit that claims the gain; raising one needs a reason in the commit.
 - **Frames:** a change to `animation/`, `routing/`, `services/frame_service.clj` or an effect looks at a frame contact sheet before and after (`laser-show.test-support.contact-sheet`; see the `targeted-ui-testing` skill), and the as-built note names both.
 
 ## Plans, Branches and Merging
 
-- **Plans:** read `.agents/rules/planning-guide.md` before you plan; OpenCode and Copilot don't load it by themselves. It decides how much plan a change needs, and how a plan is written.
+- **Plans:** read `.agents/rules/planning-guide.md` before you plan; not every agent harness loads it by itself. It decides how much plan a change needs, and how a plan is written.
 - A plan's live copy lives on its branch, never untracked on master.
 - **Merging:** no PRs. Whoever integrates reviews the branch's whole diff (read-only reviewers can fan out by area) and fixes what the review finds, merges master into the branch and resolves any conflicts there, and runs the full suites once on that tree. Then they merge it into master with `git merge --no-ff` and push. CI runs on the push; a red run on master gets fixed there before anything else lands.
 
