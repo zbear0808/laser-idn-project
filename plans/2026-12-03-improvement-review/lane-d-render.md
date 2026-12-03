@@ -1,0 +1,90 @@
+# Lane D · render and time: the 2026-12-03 review's items 1.16, 1.19, 1.20, 1.23 and 0.8
+
+**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Depends on:** none   **Supersedes:** none   **Related findings:** 03 #2, #3, #4, #5, #7, #16, #18; 03 QW2, QW3, QW4, QW6, QW8 (its safety seed), MR2 step 1
+
+Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement-review/d-render` from `47434a57` (master `426648c2` and the review's docs). Each item is a tier-1 brief (`.agents/rules/planning-guide.md`). Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. Contact sheets go to `debug-output/lane-d/<item>-<what>-<commit>.png` (gitignored), from the scratch script `lane-d/sheets.clj`; the "before" ones are at `47434a57`.
+
+## Start here
+
+- Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
+- The `:calibration` scorecard metric (1.19's first step) lands first, so its baseline is counted on `47434a57`'s source.
+- Next is the `:calibration` metric, then 1.16.
+
+## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
+
+- **Repro at HEAD** (scratch `repro.clj`): a show playing with `:timeline/tempo-bpm "fast"` beside a good one: `show-time/step` throws ClassCastException at `animation/cue_timing.clj:170` (`(/ bpm 60000.0)`; the tempo from `timeline/playback.clj:22-26`). A loop `{:enabled? true :start nil :duration 4.0}`: NullPointerException at `cue_timing.clj:184`. Both from the first tick: `advance` steps every run in one `update-vals` (`animation/show_time.clj:198-212`), so `tick!` publishes nothing (`services/show_clock.clj:296`, caught at `:351-355` as `[:show-clock]`) and after 250 ms every engine sends empty frames, "Show clock stalled" (`backend/multi_engine.clj:277-281`). The contact sheet can't even be drawn. A NaN parameter darkens its points with no report (`animation/effects.clj:334-336` reports only a throw).
+- **Changes:**
+  - **NEW** `cue-timing/finite`: a number as a double when it is finite, else nil. The one coercion: `playback/cue-bpm` takes a locked tempo only when it is a positive finite number, else the global BPM; `update-cue-timing` loops only when the loop's start and duration are finite (a positive duration, as now), else the loop counts as off.
+  - `advance` steps each run in its own try (**NEW** private `advance-run`). A run that throws stays where it is, its clock at now-ms, and its key goes in the runtime's **NEW** `:failed {key message}` (show clock thread only; never app state, saved or undone). `pending-reports` sends `{:event/type :show-clock/run-failed :cell k :message m}` (**NEW** event) for each failing key, at most every 250 ms (`due-reports`), and once with `:message nil` when it no longer fails (it advances again, or its run went). `step` stays pure; `tick!` dispatches the reports as now (`show_clock.clj:329`).
+  - The handler (`events/handlers/timing.clj`, routed by the `show-clock` domain, `events/handlers.clj:64`) returns the **NEW** effect `:output/error {:key [:run k] :message m}` (`events/core.clj`, lane A's file): `output-errors/report!`, rate-limited as every output error is, or with `:message nil` `ok!`.
+  - `make-effect-transducer` reports a NaN parameter (a NaN, or one in a modulator's numbers or a keyframe's) under **NEW** `[:effect-params id]`, as a thrown one is under `[:effect id]`, and clears it once there is none. The effect still runs: its points still go dark at the sanitizer, so no light changes. Not `[:effect id]`: the chain's `ok!` clears that every frame, and `report-skips!` would call the effect skipped.
+- **Rule to keep:** a good cue moves and draws exactly as before; a bad one never stops another; `step` reads no clock and writes nothing; reports are deduplicated as now.
+- **Tests:** `laser-show.animation.show-time-test/a-malformed-cue-stops-only-itself-test` (the two repros, and a run that throws: the good run advances, the bad key is reported, then recovers); `laser-show.timeline.playback-test/cue-bpm-ignores-a-tempo-that-isnt-a-number-test`; `laser-show.animation.cue-timing-test/a-loop-that-isnt-numbers-is-off-test`; `laser-show.events.timing-handlers-test/run-failed-reports-the-output-error-test`; `laser-show.animation.effects-test/a-nan-parameter-is-reported-once-per-effect-test`; a NEW step in `laser-show.timeline.transport-walk-test`'s generator: a fifth show, a foreign file's, gets a string tempo or a nil loop start and plays; after every tick every other playing run has moved on.
+- **Contact sheets:** `1.16-good-show`, `1.16-grid-cue` (should be identical), `1.16-string-tempo` (before: can't be drawn).
+
+### As built
+
+Nothing yet.
+
+## 1.19 · Identity calibration is the identity (03 #2, #3; QW3, MR2 step 1)
+
+- **Repro at HEAD** (scratch `repro.clj`): `curve-value` floors `v · 255` and returns that LUT entry (`animation/effects/calibration.clj:18-24`), and every new projector starts with identity curves (`events/handlers/projector.clj:44-59`). Identity curves give 0.5 → 0.498039, 0.7 → 0.698039, 0.999 → 0.996078, 0.0039 → 0.0, 0.003 → 0.0; a 1,001-step ramp comes out with 256 levels. In the sheet, a cue at Intensity 0.003 is lit at render and black after calibration.
+- **Changes:**
+  - First, a `:calibration` metric in `test/laser_show/perf/scorecard_test.clj` and `scorecard.edn`: `DEFAULT_PROJECTOR_EFFECTS` on 1,000 points through `effects/apply-effect-chain`, as an engine runs it (`backend/multi_engine.clj:104-120`); baseline from the counting JVM on `47434a57`'s source (03 counted 1,403,522). One block per file, beside chain-4fx's lines, away from lane B's `:projector-frame*` lines.
+  - `curve-value` interpolates between the LUT entries around `v · 255` (v clamped to [0, 1], NaN kept). The point is built with the new channels directly: they are in [0, 1] already.
+  - **NEW** `curves/identity-curve?`: no points, or just (0, 0) and (1, 1). When all three curves are, `rgb-curves-xf` returns `identity` (a transducer that adds no step) and builds no LUT. Lower the baseline in that commit, with the count before and after.
+- **Rule to keep:** identity curves return their input; other curves move by less than one LUT step (at most 1/255 where the curve's slope is at most 1); a blanked point stays as it is; NaN stays NaN; outputs stay in [0, 1]; the safety stage is untouched.
+- **Tests:** `laser-show.animation.effects.calibration-test/identity-curves-change-nothing-test` (0 to 1 in steps of 1e-4, within 1e-12), `…/a-ramp-keeps-its-levels-test` (1,001 in, 1,001 out), `…/raised-curve-keeps-dark-points-dark-test`; `laser-show.perf.scorecard-test/allocation-scorecard-test`.
+- **Contact sheets:** `1.19-white` and `1.19-dim`, stages render, calibrated and sent, every laser on the default chain.
+
+### As built
+
+Nothing yet.
+
+## 1.20 · The MIDI CC modulator follows the channel its editor shows (03 #5; QW4)
+
+- **Repro at HEAD** (scratch `repro.clj`): the editor offers Channel 1–16 (`animation/modulators.clj:123-128`); the input store keys a CC by midi-clj's 0–15 channel (`input/midi.clj:94`, `events/handlers/input_mapper.clj:45`); `eval-midi` looks up the editor's number, with a fallback between 1 and 0 (`animation/modulator_evaluators.clj:216-232`). Channel 2 follows MIDI channel 3; Channel 16 never moves; Channel 1 follows channel 2 when both send. `test/laser_show/animation/modulation_test.clj:1007-1011` pins the fallback.
+- **Change:** `eval-midi` reads `[:midi (dec channel) cc]`, clamped at 0, with no fallback. `input/` is lane C's: read only.
+
+  | Editor's channel | MIDI sends (store key → value) | Today | After |
+  |---|---|---|---|
+  | 1 | ch 1 ([:midi 0 7] 0.8) | 0.8 | 0.8 |
+  | 2 | ch 2 0.8, ch 3 ([:midi 2 7]) 0.3 | 0.3 | 0.8 |
+  | 16 | ch 16 ([:midi 15 7] 0.8) | 0.0 | 0.8 |
+  | 1 | ch 1 0.8, ch 2 0.3 | 0.3 | 0.8 |
+  | 0 (hand-made) | ch 1 0.8 | 0.8 | 0.8 |
+- **Rule to keep:** files made before still work: the editor only ever wrote 1–16, and a hand-made `:channel 0` still reads MIDI channel 1. A show set to Channel 2 that worked only because its controller sends on channel 3 stops following (the commit says so).
+- **Tests:** `laser-show.animation.modulation-test/midi-channel-is-the-editors-channel-test` (the five rows); the fallback assertions rewritten; two fixtures that keyed Channel 1's CC at `[:midi 1 7]` (`modulation_test.clj:1231`, `effects_test.clj:636`) move to `[:midi 0 7]`.
+- **Contact sheet:** `1.20-channel-2`: Intensity on Channel 2's CC 7, MIDI channel 2 at full and channel 3 at 0.2 (before: dim).
+
+### As built
+
+Nothing yet.
+
+## 1.23 · Spatial keyframes keep an effect's choice parameters (03 #7; QW6)
+
+- **Repro at HEAD** (scratch `repro.clj`): `create-spatial-keyframe-params` wraps every key of the keyframes in a `:unified-keyframe-param` config (`animation/effects.clj:212-232`), so Trace Fade's `:time-unit`, `:wave-shape` and `:direction` (`animation/effects/intensity.clj:109-111`) get maps: under identical point-index keyframes its frames differ from the same effect without them (seconds run as beats, Reverse as Forward). A non-number value throws in `double-array` (`animation/modulator_evaluators.clj:615-617`) and the whole effect is skipped: the probe's frame passed at full brightness.
+- **Change:** wrap only the keys whose values are numbers in every keyframe; the other keys pass through, taken from the first keyframe (by position: the editor keeps them sorted, `events/handlers/keyframe.clj:78-79`).
+- **Rule to keep:** numeric keys animate per point as now; keyframes of time drivers are untouched (they already keep the before keyframe's non-numbers, `animation/interpolation.clj:37-50`).
+- **Tests:** `laser-show.animation.effects-test/spatial-keyframes-keep-choice-params-test` (Trace Fade, Seconds and Reverse, under identical keyframes, gives the frames it gives without them); `…/spatial-keyframe-with-a-non-number-skips-only-that-key-test`.
+- **Contact sheets:** `1.23-trace-keyframed` against `1.23-trace-plain` (before: they differ).
+
+### As built
+
+Nothing yet.
+
+## 0.8 · The safety zone's random checks take a seed (03 #18; QW8, part)
+
+- **Now** (`test/laser_show/animation/safety_test.clj:153-158`): `check-zones!` runs 2,000 cases from the one seed 20261119; no `SAFETY_FUZZ_SEED`, and a failure prints its case unshrunk.
+- **Change:** the seeds come from `laser-show.test-support.walk/seeds` ("SAFETY_FUZZ", default `[20261119]`); each seed runs the same 2,000 cases; every assertion runs as it is. A case's first failure is shrunk with `walk/shrink` (over its frame's points and its zone's blocked areas, replayed with the reports caught) and printed with its seed and case number.
+- **Rule to keep:** the default seed, the count and every assertion exactly as they are (changing one needs the owner's yes). The commit carries `Safety-reviewed: a seed override and the shrinker; the default seed, count and assertions are unchanged`.
+- **Tests:** `laser-show.animation.safety-test`, and a run with a planted failure to see the shrink (not committed).
+
+### As built
+
+Nothing yet.
+
+## For the integrator
+
+Nothing yet.
