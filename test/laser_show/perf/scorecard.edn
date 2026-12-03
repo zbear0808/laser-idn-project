@@ -9,5 +9,6 @@
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {:chain-1fx 319986
                   :chain-4fx 1970722
+                  :calibration 1403410
                   :encode 488930
                   :tick 10352381}}
