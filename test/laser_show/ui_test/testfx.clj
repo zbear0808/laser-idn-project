@@ -234,30 +234,61 @@
            (recur (.getParent parent)))))))
   (sync-fx!))
 
+(def ^:private multi-click-ms
+  "JavaFX counts a press within this long of the last one, and within 20 px
+   of it, as the next click of a double-click (Glass's View multi-click
+   time, 500 ms on each OS)."
+  500)
+
+(def ^:private !last-click
+  "[nanoTime screen-x screen-y] of the last click a helper made."
+  (atom nil))
+
+(defn- click-point [^Node node]
+  (run-on-fx-thread!
+   #(let [b (.localToScreen node (.getBoundsInLocal node))]
+      [(.getCenterX b) (.getCenterY b)])))
+
+(defn- single-click!
+  "(f) to click node, after the rest of the double-click time when the last
+   click was at the same place: a helper's click means one click. A row that
+   moves up under the mouse after a delete would otherwise be double-clicked
+   (and renamed), now that clicks follow each other quickly (the mouse jumps,
+   move_max_count=1 in :test-ui-headless)."
+  [^Node node f]
+  (let [[x y :as at] (click-point node)]
+    (when-let [[t0 x0 y0] @!last-click]
+      (let [left-ms (- multi-click-ms (/ (- (System/nanoTime) t0) 1e6))]
+        (when (and (pos? left-ms) (<= (abs (- x x0)) 20) (<= (abs (- y y0)) 20))
+          (Thread/sleep (long (inc left-ms))))))
+    (f)
+    (reset! !last-click (into [(System/nanoTime)] at))))
+
 (defn click!
   "Click a node found by CSS selector using TestFX's mouse robot.
    The node is resolved with query (topmost window first) and clicked by
    reference, so nodes in secondary stages are hit too."
   [^FxRobot robot-instance ^String selector]
   (wait-for! #(some? (query selector)))
-  (.clickOn ^FxRobotInterface robot-instance (query selector)
-            (into-array MouseButton [MouseButton/PRIMARY]))
+  (let [node (query selector)]
+    (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                   (into-array MouseButton [MouseButton/PRIMARY]))))
   (sync-fx!)
   robot-instance)
 
 (defn click-node!
   "Click a specific node returned by query-all."
   [^FxRobot robot-instance ^Node node]
-  (.clickOn ^FxRobotInterface robot-instance node
-            (into-array MouseButton [MouseButton/PRIMARY]))
+  (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                 (into-array MouseButton [MouseButton/PRIMARY])))
   (sync-fx!)
   robot-instance)
 
 (defn right-click-node!
   "Secondary-button click on a specific node returned by query-all."
   [^FxRobot robot-instance ^Node node]
-  (.clickOn ^FxRobotInterface robot-instance node
-            (into-array MouseButton [MouseButton/SECONDARY]))
+  (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                 (into-array MouseButton [MouseButton/SECONDARY])))
   (sync-fx!)
   robot-instance)
 
@@ -336,8 +367,8 @@
       (do
         (.press ^FxRobotInterface robot-instance
                 (into-array KeyCode [modifier]))
-        (.clickOn ^FxRobotInterface robot-instance node
-                  (into-array MouseButton [MouseButton/PRIMARY]))
+        (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                       (into-array MouseButton [MouseButton/PRIMARY])))
         (.release ^FxRobotInterface robot-instance
                   (into-array KeyCode [modifier])))))
   (sync-fx!)
@@ -596,8 +627,8 @@
                  (run [_]
                    (.requestFocus node)
                    (.clear node))))
-    (.clickOn ^FxRobotInterface robot-instance node
-              (into-array MouseButton [MouseButton/PRIMARY]))
+    (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                   (into-array MouseButton [MouseButton/PRIMARY])))
     (.write robot-instance text)
     (sync-fx!)
     robot-instance))
