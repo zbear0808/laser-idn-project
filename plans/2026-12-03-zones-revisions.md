@@ -15,7 +15,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **What changed (2026-12-03):** the owner took the ★ of Q-ZV1 to Q-ZV6, and changed Q-ZV7: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'" (§9). So ZV4 keeps the Each laser map, the scale tests (with a 100-laser rig whose lasers share a few groups and zones) and the timing probe, and the compact cards, the faster reordering, the laser submenus and the shared thumbnail timer wait (§10). Then the owner asked for the work to be built.
 
-**Next is** ZV0. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
+**Next is** ZV1. ZV0 is done (`e041820f`). Read §1 and §2, then your phase in §4. In all, about 5–7 days.
 
 | Phase | What you can do after it | Size | Needs |
 |---|---|---|---|
@@ -107,6 +107,10 @@ Branch `zones-revisions/zv0`, committed before any other phase. ZV1 and ZV2 bran
   - `zone-shows-route-as-recorded-test`: every entry equals the golden, except those in `expected-changes`, which must differ and equal the digest their row records. Empty at ZV0.
 
 **Done when** both pass at `426648c2`, and `laser-show.routing.legacy-shows-test` passes unchanged.
+
+**Status:** Done (`e041820f`, branch `zones-revisions/zv0`).
+
+**As built (2026-12-03).** `record-fixtures!` wrote `zone_shows/zones.edn` (the show's three files) and `zone_shows/golden-426648c2.edn` once, on a tree whose `src/` and `test/` were `426648c2`'s. The golden is flat, `{[rig map cell beat laser] digest}`, one line an entry: 360 entries (two rigs, five maps, four cues, three beats, and each laser that is on: p1 p2 p3 and Crowd, or p1 and Crowd), so a phase's `expected-changes` rows name entries. One deviation from §7.0: [0 0]'s four items are a circle, a square, a triangle and a star (zones A to D), so a sheet tells them apart; [2 0]'s circle is in zone A, which its Shift moves. `zone-shows-route-as-recorded-test` writes a sheet of a cue that routes otherwise to `test-results/zone-shows/<rig>-<map>-<col>-<row>.png`. Tests: `laser-show.routing.zone-shows-test` 2 tests, 375 assertions; `laser-show.routing.legacy-shows-test` 5 tests, 363 assertions, `golden.edn` untouched; kondo clean.
 
 ### ZV1 · Both halves are drawn, once in each (Q-Z2 B; 0.5–1 d)
 Branch `zones-revisions/zv1`. Assumes Q-ZV5 A.
