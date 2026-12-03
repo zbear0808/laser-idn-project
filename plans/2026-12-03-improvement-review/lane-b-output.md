@@ -1,0 +1,93 @@
+# Lane B · output: start-up, the lit walk, the scan rate, the scorecard
+
+**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Depends on:** none   **Supersedes:** none   **Related findings:** 04 #3, #6, #11, #14, #15; 04 QW1, QW2, QW3, MR5 step 1; overview items 1.15, 0.4, 1.4, 0.5
+
+## Start here
+
+Lane B of the 2026-12-03 improvement review (`00-overview.md` § 3, § 4; `04-output-pipeline.md`), on branch `improvement-review/b-output` from `47434a57` (`426648c2`'s code plus the review). Four items, in this order:
+
+1. **1.15** · each projector starts on its own (tier 1);
+2. **0.4** · the output-runtime walk streams light (tier 0), right after 1.15: both edit the walk;
+3. **1.4** · the scan rate stays in the driver's range (tier 1, tightening: `Safety-reviewed:`);
+4. **0.5** · the scorecard counts each projector's path (tier 0, baselines only).
+
+Next is item 1.15: its failing tests first.
+
+Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEEDS=200 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` in the background (items 1.15 and 0.4 change the walk), the full unit and UI suites on the merged tree, and the `^:timing` walk (`output-runtime-walk-timing-test`) once no lane runs. Expected meeting points: `scorecard_test.clj` and `scorecard.edn` with lane D's `:calibration`; `routing/rig.clj` with `zones-revisions/zv0`.
+
+## Item 1.15 · Each projector starts on its own (04 #6, #15, QW1)
+
+**Repro** (re-checked at HEAD with a one-shot probe): projector A with `:output-config {:color-bit-depth 12 :xy-bit-depth 16}` and a good B, both on a fake DAC, then `output-runtime/submit-sync!`. The registry stays `[]`, the status `{:a {:state :starting} :b {:state :starting}}`, and B's fake DAC gets 0 frames. The log has `AssertionError: Assert failed: (contains? #{16 8} color-bit-depth)` from `make-config`'s `:pre` (`idn/output_config.clj:65-67`), through `idn-config` (`output/driver.clj:189-203`) and `create-engine-for-projector` (`backend/multi_engine.clj:311`). A `:driver-config` that isn't a map (`"port=1"`) gives a `ClassCastException` from `merge` (`output/driver.clj:216`).
+
+**Root cause:** `create-engine` catches only an `ex-info` with `:driver` and rethrows the rest (`backend/output_runtime.clj:150-165`). `start-engine!` calls it outside its `try` (`:167-179`), so the throw leaves `sync!`'s `doseq` (`:191-193`), and `run-next!` only logs "Output command failed: :sync" (`:210-215`). The projectors after the bad one never start, and none gets a `:failed` message.
+
+**Change:**
+- `create-engine` records any `Throwable` as that projector's `:failed` message (`output-errors/message`: an ex-info's message as it is, anything else its class and message) and returns nil, so `sync!` goes on. An ex-info with `:driver` is logged as a warning, as today; anything else as an error with its stack. (The review moves the call into `start-engine!`'s `try`, whose catch stops the engine it started; there is none yet here, so the catch belongs in `create-engine`, whose docstring already promises "nil with the reason as its :failed message".)
+- `idn-config` checks both bit depths: anything but 8 or 16 throws `(ex-info "IDN bit depth must be 8 or 16, not 12" {:driver :idn})`, so the card says what to fix.
+
+**Rule to keep:** each projector is tried on its own; the registry holds exactly the wanted projectors whose engine could be built; one that can't be built has no engine and reads `{:state :error :error <why>}`. The defaults don't change (8/16 for a missing depth, 16/16 without `:output-config`): 04 #15's two defaults touch saved rigs' wire bytes, tier 2.
+
+**Tests, failing first:**
+- `laser-show.backend.output-lifecycle-test/one-bad-projector-starts-the-others-test`: A (depth 12) and C (a recording driver, `:driver-config "port=1"`) come before B in the sync; B streams to the fake DAC, A reads "IDN bit depth must be 8 or 16, not 12", C "java.lang.ClassCastException: …".
+- `…/unknown-bit-depth-is-reported-test`: `driver/projector-config` throws that ex-info, with `{:driver :idn}`, for a colour or an XY depth of 12; streaming, the status says it; set back to 8, the projector streams.
+- The walk (AGENTS.md § Testing): **NEW** step `:color-depth` toggles `:i`'s colour depth between 8 and 12 (`:projectors/update-settings`, `events/handlers/projector.clj:475-508`). It takes 4 of the 12 `:wait` percents (`test/laser_show/backend/output_runtime_walk_test.clj:317-339`) and draws nothing more from the seed, so every other step of a seed stays as it was. Settling (`:390-406`) and invariant 2 (`:470-499`) count a wanted projector whose config can't be built as settled once it reads `{:state :error :error <its message>}`, and require it to have no engine. Default seeds only.
+
+### As built
+
+## Item 0.4 · The output-runtime walk streams light (04 #11, QW3)
+
+**Now:** the walk's clock publishes `{:at-ns … :playing? true :cues []}`, with no `:routing` or `:engine-inputs` (`test/laser_show/backend/output_runtime_walk_test.clj:223-238`), so `projector-frame` returns nil for every projector (`backend/multi_engine.clj:201-202`) and every frame is `[]`. The fake DAC's frame rules (a dark first sample, 2 samples at least: `test/laser_show/idn/fake_dac.clj:317-343`) never see a lit frame, and nothing checks the frame after a failed send (C-2; the engine's error path, `backend/streaming_engine.clj:600-622`).
+
+**Change** (tests only):
+- Each tick, the walk's clock publishes what the show clock would for one cue: `:cues [{:cell [0 0] :zone-frames {:all line}}]`, `line` 50 lit points across the middle; `:routing` from the tick's app state (`rig/cached-routing`, as `services/show_clock.clj:221-233` does); `:engine-inputs` from the same state (`multi-engine/engine-inputs`, `backend/multi_engine.clj:62-83`), for `:a`, `:b` and `:i`.
+- **NEW** invariant 7: in each session of the recording drivers, after a send that threw an error without `:reopen?`, the session's next send is `[]` (C-2), unless the session ended first (a Stop came, and its next call is `:close`). That `[]` counts whether or not it went out: the engine doesn't send a second one (`:615-622`).
+- Invariant 2 sees light: while the walk's clock ticks, each streaming projector sends a lit frame within 1 s (a recording driver's send with a lit point that returned; for `:i`, a frame with a lit sample at a fake DAC). Without it, nothing would show that the walk streams light, and `stream-rules` (`:586-592`) now checks lit frames under every fault.
+
+**Rule to keep:** no invariant gets weaker. If the lit walk finds a real bug, stop and report it here.
+
+**Tests:** `laser-show.backend.output-runtime-walk-test/output-runtime-walk-test`, default seeds (1–10).
+
+### As built
+
+## Item 1.4 · The scan rate stays in the driver's range (04 #3, QW2)
+
+**Repro** (re-checked at HEAD with a probe, P4's driver and projector): a driver with `:capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}` and a projector of it at 60,000. `create-engine-for-projector` gives an engine at 60,000 and `rig/routing` an output at 60,000; `driver/clamp-scan-rate` gives 30,000.
+
+**Root cause:** the driver's range (`output/driver.clj:346-355`) is applied only when the setting is edited (`events/handlers/projector.clj:466-500`). The engine clamps to the core's 1,000–100,000 only (`backend/streaming_engine.clj:180`, from `backend/multi_engine.clj:322`), and so does the routing that the fit guard and the cue warnings read (`routing/rig.clj:446`). Ways in: a rig file, an add-on update that lowers its maximum.
+
+**Change:**
+- **NEW** `laser-show.output.scan-rate`, pure (it requires only `idn.stream`): `clamp [descriptor rate]`, moved from `driver/clamp-scan-rate`, which now calls it; `of-projector [descriptor rate]`, rate or `stream/DEFAULT_SCAN_RATE` without a finite one, through `clamp`. A namespace of its own because `routing/` may not load `output.driver`, which registers the drivers (and loads `idn.driver` and `output.lsps`) when it loads.
+- `create-engine-for-projector` (`backend/multi_engine.clj:296-323`) gives the engine `(scan-rate/of-projector output-driver (:scan-rate projector))`.
+- `routing-inputs` gains `:drivers`, `[:backend :output :drivers]` (`routing/rig.clj:382-394`), and `routing-keys` (`:380`) with it, for `cached-routing`. `routing` gives each laser `(scan-rate/of-projector (get drivers (:driver p :idn)) (:scan-rate p))` (`:446`).
+
+| Driver's range | Rate | Engine, `ctx` and routing |
+|---|---|---|
+| none, or IDN's 1,000–100,000 | 60,000 | 60,000 |
+| 1,000–30,000 | 60,000 | 30,000 |
+| 1,000–30,000 | 10 | 1,000 |
+| 1,000–30,000 | none | 25,000 |
+| 30,000–40,000 | none | 30,000 |
+
+**Rule to keep:** the engine, its `:open`'s `ctx` and the routing (fit guard, cue warnings) use one rate, inside the driver's range and 1,000–100,000. With no descriptors in state (most tests), the routing is as today. Tightening: each commit carries `Safety-reviewed:`.
+
+**Tests:** `laser-show.backend.multi-engine-test/engine-scan-rate-keeps-to-its-drivers-range-test` (P4: the engine, its `:open`'s `ctx` and the routing at 30,000); `laser-show.routing.rig-test/routing-scan-rate-keeps-to-the-drivers-range-test` (P4's projector, one whose driver isn't installed, an IDN one; `cached-routing` follows new descriptors). Unchanged: `…multi-engine-test/engine-uses-the-projector-scan-rate-test`, `…rig-test/outputs-carry-scan-rate-fit-and-region-fits-test`, `laser-show.output.driver-test/clamp-scan-rate-test`.
+
+**Frames:** a contact sheet before (at `47434a57`) and after: P4's laser with `:fit {:min-fps 60 :dim? true :point-floor 1.0}` and a 1,000-point circle, next to an IDN laser at 60,000. Expected: the P4 laser's sent row dims to half after (30,000 pts/s is 30 fps), the IDN laser's doesn't change. `zones-revisions/zv0` also changes `routing/rig.clj`: the change there stays small, in a commit of its own.
+
+### As built
+
+## Item 0.5 · The scorecard counts each projector's path (04 #14, MR5 step 1)
+
+**Now:** the scorecard counts `:chain-1fx`, `:chain-4fx`, `:encode` and `:tick` (`test/laser_show/perf/scorecard_test.clj:193-197`), not `projector-frame` (`backend/multi_engine.clj:186-211`), which runs for each projector each frame on its streaming thread: compose, fit guard, calibration chain, safety stage.
+
+**Change** (tier 0: metrics and baselines, no code): three metrics on probe P8's inputs, 1,000 lit points to All through `projector-frame` for one laser:
+- `:projector-frame`: no zone, no calibration;
+- `:projector-frame-blocked`: a limit and one blocked area the frame crosses;
+- `:projector-frame-pin`: no zone, a Corner Pin.
+
+Their baselines go in `test/laser_show/perf/scorecard.edn`, counted by the scorecard's own JVM (escape analysis off). P8 counted 11,944, 2,752,720 and 1,115,504 bytes per call. Each file keeps the three in one block, so lane D's `:calibration` merges beside them.
+
+**Tests:** `laser-show.perf.scorecard-test/allocation-scorecard-test` (`clj -M:mac-arm:test scorecard`), with checks of the inputs: each frame has its 1,000 points' worth, the blocked frame has dark points the plain one hasn't, the pin moves the points, and nothing fails.
+
+### As built
