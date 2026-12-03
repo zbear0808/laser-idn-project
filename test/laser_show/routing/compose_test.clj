@@ -3,6 +3,7 @@
    §8): the spec's worked examples on real refs, the rules behind them, and
    seeded properties."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -73,9 +74,17 @@
     (is (= 99 (count frame)))
     (is (= 2 regions))))
 
-(deftest example-c-both-halves-of-one-laser-is-the-whole-laser-test
-  (let [r (routing (rig-state 1))]
-    (is (= [A 0] (draws [(cue {[:auto/left :auto/right] A})] r :p1)) "one key on both halves: once, whole")))
+(deftest example-c-both-halves-draw-in-each-test
+  (testing "Q-Z2 B: a target that names both halves of one laser is drawn twice, once in each"
+    (let [r (routing (rig-state 1))
+          both [(join (fit A L1) (fit A R1)) 2]]
+      (is (= both (draws [(cue {[:auto/left :auto/right] A})] r :p1)) "one key on both halves: in :L and in :R")
+      (is (= 68 (count (first (draws [(cue {[:auto/left :auto/right] A})] r :p1)))) "2P + 2 points")
+      (is (= both (draws [(cue {[:zone/a :zone/b] A})] (routing-on (rig-state 1) :map/left-right) :p1))
+          "zones A and B under Left / Right")
+      (is (= both (draws [(cue {[:auto/even :auto/odd] A})] r :p1)) "Odd and Even, the same halves")
+      (is (= {:L [A] :whole [] :R [A]} (compose/cue-plan {[:zone/a :zone/b] A} (routing-on (rig-state 1) :map/left-right) :p1 false))
+          "§7.1: the plan holds the picture in each half"))))
 
 (deftest example-d-two-keys-two-pictures-overlay-test
   (let [r (routing (rig-state 1 :groups {1 [:graphics]}))
@@ -139,12 +148,14 @@
       (is (= [(join A C) 0] (draws [(cue zone-frames)] r :p1)) "A and C on Left: overlaid, in zone order")
       (is (= [(join B D) 0] (draws [(cue zone-frames)] r :p2)) "B and D on Right"))))
 
-(deftest same-picture-under-two-keys-is-drawn-once-test
+(deftest same-picture-is-drawn-once-per-half-test
   (let [r (routing (rig-state 1))]
-    (is (= [A 0] (draws [(cue {:auto/left A :auto/right A})] r :p1))
-        "the same object in both halves: once, on the whole laser")
-    (is (= [{:keys [:auto/left :auto/right] :frame A :region nil :side nil}]
+    (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue {:auto/left A :auto/right A})] r :p1))
+        "the same object in both halves: once in each")
+    (is (= [{:keys [:auto/left :auto/right] :frame A :region :both :side nil}]
            (compose/merge-pictures (compose/contributions {:auto/right A :auto/left A} r :p1))))
+    (testing "the same object under a half's key and a both-halves key: still once in each half"
+      (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue {:auto/left A [:auto/left :auto/right] A})] r :p1))))
     (testing "an equal frame that isn't the same object is another picture"
       (let [copy (into [] A)]
         (is (= [(join (fit A L1) (fit copy R1)) 2] (draws [(cue {:auto/left A :auto/right copy})] r :p1)))))
@@ -163,6 +174,79 @@
     (testing "so it takes no part in the split"
       (is (= [(join B A) 0] (draws [(cue {[:all :auto/left] A :auto/right B})] r :p2))
           "Right's B alone is tagged: both whole, the single key first"))))
+
+(deftest split-middle-draws-both-halves-test
+  (testing "Q-ZV5 A: three lasers, the middle split; A and B at once under Left / Right"
+    (let [r (routing-on (rig-state 3) :map/left-right)
+          {:keys [L R]} (get-in r [:outputs :p2 :regions])
+          cues [(cue {[:zone/a :zone/b] A})]]
+      (is (= [A 0] (draws cues r :p1)) "p1 is in Left only: whole")
+      (is (= [(join (fit A L) (fit A R)) 2] (draws cues r :p2)) "the middle laser, in both: once in each half")
+      (is (= [A 0] (draws cues r :p3)) "p3 is in Right only: whole")
+      (is (= [(join (fit A L) (fit A R)) 2] (draws [(cue {[:auto/left :auto/right] A})] r :p2)) "Left + Right pinned too")))
+  (testing "five lasers: the middle one is p3"
+    (let [r (routing-on (rig-state 5) :map/left-right)
+          {:keys [L R]} (get-in r [:outputs :p3 :regions])]
+      (is (= [(join (fit A L) (fit A R)) 2] (draws [(cue {[:zone/a :zone/b] A})] r :p3)))
+      (is (= [A 0] (draws [(cue {[:zone/a :zone/b] A})] r :p2))))))
+
+(deftest whole-entry-wins-test
+  (testing "a whole entry among a key's halves: the picture once, whole (§7.1)"
+    (let [r (routing (rig-state 1))
+          zones (routing-on (rig-state 1) :map/left-right)]
+      (is (= [A 0] (draws [(cue {[:all :zone/a] A})] zones :p1)) "All and zone A")
+      (is (= [A 0] (draws [(cue {[:all :zone/a :zone/b] A})] zones :p1)) "All and both zones")
+      (is (= [A 0] (draws [(cue {[:auto/center :auto/left :auto/right] A})] r :p1)) "Center is the whole laser")
+      (is (= [A 0] (draws [(cue {:all A [:auto/left :auto/right] A})] r :p1))
+          "the same object under All and under both halves: once, whole")
+      (is (= [{:keys [:all [:auto/left :auto/right]] :frame A :region nil :side nil}]
+             (compose/merge-pictures (compose/contributions {:all A [:auto/left :auto/right] A} r :p1))))))
+  (testing "another picture whole doesn't stop one on both halves drawing in each"
+    (let [r (routing (rig-state 1))]
+      (is (= [(join (fit A L1) B (fit A R1)) 2] (draws [(cue {:all B [:auto/left :auto/right] A})] r :p1))))))
+
+(deftest both-middle-stays-whole-test
+  (testing "a :both middle is in Left and in Right whole: a key on both draws once, whole (§7.1)"
+    (let [r (routing-on (rig-state 3 :middle :both) :map/left-right)]
+      (is (= [A 0] (draws [(cue {[:zone/a :zone/b] A})] r :p2)))
+      (is (= [A 0] (draws [(cue {[:auto/left :auto/right] A})] r :p2)))
+      (is (= [{:keys [[:zone/a :zone/b]] :frame A :region nil :side nil}]
+             (compose/contributions {[:zone/a :zone/b] A} r :p2))))))
+
+(deftest no-room-draws-both-halves-whole-test
+  (testing "one laser whose safe area is 0.04 wide has no halves: a picture on both is drawn whole, once, and it says why"
+    (let [r (routing-on (rig-state 1 :limits {1 [0.0 -1.0 0.04 1.0]}) :map/left-right)]
+      (is (nil? (get-in r [:outputs :p1 :regions])))
+      (is (= {:frame A :regions 0 :no-room? true} (compose/projector-frame [(cue {[:zone/a :zone/b] A})] r :p1)))
+      (is (= 33 (compose/cue-points {[:zone/a :zone/b] A} r :p1)) "counted once"))))
+
+(def ^:private two-halves-table
+  "§7.1's table, at 25 kpps and a 20 fps minimum (a budget of 1,250): [the
+   picture's points P, its points drawn in each half (2P + 2), the cue's ⚠,
+   the points after the fit guard, LOW FPS]."
+  [[500 1002 false 1002 false]
+   [625 1252 true 1250 false]
+   [800 1602 true 1250 false]
+   [1041 2084 true 1251 true]
+   [1200 2402 true 1442 true]
+   [2000 4002 true 2402 true]])
+
+(deftest two-halves-fit-guard-table-test
+  (let [r (routing-on (rig-state 1) :map/left-right)
+        {:keys [scan-rate fit]} (get-in r [:outputs :p1])]
+    (is (= [25000 20] [scan-rate (:min-fps fit)]) "the defaults: a budget of 1,250")
+    (doseq [[n twice warned? after low?] two-halves-table]
+      (testing (str "a picture of " n " points on zones A and B, one laser")
+        (let [zone-frames {[:zone/a :zone/b] (circle n)}
+              composed (compose/projector-frame [(cue zone-frames)] r :p1)
+              {guarded :frame record :fit} (fit-guard/guard (:frame composed) scan-rate fit)]
+          (is (= [twice 2] [(count (:frame composed)) (:regions composed)]) "drawn in each half: 2P + 2 points")
+          (is (= twice (compose/cue-points zone-frames r :p1)) "as the cue warnings count it")
+          (is (= warned? (contains? (compose/cue-warnings [(cue zone-frames)] r) [0 0])) "the cue's ⚠, before the guard")
+          (is (= after (count guarded) (:points record)) "after the guard")
+          (is (= low? (< (double (:guard-fps record)) 20.0)) "LOW FPS"))))
+    (testing "once, whole, as before: 2,000 points are thinned to the budget"
+      (is (= 1250 (count (:frame (fit-guard/guard (circle 2000) scan-rate fit))))))))
 
 (deftest buckets-go-left-whole-right-in-key-order-test
   (let [r (routing (rig-state 1))
@@ -318,12 +402,26 @@
           (let [result (compose/projector-frame cues r p)
                 regions (get-in r [:outputs p :regions])
                 pictures (mapv #(compose/merge-pictures (compose/contributions (:zone-frames %) r p)) cues)
-                drawn (into [] (comp cat (filter #(or regions (nil? (:region %))))) pictures)
-                reaches? (fn [k] (some #(= p (first %)) (mapcat #(rig/resolve-ref r %) (rig/key-refs k))))]
+                ;; Each picture once in each region it is in (Q-Z2 B): a
+                ;; both-halves one twice on a laser with halves, else once
+                drawn (into [] (comp cat (mapcat (fn [{:keys [region] :as pic}]
+                                                   (cond (nil? region) [pic]
+                                                         (= :both region) (if regions [pic pic] [pic])
+                                                         regions [pic]
+                                                         :else []))))
+                            pictures)
+                reaches? (fn [k] (some #(= p (first %)) (mapcat #(rig/resolve-ref r %) (rig/key-refs k))))
+                split? (compose/split-sides? cues r p)
+                ids (fn [fs] (map #(System/identityHashCode %) fs))]
             (doseq [[c ps] (map vector cues pictures)]
               (is (= (set (filter reaches? (keys (:zone-frames c)))) (set (mapcat :keys ps))) "every key that reaches it")
               (is (apply distinct? nil (mapcat :keys ps)) "each key once")
-              (is (apply distinct? nil (map #(System/identityHashCode (:frame %)) ps)) "each picture once in a cue"))
+              (is (apply distinct? nil (map #(System/identityHashCode (:frame %)) ps)) "each picture once in a cue")
+              (when-let [plan (compose/cue-plan (:zone-frames c) r p split?)]
+                (doseq [bucket [:L :whole :R]]
+                  (is (apply distinct? nil (ids (get plan bucket))) "each picture at most once in each region"))
+                (is (empty? (filter (set (ids (:whole plan))) (ids (concat (:L plan) (:R plan)))))
+                    "a picture drawn whole isn't in a half too")))
             (if (every? empty? pictures)
               (is (nil? result))
               (let [frame (:frame result)]
@@ -359,11 +457,13 @@
     (testing "a cue nothing reaches, or that rendered nothing, has none"
       (is (= {} (compose/cue-warnings [(cue {:nowhere heavy}) (cue [1 0] {})] r)))
       (is (= {} (compose/cue-warnings [(cue {:all heavy})] nil))))
-    (testing "what the laser draws counts: each picture once, both halves of a split laser"
+    (testing "what the laser draws counts: each picture once in each half it is in"
       (let [r1 (routing (rig-state 1))]
         (let [c (circle 1300)]
-          (is (= 1300 (get-in (compose/cue-warnings [(cue {:auto/left c :auto/right c})] r1) [[0 0] :points]))
-              "one object in both halves: drawn once"))
+          (is (= 2602 (get-in (compose/cue-warnings [(cue {:auto/left c :auto/right c})] r1) [[0 0] :points]))
+              "one object in both halves: drawn in each, 2P + 2")
+          (is (= 1300 (get-in (compose/cue-warnings [(cue {[:all :auto/left :auto/right] c})] r1) [[0 0] :points]))
+              "with a whole entry: once"))
         (is (= 1502 (get-in (compose/cue-warnings [(cue {:auto/left (circle 750) :auto/right (circle 750)})] r1)
                             [[0 0] :points])))))))
 
@@ -494,14 +594,17 @@
   (zone-remap/apply-pattern zone-frames params (merge (zone-remap/routing-ctx r) {:beats {:cue t :global t}})))
 
 (defn- where-drawn
-  "{laser region} of the lasers that draw zone-frames, region :L, :R or
-   :whole; each draws its one picture once, or the test fails."
+  "{laser region} of the lasers that draw zone-frames, region :L, :R,
+   :whole or :both (once in each half); each draws its one picture once in
+   each region it is in, or the test fails."
   [zone-frames r n]
   (into {}
         (keep (fn [k]
                 (when-let [plan (compose/cue-plan zone-frames r (pid k) false)]
-                  (is (= 1 (count (concat (:L plan) (:whole plan) (:R plan)))) (str "laser " k " draws it once"))
-                  [(pid k) (some #(when (seq (get plan %)) %) [:L :whole :R])])))
+                  (let [in (filterv #(seq (get plan %)) [:L :whole :R])]
+                    (is (every? #(= 1 (count (get plan %))) in) (str "laser " k " draws it once in each region"))
+                    (is (#{[:L] [:whole] [:R] [:L :R]} in) (str "laser " k ": whole, or its halves"))
+                    [(pid k) (if (= [:L :R] in) :both (first in))]))))
         (range 1 (inc n))))
 
 (deftest example-a-alternate-on-one-laser-test
@@ -583,20 +686,20 @@
       (doseq [[beats frame-keys one four] [[0.0 {:zone/a A} {:p1 :L} {:p1 :whole :p2 :whole}]
                                            [0.5 {} {} {}]
                                            [1.0 {:zone/b A} {:p1 :R} {:p3 :whole :p4 :whole}]
-                                           [2.0 {[:zone/a :zone/b] A} {:p1 :whole} all-four]
+                                           [2.0 {[:zone/a :zone/b] A} {:p1 :both} all-four]
                                            [3.0 {:zone/c A} {:p1 :L} {:p1 :whole :p2 :whole}]
-                                           [3.5 {[:zone/a :zone/b :zone/c] A} {:p1 :whole} all-four]
+                                           [3.5 {[:zone/a :zone/b :zone/c] A} {:p1 :both} all-four]
                                            [4.0 {:zone/a A} {:p1 :L} {:p1 :whole :p2 :whole}]]]
         (testing (str "beat " beats)
           (is (= frame-keys (stage {:all A} grid-pattern beats r1)) "the frame keys")
           (is (= one (where-drawn (stage {:all A} grid-pattern beats r1) r1 1)) "1 laser, Left / Right")
           (is (= four (where-drawn (stage {:all A} grid-pattern beats r4) r4 4)) "4 lasers, Left / Right"))))
-    (testing "one laser: A in its left half, a rest dark, A and B the whole laser, once (spec §6 step 2)"
+    (testing "one laser: A in its left half, a rest dark, A and B once in each half (Q-Z2 B)"
       (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} grid-pattern 0.0 r1))] r1 :p1)))
       (is (nil? (draws [(cue (stage {:all A} grid-pattern 0.5 r1))] r1 :p1)))
-      (is (= [A 0] (draws [(cue (stage {:all A} grid-pattern 2.0 r1))] r1 :p1)))
-      (is (= 33 (compose/plan-points (compose/cue-plan (stage {:all A} grid-pattern 3.5 r1) r1 :p1 false)))
-          "all three rows: the circle once, not three times"))
+      (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue (stage {:all A} grid-pattern 2.0 r1))] r1 :p1)))
+      (is (= 68 (compose/plan-points (compose/cue-plan (stage {:all A} grid-pattern 3.5 r1) r1 :p1 false)))
+          "all three rows: the circle once in each half, not three times"))
     (testing "What's already in the zones: a circle in A and a wave in B, each shown on its own steps; C has nothing"
       (let [gate (assoc grid-pattern :source :zones)
             drawn #(compose/cue-plan (stage {:zone/a A :zone/b B} gate % r1) r1 :p1 false)]
