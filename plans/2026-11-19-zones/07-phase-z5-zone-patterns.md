@@ -463,7 +463,7 @@ The pattern window shows the same warnings, without the vibe's name (`zone-patte
 
 1. **A remap changes no point and no colour** (§8.4). Every point out belongs to an input frame that wasn't hidden, or is a join's jump point.
 2. **No pattern, no change.** With no pattern on the cue, none in an active cell and no Map cycle, `generate-frames-by-zone` returns what it returned before Z5, and the stage returns the same map object (Phase 8 invariant 2, spec invariant 3).
-3. **Each picture once.** After the stage, no frame object is under two keys unless it already was, and no join holds one object twice. So a laser draws a copy once (spec invariant 4).
+3. **Each picture once.** After the stage, no frame object is under two keys unless it already was, and no join holds one object twice. So a laser draws a copy once in each region it reaches (spec invariant 4): on both halves of one laser, once in each (Q-Z2 B, zones revisions ZV1).
 4. **Cuts only.** Keys change only at step boundaries. No point is ever between two zones.
 5. **Deterministic.** The same frames, params, `t`, counts and routing give the same output, whatever the order of the keys in the map.
 6. **Order:** the cue's patterns, then the cells' in reading order, then the point effects. Spec invariant 8 holds: there is one render per cue per tick, and neither the stage nor the cycle renders.

@@ -319,10 +319,10 @@ One laser `:p1` at 25 kpps, example b: track 1 (circle, 33 points) → `:auto/le
 |---|---|---|---|---|
 | a | 1 laser. A under `:auto/left`, next tick under `:auto/right` (the A ↔ B pattern itself is Z5) | A fitted in L, then in R: 33 | | |
 | b | 1 laser. Track 1 → `:auto/left` (A), track 2 → `:auto/right` (B) | A in L, B in R: 99 | | |
-| c | 1 laser. One key `[:auto/left :auto/right]` (A) | A whole, once: 33 | | |
+| c | 1 laser. One key `[:auto/left :auto/right]` (A) | A in L and in R: 68 (Q-Z2 B, zones revisions ZV1; Z3 built it whole, once: 33) | | |
 | d | p1 in All and Graphics. Item 1 → `:all` (A), item 2 → `:graphics` (B) | A then B, whole: 99 | | |
 | e | as d. One key `[:all :graphics]` (A) | A once: 33 (v22: the same frame under two keys sent 68) | | |
-| – | 1 laser. The same frame object under `:auto/left` and `:auto/right` (step 4) | A once, whole: 33 | | |
+| – | 1 laser. The same frame object under `:auto/left` and `:auto/right` (step 4) | A once in each half: 68 (ZV1; Z3 built it once, whole: 33) | | |
 | f | 3 lasers, `:split`. Track 1 → `:auto/left` (A), track 2 → `:auto/right` (B) | A: 33 | A in L, B in R: 99 | B: 64 |
 | g | 3 lasers, `:both`. As f | A: 33 | A in L, B in R (auto-split): 99 | B: 64 |
 | h | 3 lasers, `:both`. Only track 1 lit | A: 33 | A whole: 33 | nothing |

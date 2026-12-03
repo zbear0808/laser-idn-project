@@ -121,15 +121,15 @@ For projector P and one cue's frames `{k → f}`:
 1. **Paths.** For each key k (a target), the entries for P are the union of `(:refs routing)[ref]` over every ref in k, filtered to P. If there are none, skip k.
 2. **The region of k on P:**
    - if any entry is whole (region nil), the whole laser;
-   - otherwise, if the entries include both `:L` and `:R`, the whole laser (both halves of one laser means all of it);
+   - otherwise, if the entries include both `:L` and `:R`, **both halves** (`:both`): the picture is drawn once in each half (Q-Z2 B, `plans/2026-12-03-zones-revisions.md` ZV1; it was the whole laser, once, until then);
    - otherwise, that one region.
 
    A side tag (the `:both` middle) is kept only if every entry carries the same one.
 3. **Each key once.** A key is one contribution, however many of its refs reach P. This is the "**same stream, many paths → once**" rule.
-4. **Each picture once.** Contributions whose frames are `identical?` merge into one, and their regions merge as in step 2. This is "**same picture, many keys → once**". The frame service guarantees the identity: a render placed under several keys (a pattern copy, for example) is **the same object**, and the per-key global point effects run once per distinct input object, with the result shared (§6.1).
+4. **Each picture once.** Contributions whose frames are `identical?` merge into one, and their regions merge as in step 2 (a whole one wins; a half each is both halves). This is "**same picture, many keys → once**", once in each region it is in. The frame service guarantees the identity: a render placed under several keys (a pattern copy, for example) is **the same object**, and the per-key global point effects run once per distinct input object, with the result shared (§6.1).
 5. **Auto-split** (only for `:middle :both`). This is decided for P **across all of the tick's cues** (Z3 S-1, Q-Z3-1 A). If any of P's contributions is tagged `:left` and another is tagged `:right`, **and their frames differ**, the `:left` contributions use `:L` and the `:right` ones use `:R`. Otherwise they stay whole (D-27).
 6. **Composition.**
-   - Contributions go into buckets in the order **`:L`, whole, `:R`**.
+   - Contributions go into buckets in the order **`:L`, whole, `:R`**; one on both halves goes into `:L` and into `:R`. On a laser whose safe area has no room for halves (Z3 S-9), it goes in whole, once.
    - Inside a bucket, keys are sorted: zone refs by index, then the other single refs by `(juxt namespace name)`, then vector keys.
    - Each bucket's frames are concatenated. The `:L` and `:R` buckets are fitted into their regions (§7).
    - The buckets are joined with blanking (`frame-service/concatenate-frames`, `services/frame_service.clj:195-217`).
@@ -150,7 +150,7 @@ A projector therefore has at most **2 regions** (`:L` and `:R`) plus whole conte
 |---|---|---|---|
 | a | 1 laser, map Left / Right | the All picture, alternating A ↔ B (Z5) | the picture in `:L`, then in `:R`, then `:L`… |
 | b | 1 laser, Left / Right | track 1 → A (circle), track 2 → B (wave), both lit | circle fitted in `:L`, wave fitted in `:R`: two regions |
-| c | 1 laser, Left / Right | one item → `[:zone/a :zone/b]` | the item once, whole (both halves of one laser) |
+| c | 1 laser, Left / Right | one item → `[:zone/a :zone/b]` | the item once in each half, in `:L` and in `:R` (Q-Z2 B) |
 | d | P is in All and in Graphics | item 1 → `:all`, item 2 → `:graphics` | both, overlaid (different pictures) |
 | e | P is in All and in Graphics | one item → `[:all :graphics]` | once (one key) |
 | f | 3 lasers, `:middle :split` | track 1 → A, track 2 → B | p1: A whole. p2: A in `:L`, B in `:R`. p3: B whole |
@@ -266,7 +266,7 @@ Old data is converted on load in `state/persistent.clj` (`apply-loaded-project`,
 1. **Safety is last.** Only `sanitize-frame` and the encoder run after it. `sanitize-frame` only drops bad points, adds a dark first point and doubles a lone point, so it can't light anything (Z1 S-Z1-5). Safety fails closed. No effect, map, pattern or override can skip it.
 2. **No zone setup means everything plays everywhere.** On the default rig with no targets, every enabled projector draws every cue, once. That's today's default.
 3. **Old shows look the same.** A project with no zones, maps or patterns routes and renders exactly as before, after migration. A fixture test checks each case in §11. **The one deliberate exception:** a reference to an *empty* built-in Left, Right or Center used to reach nothing, and now reaches the automatic group of that name (Z2 S-2).
-4. **Each key once, each picture once.** A projector draws each (cue, key) at most once, and each identical frame at most once per cue.
+4. **Each key once, each picture once, in each region.** A projector draws each (cue, key) at most once in each of `:L`, whole and `:R`, and each identical frame at most once in each per cue. A key on both halves is drawn once in each (Q-Z2 B); one with a whole entry once, whole.
 5. **At most two regions** (`:L`, `:R`) per projector, plus whole content.
 6. **Routing comes from the snapshot,** so the engines and the preview agree on every tick.
 7. **Automatic groups are derived.** They are never saved and always match the rig.

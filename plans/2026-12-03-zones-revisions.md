@@ -15,7 +15,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **What changed (2026-12-03):** the owner took the ★ of Q-ZV1 to Q-ZV6, and changed Q-ZV7: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'" (§9). So ZV4 keeps the Each laser map, the scale tests (with a 100-laser rig whose lasers share a few groups and zones) and the timing probe, and the compact cards, the faster reordering, the laser submenus and the shared thumbnail timer wait (§10). Then the owner asked for the work to be built.
 
-**Next is** ZV1. ZV0 is done (`e041820f`). Read §1 and §2, then your phase in §4. In all, about 5–7 days.
+**Next is** ZV2. ZV0 (`e041820f`) and ZV1 (`0799fadb`) are done. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
 
 | Phase | What you can do after it | Size | Needs |
 |---|---|---|---|
@@ -124,6 +124,10 @@ Branch `zones-revisions/zv1`. Assumes Q-ZV5 A.
 - `laser-show.routing.zone-shows-test` gains ZV1's rows (§7.1). `laser-show.routing.legacy-shows-test` passes unchanged: its shows name single refs only.
 
 **Sheets** (`cue-sheet!`, before and after): ZV0's cue [1 0] on one laser and on the legacy rig, and [3 0], the step grid, on one laser. **Done when** those pass, the sheets show one copy of the picture in each half, and the real-projector check is listed as owed: one laser, a picture in each half, at 25 and 40 kpps, with no flicker (R-1; `plans/2026-11-25-manual-checks.md:42-43`).
+
+**Status:** Done (`167f9261` red tests, `0799fadb` the change, branch `zones-revisions/zv1`). **Owed:** the real-projector check above (R-1): one laser, a picture in each half, at 25 and 40 kpps, no flicker.
+
+**As built (2026-12-03).** As planned: `region-of` gives `:both`, `merge-pictures` merges by it, `plan-of` puts a `:both` picture in `:L` and `:R` (whole, once, with no halves, and `:no-room?`), `heaviest-item` counts a `:both` key twice when the laser has halves; the ns doc and the docstrings, `map-frames-once`'s, and the docs (`01` §6 steps 2, 4 and 6, §6.2 c, invariant 4; D-26; `05` rows c and –; `08` beats 2.0 and 3.5; `07` §8.9 invariant 3) say so. No safety file changed: the halves are `region-fits`' boxes inside each laser's limit, and the safety stage still runs last. Tests: `laser-show.routing.compose-test` 36 tests, 113,044 assertions (the plan's renames and NEW tests; `where-drawn` now says `:both`; the invariants test checks each picture at most once in each region, and that a whole one is in no half); `laser-show.routing.zone-shows-test` 2 tests, 395 assertions, with ZV1's 20 rows (`both-halves-rows`: [1 0] at every beat and [3 0] at 1.5, on one laser under Left / Right, Odd / Even and Quad, 132 points in 2 halves; on the legacy rig's Laser 2 under Left / Right and Quad); `laser-show.routing.legacy-shows-test` unchanged, its golden byte for byte. The focused run of `laser-show.routing.`, `laser-show.services.`, `multi-engine`, `contact-sheet`, `vibes.library` and `fit-guard` (392 tests) failed only on those 20 entries before they were recorded. Sheets, in `debug-output/zones-revisions/` (not committed): `before-one-laser-left-right-1-0.png`, `before-legacy-left-right-1-0.png` and `before-one-laser-left-right-3-0.png` show the circle once, whole; `zv1-after-one-laser-left-right-1-0.png` and `zv1-after-legacy-left-right-1-0.png` show it once in each half of Laser 1 and of Laser 2 (two overlapping circles, each fitted into 75 % of the width), Lasers 1 and 3 of the legacy rig unchanged; `zv1-after-one-laser-left-right-3-0.png` the same on the steps that light A and B (beats 1.5–1.75 and 2.5–2.75), the single-zone steps unchanged.
 
 ### ZV2 · Zones past the lanes go nowhere (Q-Z1 C; 1.5–2 d)
 Branch `zones-revisions/zv2`. Assumes Q-ZV1 to Q-ZV4 A.

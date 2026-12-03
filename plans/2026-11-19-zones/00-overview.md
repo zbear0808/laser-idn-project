@@ -87,7 +87,7 @@ D-1 to D-13 were made on 2026-11-19 (round 1, recorded in `07-plan.md`). D-14 to
 | D-23 | **Stable identity** (unit id + service id) in Z2, so a new IP doesn't lose a laser's setup | Q-M9 |
 | D-24 | *plan*: targets inherit from item → track → group → cue → **grid column** → **show default** → All | needs N-14 |
 | D-25 | *plan*: zones **wrap** over a map's lanes (with 2 lanes, A, B, C, D go to Left, Right, Left, Right). Maps can override a zone | §9 Q-Z1 |
-| D-26 | *plan*: de-duplication. **Each key once, each picture once.** Both halves of one laser together mean the whole laser | §9 Q-Z2 |
+| D-26 | *plan*: de-duplication. **Each key once, each picture once, in each region.** A target on both halves of one laser draws once in each half (Q-Z2 B, 2026-12-03; it was once, whole, until `plans/2026-12-03-zones-revisions.md` ZV1) | §9 Q-Z2 |
 | D-27 | **`:both` middle splits while both sides are lit with different content** | Q-M11 |
 | D-28 | **Editing safety on a live laser:** shrinking applies at once, and growing asks first | Q-e |
 | D-29 | **If safety fails, that laser goes dark** and says why. The others go on | Q6 |
