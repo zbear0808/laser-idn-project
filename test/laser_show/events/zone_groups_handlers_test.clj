@@ -285,6 +285,8 @@
       (is (= "The maps Crowd sweep and Wide use it."
              (:message (ask {:map/custom-1 sweep
                              :map/custom-2 {:name "Wide" :lanes [:auto/left] :overrides {:zone/c :graphics}}}))))
+      (is (= "The map Rest uses it." (:message (ask {:map/custom-1 {:name "Rest" :lanes [:auto/left] :past-lanes :graphics}})))
+          "zones revisions ZV2: its Past the lanes too")
       (is (= "2 cues, the map Crowd sweep and 1 projector use it."
              (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony
                                           :state (assoc balcony-state :zone-maps {:map/custom-1 (assoc sweep :lanes [:group-balcony])})})

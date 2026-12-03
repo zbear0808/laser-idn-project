@@ -223,7 +223,7 @@
                                 [#{:zone/a :zone/b} {:zones "A B" :pins nil} "A → Left · B → Right"]
                                 [#{[:zone/a :zone/b]} {:zones "A+B" :pins nil} "A + B → Left + Right"]
                                 [#{:zone/a :zone/b :zone/c :zone/d} {:zones "A–D" :pins nil}
-                                 "A → Left · B → Right · C → Left · D → Right"]
+                                 "A → Left · B → Right · C → nothing ⚠ · D → nothing ⚠"]
                                 [#{:auto/left :auto/right} {:zones nil :pins "L/R"} "Pinned: ignores the zone map"]
                                 [#{:zone/a :graphics} {:zones "A" :pins "Graph…"} "A → Left · Graphics (pinned)"]]]
       (let [n (if (= #{:zone/a} ts) names plain)]
@@ -257,5 +257,9 @@
     (is (= "B → nothing ⚠" (targets/target-text names {:lanes [:auto/left nil :auto/right]} :zone/b))
         "an empty lane")
     (is (= "A + Graphics → Left + Graphics" (targets/target-text names left-right [:zone/a :graphics])))
-    (is (= "A + C → Left" (targets/target-text names left-right [:zone/a :zone/c])) "where they go, once")
+    (is (= "A + C → Left" (targets/target-text names {:lanes [:auto/left :auto/right :auto/left]} [:zone/a :zone/c]))
+        "where they go, once")
+    (is (= "A + C → Left + nothing ⚠" (targets/target-text names left-right [:zone/a :zone/c]))
+        "C, past Left / Right's two lanes, goes nowhere (zones revisions ZV2)")
+    (is (= "C → All" (targets/target-text plain (assoc left-right :past-lanes :all) :zone/c)) "unless Past the lanes sends it")
     (is (nil? (targets/target-text names left-right nil)))))

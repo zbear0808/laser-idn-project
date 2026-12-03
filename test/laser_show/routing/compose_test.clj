@@ -140,13 +140,27 @@
         (doseq [k (range 1 (inc n))]
           (is (= [(join A B) 0] (draws [(cue {:zone/a A :zone/b B})] r (pid k))) (str n " lasers, laser " k)))))))
 
-(deftest example-j-zones-wrap-over-two-lanes-test
-  (testing "zones plan Z4, spec 01 §6.2 j: two lasers, Left / Right, four zones lit"
+(deftest example-j-zones-past-two-lanes-are-dark-test
+  (testing "spec 01 §6.2 j since zones revisions ZV2 (Q-Z1 C, §7.2): four zones lit under Left / Right, C and D past its two lanes"
     (let [C (circle 12) D (circle 9)
-          r (routing-on (rig-state 2) :map/left-right)
           zone-frames {:zone/a A :zone/b B :zone/c C :zone/d D}]
-      (is (= [(join A C) 0] (draws [(cue zone-frames)] r :p1)) "A and C on Left: overlaid, in zone order")
-      (is (= [(join B D) 0] (draws [(cue zone-frames)] r :p2)) "B and D on Right"))))
+      (testing "two lasers: A alone on Left, B alone on Right"
+        (let [r (routing-on (rig-state 2) :map/left-right)]
+          (is (= [A 0] (draws [(cue zone-frames)] r :p1)))
+          (is (= [B 0] (draws [(cue zone-frames)] r :p2)))))
+      (testing "one laser: A in its left half, B in its right"
+        (let [r (routing-on (rig-state 1) :map/left-right)]
+          (is (= [(join (fit A L1) (fit B R1)) 2] (draws [(cue zone-frames)] r :p1)))))
+      (testing "three lasers, the middle split: p1 A, p2 A left and B right, p3 B"
+        (let [r (routing-on (rig-state 3) :map/left-right)
+              {L2 :L R2 :R} (get-in r [:outputs :p2 :regions])]
+          (is (= [A 0] (draws [(cue zone-frames)] r :p1)))
+          (is (= [(join (fit A L2) (fit B R2)) 2] (draws [(cue zone-frames)] r :p2)))
+          (is (= [B 0] (draws [(cue zone-frames)] r :p3)))))
+      (testing "under Unison every zone is All: every laser draws A to D overlaid, as before"
+        (let [r (routing-on (rig-state 2) :map/unison)]
+          (doseq [p [:p1 :p2]]
+            (is (= [(join A B C D) 0] (draws [(cue zone-frames)] r p)) (name p))))))))
 
 (deftest same-picture-is-drawn-once-per-half-test
   (let [r (routing (rig-state 1))]
@@ -640,8 +654,9 @@
           (testing "Alternate over A-D: A C on even steps, B D on odd ones"
             (is (= even (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r n)))
             (is (= odd (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r n))))
-          (testing "Chase over A-D: A, B, C, D in turn, per laser the Alternate table again"
-            (is (= [even odd even odd] (mapv #(where-drawn (stage {:all A} {:style :chase :zones abcd} % r) r n) [0.0 1.0 2.0 3.0])))))))
+          (testing "Chase over A-D: A, B, C, D in turn; C and D go nowhere under a two-lane map, so steps 2 and 3 are dark (zones revisions ZV2)"
+            (is (= (if (= :map/unison map-id) [even odd even odd] [even odd {} {}])
+                   (mapv #(where-drawn (stage {:all A} {:style :chase :zones abcd} % r) r n) [0.0 1.0 2.0 3.0])))))))
     (testing "Chase across Every laser: the map doesn't matter"
       (doseq [n [1 2 3 4 5]
               map-id [:map/left-right :map/odd-even :map/unison]]
@@ -655,9 +670,10 @@
       (let [r (routing-on (rig-state 3 :middle :both) :map/left-right)]
         (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r 3)))
         (is (= {:p2 :whole :p3 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r 3)))))
-    (testing "a two-wide Chase under a two-lane map lights both lanes each step: each laser draws A once"
+    (testing "a two-wide Chase under a two-lane map: A and B light both lanes, each laser draws A once; B and C, only Right"
       (let [r (routing-on (rig-state 2) :map/left-right)]
-        (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 1.0 r) r 2)))))))
+        (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 0.0 r) r 2)))
+        (is (= {:p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 1.0 r) r 2)) "C goes nowhere")))))
 
 (deftest copy-is-drawn-once-per-laser-test
   (testing "07 §8.4: three lasers, Left / Right, the middle split; X in A and the All picture P, Alternate over A-D"
@@ -687,7 +703,7 @@
                                            [0.5 {} {} {}]
                                            [1.0 {:zone/b A} {:p1 :R} {:p3 :whole :p4 :whole}]
                                            [2.0 {[:zone/a :zone/b] A} {:p1 :both} all-four]
-                                           [3.0 {:zone/c A} {:p1 :L} {:p1 :whole :p2 :whole}]
+                                           [3.0 {:zone/c A} {} {}]
                                            [3.5 {[:zone/a :zone/b :zone/c] A} {:p1 :both} all-four]
                                            [4.0 {:zone/a A} {:p1 :L} {:p1 :whole :p2 :whole}]]]
         (testing (str "beat " beats)

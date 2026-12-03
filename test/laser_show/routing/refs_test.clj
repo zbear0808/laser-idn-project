@@ -178,7 +178,7 @@
     (is (not (names? state :balcony)))
     (testing "SQ-13: the lane is left empty, so the zones after it keep their lanes"
       (is (= [:auto/left nil :graphics] (get-in state [:zone-maps :map/custom-1 :lanes]))))
-    (testing "the override goes, so its zone wraps again"
+    (testing "the override goes, so its zone goes by its place again"
       (is (= {:zone/d :auto/center} (get-in state [:zone-maps :map/custom-1 :overrides]))))
     (testing "a target loses the ref, and with none left inherits"
       (is (= :zone/a (get-in cues [[0 0] :target])))
@@ -189,6 +189,20 @@
     (testing "a column default goes, and the show's is All again"
       (is (= {3 :zone/d 4 :zone/a} (get-in state [:grid :column-targets])))
       (is (nil? (get-in state [:config :default-target]))))))
+
+(deftest past-lanes-is-a-ref-place-test
+  (let [before (assoc-in (z4-state) [:zone-maps :map/custom-1 :past-lanes] :balcony)]
+    (testing "zones revisions ZV2: a group delete re-targets a map's Past the lanes as it does a lane"
+      (is (= :auto/right (get-in (refs/replace-refs before {:balcony :auto/right}) [:zone-maps :map/custom-1 :past-lanes]))))
+    (testing "Nothing leaves it nil: the zones past the lanes go nowhere"
+      (let [after (refs/replace-refs before {:balcony nil})]
+        (is (contains? (get-in after [:zone-maps :map/custom-1]) :past-lanes))
+        (is (nil? (get-in after [:zone-maps :map/custom-1 :past-lanes])))
+        (is (not (names? after :balcony)))))
+    (testing "a map whose Past the lanes names another group keeps its identity"
+      (let [other (assoc-in (z4-state) [:zone-maps :map/custom-2 :past-lanes] :graphics)]
+        (is (identical? (get-in other [:zone-maps :map/custom-2])
+                        (get-in (refs/replace-refs other {:balcony :auto/right}) [:zone-maps :map/custom-2])))))))
 
 
 ;; Zone patterns' own fields (plans/2026-11-23-cljfx-reactivity/28@385b6bac): the
