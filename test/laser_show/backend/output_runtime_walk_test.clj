@@ -7,28 +7,33 @@
    whether a show clock ticks every 16 ms at first; without one, the engines
    pace themselves. The steps: Stream, Stop, enable or disable a projector;
    move the IDN projector's port to the other fake DAC, or change a
-   recording driver's Port; make the next open fail (plainly or busy) or
-   block (giving up once cancelled, or not); make the next send throw
-   (plainly, {:reopen? true} or {:busy? true}) or block (then return, or
-   throw one of those: an error that comes late when the engine was stopped
-   meanwhile); block the next close; drain! (giving the command running 0 ms
-   to 2 s) and open! again with streaming off, as an app restart does; pause
-   the clock's ticks for 50-230 ms, under show-time/STALE_MS, so the engines
-   it paces send the newest frame again; stop the clock if it runs, or start
-   it, so the engines go from one pace to the other mid-stream
+   recording driver's Port; set the IDN projector's colour depth to 12,
+   which IDN can't send, or back to 8; make the next open fail (plainly or
+   busy) or block (giving up once cancelled, or not); make the next send
+   throw (plainly, {:reopen? true} or {:busy? true}) or block (then return,
+   or throw one of those: an error that comes late when the engine was
+   stopped meanwhile); block the next close; drain! (giving the command
+   running 0 ms to 2 s) and open! again with streaming off, as an app
+   restart does; pause the clock's ticks for 50-230 ms, under
+   show-time/STALE_MS, so the engines it paces send the newest frame again;
+   stop the clock if it runs, or start it, so the engines go from one pace
+   to the other mid-stream
    (plans/2026-12-02-idn-conformance/00-overview.md@40257272, Round 3); wait.
    Each step comes 0-200 ms after the one before, so most land while the
    runtime is still busy with earlier ones.
 
    A wait lets the runtime settle (settle!): nothing queued or running, no
    injected block left, the threads of the engines out of the registry
-   ended, and every one-shot fault recovered from. Then it checks 09 §5's
+   ended, and every one-shot fault recovered from, so each wanted projector
+   streams, or says why it can't be built. Then it checks 09 §5's
    invariants on what settled, never on rates (check):
    1. streaming off: the registry is empty, nothing is sent for 300 ms, and
       every IDN sender has sent its close pair;
-   2. streaming on: the registry holds exactly the wanted projectors, each
-      with one running engine built from its fingerprint and config, and
-      each streams; no other engine runs;
+   2. streaming on: the registry holds exactly the wanted projectors whose
+      engine can be built, each with one running engine built from its
+      fingerprint and config, and each streams; one that can't be built (at
+      a colour depth of 12) has no engine and its status says why, and the
+      others start all the same (04 #6); no other engine runs;
    3. a session is closed at most once (once unless it is a running
       engine's) and gets nothing after its :close! or a :reopen? error
       (C-3, C-4, C-8);
@@ -336,6 +341,8 @@
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
+      ;; It draws nothing more, so each seed's other steps stay as they were
+      (< r 92) {:step :color-depth}
       :else {:step :wait})))
 
 (defn- dispatch! [event]
@@ -345,7 +352,8 @@
   "Take step: an event through the pipeline, a fault left for the next
    call it names, drain! and open! again, a pause in the clock's ticks
    (nothing without a clock), the clock started if it is stopped and stopped
-   if it runs, or nothing (a wait). Notes drain! leaving an engine in the
+   if it runs, the IDN projector's colour depth set to 12 if it is 8 and to
+   8 if it is 12, or nothing (a wait). Notes drain! leaving an engine in the
    registry, or (with :timing?) taking longer than its timeout plus
    STOP_JOIN_MS, CLOSE_MS for each projector, and 300 ms."
   [world {:keys [step id kind ms timeout-ms] :as s}]
@@ -359,6 +367,9 @@
                              :updates {:port (first (remove #{port} (map :port (:dacs world))))}}))
     :edit-config (dispatch! {:event/type :projectors/update-driver-config :projector-id id
                              :key :port :value (str (:value s))})
+    :color-depth (let [depth (get-in (state/get-raw-state) [:projectors :i :output-config :color-bit-depth])]
+                   (dispatch! {:event/type :projectors/update-settings :projector-id :i
+                               :updates {:output-config {:color-bit-depth (if (= 12 depth) 8 12) :xy-bit-depth 16}}}))
     :fail-open (swap! (:faults world) assoc [id :open-fail] (fault-data kind))
     :block-open (swap! (:faults world) assoc [id :open-block] (select-keys s [:ms :gives-up?]))
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
@@ -387,6 +398,15 @@
 (defn- in-registry? [registry engine]
   (some #(identical? engine (:engine %)) (vals registry)))
 
+(defn- b-cant-build
+  "{id message} of the wanted projectors (want, output-runtime/wanted) whose
+   engine can't be built, and what their status says instead: the IDN
+   projector at a colour depth of 12 (04 #6, #15)."
+  [projectors want]
+  (if (and (contains? want :i) (= 12 (get-in projectors [:i :output-config :color-bit-depth])))
+    {:i "IDN bit depth must be 8 or 16, not 12"}
+    {}))
+
 (defn- unsettled
   "What the runtime is still doing, or nil once it has settled."
   [world]
@@ -399,8 +419,14 @@
       (:pending? status) "a command is queued or running"
       (pos? @(:blocked world)) (str @(:blocked world) " injected block(s) still running")
       (seq left) (str "stopped engines' threads still run: " (mapv (comp :id :engine) left))
-      (streaming?) (let [want (sort (keys (output-runtime/wanted (:projectors (state/get-raw-state)))))
-                         starting (remove #(= :streaming (get-in status [:projectors % :state])) want)]
+      (streaming?) (let [projectors (:projectors (state/get-raw-state))
+                         want (output-runtime/wanted projectors)
+                         cant (b-cant-build projectors want)
+                         settled? (fn [id]
+                                    (if-let [why (get cant id)]
+                                      (= {:state :error :error why} (get-in status [:projectors id]))
+                                      (= :streaming (get-in status [:projectors id :state]))))
+                         starting (remove settled? (sort (keys want)))]
                      (when (seq starting)
                        (str "not streaming: " (pr-str (select-keys (:projectors status) starting)))))
       status (str "streaming is off, but the status is " (pr-str status)))))
@@ -468,20 +494,29 @@
        (str "inv 1: streaming is off, but fake DAC " n "'s senders " ports " sent no close pair")))))
 
 (defn- check-on
-  "Invariant 2: the registry holds exactly the wanted projectors, each with
-   a running engine, its thread alive, built from the projector's
-   fingerprint and config; no other engine runs; every IDN sender but the
-   running engine's has sent its close pair."
+  "Invariant 2: the registry holds exactly the wanted projectors whose
+   engine can be built, each with a running engine, its thread alive,
+   built from the projector's fingerprint and config; one that can't be
+   built (b-cant-build) has none, and its status says why; no other engine
+   runs; every IDN sender but the running engine's has sent its close pair."
   [world]
   (let [projectors (:projectors (state/get-raw-state))
         want (output-runtime/wanted projectors)
+        cant (b-cant-build projectors want)
+        status (output-runtime/status)
         registry (output-runtime/registry)
         stray (remove #(in-registry? registry (:engine %)) (filter (comp se/running? :engine) @(:engines world)))
         current (some-> (get-in registry [:i :engine]) local-port)]
     (concat
-     (when (not= (set (keys want)) (set (keys registry)))
-       [(str "inv 2: wanted " (vec (sort (keys want))) ", but the registry holds " (vec (sort (keys registry))))])
+     (when (not= (set (remove cant (keys want))) (set (keys registry)))
+       [(str "inv 2: wanted " (vec (sort (keys want))) (when (seq cant) (str ", " (vec (keys cant)) " of them can't be built"))
+             ", but the registry holds " (vec (sort (keys registry))))])
+     (for [[id why] cant
+           :let [s (get-in status [:projectors id])]
+           :when (not= {:state :error :error why} s)]
+       (str "inv 2: " id " can't be built (" why "), but its status is " (pr-str s)))
      (for [[id {e :engine fp :fingerprint}] registry
+           :when (not (contains? cant id))
            :let [^Thread thread @(:thread e)
                  problem (cond
                            (not= fp (get want id)) (str "built from " (pr-str fp) ", not " (pr-str (get want id)))
