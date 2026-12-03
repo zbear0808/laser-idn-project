@@ -149,20 +149,23 @@
 
 (defn- create-engine
   "The projector's engine (not started), or nil with the reason as its
-   :failed message: \"No host\" for an IDN projector without one, \"Output
-   driver :acme/nova is not installed\" for a driver the registry doesn't have
-   (OD-10)."
+   :failed message: \"No host\" for an IDN projector without one, an
+   ex-info's message for a config that can't be built (\"Output driver
+   :acme/nova is not installed\", OD-10; \"IDN bit depth must be 8 or 16,
+   not 12\"), and any other throwable's class and message
+   (output-errors/message). It never throws, so one projector whose engine
+   can't be built never keeps sync! from starting the others (04 #6)."
   [id projector]
   (try
     (or (multi-engine/create-engine-for-projector id projector)
         (do (swap! !intent assoc-in [:failed id] "No host")
             nil))
-    (catch clojure.lang.ExceptionInfo e
-      (if (contains? (ex-data e) :driver)
-        (do (log/warn "Output: can't start" id "-" (ex-message e))
-            (swap! !intent assoc-in [:failed id] (ex-message e))
-            nil)
-        (throw e)))))
+    (catch Throwable t
+      (if (contains? (ex-data t) :driver)
+        (log/warn "Output: can't start" id "-" (ex-message t))
+        (log/error t "Output: can't build the engine of" id))
+      (swap! !intent assoc-in [:failed id] (output-errors/message t))
+      nil)))
 
 (defn- start-engine! [id projector fp]
   (when-let [e (create-engine id projector)]
@@ -302,8 +305,9 @@
    a frame has one. A projector whose safety stage fails is {:state :error
    :kind :safety :error \"Safety error: output off\" :detail <message>}; one
    whose driver is stuck in a call (stuck?) is {:state :error :kind :stuck
-   :error \"The output driver is not responding\"}, and one whose driver
-   isn't installed \"Output driver :acme/nova is not installed\". A driver
+   :error \"The output driver is not responding\"}, and one whose engine
+   can't be built says why (create-engine): \"Output driver :acme/nova is
+   not installed\", \"IDN bit depth must be 8 or 16, not 12\". A driver
    error that says the device is busy is {:state :error :error \"In use by
    ShowCtl on 10.0.0.3\" :busy? true}.
 
