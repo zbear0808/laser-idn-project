@@ -41,10 +41,26 @@
   []
   (FxRobot.))
 
+(def ^:private sync-rounds
+  "Rounds of sync-fx!: each runs an empty task on the FX thread, then sleeps
+   10 ms. TestFX's default of 5 made sync-fx! 67 ms, two thirds of the
+   suite's time (M1, toolbar and vibes tests); 2 lets a render the first
+   round's task queued run too. A state change that takes longer is what
+   wait-for! is for."
+  2)
+
+(def ^:dynamic ^:private *synced*
+  "True inside wait-for!'s pred, which wait-for! has just synced for: query
+   and query-all don't sync again."
+  false)
+
 (defn sync-fx!
   "Flush pending JavaFX and cljfx render work."
   []
-  (WaitForAsyncUtils/waitForFxEvents))
+  (WaitForAsyncUtils/waitForFxEvents sync-rounds))
+
+(defn- sync-unless-synced! []
+  (when-not *synced* (sync-fx!)))
 
 (defn- run-on-fx-thread!
   [f]
@@ -66,7 +82,7 @@
 (defn query
   "Find the first visible node matching a CSS selector across active windows."
   ^Node [^String selector]
-  (sync-fx!)
+  (sync-unless-synced!)
   (run-on-fx-thread! #(some-> (some (fn [^Window window]
                                       (when (.isShowing window)
                                         (.getScene window)))
@@ -77,7 +93,7 @@
 (defn query-all
   "Find all nodes matching a CSS selector across active windows."
   [^String selector]
-  (sync-fx!)
+  (sync-unless-synced!)
   (run-on-fx-thread!
    #(vec
      (mapcat (fn [^Window window]
@@ -178,7 +194,7 @@
    (let [deadline (+ (System/nanoTime) (* timeout-ms 1000000))]
      (loop []
        (sync-fx!)
-       (if (pred)
+       (if (binding [*synced* true] (pred))
          true
          (if (< (System/nanoTime) deadline)
            (do (Thread/sleep 50) (recur))
