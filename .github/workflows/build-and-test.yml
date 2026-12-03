@@ -221,8 +221,8 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
 
-  # The reflection check, unit and integration tests, then the JAR: about
-  # 3 min.
+  # The reflection check, unit and integration tests, then the JAR, which
+  # is started once: about 3 min.
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -284,6 +284,15 @@ jobs:
         name: laser-show-jar
         path: target/laser-show-*-standalone.jar
         retention-days: 30
+
+    # Start the app from the jar, headless: the AOT step loads the
+    # namespaces from the build's classpath, so only this runs what the jar
+    # merged, such as its services files and resources. It checks that the
+    # app logs through logback, from logback.xml (dev/jar_smoke.clj, run
+    # from disk: it isn't in the jar). After the upload, so a jar that fails
+    # here can still be downloaded.
+    - name: Start the JAR
+      run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -cp target/laser-show-*-standalone.jar clojure.main dev/jar_smoke.clj
 
     # What a failing unit test wrote, such as a golden's pictures (agent
     # practices 06 §5.2), as the UI jobs do.
