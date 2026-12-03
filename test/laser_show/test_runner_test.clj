@@ -16,3 +16,16 @@
   (is (= [1 5 9] (runner/shard (range 12) 2 4)))
   (is (= [0 4 8] (runner/shard (range 12) 1 4)))
   (is (= [] (runner/shard (range 2) 3 4))))
+
+(deftest a-namespace-tag-tags-each-of-its-tests-test
+  (let [tagged-ns (doto (create-ns 'laser-show.test-runner-test.tagged-ns)
+                    (alter-meta! assoc :os-specific true))
+        plain-ns (create-ns 'laser-show.test-runner-test.plain-ns)
+        in-tagged (intern tagged-ns 'a-test)
+        own-tag (intern plain-ns (with-meta 'b-test {:os-specific true}))
+        untagged (intern plain-ns 'c-test)
+        keep? (fn [opts v] (boolean ((#'runner/tag-filter opts) v)))]
+    (is (= [true true false]
+           (mapv #(keep? {:include #{:os-specific}} %) [in-tagged own-tag untagged])))
+    (is (= [false false true]
+           (mapv #(keep? {:exclude #{:os-specific}} %) [in-tagged own-tag untagged])))))

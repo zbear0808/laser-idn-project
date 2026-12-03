@@ -255,7 +255,7 @@
     (is (true? (get-in (st) [:playback :playing?])) "Escape didn't stop the transport")
     (is (= "shows-table" (focus-owner-id)))))
 
-(deftest keys-in-table-test ; also 07 §8's space-in-table-toggles-show-not-transport-test
+(deftest ^:os-specific keys-in-table-test ; also 07 §8's space-in-table-toggles-show-not-transport-test
   (let [robot (ui/robot)
         grid-before (get-in (st) [:chains :cue-chains])]
     (with-four-shows! robot)

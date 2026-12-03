@@ -78,7 +78,7 @@
         (ui/click! robot "#stream-btn")
         (ui/assert-text! "#streaming-status-label" "Not streaming")))))
 
-(deftest status-bar-labels-are-never-cut-off-test
+(deftest ^:os-specific status-bar-labels-are-never-cut-off-test
   ;; At 1200 px in dev mode, with two projectors streaming at different rates
   ;; and three failing, the output summary ("60.4–60.7 fps · 3 errors") took
   ;; the bar past its width, and every label was cut off ("Ba…", "Effec…")

@@ -110,7 +110,7 @@
    "#projector-calibration-button" "#projector-identify-button" "#projector-add-effect-menu" "#projector-remove-button"
    "#safety-canvas" "#safety-limit-x0" "#safety-blocked-0-x0" "#safety-add-blocked-button" "#safety-reset-button"])
 
-(deftest setting-up-a-laser-needs-no-scrolling-test
+(deftest ^:os-specific setting-up-a-laser-needs-no-scrolling-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -127,7 +127,7 @@
                                            "#rig-cell-all-a" "#rig-cell-auto-left-b"])]
         (is (shown? selector) selector)))))
 
-(deftest fit-guard-shows-whole-test
+(deftest ^:os-specific fit-guard-shows-whole-test
   (testing "FIT GUARD's boxes, \"never below\" and % show whole, not cut to …"
     (with-lasers!)
     (ui/click! (ui/robot) "#projectors-tab")
@@ -155,7 +155,7 @@
                                                    :b-curve-points [[0.0 0.0] [1.0 1.0]]}}])
                               (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})))))
 
-(deftest each-column-scrolls-on-its-own-test
+(deftest ^:os-specific each-column-scrolls-on-its-own-test
   (let [robot (ui/robot)
         top #(second (ui/scene-bounds (ui/query %)))
         scrolled? (fn [selector] (ui/on-fx-thread #(let [^ScrollPane pane (ui/query selector)]
@@ -181,7 +181,7 @@
 
 (defn- near? [a b] (< (Math/abs (- (double a) (double b))) 2.0))
 
-(deftest a-card-that-grows-is-never-cut-test
+(deftest ^:os-specific a-card-that-grows-is-never-cut-test
   (testing "a status that wraps to three lines and a driver's line make a card taller: the strip follows it, and goes back"
     (with-lasers!)
     (ui/click! (ui/robot) "#projectors-tab")
@@ -207,7 +207,7 @@
       (eventually #(near? before (height "#rig-strip-scroll")))
       (is (near? before (height "#rig-strip-scroll")) "the inspector gets its room back"))))
 
-(deftest dragged-divider-stays-for-the-session-test
+(deftest ^:os-specific dragged-divider-stays-for-the-session-test
   (let [robot (ui/robot)
         divider #(ui/query "#projectors-split > .split-pane-divider")
         stored #(get-in (app-state) [:rig-ui :divider])]
@@ -239,7 +239,7 @@
           (eventually #(near? dragged (height "#rig-strip-scroll")))
           (is (near? dragged (height "#rig-strip-scroll"))))))))
 
-(deftest projector-chain-delete-after-focus-moves-to-its-copy-button-test
+(deftest ^:os-specific projector-chain-delete-after-focus-moves-to-its-copy-button-test
   ;; Keyboard plan 03 §7: in the main window a list button with the focus
   ;; let Delete fall through to Edit > Clear Cell, which does nothing here,
   ;; and the list ignored it. The Copy button gets the focus without a click,

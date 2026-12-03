@@ -31,7 +31,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
    clj -M:win:test <part-of-test-name>
    ```
 
-6. While you work, run focused tests locally (steps 3–5). Whoever integrates runs the full suites once on the merged tree before it goes into master, and CI runs the full UI and unit matrix after the push; a red run gets looked at, not re-run:
+6. While you work, run focused tests locally (steps 3–5). Whoever integrates runs the full suites once on the merged tree before it goes into master, and CI runs the UI and unit matrix after the push (on macOS only the `:os-specific` UI tests; all of them nightly); a red run gets looked at, not re-run:
 
    ```powershell
    clj -M:test-ui:win:test-ui-headless
@@ -55,6 +55,8 @@ Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); withou
 - Use the shared helpers in `laser-show.ui-test.testfx`; do not cache JavaFX nodes across renders.
 - Put new UI tests in the feature namespace they belong to (or a new `laser-show.ui-test.<feature>-test`), with `(use-fixtures :once fixtures/with-toolkit)` and `(use-fixtures :each fixtures/with-app)` from `laser-show.ui-test.fixtures`, so each test mounts a fresh app and can run on its own.
 - Use `KeyCode/SHORTCUT` (Cmd on macOS, Ctrl elsewhere) for shortcut-modifier clicks; never hard-code `KeyCode/CONTROL`.
+- Tag a test `^:os-specific` (or its namespace, `(ns ^:os-specific …)`) when its outcome can differ by OS: shortcuts and modifier keys, the clipboard, drag and drop, menus, files and add-on jars, window sizes, text that may be cut off. On a push CI's macOS jobs run only these; the rest run there nightly (`.github/workflows/build-and-test.yml`).
+- A state assertion right after an action needs `ui/wait-for!`, not just `ui/sync-fx!`: `sync-fx!` gives the FX thread two short rounds, not time for an event's round trip.
 - Wrap state assertions after an interaction in `ui/wait-for!`. When a control accepts or rejects an edit, also re-query its displayed value (`ui/assert-text!`, or `ui/wait-for!` with `ui/selected?`). An unchanged model alone doesn't prove the widget reverted; wait for the refusal or completion first.
 - Use `events/write-state!` for fixture setup, not for the edit under test; it bypasses undo, dirty and persistence effects. A direct `state/swap-state!` from the test thread throws while `with-app` runs. `events/flush!` waits for events ahead of its marker, not pending workers or renders. Wait for their observable result separately.
 - Failure screenshots are written to `test-results/<ns>/<test>.png`.

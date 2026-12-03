@@ -450,7 +450,7 @@
          (ui/wait-for! #(some (fn [[id text]] (and (pseudo? (str "#zone-map-pad-" id) "cycling") (= text (ui/node-text (str "#zone-map-pad-" id "-name")))))
                               [["left-right" "↻ LEFT / RIGHT"] ["odd-even" "↻ ODD / EVEN"]])))))))
 
-(deftest undo-shortcut-in-the-pattern-window-test
+(deftest ^:os-specific undo-shortcut-in-the-pattern-window-test
   ;; Keyboard plan 03: ⌘Z (Ctrl+Z) pressed in the pattern window reaches its
   ;; scene's undo, with the focus on one of its buttons
   (let [robot (ui/robot)

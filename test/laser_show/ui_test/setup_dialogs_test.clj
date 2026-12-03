@@ -381,7 +381,7 @@
     (is (= :rgb-curves (get-in (app-state) [:chains :projector-effects :a :items 0 :effect-id]))
         "and the chain is still two effects")))
 
-(deftest copy-an-effect-to-another-projector-test
+(deftest ^:os-specific copy-an-effect-to-another-projector-test
   (let [robot (ui/robot)
         b-effects #(mapv :effect-id (get-in (app-state) [:chains :projector-effects :b :items]))]
     (with-calibration-chains!)

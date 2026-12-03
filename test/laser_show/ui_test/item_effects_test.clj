@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.item-effects-test
+(ns ^:os-specific laser-show.ui-test.item-effects-test
   "The cue chain editor's item effects (views/dialogs/cue_chain_editor.clj,
    follow-up N14): the selected item's effects list, the effect bank and
    the selected effect's parameters name the item by its id and the effect

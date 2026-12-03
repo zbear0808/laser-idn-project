@@ -214,7 +214,7 @@
       (ui/assert-text! (str "#rig-card-name-" (id-text id)) "LSPS 1")
       (is (= "LSPS · 127.0.0.1:59933" (card-address id)) "the settings are said once, under it"))))
 
-(deftest card-title-shows-the-whole-name-in-its-tooltip-test
+(deftest ^:os-specific card-title-shows-the-whole-name-in-its-tooltip-test
   (let [long-name "Stage left upper truss, beam 3"]
     (events/write-state! assoc :projectors {:bridge (assoc bridge :name long-name)})
     (ui/click! (ui/robot) "#projectors-tab")
@@ -224,7 +224,7 @@
       (is (= long-name (ui/on-fx-thread #(some-> (.getTooltip ^javafx.scene.control.Label title) .getText)))
           "and whole in its tooltip"))))
 
-(deftest addon-driver-is-in-the-type-combo-test
+(deftest ^:os-specific addon-driver-is-in-the-type-combo-test
   (let [dir (jar/temp-dir! "laser-show-d2-addons")
         addons-dir (io/file dir "addons")]
     (try
@@ -325,7 +325,7 @@
       (ui/wait-for! #(= 1000 (get-in (app-state) [:projectors :bridge :scan-rate]))))
     (is (= :lsps (get-in (app-state) [:projectors :bridge :driver])))))
 
-(deftest undo-shortcut-in-a-committed-field-undoes-the-edit-test
+(deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
   ;; Enter applies the port and leaves the focus in the field, where ⌘Z (Ctrl+Z)
   ;; was the text field's own undo: the field went back, the projector didn't
   (let [robot (ui/robot)
@@ -439,7 +439,7 @@
       (finally
         (driver/unregister! :test/choice)))))
 
-(deftest missing-driver-shows-warning-test
+(deftest ^:os-specific missing-driver-shows-warning-test
   (let [robot (ui/robot)
         nova {:name "Nova" :driver :acme/nova :driver-config {:serial "NV-00123" :output 0}
              :stable-id [:device :acme/nova "NV-00123" 0] :zone-groups [] :exclude-from-all? false
@@ -470,7 +470,7 @@
 
 (defn- status-text [] (ui/node-text "#projector-status-rec"))
 
-(deftest driver-status-shows-on-card-test
+(deftest ^:os-specific driver-status-shows-on-card-test
   (let [robot (ui/robot)
         says (atom nil)
         rec (rd/recording-driver {:id :test/status :status (fn [_] @says)})]
@@ -499,7 +499,7 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-rec")))))))
 
-(deftest busy-driver-shows-in-use-test
+(deftest ^:os-specific busy-driver-shows-in-use-test
   (let [robot (ui/robot)
         rec (rd/recording-driver {:id :test/busy :fail-open? (constantly {:busy? true :holder "ShowCtl on 10.0.0.3"})})]
     (with-driver rec
@@ -513,7 +513,7 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-rec")))))))
 
-(deftest reopen-error-shows-the-drivers-message-then-recovers-test
+(deftest ^:os-specific reopen-error-shows-the-drivers-message-then-recovers-test
   (let [robot (ui/robot)
         failing (atom false)
         rec (rd/recording-driver {:id :test/reopen :fail-send? (fn [_] (when @failing {:reopen? true}))})
@@ -547,7 +547,7 @@
 ;; bound, which includes the robot's click and the polling, was missed by
 ;; 6 ms too. With the JVM at background priority (`taskpolicy -b`) it fails
 ;; locally too: the card's text, its tooltip and Stop's bound.
-(deftest ^:flaky-mac not-responding-driver-shows-on-card-test
+(deftest ^:os-specific ^:flaky-mac not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)
         rec (rd/recording-driver {:id :test/stuck :block-send-ms {5 3000}})]
     (with-driver rec

@@ -96,7 +96,7 @@
 (defn- wait-fits? []
   (try (ui/wait-for! fits-window?) (catch Exception _ false)))
 
-(deftest trigger-editor-sections-are-spaced-test
+(deftest ^:os-specific trigger-editor-sections-are-spaced-test
   (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :space}]
                        {:type :trigger-cue :target [0 0] :behavior :follow})
   (open-trigger-editor! 0 0 :cue)

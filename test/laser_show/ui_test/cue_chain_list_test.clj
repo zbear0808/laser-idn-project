@@ -84,7 +84,7 @@
                                         false false true nil))))
   (ui/sync-fx!))
 
-(deftest grouped-list-right-click-keeps-multi-selection
+(deftest ^:os-specific grouped-list-right-click-keeps-multi-selection
   (let [robot (ui/robot)
         component-id [:cue-chain 0 0]
         selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])]
@@ -106,7 +106,7 @@
         (ui/wait-for! #(= #{2} (selected-rows)))
         (is (= #{2} (selected-rows)))))))
 
-(deftest grouped-list-supports-ctrl-and-shift-selection
+(deftest ^:os-specific grouped-list-supports-ctrl-and-shift-selection
   (let [robot (ui/robot)]
     (open-cue-chain-editor!)
     (add-cue-chain-items! [:square :triangle])
@@ -123,7 +123,7 @@
       (is (= 2 (count (get-in (state/get-raw-state)
                               [:list-ui [:cue-chain 0 0] :selected-ids])))))))
 
-(deftest grouped-list-can-group-collapse-and-delete-selection
+(deftest ^:os-specific grouped-list-can-group-collapse-and-delete-selection
   (let [robot (ui/robot)]
     (open-cue-chain-editor!)
     (add-cue-chain-items! [:square :triangle])
@@ -142,7 +142,7 @@
 (defn- text-of [selector]
   (ui/on-fx-thread #(.getText ^Labeled (first (ui/query-all (in-list selector))))))
 
-(deftest list-buttons-say-what-they-do-test
+(deftest ^:os-specific list-buttons-say-what-they-do-test
   (let [robot (ui/robot)
         mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")
         key (fn [k] (if mac? (str "⌘" k) (str "Ctrl+" k)))]
@@ -197,7 +197,7 @@
   (ui/click-node! robot (nth (ui/query-all ".chain-item") 1))
   (ui/wait-for! #(= #{(:id (second (cue-items)))} (selected-ids))))
 
-(deftest delete-after-clicking-a-row-still-works-test
+(deftest ^:os-specific delete-after-clicking-a-row-still-works-test
   (let [robot (ui/robot)]
     (three-items-second-selected! robot)
     (is (= "list-editor-cue-chain-0-0"
@@ -223,7 +223,7 @@
       (ui/wait-for! #(empty? (selected-ids)))
       (is (= 2 (count (cue-items)))))))
 
-(deftest select-all-after-clicking-a-row-checkbox-test
+(deftest ^:os-specific select-all-after-clicking-a-row-checkbox-test
   (let [robot (ui/robot)
         enabled #(mapv (fn [i] (:enabled? i true)) (cue-items))]
     (three-items-second-selected! robot)
@@ -238,7 +238,7 @@
     (ui/wait-for! #(= 3 (count (selected-ids))))
     (is (= [false true true] (enabled)) "the keys didn't touch the box")))
 
-(deftest list-shortcuts-do-not-act-while-renaming-test
+(deftest ^:os-specific list-shortcuts-do-not-act-while-renaming-test
   (let [robot (ui/robot)
         rename-field (in-list ".list-item-name-input")]
     (three-items-second-selected! robot)
@@ -298,7 +298,7 @@
                                         false false true nil)))))
     (ui/sync-fx!)))
 
-(deftest a-right-click-selects-its-row-before-the-menu-test
+(deftest ^:os-specific a-right-click-selects-its-row-before-the-menu-test
   ;; Follow-up B1: only the row's click selected an unselected row, but the
   ;; menu opens on the press (headless, macOS, Linux) and its window can
   ;; take the release, so the row got no click: the editor kept showing,
@@ -339,7 +339,7 @@
         (ui/wait-for! #(not= 3 (count (ids))))
         (is (= [d] (ids)))))))
 
-(deftest a-right-click-selects-its-row-in-each-platforms-order-test
+(deftest ^:os-specific a-right-click-selects-its-row-in-each-platforms-order-test
   ;; Follow-up B1, the orders a real display sends: the menu on the press
   ;; (macOS, Linux), or after the click (Windows), or macOS's Control-click,
   ;; a primary press that asks for the menu. Each selects the row it was on,
@@ -482,7 +482,7 @@
         (ui/wait-for! #(empty? (cell-effects 0 0)))
         (is (empty? (cell-effects 0 0)))))))
 
-(deftest select-all-and-ranges-act-on-the-cell-the-editor-shows-test
+(deftest ^:os-specific select-all-and-ranges-act-on-the-cell-the-editor-shows-test
   (let [robot (ui/robot)
         b [(effect :scale) (effect :intensity) (effect :rotation)]
         b-ids (set (map :id b))]
@@ -528,7 +528,7 @@
 
 (defn- drag-content [item] (doto (ClipboardContent.) (.putString (pr-str (:id item)))))
 
-(deftest item-effects-background-drop-lands-in-the-selected-preset-test
+(deftest ^:os-specific item-effects-background-drop-lands-in-the-selected-preset-test
   ;; Selecting another preset keeps the item effects list's nodes, and its
   ;; background drop kept the first preset's path: dropping the second
   ;; preset's effect on empty space did nothing. The list starts on a preset
@@ -555,7 +555,7 @@
       (ui/wait-for! #(= (mapv :id [g2 g3 g1]) (preset-effects 2)))
       (is (= (mapv :id [f1 f2]) (preset-effects 1)) "the first preset's are as they were"))))
 
-(deftest item-effect-rows-follow-their-preset-when-it-moves-test
+(deftest ^:os-specific item-effect-rows-follow-their-preset-when-it-moves-test
   ;; Moving the selected preset keeps its effects' rows, which kept its old
   ;; place in the cue: a drop on one changed the preset now there, which
   ;; doesn't have the dragged effect, so nothing moved
@@ -599,7 +599,7 @@
 
 (defn- cell-ids [] (mapv :id (cell-effects 0 0)))
 
-(deftest rows-keep-their-items-through-a-reorder-and-an-insert-test
+(deftest ^:os-specific rows-keep-their-items-through-a-reorder-and-an-insert-test
   (let [robot (ui/robot)
         [a b c] [(effect :scale) (effect :intensity) (effect :rotation)]]
     (effect-cells! {[0 0] [a b c]})

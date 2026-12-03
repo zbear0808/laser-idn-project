@@ -15,12 +15,19 @@ on:
   pull_request:
     branches: [ master ]
     paths-ignore: *docs-only
+  # The whole UI suite on macOS: a push runs only its :os-specific tests
+  # there (ui-tests, below). Nightly at 09:00 UTC, and from the Actions tab.
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The event too, so a push and the nightly run on master don't cancel
+  # each other.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -86,12 +93,19 @@ jobs:
   # Each OS runs it as 4 jobs at once, each with a quarter of the tests
   # (laser-show.test-runner --shard: every 4th test, so each quarter has
   # some of every namespace and they take about as long as each other).
-  # Measured at 355 UI tests (run 45254112881, 2026-11-23), the whole suite
-  # takes about 72 min on macOS, 17 on Windows and 14 on Linux: every test
-  # runs about 5x slower on the macOS runner than on Linux. No test waits out
-  # a timeout; the runner is slow. So a quarter takes about 18, 4.5 and 3.5
-  # min. The limits leave room for a slow day and a growing suite, and still
-  # stop a hang.
+  # Measured at 489 UI tests (run 46972790339, 2026-12-02), the whole suite
+  # took about 100 min on macOS, 24 on Windows and 21 on Linux: every
+  # namespace runs about 5x slower on the macOS runner than on Linux. No test
+  # waits out a timeout; the runner is slow.
+  # So on macOS a push or PR runs only the tests tagged :os-specific: those
+  # whose outcome can differ by OS (shortcuts and modifier keys, the
+  # clipboard, drag and drop, menus, files and add-on jars, window sizes and
+  # text that may be cut off). The nightly and manual runs (`on`, above) run
+  # every test there. A new test that needs macOS gets the tag; list them
+  # with
+  #   clj -M:test-ui:<platform>:test-ui-headless --list -i :os-specific
+  # The limits leave room for a slow day, macOS's for the nightly whole
+  # suite, and still stop a hang.
   # More shards: add to `shard` and change `shards` to match. GitHub's free
   # plan runs at most 5 macOS jobs at once, across all of an account's repos.
   # `skip`: tests tagged with it fail on this OS's runner for a reason the
@@ -113,6 +127,7 @@ jobs:
             shell: bash
             timeout: 40
             skip: ':flaky-mac'
+            only: ':os-specific'
           - platform: win
             label: Windows
             os: windows-latest
@@ -163,7 +178,7 @@ jobs:
           ${{ runner.os }}-clojure-test-ui${{ matrix.platform == 'linux' && matrix.shard == 1 && '-dev' || '' }}-
 
     - name: Run headless UI tests
-      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' --shard '${{ matrix.shard }}/${{ matrix.shards }}' -e '${{ matrix.skip }}'
+      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' --shard '${{ matrix.shard }}/${{ matrix.shards }}' -e '${{ matrix.skip }}' ${{ (matrix.only && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && format('-i ''{0}''', matrix.only) || '' }}
 
     # The add-on loader's tests (output drivers D3) on macOS and Windows too,
     # where jars get locked, paths have drive letters and folders have their
