@@ -8,7 +8,8 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 ## Start here
 
 - Items, in this order: **0.2** the jar starts in CI, with one logger; **0.1** CI results you can trust, without decision 25's part; **0.6** the docs test on docs-only pushes; **0.10** a one-shot headless probe for agents.
-- Next is 0.2, step 1: the failing logging test.
+- Done: 0.2 (`b72c2f85`, `c71a43bb`).
+- Next is 0.1: the failing fixture tests first, then the fixture.
 - No workflow runs locally: each item's "CI owes" says what only a CI run shows.
 
 ## 0.2 · Start the shipped jar in CI, with one logger
@@ -31,6 +32,13 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 **CI owes.** The new step that starts Linux's jar.
 
 ### As built
+- `b72c2f85` fix(deps): `beat-carabiner` excludes `com.fzakaria/slf4j-timbre`; `com.taoensso/timbre 6.7.1` is declared. `clj -Spath -A:mac-arm` loses only `slf4j-timbre-0.4.1.jar`; `clj -Stree` shows beat-carabiner's timbre as `:use-top`. NEW `laser-show.logging-test/one-slf4j-provider-test`: red first (it found logback's and `TimbreServiceProvider`), then green. `laser-show.input.link-test`, `laser-show.events.timing-handlers-link-test` and the logging test: 49 tests, 0 failures.
+- `c71a43bb` ci: NEW `dev/jar_smoke.clj`, and the step "Start the JAR" after the jar's upload, so a jar that fails it can still be downloaded. Beyond the review's checks, it asserts that logback was configured from `logback.xml` (`ConfigurationWatchListUtil/getMainWatchURL`).
+  - Against `clj -T:build uber :platform :mac-arm` (built once, its compile JVM headless through `JAVA_TOOL_OPTIONS`), with CI's command: exit 0, from `jar:file:…/laser-show-1.0.0-standalone.jar!/logback.xml`. The jar's merged services file lists logback's provider alone, and `jar_smoke.clj` isn't in the jar.
+  - Red: with `slf4j-timbre` put back (`-Sdeps`, on `:mac-arm:test-ui-headless`), exit 1: "SLF4J's providers are [… LogbackServiceProvider … TimbreServiceProvider], not logback's alone".
+  - kondo clean on the changed files. `Platform/runLater` in the smoke carries a `:discouraged-java-method` ignore, with its reason: a check from outside the app that only reads the window list.
+- Like `java -jar` in `README.md:37`, the step runs without `-Djavafx.enablePreview=true` and `--enable-native-access`, and it started; the JVM printed its restricted-method warning.
+- Follows: 02 Q5 (item 3.2), logback at INFO, which now reaches the jar; and L1 (item 2.11), this smoke on each OS's jar in `release.yml`.
 
 ## 0.1 · CI results you can trust (not decision 25's part)
 
