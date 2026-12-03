@@ -305,10 +305,11 @@
 
 (deftest map-warnings-test
   (let [names (targets/names [{:id :all :name "All" :kind :all} {:id :auto/left :name "Left" :kind :auto}
-                              {:id :auto/center :name "Center" :kind :auto} {:id :graphics :name "Graphics" :kind :custom}
-                              {:id :crowd :name "Crowd Scanning" :kind :custom}]
+                              {:id :auto/right :name "Right" :kind :auto} {:id :auto/center :name "Center" :kind :auto}
+                              {:id :graphics :name "Graphics" :kind :custom} {:id :crowd :name "Crowd Scanning" :kind :custom}]
                              {})
-        ctx {:names names :in-use #{:zone/a :zone/b :zone/d} :reach {:all 3 :auto/left 1 :auto/center 1 :crowd 1 :graphics 0}
+        ctx {:names names :in-use #{:zone/a :zone/b :zone/d}
+             :reach {:all 3 :auto/left 1 :auto/right 1 :auto/center 1 :crowd 1 :graphics 0}
              :audience #{:crowd}}
         d-past "Zone D goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."]
     (is (= [] (zone-maps/map-warnings {:lanes [:auto/left :all :all :all]} ctx)) "nothing to say")

@@ -175,12 +175,58 @@
               beat beats]
           [[rig-id map-id cell beat pid] {:why :both-halves :now now}])))
 
+(def ^:private past-the-lanes-rows
+  "ZV2 (Q-Z1 C, Q-ZV1 A): the zones past a map's lanes go nowhere, so only
+   light goes. [0 0]'s triangle (C) and star (D) are dark under Left /
+   Right and Odd / Even, its star under Quad (whose override sends C to
+   Center), and its square, triangle and star under Unison copy (one lane,
+   All, and no Past the lanes). [2 0]'s Shift is dark on D (beat 7.25)
+   under all four, and on B (beat 1.5) under Unison copy; [3 0]'s step
+   that lights B (7.25) is dark under Unison copy. Unison sends every zone
+   to All as before."
+  (let [circle {:points 65 :hash -45502775 :regions 0}
+        square {:points 65 :hash -1313776259 :regions 0}]
+    (merge
+     (into {}
+           (for [[rig-id map-id pid now] [[:legacy :map/left-right :p1 circle]
+                                          [:legacy :map/left-right :p2 {:points 132 :hash -1077078677 :regions 2}]
+                                          [:legacy :map/left-right :p3 square]
+                                          [:legacy :map/odd-even :p1 circle]
+                                          [:legacy :map/odd-even :p2 square]
+                                          [:legacy :map/odd-even :p3 circle]
+                                          [:legacy :map/custom-1 :p2 {:points 198 :hash -1278437242 :regions 2}]
+                                          [:legacy :map/custom-1 :p3 square]
+                                          [:legacy :map/custom-2 :p1 circle]
+                                          [:legacy :map/custom-2 :p2 circle]
+                                          [:legacy :map/custom-2 :p3 circle]
+                                          [:one-laser :map/left-right :p1 {:points 132 :hash 201639229 :regions 2}]
+                                          [:one-laser :map/odd-even :p1 {:points 132 :hash 201639229 :regions 2}]
+                                          [:one-laser :map/custom-1 :p1 {:points 198 :hash 111498948 :regions 2}]
+                                          [:one-laser :map/custom-2 :p1 circle]]
+                 beat [0.0 1.5 7.25]]
+             [[rig-id map-id [0 0] beat pid] {:why :past-the-lanes :now now}]))
+     (into {}
+           (for [[rig-id map-id cell beat pids] [[:legacy :map/left-right [2 0] 7.25 [:p2 :p3]]
+                                                 [:legacy :map/odd-even [2 0] 7.25 [:p2]]
+                                                 [:legacy :map/custom-1 [2 0] 7.25 [:p2 :p3]]
+                                                 [:legacy :map/custom-2 [2 0] 1.5 [:p1 :p2 :p3]]
+                                                 [:legacy :map/custom-2 [2 0] 7.25 [:p1 :p2 :p3]]
+                                                 [:legacy :map/custom-2 [3 0] 7.25 [:p1 :p2 :p3]]
+                                                 [:one-laser :map/left-right [2 0] 7.25 [:p1]]
+                                                 [:one-laser :map/odd-even [2 0] 7.25 [:p1]]
+                                                 [:one-laser :map/custom-1 [2 0] 7.25 [:p1]]
+                                                 [:one-laser :map/custom-2 [2 0] 1.5 [:p1]]
+                                                 [:one-laser :map/custom-2 [2 0] 7.25 [:p1]]
+                                                 [:one-laser :map/custom-2 [3 0] 7.25 [:p1]]]
+                 pid pids]
+             [[rig-id map-id cell beat pid] {:why :past-the-lanes :now nil}])))))
+
 (def expected-changes
   "The golden's entries that a change since 426648c2 means to route
    otherwise: {[rig map cell beat laser] {:why (the change) :now (the
    digest it draws now, nil for nothing)}}, each phase's rows recorded
    from its build once its contact sheets showed the change."
-  both-halves-rows)
+  (merge both-halves-rows past-the-lanes-rows))
 
 
 ;; The tests

@@ -2681,15 +2681,17 @@
                       (for [c (range 4 6)] [[c 1] (cue :zone/c)]))
         s (assoc-in (domains/build-initial-state) [:chains :cue-chains] (into {} cells))
         usage #(fx/sub-ctx (context %1) subs/ref-usage %2)]
-    (is (= {:direct 3 :through 11 :zones [:zone/a :zone/c]} (usage s :auto/left))
-        "3 name Left; under Left / Right, A and C go there too")
+    (is (= {:direct 3 :through 9 :zones [:zone/a]} (usage s :auto/left))
+        "3 name Left; under Left / Right, A goes there too, and C, past its two lanes, nowhere (zones revisions ZV2)")
     (is (= {:direct 0 :through 0 :zones []} (usage s :auto/odd)))
-    (testing "under Odd / Even, A and C go to Odd"
+    (testing "under Odd / Even, A goes to Odd"
       (let [odd-even (assoc-in s [:zone-map :active] :map/odd-even)]
         (is (= {:direct 3 :through 0 :zones []} (usage odd-even :auto/left)))
-        (is (= {:direct 0 :through 11 :zones [:zone/a :zone/c]} (usage odd-even :auto/odd)))))
+        (is (= {:direct 0 :through 9 :zones [:zone/a]} (usage odd-even :auto/odd)))))
+    (testing "under Unison, A and C go to All"
+      (is (= {:direct 0 :through 11 :zones [:zone/a :zone/c]} (usage (assoc-in s [:zone-map :active] :map/unison) :all))))
     (testing "a cue that does both counts once, as direct"
-      (is (= {:direct 4 :through 11 :zones [:zone/a :zone/c]}
+      (is (= {:direct 4 :through 9 :zones [:zone/a]}
              (usage (assoc-in s [:chains :cue-chains [6 1]] {:items [{:type :preset :preset-id :circle :target :auto/left}
                                                                      {:type :preset :preset-id :wave :target :zone/a}]})
                     :auto/left))))
@@ -2792,7 +2794,7 @@
         ctx (context s)
         sg (fx/sub-ctx ctx subs/step-grid target)]
     (testing "rows with where they go under the map in use"
-      (is (= [{:ref :zone/a :text "A · Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → Left"}
+      (is (= [{:ref :zone/a :text "A · Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → nothing ⚠"}
               {:ref :graphics :text "Graphics"}]
              (:rows sg))))
     (is (= g1 (:id sg)) "the pattern's id, for the playhead")
@@ -2802,14 +2804,21 @@
     (is (true? (:grid? sg)))
     (is (false? (:keyframes? sg)))
     (is (false? (:locked? sg)))
-    (testing "the wrap note (S-5): two rows that go to one lane"
-      (is (= "A and C both go to Left under Left / Right." (:wrap-note sg)))
-      (is (nil? (:wrap-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:zone/a :zone/b])
-                                        subs/step-grid target))) "none shared: no note")
-      (is (= "A, C and E all go to Left; B and D both go to Right under Left / Right."
-             (:wrap-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones]
-                                                      [:zone/a :zone/b :zone/c :zone/d :zone/e])
-                                     subs/step-grid target)))))
+    (testing "the lane note (S-5, zones revisions ZV2): the rows that share a lane, then those that go nowhere"
+      (let [note (fn [ctx zones] (:lane-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] zones)
+                                                         subs/step-grid target)))
+            quad (fx/swap-context ctx #(-> %
+                                           (assoc-in [:zone-maps :map/custom-1] {:name "Quad" :lanes [:auto/left :auto/right]
+                                                                                 :overrides {:zone/c :auto/left}})
+                                           (assoc-in [:zone-map :active] :map/custom-1)))]
+        (is (= "C goes nowhere under Left / Right." (:lane-note sg)))
+        (is (not (contains? sg :wrap-note)))
+        (is (nil? (note ctx [:zone/a :zone/b])) "each to a lane of its own: no note")
+        (is (= "C, D and E go nowhere under Left / Right." (note ctx [:zone/a :zone/b :zone/c :zone/d :zone/e])))
+        (is (= "A and C both go to Left; D goes nowhere under Quad." (note quad [:zone/a :zone/b :zone/c :zone/d]))
+            "an override sends C to A's lane")
+        (is (nil? (note (fx/swap-context ctx assoc-in [:zone-map :active] :map/unison) [:zone/a :zone/b :zone/c]))
+            "under Unison every zone is All, as its fold line says")))
     (testing "the keyframe guard"
       (let [kf (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :keyframe-modulator] {:enabled? true :keyframes []})]
         (is (true? (:keyframes? (fx/sub-ctx kf subs/step-grid target))))))

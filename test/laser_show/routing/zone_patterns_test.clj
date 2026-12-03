@@ -49,9 +49,9 @@
               :ref (is (keyword? v) (str k))
               :step-list (is (and (vector? v) (every? #(and (vector? %) (every? keyword? %)) v)) (str k))
               (is false (str k " has no type")))))))
-    (is (= [[:zone/a :zone/b] [:lane/lasers] [:lane/lasers] [:lane/lasers] abcd [:zone/a :zone/b] [:zone/a :zone/b]]
+    (is (= [[:zone/a :zone/b] [:lane/lasers] [:lane/lasers] [:lane/lasers] [:zone/a :zone/b] [:zone/a :zone/b] [:zone/a :zone/b]]
            (mapv #(get-in (zp/preset-instance % :cue) [:params :zones]) zp/styles))
-        "the default lanes")
+        "the default lanes: Shift over A and B, the zones every map has (zones revisions ZV2, Q-ZV4 A)")
     (testing "a new grid (Z6-Q1 A, Z6-Q2 A): 8 steps at 2 a beat over A and B, filled as Alternate, not following the pads"
       (let [params (:params (zp/preset-instance :steps :cell))]
         (is (= (vec (take 8 (cycle [[:zone/a] [:zone/b]]))) (:steps params)))
@@ -206,6 +206,35 @@
     (testing "a step grid needs one row: one row is a rhythm in one zone (zones plan Z6)"
       (is (= [] (texts state {:style :steps :zones [:zone/a] :steps [[:zone/a] []]})))
       (is (= [[:error "This pattern needs a zone (it has none)"]] (texts state {:style :steps :zones [] :steps []}))))))
+
+(deftest warnings-say-a-zone-goes-nowhere-test
+  (let [state {:projectors (lasers 3)
+               :zone-groups {:graphics {:name "Graphics"}}
+               :zone-map {:active :map/left-right}
+               :config {:input {:trigger-map {}}}}
+        texts (fn [s params] (mapv (juxt :level :text) (zp/warnings s params names)))
+        c-nowhere [:warn "This pattern: C goes nowhere under Left / Right, so the picture vanishes on that step"]]
+    (testing "zones revisions ZV2 (§7.2): a place past the map's lanes goes nowhere, and the window says so"
+      (is (= [c-nowhere] (texts state {:style :chase :zones [:zone/a :zone/b :zone/c]})))
+      (is (= [c-nowhere [:warn "This pattern: D goes nowhere under Left / Right, so the picture vanishes on that step"]]
+             (texts state {:style :shift :zones abcd}))
+          "a Shift saved over A to D, as the preset was before")
+      (is (= [c-nowhere] (texts (assoc state :projectors {}) {:style :chase :zones [:zone/a :zone/b :zone/c]}))
+          "the map says it, with no laser on too")
+      (is (= [] (texts (assoc-in state [:zone-map :active] :map/unison) {:style :chase :zones [:lane/lasers :zone/c]}))
+          "Unison sends C to All")
+      (is (= [[:warn "This pattern: Graphics has no laser, so the picture vanishes on that step"]]
+             (texts state {:style :chase :zones [:zone/a :graphics]}))
+          "a place with a lane and no laser says so as before"))
+    (testing "the fold line says it"
+      (is (= (str "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; "
+                  "B the right half of Laser 2 and Laser 3; C goes nowhere.")
+             (zp/fold-text state {:zones [:zone/a :zone/b :zone/c]} names)))
+      (is (= "This rig (3 lasers, Left / Right): C goes nowhere; A is Laser 1 and the left half of Laser 2."
+             (zp/fold-text state {:zones [:zone/c :zone/a]} names))
+          "the first place that reaches a laser says is")
+      (is (= "This rig (1 laser, Left / Right): A is its left half, B its right half, C goes nowhere."
+             (zp/fold-text (assoc state :projectors (lasers 1)) {:zones [:zone/a :zone/b :zone/c]} names))))))
 
 
 ;; The pattern pads (07 §7.3, spec §9)

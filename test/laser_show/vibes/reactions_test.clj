@@ -346,7 +346,7 @@
         (is (= (str "Groove · " cell-name) (:name (reactions/reaction-cell kind "Groove"))))
         (is (= #{role} (reactions/listens-to (reactions/reaction-cell kind nil))) "its role hears it (Z5 S-10)"))))
   (testing "their places (§12.3): Every laser for the moves, zones for the trades"
-    (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b :zone/c :zone/d]
+    (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b]
             :zone-chase [:lane/lasers]}
            (into {} (for [t reactions/templates :when (reactions/zone-reaction? t)]
                       [(:kind t) (get-in t [:effects 0 :params :zones])]))))

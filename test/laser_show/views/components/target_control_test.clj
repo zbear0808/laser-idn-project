@@ -42,7 +42,7 @@
              (first rows))))
     (testing "the zones: A and B, those the show uses, and a new one with the next letter, each with its lane in the map in use"
       (is (= "ZONES · map: Left / Right" (:text (nth rows 2))))
-      (is (= [["A · Beams → Left" :zone/a false] ["B → Right" :zone/b false] ["New zone (C → Left)" :zone/c true]]
+      (is (= [["A · Beams → Left" :zone/a false] ["B → Right" :zone/b false] ["New zone (C → nothing ⚠)" :zone/c true]]
              (mapv (juxt :text :target :new?) (filter #(= :zone (:kind %)) rows)))))
     (testing "the groups in Z2's order, pinned, the audience marked; All on its own row"
       (is (= {:kind :ref :ref :all :text "All" :checked? false :target :all} (second rows)))
@@ -67,7 +67,7 @@
   (testing "zones the show uses are listed, in order"
     (let [rows (target-control/menu-model (assoc ctx :zones #{:zone/a :zone/d :zone/c}))]
       (is (= [:zone/a :zone/b :zone/c :zone/d :zone/e] (mapv :target (filter #(= :zone (:kind %)) rows))))
-      (is (= "D → Right" (:text (row rows :zone :zone/d))))))
+      (is (= "D → nothing ⚠" (:text (row rows :zone :zone/d))) "past Left / Right's two lanes (zones revisions ZV2)")))
   (testing "an empty lane reaches nothing"
     (let [rows (target-control/menu-model (assoc ctx :zone-map {:name "Mine" :lanes [:auto/left nil]}))]
       (is (= "B → nothing ⚠" (:text (row rows :zone :zone/b)))))))
@@ -98,7 +98,7 @@
       (is (= {:kind :ref :ref :lane/lasers :text "Every laser, left to right" :checked? false :target :lane/lasers} (first rows)))
       (is (= :all (:ref (second rows))))
       (is (not-any? #{:combine :pin :inherit} (kinds rows)))
-      (is (= [["A · Beams → Left" true] ["B → Right" false] ["D → Right" true] ["New zone (C → Left)" false]]
+      (is (= [["A · Beams → Left" true] ["B → Right" false] ["D → nothing ⚠" true] ["New zone (C → nothing ⚠)" false]]
              (mapv (juxt :text :checked?) (filter #(= :zone (:kind %)) rows)))
           "the lane's zones are listed, ticked")
       (is (:checked? (row rows :group :graphics)))

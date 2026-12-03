@@ -102,7 +102,7 @@
                :items [{:type :preset :id :clip :track-id :kick}]}
           {:keys [items tracks]} (targets/explain-cue cue nil nil)]
       (is (= {:target :zone/c :from :track :via :beat :via-name "Beat" :via-folder? true} (items :clip)))
-      (is (= "C → Left · from folder Beat" (shown (items :clip))))
+      (is (= "C → nothing ⚠ · from folder Beat" (shown (items :clip))) "C is past Left / Right's two lanes (zones revisions ZV2)")
       (is (= {:target :zone/c :from :item} (tracks :beat)) "the folder's own")
       (is (= "from folder Beat" (targets/from-text (tracks :kick))) "the track's, from its folder")))
   (testing "nothing set anywhere: All"
