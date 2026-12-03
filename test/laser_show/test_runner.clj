@@ -70,10 +70,12 @@
                     [(str test-ns) (or line 0)])))))
 
 (defn- tag-filter
-  "-i/-e: keep tests that have any -i metadata key and none of the -e ones."
+  "-i/-e: keep tests that have any -i metadata key and none of the -e ones.
+   A test has its namespace's metadata keys as well as its own, so
+   (ns ^:os-specific some-test) tags every test in it."
   [{:keys [include exclude]}]
   (fn [v]
-    (let [m (meta v)]
+    (let [m (merge (meta (:ns (meta v))) (meta v))]
       (and (or (empty? include) (some m include))
            (not-any? m exclude)))))
 

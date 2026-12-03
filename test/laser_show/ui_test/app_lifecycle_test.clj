@@ -545,7 +545,7 @@
         (app/start-test!)
         (doseq [^File file (reverse (file-seq dir))] (.delete file))))))
 
-(deftest retired-app-rig-results-and-exit-do-nothing-test
+(deftest ^:os-specific retired-app-rig-results-and-exit-do-nothing-test
   (with-temp-rig
     (fn [path]
       (let [exits (atom 0)

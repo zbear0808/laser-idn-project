@@ -83,7 +83,7 @@
       (ui/assert-disabled! "#now-playing-stop")
       (is (= u (get-in (state/get-raw-state) [:ui :shows :manual])) "the bar still names it"))))
 
-(deftest seek-release-moves-the-show-test
+(deftest ^:os-specific seek-release-moves-the-show-test
   (let [robot (ui/robot)
         tick! (ticker)]
     (open-shows! robot {u a-show})

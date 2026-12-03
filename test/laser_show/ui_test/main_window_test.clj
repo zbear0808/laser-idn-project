@@ -133,7 +133,7 @@
       (ui/wait-for! #(= 1 @exits))
       (is (not (confirm-open?))))))
 
-(deftest save-then-exit-test
+(deftest ^:os-specific save-then-exit-test
   (let [file (io/file saved-project)]
     (io/make-parents file)
     (when (.exists file) (.delete file))
@@ -152,7 +152,7 @@
       (finally
         (when (.exists file) (.delete file))))))
 
-(deftest open-asks-again-when-the-show-changed-while-choosing-test
+(deftest ^:os-specific open-asks-again-when-the-show-changed-while-choosing-test
   ;; Reactivity plan 20: File > Open's chooser opened on a clean show, and an
   ;; edit landed before the file was picked
   (let [path "test-output/main-window-open-test.zip"
@@ -203,7 +203,7 @@
 (defn- text-of [^Labeled l]
   (ui/on-fx-thread #(.getText l)))
 
-(deftest cue-chain-editor-footer-fits-test
+(deftest ^:os-specific cue-chain-editor-footer-fits-test
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
   (let [editor (stage-titled "Cue Chain Editor")
@@ -258,7 +258,7 @@
   [[ax0 ay0 ax1 ay1] [bx0 by0 bx1 by1]]
   (and (<= ax0 bx0) (<= bx1 ax1) (<= ay0 by0) (<= by1 ay1)))
 
-(deftest cue-chain-editor-keeps-preset-params-in-view-test
+(deftest ^:os-specific cue-chain-editor-keeps-preset-params-in-view-test
   (let [robot (ui/robot)]
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))

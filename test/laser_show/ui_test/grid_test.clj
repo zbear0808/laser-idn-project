@@ -293,7 +293,7 @@
                         (into [] (keep (fn [^MenuItem item] (.getText item)))
                               (.getItems (.getContextMenu holder)))))))
 
-(deftest cell-menus-name-the-platform-shortcut-test
+(deftest ^:os-specific cell-menus-name-the-platform-shortcut-test
   (let [robot (ui/robot)
         mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")
         [copy paste] (if mac? ["⌘C" "⌘V"] ["Ctrl+C" "Ctrl+V"])]
@@ -320,7 +320,7 @@
                                   (.isDisable item)))
                               (.getItems (.getContextMenu holder)))))))
 
-(deftest empty-cell-menu-has-no-timeline-item-test
+(deftest ^:os-specific empty-cell-menu-has-no-timeline-item-test
   ;; timeline-shows plan TS-3: the grid only holds cues
   (ui/assert-visible! "#grid-cell-0-1")
   (testing "an empty cell offers a cue, never a timeline"
@@ -384,7 +384,7 @@
    :letter-d (second (centre "#grid-row-letter-3"))
    :row-d (second (centre "#grid-cell-0-3"))})
 
-(deftest cells-grow-with-the-window-test
+(deftest ^:os-specific cells-grow-with-the-window-test
   ;; 1680×990, not 1000: headless, a window can't reach the screen's last row
   ;; (ui/set-size!)
   (ui/assert-visible! "#grid-cell-7-3")
@@ -415,7 +415,7 @@
 (defn- remembered-split []
   (get-in (state/get-raw-state) [:config :window :grid-split]))
 
-(deftest split-position-is-remembered-test
+(deftest ^:os-specific split-position-is-remembered-test
   (let [robot (ui/robot)
         near? (fn [a b] (< (Math/abs (- a b)) 0.002))]
     (ui/assert-visible! "#grid-cell-0-0")
@@ -518,7 +518,7 @@
   (let [labels (ui/query-all selector)]
     (ui/on-fx-thread #(mapv (fn [^Labeled l] (.getText l)) labels))))
 
-(deftest disabled-effect-cell-keeps-menu-and-drag-in-sync-test
+(deftest ^:os-specific disabled-effect-cell-keeps-menu-and-drag-in-sync-test
   (let [robot (ui/robot)
         pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "88888888-0000-0000-0000-000000000003")
         tree {:active? false
@@ -734,7 +734,7 @@
 (def ^:private ignored {:accepted? false :completed? false})
 (def ^:private moved {:accepted? true :completed? true})
 
-(deftest hidden-cell-drop-requires-its-live-source-test
+(deftest ^:os-specific hidden-cell-drop-requires-its-live-source-test
   (let [robot (ui/robot)]
     (doseq [{:keys [tab prefix chains drag-type other a b]} grids]
       (testing (str "the " prefix " grid:")
@@ -792,7 +792,7 @@
                       "the same hidden drop again: offered, never completed")
                   (is (= after (doc chains))))))))))))
 
-(deftest done-detach-and-failed-start-retire-only-the-origin-test
+(deftest ^:os-specific done-detach-and-failed-start-retire-only-the-origin-test
   (let [robot (ui/robot)
         stage ^Stage (ui/main-window)
         scene (main-scene)
@@ -907,7 +907,7 @@
   (.release robot (into-array MouseButton [MouseButton/PRIMARY]))
   (ui/sync-fx!))
 
-(deftest native-cell-drag-clears-on-drop-and-escape-test
+(deftest ^:os-specific native-cell-drag-clears-on-drop-and-escape-test
   (if (ui/headless?)
     (log/info "Skipping native-cell-drag-clears-on-drop-and-escape-test: the headless glass platform can't run a real drag-and-drop (windowed only)")
     (let [robot (ui/robot)

@@ -252,7 +252,7 @@
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
     :value #(cue-name 0 0)}])
 
-(deftest undo-shortcut-works-in-every-editor-dialog-test
+(deftest ^:os-specific undo-shortcut-works-in-every-editor-dialog-test
   (let [robot (ui/robot)]
     (a1-pattern!)
     (doseq [{:keys [open title focus edit value]} editors]

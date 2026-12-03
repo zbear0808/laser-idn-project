@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.addons-settings-test
+(ns ^:os-specific laser-show.ui-test.addons-settings-test
   "Settings → Add-ons (plans/2026-11-19-output-drivers/02@639000ae § D3): what loaded
    from the add-ons folder at startup, Install add-on… and Open add-ons
    folder; app/start! loading the add-ons before the startup scan; and an

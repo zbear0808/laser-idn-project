@@ -183,7 +183,7 @@
                       (every? inside-the-panel? (range cells))))
   (first (canvas-size 0)))
 
-(deftest preview-cells-fill-their-pane-test
+(deftest ^:os-specific preview-cells-fill-their-pane-test
   (let [robot (ui/robot)]
     (ui/assert-visible! (canvas 3))
     (testing "the 2x2 grid's canvases are square, as the laser draws, and share the pane's width"

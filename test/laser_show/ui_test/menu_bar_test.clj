@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.menu-bar-test
+(ns ^:os-specific laser-show.ui-test.menu-bar-test
   "Menu bar in the title bar."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]

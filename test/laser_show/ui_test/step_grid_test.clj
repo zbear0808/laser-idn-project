@@ -211,7 +211,7 @@
     (ui/on-fx-thread #(.fire b)))
   (ui/sync-fx!))
 
-(deftest open-window-follows-pattern-through-reorder-and-removal-test
+(deftest ^:os-specific open-window-follows-pattern-through-reorder-and-removal-test
   (let [p-id #uuid "00000000-0000-0000-0000-00000000a6c1"
         q-id #uuid "00000000-0000-0000-0000-00000000a6c2"
         p (-> (zone-patterns/preset-instance :steps :cell) (assoc :id p-id)
@@ -280,7 +280,7 @@
       (ui/wait-for! #(= [A] (first (steps)))))
     (ui/wait-for! #(not (lit-cell? 1 0)))))
 
-(deftest drag-paints-a-row-test
+(deftest ^:os-specific drag-paints-a-row-test
   (grid-on-a1! {:zones [A B C] :steps (vec (repeat 9 []))})
   (open-grid! cue-target)
   (testing "a press on an unlit cell lights every cell the drag crosses (Z6-Q3 A)"
@@ -299,7 +299,7 @@
       (fire-grid! MouseEvent/MOUSE_RELEASED x1 y0)
       (ui/wait-for! #(= [[] [] [] [] [B] [] [] [] []] (steps))))))
 
-(deftest undo-reverts-a-drag-test
+(deftest ^:os-specific undo-reverts-a-drag-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! cue-target)
   (let [[x0 y0] (cell-centre 0 1)
@@ -445,7 +445,7 @@
 
 ;; The keys
 
-(deftest keyboard-moves-and-toggles-test
+(deftest ^:os-specific keyboard-moves-and-toggles-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! cue-target)
   (ui/focus! (ui/robot) "#step-grid-body")
@@ -543,7 +543,7 @@
   (fire! "#step-grid-clear")
   (ui/wait-for! #(= (vec (repeat 8 [])) (steps))))
 
-(deftest copy-and-paste-between-grids-test
+(deftest ^:os-specific copy-and-paste-between-grids-test
   (grid-on-a1!)
   (events/write-state! assoc-in [:chains :effect-chains [3 1]]
                        {:active? false
@@ -686,7 +686,7 @@
   (ui/wait-for! #(window-open? cue-title))
   (ui/wait-for! #(lit-cell? 2 2)))
 
-(deftest keys-reach-the-grid-through-its-window-test
+(deftest ^:os-specific keys-reach-the-grid-through-its-window-test
   ;; Keyboard plan 03: real key presses, through the window's scene, with the
   ;; focus on the grid body (key! above fires them at the body)
   (let [robot (ui/robot)

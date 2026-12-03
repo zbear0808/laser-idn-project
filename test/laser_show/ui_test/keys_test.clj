@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.keys-test
+(ns ^:os-specific laser-show.ui-test.keys-test
   "laser-show.views.keys: typing, focus inside a node, and the keys an editor
    claims for its focused descendants. Needs the toolkit but no app."
   (:require [cljfx.api :as fx]

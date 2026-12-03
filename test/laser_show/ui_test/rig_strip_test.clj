@@ -96,7 +96,7 @@
                         Slider (.getValue ^Slider node)
                         TextField (.getText ^TextField node)))))
 
-(deftest scan-shows-a-card-per-output-in-ip-order-test
+(deftest ^:os-specific scan-shows-a-card-per-output-in-ip-order-test
   (let [robot (ui/robot)]
     (events/dispatch! {:event/type :projectors/scan-complete
                        :devices [(device "10.0.0.10" "AA" 1) (device "10.0.0.9" "BB" 1 2) (device "10.0.0.2" "CC" 1)]})
@@ -132,7 +132,7 @@
     (ui/check! robot "#rig-card-enable-projector-10-0-0-7-0")
     (ui/wait-for! #(true? (get-in (app-state) [:projectors :projector-10-0-0-7-0 :enabled?])))))
 
-(deftest drop-a-card-before-another-test
+(deftest ^:os-specific drop-a-card-before-another-test
   (let [robot (ui/robot)
         width (fn [^Node n] (let [[x0 _ x1 _] (ui/scene-bounds n)] (- x1 x0)))
         drop! (fn [id onto x & opts]
@@ -181,7 +181,7 @@
             (is (events/flush!))
             (is (= [:c :a :b] (order)) "nothing moved")))))))
 
-(deftest alt-arrow-moves-the-selected-card-test
+(deftest ^:os-specific alt-arrow-moves-the-selected-card-test
   (let [robot (ui/robot)
         selected #(get-in (app-state) [:projector-ui :active-projector])]
     (with-lasers!)
@@ -209,7 +209,7 @@
       (ui/sync-fx!)
       (is (= [:a :b :c] (shown-order))))))
 
-(deftest move-buttons-follow-the-ends-test
+(deftest ^:os-specific move-buttons-follow-the-ends-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -230,7 +230,7 @@
 
 (defn- mark [row id] (ui/node-text (str "#rig-cell-" row "-" (name id))))
 
-(deftest rows-follow-the-order-test
+(deftest ^:os-specific rows-follow-the-order-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")

@@ -251,10 +251,16 @@
   ;; headless glass platform built into JavaFX 26+ instead of Monocle.
   ;; Do NOT add -Dtestfx.headless=true: TestFX 4.0.18 then tries to load
   ;; Monocle, which is incompatible with JavaFX 28.
+  ;; Headless, nobody watches the mouse: move_max_count=1 jumps it to its
+  ;; target instead of gliding there in up to 200 steps, and write_sleep=0
+  ;; types without 25 ms between characters. A click went from about 670 ms
+  ;; to 480 and 3 typed characters from 810 to 725 (M1, under load).
   :test-ui-headless
   {:jvm-opts ["-Dglass.platform=headless"
               "-Dprism.order=sw"
               "-Dtestfx.robot=glass"
+              "-Dtestfx.robot.move_max_count=1"
+              "-Dtestfx.robot.write_sleep=0"
               "-Djava.awt.headless=true"]}
 
 

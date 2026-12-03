@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.keyboard-trigger-test
+(ns ^:os-specific laser-show.ui-test.keyboard-trigger-test
   "Keyboard triggers through the mounted app: JavaFX focus and accelerators,
    the input router and mapper, and the actions the musician actually plays."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]

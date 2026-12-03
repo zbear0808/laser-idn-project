@@ -191,7 +191,7 @@
     (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
     (:id (last (get-in (state/get-raw-state) items-path)))))
 
-(deftest timeline-click-leaves-no-open-undo-transaction
+(deftest ^:os-specific timeline-click-leaves-no-open-undo-transaction
   (let [robot (ui/robot)]
     (open-timeline!)
     (add-clip-at-zero!)
@@ -212,7 +212,7 @@
    ruler 36 + folder row 26 + 1 px gap + half of the 36 px row."
   (+ 36 27 18))
 
-(deftest timeline-drag-clip-commits-once
+(deftest ^:os-specific timeline-drag-clip-commits-once
   (let [robot (ui/robot)]
     (open-timeline!)
     (let [id (add-clip-at-zero!)
@@ -223,7 +223,7 @@
       (is (= 2.0 (clip-start id)))
       (is (= (inc before) (undo-count)) "one undo entry for the whole drag"))))
 
-(deftest timeline-escape-cancels-drag
+(deftest ^:os-specific timeline-escape-cancels-drag
   (let [robot (ui/robot)]
     (open-timeline!)
     (let [id (add-clip-at-zero!)
@@ -245,7 +245,7 @@
    #(let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
       (some-> canvas .getUserData :interaction deref :preview-value :cue))))
 
-(deftest timeline-end-marker-drawn-in-trims-the-loop
+(deftest ^:os-specific timeline-end-marker-drawn-in-trims-the-loop
   ;; The end marker is drawn and grabbed only while the loop is off
   ;; (layout/end-beat), so the loop here is off; the trim keeps it inside
   ;; the show all the same, for when it's switched on.
@@ -276,7 +276,7 @@
         (ui/wait-for! #(= as-set (committed)))
         (is (= as-set (committed)))))))
 
-(deftest timeline-loop-dragged-past-the-end-stops-there
+(deftest ^:os-specific timeline-loop-dragged-past-the-end-stops-there
   (let [robot (ui/robot)
         loop-of #(:loop (get-in (state/get-raw-state) (show-path)))
         as-set {:enabled? true :start 1.0 :duration 2.0}
@@ -344,7 +344,7 @@
       (ui/sync-fx!)
       (is (< (Math/abs (- target (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-hscroll")))) 1e-6)))))
 
-(deftest timeline-long-show-reachable
+(deftest ^:os-specific timeline-long-show-reachable
   (let [robot (ui/robot)
         items-path #(show-path :items)
         start 300.0]
@@ -531,7 +531,7 @@
   ([robot px opts]
    (ui/drag-by! robot "#timeline-detail-resize" 300 2 0 (- px) (merge {:steps px} opts))))
 
-(deftest timeline-detail-height-survives-reopen
+(deftest ^:os-specific timeline-detail-height-survives-reopen
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/wait-for! #(near? 300.0 (detail-height)))
@@ -548,7 +548,7 @@
     (ui/wait-for! #(near? 380.0 (detail-height)))
     (is (near? 380.0 (detail-height)) "reopening keeps the height")))
 
-(deftest timeline-cell-switch-keeps-detail-height
+(deftest ^:os-specific timeline-cell-switch-keeps-detail-height
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/wait-for! #(pos? (canvas-width)))
@@ -591,7 +591,7 @@
     (ui/click! robot "#timeline-add-content"))
   (ui/wait-for! #(ui/visible? "#timeline-browser")))
 
-(deftest timeline-drag-preset-into-lane
+(deftest ^:os-specific timeline-drag-preset-into-lane
   (let [robot (ui/robot)]
     (open-timeline!)
     (open-browser! robot)
@@ -631,7 +631,7 @@
 
 (defn- clip-by-id [id] (some #(when (= id (:id %)) %) (items)))
 
-(deftest timeline-drag-effect-onto-header-and-chain
+(deftest ^:os-specific timeline-drag-effect-onto-header-and-chain
   (let [robot (ui/robot)
         scale (bank-content :effect :scale :shape)
         rotation (bank-content :effect :rotation :shape)]
@@ -683,7 +683,7 @@
         (let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
           (ui/wait-for! #(= (assoc before id (inc (before id))) (fx-count))))))))
 
-(deftest timeline-real-drag-from-browser
+(deftest ^:os-specific timeline-real-drag-from-browser
   (if (ui/headless?)
     (log/info "Skipping timeline-real-drag-from-browser: the headless glass platform can't run a real drag-and-drop (windowed only)")
     (let [robot (ui/robot)]
@@ -731,7 +731,7 @@
   [^javafx.scene.Scene scene]
   (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
 
-(deftest hidden-bank-preview-follows-the-gesture-source-test
+(deftest ^:os-specific hidden-bank-preview-follows-the-gesture-source-test
   (let [robot (ui/robot)
         hidden (hidden-bank)]
     (open-timeline!)
@@ -816,7 +816,7 @@
           (ui/wait-for! #(not-any? (fn [t] (and t (.startsWith ^String t "Timeline Editor"))) (ui/window-titles)))
           (is (not (drag-kept? scene))))))))
 
-(deftest timeline-track-reorder-survives-bank-drop-targets
+(deftest ^:os-specific timeline-track-reorder-survives-bank-drop-targets
   (open-timeline!)
   (events/dispatch! {:event/type :timeline/add-track :show-id (sid)})
   (ui/wait-for! #(= 2 (count (tracks))))
@@ -841,7 +841,7 @@
       (ui/wait-for! #(= moved (:id (first (tracks)))))
       (is (= 2 (count (tracks)))))))
 
-(deftest track-drop-on-the-column-reorders-the-cell-shown-test
+(deftest ^:os-specific track-drop-on-the-column-reorders-the-cell-shown-test
   ;; Reactivity plan 04: showing another show keeps the header column, whose
   ;; drop on empty space kept the first show's tracks, so it moved nothing
   (let [tracks-of #(get-in (state/get-raw-state) (conj (shows/show-path %) :tracks))

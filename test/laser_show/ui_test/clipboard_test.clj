@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.clipboard-test
+(ns ^:os-specific laser-show.ui-test.clipboard-test
   "One clipboard (keyboard plan Phase 4, Step 4a): copy writes [:ui :clipboard]
    in its handler's state and puts the clip's EDN on the OS clipboard; paste
    reads the slot, and the OS clipboard only while the slot is empty. Each
