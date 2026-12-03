@@ -598,10 +598,12 @@
             (ui/click! robot "#stream-btn")
             (ui/wait-for! #(<= 5 (count (lit-frames))))
             (ui/wait-for! #(str/starts-with? (str (ui/node-text status-sel)) "Streaming"))
-            (is (= [] (rx/violations (rx/packets r) 1400)) "no L-1…L-3 violations")
             (is (every? #(< 100 (:total %)) (lit-frames)) "the circle's points arrive")
             (ui/click! robot "#stream-btn")
             (ui/wait-for! #(some :close? (rx/packets r)))
+            ;; Checked once CLOSE is in: while it streams, the frame being
+            ;; sent may not have all its packets in yet
+            (is (= [] (rx/violations (rx/packets r) 1400)) "no L-1…L-3 violations")
             (ui/wait-for! #(nil? (ui/query status-sel)))
             (let [n (count (rx/packets r))]
               (is (= 1 (count (filter :close? (rx/packets r)))) "one CLOSE")
