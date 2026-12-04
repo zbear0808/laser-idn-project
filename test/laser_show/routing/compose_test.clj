@@ -496,6 +496,12 @@
       (let [frames (with-meta {:all (circle 700) :auto/left (circle 700)}
                      {:item-points [[:a {:all 700 :auto/left 700}] [:b {:all 100}]]})]
         (is (= {:id :a :points 1400} (get-in (compose/cue-warnings [(cue frames)] r) [[0 0] :item])))))
+    (testing "a key of zones: one laser under Left / Right has A and B on its halves"
+      (let [r1 (routing (rig-state 1))
+            item (fn [k] (get-in (compose/cue-warnings [(cue (with-meta {k (circle 1300)} {:item-points [[:a {k 1300}]]}))] r1)
+                                 [[0 0] :item]))]
+        (is (= {:id :a :points 2600} (item [:zone/a :zone/b])) "on both halves: drawn in each")
+        (is (= {:id :a :points 1300} (item [:all :zone/a :zone/b])) "with a whole entry: once")))
     (testing "without the counts (the cue's editor is closed), no item"
       (is (not (contains? (get (compose/cue-warnings [(cue (with-meta frames nil))] r) [0 0]) :item))))))
 
