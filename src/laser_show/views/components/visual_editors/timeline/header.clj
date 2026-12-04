@@ -53,19 +53,21 @@
 (defn- records-menu
   "Records ▸: the roles a leaf track records (performance recording
    PR-R), one check item each."
-  [show-id r]
+  [show-id idx r]
   (let [input (set (get-in r [:track :record :input]))]
     {:fx/type :menu
+     :id (str "timeline-track-records-" idx)
      :text "Records"
      :items (mapv (fn [role]
                     {:fx/type :check-menu-item
+                     :id (str "timeline-track-records-" idx "-" (name role))
                      :text (recording/role-names role)
                      :selected (contains? input role)
                      :on-action {:event/type :recording/set-input :show-id show-id :track-id (:id r)
                                  :role role :on? (not (contains? input role))}})
                   recording/roles)}))
 
-(defn- context-menu [{:keys [show-id swap-state] :as props} r]
+(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
         muted? (true? (get-in r [:track :muted?]))]
     {:fx/type :context-menu
@@ -79,7 +81,7 @@
                       :text "Target"
                       :items (target-menu-items props r)}]
               (not folder?)
-              (conj (records-menu show-id r)
+              (conj (records-menu show-id idx r)
                     {:fx/type :menu
                      :text "Colour"
                      :items (mapv (fn [hex]
@@ -190,27 +192,36 @@
                (.setDropCompleted e (some? t))
                (.consume e)))))))
 
+(defn- arm-tip [input recording? armed?]
+  (cond
+    (empty? input) "Arm: choose what this track records first (right-click ▸ Records)"
+    recording? "Recording: the armed tracks are fixed until it stops"
+    armed? "Armed: Record records this track"
+    :else "Arm this track to record"))
+
 (defn- arm-button
   "Row r's ● Arm (session state): disabled while the track records
    nothing, and while a session records this show (its routes are fixed
-   when Record starts)."
+   when Record starts). A disabled control shows no tooltip, so the hint
+   is on a label around it (timeline-track-arm-hint-<idx>)."
   [{:keys [show-id armed recording?]} idx r]
   (let [input (get-in r [:track :record :input])
-        armed? (contains? armed (:id r))]
-    {:fx/type :toggle-button
-     :text "●"
-     :id (str "timeline-track-arm-" idx)
-     :style-class (cond-> ["toggle-button" "tl-mute" "tl-arm"] armed? (conj "tl-arm-on"))
-     :focus-traversable false
-     :selected armed?
-     :disable (or (empty? input) recording?)
-     :tooltip {:fx/type :tooltip
-               :text (cond
-                       (empty? input) "Arm: choose what this track records first (right-click ▸ Records)"
-                       recording? "Recording: the armed tracks are fixed until it stops"
-                       armed? "Armed: Record records this track"
-                       :else "Arm this track to record")}
-     :on-action {:event/type :recording/arm :show-id show-id :track-id (:id r) :armed? (not armed?)}}))
+        armed? (contains? armed (:id r))
+        tip (arm-tip input recording? armed?)]
+    {:fx/type :label
+     :id (str "timeline-track-arm-hint-" idx)
+     :content-display :graphic-only
+     :padding 0
+     :tooltip {:fx/type :tooltip :text tip}
+     :graphic {:fx/type :toggle-button
+               :text "●"
+               :id (str "timeline-track-arm-" idx)
+               :style-class ["toggle-button" "tl-mute" "tl-arm"]
+               :focus-traversable false
+               :selected armed?
+               :disable (boolean (or (empty? input) recording?))
+               :tooltip {:fx/type :tooltip :text tip}
+               :on-action {:event/type :recording/arm :show-id show-id :track-id (:id r) :armed? (not armed?)}}}))
 
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
@@ -234,7 +245,7 @@
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (context-menu props r)
+      :context-menu (context-menu props idx r)
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]

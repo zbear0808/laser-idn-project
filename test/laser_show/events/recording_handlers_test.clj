@@ -291,3 +291,25 @@
         s (rh-run w {:event/type :vibe/press :role :hit :input-time 100500})]
     (is (identical? (:recording w) (:recording s)))
     (is (nil? (recording/session s)))))
+
+(deftest exit-waits-for-the-take-test
+  (let [s (record (rh-world) {:beats 0.0 :running? false})
+        effects (events/handle-event-pipeline {:event/type :file/exit :force? true :state s :time 100000})]
+    (is (not (:system/exit effects)) "Exit (and closing the main window, which sends it) waits")
+    (is (= "Stop recording first: the take isn't written yet." (get-in effects [:state :ui :notice :text])))
+    (is (:system/exit (events/handle-event-pipeline {:event/type :file/exit :force? true
+                                                     :state (assoc-in s [:recording :session] nil) :time 100000}))
+        "once the session is gone it goes")))
+
+(deftest record-quantization-runs-with-the-lock-on-test
+  (let [[s report] (hit-pass)
+        s (-> s
+              (assoc-in [:recording :session :quantize] 0.25)
+              (assoc-in [:ui :show-lock?] true))
+        report (update report :stamps update-vals (constantly 9.1))
+        written (rh-run s report)
+        hit-lane (filter #(and (= t-hit (:track-id %)) (:take-id %)) (get-in written [:chains :shows s1 :items]))]
+    (is (= ["Record Take 1" "Record Quantization"] (undo-labels written))
+        "the show lock lets :timeline/apply-op through (only Undo is refused): its own step after the take")
+    (is (seq hit-lane))
+    (is (every? #(= 9.0 (:timeline/start %)) hit-lane) "9.1 on the 1/16 grid")))

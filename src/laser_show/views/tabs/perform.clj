@@ -102,7 +102,7 @@
   (let [{:keys [state name]} (fx/sub-ctx context subs/recording-status)]
     {:fx/type :label
      :id "vibe-rec"
-     :style-class "vibe-header-audience"
+     :style-class "vibe-rec"
      :text (case state
              :count-in (str "● COUNT-IN · " name)
              :stopping (str "● FINISHING · " name)

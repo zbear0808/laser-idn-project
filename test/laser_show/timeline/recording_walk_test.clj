@@ -76,7 +76,7 @@
                                                   {:id t-vibe :type :track :record {:input #{:vibe}}}
                                                   {:id t-dark :type :track :record {:input #{:blackout}}}]
                                             {}))
-      (assoc-in [:chains :shows s2] (w-show "S2" [{:id t2 :type :track :record {:input #{:hit :vibe :blackout}}}]
+      (assoc-in [:chains :shows s2] (w-show "S2" [{:id t2 :type :track :record {:input #{:hit :accent :flash :vibe :blackout}}}]
                                             {:loop {:enabled? true :start 8.0 :duration 8.0}}))
       (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
       (assoc-in [:recording :armed] {s1 #{t-hit t-vibe t-dark} s2 #{t2}})
@@ -168,29 +168,31 @@
 (defn- gen-step [^SplittableRandom rnd]
   (let [r (.nextInt rnd 100)]
     (cond
-      (< r 30) [:tick (inc (.nextInt rnd 60))]
-      (< r 50) [(if (zero? (.nextInt rnd 2)) :press :release) (nth roles (.nextInt rnd 4))
+      (< r 25) [:tick (inc (.nextInt rnd 60))]
+      (< r 53) [(if (zero? (.nextInt rnd 2)) :press :release) (nth roles (.nextInt rnd 4))
                 (if (zero? (.nextInt rnd 2)) :pad :input)
                 (if (zero? (.nextInt rnd 10)) 300 (.nextInt rnd 21))]
+      (< r 55) [:blackout-span (inc (.nextInt rnd 40))]
       (< r 56) [:blackout]
-      (< r 59) [:record]
-      (< r 62) [:tick (inc (.nextInt rnd 30))]
-      (< r 64) [:stop]
-      (< r 66) [:play]
-      (< r 67) [:binding-blackout]
-      (< r 69) [:select (if (zero? (.nextInt rnd 2)) :vibe-1 :vibe-2)]
-      (< r 71) [:seek (* 2.0 (.nextInt rnd 12))]
-      (< r 73) [:loop]
-      (< r 75) [:option (nth [[:count-in 0] [:count-in 0] [:count-in 1] [:overdub? true] [:overdub? false] [:punch? true] [:punch? false]]
+      (< r 60) [:record]
+      (< r 63) [:tick (inc (.nextInt rnd 30))]
+      (< r 65) [:stop]
+      (< r 67) [:play]
+      (< r 68) [:binding-blackout]
+      (< r 70) [:select (if (zero? (.nextInt rnd 2)) :vibe-1 :vibe-2)]
+      (< r 72) [:seek (* 2.0 (.nextInt rnd 12))]
+      (< r 74) [:loop]
+      (< r 76) [:option (nth [[:count-in 0] [:count-in 0] [:count-in 1] [:overdub? true] [:overdub? false] [:punch? true] [:punch? false]]
                              (.nextInt rnd 7))]
       (< r 77) [:arm (nth [t-hit t-vibe t-dark] (.nextInt rnd 3))]
-      (< r 79) [:tap]
+      (< r 78) [:tick (inc (.nextInt rnd 20))]
+      (< r 80) [:tap]
       (< r 82) [:undo]
-      (< r 84) [:redo]
-      (< r 86) [:lock]
-      (< r 87) [:delete-track]
-      (< r 88) [:new]
-      (< r 90) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
+      (< r 83) [:redo]
+      (< r 85) [:lock]
+      (< r 86) [:delete-track]
+      (< r 87) [:new]
+      (< r 89) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
       :else [:tick (inc (.nextInt rnd 5))])))
 
 (defn- step-event [[kind a b latency] t]
@@ -238,6 +240,8 @@
                                   (not= i (get items-after k)))]
                    {:invariant 9 :item-changed k}))))))
 
+(declare ledger-problem)
+
 (defn- w-deliver
   "w with the reports due at this tick handled, some twice."
   [w reports t]
@@ -245,11 +249,82 @@
             (if (:problem w)
               w
               (let [[s1 p] (w-run state report t (:rt w))
-                    [s2 _] (w-run s1 report t (:rt w))]
-                (cond-> (assoc w :state s1 :problem (or p (report-problem state s1 s2 report)))
-                  (not= (:chains state) (:chains s1)) (update :written (fnil inc 0))))))
+                    [s2 _] (w-run s1 report t (:rt w))
+                    sid (:id (recording/session state))
+                    ended? (and sid (nil? (recording/session s1)))
+                    w (cond-> (assoc w :state s1 :problem (or p (report-problem state s1 s2 report)))
+                        (not= (:chains state) (:chains s1)) (update :written (fnil inc 0)))]
+                (if ended?
+                  (-> w
+                      (update :problem #(or % (ledger-problem w s1 sid)))
+                      (update :verified (fnil + 0) (if (contains? (:tainted w) sid) 0
+                                                       (count (remove :maybe (filter (fn [p] (= sid (:session p))) (:ledger w))))))
+                      (update :ledger (fn [l] (filterv #(not= sid (:session %)) l))))
+                  w))))
           w
           reports))
+
+(def ^:private beat-tolerance
+  "A press item is the ledger's press when it starts this close to the
+   beat the walk worked out for it: about a tick at 120 BPM, plus the wall
+   clock's jitter."
+  0.05)
+
+(defn- ledger-press
+  "The walk's own record of a press of role at latency ms, played at the
+   step whose world is w, or nil when it can't be recorded: no session
+   recording, its role not routed, or the press pulsed
+   nothing (in the dark). Its beat is the show's position at the last tick
+   run back by the latency, at most 250 ms (the code's dating, 02a §3);
+   :maybe while a pass boundary may lie between the two (latency at the
+   cap, or the next tick opens another pass)."
+  [w before after role latency]
+  (let [sess (recording/session before)
+        rec (:recording (:rt w))
+        pos (get (show-time/positions (:rt w)) (:key sess))]
+    (when (and sess (nil? (:stop sess))
+               (seq (get-in sess [:routes role]))
+               (not= (get-in before [:playback :pulses role :id]) (get-in after [:playback :pulses role :id])))
+      (if (nil? pos)
+        ;; The show's run hasn't started yet: the press may land in a pass
+        ;; that opens back-dated, at a beat the walk can't know
+        {:session (:id sess) :role role :beat nil :maybe true :unknown true}
+      (let [now (double (:now w))
+            m (max (- now (double latency)) (- (+ now tick) 250.0))
+            r (/ (double (or (get-in before [:timing :bpm]) 120.0)) 60000.0)]
+        {:session (:id sess) :role role :pass (:current rec) :pending true
+         :beat (- (double pos) (* (- now m) r))
+         ;; No pass open yet (a count-in, a pre-roll, the tick before a
+         ;; pass that opens back-dated to Record): it may or may not be in one
+         :maybe (or (>= (long latency) 250) (not= (:id sess) (:session rec)) (nil? (:current rec)))})))))
+
+(defn- settle-ledger
+  "Ledger presses waiting for the tick after them: :maybe when that tick
+   has another pass open than the press saw."
+  [w]
+  (let [cur (:current (:recording (:rt w)))]
+    (update w :ledger (fn [l] (mapv #(if (:pending %) (cond-> (dissoc % :pending) (not= cur (:pass %)) (assoc :maybe true)) %) l)))))
+
+(defn- ledger-problem
+  "Recordings complete and on the beat, for session sid, ended: each sure
+   ledger press is a :press item of its session and role starting within
+   beat-tolerance of its beat, and each such item is one of the ledger's
+   presses (a :continued? hold aside)."
+  [w state sid]
+  (when-not (contains? (:tainted w) sid)
+    (let [presses (filter #(= sid (:session %)) (:ledger w))
+          items (for [[_ show] (get-in state [:chains :shows]) i (:items show)
+                      :when (and (= :press (:type i)) (:take-id i) (= sid (get-in i [:recorded :session]))
+                                 (not (get-in i [:press :continued?])) (not= :vibe (:role i)))]
+                  i)
+          near? (fn [p i] (and (= (:role p) (:role i))
+                               (or (:unknown p) (< (Math/abs (- (double (:beat p)) (double (:timeline/start i)))) beat-tolerance))))]
+      (or (first (for [p presses :when (and (not (:maybe p)) (not-any? #(near? p %) items))]
+                   {:invariant :ledger :why "a press played in a pass is missing" :press p
+                    :items (mapv (juxt :role :timeline/start) items)}))
+          (first (for [i items :when (not-any? #(near? % i) presses)]
+                   {:invariant :ledger :why "a press item no press played" :item [(:role i) (:timeline/start i)]
+                    :presses (mapv (juxt :role :beat) presses)}))))))
 
 (defn- w-tick
   "The clock one tick on: show time stepped from the world's state, its
@@ -263,7 +338,12 @@
         delay-ticks (inc (.nextInt rnd 3))
         pending (into (vec pending) (map (fn [r] [(+ now (* delay-ticks tick)) r])) mine)
         [due later] ((juxt filter remove) #(<= (double (first %)) now) pending)
-        w (assoc w :rt runtime :now now :pending (vec later))
+        w (settle-ledger (assoc w :rt runtime :now now :pending (vec later)))
+        dark? (true? (get-in state [:vibe-runtime :blackout?]))
+        drawn? (and (true? (get-in state [:playback :playing?])) (seq (show-time/active-runs state runtime)))
+        w (cond-> w
+            (and dark? drawn? (not (:lit-in-dark? w)))
+            (assoc :problem {:invariant 7 :why "drawn while BLACKOUT is on, and no Play was sent"}))
         w (reduce (fn [w r] (if (:problem w) w (let [[s p] (w-run (:state w) r (+ now o-ms) runtime)] (assoc w :state s :problem p))))
                   w others)]
     (w-deliver w (map second due) (+ now o-ms))))
@@ -272,6 +352,8 @@
   (let [t (+ (double (:now w)) o-ms)]
     (case kind
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
+      ;; BLACKOUT on, n ticks in the dark, and its release
+      :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout]])
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :arm (let [sid (show-of (:state w))
                  armed? (contains? (get-in (:state w) [:recording :armed sid]) n)
@@ -283,8 +365,9 @@
              (let [[s p] (w-run (:state w) {:event/type :file/new-project :force? true} t (:rt w))]
                (assoc w :state s :problem (or p (when-not (recording/session s) {:invariant :new-waits}))))
              w)
-      :delete-track (let [[s p] (w-run (:state w) {:event/type :timeline/apply-op :show-id s1 :op {:op :delete-tracks :track-ids [t-hit]}} t (:rt w))]
-                      (assoc w :state s :problem p))
+      :delete-track (let [[s p] (w-run (:state w) {:event/type :timeline/apply-op :show-id s1 :op {:op :delete-tracks :track-ids [t-hit]}} t (:rt w))
+                          sid (:id (recording/session (:state w)))]
+                      (cond-> (assoc w :state s :problem p) sid (update :tainted (fnil conj #{}) sid)))
       (let [state (:state w)
             event (cond-> (step-event step t)
                     (#{:seek :loop} kind) (assoc :show-id (show-of state)))
@@ -294,6 +377,18 @@
             session? (some? (recording/session state))
             taps-before (get-in state [:timing :tap])
             [s p] (w-run state event t (:rt w))
+            sid (:id (recording/session state))
+            lp (when (and (= :press kind) (#{:hit :accent :flash} n)) (ledger-press w state s n (if (= :input (nth step 2)) (nth step 3) 0)))
+            w (cond-> w
+                lp (update :ledger (fnil conj []) lp)
+                ;; An undo or redo that changed the recorded show can take
+                ;; a take back: the ledger can't tell what it should hold
+                (and sid (#{:undo :redo} kind)
+                     (not= (get-in state [:chains :shows (:show-id (recording/session state))])
+                           (get-in s [:chains :shows (:show-id (recording/session state))])))
+                (update :tainted (fnil conj #{}) sid)
+                (= :blackout kind) (assoc :lit-in-dark? false)
+                (and (= :play kind) (true? (get-in s [:vibe-runtime :blackout?]))) (assoc :lit-in-dark? true))
             p (or p
                   (when (and (= :record kind) dark-before? (true? (get-in s [:playback :playing?])))
                     {:invariant 7 :why "Record lit the output in the dark"})
@@ -311,7 +406,14 @@
            i 0]
       (cond
         (:problem w) {:failure (assoc (:problem w) :step (dec i))}
-        (nil? step) {:passes (:written w 0)}
+        (nil? step) (let [sess (recording/session (:state w))
+                          ;; The finale: Record again, so the last session's
+                          ;; passes are written and checked too
+                          w (cond-> w (and sess (nil? (:stop sess))) (run-step [:record]))
+                          w (run-step w [:tick 40])]
+                      (if (:problem w)
+                        {:failure (assoc (:problem w) :step i)}
+                        {:passes (:written w 0) :verified (:verified w 0)}))
         :else (let [w (try (run-step w step)
                            (catch Throwable e (assoc w :problem {:threw (str e) :at step})))
                     w (if (:problem w) w (if-let [p (check-doc (:state w))] (assoc w :problem p) w))]
@@ -320,15 +422,17 @@
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
 
 (deftest recording-walk-test
-  (let [written (atom 0)]
+  (let [written (atom 0) verified (atom 0)]
   (doseq [seed seeds]
     (let [rnd (SplittableRandom. (long seed))
           steps (vec (repeatedly steps-per-seed #(gen-step rnd)))
-          {:keys [failure passes]} (run-walk seed steps)]
+          {:keys [failure passes] n :verified} (run-walk seed steps)]
       (swap! written + (long (or passes 0)))
+      (swap! verified + (long (or n 0)))
       (when failure
         (let [{:keys [steps failure]} (walk/shrink steps #(replay seed %) {:budget 6000})]
           (is false (str "RECORD_FUZZ_SEED=" seed ": " (pr-str failure) "\nsteps: " (pr-str steps)))))
       (is (nil? failure))))
-  (println "RECORD_FUZZ:" @written "passes written over" (count seeds) "seeds")
-  (is (<= (count seeds) @written) "the walk records: at least a pass a seed on average")))
+  (println "RECORD_FUZZ:" @written "passes written," @verified "presses checked against the ledger, over" (count seeds) "seeds")
+  (is (<= (* 3 (count seeds)) @written) "the walk records: three passes a seed on average")
+  (is (<= (quot (count seeds) 2) @verified) "and a press every two seeds checked against the walk's own beats (about one a seed in a 200-seed sweep)")))

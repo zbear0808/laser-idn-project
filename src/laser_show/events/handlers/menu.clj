@@ -401,10 +401,13 @@
    question to ask its own, or the rig's, once it is answered (ask-again);
    back for a show the answer replaced, it does nothing (stale-exit?). Exit
    pressed while the dialog is open is ignored (ask-first,
-   ask-about-the-rig). Also the handler for closing the main window."
+   ask-about-the-rig). While a recording session exists it waits, as New
+   and Open do: its open pass isn't in the document yet. Also the handler
+   for closing the main window."
   [{:keys [state authorized] :as event}]
   (log/debug "File > Exit")
   (cond
+    (recording-waits? state) (wait-for-recording state)
     (stale-exit? state event) (do (log/info "Not closing: the show this Exit waited for is no longer open")
                                   {})
     (and authorized (not (may-discard? state authorized))) (ask-again state {:event/type :file/exit})

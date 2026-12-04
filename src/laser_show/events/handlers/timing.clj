@@ -84,8 +84,12 @@
 
 (defn- commit-pending-switch
   "state with a pending zone map switch landed now (zones plan Z4, 06
-   SQ-2): a restart puts the global clock back to beat 0, and the beat it
-   waits for belongs to the old count."
+   SQ-2), at every transport Stop and Retrigger: a restart puts the global
+   clock back to beat 0, and the beat it waits for belongs to the old
+   count. BLACKOUT's stop while a recording session exists restarts no
+   clock ({:keep :all}), so the beat would still come; it lands now
+   anyway, in the dark, as at any Stop before recording existed: nothing
+   is drawn until the release, which draws with the map then in use."
   [state]
   (if-let [pending (get-in state [:zone-map :pending])]
     (zone-maps/commit state (:map pending))

@@ -22,6 +22,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
@@ -615,14 +616,13 @@
      (str (when approx? "≈") (tc/format-tc (tc/seconds->tc seconds (tc/cue-fps cue))))]))
 
 (defn- count-in-text
-  "\"-bar.beat\" left before Record's count-in ends (02-record.md §4), while
-   the tick's recording session counts in for show-id, else nil."
+  "Record's count-in as negative bars (recording/count-in-label), from the
+   tick's beats, while the tick's recording session counts in for show-id;
+   else nil."
   [snapshot show-id]
-  (let [{:keys [state count-in-at key]} (:recording snapshot)]
-    (when (and (= :count-in state) (number? count-in-at) (= key (shows/play-key show-id)))
-      (let [left (max 0.0 (- (double count-in-at) (show-time/global-beats)))
-            beats (long (Math/ceil left))]
-        (str "-" (quot beats 4) "." (inc (mod (max 0 (dec beats)) 4)))))))
+  (let [{:keys [state count-in-at key global-beats]} (:recording snapshot)]
+    (when (and (= :count-in state) (number? count-in-at) (number? global-beats) (= key (shows/play-key show-id)))
+      (recording/count-in-label (- (double count-in-at) (double global-beats))))))
 
 (defn- redraw-readout!
   "The readout's labels from the show clock's tick (clock-view): the

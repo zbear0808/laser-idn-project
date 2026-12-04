@@ -157,7 +157,7 @@
     (testing "and its pass holds the dark, the bed's return after it"
       (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000)
                   (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
-                  (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000) c-stop (c-for 100))
+                  (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000) c-stop (c-for 400))
             cue (get-in w [:state :chains :shows s1])
             lane (filter #(and (= t-vibe (:track-id %)) (:take-id %)) (:items cue))
             [d] (filter #(= :blackout (:type %)) lane)]
@@ -170,7 +170,7 @@
   (let [w (-> (c-world (assoc-in (a-world) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
               (c-record 16.0) (c-for 3000)                                          ; 22.0
               (c-event {:event/type :vibe/press :role :blackout}) (c-for 2000)    ; 18.0, the next cycle
-              (c-event {:event/type :vibe/press :role :blackout}) (c-for 500) c-stop (c-for 100))
+              (c-event {:event/type :vibe/press :role :blackout}) (c-for 500) c-stop (c-for 400))
         cue (get-in w [:state :chains :shows s1])
         darks (sort-by (juxt (comp :pass :recorded) :timeline/start)
                        (filter #(and (= :blackout (:type %)) (:take-id %)) (:items cue)))]
@@ -516,24 +516,24 @@
 
 (deftest pass-boundaries-test
   (testing "no loop: Record from 8.0, Stop 2 s later"
-    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 2000) c-stop (c-for 100))]
+    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 2000) c-stop (c-for 400))]
       (is (spans-close? [[1 [8.0 12.0] :stop false]] (passes w)) (pr-str (passes w)))
       (is (nil? (get-in w [:state :recording :session])) "the last pass written, the session goes")
       (is (nil? (:recording (:rt w))) "and the clock forgets it")))
   (testing "a loop [16 24), cursor at 18: two wraps, then Stop at 19"
     (let [w (-> (c-world (assoc-in (a-world) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
-                (c-record 18.0) (c-for 9500) c-stop (c-for 100))]
+                (c-record 18.0) (c-for 9500) c-stop (c-for 400))]
       (is (spans-close? [[1 [18.0 24.0] :wrap false] [2 [16.0 24.0] :wrap true] [3 [16.0 19.0] :stop false]] (passes w))
           (pr-str (passes w)))
       (is (= 3 (count (filter #(= :recording/pass-ended (:event/type %)) (:reports w)))) "each pass written once")))
   (testing "a seek is a jump"
     (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 2000)
-                (c-event {:event/type :timeline/seek :show-id s1 :beat 4.0}) (c-for 1000) c-stop (c-for 100))]
+                (c-event {:event/type :timeline/seek :show-id s1 :beat 4.0}) (c-for 1000) c-stop (c-for 400))]
       (is (spans-close? [[1 [8.0 12.0] :jump false] [2 [4.0 6.0] :stop false]] (passes w)) (pr-str (passes w)))))
   (testing "a loop switched on under the playhead is a jump (review probe 3)"
     (let [w (-> (c-world (a-world)) (c-record 28.0) (c-for 1000)
                 (c-event {:event/type :timeline/apply-op :show-id s1 :op {:op :set-loop :enabled? true :start 16.0 :duration 8.0}})
-                (c-for 1500) c-stop (c-for 100))
+                (c-for 1500) c-stop (c-for 400))
           [[_ [_ e1] ended1] [_ [s2] ended2 lp2] [_ _ _ lp3]] (passes w)]
       (is (= [:jump :wrap false false] [ended1 ended2 lp2 lp3]) (pr-str (passes w)))
       (is (< (Math/abs (- 30.0 e1)) 0.05))
@@ -543,7 +543,7 @@
                 (update :state assoc-in [:recording :settings :count-in] 1)
                 (as-> w (assoc w :state (:state (recording/start-plan (:state w) s1 {:beats 63.4 :running? true :now-ms (+ (:now w) o-ms)}
                                                                       {:input-time (+ (:now w) o-ms)}))))
-                (c-for 200) c-stop (c-for 100))]
+                (c-for 200) c-stop (c-for 400))]
       (is (empty? (passes w)))
       (is (= [true] (map :count-in? (filter #(= :recording/session-ended (:event/type %)) (:reports w)))))
       (is (nil? (get-in w [:state :recording :session])))
@@ -553,8 +553,11 @@
   (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000) c-stop)
         state (:state w)
         reports-at (fn [rt now] (second (recording/clock-step (:recording rt) state rt {:wall-ms (+ now o-ms) :now-ms now :bpm 120.0})))
-        [rec1 [r1]] (recording/clock-step (:recording (:rt w)) state (:rt w) {:wall-ms (+ (:now w) o-ms 16.7) :now-ms (+ (:now w) 16.7) :bpm 120.0})
-        [_ [r2]] (recording/clock-step rec1 state (:rt w) {:wall-ms (+ (:now w) o-ms 33.4) :now-ms (+ (:now w) 33.4) :bpm 120.0})]
+        at (fn [rec dt] (recording/clock-step rec state (:rt w) {:wall-ms (+ (:now w) o-ms dt) :now-ms (+ (:now w) dt) :bpm 120.0}))
+        [rec0 held] (at (:recording (:rt w)) 16.7)
+        [rec1 [r1]] (at rec0 300.0)
+        [_ [r2]] (at rec1 316.7)]
+    (is (empty? held) "held max-age-ms after the pass closes, for inputs dated back into it")
     (is (= :recording/pass-ended (:event/type r1)))
     (is (identical? r1 r2) "the same object, tick after tick")
     (is (empty? (second (recording/clock-step rec1 (update-in state [:recording :written] (fnil conj #{}) [(:session r1) 1])
@@ -579,11 +582,13 @@
         [rec reports] (at rec (+ 8.0 (* r 33.4)) [:doc K 1] 33.4)]
     (is (= 1 (:current rec)) "the pass written gave the show a new chase version: no boundary")
     (is (empty? reports))
-    (let [[rec reports] (at rec 40.0 [:doc K 1] 50.1)]
-      (is (= [[1 :jump]] (map (juxt :pass :ended) reports)) "a deck's jump back is one")
-      (is (= 2 (:current rec))))
-    (let [[_ reports] (recording/clock-step rec state {:chase {}} {:wall-ms (+ 50.1 o-ms) :now-ms 50.1 :bpm 128.0})]
-      (is (= [:paused] (map :ended reports)) "the deck stopped playing it"))))
+    (let [[rec] (at rec 40.0 [:doc K 1] 50.1)
+          [_ reports] (at rec (+ 40.0 (* r 300.0)) [:doc K 1] 350.1)]
+      (is (= :jump (get-in rec [:passes 1 :ended])) "a deck's jump back is one")
+      (is (= 2 (:current rec)))
+      (is (= [[1 :jump]] (map (juxt :pass :ended) reports)) "reported max-age-ms later"))
+    (let [[rec'] (recording/clock-step rec state {:chase {}} {:wall-ms (+ 50.1 o-ms) :now-ms 50.1 :bpm 128.0})]
+      (is (= :paused (get-in rec' [:passes 1 :ended])) "the deck stopped playing it"))))
 
 (deftest beat-offset-at-pass-start-test
   (let [w (-> (c-world (a-world)) (c-for 1000) (c-record 8.0) (c-for 500))
@@ -617,7 +622,7 @@
     (let [w (-> {:state (a-world) :rt (:rt (c-world (a-world))) :now 16.7}
                 (c-record 8.0)
                 (c-event {:event/type :vibe/press :role :flash :src :pad})
-                (c-for 1000) c-stop (c-for 100))
+                (c-for 1000) c-stop (c-for 400))
           cue (get-in w [:state :chains :shows s1])
           beds (filter #(and (= :bed (get-in % [:recorded :voice])) (:take-id %)) (:items cue))]
       (is (spans-close? [[1 [8.0 10.0] :stop false]] (passes w)) (pr-str (passes w)))
@@ -628,8 +633,42 @@
     (let [w (-> {:state (a-world) :rt (:rt (c-world (a-world))) :now 16.7}
                 (c-record 8.0)
                 (c-event {:event/type :timeline/seek :show-id s1 :beat 22.0})
-                (c-for 1000) c-stop (c-for 100))
+                (c-for 1000) c-stop (c-for 400))
           [[_ [s e] ended]] (passes w)]
       (is (= :stop ended))
       (is (< 21.9 s 22.1) "the pass opens at 22, not back-dated to the cursor")
       (is (< 23.9 e 24.1)))))
+
+(deftest count-in-label-test
+  (is (= ["-1.4" "-1.3" "-1.2" "-1.1" "-0.4" "-0.3" "-0.2" "-0.1"]
+         (mapv recording/count-in-label [8.0 6.5 5.6 4.2 4.0 2.9 1.5 0.01]))
+      "the bar drops with its first beat: 8 beats left is the 4th beat of the bar before the last")
+  (is (= "-2.1" (recording/count-in-label 8.4)))
+  (is (= "-0.1" (recording/count-in-label 0.0)) "at G itself, the last beat"))
+
+(deftest a-late-input-before-a-jump-lands-in-the-pass-it-was-played-in-test
+  (testing "a press played before a seek but handled after the clock saw the jump goes to the closing pass, at its beat"
+    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000)
+                (c-event {:event/type :timeline/seek :show-id s1 :beat 4.0})
+                c-tick c-tick)
+          played (- (+ (:now w) o-ms) 100.0)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :hit :input-time played} (+ (:now w) o-ms))
+                (update :state a-run {:event/type :vibe/release :role :hit :input-time (+ played 50)} (+ (:now w) o-ms))
+                (c-for 1000) c-stop (c-for 400))
+          cue (get-in w [:state :chains :shows s1])
+          presses (filter #(and (= :press (:type %)) (:take-id %) (= t-hit (:track-id %))) (:items cue))
+          [p] presses]
+      (is (= 1 (count presses)) (pr-str (passes w)))
+      (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the next one's start")
+      (is (< 9.7 (:timeline/start p) 10.0) (str "at its beat, just before the seek at about 10: " (:timeline/start p))))))
+
+(deftest a-voice-never-starts-before-its-last-ended-test
+  (testing "RECORD_FUZZ seed 4: a solo flash's release from a late input, dated before the pad's press that ducked the bed"
+    (let [{:keys [sess log report]} (section-7-2)
+          ;; the bed's return (seq 7, caused by 5) stamped before r0's end (seq 6)
+          report (assoc report :stamps (assoc (:stamps report) 5 10.0 6 10.2 7 10.0))
+          beds (sort-by :timeline/start (filter #(= :bed (get-in % [:recorded :voice])) (:vibe (:by-role (recording/pass-takes sess log report)))))
+          [b1 b2] beds]
+      (is (close? 10.2 (+ (:timeline/start b1) (:timeline/duration b1))))
+      (is (= 10.2 (:timeline/start b2)) "it starts where the last bed ended, so the two never overlap (invariant 3)"))))

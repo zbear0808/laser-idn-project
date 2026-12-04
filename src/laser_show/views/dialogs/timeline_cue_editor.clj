@@ -136,7 +136,7 @@
 ;; Dialog Window
 
 
-(defn- handle-space
+(defn- handle-transport-key
   "Space plays and pauses the timeline, F9 toggles Record (performance
    recording PR-R, as Live's Arrangement Record). They only get here when
    no control used them (buttons do), and never while you type
@@ -168,5 +168,5 @@
      :dialog-id :timeline-cue-editor
      :title (window-title show)
      :claimed-keys #{:space :f9}
-     :on-key-extra handle-space
+     :on-key-extra handle-transport-key
      :content {:fx/type timeline-cue-editor-content}}))

@@ -9,6 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -84,7 +85,32 @@
           before (get-in (tr-state) [:recording :armed show-id])]
       (ui/click-node! robot arm)
       (ui/wait-for! #(= (dec (count before)) (count (get-in (tr-state) [:recording :armed show-id]))))
-      (is (= n (steps)) "Arm is no undo step")))))
+      (is (= n (steps)) "Arm is no undo step")))
+    (events/dispatch! {:event/type :recording/toggle :show-id show-id})
+    (ui/wait-for! #(some? (get-in (tr-state) [:recording :session])))
+    (ui/wait-for! #(every? (fn [^javafx.scene.Node a] (.isDisabled a)) (arms)))
+    (is (every? #(.isDisabled ^javafx.scene.Node %) (arms)) "while a session records the show, every Arm is disabled")))
+
+(defn- tr-row-index
+  "The header row index of the track named name."
+  [show-id name]
+  (let [show (get-in (tr-state) (shows/show-path show-id))]
+    (first (keep-indexed (fn [i r] (when (= name (get-in r [:track :name])) i)) (layout/rows (:tracks show) (:items show))))))
+
+(deftest records-menu-sets-the-input-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        idx (tr-row-index show-id "HIT")
+        ^javafx.scene.control.Labeled header (ui/query (str "#timeline-track-header-" idx))
+        item-id (str "timeline-track-records-" idx "-accent")
+        find-item #(ui/on-fx-thread
+                    (fn [] (some (fn [^MenuItem i] (when (= item-id (.getId i)) i))
+                                 (mapcat (fn [^MenuItem m] (when (instance? javafx.scene.control.Menu m) (.getItems ^javafx.scene.control.Menu m)))
+                                         (.getItems (.getContextMenu header))))))]
+    (ui/wait-for! #(some? (find-item)))
+    (ui/on-fx-thread #(.fire ^MenuItem (find-item)))
+    (ui/wait-for! #(= #{:hit :accent} (get-in (tr-track show-id "HIT") [:record :input])))
+    (is (= "Set Track Input" (:description (peek (get-in (tr-state) [:history :undo-stack])))))))
 
 (deftest count-in-readout-test
   (let [robot (ui/robot)
@@ -137,9 +163,14 @@
               :items [{:id #uuid "00000000-0000-4000-8000-00000000c10e" :type :preset :preset-id :circle :enabled? true}]
               :recorded {:role :hit :voice :hit :cell [0 0] :vibe :vibe-1 :session :s :pass 1 :allow-audience? false}}]
     (events/write-state! update-in (conj (shows/show-path show-id) :items) conj clip)
-    (ui/wait-for! #(contains? (#'subs/audience-clip-ids (tr-state) show-id) (:id clip)))
-    (is (= #{(:id clip)} (#'subs/audience-clip-ids (tr-state) show-id))
-        "a recorded clip whose vibe kept to the lasers but whose target now reaches the crowd is marked (Q-R9)")))
+    (let [ids #(subs/audience-clip-ids (tr-state) (get-in (tr-state) (conj (shows/show-path show-id) :items)))
+          canvas-ids #(ui/on-fx-thread
+                       (fn [] (get-in (.get (.getProperties ^javafx.scene.Node (ui/query "#timeline-canvas"))
+                                            :laser-show.views.components.visual-editors.canvas-interaction/props)
+                                      [:value :audience-ids])))]
+      (ui/wait-for! #(contains? (canvas-ids) (:id clip)))
+      (is (= #{(:id clip)} (ids) (canvas-ids))
+          "a recorded clip whose vibe kept to the lasers but whose target now reaches the crowd is marked (Q-R9), on the lanes canvas"))))
 
 (deftest ^:os-specific f9-records-test
   (let [robot (ui/robot)

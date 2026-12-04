@@ -484,13 +484,15 @@
       (assoc :current n :next (inc (long n)) :nil-stamps {})))
 
 (defn- close-pass
-  "rec with its open pass closed at beat end, moment end-ms, as ended."
+  "rec with its open pass closed at beat end, moment end-ms, as ended. It
+   stays :closing? (stamps can still land in it) until report-closed
+   reports it."
   [rec end end-ms ended]
   (let [n (:current rec)
         p (get-in rec [:passes n])]
     (-> rec
         (update-in [:passes n] assoc :end (max (double (:start p)) (double end)) :end-ms (max (double (:start-ms p)) (double end-ms))
-                   :ended ended :closing? true)
+                   :ended ended :closing? true :closed-at (:now-ms rec))
         (update :closed-ms (fnil conj []) [(:start-ms p) (max (double (:start-ms p)) (double end-ms))])
         (assoc :current nil))))
 
@@ -703,17 +705,27 @@
    :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)})
 
 (defn- report-closed
-  "rec with a report made once for each pass that closed at this tick,
-   kept in :reports, and those passes forgotten but their span."
-  [rec sess]
+  "rec with a report made once for each closed pass whose entries can't
+   come any more: max-age-ms after it closed, since an input is dated at
+   most that far back (02a §3), so one played before a wrap or a jump but
+   logged after it still lands in the pass it was played in. Each report
+   is kept in :reports, and its pass forgotten but its span."
+  [rec sess now-ms]
   (reduce (fn [rec [n p]]
-            (if (:closing? p)
+            (if (and (:closing? p) (>= (- (double now-ms) (double (:closed-at p now-ms))) max-age-ms))
               (-> rec
                   (assoc-in [:reports n] (pass-report sess n p))
                   (update :passes dissoc n))
               rec))
           rec
           (:passes rec)))
+
+(defn count-in-label
+  "The count-in readout, \"-bar.beat\", left beats before Record's
+   count-in ends: the beat it is in, counted down to the bar line G."
+  [left]
+  (let [beats (max 1 (long (Math/ceil (double left))))]
+    (str "-" (quot (dec beats) 4) "." (inc (mod (dec beats) 4)))))
 
 (defn- live-state
   "What the editor shows of the session: :count-in, :waiting or :recording."
@@ -744,12 +756,14 @@
             bpm (double (or bpm 120.0))
             o (when (number? wall-ms) (- (double wall-ms) (double now-ms)))
             obs (when show (observe state rt sess))
+            rec (assoc rec :now-ms (double now-ms))
             rec (if show (boundary rec state rt sess obs show bpm now-ms o) (cond-> rec (:stop sess) (assoc :stopped? true)))
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
             rec (stamp-new rec (get-in state [:recording :log]) o now-ms)
             rec (sample-faders rec state sess obs faders)
-            rec (report-closed rec sess)
+            rec (report-closed rec sess now-ms)
             rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
+                         (not-any? :closing? (vals (:passes rec)))
                          (not (some :last? (vals (:reports rec)))))
                   (assoc-in rec [:reports :ended] {:event/type :recording/session-ended :session (:id sess)
                                                    :count-in? (and (empty? (:closed-ms rec)) (nil? obs))})
@@ -760,7 +774,10 @@
                        :last (when obs (assoc obs :ms (double now-ms)
                                               :restart-id (get-in state [:playback :requests :restart :id])))
                        :state (live-state rec sess obs)
-                       :count-in-at (get-in sess [:start :at-global-beat]))]
+                       :count-in-at (get-in sess [:start :at-global-beat]))
+            rec (if (= :count-in (:state rec))
+                  (assoc rec :global-beats (double (get-in rt [:global :effective-beats] 0.0)))
+                  (dissoc rec :global-beats))]
         [rec (into (mapv val (sort-by key (filter (comp number? key) (:reports rec))))
                    (keep (fn [[k r]] (when-not (number? k) r)))
                    (:reports rec))]))))
@@ -842,7 +859,8 @@
                         (-> (if (> (double end) (double start))
                               (add acc (:role entry) (voice-clip entry start end offset rec))
                               acc)
-                            (update :voices dissoc run))
+                            (update :voices dissoc run)
+                            (assoc-in [:ended (:voice entry)] (max (double start) (double end))))
                         acc))
         close-press (fn [acc role end]
                       (if-let [{:keys [start src vibe continued?]} (get-in acc [:presses role])]
@@ -858,11 +876,17 @@
                           :press (-> (close-press acc role b)
                                      (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
                           :release (close-press acc role b)
+                          ;; A voice never starts before the last of its kind
+                          ;; ended in this pass: a late input dated back past
+                          ;; an earlier event (a MIDI release behind a pad's
+                          ;; press) would overlap the two
                           :voice-start (if (contains? (:voices acc) run)
                                          acc
-                                         (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
-                                                                      :start (double (or (get stamps (:cause entry)) b))
-                                                                      :offset 0.0}))
+                                         (let [start (double (or (get stamps (:cause entry)) b))
+                                               floor (get-in acc [:ended (:voice entry)])]
+                                           (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
+                                                                        :start (if (and floor (< start (double floor))) (double floor) start)
+                                                                        :offset 0.0})))
                           :voice-end (close-voice acc run b)
                           :vibe-change (update acc :items conj
                                                [:vibe (press-item :vibe b (+ b vibe-change-length)
