@@ -8,8 +8,8 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 ## Start here
 
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
-- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16, 1.19 and 1.20 are built.
-- Next is 1.23: spatial keyframes wrap only numeric keys.
+- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16, 1.19, 1.20 and 1.23 are built.
+- Next is 0.8: the safety zone's random checks take a seed and shrink.
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
@@ -83,7 +83,9 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 
 ### As built
 
-Nothing yet.
+- **Commit:** `e5799896` (`create-spatial-keyframe-params`, and `make-effect-transducer`'s docstring).
+- **Tests:** both named ones failed first (3 failures: the keyed frames apart from the plain ones; the non-number skipped the effect and reported `[:effect :tf]`). After: effects, modulation, keyframes, registry-property, effects-coverage, keyframe-handlers and intensity tests: 145 tests, 1,622 assertions, 0 failures.
+- **Sheets:** `1.23-trace-keyframed-47434a57.png` sweeps the comet forward twice in 4 beats (Seconds read as beats), where `1.23-trace-plain-47434a57.png` sweeps it once in reverse; at `e5799896` the keyframed sheet is byte-identical to the plain one, which hasn't changed.
 
 ## 0.8 · The safety zone's random checks take a seed (03 #18; QW8, part)
 
