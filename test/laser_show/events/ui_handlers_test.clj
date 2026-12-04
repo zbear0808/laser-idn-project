@@ -273,11 +273,6 @@
       (is (nil? (:dispatch (ui/handle {:event/type :ui/confirm :state base-state})))))))
 
 
-;; The dialogs only their handlers fill (improvement review 2026-12-03, 02
-;; #1 and #10): the shared confirm, the unsaved changes question and the rig
-;; report
-
-
 (def ^:private a-streaming
   "Streaming, :p1 outputting (on, with a host) inside a small safety zone,
    the show lock off: probe p2's state."
@@ -287,8 +282,8 @@
       (assoc-in [:backend :streaming :running?] true)))
 
 (def ^:private a-forged-question
-  "Probe p2's write: a Z1 question, made up, whose Allow is a Reset of :p1's
-   zone to the full range."
+  "Probe p2's write (improvement review 2026-12-03, 02 #1): a Z1 question,
+   made up, whose Allow is a Reset of :p1's zone to the full range."
   {:open? true
    :title "Allow light in a larger area?"
    :confirm-label "Allow"
@@ -400,7 +395,7 @@
         carried {:time 1000 :fx/context nil :fresh-learn-id #uuid "00000000-0000-0000-0000-0000000a0001"
                  :history/description "Forged" :history/coalesce-key :forged :history/skip? true
                  :source-trigger {:type :trigger-cue :target [0 0]} :source-input {:type :midi :note 60}}]
-    (testing "the co-effects and the meta keys an event can carry stay out of the dialog (02 #10)"
+    (testing "the co-effects and the meta keys an event can carry stay out of the dialog (improvement review 2026-12-03, 02 #10)"
       (is (= renamed (dialog (:state (events/handle-event-pipeline (merge rename carried {:state base-state}))))))
       (testing ", and a press's id, which the pipeline lets through only while its press is open"
         (is (= renamed (dialog (:state (ui/handle (merge rename carried {:history/gesture-id #uuid "00000000-0000-0000-0000-0000000a0002"

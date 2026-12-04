@@ -568,9 +568,6 @@
     (is (not-any? #(= :error (:level %)) (log-test/the-log)))))
 
 
-;; Failures a performer can see (improvement review 2026-12-03, 02 #8)
-
-
 (defn- a-probing
   "(f) with :timing/probe and :timing/probe-2 handled by the fns in probes
    ({type (fn [event] effects)}); every other event as it is."
@@ -589,7 +586,7 @@
 (deftest a-throwing-handler-shows-a-notice-test
   (let [throwing {:timing/probe (fn [_] (throw (ex-info "the probe's handler failed" {})))}]
     (log-test/with-log
-      (testing "a press whose handler throws says so on the status bar, and the log has the event"
+      (testing "a press whose handler throws says so on the status bar, and the log has the event (improvement review 2026-12-03, 02 #8)"
         (a-probing throwing #(events/event-handler {:event/type :timing/probe}))
         (is (= a-failed-probe (a-notice)))
         (is (log-test/logged? 'laser-show.events.core :error Throwable #":timing/probe")))
