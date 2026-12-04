@@ -456,7 +456,7 @@
    projector at a colour depth of 12 (04 #6, #15)."
   [projectors want]
   (if (and (contains? want :i) (= 12 (get-in projectors [:i :output-config :color-bit-depth])))
-    {:i "IDN bit depth must be 8 or 16, not 12"}
+    {:i "IDN colour bit depth must be 8 or 16, not 12"}
     {}))
 
 (defn- unsettled
