@@ -26,6 +26,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
             [laser-show.views.components.visual-editors.timeline.device-chain :as device-chain]
@@ -419,7 +420,8 @@
   "Space plays/pauses. Escape cancels a drag (or clears the selection), Delete/Backspace delete
    the selection, arrows nudge (Shift = 1/4 beat), Ctrl/Cmd+D duplicates,
    Ctrl/Cmd+A selects every clip the rows show (layout/visible-item-ids),
-   so a take lane's items, on no row, aren't."
+   so a take lane's items, on no row, aren't; Ctrl/Cmd+U quantizes the
+   selection and Shift+Ctrl/Cmd+U opens Quantize Settings."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows]} value
         shortcut? (:shortcut? modifiers)]
@@ -437,6 +439,13 @@
         {:dispatch {:event/type :timeline/apply-op :show-id show-id
                     :op {:op :duplicate-clips :clip-ids selection}}
          :consumed? true})
+
+      (and shortcut? (= key-code KeyCode/U))
+      (cond
+        shift? {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}
+        ;; The drag's release commits its own op over the clips' old starts
+        dragging? {:consumed? true}
+        :else {:dispatch {:event/type :timeline/quantize-selection :show-id show-id} :consumed? true})
 
       (and shortcut? (= key-code KeyCode/A))
       {:dispatch {:event/type :timeline/select-items :show-id show-id
@@ -674,9 +683,30 @@
                        :freewheel "MIDI timecode dropped out: carrying on at the last speed"
                        "No MIDI timecode coming in")}}))
 
+(defn- quantize-menu
+  "Quantize and its settings. The texts name ⌘U and ⇧⌘U without an
+   accelerator: the lane canvas's on-key is the chords' one handler."
+  [show-id selection-count]
+  {:fx/type :menu-button
+   :id "timeline-quantize-menu"
+   :style-class ["menu-button" "tl-icon-button"]
+   :focus-traversable false
+   :graphic {:fx/type fa/icon :name :grip-lines-vertical :size 12}
+   :tooltip {:fx/type :tooltip :text "Quantize"}
+   :items [{:fx/type :menu-item
+            :id "timeline-quantize"
+            :text (str "Quantize (" (shortcuts/shortcut-text :u) ")")
+            :disable (zero? selection-count)
+            :on-action {:event/type :timeline/quantize-selection :show-id show-id}}
+           {:fx/type :menu-item
+            :id "timeline-quantize-settings"
+            :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
+            :on-action {:event/type :timeline/open-quantize-settings}}]})
+
 (defn- toolbar
   [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open?
-           cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts]}]
+           cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
+           selection-count]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
         locked (:timeline/tempo-bpm cue)
@@ -768,6 +798,7 @@
                                     (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
                                       (when (not= v (:value snap))
                                         (events/dispatch! {:event/type :timeline/set-snap :value v}))))}
+               (quantize-menu show-id selection-count)
                (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
                         :selected loop-enabled?
                         :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
@@ -917,7 +948,8 @@
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :cursor-beat cursor-beat :zoom-view! zoom-view! :fit! fit! :swap-state swap-state
-           :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts}
+           :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
+           :selection-count (count selection)}
      :center
      {:fx/type :border-pane
       :center

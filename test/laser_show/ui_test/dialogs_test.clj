@@ -154,6 +154,9 @@
    {:id :timeline-cue-editor
     :open {:event/type :shows/new-from-cue :col 1 :row 0}
     :title "Timeline Editor - Untitled"}
+   {:id :quantize-settings
+    :open {:event/type :timeline/open-quantize-settings}
+    :title "Quantize Settings"}
    {:id :zone-pattern-editor
     :open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
     :title "Zone Pattern — Cue A1 \"Intro\""}
