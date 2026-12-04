@@ -55,12 +55,20 @@
 
 (defn zone-index
   "A zone ref's index: :zone/a 0 … :zone/z 25, :zone/aa 26 …; nil for any
-   other ref. It orders frame keys, and picks a zone's lane."
+   other ref. It orders frame keys, and picks a zone's lane. The routing
+   reads it for every key of every cue on every laser, so it reads the
+   name's letters itself: no pattern, no seq."
   [ref]
   (when (and (keyword? ref) (= "zone" (namespace ref)))
-    (let [letters (name ref)]
-      (when (re-matches #"[a-z]{1,12}" letters)
-        (dec (reduce (fn [acc c] (+ (* 26 acc) (- (int c) 96))) 0 letters))))))
+    (let [^String letters (name ref)
+          n (.length letters)]
+      (when (<= 1 n 12)
+        (loop [i 0 acc 0]
+          (if (< i n)
+            (let [c (int (.charAt letters i))]
+              (when (and (<= (int \a) c) (<= c (int \z)))
+                (recur (inc i) (+ (* 26 acc) (- c 96)))))
+            (dec acc)))))))
 
 (defn zone-ref?
   "Is ref a zone?"

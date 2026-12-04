@@ -7,8 +7,8 @@
    agree on every tick.
 
    For laser P and one cue:
-   1. each key's entries for P are the union of its refs' entries
-      (routing.rig/resolve-ref), and a key with none is skipped;
+   1. each key's entries for P are the union of its refs' entries for P
+      (routing.rig/resolve-ref-for), and a key with none is skipped;
    2. its region is the whole laser when an entry is whole, both halves
       (:both) when the entries hold both, else that half; a side (a :both
       middle's) is kept only when every entry has it (contributions);
@@ -79,9 +79,7 @@
   (->> zone-frames
        (keep (fn [[k f]]
                (when (seq f)
-                 (let [entries (into [] (comp (mapcat #(rig/resolve-ref routing %))
-                                              (filter #(= pid (nth % 0))))
-                                     (rig/key-refs k))]
+                 (let [entries (into [] (mapcat #(rig/resolve-ref-for routing % pid)) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
                       :frame f
@@ -183,15 +181,23 @@
                 (assoc p 0 x 1 y))))
           frame)))
 
+(defn- pieces
+  "plan's frames in the order build joins them: :L's each fitted into fits'
+   left half, the whole ones as they are, :R's each fitted into its right;
+   a half with no fit is left out. A fit moves every point, and the dark
+   points of a jump with the points they are at, so fitting each frame and
+   joining them makes the points that joining and then fitting does, and
+   the frames of all of a laser's cues can be joined at once."
+  [plan fits]
+  (let [half (fn [k] (when-let [fit (get fits k)] (mapv #(fit-region % fit) (get plan k))))]
+    (into (or (half :L) []) cat [(:whole plan) (half :R)])))
+
 (defn build
   "plan's frame: each bucket joined, :L and :R fitted into fits' halves
    ({:L [cx cy s] :R …}), then :L, whole and :R joined. A half with no fit
    is left out. nil when nothing is left."
   [plan fits]
-  (let [half (fn [k]
-               (when-let [fit (get fits k)]
-                 (some-> (frames/concatenate-frames (get plan k)) (fit-region fit))))]
-    (frames/concatenate-frames (filterv some? [(half :L) (frames/concatenate-frames (:whole plan)) (half :R)]))))
+  (frames/concatenate-frames (pieces plan fits)))
 
 (defn projector-frame
   "What pid draws of the tick's cues (spec §6), before its projector
@@ -200,16 +206,17 @@
    reaches pid. When it would draw halves its safe area has no room for
    (routing :regions nil, S-9), it draws its whole content only, a picture
    on both halves among it, once, and says :no-room? true (with :frame []
-   when there is nothing else)."
+   when there is nothing else). Every cue's pieces are joined in one pass,
+   which is the cues' builds joined: a join of joins is the join of their
+   frames."
   [cues routing pid]
   (when-let [out (get-in routing [:outputs pid])]
     (let [per-cue (mapv #(pictures (:zone-frames %) routing pid) cues)]
       (when (some seq per-cue)
         (let [regions (:regions out)
               split? (boolean (and regions (tagged-apart? (into [] cat per-cue))))
-              plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)
-              built (into [] (keep #(build % regions)) plans)]
-          (cond-> {:frame (or (frames/concatenate-frames built) [])
+              plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)]
+          (cond-> {:frame (or (frames/concatenate-frames (into [] (mapcat #(pieces % regions)) plans)) [])
                    :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
             (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true)))))))
 
@@ -232,8 +239,7 @@
   [zone-frames routing pid]
   (let [halves? (some? (get-in routing [:outputs pid :regions]))
         times (memoize (fn [k]
-                         (let [regions (into [] (comp (mapcat #(rig/resolve-ref routing %))
-                                                      (filter #(= pid (nth % 0)))
+                         (let [regions (into [] (comp (mapcat #(rig/resolve-ref-for routing % pid))
                                                       (map #(nth % 1)))
                                              (rig/key-refs k))]
                            (cond (empty? regions) 0

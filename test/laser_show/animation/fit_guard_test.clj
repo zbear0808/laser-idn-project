@@ -290,24 +290,35 @@
 ;; Seeded properties (invariant 6)
 
 (defn- random-frame
-  "A frame of runs, dark points between them: lit stretches that are
-   straight, round, zigzag (corners) or each place twice (dwells)."
+  "A frame of runs, dark points between them and after the last: lit
+   stretches that are straight, round, zigzag (corners) or each place twice
+   (dwells); dark stretches of up to 2 points, or now and then up to 11; and
+   now and then a point of an odd colour: 5e-7 (under blanked?'s 1e-6, so
+   dark), NaN in one channel (lit by the other two) or in all three (dark)."
   [^java.util.Random rng]
-  (vec (mapcat (fn [_]
-                 (let [n (.nextInt rng 400)
-                       kind (.nextInt rng 4)
-                       x0 (- (.nextDouble rng) 0.5) y0 (- (.nextDouble rng) 0.5)
-                       c [(.nextDouble rng) (.nextDouble rng) (+ 0.1 (.nextDouble rng))]
-                       run (vec (for [i (range n)]
-                                  (let [[x y] (case kind
-                                                0 [(+ x0 (* i 0.001)) y0]
-                                                1 [(+ x0 (* 0.3 (Math/cos (* i 0.05)))) (+ y0 (* 0.3 (Math/sin (* i 0.05))))]
-                                                2 [(+ x0 (* 0.002 i)) (+ y0 (* 0.01 (mod i 2)))]
-                                                [(+ x0 (* 0.001 (quot i 2))) y0])]
-                                    (into [x y] c))))
-                       gap (repeatedly (.nextInt rng 3) #(dark (- (.nextDouble rng) 0.5) (- (.nextDouble rng) 0.5)))]
-                   (concat gap run)))
-               (range (inc (.nextInt rng 6))))))
+  (let [gap (fn [] (vec (repeatedly (.nextInt rng (if (zero? (.nextInt rng 5)) 12 3))
+                                    #(dark (- (.nextDouble rng) 0.5) (- (.nextDouble rng) 0.5)))))
+        odd (fn [[x y :as pt]]
+              (case (.nextInt rng 60)
+                0 [x y 5e-7 5e-7 5e-7]
+                1 (assoc pt 3 ##NaN)
+                2 [x y ##NaN ##NaN ##NaN]
+                pt))
+        runs (vec (for [_ (range (inc (.nextInt rng 6)))]
+                    (let [g (gap)
+                          n (.nextInt rng 400)
+                          kind (.nextInt rng 4)
+                          x0 (- (.nextDouble rng) 0.5) y0 (- (.nextDouble rng) 0.5)
+                          c [(.nextDouble rng) (.nextDouble rng) (+ 0.1 (.nextDouble rng))]]
+                      (into g (map (fn [i]
+                                     (odd (let [[x y] (case kind
+                                                        0 [(+ x0 (* i 0.001)) y0]
+                                                        1 [(+ x0 (* 0.3 (Math/cos (* i 0.05)))) (+ y0 (* 0.3 (Math/sin (* i 0.05))))]
+                                                        2 [(+ x0 (* 0.002 i)) (+ y0 (* 0.01 (mod i 2)))]
+                                                        [(+ x0 (* 0.001 (quot i 2))) y0])]
+                                            (into [x y] c)))))
+                            (range n)))))]
+    (into (into [] cat runs) (gap))))
 
 (defn- subsequence?
   "Are ys, by (k point), in xs, in order?"
@@ -359,3 +370,92 @@
           (doseq [low? [true false]]
             (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
               (is (= low? (:low? (fg/smooth prev fit))) "a frame with no lit point never sets or clears low"))))))))
+
+
+;; Thinning as it was before its indexes were primitive (plans/2026-12-04-frame-copying)
+
+(defn- lit-as-before?
+  "Not t/blanked? as 8b3f8bac had it: a channel at 1e-6 or more."
+  [p]
+  (or (>= (p 2) 1e-6) (>= (p 3) 1e-6) (>= (p 4) 1e-6)))
+
+(defn- mask-as-before
+  "fit-guard/keep-mask as 8b3f8bac had it: each point and its neighbours
+   read by index, with its same-place? (1e-6) and corner? (cos 45° as
+   0.7071)."
+  [frame]
+  (let [frame (vec frame)
+        n (count frame)
+        mask (boolean-array n)
+        same-place? (fn [p q]
+                      (and (< (Math/abs (- (double (nth p 0)) (double (nth q 0)))) 1e-6)
+                           (< (Math/abs (- (double (nth p 1)) (double (nth q 1)))) 1e-6)))
+        corner? (fn [prev p next]
+                  (let [ax (- (double (nth p 0)) (double (nth prev 0)))
+                        ay (- (double (nth p 1)) (double (nth prev 1)))
+                        bx (- (double (nth next 0)) (double (nth p 0)))
+                        by (- (double (nth next 1)) (double (nth p 1)))]
+                    (< (+ (* ax bx) (* ay by))
+                       (* 0.7071 (Math/sqrt (+ (* ax ax) (* ay ay))) (Math/sqrt (+ (* bx bx) (* by by)))))))]
+    (dotimes [i n]
+      (let [p (nth frame i)]
+        (aset mask i
+              (boolean
+               (or (not (lit-as-before? p))
+                   (zero? i)
+                   (= i (dec n))
+                   (let [prev (nth frame (dec i))
+                         next (nth frame (inc i))]
+                     (or (not (lit-as-before? prev))
+                         (not (lit-as-before? next))
+                         (same-place? p prev)
+                         (same-place? p next)
+                         (corner? prev p next))))))))
+    mask))
+
+(defn- thinned-as-before
+  "fit-guard/thin as 8b3f8bac had it, boxed indexes and all, its mask
+   (mask-as-before) and lit test (lit-as-before?) too: what the primitive
+   one must still give."
+  [frame k]
+  (let [frame (vec frame)
+        mask (mask-as-before frame)
+        lit? lit-as-before?
+        runs (let [n (count frame)]
+               (loop [i 0 run (transient []) runs (transient [])]
+                 (if (= i n)
+                   (persistent! (cond-> runs (pos? (count run)) (conj! (persistent! run))))
+                   (if (lit? (nth frame i))
+                     (recur (inc i) (if (aget ^booleans mask i) run (conj! run i)) runs)
+                     (recur (inc i) (transient [])
+                            (cond-> runs (pos? (count run)) (conj! (persistent! run))))))))
+        shares (fn [k counts]
+                 (let [total (reduce + counts)
+                       base (mapv #(quot (* k %) total) counts)
+                       rems (mapv #(rem (* k %) total) counts)
+                       extra (set (take (- k (reduce + base))
+                                        (sort-by (fn [i] [(- (long (rems i))) i]) (range (count counts)))))]
+                   (into [] (map-indexed (fn [i b] (if (extra i) (inc b) b))) base)))
+        total (reduce + (map count runs))
+        k (min (long k) total)]
+    (if (<= k 0)
+      frame
+      (let [gone (boolean-array (count frame))]
+        (doseq [[run q] (map vector runs (shares k (mapv count runs)))
+                :let [c (count run)]]
+          (dotimes [j c]
+            (when (> (quot (* (inc j) q) c) (quot (* j q) c))
+              (aset gone (long (nth run j)) true))))
+        (into [] (keep-indexed (fn [i p] (when-not (aget gone i) p))) frame)))))
+
+(deftest thin-takes-out-the-points-it-did-test
+  (let [rng (java.util.Random. 20261204)]
+    (dotimes [_ 2000]
+      (let [frame (random-frame rng)
+            n (count frame)]
+        (is (= (vec (mask-as-before frame)) (vec (fg/keep-mask frame))) (str "the mask of " n " points"))
+        (doseq [k [0 1 2 (quot n 7) (quot n 3) (quot n 2) n (* 2 n) (.nextInt rng (inc (* 2 n)))]]
+          (is (= (thinned-as-before frame k) (fg/thin frame k)) (str k " of " n " points")))))
+    (is (= (thinned-as-before keeper-frame 2) (fg/thin keeper-frame 2)) "the keeper frame")
+    (is (= [] (fg/thin [] 5)) "no points")
+    (is (= (vec (repeat 4 (dark 0.0 0.0))) (fg/thin (repeat 4 (dark 0.0 0.0)) 3)) "dark only: nothing to take")))
