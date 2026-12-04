@@ -1,6 +1,6 @@
 # Lane F · CI and tooling
 
-**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 06 #1, #2, #4, #5, #6, #7, #12, #13; 06 Q1, Q2 (not decision 25's part), Q3 steps 1 and 4, M1
 
 Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the branch `improvement-review/f-ci`: items 0.2, 0.1, 0.6 and 0.10 of its § 3. Each is a tier-1 brief (planning guide, "How much plan"); the findings and proposals are in [06-testing-build-tooling.md](06-testing-build-tooling.md).
@@ -8,8 +8,15 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 ## Start here
 
 - Items, in this order: **0.2** the jar starts in CI, with one logger; **0.1** CI results you can trust, without decision 25's part; **0.6** the docs test on docs-only pushes; **0.10** a one-shot headless probe for agents.
-- Done: 0.2 (`b72c2f85`, `c71a43bb`); 0.1 (`793b6988`, `58466051`); 0.6 (`4f951efa`, `ba2f6f50`).
-- Next is 0.10: the shared isolation, the probe and its alias, its tests, then the skills.
+- Done, all four: 0.2 (`b72c2f85`, `c71a43bb`); 0.1 (`793b6988`, `58466051`); 0.6 (`4f951efa`, `ba2f6f50`); 0.10 (`1920a83a`, `4754dae2`, `14d835d3`). Each As built names its tests and results. Nothing was stopped on.
+- The integrator owes:
+  - the whole UI suite under the new `with-app`: 0.1's "must watch" list;
+  - the first CI run: the jar's start (0.2), master's runs no longer cancelled (0.1), the `docs` job on a push with code and on a docs-only one (0.6), and the dev-mode step with the probe tests (0.10). Locally, actionlint passed every changed workflow.
+- Where lanes meet:
+  - `deps.edn`: `:deps` (beat-carabiner, timbre) and the new `:probe` alias.
+  - `test/laser_show/ui_test/fixtures.clj`: `with-app` and `with-toolkit` are rewritten, and lane E's new UI tests mount under them. `with-app` redefines `#'laser-show.app/starter-state` (private, lane A's `app.clj`), so a rename there breaks the fixture.
+  - Only this lane touches `build-and-test.yml`, `commit-trailers.yml`, the runner and `.agents/skills/`.
+- Follow on from here: 02 Q5 (item 3.2), now that the jar reads `logback.xml`; L1 (item 2.11), the smoke on each OS's jar; decision 25 (macOS on a push) and decision 26 (`plans_check --strict`, the 8 headers).
 - No workflow runs locally: each item's "CI owes" says what only a CI run shows.
 
 ## 0.2 · Start the shipped jar in CI, with one logger
@@ -63,7 +70,7 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 
 ### As built
 - `793b6988` ci: on master the group also names the commit (`github.sha`), with `cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}`. The review's line alone still lets a third push cancel the second's waiting run (GitHub's concurrency docs: "at most one … pending"). The comment quotes 47021315687 and 46999844431 and names decision 25; which tests macOS runs is unchanged. actionlint: clean.
-- `58466051` test(ui): `with-app` mounts `fitted` starter state (`headless-window`, 1000 × 800, in the state and its saved baseline). `app/starter-state` is redefined while it runs, so a test's own `(app/start-test!)` fits too. `menu_bar_test.clj`'s fit is gone.
+- `58466051` test(ui): `with-app` mounts the starter state `fitted` to `headless-window` (1000 × 800), in the state and in its saved baseline. `app/starter-state` is redefined while it runs, so a test's own `(app/start-test!)` fits too. `menu_bar_test.clj`'s fit is gone.
   - FX errors: checked as the test ends (at `:end-test-var`, still mounted: screenshot) and after `stop!` (reported with the test bound). What was thrown before the mount, or around a namespace, is logged, not dropped, and no longer reaches `cleanupStages`.
   - The check is `ui/sync-fx!` (two rounds) and then a no-op `WaitForAsyncUtils/async`, which throws what TestFX holds; `checkException` would wait five rounds a test.
   - Red first: the window was 1200 × 800 at (−100, 67). The next test's click got the exception thrown before both tests, and the namespace's run then ended in `cleanupStages` with the other one: no summary.
@@ -115,3 +122,15 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 **CI owes.** The dev-mode step with `-n laser-show.probe-test`.
 
 ### As built
+- `1920a83a` test: NEW `laser-show.test-support.isolation`, with `isolate-rig-file!` and `isolate-addons-dir!` moved from the runner and made public, `isolate!` (the runner's `-main`, the probe) and `isolated` (`with-app`, which clears what it set).
+  - A REPL-style run (`clojure.test/run-tests` of a test under `with-app`, no runner): both properties unset before, temp folders during the test, unset after.
+  - `laser-show.test-runner-test` green; the fixture, add-ons Settings and menu bar UI tests: 15 tests, 119 assertions, 0 failures. The one error they log is the fixture test's own exception from before its nested tests.
+- `4754dae2` feat(dev): NEW `laser-show.probe` and the `:probe` alias. `run-script` returns 0 or 1, so the tests call it in their own JVM; `-main` exits with it. Plorer's `shot!` takes a folder. The dev-mode step runs `-n laser-show.probe-test`; actionlint is clean.
+  - Red: with the probe's `isolate!` skipped, the isolation test failed on `~/LaserShowProjects/rig.edn` and `…/addons`. Those are only paths: nothing reads or writes them in test mode, and the folder doesn't exist on this machine.
+  - Green: CI's dev-mode command on `:mac-arm` (renderer wiring, output watch, probe and docs tests): 12 tests, 92 assertions. Without `:dev` the probe tests skip: 5 tests with the runner's, 0 failures.
+  - By hand, with the skill's example script, `clj -M:mac-arm:dev:test-ui-headless:probe <script>` exited 0. `watch!` saw frames, `:violations []` and `:close-arrived? true`. The screenshot's path was printed, and the PNG shows the main window with A1 playing. A script that throws exited 1, with clojure.main's one-line summary and the trace.
+- `14d835d3` docs(agents): the app-repl skill's "A one-shot probe, no REPL", with the macOS and Windows commands, and its description; plorer's `shot!` row, and a pointer to the probe. The docs test with `:dev` was green (in the dev-mode run above).
+- Left:
+  - The PowerShell command hasn't run: there is no Windows machine here.
+  - The probe's window is the app's own 1200 × 800 (no fixture fits it), so a probe that goes fullscreen can meet 47019268154's blit error.
+  - `helpers.clj` fails kondo at `:59` (`Platform/runLater`) and `:260` (`Thread/sleep`), as at HEAD; CI doesn't lint `.agents/` (06 Q6 step 3).
