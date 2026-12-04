@@ -51,8 +51,9 @@
 (defn menu-model
   "The Target menu's rows for ctx, as data: each {:kind :text :checked?
    :target} (:target is what a click sets), :kind one of :inherit :master
-   :ref (All) :header :zone :group :separator :combine (its :rows, each a
-   ref ticked or not, :target the own target with it toggled) :pin. ctx:
+   :nowhere (Past the lanes' Nowhere) :ref (All) :header :zone :group
+   :separator :combine (its :rows, each a ref ticked or not, :target the
+   own target with it toggled) :pin. ctx:
    {:scope :own (the level's own target; nil: it inherits) :inherited (the
    resolution it would inherit, for Inherit's text) :names (targets/names)
    :zone-map (the map in use) :zones (the zones the show uses) :audience
@@ -180,6 +181,12 @@
 
 ;; The chip
 
+(defn- nowhere?
+  "Does a zone of target t go nowhere under zone-map (zones revisions
+   ZV2)?"
+  [zone-map t]
+  (boolean (some #(targets/goes-nowhere? zone-map %) (targets/target-refs t))))
+
 (defn chip-text
   "What a chip says: the target the level ends up with (its own, else the
    inherited one, in brackets); compact? (the timeline's rows) just the
@@ -187,10 +194,9 @@
    (zones revisions ZV2)."
   [names zone-map own inherited compact?]
   (let [t (or (targets/normalize-target own) (:target inherited))
-        refs (targets/target-refs t)
         text (if compact?
-               (cond-> (str/join " + " (map #(targets/ref-name names %) refs))
-                 (some #(targets/goes-nowhere? zone-map %) refs) (str " ⚠"))
+               (cond-> (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
+                 (nowhere? zone-map t) (str " ⚠"))
                (targets/target-text names zone-map t))
         text (if (str/blank? text) "All" text)]
     (if (some? (targets/normalize-target own)) text (str "(" text ")"))))
@@ -212,7 +218,8 @@
    inherited), its menu menu-items of the scope's rows. Props: :id :scope
    :own (the level's own target) :inherited (what it would inherit, a
    resolution) :on-set (an event map; a choice adds :target) :tooltip
-   :compact? (the timeline's rows: the zone letters, and a width it keeps
+   :compact? (the timeline's rows: the zones' and groups' names, marked
+   missing when a zone among them goes nowhere, and a width it keeps
    to)."
   [{:keys [fx/context id scope own inherited on-set tooltip compact?]}]
   (let [{:keys [names zone-map] :as ctx} (menu-context context)
@@ -222,7 +229,8 @@
         ;; that names nothing is empty (06 SQ-13), and its Past the lanes
         ;; that names nothing sends the zones past the lanes nowhere
         empty-lane? (and (nil? own) (= :lane scope))
-        missing? (or empty-lane? (some :missing? rows))]
+        missing? (or empty-lane? (some :missing? rows)
+                     (and compact? (nowhere? zone-map (or own (:target inherited)))))]
     (cond-> {:fx/type :menu-button
              :text (cond
                      (and (nil? own) (= :show scope)) "All"

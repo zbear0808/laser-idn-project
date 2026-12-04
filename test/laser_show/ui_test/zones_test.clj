@@ -325,6 +325,18 @@
 (defn- has-class? [selector cls]
   (ui/on-fx-thread #(boolean (some-> ^javafx.scene.Node (ui/query selector) .getStyleClass (.contains cls)))))
 
+(deftest compact-chip-marks-a-zone-that-goes-nowhere-test
+  (testing "zones revisions ZV2: a header chip whose zone goes nowhere is marked as a gone group's is"
+    (open-timeline!)
+    (ui/wait-for! #(and (has-class? "#timeline-track-target-0" "target-chip-missing")
+                        (has-class? "#timeline-track-target-1" "target-chip-missing")))
+    (is (has-class? "#timeline-track-target-1" "target-chip-missing") "C ⚠, inherited")
+    (is (not (has-class? "#timeline-track-target-2" "target-chip-missing")) "(All)")
+    (testing "a zone with a lane"
+      (fire-item! "#timeline-track-target-0" "B → Right")
+      (ui/wait-for! #(not-any? (fn [i] (has-class? (str "#timeline-track-target-" i) "target-chip-missing")) [0 1]))
+      (is (not (has-class? "#timeline-track-target-1" "target-chip-missing"))))))
+
 (deftest grid-badge-and-column-target-test
   (events/write-state! #(-> %
                             (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
@@ -801,4 +813,4 @@
       (ui/assert-text! "#target-chip-item" "Beams → Left")
       (is (some #{"✓ Beams → Left"} (item-texts "#target-chip-item")))
       (is (some #{"Pin: Beams → Left"} (item-texts "#target-chip-item")) "Pin says it by its name too")
-      (is (not-any? #(and % (str/includes? % "A ·")) (item-texts "#target-chip-item")) "no letters"))))
+      (is (not-any? #(and % (re-find #"\bA\b" %)) (item-texts "#target-chip-item")) "no letters"))))
