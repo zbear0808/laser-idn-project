@@ -1626,7 +1626,7 @@
       (doseq [i [7 8]]
         (is (some #(re-find #"reaches the audience through All" (second %)) (rows i)) "the virtual projector, then its projector"))
       (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 9)))
-      (is (has? 10 [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: A · Beams)"]) "a zone by its label")
+      (is (has? 10 [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: Beams)"]) "a zone by its name (zones revisions ZV3)")
       (is (has? 11 [:info "Shapes: B4 (Zone pattern) doesn't move under Unison"]) "the map the show is on")
       (is (has? 12 [:warn "Two vibes are called Shapes"])))))
 
@@ -1698,7 +1698,7 @@
                (for [i (range 1 65)]
                  [(str "a rate of " (* 0.125 i)) #(assoc-in % (conj pattern :rate) (* 0.125 i)) 0])
                [["a key learned for Zone step" #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step}) 0]
-                ["a zone's label" #(assoc-in % [:zones :labels :zone/a] "Beams") 0]
+                ["a zone's name, which the fold says (zones revisions ZV3)" #(assoc-in % [:zones :labels :zone/a] "Beams") all]
                 ["the pattern's steps" #(assoc-in % (conj pattern :steps) [[:zone/a] [] [:zone/b]]) 0]
                 ["the laser's scan rate" #(assoc-in % [:projectors :p1 :scan-rate] 30000) 0]
                 ["a switch to Unison waiting for beat 4" #(assoc-in % [:zone-map :pending] {:map :map/unison :at-beat 4.0}) 0]
@@ -2113,23 +2113,23 @@
   (let [ctx (context badge-state)
         tip #(fx/sub-ctx ctx subs/cell-target-tooltip %1 %2)]
     (testing "zones by letter; the tooltip names their lanes in the map in use"
-      (is (= {:zones "A B" :pins nil :inherited? false} (badge-of ctx 0 0)))
-      (is (= "A · Beams → Left · B → Right (map: Left / Right)" (tip 0 0))))
+      (is (= {:zones "Beams B" :pins nil :inherited? false} (badge-of ctx 0 0)) "zone A by its name (zones revisions ZV3)")
+      (is (= "Beams → Left · B → Right (map: Left / Right)" (tip 0 0))))
     (testing "pinned"
       (is (= {:zones nil :pins "L/R" :inherited? false} (badge-of ctx 1 0)))
       (is (= "Pinned: ignores the zone map" (tip 1 0))))
     (testing "all of it inherited from its column: dim, and the tooltip says from where"
-      (is (= {:zones "A" :pins nil :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
-      (is (= "A · Beams → Left (map: Left / Right) · from column 3" (tip 2 0))))
+      (is (= {:zones "Beams" :pins nil :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
+      (is (= "Beams → Left (map: Left / Right) · from column 3" (tip 2 0))))
     (testing "All: no badge; a switched-off item doesn't count"
       (is (nil? (badge-of ctx 3 0)))
       (is (nil? (tip 3 0))))
     (testing "a union"
-      (is (= {:zones "A+B" :pins nil :inherited? false} (badge-of ctx 4 0)))
-      (is (= "A + B → Left + Right (map: Left / Right)" (tip 4 0))))
+      (is (= {:zones "Beams+B" :pins nil :inherited? false} (badge-of ctx 4 0)))
+      (is (= "Beams + B → Left + Right (map: Left / Right)" (tip 4 0))))
     (testing "a zone and a group; a switched-off group's content doesn't count"
-      (is (= {:zones "A" :pins "Graph…" :inherited? false} (badge-of ctx 5 0)))
-      (is (= "A · Beams → Left (map: Left / Right) · Graphics (pinned)" (tip 5 0))))
+      (is (= {:zones "Beams" :pins "Graph…" :inherited? false} (badge-of ctx 5 0)))
+      (is (= "Beams → Left (map: Left / Right) · Graphics (pinned)" (tip 5 0))))
     (testing "an empty cell"
       (is (nil? (badge-of ctx 6 0)))
       (is (nil? (tip 6 0))))))
@@ -2150,8 +2150,8 @@
         (is (identical? (get-in before [cell :display]) (get-in after [cell :display])) (str cell))))
     (testing "only the tooltips of badges with a zone change"
       (is (identical? (get-in before [[1 0] :tip]) (get-in after [[1 0] :tip])) "pinned: it doesn't read the map")
-      (is (= "A · Beams → Odd · B → Even (map: Odd / Even)" (get-in after [[0 0] :tip])))
-      (is (= "A + B → Odd + Even (map: Odd / Even)" (get-in after [[4 0] :tip]))))))
+      (is (= "Beams → Odd · B → Even (map: Odd / Even)" (get-in after [[0 0] :tip])))
+      (is (= "Beams + B → Odd + Even (map: Odd / Even)" (get-in after [[4 0] :tip]))))))
 
 
 ;; Zone map pads (zones plan Z4, 06 §7.4)
@@ -2794,7 +2794,7 @@
         ctx (context s)
         sg (fx/sub-ctx ctx subs/step-grid target)]
     (testing "rows with where they go under the map in use"
-      (is (= [{:ref :zone/a :text "A · Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → nothing ⚠"}
+      (is (= [{:ref :zone/a :text "Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → nothing ⚠"}
               {:ref :graphics :text "Graphics"}]
              (:rows sg))))
     (is (= g1 (:id sg)) "the pattern's id, for the playhead")

@@ -338,6 +338,16 @@
       (is (= ["Lane 2 is empty: zone B goes nowhere."] (zone-maps/map-warnings {:lanes [:auto/left nil] :overrides {:zone/d :all}} ctx)))
       (is (= [] (zone-maps/map-warnings {:lanes [:auto/left nil] :overrides {:zone/b :all :zone/d :all}} ctx))
           "an empty lane whose zone has an override sends nothing nowhere"))
+    (testing "zones revisions ZV3: a zone by its name"
+      (let [named (assoc ctx :names (targets/names [{:id :all :name "All" :kind :all} {:id :auto/left :name "Left" :kind :auto}]
+                                                   {:zone/b "Fans" :zone/d "Drops"}))]
+        (is (= ["Lane 2 is empty: zone Fans goes nowhere."
+                "Zone Drops goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."]
+               (zone-maps/map-warnings {:lanes [:auto/left nil]} named)))
+        (is (= ["Zone Drops goes nowhere: Left / Right has 2 lanes. Duplicate it to send Drops somewhere."]
+               (zone-maps/map-warnings (zone-maps/map-by-id {} :map/left-right) (assoc named :reach {:auto/left 1 :auto/right 1}))))
+        (is (= ["Override Drops → Front: Front no longer exists."]
+               (zone-maps/map-warnings {:lanes [:all :all] :overrides {:zone/d :front}} (assoc named :reach {:all 3}))))))
     (testing "Past the lanes is a lane: gone, no projector, the audience (§7.2)"
       (is (= [] (zone-maps/map-warnings {:lanes [:auto/left :all] :past-lanes :all} ctx)))
       (is (= ["Lane 2 (Graphics) has no projector: zone B goes nowhere."

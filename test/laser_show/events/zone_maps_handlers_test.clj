@@ -218,6 +218,30 @@
             (is (= :map/unison (get-in sel [:ui :zone-maps :selected])))
             (is (= (history/undo-label (:history s6)) (history/undo-label (:history sel))))))))))
 
+(deftest zone-names-are-unique-test
+  (let [named (run (fresh) {:event/type :zones/set-label :zone :zone/a :label "Beams"})]
+    (testing "zones revisions ZV3 (§7.3): a name another zone has, trimmed and in any case, is refused with a notice"
+      (let [s (run named {:event/type :zones/set-label :zone :zone/b :label "  beams "})]
+        (is (= {:zone/a "Beams"} (get-in s [:zones :labels])) "nothing else changes")
+        (is (= "Zone A is already called Beams" (get-in s [:ui :notice :text])))
+        (is (= (history/undo-label (:history named)) (history/undo-label (:history s))) "no undo step")))
+    (testing "and so is another zone's letters"
+      (let [s (run (fresh) {:event/type :zones/set-label :zone :zone/b :label "a"})]
+        (is (= {} (get-in s [:zones :labels])))
+        (is (= "A is already a zone" (get-in s [:ui :notice :text]))))
+      (is (= "C is already a zone" (get-in (run named {:event/type :zones/set-label :zone :zone/b :label "c"}) [:ui :notice :text]))
+          "C, the next new zone, too")
+      (is (= "D is already a zone"
+             (get-in (run (assoc-in named [:grid :column-targets 0] :zone/d) {:event/type :zones/set-label :zone :zone/b :label "D"})
+                     [:ui :notice :text]))
+          "D, which the show uses"))
+    (testing "a zone may keep its own name in another case, or its own letters"
+      (is (= {:zone/a "BEAMS"} (get-in (run named {:event/type :zones/set-label :zone :zone/a :label "BEAMS"}) [:zones :labels])))
+      (is (= {:zone/a "Beams" :zone/b "B"} (get-in (run named {:event/type :zones/set-label :zone :zone/b :label "B"}) [:zones :labels]))))
+    (testing "a name no other zone has, and a long one that only looks like letters, are set; a blank one clears"
+      (is (= {:zone/a "Beams" :zone/b "Fans"} (get-in (run named {:event/type :zones/set-label :zone :zone/b :label "Fans"}) [:zones :labels])))
+      (is (= {} (get-in (run named {:event/type :zones/set-label :zone :zone/a :label " "}) [:zones :labels]))))))
+
 (deftest set-past-lanes-test
   (let [s1 (run (fresh) {:event/type :zone-maps/create})
         id (get-in s1 [:ui :zone-maps :selected])]

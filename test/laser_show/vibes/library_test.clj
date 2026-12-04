@@ -225,7 +225,13 @@
         text "Shapes: A2 reaches the audience through Zone B (the Crowd sweep map sends it to Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"]
     (is (some #(= {:level :warn :vibe :vibe-1 :text text} %) (library/lint s)))
     (is (not-any? #(= text (:text %)) (library/lint (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)))
-        "unless the vibe allows the audience")))
+        "unless the vibe allows the audience")
+    (testing "zones revisions ZV3: a zone by its name"
+      (is (some #(= "Shapes: A2 reaches the audience through Zone Fans (the Crowd sweep map sends it to Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
+                    (:text %))
+                (library/lint (assoc-in s [:zones :labels :zone/b] "Fans"))))
+      (is (some #(= "Shapes: A1 draws into Zone Drops, which goes nowhere under Left / Right" (:text %))
+                (library/lint (-> (on (starter) [0 0] :zone/c) (assoc-in [:zones :labels :zone/c] "Drops"))))))))
 
 
 ;; Zone patterns and the audience (zones plan Z5, 07 §8.8, V10 A)

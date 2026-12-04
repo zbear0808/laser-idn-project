@@ -21,12 +21,12 @@
                               (assoc-in [:zones :labels :zone/a] "Beams")))
     (ui/click! robot "#preview-zone-label-0")
     (ui/wait-for! #(= 0 (get-in (state/get-raw-state) [:ui :preview-zone-selector-open])))
-    (ui/assert-text! "#preview-zone-option-0-zone-a .label" "A · Beams")
+    (ui/assert-text! "#preview-zone-option-0-zone-a .label" "Beams")
     (is (nil? (ui/query "#preview-zone-option-0-zone-b")) "only the zones the show uses")
     (ui/assert-visible! "#preview-zone-option-0-all")
     (ui/click! robot "#preview-zone-option-0-zone-a")
     (ui/wait-for! #(= {:target :zone/a} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
-    (ui/assert-text! "#preview-zone-label-0 .label" "A · Beams")))
+    (ui/assert-text! "#preview-zone-label-0 .label" "Beams")))
 
 (deftest picker-selects-a-zone-named-only-in-a-pattern-test
   ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue, column or show target

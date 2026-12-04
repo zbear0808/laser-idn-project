@@ -4,6 +4,7 @@
    app state, no FX toolkit, no OS clipboard."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest testing is]]
+            [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]))
 
 (def ^:private item
@@ -149,3 +150,15 @@
     (is (= mine (get-in (clipboard/adopt (assoc-in empty-state [:ui :clipboard] mine) theirs) [:ui :clipboard]))
         "a copy made while the read was out wins")
     (is (identical? empty-state (clipboard/adopt empty-state nil)) "nothing read: nothing changes")))
+
+(deftest pasted-cue-keeps-its-zone-places-test
+  (testing "zones revisions ZV3 (Q-ZV6 A, §7.3): copied where zone A is Beams, pasted where it is Fans"
+    (let [cue {:items [(assoc item :target :zone/a)] :target [:zone/a :zone/b]}
+          text (clipboard/->system-text (clipboard/cell-clip :cue-chain cue 5))
+          pasted (clipboard/payload (clipboard/<-system-text text) :cue-chain)
+          here (targets/names [] {:zone/a "Fans"})]
+      (is (= :zone/a (get-in pasted [:items 0 :target])) "the place, not the name, travels")
+      (is (= [:zone/a :zone/b] (:target pasted)))
+      (is (not (str/includes? text "Beams")) "no name goes with it")
+      (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names zone A")
+      (is (= "Fans + B" (targets/target-text here nil (:target pasted)))))))

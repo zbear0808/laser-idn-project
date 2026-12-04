@@ -111,11 +111,11 @@
                             (assoc-in [:grid :column-targets] {0 :zone/a})
                             (assoc-in [:zones :labels :zone/a] "Beams")))
   (open-editor! 0 0)
-  (ui/assert-text! "#target-chip-item" "(A · Beams → Left)")
+  (ui/assert-text! "#target-chip-item" "(Beams → Left)")
   (ui/assert-text! "#target-from-item" "from column 1")
-  (ui/assert-text! "#target-chip-cue" "(A · Beams → Left)")
+  (ui/assert-text! "#target-chip-cue" "(Beams → Left)")
   (ui/assert-text! "#target-from-cue" "from column 1")
-  (is (= "✓ Inherit (A · Beams → Left · from column 1)" (first (item-texts "#target-chip-item"))))
+  (is (= "✓ Inherit (Beams → Left · from column 1)" (first (item-texts "#target-chip-item"))))
   (testing "the cue's own target: the item says it comes from the cue"
     (fire-item! "#target-chip-cue" "B → Right")
     (ui/wait-for! #(= :zone/b (:target (cue 0 0))))
@@ -488,7 +488,7 @@
       (fire-item! "#target-chip-show" "Graphics")
       (ui/wait-for! #(= :graphics (get-in (app-state) [:config :default-target])))
       (ui/assert-text! "#target-chip-show" "Graphics"))
-    (testing "a zone's label"
+    (testing "a zone's name"
       (ui/fill! robot "#zone-label-a" "Beams")
       (ui/submit! robot "#zone-label-a")
       (ui/wait-for! #(= "Beams" (get-in (app-state) [:zones :labels :zone/a]))))
@@ -514,7 +514,7 @@
       (ui/wait-for! #(= [:auto/left :graphics] (get-in (app-state) [:zone-maps :map/custom-1 :lanes])))
       (ui/wait-for! #(some #{"Lane 2 (Graphics) has no projector: zone B goes nowhere."} (texts "#zone-map-warnings .label"))))
     (testing "where each zone goes"
-      (ui/assert-text! "#zone-map-zones" "A · Beams → Left · B → Graphics"))
+      (ui/assert-text! "#zone-map-zones" "Beams → Left · B → Graphics"))
     (testing "a lane added, then taken out"
       (ui/click! robot "#zone-map-add-lane")
       (ui/wait-for! #(= [:auto/left :graphics :all] (get-in (app-state) [:zone-maps :map/custom-1 :lanes])))
@@ -523,14 +523,14 @@
     (testing "an override"
       (ui/click! robot "#zone-map-add-override")
       (ui/wait-for! #(= {:zone/a :all} (get-in (app-state) [:zone-maps :map/custom-1 :overrides])))
-      (ui/assert-text! "#zone-map-zones" "A · Beams → All (override) · B → Graphics")
+      (ui/assert-text! "#zone-map-zones" "Beams → All (override) · B → Graphics")
       (ui/click! robot "#zone-map-remove-override-a")
       (ui/wait-for! #(= {} (get-in (app-state) [:zone-maps :map/custom-1 :overrides]))))
     (testing "Use now; a group's details count the cues that reach it through the map"
       (ui/click! robot "#zone-map-use-now")
       (ui/wait-for! #(= :map/custom-1 (active-map)))
       (events/dispatch! {:event/type :zone-groups/select :group-id :auto/left})
-      (ui/wait-for! #(= "Used by 1 cue through Zone A" (ui/node-text "#zone-group-cue-usage"))))))
+      (ui/wait-for! #(= "Used by 1 cue through Zone Beams" (ui/node-text "#zone-group-cue-usage"))))))
 
 (deftest deleting-a-map-asks-first-test
   (let [robot (ui/robot)
@@ -756,3 +756,33 @@
     (fire-item! "#zone-map-past-lanes" "Nowhere")
     (ui/wait-for! #(not (contains? (get-in (app-state) [:zone-maps :map/custom-1]) :past-lanes)))
     (ui/assert-text! "#zone-map-past-lanes" "Nowhere")))
+
+
+;; Names in place of letters (zones revisions ZV3, Q-Z6 B, §7.3)
+
+(deftest named-zone-reads-its-name-everywhere-test
+  (let [robot (ui/robot)]
+    (uses-zone-a!)
+    (open-zones-tab!)
+    (testing "the map editor's row: the names, each field beside its letters"
+      (is (some #{"Zone names:"} (texts "#zone-maps-panel .label")))
+      (ui/fill! robot "#zone-label-a" "Beams")
+      (ui/submit! robot "#zone-label-a")
+      (ui/wait-for! #(= "Beams" (get-in (app-state) [:zones :labels :zone/a]))))
+    (testing "the map editor says it by its name"
+      (ui/wait-for! #(= "Beams → Left · B → Right" (ui/node-text "#zone-map-zones"))))
+    (testing "a name another zone has, or another zone's letters, is refused, and the field shows the name it has"
+      (ui/fill! robot "#zone-label-b" "beams")
+      (ui/submit! robot "#zone-label-b")
+      (ui/wait-for! #(= "Zone A is already called Beams" (get-in (app-state) [:ui :notice :text])))
+      (is (= {:zone/a "Beams"} (get-in (app-state) [:zones :labels])))
+      (ui/wait-for! #(= "" (ui/node-text "#zone-label-b")))
+      (ui/fill! robot "#zone-label-b" "A")
+      (ui/submit! robot "#zone-label-b")
+      (ui/wait-for! #(= "A is already a zone" (get-in (app-state) [:ui :notice :text])))
+      (ui/wait-for! #(= "" (ui/node-text "#zone-label-b"))))
+    (testing "the Target chip and its menu"
+      (open-editor! 0 0)
+      (ui/assert-text! "#target-chip-item" "Beams → Left")
+      (is (some #{"✓ Beams → Left"} (item-texts "#target-chip-item")))
+      (is (not-any? #(and % (str/includes? % "A ·")) (item-texts "#target-chip-item")) "no letters"))))

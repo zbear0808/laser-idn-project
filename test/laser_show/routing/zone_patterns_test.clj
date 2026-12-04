@@ -76,18 +76,19 @@
       (is (= :zone-map-cycle (:effect-id (zp/cycle-instance)))))))
 
 (deftest describe-test
-  (is (= "Alternate · A ⇄ B · 1 a beat" (zp/describe {:style :alternate :zones [:zone/a :zone/b] :rate 1.0} names)))
-  (is (= "Alternate · A C ⇄ B D · 1 a beat" (zp/describe {:style :alternate :zones abcd :rate 1.0} names)))
+  (is (= "Alternate · Beams ⇄ B · 1 a beat" (zp/describe {:style :alternate :zones [:zone/a :zone/b] :rate 1.0} names))
+      "zone A by its name, B by its letters (zones revisions ZV3)")
+  (is (= "Alternate · Beams C ⇄ B D · 1 a beat" (zp/describe {:style :alternate :zones abcd :rate 1.0} names)))
   (is (= "Chase · every laser · 2 a beat" (zp/describe {:style :chase :zones [:lane/lasers] :rate 2.0} names)))
-  (is (= "Shift · A → B → C → D · 1 every 2 beats" (zp/describe {:style :shift :zones abcd :rate 0.5} names)))
-  (is (= "Swap · A ⇄ B · on each HIT" (zp/describe {:style :swap :zones [:zone/a :zone/b] :step-on :hit :rate 1.0} names)))
+  (is (= "Shift · Beams → B → C → D · 1 every 2 beats" (zp/describe {:style :shift :zones abcd :rate 0.5} names)))
+  (is (= "Swap · Beams ⇄ B · on each HIT" (zp/describe {:style :swap :zones [:zone/a :zone/b] :step-on :hit :rate 1.0} names)))
   (is (= "Random · every laser → Graphics · 2 on each Zone step" (zp/describe {:style :random :zones [:lane/lasers :graphics] :step-on :zone-step :rate 2.0} names)))
   (is (= "Ping-pong · Left → Right · 1 a beat, backwards" (zp/describe {:style :ping-pong :zones [:auto/left :auto/right] :rate -1.0} names)))
   (is (= "Chase · no zones · still" (zp/describe {:style :chase :zones [] :rate 0.0} names)))
-  (is (= "Chase · A → Front (missing) · 1 a beat" (zp/describe {:style :chase :zones [:zone/a :front]} names)) "a group that's gone says so")
+  (is (= "Chase · Beams → Front (missing) · 1 a beat" (zp/describe {:style :chase :zones [:zone/a :front]} names)) "a group that's gone says so")
   (testing "a step grid (zones plan Z6): its length and its rows"
-    (is (= "Steps · 8 · A B" (zp/describe (:params (zp/preset-instance :steps :cell)) names)))
-    (is (= "Steps · 3 · A Graphics C" (zp/describe {:style :steps :zones [:zone/a :graphics :zone/c] :steps [[] [] []]} names)))
+    (is (= "Steps · 8 · Beams B" (zp/describe (:params (zp/preset-instance :steps :cell)) names)))
+    (is (= "Steps · 3 · Beams Graphics C" (zp/describe {:style :steps :zones [:zone/a :graphics :zone/c] :steps [[] [] []]} names)))
     (is (= "Steps · 0 · no zones" (zp/describe {:style :steps :zones []} names))))
   (testing "a Map cycle (07 §7.4)"
     (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
@@ -183,7 +184,7 @@
                :config {:input {:trigger-map {}}}}
         texts (fn [s params] (mapv (juxt :level :text) (zp/warnings s params names)))]
     (is (= [] (texts state {:style :alternate :zones [:zone/a :zone/b]})) "nothing to say")
-    (is (= [[:error "This pattern needs two zones (it has one: A · Beams)"]] (texts state {:style :alternate :zones [:zone/a]})))
+    (is (= [[:error "This pattern needs two zones (it has one: Beams)"]] (texts state {:style :alternate :zones [:zone/a]})))
     (is (= [[:error "This pattern needs two zones (it has none)"]] (texts state {:style :chase :zones []})))
     (is (= [[:warn "This pattern lists Front, which no longer exists"]] (texts state {:style :chase :zones [:zone/a :zone/b :front]})))
     (is (= [[:warn "This pattern: Graphics has no laser, so the picture vanishes on that step"]]
@@ -226,14 +227,18 @@
       (is (= [[:warn "This pattern: Graphics has no laser, so the picture vanishes on that step"]]
              (texts state {:style :chase :zones [:zone/a :graphics]}))
           "a place with a lane and no laser says so as before"))
+    (testing "zones revisions ZV3: a zone by its name"
+      (is (= [[:warn "This pattern: Drops goes nowhere under Left / Right, so the picture vanishes on that step"]]
+             (mapv (juxt :level :text) (zp/warnings state {:style :chase :zones [:zone/a :zone/b :zone/c]} (targets/names [] {:zone/c "Drops"}))))))
     (testing "the fold line says it"
-      (is (= (str "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; "
+      (is (= (str "This rig (3 lasers, Left / Right): Beams is Laser 1 and the left half of Laser 2; "
                   "B the right half of Laser 2 and Laser 3; C goes nowhere.")
-             (zp/fold-text state {:zones [:zone/a :zone/b :zone/c]} names)))
-      (is (= "This rig (3 lasers, Left / Right): C goes nowhere; A is Laser 1 and the left half of Laser 2."
+             (zp/fold-text state {:zones [:zone/a :zone/b :zone/c]} names))
+          "zone A by its name (zones revisions ZV3)")
+      (is (= "This rig (3 lasers, Left / Right): C goes nowhere; Beams is Laser 1 and the left half of Laser 2."
              (zp/fold-text state {:zones [:zone/c :zone/a]} names))
           "the first place that reaches a laser says is")
-      (is (= "This rig (1 laser, Left / Right): A is its left half, B its right half, C goes nowhere."
+      (is (= "This rig (1 laser, Left / Right): Beams is its left half, B its right half, C goes nowhere."
              (zp/fold-text (assoc state :projectors (lasers 1)) {:zones [:zone/a :zone/b :zone/c]} names))))))
 
 
