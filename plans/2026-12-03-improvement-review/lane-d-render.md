@@ -8,8 +8,8 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 ## Start here
 
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
-- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16 is built.
-- Next is 1.19's fix: `curve-value` interpolates, identity curves build no LUT.
+- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16 and 1.19 are built.
+- Next is 1.20: `eval-midi` reads the editor's channel.
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
@@ -44,7 +44,11 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 
 ### As built
 
-Nothing yet.
+- **Commits:** `2e1fe4b8` the `:calibration` metric, baseline 1,403,410 bytes per call on `47434a57`'s source (03 counted 1,403,522); `786912df` the fix, with the baseline lowered to 1,105,746 (−21 %: what is left is the identity Corner Pin, MR2's). The commit message says what users will see.
+- **Tests:** the three named ones failed first (7 failures: 0.5984 for 0.6, 256 levels of 1,001). After: calibration, effects-coverage, registry-property (default seeds), effects, multi-engine, effect-presets, legacy-shows and contact-sheet tests: 110 tests, 1,416 assertions, 0 failures; the scorecard green.
+- **Counts** (escape analysis off, scratch `curve_alloc.clj`, RGB Curves alone on 1,000 points): identity 306,970 → 9,306 bytes per call; a raised red curve 306,970 before and after (the point is made directly, each channel boxed once).
+- **Sheets:** `1.19-white-*` byte-identical at `47434a57` and `786912df`; `1.19-dim-*` (Intensity 0.003) differ in bytes but not to the eye: 0.003 is under one 8-bit step of the PNG. The numbers: Laser 1's calibrated frame peaks at 0.0 before (black) and 0.003 after, its render at 0.003 both times.
+- **Safety:** nothing on the safety list changes. The safety zone still runs after the calibration; a lit point's brightness moves by less than one LUT step, and no point is added or moved.
 
 ## 1.20 · The MIDI CC modulator follows the channel its editor shows (03 #5; QW4)
 
