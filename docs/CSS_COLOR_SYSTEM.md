@@ -176,7 +176,7 @@ The `laser-show.css.colors` namespace provides pure functions for color manipula
 
 ## Best Practices
 
-1. **Never use hardcoded hex values** - Always use accessor functions from `css/core.clj` or theme references in CSS modules
+1. **Never use hardcoded hex values** - Always use accessor functions from `css/core.clj` or theme references in CSS modules. A test holds each file under `src/laser_show/views/` and `src/laser_show/css/` (but `theme.clj`) to its count of colour literals, in `test-resources/colour-literal-baseline.edn`: hex colours, named ones (`white`, `Color/WHITE`) and colours made of numbers (`(Color/rgb 40 40 40)`, `rgba(0,0,0,0.5)`). The test (`test/laser_show/css/colour_literals_test.clj`) says what counts. A count only goes down: when a literal becomes a theme colour, set the file's count to the number the test prints, in the same commit. A new colour goes in `theme.clj`. Colours that are data, such as the zone group palette, are on the test's `palettes` list
 
 2. **Use semantic names** - Prefer `accent-success` over `green` for clarity
 
