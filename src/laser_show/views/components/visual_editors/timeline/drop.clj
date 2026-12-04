@@ -5,7 +5,8 @@
    hovering out. A drop is one stateless decision, unlike the
    press-move-release gestures in timeline.gesture.
    See plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8 §4.4."
-  (:require [laser-show.timeline.model :as model]))
+  (:require [laser-show.timeline.model :as model]
+            [laser-show.timeline.takes :as takes]))
 
 (defn valid-payload?
   "A bank-item drag payload: {:kind :preset|:effect :id kw :category kw|#{kw}|nil}."
@@ -44,11 +45,6 @@
 
       nil)))
 
-(def ^:private effectless-types
-  "Items that take no effect: a press, a curve, a blackout (an :fx item
-   does)."
-  #{:press :automation :blackout})
-
 (defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
         zone? (zone-effect? payload)
@@ -59,7 +55,7 @@
       ;; Summary bars on a folder row stand for many clips: target the folder
       :clip (if (= :folder (:kind row))
               (on-track (:id row))
-              (when-let [id (when-not (contains? effectless-types (:type clip)) (:id clip))]
+              (when-let [id (when-not (contains? takes/no-own-light-types (:type clip)) (:id clip))]
                 {:event (assoc base :target-item-id id :select-target? true)
                  :preview {:highlight-clip id}}))
       ;; A take row's background is no track's: its lane plays only auditioned

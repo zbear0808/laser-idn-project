@@ -166,7 +166,12 @@
     (ui/drag-by! robot "#timeline-canvas" (x-of 7.0) (lane-y 1) 0 0)
     (ui/wait-for! #(contains? (main-sources) (item-id 1)))
     (is (= #{(item-id 1) (item-id 2)} (main-sources)))
-    (is (some? (ui-state :range)) "the main lane's range stays"))
+    (is (some? (ui-state :range)) "the main lane's range stays")
+    ;; A click on Take 1's clip (beats 1 to 2) comps Take 1 the same way
+    (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (lane-y 0) 0 0)
+    (ui/wait-for! #(contains? (main-sources) (item-id 0)))
+    (is (= #{(item-id 0) (item-id 2)} (main-sources)))
+    (is (some? (ui-state :range)) "a click on a clip keeps the range too"))
   (testing "with no main-lane range, a lane click moves the cursor"
     (let [robot (ui/robot)]
       (events/dispatch! {:event/type :timeline/clear-selection :show-id (:show @!ctx)})

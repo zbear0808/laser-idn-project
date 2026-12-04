@@ -229,15 +229,12 @@
     (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))
     (draw-outline! gc x y w h opts)))
 
-(def ^:private unhatched-types
-  "Items whose overlap with a clip isn't two clips playing at once: a press
-   sits on the clip it started, a curve or a blackout over the light."
-  #{:press :automation :blackout})
-
 (defn- draw-overlaps!
-  "Hatch spans where clips on the same track row overlap (they all play)."
+  "Hatch spans where clips on the same track row overlap (they all play).
+   A press sits on the clip it started, a curve or a blackout over the
+   light: their overlaps aren't two clips playing at once."
   [^GraphicsContext gc view r clips]
-  (let [clips (remove #(contains? unhatched-types (:type %)) clips)
+  (let [clips (remove #(contains? takes/no-own-light-types (:type %)) clips)
         spans (->> clips
                    (keep (fn [c] (when-let [e (model/clip-end c)] [(double (model/clip-start c)) e])))
                    (sort-by first)
@@ -274,12 +271,30 @@
     (.strokeLine gc (crisp x0) y (crisp x0) (+ y (:h r)))
     (.strokeLine gc (crisp x1) y (crisp x1) (+ y (:h r)))))
 
+(defonce ^:private comp-regions-cache
+  ;; [items track-ids regions]: the last show drawn, so a redraw that
+  ;; changed no item (a hover, a scroll) doesn't walk the items again
+  (atom nil))
+
+(defn- comp-regions-of
+  "{track-id (takes/comp-regions items track-id)} for track-ids, kept
+   while items is the same vector (identical?)."
+  [items track-ids]
+  (let [[i ts r] @comp-regions-cache]
+    (if (and (identical? i items) (= ts track-ids))
+      r
+      (let [r (into {} (map (fn [t] [t (takes/comp-regions items t)])) track-ids)]
+        (reset! comp-regions-cache [items track-ids r])
+        r))))
+
 (defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
                                                 audition cue] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
-        visible? (fn [c] (and (< (double (or (model/clip-start c) 0.0)) b1)
-                              (> (double (or (model/clip-end c) (model/clip-start c) 0.0)) (- b0 0.1))))
-        regions (memoize (fn [track-id] (takes/comp-regions (:items cue) track-id)))]
+        ;; A mark's tick reaches half its width before its start
+        half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
+        visible? (fn [c] (and (< (- (double (or (model/clip-start c) 0.0)) half-mark) b1)
+                              (> (+ (double (or (model/clip-end c) (model/clip-start c) 0.0)) half-mark) b0)))
+        regions (comp-regions-of (:items cue) (into #{} (keep #(when (= :take (:kind %)) (:track-id %))) rows))]
     (.save gc)
     (.beginPath gc)
     (.rect gc 0 (:ruler-h m) width (- height (:ruler-h m)))
@@ -297,7 +312,7 @@
               track-id (if lane? (:track-id r) (:id r))
               auditioned (get audition track-id)
               lane-dim? (if lane? (not= auditioned (:take-id r)) (some? auditioned))
-              lane-regions (when lane? (get (regions track-id) (:take-id r)))
+              lane-regions (when lane? (get-in regions [track-id (:take-id r)]))
               clips (layout/clip-draw-order r selection)]
           (doseq [c clips :when (visible? c)
                   :let [opts {:selected? (contains? selection (:id c))
@@ -475,6 +490,12 @@
   [r]
   (if (= :take (:kind r)) (:track-id r) (:id r)))
 
+(defn- main-range-on
+  "The canvas's main-lane range when it is on track-id, else nil."
+  [value track-id]
+  (let [r (:range value)]
+    (when (and r track-id (nil? (:take-id r)) (= (:track-id r) track-id)) r)))
+
 (defn- on-press
   "Start a gesture, or (ruler) move the cursor. Clicking a clip selects it
    (Shift adds, Ctrl/Cmd toggles); pressing an empty lane clears the
@@ -492,6 +513,8 @@
                          {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
           events (cond
                    (= :range (:kind g)) (cond-> [] select-track (conj select-track))
+                   ;; Its release may comp this take into the range: keep it
+                   (main-range-on value (get-in g [:lane :track-id])) (cond-> [] select-track (conj select-track))
                    :else
                    (case (:type h)
                      :clip (cond-> []
@@ -516,23 +539,28 @@
        :preview-value (preview-value value g)})))
 
 (defn- on-release
-  "Commit the gesture. A click on a take row comps that take into the
-   track's main-lane range when it has one (Live 21.6), else clears the
-   selection and moves the cursor, as a press on a lane does."
+  "Commit the gesture. A click on a take row, its background or a clip on
+   it, comps that take into the track's main-lane range when it has one
+   (Live 21.6); else a click on its background clears the selection and
+   moves the cursor, as a press on a lane does, and one on a clip selects
+   it, as on any row."
   [value {:keys [gesture]}]
   (let [{:keys [show-id]} value
-        {:keys [op select select-track seek select-range lane-click]} (gesture/finish gesture)
-        main-range (let [r (:range value)]
-                     (when (and r (nil? (:take-id r)) (= (:track-id r) (:track-id lane-click))) r))]
+        {:keys [op select select-track seek select-range lane-click clip-lane-click]} (gesture/finish gesture)
+        main-range (main-range-on value (:track-id lane-click))
+        clip-comp (when (main-range-on value (:track-id clip-lane-click)) clip-lane-click)]
     {:dispatch (cond-> []
                  seek (conj {:event/type :timeline/seek :show-id show-id :beat seek})
                  op (conj {:event/type :timeline/apply-op :show-id show-id :op op})
-                 select (conj (assoc select :event/type :timeline/select-items :show-id show-id))
+                 (and select (not clip-comp)) (conj (assoc select :event/type :timeline/select-items :show-id show-id))
                  select-track (conj {:event/type :timeline/select-track :show-id show-id :track-id select-track})
                  select-range (conj (assoc select-range :event/type :timeline/select-range :show-id show-id))
                  (and lane-click main-range)
                  (conj {:event/type :timeline/comp-take-into-range :show-id show-id
                         :track-id (:track-id lane-click) :take-id (:take-id lane-click)})
+                 clip-comp
+                 (conj {:event/type :timeline/comp-take-into-range :show-id show-id
+                        :track-id (:track-id clip-comp) :take-id (:take-id clip-comp)})
                  (and lane-click (not main-range))
                  (into [{:event/type :timeline/clear-selection :show-id show-id}
                         {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat lane-click)}]))}))
@@ -565,7 +593,7 @@
               :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
               :event {:event/type :timeline/apply-op :show-id show-id
                       :op {:op :split-clips :clip-ids (set ids) :at (or cursor-beat 0.0) :snap? false}}}]
-      (= :take (:kind row))
+      (and (= :take (:kind row)) (model/clip-end clip))
       (conj {:id :timeline-clip-copy-to-main
              :text "Copy to Main Lane"
              :event {:event/type :timeline/apply-op :show-id show-id

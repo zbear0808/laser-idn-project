@@ -336,7 +336,9 @@
                                                   :muted? (not (true? (get-in r [:track :muted?])))}))}])}}}))
 
 (defn- take-name-node
-  "A lane header's name, or the field renaming it (:renaming-id [t k])."
+  "A lane header's name, or the field renaming it (:renaming-id [t k]).
+   Unlike a track's, an empty name is sent: :rename-take then removes the
+   take's :name, and the lane shows \"Take n\" by its place again (§8.11)."
   [{:keys [show-id renaming-id swap-state]} r label]
   (if (= renaming-id (:id r))
     {:fx/type :text-field

@@ -8,7 +8,10 @@
    Nothing is dispatched while dragging: the canvas renders (preview cue
    gesture) instead.
    
-   Pointer maps: {:x :y :shift? :shortcut?} in canvas pixels.
+   Take lanes, ranges and comping follow
+   plans/2026-12-02-performance-recording/03-takes-and-comping.md §8.10.
+   
+   Pointer maps: {:x :y :shift? :shortcut? :alt?} in canvas pixels.
    View maps:    a layout viewport ({:zoom :scroll-beat :scroll-y ...}) plus
                  :rows (layout/rows) and :selection.
    Hits:         layout/hit-test results."
@@ -55,7 +58,8 @@
    
    A take row's background starts a range on that lane, and so does Alt on
    a track row's background (its main lane) or on a clip of a track or
-   take row (that row's lane); a folder row never does (PR-T §8.10)."
+   take row (that row's lane); a folder row never does. A press on a take
+   row's clip carries :lane {:track-id :take-id}, for its click."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
         selection (or (:selection view) #{})
@@ -75,6 +79,8 @@
               id (:id item)
               selected? (contains? selection id)]
           (merge base
+                 (when (= :take row-kind)
+                   {:lane {:track-id (:track-id (:row hit)) :take-id (:take-id (:row hit))}})
                  {:clip-id id
                   :origin-row row-idx
                   :press-select (cond
@@ -181,7 +187,9 @@
   "End the gesture on release. Returns {:op op} for an edit, {:select {...}}
    for a selection change, {:seek beat} for a scrub, {:select-range {:track-id
    :take-id :start :end :snap?}} for a range dragged, {:lane-click {:track-id
-   :take-id :beat}} for a click on a take row, or nil for nothing to do."
+   :take-id :beat}} for a click on a take row's background,
+   {:clip-lane-click {:track-id :take-id}} (with any :select) for one on
+   its clip, or nil for nothing to do."
   [gesture]
   (when gesture
     (cond
@@ -205,6 +213,10 @@
       (and (:moved? gesture) (:op gesture))
       (cond-> {:op (:op gesture)}
         (:to-track (:op gesture)) (assoc :select-track (:to-track (:op gesture))))
+
+      (and (not (:moved? gesture)) (:lane gesture))
+      (cond-> {:clip-lane-click (:lane gesture)}
+        (:collapse-on-click? gesture) (assoc :select {:ids [(:clip-id gesture)] :mode :replace}))
 
       (:collapse-on-click? gesture)
       {:select {:ids [(:clip-id gesture)] :mode :replace}}

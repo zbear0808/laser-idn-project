@@ -22,6 +22,11 @@
    are in, a blackout only takes it away."
   #{:press :fx :automation :blackout})
 
+(def no-own-light-types
+  "no-light-types but :fx: a press, a curve and a blackout take no effect
+   and draw no clip body; an :fx item's effects are its content."
+  (disj no-light-types :fx))
+
 (def mark-types
   "Item types that are instants, never cut: inside a range when their
    start is."

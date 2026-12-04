@@ -71,7 +71,7 @@
     (cond
       (= 1 (count selection))
       (let [{:keys [entity] :as t} (found :clip items (first selection))]
-        (if (and (= :clip (:kind t)) (#{:press :automation :blackout} (:type entity)))
+        (if (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity)))
           (assoc t :kind (:type entity))
           t))
       (> (count selection) 1) {:kind :clips :ids selection}

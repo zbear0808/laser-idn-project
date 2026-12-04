@@ -199,6 +199,8 @@
 
 (deftest lane-click-test
   (is (= {:lane-click {:track-id :t1 :take-id :k1 :beat 1.0}} (gesture/finish (lane-drag [50 k1-y]))))
+  (testing "a click on a lane's clip names its lane, beside the clip's own selection"
+    (is (= {:clip-lane-click {:track-id :t1 :take-id :k1}} (gesture/finish (lane-drag [350 k1-y])))))
   (testing "an Alt-click on a track row is nothing"
     (is (nil? (gesture/finish (lane-drag [50 t2-y :alt? true]))))))
 

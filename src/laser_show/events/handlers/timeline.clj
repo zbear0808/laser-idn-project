@@ -515,11 +515,6 @@
                   (select-track-in-sidebar show-id (:track-id clip)))
        :history/description "Add Clip"})))
 
-(def ^:private effectless-types
-  "Items that take no effect: a press, a curve, a blackout. An :fx item's
-   effects are its content (PR-P)."
-  #{:press :automation :blackout})
-
 (defn- handle-add-effect-to-timeline-item
   "Add the effect :item-id to the clip :target-item-id, or the track or
    folder :target-track-id, with its definition's default params as they
@@ -533,7 +528,7 @@
   [{:keys [show-id item-id target-item-id target-track-id index select-target? state]}]
   (if-let [params (when (and (or target-item-id target-track-id)
                              (not (and target-item-id
-                                       (contains? effectless-types
+                                       (contains? takes/no-own-light-types
                                                   (:type (list-helpers/find-by-id (:items (show-at state show-id) []) target-item-id))))))
                     (effects/get-default-params item-id))]
     (let [result (op-effects state show-id

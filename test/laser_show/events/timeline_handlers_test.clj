@@ -973,6 +973,8 @@
     (is (= "Comp Take 1" (history/undo-label (:history s1))))
     (is (= 1 (count (get-in s1 [:history :undo-stack]))))
     (is (= (range-of s0) (range-of s1)) "the range stays")
+    (is (= {:v1 :k1} (main-sources (pipe s0 {:event/type :timeline/comp-range :take-id :k2 :start 6.0 :end 7.0})))
+        "a stale :take-id or :start in the event is ignored: the range in state decides")
     (testing "a range on the main lane, or none: nothing"
       (is (identical? (show-of s0) (show-of (pipe (with-range s0 {:track-id :t :start 0.0 :end 8.0}) {:event/type :timeline/comp-range}))))
       (is (identical? (show-of s0) (show-of (pipe (with-range s0 nil) {:event/type :timeline/comp-range})))))))
