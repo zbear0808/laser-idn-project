@@ -130,11 +130,11 @@
 
 (defn- unit
   "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
-   itself (NaN and -0.0 too), without boxing it on the way."
+   itself (NaN and -0.0 too), without boxing it on the way. Nested ifs, not
+   cond: cond's last clause is (if :else v nil), an Object, which boxes v
+   in a ^double fn."
   ^double [^double v]
-  (cond (< v 0.0) 0.0
-        (> v 1.0) 1.0
-        :else v))
+  (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
 
 (defn update-point-rgb
  "Update r, g, b of a point, preserving position.
