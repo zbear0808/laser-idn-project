@@ -1,0 +1,142 @@
+
+######## SHARED 100-laser rig (Front 1-45, Mid 41-70, Back 71-100)
+Mac OS X aarch64, 8 cores, load average 4.21, Java 25.0.5.0.3
+{:lasers 100, :entries-scanned-per-laser-per-tick 2065, :entries-matched-per-laser [:min-max-mean [19 31 20]], :frames-joined-per-laser [:min-max-mean [19 27 20]], :points-composed-per-laser [:min-max-mean [19036 27052 20488]]}
+{:us-per-tick-all-lasers {:projector-frame 39993.834, :a-scan-entries 3738.792, :b-pictures-incl-scan 4848.667, :c-build-each-cue 13439.25, :d-join-the-cues 28212.208}, :us-per-cue-warnings-run {:cue-warnings 6987.5, :cue-points-only 8458.834}, :bytes-allocated {:projector-frame-per-tick 30247376, :cue-warnings-per-run 11883992}}
+
+== CPU profile: SHARED 100-laser rig (Front 1-45, Mid 41-70, Back 71-100): every laser's projector-frame ==
+samples 3755
+-- self (where the CPU is when sampled):
+ 24.5%  clojure/lang/PersistentVector$TransientVector.conj
+ 22.3%  clojure/lang/PersistentVector.reduce
+ 10.0%  clojure/core$conj_BANG_
+ 10.0%  [unknown_Java]
+  6.0%  clojure/lang/PersistentVector$TransientVector.ensureEditable
+  3.8%  clojure/lang/PersistentVector$TransientVector.tailoff
+  2.8%  java/util/concurrent/atomic/AtomicReference.get
+  2.3%  clojure/lang/PersistentVector.arrayFor
+  1.7%  itable stub
+  1.5%  clojure/core$filter
+  1.4%  clojure/lang/Util.equiv
+  0.7%  clojure/lang/PersistentVector$TransientVector.pushTail
+  0.6%  semaphore_wait_trap
+  0.6%  laser_show/routing/compose$contributions
+-- inclusive, this app's frames:
+ 85.3%  laser_show/routing/compose$projector_frame
+ 73.3%  laser_show/animation/frames$concatenate_frames
+ 27.2%  laser_show/routing/compose$build
+ 10.7%  laser_show/routing/compose$pictures
+ 10.3%  laser_show/routing/compose$contributions
+  1.3%  laser_show/routing/rig$resolve_ref
+  1.1%  laser_show/routing/targets$zone_index
+  0.9%  laser_show/routing/compose$agreed
+  0.6%  laser_show/routing/compose$key_order
+  0.5%  laser_show/routing/targets$zone_lane
+  0.5%  laser_show/routing/targets$zone_ref_QMARK_
+  0.5%  laser_show/routing/compose$tagged_apart_QMARK_
+  0.4%  laser_show/routing/compose$ref_order
+  0.4%  laser_show/routing/compose$merge_pictures
+
+== CPU profile: SHARED 100-laser rig (Front 1-45, Mid 41-70, Back 71-100): cue-warnings ==
+samples 5499
+-- self (where the CPU is when sampled):
+ 14.0%  [unknown_Java]
+ 10.2%  itable stub
+  7.8%  clojure/lang/Util.equiv
+  5.7%  clojure/core$filter
+  5.6%  laser_show/routing/compose$contributions
+  4.8%  clojure/lang/PersistentVector.reduce
+  2.9%  clojure/core$preserving_reduced
+  2.6%  clojure/lang/Numbers.num
+  2.2%  clojure/lang/PersistentVector.arrayFor
+  2.0%  clojure/lang/PersistentArrayMap.indexOf
+  1.4%  clojure/core$map
+  1.3%  clojure/lang/Numbers.add
+  1.3%  clojure/lang/LazySeq.<init>
+  1.1%  clojure/lang/Var.getRawRoot
+-- inclusive, this app's frames:
+ 67.1%  laser_show/routing/compose$cue_warnings
+ 63.1%  laser_show/routing/compose$cue_points
+ 56.1%  laser_show/routing/compose$pictures
+ 54.1%  laser_show/routing/compose$contributions
+  6.7%  laser_show/routing/targets$zone_index
+  6.1%  laser_show/routing/rig$resolve_ref
+  5.5%  laser_show/routing/compose$plan_points
+  3.4%  laser_show/routing/compose$agreed
+  3.4%  laser_show/routing/compose$key_order
+  2.9%  laser_show/routing/targets$zone_ref_QMARK_
+  2.6%  laser_show/routing/targets$zone_lane
+  2.4%  laser_show/routing/compose$ref_order
+  2.1%  laser_show/routing/compose$merge_pictures
+  1.4%  laser_show/routing/compose$region_of
+
+######## EACH LASER map, 100 lasers
+Mac OS X aarch64, 8 cores, load average 5.39, Java 25.0.5.0.3
+{:lasers 100, :entries-scanned-per-laser-per-tick 1030, :entries-matched-per-laser [:min-max-mean [10 13 10]], :frames-joined-per-laser [:min-max-mean [10 13 10]], :points-composed-per-laser [:min-max-mean [10018 13024 10318]]}
+{:us-per-tick-all-lasers {:projector-frame 14257.541, :a-scan-entries 2194.167, :b-pictures-incl-scan 2731.958, :c-build-each-cue 560.458, :d-join-the-cues 9897.709}, :us-per-cue-warnings-run {:cue-warnings 3131.791, :cue-points-only 3199.167}, :bytes-allocated {:projector-frame-per-tick 14774088, :cue-warnings-per-run 7938776}}
+
+== CPU profile: EACH LASER map, 100 lasers: every laser's projector-frame ==
+samples 5068
+-- self (where the CPU is when sampled):
+ 22.0%  clojure/lang/PersistentVector.reduce
+ 19.7%  clojure/lang/PersistentVector$TransientVector.conj
+ 11.2%  clojure/core$conj_BANG_
+  9.5%  [unknown_Java]
+  6.9%  clojure/lang/PersistentVector$TransientVector.ensureEditable
+  4.4%  clojure/lang/PersistentVector$TransientVector.tailoff
+  2.8%  itable stub
+  2.0%  clojure/lang/Util.equiv
+  1.7%  java/util/concurrent/atomic/AtomicReference.get
+  1.7%  clojure/core$filter
+  1.6%  clojure/lang/PersistentVector.arrayFor
+  1.0%  laser_show/routing/compose$contributions
+  0.8%  clojure/lang/Numbers.num
+  0.7%  clojure/lang/PersistentVector$TransientVector.pushTail
+-- inclusive, this app's frames:
+ 86.0%  laser_show/routing/compose$projector_frame
+ 68.1%  laser_show/animation/frames$concatenate_frames
+ 15.9%  laser_show/routing/compose$pictures
+ 15.5%  laser_show/routing/compose$contributions
+  3.7%  laser_show/routing/compose$build
+  3.2%  laser_show/routing/rig$resolve_ref
+  2.5%  laser_show/routing/targets$zone_index
+  1.6%  laser_show/routing/targets$zone_ref_QMARK_
+  1.5%  laser_show/routing/targets$zone_lane
+  1.0%  laser_show/routing/compose$agreed
+  0.4%  laser_show/animation/frames$create_blanking_jump
+  0.4%  laser_show/routing/compose$merge_pictures
+  0.3%  laser_show/routing/compose$build$half
+  0.3%  laser_show/routing/compose$plan_of
+
+== CPU profile: EACH LASER map, 100 lasers: cue-warnings ==
+samples 4197
+-- self (where the CPU is when sampled):
+ 14.2%  [unknown_Java]
+ 10.4%  itable stub
+  8.2%  clojure/lang/Util.equiv
+  7.0%  clojure/core$filter
+  4.1%  laser_show/routing/compose$contributions
+  3.3%  clojure/lang/PersistentVector.reduce
+  3.0%  clojure/lang/Numbers.num
+  2.3%  clojure/core$preserving_reduced
+  1.7%  clojure/lang/PersistentVector.arrayFor
+  1.7%  clojure/core$map
+  1.5%  clojure/lang/Numbers.add
+  1.5%  clojure/lang/PersistentArrayMap.indexOf
+  1.5%  clojure/lang/Var.getRawRoot
+  1.4%  clojure/lang/LazySeq.<init>
+-- inclusive, this app's frames:
+ 70.9%  laser_show/routing/compose$cue_warnings
+ 69.0%  laser_show/routing/compose$cue_points
+ 60.3%  laser_show/routing/compose$pictures
+ 58.9%  laser_show/routing/compose$contributions
+ 12.8%  laser_show/routing/rig$resolve_ref
+  9.4%  laser_show/routing/targets$zone_index
+  6.6%  laser_show/routing/compose$plan_points
+  6.0%  laser_show/routing/targets$zone_lane
+  5.6%  laser_show/routing/targets$zone_ref_QMARK_
+  4.1%  laser_show/routing/compose$agreed
+  1.4%  laser_show/routing/compose$region_of
+  1.3%  laser_show/routing/compose$merge_pictures
+  1.2%  laser_show/routing/compose$plan_of
+  0.4%  laser_show/routing/targets$key_refs
