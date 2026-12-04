@@ -7,9 +7,9 @@
    isn't in dev mode, which would have put dev/ there."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [idn-mock.wire :as wire]
             [laser-show.app :as app]
             [laser-show.dev-config :as dev-config]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]))
@@ -63,9 +63,9 @@
             datagrams (vec (map-indexed (fn [i [ns m]] {:port 1000 :ns ns
                                                         :bytes (hello/wrap-channel-message m {:sequence (inc i)})})
                                         timed))
-            msgs (dac/decode-all datagrams)]
+            msgs (wire/decode-all datagrams)]
         (is (< 2 (count fragments)) "the 300-point frame is fragmented")
-        (is (= [] (dac/check datagrams)) "a stream that keeps the rules")
+        (is (= [] (wire/check datagrams :commands #{0x40 0x44})) "a stream that keeps the rules")
         (is (= {:frames 3 :points {:min 20 :max 300 :last 40} :fps 60.0}
                ((requiring-resolve 'laser-show.output-watch/frame-stats) msgs))
             "three frames, the fragmented one once, with all its points")))))

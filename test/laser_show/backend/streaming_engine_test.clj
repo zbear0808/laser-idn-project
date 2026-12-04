@@ -1,11 +1,11 @@
 (ns laser-show.backend.streaming-engine-test
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging :as log]
+            [idn-mock.receiver :as dac]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.animation.types :as t]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
             [laser-show.idn.stream :as stream]
@@ -271,7 +271,7 @@
   "Call (f fake engine port) with an engine paced by show-time/frame-signal,
    streaming tick-provider's frames to a fake DAC, while no clock thread runs
    but the signal says one does (the test publishes the ticks). Afterwards the
-   stream is checked against the rules (fake-dac/check)."
+   stream is checked against the rules (idn-mock.wire/check)."
   ([f] (with-clock-engine {} f))
   ([{:keys [running? skip] :or {running? true}} f]
    (let [fake (dac/start!)]
@@ -287,7 +287,7 @@
            (se/stop! engine)
            (show-time/set-clock-running! false)
            (show-time/reset-runtime!)
-           (let [found (dac/violations fake :skip skip)]
+           (let [found (dac/violations fake :commands #{0x40 0x44} :skip skip)]
              (is (empty? found) (pr-str (take 3 found))))
            (dac/stop! fake)))))))
 
@@ -407,7 +407,7 @@
         (is (<= 15 (count fs) 32) (str (count fs) " frames in 500 ms at its own 60 fps")))
       (finally
         (se/stop! engine)
-        (is (empty? (dac/violations fake)))
+        (is (empty? (dac/violations fake :commands #{0x40 0x44})))
         (dac/stop! fake)))))
 
 (deftest engine-paces-itself-while-no-clock-runs-test
@@ -536,7 +536,7 @@
           (is (and (<= 2 (count steady)) (every? #(<= (- pace 15.0) % (+ pace 30.0)) steady))
               (str label ": every " pace " ms once the ticks are gone, not "
                    (vec (distinct (map #(Math/round (double %)) steady))))))
-        (let [found (dac/violations fake)]
+        (let [found (dac/violations fake :commands #{0x40 0x44})]
           (is (empty? found) (pr-str (take 5 found))))
         (dac/stop! fake)))))
 
@@ -573,7 +573,7 @@
           (se/stop! engine)
           (show-time/set-clock-running! false)
           (show-time/reset-runtime!)
-          (let [found (dac/violations fake)]
+          (let [found (dac/violations fake :commands #{0x40 0x44})]
             (is (empty? found) (pr-str (take 5 found))))
           (dac/stop! fake))))))
 

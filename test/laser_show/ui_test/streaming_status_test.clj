@@ -5,6 +5,7 @@
    Port and Scan rate fields apply on Enter or focus loss, not per keystroke."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [idn-mock.receiver :as dac]
             [laser-show.app :as app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-runtime :as output-runtime]
@@ -12,7 +13,6 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.idn.driver :as idn-driver]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])

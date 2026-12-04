@@ -1,9 +1,11 @@
 (ns laser-show.idn.reference-test
-  "Our IDN decoders, and the encoder where it sends the same format, against
-   bytes other people's IDN software and hardware sent (agent practices 07
-   §5.2). The fixtures are UDP payloads cut from the Uni Bonn Wireshark
-   traces, and each must decode to what the traces' document shows (Matthias
-   Frank, \"Understanding IDN: Looking at Wireshark Traces\", 2021-05-26).
+  "Our IDN encoder, where it sends the same format, and our IDN-Hello
+   parsers against bytes other people's IDN software and hardware sent (agent
+   practices 07 §5.2). Decoding is idn-mock-receiver's (idn-mock.wire), whose
+   own reference test reads these fixtures as a DAC does. The fixtures are
+   UDP payloads cut from the Uni Bonn Wireshark traces, and each must decode
+   to what the traces' document shows (Matthias Frank, \"Understanding IDN:
+   Looking at Wireshark Traces\", 2021-05-26).
    Sources, frames and SHA-256s: test-resources/idn-reference/README.md.
 
    Every expected value is a literal: from the trace, the document, the specs
@@ -14,15 +16,15 @@
    and report the mismatch. A commit that changes them carries an
    Oracle-change: trailer.
 
-   Where a trace breaks a spec, the test records that producer's deviation
-   (plans/2026-12-02-idn-conformance/00-overview.md@40257272); where the traces and
+   Where a trace breaks a spec, idn-mock.reference-test records that
+   producer's deviation (plans/2026-12-02-idn-conformance/00-overview.md@40257272); where the traces and
    this repo differ, the difference is an open question in
    plans/2026-12-01-agent-practices-review/as-built/d1.md@40257272. Neither is a
    tolerance here."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
             [laser-show.idn.stream :as stream])
@@ -49,11 +51,9 @@
                   (.digest (MessageDigest/getInstance "SHA-256") b))))
 
 (defn- datagram
-  "A fixture as the fake DAC records it, from the trace's sender port."
+  "A fixture as the receiver records it, from the trace's sender port."
   [name]
   {:port 40119 :ns 0 :bytes (fixture name)})
-
-(defn- signed-16 [v] (if (>= (long v) 0x8000) (- (long v) 0x10000) v))
 
 
 (deftest fixtures-are-as-fetched-test
@@ -69,75 +69,9 @@
         (is (str/includes? readme sum) name)))))
 
 
-;; IDN-laser-discrete-mode.pcapng: frames of 404 samples from one producer
-
-(def ^:private first-ten-as-printed
-  "Frame 121's first ten samples, X Y R G B, as page 7 prints them. Wireshark
-   shows the 16-bit X and Y words unsigned; they are signed (Stream §3.4.7)."
-  [[51216 63104 0 0 0]
-   [51216 63424 0 0 0]
-   [51472 63936 0 0 0]
-   [51784 64224 0 0 0]
-   [52200 64512 255 64 64]
-   [52608 64704 255 64 64]
-   [52608 64704 255 64 64]
-   [52608 64704 255 64 64]
-   [53072 64320 255 64 64]
-   [53408 64304 255 64 64]])
-
-(def ^:private header-keys
-  [:cmd :seq :channel-id :has-config? :chunk-type :timestamp :service-id :service-mode :close? :duration-us :once?])
-
-(deftest discrete-frame-with-its-configuration-test
-  (let [[msg] (dac/decode-all [(datagram "discrete-mode-121.bin")])]
-    (testing "the headers, as pages 6 and 7 show them"
-      (is (= {:cmd 0x40            ; Hello §2.1: realtime channel message, IDNCMD_MESSAGE
-              :seq 270
-              :channel-id 0        ; CNL 0xC0: a channel message with its configuration, channel 0 (Stream §2.1)
-              :has-config? true
-              :chunk-type 0x02     ; Stream §2.1: frame samples, the entire chunk, IDNCT_LP_FRAME_CHUNK
-              :timestamp 198175654
-              :service-id 1
-              :service-mode 0x02   ; Stream §2.2: laser projector graphic, discrete, IDNSM_LP_GRAPHIC_DISC
-              :close? false
-              :duration-us 13433
-              :once? false}
-             (select-keys msg header-keys))))
-    (testing "SCWC 4, eight tags: X P Y P R G B VOID (Stream §3.4.2, §3.4.5, §3.4.7, §3.4.11; IDNTAG_COORD_X, IDNTAG_PRECISION, IDNTAG_COORD_Y, IDNTAG_COLOR_RED, _GREEN, _BLUE)"
-      (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x0000] (:tags msg))))
-    (testing "404 samples of 7 octets, the first ten as page 7 prints them"
-      (is (= 404 (count (:samples msg))))
-      (is (= (mapv (fn [[x y r g b]] [(signed-16 x) (signed-16 y) r g b]) first-ten-as-printed)
-             (subvec (:samples msg) 0 10))))
-    (testing "the first sample is dark (Stream §6.2)"
-      (is (= [0 0 0] (subvec (first (:samples msg)) 2 5))))))
-
-(deftest discrete-frame-without-a-configuration-test
-  (let [[_ msg] (dac/decode-all (mapv datagram ["discrete-mode-121.bin" "discrete-mode-123.bin"]))]
-    (is (= {:cmd 0x40 :seq 271 :channel-id 0 :has-config? false :chunk-type 0x02
-            :timestamp 198276634 :duration-us 13433 :once? false}
-           (select-keys msg header-keys)))
-    (testing "its samples are read with frame 121's configuration"
-      (is (= 404 (count (:samples msg))))
-      (is (= [0 0 0] (subvec (first (:samples msg)) 2 5))))))
-
-(deftest a-real-producers-stream-test
-  (let [datagrams (mapv datagram ["discrete-mode-121.bin" "discrete-mode-123.bin"
-                                  "discrete-mode-125.bin" "discrete-mode-127.bin"])
-        msgs (dac/decode-all datagrams)]
-    (testing "one sequence number more each time (Hello §6), and rising timestamps (Stream §2.1)"
-      (is (= [270 271 272 273] (map :seq msgs)))
-      (is (apply < (map :timestamp msgs))))
-    (testing "the configuration comes with every third message, 301 680 µs apart"
-      (is (= [true false false true] (map :has-config? msgs)))
-      (is (= 301680 (- (long (:timestamp (nth msgs 3))) (long (:timestamp (nth msgs 0)))))))
-    (testing "dac/check finds that and nothing else: Stream §2.2 says the configuration SHALL be
-              present every 200 or 250 ms on unreliable links, from one to the next. This
-              producer's deviation, recorded, not a tolerance: the rule stays 250 ms
-              (plans/2026-12-02-idn-conformance/00-overview.md@40257272, C2)"
-      (let [found (dac/check datagrams)]
-        (is (= [{:rule :config :port 40119 :seq 273}] (mapv #(select-keys % [:rule :port :seq]) found)))
-        (is (str/includes? (str (:detail (first found))) "301680"))))))
+;; IDN-laser-discrete-mode.pcapng: frames of 404 samples from one producer.
+;; How a DAC reads them (the decoder's tests) is idn-mock-receiver's
+;; idn-mock.reference-test, on the same fixtures.
 
 (deftest encoder-writes-what-the-producer-wrote-test
   ;; The trace's frames are 16-bit X and Y and 8-bit R, G and B, the format of
@@ -149,7 +83,7 @@
                                                        0 198175654 13433
                                                        :service-id 1 :output-config oc/standard-config)
                      {:sequence 270})
-        [theirs mine] (dac/decode-all [(datagram "discrete-mode-121.bin") {:port 1 :ns 0 :bytes ours}])
+        [theirs mine] (wire/decode-all [(datagram "discrete-mode-121.bin") {:port 1 :ns 0 :bytes ours}])
         same-keys [:cmd :channel-id :has-config? :chunk-type :service-id :service-mode :close? :once?]]
     (testing "the same command, channel, chunk type, service and mode"
       (is (= (select-keys theirs same-keys) (select-keys mine same-keys))))

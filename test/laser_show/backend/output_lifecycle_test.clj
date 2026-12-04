@@ -5,19 +5,19 @@
    and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
+            [idn-mock.receiver :as dac]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.points]
+            [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.animation.types :as t]
             [laser-show.app :as app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.animation.show-time :as show-time]
-            [laser-show.animation.types :as t]
-            [laser-show.animation.fit-guard :as fit-guard]
-            [laser-show.animation.effects :as effects]
-            [laser-show.animation.effects.points]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -35,13 +35,13 @@
 
 (defn- with-fake-dac
   "Each test streams to its own fake DAC; afterwards everything that arrived
-   is checked against the stream rules (fake-dac/check)."
+   is checked against the stream rules (idn-mock.wire/check)."
   [f]
   (let [fake (dac/start!)]
     (try
       (binding [*dac* fake] (f))
       (finally
-        (let [found (dac/violations fake)]
+        (let [found (dac/violations fake :commands #{0x40 0x44})]
           (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
         (dac/stop! fake)))))
 
@@ -296,7 +296,7 @@
             "the other projector kept its engine")
         (is (= 1 (count (closed-ports))) "only A's first engine was closed here"))
       (is (stop-streaming!))
-      (is (empty? (dac/violations other)) "the new address got a valid stream too")
+      (is (empty? (dac/violations other :commands #{0x40 0x44})) "the new address got a valid stream too")
       (finally
         (dac/stop! other)))))
 
