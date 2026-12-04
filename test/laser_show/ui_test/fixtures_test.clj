@@ -122,3 +122,34 @@
         (is (= [:second] @ran) "which didn't run; the next one did, on a mount of its own"))
       (finally
         (remove-ns 'laser-show.ui-test.fixtures-test.f-mounts)))))
+
+(deftest a-later-fixture-that-throws-after-a-failed-mount-is-reported-too-test
+  (let [nested (create-ns 'laser-show.ui-test.fixtures-test.f-later)
+        ;; As rig_card_test's with-recording-driver, which waits on app state
+        needs-the-app (fn [f]
+                        (if (app/test-mode?)
+                          (f)
+                          (throw (ex-info "f-thrown by a later fixture, with no app" {}))))
+        _ (alter-meta! nested assoc ::t/each-fixtures [fixtures/with-app needs-the-app])
+        ran (atom [])
+        fails (f-nested-test! nested 'f-its-mount-throws-too #(swap! ran conj :first))
+        mounts (f-nested-test! nested 'f-mounts-after-that
+                               #(do (swap! ran conj :second)
+                                    (ui/wait-for! (fn [] (some? (ui/main-window))))))
+        start-test! app/start-test!
+        calls (atom 0)]
+    (try
+      (let [reports (with-redefs [app/start-test! (fn [& args]
+                                                    (if (= 1 (swap! calls inc))
+                                                      ;; As start-test! does first: no app is left mounted
+                                                      (do (app/stop!)
+                                                          (throw (ex-info "f-thrown by the mount, again" {})))
+                                                      (apply start-test! args)))]
+                      (f-run-nested [fails mounts]))]
+        (is (= [[:error "Its app didn't mount, so the test didn't run" "f-thrown by the mount, again"]
+                [:error "A fixture after with-app threw, with no app mounted" "f-thrown by a later fixture, with no app"]]
+               (mapv (juxt :type :message #(some-> % :actual f-root-message)) reports))
+            "the mount's error, and the later fixture's, neither one dropped")
+        (is (= [:second] @ran) "the test didn't run; the next one did, on a mount of its own"))
+      (finally
+        (remove-ns 'laser-show.ui-test.fixtures-test.f-later)))))

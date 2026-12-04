@@ -159,24 +159,31 @@
   false)
 
 (defn- skip-unmounted
-  "Instead of running tests (with-app's), report error, what mounting its
-   app threw, as an :error of its test, through report, and return the
-   test's var. test-var names its test to report at :begin-test-var, before
-   it runs the test's body: a throw there stops it."
+  "Report error, what mounting the app threw, as an :error of the test,
+   through report, and stop the test before its body runs; return the
+   test's var. tests (with-app's) still runs, so fixtures listed after
+   with-app still set up and tear down around it, with no app mounted. What
+   one of them throws is a second :error, not dropped; when that came
+   before the test started, no test is named. test-var names its test to
+   report at :begin-test-var, before it runs the test's body: a throw there
+   stops it."
   [tests report error]
   (let [skip (Object.)
-        v (try
-            (binding [t/report (fn [m]
-                                 (if (= :begin-test-var (:type m))
-                                   (throw (ex-info "skipped: its app didn't mount" {::skip skip :var (:var m)}))
-                                   (report m)))]
-              (tests))
-            nil
-            (catch Throwable e
-              (when (identical? skip (::skip (ex-data e)))
-                (:var (ex-data e)))))]
+        [v thrown] (try
+                     (binding [t/report (fn [m]
+                                          (if (= :begin-test-var (:type m))
+                                            (throw (ex-info "skipped: its app didn't mount" {::skip skip :var (:var m)}))
+                                            (report m)))]
+                       (tests))
+                     [nil nil]
+                     (catch Throwable e
+                       (if (identical? skip (::skip (ex-data e)))
+                         [(:var (ex-data e)) nil]
+                         [nil e])))]
     (binding [t/*testing-vars* (cond-> t/*testing-vars* v (conj v))]
-      (report {:type :error :message "Its app didn't mount, so the test didn't run" :expected nil :actual error}))
+      (report {:type :error :message "Its app didn't mount, so the test didn't run" :expected nil :actual error})
+      (when thrown
+        (report {:type :error :message "A fixture after with-app threw, with no app mounted" :expected nil :actual thrown})))
     v))
 
 (defn with-app
@@ -193,8 +200,9 @@
    mounted (uncaught-fails-the-test, report-unmount-errors!). What was
    uncaught before the mount is logged instead, and not left for the test's
    first robot action to throw. A mount that throws is an error of the test,
-   which then doesn't run (skip-unmounted): nothing is thrown out of this
-   fixture, which would end the whole run."
+   which then doesn't run, though fixtures listed after with-app still set
+   up and tear down around it (skip-unmounted): nothing is thrown out of
+   this fixture, which would end the whole run."
   [tests]
   (let [starter @#'app/starter-state
         report t/report
