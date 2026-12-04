@@ -19,15 +19,15 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 | Doc | Plan | What it plans | Lines |
 |---|---|---|---|
 | `00-overview.md` | (this) | the shared words (§3), the reconciled contract (§4), the rules every plan keeps (§5), the phase map (§6), every decision waiting for you (§7), side findings (§8) | |
-| `01-quantize.md` | PR-Q | Quantize selected items (⌘U) and its settings (⌘⇧U), Record Quantization's function, a clip right-click menu | 351 |
-| `02-record.md`, `02a-capture-path.md` | PR-R | arming tracks, Record, count-in, passes and loop recording, the capture path, voice clips and press items, one undo step per pass, BLACKOUT kept in a pass; Capture as R2 | 597 + 196 |
-| `03-takes-and-comping.md`, `03a-items-audit.md` | PR-T | takes on tracks, "Kept" takes, take lanes, audition, comping, split, a clip's start offset, the one rule for which items play; the audit of the 59 places that read a show's items | 478 + 90 |
-| `04-replay-and-automation.md` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 640 |
+| `01-quantize.md` | PR-Q | Quantize selected items (⌘U) and its settings (⌘⇧U), Record Quantization's function, a clip right-click menu | 371 |
+| `02-record.md`, `02a-capture-path.md` | PR-R | arming tracks, Record, count-in, passes and loop recording, the capture path, voice clips and press items, one undo step per pass, BLACKOUT kept in a pass; Capture as R2 | 630 + 211 |
+| `03-takes-and-comping.md`, `03a-items-audit.md` | PR-T | takes on tracks, "Kept" takes, take lanes, audition, comping, split, a clip's start offset, the one rule for which items play; the audit of the 59 places that read a show's items | 536 + 90 |
+| `04-replay-and-automation.md` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 672 |
 | `probes/` | | the four planners' probes, run once at `426648c2` | |
 
 **Next:** build in §6's order, starting with Q1 and T1 side by side. Every decision is answered (§7, 2026-12-03). Two answers changed the plans: BLACKOUT stays inside a recording pass (#11, S-2) and any press from you hands a show's look back to the vibe (#21, R-8).
 
-**How this was made.** Four planners wrote one plan each against the first version of this overview (`d22c700a`), then the plans were cross-checked. §4 and §5 are the result: each change from `d22c700a` names the plan that asked for it.
+**How this was made.** Four planners wrote one plan each against the first version of this overview (`d22c700a`), then the plans were cross-checked. §4 and §5 are the result: each change from `d22c700a` names the plan that asked for it. **Reviewed 2026-12-03** by four fresh reviewers, one per plan, against the code at `426648c2` (each plan's Start here says what changed). Among the fixes: Quantize kept durations exact; the capture path finds a pass's boundary before it stamps; resent reports stay one object; BLACKOUT while recording resets no clock; a copy is backed only while it matches its source; an overdub doesn't copy what a pass quieted; a cell holding the Master is never left off a show's frames; negative offsets, so a left edge dragged before the content keeps it in place (#3); HIT doesn't tap the tempo while recording (#29).
 
 ## 1. What exists today
 
@@ -46,7 +46,7 @@ Nothing in the app records a performance, and nothing quantizes clips. The timel
 | Render | `generate-frames-by-zone` (`services/frame_service.clj:426`) skips muted tracks' items (`:476-478`) and runs each clip on its own clock from its start (`:491`, `playback/clip-timing-ctx` `timeline/playback.clj:41`); an item of an unknown `:type` renders nothing (`:316`) | lanes mustn't play; a cut clip needs an offset; press items make no light |
 | Targets | a target is a keyword (`:zone/a`, `:all`) or a sorted vector of them (`routing/targets.clj:10`, `:25`); an item resolves through its own, its track's, its group's, then the cue's fallback: the cue's `:target`, its column's default, the show's (`:133` `cue-fallback`, `:150` `resolve-item`) | a recorded clip carries its cue's resolved target (S-1) |
 | Show time | the show clock thread (60 Hz) is the only writer of `show-time/!runtime` (`animation/show_time.clj:71`); `step` (`:385`) reconciles runs, advances every clock and stamps presses; `positions` (`:436`); reports go back as events at most every 250 ms (`:96`); `now-ms` is on `System/nanoTime` (`services/show_clock.clj:294`), inputs on `System/currentTimeMillis` (`input/events.clj:29`) | only the clock knows a show's beat; the two time bases need joining |
-| BLACKOUT | stops every voice, switches the effect cells off and dispatches `:transport/stop` (`vibes/engine.clj:471-490`), whose `:restart` puts a playing show back at beat 0 (`events/handlers/timing.clj:102-111`, PR-R probe 5); the output is dark because nothing is drawn while the transport is stopped (`services/show_clock.clj:310-312`); its release plays the transport (`vibes/engine.clj:484`) | a recorded show must keep its place through it (S-2) |
+| BLACKOUT | stops every voice, switches the effect cells off and dispatches `:transport/stop` (`vibes/engine.clj:471-490`), whose `:restart` puts a playing show back at beat 0 (`events/handlers/timing.clj:102-111`, PR-R probe 5); the output is dark because nothing is drawn while the transport is stopped (`services/show_clock.clj:310-312`); its release plays the transport (`vibes/engine.clj:484`) | while a session exists, BLACKOUT's stop resets no clock (S-2) |
 | Vibe presses | `:vibe/press`, `:vibe/release` (`events/handlers/vibes.clj:227-228`), from a pad or an input with `:input-time` (`events/handlers/triggers.clj:128`); each press records its voice `{:cell :run :mode}` (`[:vibe-runtime :voices]`, `state/domains.clj:132`) | the capture path's source |
 | The vibe's look | the bed (`vibes/engine.clj:213`), the FX set and flash effects switch effect cells on (`:90-108`, `:180-196`); the effects grid applies to every frame (`services/frame_service.clj:87`), in map order (`:94-101`) | a take of clips alone misses it (PR-P); see §8 F-1 |
 | Pulses and faders | presses count in `[:playback :pulses]` (`state/domains.clj:93`), stamped by the clock (`animation/pulses.clj:73`); faders never go through events (`vibes/faders.clj:41`, `services/show_clock.clj:283`) | PR-P's replay; fader samples come from the clock |
@@ -95,8 +95,8 @@ This is the frozen part. T1 writes it out as **NEW** `docs/RECORDED_SHOWS.md`, t
 {:id t-hit :type :track :name "HIT" :color "#E67E22"
  :record {:input #{:hit}}             ; PR-R: the roles it records; :hit :accent :flash :vibe :blackout (R1), :fx (P1), :fader-1 :fader-2 (P2)
  :takes-shown? true                   ; PR-T: a live field like :collapsed?: saved, never undone
- :takes [{:id k1 :name "Take 1" :spans [[8.0 16.0]] :recorded {:session rec-1 :pass 1 :ended :stop}}
-         {:id k0 :name "Kept 1" :spans [[8.0 16.0]]}]}
+ :takes [{:id k0 :name "Kept 1" :spans [[8.0 16.0]]}                                  ; a Kept take goes just above the take that made it, and has no :recorded
+         {:id k1 :name "Take 1" :spans [[8.0 16.0]] :recorded {:session rec-1 :pass 1 :ended :stop}}]}
 ```
 
 - `:takes` is on leaf tracks only, top to bottom. `:spans` are what each take covers, silence included, in normal form (sorted, merged, each at least 1/16 beat), and they always cover the take's items. `:ended` is one of `:wrap :jump :stop :punch-out :paused` (PR-R §0; BLACKOUT no longer ends a pass, #11).
@@ -110,17 +110,18 @@ This is the frozen part. T1 writes it out as **NEW** `docs/RECORDED_SHOWS.md`, t
  :target :zone/a                                         ; the cue's resolved target, never nil (:all when nothing set one)
  :track-id t-hit :take-id k1                             ; no :take-id = the main lane
  :timeline/start 8.5 :timeline/duration 1.036
- :timeline/offset 37.25                                  ; ≥ 0, absent when 0: beats into its own time at its start
+ :timeline/offset 37.25                                  ; any finite number, absent when 0: beats into its own time at its start
  :recorded {:role :hit :voice :hit :cell [2 0] :vibe v1 :session rec-1 :pass 1 :allow-audience? false}}
 
 ;; its copy on the main lane
-{:id v1c ... :track-id t-hit :take/source {:take-id k1 :item-id v1}}   ; main lane only; display only
+{:id v1c ... :track-id t-hit :take/source {:take-id k1 :item-id v1}}   ; main lane only: where it came from, for highlights and "backed" (C-3 step 5)
 
 ;; press items: :role is the pulse source it replays
 {:id p1 :type :press :role :hit :track-id t-hit :take-id k1
  :timeline/start 8.5 :timeline/duration 0.12 :press {:src :input :vibe v1} :recorded {:session rec-1 :pass 1}}
 {:type :press :role :hit :press {:continued? true} ...}                  ; a hold carried over from the pass before
-{:type :press :role :vibe :timeline/duration 0.0625 :press {:to v2 :from v1 :src :pad} ...}   ; a vibe change; :from nil = the first vibe
+{:type :press :role :vibe :timeline/duration 0.0625 :press {:to v2 :from v1 :src :pad} ...}   ; a vibe change
+{:type :press :role :vibe :press {:to v1 :from nil :src :input :pulse? false} ...}            ; one that pulsed nothing live (PR-P §11.12)
 
 ;; an FX item: a copy of one effect cell's point effects while the vibe had it on (PR-P §7.1)
 {:type :fx :name "Groove · Punch size" :effects [...] :fx/cell [4 1] :fx/beat-offset 56.0
@@ -134,11 +135,11 @@ This is the frozen part. T1 writes it out as **NEW** `docs/RECORDED_SHOWS.md`, t
 {:type :blackout :timeline/start 12.0 :timeline/duration 2.0 :recorded {:session rec-1 :pass 1}}
 ```
 
-- **Own time** is `beats − :timeline/start + :timeline/offset`. It drives the clip's modulators only; nested windows stay absolute (decision D5).
+- **Own time** is `beats − :timeline/start + :timeline/offset`. It drives the clip's modulators only; nested windows stay absolute (decision D5). `:timeline/offset` is any finite number, absent when 0. A clip whose own time is below 0 draws nothing, as Ableton shows empty space before a clip's notes: dragging a left edge earlier than the content's start keeps the content in place (#3, PR-T §8.5). An `:automation` item's start never goes before its curve's beat 0.
 - **`:take-id`** names a take of the item's own track, or normalize drops it. `:track-id` stays the track's, so a lane item resolves its target as the main lane does.
 - **No light of their own:** `:press`, `:fx`, `:automation` and `:blackout`. `:fx` and `:automation` items change the light of the show they are in (PR-P). A `:blackout` item only takes it away: while it plays, its show's own frames are dark. A `:press` is a **mark**: an instant, never cut. A `:blackout` is a span, cut like a clip, with no Quantize group.
 - **Recorded content keeps everything:** a copy (add-take, comp, duplicate, split) keeps `:target`, `:role`, `:recorded`, `:effects`, `:fx/cell`, `:fx/beat-offset`, `:slot` and `:points`, and its timing exactly unless it is cut.
-- **What a recorded show replays** (PR-P): a press item's pulse; a `:cue` pulse at a recorded voice clip's start when it has no offset; a `:vibe` pulse at a vibe change, except the first; the dark of a `:blackout` item, on its own show only.
+- **What a recorded show replays** (PR-P): a press item's pulse; a `:cue` pulse at a recorded voice clip's origin (`start − offset`) when it lies inside the clip, so not for a cut clip; a `:vibe` pulse at a vibe change, unless it carries `:pulse? false` (live, the vibe a HIT makes current, `reconcile`'s change and a select during BLACKOUT pulse nothing, `vibes/engine.clj:249-267`); the dark of a `:blackout` item, on its own show only.
 
 ### C-3. `model/add-take` (PR-T owns, PR-R calls)
 
@@ -146,10 +147,11 @@ This is the frozen part. T1 writes it out as **NEW** `docs/RECORDED_SHOWS.md`, t
 
 1. The pass's items are cut to `[s, e)` and put on take `k` (a new take, or an existing one, which gains the span).
 2. `:replace`: main-lane content in the span that no take holds is first copied into a **Kept** take, so nothing is ever lost, even while the show lock refuses Undo (PR-R §12 e). Then the main lane is cut out of the span, and copies of the take's items go in.
-3. `:overdub`: the take also holds copies of what the main lane had in the span (what you heard), and the main lane gets the result (Q-T2).
-4. PR-R calls it only for tracks the pass recorded something on (Q-R7), once per track, all in the one pass handler (R-3).
+3. `:overdub`: the take also holds copies of what the main lane had in the span (what you heard), and the main lane gets the result (Q-T2). The layers a pass quiets (FX items, a slot's curves, bed clips, `:blackout` items, C-7) weren't heard, so for those an overdub acts as a replace and copies none of them, or an old look would stack on the new one (PR-P §11.13).
+4. PR-R calls it only for tracks the pass recorded something on (Q-R7), once per track, all in the one pass handler (R-3). It reuses a take (`takes/reusable-take`) only when every recorded track's reusable take has the same session and pass, so one pass's takes always share a name and a pass (PR-P §11.14).
+5. A main-lane copy is **backed** only while it still matches its source: the same origin (`start − offset`), duration and content. A copy that was quantized, nudged, trimmed or edited is unbacked, so a later replace or comp keeps it in a Kept take (PR-Q review).
 
-PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter most:
+PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also carries `:quiet`, the layers the pass quieted (C-7's `:pass` shape), which R1 passes in so an overdub copies only what was heard. The rows that matter most:
 
 | Before | Pass | After |
 |---|---|---|
@@ -160,8 +162,9 @@ PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter mo
 ### C-4. Quantize (PR-Q owns)
 
 - Pure maths in **NEW** `laser-show.timeline.quantize`, which requires nothing: `grid-line`, `quantize-beat`, `quantize-span`, `grid-choices` (1 bar … 1/32, with 1/8T and 1/16T), the settings.
-- `model/quantize-items [items opts]` and the op `{:op :quantize :clip-ids #{…} :grid <beats> :amount a :starts? b :ends? b :pass? {:span [s e] :loop? b}}`, labelled "Quantize n Clips", or "Record Quantization" with `:pass`. In a pass that covers the whole loop (`:loop? true`), a start that rounds onto the pass's end wraps back one loop length; in any other pass, a start that would leave the pass stays as played.
-- **Groups** (`model/with-partners`): Quantize moves a press with the clip it started, and T1 makes move, nudge, duplicate and delete do the same (Q-T7). A press and a clip group when they have the same `:track-id`, the same `:take-id` (or neither has one), exactly the same `:timeline/start`, the same role (the press's `:role`, the clip's `[:recorded :role]`), and the same `[:recorded :session]` and `[:recorded :pass]`. An FX item joins the group of the press that switched it on, on any track, when both are on main lanes or both on take lanes, with the same pass rule (PR-P §7.8). Automation items never move.
+- `model/quantize-items [items opts]` and the op `{:op :quantize :clip-ids #{…} :grid <beats> :amount a :starts? b :ends? b :pass {:span [s e] :loop? b}}` (`:pass` optional), labelled "Quantize n Clips", or "Record Quantization" with `:pass`. An edge that doesn't move keeps its exact value, so a second Quantize changes nothing (PR-Q review, 2026-12-03).
+- **With `:pass` (Record Quantization)** only starts move, at amount 1, whatever the op's `:amount`, `:starts?` and `:ends?` say, as Live's has neither an amount nor ends (19.5). A start whose grid line falls inside the pass goes there, but never before the pass's start. In a pass that covers the whole loop (`:loop? true`), a start whose line is the pass's end, within 1e-9, wraps back one loop length to the next cycle's downbeat, but never before the pass's start. In any other pass a start that would leave it stays as played (01 §7).
+- **Groups** (`model/with-partners`): Quantize moves a press with the clip it started, and T1 makes move, nudge, duplicate and delete do the same (Q-T7). A press and a clip group when they have the same `:track-id`, the same `:take-id` (or neither has one), exactly the same `:timeline/start`, the same role (the press's `:role`, the clip's `[:recorded :role]`), and the same `[:recorded :session]` and `[:recorded :pass]`. An FX item joins the group of the press that switched it on, on any track: both on main lanes, or both on take lanes whose takes carry the same session and pass, with the same pass rule (PR-P §7.8; an overdub take's copies of older items never join). Automation items never move.
 
 | beat | grid | amount | result |
 |---|---|---|---|
@@ -173,8 +176,8 @@ PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter mo
 
 ### C-5. The capture path (PR-R owns; `02a-capture-path.md`)
 
-- **The event side writes what happened and when:** a pipeline wrapper, `wrap-capture`, just outside the show lock, compares each event's state before and after on eight paths and appends log entries to `[:recording :log]` (session state, once per event, never per tick). The entries are presses, releases, voice starts and ends, vibe changes, BLACKOUT on and off, and look cells on and off. Each entry is stamped with wall-clock time: the input's, else the event's.
-- **The clock turns times into beats:** each tick, the show clock stamps the new entries with the show's beat. It joins its `System/nanoTime` base to wall-clock time with one read per tick, and dates an input at most 250 ms back. It also finds where passes open and close (loop wraps, seeks, a deck's jumps; BLACKOUT's restart spares the recorded show, S-2), samples the recorded faders, and reports each finished pass once as `:recording/pass-ended`, repeated until it is written.
+- **The event side writes what happened and when:** a pipeline wrapper, `wrap-capture`, between `wrap-normalize-timelines` and `wrap-history` (normalizing can drop a chase marker it must see), compares each event's state before and after on nine paths, the session's show among them. It appends log entries to `[:recording :log]` (session state, once per event, never per tick). The entries are presses, releases, voice starts and ends, vibe changes, BLACKOUT on and off, and look cells on and off. Each entry is stamped with wall-clock time: the input's, else the event's.
+- **The clock turns times into beats:** each tick, the show clock first finds where passes close and open (loop wraps, seeks, a deck's jumps; BLACKOUT's restart while recording resets nothing, and a take written into a CDJ show isn't a jump), then stamps the new entries with the show's beat, so every stamp lies in its pass. It joins its `System/nanoTime` base to wall-clock time with one read per tick, dates an input at most 250 ms back and never ahead of now, and samples the recorded faders. It reports each finished pass as `:recording/pass-ended`, built once and resent as the same object until it is written (0.6 µs a tick for 10 000 stamps; rebuilding it costs 1.4 ms, PR-R review probe 1).
 - **The pass handler** turns the log and the stamps into takes (`recording/pass-takes`), and writes them in one document change.
 - **One stamp per event:** a press, the clip it starts and the look cells it switches share exactly the same beat (R-2).
 
@@ -189,7 +192,7 @@ PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter mo
 
 ### C-7. What plays (PR-T owns; the render and PR-P's replay use it)
 
-`model/playing-items [cue {:audition a :pass p}]` gives the main-lane items of unmuted tracks, or on a track with an audition, that take's items instead. It leaves out what a pass quiets, `:pass {:tracks #{…} :fx? b :slots #{…} :bed? b}` (PR-R §11), and returns `(:items cue)` itself when nothing is left out. `model/playing-key` keys PR-P's cache. The audition comes from `shows/audition-at`, and only while the editor shows that show (Q-T5).
+`model/playing-items [cue {:audition a :pass p}]` gives the main-lane items of unmuted tracks, or on a track with an audition, that take's items instead. It leaves out what a pass quiets, `:pass {:tracks #{…} :fx? b :slots #{…} :bed? b :blackout? b}` (PR-R §11), and returns `(:items cue)` itself when nothing is left out. `model/playing-key` keys PR-P's cache. The audition comes from `shows/audition-at`, and only while the editor shows that show (Q-T5).
 
 ### C-8. The pins (the tier-2 contract's second part)
 
@@ -210,14 +213,14 @@ PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter mo
   - Proofs: PR-R's `voice-clip-draws-what-the-cue-drew-test`, and PR-T's walk.
 - **S-2 BLACKOUT still darkens at once, and a pass goes on through it** (#11, 2026-12-03).
   - Recording or not, BLACKOUT stops the vibe and the transport, so nothing is drawn while it is on, as today.
-  - While a pass records, BLACKOUT's restart keeps the recorded show's run and the global clock, so the show keeps counting beats undrawn and the beat squares stay on its bars (PR-R §4, §9). The pass records the dark as a `:blackout` item (C-2), and BLACKOUT's release draws the show again from where the music is.
-  - These still end a session: the transport's Stop, the older `{:type :blackout}` trigger action (a plain Stop), Record again, the show leaving, New and Open.
+  - While a session exists (counting in, waiting or recording), BLACKOUT's stop asks for a restart that resets no clock (`{:keep :all}`, PR-R §4). The recorded show keeps counting beats undrawn, the beat squares stay on its bars, and grid cues and other shows keep their place and phase; the restart's new id still refuses reports decided before it. The pass records the dark as a `:blackout` item (C-2), and BLACKOUT's release draws everything again from where the music is.
+  - These still end a session: the transport's Stop, the older `{:type :blackout}` trigger action (a plain Stop), Record again, the show leaving the library. New and Open wait until recording has stopped, so no unwritten pass is lost (PR-R §6).
   - At replay, a `:blackout` item darkens only its own show's frames for its span. It never lights anything.
   - BLACKOUT is on the planning guide's safety list, so R1's BLACKOUT commits carry `Safety-reviewed: owner approved keeping BLACKOUT inside a recording pass (2026-12-03); the output still goes dark at once`, and a test shows the tick after BLACKOUT draws nothing while recording.
 - **S-3 Replay never outranks the live grid** (rewritten, PR-P §11.5). Everything a show replays runs inside its own render, before the live effects grid. The live grid, the Master in it, applies to a show's frames as to any cue's. Fader 1's curve dims a show's frames under the live Master (Q-P6). "The Master is the last dimmer" isn't true of the live grid today; see §8 F-1.
 - **S-4 The safety stage is untouched.** No plan edits a file on AGENTS.md's safety list.
 - **S-5 The show lock's rules stand.** No new refusals. Recording, comping and Quantize work while the lock is on, and their Undo waits for the unlock. That is safe because replace and comp keep what they replace (C-3, R-4).
-- **R-1 One tempo while recording.** A show with a locked tempo records only when that tempo is the BPM, within 0.05 BPM (Q-R4). A show the CDJs or timecode drive is exempt.
+- **R-1 One tempo while recording.** A show with a locked tempo records only when that tempo is the BPM, within 0.05 BPM (Q-R4). A show the CDJs or timecode drive is exempt. While a session exists, HIT doesn't tap the tempo, whatever `:hit-taps-tempo?` says: every HIT is a tap, and busking would keep moving the BPM and the beat squares off the show's bars (§7 #29). The toolbar's tap and Link still can, deliberately.
 - **R-2 Times come from the input, exactly.** A press's beat is the show's beat at its input's time, to within one tick, and an input is dated at most 250 ms back. A press, the clip it starts and the look cells it switches have exactly the same `:timeline/start`.
 - **R-3 One pass is one document change and one undo step,** "Record Take n", labelled in the pass handler's effects. Record Quantization adds a second step after it (Q-R5).
 - **R-4 Nothing recorded is lost by accident.**
@@ -259,7 +262,7 @@ PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter mo
 
 ## 7. Decisions (answered 2026-12-03)
 
-**How they were answered.** You answered the six I raised (#1, #3, #11, #12, #13, #21) and asked to go on planning. The rest take their recommended answer, by the rule the zones plan uses ("You only need to answer the ones where you disagree", `plans/2026-11-19-zones/10-questions.md:5`). Two of yours change a plan: **#11** (BLACKOUT stays in the pass) and **#21** (any input from you hands the look back). Say if any other row should change.
+**How they were answered.** You answered the six I raised (#1, #3, #11, #12, #13, #21) and asked to go on planning. #2–#28 take their recommended answer, by the rule the zones plan uses ("You only need to answer the ones where you disagree", `plans/2026-11-19-zones/10-questions.md:5`). Two of yours change a plan: **#11** (BLACKOUT stays in the pass) and **#21** (any input from you hands the look back). The plan review (2026-12-03) added **#29**, an integrator's call you can overrule, and **#30**, still open; it only blocks P1. Say if any other row should change.
 
 | # | Question | Answer | How | Phase | Where |
 |---|---|---|---|---|---|
@@ -291,8 +294,11 @@ PR-T §8.2 has the 15 examples, the edge cases included. The rows that matter mo
 | 26 | Replaying fader 1? | Recorded × live Master: two dimmers in series | ★ | P2 | Q-P6 |
 | 27 | Zone-map and pattern pads? | Don't record or replay them now | ★ | later | Q-P4 |
 | 28 | Mixed grids (1/8 + 1/8T) and swing? | Later | ★ | later | PR-Q Q-5 |
+| 29 | HIT's tempo taps while recording? | **Integrator's call (the plan review, 2026-12-03), yours to overrule:** while a session exists, HIT doesn't tap the tempo. Every HIT press is a tap, so busking would keep moving the BPM, and the beat squares, off the show's bars, against #12. The toolbar's tap and Link still can | review | R1 | PR-R §14 |
+| 30 | **Open, from the review:** should HIT and ACCENT presses hand a replayed show's look back too? | **#21 stands until you say otherwise:** any press hands it back. The PR-P review notes that a HIT or ACCENT press changes no look live, yet it would swap the show's whole look and bed for the vibe's for the rest of the show, so playing along to a replayed show loses its look at the first tap. The alternative: only VIBE taps, vibe pads and FLASH (the presses that change a look live) hand it back | **open** | P1 | PR-P §13 |
 
 ## 8. Side findings (outside this work)
 
 - **F-1. The live Master isn't always the last dimmer.** The effects grid joins its active cells in map order, not grid order (`services/frame_service.clj:94-101`, zones probe v24, `plans/2026-11-19-zones/probes/vibe_probes_test.clj:764-781`). Another cell's Intensity can go up to 3.0 (`animation/effects/intensity.clj:25-30`), so one that lands after the Master can bring the light back up. This is today's behaviour, not something recording adds. Should the Master be forced last, in a plan of its own?
 - **F-2.** `handle-apply-op`'s docstring says an event's own undo label wins; the op's label does (`events/handlers/timeline.clj:163-165`, `events/handlers/history.clj:434`). Q1 fixes the docstring.
+- **F-3. BLACKOUT can draw one more frame.** Its press changes app state (the voices stop, the cells go off) and then dispatches `:transport/stop` as a second write in the same turn (`vibes/engine.clj:471-490`, `events/core.clj:262-265`). A clock tick that reads state between the two writes still draws whatever else is playing (a show, a grid cue), for about one tick (16.7 ms). This is today's behaviour, found by the PR-R review; recording neither adds nor removes it. A fix would set `[:playback :playing?]` false in BLACKOUT's own state change. Want it, in a plan of its own?
