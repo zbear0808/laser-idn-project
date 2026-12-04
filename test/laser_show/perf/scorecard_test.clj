@@ -19,7 +19,11 @@
    - tick-show-plain: the same tick of one show of four tracks and 200
      clips, four playing at a time, with no takes (performance recording
      PR-T §9, R-7); tick-show-takes, the same show with three takes a
-     track, 600 lane items that don't play;
+     track, 600 lane items that don't play; tick-recording, the plain
+     show with a recording session open (performance recording PR-R, 02a
+     §7): a pass open, one armed track quieted, one HIT voice playing, an
+     unwritten report of 1,000 stamps resent, and fader 1 recorded and
+     moving every tick (its store write counted too);
    - projector-frame, projector-frame-blocked, projector-frame-pin: one
      laser's frame of a tick, as its engine makes it each frame on its
      streaming thread (multi-engine's projector-frame: compose, fit guard,
@@ -266,6 +270,59 @@
       (output-errors/clear!)
       (state/init-state! (domains/build-initial-state)))))
 
+(defn- tick-recording
+  "tick-show's tick of plain-show while a session records it: track 0
+   armed for HIT and Fader 1 in replace mode (quieted), a HIT voice playing
+   at [0 0], the Master's cell on (so fader 1 samples its value), an unwritten report of 1,000 stamps in the recording runtime,
+   and fader 1 (CC 1) moving each call."
+  []
+  (let [show (assoc-in (plain-show) [:tracks 0 :record :input] #{:hit :fader-1})
+        track (get-in show [:tracks 0 :id])
+        k [:show plain-show-id]
+        hit-run (java.util.UUID. 6 1)
+        session {:id (java.util.UUID. 6 2) :show-id plain-show-id :key k :run (java.util.UUID. 6 3) :mode :replace
+                 :routes {:hit #{track} :fader-1 #{track}} :start {:t 0 :mode :playing} :live {hit-run [0 0]}
+                 :open {} :open-press {} :next-pass 1 :seq0 1 :master-cell [0 3]}
+        fader-key [:midi 0 1]
+        report {:event/type :recording/pass-ended :session (:id session) :show-id plain-show-id :pass 1
+                :span [0.0 16.0] :ended :wrap :last? false :loop? false :offsets {} :samples {}
+                :stamps (into {} (map (fn [i] [i (* 0.016 i)])) (range 1000))}]
+    (state/init-state! (-> (domains/build-initial-state)
+                           (assoc-in [:chains :shows plain-show-id] show)
+                           (assoc-in [:chains :cue-chains [0 0]] (cue 0))
+                           (assoc-in [:chains :effect-chains [0 3]] {:name "Master" :active? true :items []})
+                           (assoc-in [:timing :bpm] 120.0)
+                           (assoc-in [:config :input :macro-map] {fader-key :slider-1})
+                           (assoc-in [:playback :active-cues] {k {:run (:run session) :timeline? true :start-beat 0.0}
+                                                               [0 0] {:run hit-run}})
+                           (assoc-in [:playback :playing?] true)
+                           (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run hit-run :mode :decay})
+                           (assoc-in [:recording :session] session)
+                           (assoc-in [:recording :log] [])))
+    (show-time/reset-runtime!)
+    (swap! show-time/!runtime assoc :recording {:session (:id session) :key k :passes {} :next 2 :stamped-to 0
+                                                :closed-ms [[0.0 1.0]] :reports {1 report} :nil-stamps {}})
+    (output-errors/clear!)
+    (input-store/clear-continuous-values!)
+    (try
+      (with-redefs [events/dispatch! (fn [_])]
+        (let [per-call (bytes-per-call (fn [i]
+                                         (input-store/set-continuous-value! fader-key (* 0.001 (double (mod (long i) 1000))))
+                                         (show-clock/tick! (* (long i) tick-ns))))
+              snapshot (show-clock/tick! (* (+ warm-up measured) tick-ns))
+              frames (mapcat (comp vals :zone-frames) (:cues snapshot))]
+          {:bytes per-call
+           :floor (points-floor (reduce + (map count frames)))
+           :points (reduce + (map count frames))
+           :pass-open? (some? (get-in snapshot [:recording :current]))
+           :samples (count (get-in snapshot [:recording :passes (get-in snapshot [:recording :current]) :samples :slider-1]))
+           :errors (output-errors/snapshot)}))
+      (finally
+        (input-store/clear-continuous-values!)
+        (show-time/reset-runtime!)
+        (output-errors/clear!)
+        (state/init-state! (domains/build-initial-state))))))
+
 (def ^:private b-blocked-zone
   "A limit the circle is inside, and a blocked area its bottom crosses."
   {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.3 -1.0 0.3 -0.5]]})
@@ -309,6 +366,7 @@
    [:tick (tick)]
    [:tick-show-plain (tick-show (plain-show))]
    [:tick-show-takes (tick-show (takes-show))]
+   [:tick-recording (tick-recording)]
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
    [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
@@ -426,6 +484,9 @@
             (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
             (is (= 406 (get-in by-metric [:tick-show-plain :points])) "the show: four 100-point circles in one frame, joined by blanking")
             (is (= 406 (get-in by-metric [:tick-show-takes :points])) "with takes, the same: lanes don't play")
+            (is (true? (get-in by-metric [:tick-recording :pass-open?])) "recording: a pass open")
+            (is (< 100 (get-in by-metric [:tick-recording :samples])) "fader 1 sampled as it moves")
+            (is (= (+ 1000 304) (get-in by-metric [:tick-recording :points])) "the armed track quiet (three circles left), the HIT voice's drawn")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")

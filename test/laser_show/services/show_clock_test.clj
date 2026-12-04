@@ -1423,3 +1423,14 @@
     (testing "editor closed: neither"
       (let [f (frames (ticks! 2 100000000))]
         (is (= (get f k1) (get f k2)))))))
+
+(deftest tick-passes-wall-ms-and-faders-test
+  (let [seen (atom nil)
+        step show-time/step]
+    (with-redefs [show-time/step (fn [rt state inputs now-ms] (reset! seen inputs) (step rt state inputs now-ms))]
+      (let [before (System/currentTimeMillis)]
+        (ticks! 2)
+        (is (<= before (:wall-ms @seen) (System/currentTimeMillis)) "the wall clock, read with the tick's state")
+        (is (= (:faders (faders/tick-inputs (input-store/get-all-continuous-values) (get-in (state/get-raw-state) [:config :input :macro-map])))
+               (:faders @seen))
+            "the tick's fader values")))))

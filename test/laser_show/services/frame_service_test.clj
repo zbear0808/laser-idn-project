@@ -745,3 +745,22 @@
                (timeline-cue {:items [(assoc item :track-id :t :timeline/start 0.0 :timeline/duration 4.0)]})
                (beats-ctx 1.0)))
         (str (:type item)))))
+
+(deftest pass-quiets-what-it-records-test
+  (let [clip (fn [id preset track] {:id id :type :preset :preset-id preset :track-id track :enabled? true :effects []
+                                     :timeline/start 0.0 :timeline/duration 4.0})
+        cue (model/normalize-timeline-cue
+             {:editor-type :timeline :destination-zone {:zone-group-id :all}
+              :tracks [{:id :t :type :track} {:id :armed :type :track}]
+              :items [(clip :a :circle :t)
+                      (clip :b :square :armed)
+                      (assoc (clip :bed :triangle :t) :recorded {:voice :bed :role :vibe})
+                      {:id :d :type :blackout :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]})
+        render (fn [c opts] (frame-service/generate-frames-by-zone c (beats-ctx 1.0) opts))
+        only (fn [ids] (update cue :items (fn [items] (filterv #(contains? ids (:id %)) items))))]
+    (is (= (render cue {}) (render cue {:pass nil})) "no :pass: as before")
+    (is (= (render (only #{:a :bed}) {}) (render cue {:pass {:tracks #{:armed}}}))
+        "replace mode: the armed track's main lane is quiet")
+    (is (= (render (only #{:a :b}) {}) (render cue {:pass {:tracks #{} :bed? true}})) "bed clips quiet while :bed?")
+    (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
+        "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))

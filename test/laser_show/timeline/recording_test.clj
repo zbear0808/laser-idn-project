@@ -5,6 +5,7 @@
    a 32-beat intro, a Performance folder with HIT (#{:hit}) and VIBE
    (#{:vibe :blackout}), both armed."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.templates :as templates]
@@ -401,3 +402,155 @@
             hit-lane (filter #(and (= t-hit (:track-id %)) (:take-id %)) (:items (get-in state [:chains :shows s1])))]
         (is (= [:press] (map :type hit-lane)))
         (is (re-find #"^1 cue couldn't be copied" notice))))))
+
+
+;; The clock side (02a §4), on show-time/step with {:wall-ms}
+
+(def ^:private o-ms
+  "The wall clock is this far ahead of the clock's now-ms."
+  1.0e6)
+
+(def ^:private tick-ms (/ 1000.0 60))
+
+(defn- apply-report [state report]
+  (case (:event/type report)
+    :recording/pass-ended (or (:state (recording/write-pass state report)) state)
+    :recording/session-ended (recording/end-session state report)
+    state))
+
+(defn- c-tick
+  "The world one tick on: show time stepped, the recording's reports
+   written as their handlers write them, and the reports kept."
+  [{:keys [state rt now] :as w}]
+  (let [now (+ (double now) tick-ms)
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms)} now)
+        mine (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)]
+    (assoc w :state (reduce apply-report state mine) :rt runtime :now now
+           :reports (into (:reports w []) mine))))
+
+(defn- c-for [w ms] (nth (iterate c-tick w) (long (Math/round (/ (double ms) tick-ms)))))
+
+(defn- c-event [w event] (update w :state a-run event (+ (:now w) o-ms)))
+
+(defn- c-world
+  "A clock world: state, its runtime ticked once, no reports yet."
+  [state]
+  (c-tick {:state state :rt show-time/initial-runtime :now 0.0}))
+
+(defn- c-record
+  "w with Record pressed now from a stopped clock, the cursor at cursor."
+  [w cursor]
+  (let [state (-> (:state w)
+                  (assoc-in [:ui :timeline-editor s1 :cursor-beat] cursor)
+                  (update :playback update :active-cues dissoc [:show s1]))]
+    (assoc w :state (:state (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms (+ (:now w) o-ms)}
+                                                  {:input-time (+ (:now w) o-ms)})))))
+
+(defn- c-stop [w] (update w :state recording/stop-session {} (+ (:now w) o-ms)))
+
+(defn- passes [w] (mapv (juxt :pass :span :ended :loop?) (filter #(= :recording/pass-ended (:event/type %)) (:reports w))))
+
+(defn- spans-close? [expected actual]
+  (and (= (count expected) (count actual))
+       (every? true? (map (fn [[n [s e] ended lp] [n' [s' e'] ended' lp']]
+                            (and (= n n') (= ended ended') (= lp lp')
+                                 (< (Math/abs (- s s')) 0.05) (< (Math/abs (- e e')) 0.05)))
+                          expected actual))))
+
+(deftest pass-boundaries-test
+  (testing "no loop: Record from 8.0, Stop 2 s later"
+    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 2000) c-stop (c-for 100))]
+      (is (spans-close? [[1 [8.0 12.0] :stop false]] (passes w)) (pr-str (passes w)))
+      (is (nil? (get-in w [:state :recording :session])) "the last pass written, the session goes")
+      (is (nil? (:recording (:rt w))) "and the clock forgets it")))
+  (testing "a loop [16 24), cursor at 18: two wraps, then Stop at 19"
+    (let [w (-> (c-world (assoc-in (a-world) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
+                (c-record 18.0) (c-for 9500) c-stop (c-for 100))]
+      (is (spans-close? [[1 [18.0 24.0] :wrap false] [2 [16.0 24.0] :wrap true] [3 [16.0 19.0] :stop false]] (passes w))
+          (pr-str (passes w)))
+      (is (= 3 (count (filter #(= :recording/pass-ended (:event/type %)) (:reports w)))) "each pass written once")))
+  (testing "a seek is a jump"
+    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 2000)
+                (c-event {:event/type :timeline/seek :show-id s1 :beat 4.0}) (c-for 1000) c-stop (c-for 100))]
+      (is (spans-close? [[1 [8.0 12.0] :jump false] [2 [4.0 6.0] :stop false]] (passes w)) (pr-str (passes w)))))
+  (testing "a loop switched on under the playhead is a jump (review probe 3)"
+    (let [w (-> (c-world (a-world)) (c-record 28.0) (c-for 1000)
+                (c-event {:event/type :timeline/apply-op :show-id s1 :op {:op :set-loop :enabled? true :start 16.0 :duration 8.0}})
+                (c-for 1500) c-stop (c-for 100))
+          [[_ [_ e1] ended1] [_ [s2] ended2 lp2] [_ _ _ lp3]] (passes w)]
+      (is (= [:jump :wrap false false] [ended1 ended2 lp2 lp3]) (pr-str (passes w)))
+      (is (< (Math/abs (- 30.0 e1)) 0.05))
+      (is (< 22.0 s2 22.1) "the clock wrapped it into the loop: 22.03")))
+  (testing "Stop before the pass opens (a count-in): no pass, the session ends"
+    (let [w (-> (c-world (a-world))
+                (update :state assoc-in [:recording :settings :count-in] 1)
+                (as-> w (assoc w :state (:state (recording/start-plan (:state w) s1 {:beats 63.4 :running? true :now-ms (+ (:now w) o-ms)}
+                                                                      {:input-time (+ (:now w) o-ms)}))))
+                (c-for 200) c-stop (c-for 100))]
+      (is (empty? (passes w)))
+      (is (= [true] (map :count-in? (filter #(= :recording/session-ended (:event/type %)) (:reports w)))))
+      (is (nil? (get-in w [:state :recording :session])))
+      (is (nil? (get-in w [:state :playback :active-cues [:show s1]])) "nothing starts at G"))))
+
+(deftest report-resent-until-written-test
+  (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000) c-stop)
+        state (:state w)
+        reports-at (fn [rt now] (second (recording/clock-step (:recording rt) state rt {:wall-ms (+ now o-ms) :now-ms now :bpm 120.0})))
+        [rec1 [r1]] (recording/clock-step (:recording (:rt w)) state (:rt w) {:wall-ms (+ (:now w) o-ms 16.7) :now-ms (+ (:now w) 16.7) :bpm 120.0})
+        [_ [r2]] (recording/clock-step rec1 state (:rt w) {:wall-ms (+ (:now w) o-ms 33.4) :now-ms (+ (:now w) 33.4) :bpm 120.0})]
+    (is (= :recording/pass-ended (:event/type r1)))
+    (is (identical? r1 r2) "the same object, tick after tick")
+    (is (empty? (second (recording/clock-step rec1 (update-in state [:recording :written] (fnil conj #{}) [(:session r1) 1])
+                                              (:rt w) {:wall-ms 0 :now-ms (:now w) :bpm 120.0})))
+        "dropped once [:recording :written] has it")
+    (is (empty? (second (recording/clock-step rec1 (assoc-in state [:recording :session] nil) (:rt w) {:wall-ms 0 :now-ms 0.0 :bpm 120.0})))
+        "a session gone: no runtime, no reports")
+    (is (some? (reports-at (:rt w) (:now w))))))
+
+(deftest chase-episode-change-is-no-boundary-test
+  (let [K [:show s1]
+        state (-> (a-world)
+                  (assoc-in [:chains :shows s1 :timeline/chase] :djlink)
+                  (assoc-in [:recording :session] {:id :rec-1 :show-id s1 :key K :chased? true :routes {:hit #{t-hit}}
+                                                   :mode :replace :start {:mode :waiting} :seq0 1}))
+        at (fn [rec pos chase-id now]
+             (recording/clock-step rec state {:chase {K {:accumulated-beats pos :chase-id chase-id}}}
+                                   {:wall-ms (+ now o-ms) :now-ms now :bpm 128.0}))
+        r 0.0021333333
+        [rec] (at nil 8.0 [:doc K 0] 0.0)
+        [rec] (at rec (+ 8.0 (* r 16.7)) [:doc K 0] 16.7)
+        [rec reports] (at rec (+ 8.0 (* r 33.4)) [:doc K 1] 33.4)]
+    (is (= 1 (:current rec)) "the pass written gave the show a new chase version: no boundary")
+    (is (empty? reports))
+    (let [[rec reports] (at rec 40.0 [:doc K 1] 50.1)]
+      (is (= [[1 :jump]] (map (juxt :pass :ended) reports)) "a deck's jump back is one")
+      (is (= 2 (:current rec))))
+    (let [[_ reports] (recording/clock-step rec state {:chase {}} {:wall-ms (+ 50.1 o-ms) :now-ms 50.1 :bpm 128.0})]
+      (is (= [:paused] (map :ended reports)) "the deck stopped playing it"))))
+
+(deftest beat-offset-at-pass-start-test
+  (let [w (-> (c-world (a-world)) (c-for 1000) (c-record 8.0) (c-for 500))
+        p (get-in w [:rt :recording :passes 1])]
+    (is (< (Math/abs (- (:beat-offset p) (- (get-in w [:rt :global :effective-beats]) (* 0.002 (- (:now w) (:start-ms p))) 8.0))) 1e-6)
+        "the global clock's beats less the show's at the start")
+    (testing "open-voice-offset: the bed's own beats at the start, accumulated plus phase offset"
+      (let [run (get-in w [:state :vibe-runtime :voices :bed :run])
+            timing (get-in w [:rt :runs run])]
+        (is (< (Math/abs (- (get-in p [:offsets run])
+                            (- (+ (:accumulated-beats timing) (:phase-offset timing)) (* 0.002 (- (:now w) (:start-ms p))))))
+               1e-3))))))
+
+(deftest fader-samples-test
+  (let [w0 (-> (c-world (-> (a-world)
+                            (assoc-in [:chains :effect-chains [0 3]] {:items [] :active? false})
+                            (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :fader-1 :fader-2})))
+               (c-record 8.0))
+        w0 (assoc-in w0 [:state :recording :session :master-cell] [0 3])
+        step (fn [w faders] (let [now (+ (:now w) tick-ms)
+                                  {:keys [runtime]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
+                              (assoc w :rt runtime :now now)))
+        w (reduce step w0 (concat (repeat 10 {:slider-1 0.2 :slider-2 0.5}) (repeat 10 {:slider-1 0.2 :slider-2 0.7})))
+        samples (get-in w [:rt :recording :passes 1 :samples])]
+    (is (= [1.0] (map second (:slider-1 samples))) "slot 1 samples 1.0 while the Master is off, and a still fader once")
+    (is (= [0.5 0.7] (map second (:slider-2 samples))))
+    (is (nil? (get-in w [:state :recording :samples])) "nothing in app state")))

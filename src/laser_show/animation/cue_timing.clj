@@ -351,15 +351,17 @@
    (:active-cues playback) and set :playing?. Timeline cues (:timeline? true)
    say where to start (:start-beat). With :decay-beats the run ends after
    that many beats once :hold? is false (vibe mode: a press holds it, its
-   release lets it go). The intent holds no position: the show clock starts
-   the run's timing at its next tick."
-  [playback cell run-id {:keys [timeline? start-beat decay-beats hold?]}]
+   release lets it go). With :at-global-beat G (Record's count-in) the run
+   waits for the global clock to reach G. The intent holds no position: the
+   show clock starts the run's timing at its next tick (or at G)."
+  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat]}]
   (-> playback
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
                                       timeline? (assoc :timeline? true
                                                        :start-beat (double (or start-beat 0.0)))
                                       decay-beats (assoc :decay-beats (double decay-beats))
-                                      (some? hold?) (assoc :hold? (boolean hold?))))
+                                      (some? hold?) (assoc :hold? (boolean hold?))
+                                      (number? at-global-beat) (assoc :at-global-beat (double at-global-beat))))
       (assoc :playing? true
              :active-cell cell)))
 
