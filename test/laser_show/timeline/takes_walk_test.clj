@@ -7,7 +7,8 @@
    edits and a track's delete, over voice clips, groups, presses, FX,
    automation and BLACKOUT items. After every step:
    1. the show is identical to its normalization;
-   2. R-4 on the lanes: a lane item stays one, unless the step deleted it,
+   2. R-4 on the lanes: a lane item stays one, unless the step deleted it or
+      a partner (walk-partners: the walk's own statement of the groups),
       its take or its track, or moved it off its lane; a split's halves
       cover its window with its origin; a deleted take's or track's items
       are nowhere;
@@ -63,9 +64,13 @@
       1 (assoc base :type :group :enabled? true :target (pick rnd targets-pool) :recorded (assoc rec :role :accent :voice :accent)
                :items [{:id (fresh-id rnd) :type :preset :preset-id :square :enabled? true :effects []
                         :timeline/start start :timeline/duration (* 0.5 dur)}])
-      2 (assoc base :type :press :role :hit :press {:src :input} :recorded rec :timeline/duration 0.25)
+      ;; Half the presses and FX items start at the span's start, so a VIBE
+      ;; or FLASH press there makes an FX group (04 §7.8)
+      2 (assoc base :type :press :role (pick rnd [:hit :vibe :flash]) :press {:src :input} :recorded rec :timeline/duration 0.25
+               :timeline/start (if (.nextBoolean rnd) (double s) start))
       3 (assoc base :type :fx :effects [{:id (fresh-id rnd) :effect-id :scale :enabled? true :params {:x-scale 0.9 :y-scale 0.9}}]
-               :fx/cell [4 1] :fx/beat-offset 0.0 :recorded rec)
+               :fx/cell [4 1] :fx/beat-offset 0.0 :recorded (assoc rec :vibe :v :by (pick rnd [:set :flash]))
+               :timeline/start (if (.nextBoolean rnd) (double s) start))
       4 (assoc base :type :automation :slot (pick rnd [:slider-1 :slider-2]) :points [[0.0 1.0] [2.0 0.5]] :recorded rec)
       5 (assoc base :type :blackout :recorded rec))))
 
@@ -170,11 +175,45 @@
 (defn- removed-leaves [b a]
   (into #{} (remove (model/leaf-track-ids (:tracks a))) (model/leaf-track-ids (:tracks b))))
 
+(defn- walk-partners
+  "The walk's own statement of the groups an edit carries (00 C-4, 04
+   §7.8), not the model's with-partners: ids and, until nothing joins,
+   every item that is
+   - a press or a recorded clip with one of theirs's track, lane, start
+     (==), role (a press's :role, a clip's [:recorded :role]) and
+     [:recorded :session] and :pass (both present);
+   - an FX item and a press of its role (:flash when [:recorded :by] is
+     :flash, else :vibe) with the same start, session and pass, on any
+     track: both on main lanes, or both on take lanes whose takes carry
+     the same [:recorded :session] and :pass; never two FX items alone."
+  [cue ids]
+  (let [items (:items cue)
+        take-rec (into {} (for [t (model/leaf-track-ids (:tracks cue)) k (takes-of cue t) :when (:recorded k)]
+                            [[t (:id k)] (select-keys (:recorded k) [:session :pass])]))
+        rec (fn [x] (let [{:keys [session pass]} (:recorded x)] (when (and (some? session) (some? pass)) [session pass])))
+        role (fn [x] (if (= :press (:type x)) (:role x) (when-not (= :fx (:type x)) (get-in x [:recorded :role]))))
+        same-start? (fn [a b] (and (number? (:timeline/start a)) (number? (:timeline/start b))
+                                   (== (double (:timeline/start a)) (double (:timeline/start b)))))
+        clip-pair? (fn [a b] (and (some? (role a)) (= (role a) (role b)) (= (:track-id a) (:track-id b))
+                                  (= (:take-id a) (:take-id b)) (same-start? a b) (some? (rec a)) (= (rec a) (rec b))))
+        lane (fn [x] (if-let [k (:take-id x)]
+                       (when-let [r (take-rec [(:track-id x) k])] (when (and (:session r) (:pass r)) r))
+                       :main))
+        fx-pair? (fn [f p] (and (= :fx (:type f)) (= :press (:type p))
+                                (= (:role p) (if (= :flash (get-in f [:recorded :by])) :flash :vibe))
+                                (same-start? f p) (some? (rec f)) (= (rec f) (rec p))
+                                (some? (lane f)) (= (lane f) (lane p))))
+        pair? (fn [a b] (or (clip-pair? a b) (fx-pair? a b) (fx-pair? b a)))]
+    (loop [in (set ids)]
+      (let [members (filter #(contains? in (:id %)) items)
+            more (into in (keep (fn [x] (when (some #(pair? x %) members) (:id x)))) items)]
+        (if (= more in) in (recur more))))))
+
 (defn- lane-problems
   "Invariant 2."
   [b a {:keys [op] :as step}]
   (let [a-by (by-id (:items a))
-        partners (model/with-partners (:items b) (or (:clip-ids step) (some-> (:clip-id step) hash-set) #{}))
+        partners (walk-partners b (or (:clip-ids step) (some-> (:clip-id step) hash-set) #{}))
         gone-takes (into #{}
                          (for [t (model/leaf-track-ids (:tracks b))
                                k (map :id (takes-of b t))

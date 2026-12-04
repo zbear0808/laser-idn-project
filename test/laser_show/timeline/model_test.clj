@@ -1649,3 +1649,39 @@
         (is (= [:t-other 4.2] (at moved :p3)))
         (is (= [:t-other 4.2] (at moved :v9)))
         (is (= [:t-look 4.2] (at moved :f3)))))))
+
+(deftest fx-items-group-only-through-a-press-test
+  (testing "04 §7.8: an FX item joins the press that switched its cell on; two FX items with one start, session and pass but no such press are no group"
+    (let [cue (fx-fixture)
+          lone (update cue :items (fn [items] (into (filterv #(not= :c1 (:id %)) items)
+                                                     [{:id :f5 :type :fx :fx/cell [3 1] :effects [] :track-id :t-look
+                                                       :timeline/start 8.1 :timeline/duration 1.0
+                                                       :recorded {:vibe :v1 :by :set :session :rec-1 :pass 2}}])))
+          with-press (update cue :items conj {:id :f5 :type :fx :fx/cell [3 1] :effects [] :track-id :t-look
+                                              :timeline/start 8.1 :timeline/duration 1.0
+                                              :recorded {:vibe :v1 :by :set :session :rec-1 :pass 2}})
+          partners #(model/with-partners (:items %1) %2 (:tracks %1))]
+      (is (= #{:f4} (partners lone #{:f4})) "no press at 8.1: f4 and f5 aren't partners")
+      (is (= #{:f4 :f5 :c1} (partners with-press #{:f4})) "with the vibe change at 8.1, both cells it switched on join it"))))
+
+(deftest a-dragged-fx-item-lands-where-it-is-dragged-test
+  (testing "an FX item given to :move-clips or :set-clip-track goes to that track; only an FX partner keeps its own"
+    (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
+          at (fn [c id] (some #(when (= id (:id %)) ((juxt :track-id :take-id :timeline/start) %)) (:items c)))]
+      (is (= [:t-other nil 5.2] (at (model/apply-op cue {:op :move-clips :clip-ids #{:f3} :delta 1.0 :to-track :t-other}) :f3)))
+      (is (= [:t-other nil 4.2] (at (model/apply-op cue {:op :move-clips :clip-ids #{:f3k} :delta 0.0 :to-track :t-other :to-take nil}) :f3k))
+          "a lane FX item dragged to another track's main lane")
+      (is (= [:t-other nil 4.2] (at (model/apply-op cue {:op :set-clip-track :clip-id :f3 :track-id :t-other}) :f3)))
+      (let [moved (model/apply-op cue {:op :move-clips :clip-ids #{:f3} :delta 1.0 :to-track :t-other})]
+        (is (= [:t-flash nil 5.2] (at moved :p3)) "its press, a partner, moves in time on its own track")))))
+
+(deftest two-presses-without-an-fx-item-are-no-fx-group-test
+  (testing "two VIBE presses on two lanes whose takes are one pass's, with no FX item at their start, don't group"
+    (let [cue (-> (fx-fixture)
+                  (update-in [:tracks 2] assoc :takes [{:id :kV2 :name "Take 2" :spans [[0.0 16.0]] :recorded {:session :rec-1 :pass 2}}
+                                                       {:id :kV3 :name "Take 3" :spans [[0.0 16.0]] :recorded {:session :rec-1 :pass 2}}])
+                  (update :items into [{:id :q1 :type :press :role :vibe :track-id :t-vibe :take-id :kV2 :timeline/start 12.0
+                                        :timeline/duration 0.0625 :press {:src :pad} :recorded {:session :rec-1 :pass 2}}
+                                       {:id :q2 :type :press :role :vibe :track-id :t-vibe :take-id :kV3 :timeline/start 12.0
+                                        :timeline/duration 0.0625 :press {:src :pad} :recorded {:session :rec-1 :pass 2}}]))]
+      (is (= #{:q1} (model/with-partners (:items cue) #{:q1} (:tracks cue)))))))
