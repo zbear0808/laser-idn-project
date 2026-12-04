@@ -48,7 +48,7 @@
        sort))
 
 (defn- instruction-files []
-  (->> (concat ["AGENTS.md" ".github/copilot-instructions.md" "README.md" "QUICKSTART.md"]
+  (->> (concat ["AGENTS.md" ".github/copilot-instructions.md" "README.md" "QUICKSTART.md" "CONTRIBUTING.md"]
                (files-under ".agents" #"\.md$")
                (files-under ".opencode/commands" #"\.md$")
                (files-under "docs" #"\.md$"))
