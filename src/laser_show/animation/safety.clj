@@ -317,41 +317,61 @@
 (defn- allowed-move? [^doubles z ^doubles w a b]
   (full? w (parts! z w a b)))
 
-(defn- hold-stretch
-  "A dark stretch (stretch, after the lit point before it, or nil at the
-   frame's start), held edge-dwell samples at both ends when one of its moves
-   isn't allowed. The jumps into and out of the frame count as not allowed."
-  [z w before stretch boundary?]
-  (let [moves (partition 2 1 (cond->> stretch before (cons before)))
-        held? (or boundary? (some (fn [[a b]] (not (allowed-move? z w a b))) moves))]
-    (if held?
-      (concat (when before (repeat edge-dwell (dark-copy before)))
-              stretch
-              (repeat edge-dwell (dark-copy (peek stretch))))
-      stretch)))
+(defn- conj-n!
+  "out with pt added k times."
+  [out ^long k pt]
+  (loop [i 0 out out] (if (< i k) (recur (inc i) (conj! out pt)) out)))
+
+(defn- conj-range!
+  "out with points[s0..e) added."
+  [out points ^long s0 ^long e]
+  (loop [j s0 out out] (if (< j e) (recur (inc j) (conj! out (nth points j))) out)))
+
+(defn- held?
+  "Does the dark stretch points[s0..e) after before (lit) hold a move that
+   isn't allowed: before to s0, then each point to the next?"
+  [^doubles z ^doubles w points before s0 e]
+  (let [s0 (long s0) e (long e)]
+    (or (not (allowed-move? z w before (nth points s0)))
+        (loop [j (inc s0)]
+          (cond (>= j e) false
+                (allowed-move? z w (nth points (dec j)) (nth points j)) (recur (inc j))
+                :else true)))))
+
+(defn- hold-stretch!
+  "The dark stretch points[s0..e) onto out, after the lit point before it
+   (nil at the frame's start), held edge-dwell samples at both ends when
+   one of its moves isn't allowed. The jumps into and out of the frame
+   count as not allowed (boundary?)."
+  [z w out points before s0 e boundary?]
+  (let [s0 (long s0) e (long e)]
+    (if (or boundary? (held? z w points before s0 e))
+      (conj-n! (conj-range! (if before (conj-n! out edge-dwell (dark-copy before)) out) points s0 e)
+               edge-dwell (dark-copy (nth points (dec e))))
+      (conj-range! out points s0 e))))
 
 (defn- hold-dark-jumps
   "Step 4 of 03 §4, for zones with blocked areas: the light switches only
-   where the beam stands still."
+   where the beam stands still. By index over clip-frame's vector, a dark
+   stretch as where it starts."
   [z w points]
-  (if-not (some #(not (t/blanked? %)) points)
+  (if-not (reduce (fn [_ pt] (if (t/blanked? pt) false (reduced true))) false points)
     points
-    (loop [pts (seq points)
-           before nil     ; the last lit point, nil before the first
-           stretch []     ; the dark points since it
-           out (transient [])]
-      (if-let [pt (first pts)]
-        (if (t/blanked? pt)
-          (recur (next pts) before (conj stretch pt) out)
-          (let [out (cond
-                      (seq stretch) (reduce conj! out (hold-stretch z w before stretch (nil? before)))
-                      (nil? before) (reduce conj! out (repeat (inc edge-dwell) (dark-copy pt)))
-                      :else out)]
-            (recur (next pts) pt [] (conj! out pt))))
-        (persistent!
-         (if (seq stretch)
-           (reduce conj! out (hold-stretch z w before stretch true))
-           (reduce conj! out (repeat edge-dwell (dark-copy before)))))))))
+    (let [n (count points)]
+      (loop [i 0 before nil s0 -1 out (transient [])]
+        (if (< i n)
+          (let [pt (nth points i)]
+            (if (t/blanked? pt)
+              (recur (inc i) before (if (neg? s0) i s0) out)
+              (let [out (cond
+                          (>= s0 0) (hold-stretch! z w out points before s0 i (nil? before))
+                          (nil? before) (conj-n! out (inc edge-dwell) (dark-copy pt))
+                          :else out)]
+                (recur (inc i) pt -1 (conj! out pt)))))
+          (persistent!
+           (if (>= s0 0)
+             (hold-stretch! z w out points before s0 n true)
+             (conj-n! out edge-dwell (dark-copy before)))))))))
 
 (defn- wholly-inside?
   "Is every point of frame five finite numbers inside z's limit? By reduce,
