@@ -15,7 +15,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **What changed (2026-12-03):** the owner took the ★ of Q-ZV1 to Q-ZV6, and changed Q-ZV7: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'" (§9). So ZV4 keeps the Each laser map, the scale tests (with a 100-laser rig whose lasers share a few groups and zones) and the timing probe, and the compact cards, the faster reordering, the laser submenus and the shared thumbnail timer wait (§10). Then the owner asked for the work to be built.
 
-**Next is** ZV2. ZV0 (`e041820f`) and ZV1 (`0799fadb`) are done. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
+**Next is** ZV3. ZV0 (`e041820f`), ZV1 (`0799fadb`) and ZV2 (`feff2d1a`) are done. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
 
 | Phase | What you can do after it | Size | Needs |
 |---|---|---|---|
@@ -151,6 +151,24 @@ Branch `zones-revisions/zv2`. Assumes Q-ZV1 to Q-ZV4 A.
 - UI, with `fixtures/with-toolkit` and `fixtures/with-app` (`test/laser_show/ui_test/fixtures.clj:19, :58`): `laser-show.ui-test.zones-test` NEW `map-editor-says-zones-past-the-lanes-go-nowhere-test`, `past-lanes-chip-sends-the-rest-test`; `laser-show.ui-test.step-grid-test/rows-say-where-they-go-test` (:576-597). `laser-show.routing.zone-shows-test` gains ZV2's rows; `legacy-shows-test` passes unchanged.
 
 **Sheets:** ZV0's [0 0] and [2 0] under Left / Right, and [0 0] under its Unison copy, on the legacy rig, before and after. **Done when** those pass, a 200-seed sweep of the two seeded tests passes, and the sheets show only zones past the lanes going dark.
+
+**Status:** Done (branch `zones-revisions/zv2`: `c9ed072a` and `d90e0864` red, `cd45d7cf` the rule; `a5a90159` red, `6736da61` the events; `34df1d67` red, `feff2d1a` the views and the lint). Branched from ZV1's tip, not ZV0's, so the phases stack.
+
+**As built (2026-12-03).** As planned, with these deviations, each a consequence the plan didn't list:
+- `zone-groups/maps-using` (a group delete's question) and the vibes' `cycle-audience` read `:past-lanes` too; `subs/pattern-fold-world` keeps it for the fold line.
+- `map-warnings` names lane i's own zone only (zone i, unless overridden), says nothing of an empty lane whose zone has an override, and says Past the lanes' audience line only when no lane names that group. Its ctx gives `:in-use` and drops `:zones`.
+- `fold-text` says " is" on the first place that reaches a laser.
+- The Pattern chip's menu (`zone_pattern_editor.clj` `style-lanes`) says Shift's new preset, "A → B".
+- `handle-set-past-lanes` takes the key away for Nowhere, so a map you never set has none.
+- Tests that followed from the rule: `resolve-levels-test`, `ref-usage-direct-and-through-test` (Used by: 9 cues through A, not 11 through A and C), `target-control-test`'s menu texts, `vibes-test`, `step-grid-test` and `zone-pattern-editor-test` (the Shift preset), `reactions-test` (its shift test names A to D; the template's own A–B trades like a swap), and the UI tests' "nothing ⚠" texts and compact chips ("C ⚠").
+
+Tests: `laser-show.routing.zone-maps-test` 14 tests, 149 assertions; `compose-test` 36, 112,979; `zone-shows-test` 2, 460, with ZV2's 65 rows (`past-the-lanes-rows`); `vibes.library-test` 30, 221; `events.zone-maps-handlers-test` 20, 150; `target-control-test` 5, 68. The focused unit run (`laser-show.routing.`, `.services.`, `.vibes.`, `.events.`, `subs-test`, `.state.`, `.views.`, `multi-engine`, `contact-sheet`, `.timeline.`): 1,771 tests, 155,131 assertions, 0 failures. UI, headless: `zones-test` 20 tests (163 assertions), with `step-grid-test` and `zone-patterns-test` 50 tests; `timeline-editor-test`, `perform-test`, `main-window-test`, `keyboard-trigger-test` and `preview-test` 105 tests, 558 assertions; 0 failures. `ZONES_FUZZ_SEEDS=200` on the two seeded tests: 400 assertions, 0 failures (3.5 min). A mutant whose audience rule still wraps fails the audience property at seed 20261203. `legacy-shows-test` passes, its golden byte for byte. Kondo clean; reflection at its baseline.
+
+Sheets, in `debug-output/zones-revisions/` (not committed), before and after:
+- [0 0] under Left / Right: `before-legacy-left-right-0-0.png` shows Laser 1 drawing circle + triangle (A + C), Laser 2 those in its left half and square + star (B + D) in its right, and Laser 3 square + star. `zv2-after-legacy-left-right-0-0.png` shows only the circle on Laser 1, circle and square on Laser 2 and the square on Laser 3.
+- [2 0] (Shift): `before-legacy-left-right-2-0.png` moves the circle every beat; in `zv2-after-legacy-left-right-2-0.png`, beats 2 to 3.75 (steps C and D) are dark on every laser.
+- [0 0] under its Unison copy: `before-legacy-custom-2-0-0.png` shows every laser with all four shapes; `zv2-after-legacy-custom-2-0-0.png` shows the circle alone.
+- In each sheet the Master row is unchanged, and nothing new lights.
 
 ### ZV3 · Names in place of letters (Q-Z6 B; 1–1.5 d)
 Branch `zones-revisions/zv3`, after ZV2: they share files (§11). Assumes Q-ZV6 A.

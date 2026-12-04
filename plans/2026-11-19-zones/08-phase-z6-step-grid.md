@@ -169,7 +169,7 @@ A step is a vector of the refs lit on it, in row order (`[]` is a rest). The len
 | 0.5 | 1 | – | `{}` | dark | dark |
 | 1.0 | 2 | B | `{:zone/b P}` | P in the right half | p3, p4 |
 | 2.0 | 4 | A B | `{[:zone/a :zone/b] P}` | P once in each half (spec §6 step 2, Q-Z2 B since zones revisions ZV1; Z6 built it whole, once) | all four, once each |
-| 3.0 | 6 | C | `{:zone/c P}` | the left half (C wraps to Left, D-25) | p1, p2 |
+| 3.0 | 6 | C | `{:zone/c P}` | dark: C goes nowhere under Left / Right (Q-Z1 C since zones revisions ZV2; Z6 built it as the left half, C wrapping to Left) | dark (was p1, p2) |
 | 3.5 | 7 | A B C | `{[:zone/a :zone/b :zone/c] P}` | once in each half (ZV1) | all four |
 | 4.0 | 8, so 0 again | A | `{:zone/a P}` | the left half | p1, p2 |
 

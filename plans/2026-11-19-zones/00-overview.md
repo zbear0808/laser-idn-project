@@ -22,7 +22,7 @@ After this plan:
    - with **one laser**, Left and Right (and Odd and Even) are two overlapping halves of it, each 75% of the safe width;
    - with an **odd number**, the middle laser is **split** between the two sides by default.
 3. **Cues never name the venue.** A cue draws into **All**, or into **zones A, B, C…** (as many as it likes), or it is pinned to a group. A **zone map** says what the zones mean tonight:
-   - **Left / Right**: A = Left, B = Right, C = Left again…
+   - **Left / Right**: A = Left, B = Right; C and later go nowhere until a map gives them a lane (Q-Z1 C, 2026-12-03)
    - **Odd / Even**
    - **Unison**: everything on every laser.
 
@@ -86,7 +86,7 @@ D-1 to D-13 were made on 2026-11-19 (round 1, recorded in `07-plan.md`). D-14 to
 | D-22 | **Old shows are converted silently on load** and route exactly as before | Q17 |
 | D-23 | **Stable identity** (unit id + service id) in Z2, so a new IP doesn't lose a laser's setup | Q-M9 |
 | D-24 | *plan*: targets inherit from item → track → group → cue → **grid column** → **show default** → All | needs N-14 |
-| D-25 | *plan*: zones **wrap** over a map's lanes (with 2 lanes, A, B, C, D go to Left, Right, Left, Right). Maps can override a zone | §9 Q-Z1 |
+| D-25 | ~~*plan*: zones **wrap** over a map's lanes~~, replaced by Q-Z1 C (2026-12-03, `plans/2026-12-03-zones-revisions.md` ZV2): zones past a map's lanes go nowhere, with a warning, unless the map's Past the lanes sends them (Unison's is All). Maps can override a zone | §9 Q-Z1 |
 | D-26 | *plan*: de-duplication. **Each key once, each picture once, in each region.** A target on both halves of one laser draws once in each half (Q-Z2 B, 2026-12-03; it was once, whole, until `plans/2026-12-03-zones-revisions.md` ZV1) | §9 Q-Z2 |
 | D-27 | **`:both` middle splits while both sides are lit with different content** | Q-M11 |
 | D-28 | **Editing safety on a live laser:** shrinking applies at once, and growing asks first | Q-e |
@@ -189,7 +189,7 @@ Z1 ─────────┘           │
 | R-3 | Regions are worked out in content space, but the scan limit is in output space after the corner pin | Exact with no corner pin. v1 approximates, and safety still clips. Inverting the geometry is later work |
 | R-4 | Bugs in the safety stage | Fail closed. Pure functions. Property tests: nothing lit outside the limit, nothing lit inside a blocked rectangle, nothing gets through after an exception |
 | R-5 | Too many concepts (groups, zones, maps, patterns) | Defaults hide them: a cue with no setup is All, the map is Left / Right, the map pads only show when a playing cue uses zones |
-| R-6 | Wrapped zones overlay several pictures on one side (spec §6.2 j) | Expected. Load meter and fit guard. Custom maps with more lanes |
+| R-6 | ~~Wrapped zones overlay several pictures on one side (spec §6.2 j)~~: gone with the wrap (Q-Z1 C); a map's override or Past the lanes can still send several zones to one side | Load meter and fit guard. Custom maps with more lanes |
 | R-7 | Other plans landing in parallel collide with this one | Re-check at HEAD for each phase. §6 |
 | R-8 | Stable identity mismatches a multi-head device or a missing unit id | Z2 falls back to host + service, and shows which identity it used |
 | R-9 | The rig file and the show disagree (ZR) | ZR's matching report. Safety and calibration only ever come from the rig |

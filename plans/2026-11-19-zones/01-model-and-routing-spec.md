@@ -86,10 +86,10 @@ The general rule:
   |---|---|---|
   | `:map/left-right` (**default**) | Left / Right | `[:auto/left :auto/right]` |
   | `:map/odd-even` | Odd / Even | `[:auto/odd :auto/even]` |
-  | `:map/unison` | Unison | `[:all]` |
+  | `:map/unison` | Unison | `[:all]`, and Past the lanes All |
 
-- **Custom maps** are saved with the show in `[:zone-maps id]`. Their lanes can be any refs except zones (a zone never maps to a zone). Overrides send one zone somewhere else.
-- **Resolving a zone.** Zone `i` (`a` is 0, `z` is 25, `aa` is 26, and so on) resolves to `(get overrides zone (nth lanes (mod i (count lanes))))`. So zones **wrap** over the lanes. Under Left / Right, A → Left, B → Right, C → Left, D → Right. Empty lanes resolve to nothing, and the map editor warns about it.
+- **Custom maps** are saved with the show in `[:zone-maps id]`. Their lanes can be any refs except zones (a zone never maps to a zone). Overrides send one zone somewhere else, and `:past-lanes` (Past the lanes) is where the zones past the lanes go: a ref, or none (nowhere).
+- **Resolving a zone.** Zone `i` (`a` is 0, `z` is 25, `aa` is 26, and so on) resolves to its override, else lane `i` while the map has one, else the map's `:past-lanes`, else nothing (`targets/zone-lane`). Zones **don't wrap** (Q-Z1 C, `plans/2026-12-03-zones-revisions.md` ZV2; they wrapped until then). Under Left / Right, A → Left, B → Right, C and D → nothing; under Unison every zone → All. Empty lanes and zones that go nowhere resolve to nothing, and the map editor, the Target chip and menu, the pattern window and the vibe lint say so.
 - **The active map** is `[:zone-map :active]` (default `:map/left-right`). It is **live**: it isn't undoable and doesn't mark the show unsaved, like an effect cell's `:active?` (`state/history.clj:14-22`). It is saved with the show, so the show reopens on the map last used (D-14).
 - **A pending switch** is `[:zone-map :pending] {:map id :at-beat b}`, runtime only (§9).
 - **The effective map** at a tick is chosen in this order:
@@ -157,7 +157,7 @@ A projector therefore has at most **2 regions** (`:L` and `:R`) plus whole conte
 | g | 3 lasers, `:middle :both` | as f | p2: A in `:L`, B in `:R` (they differ, so it auto-splits) |
 | h | 3 lasers, `:middle :both` | only track 1 → A | p2: A whole |
 | i | any rig, map Unison | track 1 → A, track 2 → B | every laser: A and B overlaid, whole (as an old show on `:all` does today) |
-| j | 2 lasers, Left / Right | 4 zones A–D, all lit | p1: A + C overlaid. p2: B + D overlaid (wrap) |
+| j | 2 lasers, Left / Right | 4 zones A–D, all lit | p1: A. p2: B. C and D go nowhere (Q-Z1 C; they wrapped, A + C and B + D overlaid, until zones revisions ZV2) |
 
 ## 7. Fitting into a region (D-2)
 
@@ -272,7 +272,7 @@ Old data is converted on load in `state/persistent.clj` (`apply-loaded-project`,
 7. **Automatic groups are derived.** They are never saved and always match the rig.
 8. **One render per cue per tick.** There is no render per projector. Fitting, guarding and safety are per-projector transforms of frames already rendered.
 9. **The resolver is pure.** The same inputs give the same output. The preview simulator (later) is this function with an invented rig.
-10. **Unison is every zone → All.**
+10. **Unison is every zone → All** (its one lane, then its Past the lanes, All).
 
 ## 14. Rules added by the re-checks (2026-11-19)
 
