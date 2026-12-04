@@ -8,9 +8,10 @@
 ;; alone (2026-12-04, frame-copying: constant resolvers and primitive point
 ;; updates), as were :calibration and :projector-frame-pin, the same
 ;; change counted on master's merge (frame-copying phase 1, 2026-12-04):
-;; CI's first Linux run confirms them. Frame-copying phase 2 (effects that
-;; box nothing but a point's numbers) lowers the ones it beats, on macOS
-;; arm64 alone. A metric fails above 115 %
+;; CI's first Linux run confirms them. Frame-copying phases 2-4 (effects
+;; that box nothing but a point's numbers, the safety stage's clip, the
+;; encoder) lower the ones they beat, :encode among them, on macOS arm64
+;; alone. A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
 ;; commit.
@@ -23,7 +24,9 @@
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
                   ;; again by phase 2 (Corner Pin's resolvers unboxed)
                   :calibration 140826
-                  :encode 488930
+                  ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
+                  ;; phase 4: the encode-garbage plan's changes)
+                  :encode 24554
                   :tick 2950143
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
