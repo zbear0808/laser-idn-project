@@ -189,6 +189,15 @@
         stage-full? #(ui/on-fx-thread (fn [] (.isFullScreen ^Stage (main-stage))))]
     (is (identical? (main-stage) (ui/on-fx-thread events/main-stage)) "the effect finds the app's window, not TestFX's")
     (is (not (stage-full?)))
+    ;; At (0, 0) first. with-app's window is 1000 × 800, but JavaFX centres
+    ;; it at (0, 67). A frame drawn at the fullscreen size (1000 rows) and
+    ;; blitted there runs past the headless screen's last row, so the
+    ;; headless window's blit throws (Linux; CI runs 47019268154 and
+    ;; 47278644205). At (0, 0) a fullscreen frame fits.
+    (ui/set-size! (main-stage) 1000 800)
+    (ui/wait-for! #(= [0.0 0.0 1000.0 800.0]
+                      (ui/on-fx-thread (fn [] (let [^Stage s (main-stage)]
+                                                [(.getX s) (.getY s) (.getWidth s) (.getHeight s)])))))
     (try
       (testing "F11 puts the main window in fullscreen"
         (press-in-main-window! KeyCode/F11)

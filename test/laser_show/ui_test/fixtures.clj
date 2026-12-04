@@ -138,7 +138,9 @@
    1200 × 800 (state.domains), it opens past the screen's left edge, and a
    frame drawn at the fullscreen size and blitted at the other throws in the
    headless window's blit (CI run 47019268154). JavaFX centres it: views/root
-   sets no position."
+   sets no position, so it opens at (0, 67), where a fullscreen frame blitted
+   still runs past the screen's last row. A test that goes fullscreen moves
+   the window to (0, 0) first (menu-bar-test, CI run 47278644205)."
   {:width 1000 :height 800})
 
 (defn- fitted
