@@ -41,8 +41,8 @@
 
 (deftest a-press-whose-handler-fails-says-so-test
   ;; Improvement review 2026-12-03, 02 #8: mid-show, a press that does
-  ;; nothing must say why to look in the log. As the app does: the test
-  ;; runner turns strict events on for every test
+  ;; nothing must say why to look in the log. Strict events off, as in the
+  ;; app; the runner turns them on for every test
   (strict/with-strict-events false
     (fn []
       (let [robot (ui/robot)

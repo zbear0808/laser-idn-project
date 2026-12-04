@@ -1,6 +1,6 @@
 # Lane A · pipeline: handler-owned dialogs, visible errors, routing contracts
 
-**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `c17d003b`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 02 #1, #7, #8, #10; 06 #10 (proposals 02 Q1, M3, Q3; 06 Q5)
 
 ## Start here
@@ -129,15 +129,15 @@ On `improvement-review/a-fixes`, off `improvement-review/integration` at `99958c
 **1. Med · strict events in tests** (the integrator's decision; it replaces the review's `strict-pipeline` idea)
 - **Repro at `99958c56`:** `with-handler-errors` and `guard-all` turned every throw into a notice, tests' events too. A step that threw passed the trigger walk (`test/laser_show/events/trigger_walk_test.clj:273`, its "or throws" check at `:794`), the output-runtime walk (`test/laser_show/backend/output_runtime_walk_test.clj:401`) and `output-lifecycle-test` (`:85`). `ordered-pipeline`'s docstring said otherwise (`events/core.clj:1070-1076`).
 - **`5c4d5fcb`:**
-  - NEW `strict-events?` in `events/core.clj`: while the JVM property `laser-show.strict-events` is true (`Boolean/getBoolean`, read on each call), both catches log as before, then rethrow. The caller gets the throw, or in the app the agent's error handler, and the event's other effects don't run.
-  - `laser-show.test-runner/-main` sets the property before it loads a test, for every alias. The app, the probe and the jar smoke never set it.
+  - NEW `strict-events?` in `events/core.clj`: while the JVM property `laser-show.strict-events` is true (`Boolean/getBoolean`, read on each call), both catches log as before, then rethrow. The caller gets the throw, or in the app the agent's error handler, and the effects after it don't run.
+  - `laser-show.test-runner/-main` sets the property before it loads a test, for every alias that runs `-main` (the `-M` ones). The app, the probe and the jar smoke never set it.
   - NEW `laser-show.test-support.strict-events` (`property`, and `with-strict-events`, which restores the old value in a `finally`). The three tests of the notice turn strict events off for their body.
   - Docstrings: the ns, `ordered-pipeline`, `with-handler-errors`, `guard-all`, `effect-failed!`, `effects`, and the runner's.
 - **Tests, red first:** NEW `laser-show.events.core-test/strict-events-rethrow-a-handlers-throw-test` and `…/strict-events-rethrow-an-effects-throw-test` (both through `events/event-handler`), and NEW `laser-show.test-runner-test/tests-run-with-strict-events-test`.
 - **Planted throws** (scratch edits, reverted, never committed):
   - A handler throw on `:vibe/release` and `:projectors/update-settings` in `handlers/handle-event` failed the trigger walk on all three seeds (shrunk to one or two steps), the output-runtime walk, and three `output-lifecycle-test` tests.
   - An effect throw in `:multi-engine/refresh` failed the output-runtime walk and four `output-lifecycle-test` tests.
-- **Not covered:** `clj -X:test` (the aliases' `:exec-fn`, `deps.edn`) skips `-main`, so it runs without strict events, as it already runs without the runner's isolation (06 #13). 06 Q7 deletes that path.
+- **Not covered:** `clj -X:test` (the aliases' `:exec-fn`, `deps.edn`) skips `-main`, so it runs without strict events, as it already runs without the runner's isolation (06 #13). 06 Q7 deletes that path. If it is closed instead, do it with an exec-fn wrapper in the runner, not `-D` in the aliases' `:jvm-opts`: with `-D`, an alias mix that starts the app would start it strict. `5c4d5fcb`'s message says the runner sets it "for every alias", which overstates it: only for those that run `-main`.
 
 **2. Low · `:dev/swap-state` among the uncaught effects** (`e81f92ad`)
 - **Repro:** without an app, a `write-state!` whose fn threw logged, wrote "Something went wrong with Write state" into state, and returned nil.
@@ -149,7 +149,16 @@ On `improvement-review/a-fixes`, off `improvement-review/integration` at `99958c
 - `agent-error-handler` lists what still reaches it: a refused or failed state write, an effect key nothing registers (cljfx's `wrap-effects`), a co-effect's throw, and under strict events any handler's or effect's.
 
 **Runs, all green, focused, after the three fixes:**
-- Unit, in one JVM (118 tests): `trigger-walk-test`, `output-runtime-walk-test`, `output-lifecycle-test`, `history-walk-test`, `transport-walk-test`, `test-runner-test`, `core-test`, `ui-handlers-test` and `routing-contract-test`.
-- Headless UI: `-n laser-show.ui-test.status-bar-test` (4 tests).
-- kondo is clean on every file changed on the branch, and `clj -M:mac-arm:reflection` passes at the baseline.
-- Still owed by the integrator: the full suites, and the 200-seed sweeps (§ 4).
+- Unit, in one JVM (118 tests): `trigger-walk-test`, `output-runtime-walk-test`, `output-lifecycle-test`, `history-walk-test`, `transport-walk-test`, `test-runner-test`, `core-test`, `ui-handlers-test` and `routing-contract-test`; headless UI `-n laser-show.ui-test.status-bar-test` (4 tests).
+- kondo is clean on every file changed on the branch, and `clj -M:mac-arm:reflection` passes at the baseline. Still owed by the integrator: the full suites, and the 200-seed sweeps (§ 4).
+
+**Second review** (on `improvement-review/a-fixes-2`, off `improvement-review/integration` at `c17d003b`): wording, and one missed property.
+- **`bf701274`:**
+  - Where strict events were said to fail every test on a throw, the docstrings and comments now say who gets it. A test that runs the event itself (`event-handler`, `ordered-pipeline`, `dispatch!` without an app) gets the throw; with an app mounted (every UI test, `probe-test`), it reaches the agent's error handler, which logs it. The places: `strict-events?`, `ordered-pipeline`, `guard-all`, the runner's ns docstring, `test-support.strict-events`, the runner test's message, and a comment in `core-test`.
+  - `effect-failed!`: the effects after the throw don't run, not "the event's others", since those before it have run.
+  - `uncaught` names two of the state writes, and says why `:output/write-status` stays caught: its failure is the app's, for the status bar to say.
+  - The comments of the notice tests say strict events are off, as in the app.
+- **`154a6cd5`:** the scorecard's counting JVM gets `laser-show.strict-events` with the rig and add-ons properties (`test/laser_show/perf/scorecard_test.clj`, `count-in-own-jvm`).
+  - Counts unchanged: one run before and two after give the same bytes per call for every metric. The exception is `tick`: 10,361,246 before, then 10,361,247 and 10,361,246 after, its run-to-run jitter (macOS arm64, escape analysis off).
+  - A planted throw on `:grid/trigger-cell` (reverted) made the counting JVM exit 1, and the scorecard fail.
+- **Runs, all green:** headless UI `-n laser-show.ui-test.status-bar-test` (4 tests); `-n laser-show.events.core-test -n laser-show.test-runner-test -n laser-show.docs-test` (53 tests); the scorecard; and kondo on every changed file.

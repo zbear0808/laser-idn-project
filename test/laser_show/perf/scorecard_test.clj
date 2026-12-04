@@ -269,8 +269,10 @@
   (let [results (File/createTempFile "scorecard" ".edn")
         output (File/createTempFile "scorecard" ".log")
         ;; The test runner's temporary rig file and add-ons folder, so nothing
-        ;; it loads can reach the user's own
-        props (for [p ["laser-show.rig-file" "laser-show.addons-dir"]
+        ;; it loads can reach the user's own, and its strict events, so a
+        ;; throw in the setup's events fails the scorecard instead of
+        ;; becoming a notice
+        props (for [p ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.strict-events"]
                     :let [v (System/getProperty p)]
                     :when v]
                 (str "-D" p "=" v))

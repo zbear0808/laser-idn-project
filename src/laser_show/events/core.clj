@@ -310,10 +310,12 @@
 (defn- strict-events?
   "Does a handler's or an effect's throw go on to whoever runs the event,
    after its log, instead of the status bar's notice? While the JVM property
-   laser-show.strict-events is true, read on each call: the test runner sets
-   it before it loads a test (test-runner/-main), so every test, a seeded
-   walk's step too, fails on the throw as it comes. The app, the probe and
-   the jar smoke never set it."
+   laser-show.strict-events is true, read on each call. The test runner
+   sets it before it loads a test (test-runner/-main): a test that runs the
+   event itself (event-handler, ordered-pipeline, dispatch! without an app),
+   a seeded walk's step too, gets the throw; with an app mounted it reaches
+   the agent's error handler, which logs it. The app, the probe and the jar
+   smoke never set it."
   []
   (Boolean/getBoolean "laser-show.strict-events"))
 
@@ -336,7 +338,7 @@
    [:ui :notice] is written at once, on the event thread after the event's
    :state, as :output/write-status writes its path, and its clear timer
    set. Under strict events (strict-events?) it logs, then rethrows t: the
-   event's other effects don't run."
+   effects after it don't run."
   [k ^Throwable t dispatch]
   (let [type (.get turn-type)]
     (if (strict-events?)
@@ -1091,8 +1093,9 @@
    throw anywhere in it said on the status bar (with-handler-errors,
    outermost). What event-handler runs, and an app's instance-handler while
    it is live. Under strict events, the tests', the throw goes on instead,
-   as from handle-event-pipeline itself: a test that runs events through
-   this, event-handler or dispatch! fails on it."
+   as from handle-event-pipeline itself: a test that runs the event itself
+   (event-handler, this, dispatch! without an app) gets it; with an app
+   mounted it reaches the agent's error handler, which logs it."
   (with-handler-errors (state-first handle-event-pipeline)))
 
 (def co-effects
@@ -1103,11 +1106,13 @@
    :time co-effect-time})
 
 (def ^:private uncaught
-  "The effects whose throw guard-all lets through: the state writes, the
-   event's own, which the write guard refuses loudly off the event thread
-   (state/guard-writes!), and events/write-state!'s, a test's or the REPL's
-   (:dev/swap-state); and the inline follow-ups, whose handlers and effects
-   are caught as they run."
+  "The effects whose throw guard-all lets through: two of the state writes,
+   the event's own (:state), which the write guard refuses loudly off the
+   event thread (state/guard-writes!), and events/write-state!'s, a test's
+   or the REPL's (:dev/swap-state); and the inline follow-ups, whose
+   handlers and effects are caught as they run. :output/write-status, the
+   app's own write of the output's status, stays caught: its failure is the
+   app's, for the status bar to say."
   #{:state :dev/swap-state :dispatch :dispatch-n})
 
 (defn- guard-all
@@ -1116,8 +1121,9 @@
    anyway. One that throws, but the uncaught ones, is logged and said on the
    status bar (effect-failed!), and the event's other effects still run:
    cljfx runs them in one loop, which a throw would end. Under strict events
-   (strict-events?, every test's) the throw goes on after its log, as cljfx
-   would have it, so a test that runs the event fails on it."
+   (strict-events?, the tests') the throw goes on after its log, as cljfx
+   would have it: a test that runs the event itself gets it; with an app
+   mounted it reaches the agent's error handler, which logs it."
   [effects]
   (into {}
         (map (fn [[k consumer]]
