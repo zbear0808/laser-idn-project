@@ -277,7 +277,14 @@
         (is (= :graphics (get-in s [:zone-maps :map/custom-2 :past-lanes])) "and of yours"))
       (is (not (contains? (get-in (run (fresh) {:event/type :zone-maps/duplicate :map :map/left-right}) [:zone-maps :map/custom-1])
                           :past-lanes))
-          "Left / Right has none, nor does its copy"))))
+          "Left / Right has none, nor does its copy")))
+  (testing "zones revisions ZV4: a copy of Each laser has the lasers it has now, as its lanes"
+    (let [rig (assoc (fresh) :projectors (into {} (for [k [1 2 3]]
+                                                    [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                            :enabled? true :zone-groups []}])))
+          s (run rig {:event/type :zone-maps/duplicate :map :map/each-laser})]
+      (is (= {:name "Each laser copy" :lanes [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] :overrides {}}
+             (get-in s [:zone-maps :map/custom-1]))))))
 
 (deftest delete-map-asks-first-test
   (let [s (-> (with-sweep)

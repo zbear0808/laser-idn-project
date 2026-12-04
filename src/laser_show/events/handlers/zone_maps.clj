@@ -14,6 +14,7 @@
   (:require [clojure.string :as str]
             [laser-show.events.handlers.vibes :as vibes]
             [laser-show.events.helpers :as h]
+            [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps])
   (:import [javafx.scene.input MouseEvent]))
@@ -115,11 +116,12 @@
 (defn- handle-duplicate
   "A copy of any map, built-in or yours, as one of yours: \"Odd / Even
    copy\", selected, its Past the lanes too (a copy of Unison keeps every
-   zone on All)."
+   zone on All); a copy of Each laser has its lanes as the rig gives them
+   now (rig/map-lanes), fixed from then on."
   [{:keys [state] id :map}]
   (if-let [m (zone-maps/map-by-id state id)]
     {:state (add-map state (cond-> {:name (unique-name state (str (:name m) " copy"))
-                                    :lanes (vec (:lanes m))
+                                    :lanes (rig/map-lanes (rig/rig-inputs state) m)
                                     :overrides (into {} (:overrides m))}
                              (some? (:past-lanes m)) (assoc :past-lanes (:past-lanes m))))}
     {:state state}))

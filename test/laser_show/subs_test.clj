@@ -2838,11 +2838,11 @@
                                              #uuid "00000000-0000-0000-0000-0000000013a2")
                             subs/step-grid target))))
     (testing "Every laser's note, once it became zones"
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones C–F: pick a zone map that sends them where you want."
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones C–F: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
              (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser]
                                                              [:zone/c :zone/d :zone/e :zone/f])
                                             subs/step-grid target))))
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones Beams and B: pick a zone map that sends them where you want."
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones Beams and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
              (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:zone/a :zone/b])
                                             subs/step-grid target)))))
     (testing "no zone pattern there: nothing"

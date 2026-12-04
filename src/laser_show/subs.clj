@@ -1342,10 +1342,21 @@
   [context]
   (zone-maps/all-maps {:zone-maps (fx/sub-val context :zone-maps)}))
 
+(defn- each-laser-lanes
+  "Each laser's lanes on the rig as it is (routing.rig/map-lanes): each
+   laser's own ref, left to right, or one laser's halves."
+  [context]
+  (rig/map-lanes (rig/rig-inputs {:projectors (fx/sub-val context :projectors) :rig (fx/sub-val context :rig)})
+                 {:each-laser? true}))
+
 (defn zone-map
-  "The map id names (a built-in or yours), or nil."
+  "The map id names (a built-in or yours), or nil; Each laser with the
+   lanes the rig gives it (each-laser-lanes), so its texts name lasers."
   [context id]
-  (zone-maps/map-by-id {:zone-maps (fx/sub-val context :zone-maps)} id))
+  (let [m (zone-maps/map-by-id {:zone-maps (fx/sub-val context :zone-maps)} id)]
+    (if (:each-laser? m)
+      (assoc m :lanes (fx/sub-ctx context each-laser-lanes))
+      m)))
 
 (defn active-zone-map
   "The manual map (06 SQ-7): [:zone-map :active] as the UI shows it, Left
@@ -1834,7 +1845,7 @@
                   (every? #(str/blank? (get-in names [:labels %])) zones))]
     (str "Every laser can't be a row, because the number of lasers changes. It became zones "
          (if run? (str (first letters) "–" (peek letters)) (and-words letters))
-         ": pick a zone map that sends them where you want.")))
+         ": the Each laser map sends each to a laser, left to right, or pick another that sends them where you want.")))
 
 (defn step-grid
   "The step grid window's grid at target ({:domain :entity-key

@@ -55,7 +55,7 @@
       (is (nil? (:past-lanes each)) "a zone past the lasers goes nowhere")
       (is (= :map/each-laser (zone-maps/effective-map-id (assoc-in state [:zone-map :active] :map/each-laser) 0.0 nil))
           "a map the show can be on")
-      (is (= "Left / Right" (:name (zone-maps/map-by-id (assoc-in state [:zone-maps :map/each-laser] {:name "Mine"}) :map/each-laser)))
+      (is (= "Each laser" (:name (zone-maps/map-by-id (assoc-in state [:zone-maps :map/each-laser] {:name "Mine"}) :map/each-laser)))
           "a stored map can't take its place either"))))
 
 (deftest zones-past-the-lanes-go-nowhere-test

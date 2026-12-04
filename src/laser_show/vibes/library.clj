@@ -99,15 +99,23 @@
       (into (rig/refs-reaching state crowd?))
       (into (mapcat rig/stored-refs) (crowd-virtual-projectors state))))
 
+(defn- rig-maps
+  "Every map of state's show (zone-maps/all-maps), lazily, Each laser with
+   the lanes the rig gives it (rig/map-lanes): the rig is read only when a
+   search reaches it."
+  [state]
+  (let [inputs (delay (rig/rig-inputs state))]
+    (map #(if (:each-laser? %) (assoc % :lanes (rig/map-lanes @inputs %)) %) (zone-maps/all-maps state))))
+
 (defn audience-ref?
   "Does ref reach the audience (zones plan Z4, 06 §8.6): it is one of groups
    (audience-groups), or it is a zone whose lane, in some map of state's
-   show (the built-ins and yours, overrides included), is one. Every map,
-   not the one in use: a vibe checks a cue once, when it picks it, and the
-   map can switch while the cue plays."
+   show (the built-ins and yours, overrides included, on this rig:
+   rig-maps), is one. Every map, not the one in use: a vibe checks a cue
+   once, when it picks it, and the map can switch while the cue plays."
   [state groups ref]
   (if (targets/zone-ref? ref)
-    (boolean (some #(contains? groups (targets/zone-lane % ref)) (zone-maps/all-maps state)))
+    (boolean (some #(contains? groups (targets/zone-lane % ref)) (rig-maps state)))
     (contains? groups ref)))
 
 (defn- cue-refs
@@ -152,14 +160,17 @@
   (filterv #(contains? zone-patterns/zone-stage-ids (:effect-id %)) (chains/flatten-chain items)))
 
 (defn- cycle-audience
-  "[map ref] of the first of a Map cycle's maps (params) with a lane, an
-   override or a Past the lanes that is one of groups; nil for none."
+  "[map ref] of the first of a Map cycle's maps (params) with a lane (on
+   this rig: rig/map-lanes), an override or a Past the lanes that is one of
+   groups; nil for none."
   [state groups params]
-  (some (fn [id]
-          (when-let [m (zone-maps/map-by-id state id)]
-            (when-let [ref (some #(when (contains? groups %) %) (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)]))]
-              [m ref])))
-        (:maps params)))
+  (let [inputs (rig/rig-inputs state)]
+    (some (fn [id]
+            (when-let [m (zone-maps/map-by-id state id)]
+              (when-let [ref (some #(when (contains? groups %) %)
+                                   (concat (rig/map-lanes inputs m) (vals (:overrides m)) [(:past-lanes m)]))]
+                [m ref])))
+          (:maps params))))
 
 (defn- stage-reaches?
   "Can a zone-stage effect send pictures to the audience: a pattern's lane
@@ -508,7 +519,7 @@
                              (= :lane/lasers place) (some #(when (contains? groups %) %) (map rig/laser-ref lasers))
                              (targets/zone-ref? place) (some #(let [lane (targets/zone-lane % place)]
                                                                 (when (contains? groups lane) lane))
-                                                             (zone-maps/all-maps state))
+                                                             (rig-maps state))
                              (contains? groups place) place)]
               [ref (cond
                      (= :lane/lasers place) "Every laser"
@@ -534,7 +545,7 @@
                   (let [[audience] (some #(place-audience state groups (:params %)) (cue-patterns cue))]
                     (str "its zone pattern" (when audience (str " (" (rig/ref-name state audience) ")"))))
                   (targets/zone-ref? ref)
-                  (let [m (first (filter #(contains? groups (targets/zone-lane % ref)) (zone-maps/all-maps state)))]
+                  (let [m (first (filter #(contains? groups (targets/zone-lane % ref)) (rig-maps state)))]
                     (str "Zone " (targets/zone-name (fx-names state) ref) " (the " (:name m) " map sends it to "
                          (rig/ref-name state (targets/zone-lane m ref)) ")"))
                   :else

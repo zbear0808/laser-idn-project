@@ -187,7 +187,7 @@
     (is (= [A B] (:zones (cell-params))) "no laser on: at least 2")
     (is (= [[A] [B] [A] [B] [A] [B] [A] [B]] (:steps (cell-params))) "a Chase's first 8 steps")
     (ui/assert-text! "#step-grid-every-laser-note"
-                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: pick a zone map that sends them where you want."))
+                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."))
   (testing "a click on the cell's grid edits the cell's pattern"
     (let [[x y] (cell-centre 1 0)]
       (fire-grid! MouseEvent/MOUSE_PRESSED x y)

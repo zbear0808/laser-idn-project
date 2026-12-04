@@ -7,8 +7,10 @@
    ref}: zone i goes to its override, else to lane i while the map has one,
    else to :past-lanes, and with none nowhere (zone-lane; Q-Z1 C, zones
    revisions ZV2). The built-ins (Left / Right, the default, Odd / Even,
-   Unison) are derived, never saved; Unison's :past-lanes is All, so every
-   zone is All under it. Yours are the show's, [:zone-maps id].
+   Unison, Each laser) are derived, never saved; Unison's :past-lanes is
+   All, so every zone is All under it, and Each laser's lanes are the rig's
+   lasers, one each (:each-laser?, routing.rig/map-lanes). Yours are the
+   show's, [:zone-maps id].
 
    The map in use is [:zone-map :active], live and saved with the show
    (D-14). A press schedules a switch (schedule): at once within 50 ms of a
@@ -29,10 +31,13 @@
 
 (def built-ins
   "The built-in maps, in their order (spec §4): derived, never saved, read
-   only."
+   only. Each laser (Q-ZV4 A, zones revisions ZV4) has no lanes of its own:
+   the rig's are its (:each-laser?, routing.rig/map-lanes), so zone i is the
+   (i+1)-th laser of E, and a zone past them goes nowhere."
   [{:id :map/left-right :name "Left / Right" :lanes [:auto/left :auto/right] :overrides {} :built-in? true}
    {:id :map/odd-even :name "Odd / Even" :lanes [:auto/odd :auto/even] :overrides {} :built-in? true}
-   {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}])
+   {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}
+   {:id :map/each-laser :name "Each laser" :lanes [] :each-laser? true :overrides {} :built-in? true}])
 
 (def ^:private built-in-by-id (into {} (map (juxt :id identity)) built-ins))
 
