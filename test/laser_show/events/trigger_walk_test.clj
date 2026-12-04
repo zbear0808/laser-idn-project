@@ -96,9 +96,6 @@
 
 (def ^:private c-show [:show c-show-id])
 
-
-;; The world
-
 (def ^:private c-controls
   "Each control: a :button, a :bang (an OSC message without arguments) or
    the :fader (an unmapped OSC address), and the trigger-map key its
@@ -207,9 +204,6 @@
      :presses {}
      :counts {}
      :trace []}))
-
-
-;; The app's input path, its event thread and the device worker
 
 (def ^:private c-captured
   "What the input mapper hands the app in a step: its dispatch, captured."
@@ -327,9 +321,6 @@
         id (get-in (:state world) path)]
     (cond-> world id (c-handle (assoc answer :request-id id)))))
 
-
-;; The sources
-
 (defn- c-midi!
   "msg (midi-clj's) to the MIDI input's handler (midi/create-midi-handler),
    which reads MIDI's switch, the connection and the channel filter in app
@@ -428,9 +419,6 @@
        :osc (do (c-osc! state (fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
        :gamepad (c-poll world)
        :keyboard (c-key-filter world (:id key) down?)))))
-
-
-;; The steps
 
 (defn- c-control
   "world after a step on control id: a bang sends its message; a button
@@ -606,9 +594,6 @@
   (let [state (:state world)]
     (update world :clicked #(into #{} (filter (fn [[grid cell]] (if (= :fx grid) (c-fx-on? state cell) (c-playing? state cell)))) %))))
 
-
-;; The invariants
-
 (defn- c-check-held
   "I-1: a While-held cue cell, effect cell or show that plays has a key
    holding it (its momentary activation, the key down or its release lost
@@ -770,9 +755,6 @@
         (not (identical? (get-in before [:trigger-runtime :activations]) (get-in after [:trigger-runtime :activations])))
         (conj "I-4: an unbound input changed the activations")))))
 
-
-;; The generator
-
 (defn- c-one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
 (def ^:private c-control-ids (vec (sort (keys (dissoc c-controls :fader)))))
@@ -850,9 +832,6 @@
           (< r 893) {:kind :lock}
           (< r 903) {:kind :wall :ms (c-one-of rng [-3600000 120000])}
           :else {:kind :control :id (c-one-of rng c-control-ids)}))))
-
-
-;; The walk
 
 (defn- c-take-step
   "[world' problems] after step, dt ms after the one before it."
