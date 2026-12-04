@@ -1,6 +1,6 @@
 # Lane E · views: a colour-literal gate, finite timeline numbers, list drags, the rig strip
 
-**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 01 #2, #3, #6, #9, #11 (items 0.7, 1.13, 1.14, 1.24 of `00-overview.md` § 3; 01 MR1 step 1, QW2, QW3, QW4)
 
 Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/e-views`. Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. Probes ran in one-shot headless JVMs at `47434a57` (master `426648c2` plus the review's docs), with the scratch rig file and add-ons folder, no devices.
@@ -8,7 +8,8 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 ## Start here
 
 - Items, in order: **0.7** the colour-literal gate (§ 1), **1.13** finite timeline numbers (§ 2), **1.14** list drags in the app's private format (§ 3), **1.24** the rig strip's rows with no laser selected (§ 4).
-- Next is § 4, the rig strip: its layout test first. §§ 1–3 are built (`a7083e6c`; `e5e6ba4d`, `9a4f7b17`; `924cb31d`).
+- All four are built: `a7083e6c`; `e5e6ba4d`, `9a4f7b17`; `924cb31d`; `9785ef1f`. Each section's As built names its tests and runs. Only focused namespaces ran; the full unit and UI suites haven't.
+- For the integrator: `test-resources/reflection-baseline.edn` loses three entries here (the inspector's, `list.clj`'s and `list_dnd.clj`'s: 94 → 52 warnings), so keep each deletion when another lane's change to it conflicts. `test-resources/colour-literal-baseline.edn` is new: a lane or branch that adds or removes a colour literal in `views/` or `css/` (the zones revisions' zone views) gets the gate's number to set. AGENTS.md's Colours line could name the gate; this lane left AGENTS.md alone.
 
 ## 1. Item 0.7 · A colour-literal gate (01 #9, MR1 step 1) · tier 1
 
@@ -91,4 +92,7 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 
 ### As built
 
-(to fill in)
+- `9785ef1f`: `views/tabs/projectors.clj`: NEW private subscription `card-selected?` (a boolean over `subs/active-projector`) goes into the split pane's `:user-data`; `default-divider` gives the inspector `inspector-room` with a card and its min height (its one line, 80 px) without; `follow-default-divider!` also listens to the split's properties map, where `setUserData` keeps it, so a click on a card moves the divider back until it is dragged. Docstrings of `inspector-room`, `default-divider`, `follow-default-divider!` and `projectors-tab` say so.
+- Probe 1 again (`debug-output/e-p1-projectors-fixed-none.png`, `…-fixed-clicked.png`, gitignored): nothing selected, the strip is 318 px (its max), every row and + Group show; Laser A clicked, it is 174 px again (position 0.290, as at HEAD with a card selected) and the safety zone shows whole.
+- Test: `laser-show.ui-test.projectors-layout-test/strip-shows-its-rows-while-no-laser-is-selected-test` (`^:os-specific`; the rows found from `#rig-strip`'s children, so a new group row needs no edit; 15 assertions). Watched it fail at HEAD: Right, Center, Odd, Even, Each laser, Crowd, Graphics and + Group not shown.
+- Ran: UI `-n laser-show.ui-test.projectors-layout-test -n laser-show.ui-test.rig-strip-test -n laser-show.ui-test.rig-card-test -n laser-show.ui-test.safety-editor-test -n laser-show.ui-test.projector-drivers-test` (66 tests, 404 assertions); `-n laser-show.views.tabs.projectors-test -n laser-show.css.colour-literals-test` (10 tests, 79 assertions); `clj -M:mac-arm:reflection` passed (52); kondo clean.
