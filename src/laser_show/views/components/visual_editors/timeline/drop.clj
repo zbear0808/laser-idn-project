@@ -28,11 +28,14 @@
     (case type
       (:lane :clip)
       (when (and (:id row) (number? beat))
-        (let [start (max 0.0 (model/snap (double beat) snap))
-              leaf (if (= :folder (:kind row)) (model/insert-track tracks (:id row)) (:id row))]
-          (when leaf
-            {:event (assoc base :track-id (:id row) :start start)
-             :preview {:ghost {:row-id leaf :start start :length model/default-clip-length}}})))
+        (let [start (max 0.0 (model/snap (double beat) snap))]
+          (if (= :take (:kind row))
+            ;; A take row: onto that take of its track
+            {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
+             :preview {:ghost {:row-id (:id row) :start start :length model/default-clip-length}}}
+            (when-let [leaf (if (= :folder (:kind row)) (model/insert-track tracks (:id row)) (:id row))]
+              {:event (assoc base :track-id (:id row) :start start)
+               :preview {:ghost {:row-id leaf :start start :length model/default-clip-length}}}))))
 
       ;; No :start: the handler adds at the cursor, as a click does
       :header
@@ -40,6 +43,11 @@
         {:event (assoc base :track-id track-id)})
 
       nil)))
+
+(def ^:private effectless-types
+  "Items that take no effect: a press, a curve, a blackout (an :fx item
+   does)."
+  #{:press :automation :blackout})
 
 (defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
@@ -51,10 +59,11 @@
       ;; Summary bars on a folder row stand for many clips: target the folder
       :clip (if (= :folder (:kind row))
               (on-track (:id row))
-              (when-let [id (:id clip)]
+              (when-let [id (when-not (contains? effectless-types (:type clip)) (:id clip))]
                 {:event (assoc base :target-item-id id :select-target? true)
                  :preview {:highlight-clip id}}))
-      :lane (on-track (:id row))
+      ;; A take row's background is no track's: its lane plays only auditioned
+      :lane (when-not (= :take (:kind row)) (on-track (:id row)))
       :header (on-track track-id)
       ;; The chain shows the target already: no select
       :chain (let [{:keys [kind entity]} target
