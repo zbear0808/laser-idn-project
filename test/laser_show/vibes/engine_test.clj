@@ -209,6 +209,10 @@
     (is (not-any? #(fx-on? state %) [[0 3] [1 3]]) "the FX set and the flash's effect cells off")
     (is (true? (rt state :blackout?)))
     (is (= {:event/type :transport/stop} dispatch))
+    (is (false? (get-in (:state (engine/press (update s0 :playback cue-timing/activate-cue [5 5] :a-grid-run {})
+                                              {:role :blackout :time 1300}))
+                        [:playback :playing?]))
+        "a grid cue the vibe doesn't own still plays, yet the transport stops in the press's own state, so no tick before :transport/stop draws it (F-3)")
     (testing "HIT, ACCENT, FLASH and VIBE presses change nothing (beyond-vibe blackout_blocks_triggers)"
       (doseq [role [:hit :accent :flash :vibe]]
         (is (= {:state state} (engine/press state {:role role :time 1400})) (str role)))
