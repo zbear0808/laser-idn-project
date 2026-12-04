@@ -6,7 +6,7 @@
 ## Start here
 
 - Lane A of the review's six lanes (`00-overview.md` § 4), on `improvement-review/a-pipeline`: items 1.2 (§ 1), 1.17 (§ 2) and 0.3 (§ 3), in that order. Each section is a tier-1 brief with its As built.
-- Next is item 1.2.
+- Done: 1.2 (`18c28d9e`). Next is item 1.17.
 
 ## 1. Item 1.2 · Dialogs that only their handlers fill (02 #1, #10; Q1)
 
@@ -36,6 +36,10 @@ Tier 1. Tightening, which AGENTS.md § Safety leaves free; its commits carry `Sa
 
 ### As built
 
+- `18c28d9e`: `ui.clj`'s NEW `handler-owned` map (`{:confirm #{:choice-value} :unsaved-confirm #{} :rig-report #{}}`) and NEW `dialog-field?`. The four UI tests write their question with `events/write-state!`. `views/dialogs/confirm.clj`'s docstring says who fills the dialog.
+- Red first: the three new tests failed at HEAD. p2 and p2b widened `:p1` to `[-1.0 -1.0 1.0 1.0]`, the forged rig report imported `:p9`, a forged `:pending` made Don't Save send `{:event/type :file/exit :force? true}`, and `:time` landed in the dialog. After the fix they pass.
+- Runs, all green: `-n laser-show.events.ui-handlers-test` (22 tests); `core-test`, `projector-handlers-test`, `menu-file-handlers-test`, `rig-handlers-test`, `show-lock-test`, `helpers-test`, `shows-handlers-test` and `history-handlers-test` (295 tests in one JVM); headless UI `each-dialog-opens-with-its-expected-title-test`, `question-dialogs-keep-enter-and-escape-test`, `confirm-dialog-uses-theme-classes-test`, `modal-windows-do-not-play-cues-test` and `delete-group-asks-and-retargets-test`. kondo is clean on the changed files.
+- A press id (`:history/gesture-id`) on an event whose press isn't open makes the pipeline drop the event (`events/handlers/history.clj:493-495`), so the co-effects test checks that key through the handler.
 ## 2. Item 1.17 · Errors a performer can see (02 #8; M3)
 
 Tier 1.
