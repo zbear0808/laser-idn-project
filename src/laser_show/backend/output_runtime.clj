@@ -27,7 +27,8 @@
             [laser-show.backend.streaming-engine :as engine]
             [laser-show.output.driver :as driver]
             [laser-show.state.core :as state])
-  (:import [java.util.concurrent ExecutorService Executors ScheduledExecutorService
+  (:import [java.lang Thread$State]
+           [java.util.concurrent ExecutorService Executors ScheduledExecutorService
             ThreadFactory TimeUnit]))
 
 (def ^:const STATUS_INTERVAL_MS 250)
@@ -273,7 +274,9 @@
        error (cond-> {:state :error :error error}
                (and engine-error (engine/busy? e)) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
-       (and thread (not (.isAlive thread))) {:state :error :error "The streaming thread ended"}
+       ;; start! sets :thread before it starts the thread: NEW hasn't ended
+       (and thread (not (.isAlive thread)) (not= Thread$State/NEW (.getState thread)))
+       {:state :error :error "The streaming thread ended"}
        (zero? frames-sent) {:state :starting}
        :else (let [skipped (:message (get errors [:calibration id]))
                    warnings (cond-> []
