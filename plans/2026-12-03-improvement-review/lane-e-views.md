@@ -8,7 +8,7 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 ## Start here
 
 - Items, in order: **0.7** the colour-literal gate (§ 1), **1.13** finite timeline numbers (§ 2), **1.14** list drags in the app's private format (§ 3), **1.24** the rig strip's rows with no laser selected (§ 4).
-- Next is § 1, the gate: its test first, then the baseline at today's counts.
+- Next is § 2, finite timeline numbers: the model's test first. § 1 is built (`a7083e6c`).
 
 ## 1. Item 0.7 · A colour-literal gate (01 #9, MR1 step 1) · tier 1
 
@@ -28,7 +28,10 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 
 ### As built
 
-(to fill in)
+- `a7083e6c`: NEW `test/laser_show/css/colour_literals_test.clj` (the gate, the rules table, the verdicts, the palettes check), NEW `test-resources/colour-literal-baseline.edn` (43 files, 292 literals: 171 in 32 view files, 121 in 11 css files), `docs/CSS_COLOR_SYSTEM.md` Best practices 1.
+- It reads each file with `clojure.core/read` and a `*reader-resolver*`, so `::kw` reads without loading the namespace. A failure lists each literal of the file over its count with the lines that have its text (a text search: the reader gives strings no line).
+- Watched it fail: with no baseline, every file over 0; with a `#FF0000` added to `views/tabs/zones.clj` and a `#888888` taken out of `views/components/zone_chips.clj` (both reverted), "zones.clj has 5 colour literals, its baseline 4" with `#FF0000, text on line 51`, and "Lower the baseline: …/zone_chips.clj now has 1".
+- Ran: `clj -M:mac-arm:test -n laser-show.css.colour-literals-test` (4 tests, 39 assertions) and, with it, `-n laser-show.docs-test -n laser-show.css.theme-test` (10 tests, 61 assertions): green. Kondo clean.
 
 ## 2. Item 1.13 · Finite timeline numbers (01 #3, QW3) · tier 1
 
