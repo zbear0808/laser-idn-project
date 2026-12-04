@@ -18,10 +18,13 @@
       (when-not (str/blank? v) v))))
 
 (defn track-bpm
-  "The track's BPM, or nil when it has none."
+  "The track's BPM as a show's tempo (model/clamp-tempo), or nil when it has
+   none: not a number, not positive, NaN or an infinity (an XML's
+   AverageBpm=\"Infinity\" reads as one, rekordbox/xml.clj)."
   [track]
   (let [b (:bpm track)]
-    (when (and (number? b) (pos? (double b))) (double b))))
+    (when (and (number? b) (pos? (double b)) (Double/isFinite (double b)))
+      (model/clamp-tempo b))))
 
 (defn anchor-ms
   "Track time of show beat 0, in ms (RK-5, Q-3), first that applies:

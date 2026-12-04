@@ -29,15 +29,17 @@
 (def ^:private palettes
   "Colours that are data, not styling: a choice the user picks from, or one
    colour per corner, channel or axis that tells them apart. File, then the
-   top-level form they are in, then the literals there that don't count
-   (:all for every one)."
+   top-level form they are in, then how many of each literal there don't
+   count: one more of it in the form counts, and so does styling beside a
+   palette (an outline, a fill, a fallback)."
   {"laser_show/views/dialogs/zone_group_editor.clj"
-   {'color-presets :all}
+   {'color-presets {"#808080" 1 "#4A90D9" 1 "#D94A4A" 1 "#4AD94A" 1 "#9B59B6" 1
+                    "#E67E22" 1 "#1ABC9C" 1 "#F1C40F" 1 "#E91E63" 1 "#009688" 1}}
    "laser_show/views/components/visual_editors/custom_param_renderers.clj"
-   {'corner-pin-visual-editor #{"#FF5722" "#4CAF50" "#2196F3" "#FFC107" "#7AB8FF" "#4A6FA520"}
-    'curve-channel-color :all}
+   {'corner-pin-visual-editor {"#FF5722" 1 "#4CAF50" 1 "#2196F3" 1 "#FFC107" 1}
+    'curve-channel-color {"#FF5555" 1 "#55FF55" 1 "#5555FF" 1}}
    "laser_show/views/components/visual_editors/scale_canvas.clj"
-   {'draw-handle #{"#4CAF50" "#2196F3" "#FFC107"}}})
+   {'draw-handle {"#4CAF50" 1 "#2196F3" 1 "#FFC107" 1}}})
 
 (def ^:private colour-names
   "The colours JavaFX knows by name (Color's constants), in lower case, but
@@ -146,15 +148,21 @@
   (when (and (seq? form) (symbol? (second form)))
     (second form)))
 
-(defn- file-literals
-  "The colour literals that count in the file at path (under src/), each
-   {:file :literal}: not the ones palettes lists."
-  [path]
-  (for [form (file-forms path)
-        :let [allowed (get-in palettes [path (form-name form)])]
-        literal (literals form)
-        :when (not (or (= :all allowed) (contains? allowed literal)))]
+(defn- counted
+  "The colour literals that count in forms, the top-level forms of the file
+   at path (under src/), each {:file :literal}: a palette's don't, as many
+   of each as palettes allows in its form."
+  [path forms]
+  (for [form forms
+        :let [allowed (get-in palettes [path (form-name form)] {})]
+        [literal n] (frequencies (literals form))
+        _ (range (- n (min n (get allowed literal 0))))]
     {:file path :literal literal}))
+
+(defn- file-literals
+  "The colour literals that count in the file at path (under src/)."
+  [path]
+  (counted path (file-forms path)))
 
 (defn- scanned-files
   "The files the gate counts, as paths under src/."
@@ -268,13 +276,24 @@
           (str "baseline " n)))))
 
 (deftest palettes-name-what-is-there-test
+  ;; An allowance a form no longer uses would let a later literal of that
+  ;; value in uncounted
   (doseq [[path forms] palettes
           [form-symbol allowed] forms]
     (let [form (some #(when (= form-symbol (form-name %)) %) (file-forms path))
-          found (set (literals form))]
+          found (frequencies (literals form))]
       (is (some? form) (str path " has no top-level " form-symbol ": take it off palettes"))
       (when form
-        (if (= :all allowed)
-          (is (seq found) (str form-symbol " in " path " has no colour literal: take it off palettes"))
-          (is (empty? (remove found allowed))
-              (str form-symbol " in " path " no longer has " (vec (remove found allowed)) ": take them off palettes")))))))
+        (doseq [[literal n] allowed]
+          (is (<= n (get found literal 0))
+              (str form-symbol " in " path " has " (get found literal 0) " " literal
+                   ", palettes allows " n ": lower it")))))))
+
+(deftest a-palette-is-exempt-only-as-often-as-it-is-listed-test
+  (let [path "laser_show/views/components/visual_editors/scale_canvas.clj"
+        counted-in #(mapv :literal (counted path (read-forms (java.io.StringReader. %))))]
+    (is (= [] (counted-in "(defn- draw-handle [axis] (case axis :x \"#4CAF50\" :y \"#2196F3\"))")))
+    (is (= ["#4CAF50" "#FFFFFF"]
+           (counted-in "(defn- draw-handle [axis] [(case axis :x \"#4CAF50\") \"#4CAF50\" \"#FFFFFF\"])"))
+        "a second #4CAF50 counts, and so does a colour the palette doesn't list")
+    (is (= ["#4CAF50"] (counted-in "(defn- draw-axes [] \"#4CAF50\")")) "in another form it counts")))

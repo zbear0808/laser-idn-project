@@ -10,7 +10,8 @@
    - :loop    {:enabled? :start :duration} (optional)
    - :editor-type :timeline
    Every time, length and tempo in it is a finite number: apply-op refuses
-   an op that would write NaN or an infinity.
+   an op that would write NaN or an infinity, and code that writes one of
+   them without an op keeps to it too (rekordbox.apply/track-bpm).
    
    Track structure:
    {:id         UUID
@@ -195,6 +196,11 @@
 (def conversion-length 16.0)
 
 (def min-clip-length 0.0625) ;; 1/16 beat
+
+(defn clamp-tempo
+  "bpm as a show's locked tempo, :timeline/tempo-bpm: 20 to 999 BPM."
+  [bpm]
+  (-> (double bpm) (max 20.0) (min 999.0)))
 
 (defn clip-start
   "Clip start in beats, or nil when the item has no timing."
@@ -538,7 +544,11 @@
       [(apply min (map start clips))
        (apply max (map #(or (clip-end %) (start %)) clips))])))
 
-(defn- move-clips [cue {:keys [clip-ids delta to-track anchor-id]} snap-opts]
+(defn- move-clips
+  "Move the top-level clips clip-ids by delta beats, or, given start, so
+   the anchor starts there: a start comes from what applies when the op
+   does, so the same op twice moves them once."
+  [cue {:keys [clip-ids delta start to-track anchor-id]} snap-opts]
   (let [ids (set clip-ids)
         clips (top-level-clips cue ids)]
     (if (empty? clips)
@@ -549,7 +559,7 @@
             ;; are kept. The earliest clip stays at >= 0.
             anchor-start (or (some #(when (= anchor-id (:id %)) (double (or (clip-start %) 0.0))) clips)
                              earliest)
-            target (snap (+ anchor-start (double delta)) snap-opts)
+            target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
             leaf? (and to-track (contains? (leaf-track-ids (:tracks cue [])) to-track))]
         (update cue :items
@@ -703,7 +713,7 @@
                   (assoc cue :timeline/length (max min-clip-length (snap (double b) snap-opts)))
                   (dissoc cue :timeline/length))
     :set-tempo (if-let [bpm (:bpm o)]
-                 (assoc cue :timeline/tempo-bpm (-> (double bpm) (max 20.0) (min 999.0)))
+                 (assoc cue :timeline/tempo-bpm (clamp-tempo bpm))
                  (dissoc cue :timeline/tempo-bpm))
     :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (or (:seconds o) 0.0))))
     :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
@@ -803,29 +813,33 @@
 
 (def ^:private timing-keys
   "The keys an op gives a time, a length or a tempo in (and :move-effect its
-   index, :to)."
+   index, :to): each must be nil or a number (finite-numbers?). A new op's
+   timing key goes here, so text there is refused too. Only an op's
+   top-level values are checked: a timing number nested deeper, such as
+   :add-take's :take or :quantize's :pass :span, needs the op's own check."
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
-(defn- finite-timing?
-  "Is each of op's timing-keys nil or a finite number? Any other value
-   (NaN, an infinity, text) would go into the show as it is, or throw."
+(defn- finite-numbers?
+  "Is every number at op's top level finite, and each of its timing-keys
+   nil or a number? A NaN or an infinity under any key (:at, :grid, :index,
+   :fps as well as the timing-keys), or text where a time belongs, would
+   go into the show as it is, or throw. No op has a non-finite number for
+   a reason."
   [op]
-  (every? (fn [k]
-            (let [v (get op k)]
-              (or (nil? v) (and (number? v) (Double/isFinite (double v))))))
-          timing-keys))
+  (and (every? (fn [v] (or (not (number? v)) (Double/isFinite (double v)))) (vals op))
+       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
 
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
    (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
-   and so does an op with a time, a length or a tempo that isn't nil or a
-   finite number (finite-timing?), so every timing number in a show stays
-   finite.
+   and so does an op with a number that isn't finite, or a time, a length
+   or a tempo that isn't a number (finite-numbers?), so every timing
+   number in a show stays finite.
    opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
    ignores snapping (e.g. Shift held during a drag)."
   ([cue op] (apply-op cue op nil))
   ([cue op opts]
-   (if-not (finite-timing? op)
+   (if-not (finite-numbers? op)
      cue
      (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
        ;; Ops that find nothing to change may still rebuild maps; return the

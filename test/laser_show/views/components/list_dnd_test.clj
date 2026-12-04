@@ -91,16 +91,16 @@
         row (doto (Pane.) (dnd/setup-drag-target! target false (constantly address)))]
     (testing "the drag as the drop read it: dispatched, even if app state changes after"
       (is (= {:drops [[dragged]] :completed? true}
-             (drop-with-reads row (dnd/drag-content dragged) [(dragging #{dragged}) (dragging #{target})]))))
+             (drop-with-reads row (dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{target})]))))
     (testing "the row itself in the drag: no drop, whatever a later read says"
       (is (= {:drops [] :completed? false}
-             (drop-with-reads row (dnd/drag-content target) [(dragging #{target}) (dragging #{dragged})]))))))
+             (drop-with-reads row (dnd/drag-content component-id target) [(dragging #{target}) (dragging #{dragged})]))))))
 
 (deftest a-background-drop-reads-the-drag-once-test
   (let [dragged (random-uuid)
         background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))]
     (is (= {:drops [[dragged]] :completed? true}
-           (drop-with-reads background (dnd/drag-content dragged) [(dragging #{dragged}) (dragging #{(random-uuid)})])))))
+           (drop-with-reads background (dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{(random-uuid)})])))))
 
 (deftest a-text-drag-from-another-app-is-refused-test
   ;; Improvement review 01 #2: a row and the list's background accepted any
@@ -117,4 +117,24 @@
             "dropped on it anyway: nothing moves, and the drop says so")))
     (testing "a list drag that moves nothing doesn't complete either"
       (is (= {:drops [] :completed? false}
-             (drop-with-reads background (dnd/drag-content (random-uuid)) [(dragging nil)]))))))
+             (drop-with-reads background (dnd/drag-content component-id (random-uuid)) [(dragging nil)]))))))
+
+(deftest a-drag-from-another-list-is-refused-test
+  ;; Lane E's review fixes: a list's format tells a list drag from another
+  ;; app's drag, not from another list's. One from another list was
+  ;; accepted with MOVE and dropped nothing; with this list's :dragging-ids
+  ;; left over (a DRAG_DONE that never came), it moved those
+  (let [row (doto (Pane.) (dnd/setup-drag-target! (random-uuid) false (constantly address)))
+        background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))
+        elsewhere (dnd/drag-content [:effect-chain 0 0] (random-uuid))
+        left-over (dragging #{(random-uuid)})]
+    (doseq [[what node] [["a row" row] ["the background" background]]]
+      (testing what
+        (is (false? (e-over-accepted? node elsewhere left-over)) "not accepted over it")
+        (is (= {:drops [] :completed? false} (drop-with-reads node elsewhere [left-over]))
+            "dropped on it anyway: the left-over items don't move")))
+    (testing "a row of a selected group dragged in this list: the group goes, though the ids don't hold the row"
+      ;; :list/start-drag drags a selected group for any row in it
+      (let [group (random-uuid)]
+        (is (= {:drops [[group]] :completed? true}
+               (drop-with-reads row (dnd/drag-content component-id (random-uuid)) [(dragging #{group})])))))))

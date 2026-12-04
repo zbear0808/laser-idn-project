@@ -385,6 +385,16 @@
                   {:op :set-tc-start :seconds ##NaN}
                   {:op :nudge-alignment :ms ##-Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
+      ;; An op performance recording adds keeps a time under its own key
+      ;; (:split-clips :at, :comp :end, :quantize :grid): it can't reopen
+      ;; the hole by being left out of the list. :index and :fps too
+      (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
+                  {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
+                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
+                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
+                  {:op :set-tc-fps :fps ##Inf}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "finite numbers still apply, and nil still clears"
       (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
       (is (= 999.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 5000} q))) "clamped, as before")
@@ -396,6 +406,18 @@
       (is (= 3.0 (get-in (by-id (model/apply-op c {:op :move-clips :clip-ids #{:a} :delta 2.0} q)) [:a :timeline/start])))
       (is (= {:enabled? false :start 2.0 :duration 4.0} (:loop (model/apply-op c {:op :set-loop :start 2.0} q))))
       (is (= 1.5 (:timeline/tc-start (model/apply-op c {:op :set-tc-start :seconds 1.5} q)))))))
+
+(deftest move-clips-to-a-start-test
+  ;; The inspector's Start field sends where the clip starts, not a delta
+  ;; from the clip as it rendered: the same op twice moves it once
+  (let [c (op-cue (clip :a 1.0 4.0 :t1) (clip :b 6.0 2.0 :t1))
+        move #(model/apply-op %1 (merge {:op :move-clips :clip-ids #{:a :b} :anchor-id :b} %2) q)
+        starts #(mapv :timeline/start (:items %))]
+    (is (= [5.0 10.0] (starts (move c {:start 10.0}))) "the anchor at the start, the other keeps its offset")
+    (is (= (move c {:start 10.0}) (move (move c {:start 10.0}) {:start 10.0})) "twice is once")
+    (is (= [5.0 10.0] (starts (move c {:start 10.1}))) "snapped where the anchor lands")
+    (is (= [0.0 5.0] (starts (move c {:start 0.0}))) "the earliest stays at >= 0")
+    (is (= [1.0 6.0] (starts (move c {:start 6.0 :delta 3.0}))) "a start wins over a delta")))
 
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
