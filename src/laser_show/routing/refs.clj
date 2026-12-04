@@ -429,11 +429,11 @@
    A nil new clears it: the ref leaves a target (a union keeps its other
    refs; with none left the key goes and the level inherits), a column
    default goes, the show default is none (All), a map lane is left empty,
-   an override goes and a map's past-the-lanes is nil (nowhere); a preview
-   cell shows the master view (nil); a
-   zone pattern drops it from its places and steps, and a source of it
-   goes (map-pattern-refs). Membership lists are left alone. Returns state
-   itself (identical?) when nothing names an old id."
+   an override goes and a map's Past the lanes is nil (nowhere); a preview
+   cell shows the master view (nil); a zone pattern drops it from its
+   places and steps, and a source of it goes (map-pattern-refs).
+   Membership lists are left alone. Returns state itself (identical?) when
+   nothing names an old id."
   [state smap]
   (if (empty? smap)
     state

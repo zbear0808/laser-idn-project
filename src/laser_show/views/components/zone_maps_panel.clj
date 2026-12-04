@@ -27,7 +27,7 @@
   (name id))
 
 
-;; The show's default and the zones' labels
+;; The show's default and the zones' names
 
 (defn- show-default
   "Show default target: where a cue goes when nothing in it, nor its
@@ -113,9 +113,9 @@
                      (fx/sub-ctx context subs/zone-maps-list))}))
 
 (defn zones-line
-  "Where each zone goes under map m (06 §7.5): \"A · Beams → Left · B →
-   Right · C → nothing ⚠\" (C past its lanes, with no Past the lanes), an
-   override marked \"(override)\"."
+  "Where each zone goes under map m (06 §7.5), a zone by its name:
+   \"Beams → Left · B → Right · C → nothing ⚠\" (C past its lanes, with no
+   Past the lanes), an override marked \"(override)\"."
   [names m zones]
   (str/join " · " (for [zone zones]
                     (str (targets/target-text names m zone)
@@ -322,7 +322,7 @@
 ;; The section
 
 (defn zone-maps-panel
-  "ZONES AND MAPS: the show's default and the zones' labels on one line,
+  "ZONES AND MAPS: the show's default and the zones' names on one line,
    then the maps and the selected one's editor."
   [_]
   {:fx/type :v-box
