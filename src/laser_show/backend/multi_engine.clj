@@ -44,6 +44,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.compose :as compose]))
 
 
@@ -295,15 +296,19 @@
 
 (defn create-engine-for-projector
   "Create a streaming engine for a specific projector, sending through its
-   output driver with the config driver/projector-config gives it.
+   output driver with the config driver/projector-config gives it, at its
+   scan rate kept in its driver's range (scan-rate/of-projector), as its
+   routing keeps it (04 #3).
    
    Args:
    - projector-id: The projector's ID keyword
    - projector: The projector configuration map
    
    Returns: A streaming engine instance (not started), or nil for an IDN
-   projector whose host is invalid. Throws \"Output driver :acme/nova is not
-   installed\" for a driver the registry doesn't have (OD-10).
+   projector whose host is invalid. Throws an ex-info with :driver when its
+   config can't be built (driver/projector-config): \"Output driver
+   :acme/nova is not installed\" for a driver the registry doesn't have
+   (OD-10), \"IDN bit depth must be 8 or 16, not 12\".
    
    NOTE: service-id targets the physical laser output on multi-head DACs.
    Each projector entry represents one service/output on the device."
@@ -319,7 +324,7 @@
                           projector-id driver-id (pr-str (dissoc config :output-config))))
         (engine/create-driver-engine output-driver config frame-provider
                                      :id projector-id
-                                     :scan-rate (:scan-rate projector)
+                                     :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
                                      :frame-signal show-time/frame-signal)))))
 
 (defn create-engines

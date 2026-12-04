@@ -10,4 +10,9 @@
  :bytes-per-call {:chain-1fx 319986
                   :chain-4fx 1970722
                   :encode 488930
-                  :tick 10352381}}
+                  :tick 10352381
+                  ;; One laser's frame of a tick (04 #14): counted on macOS
+                  ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
+                  :projector-frame 11946
+                  :projector-frame-blocked 2737346
+                  :projector-frame-pin 1115506}}
