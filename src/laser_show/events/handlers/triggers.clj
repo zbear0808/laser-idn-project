@@ -227,7 +227,12 @@
    :active?. BLACKOUT toggles and holds nothing to end, yet holds until its
    key's release: an OSC fader learned for it presses with every message,
    and would toggle it with each one (plans/2026-12-03-improvement-review/05
-   #1, until its M1). Any other action holds nothing."
+   #1, until its M1). Any other action holds nothing. It asks whether an
+   input holds the role, or whether the cell plays, not whether this key's
+   press does: with two keys on one role or cell, a press of one after its
+   lost release is a repeat while the other holds, and that key's late
+   release then ends the other's hold, as the engine keeps one hold a role
+   and the grid one intent a cell, and a release ends what is there."
   [state {:keys [type role target behavior]}]
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
