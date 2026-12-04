@@ -16,14 +16,14 @@
 ;; commit.
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
- :bytes-per-call {:chain-1fx 184314
-                  :chain-4fx 1484354
+ :bytes-per-call {:chain-1fx 136314
+                  :chain-4fx 1412354
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates)
                   :calibration 545746
                   :encode 488930
-                  :tick 7961501
+                  :tick 6618365
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946
