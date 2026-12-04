@@ -24,11 +24,12 @@
    Each step comes 0-200 ms after the one before, so most land while the
    runtime is still busy with earlier ones.
 
-   A wait lets the runtime settle (settle!): nothing queued or running, no
-   injected block left, the threads of the engines out of the registry
-   ended, and every one-shot fault recovered from, so each wanted projector
-   streams, or says why it can't be built. Then it checks 09 §5's
-   invariants on what settled, never on rates (check):
+   A wait, and a colour depth step, let the runtime settle (settle!):
+   nothing queued or running, no injected block left, the threads of the
+   engines out of the registry ended, and every one-shot fault recovered
+   from, so each wanted projector streams, or says why it can't be built.
+   Then it checks 09 §5's invariants on what settled, never on rates
+   (check):
    1. streaming off: the registry is empty, nothing is sent for 300 ms, and
       every IDN sender has sent its close pair;
    2. streaming on: the registry holds exactly the wanted projectors whose
@@ -456,7 +457,7 @@
    projector at a colour depth of 12 (04 #6, #15)."
   [projectors want]
   (if (and (contains? want :i) (= 12 (get-in projectors [:i :output-config :color-bit-depth])))
-    {:i "IDN bit depth must be 8 or 16, not 12"}
+    {:i "IDN colour bit depth must be 8 or 16, not 12"}
     {}))
 
 (defn- unsettled
@@ -669,23 +670,26 @@
         (:dacs world)))
 
 (def ^:private ^:const B_LIGHT_MS
-  "How long a streaming projector may take to send light: a send block (up
-   to 1.5 s) or a reopen (REOPEN_MS, then an open block) left by the last
-   step and taken after the runtime settled, with room for a loaded
-   machine."
+  "How long a streaming projector may take to send light once a check
+   starts. With the clock on, a lit frame comes within a tick or a
+   keepalive (200 ms or less, under :pause-ticks too); this leaves room for
+   a send block (up to 1.5 s) or a reopen (REOPEN_MS, then an open block)
+   left by the last step and taken after the runtime settled, and for a
+   loaded machine."
   5000)
 
 (defn- b-check-light
   "Invariant 2's light, while the walk's clock ticks: every wanted
-   projector whose engine can be built sends a lit frame between 250 ms
-   before the check and B_LIGHT_MS after it: a recording driver from its
-   running engine's session (:b-lit-at; current gives the session's
-   number), IDN from its engine's source port (b-idn-lit-since?)."
+   projector whose engine can be built sends a lit frame after the check
+   starts, within B_LIGHT_MS, so one that went dark before it fails: a
+   recording driver from its running engine's session (:b-lit-at; current
+   gives the session's number), IDN from its engine's source port
+   (b-idn-lit-since?)."
   [world current]
   (let [projectors (:projectors (state/get-raw-state))
         want (output-runtime/wanted projectors)
         ids (sort (remove (b-cant-build projectors want) (keys want)))
-        since (- (System/nanoTime) (* 250 1000000))
+        since (System/nanoTime)
         lit? (fn [id]
                (if-let [rec (get (:recs world) id)]
                  (when-let [at (some->> (current id) (get @(:b-lit-at rec)))]
@@ -800,7 +804,9 @@
                 (Thread/sleep gap-ms)
                 (run-step! world step)
                 (if-let [problems (seq (concat (taken-problems! world)
-                                               (when (= :wait (:step step)) (settle-and-check))))]
+                                               ;; :color-depth took a third of the waits' draws: it
+                                               ;; settles and checks as they did
+                                               (when (#{:wait :color-depth} (:step step)) (settle-and-check))))]
                   (failure i problems taken)
                   (recur (inc i) taken))))))))))
 

@@ -189,11 +189,12 @@
 
 (defn- idn-bit-depth
   "depth when IDN can send it, 8 or 16, else an ex-info with :driver :idn
-   whose message is what the projector's card shows (04 #15)."
-  [depth]
+   whose message, naming which depth (what: \"colour\" or \"XY\"), is what
+   the projector's card shows (04 #15)."
+  [what depth]
   (if (contains? #{8 16} depth)
     depth
-    (throw (ex-info (str "IDN bit depth must be 8 or 16, not " (pr-str depth)) {:driver :idn}))))
+    (throw (ex-info (str "IDN " what " bit depth must be 8 or 16, not " (pr-str depth)) {:driver :idn}))))
 
 (defn- idn-config
   "The config IDN opens with, as multi-engine/create-engine-for-projector
@@ -208,25 +209,35 @@
      :service-id service-id
      :channel-id service-id
      :output-config (if-let [cfg (:output-config projector)]
-                      (output-config/make-config (idn-bit-depth (or (:color-bit-depth cfg) 8))
-                                                 (idn-bit-depth (or (:xy-bit-depth cfg) 16)))
+                      (output-config/make-config (idn-bit-depth "colour" (or (:color-bit-depth cfg) 8))
+                                                 (idn-bit-depth "XY" (or (:xy-bit-depth cfg) 16)))
                       output-config/default-config)}))
 
 (defn projector-config
   "[driver-id config] for projector (01 §5.2). IDN's config comes from the
    projector's own keys and needs no registered driver; any other driver's
-   is its :driver-config over its field defaults. Throws an ex-info with
-   :driver for a projector whose config can't be built: \"Output driver
-   :acme/nova is not installed\" for a driver the registry doesn't have
-   (OD-10), \"IDN bit depth must be 8 or 16, not 12\" for an IDN depth it
-   can't send."
+   is its :driver-config (none: {}) over its field defaults. Throws an
+   ex-info with :driver for a projector whose config can't be built:
+   \"Output driver :acme/nova is not installed\" for a driver the registry
+   doesn't have (OD-10), \"Output driver :acme/nova's settings must be a
+   map, not 5\" for a :driver-config that isn't one, \"IDN colour bit depth
+   must be 8 or 16, not 12\" (or XY) for an IDN depth it can't send."
   [projector]
-  (let [id (projector-driver-id projector)]
-    (if (= :idn id)
+  (let [id (projector-driver-id projector)
+        driver (when-not (= :idn id) (lookup id))
+        driver-config (:driver-config projector)]
+    (cond
+      (= :idn id)
       [:idn (idn-config projector)]
-      (if-let [driver (lookup id)]
-        [id (merge (field-defaults (:fields driver)) (:driver-config projector))]
-        (throw (ex-info (str "Output driver " id " is not installed") {:driver id}))))))
+
+      (nil? driver)
+      (throw (ex-info (str "Output driver " id " is not installed") {:driver id}))
+
+      (not (or (nil? driver-config) (map? driver-config)))
+      (throw (ex-info (str "Output driver " id "'s settings must be a map, not " (pr-str driver-config)) {:driver id}))
+
+      :else
+      [id (merge (field-defaults (:fields driver)) driver-config)])))
 
 
 ;; Fields (01 §5.4), the summary line, the scan rate (pure, over descriptors)

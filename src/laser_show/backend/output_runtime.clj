@@ -150,11 +150,12 @@
 (defn- create-engine
   "The projector's engine (not started), or nil with the reason as its
    :failed message: \"No host\" for an IDN projector without one, an
-   ex-info's message for a config that can't be built (\"Output driver
-   :acme/nova is not installed\", OD-10; \"IDN bit depth must be 8 or 16,
-   not 12\"), and any other throwable's class and message
-   (output-errors/message). It never throws, so one projector whose engine
-   can't be built never keeps sync! from starting the others (04 #6)."
+   ex-info's message for a config that can't be built
+   (driver/projector-config: \"Output driver :acme/nova is not installed\",
+   OD-10; \"IDN colour bit depth must be 8 or 16, not 12\"), and any other
+   throwable's class and message (output-errors/message). It never throws,
+   so one projector whose engine can't be built never keeps sync! from
+   starting the others (04 #6)."
   [id projector]
   (try
     (or (multi-engine/create-engine-for-projector id projector)
@@ -307,9 +308,9 @@
    whose driver is stuck in a call (stuck?) is {:state :error :kind :stuck
    :error \"The output driver is not responding\"}, and one whose engine
    can't be built says why (create-engine): \"Output driver :acme/nova is
-   not installed\", \"IDN bit depth must be 8 or 16, not 12\". A driver
-   error that says the device is busy is {:state :error :error \"In use by
-   ShowCtl on 10.0.0.3\" :busy? true}.
+   not installed\", \"IDN colour bit depth must be 8 or 16, not 12\". A
+   driver error that says the device is busy is {:state :error :error \"In
+   use by ShowCtl on 10.0.0.3\" :busy? true}.
 
    A driver with :status (01 §1) adds to it: :level :error is {:state :error
    :error message}, :warning keeps the state and adds its message to

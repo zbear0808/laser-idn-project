@@ -308,7 +308,8 @@
    projector whose host is invalid. Throws an ex-info with :driver when its
    config can't be built (driver/projector-config): \"Output driver
    :acme/nova is not installed\" for a driver the registry doesn't have
-   (OD-10), \"IDN bit depth must be 8 or 16, not 12\".
+   (OD-10), one for settings that aren't a map, \"IDN colour bit depth must
+   be 8 or 16, not 12\".
    
    NOTE: service-id targets the physical laser output on multi-head DACs.
    Each projector entry represents one service/output on the device."
