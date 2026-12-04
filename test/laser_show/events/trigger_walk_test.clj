@@ -32,13 +32,14 @@
      started it;
    - I-2: no activation outlives its source's retire (:trigger/retire);
    - I-3: a press is dropped only while what its key's last press started
-     is still held (a role an input holds, by the engine's hold or the held
-     pulse of a press that played nothing; BLACKOUT, which holds nothing,
-     until its key's release; a While-held cell or show playing; a
-     While-held effect cell on), and plays the key's binding otherwise. The
-     walk judges it by its own record of what each key's last press holds,
-     read off the event that press sent (c-follow-presses), and the keys it
-     records are the ones the app keeps an activation for;
+     is still held (a role an input's press holds, by the engine's hold or
+     by the held pulse of a press that played nothing, whoever else holds
+     the role; BLACKOUT, which holds nothing, until its key's release; a
+     While-held cell or show playing; a While-held effect cell on), and
+     plays the key's binding otherwise. The walk judges it by its own
+     record of what each key's last press holds, read off the event that
+     press sent (c-follow-presses), and the keys it records are the ones
+     the app keeps an activation for;
    - I-4: an input with no binding and no activation changes no root of
      app state but the trigger runtime's bookkeeping (:held-inputs,
      :active-triggers, :last-input-time, which the same review's 05 QW4 and
@@ -637,18 +638,19 @@
 (defn- c-still-held?
   "Does what a key's last press holds (c-held-by) still hold in state, by
    the rule: a While-held cell or show while it plays, a While-held effect
-   cell while it is on, a role while an input holds it (the engine's hold,
-   else the held pulse of a press that played nothing), BLACKOUT until the
-   key's release?"
+   cell while it is on, a role while an input's press holds it or its
+   pulse (the role's hold is an input's, or its pulse is held and an
+   input's, whatever else holds the role), BLACKOUT until the key's
+   release?"
   [state {:keys [cell fx show role]}]
   (cond
     cell (c-playing? state cell)
     show (c-playing? state show)
     fx (c-fx-on? state fx)
     (= :blackout role) true
-    role (= :input (or (get-in state [:vibe-runtime :held role :src])
-                       (when (true? (get-in state [:playback :pulses role :held?]))
-                         (get-in state [:playback :pulses role :src]))))
+    role (let [{:keys [held? src]} (get-in state [:playback :pulses role])]
+           (or (= :input (get-in state [:vibe-runtime :held role :src]))
+               (and (true? held?) (= :input src))))
     :else false))
 
 (defn- c-follow-presses

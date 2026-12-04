@@ -153,14 +153,15 @@
     (update-in state [:playback :pulses role] #(-> % (assoc :held? false) (dissoc :src)))
     state))
 
-(defn holder
-  "Who holds role in state: the engine's hold's :src (:input, :pad), else,
-   while its pulse is held, that press's (one that played nothing); nil
-   when nothing does."
-  [state role]
-  (or (get-in state [:vibe-runtime :held role :src])
-      (when (true? (get-in state [:playback :pulses role :held?]))
-        (get-in state [:playback :pulses role :src]))))
+(defn holds?
+  "Does a press from src hold role in state: the engine's hold is src's, or
+   role's pulse is held and src's (src pressed it last, and that press
+   played nothing)? A key's press is a repeat while its source holds the
+   role so (events/handlers/triggers.clj, still-holds?)."
+  [state role src]
+  (or (= src (get-in state [:vibe-runtime :held role :src]))
+      (and (true? (get-in state [:playback :pulses role :held?]))
+           (= src (get-in state [:playback :pulses role :src])))))
 
 (defn- pulse-goes?
   "Does role's pulse go when only's holds are let go of without their
