@@ -454,33 +454,38 @@
 
 (defn routing
   "The routing (spec 01 §5): {:map map-id :lanes [ref …] :overrides {zone
-   ref} :past-lanes ref :refs {ref [[projector-id region side] …]} :outputs
-   {projector-id {:index :scan-rate :fit :regions :decimate-budget
-   :decimate-kpps :decimate-fps}}}. :lanes (map-lanes), :overrides and
-   :past-lanes are the effective map's (zones plan Z4:
-   routing.zone-maps/map-by-id; Left / Right's for an id that is no map, or
-   none), which resolve-ref sends a zone through. :refs is
-   ref-entries: every ref the rig knows but the zones. :outputs has every
-   enabled laser, excluded ones too: :index its place in E (nil when
-   excluded from All), :scan-rate clamped as its engine clamps it, :fit its
-   fit-guard/settings, :regions the region-fits of its safety limit, and,
-   only while its calibration chain has an enabled Decimate, that
-   Decimate's (points/chain-decimate): :decimate-budget, the most points the
-   cue warnings count a cue at on it (zones plan 12, Q-D-2 B), which also
-   has the load meter count what the laser draws (Q-D-3 B); and its scan
-   rate and target fps, :decimate-kpps and :decimate-fps, which the
-   warnings' advice reads (Q-D-4 B). Pure."
+   ref} :past-lanes ref :refs {ref [[projector-id region side] …]}
+   :by-laser {ref {projector-id [entry …]}} :outputs {projector-id {:index
+   :scan-rate :fit :regions :decimate-budget :decimate-kpps
+   :decimate-fps}}}. :lanes (map-lanes), :overrides and :past-lanes are the
+   effective map's (zones plan Z4: routing.zone-maps/map-by-id; Left /
+   Right's for an id that is no map, or none), which resolve-ref sends a
+   zone through. :refs is ref-entries: every ref the rig knows but the
+   zones. :by-laser is :refs by laser, each ref's entries for each laser in
+   their order, which resolve-ref-for reads, so composing a laser's frame
+   doesn't scan every laser's entries (plans/2026-12-04-frame-copying).
+   :outputs has every enabled laser, excluded ones too: :index its place in
+   E (nil when excluded from All), :scan-rate clamped as its engine clamps
+   it, :fit its fit-guard/settings, :regions the region-fits of its safety
+   limit, and, only while its calibration chain has an enabled Decimate,
+   that Decimate's (points/chain-decimate): :decimate-budget, the most
+   points the cue warnings count a cue at on it (zones plan 12, Q-D-2 B),
+   which also has the load meter count what the laser draws (Q-D-3 B); and
+   its scan rate and target fps, :decimate-kpps and :decimate-fps, which
+   the warnings' advice reads (Q-D-4 B). Pure."
   [{:keys [rig projectors zone-groups zone-maps projector-effects] map-id :map}]
   (let [inputs (rig-inputs {:rig rig :projectors projectors :zone-groups zone-groups})
         index (zipmap (e-order inputs) (range))
         w (:split-width inputs)
         zone-map (or (zone-maps/map-by-id {:zone-maps zone-maps} map-id)
-                     (zone-maps/map-by-id {} zone-maps/default-map-id))]
+                     (zone-maps/map-by-id {} zone-maps/default-map-id))
+        refs (ref-entries inputs)]
     {:map map-id
      :lanes (map-lanes inputs zone-map)
      :overrides (or (:overrides zone-map) {})
      :past-lanes (:past-lanes zone-map)
-     :refs (ref-entries inputs)
+     :refs refs
+     :by-laser (update-vals refs #(group-by first %))
      :outputs (into {}
                     (keep (fn [id]
                             (when (contains? (:enabled inputs) id)
@@ -506,6 +511,16 @@
       (get (:refs routing) lane [])
       [])
     (get (:refs routing) ref [])))
+
+(defn resolve-ref-for
+  "resolve-ref's entries for projector pid alone, in their order: from the
+   routing's :by-laser, so a laser's lookup doesn't scan every laser's; a
+   routing without it (one made by hand) has its entries filtered."
+  [routing ref pid]
+  (if-let [by-laser (:by-laser routing)]
+    (let [lane (if (targets/zone-ref? ref) (zone-maps/zone-lane routing ref) ref)]
+      (get (get by-laser lane) pid []))
+    (filterv #(= pid (nth % 0)) (resolve-ref routing ref))))
 
 (defn cached-routing
   "[cache routing] for inputs (routing-inputs): the cached routing while

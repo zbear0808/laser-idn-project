@@ -7,8 +7,8 @@
    agree on every tick.
 
    For laser P and one cue:
-   1. each key's entries for P are the union of its refs' entries
-      (routing.rig/resolve-ref), and a key with none is skipped;
+   1. each key's entries for P are the union of its refs' entries for P
+      (routing.rig/resolve-ref-for), and a key with none is skipped;
    2. its region is the whole laser when an entry is whole, both halves
       (:both) when the entries hold both, else that half; a side (a :both
       middle's) is kept only when every entry has it (contributions);
@@ -79,9 +79,7 @@
   (->> zone-frames
        (keep (fn [[k f]]
                (when (seq f)
-                 (let [entries (into [] (comp (mapcat #(rig/resolve-ref routing %))
-                                              (filter #(= pid (nth % 0))))
-                                     (rig/key-refs k))]
+                 (let [entries (into [] (mapcat #(rig/resolve-ref-for routing % pid)) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
                       :frame f
@@ -241,8 +239,7 @@
   [zone-frames routing pid]
   (let [halves? (some? (get-in routing [:outputs pid :regions]))
         times (memoize (fn [k]
-                         (let [regions (into [] (comp (mapcat #(rig/resolve-ref routing %))
-                                                      (filter #(= pid (nth % 0)))
+                         (let [regions (into [] (comp (mapcat #(rig/resolve-ref-for routing % pid))
                                                       (map #(nth % 1)))
                                              (rig/key-refs k))]
                            (cond (empty? regions) 0

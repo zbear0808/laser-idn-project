@@ -745,3 +745,27 @@
       (let [heavy (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))
             warned (compose/cue-warnings [{:cell [0 0] :zone-frames {:zone/b heavy}}] (zone-routing state :map/left-right))]
         (is (= :p2 (get-in warned [[0 0] :projector])) "B is on the right laser")))))
+
+(deftest resolve-ref-for-is-resolve-ref-for-one-laser-test
+  (testing "every ref, zone and laser of several rigs: :by-laser gives what filtering every entry gave (plans/2026-12-04-frame-copying)"
+    (doseq [[what state map-id] [["three, the middle split" (rig-state 3) :map/left-right]
+                                 ["three, the middle in both" (rig-state 3 :middle :both) :map/odd-even]
+                                 ["one laser, its halves" (rig-state 1) :map/left-right]
+                                 ["four, one excluded, one off" (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison]
+                                 ["five, groups" (-> (rig-state 5)
+                                                     (assoc-in [:projectors :p1 :zone-groups] [:graphics])
+                                                     (assoc-in [:projectors :p4 :zone-groups] [:graphics :crowd])
+                                                     (assoc :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}}))
+                                  :map/each-laser]]
+            :let [r (rig/routing (rig/routing-inputs state map-id))
+                  refs (concat (keys (:refs r)) (map #(keyword "zone" (str (char (+ 97 %)))) (range 26)) [:nobody])]]
+      (testing what
+        (doseq [ref refs
+                p (concat (keys (:outputs r)) [:p99])]
+          (is (= (filterv #(= p (nth % 0)) (rig/resolve-ref r ref)) (rig/resolve-ref-for r ref p)) (pr-str ref p))))))
+  (testing "a routing made by hand, with no :by-laser: its entries filtered"
+    (let [hand {:refs {:all [(w 1) (w 2)] :graphics [[:p2 :L nil] (w 3)]} :lanes [:graphics] :overrides {}}]
+      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :graphics :p2)))
+      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :zone/a :p2)) "a zone through its lane")
+      (is (= [] (rig/resolve-ref-for hand :zone/b :p2)) "past the lanes: nowhere")
+      (is (= [] (rig/resolve-ref-for hand :nobody :p1))))))
