@@ -468,14 +468,13 @@
   ;; Only a hand-edited file holds ##NaN. It darkens the effect's points
   ;; (within and u/clamp keep NaN, and the sanitizer drops them), so the
   ;; effect still runs, and it is reported as a throw is, under its own key
-  ;; (review 03 #16)
   (oe/clear!)
   (try
     (log-test/with-log
       (let [frame [[0.0 0.0 1.0 1.0 1.0]]
             dim (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
             chain! (fn [& fx] (effects/apply-effect-chain frame {:effects (vec fx)}))]
-        (testing "a NaN amount: the point goes dark as before, and [:effect-params id] says why"
+        (testing "review 03 #16: a NaN amount darkens the point, and [:effect-params id] says why"
           (is (Double/isNaN (double (nth (first (chain! (dim :a ##NaN))) 2))))
           (is (= #{[:effect-params :a]} (set (keys (oe/snapshot)))))
           (is (re-find #"Intensity" (:message (get (oe/snapshot) [:effect-params :a])))))
@@ -490,7 +489,7 @@
                                                            :keyframes [{:position 0.0 :params {:amount 1.0}}
                                                                        {:position 1.0 :params {:amount ##NaN}}]}))
           (is (= #{[:effect-params :a] [:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
-        (testing "a number again: cleared, and the chain as it was"
+        (testing "a number again: cleared, and the point is the number's"
           (is (= [[0.0 0.0 0.5 0.5 0.5]] (chain! (dim :a 0.5))))
           (is (= #{[:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
         (testing "a switched-off effect is never read, nor reported"
@@ -723,11 +722,6 @@
         "Rotation from 315 up to 45: past 360 it goes on from 0, not held at 360")))
 
 
-;; Spatial keyframes keep an effect's choice parameters (review 03 #7): every
-;; key of the keyframes became a per-point config, so Trace Fade's Time Unit,
-;; Direction and Wave Shape got maps, and a value that isn't a number threw
-;; and skipped the whole effect
-
 (def ^:private d-trace-params
   "Trace Fade in seconds and in reverse, as its editor writes it."
   {:time-unit :seconds :direction :reverse :wave-shape :smooth :period 2.0 :tail-length 0.3 :min-brightness 0.0})
@@ -762,7 +756,7 @@
                               times)
         errors (oe/snapshot)]
     (is (= {} errors))
-    (is (d-same-frames? plain keyed) "identical keyframes: the frames of no keyframes, seconds and reverse kept")
+    (is (d-same-frames? plain keyed) "review 03 #7: under identical keyframes, the frames of no keyframes, its Seconds and Reverse kept")
     (is (not= (d-trace-frames (assoc d-trace-params :time-unit :beats :direction :forward) nil times) plain)
         "the choices change the frames, so the test can see them")))
 

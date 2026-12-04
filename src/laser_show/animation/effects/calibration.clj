@@ -18,11 +18,10 @@
 (defn- curve-value
   "The curve's value at a normalized channel value v: its LUT (256 entries
    for 0, 1/255 … 1) interpolated between the two entries around v · 255,
-   so identity curves give v back and every level of a fade stays its own
-   (review 03 #2: the entry at ⌊v · 255⌋ took 0.5 to 0.498 and 0.0039 to
-   black). v outside [0, 1] is its end; the value stays in [0, 1]. NaN
-   stays NaN, so the frame sanitiser drops the point instead of the curve
-   lighting it."
+   so identity curves give v back and every level of a fade keeps its own
+   (review 03 #2). v outside [0, 1] is its end; the value stays in [0, 1].
+   NaN stays NaN, so the frame sanitiser drops the point instead of the
+   curve lighting it."
   ^double [lut ^double v]
   (if (Double/isNaN v)
     v

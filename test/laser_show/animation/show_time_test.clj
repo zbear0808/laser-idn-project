@@ -683,8 +683,8 @@
       "1 s at the locked 60 BPM = 1 beat, not 3"))
 
 (deftest a-malformed-cue-stops-only-itself-test
-  ;; A hand-edited or foreign file can hold any value: one show's stopped
-  ;; the clock for every laser (review 03 #4)
+  ;; A hand-edited or foreign file can hold any value, and the step does
+  ;; arithmetic on a cue's every tick
   (let [odd #uuid "00000000-0000-0000-0000-0000000000a9"
         ODD (shows/play-key odd)
         play-both! (fn [odd-show]
@@ -692,7 +692,7 @@
                      (handle! {:event/type :timeline/play :show-id tl})
                      (handle! {:event/type :timeline/play :show-id odd}))
         text-length! #(state/swap-state! assoc-in [:chains :shows odd :timeline/length] "16")]
-    (testing "a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
+    (testing "review 03 #4: a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
       (doseq [odd-show [(timeline {:timeline/tempo-bpm "fast"})
                         (timeline {:loop {:enabled? true :start nil :duration 4.0}})]]
         (play-both! odd-show)
