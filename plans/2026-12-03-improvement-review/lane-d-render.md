@@ -8,8 +8,8 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 ## Start here
 
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
-- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16 and 1.19 are built.
-- Next is 1.20: `eval-midi` reads the editor's channel.
+- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16, 1.19 and 1.20 are built.
+- Next is 1.23: spatial keyframes wrap only numeric keys.
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
@@ -68,7 +68,10 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 
 ### As built
 
-Nothing yet.
+- **Commit:** `4139e14f`, its message saying who stops following (a show on Channel 2 whose controller sends on channel 3).
+- **Tests:** `midi-channel-is-the-editors-channel-test` and the rewritten fallback assertions failed first (6 failures: 0.3, 0.0, 0.3 where 0.8). After: modulation, effects, intensity, modulator-handlers, registry-property and effects-coverage tests: 130 tests, 1,432 assertions, 0 failures. The two moved fixtures passed before and after (the fallback had made Channel 1 read the store's 0).
+- **Scorecard** (escape analysis off): one key lookup fewer per evaluation, chain-1fx 320,386 → 320,314, chain-4fx 1,972,714 → 1,972,354, tick 10,362,374 → 10,360,934; within the baselines, no claim.
+- **Sheets:** `1.20-channel-2-47434a57.png` draws the circle at 0.2 (MIDI channel 3), `1.20-channel-2-4139e14f.png` at full (channel 2); Laser 1's sent frame peaks at 0.2, then 1.0.
 
 ## 1.23 · Spatial keyframes keep an effect's choice parameters (03 #7; QW6)
 
