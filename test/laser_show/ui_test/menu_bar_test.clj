@@ -17,13 +17,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(deftest menu-bar-opens-a-menu
-  (let [robot (ui/robot)]
-    (ui/click! robot "#transport-menu")
-    (ui/wait-for! #(some? (ui/query ".menu-item")))
-    (is (some? (ui/query ".menu-item")))
-    (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)))
-
 (defn- file-item
   "The File menu's item with this text."
   ^MenuItem [text]

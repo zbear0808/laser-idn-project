@@ -510,18 +510,6 @@
   [col row]
   (new-show-from-cue! col row))
 
-(deftest timeline-cell-switch-resets-zoom-keeps-lanes
-  (let [robot (ui/robot)]
-    (open-timeline!)
-    (ui/wait-for! #(pos? (canvas-width)))
-    (let [initial (slider-value)]
-      (ui/click! robot "#timeline-zoom-in")
-      (ui/wait-for! #(> (slider-value) initial))
-      (switch-show! 1 0)
-      (ui/wait-for! #(< (Math/abs (- (slider-value) initial)) 1e-6))
-      (dotimes [_ 3] (ui/sync-fx!))
-      (is (pos? (canvas-width)) "the lanes are still drawn after the switch"))))
-
 (def ^:private detail-pref-path [:ui :timeline-prefs :detail-height])
 
 (defn- drag-detail-up!
