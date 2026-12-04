@@ -103,7 +103,7 @@
 (defn- step [v]
   (Math/round (* steps-per-unit (double v))))
 
-(defn- digest
+(defn digest
   "A frame as {:points :hash}: its point count and the hash of its points'
    numbers in steps of 1/65536 (two frames hash alike only when every number
    rounds to the same step). nil for no frame."
@@ -175,7 +175,7 @@
      (finally
        (show-time/reset-runtime!)))))
 
-(defn- digests
+(defn digests
   "play's frames as golden.edn holds them: each frame as its digest, each
    laser's with its :regions."
   [played]

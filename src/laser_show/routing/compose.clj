@@ -9,20 +9,24 @@
    For laser P and one cue:
    1. each key's entries for P are the union of its refs' entries
       (routing.rig/resolve-ref), and a key with none is skipped;
-   2. its region is the whole laser when an entry is whole or the entries
-      cover both halves, else that half; a side (a :both middle's) is kept
-      only when every entry has it (contributions);
+   2. its region is the whole laser when an entry is whole, both halves
+      (:both) when the entries hold both, else that half; a side (a :both
+      middle's) is kept only when every entry has it (contributions);
    3. each key is one contribution, however many of its refs reach P;
-   4. contributions with identical? frames are one picture (merge-pictures);
+   4. contributions with identical? frames are one picture, their regions
+      merged by step 2's rule (merge-pictures);
    5. a :both middle splits when, over the tick's cues, a picture tagged
       :left and a different one tagged :right reach it (split-sides?);
    6. the pictures go into the buckets :L, whole and :R, each in key order
-      (key-order), each bucket is joined, :L and :R are fitted into their
-      halves (fit-region), and the buckets are joined (build).
+      (key-order), a picture on both halves into :L and into :R, so it is
+      drawn once in each (Q-Z2 B); each bucket is joined, :L and :R are
+      fitted into their halves (fit-region), and the buckets are joined
+      (build).
    Then the cues are joined in their order (projector-frame).
 
    A laser whose safe area is too small for halves (routing :regions nil)
-   draws its whole content only, and never splits."
+   draws its whole content only, a picture on both halves among it, once,
+   and never splits."
   (:require [laser-show.animation.frames :as frames]
             [laser-show.routing.rig :as rig]))
 
@@ -51,12 +55,14 @@
 ;; Contributions and pictures
 
 (defn- region-of
-  "Spec §6 step 2: the whole laser (nil) when any region is, or when they
-   cover both halves; otherwise their one half."
+  "Spec §6 step 2: the whole laser (nil) when any region is; both halves
+   (:both) when one is, or when they hold :L and :R; otherwise their one
+   half."
   [regions]
-  (if (or (some nil? regions) (and (some #{:L} regions) (some #{:R} regions)))
-    nil
-    (first regions)))
+  (cond
+    (some nil? regions) nil
+    (or (some #{:both} regions) (and (some #{:L} regions) (some #{:R} regions))) :both
+    :else (first regions)))
 
 (defn- agreed
   "The side every entry has, or nil."
@@ -66,8 +72,9 @@
 
 (defn contributions
   "Spec §6 steps 1-3 for one cue: for each key with entries for pid, in key
-   order, {:keys [k] :frame f :region r :side s}, r nil for the whole laser.
-   A vector key is one contribution however many of its refs reach pid."
+   order, {:keys [k] :frame f :region r :side s}, r nil for the whole laser,
+   :L or :R for a half, :both for both halves. A vector key is one
+   contribution however many of its refs reach pid."
   [zone-frames routing pid]
   (->> zone-frames
        (keep (fn [[k f]]
@@ -86,7 +93,8 @@
 (defn merge-pictures
   "Spec §6 step 4: contributions whose frames are identical? are one
    picture, with their keys together, their regions merged by step 2's rule
-   and a side only when both have it. In order of each picture's first key."
+   (a whole one wins; a half each, or :both, is :both) and a side only when
+   both have it. In order of each picture's first key."
   [contribs]
   (reduce (fn [acc c]
             (if-let [i (first (keep-indexed (fn [i m] (when (identical? (:frame m) (:frame c)) i)) acc))]
@@ -123,24 +131,30 @@
 ;; Plans and frames
 
 (defn- plan-of
-  "pictures in their buckets; with no halves (regions nil), the ones for a
-   half are left out."
+  "pictures in their buckets, one on both halves in :L and in :R; with no
+   halves (regions nil), that one goes in whole, and the ones for a half
+   are left out."
   [pictures regions split?]
   (reduce (fn [plan {:keys [frame region side]}]
-            (let [bucket (cond region region
-                               (and split? (= :left side)) :L
-                               (and split? (= :right side)) :R
-                               :else :whole)]
-              (if (and (not= :whole bucket) (nil? regions))
-                plan
-                (update plan bucket conj frame))))
+            (if (= :both region)
+              (if regions
+                (-> plan (update :L conj frame) (update :R conj frame))
+                (update plan :whole conj frame))
+              (let [bucket (cond region region
+                                 (and split? (= :left side)) :L
+                                 (and split? (= :right side)) :R
+                                 :else :whole)]
+                (if (and (not= :whole bucket) (nil? regions))
+                  plan
+                  (update plan bucket conj frame)))))
           {:L [] :whole [] :R []}
           pictures))
 
 (defn cue-plan
   "Spec §6 steps 4-6 for one cue: {:L [f …] :whole [f …] :R [f …]}, each in
-   key order; with split?, the pictures tagged :left go to :L and :right to
-   :R. nil when the cue doesn't reach pid."
+   key order, a picture on both halves in :L and in :R; with split?, the
+   pictures tagged :left go to :L and :right to :R. nil when the cue
+   doesn't reach pid."
   [zone-frames routing pid split?]
   (let [ps (pictures zone-frames routing pid)]
     (when (seq ps)
@@ -184,8 +198,9 @@
    effects: {:frame f :regions n}, every cue's frame (build) joined in the
    cues' order, n how many of its halves it draws (0-2). nil when nothing
    reaches pid. When it would draw halves its safe area has no room for
-   (routing :regions nil, S-9), it draws its whole content only, and says
-   :no-room? true (with :frame [] when there is nothing else)."
+   (routing :regions nil, S-9), it draws its whole content only, a picture
+   on both halves among it, once, and says :no-room? true (with :frame []
+   when there is nothing else)."
   [cues routing pid]
   (when-let [out (get-in routing [:outputs pid])]
     (let [per-cue (mapv #(pictures (:zone-frames %) routing pid) cues)]
@@ -212,11 +227,20 @@
 (defn- heaviest-item
   "{:id :points} of the top-level item of zone-frames' :item-points
    metadata ([[item-id {key points}] …], an edited cue's) with the most
-   points on pid, counting the keys that reach it; nil without the counts."
+   points on pid, counting the keys that reach it, one on both of its
+   halves twice (it is drawn in each); nil without the counts."
   [zone-frames routing pid]
-  (let [reaches? (memoize (fn [k] (some #(= pid (nth % 0)) (mapcat #(rig/resolve-ref routing %) (rig/key-refs k)))))]
+  (let [halves? (some? (get-in routing [:outputs pid :regions]))
+        times (memoize (fn [k]
+                         (let [regions (into [] (comp (mapcat #(rig/resolve-ref routing %))
+                                                      (filter #(= pid (nth % 0)))
+                                                      (map #(nth % 1)))
+                                             (rig/key-refs k))]
+                           (cond (empty? regions) 0
+                                 (and halves? (= :both (region-of regions))) 2
+                                 :else 1))))]
     (reduce (fn [best [id by-key]]
-              (let [points (reduce-kv (fn [n k p] (if (reaches? k) (+ n (long p)) n)) 0 by-key)]
+              (let [points (reduce-kv (fn [n k p] (+ n (* (long (times k)) (long p)))) 0 by-key)]
                 (if (and (pos? points) (or (nil? best) (> points (:points best))))
                   {:id id :points points}
                   best)))

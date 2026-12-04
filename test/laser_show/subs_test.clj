@@ -1626,7 +1626,7 @@
       (doseq [i [7 8]]
         (is (some #(re-find #"reaches the audience through All" (second %)) (rows i)) "the virtual projector, then its projector"))
       (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 9)))
-      (is (has? 10 [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: A · Beams)"]) "a zone by its label")
+      (is (has? 10 [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: Beams)"]) "a zone by its name (zones revisions ZV3)")
       (is (has? 11 [:info "Shapes: B4 (Zone pattern) doesn't move under Unison"]) "the map the show is on")
       (is (has? 12 [:warn "Two vibes are called Shapes"])))))
 
@@ -1698,7 +1698,7 @@
                (for [i (range 1 65)]
                  [(str "a rate of " (* 0.125 i)) #(assoc-in % (conj pattern :rate) (* 0.125 i)) 0])
                [["a key learned for Zone step" #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step}) 0]
-                ["a zone's label" #(assoc-in % [:zones :labels :zone/a] "Beams") 0]
+                ["a zone's name, which the fold says (zones revisions ZV3)" #(assoc-in % [:zones :labels :zone/a] "Beams") all]
                 ["the pattern's steps" #(assoc-in % (conj pattern :steps) [[:zone/a] [] [:zone/b]]) 0]
                 ["the laser's scan rate" #(assoc-in % [:projectors :p1 :scan-rate] 30000) 0]
                 ["a switch to Unison waiting for beat 4" #(assoc-in % [:zone-map :pending] {:map :map/unison :at-beat 4.0}) 0]
@@ -1741,7 +1741,8 @@
           (doseq [[[what _ cost] [_ _ before] [s _ after]] (map vector steps walk (rest walk))]
             (is (= cost (- (:folds after) (:folds before))) what)
             (is (= (mapv #(expected s %) (cons (:lane after) others)) (:texts after)) what))
-          (is (= "This rig (1 laser, Left / Right): B is its right half, A its left half." (text-after "the lane reversed")))
+          (is (= "This rig (1 laser, Left / Right): B is its right half, Beams its left half." (text-after "the lane reversed"))
+              "zone A by the name it has by then (zones revisions ZV3)")
           (is (= "Under Unison every zone is All, so this pattern doesn't move." (text-after "Unison due at beat 0")))
           (is (= "No laser is on, so this pattern has nowhere to send anything." (text-after "no laser on"))))))))
 
@@ -2113,23 +2114,23 @@
   (let [ctx (context badge-state)
         tip #(fx/sub-ctx ctx subs/cell-target-tooltip %1 %2)]
     (testing "zones by letter; the tooltip names their lanes in the map in use"
-      (is (= {:zones "A B" :pins nil :inherited? false} (badge-of ctx 0 0)))
-      (is (= "A · Beams → Left · B → Right (map: Left / Right)" (tip 0 0))))
+      (is (= {:zones "Beams B" :pins nil :inherited? false} (badge-of ctx 0 0)) "zone A by its name (zones revisions ZV3)")
+      (is (= "Beams → Left · B → Right (map: Left / Right)" (tip 0 0))))
     (testing "pinned"
       (is (= {:zones nil :pins "L/R" :inherited? false} (badge-of ctx 1 0)))
       (is (= "Pinned: ignores the zone map" (tip 1 0))))
     (testing "all of it inherited from its column: dim, and the tooltip says from where"
-      (is (= {:zones "A" :pins nil :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
-      (is (= "A · Beams → Left (map: Left / Right) · from column 3" (tip 2 0))))
+      (is (= {:zones "Beams" :pins nil :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
+      (is (= "Beams → Left (map: Left / Right) · from column 3" (tip 2 0))))
     (testing "All: no badge; a switched-off item doesn't count"
       (is (nil? (badge-of ctx 3 0)))
       (is (nil? (tip 3 0))))
     (testing "a union"
-      (is (= {:zones "A+B" :pins nil :inherited? false} (badge-of ctx 4 0)))
-      (is (= "A + B → Left + Right (map: Left / Right)" (tip 4 0))))
+      (is (= {:zones "Beams+B" :pins nil :inherited? false} (badge-of ctx 4 0)))
+      (is (= "Beams + B → Left + Right (map: Left / Right)" (tip 4 0))))
     (testing "a zone and a group; a switched-off group's content doesn't count"
-      (is (= {:zones "A" :pins "Graph…" :inherited? false} (badge-of ctx 5 0)))
-      (is (= "A · Beams → Left (map: Left / Right) · Graphics (pinned)" (tip 5 0))))
+      (is (= {:zones "Beams" :pins "Graph…" :inherited? false} (badge-of ctx 5 0)))
+      (is (= "Beams → Left (map: Left / Right) · Graphics (pinned)" (tip 5 0))))
     (testing "an empty cell"
       (is (nil? (badge-of ctx 6 0)))
       (is (nil? (tip 6 0))))))
@@ -2150,8 +2151,8 @@
         (is (identical? (get-in before [cell :display]) (get-in after [cell :display])) (str cell))))
     (testing "only the tooltips of badges with a zone change"
       (is (identical? (get-in before [[1 0] :tip]) (get-in after [[1 0] :tip])) "pinned: it doesn't read the map")
-      (is (= "A · Beams → Odd · B → Even (map: Odd / Even)" (get-in after [[0 0] :tip])))
-      (is (= "A + B → Odd + Even (map: Odd / Even)" (get-in after [[4 0] :tip]))))))
+      (is (= "Beams → Odd · B → Even (map: Odd / Even)" (get-in after [[0 0] :tip])))
+      (is (= "Beams + B → Odd + Even (map: Odd / Even)" (get-in after [[4 0] :tip]))))))
 
 
 ;; Zone map pads (zones plan Z4, 06 §7.4)
@@ -2167,7 +2168,7 @@
               (waiting-to-learn {:type :zone-map :target :map/custom-1}))
         ctx (context s)
         pad #(fx/sub-ctx ctx subs/map-pad %)]
-    (is (= [:map/left-right :map/odd-even :map/unison :map/custom-1] (fx/sub-ctx ctx subs/map-pad-ids))
+    (is (= [:map/left-right :map/odd-even :map/unison :map/each-laser :map/custom-1] (fx/sub-ctx ctx subs/map-pad-ids))
         "the built-ins, then yours")
     (is (= {:id :map/left-right :name "Left / Right" :active? false :pending nil :bar? false :learning? false
             :bindings [key48]}
@@ -2605,6 +2606,29 @@
         (is (= cycle-mode (editor ctx' :map/odd-even)) "while cycling, Use now takes over on any map")
         (is (= {} (manual-marks ctx')))))))
 
+(deftest each-laser-map-follows-the-rig-test
+  (testing "zones revisions ZV4: Each laser's lanes are the rig's lasers, left to right"
+    (let [s (-> (domains/build-initial-state)
+                (assoc :projectors (into {} (for [k (range 1 4)]
+                                              [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                      :enabled? true :zone-groups [:all]}])))
+                (assoc-in [:zone-map :active] :map/each-laser))
+          ctx (context s)
+          say (fn [ctx zones] (let [names (fx/sub-ctx ctx subs/names-ctx)
+                                    m (fx/sub-ctx ctx subs/active-zone-map)]
+                                (mapv #(targets/target-text names m %) zones)))
+          lanes (fn [ctx] (let [names (fx/sub-ctx ctx subs/names-ctx)]
+                            (mapv #(targets/ref-name names %) (:lanes (fx/sub-ctx ctx subs/zone-map :map/each-laser)))))]
+      (is (= ["A → Laser 1" "B → Laser 2" "C → Laser 3" "D → nothing ⚠"] (say ctx [:zone/a :zone/b :zone/c :zone/d])))
+      (is (= ["Laser 1" "Laser 2" "Laser 3"] (lanes ctx)) "what the map editor's Lanes name")
+      (testing "a laser turned off: the same context's next state has its lanes"
+        (let [ctx' (fx/swap-context ctx assoc-in [:projectors :p1 :enabled?] false)]
+          (is (= ["A → Laser 2" "B → Laser 3" "C → nothing ⚠"] (say ctx' [:zone/a :zone/b :zone/c])))
+          (is (= ["Laser 2" "Laser 3"] (lanes ctx')))))
+      (testing "any other map, its own lanes"
+        (is (= ["Left" "Right"] (mapv #(targets/ref-name (fx/sub-ctx ctx subs/names-ctx) %)
+                                      (:lanes (fx/sub-ctx ctx subs/zone-map :map/left-right)))))))))
+
 
 (deftest vibe-pick-fx-blocks-audience-cells-test
   (let [s (-> (domains/build-initial-state)
@@ -2681,15 +2705,17 @@
                       (for [c (range 4 6)] [[c 1] (cue :zone/c)]))
         s (assoc-in (domains/build-initial-state) [:chains :cue-chains] (into {} cells))
         usage #(fx/sub-ctx (context %1) subs/ref-usage %2)]
-    (is (= {:direct 3 :through 11 :zones [:zone/a :zone/c]} (usage s :auto/left))
-        "3 name Left; under Left / Right, A and C go there too")
+    (is (= {:direct 3 :through 9 :zones [:zone/a]} (usage s :auto/left))
+        "3 name Left; under Left / Right, A goes there too, and C, past its two lanes, nowhere (zones revisions ZV2)")
     (is (= {:direct 0 :through 0 :zones []} (usage s :auto/odd)))
-    (testing "under Odd / Even, A and C go to Odd"
+    (testing "under Odd / Even, A goes to Odd"
       (let [odd-even (assoc-in s [:zone-map :active] :map/odd-even)]
         (is (= {:direct 3 :through 0 :zones []} (usage odd-even :auto/left)))
-        (is (= {:direct 0 :through 11 :zones [:zone/a :zone/c]} (usage odd-even :auto/odd)))))
+        (is (= {:direct 0 :through 9 :zones [:zone/a]} (usage odd-even :auto/odd)))))
+    (testing "under Unison, A and C go to All"
+      (is (= {:direct 0 :through 11 :zones [:zone/a :zone/c]} (usage (assoc-in s [:zone-map :active] :map/unison) :all))))
     (testing "a cue that does both counts once, as direct"
-      (is (= {:direct 4 :through 11 :zones [:zone/a :zone/c]}
+      (is (= {:direct 4 :through 9 :zones [:zone/a]}
              (usage (assoc-in s [:chains :cue-chains [6 1]] {:items [{:type :preset :preset-id :circle :target :auto/left}
                                                                      {:type :preset :preset-id :wave :target :zone/a}]})
                     :auto/left))))
@@ -2792,7 +2818,7 @@
         ctx (context s)
         sg (fx/sub-ctx ctx subs/step-grid target)]
     (testing "rows with where they go under the map in use"
-      (is (= [{:ref :zone/a :text "A · Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → Left"}
+      (is (= [{:ref :zone/a :text "Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → nothing ⚠"}
               {:ref :graphics :text "Graphics"}]
              (:rows sg))))
     (is (= g1 (:id sg)) "the pattern's id, for the playhead")
@@ -2802,14 +2828,21 @@
     (is (true? (:grid? sg)))
     (is (false? (:keyframes? sg)))
     (is (false? (:locked? sg)))
-    (testing "the wrap note (S-5): two rows that go to one lane"
-      (is (= "A and C both go to Left under Left / Right." (:wrap-note sg)))
-      (is (nil? (:wrap-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:zone/a :zone/b])
-                                        subs/step-grid target))) "none shared: no note")
-      (is (= "A, C and E all go to Left; B and D both go to Right under Left / Right."
-             (:wrap-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones]
-                                                      [:zone/a :zone/b :zone/c :zone/d :zone/e])
-                                     subs/step-grid target)))))
+    (testing "the lane note (S-5, zones revisions ZV2): the rows that share a lane, then those that go nowhere"
+      (let [note (fn [ctx zones] (:lane-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] zones)
+                                                         subs/step-grid target)))
+            quad (fx/swap-context ctx #(-> %
+                                           (assoc-in [:zone-maps :map/custom-1] {:name "Quad" :lanes [:auto/left :auto/right]
+                                                                                 :overrides {:zone/c :auto/left}})
+                                           (assoc-in [:zone-map :active] :map/custom-1)))]
+        (is (= "C goes nowhere under Left / Right." (:lane-note sg)))
+        (is (not (contains? sg :wrap-note)))
+        (is (nil? (note ctx [:zone/a :zone/b])) "each to a lane of its own: no note")
+        (is (= "C, D and E go nowhere under Left / Right." (note ctx [:zone/a :zone/b :zone/c :zone/d :zone/e])))
+        (is (= "Beams and C both go to Left; D goes nowhere under Quad." (note quad [:zone/a :zone/b :zone/c :zone/d]))
+            "an override sends C to A's lane")
+        (is (nil? (note (fx/swap-context ctx assoc-in [:zone-map :active] :map/unison) [:zone/a :zone/b :zone/c]))
+            "under Unison every zone is All, as its fold line says")))
     (testing "the keyframe guard"
       (let [kf (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :keyframe-modulator] {:enabled? true :keyframes []})]
         (is (true? (:keyframes? (fx/sub-ctx kf subs/step-grid target))))))
@@ -2828,11 +2861,12 @@
                                              #uuid "00000000-0000-0000-0000-0000000013a2")
                             subs/step-grid target))))
     (testing "Every laser's note, once it became zones"
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones A–D: pick a zone map that sends them where you want."
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones C–F: pick a zone map that sends them where you want."
              (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser]
-                                                             [:zone/a :zone/b :zone/c :zone/d])
-                                            subs/step-grid target))))
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones A and B: pick a zone map that sends them where you want."
+                                                             [:zone/c :zone/d :zone/e :zone/f])
+                                            subs/step-grid target)))
+          "not from A: Each laser's lasers are A's onwards")
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones Beams and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
              (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:zone/a :zone/b])
                                             subs/step-grid target)))))
     (testing "no zone pattern there: nothing"

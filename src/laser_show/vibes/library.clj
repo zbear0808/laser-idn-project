@@ -99,15 +99,22 @@
       (into (rig/refs-reaching state crowd?))
       (into (mapcat rig/stored-refs) (crowd-virtual-projectors state))))
 
+(defn- rig-maps
+  "Every map of state's show (zone-maps/all-maps), each with the lanes it
+   has on this rig (rig/rig-map: Each laser's are worked out once a rig,
+   not once a zone)."
+  [state]
+  (map #(rig/rig-map state %) (zone-maps/all-maps state)))
+
 (defn audience-ref?
   "Does ref reach the audience (zones plan Z4, 06 §8.6): it is one of groups
    (audience-groups), or it is a zone whose lane, in some map of state's
-   show (the built-ins and yours, overrides included), is one. Every map,
-   not the one in use: a vibe checks a cue once, when it picks it, and the
-   map can switch while the cue plays."
+   show (the built-ins and yours, overrides included, on this rig:
+   rig-maps), is one. Every map, not the one in use: a vibe checks a cue
+   once, when it picks it, and the map can switch while the cue plays."
   [state groups ref]
   (if (targets/zone-ref? ref)
-    (boolean (some #(contains? groups (targets/zone-lane % ref)) (zone-maps/all-maps state)))
+    (boolean (some #(contains? groups (targets/zone-lane % ref)) (rig-maps state)))
     (contains? groups ref)))
 
 (defn- cue-refs
@@ -152,12 +159,14 @@
   (filterv #(contains? zone-patterns/zone-stage-ids (:effect-id %)) (chains/flatten-chain items)))
 
 (defn- cycle-audience
-  "[map ref] of the first of a Map cycle's maps (params) with a lane, or an
-   override, that is one of groups; nil for none."
+  "[map ref] of the first of a Map cycle's maps (params) with a lane (on
+   this rig: rig/rig-map), an override or a Past the lanes that is one of
+   groups; nil for none."
   [state groups params]
   (some (fn [id]
-          (when-let [m (zone-maps/map-by-id state id)]
-            (when-let [ref (some #(when (contains? groups %) %) (concat (:lanes m) (vals (:overrides m))))]
+          (when-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
+            (when-let [ref (some #(when (contains? groups %) %)
+                                 (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)]))]
               [m ref])))
         (:maps params)))
 
@@ -488,12 +497,18 @@
               (rig/effective-order (get-in state [:rig :order]) projectors))
         (some #(when (some #{group} (rig/stored-refs %)) (:name %)) (crowd-virtual-projectors state)))))
 
+(defn- fx-names
+  "What the lint's rows read to name refs (routing.targets/names): a zone
+   by its name (zones revisions ZV3)."
+  [state]
+  (targets/names (rig/target-groups state) (get-in state [:zones :labels])))
+
 (defn- place-audience
   "[ref place] for the first place of a pattern's lane (params) that sends
    pictures to the audience: ref the audience group (a zone's, the lane a
    map sends it to; Every laser's, the scanner's own group), place what to
-   take out of the lane (\"B\", \"Every laser\", a group's name); nil for
-   none."
+   take out of the lane (\"Fans\", \"B\", \"Every laser\", a group's name);
+   nil for none."
   [state groups params]
   (let [inputs (rig/rig-inputs state)
         lasers (filterv #(not (contains? (:excluded inputs) %)) (:order inputs))]
@@ -502,11 +517,11 @@
                              (= :lane/lasers place) (some #(when (contains? groups %) %) (map rig/laser-ref lasers))
                              (targets/zone-ref? place) (some #(let [lane (targets/zone-lane % place)]
                                                                 (when (contains? groups lane) lane))
-                                                             (zone-maps/all-maps state))
+                                                             (rig-maps state))
                              (contains? groups place) place)]
               [ref (cond
                      (= :lane/lasers place) "Every laser"
-                     (targets/zone-ref? place) (targets/zone-letter place)
+                     (targets/zone-ref? place) (targets/zone-name (fx-names state) place)
                      :else (rig/ref-name state place))]))
           (filter keyword? (:zones params)))))
 
@@ -528,8 +543,8 @@
                   (let [[audience] (some #(place-audience state groups (:params %)) (cue-patterns cue))]
                     (str "its zone pattern" (when audience (str " (" (rig/ref-name state audience) ")"))))
                   (targets/zone-ref? ref)
-                  (let [m (first (filter #(contains? groups (targets/zone-lane % ref)) (zone-maps/all-maps state)))]
-                    (str "Zone " (targets/zone-letter ref) " (the " (:name m) " map sends it to "
+                  (let [m (first (filter #(contains? groups (targets/zone-lane % ref)) (rig-maps state)))]
+                    (str "Zone " (targets/zone-name (fx-names state) ref) " (the " (:name m) " map sends it to "
                          (rig/ref-name state (targets/zone-lane m ref)) ")"))
                   :else
                   (let [scanner (when-not (or (= :crowd ref) (rig/laser-of ref))
@@ -538,20 +553,40 @@
     (str vibe-name ": " (cell-name cell) " reaches the audience through " through
          ", so this vibe never plays it. Allow audience cells, or take it out")))
 
+(defn- zone-words
+  "\"Zone C, which goes\", \"Zones C and D, which go\", \"Zones C, D and
+   E, which go\", a zone by its name."
+  [names zones]
+  (let [said (mapv #(targets/zone-name names %) zones)]
+    (case (count said)
+      1 (str "Zone " (first said) ", which goes")
+      2 (str "Zones " (first said) " and " (second said) ", which go")
+      (str "Zones " (str/join ", " (pop said)) " and " (peek said) ", which go"))))
+
+(defn- nowhere-rows
+  "A lint row for the zones the cue at cell draws into (cue-refs) that go
+   nowhere under the manual map ([:zone-map :active], Left / Right for one
+   that is gone; zones revisions ZV2, Q-ZV3 A): \"Groove: A1 draws into
+   Zone C, which goes nowhere under Left / Right\"."
+  [state vibe-name label cell cue]
+  (let [m (rig/rig-map state (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
+                                 (zone-maps/map-by-id state zone-maps/default-map-id)))
+        zones (sort-by targets/zone-index (filter #(targets/goes-nowhere? m %) (cue-refs state cell cue)))]
+    (when (seq zones)
+      [{:level :warn :text (str vibe-name ": " label (cell-name cell) " draws into " (zone-words (fx-names state) zones)
+                                " nowhere under " (:name m))}])))
+
 (defn- cell-problems
-  "Lint rows for the cell a vibe names, label saying as what (\"FLASH cue \")."
+  "Lint rows for the cell a vibe names, label saying as what (\"FLASH cue
+   \"): why it can't be played, or the zones it draws into that go
+   nowhere (nowhere-rows)."
   [state vibe-name label cell groups]
   (let [cue (get-in state [:chains :cue-chains cell])]
     (case (unplayable state cell cue groups)
       :empty [{:level :error :text (str vibe-name ": " label (cell-name cell) " can't be played (empty)")}]
       :timecode [{:level :error :text (str vibe-name ": " label (cell-name cell) " can't be played (follows timecode)")}]
       :crowd [{:level :warn :text (audience-text state vibe-name cell cue groups)}]
-      nil)))
-
-(defn- fx-names
-  "What the lint's pattern rows read to name refs (routing.targets/names)."
-  [state]
-  (targets/names (rig/target-groups state) (get-in state [:zones :labels])))
+      (nowhere-rows state vibe-name label cell cue))))
 
 (defn- stage-rows
   "Lint rows for a zone pattern or Map cycle (fx) in a vibe's effect cell

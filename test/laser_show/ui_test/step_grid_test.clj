@@ -172,7 +172,7 @@
     (ui/wait-for! #(window-open? cue-title))
     (ui/wait-for! #(= :steps (:style (cue-params))))
     (is (= (vec (take 8 (cycle [[A C] [B :zone/d]]))) (steps)))
-    (ui/assert-text! "#step-row-3" "D → Right")))
+    (ui/assert-text! "#step-row-3" "D → nothing ⚠")))
 
 (deftest opens-from-an-effect-cell-test
   (events/write-state! assoc-in [:chains :effect-chains [3 1]]
@@ -187,7 +187,7 @@
     (is (= [A B] (:zones (cell-params))) "no laser on: at least 2")
     (is (= [[A] [B] [A] [B] [A] [B] [A] [B]] (:steps (cell-params))) "a Chase's first 8 steps")
     (ui/assert-text! "#step-grid-every-laser-note"
-                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: pick a zone map that sends them where you want."))
+                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."))
   (testing "a click on the cell's grid edits the cell's pattern"
     (let [[x y] (cell-centre 1 0)]
       (fire-grid! MouseEvent/MOUSE_PRESSED x y)
@@ -513,7 +513,7 @@
   (testing "+ Row adds the next zone letter"
     (fire! "#step-grid-add-row")
     (ui/wait-for! #(= [A B C] (:zones (cue-params))))
-    (ui/assert-text! "#step-row-2" "C → Left"))
+    (ui/assert-text! "#step-row-2" "C → nothing ⚠"))
   (testing "its menu: any zone, group or laser"
     (let [items (menu-items "#step-grid-add-row")]
       (is (not-any? #{"Every laser, left to right"} (map item-text items)) "Every laser can't be a row")
@@ -578,8 +578,8 @@
   (open-grid! cue-target)
   (ui/assert-text! "#step-row-0" "A → Left")
   (ui/assert-text! "#step-row-1" "B → Right")
-  (ui/assert-text! "#step-row-2" "C → Left")
-  (ui/assert-text! "#step-grid-wrap-note" "A and C both go to Left under Left / Right.")
+  (ui/assert-text! "#step-row-2" "C → nothing ⚠")
+  (ui/assert-text! "#step-grid-lane-note" "C goes nowhere under Left / Right.")
   (testing "the map switches, and so do the rows"
     (events/write-state! assoc-in [:zone-map :active] :map/odd-even)
     (ui/assert-text! "#step-row-0" "A → Odd")
@@ -594,7 +594,7 @@
           sub-ctx fx/sub-ctx
           hints #(let [nodes (ui/query-all ".zone-pattern-hint")]
                    (ui/on-fx-thread (fn [] (into [] (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n)))) nodes))))
-          step-grid-fold "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3; C Laser 1 and the left half of Laser 2."
+          step-grid-fold "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3; C goes nowhere."
           pattern-fold "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right."]
       (with-redefs [fx/sub-ctx (fn [context f & args]
                                  (when (= f subs/pattern-fold) (swap! lanes conj (first args)))
@@ -609,7 +609,7 @@
         (ui/assert-text! "#step-grid-fold" step-grid-fold)
         (ui/assert-text! "#step-row-0" "A → Left")
         (ui/assert-text! "#step-row-1" "B → Right")
-        (ui/assert-text! "#step-row-2" "C → Left")
+        (ui/assert-text! "#step-row-2" "C → nothing ⚠")
         (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
         (ui/wait-for! #(= pattern-fold (text-anywhere "#zone-pattern-fold")))
         (doseq [[rate words] [[0.5 "1 step every 2 beats"] [0.25 "1 step every 4 beats"] [2.0 "2 steps a beat"]]]

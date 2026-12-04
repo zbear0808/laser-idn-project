@@ -3,10 +3,14 @@
    §9): which group each zone means right now. Pure; it requires
    routing.targets only (routing.rig requires it, never the reverse).
 
-   A map is {:id :name :lanes [ref …] :overrides {zone ref}}: zone i goes to
-   its override, else to lane i mod n, so zones wrap over the lanes
-   (zone-lane). The built-ins (Left / Right, the default, Odd / Even,
-   Unison) are derived, never saved; yours are the show's, [:zone-maps id].
+   A map is {:id :name :lanes [ref …] :overrides {zone ref} :past-lanes
+   ref}: zone i goes to its override, else to lane i while the map has one,
+   else to :past-lanes, and with none nowhere (zone-lane; Q-Z1 C, zones
+   revisions ZV2). The built-ins (Left / Right, the default, Odd / Even,
+   Unison, Each laser) are derived, never saved; Unison's :past-lanes is
+   All, so every zone is All under it, and Each laser's lanes are the rig's
+   lasers, one each (:each-laser?, routing.rig/map-lanes). Yours are the
+   show's, [:zone-maps id].
 
    The map in use is [:zone-map :active], live and saved with the show
    (D-14). A press schedules a switch (schedule): at once within 50 ms of a
@@ -27,10 +31,13 @@
 
 (def built-ins
   "The built-in maps, in their order (spec §4): derived, never saved, read
-   only."
+   only. Each laser (Q-ZV4 A, zones revisions ZV4) has no lanes of its own:
+   the rig's are its (:each-laser?, routing.rig/map-lanes), so zone i is the
+   (i+1)-th laser of E, and a zone past them goes nowhere."
   [{:id :map/left-right :name "Left / Right" :lanes [:auto/left :auto/right] :overrides {} :built-in? true}
    {:id :map/odd-even :name "Odd / Even" :lanes [:auto/odd :auto/even] :overrides {} :built-in? true}
-   {:id :map/unison :name "Unison" :lanes [:all] :overrides {} :built-in? true}])
+   {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}
+   {:id :map/each-laser :name "Each laser" :lanes [] :each-laser? true :overrides {} :built-in? true}])
 
 (def ^:private built-in-by-id (into {} (map (juxt :id identity)) built-ins))
 
@@ -57,8 +64,9 @@
         (assoc m :id id))))
 
 (def ^{:arglists '([m zone])
-       :doc "routing.targets/zone-lane: zone's lane in map m, its override first;
-   zones wrap over the lanes; nil (nothing) with no lanes or an empty one."}
+       :doc "routing.targets/zone-lane: zone's lane in map m, its override first,
+   then lane i, then m's :past-lanes; nil (nothing) with no lane for it or
+   an empty one."}
   zone-lane
   targets/zone-lane)
 
@@ -239,53 +247,86 @@
 ;; The map editor's warnings (06 §7.5)
 
 (defn- lane-zones
-  "The zones that land on lane i of m (no override of their own): those the
-   show uses (zones), or when none, the first two that would."
-  [m zones i]
-  (let [n (count (:lanes m))
-        on-lane? #(and (= i (mod (targets/zone-index %) n)) (not (contains? (:overrides m) %)))
-        used (sort-by targets/zone-index (filter on-lane? zones))]
-    (if (seq used)
-      used
-      (take 2 (filter on-lane? (map targets/zone-ref (iterate #(+ n %) i)))))))
+  "The zone that lands on lane i of m: zone i, unless its override sends it
+   elsewhere (no zone wraps onto a lane, Q-Z1 C)."
+  [m i]
+  (let [zone (targets/zone-ref i)]
+    (if (contains? (:overrides m) zone) [] [zone])))
 
-(defn- zones-text [zs]
+(defn- past-zones
+  "The zones of in-use (the zones the show uses) past m's lanes with no
+   override, in order: those :past-lanes sends, or that go nowhere."
+  [m in-use]
+  (let [n (count (:lanes m))]
+    (sort-by targets/zone-index
+             (filter #(and (<= n (long (targets/zone-index %))) (not (contains? (:overrides m) %))) in-use))))
+
+(defn- zones-text [names zs]
   (if (next zs)
-    (str "zones " (str/join ", " (map targets/zone-letter zs)) " go nowhere")
-    (str "zone " (targets/zone-letter (first zs)) " goes nowhere")))
+    (str "zones " (str/join ", " (map #(targets/zone-name names %) zs)) " go nowhere")
+    (str "zone " (targets/zone-name names (first zs)) " goes nowhere")))
 
 (defn- known? [names ref]
   (or (= :all ref) (contains? (:groups names) ref)))
 
+(defn- gone-name [names ref]
+  (str/replace (targets/ref-name names ref) #" \(missing\)$" ""))
+
+(defn- ref-line
+  "What is wrong with where label (\"Lane 2\", \"Past the lanes\") sends
+   zs: nothing, a group that's gone, one with no projector (said only when
+   zs isn't empty), or one that reaches the audience (when audience?)."
+  [{:keys [names reach audience]} label ref zs audience?]
+  (cond
+    (nil? ref) (when (seq zs) (str label " is empty: " (zones-text names zs) "."))
+    (not (known? names ref)) (when (seq zs) (str label ": " (gone-name names ref) " no longer exists, so " (zones-text names zs) "."))
+    (zero? (long (get reach ref 0))) (when (seq zs) (str label " (" (targets/ref-name names ref) ") has no projector: " (zones-text names zs) "."))
+    (and audience? (contains? audience ref)) (str label " (" (targets/ref-name names ref) ") reaches the audience.")))
+
+(defn- lanes-text [n]
+  (str n (if (= 1 n) " lane" " lanes")))
+
+(defn- nowhere-line
+  "The line for zs, zones past m's lanes that go nowhere: what to do, for
+   one of yours (a lane, an override, Past the lanes) or a built-in
+   (Duplicate it)."
+  [names m zs]
+  (let [one? (not (next zs))
+        said (str/join ", " (map #(targets/zone-name names %) zs))
+        n (count (:lanes m))]
+    (str (if one? "Zone " "Zones ") said (if one? " goes nowhere: " " go nowhere: ")
+         (if (:built-in? m)
+           (str (:name m) " has " (lanes-text n) ". Duplicate it to send " (if one? said "them") " somewhere.")
+           (str "this map has " (lanes-text n) ". Give " (if one? "it" "them") " a lane or an override, or set Past the lanes.")))))
+
 (defn map-warnings
-  "What the map editor says of map m (06 §7.5), in lane order, then the
-   overrides: \"No lanes: every zone goes nowhere.\", \"Lane 2 is empty:
-   zones B, D go nowhere.\", \"Lane 2 (Graphics) has no projector: …\",
-   \"Lane 2 (Crowd Scanning) reaches the audience.\", \"Override C → Front:
-   Front no longer exists.\" ctx: {:names (targets/names) :zones (the zones
-   the show uses) :reach {ref n} (how many lasers each ref reaches)
-   :audience (the refs that reach the crowd)}."
-  [m {:keys [names zones reach audience]}]
-  (let [lanes (:lanes m)]
-    (if (empty? lanes)
+  "What the map editor says of map m (06 §7.5), in lane order, then of the
+   zones past its lanes, then of the overrides: \"No lanes: every zone goes
+   nowhere.\", \"Lane 2 is empty: zone B goes nowhere.\", \"Lane 2
+   (Graphics) has no projector: …\", \"Lane 2 (Crowd Scanning) reaches the
+   audience.\"; \"Zone D goes nowhere: this map has 2 lanes. …\" for the
+   zones the show uses past the lanes with no override, when m has no
+   :past-lanes, else its lines as a lane's (\"Past the lanes (Graphics) has
+   no projector: zone D goes nowhere.\"); \"Override C → Front: Front no
+   longer exists.\" ctx: {:names (targets/names) :in-use (the zones the
+   show uses) :reach {ref n} (how many lasers each ref reaches) :audience
+   (the refs that reach the crowd)}."
+  [m {:keys [names in-use] :as ctx}]
+  (let [lanes (:lanes m)
+        past (:past-lanes m)]
+    (if (and (empty? lanes) (nil? past))
       ["No lanes: every zone goes nowhere."]
-      (into (vec (keep-indexed
-                  (fn [i lane]
-                    (let [where (lane-zones m zones i)
-                          lane-n (inc i)]
-                      (cond
-                        (nil? lane) (str "Lane " lane-n " is empty: " (zones-text where) ".")
-                        (not (known? names lane)) (str "Lane " lane-n ": " (str/replace (targets/ref-name names lane) #" \(missing\)$" "")
-                                                       " no longer exists, so " (zones-text where) ".")
-                        (zero? (long (get reach lane 0))) (str "Lane " lane-n " (" (targets/ref-name names lane) ") has no projector: "
-                                                               (zones-text where) ".")
-                        (contains? audience lane) (str "Lane " lane-n " (" (targets/ref-name names lane) ") reaches the audience."))))
-                  lanes))
-            (keep (fn [[zone ref]]
-                    (when-not (known? names ref)
-                      (let [n (str/replace (targets/ref-name names ref) #" \(missing\)$" "")]
-                        (str "Override " (targets/zone-letter zone) " → " n ": " n " no longer exists."))))
-                  (sort-by (comp targets/zone-index key) (:overrides m)))))))
+      (let [zs (past-zones m in-use)]
+        (-> []
+            (into (keep-indexed (fn [i lane] (ref-line ctx (str "Lane " (inc i)) lane (lane-zones m i) true))) lanes)
+            (into (if (nil? past)
+                    (when (seq zs) [(nowhere-line names m zs)])
+                    (keep identity [(ref-line ctx "Past the lanes" past zs (not (some #{past} lanes)))])))
+            (into (keep (fn [[zone ref]]
+                          (when-not (known? names ref)
+                            (let [n (gone-name names ref)]
+                              (str "Override " (targets/zone-name names zone) " → " n ": " n " no longer exists.")))))
+                  (sort-by (comp targets/zone-index key) (:overrides m))))))))
 
 
 ;; Who uses a group (06 §8.7)

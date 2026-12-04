@@ -90,7 +90,7 @@
       (ui/click! robot "#target-chip-item")
       (ui/wait-for! #(some? (ui/query ".menu-item")))
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE))
-    (is (= ["✓ Inherit (All)" "   All" "ZONES · map: Left / Right" "   A → Left" "   B → Right" "   New zone (C → Left)" "GROUPS"]
+    (is (= ["✓ Inherit (All)" "   All" "ZONES · map: Left / Right" "   A → Left" "   B → Right" "   New zone (C → nothing ⚠)" "GROUPS"]
            (take 7 (item-texts "#target-chip-item"))))
     (fire-item! "#target-chip-item" "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
@@ -111,11 +111,11 @@
                             (assoc-in [:grid :column-targets] {0 :zone/a})
                             (assoc-in [:zones :labels :zone/a] "Beams")))
   (open-editor! 0 0)
-  (ui/assert-text! "#target-chip-item" "(A · Beams → Left)")
+  (ui/assert-text! "#target-chip-item" "(Beams → Left)")
   (ui/assert-text! "#target-from-item" "from column 1")
-  (ui/assert-text! "#target-chip-cue" "(A · Beams → Left)")
+  (ui/assert-text! "#target-chip-cue" "(Beams → Left)")
   (ui/assert-text! "#target-from-cue" "from column 1")
-  (is (= "✓ Inherit (A · Beams → Left · from column 1)" (first (item-texts "#target-chip-item"))))
+  (is (= "✓ Inherit (Beams → Left · from column 1)" (first (item-texts "#target-chip-item"))))
   (testing "the cue's own target: the item says it comes from the cue"
     (fire-item! "#target-chip-cue" "B → Right")
     (ui/wait-for! #(= :zone/b (:target (cue 0 0))))
@@ -147,10 +147,10 @@
 
 (deftest new-zone-takes-the-next-letter-test
   (open-editor! 0 0)
-  (fire-item! "#target-chip-item" "New zone (C → Left)")
+  (fire-item! "#target-chip-item" "New zone (C → nothing ⚠)")
   (ui/wait-for! #(= :zone/c (item-target)))
-  (ui/wait-for! #(some #{"   New zone (D → Right)"} (item-texts "#target-chip-item")))
-  (is (= ["   A → Left" "   B → Right" "✓ C → Left" "   New zone (D → Right)"]
+  (ui/wait-for! #(some #{"   New zone (D → nothing ⚠)"} (item-texts "#target-chip-item")))
+  (is (= ["   A → Left" "   B → Right" "✓ C → nothing ⚠" "   New zone (D → nothing ⚠)"]
          (filterv #(and % (re-find #"→" %) (not (str/starts-with? % "Pin"))) (item-texts "#target-chip-item")))
       "A and B, the zone the show uses now, then the next letter (Z4-Q3 A)"))
 
@@ -274,8 +274,8 @@
 (deftest timeline-chip-and-inspector-set-targets-test
   (open-timeline!)
   (testing "the header's chips, compact: the folder's own, the track in it inheriting it, a track with nothing"
-    (ui/assert-text! "#timeline-track-target-0" "C")
-    (ui/assert-text! "#timeline-track-target-1" "(C)")
+    (ui/assert-text! "#timeline-track-target-0" "C ⚠")
+    (ui/assert-text! "#timeline-track-target-1" "(C ⚠)")
     (ui/assert-text! "#timeline-track-target-2" "(All)"))
   (testing "a header chip sets the track's target"
     (fire-item! "#timeline-track-target-2" "B → Right")
@@ -294,7 +294,7 @@
     (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id :kick})
     (ui/wait-for! #(= "TRACK PROPERTIES" (ui/node-text "#timeline-inspector-title")))
     (ui/wait-for! #(some? (ui/query "#target-chip-track")))
-    (ui/assert-text! "#target-chip-track" "(C → Left)")
+    (ui/assert-text! "#target-chip-track" "(C → nothing ⚠)")
     (ui/assert-text! "#target-from-track" "from folder Beat")
     (fire-item! "#target-chip-track" "A → Left")
     (ui/wait-for! #(= :zone/a (track-target :kick)))
@@ -324,6 +324,18 @@
 
 (defn- has-class? [selector cls]
   (ui/on-fx-thread #(boolean (some-> ^javafx.scene.Node (ui/query selector) .getStyleClass (.contains cls)))))
+
+(deftest compact-chip-marks-a-zone-that-goes-nowhere-test
+  (testing "zones revisions ZV2: a header chip whose zone goes nowhere is marked as a gone group's is"
+    (open-timeline!)
+    (ui/wait-for! #(and (has-class? "#timeline-track-target-0" "target-chip-missing")
+                        (has-class? "#timeline-track-target-1" "target-chip-missing")))
+    (is (has-class? "#timeline-track-target-1" "target-chip-missing") "C ⚠, inherited")
+    (is (not (has-class? "#timeline-track-target-2" "target-chip-missing")) "(All)")
+    (testing "a zone with a lane"
+      (fire-item! "#timeline-track-target-0" "B → Right")
+      (ui/wait-for! #(not-any? (fn [i] (has-class? (str "#timeline-track-target-" i) "target-chip-missing")) [0 1]))
+      (is (not (has-class? "#timeline-track-target-1" "target-chip-missing"))))))
 
 (deftest grid-badge-and-column-target-test
   (events/write-state! #(-> %
@@ -488,7 +500,7 @@
       (fire-item! "#target-chip-show" "Graphics")
       (ui/wait-for! #(= :graphics (get-in (app-state) [:config :default-target])))
       (ui/assert-text! "#target-chip-show" "Graphics"))
-    (testing "a zone's label"
+    (testing "a zone's name"
       (ui/fill! robot "#zone-label-a" "Beams")
       (ui/submit! robot "#zone-label-a")
       (ui/wait-for! #(= "Beams" (get-in (app-state) [:zones :labels :zone/a]))))
@@ -514,7 +526,7 @@
       (ui/wait-for! #(= [:auto/left :graphics] (get-in (app-state) [:zone-maps :map/custom-1 :lanes])))
       (ui/wait-for! #(some #{"Lane 2 (Graphics) has no projector: zone B goes nowhere."} (texts "#zone-map-warnings .label"))))
     (testing "where each zone goes"
-      (ui/assert-text! "#zone-map-zones" "A · Beams → Left · B → Graphics"))
+      (ui/assert-text! "#zone-map-zones" "Beams → Left · B → Graphics"))
     (testing "a lane added, then taken out"
       (ui/click! robot "#zone-map-add-lane")
       (ui/wait-for! #(= [:auto/left :graphics :all] (get-in (app-state) [:zone-maps :map/custom-1 :lanes])))
@@ -523,14 +535,14 @@
     (testing "an override"
       (ui/click! robot "#zone-map-add-override")
       (ui/wait-for! #(= {:zone/a :all} (get-in (app-state) [:zone-maps :map/custom-1 :overrides])))
-      (ui/assert-text! "#zone-map-zones" "A · Beams → All (override) · B → Graphics")
+      (ui/assert-text! "#zone-map-zones" "Beams → All (override) · B → Graphics")
       (ui/click! robot "#zone-map-remove-override-a")
       (ui/wait-for! #(= {} (get-in (app-state) [:zone-maps :map/custom-1 :overrides]))))
     (testing "Use now; a group's details count the cues that reach it through the map"
       (ui/click! robot "#zone-map-use-now")
       (ui/wait-for! #(= :map/custom-1 (active-map)))
       (events/dispatch! {:event/type :zone-groups/select :group-id :auto/left})
-      (ui/wait-for! #(= "Used by 1 cue through Zone A" (ui/node-text "#zone-group-cue-usage"))))))
+      (ui/wait-for! #(= "Used by 1 cue through Zone Beams" (ui/node-text "#zone-group-cue-usage"))))))
 
 (deftest deleting-a-map-asks-first-test
   (let [robot (ui/robot)
@@ -685,3 +697,95 @@
         (ui/wait-for! #(= :zone/a (combo-value "#zone-map-override-zone-a")))
         (is (nil? (ui/query "#zone-map-override-zone-b")) "no override for B"))
       (is (= depth (undo-depth)) "no undo step"))))
+
+
+;; Zones past a map's lanes (zones revisions ZV2, §6, §7.2)
+
+(deftest map-editor-says-zones-past-the-lanes-go-nowhere-test
+  (let [robot (ui/robot)
+        nowhere? (fn [] (some #(str/starts-with? % "Zone D goes nowhere:") (texts "#zone-map-warnings .label")))]
+    (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
+    (open-zones-tab!)
+    (testing "Left / Right, built in: D, which the show uses, goes nowhere; duplicate it to send D somewhere"
+      (ui/click! robot "#zone-map-item-left-right")
+      (ui/wait-for! #(= :map/left-right (get-in (app-state) [:ui :zone-maps :selected])))
+      (ui/wait-for! #(some #{"Zone D goes nowhere: Left / Right has 2 lanes. Duplicate it to send D somewhere."}
+                           (texts "#zone-map-warnings .label")))
+      (ui/assert-text! "#zone-map-past-lanes-text" "Nowhere")
+      (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → nothing ⚠"))
+    (testing "Unison sends it to All, and says so"
+      (ui/click! robot "#zone-map-item-unison")
+      (ui/wait-for! #(= :map/unison (get-in (app-state) [:ui :zone-maps :selected])))
+      (ui/assert-text! "#zone-map-past-lanes-text" "All")
+      (ui/assert-text! "#zone-map-zones" "A → All · B → All · D → All")
+      (ui/wait-for! #(not (nowhere?))))))
+
+(deftest each-laser-map-editor-names-the-lasers-test
+  (testing "zones revisions ZV4: Each laser's lanes are the rig's lasers, and follow it"
+    (events/write-state! #(-> %
+                              (assoc :projectors (into {} (for [k (range 1 4)]
+                                                            [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                                    :enabled? true :zone-groups [:all]}])))
+                              (assoc-in [:ui :zone-maps :selected] :map/each-laser)))
+    (open-zones-tab!)
+    (ui/assert-text! "#zone-map-lanes-text" "1 Laser 1 · 2 Laser 2 · 3 Laser 3")
+    (ui/assert-text! "#zone-map-zones" "A → Laser 1 · B → Laser 2")
+    (testing "a laser turned off"
+      (events/write-state! assoc-in [:projectors :p2 :enabled?] false)
+      (ui/assert-text! "#zone-map-lanes-text" "1 Laser 1 · 2 Laser 3")
+      (ui/assert-text! "#zone-map-zones" "A → Laser 1 · B → Laser 3"))))
+
+(deftest past-lanes-chip-sends-the-rest-test
+  (events/write-state! #(-> %
+                            (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
+                            (assoc-in [:zone-maps :map/custom-1] {:name "Two lanes" :lanes [:auto/left :auto/right] :overrides {}})
+                            (assoc-in [:ui :zone-maps :selected] :map/custom-1)))
+  (open-zones-tab!)
+  (ui/wait-for! #(some? (ui/query "#zone-map-past-lanes")))
+  (testing "your map: nowhere to start, and the warning says what to do"
+    (ui/assert-text! "#zone-map-past-lanes" "Nowhere")
+    (ui/wait-for! #(some #{"Zone D goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."}
+                         (texts "#zone-map-warnings .label")))
+    (is (= ["✓ Nowhere" "   All" "GROUPS"] (take 3 (item-texts "#zone-map-past-lanes"))) "Nowhere, All, then the groups"))
+  (testing "All sends D there, one undo step"
+    (fire-item! "#zone-map-past-lanes" "All")
+    (ui/wait-for! #(= :all (get-in (app-state) [:zone-maps :map/custom-1 :past-lanes])))
+    (ui/assert-text! "#zone-map-past-lanes" "All")
+    (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → All")
+    (ui/wait-for! #(not-any? (fn [t] (str/starts-with? t "Zone D goes nowhere:")) (texts "#zone-map-warnings .label")))
+    (is (= "Edit Zone Map" (history/undo-label (:history (app-state))))))
+  (testing "Nowhere takes it back"
+    (fire-item! "#zone-map-past-lanes" "Nowhere")
+    (ui/wait-for! #(not (contains? (get-in (app-state) [:zone-maps :map/custom-1]) :past-lanes)))
+    (ui/assert-text! "#zone-map-past-lanes" "Nowhere")))
+
+
+;; Names in place of letters (zones revisions ZV3, Q-Z6 B, §7.3)
+
+(deftest named-zone-reads-its-name-everywhere-test
+  (let [robot (ui/robot)]
+    (uses-zone-a!)
+    (open-zones-tab!)
+    (testing "the map editor's row: the names, each field beside its letters"
+      (is (some #{"Zone names:"} (texts "#zone-maps-panel .label-secondary")))
+      (ui/fill! robot "#zone-label-a" "Beams")
+      (ui/submit! robot "#zone-label-a")
+      (ui/wait-for! #(= "Beams" (get-in (app-state) [:zones :labels :zone/a]))))
+    (testing "the map editor says it by its name"
+      (ui/wait-for! #(= "Beams → Left · B → Right" (ui/node-text "#zone-map-zones"))))
+    (testing "a name another zone has, or another zone's letters, is refused, and the field shows the name it has"
+      (ui/fill! robot "#zone-label-b" "beams")
+      (ui/submit! robot "#zone-label-b")
+      (ui/wait-for! #(= "Zone A is already called Beams" (get-in (app-state) [:ui :notice :text])))
+      (is (= {:zone/a "Beams"} (get-in (app-state) [:zones :labels])))
+      (ui/wait-for! #(= "" (ui/node-text "#zone-label-b")))
+      (ui/fill! robot "#zone-label-b" "A")
+      (ui/submit! robot "#zone-label-b")
+      (ui/wait-for! #(= "A is already a zone" (get-in (app-state) [:ui :notice :text])))
+      (ui/wait-for! #(= "" (ui/node-text "#zone-label-b"))))
+    (testing "the Target chip and its menu"
+      (open-editor! 0 0)
+      (ui/assert-text! "#target-chip-item" "Beams → Left")
+      (is (some #{"✓ Beams → Left"} (item-texts "#target-chip-item")))
+      (is (some #{"Pin: Beams → Left"} (item-texts "#target-chip-item")) "Pin says it by its name too")
+      (is (not-any? #(and % (re-find #"\bA\b" %)) (item-texts "#target-chip-item")) "no letters"))))

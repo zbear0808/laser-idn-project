@@ -1,9 +1,11 @@
 (ns laser-show.views.components.zone-maps-panel
   "ZONES AND MAPS, under the Zone Groups tab's three columns (zones plan Z4,
-   06 §7.5): the show's default target, the zones' labels, and the maps: the
+   06 §7.5): the show's default target, the zones' names, and the maps: the
    built-ins (read only, they follow the rig) and yours, each with its lanes
-   (All or a group each, never a zone), where each zone goes, its overrides
-   and what is wrong with it (routing.zone-maps/map-warnings). The list
+   (All or a group each, never a zone), where the zones past them go (Past
+   the lanes: nowhere, All or a group, zones revisions ZV2), where each
+   zone goes, its overrides and what is wrong with it
+   (routing.zone-maps/map-warnings). The list
    marks the manual map, and the editor says how the map is chosen (the
    manual map, or a Map cycle: subs/editor-map-switch), never which map a
    tick routed by. Use now chooses the edited map at once, pausing a
@@ -25,7 +27,7 @@
   (name id))
 
 
-;; The show's default and the zones' labels
+;; The show's default and the zones' names
 
 (defn- show-default
   "Show default target: where a cue goes when nothing in it, nor its
@@ -43,14 +45,17 @@
                :tooltip "Where a cue goes when nothing in it, nor its column, says where"}]})
 
 (defn- zone-labels
-  "A field per zone the tab lists (A, B and the show's), applied on Enter
-   or when it loses focus; a blank one takes the label away."
+  "A field per zone the tab lists (A, B and the show's), each beside its
+   letters, the one place a named zone's letters show (zones revisions
+   ZV3): its name, applied on Enter or when it loses focus; a blank one
+   takes the name away, and one another zone has is refused
+   (:zones/set-label), the field going back to the name it has."
   [{:keys [fx/context]}]
   (let [labels (fx/sub-ctx context subs/zone-labels)]
     {:fx/type :h-box
      :spacing 6
      :alignment :center-left
-     :children (into [{:fx/type :label :text "Zone labels:" :style-class ["label-secondary"]}]
+     :children (into [{:fx/type :label :text "Zone names:" :style-class ["label-secondary"]}]
                      (mapcat (fn [zone]
                                [{:fx/type :label :text (targets/zone-letter zone) :style-class ["label-bold"]}
                                 {:fx/type commit-field/commit-field
@@ -108,15 +113,13 @@
                      (fx/sub-ctx context subs/zone-maps-list))}))
 
 (defn zones-line
-  "Where each zone goes under map m (06 §7.5): \"A · Beams → Left · B →
-   Right · C → Left (wraps)\", an override marked \"(override)\"."
+  "Where each zone goes under map m (06 §7.5), a zone by its name:
+   \"Beams → Left · B → Right · C → nothing ⚠\" (C past its lanes, with no
+   Past the lanes), an override marked \"(override)\"."
   [names m zones]
-  (let [n (count (:lanes m))]
-    (str/join " · " (for [zone zones]
-                      (str (targets/target-text names m zone)
-                           (cond
-                             (contains? (:overrides m) zone) " (override)"
-                             (and (pos? n) (>= (targets/zone-index zone) n)) " (wraps)"))))))
+  (str/join " · " (for [zone zones]
+                    (str (targets/target-text names m zone)
+                         (when (contains? (:overrides m) zone) " (override)")))))
 
 (defn- field-label [text]
   {:fx/type :label :text text :min-width 70 :style-class ["label-secondary"]})
@@ -157,29 +160,43 @@
             :style-class ["button-secondary"]
             :on-action {:event/type :zone-maps/add-lane :map id}}])))
 
+(defn- past-lanes-row
+  "Past the lanes: where the zones past your map's lanes go (zones
+   revisions ZV2), a chip with Nowhere, All and the groups."
+  [{:keys [id past-lanes]}]
+  (row "Past the lanes"
+       {:fx/type target-control/target-chip
+        :id "zone-map-past-lanes"
+        :scope :past-lanes
+        :own past-lanes
+        :on-set {:event/type :zone-maps/set-past-lanes :map id}
+        :tooltip "Where the zones past the lanes go: nowhere, All or a group"}))
+
 (defn- override-zone-combo
-  "The zone an override is for: the zones listed, less those another
-   override has. A zone the app refused (the show lock) goes back to the
-   one the override has (applied-value)."
-  [{:keys [id zone ref choices]}]
-  {:fx/type applied-value/applied-control
-   :property :value
-   :address [id :override zone]
-   :value zone
-   :on-change (fn [z]
-                (when (and z (not= z zone))
-                  {:event/type :zone-maps/set-override :map id :from zone :zone z :target ref}))
-   :desc {:fx/type :combo-box
-          :id (str "zone-map-override-zone-" (id-text zone))
-          :items choices
-          :button-cell (fn [z] {:text (targets/zone-letter z)})
-          :cell-factory {:fx/cell-type :list-cell :describe (fn [z] {:text (targets/zone-letter z)})}}})
+  "The zone an override is for, by its name: the zones listed, less those
+   another override has. A zone the app refused (the show lock) goes back
+   to the one the override has (applied-value)."
+  [{:keys [fx/context id zone ref choices]}]
+  (let [names (fx/sub-ctx context subs/names-ctx)]
+    {:fx/type applied-value/applied-control
+     :property :value
+     :address [id :override zone]
+     :value zone
+     :on-change (fn [z]
+                  (when (and z (not= z zone))
+                    {:event/type :zone-maps/set-override :map id :from zone :zone z :target ref}))
+     :desc {:fx/type :combo-box
+            :id (str "zone-map-override-zone-" (id-text zone))
+            :items choices
+            :button-cell (fn [z] {:text (targets/zone-name names z)})
+            :cell-factory {:fx/cell-type :list-cell :describe (fn [z] {:text (targets/zone-name names z)})}}}))
 
 (defn- overrides-row
   "Overrides: a zone, the group it goes to whatever its lane, ×; and +
    Override, for the first zone listed without one."
-  [{:keys [id overrides zones]}]
-  (let [free (remove #(contains? overrides %) zones)]
+  [{:keys [fx/context id overrides zones]}]
+  (let [free (remove #(contains? overrides %) zones)
+        names (fx/sub-ctx context subs/names-ctx)]
     (apply row "Overrides"
            (concat
             (mapcat (fn [[zone ref]]
@@ -191,7 +208,7 @@
                         :scope :lane
                         :own ref
                         :on-set {:event/type :zone-maps/set-override :map id :zone zone}
-                        :tooltip (str "Where zone " (targets/zone-letter zone) " goes, whatever its lane")}
+                        :tooltip (str "Where zone " (targets/zone-name names zone) " goes, whatever its lane")}
                        (remove-button (str "zone-map-remove-override-" (id-text zone))
                                       {:event/type :zone-maps/set-override :map id :zone zone :target nil})])
                     (sort-by (comp targets/zone-index key) overrides))
@@ -231,8 +248,8 @@
 
 (defn- map-editor
   "The selected map: its name, Use now, Duplicate, and for yours Delete;
-   how the map is chosen; its lanes, where each zone goes, its overrides
-   and warnings."
+   how the map is chosen; its lanes and where the zones past them go,
+   where each zone goes, its overrides and warnings."
   [{:keys [fx/context]}]
   (let [id (fx/sub-ctx context subs/selected-zone-map-id)
         m (fx/sub-ctx context subs/zone-map id)
@@ -275,6 +292,9 @@
        (conj (row "Lanes" {:fx/type :label
                            :id "zone-map-lanes-text"
                            :text (str/join " · " (map-indexed (fn [i lane] (str (inc i) " " (targets/ref-name names lane))) (:lanes m)))})
+             (row "Past the lanes" {:fx/type :label
+                                    :id "zone-map-past-lanes-text"
+                                    :text (if-let [past (:past-lanes m)] (targets/ref-name names past) "Nowhere")})
              {:fx/type :label
               :id "zone-map-built-in"
               :text "Built-in maps follow the rig. Duplicate one to change it."
@@ -286,7 +306,8 @@
                           :pref-width 200
                           :on-commit (fn [typed] (when-not (str/blank? typed)
                                                    {:event/type :zone-maps/rename :map id :name typed}))})
-             {:fx/type lanes-row :id id :lanes (vec (:lanes m))})
+             {:fx/type lanes-row :id id :lanes (vec (:lanes m))}
+             {:fx/type past-lanes-row :id id :past-lanes (:past-lanes m)})
        true
        (conj (row "Zones" {:fx/type :label
                            :id "zone-map-zones"
@@ -301,7 +322,7 @@
 ;; The section
 
 (defn zone-maps-panel
-  "ZONES AND MAPS: the show's default and the zones' labels on one line,
+  "ZONES AND MAPS: the show's default and the zones' names on one line,
    then the maps and the selected one's editor."
   [_]
   {:fx/type :v-box

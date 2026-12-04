@@ -178,10 +178,10 @@
               (get-in state [:grid :column-targets]))))
 
 (defn maps-using
-  "The names of your zone maps with a lane or an override that names ref
-   (zones plan Z4), by name."
+  "The names of your zone maps with a lane, an override or a Past the
+   lanes that names ref (zones plan Z4, zones revisions ZV2), by name."
   [state ref]
-  (sort (keep (fn [[_ m]] (when (some #{ref} (concat (:lanes m) (vals (:overrides m)))) (:name m)))
+  (sort (keep (fn [[_ m]] (when (some #{ref} (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)])) (:name m)))
               (:zone-maps state))))
 
 (defn uses-text

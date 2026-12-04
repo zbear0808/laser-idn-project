@@ -99,7 +99,7 @@ The **Safety Zone** is the last stage before the wire, after calibration. Drag t
 
 ### Zone Groups
 
-Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** and **Graphics** come with a new project, and **+** adds your own. **Zones and maps** below names zones A, B … that cues draw into, and maps that send each zone to lasers: the built-in **Left / Right**, **Odd / Even** and **Unison**, or your own. A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between zones on the beat.
+Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** and **Graphics** come with a new project, and **+** adds your own. **Zones and maps** below names zones A, B … that cues draw into, and maps that send each zone to lasers: the built-in **Left / Right**, **Odd / Even**, **Unison** and **Each laser** (zone A on the first laser, B on the second, left to right), or your own. A zone past a map's lanes goes nowhere, and the map editor says so. A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between zones on the beat.
 
 ![The Zone Groups tab: the Left group's lasers, and the Left / Right map](docs/images/zone-groups.png)
 
@@ -193,7 +193,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 ![The Perform tab: HIT held, with the zone map and zone pattern pads below](docs/images/perform.png)
 
-**Tap reactions:** a press can also move effects. Each role's **Tap reactions** menu adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. The zone reactions move pictures between places instead: **Zone hop** puts the All picture on the next laser at each HIT, **Zone swap** and **Zone shift** trade what the cues draw into zones A and B (A to D) at each ACCENT, and **Zone chase** runs the All picture across the lasers, a laser a beat, while FLASH is held. They are zone patterns you can edit; the hop and the chase need a laser that's on.
+**Tap reactions:** a press can also move effects. Each role's **Tap reactions** menu adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. The zone reactions move pictures between places instead: **Zone hop** puts the All picture on the next laser at each HIT, **Zone swap** and **Zone shift** trade what the cues draw into zones A and B at each ACCENT, and **Zone chase** runs the All picture across the lasers, a laser a beat, while FLASH is held. They are zone patterns you can edit; the hop and the chase need a laser that's on.
 
 **Auto-advance:** with **AUTO** on (Perform tab, off by default), a vibe that has played 45 s changes to the next at a phrase gap (no key down, two beats without a HIT), or when FLASH is let go. A locked vibe stays.
 

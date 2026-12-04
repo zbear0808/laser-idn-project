@@ -410,13 +410,56 @@
     (points/chain-decimate (get-in projector-effects [id :items]))
     (catch Exception _ nil)))
 
+(defn map-lanes
+  "Zone map m's lanes on the rig (inputs, rig-inputs): its own; Each
+   laser's (:each-laser?, zones revisions ZV4) are E's lasers' own refs in
+   rig order, or with one laser its halves, Left and Right, as Every laser
+   has them (routing.zone-remap/lane)."
+  [inputs m]
+  (if (:each-laser? m)
+    (let [e (e-order inputs)]
+      (if (= 1 (count e)) [:auto/left :auto/right] (mapv laser-ref e)))
+    (vec (:lanes m))))
+
+(defonce ^:private !each-laser
+  ;; {:projectors :rig :lanes}: the last Each laser lanes computed, for the
+  ;; identity of [:projectors] and [:rig], all E reads, as !refs keeps the
+  ;; refs: a vibe's press reads them for every zone of every cue it checks.
+  ;; The engine threads and the UI share it; a race only recomputes.
+  (atom nil))
+
+(defn each-laser-lanes
+  "Each laser's lanes on state's rig (map-lanes): E's lasers' own refs in
+   rig order, or one laser's halves. The same value (identical?) while
+   [:projectors] and [:rig] are."
+  [state]
+  (let [projectors (:projectors state)
+        rig (:rig state)
+        cached @!each-laser]
+    (if (and cached (identical? projectors (:projectors cached)) (identical? rig (:rig cached)))
+      (:lanes cached)
+      (let [lanes (map-lanes (rig-inputs {:projectors projectors :rig rig}) {:each-laser? true})]
+        (reset! !each-laser {:projectors projectors :rig rig :lanes lanes})
+        lanes))))
+
+(defn rig-map
+  "Zone map m on state's rig: Each laser with the lanes the rig gives it
+   (each-laser-lanes), any other map as it is; nil for nil. Each laser's
+   own :lanes are [], so whatever reads a map's lanes and isn't the routing
+   (which carries map-lanes) reads the map through this."
+  [state m]
+  (if (:each-laser? m)
+    (assoc m :lanes (each-laser-lanes state))
+    m))
+
 (defn routing
   "The routing (spec 01 §5): {:map map-id :lanes [ref …] :overrides {zone
-   ref} :refs {ref [[projector-id region side] …]} :outputs {projector-id
-   {:index :scan-rate :fit :regions :decimate-budget :decimate-kpps
-   :decimate-fps}}}. :lanes and :overrides are the effective map's (zones
-   plan Z4: routing.zone-maps/map-by-id; Left / Right's for an id that is no
-   map, or none), which resolve-ref sends a zone through. :refs is
+   ref} :past-lanes ref :refs {ref [[projector-id region side] …]} :outputs
+   {projector-id {:index :scan-rate :fit :regions :decimate-budget
+   :decimate-kpps :decimate-fps}}}. :lanes (map-lanes), :overrides and
+   :past-lanes are the effective map's (zones plan Z4:
+   routing.zone-maps/map-by-id; Left / Right's for an id that is no map, or
+   none), which resolve-ref sends a zone through. :refs is
    ref-entries: every ref the rig knows but the zones. :outputs has every
    enabled laser, excluded ones too: :index its place in E (nil when
    excluded from All), :scan-rate clamped as its engine clamps it, :fit its
@@ -434,8 +477,9 @@
         zone-map (or (zone-maps/map-by-id {:zone-maps zone-maps} map-id)
                      (zone-maps/map-by-id {} zone-maps/default-map-id))]
     {:map map-id
-     :lanes (vec (:lanes zone-map))
+     :lanes (map-lanes inputs zone-map)
      :overrides (or (:overrides zone-map) {})
+     :past-lanes (:past-lanes zone-map)
      :refs (ref-entries inputs)
      :outputs (into {}
                     (keep (fn [id]
@@ -454,8 +498,8 @@
 (defn resolve-ref
   "ref's entries in routing, [] for a ref it doesn't know: the only way to
    read them. A zone resolves through the effective map (zones plan Z4): its
-   lane's entries (zone-maps/zone-lane over the routing's :lanes and
-   :overrides), [] for an empty lane or none."
+   lane's entries (zone-maps/zone-lane over the routing's :lanes, :overrides
+   and :past-lanes), [] for an empty lane or none."
   [routing ref]
   (if (targets/zone-ref? ref)
     (if-let [lane (zone-maps/zone-lane routing ref)]

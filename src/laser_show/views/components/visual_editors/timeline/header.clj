@@ -111,7 +111,8 @@
        :min-width 0})))
 
 (defn- target-chip
-  "Row r's Target chip, compact: \"A\", \"(A)\" when the track inherits it."
+  "Row r's Target chip, compact: the names, \"Beams\", \"(Beams)\" when the
+   track inherits it, and \" ⚠\" when a zone goes nowhere."
   [{:keys [show-id explain]} idx r]
   {:fx/type target-control/target-chip
    :id (str "timeline-track-target-" idx)

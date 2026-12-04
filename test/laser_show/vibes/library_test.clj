@@ -1,8 +1,15 @@
 (ns laser-show.vibes.library-test
+  "The vibes library: who plays what, the audience rule, the lint.
+   audience-rule-matches-what-the-routing-reaches-test is seeded:
+   ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.routing.rig :as rig]
+            [laser-show.routing.targets :as targets]
+            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.state.templates :as templates]
+            [laser-show.test-support.walk :as walk]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
@@ -187,7 +194,7 @@
 (deftest override-counts-test
   (let [s (sweep-rig)
         cell? #(library/audience-cell? % [0 1])]
-    (is (false? (cell? (on s :zone/c))) "C would wrap to Crowd's lane? no: to Left; and its override sends it to Center")
+    (is (false? (cell? (on s :zone/c))) "C, past Crowd sweep's two lanes, goes to Center by its override; nowhere under Left / Right or Odd / Even")
     (is (true? (cell? (on (assoc-in s [:zone-maps :map/custom-1 :overrides :zone/c] :crowd) :zone/c))) "an override to Crowd")
     (is (true? (cell? (on (assoc-in s [:zone-maps :map/custom-1 :overrides :zone/a] :crowd) :zone/a))))))
 
@@ -198,12 +205,43 @@
     (is (true? (cell? (on s :zone/a))) "and so every zone does, through Unison")
     (is (false? (cell? (on (sweep-rig) :zone/a))) "p5 out of All: no map sends A to it")))
 
+(deftest lint-names-a-zone-that-goes-nowhere-test
+  (let [s (on (starter) [0 0] :zone/c)
+        text "Shapes: A1 draws into Zone C, which goes nowhere under Left / Right"]
+    (testing "zones revisions ZV2 (Q-ZV3 A): a cue a vibe plays draws into a zone past the manual map's lanes"
+      (is (some #(= {:level :warn :vibe :vibe-1 :text text} %) (library/lint s)))
+      (is (some #(= "Shapes: A1 draws into Zones C and D, which go nowhere under Left / Right" (:text %))
+                (library/lint (on (starter) [0 0] [:zone/c :zone/d]))))
+      (is (some #(= "Shapes: A1 draws into Zone C, which goes nowhere under Odd / Even" (:text %))
+                (library/lint (assoc-in s [:zone-map :active] :map/odd-even)))
+          "the map the show is on"))
+    (testing "no row where it has somewhere to go"
+      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (assoc-in s [:zone-map :active] :map/unison)))
+          "Unison sends C to All")
+      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (on (starter) [0 0] :zone/b)))))
+    (testing "zones revisions ZV4: under Each laser, the lanes are the rig's lasers"
+      (let [each (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n)}))
+                             (starter)
+                             [[:p1 1] [:p2 2] [:p3 3]])
+                     (assoc-in [:zone-map :active] :map/each-laser))]
+        (is (not-any? #(re-find #"nowhere" (:text %)) (library/lint (on each [0 0] [:zone/a :zone/b])))
+            "A and B go to the first two lasers")
+        (is (some #(= "Shapes: A1 draws into Zone D, which goes nowhere under Each laser" (:text %))
+                  (library/lint (on each [0 0] :zone/d)))
+            "three lasers, three lanes")))))
+
 (deftest lint-names-the-zone-and-its-map-test
   (let [s (on (sweep-rig) [1 0] :zone/b)
         text "Shapes: A2 reaches the audience through Zone B (the Crowd sweep map sends it to Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"]
     (is (some #(= {:level :warn :vibe :vibe-1 :text text} %) (library/lint s)))
     (is (not-any? #(= text (:text %)) (library/lint (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)))
-        "unless the vibe allows the audience")))
+        "unless the vibe allows the audience")
+    (testing "zones revisions ZV3: a zone by its name"
+      (is (some #(= "Shapes: A2 reaches the audience through Zone Fans (the Crowd sweep map sends it to Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
+                    (:text %))
+                (library/lint (assoc-in s [:zones :labels :zone/b] "Fans"))))
+      (is (some #(= "Shapes: A1 draws into Zone Drops, which goes nowhere under Left / Right" (:text %))
+                (library/lint (-> (on (starter) [0 0] :zone/c) (assoc-in [:zones :labels :zone/c] "Drops"))))))))
 
 
 ;; Zone patterns and the audience (zones plan Z5, 07 §8.8, V10 A)
@@ -216,6 +254,27 @@
 
 (defn- cycle-fx [maps]
   {:active? false :items [(assoc-in (zone-patterns/cycle-instance) [:params :maps] maps)]})
+
+(deftest each-laser-counts-for-the-audience-test
+  (testing "zones revisions ZV4: a Map cycle over Each laser reaches a scanner in E, Each laser's lanes being its lasers"
+    ;; A scanner out of All is out of E too, so it never has an Each laser
+    ;; lane; and one in All is reached through Unison's All. The scanner's
+    ;; own group alone (own) leaves Unison out
+    (let [s (-> (sweep-rig)
+                (assoc-in [:projectors :p5 :exclude-from-all?] false)
+                (assoc-in [:projectors :p5 :zone-groups] []))
+          own #{:auto.laser/p5}
+          fx? (fn [state groups] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] (cycle-fx [:map/each-laser])) [2 1]
+                                                       groups))]
+      (is (true? (fx? s own)) "Laser 5 scans the crowd and is the fifth laser of E")
+      (is (true? (fx? s (library/audience-groups s))))
+      (is (false? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] true) own)) "out of All, it isn't in E: no lane")
+      (is (true? (library/audience-cell? (on s :zone/e) [0 1])) "zone E reaches it")
+      (is (true? (library/audience-ref? s own :zone/e)) "through Each laser alone")
+      (is (false? (library/audience-ref? s own :zone/d)) "D goes to Laser 4")
+      (let [p4-off (assoc-in s [:projectors :p4 :enabled?] false)]
+        (is (false? (library/audience-ref? p4-off own :zone/e)) "Laser 4 off: Laser 5 is the fourth of E, so D's")
+        (is (true? (library/audience-ref? p4-off own :zone/d)))))))
 
 (deftest audience-fx-test
   (let [s (sweep-rig)
@@ -610,3 +669,88 @@
         "a pattern that steps on HIT is one of HIT's tap reactions: not \"HIT does nothing\"")
     (is (= [[:warn "Shapes · Run listens to HIT, which has no key yet"]]
            (filterv #(= :warn (first %)) (rows-about (unbind s :hit) :vibe-1))))))
+
+
+;; The audience rule and the routing read one rule (zones revisions ZV2, §7.2)
+
+(defn- aud-fuzz-state
+  "A rig and maps from steps (aud-fuzz-steps): the lasers in order, each with
+   its switches and groups, then the scanner, :pc, on, tagged
+   :crowd-scanning and in Crowd Scanning (excluded from All when a step says
+   so), and your maps as the steps make them, Past the lanes too."
+  [steps]
+  (let [lasers (filter #(= :laser (:op %)) steps)
+        excluded? (boolean (some #(when (= :scanner (:op %)) (:excluded? %)) steps))
+        maps (filter #(= :map (:op %)) steps)]
+    (-> (domains/build-initial-state)
+        (assoc :projectors (into {:pc {:name "Scanner" :host "10.0.2.99" :service-id 1 :enabled? true :zone-groups [:crowd]
+                                       :tags #{:crowd-scanning} :exclude-from-all? excluded?}}
+                                 (map-indexed (fn [i {:keys [id enabled? excluded? groups]}]
+                                                [id {:name (name id) :host (str "10.0.2." (inc i)) :service-id 1
+                                                     :enabled? enabled? :exclude-from-all? excluded? :zone-groups groups :tags #{}}])
+                                              lasers))
+               :virtual-projectors {}
+               :rig {:order (conj (mapv :id lasers) :pc) :middle (or (some #(when (= :middle (:op %)) (:middle %)) steps) :split)}
+               :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd Scanning"}}
+               :zone-maps (into {} (map-indexed (fn [i m] [(keyword "map" (str "custom-" (inc i))) (dissoc m :op)]) maps))))))
+
+(defn- aud-fuzz-steps [^java.util.Random rng]
+  (let [pick #(nth % (.nextInt rng (count %)))
+        n (.nextInt rng 8)
+        refs (into [:all :auto/left :auto/right :auto/center :auto/odd :auto/even :graphics :crowd :auto.laser/pc nil]
+                   (map #(rig/laser-ref (keyword (str "q" %))) (range 1 (inc n))))]
+    (vec (concat
+          (for [k (range 1 (inc n))]
+            {:op :laser :id (keyword (str "q" k)) :enabled? (< (.nextDouble rng) 0.8) :excluded? (< (.nextDouble rng) 0.2)
+             :groups (vec (distinct (repeatedly (.nextInt rng 3) #(pick [:graphics :crowd]))))})
+          [{:op :scanner :excluded? (< (.nextDouble rng) 0.4)}
+           {:op :middle :middle (pick [:split :both :left :right :none])}]
+          (repeatedly (.nextInt rng 3)
+                      (fn [] (cond-> {:op :map :name "Mine"
+                                      :lanes (vec (repeatedly (.nextInt rng 4) #(pick refs)))
+                                      :overrides (into {} (repeatedly (.nextInt rng 3) #(vector (targets/zone-ref (.nextInt rng 6)) (pick refs))))}
+                               (< (.nextDouble rng) 0.5) (assoc :past-lanes (pick refs)))))))))
+
+(defn- aud-fuzz-problem
+  "A zone the audience rule and the routing disagree on: the rule says it
+   reaches the crowd (library/audience-ref?) exactly when, under some map
+   of the show, the routing sends it to the scanner; and map by map, its
+   lane there (rig/rig-map, as the rule reads it) is an audience group
+   exactly when that map's routing sends it to the scanner. A scanner in
+   All is reached through Unison's All, which answers the first for every
+   zone, and one out of All has no Each laser lane, so only the second
+   checks Each laser. nil for none."
+  [steps]
+  (let [state (aud-fuzz-state steps)
+        groups (library/audience-groups state)
+        reaches-scanner? (fn [m zone] (some #(= :pc (first %)) (rig/resolve-ref (rig/routing (rig/routing-inputs state (:id m))) zone)))]
+    (some (fn [i]
+            (let [zone (targets/zone-ref i)
+                  rule (library/audience-ref? state groups zone)
+                  routed (boolean (some #(reaches-scanner? % zone) (zone-maps/all-maps state)))]
+              (or (when (not= rule routed)
+                    {:problem (str (pr-str zone) ": the audience rule says " rule ", the routing " routed)})
+                  (some (fn [m]
+                          (let [lane (targets/zone-lane (rig/rig-map state m) zone)
+                                rule (contains? groups lane)
+                                routed (boolean (reaches-scanner? m zone))]
+                            (when (not= rule routed)
+                              {:problem (str (pr-str zone) " under " (:name m) ": its lane " (pr-str lane)
+                                             (if rule " is" " isn't") " an audience group, the routing "
+                                             (if routed "reaches" "doesn't reach") " the scanner")})))
+                        (zone-maps/all-maps state)))))
+          (range 20))))
+
+(deftest audience-rule-matches-what-the-routing-reaches-test
+  (testing "§7.2's invariant: a zone counts as reaching the crowd exactly when some map draws it there"
+    (doseq [seed (walk/seeds "ZONES_FUZZ" [20261203])]
+      (let [rng (java.util.Random. (long seed))
+            failure (some (fn [_] (let [steps (aud-fuzz-steps rng)]
+                                    (when (aud-fuzz-problem steps) steps)))
+                          (range 300))]
+        (is (nil? failure)
+            (when failure
+              (let [{:keys [steps] {:keys [problem]} :failure} (walk/shrink failure aud-fuzz-problem)]
+                (println (str "ZONES FUZZ FAILURE (audience), seed " seed " (ZONES_FUZZ_SEED=" seed "): " problem
+                              "\nInput: " (pr-str failure) "\nShrunk: " (pr-str steps)))
+                (str "seed " seed ": " problem))))))))
