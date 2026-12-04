@@ -8,7 +8,7 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 ## Start here
 
 - Items, in order: **0.7** the colour-literal gate (§ 1), **1.13** finite timeline numbers (§ 2), **1.14** list drags in the app's private format (§ 3), **1.24** the rig strip's rows with no laser selected (§ 4).
-- Next is § 2, finite timeline numbers: the model's test first. § 1 is built (`a7083e6c`).
+- Next is § 3, list drags: the list-dnd unit test first. §§ 1–2 are built (`a7083e6c`; `e5e6ba4d`, `9a4f7b17`).
 
 ## 1. Item 0.7 · A colour-literal gate (01 #9, MR1 step 1) · tier 1
 
@@ -56,7 +56,12 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 
 ### As built
 
-(to fill in)
+- `e5e6ba4d` (model): `timing-keys` and `finite-timing?` in `timeline/model.clj`; `apply-op` returns the cue itself for an op whose `:beats :bpm :delta :to :start :duration :length :seconds` or `:ms` is anything but nil or a finite number; the ns docstring says every timing number is finite. An op performance recording adds with a new timing key adds it to `timing-keys`.
+- `9a4f7b17` (view): `beats-field` is a `commit-field` (`:floor`, `:event-for`, the events from NEW `op-event`), and so is Starts at; both keep `["text-input" "text-field"]`; the `TextField` import and `text-commit-field` are gone, and with them the inspector's 2 reflection warnings (its baseline entry deleted: 94 → 92).
+- Watched fail first: the model test (each refused op wrote its value; with snapping on `##Inf` became `2.3E18`; `:bpm "128"` threw a ClassCastException); the UI test at the old view ("NaN" stayed in Length).
+- Tests: `laser-show.timeline.model-test/timing-ops-refuse-non-finite-numbers-test` (18 refused ops, 8 that still apply); `laser-show.ui-test.timeline-editor-test/inspector-numbers-apply-on-focus-loss-and-put-back-refusals-test` (Length NaN then 24, Loop start −Infinity, Starts at "soon" then 00:00:10:00, Tempo Infinity then 128, a clip's Start NaN then 2, each with Tab; 13 assertions).
+- Screenshots `debug-output/e-p2-inspector-{timeline,clip}-{before,after}.png` (gitignored): byte-identical before and after.
+- Ran: `-n laser-show.timeline.model-test` (29 tests, 6956 assertions); the unit namespaces that go through `apply-op` (timeline, shows and history handlers, the history and transport walks, show-sync, gesture, show-time: 186 tests, 1828 assertions); `clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.timeline-editor-test` (35 tests, 215 assertions); `clj -M:mac-arm:reflection` passed; the colour gate green; kondo clean.
 
 ## 3. Item 1.14 · List drags carry the app's private format (01 #2, #11, QW2) · tier 0
 
