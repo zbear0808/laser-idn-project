@@ -15,7 +15,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **What changed (2026-12-03):** the owner took the ★ of Q-ZV1 to Q-ZV6, and changed Q-ZV7: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'" (§9). So ZV4 keeps the Each laser map, the scale tests (with a 100-laser rig whose lasers share a few groups and zones) and the timing probe, and the compact cards, the faster reordering, the laser submenus and the shared thumbnail timer wait (§10). Then the owner asked for the work to be built.
 
-**Next is** ZV3. ZV0 (`e041820f`), ZV1 (`0799fadb`) and ZV2 (`feff2d1a`) are done. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
+**Next is** ZV4. ZV0 (`e041820f`), ZV1 (`0799fadb`), ZV2 (`feff2d1a`) and ZV3 (`8dd3ed20`) are done. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
 
 | Phase | What you can do after it | Size | Needs |
 |---|---|---|---|
@@ -179,6 +179,25 @@ Branch `zones-revisions/zv3`, after ZV2: they share files (§11). Assumes Q-ZV6 
 **Tests:** `laser-show.routing.targets-test`: `ref-name-test` (:246-261), `badge-text-test` (:219-244), NEW `zone-name-test`, NEW `runs-join-only-unnamed-zones-test`. `laser-show.events.zone-maps-handlers-test` NEW `zone-names-are-unique-test`. A named case each in `laser-show.routing.zone-maps-test/map-warnings-test`, `laser-show.routing.zone-patterns-test/describe-test` (:78-91) and `laser-show.vibes.library-test/lint-names-the-zone-and-its-map-test` (:201-206). `laser-show.subs-test` at :1614, :1701, :2107, :2265 and :2790. NEW `laser-show.state.clipboard-test/pasted-cue-keeps-its-zone-places-test`. UI: `laser-show.ui-test.zones-test` (:112, :494) and NEW `named-zone-reads-its-name-everywhere-test`; `laser-show.ui-test.preview-test` (:21). `laser-show.state.persistent-test` (:704) and `zone-shows-open-as-saved-test` pass unchanged.
 
 **Sheets:** no frame changes; one sheet of ZV0's [0 0], before and after, shows that, and screenshots of the Target menu, a badge and the map editor at 1200 × 800 show the names. **Done when** those pass, and a named zone shows its letters nowhere but the map editor's row.
+
+**Status:** Done (branch `zones-revisions/zv3`: `cc4b3a82` red, `8dd3ed20` the change).
+
+**As built (2026-12-03).** As planned, with these choices and deviations:
+- **"Another zone's letters".** Every string of 1–12 letters is some zone's letters, so the plan's rule needed a bound. `:zones/set-label` refuses the letters of the zones the show has: A and B, every zone its cues, shows, effect cells, column defaults, show default and maps name, the zones with a name, and the next new zone after those (the one the Target menu offers). So "a" and "c" are refused in a new show ("A is already a zone"), and "Fans" is a name. Refusals are `h/show-notice` warnings, with no undo step; the field goes back to the name it has.
+- **Pin.** The Target menu's Pin row named zones by their letters; it now names them like the rest ("Pin: Beams → Left").
+- **The fold line** says names, so `fold-names` reads the zones' names: renaming a zone recomputes the folds (`subs-test`'s fold count for that edit is now all of them).
+- **Every laser's note** in the step grid says a run of unnamed zones as "C–F", else each by name.
+- **`usage-text`** takes the names (one arity keeps the old call).
+- **Kept as letters:** `timeline/model.clj:306`, as planned; the handler's notice ("Zone A is already called Beams") names the other zone by its letters.
+
+Tests: `laser-show.routing.targets-test` 12 tests, 180 assertions (NEW `zone-name-test`, `runs-join-only-unnamed-zones-test`); `events.zone-maps-handlers-test` 21, 161 (NEW `zone-names-are-unique-test`); `state.clipboard-test` 11, 97 (NEW `pasted-cue-keeps-its-zone-places-test`); `subs-test` 95, 1,564; `zone-shows-test` 2, 460, unchanged (no frame changes). The named cases in `zone-maps-test`, `zone-patterns-test` (`describe-test` and the fold), `library-test` and `target-control-test`. The focused unit run (the same namespaces as ZV2's): 1,775 tests, 155,170 assertions, 0 failures. UI, headless: `zones-test` 21 tests, 169 assertions (NEW `named-zone-reads-its-name-everywhere-test`); with `preview-test`, `zone-patterns-test`, `step-grid-test` and `timeline-editor-test`, 98 tests, 0 failures. Kondo clean; reflection at its baseline. `persistent-test` and `zone-shows-open-as-saved-test` pass unchanged.
+
+Evidence, in `debug-output/zones-revisions/` (not committed):
+- `zv3-after-legacy-left-right-0-0.png` is byte for byte `zv2-after-legacy-left-right-0-0.png` (the same MD5).
+- At 1200 × 800, with A named Beams and B named Fans, from a throwaway headless TestFX script:
+  - `zv3-grid-badges.png`: the badges "Beams", "Beams+Fans" and "Fans";
+  - `zv3-zones-tab.png`: "Zone names: A [Beams] B [Fans]", "Zones Beams → Left · Fans → Right" and the warnings by name;
+  - `zv3-target-menu.png`: "✓ Beams → Left", "Fans → Right", "New zone (C → nothing ⚠)", and, before the Pin fix above, "Pin: A → Left".
 
 ### ZV4 · From 1 to over 100 lasers, in the routing (1.5–2 d)
 Branch `zones-revisions/zv4`, after ZV3: the Each laser map shares `zone_maps.clj`, `rig.clj`, `subs.clj` and `vibes/library.clj` with ZV2 and ZV3, and the scale tests check ZV1's rule. Assumes Q-ZV4 A. Q-ZV7 as answered (§9): the strip, the menus and the thumbnails stay as they are, since a big rig puts many lasers in one zone; what has to hold from 1 to over 100 lasers is the routing.

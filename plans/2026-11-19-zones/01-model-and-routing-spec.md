@@ -25,7 +25,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 | `:auto/left`, `:auto/right`, `:auto/center`, `:auto/odd`, `:auto/even` | folded from the rig order (§3) | derived, never saved |
 | `:auto.laser/<name of projector-id>` | that one projector, whole | derived |
 | a custom group id (`:graphics`, `:crowd`, `:left` after migration…) | the projectors that list it in `:zone-groups`, whole | as today |
-| `:zone/<letters>` | that zone's lane in the effective map (§4), then the lane ref | ids only. Optional labels in `[:zones :labels]` |
+| `:zone/<letters>` | that zone's lane in the effective map (§4), then the lane ref | ids only. Optional names in `[:zones :labels]`, unique in a show, which the UI shows in place of the letters (Q-Z6 B, `plans/2026-12-03-zones-revisions.md` ZV3); the place, not the name, picks the lane |
 
 **Normal form of a target.** `nil`, one keyword, or a vector of 2 or more **distinct** keywords sorted by `(juxt namespace name)`. Frame keys are targets in normal form, so two items with the same target merge (by concatenation, as today).
 
