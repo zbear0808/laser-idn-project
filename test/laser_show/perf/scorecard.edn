@@ -20,7 +20,9 @@
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates)
                   :calibration 545746
-                  :encode 488930
+                  ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
+                  ;; phase 4: the encode-garbage plan's changes)
+                  :encode 64618
                   :tick 8250455
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
