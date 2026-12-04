@@ -322,14 +322,15 @@
 (defn- report [results baselines recorded-on]
   (println (format "Allocation scorecard, bytes per call with escape analysis off (JDK %d, %s %s), against %s (%s):"
                    (jdk) (System/getProperty "os.name") (System/getProperty "os.arch") baseline-file recorded-on))
-  (doseq [[metric {:keys [bytes floor]}] results
-          :let [baseline (get baselines metric)]]
-    (println (format "  %-10s %,11d   %s   floor %,9d (%s): %.1f×"
-                     (name metric) (Math/round (double bytes))
-                     (if baseline
-                       (format "baseline %,11d %+6.1f %%" baseline (* 100.0 (/ (- bytes baseline) baseline)))
-                       (format "%-29s" "no baseline"))
-                     (:bytes floor) (:what floor) (/ bytes (:bytes floor))))))
+  (let [width (reduce max 0 (map (comp count name first) results))]
+    (doseq [[metric {:keys [bytes floor]}] results
+            :let [baseline (get baselines metric)]]
+      (println (format (str "  %-" width "s %,11d   %s   floor %,9d (%s): %.1f×")
+                       (name metric) (Math/round (double bytes))
+                       (if baseline
+                         (format "baseline %,11d %+6.1f %%" baseline (* 100.0 (/ (- bytes baseline) baseline)))
+                         (format "%-29s" "no baseline"))
+                       (:bytes floor) (:what floor) (/ bytes (:bytes floor)))))))
 
 (deftest allocation-scorecard-test
   (let [{baselines :bytes-per-call baseline-jdk :jdk recorded-on :recorded-on}
