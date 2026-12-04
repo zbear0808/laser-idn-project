@@ -1,0 +1,331 @@
+(ns laser-show.timeline.recording-walk-test
+  "A seeded walk of recording (02-record.md §8 R1.6): presses and releases
+   of every role from a pad or an input (latencies 0-20 ms, sometimes 300),
+   BLACKOUT and its release, VIBE taps and selects, Record (with count-in,
+   Overdub and Punch), the transport's Stop and Play, a {:type :blackout}
+   binding, seeks, the loop on and off under the playhead, arm and disarm,
+   tempo taps (TAP, and HIT with :hit-taps-tempo? on), Undo and Redo, the
+   show lock on and off, an armed track deleted, and New (refused while
+   recording), with the show clock stepped by hand (show-time/step, the
+   wall clock 10⁶ ms ahead, ±1 ms of jitter) and its reports delivered 1-3
+   ticks late, some twice. Every event goes through the real pipeline.
+   After every step: wrap-capture wrote only [:recording] (the same event
+   without it leaves the rest of the state the same: invariant 8); a
+   report handled again changes nothing, and one pass is at most one undo
+   step (1); every recorded item lies in its take's spans (2); a voice's
+   clips of one pass never overlap on a track (3); every voice clip has a
+   target (6); Record never lights the output in the dark (7); no take is
+   removed and no item of one changes by recording (9); every stamp lies
+   in its pass (12); no HIT press while a session exists taps the tempo
+   (13); one pass's takes share a name (14).
+   RECORD_FUZZ_SEED=<seed> for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n;
+   a failure prints its seed and its steps, shrunk (test-support.walk)."
+  (:require [clojure.test :refer [deftest is]]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.events.core :as events]
+            [laser-show.events.handlers :as handlers]
+            [laser-show.events.handlers.chain.helpers :as chain-helpers]
+            [laser-show.events.handlers.recording :as recording-handlers]
+            [laser-show.events.handlers.step-grid :as step-grid]
+            [laser-show.events.handlers.timeline :as timeline-handlers]
+            [laser-show.events.show-lock :as show-lock]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
+            [laser-show.state.templates :as templates]
+            [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.recording :as recording])
+  (:import [java.util SplittableRandom]))
+
+(def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
+
+(def ^:private steps-per-seed 300)
+
+(def ^:private o-ms 1.0e6)
+
+(def ^:private tick (/ 1000.0 60))
+
+(def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
+(def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005e2")
+(def ^:private t-hit #uuid "00000000-0000-4000-8000-0000000000a1")
+(def ^:private t-vibe #uuid "00000000-0000-4000-8000-0000000000a2")
+(def ^:private t-dark #uuid "00000000-0000-4000-8000-0000000000a3")
+(def ^:private t2 #uuid "00000000-0000-4000-8000-0000000000b1")
+
+(def ^:private shape {:items [{:type :preset :preset-id :circle :enabled? true}]})
+
+(defn- w-show [name tracks extra]
+  (model/normalize-timeline-cue
+   (merge {:name name :editor-type :timeline :tracks tracks
+           :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
+                    :track-id (:id (first tracks)) :timeline/start 0.0 :timeline/duration 32.0}]}
+          extra)))
+
+(defn- w-world []
+  (-> (domains/build-initial-state)
+      (templates/apply-starter-cue-chains)
+      (templates/apply-starter-vibes)
+      (assoc-in [:timing :bpm] 120.0)
+      (assoc-in [:config :vibes :settings :hit-taps-tempo?] true)
+      (assoc-in [:chains :cue-chains [0 1]] shape)
+      (assoc-in [:chains :cue-chains [1 1]] shape)
+      (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
+      (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
+      (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :blackout})
+      (assoc-in [:chains :shows s1] (w-show "S1" [{:id t-hit :type :track :record {:input #{:hit :accent :flash}}}
+                                                  {:id t-vibe :type :track :record {:input #{:vibe}}}
+                                                  {:id t-dark :type :track :record {:input #{:blackout}}}]
+                                            {}))
+      (assoc-in [:chains :shows s2] (w-show "S2" [{:id t2 :type :track :record {:input #{:hit :vibe :blackout}}}]
+                                            {:loop {:enabled? true :start 8.0 :duration 8.0}}))
+      (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
+      (assoc-in [:recording :armed] {s1 #{t-hit t-vibe t-dark} s2 #{t2}})
+      (assoc-in [:recording :settings :count-in] 0)
+      (assoc-in [:project :document-id] #uuid "00000000-0000-4000-8000-00000000d0c9")
+      (history/mark-clean)))
+
+
+;; Running
+
+(def ^:private inside-capture
+  "The pipeline's wrappers inside wrap-capture, for invariant 8."
+  (-> handlers/handle-event
+      show-lock/wrap-show-lock
+      chain-helpers/wrap-effect-instance-target
+      step-grid/wrap-step-grid-control-target
+      timeline-handlers/wrap-normalize-timelines))
+
+(defn- capture-problem
+  "Invariant 8: wrap-capture, given what the wrappers inside it made of
+   ev, changes nothing but [:recording]."
+  [ev]
+  (let [inner (inside-capture ev)
+        captured ((recording-handlers/wrap-capture (constantly inner)) ev)]
+    (when (and (:state inner)
+               (not= (dissoc (:state inner) :recording) (dissoc (:state captured) :recording)))
+      {:invariant 8 :event (:event/type ev)})))
+
+(defn- w-run
+  "[state problem]: event through the pipeline at wall t, :show-clock/read
+   answered from rt, :dispatch run inline; problem when wrap-capture
+   changed anything but [:recording]."
+  [state event t rt]
+  (let [ev (assoc event :state state :time t)
+        effects (events/handle-event-pipeline ev)
+        s (or (:state effects) state)
+        problem (capture-problem ev)]
+    (cond
+      (:show-clock/read effects)
+      (let [[s' p] (w-run s (assoc (get-in effects [:show-clock/read :on-read])
+                                   :clock {:beats (show-time/global-beats rt) :running? true :now-ms t})
+                          t rt)]
+        [s' (or problem p)])
+      (:dispatch effects) (let [[s' p] (w-run s (:dispatch effects) t rt)] [s' (or problem p)])
+      :else [s problem])))
+
+(defn- takes-of [state]
+  (for [[sid show] (get-in state [:chains :shows])
+        t (rest (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)}))
+        k (:takes t)]
+    [[sid (:id t) (:id k)] k]))
+
+(defn- take-items [state]
+  (into {} (for [[sid show] (get-in state [:chains :shows]) i (:items show) :when (:take-id i)] [[sid (:id i)] i])))
+
+(defn- check-doc
+  "Invariants 2, 3, 6 and 14 on state."
+  [state]
+  (or
+   (first (for [[sid show] (get-in state [:chains :shows])
+                :let [takes (into {} (for [t (rest (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)}))
+                                            k (:takes t)] [[(:id t) (:id k)] k]))]
+                i (:items show)
+                :when (and (:take-id i) (get-in i [:recorded :session]))
+                :let [k (get takes [(:track-id i) (:take-id i)])
+                      s (double (:timeline/start i)) e (+ s (double (:timeline/duration i)))]
+                :when (and k (not (some (fn [[a b]] (and (<= (- (double a) 1e-6) s) (<= e (+ (double b) 1e-6)))) (:spans k)))
+                           (not= :press (:type i)))]
+            {:invariant 2 :item (:id i) :span [s e] :spans (:spans k)}))
+   (first (for [[_ show] (get-in state [:chains :shows])
+                [[_ _ _ v] clips] (group-by (juxt :track-id :take-id #(get-in % [:recorded :pass]) #(get-in % [:recorded :voice]))
+                                            (filter #(and (= :group (:type %)) (:take-id %) (get-in % [:recorded :voice])) (:items show)))
+                :let [sorted (sort-by :timeline/start clips)]
+                [a b] (map vector sorted (rest sorted))
+                :when (> (+ (double (:timeline/start a)) (double (:timeline/duration a))) (+ 1e-9 (double (:timeline/start b))))]
+            {:invariant 3 :voice v :a (:id a) :b (:id b)}))
+   (first (for [[_ show] (get-in state [:chains :shows]) i (:items show)
+                :when (and (= :group (:type i)) (get-in i [:recorded :voice]) (nil? (:target i)))]
+            {:invariant 6 :item (:id i)}))
+   (first (for [[[s p] ks] (group-by (comp (juxt :session :pass) :recorded second) (filter (comp :recorded second) (takes-of state)))
+                :when (and s (> (count (distinct (map (comp :name second) ks))) 1))]
+            {:invariant 14 :pass [s p] :names (distinct (map (comp :name second) ks))}))))
+
+
+;; The steps
+
+(def ^:private roles [:hit :accent :flash :vibe])
+
+(defn- gen-step [^SplittableRandom rnd]
+  (let [r (.nextInt rnd 100)]
+    (cond
+      (< r 30) [:tick (inc (.nextInt rnd 60))]
+      (< r 50) [(if (zero? (.nextInt rnd 2)) :press :release) (nth roles (.nextInt rnd 4))
+                (if (zero? (.nextInt rnd 2)) :pad :input)
+                (if (zero? (.nextInt rnd 10)) 300 (.nextInt rnd 21))]
+      (< r 56) [:blackout]
+      (< r 59) [:record]
+      (< r 62) [:tick (inc (.nextInt rnd 30))]
+      (< r 64) [:stop]
+      (< r 66) [:play]
+      (< r 67) [:binding-blackout]
+      (< r 69) [:select (if (zero? (.nextInt rnd 2)) :vibe-1 :vibe-2)]
+      (< r 71) [:seek (* 2.0 (.nextInt rnd 12))]
+      (< r 73) [:loop]
+      (< r 75) [:option (nth [[:count-in 0] [:count-in 0] [:count-in 1] [:overdub? true] [:overdub? false] [:punch? true] [:punch? false]]
+                             (.nextInt rnd 7))]
+      (< r 77) [:arm (nth [t-hit t-vibe t-dark] (.nextInt rnd 3))]
+      (< r 79) [:tap]
+      (< r 82) [:undo]
+      (< r 84) [:redo]
+      (< r 86) [:lock]
+      (< r 87) [:delete-track]
+      (< r 88) [:new]
+      (< r 90) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
+      :else [:tick (inc (.nextInt rnd 5))])))
+
+(defn- step-event [[kind a b latency] t]
+  (case kind
+    (:press :release) {:event/type (if (= :press kind) :vibe/press :vibe/release) :role a :src b
+                       :input-time (when (= :input b) (- t latency))}
+    :blackout {:event/type :vibe/press :role :blackout}
+    :record {:event/type :recording/toggle}
+    :stop {:event/type :transport/stop}
+    :play {:event/type :transport/play}
+    :binding-blackout {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp t}}
+    :select {:event/type :vibe/select :vibe a}
+    :seek {:event/type :timeline/seek :beat a}
+    :loop {:event/type :timeline/toggle-loop}
+    :option {:event/type :recording/set-option :key (first a) :value (second a)}
+    :tap {:event/type :timing/tap-tempo}
+    :undo {:event/type :edit/undo}
+    :redo {:event/type :edit/redo}
+    :new {:event/type :file/new-project :force? true}
+    nil))
+
+(defn- show-of [state] (get-in state [:ui :dialogs :timeline-cue-editor :show-id]))
+
+(defn- report-problem
+  "Invariants 1, 9 and 12 for report, handled on state as s1 and again as
+   s2."
+  [state s1 s2 report]
+  (let [[a b] (:span report)
+        takes-before (into {} (takes-of state))
+        takes-after (into {} (takes-of s1))
+        items-after (take-items s1)
+        pass? (= :recording/pass-ended (:event/type report))]
+    (or (when pass?
+          (first (for [[sq beat] (:stamps report)
+                       :when (and beat (or (< (double beat) (- (double a) 1e-9)) (> (double beat) (+ (double b) 1e-9))))]
+                   {:invariant 12 :seq sq :beat beat :span (:span report)})))
+        (when-not (= (:chains s1) (:chains s2)) {:invariant 1 :why "handled again, it changed the show"})
+        (when (> (count (get-in s1 [:history :undo-stack])) (inc (count (get-in state [:history :undo-stack]))))
+          {:invariant 1 :why "more than one undo step"})
+        (when pass?
+          (first (for [[k _] takes-before :when (not (contains? takes-after k))] {:invariant 9 :take-gone k})))
+        (when pass?
+          (first (for [[k i] (take-items state)
+                       :when (and (contains? takes-after [(first k) (:track-id i) (:take-id i)])
+                                  (not= i (get items-after k)))]
+                   {:invariant 9 :item-changed k}))))))
+
+(defn- w-deliver
+  "w with the reports due at this tick handled, some twice."
+  [w reports t]
+  (reduce (fn [{:keys [state] :as w} report]
+            (if (:problem w)
+              w
+              (let [[s1 p] (w-run state report t (:rt w))
+                    [s2 _] (w-run s1 report t (:rt w))]
+                (assoc w :state s1 :problem (or p (report-problem state s1 s2 report))))))
+          w
+          reports))
+
+(defn- w-tick
+  "The clock one tick on: show time stepped from the world's state, its
+   reports queued 1-3 ticks late."
+  [{:keys [state rt now pending ^SplittableRandom rnd] :as w}]
+  (let [now (+ (double now) tick)
+        jitter (- (.nextInt rnd 3) 1)
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms jitter)} now)
+        mine (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)
+        others (remove #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)
+        delay-ticks (inc (.nextInt rnd 3))
+        pending (into (vec pending) (map (fn [r] [(+ now (* delay-ticks tick)) r])) mine)
+        [due later] ((juxt filter remove) #(<= (double (first %)) now) pending)
+        w (assoc w :rt runtime :now now :pending (vec later))
+        w (reduce (fn [w r] (if (:problem w) w (let [[s p] (w-run (:state w) r (+ now o-ms) runtime)] (assoc w :state s :problem p))))
+                  w others)]
+    (w-deliver w (map second due) (+ now o-ms))))
+
+(defn- run-step [w [kind n :as step]]
+  (let [t (+ (double (:now w)) o-ms)]
+    (case kind
+      :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
+      :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
+      :arm (let [sid (show-of (:state w))
+                 armed? (contains? (get-in (:state w) [:recording :armed sid]) n)
+                 [s p] (w-run (:state w) {:event/type :recording/arm :show-id sid :track-id n :armed? (not armed?)} t (:rt w))]
+             (assoc w :state s :problem p))
+      ;; New only while a session exists, where it must be refused: one
+      ;; that went through would end the walk's shows
+      :new (if (recording/session (:state w))
+             (let [[s p] (w-run (:state w) {:event/type :file/new-project :force? true} t (:rt w))]
+               (assoc w :state s :problem (or p (when-not (recording/session s) {:invariant :new-waits}))))
+             w)
+      :delete-track (let [[s p] (w-run (:state w) {:event/type :timeline/apply-op :show-id s1 :op {:op :delete-tracks :track-ids [t-hit]}} t (:rt w))]
+                      (assoc w :state s :problem p))
+      (let [state (:state w)
+            event (cond-> (step-event step t)
+                    (#{:seek :loop} kind) (assoc :show-id (show-of state)))
+            lock (when (= :lock kind) {:event/type :vibe/set-show-lock :locked? (not (get-in state [:ui :show-lock?]))})
+            event (or lock event)
+            dark-before? (and (true? (get-in state [:vibe-runtime :blackout?])) (not (true? (get-in state [:playback :playing?]))))
+            session? (some? (recording/session state))
+            taps-before (get-in state [:timing :tap])
+            [s p] (w-run state event t (:rt w))
+            p (or p
+                  (when (and (= :record kind) dark-before? (true? (get-in s [:playback :playing?])))
+                    {:invariant 7 :why "Record lit the output in the dark"})
+                  (when (and (= :press kind) (= :hit n) session? (not= taps-before (get-in s [:timing :tap])))
+                    {:invariant 13 :why "a HIT press tapped the tempo while recording"}))]
+        (assoc w :state s :problem p)))))
+
+(defn- run-walk
+  "{:failure (the first of steps on a fresh world for seed, or nil) :passes
+   (the passes it wrote)}."
+  [seed steps]
+  (with-redefs [random-uuid (walk/counting-uuids)]
+    (loop [w {:state (w-world) :rt show-time/initial-runtime :now 0.0 :pending [] :rnd (SplittableRandom. (long seed))}
+           [step & more] (seq steps)
+           i 0]
+      (cond
+        (:problem w) {:failure (assoc (:problem w) :step (dec i))}
+        (nil? step) {:passes (count (filter (comp :recorded second) (takes-of (:state w))))}
+        :else (let [w (try (run-step w step)
+                           (catch Throwable e (assoc w :problem {:threw (str e) :at step})))
+                    w (if (:problem w) w (if-let [p (check-doc (:state w))] (assoc w :problem p) w))]
+                (recur w more (inc i)))))))
+
+(defn- replay [seed steps] (:failure (run-walk seed steps)))
+
+(deftest recording-walk-test
+  (doseq [seed seeds]
+    (let [rnd (SplittableRandom. (long seed))
+          steps (vec (repeatedly steps-per-seed #(gen-step rnd)))
+          {:keys [failure passes]} (run-walk seed steps)]
+      (is (or failure (pos? (long passes))) (str "seed " seed " recorded no take: the walk walks nothing"))
+      (println "RECORD_FUZZ seed" seed ":" (or passes 0) "recorded takes")
+      (when failure
+        (let [{:keys [steps failure]} (walk/shrink steps #(replay seed %) {:budget 6000})]
+          (is false (str "RECORD_FUZZ_SEED=" seed ": " (pr-str failure) "\nsteps: " (pr-str steps)))))
+      (is (nil? failure)))))
