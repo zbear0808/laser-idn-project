@@ -8,8 +8,8 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 ## Start here
 
 - Items, in this order: **0.2** the jar starts in CI, with one logger; **0.1** CI results you can trust, without decision 25's part; **0.6** the docs test on docs-only pushes; **0.10** a one-shot headless probe for agents.
-- Done: 0.2 (`b72c2f85`, `c71a43bb`).
-- Next is 0.1: the failing fixture tests first, then the fixture.
+- Done: 0.2 (`b72c2f85`, `c71a43bb`); 0.1 (`793b6988`, `58466051`).
+- Next is 0.6: the docs test with `CONTRIBUTING.md` on its list, and the `docs` job.
 - No workflow runs locally: each item's "CI owes" says what only a CI run shows.
 
 ## 0.2 · Start the shipped jar in CI, with one logger
@@ -62,6 +62,17 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 **CI owes.** The whole UI suite at 1000 px with FX errors failing their own test (the integrator's full run first); master's runs no longer cancelled.
 
 ### As built
+- `793b6988` ci: on master the group also names the commit (`github.sha`), with `cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}`. The review's line alone still lets a third push cancel the second's waiting run (GitHub's concurrency docs: "at most one … pending"). The comment quotes 47021315687 and 46999844431 and names decision 25; which tests macOS runs is unchanged. actionlint: clean.
+- `58466051` test(ui): `with-app` mounts `fitted` starter state (`headless-window`, 1000 × 800, in the state and its saved baseline). `app/starter-state` is redefined while it runs, so a test's own `(app/start-test!)` fits too. `menu_bar_test.clj`'s fit is gone.
+  - FX errors: checked as the test ends (at `:end-test-var`, still mounted: screenshot) and after `stop!` (reported with the test bound). What was thrown before the mount, or around a namespace, is logged, not dropped, and no longer reaches `cleanupStages`.
+  - The check is `ui/sync-fx!` (two rounds) and then a no-op `WaitForAsyncUtils/async`, which throws what TestFX holds; `checkException` would wait five rounds a test.
+  - Red first: the window was 1200 × 800 at (−100, 67). The next test's click got the exception thrown before both tests, and the namespace's run then ended in `cleanupStages` with the other one: no summary.
+  - Green: `fixtures-test` (2 tests, 7 assertions), `menu-bar-test` (7, 33), and the sample (dialogs, grid, perform, projectors-layout, rig-strip, timeline-editor, zone-groups-tab: 112 tests, 926 assertions; then setup-dialogs and projector-drivers, whose `ui/shown-text` checks read the main window: 38, 178), 0 failures, 0 errors. No FX error came up, and nothing was logged.
+- **The integrator's full run must watch:**
+  - Every UI test is now 1000 px wide, not 1200. Labels cut off (01 found nine on Vibes) matter only to `ui/shown-text` checks, and those of the main window passed. Tests that build their state from `domains/build-initial-state` (`rig_report_test.clj:40`, `:74`) still mount at 1200 × 800.
+  - "Thrown on the FX thread while its app was mounted" or "unmounted" fails a test that passed before: that is a real error, not the fixture's. "Thrown on the FX thread between tests" is only logged: look at it.
+  - Each test costs two FX rounds more: compare the shards' times with 47021315687's.
+  - Lane E's new UI tests mount under this fixture too.
 
 ## 0.6 · The docs test on docs-only pushes (Q3 steps 1 and 4)
 
