@@ -56,3 +56,14 @@
     (is (= {:op :set-loop :duration model/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
     (is (= {:op :set-length :beats 24.0 :snap? false} (:op (sent timeline "timeline-length" "24"))))
     (is (= {:op :set-tempo :bpm 128.0} (:op (sent timeline "timeline-tempo-bpm" "128"))))))
+
+(deftest start-then-length-before-a-render-keeps-the-typed-length-test
+  ;; Both fields send from the same render. A Length that added the start
+  ;; it rendered trimmed a clip that Start had just moved later down to
+  ;; min-clip-length (plans/2026-12-03-improvement-review/lane-e-views.md
+  ;; § 6 #1)
+  (let [fields (clip-fields)
+        start (sent fields "timeline-clip-start" "3")
+        length (sent fields "timeline-clip-length" "2")
+        clip (first (:items (-> cue (model/apply-op (:op start)) (model/apply-op (:op length)))))]
+    (is (= [3.0 2.0] [(model/clip-start clip) (model/clip-length clip)]))))

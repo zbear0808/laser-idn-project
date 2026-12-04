@@ -672,7 +672,13 @@
   (case op
     :move-clips (move-clips cue o snap-opts)
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    :trim-end (update cue :items update-items-by-id #{(:clip-id o)} #(trim-end % (:to o) snap-opts))
+    ;; A :length ends the clip that far from where it starts now, so a
+    ;; Length sent with a Start before a render keeps the length typed
+    :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
+                      #(trim-end % (if-some [length (:length o)]
+                                     (+ (double (or (clip-start %) 0.0)) (double length))
+                                     (:to o))
+                                 snap-opts))
     :delete-clips (update cue :items #(remove-ids (or % []) (set (:clip-ids o))))
     :duplicate-clips (duplicate-clips cue o)
     :add-clip (let [track-id (insert-track (:tracks cue []) (:track-id o))
