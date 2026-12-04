@@ -817,3 +817,14 @@
     (is (identical? cap (recording/capture-step cap state {:global {:effective-beats 99.0}} 101500 101500))
         "a tick with nothing new gives the runtime itself")
     (is (nil? (recording/capture-step cap (a-recording state) {} 101500 101500)) "a session's log is the session's")))
+
+(deftest capture-takes-what-came-after-the-last-tick-test
+  (testing "RECORD_FUZZ seed 82: a press logged after the clock's last tick is at that tick's beat (the capture's end), so the voice it replaced ends there and is no carry over the whole take"
+    (let [[state cap] (cp-play (a-fresh-world) (cp-taps :hit 100 100750))
+          state (a-run state {:event/type :vibe/press :role :hit :input-time 101500} 101500)
+          {written :state} (cp-capture [state cap] 101500)
+          clips (filter #(= :group (:type %)) (cp-lane written t-hit))
+          presses (filter #(= :press (:type %)) (cp-lane written t-hit))]
+      (is (= [[1.5 1.5]] (mapv (juxt :timeline/start :timeline/duration) clips))
+          "the first voice from its press (41.5, its bar 40 at the cursor's 0) to the second press at the capture (43.0): one clip, not two over the take")
+      (is (= [1.5] (mapv :timeline/start presses)) "the press at the capture's own moment lies at the take's end, outside it"))))

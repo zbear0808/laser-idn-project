@@ -917,6 +917,7 @@
    tick: the capture stamps, the global clock's beats and the runs."
   [rt]
   {:stamps (get-in rt [:capture :stamps])
+   :stamped-to (get-in rt [:capture :stamped-to])
    :tick-beats (double (get-in rt [:global :effective-beats] 0.0))
    :runs (:runs rt)})
 
@@ -1251,18 +1252,26 @@
    the cursor's bar, each entry keeping its place in the global bar. The
    BPM and the transport never change. :quantize is Record Quantization's
    op when it is on. opts {:id} names the take's :recorded :session."
-  [state show-id {:keys [stamps tick-beats runs]} {:keys [t id]}]
+  [state show-id {:keys [stamps stamped-to tick-beats runs]} {:keys [t id]}]
   (let [show (get-in state (shows/show-path show-id))
         rts (when show (routes show (armed state show-id)))]
     (if-let [why (capture-refusal state show rts)]
       {:refusal why}
-      (let [stamps (or stamps {})
+      (let [log (get-in state [:recording :log])
+            ;; What was logged after the clock's last tick is at its beat:
+            ;; the log then agrees with the voices playing now
+            stamps (if (number? stamped-to)
+                     (into (or stamps {})
+                           (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) (double (or tick-beats 0.0))])))
+                           log)
+                     (or stamps {}))
             cut (- (double t) (double capture-window-ms))
-            es (filterv #(and (contains? stamps (:seq %)) (or (not (number? (:t %))) (>= (double (:t %)) cut)))
-                        (get-in state [:recording :log]))
+            es (filterv #(contains? stamps (:seq %)) log)
+            ;; One from before the window counts only for what it left open
+            in-window? #(or (not (number? (:t %))) (>= (double (:t %)) cut))
             captured-to (long (get-in state [:recording :captured-to] 0))
             g-now (reduce max (double (or tick-beats 0.0)) (map #(double (get stamps (:seq %))) es))
-            gs (phrase-start (filter #(> (long (nth % 2)) captured-to) (press-intervals es stamps g-now)))]
+            gs (phrase-start (filter #(> (long (nth % 2)) captured-to) (press-intervals (filterv in-window? es) stamps g-now)))]
         (if (nil? gs)
           {:refusal "Nothing to capture yet: play the pads, then Capture."}
           (let [k (shows/play-key show-id)
@@ -1277,10 +1286,14 @@
                 g-s (- s off)
                 e (max (+ s model/min-clip-length) (+ g-now off))
                 show-beats (into {} (map (fn [x] (let [b (+ (double (get stamps (:seq x))) off)]
-                                                   [(:seq x) (when (>= b s) b)])))
+                                                   [(:seq x) (when (and (>= b s) (in-window? x)) b)])))
                                  es)
                 starts (into {} (keep #(when (= :voice-start (:kind %)) [(:run %) %])) es)
-                open (into {} (remove (fn [[r _]] (contains? starts r))) (live-voices state))
+                ;; A voice playing now whose start the log holds unstamped
+                ;; (before the clock's last restart) is no carry either: its
+                ;; start is on another count
+                logged (into #{} (keep #(when (= :voice-start (:kind %)) (:run %))) log)
+                open (into {} (remove (fn [[r _]] (contains? logged r))) (live-voices state))
                 first-dark (some #(when (= :blackout (:kind %)) %) es)
                 offsets (into {} (map (fn [r]
                                         [r (if-let [rt-run (get runs r)]
