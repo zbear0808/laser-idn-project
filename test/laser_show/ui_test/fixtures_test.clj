@@ -1,10 +1,13 @@
 (ns laser-show.ui-test.fixtures-test
   "with-app, which mounts every UI test's app (ui-test.fixtures): the main
-   window fits JavaFX's headless screen, and an exception on the FX thread
-   fails the test it was thrown in, with that test's screenshot, instead of
-   the next one that uses a robot."
+   window fits JavaFX's headless screen; an exception uncaught on the FX
+   thread or another thread fails the test it was thrown in, with that
+   test's screenshot, instead of the next one that uses a robot; and a mount
+   that throws is an error of the test it was for, which then doesn't run,
+   instead of ending the whole run."
   (:require [clojure.java.io :as io]
             [clojure.test :as t :refer [deftest is use-fixtures]]
+            [laser-show.app :as app]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -64,6 +67,13 @@
                                #(do (Platform/runLater (fn [] (throw (ex-info "f-thrown in its test" {}))))
                                     (ui/sync-fx!)
                                     (is true)))
+        ;; A thread with no handler of its own, as the show clock's or an
+        ;; engine's: its exception goes to the JVM's default handler, TestFX's
+        dies (f-nested-test! nested 'f-a-thread-dies
+                             #(do (doto (Thread. ^Runnable (fn [] (throw (ex-info "f-uncaught on another thread" {}))))
+                                    (.start)
+                                    (.join))
+                                  (is true)))
         ;; A robot's click: TestFX would throw what it still held here
         clicks (f-nested-test! nested 'f-clicks-after-it
                                #(do (ui/click! (ui/robot) "#effects-tab")
@@ -71,16 +81,44 @@
         shot (io/file "test-results/laser-show/ui-test/fixtures-test/f-nested/f-throws-on-the-fx-thread.png")]
     (io/delete-file shot true)
     (try
-      ;; Thrown before either test starts: neither one's
+      ;; Thrown before the tests start: none of theirs
       (Platform/runLater (fn [] (throw (ex-info "f-thrown before the tests" {}))))
       (ui/sync-fx!)
-      (let [reports (f-run-nested [throws clicks])]
-        (is (= [['f-throws-on-the-fx-thread :error "f-thrown in its test"]]
+      (let [reports (f-run-nested [throws dies clicks])]
+        (is (= [['f-throws-on-the-fx-thread :error "f-thrown in its test"]
+                ['f-a-thread-dies :error "f-uncaught on another thread"]]
                (mapv (fn [{:keys [var type actual]}]
                        [(:name (meta var)) type (some-> actual f-root-message)])
                      reports))
-            "only the test that threw fails, and the next one's click doesn't")
+            "only the tests whose exceptions went uncaught fail, and the next one's click doesn't")
+        (is (every? #(= "Uncaught on the FX thread or another thread while its app was mounted" (:message %)) reports))
         (is (.isFile shot) "with its own screenshot, taken while its app was mounted"))
       (finally
         (io/delete-file shot true)
+        (io/delete-file (io/file "test-results/laser-show/ui-test/fixtures-test/f-nested/f-a-thread-dies.png") true)
         (remove-ns 'laser-show.ui-test.fixtures-test.f-nested)))))
+
+(deftest a-mount-that-throws-is-an-error-of-its-test-test
+  (let [nested (doto (create-ns 'laser-show.ui-test.fixtures-test.f-mounts)
+                 (alter-meta! assoc ::t/each-fixtures [fixtures/with-app]))
+        ran (atom [])
+        fails (f-nested-test! nested 'f-its-mount-throws #(swap! ran conj :first))
+        mounts (f-nested-test! nested 'f-mounts-after-it
+                               #(do (swap! ran conj :second)
+                                    (ui/wait-for! (fn [] (some? (ui/main-window))))))
+        start-test! app/start-test!
+        calls (atom 0)]
+    (try
+      (let [reports (with-redefs [app/start-test! (fn [& args]
+                                                    (if (= 1 (swap! calls inc))
+                                                      (throw (ex-info "f-thrown by the mount" {}))
+                                                      (apply start-test! args)))]
+                      (f-run-nested [fails mounts]))]
+        (is (= [['f-its-mount-throws :error "f-thrown by the mount"]]
+               (mapv (fn [{:keys [var type actual]}]
+                       [(:name (meta var)) type (some-> actual f-root-message)])
+                     reports))
+            "the error of the test it was mounting for")
+        (is (= [:second] @ran) "which didn't run; the next one did, on a mount of its own"))
+      (finally
+        (remove-ns 'laser-show.ui-test.fixtures-test.f-mounts)))))

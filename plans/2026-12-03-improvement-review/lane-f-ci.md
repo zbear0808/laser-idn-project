@@ -1,6 +1,6 @@
 # Lane F · CI and tooling
 
-**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `99958c56`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 06 #1, #2, #4, #5, #6, #7, #12, #13; 06 Q1, Q2 (not decision 25's part), Q3 steps 1 and 4, M1
 
 Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the branch `improvement-review/f-ci`: items 0.2, 0.1, 0.6 and 0.10 of its § 3. Each is a tier-1 brief (planning guide, "How much plan"); the findings and proposals are in [06-testing-build-tooling.md](06-testing-build-tooling.md).
@@ -9,6 +9,7 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 
 - Items, in this order: **0.2** the jar starts in CI, with one logger; **0.1** CI results you can trust, without decision 25's part; **0.6** the docs test on docs-only pushes; **0.10** a one-shot headless probe for agents.
 - Done, all four: 0.2 (`b72c2f85`, `c71a43bb`); 0.1 (`793b6988`, `58466051`); 0.6 (`4f951efa`, `ba2f6f50`); 0.10 (`1920a83a`, `4754dae2`, `14d835d3`). Each As built names its tests and results. Nothing was stopped on.
+- The integrator's review of the lane is fixed on `improvement-review/f-fixes` ("Review fixes", last). The repro lines cite `426648c2`, from before the lane.
 - The integrator owes:
   - the whole UI suite under the new `with-app`: 0.1's "must watch" list;
   - the first CI run: the jar's start (0.2), master's runs no longer cancelled (0.1), the `docs` job on a push with code and on a docs-only one (0.6), and the dev-mode step with the probe tests (0.10). Locally, actionlint passed every changed workflow.
@@ -134,3 +135,22 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
   - The PowerShell command hasn't run: there is no Windows machine here.
   - The probe's window is the app's own 1200 × 800 (no fixture fits it), so a probe that goes fullscreen can meet 47019268154's blit error.
   - `helpers.clj` fails kondo at `:59` (`Platform/runLater`) and `:260` (`Thread/sleep`), as at HEAD; CI doesn't lint `.agents/` (06 Q6 step 3).
+
+## Review fixes
+
+The integrator's read-only review of this lane, fixed on `improvement-review/f-fixes`, off `improvement-review/integration` at `99958c56`. Each finding was re-checked there first.
+
+1. **Med: loading `dev/jar_smoke.clj` ran the smoke** (`:101-103`). `dev/` is on the `:dev` classpath, and a REPL's first refresh loads every namespace there: it would mount a test app over the owner's show, then exit the REPL's JVM.
+   - `e18d069f` fix(dev): `-main` runs the smoke. CI calls `clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'`, and the ns has `^{:clojure.tools.namespace.repl/load false}`. NEW `laser-show.jar-smoke-test/loading-the-jar-smoke-only-defines-test`: red first (the top-level `let`, no metadata), then green.
+   - A tools.namespace `refresh` over `dev/`, in a `:mac-arm:dev` JVM: the old file ran the smoke and exited the JVM. The new one returned `:ok`, with no app in test mode, and a `refresh-all` after it didn't load `jar-smoke` again.
+   - On a rebuilt `:mac-arm` uberjar of the merged tree, with the new command: exit 0. With `slf4j-timbre-0.4.1.jar` added to its classpath: exit 1, "not logback's alone".
+2. `e67ef977` test(ui): the fixtures' messages and docstrings say "uncaught on the FX thread or another thread", since TestFX's handler is the JVM's default one. The private helpers are renamed to match (`take-uncaught!`, `drain-uncaught!`, `log-uncaught!`, `uncaught-report`, `uncaught-fails-the-test`). `fx-thread-exception-fails-its-own-test-test` now also lets a plain thread die uncaught in a nested test, and checks the message.
+3. `ee9f8238` ci: `commit-trailers.yml`'s two comments, as the review worded them. The trailers job is byte for byte as it was (`cmp`); actionlint is clean.
+4. `069a0c29` test: NEW `laser-show.test-support.isolation-test/isolated-sets-temp-folders-then-clears-them-test` (after a throw too) and `laser-show.test-support.isolation-test/isolated-leaves-a-set-property-alone-test`, with `f-iso-` helpers. Green, and red against two mutants: an `isolated` that doesn't clear (3 failures), and an `isolate-rig-file!` that overrides a set property (2).
+5. `75e3aacd` test(ui): `with-app` mounts inside its `try`. A mount that throws is an `:error` of its test, which doesn't run (`skip-unmounted`: test-var reports its test at `:begin-test-var`, before the body, and a throw there stops it). NEW `laser-show.ui-test.fixtures-test/a-mount-that-throws-is-an-error-of-its-test-test`: red first (the throw left the fixture, and no later test ran), then green.
+   - `laser-show.ui-test.fixtures-test` 3 tests, 10 assertions; the app lifecycle, add-ons Settings and menu bar tests 27, 238; 0 failures.
+6. `30a491d5` docs(agents): the probe's macOS and PowerShell commands set `JAVA_HOME` and `PATH`; each agent names its own script; the PowerShell lines say they haven't run on Windows; the probe's window is the app's own; the REPL section says Windows has no recipe yet. The macOS lines ran as written (exit 0). `laser-show.docs-test` is green with and without `:dev`.
+- Not done, and why:
+  - The optional move of `headless-window` and `fitted` into test-support, for the probe: its screenshots would then show 1000-px layouts, with labels cut off that a user at 1200 doesn't see (01 found nine on Vibes). The probe keeps the app's default size; the skill says so, with the fullscreen caveat.
+  - A Windows recipe for a background REPL: `Start-Process` can't start the ClojureTools module's `clj` function, and the skill's pid check needs the JVM's own pid. Neither can be tried without a Windows machine.
+- The rule for handler errors since lane A's catch is the integrator's; nothing here waits on it.
