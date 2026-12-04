@@ -16,6 +16,10 @@
      unless -Dlaser-show.rig-file says otherwise, and so is the add-ons
      folder (output.addons/addons-dir), unless -Dlaser-show.addons-dir does
      (test-support.isolation)
+   - strict events, before any test loads (test-support.strict-events): a
+     handler's or an effect's throw goes on to the test that runs the event,
+     where the app would show it as a notice, so no test, a seeded walk's
+     step included, passes over a throw
 
    Directories are skipped here rather than with a default -r because
    cognitect.test-runner ORs -n with -r, so a fixed -r would stop `-n <ns>`
@@ -25,7 +29,8 @@
             [clojure.tools.cli :as cli]
             [clojure.tools.namespace.find :as find]
             [cognitect.test-runner :as runner]
-            [laser-show.test-support.isolation :as isolation]))
+            [laser-show.test-support.isolation :as isolation]
+            [laser-show.test-support.strict-events :as strict-events]))
 
 (defn- accumulate [m k v]
   (update m k (fnil conj #{}) v))
@@ -177,6 +182,7 @@
   (println "If neither -n nor -r is supplied, namespaces ending in '-test' are used."))
 
 (defn -main [& args]
+  (System/setProperty strict-events/property "true")
   (isolation/isolate!)
   (let [{:keys [options arguments errors summary]} (cli/parse-opts args cli-options)]
     (cond

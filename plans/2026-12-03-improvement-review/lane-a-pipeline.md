@@ -7,6 +7,7 @@
 
 - Lane A of the review's six lanes (`00-overview.md` § 4), on `improvement-review/a-pipeline`: items 1.2 (§ 1), 1.17 (§ 2) and 0.3 (§ 3), in that order. Each section is a tier-1 brief with its As built.
 - Done: 1.2 (`18c28d9e`), 1.17 (`7d758d12`), 0.3 (`eee1d283`, `e6387942`). Nothing is next in this lane; § 4 is what the integrator owes.
+- The integrator's review fixes are § 5, on `improvement-review/a-fixes`: strict events in tests (`5c4d5fcb`), `:dev/swap-state` uncaught (`e81f92ad`), and two docstrings (`c30a1faa`).
 
 ## 1. Item 1.2 · Dialogs that only their handlers fill (02 #1, #10; Q1)
 
@@ -56,7 +57,7 @@ Tier 1.
 - `guard-all` wraps each effect in the same catch, so the event's other effects still run. The exceptions are `:state` (a write the write guard refuses must stay loud), `:dispatch` and `:dispatch-n` (a follow-up's own handler and effects are caught where they run) and `:dev/deliver`. The notice for a failing effect names its event: a NEW `ThreadLocal` holds the type of the event whose effects run, set by `with-handler-errors` and put back by `run-inline`. The notice is a path write of `[:ui :notice]` on the event thread, as `:output/write-status` does.
 - One notice per event type per notice lifetime: while the status bar shows that type's notice, another failure adds none, and no new timer.
 
-**Rule to keep.** The write guard still throws on a refused write (`:state` isn't caught). In dev mode the lost-update check also tags the notice's write-back. The show lock stays innermost and refuses as before. An event that doesn't throw gets exactly the effects it got before. An unregistered effect key still throws in cljfx's `wrap-effects`.
+**Rule to keep.** The write guard still throws on a refused write (`:state` isn't caught). In dev mode the lost-update check also tags the notice's write-back. The show lock stays innermost and refuses as before. An event that doesn't throw gets exactly the effects it got before. An unregistered effect key still throws in cljfx's `wrap-effects`. Every test runs with strict events, where a throw goes on as it comes (§ 5).
 
 **Tests** (failing first): `laser-show.events.core-test/a-throwing-handler-shows-a-notice-test` and `laser-show.events.core-test/a-throwing-effect-shows-a-notice-and-the-rest-run-test` (probe a2 as tests). Kept green: `laser-show.events.core-test`, `laser-show.renderer-wiring-test`.
 
@@ -113,7 +114,7 @@ Tier 0.
 
 ## 4. For the integrator
 
-- **Suites:** the full unit and UI suites, once, on the merged tree. 1.17 changes what the running app does when a handler or an effect throws: a UI test that hit a handler error silently before now sees a status-bar notice, and the log has the error.
+- **Suites:** the full unit and UI suites, once, on the merged tree. 1.17 changes what the running app does when a handler or an effect throws. The tests run with strict events (§ 5), so they see each throw as they did on master, but for the three tests of the notice itself.
 - **Sweeps owed** (I ran the default seeds only): `UNDO_FUZZ_SEEDS=200 clj -M:<platform>:test -n laser-show.state.history-walk-test` and `TRANSPORT_FUZZ_SEEDS=200 clj -M:<platform>:test -n laser-show.timeline.transport-walk-test`. Both runners now also check every effect key.
 - **No speed claim:** 1.17 adds a `ThreadLocal` set and a `try` to each event, *unverified* by the scorecard.
 - **Expected conflicts:**
@@ -121,3 +122,34 @@ Tier 0.
   - The routing contract test reads all of `src/`, so after the merge it checks lane D's new show-clock report, and lane C's trigger table. Lane C lists `:preset/apply` as its known exception too.
   - The four UI tests changed in 1.2 and `status_bar_test.clj` (1.17), if another lane edits the same tests.
 - **Outside my lane, not fixed:** none found beyond the review's own findings.
+## 5. Review fixes
+
+On `improvement-review/a-fixes`, off `improvement-review/integration` at `99958c56` (all six lanes merged), for the integrator's review of this lane.
+
+**1. Med · strict events in tests** (the integrator's decision; it replaces the review's `strict-pipeline` idea)
+- **Repro at `99958c56`:** `with-handler-errors` and `guard-all` turned every throw into a notice, tests' events too. A step that threw passed the trigger walk (`test/laser_show/events/trigger_walk_test.clj:273`, its "or throws" check at `:794`), the output-runtime walk (`test/laser_show/backend/output_runtime_walk_test.clj:401`) and `output-lifecycle-test` (`:85`). `ordered-pipeline`'s docstring said otherwise (`events/core.clj:1070-1076`).
+- **`5c4d5fcb`:**
+  - NEW `strict-events?` in `events/core.clj`: while the JVM property `laser-show.strict-events` is true (`Boolean/getBoolean`, read on each call), both catches log as before, then rethrow. The caller gets the throw, or in the app the agent's error handler, and the event's other effects don't run.
+  - `laser-show.test-runner/-main` sets the property before it loads a test, for every alias. The app, the probe and the jar smoke never set it.
+  - NEW `laser-show.test-support.strict-events` (`property`, and `with-strict-events`, which restores the old value in a `finally`). The three tests of the notice turn strict events off for their body.
+  - Docstrings: the ns, `ordered-pipeline`, `with-handler-errors`, `guard-all`, `effect-failed!`, `effects`, and the runner's.
+- **Tests, red first:** NEW `laser-show.events.core-test/strict-events-rethrow-a-handlers-throw-test` and `…/strict-events-rethrow-an-effects-throw-test` (both through `events/event-handler`), and NEW `laser-show.test-runner-test/tests-run-with-strict-events-test`.
+- **Planted throws** (scratch edits, reverted, never committed):
+  - A handler throw on `:vibe/release` and `:projectors/update-settings` in `handlers/handle-event` failed the trigger walk on all three seeds (shrunk to one or two steps), the output-runtime walk, and three `output-lifecycle-test` tests.
+  - An effect throw in `:multi-engine/refresh` failed the output-runtime walk and four `output-lifecycle-test` tests.
+- **Not covered:** `clj -X:test` (the aliases' `:exec-fn`, `deps.edn`) skips `-main`, so it runs without strict events, as it already runs without the runner's isolation (06 #13). 06 Q7 deletes that path.
+
+**2. Low · `:dev/swap-state` among the uncaught effects** (`e81f92ad`)
+- **Repro:** without an app, a `write-state!` whose fn threw logged, wrote "Something went wrong with Write state" into state, and returned nil.
+- **Fix:** it is a state write, so it goes with `:state` in `uncaught`. `dispatch!`'s and `write-state!`'s docstrings say where a throw goes without an app.
+- **Test, red first:** NEW `laser-show.events.core-test/a-write-state-whose-fn-throws-throws-test`, run with strict events off, where the bug showed.
+
+**3. Low · docstrings** (`c30a1faa`)
+- The transport walk's ns docstring lists its effect-key invariant, as the history walk's does.
+- `agent-error-handler` lists what still reaches it: a refused or failed state write, an effect key nothing registers (cljfx's `wrap-effects`), a co-effect's throw, and under strict events any handler's or effect's.
+
+**Runs, all green, focused, after the three fixes:**
+- Unit, in one JVM (118 tests): `trigger-walk-test`, `output-runtime-walk-test`, `output-lifecycle-test`, `history-walk-test`, `transport-walk-test`, `test-runner-test`, `core-test`, `ui-handlers-test` and `routing-contract-test`.
+- Headless UI: `-n laser-show.ui-test.status-bar-test` (4 tests).
+- kondo is clean on every file changed on the branch, and `clj -M:mac-arm:reflection` passes at the baseline.
+- Still owed by the integrator: the full suites, and the 200-seed sweeps (§ 4).

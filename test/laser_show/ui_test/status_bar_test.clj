@@ -5,6 +5,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.state.core :as state]
+            [laser-show.test-support.strict-events :as strict]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
@@ -40,19 +41,22 @@
 
 (deftest a-press-whose-handler-fails-says-so-test
   ;; Improvement review 2026-12-03, 02 #8: mid-show, a press that does
-  ;; nothing must say why to look in the log
-  (let [robot (ui/robot)
-        handle grid/handle]
-    (with-redefs [grid/handle (fn [event]
-                                (if (= :grid/trigger-cell (:event/type event))
-                                  (throw (ex-info "a cue that can't play" {}))
-                                  (handle event)))]
-      (ui/click! robot "#grid-cell-1-0")
-      (ui/assert-text! "#status-notice-text" "Something went wrong with Trigger cell; see the log"))
-    (is (nil? (ui/query "#status-playing")) "nothing plays")
-    (testing "and the next press plays as ever"
-      (ui/click! robot "#grid-cell-1-0")
-      (ui/assert-text! "#status-playing" "A2 square"))))
+  ;; nothing must say why to look in the log. As the app does: the test
+  ;; runner turns strict events on for every test
+  (strict/with-strict-events false
+    (fn []
+      (let [robot (ui/robot)
+            handle grid/handle]
+        (with-redefs [grid/handle (fn [event]
+                                    (if (= :grid/trigger-cell (:event/type event))
+                                      (throw (ex-info "a cue that can't play" {}))
+                                      (handle event)))]
+          (ui/click! robot "#grid-cell-1-0")
+          (ui/assert-text! "#status-notice-text" "Something went wrong with Trigger cell; see the log"))
+        (is (nil? (ui/query "#status-playing")) "nothing plays")
+        (testing "and the next press plays as ever"
+          (ui/click! robot "#grid-cell-1-0")
+          (ui/assert-text! "#status-playing" "A2 square"))))))
 
 (deftest notice-goes-by-itself-after-6-s-test
   (fail-to-open! "first.zip")
