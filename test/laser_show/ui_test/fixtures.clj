@@ -158,6 +158,27 @@
   (log/error "A UI test asked for a real Carabiner connection: refused (stand one in with input.fixtures/with-carabiner)")
   false)
 
+(defn- skip-unmounted
+  "Instead of running tests (with-app's), report error, what mounting its
+   app threw, as an :error of its test, through report, and return the
+   test's var. test-var names its test to report at :begin-test-var, before
+   it runs the test's body: a throw there stops it."
+  [tests report error]
+  (let [skip (Object.)
+        v (try
+            (binding [t/report (fn [m]
+                                 (if (= :begin-test-var (:type m))
+                                   (throw (ex-info "skipped: its app didn't mount" {::skip skip :var (:var m)}))
+                                   (report m)))]
+              (tests))
+            nil
+            (catch Throwable e
+              (when (identical? skip (::skip (ex-data e)))
+                (:var (ex-data e)))))]
+    (binding [t/*testing-vars* (cond-> t/*testing-vars* v (conj v))]
+      (report {:type :error :message "Its app didn't mount, so the test didn't run" :expected nil :actual error}))
+    v))
+
 (defn with-app
   "Each fixture: mounts the app with app/start-test! (starter state, no
    hardware or network services) and unmounts it after the test. The
@@ -171,7 +192,9 @@
    the unmount is an error of the test, with its screenshot while the app is
    mounted (uncaught-fails-the-test, report-unmount-errors!). What was
    uncaught before the mount is logged instead, and not left for the test's
-   first robot action to throw."
+   first robot action to throw. A mount that throws is an error of the test,
+   which then doesn't run (skip-unmounted): nothing is thrown out of this
+   fixture, which would end the whole run."
   [tests]
   (let [starter @#'app/starter-state
         report t/report
@@ -180,11 +203,15 @@
      #(with-redefs [bc/connect no-real-carabiner
                     app/starter-state (fn [] (fitted (starter)))]
         (log-uncaught! (take-uncaught!) "between tests")
-        (app/start-test!)
         (try
-          (ui/sync-fx!)
-          (binding [t/report (uncaught-fails-the-test (screenshot-on-failure report (atom false)) tested)]
-            (tests))
+          (if-let [error (try
+                           (app/start-test!)
+                           (ui/sync-fx!)
+                           nil
+                           (catch Throwable e e))]
+            (reset! tested (skip-unmounted tests report error))
+            (binding [t/report (uncaught-fails-the-test (screenshot-on-failure report (atom false)) tested)]
+              (tests)))
           (finally
             (app/stop!)
             (report-unmount-errors! report @tested)))))))
