@@ -14,7 +14,7 @@ These numbers are from `~/oc-history-analysis/out/` (463 sessions, 11-11 to 12-0
   - 12-01 `dcc0dcce`: one unnamed flake.
   - **Re-run today:** `engine-wire-test` and `streaming-engine-test` (47 tests) pass 3/3 at load 3, and 1/1 next to a 10-thread CPU hog (load 12). They have been hardened since 11-21.
   - The tagged timing tests do still fail under load, as designed. `:test-timing -n laser-show.common.timing-test …` at load 16: `precise-timing-loop-test` max deviation was 4.7 ms against a 1 ms limit.
-- **Load average is the wrong gauge.** Over 88 samples of this planning fleet, the mean was 3.3 cores of CPU in use (`ps` %CPU) against a mean load of 13.0. On macOS the load average reads about 4× the cores in use, so "under 6" means about 1.5 busy cores.
+- **Load average is the wrong gauge.** Over 96 samples of this planning fleet, the mean was 3.1 cores of CPU in use (`ps` %CPU) against a mean load of 12.2. On macOS the load average reads about 4× the cores in use, so "under 6" means about 1.5 busy cores.
 - **Lanes running the full suites.** AGENTS.md:118 (f77c3734, 12-01 20:34) forbids it, but since then lanes have run:
   - the full UI suite 12× in 8 sessions
   - the full unit suite 14× in 10 sessions
@@ -45,10 +45,10 @@ These numbers are from `~/oc-history-analysis/out/` (463 sessions, 11-11 to 12-0
 
 ## Prototype and results
 
-1. **`jvm-slot.sh`** (the fleet's mkdir semaphore, 3 slots). I sampled it every 10 s for about 35 min while the 11 planners ran (`slot-monitor{2,3}.tsv`).
+1. **`jvm-slot.sh`** (the fleet's mkdir semaphore, 3 slots). I sampled it every 10 s for 23 min (136 samples) while the 11 planners ran (`slot-monitor{2,3}.tsv`).
    - Agents complied: the number of JVMs was the slots held plus the stray, almost always.
-   - All 3 slots were held in about 25% of samples. Someone was waiting in about 13% of samples, about 170 agent-seconds in the first 20 min.
-   - **It did not keep the load down.** Mean load was 21, with 50 of 123 samples over 16, and the peak was 91 (15:39) with only 3–4 JVMs running. CPU hit 7.5 of 8 cores. A JVM count says nothing about CPU (a UI JVM uses 0.8–1.2 cores, a bench JVM all 8), and it misses non-JVM load (ci-tools' Docker run, Blender).
+   - All 3 slots were held in 23% of samples. Someone was waiting in 12% of them, 170 agent-seconds in all.
+   - **It did not keep the load down.** Mean load was 19, with 50 of 136 samples over 16, and the peak was 91 (15:39) with only 3–4 JVMs running. CPU hit 7.5 of 8 cores. A JVM count says nothing about CPU (a UI JVM uses 0.8–1.2 cores, a bench JVM all 8), and it misses non-JVM load (ci-tools' Docker run, Blender).
    - It is right for "don't start 38 JVMs", and wrong for "is it quiet enough to time".
 2. **A machine line from inside the JVM** (`clj/machine2.clj`, about 25 lines). It prints `8 cores, load 8.6, other busy JVMs: 84455 (190%)` in 53 ms, and found a deliberately busy JVM.
    - `ProcessHandle.Info.totalCpuDuration` is empty for other processes on macOS, so it uses `ps -axo pid=,pcpu=,comm=`. Without `ps` (Windows) the part about other JVMs is left out.
