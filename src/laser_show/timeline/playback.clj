@@ -5,7 +5,8 @@
    - A timeline may lock its own tempo (:timeline/tempo-bpm); otherwise it
      follows the global BPM like any cue.
    - Each top-level clip renders with clip-local time, so modulators and
-     keyframes start from the clip's start, not the cue trigger.
+     keyframes start from the clip's own beat 0 (its start, less its
+     :timeline/offset), not the cue trigger.
    - A timeline with :timeline/chase :mtc follows incoming MIDI timecode
      (apply-chase), one with :djlink the CDJ that drives the lasers
      (apply-djlink-chase; rekordbox plan R5). The show clock's chase

@@ -1412,14 +1412,14 @@
                             (assoc-in [:ui :timeline-editor u1 :audition] {:t :k1})))
     (let [f (frames (ticks! 2))]
       (is (seq (get f k1)))
-      (is (true? (not= (get f k1) (get f k2))) "the edited show plays its audition, Take 1's square")
+      (is (not= (get f k1) (get f k2)) "the edited show plays its audition, Take 1's square")
       (is (= 65 (count (get-in f [k1 :all]))) "the square")
-      (is (true? (not= 65 (count (get-in f [k2 :all])))) "the other, the main lane's triangle"))
+      (is (not= 65 (count (get-in f [k2 :all]))) "the other, the main lane's triangle"))
     (state/swap-state! assoc-in [:ui :timeline-editor u2 :audition] {:t :k1})
     (testing "another show's audition plays only while the editor shows it"
       (let [f (frames (ticks! 2 50000000))]
-        (is (true? (not= (get f k1) (get f k2))))))
+        (is (not= (get f k1) (get f k2)))))
     (state/swap-state! assoc-in [:ui :dialogs :timeline-cue-editor :open?] false)
     (testing "editor closed: neither"
       (let [f (frames (ticks! 2 100000000))]
-        (is (true? (= (get f k1) (get f k2))))))))
+        (is (= (get f k1) (get f k2)))))))

@@ -325,8 +325,9 @@
    its presets, at any depth, on or off and on muted tracks too, its column's
    default col-target and the show's show-target included; not an item
    that makes no light of its own (takes/no-light-types: a press, an FX or
-   automation item, a BLACKOUT). What \"used by\" and the audience rule
-   count. A cue with no preset draws nowhere: #{}. (routing.refs/cue-refs
+   automation item, a BLACKOUT). An :fx item's reach counts through its
+   effect cell's own refs (the grid cell :fx/cell names), not here. What
+   \"used by\" and the audience rule count. A cue with no preset draws nowhere: #{}. (routing.refs/cue-refs
    is the refs a cue's own data names.)"
   [cue col-target show-target]
   (let [fallback (cue-fallback (:target cue) col-target show-target)

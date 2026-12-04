@@ -259,9 +259,10 @@
         (shift-nested-starts applied))))
 
 (defn with-offset
-  "item with :timeline/offset offset, or without one when it is 0."
+  "item with :timeline/offset offset, or without one when it is within
+   1e-9 of 0 (what is left of a trim's rounding)."
   [item offset]
-  (if (zero? (double offset))
+  (if (< (Math/abs (double offset)) 1e-9)
     (dissoc item :timeline/offset)
     (assoc item :timeline/offset (double offset))))
 
@@ -482,7 +483,8 @@
   "C-2's keys on a top-level item, its :track-id final: a :take-id naming
    no take of its track goes; :take/source only on a main-lane item whose
    source take is on its track; :timeline/offset only when finite and not
-   0. take-ids is {leaf-id #{take-id}}."
+   0, and never below 0 on an :automation item, whose curve has no value
+   before its own beat 0. take-ids is {leaf-id #{take-id}}."
   [item take-ids]
   (if-not (or (contains? item :take-id) (contains? item :take/source) (contains? item :timeline/offset))
     item
@@ -496,47 +498,62 @@
                  (dissoc item :take/source)
                  item)
           offset (:timeline/offset item)]
-      (if (and (contains? item :timeline/offset) (not (and (finite? offset) (not (zero? (double offset))))))
+      (if (and (contains? item :timeline/offset)
+               (not (and (finite? offset) (not (zero? (double offset)))
+                         (not (and (= :automation (:type item)) (neg? (double offset)))))))
         (dissoc item :timeline/offset)
         item))))
 
-(defn- covered? [spans s e]
-  (some (fn [[a b]] (and (<= (double a) s) (<= e (double b)))) spans))
+(def ^:private span-tolerance
+  "A lane item's window is covered by a span it passes by less than this:
+   a cut item's end may land a rounding step past its span's."
+  1e-9)
+
+(defn- covered? [spans ^double s ^double e]
+  (some (fn [[a b]] (and (<= (- (double a) span-tolerance) s) (<= e (+ (double b) span-tolerance)))) spans))
+
+(defn- poking-windows
+  "{[track-id take-id] [[s e] …]} of the lane items no span of their take
+   covers; nil when every one is covered. by-track is takes-by-track."
+  [items by-track]
+  (reduce (fn [acc item]
+            (if-let [k (:take-id item)]
+              (let [t (:track-id item)
+                    s (double (clip-start item))
+                    e (+ s (double (clip-length item)))
+                    spans (some #(when (= k (:id %)) (:spans %)) (get by-track t))]
+                (if (covered? spans s e)
+                  acc
+                  (update acc [t k] (fnil conj []) [s e])))
+              acc))
+          nil
+          items))
 
 (defn- widen-spans
-  "Each take's :spans widened where one of its items pokes out (C-1)."
-  [tracks items]
-  (let [windows (reduce (fn [acc item]
-                          (if-let [k (:take-id item)]
-                            (let [s (double (clip-start item))
-                                  e (+ s (double (clip-length item)))]
-                              (update acc [(:track-id item) k] (fnil conj []) [s e]))
-                            acc))
-                        {}
-                        items)]
-    (if (empty? windows)
-      tracks
-      (letfn [(walk [level]
-                (mapv-identical
-                 (fn [t]
-                   (cond
-                     (track-group? t) (let [children (:items t)]
-                                        (if (sequential? children)
-                                          (let [c' (walk children)] (if (identical? c' children) t (assoc t :items c')))
-                                          t))
-                     (seq (:takes t))
-                     (let [ts (mapv-identical
-                               (fn [take]
-                                 (let [ws (get windows [(:id t) (:id take)])
-                                       spans (:spans take)]
-                                   (if (every? (fn [[s e]] (covered? spans s e)) ws)
-                                     take
-                                     (assoc take :spans (takes/merge-spans (into (vec spans) ws))))))
-                               (:takes t))]
-                       (if (identical? ts (:takes t)) t (assoc t :takes ts)))
-                     :else t))
-                 level))]
-        (walk tracks)))))
+  "Each take's :spans widened where one of its items pokes out (C-1);
+   tracks itself when none does."
+  [tracks items by-track]
+  (if-let [windows (poking-windows items by-track)]
+    (letfn [(walk [level]
+              (mapv-identical
+               (fn [t]
+                 (cond
+                   (track-group? t) (let [children (:items t)]
+                                      (if (sequential? children)
+                                        (let [c' (walk children)] (if (identical? c' children) t (assoc t :items c')))
+                                        t))
+                   (seq (:takes t))
+                   (let [ts (mapv-identical
+                             (fn [take]
+                               (if-let [ws (get windows [(:id t) (:id take)])]
+                                 (assoc take :spans (takes/merge-spans (into (vec (:spans take)) ws)))
+                                 take))
+                             (:takes t))]
+                     (if (identical? ts (:takes t)) t (assoc t :takes ts)))
+                   :else t))
+               level))]
+      (walk tracks))
+    tracks))
 
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
@@ -566,9 +583,10 @@
                                   :id (or new-track-id (random-uuid)))))
            leaf-ids (leaf-track-ids tracks2)
            default-id (:id (first-leaf-track tracks2))
-           take-ids (update-vals (takes-by-track tracks2) #(into #{} (map :id) %))
+           by-track (takes-by-track tracks2)
+           take-ids (update-vals by-track #(into #{} (map :id) %))
            items' (mapv-identical #(normalize-take-keys (normalize-item % leaf-ids default-id) take-ids) items)
-           tracks3 (if (empty? take-ids) tracks2 (widen-spans tracks2 items'))]
+           tracks3 (if (empty? by-track) tracks2 (widen-spans tracks2 items' by-track))]
        (cond-> cue-chain
          (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
          (not (identical? items items')) (assoc :items items'))))))
@@ -933,7 +951,10 @@
 
 (defn- bare
   "x without what a copy may differ in from its source: :id at every
-   depth, and at the top its lane, source, timing and live fields."
+   depth, and at the top its lane, source, timing and live fields. Only
+   :id keys are stripped, so this assumes no item refers to an inner id
+   of its own elsewhere (deep-copy-item would rename that reference too,
+   and it would then differ)."
   [x]
   (walk/postwalk #(if (map? %) (dissoc % :id) %)
                  (dissoc x :take-id :take/source :timeline/start :timeline/duration :timeline/offset
@@ -1133,6 +1154,8 @@
               (remove-lane-items track-id (into #{} (map :id) (:takes track))))
           cue))
 
+      (and (= op :insert-take) (some? take-id) (nil? take)) cue
+
       (= op :insert-take)
       (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) "Take") :spans []}]
         (-> cue
@@ -1305,8 +1328,10 @@
     :set-effect-enabled (update-effects cue o #(update-items-by-id % #{(:effect-instance-id o)}
                                                                  (fn [fx] (assoc fx :enabled? (boolean (:enabled? o))))))
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
+    ;; A move off its lane, as :move-clips with :to-track and no :to-take
     :set-clip-track (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
-                      (update cue :items update-items-by-id #{(:clip-id o)} #(assoc % :track-id (:track-id o)))
+                      (update cue :items update-items-by-id (with-partners (:items cue []) #{(:clip-id o)})
+                              #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id)))
                       cue)
     :set-clip-target (update cue :items set-target (:id o) (:target o))
     :set-track-target (update cue :tracks set-target (:id o) (:target o))

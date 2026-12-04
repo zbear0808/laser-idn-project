@@ -1128,7 +1128,8 @@
     (testing "row 2"
       (is (= ["Take 1" "Take 2"] (take-names row-2)) "no Kept take: v1c and p1c were backed")
       (is (= [[:k2 :v2]] (mapv source-of (main-of row-2))))
-      (is (= (on-lane row-1 :k1) (on-lane row-2 :k1)) "k1 unchanged"))
+      (is (= (on-lane row-1 :k1) (on-lane row-2 :k1)) "k1 unchanged")
+      (is (= [:v2] (mapv :id (on-lane row-2 :k2))) "v2 on k2"))
     (testing "row 3"
       (let [row-3 (record row-2 :k3 [0.0 8.0] [(c :v3 5.0 6.0)] {:mode :overdub})
             k3 (on-lane row-3 :k3)
@@ -1137,7 +1138,9 @@
         (is (= 2 (count k3)))
         (is (and v2' (nil? (:take/source v2')) (not= :v2 (:id v2'))) "a copy of v2c, no source")
         (is (some #(= :v3 (:id %)) k3))
-        (is (= #{[:k3 (:id v2')] [:k3 :v3]} (set (map source-of (main-of row-3))))))))
+        (is (= #{[:k3 (:id v2')] [:k3 :v3]} (set (map source-of (main-of row-3)))))
+        (is (not-any? #(= [:k2 :v2] (source-of %)) (main-of row-3)) "v2c left the main lane")
+        (is (= [:v2] (mapv :id (on-lane row-3 :k2))) "v2 still on k2"))))
   (testing "row 4"
     (let [r (record (tcue (c :m1 6.0 10.0)) :k1 [0.0 8.0] [])
           kept (take-id-named r "Kept 1")]
@@ -1516,3 +1519,37 @@
       (let [old (op-cue (clip :a 0.0 4.0 :t1) (clip :b 0.0 4.0 :t1))]
         (is (= #{:a} (model/with-partners (:items old) #{:a})))
         (is (= [:b] (mapv :id (:items (model/apply-op old {:op :delete-clips :clip-ids #{:a}} q)))))))))
+
+(deftest take-review-fixes-test
+  (testing "a rounding step of offset is no offset"
+    (is (not (contains? (model/with-offset {:id :c} 2.78e-17) :timeline/offset)))
+    (is (= 1e-6 (:timeline/offset (model/with-offset {:id :c} 1e-6))))
+    (is (not (contains? (model/trim-start {:id :c :timeline/start 0.3 :timeline/duration 1.0 :timeline/offset 0.1} 0.2 nil)
+                        :timeline/offset))
+        "0.1 + (0.2 - 0.3) is 2.78e-17, not 0"))
+  (testing "§8.11: inserting beside a take that isn't on the track changes nothing"
+    (is (identical? edits-cue (model/apply-op edits-cue {:op :insert-take :track-id :t :take-id :k9} q))))
+  (testing "an automation item's offset never goes below 0"
+    (let [a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]] :track-id :t
+             :timeline/start 4.0 :timeline/duration 4.0 :timeline/offset -1.0}]
+      (is (not (contains? (first (:items (model/normalize-timeline-cue (tcue a)))) :timeline/offset)))
+      (is (= -1.0 (:timeline/offset (first (:items (model/normalize-timeline-cue (tcue (assoc a :type :preset)))))))
+          "a clip's may")))
+  (testing "a lane item a rounding step past its span doesn't widen it"
+    (let [cue (assoc-in (tcue (c :v 1.0 (+ 8.0 1e-12) :take-id :k1)) [:tracks 0 :takes] [{:id :k1 :spans [[0.0 8.0]]}])]
+      (is (= [[0.0 8.0]] (:spans (first (t-takes (model/normalize-timeline-cue cue))))))))
+  (testing ":set-clip-track is a move off the lane, with the clip's press"
+    (let [cue (model/normalize-timeline-cue (quantize-cue))
+          r (model/apply-op cue {:op :set-clip-track :clip-id :v7 :track-id :t-hit} q)]
+      (is (= [nil nil] [(:take-id (item-by r :v7)) (:take-id (item-by r :p7))]) "both on the main lane")
+      (let [r (model/apply-op cue {:op :set-clip-track :clip-id :v7c :track-id :t2} q)]
+        (is (= [:t2 :t2] [(:track-id (item-by r :v7c)) (:track-id (item-by r :p7c))])))))
+  (testing "backed? strips only :id: an item referring to its own inner id stops being backed when copied"
+    (let [inner #uuid "00000000-0000-4000-8000-0000000000e9"
+          v {:id :v :type :group :track-id :t :take-id :k1 :timeline/start 1.0 :timeline/duration 1.0
+             :items [{:id inner :type :preset :preset-id :circle}] :focus inner}
+          r (record (tcue) :k1 [0.0 8.0] [(dissoc v :take-id)])
+          copy (first (main-of r))]
+      (is (not= inner (:focus copy)) "deep-copy-item renames the reference")
+      (is (not (model/backed? (:items r) copy)) "so such a copy isn't backed: no item kind does this today"))))
+

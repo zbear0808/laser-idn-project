@@ -12,9 +12,12 @@
       cover its window with its origin; a deleted take's or track's items
       are nowhere;
    3. R-4 on the main lane: what a pass or a comp removed or cut was backed
-      before it, or is in a take afterwards, cut to the span, with its
-      origin and otherwise equal; with nothing unbacked to keep, no Kept
-      take; the main lane in the span holds only backed copies; an
+      before it (by the walk's own backed?, not the model's), or is in a
+      take afterwards, cut to the span, with its origin and otherwise
+      equal; with nothing unbacked to keep, no Kept take; the main lane in
+      the span holds only backed copies; everything outside the span or
+      off the track's main lane is unchanged, and a straddling item's
+      first part outside keeps its id, start and origin (C-3); an
       overdub's take holds no copy of a layer its :quiet silenced;
    4. S-1: no target appears that wasn't there, and a new copy's target is
       its source's;
@@ -153,6 +156,17 @@
 
 (defn- by-id [items] (into {} (map (juxt :id identity)) items))
 
+(defn- backed?
+  "The walk's own C-2 \"backed\": the copy's source, found by its
+   :take/source on its track, cut to the copy's window, is the copy under
+   strip, its timing within 1e-9."
+  [items copy]
+  (let [{:keys [take-id item-id]} (:take/source copy)
+        src (when (and take-id (nil? (:take-id copy)))
+              (some #(when (and (= item-id (:id %)) (= take-id (:take-id %)) (= (:track-id copy) (:track-id %))) %) items))
+        cut (when src (model/clip-to src (:timeline/start copy) (end-of copy)))]
+    (boolean (and cut (same-cut? copy cut)))))
+
 (defn- removed-leaves [b a]
   (into #{} (remove (model/leaf-track-ids (:tracks a))) (model/leaf-track-ids (:tracks b))))
 
@@ -169,7 +183,7 @@
         dead-tracks (removed-leaves b a)
         moved (case op
                 :move-clips (if (:to-track step) partners #{})
-                :set-clip-track #{(:clip-id step)}
+                :set-clip-track partners
                 :delete-clips partners
                 #{})
         edited (case op
@@ -239,7 +253,7 @@
           new-lane (filter #(and (= t (:track-id %)) (contains? (conj kept-ids k) (:take-id %)) (not (b-ids (:id %)))) (:items a))
           changed (filter #(and (main? %) (some (partial touches? %) pieces) (not= % (a-by (:id %)))) (:items b))
           needs (for [m changed
-                      :when (not (model/backed? (:items b) m))
+                      :when (not (backed? (:items b) m))
                       piece pieces
                       :let [cut (model/clip-to m (first piece) (second piece))]
                       :when cut]
@@ -254,8 +268,20 @@
        (when (< 1 (count kept)) ["more than one Kept take"])
        (for [n (filter main? (:items a))
              :when (some (partial touches? n) pieces)
-             :when (not (model/backed? (:items a) n))]
+             :when (not (backed? (:items a) n))]
          (str "an unbacked main-lane item in the span afterwards: " (:id n)))
+       (for [m (:items b)
+             :when (not (and (main? m) (some (partial touches? m) pieces)))
+             :when (not= m (a-by (:id m)))]
+         (str "an item outside the span, or off the track's main lane, changed: " (:id m)))
+       (for [m changed
+             :when (not (contains? takes/mark-types (:type m)))
+             :let [outside (reduce takes/subtract [[(:timeline/start m) (end-of m)]] pieces)
+                   [gs] (first (filter (fn [[x y]] (>= (- (double y) (double x)) model/min-clip-length)) outside))
+                   m' (a-by (:id m))]
+             :when gs
+             :when (not (and m' (close? (:timeline/start m') gs) (takes/same-origin? m m')))]
+         (str "a straddling item's outside part lost its id, start or origin: " (:id m)))
        (when (and overdub? heard-pass)
          (for [n new-lane
                :when (= k (:take-id n))
@@ -313,7 +339,7 @@
            :let [k (:take-id item)]
            :when k
            :let [take (some #(when (= k (:id %)) %) (takes-of a (:track-id item)))]
-           :when (not-any? (fn [[s e]] (and (<= (double s) (double (:timeline/start item))) (<= (end-of item) (double e))))
+           :when (not-any? (fn [[s e]] (and (<= (- (double s) 1e-9) (double (:timeline/start item))) (<= (end-of item) (+ (double e) 1e-9))))
                            (:spans take))]
        (str "no span covers a lane item: " (:id item)))
      (for [t (model/leaf-track-ids (:tracks a)) take (takes-of a t) [_ e] (:spans take)
