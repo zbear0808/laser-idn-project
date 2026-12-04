@@ -375,6 +375,25 @@
     (is (= [18.5 20.0] (lane-presses s)) "the show at 21.0 while the global clock is at 44: 41.5 and 43.0 at 18.5 and 20.0")
     (is (= (:playback state) (:playback s)) "the show plays on as it was")))
 
+(deftest capture-overdub-keeps-the-looks-and-curves-it-never-recorded-test
+  (let [fx {:id #uuid "00000000-0000-4000-8000-0000000000f1" :type :fx :name "Look" :effects []
+            :track-id t-hit :timeline/start 8.0 :timeline/duration 8.0}
+        curve {:id #uuid "00000000-0000-4000-8000-0000000000f2" :type :automation :name "Intensity"
+               :slot :slider-1 :points [[0.0 1.0] [8.0 0.5]] :track-id t-hit
+               :timeline/start 8.0 :timeline/duration 8.0}
+        w (-> (rh-world)
+              (assoc-in [:chains :shows s1 :tracks 0 :record :input] #{:hit :fx :fader-1})
+              (update-in [:chains :shows s1 :items] conj fx curve)
+              (assoc-in [:recording :settings :overdub?] true))
+        s (capture! (cap-play w (cap-taps 100750 101500)) 102000)
+        main (remove :take-id (get-in s [:chains :shows s1 :items]))
+        at-9 (fn [type] (some #(and (= type (:type %)) (model/active-at? % 9.0)) main))
+        takes (:takes (model/find-track (get-in s [:chains :shows s1 :tracks]) t-hit))]
+    (is (= [9.5 11.0] (lane-presses s)) "the presses are captured")
+    (is (at-9 :fx) "Capture logs no look, so the show's own look was heard: the main lane still plays it")
+    (is (at-9 :automation) "nor does it sample a fader, so the curve plays on")
+    (is (= ["Capture"] (mapv :name takes)) "and nothing went to a Kept take")))
+
 (deftest capture-empty-window-test
   (let [sc (cap-play (rh-world) [])
         s (capture! sc 102000)]

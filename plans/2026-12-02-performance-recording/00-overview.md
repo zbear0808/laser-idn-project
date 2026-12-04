@@ -1,6 +1,6 @@
 # Performance recording: record the vibe pads into a show, with takes, comping and quantize
 
-**Status:** Ready (2026-12-03: your answers are in §7; Q1 and T1 can start)   **Last verified against:** `426648c2`
+**Status:** Done for Q1–Q4, T1–T2, R1–R2 and P1–P2 (built and merged on `performance-recording/build` (2026-12-04)); T3, R3 and P3 are Future (P3 needs the owner's yes)   **Last verified against:** `8f45affe`
 **Depends on:** none   **Supersedes:** none   **Related findings:** research r08 #15 "record and re-time loops", r07 #9 gesture record and #10 layered looping (`plans/2026-11-21-live-performance-ux/research/`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Ids in the EDN examples are uuids in the app; here they are written as short names (`t-hit`, `k1`).
@@ -25,7 +25,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 | `04-replay-and-automation.md` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 672 |
 | `probes/` | | the four planners' probes, run once at `426648c2` | |
 
-**Next:** build in §6's order, starting with Q1 and T1 side by side. Every decision is answered (§7, 2026-12-03). Two answers changed the plans: BLACKOUT stays inside a recording pass (#11, S-2) and an input from you that changes a look live hands a show's look back to the vibe (#21, narrowed by #30: not HIT or ACCENT; R-8).
+**Next:** T3, R3 and P3 are Future (§6). The as-built notes are in each plan: 01 (Q1–Q4), 02 §16–§17 (R1, R2), 03 §16–§17 (T1, T2), 04 §14–§15 (P1, P2). Still owed: a live check with a pad controller and real lasers.
 
 **How this was made.** Four planners wrote one plan each against the first version of this overview (`d22c700a`), then the plans were cross-checked. §4 and §5 are the result: each change from `d22c700a` names the plan that asked for it. **Reviewed 2026-12-03** by four fresh reviewers, one per plan, against the code at `426648c2` (each plan's Start here says what changed). Among the fixes: Quantize kept durations exact; the capture path finds a pass's boundary before it stamps; resent reports stay one object; BLACKOUT while recording resets no clock; a copy is backed only while it matches its source; an overdub doesn't copy what a pass quieted; a cell holding the Master is never left off a show's frames; negative offsets, so a left edge dragged before the content keeps it in place (#3); HIT doesn't tap the tempo while recording (#29).
 

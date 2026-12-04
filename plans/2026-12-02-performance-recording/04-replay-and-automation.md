@@ -17,7 +17,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 **Nothing in 00 fails.** §11's items 1–11 are in 00 §4 and §5: the press `:role :vibe` for a vibe change; `:cue` pulses taken from recorded clips' origins; the final `:fx` shape; a third new type, `:automation`; S-3 rewritten as a rule about structure (today the Master isn't the last effect of the grid's chain: map order, probe v24); and what the capture path must record (§12). Items 12–15, the review's, aren't yet.
 
-**Next is** P1, after R1, T1 and Q1 (00 §6): §13 is answered (2026-12-03), Q-P1 with your change and the rest as recommended. P1's code needs only the shapes in §7.1 and fixture shows, so it could be built beside R1 if you want; D-3 puts it after. R1 and T1 should first take §11.12–§11.15.
+**Next is** P3 (Future): it needs the owner's yes on Q-P3 (zone patterns and Map cycles at replay, and a replay-time audience check). P1's as built is §14, P2's §15.
 
 **Reviewed 2026-12-03:** checked against `426648c2`, with probe `probes/review-pr-p_tables.clj` (§7.3, §7.4 and §7.6's tables hold; before a wrap a show's view equals `pulses/stamp` + `pulses/view` of the same presses, 200 seeds). A vibe change's pulse is recorded as `:pulse? false`, since `:from nil` also pulses live; the FX set's zone patterns stay off a show's frames too, but never a Master; the dimmer runs without a look; `thin` measures in value; lane FX groups compare their takes, so an overdub copy can't join; per-show fader refs; the replay stage after R1's; presses before a loop drop out once it wraps; citations, fixture F and tests fixed. Open across plans: §11.12–§11.15; a concern on Q-P1 in §13.
 

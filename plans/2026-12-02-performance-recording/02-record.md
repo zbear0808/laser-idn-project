@@ -1,6 +1,6 @@
 # Performance recording, PR-R: Record
 
-**Status:** In progress (2026-12-04: R1 built on `performance-recording/r1`, `5397c25d`…, §16; R2 built on `performance-recording/r2`, `90bf7039`…, §17; R3 is Future)   **Last verified against:** `426648c2`
+**Status:** Done for R1 (§16) and R2 (§17), built and merged on `performance-recording/build` (2026-12-04); R3 is Future   **Last verified against:** `8f45affe`
 **Depends on:** performance-recording/T1 (`model/add-take`, `takes/reusable-take`, `:timeline/offset`, the "what plays" filter, take lanes that don't play), performance-recording/Q1 (`model/quantize-items` with `:pass`, the `:quantize` op)   **Supersedes:** none   **Related findings:** r08 #15 "record and re-time loops", r07 #9 and #10 (`plans/2026-11-21-live-performance-ux/research/`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md:15`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. "00" is `00-overview.md`, "01" `01-quantize.md` (PR-Q), "03" `03-takes-and-comping.md` (PR-T) and "04" `04-replay-and-automation.md` (PR-P), all in this folder. Ids in the examples are short names, as in 00. The capture path's detail is in `02a-capture-path.md` (02a). "Review probe n" is `probes/review-pr-r_capture.clj` (§1).
@@ -26,7 +26,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 
 **Reviewed 2026-12-03:** citations checked at `426648c2`. Fixed: the clock finds a pass's boundary before it stamps, so every stamp lies in its pass (02a §3–§4); a resent report is one object, 0.6 µs a tick for 10 000 stamps (review probe 1); while a session exists BLACKOUT's restart resets no clock, so grid cues and other shows keep their phase (§11 S-2); a take written into a CDJ show is no pass boundary (probe 4); an open voice's offset counts its phase offset (probe 2); a loop switched on under the playhead is a jump, not a wrap (probe 3); a voice clip's children keep their windows; `wrap-capture` sits outside `wrap-normalize-timelines`; New and Open wait for the last take; the count-in, Record from a binding and edits mid-pass have rules (§6, §7.1, §11); tests compare durations to 1e-9 (probe 5). 04 §11.12–§11.15 are folded in: `:pulse? false`, takes that line up, the shapes, overdub's quiet layers. Cross-plan asks are §12 o–t.
 
-**Next is:** R1, once T1 and Q1 are in. Read §4's workflow, 02a §2–§4 and §7.2 first.
+**Next is:** R3 (Future, after its own S-1 decision, Q-R8). R1's as built is §16, R2's §17.
 
 ## 0. The frozen contract (tier 2)
 

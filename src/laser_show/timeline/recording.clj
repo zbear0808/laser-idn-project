@@ -1397,7 +1397,11 @@
                 mode (if (:overdub? settings) :overdub :replace)
                 {show' :show :keys [order per-track]}
                 (lay-takes show rts by-role [s e]
-                           {:mode mode :quiet (pass-quiet {:routes rts :mode mode})
+                           ;; Capture logs no look and samples no fader, so an
+                           ;; overdub must not count the show's own look or
+                           ;; curves as unheard and move them to a Kept take
+                           {:mode mode :quiet (some-> (pass-quiet {:routes rts :mode mode})
+                                                      (assoc :fx? false :slots #{}))
                             :recorded {:session cap-id :pass 1}
                             :plan-of (fn [_ order] (into {} (map (fn [tr] [tr {:id (random-uuid) :name "Capture"}])) order))})
                 grid (get-in state [:ui :timeline-prefs :quantize :record])]

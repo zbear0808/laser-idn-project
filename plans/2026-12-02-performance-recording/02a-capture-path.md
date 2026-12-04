@@ -1,6 +1,6 @@
 # PR-R detail: the capture path
 
-**Status:** Ready (2026-12-03: as `02-record.md`; reviewed 2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (built with R1 and R2, built and merged on `performance-recording/build` (2026-12-04))   **Last verified against:** `8f45affe`
 **Depends on:** performance-recording/T1, performance-recording/Q1 (as `02-record.md`)   **Supersedes:** none
 
 This is the detail of `02-record.md` (PR-R) for 00 C-5: how what a pass records gets its show beats and reaches the document. 02 is the plan: its §4–§8 name the namespaces, state, events and tests that these rules become. Paths are under `src/laser_show/`. **NEW** marks what doesn't exist yet. "Review probe n" is `probes/review-pr-r_capture.clj`, run at `426648c2` on this Mac (arm64), with other JVMs running.
