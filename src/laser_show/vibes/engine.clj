@@ -617,10 +617,12 @@
 
 (defn release-unbound
   "state with the input's holds of each role the trigger map lost a binding
-   of since was (the trigger map before an edit) let go of, as release-all
-   lets go of them for an input's keys (:only :input, :roles): a learn
-   moved the role to another key, or Clear took it, so that key's release
-   would reach nothing. A pad's hold stays: its release still comes."
+   of since was (the trigger map before an edit) let go of now, as
+   release-all lets go of them for an input's keys (:only :input, :roles):
+   a learn moved the role to another key, or Clear took it. That key keeps
+   its activation, so its release still comes as the role's :vibe/release
+   (events/handlers/triggers.clj, resolve-action) and ends whatever holds
+   the role by then. A pad's hold stays: its release still comes."
   [state was t]
   (let [now (get-in state [:config :input :trigger-map])
         lost? (fn [role]
