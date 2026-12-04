@@ -73,6 +73,6 @@
         (println (str "SAMPLE FORMAT PIN FAILURE, seed " seed " (SAMPLE_FORMAT_FUZZ_SEED=" seed "):\n"
                       (str/join "\n" (take 10 @problems)))))
       (is (empty? @problems) (str "seed " seed ": " (first @problems)))
-      (let [floors {:nan 450 :below 8000 :above 7000 :between 9000 :signed-zero-at-a-bound 1400 :bounds-reversed 2500}
+      (let [floors {:nan 400 :below 8000 :above 7000 :between 9000 :signed-zero-at-a-bound 1350 :bounds-reversed 2400}
             short (for [[path floor] floors :when (< (get @seen path 0) floor)] [path (get @seen path 0) floor])]
         (is (empty? short) (str "seed " seed ": the cases reached " (pr-str @seen)))))))

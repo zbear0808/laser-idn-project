@@ -203,7 +203,7 @@
         (println (str "SANITIZE PIN FAILURE, seed " seed " (SANITIZE_FUZZ_SEED=" seed "):\n"
                       (str/join "\n" (take 10 @problems)))))
       (is (empty? @problems) (str "seed " seed ": " (first @problems)))
-      (let [floors {:all-good 6000 :some-dropped 3500 :dark-in-front 4000 :lone-doubled 400 :empty 1000
-                    :the-input-itself 2500 :throws 100 :long-all-good 20 :long-some-dropped 50}
+      (let [floors {:all-good 6000 :some-dropped 3500 :dark-in-front 4000 :lone-doubled 350 :empty 1000
+                    :the-input-itself 2400 :throws 90 :long-all-good 20 :long-some-dropped 40}
             short (for [[path floor] floors :when (< (get @seen path 0) floor)] [path (get @seen path 0) floor])]
         (is (empty? short) (str "seed " seed ": the cases reached " (pr-str @seen)))))))

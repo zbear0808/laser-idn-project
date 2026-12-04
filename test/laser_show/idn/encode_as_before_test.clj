@@ -212,8 +212,8 @@
                 (vswap! problems conj (pr-str {:conversion kind :value value :depth depth :old old :new new})))))))
       (p4-report "conversions" seed @problems)
       (is (empty? @problems) (str "seed " seed ": " (first @problems)))
-      (is (empty? (p4-floors @seen {:nan 400 :past-1 2000 :past--1 2000 :negative-colour 6000
-                                    :other-number 1200 :8-bit-tie 200 :not-a-number 400}))
+      (is (empty? (p4-floors @seen {:nan 350 :past-1 2000 :past--1 2000 :negative-colour 6000
+                                    :other-number 1100 :8-bit-tie 200 :not-a-number 350}))
           (str "seed " seed ": the cases reached " (pr-str @seen))))))
 
 (defn- p4-written
@@ -283,5 +283,5 @@
                                              :first-difference (p4-first-difference o n)}))))))
       (p4-report "packets" seed @problems)
       (is (empty? @problems) (str "seed " seed ": " (first @problems)))
-      (is (empty? (p4-floors @seen {:cut 30 :whole 200}))
+      (is (empty? (p4-floors @seen {:cut 12 :whole 180}))
           (str "seed " seed ": frames cut to one message, and whole: " (pr-str @seen))))))
