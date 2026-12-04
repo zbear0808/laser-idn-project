@@ -697,8 +697,9 @@
         (is (= nova-laser (get-in set-up [:projectors :projector-acme-nova-NV-00123-0])))))))
 
 (deftest zone-data-survives-save-and-load-test
-  (testing "zones plan Z4: your maps, the zones' labels, the grid's column defaults and the show's"
-    (let [maps {:map/custom-1 {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}}}
+  (testing "zones plan Z4: your maps (with Past the lanes, zones revisions ZV2), the zones' labels, the grid's column defaults and the show's"
+    (let [maps {:map/custom-1 {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}
+                               :past-lanes :graphics}}
           show (-> (domains/build-initial-state)
                    (assoc :zone-maps maps)
                    (assoc-in [:zones :labels] {:zone/a "Beams"})

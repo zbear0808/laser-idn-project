@@ -218,6 +218,43 @@
             (is (= :map/unison (get-in sel [:ui :zone-maps :selected])))
             (is (= (history/undo-label (:history s6)) (history/undo-label (:history sel))))))))))
 
+(deftest set-past-lanes-test
+  (let [s1 (run (fresh) {:event/type :zone-maps/create})
+        id (get-in s1 [:ui :zone-maps :selected])]
+    (testing "zones revisions ZV2 (§6): where the zones past your map's lanes go, All or a group"
+      (let [s2 (run s1 {:event/type :zone-maps/set-past-lanes :map id :target :all})]
+        (is (= :all (get-in s2 [:zone-maps id :past-lanes])))
+        (is (= "Edit Zone Map" (history/undo-label (:history s2))) "an undo step")
+        (is (true? (get-in s2 [:project :dirty?])) "unsaved")
+        (is (= :graphics (get-in (run s2 {:event/type :zone-maps/set-past-lanes :map id :fx/event {:id :graphics}})
+                                 [:zone-maps id :past-lanes]))
+            "from the chip's menu, a group in normal form")
+        (testing "nil: nowhere again, and the key goes"
+          (let [s3 (run s2 {:event/type :zone-maps/set-past-lanes :map id :target nil})]
+            (is (not (contains? (get-in s3 [:zone-maps id]) :past-lanes)))
+            (is (= "Edit Zone Map" (history/undo-label (:history s3))))))
+        (testing "an undo takes it back"
+          (is (nil? (get-in (run s2 {:event/type :edit/undo}) [:zone-maps id :past-lanes]))))
+        (testing "a zone, a union or a built-in map: nothing"
+          (is (= (:zone-maps s2) (:zone-maps (run s2 {:event/type :zone-maps/set-past-lanes :map id :target :zone/b}))))
+          (is (= (:zone-maps s2) (:zone-maps (run s2 {:event/type :zone-maps/set-past-lanes :map id :target [:all :graphics]}))))
+          (is (= (:zone-maps s2) (:zone-maps (run s2 {:event/type :zone-maps/set-past-lanes :map :map/left-right :target :all}))))
+          (is (nil? (get-in (run s2 {:event/type :zone-maps/set-past-lanes :map :map/left-right :target :all})
+                            [:zone-maps :map/left-right]))
+              "Left / Right stays derived"))))))
+
+(deftest duplicate-copies-past-lanes-test
+  (testing "zones revisions ZV2: a copy keeps where the zones past the lanes go"
+    (let [u (run (fresh) {:event/type :zone-maps/duplicate :map :map/unison})
+          u-id (get-in u [:ui :zone-maps :selected])]
+      (is (= {:name "Unison copy" :lanes [:all] :past-lanes :all :overrides {}} (get-in u [:zone-maps u-id]))
+          "a copy of Unison sends every zone to All, as Unison does")
+      (let [s (run (assoc-in u [:zone-maps u-id :past-lanes] :graphics) {:event/type :zone-maps/duplicate :map u-id})]
+        (is (= :graphics (get-in s [:zone-maps :map/custom-2 :past-lanes])) "and of yours"))
+      (is (not (contains? (get-in (run (fresh) {:event/type :zone-maps/duplicate :map :map/left-right}) [:zone-maps :map/custom-1])
+                          :past-lanes))
+          "Left / Right has none, nor does its copy"))))
+
 (deftest delete-map-asks-first-test
   (let [s (-> (with-sweep)
               (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 48}] {:type :zone-map :target :map/custom-1})
