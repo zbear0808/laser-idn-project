@@ -803,29 +803,33 @@
 
 (def ^:private timing-keys
   "The keys an op gives a time, a length or a tempo in (and :move-effect its
-   index, :to)."
+   index, :to): each must be nil or a number (finite-numbers?). A new op's
+   timing key goes here, so text there is refused too. Only an op's
+   top-level values are checked: a timing number nested deeper, such as
+   :add-take's :take or :quantize's :pass :span, needs the op's own check."
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
-(defn- finite-timing?
-  "Is each of op's timing-keys nil or a finite number? Any other value
-   (NaN, an infinity, text) would go into the show as it is, or throw."
+(defn- finite-numbers?
+  "Is every number at op's top level finite, and each of its timing-keys
+   nil or a number? A NaN or an infinity under any key (:at, :grid, :index,
+   :fps as well as the timing-keys), or text where a time belongs, would
+   go into the show as it is, or throw. No op has a non-finite number for
+   a reason."
   [op]
-  (every? (fn [k]
-            (let [v (get op k)]
-              (or (nil? v) (and (number? v) (Double/isFinite (double v))))))
-          timing-keys))
+  (and (every? (fn [v] (or (not (number? v)) (Double/isFinite (double v)))) (vals op))
+       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
 
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
    (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
-   and so does an op with a time, a length or a tempo that isn't nil or a
-   finite number (finite-timing?), so every timing number in a show stays
-   finite.
+   and so does an op with a number that isn't finite, or a time, a length
+   or a tempo that isn't a number (finite-numbers?), so every timing
+   number in a show stays finite.
    opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
    ignores snapping (e.g. Shift held during a drag)."
   ([cue op] (apply-op cue op nil))
   ([cue op opts]
-   (if-not (finite-timing? op)
+   (if-not (finite-numbers? op)
      cue
      (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
        ;; Ops that find nothing to change may still rebuild maps; return the

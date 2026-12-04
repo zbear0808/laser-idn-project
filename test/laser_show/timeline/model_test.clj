@@ -385,6 +385,16 @@
                   {:op :set-tc-start :seconds ##NaN}
                   {:op :nudge-alignment :ms ##-Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
+      ;; An op performance recording adds keeps a time under its own key
+      ;; (:split-clips :at, :comp :end, :quantize :grid): it can't reopen
+      ;; the hole by being left out of the list. :index and :fps too
+      (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
+                  {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
+                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
+                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
+                  {:op :set-tc-fps :fps ##Inf}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "finite numbers still apply, and nil still clears"
       (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
       (is (= 999.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 5000} q))) "clamped, as before")
