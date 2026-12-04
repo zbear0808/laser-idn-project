@@ -359,3 +359,51 @@
           (doseq [low? [true false]]
             (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
               (is (= low? (:low? (fg/smooth prev fit))) "a frame with no lit point never sets or clears low"))))))))
+
+
+;; Thinning as it was before its indexes were primitive (plans/2026-12-04-frame-copying)
+
+(defn- thinned-as-before
+  "fit-guard/thin as 8b3f8bac had it, boxed indexes and all: what the
+   primitive one must still give."
+  [frame k]
+  (let [frame (vec frame)
+        mask (fg/keep-mask frame)
+        lit? (complement t/blanked?)
+        runs (let [n (count frame)]
+               (loop [i 0 run (transient []) runs (transient [])]
+                 (if (= i n)
+                   (persistent! (cond-> runs (pos? (count run)) (conj! (persistent! run))))
+                   (if (lit? (nth frame i))
+                     (recur (inc i) (if (aget ^booleans mask i) run (conj! run i)) runs)
+                     (recur (inc i) (transient [])
+                            (cond-> runs (pos? (count run)) (conj! (persistent! run))))))))
+        shares (fn [k counts]
+                 (let [total (reduce + counts)
+                       base (mapv #(quot (* k %) total) counts)
+                       rems (mapv #(rem (* k %) total) counts)
+                       extra (set (take (- k (reduce + base))
+                                        (sort-by (fn [i] [(- (long (rems i))) i]) (range (count counts)))))]
+                   (into [] (map-indexed (fn [i b] (if (extra i) (inc b) b))) base)))
+        total (reduce + (map count runs))
+        k (min (long k) total)]
+    (if (<= k 0)
+      frame
+      (let [gone (boolean-array (count frame))]
+        (doseq [[run q] (map vector runs (shares k (mapv count runs)))
+                :let [c (count run)]]
+          (dotimes [j c]
+            (when (> (quot (* (inc j) q) c) (quot (* j q) c))
+              (aset gone (long (nth run j)) true))))
+        (into [] (keep-indexed (fn [i p] (when-not (aget gone i) p))) frame)))))
+
+(deftest thin-takes-out-the-points-it-did-test
+  (let [rng (java.util.Random. 20261204)]
+    (dotimes [_ 2000]
+      (let [frame (random-frame rng)
+            n (count frame)]
+        (doseq [k [0 1 2 (quot n 7) (quot n 3) (quot n 2) n (* 2 n) (.nextInt rng (inc (* 2 n)))]]
+          (is (= (thinned-as-before frame k) (fg/thin frame k)) (str k " of " n " points")))))
+    (is (= (thinned-as-before keeper-frame 2) (fg/thin keeper-frame 2)) "the keeper frame")
+    (is (= [] (fg/thin [] 5)) "no points")
+    (is (= (vec (repeat 4 (dark 0.0 0.0))) (fg/thin (repeat 4 (dark 0.0 0.0)) 3)) "dark only: nothing to take")))

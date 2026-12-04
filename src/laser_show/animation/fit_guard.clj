@@ -83,6 +83,40 @@
     (< (+ (* ax bx) (* ay by))
        (* corner-cos (Math/sqrt (+ (* ax ax) (* ay ay))) (Math/sqrt (+ (* bx bx) (* by by)))))))
 
+(defn- scan
+  "One pass over frame, a vector, in order: [lit kept], boolean arrays of
+   which points are lit and which thinning must keep (keep-mask). Each
+   point is read once, with its neighbours, so a frame of thousands isn't
+   walked by index three times over."
+  [frame]
+  (let [n (count frame)
+        lit (boolean-array n)
+        kept (boolean-array n)
+        last-i (dec n)]
+    (when (pos? n)
+      (let [it (.iterator ^java.util.List frame)
+            first-p (.next it)]
+        (loop [i 0
+               prev nil
+               p first-p
+               prev-lit? false
+               p-lit? (lit? first-p)]
+          (let [next (when (< i last-i) (.next it))
+                next-lit? (boolean (and (< i last-i) (lit? next)))]
+            (aset lit i (boolean p-lit?))
+            (aset kept i (boolean
+                          (or (not p-lit?)
+                              (zero? i)
+                              (= i last-i)
+                              (not prev-lit?)
+                              (not next-lit?)
+                              (same-place? p prev)
+                              (same-place? p next)
+                              (corner? prev p next))))
+            (when (< i last-i)
+              (recur (inc i) p next p-lit? next-lit?))))))
+    [lit kept]))
+
 (defn keep-mask
   "Which points of frame thinning must keep, as a boolean array: every
    blanked point; the first and last point of each lit run (a maximal
@@ -90,37 +124,30 @@
    to 1e-6); and corners, where the line turns by more than 45° (against the
    original neighbours). A colour change isn't kept."
   ^booleans [frame]
-  (let [frame (vec frame)
-        n (count frame)
-        mask (boolean-array n)]
-    (dotimes [i n]
-      (let [p (nth frame i)]
-        (aset mask i
-              (boolean
-               (or (not (lit? p))
-                   (zero? i)
-                   (= i (dec n))
-                   (let [prev (nth frame (dec i))
-                         next (nth frame (inc i))]
-                     (or (not (lit? prev))
-                         (not (lit? next))
-                         (same-place? p prev)
-                         (same-place? p next)
-                         (corner? prev p next))))))))
-    mask))
+  (second (scan (vec frame))))
 
 (defn- removable-runs
-  "The indexes of the points mask doesn't keep, a vector for each lit run,
-   in frame order."
-  [frame ^booleans mask]
-  (let [n (count frame)]
-    (loop [i 0 run (transient []) runs (transient [])]
+  "The indexes of the points thinning may take (lit, and not kept), in
+   frame order, by lit run: [idx ends], idx every such index and ends where
+   each lit run that has any ends in idx (exclusive), so run r is idx from
+   ends[r-1] (0 for the first) to ends[r]. Primitive arrays: a frame over
+   its budget can have thousands of them."
+  [^booleans lit ^booleans kept]
+  (let [n (alength lit)
+        idx (int-array n)
+        ends (int-array n)]
+    (loop [i 0 m 0 runs 0 start 0]
       (if (= i n)
-        (persistent! (cond-> runs (pos? (count run)) (conj! (persistent! run))))
-        (if (lit? (nth frame i))
-          (recur (inc i) (if (aget mask i) run (conj! run i)) runs)
-          (recur (inc i) (transient [])
-                 (cond-> runs (pos? (count run)) (conj! (persistent! run)))))))))
+        [idx (java.util.Arrays/copyOf ends (int (if (> m start) (do (aset ends runs (int m)) (inc runs)) runs)))]
+        (if (aget lit i)
+          (if (aget kept i)
+            (recur (inc i) m runs start)
+            (do (aset idx m (int i))
+                (recur (inc i) (inc m) runs start)))
+          (if (> m start)
+            (do (aset ends runs (int m))
+                (recur (inc i) m (inc runs) m))
+            (recur (inc i) m runs start)))))))
 
 (defn- shares
   "k shared among runs in proportion to counts, by largest remainder (ties
@@ -134,20 +161,33 @@
     (into [] (map-indexed (fn [i b] (if (extra i) (inc b) b))) base)))
 
 (defn- thin-with
-  [frame ^booleans mask k]
+  [frame k]
   (let [frame (vec frame)
-        runs (removable-runs frame mask)
-        total (reduce + (map count runs))
-        k (min (long k) total)]
+        n (count frame)
+        [lit kept] (scan frame)
+        [^ints idx ^ints ends] (removable-runs lit kept)
+        runs (alength ends)
+        total (if (pos? runs) (aget ends (dec runs)) 0)
+        k (min (long k) (long total))]
     (if (<= k 0)
       frame
-      (let [gone (boolean-array (count frame))]
-        (doseq [[run q] (map vector runs (shares k (mapv count runs)))
-                :let [c (count run)]]
-          (dotimes [j c]
-            (when (> (quot (* (inc j) q) c) (quot (* j q) c))
-              (aset gone (long (nth run j)) true))))
-        (into [] (keep-indexed (fn [i p] (when-not (aget gone i) p))) frame)))))
+      (let [gone (boolean-array n)
+            qs (shares k (mapv (fn [r] (- (aget ends r) (if (zero? r) 0 (aget ends (dec r))))) (range runs)))
+            it (.iterator ^java.util.List frame)]
+        (loop [r 0 start 0]
+          (when (< r runs)
+            (let [end (long (aget ends r))
+                  c (- end start)
+                  q (long (nth qs r))]
+              (dotimes [j c]
+                (when (> (quot (* (inc j) q) c) (quot (* j q) c))
+                  (aset gone (aget idx (+ start j)) true)))
+              (recur (inc r) end))))
+        (loop [i 0 out (transient [])]
+          (if (< i n)
+            (let [p (.next it)]
+              (recur (inc i) (if (aget gone i) out (conj! out p))))
+            (persistent! out)))))))
 
 (defn thin
   "frame with up to k of the points keep-mask doesn't keep taken out, all of
@@ -156,7 +196,7 @@
    evenly along it: of a run's c removable points with share q, the j-th
    goes when ⌊(j+1)·q/c⌋ > ⌊j·q/c⌋. Always a subsequence of frame."
   [frame k]
-  (thin-with frame (keep-mask frame) k))
+  (thin-with frame k))
 
 (defn dim
   "frame with r, g and b times factor; dark points stay dark."
