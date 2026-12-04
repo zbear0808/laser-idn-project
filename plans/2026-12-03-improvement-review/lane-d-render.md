@@ -1,6 +1,6 @@
 # Lane D · render and time: the 2026-12-03 review's items 1.16, 1.19, 1.20, 1.23 and 0.8
 
-**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 03 #2, #3, #4, #5, #7, #16, #18; 03 QW2, QW3, QW4, QW6, QW8 (its safety seed), MR2 step 1
 
 Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement-review/d-render` from `47434a57` (master `426648c2` and the review's docs). Each item is a tier-1 brief (`.agents/rules/planning-guide.md`). Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. Contact sheets go to `debug-output/lane-d/<item>-<what>-<commit>.png` (gitignored), from the scratch script `lane-d/sheets.clj`; the "before" ones are at `47434a57`.
@@ -8,8 +8,8 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 ## Start here
 
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
-- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16, 1.19, 1.20 and 1.23 are built.
-- Next is 0.8: the safety zone's random checks take a seed and shrink.
+- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. All five items are built, each with its As built below.
+- Next is the integrator's: the suites and the sweeps owed, then the merge (For the integrator).
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
@@ -96,8 +96,17 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 
 ### As built
 
-Nothing yet.
+- **Commit:** `8806a59c`, with the `Safety-reviewed:` trailer; the workflow's trailer script, run locally over `47434a57..8806a59c`, warns of nothing.
+- **Tests:** `laser-show.animation.safety-test` before and after: 17 tests, 426,124 assertions, 0 failures, the same count to the assertion. `SAFETY_FUZZ_SEED=7` (409,755 assertions) and `SAFETY_FUZZ_SEEDS=2` (794,826) green. A planted check ("nothing right of 0.5", removed again) printed `case 2 of 2000`, shrunk to 0 blocked areas and 1 point, and its other 742 failures reported as ever.
 
 ## For the integrator
 
-Nothing yet.
+- **Suites:** none run here: the full unit and UI suites on the merged tree. Run here, in one JVM: the 23 namespaces of the items and their neighbours (show-time, cue-timing, playback, timing-handlers, effects, transport-walk, calibration, modulation, safety, effects-coverage, registry-property, keyframes, intensity, modulator-handlers, keyframe-handlers, show-clock, multi-engine, legacy-shows, contact-sheet, frame-service, effect-presets, events core, docs): 488 tests, 430,090 assertions, 0 failures. kondo on `src test`: 0 errors, 0 warnings. The reflection check passes at its baseline. The scorecard is green: chain-1fx 320,314, chain-4fx 1,972,354, calibration 1,105,746, encode 488,930, tick 10,360,933.
+- **Sweeps owed** (only the default seeds ran here), each long, in the background: `TRANSPORT_FUZZ_SEEDS=200 … -n laser-show.timeline.transport-walk-test` (its generator changed, so every seed walks differently after its first malform step); `EFFECT_FUZZ_SEEDS=200 … -n laser-show.animation.registry-property-test` (curves and spatial keyframes changed); `SAFETY_FUZZ_SEEDS=200 … -n laser-show.animation.safety-test` (new; about 426,000 assertions a seed).
+- **Where lanes meet:**
+  - `src/laser_show/events/core.clj` (lane A): `effect-output-error` after `effect-output-stop`, one line in `effects`' docstring, the `:output/error` entry after `:output/write-status`, and the `backend.output-errors` require. A's routing contract should find `:show-clock/run-failed` routed (the `show-clock` domain, `timing/handle`'s case) and `:output/error` registered.
+  - `test/laser_show/perf/scorecard_test.clj` and `scorecard.edn` (lane B): `:calibration` sits beside chain-4fx (a docstring bullet, its `count-metrics` entry, an `is` after "every effect is registered", the requires of `effects.calibration` and `events.handlers.projector`). Keep both lanes' metrics; `report`'s `%-10s` is a column short for `calibration`, and for B's longer names.
+  - `test/laser_show/timeline/transport_walk_test.clj` (lane A's effect-key check in `run`): mine is in `random-step`, `step!`'s `:malform` case, the world's fifth show (`d-foreign-show`) and `tick`'s problems (`d-stalled-problems`).
+  - `src/laser_show/animation/show_time.clj`: lane C reads `pulse-view` only. `backend/output_errors.clj`'s docstring lists the two new keys.
+- **For the release notes:** every projector up to 1/255 brighter, its dimmest steps lit (1.19); a MIDI CC modulator on Channel n that followed MIDI channel n + 1 now follows n (1.20); effects under spatial keyframes keep their choices, so a keyframed Trace Fade can look different (1.23).
+- **Left for later:** the identity Corner Pin (MR2's other half; `:calibration` would fall to about the frame copy, *unverified*); a global BPM that is text (02's load checks, 1.16's As built); H1's slow fade to black on a 16-bit DAC (03 § 5) confirms 1.19 on a laser.
