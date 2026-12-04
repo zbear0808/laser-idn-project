@@ -1,9 +1,9 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
-**Status:** In progress (four prototypes, `4102bf8b`…`03cf2de2`, on `frame-copying/investigate`; 2026-12-04)   **Last verified against:** `03cf2de2` (on master `09c9d609`)
+**Status:** In progress (phase 1, the prototypes `4102bf8b`…`03cf2de2` on `frame-copying/investigate`, in review before its merge; the owner's answers 2026-12-04)   **Last verified against:** `03cf2de2` (on master `09c9d609`)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
-Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list and waits for the owner's yes (Q1). Phase 4 is the encode-garbage plan, as written. Phase 6 is design only.
+Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (a primitive frame) and phase 7 (a GC probe) are Future.
 
 ## Start here
 
@@ -15,7 +15,9 @@ The owner asked (2026-12-04): reduce copying our vectors, then see what tighteni
 
 Done, each a commit with its numbers in the message (§4.1): P1 the fit guard thins with primitive indexes (`4102bf8b`); P2 a laser's frame is one join on one transient (`fe5b362c`); P3 the routing indexes each ref's entries by laser, and `zone-index` uses no regex (`8388d065`); P4 static resolvers take three fixed arguments and point updates take primitive doubles (`03cf2de2`, the scorecard's baselines lowered). The probes are in `probes/` (§8.3).
 
-**Next is** the owner's answers (§11), then phase 1's integration: review the four commits, run the full suites on the merged tree, merge. Then phase 2.
+The owner answered §11 on 2026-12-04: "go with your recommendations" (§11 has each answer). The stress load stays a probe, not a target (Q3).
+
+**Next is** phase 1's review: the integrator's two read-only reviewers read `git diff master..frame-copying/investigate`, and their findings are fixed on this branch; then the full unit and UI suites once, then the integrator merges into master (Q2). After that, phase 2, with phases 3 and 4 as lanes beside it (§10).
 
 Read first: §1's table, then §4.
 
@@ -118,7 +120,7 @@ So the arrays did make static effects 7–9× faster and the generator 4×. Why 
 
 - **P1 `laser-show.animation.fit-guard`** (existing): NEW private `scan` (`fit_guard.clj:86`) reads the frame once through its iterator, giving `lit` and `kept` boolean arrays; `keep-mask` (`:120`) returns its `kept`; `removable-runs` (`:129`) gives the removable indexes and the runs' ends as `int` arrays; `thin-with` (`:163`) cuts with `long` arithmetic and builds the output on one transient. `4102bf8b`. Gain (`probes/guard_probe.clj`, a fresh JVM per number): a stress laser's guard (21,040 → 12,624 points) 4,840,128 → 319,016 bytes a call with escape analysis off (−93 %), 2,103 → 1,299 µs (load 3.7 → 8.5); a 2,000-point circle 478,656 → 33,400 bytes, 220 → 126 µs; with ZGC 230,952 → 40,648 bytes, 237 → 100 µs. Risk: low (equivalence pinned, §8). Size: three private fns rewritten, one of them NEW.
 - **P2 `laser-show.animation.frames`, `laser-show.routing.compose`** (existing): `concatenate-frames` keeps its first non-empty frame as it is and conj!es the rest, with their jumps, onto one transient; NEW private `compose/pieces`; `build` and `projector-frame` join pieces. `fe5b362c`. Gain (`probes/compose_probe.clj`, every laser's frame for a tick): stress shared rig 30,453,218 → 23,070,898 bytes (−24 %), 37,601 → 27,084 µs, escape analysis off; ZGC 50.2 → 37.3 MB, 46.8 → 36.9 ms; Each laser −6 %; realistic −2 % (49 µs both). Risk: low (goldens). Size: ~40 lines.
-- **P3 `laser-show.routing.rig`, `.compose`, `.targets`** (existing): `routing` adds `:by-laser` (`rig.clj:488`); NEW `resolve-ref-for` (`:515`); `compose/contributions` (`:73`) and `heaviest-item` (`:234`) read through it; `targets/zone-index` (`targets.clj:56`) loops over the letters. `8388d065`. Gain: cue warnings at stress 6,868 → 2,959 µs (−57 %) off, 10,969 → 6,092 µs ZGC; every laser's frame 26,452 → 20,565 µs (−22 %) off, 33,487 → 27,279 µs ZGC (load 2.4–2.9). Risk: low; the routing map gains a key (Q4). Size: ~30 lines.
+- **P3 `laser-show.routing.rig`, `.compose`, `.targets`** (existing): `routing` adds `:by-laser` (`rig.clj:488`); NEW `resolve-ref-for` (`:515`); `compose/contributions` (`:73`) and `heaviest-item` (`:234`) read through it; `targets/zone-index` (`targets.clj:56`) loops over the letters. `8388d065`. Gain: cue warnings at stress 6,868 → 2,959 µs (−57 %) off, 10,969 → 6,092 µs ZGC; every laser's frame 26,452 → 20,565 µs (−22 %) off, 33,487 → 27,279 µs ZGC (load 2.4–2.9). Risk: low; the routing map gains a key, which the owner accepted (Q4). Size: ~30 lines.
 - **P4 `laser-show.animation.effects`, `.types`** (existing): NEW private `constant-resolver` (`effects.clj:481`) for static and global parameters; `t/update-point-xy` (`types.clj:109`) and `t/update-point-rgb` (`:136`) take `^double`s, the latter clamping with NEW private `unit` (`:128`), u/clamp's rule for a double. `03cf2de2`. Gain (scorecard, escape analysis off): chain-1fx 320,386 → 208,386 (−35 %), chain-4fx 1,972,714 → 1,580,714 (−20 %), tick 10,362,198 → 8,250,455 (−20 %); baselines lowered in the commit. Times unverified. Risk: low (goldens, registry properties). Size: ~20 lines.
 
 None touches the safety list, the IDN oracles or the reflection baseline (`clj -M:mac-arm:reflection` passes at each file's count).
@@ -145,10 +147,11 @@ So the prototypes cut the stress tick by 38 % and barely move the realistic one:
 ### 4.3 Proposed
 
 - **Phase 2, `laser-show.animation.effects` and every `animation/effects/*.clj`** (existing): resolvers called without boxing. `make-param-resolver` returns resolvers that implement `clojure.lang.IFn$DDLO` (`^double x ^double y ^long idx`, Object out); NEW `effects/map-points` (a `map-indexed` with a primitive index); each effect calls `(.invokePrim ^IFn$DDLO r x y idx)` through NEW macro `effects/at`. The compiled per-point modulators are already `^double [^double ^double ^long]` (`modulator_evaluators.clj:530`) and are called boxed today. `t/make-point` (five arguments) becomes `definline`, so a generator's call clamps primitives. Expected: chain-1fx about 100 KB, unverified until counted. Ripple: mechanical, in every effect; `registry_property_test` reads every effect's parameters through a redefined resolver (`registry_property_test.clj:319`), which must keep working.
-- **Phase 3, `laser-show.animation.safety`** (existing, **safety list: needs the owner's yes**): `apply-safety`'s inside check by `reduce` (no seq), and `clip` and `intervals` (`safety.clj:105`, `:136`) on primitive locals, four unrolled edges, no vectors for a move wholly inside. Expected: most of the realistic tick's 1.31 MB for one clipped laser, unverified. Pin first: the old `apply-safety` kept in the test, compared with the new on seeded frames and zones; the safety tests' expected values untouched; `Safety-reviewed:` trailer.
+- **Phase 3, `laser-show.animation.safety`** (existing, **safety list: the owner's yes, Q1, 2026-12-04**): a refactor. `apply-safety`'s inside check by `reduce` (no seq), and `clip` and `intervals` (`safety.clj:105`, `:136`) on primitive locals, four unrolled edges, no vectors for a move wholly inside. Expected: most of the realistic tick's 1.31 MB for one clipped laser, unverified. The pin goes in first, in its own commit: the old `clip`, `intervals` and inside check kept in the test, compared with the new on seeded frames and zones. The safety tests' expected values, tolerances and seed counts stay untouched; every commit carries `Safety-reviewed: the owner's yes to phase 3 (plans/2026-12-04-frame-copying §11 Q1, 2026-12-04)`.
 - **Phase 4: `plans/2026-12-02-encode-garbage.md` as it stands.** This plan measured its stage at 784 KB a realistic tick (escape analysis off) and 398 MB at stress. Its change 2 is in `idn/frame_rules.clj` (safety list, a refactor the list leaves free; `Safety-reviewed:` all the same).
 - **Phase 5, `laser-show.services.frame-service`, `laser-show.routing.compose`** (existing): what every laser recomputes once per tick: each cue's keys in key order (`compose.clj:43`), sorted at the render into the zone frames' metadata, instead of in `contributions` for every laser; the preview's laser cells compose again on the UI thread (`frame_service.clj:579`): take the engine's frame instead; the preview's master view joins each cue, then the cues (`frame_service.clj:576`): one join, as P2 does for a laser. Expected small: `key-order` and `ref-order` were 5.8 % of a cue-warnings run, 1 % of compose (the handoff's profile); the master view's joins are 7 KB a realistic tick, 761 KB at stress.
-- **Phase 6, design only: a primitive frame.** A frame as one `double[]` of 5n with a vector-like view. Not before phases 1–4 are measured in the app (§9.2).
+- **Phase 6, Future: a primitive frame, a design spike** (Q5). A frame as one `double[]` of 5n with a vector-like view. Only after phases 1–4 are measured in the app (§9.2).
+- **Phase 7, Future: a GC probe** (Q6). The whole engine path (compose, the guard, projector effects, safety, sanitize, encode) timed under ZGC, G1 and SerialGC, a fresh JVM each, the same session; to run before any stress load becomes a target.
 
 ## 5. State placement
 
@@ -231,25 +234,34 @@ Refactor in place, not replace: every change keeps its function's contract and i
 
 | Phase | What | Tier | Branch | Needs |
 |---|---|---|---|---|
-| 1 | P1–P4 (done as prototypes) | 1 | `frame-copying/investigate` → integrate | review, the full suites |
+| 1 | P1–P4 (done as prototypes) | 1 | `frame-copying/investigate` → master | in review; then the full suites once, then the merge (Q2) |
 | 2 | effects without boxing | 1 | `frame-copying/2` | phase 1 merged |
-| 3 | the safety stage's clip | 1, safety list | `frame-copying/3` | the owner's yes (Q1) |
+| 3 | the safety stage's clip, a refactor | 1, safety list | `frame-copying/3` | yes (Q1): the pin first; `Safety-reviewed:` on every commit |
 | 4 | the encode-garbage plan | 1 (its own) | its own | none |
 | 5 | once per tick | 1 | `frame-copying/5` | phase 1 |
-| 6 | a primitive frame | design | none | phases 1–4 measured in the app |
+| 6 | a primitive frame: a design spike | Future | none | phases 1–4 measured in the app (Q5) |
+| 7 | a GC probe: the engine path under ZGC, G1, SerialGC | Future | none | before any stress load becomes a target (Q6) |
 
 Phases 2, 3 and 4 own different files (`animation/effects*`, `animation/safety.clj`, `idn/`) and can run as lanes; one owner merges them and runs the suites once.
 
-## 11. Questions for the owner
+## 11. Questions for the owner (answered 2026-12-04: "go with your recommendations")
 
 1. **Phase 3 is on the safety list.** May `animation/safety.clj`'s `clip`, `intervals` and inside check be rewritten on primitive locals, with an old-against-new pin and the safety tests' expected values untouched? It's the realistic tick's largest stage (1.31 MB for one clipped laser).
+   **Answer: yes.** Phase 3 may rewrite `clip`, `intervals` and the inside check on primitive locals, as a refactor. The old-against-new pin goes in first (the old functions kept in the test, compared on seeded frames and zones); the safety tests' expected values, tolerances and seed counts stay untouched; every commit carries a `Safety-reviewed:` trailer citing this answer.
 2. Merge P1–P4 as phase 1 after review, or keep them as evidence and redo them as phase branches?
+   **Answer: merge them as phase 1,** after a review and the full suites.
 3. Is the stress load (100 lasers, 20,000 points each) a target? Even after phase 1 its engines' work is about 3.9 ms a laser a tick on one core with escape analysis off and SerialGC (guard 1.1, sanitize 0.6, encode 1.9, compose 0.3), 8.5 ms with ZGC: 50–105 ms a tick for 100 lasers on 8 cores, so no 60 Hz without fewer points.
+   **Answer: no.** The stress load isn't a target: it stays a probe, not a goal.
 4. P3 adds `:by-laser` to the routing that every snapshot carries. Fine, or keep the routing's shape and index elsewhere?
+   **Answer: fine.**
 5. Phase 6 (frames as primitive arrays): a design spike, or out of scope?
+   **Answer: a design spike for later (Future),** after phases 1–4 are measured in the app.
 6. The app runs ZGC. On a 21,000-point frame the guard was 2–3× slower under ZGC than under G1 or SerialGC; on 2,000 points they matched (§1.3). Worth probing the whole engine path under each before the stress load becomes a target, or leave the GC alone?
+   **Answer: a Future item** (phase 7): a probe of the whole engine path under ZGC, G1 and SerialGC, to run before any stress load becomes a target.
 
 ## As built
+
+**Status:** phase 1 (P1–P4) in review: the integrator's two read-only reviewers on `git diff master..frame-copying/investigate`, 2026-12-04; their findings are fixed here, then the full suites run once, then the integrator merges. The owner's answers to §11 are recorded above. Phases 2–5 not started; 6 and 7 Future.
 
 Prototypes on `frame-copying/investigate` (each its own commit, its numbers in its message):
 
