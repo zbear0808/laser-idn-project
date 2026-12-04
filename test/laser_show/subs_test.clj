@@ -1741,7 +1741,8 @@
           (doseq [[[what _ cost] [_ _ before] [s _ after]] (map vector steps walk (rest walk))]
             (is (= cost (- (:folds after) (:folds before))) what)
             (is (= (mapv #(expected s %) (cons (:lane after) others)) (:texts after)) what))
-          (is (= "This rig (1 laser, Left / Right): B is its right half, A its left half." (text-after "the lane reversed")))
+          (is (= "This rig (1 laser, Left / Right): B is its right half, Beams its left half." (text-after "the lane reversed"))
+              "zone A by the name it has by then (zones revisions ZV3)")
           (is (= "Under Unison every zone is All, so this pattern doesn't move." (text-after "Unison due at beat 0")))
           (is (= "No laser is on, so this pattern has nowhere to send anything." (text-after "no laser on"))))))))
 
@@ -2815,7 +2816,7 @@
         (is (not (contains? sg :wrap-note)))
         (is (nil? (note ctx [:zone/a :zone/b])) "each to a lane of its own: no note")
         (is (= "C, D and E go nowhere under Left / Right." (note ctx [:zone/a :zone/b :zone/c :zone/d :zone/e])))
-        (is (= "A and C both go to Left; D goes nowhere under Quad." (note quad [:zone/a :zone/b :zone/c :zone/d]))
+        (is (= "Beams and C both go to Left; D goes nowhere under Quad." (note quad [:zone/a :zone/b :zone/c :zone/d]))
             "an override sends C to A's lane")
         (is (nil? (note (fx/swap-context ctx assoc-in [:zone-map :active] :map/unison) [:zone/a :zone/b :zone/c]))
             "under Unison every zone is All, as its fold line says")))
@@ -2837,11 +2838,11 @@
                                              #uuid "00000000-0000-0000-0000-0000000013a2")
                             subs/step-grid target))))
     (testing "Every laser's note, once it became zones"
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones A–D: pick a zone map that sends them where you want."
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones C–F: pick a zone map that sends them where you want."
              (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser]
-                                                             [:zone/a :zone/b :zone/c :zone/d])
+                                                             [:zone/c :zone/d :zone/e :zone/f])
                                             subs/step-grid target))))
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones A and B: pick a zone map that sends them where you want."
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones Beams and B: pick a zone map that sends them where you want."
              (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:zone/a :zone/b])
                                             subs/step-grid target)))))
     (testing "no zone pattern there: nothing"

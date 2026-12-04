@@ -765,7 +765,7 @@
     (uses-zone-a!)
     (open-zones-tab!)
     (testing "the map editor's row: the names, each field beside its letters"
-      (is (some #{"Zone names:"} (texts "#zone-maps-panel .label")))
+      (is (some #{"Zone names:"} (texts "#zone-maps-panel .label-secondary")))
       (ui/fill! robot "#zone-label-a" "Beams")
       (ui/submit! robot "#zone-label-a")
       (ui/wait-for! #(= "Beams" (get-in (app-state) [:zones :labels :zone/a]))))
@@ -785,4 +785,5 @@
       (open-editor! 0 0)
       (ui/assert-text! "#target-chip-item" "Beams → Left")
       (is (some #{"✓ Beams → Left"} (item-texts "#target-chip-item")))
+      (is (some #{"Pin: Beams → Left"} (item-texts "#target-chip-item")) "Pin says it by its name too")
       (is (not-any? #(and % (str/includes? % "A ·")) (item-texts "#target-chip-item")) "no letters"))))

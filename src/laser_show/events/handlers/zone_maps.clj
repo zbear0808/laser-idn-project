@@ -13,6 +13,7 @@
    back as :show-clock/zone-map-due (handlers/timing.clj)."
   (:require [clojure.string :as str]
             [laser-show.events.handlers.vibes :as vibes]
+            [laser-show.events.helpers :as h]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps])
   (:import [javafx.scene.input MouseEvent]))
@@ -37,14 +38,47 @@
 
 ;; The zones' labels
 
+(defn- shown-zones
+  "The zones state's show has, for a name's check: A and B, every zone its
+   cues, shows, effect cells, column defaults, show default and maps name,
+   the zones with a name, and the next new zone after them (the one the
+   Target menu offers)."
+  [state]
+  (let [named (into #{:zone/a :zone/b}
+                    (filter targets/zone-ref?)
+                    (tree-seq coll? seq [(get-in state [:chains :cue-chains]) (get-in state [:chains :shows])
+                                         (get-in state [:chains :effect-chains]) (get-in state [:grid :column-targets])
+                                         (get-in state [:config :default-target]) (:zone-maps state)]))
+        all (into named (keys (get-in state [:zones :labels])))]
+    (conj all (targets/next-zone all))))
+
+(defn- name-taken
+  "Why text can't be zone's name (zones revisions ZV3, Q-ZV6 A: a show's
+   names are unique, and none is another zone's letters): \"Zone A is
+   already called Beams\" (trimmed, any case), \"A is already a zone\" (a
+   zone the show has, shown-zones); nil when it is free."
+  [state zone text]
+  (let [k (str/lower-case text)
+        labels (get-in state [:zones :labels])
+        other (some (fn [[z l]] (when (and (not= z zone) (string? l) (= k (str/lower-case (str/trim l)))) z)) labels)
+        as-zone (keyword "zone" k)]
+    (cond
+      other (str "Zone " (targets/zone-letter other) " is already called " (str/trim (get labels other)))
+      (and (targets/zone-ref? as-zone) (not= as-zone zone) (contains? (shown-zones state) as-zone))
+      (str (targets/zone-letter as-zone) " is already a zone"))))
+
 (defn- handle-set-label
-  "Name zone (\"Beams\"), or take its label away with a blank one."
+  "Name zone (\"Beams\"), or take its name away with a blank one. A name
+   another zone has, or another zone's letters (name-taken), is refused
+   with a notice, and nothing else changes."
   [{:keys [zone label state]}]
   (if (targets/zone-ref? zone)
-    (let [text (str/trim (str label))]
-      {:state (if (str/blank? text)
-                (update-in state [:zones :labels] dissoc zone)
-                (assoc-in state [:zones :labels zone] text))})
+    (let [text (str/trim (str label))
+          taken (when-not (str/blank? text) (name-taken state zone text))]
+      (cond
+        (str/blank? text) {:state (update-in state [:zones :labels] dissoc zone)}
+        taken (h/show-notice state taken :warning)
+        :else {:state (assoc-in state [:zones :labels zone] text)}))
     {:state state}))
 
 

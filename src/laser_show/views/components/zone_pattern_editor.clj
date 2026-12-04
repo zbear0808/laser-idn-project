@@ -219,7 +219,7 @@
 ;; Now (07 §7.1): from the snapshot
 
 (defn- now-places [style params l step names]
-  (let [say #(if (targets/zone-ref? %) (targets/zone-letter %) (targets/ref-name names %))]
+  (let [say #(targets/ref-name names %)]
     (cond
       (= :off style) "as drawn (the pads say Off)"
       (contains? zone-remap/lit-styles style)

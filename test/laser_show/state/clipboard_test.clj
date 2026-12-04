@@ -161,4 +161,4 @@
       (is (= [:zone/a :zone/b] (:target pasted)))
       (is (not (str/includes? text "Beams")) "no name goes with it")
       (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names zone A")
-      (is (= "Fans + B" (targets/target-text here nil (:target pasted)))))))
+      (is (= ["Fans" "B"] (mapv #(targets/ref-name here %) (targets/target-refs (:target pasted))))))))

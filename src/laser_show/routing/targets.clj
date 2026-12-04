@@ -79,8 +79,9 @@
       (keyword "zone" (apply str letters)))))
 
 (defn zone-letter
-  "A zone's letters, as the UI shows them: \"A\", \"AA\"; nil for a ref that
-   isn't a zone."
+  "A zone's letters: \"A\", \"AA\"; nil for a ref that isn't a zone. What
+   the UI shows of a zone with no name (zone-name), and beside a zone's name
+   in the map editor."
   [zone]
   (when (zone-ref? zone)
     (str/upper-case (name zone))))
@@ -335,26 +336,41 @@
 (defn names
   "What the text functions read: {:groups {ref group} (Z2's target-groups,
    by id: :name, :kind) :order [ref …] (target-groups' order) :labels {zone
-   text} ([:zones :labels]) :places {laser-ref n} (each laser's place, from
-   1, in target-groups' rig order)}."
+   name} ([:zones :labels], the zones' names) :places {laser-ref n} (each
+   laser's place, from 1, in target-groups' rig order)}."
   [target-groups labels]
   {:groups (into {} (map (juxt :id identity)) target-groups)
    :order (mapv :id target-groups)
    :labels (or labels {})
    :places (into {} (map-indexed (fn [i g] [(:id g) (inc i)])) (filter #(= :laser (:kind %)) target-groups))})
 
+(defn zone-name
+  "What zone is called (Q-Z6 B, zones revisions ZV3): its name ([:zones
+   :labels], trimmed), else its letters: \"Beams\", \"C\". A name another
+   zone has too, in any case (a show saved before names were unique), gets
+   the letters: \"Beams (A)\". The zone stays :zone/a underneath, so its
+   place, and so its lane, never follows its name. nil for a ref that isn't
+   a zone."
+  [names zone]
+  (when-let [letters (zone-letter zone)]
+    (let [labels (:labels names)
+          label (some-> (get labels zone) str str/trim)]
+      (cond
+        (str/blank? label) letters
+        (some (fn [[z l]] (and (not= z zone) (string? l) (= (str/lower-case (str/trim l)) (str/lower-case label)))) labels)
+        (str label " (" letters ")")
+        :else label))))
+
 (defn- capitalized [s]
   (if (str/blank? s) s (str (str/upper-case (subs s 0 1)) (subs s 1))))
 
 (defn ref-name
-  "What ref is called: a zone by its letters and label (\"A\", \"A ·
-   Beams\"), All, a group or laser by its name (\"Left\", \"Laser 2\"), one
-   the show no longer has as \"Front (missing)\"."
+  "What ref is called: a zone by its name, else its letters (zone-name:
+   \"Beams\", \"B\"), All, a group or laser by its name (\"Left\", \"Laser
+   2\"), one the show no longer has as \"Front (missing)\"."
   [names ref]
   (cond
-    (zone-ref? ref) (let [letters (zone-letter ref)
-                          label (get-in names [:labels ref])]
-                      (if (str/blank? label) letters (str letters " · " (str/trim label))))
+    (zone-ref? ref) (zone-name names ref)
     (contains? (:groups names) ref) (get-in names [:groups ref :name])
     (= :all ref) "All"
     (keyword? ref) (str (capitalized (name ref)) " (missing)")
@@ -374,16 +390,15 @@
   (sort-by (fn [r] (if-let [i (zone-index r)] [0 i ""] [1 0 (str r)])) refs))
 
 (defn target-text
-  "What target t says (§7.1): its refs by name (a zone of a union by its
-   letters only), zones first, joined by \" + \"; when one is a zone, then
-   \" → \" and where they go under zone-map (a zone's lane, \"nothing ⚠\" for
-   an empty one; any other ref itself), each once: \"A · Beams → Left\",
-   \"A + B → Left + Right\", \"Graphics\". nil for nil."
+  "What target t says (§7.1): its refs by name (a zone by its name, else its
+   letters: zone-name), zones first, joined by \" + \"; when one is a zone,
+   then \" → \" and where they go under zone-map (a zone's lane, \"nothing
+   ⚠\" for one that goes nowhere; any other ref itself), each once:
+   \"Beams → Left\", \"Beams + B → Left + Right\", \"Graphics\". nil for nil."
   [names zone-map t]
   (let [refs (text-order (target-refs t))]
     (when (seq refs)
-      (let [union? (next refs)
-            left (str/join " + " (map #(if (and union? (zone-ref? %)) (zone-letter %) (ref-name names %)) refs))]
+      (let [left (str/join " + " (map #(ref-name names %) refs))]
         (if (some zone-ref? refs)
           (str left " → " (str/join " + " (distinct (map #(if (zone-ref? %) (lane-text names zone-map %) (ref-name names %)) refs))))
           left)))))
@@ -408,34 +423,41 @@
 (def ^:private auto-short
   {:auto/left "L" :auto/right "R" :auto/center "Ctr" :auto/odd "Odd" :auto/even "Even"})
 
+(defn- cut [n]
+  (if (> (count n) 5) (str (subs n 0 5) "…") n))
+
 (defn short-name
   "A ref as a badge says it: Left \"L\", Right \"R\", Center \"Ctr\", \"Odd\",
-   \"Even\", a laser by its place (\"#2\"), a zone by its letters, All
-   \"All\", any other group by its name cut to 5 letters (\"Graph…\")."
+   \"Even\", a laser by its place (\"#2\"), a zone by its name cut to 5
+   letters, else its letters (\"Fanfa…\", \"C\"), All \"All\", any other
+   group by its name cut to 5 letters (\"Graph…\")."
   [names ref]
   (cond
-    (zone-ref? ref) (zone-letter ref)
+    (zone-ref? ref) (cut (zone-name names ref))
     (contains? auto-short ref) (auto-short ref)
     (= :all ref) "All"
     (contains? (:places names) ref) (str "#" (get-in names [:places ref]))
-    :else (let [n (or (get-in names [:groups ref :name]) (when (keyword? ref) (name ref)) (str ref))]
-            (if (> (count n) 5) (str (subs n 0 5) "…") n))))
+    :else (cut (or (get-in names [:groups ref :name]) (when (keyword? ref) (name ref)) (str ref)))))
+
+(defn- named? [names zone]
+  (not (str/blank? (get-in names [:labels zone]))))
 
 (defn- zone-runs
-  "Letters for sorted zone indices: three or more in a row as \"A–C\", the
-   rest one by one."
-  [indices]
+  "A badge's words for sorted zone indices: three or more unnamed zones in a
+   row as \"A–C\", the rest one by one, a named one by its short-name (zones
+   revisions ZV3): \"A Fans C\"."
+  [names indices]
   (->> indices
        (reduce (fn [runs i]
                  (let [run (peek runs)]
-                   (if (and run (= i (inc (peek run))))
+                   (if (and run (= i (inc (peek run))) (not (named? names (zone-ref i))) (not (named? names (zone-ref (peek run)))))
                      (conj (pop runs) (conj run i))
                      (conj runs [i]))))
                [])
        (mapcat (fn [run]
                  (if (<= 3 (count run))
                    [(str (zone-letter (zone-ref (first run))) "–" (zone-letter (zone-ref (peek run))))]
-                   (map #(zone-letter (zone-ref %)) run))))))
+                   (map #(short-name names (zone-ref %)) run))))))
 
 (defn- grouped
   "targets (in normal form, without :all and nil) as [zone-singles (sorted
@@ -450,12 +472,12 @@
 (defn badge
   "A grid cell's badge (§8.5) for the targets its cue's enabled content
    resolves to: {:zones :pins}, each a text or nil, or nil when everything
-   goes to All. Zones by letter (\"A B\"; three or more in a row \"A–D\"),
-   a union \"A+B\"; the targets naming no zone are pinned, by short name,
-   joined by \"/\" (\"L/R\")."
+   goes to All. Zones by short name (\"Beams B\"; three or more unnamed in a
+   row \"A–D\"), a union \"Beams+B\"; the targets naming no zone are
+   pinned, by short name, joined by \"/\" (\"L/R\")."
   [names targets]
   (let [[singles unions pinned] (grouped targets)
-        zones (concat (zone-runs singles)
+        zones (concat (zone-runs names singles)
                       (map #(str/join "+" (map (fn [r] (short-name names r)) (text-order %))) unions))
         pins (map #(str/join "+" (map (fn [r] (short-name names r)) (key-refs %))) pinned)]
     (when (or (seq zones) (seq pins))

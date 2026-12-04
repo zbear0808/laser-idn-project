@@ -120,7 +120,7 @@
                          :checked? (boolean (some #{ref} (targets/target-refs own)))
                          :target (targets/toggle own ref)}))}]
          (when (targets/has-zone? effective)
-           [{:kind :pin :text (str "Pin: " (targets/target-text (assoc names :labels {}) zone-map effective))
+           [{:kind :pin :text (str "Pin: " (targets/target-text names zone-map effective))
              :target (targets/pin zone-map effective)}])))))))
 
 
@@ -183,13 +183,13 @@
 (defn chip-text
   "What a chip says: the target the level ends up with (its own, else the
    inherited one, in brackets); compact? (the timeline's rows) just the
-   zone letters or group names, and \" ⚠\" when a zone among them goes
-   nowhere under zone-map (zones revisions ZV2)."
+   names, and \" ⚠\" when a zone among them goes nowhere under zone-map
+   (zones revisions ZV2)."
   [names zone-map own inherited compact?]
   (let [t (or (targets/normalize-target own) (:target inherited))
         refs (targets/target-refs t)
         text (if compact?
-               (cond-> (str/join " + " (map #(or (targets/zone-letter %) (targets/ref-name names %)) refs))
+               (cond-> (str/join " + " (map #(targets/ref-name names %) refs))
                  (some #(targets/goes-nowhere? zone-map %) refs) (str " ⚠"))
                (targets/target-text names zone-map t))
         text (if (str/blank? text) "All" text)]

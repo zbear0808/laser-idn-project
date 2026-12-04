@@ -339,7 +339,8 @@
       (is (= [] (zone-maps/map-warnings {:lanes [:auto/left nil] :overrides {:zone/b :all :zone/d :all}} ctx))
           "an empty lane whose zone has an override sends nothing nowhere"))
     (testing "zones revisions ZV3: a zone by its name"
-      (let [named (assoc ctx :names (targets/names [{:id :all :name "All" :kind :all} {:id :auto/left :name "Left" :kind :auto}]
+      (let [named (assoc ctx :names (targets/names [{:id :all :name "All" :kind :all} {:id :auto/left :name "Left" :kind :auto}
+                                                    {:id :auto/right :name "Right" :kind :auto}]
                                                    {:zone/b "Fans" :zone/d "Drops"}))]
         (is (= ["Lane 2 is empty: zone Fans goes nowhere."
                 "Zone Drops goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."]

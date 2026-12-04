@@ -153,13 +153,12 @@
       (str/replace (format "%.2f" x) #"0$" ""))))
 
 (defn- lane-place-name
-  "A lane place as a pattern says it: a zone by its letters, Every laser,
-   anything else by name."
+  "A lane place as a pattern says it: Every laser, anything else by name (a
+   zone by its name, else its letters)."
   [names ref]
-  (cond
-    (= :lane/lasers ref) "every laser"
-    (targets/zone-ref? ref) (targets/zone-letter ref)
-    :else (targets/ref-name names ref)))
+  (if (= :lane/lasers ref)
+    "every laser"
+    (targets/ref-name names ref)))
 
 (defn lane-text
   "A pattern's lane as its style says it: Alternate \"A ⇄ B\" (the even
@@ -386,7 +385,7 @@
         routing (routing-now state)
         refs (vec (distinct (filter keyword? (:zones params))))
         l (zone-remap/lane refs #(known-ref? state %) e)
-        place (fn [ref] (if (targets/zone-ref? ref) (targets/zone-letter ref) (targets/ref-name names ref)))
+        place (fn [ref] (targets/ref-name names ref))
         reaches (fn [ref]
                   (and-list (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
                                   (rig/resolve-ref routing ref))))

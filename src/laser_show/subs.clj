@@ -1668,10 +1668,10 @@
 
 (defn- fold-names
   "What a fold line names refs by (routing.targets/names of
-   pattern-fold-world's target groups). It says a zone by its letters, so
-   no labels."
+   pattern-fold-world's target groups, and the zones' names: it says a
+   zone by its name, zones revisions ZV3)."
   [context]
-  (targets/names (rig/target-groups (fx/sub-ctx context pattern-fold-world)) {}))
+  (targets/names (rig/target-groups (fx/sub-ctx context pattern-fold-world)) (fx/sub-ctx context zone-labels)))
 
 (defn pattern-fold
   "How a pattern whose lane is zones folds onto this rig under the map in
@@ -1815,20 +1815,23 @@
                       (sort-by (comp targets/zone-index first second))))
         nowhere (sort-by targets/zone-index (filter #(targets/goes-nowhere? zone-map %) zones))
         parts (concat (for [[lane zs] shared]
-                        (str (and-words (map targets/zone-letter zs))
+                        (str (and-words (map #(targets/zone-name names %) zs))
                              (if (next (next zs)) " all go to " " both go to ")
                              (targets/ref-name names lane)))
                       (when (seq nowhere)
-                        [(str (and-words (map targets/zone-letter nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
+                        [(str (and-words (map #(targets/zone-name names %) nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
     (when (seq parts)
       (str (str/join "; " parts) " under " (:name zone-map) "."))))
 
 (defn- every-laser-note
-  "What became of Every laser in a new grid (S-4), zones the zones it became."
-  [zones]
-  (let [letters (mapv targets/zone-letter zones)
+  "What became of Every laser in a new grid (S-4), zones the zones it
+   became: a run of three or more unnamed ones as \"A–D\", else each by its
+   name (zone-name)."
+  [names zones]
+  (let [letters (mapv #(targets/zone-name names %) zones)
         idx (mapv targets/zone-index zones)
-        run? (and (< 2 (count zones)) (= idx (vec (range (first idx) (inc (peek idx))))))]
+        run? (and (< 2 (count zones)) (= idx (vec (range (first idx) (inc (peek idx)))))
+                  (every? #(str/blank? (get-in names [:labels %])) zones))]
     (str "Every laser can't be a row, because the number of lasers changes. It became zones "
          (if run? (str (first letters) "–" (peek letters)) (and-words letters))
          ": pick a zone map that sends them where you want.")))
@@ -1870,7 +1873,7 @@
          :locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
          :lane-note (lane-note names zone-map rows)
          :every-laser-note (when (and (= target (:target dialog)) (seq (:every-laser dialog)))
-                             (every-laser-note (:every-laser dialog)))}))))
+                             (every-laser-note names (:every-laser dialog)))}))))
 
 
 

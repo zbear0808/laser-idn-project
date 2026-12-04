@@ -256,10 +256,10 @@
     (sort-by targets/zone-index
              (filter #(and (<= n (long (targets/zone-index %))) (not (contains? (:overrides m) %))) in-use))))
 
-(defn- zones-text [zs]
+(defn- zones-text [names zs]
   (if (next zs)
-    (str "zones " (str/join ", " (map targets/zone-letter zs)) " go nowhere")
-    (str "zone " (targets/zone-letter (first zs)) " goes nowhere")))
+    (str "zones " (str/join ", " (map #(targets/zone-name names %) zs)) " go nowhere")
+    (str "zone " (targets/zone-name names (first zs)) " goes nowhere")))
 
 (defn- known? [names ref]
   (or (= :all ref) (contains? (:groups names) ref)))
@@ -273,9 +273,9 @@
    zs isn't empty), or one that reaches the audience (when audience?)."
   [{:keys [names reach audience]} label ref zs audience?]
   (cond
-    (nil? ref) (when (seq zs) (str label " is empty: " (zones-text zs) "."))
-    (not (known? names ref)) (when (seq zs) (str label ": " (gone-name names ref) " no longer exists, so " (zones-text zs) "."))
-    (zero? (long (get reach ref 0))) (when (seq zs) (str label " (" (targets/ref-name names ref) ") has no projector: " (zones-text zs) "."))
+    (nil? ref) (when (seq zs) (str label " is empty: " (zones-text names zs) "."))
+    (not (known? names ref)) (when (seq zs) (str label ": " (gone-name names ref) " no longer exists, so " (zones-text names zs) "."))
+    (zero? (long (get reach ref 0))) (when (seq zs) (str label " (" (targets/ref-name names ref) ") has no projector: " (zones-text names zs) "."))
     (and audience? (contains? audience ref)) (str label " (" (targets/ref-name names ref) ") reaches the audience.")))
 
 (defn- lanes-text [n]
@@ -285,9 +285,9 @@
   "The line for zs, zones past m's lanes that go nowhere: what to do, for
    one of yours (a lane, an override, Past the lanes) or a built-in
    (Duplicate it)."
-  [m zs]
+  [names m zs]
   (let [one? (not (next zs))
-        letters (str/join ", " (map targets/zone-letter zs))
+        letters (str/join ", " (map #(targets/zone-name names %) zs))
         n (count (:lanes m))]
     (str (if one? "Zone " "Zones ") letters (if one? " goes nowhere: " " go nowhere: ")
          (if (:built-in? m)
@@ -315,12 +315,12 @@
         (-> []
             (into (keep-indexed (fn [i lane] (ref-line ctx (str "Lane " (inc i)) lane (lane-zones m i) true))) lanes)
             (into (if (nil? past)
-                    (when (seq zs) [(nowhere-line m zs)])
+                    (when (seq zs) [(nowhere-line names m zs)])
                     (keep identity [(ref-line ctx "Past the lanes" past zs (not (some #{past} lanes)))])))
             (into (keep (fn [[zone ref]]
                           (when-not (known? names ref)
                             (let [n (gone-name names ref)]
-                              (str "Override " (targets/zone-letter zone) " → " n ": " n " no longer exists.")))))
+                              (str "Override " (targets/zone-name names zone) " → " n ": " n " no longer exists.")))))
                   (sort-by (comp targets/zone-index key) (:overrides m))))))))
 
 
