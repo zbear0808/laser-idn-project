@@ -434,6 +434,29 @@
 
 (defn- no-light? [item] (contains? takes/no-light-types (:type item)))
 
+(defn- show-input-values
+  "A show's input values: the tick's, with each slot its curves automate
+   (curves {slot v}) at the curve's value, so its Faders follow the show.
+   Fader 1's never above the live one (1.0 with none learned): a show's
+   content never reads a brighter Intensity than the live fader gives it."
+  [input-values curves]
+  (reduce-kv (fn [iv slot v]
+               (assoc iv [:macro slot]
+                      (if (= :slider-1 slot)
+                        (min (double v) (double (or (get input-values [:macro slot]) 1.0)))
+                        v)))
+             input-values
+             curves))
+
+(defn- dimmer
+  "A show's dimmer (04 §7.6), fader 1's curve at v: one Intensity, the last
+   chain of :show-look, before the live grid and its Master (S-3). v is
+   0..1, so it never brightens; none at 1.0."
+  [v]
+  (when (< (double v) 1.0)
+    {:offset 0.0 :cells [:dimmer]
+     :effects [{:effect-id :intensity :enabled? true :params {:amount (-> (double v) (max 0.0) (min 1.0))}}]}))
+
 (defn cue-render
   "What one playing cue's render gets in a tick, {:ctx :render-ctx}: its
    timing context at its run's timing and tempo (playback/cue-bpm of bpm,
@@ -449,7 +472,13 @@
      operator's input handed it back: :look in its :overridden), the grid's
      point chain without the live FX set's (:show-grid; its zone patterns
      stay) and :show-look, its look chains at its window beat
-     (timeline.replay/look-at)."
+     (timeline.replay/look-at);
+   - and its fader curves at its window beat (timeline.replay/
+     automation-at, P2 §7.6), but a slot a fader move handed back (in its
+     :overridden): at [:macro slot] in its own input values
+     (show-input-values; the grid keeps the live ones), as :automation
+     {slot v}, and fader 1's as its dimmer, the last chain of :show-look,
+     whether it plays its look or not."
   [{:keys [cell cue-chain cue-timing replay]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
@@ -464,17 +493,23 @@
           {:ctx ctx :render-ctx (assoc rc :dark? true)}
           (let [own (replay/pulses-at index beat {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
                 joined (pulses/join-views (:pulses render-ctx) own)
-                grid (when (and (replay/look? index) (not (contains? (:overridden replay) :look)))
+                overridden (:overridden replay)
+                grid (when (and (replay/look? index) (not (contains? overridden :look)))
                        (some-> (:show-grid render-ctx) deref))
+                curves (when (seq (:slots index))
+                         (not-empty (reduce dissoc (replay/automation-at index window) overridden)))
+                dim (some-> (:slider-1 curves) dimmer)
+                look (cond-> (when grid (replay/look-at index window (:live-cells grid)))
+                       dim (-> vec (conj dim)))
                 rc (if (identical? joined (:pulses render-ctx))
                      rc
                      (assoc rc :global-ctx (assoc (:global-ctx rc) :pulses joined)))]
-            {:ctx (assoc ctx :pulses joined)
-             :render-ctx (if grid
-                           (assoc rc
-                                  :global-effects (:global-effects grid)
-                                  :show-look (replay/look-at index window (:live-cells grid)))
-                           rc)})))
+            (cond-> {:ctx (cond-> (assoc ctx :pulses joined)
+                            curves (assoc :input-values (show-input-values (:input-values render-ctx) curves)))
+                     :render-ctx (cond-> rc
+                                   grid (assoc :global-effects (:global-effects grid))
+                                   look (assoc :show-look look))}
+              curves (assoc :automation curves)))))
       {:ctx ctx :render-ctx rc})))
 
 (defn- apply-show-look

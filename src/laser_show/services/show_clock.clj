@@ -82,18 +82,32 @@
 ;; Rendering a tick
 
 (defn- render-cue
-  "One cue's frames by target, its timing and render contexts as
-   frame-service/cue-render gives them for the tick's render context; {} if
-   the render throws, reported under [:render key]."
-  [{:keys [cell cue-chain] :as entry} bpm render-ctx]
-  (let [{:keys [ctx render-ctx]} (frame-service/cue-render entry render-ctx bpm)]
-    (try
-      (let [zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
-        (output-errors/ok! [:render cell])
-        zone-frames)
-      (catch Throwable e
-        (output-errors/report! [:render cell] e)
-        {}))))
+  "One cue's {:cell :run :zone-frames}: its frames by target, its timing and
+   render contexts as frame-service/cue-render gives them for the tick's
+   render context ({} if the render throws, reported under [:render key]),
+   and a show's fader curves there (cue-render's :automation) as
+   :automation when it has any."
+  [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
+  (let [{:keys [ctx render-ctx automation]} (frame-service/cue-render entry render-ctx bpm)
+        zone-frames (try
+                      (let [zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
+                        (output-errors/ok! [:render cell])
+                        zone-frames)
+                      (catch Throwable e
+                        (output-errors/report! [:render cell] e)
+                        {}))]
+    (cond-> {:cell cell :run run :zone-frames zone-frames}
+      automation (assoc :automation automation))))
+
+(defn- show-automation
+  "The snapshot's :automation {slot v}, for the meters: each slot's value
+   in the first playing show (in shows/key-order) whose curve plays there
+   and no fader move handed back. nil when none."
+  [cues]
+  (when-let [shows (seq (filter :automation cues))]
+    (reduce (fn [acc {:keys [automation]}] (merge automation acc))
+            {}
+            (sort-by :cell shows/key-order shows))))
 
 (defn- record-render!
   "The profiler sample and the JFR event for one tick's render."
@@ -117,7 +131,8 @@
 
 (defn- render
   "The snapshot fields for runs (show-time/active-runs), or none while not
-   playing: {:cues [{:cell :run :zone-frames}] :projector-ctx :render-us}.
+   playing: {:cues [{:cell :run :zone-frames}] :automation :projector-ctx
+   :render-us} (:automation, show-automation: the meters' show values).
    Every cue shares one render context (frame-service/
    render-context-with-inputs): input-values, the tick's with the faders'
    slots already derived from their bindings (vibes.faders/tick-inputs),
@@ -141,15 +156,15 @@
           pass-key (when pass (:key rec))
           cues (mapv (fn [run]
                        (let [audition (shows/audition-at state (:cell run))]
-                         {:cell (:cell run) :run (:run run)
-                          :zone-frames (render-cue run bpm (cond-> render-ctx
-                                                             (contains? edited (:cell run)) (assoc :item-points? true)
-                                                             audition (assoc :audition audition)
-                                                             (and pass (= pass-key (:cell run))) (assoc :pass pass)))}))
+                         (render-cue run bpm (cond-> render-ctx
+                                               (contains? edited (:cell run)) (assoc :item-points? true)
+                                               audition (assoc :audition audition)
+                                               (and pass (= pass-key (:cell run))) (assoc :pass pass)))))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
+       :automation (show-automation cues)
        ;; Projector effects run at the first cue's timing and the global BPM
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
