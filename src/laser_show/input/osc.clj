@@ -74,11 +74,20 @@
     (number? arg) (double arg)
     :else 1.0))
 
-(defn osc-msg->events
-  "Converts an OSC message to unified input events based on address mappings.
-   Returns a sequence of events (may be empty).
-   
-   This is a pure function - mappings are passed as parameter."
+(defn- tap
+  "evts, a press, with its release after it at the same timestamp: a
+   message without arguments, a bang (what Bitfocus Companion and QLab send
+   by default), is a tap, as no release follows it
+   (plans/2026-12-03-improvement-review/05 QW1). The release carries no
+   :value: a bang has none to give."
+  [[press :as evts]]
+  (cond
+    (events/note-on? press) (conj evts (assoc press :type :note-off :velocity 0.0))
+    (events/trigger? press) (conj evts (-> press (assoc :type :trigger-release :state :released) (dissoc :value)))
+    :else evts))
+
+(defn- message-events
+  "The events of an OSC message, by the address mappings."
   [msg address-mappings]
   (let [address (:path msg)
         args (:args msg)
@@ -118,6 +127,17 @@
         [(assoc (events/trigger :osc address (if (pos? value) :pressed :released))
                 :path address
                 :value value)]))))
+
+(defn osc-msg->events
+  "Converts an OSC message to unified input events based on address mappings.
+   Returns a sequence of events (may be empty). A message without arguments
+   presses a button (an unmapped address, a mapped note or trigger) and
+   lets go of it at once (tap).
+   
+   This is a pure function - mappings are passed as parameter."
+  [msg address-mappings]
+  (cond-> (message-events msg address-mappings)
+    (empty? (:args msg)) tap))
 
 
 ;; OSC Handler Creation

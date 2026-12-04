@@ -558,10 +558,10 @@
     (is (nil? (playing released [0 0])) "the release lets go of A1")
     (is (nil? (playing released [1 0])))
     (is (empty? (activations released))))
-  (testing "a press that holds nothing (a toggled cue; an OSC address that never sends a release) plays each time"
-    (let [bang (key-event (first (osc/osc-msg->events (fixtures/osc-msg "/go") {})))
-          on (played (world {{:source :osc :id "/go"} {:type :trigger-cue :target [2 0]}}) bang)
-          off (played on bang)]
+  (testing "a press that holds nothing (a toggled cue) plays each time, a bang's too"
+    (let [bang (map key-event (osc/osc-msg->events (fixtures/osc-msg "/go") {}))
+          on (apply played (world {{:source :osc :id "/go"} {:type :trigger-cue :target [2 0]}}) bang)
+          off (apply played on bang)]
       (is (some? (playing on [2 0])))
       (is (nil? (playing off [2 0])) "the second bang toggles C1 off"))))
 
@@ -617,6 +617,18 @@
       (is (not (effect-on? clicked [1 3])))
       (is (effect-on? again [1 3]))
       (is (not (effect-on? (played again (osc-button "/1/push1" 0.0)) [1 3]))))))
+
+(deftest a-bang-bound-to-a-while-held-cue-leaves-it-off-test
+  (let [bang #(map key-event (osc/osc-msg->events (fixtures/osc-msg "/go") {}))
+        s0 (world {{:source :osc :id "/go"} a1})
+        once (apply played s0 (bang))
+        later (apply played once (bang))
+        cue-pulse #(get-in % [:playback :pulses :cue :id] 0)]
+    (doseq [[what before s] [["a bang (no arguments)" s0 once] ["another, later" once later]]]
+      (testing what
+        (is (= (inc (cue-pulse before)) (cue-pulse s)) "A1 started")
+        (is (nil? (playing s [0 0])) "and let go in the same turn: a bang is a tap")
+        (is (empty? (activations s)))))))
 
 (defn- disconnected
   "state after the device worker said the MIDI inputs it was asked to
