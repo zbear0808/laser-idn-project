@@ -1,7 +1,8 @@
 (ns laser-show.events.trigger-walk-test
-  "A seeded walk of the trigger layer (plans/2026-12-03-improvement-review,
-   05 M2): random steps through the input path as the app runs it, with a
-   binding of every action type on every source, checked after each step.
+  "A seeded walk of the trigger layer
+   (plans/2026-12-03-improvement-review/05 M2): random steps through the
+   input path as the app runs it, with a binding of every action type on
+   every source, checked after each step.
 
    The world: the starter show with While-held cue cells ([0 1] [1 1] [3 1]
    [4 1]), a While-held effect cell ([1 3]) and a While-held show, which
@@ -10,15 +11,16 @@
    without arguments, as Companion and QLab send by default) and an
    unmapped fader, gamepad buttons and keys.
 
-   The steps: a control's press or release (one in ten MIDI or OSC
-   releases lost on the way), a bang, a fader's move, a control change. Each
-   message is built as its library builds it (input.fixtures: midi-clj,
-   osc-clj's encoder and decoder) and goes the app's way: the MIDI and OSC
-   handlers, the gamepad's poll diff, the key filter's rule, then
-   router/dispatch! and the input mapper, whose events (captured) go
-   through events/ordered-pipeline with what they continue with. Also
-   clicks, the Perform pads, the show clock's ticks with their reports and
-   the watchdog's (and a key that sticks past the hold limit), steps of the
+   The steps: a control's press or release (two in ten MIDI or OSC
+   releases lost on the way, and keys that are down pressed again), a
+   bang, a fader's move, a control change. Each message is built as its
+   library builds it (input.fixtures: midi-clj, osc-clj's encoder and
+   decoder) and goes the app's way: the MIDI and OSC handlers, the
+   gamepad's poll diff, the key filter's rule, then router/dispatch! and
+   the input mapper, whose events (captured) go through
+   events/ordered-pipeline with what they continue with. Also clicks, the
+   Perform pads, the show clock's ticks with their reports and the
+   watchdog's (and a key that sticks past the hold limit), steps of the
    wall clock, MIDI off, disconnected or its All Notes Off, OSC stopped,
    moved or off, the gamepad and the keys off and on, the window's focus
    lost, the channel filter, learns (a role moves to another key), Clear,
@@ -36,11 +38,11 @@
      key's binding otherwise;
    - I-4: an input with no binding and no activation changes no root of
      app state but the trigger runtime's bookkeeping (:held-inputs,
-     :active-triggers, :last-input-time, which 05 QW4 and QW5 delete), and
-     a control change none at all.
+     :active-triggers, :last-input-time, which the same review's 05 QW4 and
+     QW5 delete), and a control change none at all.
    I-5 (an OSC address toggles a cue at most once per rise from 0) waits
-   for 05 M1 (decision 11), and I-6 (nothing plays during BLACKOUT) for
-   decision 9.
+   for its 05 M1 (decision 11 of its 00 §6), and I-6 (nothing plays during
+   BLACKOUT) for decision 9.
 
    A failure prints the seed and the steps up to it, then those steps
    shrunk (test-support.walk/shrink), kept on the same invariant. One seed:
@@ -106,6 +108,7 @@
    :c60 {:kind :button :key {:source :midi :channel 1 :note 60}}
    :push1 {:kind :button :key {:source :osc :id "/w/push1"}}
    :push2 {:kind :button :key {:source :osc :id "/w/push2"}}
+   :push3 {:kind :button :key {:source :osc :id "/w/push3"}}
    :go {:kind :bang :key {:source :osc :id "/w/go"}}
    :hit {:kind :bang :key {:source :osc :id "/w/hit"}}
    :bang2 {:kind :bang :key {:source :osc :id "/w/bang2"}}
@@ -129,10 +132,11 @@
 (def ^:private c-held-fx "The While-held effect cell." [[1 3]])
 
 (def ^:private c-bindings
-  "A binding of every action type: :m62, :push2, :bang2, the fader, :pad-y
-   and :key-u start unbound."
+  "A binding of every action type ([0 1] has two keys, on MIDI and OSC):
+   :m62, :push2, :bang2, the fader, :pad-y and :key-u start unbound."
   (let [k #(get-in c-controls [% :key])]
     {(k :m60) {:type :trigger-cue :target [0 1] :behavior :momentary}
+     (k :push3) {:type :trigger-cue :target [0 1] :behavior :momentary}
      (k :c60) {:type :trigger-cue :target [1 1] :behavior :momentary}
      (k :go) {:type :trigger-cue :target [3 1] :behavior :momentary}
      (k :key-h) {:type :trigger-cue :target [4 1] :behavior :momentary}
@@ -518,7 +522,7 @@
 (defn- c-device-op
   "world after a change of an input source: its switch, its connection or
    port (with the device worker's answer), MIDI's All Notes Off and channel
-   filter, or the window's focus."
+   filter, the window's focus, or every source back on (:all-on)."
   [world {:keys [op]}]
   (let [osc-at (fn [port] (c-answer (c-handle world {:event/type :input/osc-set-port :port port})
                                     {:event/type :input/osc-start-server} [:backend :input :osc :requests :server]
@@ -546,7 +550,8 @@
       :pad-on (c-flush (c-poll (c-handle world {:event/type :input/gamepad-enable})))
       :keys-off (c-handle world {:event/type :input/keyboard-disable})
       :keys-on (c-handle world {:event/type :input/keyboard-enable})
-      :focus-lost (c-flush (c-focus-lost world)))))
+      :focus-lost (c-flush (c-focus-lost world))
+      :all-on (reduce #(c-device-op %1 {:op %2}) world [:midi-on :midi-connect :filter-all :osc-start :pad-on :keys-on]))))
 
 (defn- c-locked? [state] (true? (get-in state [:ui :show-lock?])))
 
@@ -701,6 +706,18 @@
   [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
    :osc-stop :osc-start :osc-move :osc-off :osc-on :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
+(defn- c-off?
+  "Is an input source of state off, or not hearing all its controls: MIDI
+   off, disconnected or filtered, OSC off or listening elsewhere, the
+   gamepad or the keys off?"
+  [state]
+  (let [{midi-on? :enabled? :keys [connected-devices channel-filter]} (get-in state [:backend :input :midi])
+        {osc-on? :enabled? :keys [server-running? listening-port]} (get-in state [:backend :input :osc])]
+    (not (and midi-on? (contains? connected-devices c-device) (nil? channel-filter)
+              osc-on? server-running? (= c-osc-port listening-port)
+              (not (false? (get-in state [:backend :input :gamepad :enabled?])))
+              (not (false? (get-in state [:backend :input :keyboard :enabled?])))))))
+
 (def ^:private c-long-ticks
   "Ticks that take the clock past the hold limit."
   (long (Math/ceil (/ (+ c-hold-limit-ms 500.0) c-tick-ms))))
@@ -709,7 +726,7 @@
   "A key whose release never comes: pressed, its release lost, the clock
    past the hold limit, then pressed again."
   [rng]
-  (let [id (c-one-of rng [:m36 :m60 :m64 :c60 :push1])]
+  (let [id (c-one-of rng [:m36 :m60 :m64 :c60 :push1 :push3])]
     {:kind :control :id id :edge :press
      :next {:kind :control :id id :edge :release :lose? true
             :next {:kind :tick :ticks c-long-ticks
@@ -718,38 +735,43 @@
 (defn- c-next-step
   "A random step for world: {:kind … :next?}, a step's :next the step
    after it. Three in ten button presses are taps: the release follows
-   within 140 ms."
-  [^SplittableRandom rng {:keys [next controls]}]
+   within 140 ms. Two in ten MIDI and OSC releases are lost, and a key
+   that is down is pressed again now and then: a repeat, as the app sees
+   it. A source that is off comes back on, all of them at once, half of
+   the time it changes."
+  [^SplittableRandom rng {:keys [next controls state]}]
   (or next
-      (let [r (.nextInt rng 1000)]
+      (let [r (.nextInt rng 1000)
+            down (filterv #(get-in controls [% :down?]) c-control-ids)]
         (cond
-          (< r 440) (let [id (c-one-of rng c-control-ids)]
-                      (cond-> {:kind :control :id id :lose? (zero? (.nextInt rng 10)) :velocity-0? (.nextBoolean rng)}
+          (< r 400) (let [id (c-one-of rng c-control-ids)]
+                      (cond-> {:kind :control :id id :lose? (< (.nextInt rng 10) 2) :velocity-0? (.nextBoolean rng)}
                         (and (= :button (get-in c-controls [id :kind])) (not (get-in controls [id :down?]))
                              (< (.nextInt rng 10) 3))
                         (assoc :next {:kind :control :id id :quick? true})))
+          (< r 450) {:kind :control :id (if (seq down) (c-one-of rng down) (c-one-of rng c-control-ids)) :edge :press}
           (< r 500) {:kind :fader :value (if (< (.nextInt rng 10) 4) 0.0 (/ (inc (.nextInt rng 100)) 100.0))
-                     :lose? (zero? (.nextInt rng 10))}
+                     :lose? (< (.nextInt rng 10) 2)}
           (< r 530) {:kind :cc :what (c-one-of rng [:midi :osc :axis]) :value (/ (.nextInt rng 101) 100.0)}
           (< r 640) {:kind :tick :ticks (inc (.nextInt rng 60))}
-          (< r 650) (c-stuck rng)
-          (< r 700) {:kind :click :grid :cue :cell (c-one-of rng (into c-held-cues [[2 1] [0 0]]))}
-          (< r 725) {:kind :click :grid :fx :cell (c-one-of rng [[1 3] [1 3] [2 3]])}
-          (< r 760) {:kind :pad :role (c-one-of rng c-roles)}
-          (< r 800) {:kind :device :op (c-one-of rng c-device-ops)}
-          (< r 825) {:kind :learn :target (if (.nextBoolean rng)
+          (< r 655) (c-stuck rng)
+          (< r 705) {:kind :click :grid :cue :cell (if (< (.nextInt rng 10) 8) (c-one-of rng c-held-cues) (c-one-of rng [[2 1] [0 0]]))}
+          (< r 730) {:kind :click :grid :fx :cell (c-one-of rng [[1 3] [1 3] [2 3]])}
+          (< r 765) {:kind :pad :role (c-one-of rng c-roles)}
+          (< r 805) {:kind :device :op (if (and (c-off? state) (.nextBoolean rng)) :all-on (c-one-of rng c-device-ops))}
+          (< r 830) {:kind :learn :target (if (.nextBoolean rng)
                                             {:type :vibe :role (c-one-of rng c-roles)}
                                             {:type :trigger-cue :target (c-one-of rng c-held-cues) :behavior :momentary})}
-          (< r 830) {:kind :learn-cancel}
-          (< r 845) {:kind :clear :what (case (.nextInt rng 3)
+          (< r 835) {:kind :learn-cancel}
+          (< r 850) {:kind :clear :what (case (.nextInt rng 3)
                                           0 [:role (c-one-of rng c-roles)]
                                           1 [:cell (c-one-of rng c-held-cues)]
                                           [:key (c-one-of rng c-control-ids)])}
-          (< r 860) {:kind :restore}
-          (< r 865) {:kind :new}
-          (< r 875) {:kind :open}
-          (< r 890) {:kind :lock}
-          (< r 900) {:kind :wall :ms (c-one-of rng [-3600000 120000])}
+          (< r 865) {:kind :restore}
+          (< r 868) (cond-> {:kind :new} (.nextBoolean rng) (assoc :next {:kind :open}))
+          (< r 878) {:kind :open}
+          (< r 893) {:kind :lock}
+          (< r 903) {:kind :wall :ms (c-one-of rng [-3600000 120000])}
           :else {:kind :control :id (c-one-of rng c-control-ids)}))))
 
 
