@@ -41,7 +41,7 @@
    [laser-show.views.components.list-dnd :as dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
    [laser-show.views.keys :as keys])
-  (:import [javafx.scene.input ContextMenuEvent MouseButton MouseEvent]))
+  (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
 
 
 ;; The list's command address: which list a key, click or drop is for,
@@ -344,7 +344,7 @@
                                      (select-for-menu! node item-id))))
     (.setOnMouseClicked node
                         (on-fx-event
-                         (fn [event]
+                         (fn [^MouseEvent event]
                            (when-let [{:keys [component-id items-path]} (when-not @menu-press? (list-address node))]
                              (let [button (.getButton event)
                                    click-count (.getClickCount event)
@@ -832,9 +832,9 @@
   (keys/claim-keys! node #{:delete :escape})
   (.addEventFilter
    node
-   javafx.scene.input.KeyEvent/KEY_PRESSED
+   KeyEvent/KEY_PRESSED
    (on-fx-event
-    (fn [event]
+    (fn [^KeyEvent event]
       (when (keys/list-key-target? node event)
         (let [code (.getCode event)
               ctrl? (or (.isShortcutDown event) (.isControlDown event))

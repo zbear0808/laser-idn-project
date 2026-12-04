@@ -19,6 +19,7 @@
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.keys :as keys]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -830,13 +831,13 @@
         (ui/wait-for! #(= [:scale] (effect-ids (first (tracks)))))
         (is (= (map :id before) (map :id (tracks))) "no reorder")
         (is (= (inc undo-before) (undo-count)))))
-    (testing "a list drag (a string, MOVE) still reorders the tracks"
+    (testing "a list drag (the app's format, MOVE) still reorders the tracks"
       ;; The source side of a header drag, as list-dnd's drag-detected does it
       (events/dispatch! {:event/type :list/start-drag :component-id (tracks-list-id)
                          :item-id moved :items-path (show-path :tracks)})
       (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))
       (is (:completed? (ui/fire-drop! (ui/query "#timeline-track-header-0")
-                                      (doto (javafx.scene.input.ClipboardContent.) (.putString (pr-str moved)))
+                                      (list-dnd/drag-content moved)
                                       100 2 :mode javafx.scene.input.TransferMode/MOVE)))
       (ui/wait-for! #(= moved (:id (first (tracks)))))
       (is (= 2 (count (tracks)))))))
@@ -860,10 +861,31 @@
                            :item-id t1 :items-path (conj (shows/show-path other) :tracks)})
         (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id other) :dragging-ids])))
         (is (:completed? (ui/fire-drop! pane
-                                        (doto (javafx.scene.input.ClipboardContent.) (.putString (pr-str t1)))
+                                        (list-dnd/drag-content t1)
                                         20 5 :mode javafx.scene.input.TransferMode/MOVE)))
         (ui/wait-for! #(= [t2 t1] (map :id (tracks-of other))))
         (is (= first-tracks (tracks-of first-show)) "the first show's tracks are as they were")))))
+
+(deftest ^:os-specific a-text-drag-from-another-app-is-refused-by-a-track-header-test
+  ;; Improvement review 01 #2: the track headers and their column take list
+  ;; drags through list-dnd, which accepted any text with MOVE and completed
+  ;; its drop, though no track moved
+  (open-timeline!)
+  (events/dispatch! {:event/type :timeline/add-track :show-id (sid)})
+  (ui/wait-for! #(= 2 (count (tracks))))
+  (ui/wait-for! #(some? (ui/query "#timeline-track-header-2")))
+  (let [before (tracks)
+        text (doto (javafx.scene.input.ClipboardContent.) (.putString "a line from a text editor"))
+        header (ui/query "#timeline-track-header-2")
+        column (some-> ^javafx.scene.Node (ui/query "#timeline-track-header-0") .getParent .getParent)]
+    (testing "over a track's header"
+      (is (= {:accepted? false :completed? false}
+             (ui/fire-drop! header text 100 2 :mode javafx.scene.input.TransferMode/MOVE))))
+    (testing "over the column, below the tracks"
+      (is (= {:accepted? false :completed? false}
+             (ui/fire-drop! column text 20 5 :mode javafx.scene.input.TransferMode/MOVE))))
+    (is (= before (tracks)) "no track moved")
+    (is (empty? (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))))
 
 (deftest escape-cancels-a-track-rename-test
   ;; Keyboard plan 03: the rename field keeps its keys (Delete, letters) and
