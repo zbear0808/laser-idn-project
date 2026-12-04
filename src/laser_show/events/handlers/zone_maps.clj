@@ -80,12 +80,14 @@
 
 (defn- handle-duplicate
   "A copy of any map, built-in or yours, as one of yours: \"Odd / Even
-   copy\", selected."
+   copy\", selected, its Past the lanes too (a copy of Unison keeps every
+   zone on All)."
   [{:keys [state] id :map}]
   (if-let [m (zone-maps/map-by-id state id)]
-    {:state (add-map state {:name (unique-name state (str (:name m) " copy"))
-                            :lanes (vec (:lanes m))
-                            :overrides (into {} (:overrides m))})}
+    {:state (add-map state (cond-> {:name (unique-name state (str (:name m) " copy"))
+                                    :lanes (vec (:lanes m))
+                                    :overrides (into {} (:overrides m))}
+                             (some? (:past-lanes m)) (assoc :past-lanes (:past-lanes m))))}
     {:state state}))
 
 (defn- edit-map
@@ -132,7 +134,8 @@
   {:state (edit-map state id update :lanes #(conj (vec %) :all))})
 
 (defn- handle-remove-lane
-  "Lane index of your map goes; the zones wrap over the lanes left."
+  "Lane index of your map goes; the zones after it move up a lane, and the
+   last lane's zone is past the lanes now."
   [{:keys [index state] id :map}]
   {:state (if (lane-index? state id index)
             (edit-map state id update :lanes (fn [lanes] (let [v (vec lanes)] (into (subvec v 0 index) (subvec v (inc index))))))
@@ -140,8 +143,9 @@
 
 (defn- handle-set-override
   "Send zone of your map to the event's ref (All or a group) whatever its
-   lane; nil takes the override away, so the zone wraps again. With :from,
-   that zone's override moves to zone."
+   lane; nil takes the override away, so the zone goes by its place again
+   (its lane, or past the lanes). With :from, that zone's override moves to
+   zone."
   [{:keys [zone from state] id :map :as event}]
   (let [given (targets/normalize-target (event-ref event))
         ref (lane-ref given)]
@@ -153,6 +157,20 @@
                           (cond-> (dissoc (or overrides {}) from zone)
                             ref (assoc zone ref))))
               state)}))
+
+(defn- handle-set-past-lanes
+  "Where the zones past your map's lanes go (zones revisions ZV2): the
+   event's ref, All or a group; nil, nowhere, takes the key away. A
+   built-in map isn't edited, and a zone or a union changes nothing."
+  [{:keys [state] id :map :as event}]
+  (let [given (targets/normalize-target (if (or (contains? event :ref) (contains? event :target))
+                                          (event-ref event)
+                                          (chosen-target event)))
+        ref (lane-ref given)]
+    {:state (cond
+              ref (edit-map state id assoc :past-lanes ref)
+              (nil? given) (edit-map state id dissoc :past-lanes)
+              :else state)}))
 
 (defn- map-keys
   "The trigger-map keys learned for map id's pad."
@@ -292,6 +310,7 @@
     :zone-maps/add-lane (handle-add-lane event)
     :zone-maps/remove-lane (handle-remove-lane event)
     :zone-maps/set-override (handle-set-override event)
+    :zone-maps/set-past-lanes (handle-set-past-lanes event)
     :zone-maps/request-delete (handle-request-delete event)
     :zone-maps/delete (handle-delete event)
     :zone-maps/select (handle-select event)
