@@ -6,7 +6,8 @@ name: Commit trailers
 # Oracle-change: trailer, or the job fails (agent practices 07 §5.3); one that
 # changes the safety stage without a Safety-reviewed: trailer gets a warning
 # (20 §5.2). Agents write trailers too: this shows such a change, it can't
-# stop one. The docs job runs the docs test here, for the same reason.
+# stop one. The docs job runs the docs test here too: build-and-test ignores
+# docs-only pushes.
 on:
   push:
     branches: [ master ]
@@ -16,8 +17,8 @@ on:
 permissions:
   contents: read
 
-# No concurrency group: a cancelled run would leave its push's commits
-# unchecked, and the job takes seconds.
+# No concurrency group: a cancelled run would leave its push's commits and
+# docs unchecked, and the trailers job takes seconds.
 jobs:
   trailers:
     runs-on: ubuntu-latest
