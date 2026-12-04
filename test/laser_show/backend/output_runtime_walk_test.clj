@@ -670,23 +670,26 @@
         (:dacs world)))
 
 (def ^:private ^:const B_LIGHT_MS
-  "How long a streaming projector may take to send light: a send block (up
-   to 1.5 s) or a reopen (REOPEN_MS, then an open block) left by the last
-   step and taken after the runtime settled, with room for a loaded
-   machine."
+  "How long a streaming projector may take to send light once a check
+   starts. With the clock on, a lit frame comes within a tick or a
+   keepalive (200 ms or less, under :pause-ticks too); this leaves room for
+   a send block (up to 1.5 s) or a reopen (REOPEN_MS, then an open block)
+   left by the last step and taken after the runtime settled, and for a
+   loaded machine."
   5000)
 
 (defn- b-check-light
   "Invariant 2's light, while the walk's clock ticks: every wanted
-   projector whose engine can be built sends a lit frame between 250 ms
-   before the check and B_LIGHT_MS after it: a recording driver from its
-   running engine's session (:b-lit-at; current gives the session's
-   number), IDN from its engine's source port (b-idn-lit-since?)."
+   projector whose engine can be built sends a lit frame after the check
+   starts, within B_LIGHT_MS, so one that went dark before it fails: a
+   recording driver from its running engine's session (:b-lit-at; current
+   gives the session's number), IDN from its engine's source port
+   (b-idn-lit-since?)."
   [world current]
   (let [projectors (:projectors (state/get-raw-state))
         want (output-runtime/wanted projectors)
         ids (sort (remove (b-cant-build projectors want) (keys want)))
-        since (- (System/nanoTime) (* 250 1000000))
+        since (System/nanoTime)
         lit? (fn [id]
                (if-let [rec (get (:recs world) id)]
                  (when-let [at (some->> (current id) (get @(:b-lit-at rec)))]
