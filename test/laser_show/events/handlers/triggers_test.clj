@@ -13,7 +13,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.templates :as templates]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows]
+            [laser-show.vibes.watchdog :as watchdog]))
 
 (deftest legacy-cue-trigger-dispatches-grid-event
   (let [input {:type :trigger :source :keyboard :id :space :timestamp 1000}
@@ -563,6 +564,59 @@
           off (played on bang)]
       (is (some? (playing on [2 0])))
       (is (nil? (playing off [2 0])) "the second bang toggles C1 off"))))
+
+;; A press is a repeat only while what its key's last press started is
+;; still held (plans/2026-12-03-improvement-review/05 QW1): once that ended
+;; some other way, the press plays
+
+(deftest a-press-after-the-watchdog-let-go-plays-test
+  (let [k {:source :midi :channel 0 :note 36}
+        t0 1000000
+        note-on #(key-event (assoc (midi/midi-msg->event (fixtures/note-on 0 36 100)) :timestamp %))
+        pulse #(get-in % [:playback :pulses :hit :id])
+        pressed (played (world {k {:type :vibe :role :hit}}) (note-on t0))
+        again (played pressed (note-on (+ t0 1000)))
+        ;; Its note-off was lost: the tick after 61 s finds HIT stuck
+        reports (watchdog/due pressed (+ t0 61000) {:hit {:held? true :ms 61000.0}})
+        let-go (apply played pressed (map #(assoc % :input-time (+ t0 61000)) reports))
+        after (played let-go (note-on (+ t0 62000)))]
+    (is (= :input (held-role pressed :hit)))
+    (testing "a press again, no release since: ignored"
+      (is (= (pulse pressed) (pulse again)))
+      (is (= (activations pressed) (activations again))))
+    (testing "the watchdog lets go of HIT, and the key's activation stays"
+      (is (= [:hit] (mapv :role reports)))
+      (is (nil? (held-role let-go :hit)))
+      (is (= {:role :hit :why :stuck-key} (get-in let-go [:vibe-runtime :problem])))
+      (is (= {k {:type :vibe :role :hit}} (activations let-go))))
+    (testing "the next press plays: a new press, and HIT is held again"
+      (is (= (inc (pulse let-go)) (pulse after)))
+      (is (= :input (held-role after :hit)))
+      (is (= {k {:type :vibe :role :hit}} (activations after))))))
+
+(deftest a-press-after-a-click-stopped-the-cell-plays-test
+  (testing "a While-held cue: a click stops A1, the note-off is lost, the next note-on starts A1 again"
+    (let [pressed (played (world {note-60 a1}) (midi-note 60 100))
+          clicked (played pressed {:event/type :grid/trigger-cell :col 0 :row 0})
+          again (played clicked (midi-note 60 100))
+          released (played again (midi-note 60 0))]
+      (is (some? (playing pressed [0 0])))
+      (is (nil? (playing clicked [0 0])) "the click stopped A1")
+      (is (= {note-60 a1} (activations clicked)) "the key's activation stays: no note-off came")
+      (is (some? (playing again [0 0])) "the press plays A1 again")
+      (is (not= (playing pressed [0 0]) (playing again [0 0])) "as a new run")
+      (is (= {note-60 a1} (activations again)))
+      (is (nil? (playing released [0 0])) "and its note-off lets go of it")
+      (is (empty? (activations released)))))
+  (testing "a While-held effect cell: a click switches B4 off, the 0.0 is lost, the next 1.0 switches B4 on"
+    (let [b4 {:type :trigger-effect :target [1 3] :behavior :momentary}
+          pressed (played (world {push b4}) (osc-button "/1/push1" 1.0))
+          clicked (played pressed {:event/type :effects/toggle-cell :col 1 :row 3})
+          again (played clicked (osc-button "/1/push1" 1.0))]
+      (is (effect-on? pressed [1 3]))
+      (is (not (effect-on? clicked [1 3])))
+      (is (effect-on? again [1 3]))
+      (is (not (effect-on? (played again (osc-button "/1/push1" 0.0)) [1 3]))))))
 
 (defn- disconnected
   "state after the device worker said the MIDI inputs it was asked to
