@@ -356,6 +356,11 @@ In the show's render, the curve becomes `[:macro slot]` in its input values, and
 
 The dimmer is `{:effect-id :intensity :params {:amount v}}`, with v clamped to 0..1, the last chain of `:show-look`. It runs whenever slot 1's curve plays and isn't overridden, whether the show plays its look or not, and not at all at 1.0. It never brightens.
 
+What the curves can and can't do (P2 review):
+- S-3 covers fader 1 only. A fader-2 curve can drive a show's content anywhere in that fader's range (up to 1.0 while the live fader sits at 0), as a recorded LFO could; the live Master and the safety zone still come after it.
+- Handing fader 1's curve back (§7.7) takes the dimmer away, so the show can brighten up to the live level at once.
+- A look chain that throws leaves the frames as they were (`[:show-look cells]`); the dimmer rides on the last look chain, so its frames are then at the live level, never above it.
+
 `thin` keeps the first and last samples, plus every sample that a straight line between kept samples misses by more than ε **in value**, at that sample's beat (Ramer–Douglas–Peucker on the vertical distance, ε = 0.004, about half a 7-bit MIDI step; Ableton's Simplify Envelope does the same job, 25.5.4). Classic RDP's perpendicular distance would let a steep fader move hide a larger error, against invariant 14 (the steep row: 0.05 in value, 0.003 perpendicular). All rows are checked by probe `review-pr-p_tables.clj`:
 
 | samples | points |
@@ -374,7 +379,7 @@ An override hands a playing show's look and bed, or one fader's curve, back to t
 
 | What happens | That show's overrides after it |
 |---|---|
-| a playing show S automates `:slider-1` (anywhere in it), and the fader moves more than 0.02 from where it was when S began, or since the last Re-Enable (P2); refs are per show (`:refs {show-key {slot v}}`), and a slot with no value then takes its first one as its ref | `#{:slider-1}` |
+| a playing show S automates `:slider-1` (anywhere in it), and the fader moves more than 0.02 from where it was when S began (the ref is taken at S's first tick, not when its curve first plays), or since the last Re-Enable (P2); refs are per show (`:refs {show-key {slot v}}`), and a slot with no value then takes its first one as its ref | `#{:slider-1}` |
 | a pass records `:slider-1` on S (P2) | slot 1 is never overridden while the pass runs; when it ends, slot 1 is cleared |
 | an operator input while S plays its look or bed: a FLASH or VIBE press (not during BLACKOUT), or a vibe pad or select, from a pad or an input (#30: not HIT or ACCENT) | `#{:look}`: its look and its bed go back to the live vibe |
 | an operator input while a pass records S's look or bed (a route takes `:fx` or `:vibe`; PR-R's `pass-quiet` gives `:fx?` or `:bed?` for S) | unchanged for that layer: its items are quiet, so S doesn't play it and the touch can't take it (an input still hands back the layer the pass doesn't record) |

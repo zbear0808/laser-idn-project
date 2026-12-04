@@ -19,7 +19,10 @@
 (defn meter-text
   "What a meter says: \"Intensity 45 %\", \"Intensity –\" before the
    fader's first value, then \" · show 80 %\" while a playing show's curve
-   drives the slot (show-value, performance recording 04 §7.6), then
+   drives the slot (show-value, performance recording 04 §7.6: the curve
+   itself; for fader 1 that is the show's own dimmer, under the live
+   Master, while its content's Faders read the lower of it and the live
+   value), then
    \" · not wired\" while nothing follows it."
   ([label value wired?] (meter-text label value wired? nil))
   ([label value wired? show-value]
