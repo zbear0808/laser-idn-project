@@ -9,6 +9,8 @@
    - :tracks  tree of {:type :track} and {:type :group :items [...]} folders
    - :loop    {:enabled? :start :duration} (optional)
    - :editor-type :timeline
+   Every time, length and tempo in it is a finite number: apply-op refuses
+   an op that would write NaN or an infinity.
    
    Track structure:
    {:id         UUID
@@ -799,19 +801,38 @@
                new
                new)))
 
+(def ^:private timing-keys
+  "The keys an op gives a time, a length or a tempo in (and :move-effect its
+   index, :to)."
+  [:beats :bpm :delta :to :start :duration :length :seconds :ms])
+
+(defn- finite-timing?
+  "Is each of op's timing-keys nil or a finite number? Any other value
+   (NaN, an infinity, text) would go into the show as it is, or throw."
+  [op]
+  (every? (fn [k]
+            (let [v (get op k)]
+              (or (nil? v) (and (number? v) (Double/isFinite (double v))))))
+          timing-keys))
+
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
-   (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged.
+   (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
+   and so does an op with a time, a length or a tempo that isn't nil or a
+   finite number (finite-timing?), so every timing number in a show stays
+   finite.
    opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
    ignores snapping (e.g. Shift held during a drag)."
   ([cue op] (apply-op cue op nil))
   ([cue op opts]
-   (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
-     ;; Ops that find nothing to change may still rebuild maps; return the
-     ;; original so callers can use identical? to detect no-ops
-     (if (or (identical? cue' cue) (= cue' cue))
-       cue
-       (normalize-timeline-cue cue')))))
+   (if-not (finite-timing? op)
+     cue
+     (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
+       ;; Ops that find nothing to change may still rebuild maps; return the
+       ;; original so callers can use identical? to detect no-ops
+       (if (or (identical? cue' cue) (= cue' cue))
+         cue
+         (normalize-timeline-cue cue'))))))
 
 (defn- n-clips [n] (if (= 1 n) "Clip" (str n " Clips")))
 (defn- n-tracks [n] (if (= 1 n) "Track" (str n " Tracks")))
