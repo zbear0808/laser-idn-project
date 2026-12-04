@@ -292,11 +292,11 @@
    (Duplicate it)."
   [names m zs]
   (let [one? (not (next zs))
-        letters (str/join ", " (map #(targets/zone-name names %) zs))
+        said (str/join ", " (map #(targets/zone-name names %) zs))
         n (count (:lanes m))]
-    (str (if one? "Zone " "Zones ") letters (if one? " goes nowhere: " " go nowhere: ")
+    (str (if one? "Zone " "Zones ") said (if one? " goes nowhere: " " go nowhere: ")
          (if (:built-in? m)
-           (str (:name m) " has " (lanes-text n) ". Duplicate it to send " (if one? letters "them") " somewhere.")
+           (str (:name m) " has " (lanes-text n) ". Duplicate it to send " (if one? said "them") " somewhere.")
            (str "this map has " (lanes-text n) ". Give " (if one? "it" "them") " a lane or an override, or set Past the lanes.")))))
 
 (defn map-warnings

@@ -557,11 +557,11 @@
   "\"Zone C, which goes\", \"Zones C and D, which go\", \"Zones C, D and
    E, which go\", a zone by its name."
   [names zones]
-  (let [letters (mapv #(targets/zone-name names %) zones)]
-    (case (count letters)
-      1 (str "Zone " (first letters) ", which goes")
-      2 (str "Zones " (first letters) " and " (second letters) ", which go")
-      (str "Zones " (str/join ", " (pop letters)) " and " (peek letters) ", which go"))))
+  (let [said (mapv #(targets/zone-name names %) zones)]
+    (case (count said)
+      1 (str "Zone " (first said) ", which goes")
+      2 (str "Zones " (first said) " and " (second said) ", which go")
+      (str "Zones " (str/join ", " (pop said)) " and " (peek said) ", which go"))))
 
 (defn- nowhere-rows
   "A lint row for the zones the cue at cell draws into (cue-refs) that go
