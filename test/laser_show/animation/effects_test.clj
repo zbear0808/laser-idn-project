@@ -722,6 +722,62 @@
                                {:count 3 :beats 0.75}))
         "Rotation from 315 up to 45: past 360 it goes on from 0, not held at 360")))
 
+
+;; Spatial keyframes keep an effect's choice parameters (review 03 #7): every
+;; key of the keyframes became a per-point config, so Trace Fade's Time Unit,
+;; Direction and Wave Shape got maps, and a value that isn't a number threw
+;; and skipped the whole effect
+
+(def ^:private d-trace-params
+  "Trace Fade in seconds and in reverse, as its editor writes it."
+  {:time-unit :seconds :direction :reverse :wave-shape :smooth :period 2.0 :tail-length 0.3 :min-brightness 0.0})
+
+(defn- d-trace-frames
+  "A row of ten white points through Trace Fade with params, under the
+   point-index keyframes given (none: nil), at each of the times (ms, at
+   120 BPM)."
+  [params keyframes times]
+  (let [frame (mapv (fn [i] [(- (* i 0.2) 0.9) 0.0 1.0 1.0 1.0]) (range 10))]
+    (oe/clear!)
+    (vec (for [ms times]
+           (effects/apply-effect-chain frame
+                                       {:effects [(cond-> {:id :tf :effect-id :trace-fade :enabled? true :params params}
+                                                    keyframes (assoc :keyframe-modulator {:enabled? true :driver :point-index
+                                                                                          :keyframes keyframes}))]}
+                                       {:time-ms ms :bpm 120.0 :accumulated-ms ms
+                                        :accumulated-beats (/ ms 500.0) :effective-beats (/ ms 500.0)})))))
+
+(defn- d-same-frames? [a b]
+  (and (= (count a) (count b))
+       (every? true? (map (fn [fa fb] (and (= (count fa) (count fb))
+                                           (every? true? (map (fn [p q] (every? true? (map #(< (Math/abs (- (double %1) (double %2))) 1e-9) p q)))
+                                                              fa fb))))
+                          a b))))
+
+(deftest spatial-keyframes-keep-choice-params-test
+  (let [times [0.0 250.0 700.0 1300.0]
+        plain (d-trace-frames d-trace-params nil times)
+        keyed (d-trace-frames d-trace-params [{:position 0.0 :params d-trace-params}
+                                              {:position 1.0 :params d-trace-params}]
+                              times)
+        errors (oe/snapshot)]
+    (is (= {} errors))
+    (is (d-same-frames? plain keyed) "identical keyframes: the frames of no keyframes, seconds and reverse kept")
+    (is (not= (d-trace-frames (assoc d-trace-params :time-unit :beats :direction :forward) nil times) plain)
+        "the choices change the frames, so the test can see them")))
+
+(deftest spatial-keyframe-with-a-non-number-skips-only-that-key-test
+  (let [times [0.0 250.0 700.0 1300.0]
+        kf (fn [period tail] {:params (assoc d-trace-params :period period :tail-length tail)})
+        frames (fn [p1 p2] (d-trace-frames d-trace-params [(assoc (kf 2.0 0.3) :position 0.0)
+                                                           (assoc (kf p1 p2) :position 1.0)]
+                                           times))
+        odd (frames "2" 0.6)]
+    (is (= {} (oe/snapshot)) "nothing failed")
+    (is (d-same-frames? (frames 2.0 0.6) odd)
+        "its Period is the first keyframe's 2.0, while its Tail Length still runs from 0.3 to 0.6 along the points")
+    (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) odd)) "the effect ran, with its animation")))
+
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)
         cycle (effects/get-effect :zone-map-cycle)

@@ -217,19 +217,29 @@
     (into #{} (mapcat (comp keys :params) keyframes))))
 
 (defn- create-spatial-keyframe-params
-  "Create synthetic per-point modulator configs for each param in a spatial keyframe.
-   These configs will be processed by make-param-resolver for per-point evaluation.
+  "The params a spatial keyframe animation gives an effect: each key whose
+   value is a number in every keyframe as a synthetic per-point modulator
+   config, which make-param-resolver evaluates at each point; every other
+   key (a choice, a flag) as it is in the first keyframe (the editor keeps
+   them in position order), for the effect reads such a value straight
+   from its params, and only numbers interpolate (review 03 #7).
    
-   Returns: Map of {param-key -> unified-keyframe-param-config}"
+   Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
   [keyframe-mod]
-  (let [param-keys (extract-keyframe-param-keys keyframe-mod)]
+  (let [keyframes (get keyframe-mod :keyframes [])
+        first-params (:params (first keyframes))]
     (into {}
-          (map (fn [k]
-                 [k {:type :unified-keyframe-param
-                     :keyframe-mod keyframe-mod
-                     :param-key k
-                     :active? true}])
-               param-keys))))
+          (keep (fn [k]
+                  (cond
+                    (every? #(number? (get-in % [:params k])) keyframes)
+                    [k {:type :unified-keyframe-param
+                        :keyframe-mod keyframe-mod
+                        :param-key k
+                        :active? true}]
+
+                    (contains? first-params k)
+                    [k (get first-params k)])))
+          (extract-keyframe-param-keys keyframe-mod))))
 
 (def ^:private failed-to-build
   "Stands in for an effect whose transducer failed to build: it passes points through."
@@ -332,7 +342,8 @@
    the keyframe modulator's interpolated params are used instead of per-param modulators.
    
    For spatial keyframe drivers (point-index, pos-x, pos-y, radial), creates synthetic
-   per-point modulator configs that get evaluated per-point by make-param-resolver.
+   per-point modulator configs that get evaluated per-point by make-param-resolver,
+   for the keys that are numbers in every keyframe (create-spatial-keyframe-params).
 
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A
