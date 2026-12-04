@@ -568,6 +568,87 @@
     (is (not-any? #(= :error (:level %)) (log-test/the-log)))))
 
 
+;; Failures a performer can see (improvement review 2026-12-03, 02 #8)
+
+
+(defn- a-probing
+  "(f) with :timing/probe and :timing/probe-2 handled by the fns in probes
+   ({type (fn [event] effects)}); every other event as it is."
+  [probes f]
+  (let [handle timing/handle]
+    (with-redefs [timing/handle (fn [event]
+                                  (if-let [probe (get probes (:event/type event))]
+                                    (probe event)
+                                    (handle event)))]
+      (f))))
+
+(defn- a-notice [] (select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level]))
+
+(def ^:private a-failed-probe {:text "Something went wrong with Probe; see the log" :level :error})
+
+(deftest a-throwing-handler-shows-a-notice-test
+  (let [throwing {:timing/probe (fn [_] (throw (ex-info "the probe's handler failed" {})))}]
+    (log-test/with-log
+      (testing "a press whose handler throws says so on the status bar, and the log has the event"
+        (a-probing throwing #(events/event-handler {:event/type :timing/probe}))
+        (is (= a-failed-probe (a-notice)))
+        (is (log-test/logged? 'laser-show.events.core :error Throwable #":timing/probe")))
+      (testing "in the app too, on its event thread"
+        (state/swap-state! assoc-in [:ui :notice] nil)
+        (with-instance
+          (fn [dispatch]
+            (a-probing throwing #(do (dispatch {:event/type :timing/probe})
+                                     (is (handled? dispatch))))
+            (is (= a-failed-probe (a-notice)))
+            (dispatch {:event/type :timing/set-bpm :bpm 99.0})
+            (is (handled? dispatch))
+            (is (= 99.0 (bpm)) "and the next event runs as ever")))))
+    (testing "one notice per event type while it shows: no second notice, no second timer"
+      (let [s (state/get-raw-state)]
+        (is (= {} (a-probing throwing #(events/ordered-pipeline {:event/type :timing/probe :state s}))))
+        (testing "; gone, the next failure shows again"
+          (is (= (:text a-failed-probe)
+                 (get-in (into {} (a-probing throwing #(events/ordered-pipeline {:event/type :timing/probe
+                                                                                  :state (assoc-in s [:ui :notice] nil)})))
+                         [:state :ui :notice :text]))))))
+    (testing "the event changes nothing else"
+      (let [s (assoc-in (state/get-raw-state) [:ui :notice] nil)
+            effects (into {} (a-probing {:timing/probe (fn [{:keys [state]}]
+                                                          (when (map? state) (throw (ex-info "after its edit" {}))))}
+                                        #(events/ordered-pipeline {:event/type :timing/probe :state s})))]
+        (is (= #{:state :dispatch-later} (set (keys effects))) "only the notice and its timer")
+        (is (= (assoc-in s [:ui :notice] (get-in effects [:state :ui :notice])) (:state effects)))))))
+
+(deftest a-throwing-effect-shows-a-notice-and-the-rest-run-test
+  (log-test/with-log
+    (with-redefs [persistent/write-project! (fn [& _] (throw (java.io.IOException. "No space left on device")))]
+      (let [saving {:timing/probe (fn [{:keys [state]}]
+                                    (array-map :state (assoc-in state [:ui :probe] 1)
+                                               :project/save {:file-path "/nowhere/show.zip" :files {}}
+                                               :dispatch {:event/type :timing/set-bpm :bpm 99.0}))}]
+        (testing "probe a2: an effect that throws stops none of the event's effects after it"
+          (a-probing saving #(events/event-handler {:event/type :timing/probe}))
+          (is (= 1 (get-in (state/get-raw-state) [:ui :probe])) "its write")
+          (is (= 99.0 (bpm)) "the follow-up after the save")
+          (is (= a-failed-probe (a-notice)) "and the status bar names the event")
+          (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":project/save")))
+        (testing "while its notice shows, the same failure adds none"
+          (let [id (get-in (state/get-raw-state) [:ui :notice :id])]
+            (a-probing saving #(events/event-handler {:event/type :timing/probe}))
+            (is (= id (get-in (state/get-raw-state) [:ui :notice :id])))))
+        (testing "an effect of an inline follow-up names the follow-up; the event's own, after it, the event"
+          (state/swap-state! assoc-in [:ui :notice] nil)
+          (a-probing {:timing/probe (fn [{:keys [state]}]
+                                      (array-map :state state
+                                                 :dispatch {:event/type :timing/probe-2}
+                                                 :project/save {:file-path "/nowhere/show.zip" :files {}}))
+                      :timing/probe-2 (fn [{:keys [state]}]
+                                        {:state state :project/save {:file-path "/nowhere/again.zip" :files {}}})}
+                     #(events/event-handler {:event/type :timing/probe}))
+          (is (= a-failed-probe (a-notice)))
+          (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":timing/probe-2")))))))
+
+
 ;; Lost-update detector (dev mode)
 
 

@@ -3,6 +3,7 @@
    leaves, which goes on a click or after 6 s."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.grid :as grid]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
@@ -36,6 +37,22 @@
     (ui/click! robot "#status-notice")
     (ui/wait-for! #(nil? (ui/query "#status-notice")))
     (is (nil? (get-in (state/get-raw-state) [:ui :notice])))))
+
+(deftest a-press-whose-handler-fails-says-so-test
+  ;; Improvement review 2026-12-03, 02 #8: mid-show, a press that does
+  ;; nothing must say why to look in the log
+  (let [robot (ui/robot)
+        handle grid/handle]
+    (with-redefs [grid/handle (fn [event]
+                                (if (= :grid/trigger-cell (:event/type event))
+                                  (throw (ex-info "a cue that can't play" {}))
+                                  (handle event)))]
+      (ui/click! robot "#grid-cell-1-0")
+      (ui/assert-text! "#status-notice-text" "Something went wrong with Trigger cell; see the log"))
+    (is (nil? (ui/query "#status-playing")) "nothing plays")
+    (testing "and the next press plays as ever"
+      (ui/click! robot "#grid-cell-1-0")
+      (ui/assert-text! "#status-playing" "A2 square"))))
 
 (deftest notice-goes-by-itself-after-6-s-test
   (fail-to-open! "first.zip")
