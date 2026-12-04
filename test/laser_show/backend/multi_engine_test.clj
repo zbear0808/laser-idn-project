@@ -194,6 +194,22 @@
             (is (= {:scan-rate 30000 :budget 1500}
                    (select-keys (:fit (meta (#'me/projector-frame :p tick))) [:scan-rate :budget]))
                 "1,500 points a frame at 20 fps, not 3,000")))
+        (testing "review fix 1: with a range outside the core's, or not finite, the engine and the routing still agree, inside 1,000-100,000"
+          (doseq [[caps expected] [[{:min 120000 :max 200000} 100000]
+                                   [{:min 100 :max 500} 1000]
+                                   [{:min ##Inf :max 1e30} 60000]
+                                   [{:min ##NaN :max ##NaN} 60000]]]
+            (driver/register! (assoc (:driver (rd/recording-driver {:id :test/odd-range})) :capabilities {:scan-rate caps}))
+            (try
+              (let [q (assoc p :driver :test/odd-range)]
+                (state/assoc-in-state! [:projectors :q] q)
+                (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
+                (is (= [expected expected]
+                       [(:scan-rate (me/create-engine-for-projector :q q))
+                        (get-in (snapshot []) [:routing :outputs :q :scan-rate])])
+                    (pr-str caps)))
+              (finally
+                (driver/unregister! :test/odd-range)))))
         (finally
           (driver/unregister! :test/slow-dac))))))
 

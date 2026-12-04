@@ -7,16 +7,28 @@
    loads (04 #3)."
   (:require [laser-show.idn.stream :as stream]))
 
+(defn- finite
+  "x when it is a finite number, else nil."
+  [x]
+  (when (and (number? x) (Double/isFinite (double x)))
+    x))
+
 (defn clamp
   "rate (pts/s) through stream/clamp-scan-rate, then into the driver's
-   :capabilities :scan-rate :min–:max when its descriptor says one (01 §1);
-   nil unless rate is a finite number."
+   :capabilities :scan-rate :min–:max when its descriptor says one (01 §1),
+   each bound only if it is a finite number, then through
+   stream/clamp-scan-rate again: the core's 1,000–100,000 wins over a
+   driver's range outside it, as the streaming engine's does
+   (streaming-engine/create-driver-engine). nil unless rate is a finite
+   number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
-    (let [{lo :min hi :max} (get-in descriptor [:capabilities :scan-rate])]
-      (cond-> (long r)
-        (number? lo) (max (long lo))
-        (number? hi) (min (long hi))))))
+    (let [{lo :min hi :max} (get-in descriptor [:capabilities :scan-rate])
+          lo (finite lo)
+          hi (finite hi)]
+      (stream/clamp-scan-rate (cond-> r
+                                lo (max lo)
+                                hi (min hi))))))
 
 (defn of-projector
   "The scan rate a projector set to rate draws at with its driver

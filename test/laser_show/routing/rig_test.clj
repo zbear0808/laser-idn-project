@@ -572,7 +572,20 @@
               raised (assoc-in state [:backend :output :drivers :test/slow :capabilities :scan-rate :max] 50000)
               [_ r'] (rig/cached-routing cache (rig/routing-inputs raised nil))]
           (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs state nil)))) "the same ones: the same routing")
-          (is (= 50000 (get-in r' [:outputs :p1 :scan-rate])) "new ones: worked out again"))))))
+          (is (= 50000 (get-in r' [:outputs :p1 :scan-rate])) "new ones: worked out again")))
+      (testing "review fix 1: a range outside the core's stays inside 1,000-100,000, as the engine does; one that isn't finite counts for nothing, and never stops the routing"
+        (let [odd {:test/high {:capabilities {:scan-rate {:min 120000 :max 200000}}}
+                   :test/low {:capabilities {:scan-rate {:min 100 :max 500}}}
+                   :test/inf {:capabilities {:scan-rate {:min ##Inf :max 1e30}}}
+                   :test/nan {:capabilities {:scan-rate {:min ##NaN :max ##NaN}}}}
+              state (-> (rig-state 4)
+                        (update-in [:projectors :p1] assoc :driver :test/high :scan-rate 60000)
+                        (update-in [:projectors :p2] assoc :driver :test/low :scan-rate 60000)
+                        (update-in [:projectors :p3] assoc :driver :test/inf :scan-rate 60000)
+                        (update-in [:projectors :p4] assoc :driver :test/nan :scan-rate 60000)
+                        (assoc-in [:backend :output :drivers] odd))]
+          (is (= [100000 1000 60000 60000] (mapv #(get-in (routing-of state) [:outputs % :scan-rate]) [:p1 :p2 :p3 :p4]))
+              "120,000-200,000 at 100,000; 100-500 at 1,000; an infinite minimum and a NaN range left out, and a maximum of 1e30 lowers nothing"))))))
 
 (defn- decimate [fps] {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps fps}})
 
