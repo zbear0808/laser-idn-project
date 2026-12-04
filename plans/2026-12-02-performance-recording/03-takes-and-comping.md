@@ -600,7 +600,7 @@ On `performance-recording/t2`, on top of Q1–Q3, T1 and R1 (`7e261051`), 2026-1
 - `on-release` decides "the track has a main-lane range" from the canvas value (this render's timeline UI); the handler checks it again in state.
 - Hiding a track's lanes stops its audition (the prune), as §5 says "whose lanes are hidden".
 - `visible-item-ids-test` stayed as T1 wrote it; NEW `visible-item-ids-with-lanes-test` covers shown and hidden lanes. Beyond §9: `layout-test` checks hidden lanes under a collapsed folder; `inspector-test` gains `selection-target-kinds-test`, `clip-take-label-test`, `timeline-section-counts-main-clips-and-takes-test`; the handler tests gain `preset-drop-on-a-lane-adds-to-its-take-test` and `effects-refuse-items-that-make-no-light-test`; `takes-test` gains `clip-menu-split-and-copy-to-main-lane-test`.
-- §5's duplicated §10–§16 (an earlier As built (T1) and a second copy of §10–§15, left by a merge) were removed; the full §16 stays.
+- The plan's duplicated §10–§16 (an earlier As built (T1) and a second copy of §10–§15, left by a merge) were removed; the full §16 stays.
 - The lane header and lane row draw the track's colour at half opacity; their CSS class is `tl-header-row-take`.
 
 **Left:** T3 (Future). The walk (`takes-walk-test`) wasn't changed: T2 adds no model op.
