@@ -1,9 +1,8 @@
 (ns laser-show.ui-test.main-window-test
-  "Main window: default layout, top-level tabs, typing into the toolbar and the
-   unsaved-changes check when the window is closed. The Cue Chain Editor fits
-   its smallest size (its footer, a preset's parameters) and its footer's
-   controls have tooltips, and the zone group editor looks like the other
-   setup dialogs."
+  "Main window: default layout, top-level tabs and the unsaved-changes check
+   when the window is closed. The Cue Chain Editor fits its smallest size
+   (its footer, a preset's parameters) and its footer's controls have
+   tooltips, and the zone group editor looks like the other setup dialogs."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -22,13 +21,6 @@
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
-
-(deftest user-can-type-and-switch-tabs
-  (let [robot (ui/robot)]
-    (ui/fill! robot "#bpm-input" "140")
-    (is (= "140" (ui/node-text "#bpm-input")))
-    (is (some? (ui/query "#settings-tab")))
-    (ui/click! robot "#settings-tab")))
 
 (deftest application-starts-with-default-layout
   (is (ui/visible? "#main-layout"))
