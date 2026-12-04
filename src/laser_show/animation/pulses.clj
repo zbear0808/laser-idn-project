@@ -106,6 +106,15 @@
          :count (transduce (map :count) + pulses)
          :recent (into [] (take max-recent) (sort (mapcat :recent pulses)))))
 
+(defn with-any
+  "view with :any made from its HIT, ACCENT and FLASH (any-pulse), or
+   without one when it has none of them."
+  [view]
+  (let [roles (keep view any-of)]
+    (if (seq roles)
+      (assoc view :any (any-pulse roles))
+      (dissoc view :any))))
+
 (defn view
   "What effects see of stamps at pulse-clock now: for each source pressed
    at least once, {:count :beats :ms :held? :since-release :recent}, the
@@ -124,6 +133,39 @@
         roles (keep v any-of)]
     (cond-> v
       (seq roles) (assoc :any (any-pulse roles)))))
+
+(defn- merge-recent
+  "The newest max-recent of two ascending age vectors, ascending."
+  [a b]
+  (loop [out (transient []) a (seq a) b (seq b) n 0]
+    (if (or (= n max-recent) (and (nil? a) (nil? b)))
+      (persistent! out)
+      (let [x (first a) y (first b)]
+        (if (or (nil? y) (and (some? x) (<= (double x) (double y))))
+          (recur (conj! out x) (next a) b (inc n))
+          (recur (conj! out y) a (next b) (inc n)))))))
+
+(defn- join-source [live show]
+  (assoc (select-keys (newer live show) [:beats :ms :held? :since-release])
+         :count (+ (long (or (:count live) 0)) (long (or (:count show) 0)))
+         :recent (merge-recent (:recent live) (:recent show))))
+
+(defn join-views
+  "A show's own view (timeline.replay/pulses-at) joined with the live one,
+   for that show's frames only (04 §7.4): per source, the newer press's
+   ages, the counts added, the recent ages merged (the newest max-recent);
+   a source in one alone as it is there; :any made again from the joined
+   HIT, ACCENT and FLASH. live itself when show is empty."
+  [live show]
+  (if (empty? show)
+    live
+    (with-any (reduce-kv (fn [acc source s]
+                           (if (= :any source)
+                             acc
+                             (let [l (get acc source)]
+                               (assoc acc source (if l (join-source l s) s)))))
+                         (dissoc (or live {}) :any)
+                         show))))
 
 
 ;; Restart on

@@ -66,24 +66,6 @@
 ;; generate-frames-by-zone samples them itself (state/get-raw-state, the
 ;; input store, the show clock: render-context).
 
-(defn- zone-stage?
-  "Is fx (an effect, not a group) a zone-stage one (animation.effects/
-   zone-stage-effect?): a zone pattern or a Map cycle?"
-  [fx]
-  (and (not (chains/group? fx)) (effects/zone-stage-effect? (effects/get-effect (:effect-id fx)))))
-
-(defn- point-effects
-  "items without their zone-stage effects (in groups too): the zone stage
-   runs those (zones plan Z5), so the point chain gains no identity stage."
-  [items]
-  (into []
-        (keep (fn [item]
-                (cond
-                  (chains/group? item) (update item :items point-effects)
-                  (zone-stage? item) nil
-                  :else item)))
-        items))
-
 (defn get-active-global-effects
   "The active point effects of the effects grid in state, as one effect
    chain, or nil if there are none. Its zone patterns and Map cycles aren't
@@ -94,7 +76,7 @@
   (let [effect-chains (get-in state [:chains :effect-chains] {})]
     (when (seq effect-chains)
       ;; Use eager operations: into with transducer (comp filter mapcat)
-      (let [active-effects (point-effects
+      (let [active-effects (effects/point-effects
                             (into []
                                   (comp (filter :active?)
                                         (mapcat :items))

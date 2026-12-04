@@ -1,0 +1,334 @@
+(ns laser-show.timeline.replay-test
+  "A recorded show's replay, the pure part (plans/2026-12-02-performance-recording/
+   04-replay-and-automation.md §7, §8): the index, a show's presses at a
+   beat, the look, a recorded BLACKOUT, and what a pass's look changes
+   become. Fixture F is test-resources/recorded-shows/replay-show.edn.
+   REPLAY_FUZZ_SEED=<n> runs one seed of the live-stamps sweep,
+   REPLAY_FUZZ_SEEDS=<n> seeds 1 to n."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
+            [laser-show.animation.pulses :as pulses]
+            [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.replay :as replay]
+            [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.reactions :as reactions])
+  (:import [java.util Random]))
+
+(def ^:private f-file "test-resources/recorded-shows/replay-show.edn")
+(def ^:private golden-file "test-resources/recorded-shows/replay-golden.edn")
+
+(defn- fixture [] (model/normalize-timeline-cue (edn/read-string (slurp f-file))))
+
+(defn- index-of
+  ([cue] (index-of cue {}))
+  ([cue opts] (replay/index cue (model/playing-items cue opts))))
+
+(defn- close? [a b]
+  (cond
+    (and (number? a) (number? b)) (< (Math/abs (- (double a) (double b))) 1e-6)
+    (and (map? a) (map? b)) (and (= (set (keys a)) (set (keys b)))
+                                 (every? #(close? (get a %) (get b %)) (keys a)))
+    (and (sequential? a) (sequential? b)) (and (= (count a) (count b)) (every? true? (map close? a b)))
+    :else (= a b)))
+
+(defn- at [idx beat & {:as opts}]
+  (replay/pulses-at idx beat (merge {:bpm 120.0} opts)))
+
+(defn- press [id role start dur & {:as more}]
+  (merge {:id id :type :press :role role :track-id :t :timeline/start (double start) :timeline/duration (double dur)
+          :press {:src :input}}
+         more))
+
+(defn- show [items & {:as more}]
+  (model/normalize-timeline-cue (merge {:editor-type :timeline :tracks [{:id :t :type :track}] :items items} more)))
+
+
+(deftest old-show-has-no-index-test
+  (testing "R-6: a show with no press, :fx, :automation or :blackout item and no recorded clip has no index"
+    (let [old (show [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+                      :timeline/start 0.0 :timeline/duration 4.0}])]
+      (is (nil? (index-of old)))
+      (is (= {} (replay/pulses-at nil 1.0 {:bpm 120.0})))
+      (is (false? (replay/look? nil)))
+      (is (false? (replay/dark? nil 1.0)))
+      (is (nil? (replay/look-at nil 1.0 #{}))))))
+
+(deftest pulses-at-a-beat-test
+  (let [idx (index-of (fixture))]
+    (testing "§7.3's first table"
+      (is (= {} (at idx 0.5)) "nothing yet: c0 pulses nothing, and no clip's origin")
+      (is (close? {:count 1 :beats 0.1 :ms 50.0 :held? true :since-release nil :recent [0.1]} (:hit (at idx 1.1))))
+      (is (close? {:count 1 :beats 0.1 :ms 50.0 :held? false :since-release nil :recent [0.1]} (:cue (at idx 1.1))))
+      (is (close? {:count 1 :beats 1.5 :ms 750.0 :held? false :since-release 1.25 :recent [1.5]} (:hit (at idx 2.5)))
+          "m1 is on a muted track")
+      (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? true :since-release nil :recent [0.5]} (:flash (at idx 2.5))))
+      (is (close? {:count 1 :beats 1.75 :ms 875.0 :held? false :since-release nil :recent [1.75]} (:cue (at idx 2.75)))
+          "v2 plays from 2.5 but pulses at its origin, 3.0")
+      (is (close? {:count 2 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.2]} (:hit (at idx 3.2))))
+      (is (close? {:count 2 :beats 0.2 :ms 100.0 :held? false :since-release nil :recent [0.2 2.2]} (:cue (at idx 3.2))))
+      (is (close? {:count 3 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 1.2 2.2]} (:any (at idx 3.2))))
+      (is (close? {:count 2 :beats 1.5 :ms 750.0 :held? false :since-release 1.0 :recent [1.5 3.5]} (:hit (at idx 4.5))))
+      (is (close? {:count 1 :beats 2.5 :ms 1250.0 :held? false :since-release 0.5 :recent [2.5]} (:flash (at idx 4.5))))
+      (is (close? {:count 2 :beats 1.5 :ms 750.0 :held? false :since-release nil :recent [1.5 3.5]} (:cue (at idx 4.5)))
+          "v3's origin lies before its start: a cut piece")
+      (is (close? {:count 1 :beats 1.0 :ms 500.0 :held? false :since-release nil :recent [1.0]} (:vibe (at idx 9.0)))
+          "c1; c0 pulses nothing")
+      (is (close? 6.0 (:beats (:hit (at idx 9.0)))))
+      (is (close? 7.0 (:beats (:flash (at idx 9.0))))))
+    (testing ":ms at the show's tempo"
+      (is (close? 100.0 (:ms (:hit (replay/pulses-at idx 1.1 {:bpm 60.0}))))))))
+
+
+;; Before a wrap, a show's view is what the live stamps give for the same
+;; presses pressed at their beats (§7.3, the probe's sweep)
+
+(def ^:private fuzz-seeds (walk/seeds "REPLAY_FUZZ" [20261204 11 97]))
+
+(defn- random-presses
+  "[[source start dur] …]: up to 7 presses a source, apart."
+  [^Random r]
+  (vec (for [source [:hit :accent :flash :vibe :cue]
+             :let [n (.nextInt r 8)]
+             p (loop [t (* 0.25 (.nextInt r 8)) acc []]
+                 (if (= n (count acc))
+                   acc
+                   (let [d (if (#{:hit :accent :flash} source) (* 0.0625 (inc (.nextInt r 24))) 0.0)]
+                     (recur (+ t d (* 0.0625 (inc (.nextInt r 32)))) (conj acc [source t d])))))]
+         p)))
+
+(defn- show-of [presses]
+  (show (vec (map-indexed (fn [i [source start dur]]
+                            (if (= :cue source)
+                              {:id (keyword (str "c" i)) :type :group :track-id :t :enabled? true :items []
+                               :timeline/start start :timeline/duration 0.5 :recorded {:role :hit}}
+                              (press (keyword (str "p" i)) source start (if (= :vibe source) 0.0625 dur))))
+                          presses))))
+
+(defn- live-view
+  "The same presses pressed live: pulses/stamp at each press and release, in
+   order, then pulses/view at beat, the pulse clock at 120 BPM."
+  [presses beat]
+  (let [events (sort-by (juxt first #(if (= :release (second %)) 0 1))
+                        (for [[i [source start dur]] (map-indexed vector presses)
+                              ev (cond-> [[start :press source]]
+                                   (#{:hit :accent :flash} source) (conj [(+ start dur) :release source]))
+                              :when (<= (first ev) (+ beat 1e-9))]
+                          (conj ev i)))
+        clock (fn [b] {:accumulated-beats b :accumulated-ms (* b 500.0)})
+        [stamps _] (reduce (fn [[stamps app] [b kind source]]
+                             (let [app (if (= :press kind)
+                                         (assoc app source (cond-> {:id (inc (long (get-in app [source :id] 0)))}
+                                                             (#{:hit :accent :flash} source) (assoc :held? true)))
+                                         (assoc-in app [source :held?] false))]
+                               [(pulses/stamp stamps app (clock b)) app]))
+                           [{} {}]
+                           events)]
+    (pulses/view stamps (clock beat))))
+
+(defn- first-mismatch [presses beats]
+  (let [idx (index-of (show-of presses))]
+    (some (fn [beat]
+            (let [mine (replay/pulses-at idx beat {:bpm 120.0})
+                  live (live-view presses beat)]
+              (when-not (close? live mine)
+                {:beat beat :live live :mine mine})))
+          beats)))
+
+(deftest pulses-at-matches-live-stamps-test
+  (doseq [seed fuzz-seeds]
+    (let [r (Random. (long seed))
+          presses (random-presses r)
+          beats (vec (repeatedly 24 #(* 0.03125 (.nextInt r 400))))
+          failure (first-mismatch presses beats)]
+      (is (nil? failure)
+          (when failure
+            (let [{shrunk :steps} (walk/shrink presses #(first-mismatch % beats))]
+              (println (str "REPLAY FUZZ FAILURE, seed " seed " (REPLAY_FUZZ_SEED=" seed "): " (pr-str failure)
+                            "\nPresses: " (pr-str presses) "\nShrunk: " (pr-str shrunk)))
+              (str "seed " seed)))))))
+
+
+(deftest continued-holds-and-unpulsed-vibe-changes-test
+  (let [p0 (press :p0 :flash 2.0 0.5)
+        p8 (press :p8 :flash 6.0 2.0)
+        c8 (press :c8 :flash 8.0 1.0 :press {:continued? true :src :input})]
+    (testing "a continued hold lasts its press's hold, and adds no count and no age"
+      (let [idx (index-of (show [p0 p8 c8]))]
+        (is (close? {:count 2 :beats 2.5 :ms 1250.0 :held? true :since-release nil :recent [2.5 6.5]} (:flash (at idx 8.5))))
+        (is (close? {:count 2 :beats 3.5 :ms 1750.0 :held? false :since-release 0.5 :recent [3.5 7.5]} (:flash (at idx 9.5))))))
+    (testing "its press doesn't play (another lane): a hold from its own start, the count and recent the others'"
+      (let [idx (index-of (show [p0 (assoc p8 :track-id :u) c8] :tracks [{:id :t :type :track} {:id :u :type :track :muted? true}]))]
+        (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? true :since-release nil :recent [6.5]} (:flash (at idx 8.5))))))
+    (testing "alone, a hold counts 0"
+      (let [idx (index-of (show [c8]))]
+        (is (close? {:count 0 :beats 0.5 :ms 250.0 :held? true :since-release nil :recent []} (:flash (at idx 8.5))))))
+    (testing "followed back across two continuations"
+      (let [c9 (press :c9 :flash 9.0 1.0 :press {:continued? true :src :input})
+            idx (index-of (show [p0 p8 c8 c9]))]
+        (is (true? (:held? (:flash (at idx 9.5)))))
+        (is (close? 4.0 (:beats (:flash (at idx 10.0)))))))
+    (testing "a vibe change pulses unless :pulse? false; :from nil decides nothing"
+      (let [idx (index-of (show [(press :v0 :vibe 0.0 0.0625 :press {:to :a :from nil :src :input :pulse? false})
+                                 (press :v1 :vibe 2.0 0.0625 :press {:to :b :from nil :src :select})]))]
+        (is (close? {:count 1 :beats 1.0 :ms 500.0 :held? false :since-release nil :recent [1.0]} (:vibe (at idx 3.0))))
+        (is (nil? (:vibe (at idx 1.0))))))))
+
+(deftest loop-seam-test
+  (let [lp {:enabled? true :start 0.0 :duration 4.0}
+        idx (index-of (show [(press :a :hit 1.0 0.25) (press :b :hit 3.75 0.25)] :loop lp))
+        hit #(:hit (at idx %1 :wrapped? %2 :loop lp))]
+    (is (close? {:count 2 :beats 0.15 :ms 75.0 :held? true :since-release nil :recent [0.15 2.9]} (hit 3.9 false)))
+    (is (nil? (hit 0.5 false)) "the first time round: no phantom press")
+    (is (close? {:count 2 :beats 0.75 :ms 375.0 :held? false :since-release 0.5 :recent [0.75 3.5]} (hit 0.5 true)))
+    (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? false :since-release 0.25 :recent [0.5 1.75]} (hit 1.5 true)))
+    (testing "a loop switched off after a wrap looks back no further"
+      (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? false :since-release 0.25 :recent [0.5]}
+                  (:hit (at idx 1.5 :wrapped? true :loop (assoc lp :enabled? false)))))))
+  (testing "a press before the loop's start counts only the first time round"
+    (let [lp {:enabled? true :start 4.0 :duration 4.0}
+          idx (index-of (show [(press :a :hit 3.9 0.5) (press :b :hit 7.8 0.1)] :loop lp))]
+      (is (close? {:count 1 :beats 0.3 :ms 150.0 :held? true :since-release nil :recent [0.3]}
+                  (:hit (at idx 4.2 :wrapped? false :loop lp))))
+      (is (close? {:count 2 :beats 0.4 :ms 200.0 :held? false :since-release 0.3 :recent [0.4]}
+                  (:hit (at idx 4.2 :wrapped? true :loop lp))))))
+  (testing "once wrapped, a hold at the loop's start continues the press at its end"
+    (let [lp {:enabled? true :start 0.0 :duration 4.0}
+          idx (index-of (show [(press :a :flash 3.0 1.0) (press :c :flash 0.0 1.0 :press {:continued? true :src :input})] :loop lp))]
+      (is (close? {:count 0 :beats 0.5 :ms 250.0 :held? true :since-release nil :recent []}
+                  (:flash (at idx 0.5 :wrapped? false :loop lp)))
+          "the first time round, a hold of its own")
+      (is (close? {:count 1 :beats 1.5 :ms 750.0 :held? true :since-release nil :recent [1.5]}
+                  (:flash (at idx 0.5 :wrapped? true :loop lp)))
+          "wrapped: the press at 3.0 is held to 1.0")
+      (is (close? {:count 1 :beats 2.5 :ms 1250.0 :held? false :since-release 0.5 :recent [2.5]}
+                  (:flash (at idx 1.5 :wrapped? true :loop lp)))))))
+
+(deftest only-playing-items-replay-test
+  (let [f (fixture)]
+    (testing "a muted track's presses don't replay"
+      (let [idx (index-of (update f :tracks (fn [ts] (mapv #(cond-> % (= :t-hit (:id %)) (assoc :muted? true)) ts))))]
+        (is (nil? (:hit (at idx 3.2))))
+        (is (nil? (:cue (at idx 3.2))) "nor its clips' origins")))
+    (testing "a take lane's don't, until auditioned"
+      (let [lane (-> (show [(press :p :hit 1.0 0.25)])
+                     (model/add-take :t {:id :k1 :span [0.0 4.0] :items [(press :q :hit 2.0 0.25)]})
+                     (model/add-take :t {:id :k2 :span [0.0 4.0] :items [(press :r :hit 3.0 0.25)]}))]
+        (is (close? 0.5 (:beats (:hit (at (index-of lane) 3.5)))) "the main lane: Take 2's copy at 3.0")
+        (is (close? 1.5 (:beats (:hit (at (index-of lane {:audition {:t :k1}}) 3.5)))) "Take 1 auditioned: its 2.0")))
+    (testing "a pass quiets what it records"
+      (let [idx (index-of f {:pass {:tracks #{} :fx? true :slots #{} :bed? true :blackout? true}})]
+        (is (false? (replay/look? idx)) ":fx?")
+        (is (false? (:bed? idx)) ":bed?")
+        (is (false? (replay/dark? idx 5.5)) ":blackout?")
+        (is (some? (:hit (at idx 3.2))) "the presses still replay")))
+    (testing "a muted track's :blackout item darkens nothing"
+      (let [idx (index-of (update f :tracks (fn [ts] (mapv #(cond-> % (= :t-dark (:id %)) (assoc :muted? true)) ts))))]
+        (is (false? (replay/dark? idx 5.5)))))
+    (testing "F darkens [5.0, 6.0)"
+      (let [idx (index-of f)]
+        (is (= [false true true false] (mapv #(replay/dark? idx %) [4.9 5.0 5.5 6.0])))))))
+
+(deftest cue-pulses-come-from-recorded-origins-test
+  (let [idx (index-of (fixture))]
+    (is (= [1.0 3.0] (vec (get-in idx [:presses :cue :starts])))
+        "v1 at 1.0 and v2 at its origin 3.0; v3 (cut), h1 (hand-made) and bd (offset) don't")))
+
+(deftest a-clip-extended-earlier-pulses-at-its-origin-test
+  (let [v2 {:id :v2 :type :group :track-id :t :enabled? true :items [] :recorded {:role :hit}
+            :timeline/start 2.5 :timeline/duration 1.5 :timeline/offset -0.5}
+        origins #(vec (get-in (index-of (show %)) [:presses :cue :starts]))]
+    (is (= [3.0] (origins [v2])) "pulses at 3.0, not at its start 2.5")
+    (is (= [3.0] (origins (vec (model/split-clip v2 2.75)))) "split at 2.75: only the half holding 3.0")
+    (is (= [] (origins [(assoc v2 :timeline/duration 0.5)])) "its end dragged back to 3.0: nothing")))
+
+
+;; The look
+
+(defn- effect-ids [chain] (mapv :effect-id (:effects chain)))
+
+(deftest look-at-a-beat-test
+  (let [idx (index-of (fixture))
+        look (fn [beat live] (mapv (juxt :offset effect-ids) (replay/look-at idx beat live)))]
+    (is (true? (replay/look? idx)))
+    (is (= [[3.0 [:scale]]] (look 2.0 #{})))
+    (is (= [[3.0 [:scale :intensity]]] (look 4.5 #{})) "f1 and f3, one offset")
+    (is (= [[3.0 [:scale]]] (look 4.5 #{[2 1]})) "f3's cell applies live: left out")
+    (is (= [[7.0 [:hue-shift]]] (look 11.0 #{})) "one cell once: f4, the later start")
+    (is (= -90.0 (get-in (first (replay/look-at idx 11.0 #{})) [:effects 0 :params :degrees])))
+    (is (= [] (look 16.0 #{})) "the look ended with the pass")
+    (testing "of two with one start, the later in the show's items"
+      (let [f (update (fixture) :items conj {:id :f5 :type :fx :fx/cell [1 1] :fx/beat-offset 1.0
+                                              :effects [{:id :e5 :effect-id :rotation :enabled? true :params {:angle 10.0}}]
+                                              :track-id :t-look :timeline/start 10.0 :timeline/duration 2.0})]
+        (is (= [[1.0 [:rotation]]] (mapv (juxt :offset effect-ids) (replay/look-at (index-of f) 11.0 #{}))))))
+    (testing "its window alone says where it plays"
+      (let [f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f3 (:id %)) (assoc :timeline/offset -2.0)) items)))]
+        (is (= [[3.0 [:scale :intensity]]] (mapv (juxt :offset effect-ids) (replay/look-at (index-of f) 4.5 #{}))))))
+    (testing "look-ctx: the show's beats and ms moved on by the offset"
+      (let [ctx (replay/look-ctx {:accumulated-beats 2.0 :effective-beats 2.0 :accumulated-ms 1000.0 :time-ms 1000.0 :bpm 120.0} 3.0)]
+        (is (= [5.0 5.0 2500.0 2500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))))
+
+(defn- zone-hop [] (first (:items (reactions/reaction-cell :zone-hop nil))))
+
+(deftest look-effects-leave-out-the-master-and-the-zone-stage-test
+  (let [master (first (:items (faders/master-cell)))
+        scale {:id :s :effect-id :scale :enabled? true :params {:x-scale 1.2 :y-scale 1.2}}
+        out (replay/look-effects [master scale (zone-hop) {:id :g :type :group :items [master]}])]
+    (is (= [:scale] (mapv :effect-id out)) "no Master, no zone pattern, no empty group")
+    (is (not= :s (:id (first out))) "fresh ids")
+    (is (nil? (replay/look-effects [master (zone-hop)])) "nothing left: nil")))
+
+(deftest index-drops-zone-stage-effects-from-fx-items-test
+  (let [f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f1 (:id %)) (update :effects conj (zone-hop))) items)))]
+    (is (= [:scale] (effect-ids (first (replay/look-at (index-of f) 2.0 #{})))))))
+
+(deftest fx-items-from-look-changes-test
+  (let [punch {:name "Punch size" :items [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.2}}]}
+        strobe {:name "Strobe" :items [{:id :e2 :effect-id :intensity :enabled? true :params {:amount 0.5}}]}
+        hue {:name "Hue" :items [{:id :e3 :effect-id :hue-shift :enabled? true :params {:degrees 30.0}}]}
+        master {:name "Master" :items (:items (faders/master-cell))}
+        items (replay/fx-items
+               [{:beat 0.0 :on {[0 1] punch [0 3] master} :vibe :v1 :vibe-name "Groove"}
+                {:beat 4.2 :on {[2 1] strobe} :by :flash :vibe :v1 :vibe-name "Groove"}
+                {:beat 5.1 :off #{[2 1]} :vibe :v1 :vibe-name "Groove"}
+                {:beat 8.0 :off #{[0 1]} :on {[1 1] hue} :vibe :v2 :vibe-name "Storm"}]
+               {:span [0.0 16.0] :beat-offset 3.0 :session :rec-1 :pass 2})]
+    (is (= [["Groove · Punch size" [0 1] 0.0 {:vibe :v1 :by :set :session :rec-1 :pass 2}]
+            ["Groove · Strobe" [2 1] 4.2 {:vibe :v1 :by :flash :session :rec-1 :pass 2}]
+            ["Storm · Hue" [1 1] 8.0 {:vibe :v2 :by :set :session :rec-1 :pass 2}]]
+           (mapv (juxt :name :fx/cell :timeline/start :recorded) items))
+        "by start; the Master's cell makes no item")
+    (is (close? [8.0 0.9 8.0] (mapv :timeline/duration items)) "each to its switch-off, the last to the span's end")
+    (is (every? #(and (= :fx (:type %)) (= 3.0 (:fx/beat-offset %)) (uuid? (:id %))) items))
+    (is (not= :e1 (get-in (first items) [:effects 0 :id])) "the effects copied, with fresh ids")))
+
+
+;; The golden: the view and the look's cells at 0, 1/4 … 16 beats
+
+(defn- golden-row [idx beat]
+  {:beat beat
+   :pulses (into (sorted-map) (update-vals (replay/pulses-at idx beat {:bpm 120.0})
+                                           #(update-vals % (fn [v] (cond (double? v) (/ (Math/round (* 1e6 (double v))) 1e6)
+                                                                         (vector? v) (mapv (fn [x] (/ (Math/round (* 1e6 (double x))) 1e6)) v)
+                                                                         :else v)))))
+   :look (mapv (fn [c] [(:offset c) (:cells c)]) (replay/look-at idx beat #{}))
+   :dark? (replay/dark? idx beat)})
+
+(defn- golden-rows []
+  (let [idx (index-of (fixture))]
+    (mapv #(golden-row idx (* 0.25 %)) (range 65))))
+
+(deftest replay-golden-test
+  (testing "the built code at 0, 1/4 … 16 beats of F, as recorded once (P1.2); the tables of §7 are the oracle"
+    (let [f (io/file golden-file)]
+      (if (.exists f)
+        (is (= (edn/read-string (slurp f)) (golden-rows)))
+        (do (spit f (with-out-str (pprint/pprint (golden-rows))))
+            (is false (str "recorded " golden-file ": commit it")))))))

@@ -1730,3 +1730,15 @@
     (is (nil? (:recording runtime)))
     (is (= (:runtime (show-time/step rt state nil 516.7)) runtime) "the new inputs change nothing without a session")
     (is (empty? reports))))
+
+(deftest a-keep-all-restart-keeps-the-wrap-test
+  (testing "BLACKOUT's restart while recording resets nothing, so a show that wrapped stays wrapped (04 §4)"
+    (let [K (shows/play-key b-show)
+          state (b-state {:loop {:enabled? true :start 0.0 :duration 1.0}} {K {:run :r1 :timeline? true :start-beat 0.0}})
+          rt (b-ticks show-time/initial-runtime state 0.0 1000.0)]
+      (is (true? (get-in rt [:runs :r1 :wrapped?])))
+      (is (true? (get-in (b-ticks rt (assoc-in state [:playback :requests :restart] {:id :x1 :keep :all}) 1016.7 1016.7)
+                         [:runs :r1 :wrapped?])))
+      (is (nil? (get-in (b-ticks rt (assoc-in state [:playback :requests :restart] {:id :x2}) 1016.7 1016.7)
+                        [:runs :r1 :wrapped?]))
+          "a plain restart forgets it"))))
