@@ -330,12 +330,12 @@ Each improvement names its findings, its tests (NEW unless marked), its effort a
   | answered before, silent for more than 1 s | `:warning`, "The DAC stopped answering" |
   | never answered | nothing |
 
-- **Pins first:** `laser-show.idn.hello-test/parse-acknowledge-test`, with literal octets from the spec's table, not the encoder's constants. `fake-dac/check` accepts 0x41 as a streaming command (`test/laser_show/idn/fake_dac.clj:439-507`).
+- **Pins first:** `laser-show.idn.hello-test/parse-acknowledge-test`, with literal octets from the spec's table, not the encoder's constants. The fake DAC is now the idn-mock-receiver library (`idn-mock.receiver`, pinned in `deps.edn`): its `wire/check` accepts 0x41, and its receiver already acknowledges 0x41 and 0x45 with the spec's reply (Hello §6.3.3), result 0x00, link quality and latency unknown.
 - **Steps:**
   1. Add **NEW** `hello/parse-acknowledge`. `wrap-channel-message` takes the command, 0x40 or 0x41 (`idn/hello.clj:312-336`).
   2. The frame that carries the config, about every 200 ms (`should-resend-config?`, `idn/driver.clj:115-129`), goes as 0x41.
   3. `open` (`idn/driver.clj:49-94`) starts a **NEW** reader thread, `idn-ack-<id>`. It ends when `close!` closes the socket, within `CLOSE_MS` (C-4). It writes the session's atom, which a **NEW** `:status` reads (C-9).
-  4. The fake DAC gets a **NEW** `:answer` option, `(fn [request] reply)`, on its receive loop (`test/laser_show/idn/fake_dac.clj:39-73`).
+  4. The tests that need other replies (0xEC, silence, a given latency) need a **NEW** `:answer` option, `(fn [request] reply)`, on idn-mock-receiver's receive loop (`idn-mock.receiver/start!`; today only `:respond?` turns every reply off): a change to the library, then its pin moved here, with an `Oracle-change:` trailer.
 - **Tests:** `laser-show.idn.driver-test/ack-shows-latency-and-quality-test`, `…/dac-that-stops-answering-warns-test`, `…/occupied-dac-is-an-error-test`, `…/never-answering-dac-shows-nothing-test`, `…/ack-thread-ends-on-close-test`; `laser-show.backend.output-lifecycle-test/ack-status-reaches-the-card-test`; a walk fault, "the DAC stops answering", with the invariant that no `idn-ack-*` thread outlives its engine. `engine-wire-test` stays green.
 - **Hardware half:** H1 step 1.
 - **Effort** L · **Risk** Med: a Wi-Fi link carries five replies a second (Hello §6.3 warns about two-way traffic), and a DAC may mishandle 0x41 (H1) · **Tier** 2 (IDN wire, driver lifecycle).
@@ -371,7 +371,7 @@ Each improvement names its findings, its tests (NEW unless marked), its effort a
 | MR1 | `idn/frame_rules.clj`, `limit-points`, LSPS's cut, `output/api.clj`, `backend/streaming_engine.clj:586`, the docs |
 | MR2 | `test-pattern-frame` in `backend/multi_engine.clj` (another function than QW2's; merge one after the other) |
 | MR3 | `services/frame_service.clj` |
-| MR4, then LE1 | `idn/hello.clj`, `output/discovery.clj`; then `idn/driver.clj`, `test/laser_show/idn/fake_dac.clj` |
+| MR4, then LE1 | `idn/hello.clj`, `output/discovery.clj`; then `idn/driver.clj`, the idn-mock-receiver library and its pin in `deps.edn` |
 
 **Dependencies on the other areas:**
 - **Views/UI (01):** QW5 removes a status bar item. LE1 needs no view change: its status arrives on the card's existing line (`views/components/rig_strip.clj:66-84`).

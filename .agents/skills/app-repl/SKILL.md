@@ -170,10 +170,10 @@ Traps:
 - Without `:projector-id` it watches a temporary IDN projector that plays All. With one, that projector's host and port point at the fake DAC meanwhile.
 - It starts the show clock if it isn't running, and stops it again after. It turns streaming on and off with the app's own events (`:idn/start-multi-streaming`, `:idn/stop-multi-streaming`), and then puts the projectors back. Meanwhile every other projector is disabled, so nothing is sent off loopback. It never scans.
 - With nothing playing, every frame is empty (`:points` all 0).
-- `:points` counts samples per frame as sent, with the dark first sample the engine adds to a lit frame. `:fps` is frames a second by arrival. `:violations` is `laser-show.idn.fake-dac/check`, the IDN stream rules, on what arrived. `:status` is the projector's entry in `[:backend :streaming :status]`, as the app showed it.
+- `:points` counts samples per frame as sent, with the dark first sample the engine adds to a lit frame. `:fps` is frames a second by arrival. `:violations` is `idn-mock.wire/check`, the IDN stream rules, on what arrived. `:status` is the projector's entry in `[:backend :streaming :status]`, as the app showed it.
 - The fake DAC keeps the last 600 datagrams (`:keep`), about 10 s at 60 fps. `:dropped` says how many the cap dropped; the counts then start at the first kept frame that carries a configuration.
 
-The loopback stand-ins are in `test/`, which `:dev` puts on the classpath: `laser-show.idn.fake-dac` (`start!` takes `{:keep n}`) and `laser-show.output.recording-driver` (`:keep` caps its `:frames`).
+The loopback stand-ins are on the `:dev` classpath: `idn-mock.receiver`, from the [idn-mock-receiver](https://github.com/zbear0808/idn-mock-receiver) library (`start!` takes `{:keep n}`), and `laser-show.output.recording-driver` in `test/` (`:keep` caps its `:frames`).
 
 ## Reload changed code
 

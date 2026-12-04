@@ -133,7 +133,7 @@ The safety stage decides where light may go and what reaches the wire. Stay bold
 
 ## Outside Oracles
 
-Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.reference-test` come from outside this repo. Don't edit, regenerate or loosen them to make a test pass: stop and report the mismatch. A deliberate change carries an `Oracle-change: <reason>` commit trailer (CI fails without one).
+Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.reference-test` come from outside this repo. Don't edit, regenerate or loosen them to make a test pass: stop and report the mismatch. So does the decoder the IDN tests check our encoder against: [idn-mock-receiver](https://github.com/zbear0808/idn-mock-receiver), pinned to one commit in `deps.edn`; a failing test is not a reason to move the pin or change the library. A deliberate change to any of them carries an `Oracle-change: <reason>` commit trailer (CI fails without one).
 
 ## REPL and the Live App
 

@@ -52,8 +52,8 @@
    At every step too: no engine starts while another of its projector runs
    (Phase 4 invariant 1), and drain! leaves the registry empty. At the end,
    what reached the fake DACs, lit frames too, keeps the IDN stream rules
-   (fake-dac/check), among them the configuration at most 250 ms from the
-   last (Stream §2.2), at every frame rate. Invariant 6, how long Stop and
+   (idn-mock.wire/check), among them the configuration at most 250 ms from
+   the last (Stream §2.2), at every frame rate. Invariant 6, how long Stop and
    drain! take, is output-runtime-walk-timing-test (^:timing).
 
    A failure prints the seed, the frame rates and clock it picked, the steps
@@ -61,13 +61,14 @@
    OUTPUT_WALK_SEED=<seed>; seeds 1 to n: OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.events.core :as events]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
@@ -666,7 +667,7 @@
           (some (fn [{p :port samples :samples}]
                   (and (= port p)
                        (some (fn [[_ _ r g b]] (pos? (+ (long r) (long g) (long b)))) samples)))
-                (dac/decode-all (filterv #(pos? (- (long (:ns %)) (long since))) @(:received fake)))))
+                (wire/decode-all (filterv #(pos? (- (long (:ns %)) (long since))) @(:received fake)))))
         (:dacs world)))
 
 (def ^:private ^:const B_LIGHT_MS
@@ -739,7 +740,7 @@
   "What reached the fake DACs and breaks the IDN stream rules."
   [world]
   (for [[n fake] (map-indexed vector (:dacs world))
-        :let [found (dac/violations fake)]
+        :let [found (dac/violations fake :commands #{0x40 0x44})]
         :when (seq found)]
     (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
 
