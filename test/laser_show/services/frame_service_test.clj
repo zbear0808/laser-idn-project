@@ -18,7 +18,8 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.timeline.model :as model]))
 ;; Test Fixtures
 
 (defn setup-test-state
@@ -224,6 +225,33 @@
       (is (< (Math/abs (- (* 1.5 rest-width) (width (hit 0.0)))) 1e-9) "a press now: the peak")
       (is (< (Math/abs (- (* 1.25 rest-width) (width (hit 0.5)))) 1e-9) "half a beat on: half way back")
       (is (< (Math/abs (- rest-width (width (hit 2.0)))) 1e-9) "at rest again"))))
+
+;; Takes and offsets (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9)
+
+(defn- beats-ctx [beats]
+  {:accumulated-beats beats :effective-beats beats :phase-offset 0.0
+   :accumulated-ms (* beats 500.0) :time-ms (* beats 500.0) :bpm 120.0 :trigger-time 0})
+
+(def ^:private sine-scale
+  [{:id :fx :effect-id :scale :enabled? true
+    :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 3.0} :y-scale 1.0}}])
+
+(deftest negative-own-time-draws-nothing-test
+  (let [clip {:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+              :timeline/start 1.0 :timeline/duration 4.0 :effects sine-scale}
+        group {:id :g :type :group :track-id :t :enabled? true :timeline/start 1.0 :timeline/duration 4.0
+               :items [{:id :c1 :type :preset :preset-id :square :enabled? true :effects []
+                        :timeline/start 0.0 :timeline/duration 8.0}]
+               :effects sine-scale}
+        render (fn [item beats] (frame-service/generate-frames-by-zone (timeline-cue {:items [item]}) (beats-ctx beats)))]
+    (doseq [item [clip group]
+            :let [trimmed (model/trim-start item 0.0 nil)]]
+      (testing (:id item)
+        (is (= [0.0 5.0 -1.0] ((juxt :timeline/start :timeline/duration :timeline/offset) trimmed)))
+        (is (= {} (render trimmed 0.5)) "nothing before the content's start, children included")
+        (is (seq (render item 1.0)))
+        (doseq [b [1.0 1.75 3.5 4.9]]
+          (is (= (render item b) (render trimmed b)) (str "from 1, the untrimmed clip's frames: " b)))))))
 
 ;; Track and folder effects
 

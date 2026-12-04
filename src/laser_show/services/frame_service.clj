@@ -486,11 +486,14 @@
          timeline? (cue-chains/timeline-cue? cue-chain)
          item-zone-maps (u/keepv
                          (fn [item]
-                           (render-item-tree-by-zone
-                            item nil
-                            ;; Each clip runs on its own clock, from its start
-                            (if timeline? (playback/clip-timing-ctx timing-ctx item bpm) timing-ctx)
-                            by-track fallback))
+                           (if timeline?
+                             ;; Each clip runs on its own clock; below its
+                             ;; own beat 0 it draws nothing (C-2)
+                             (let [ctx (playback/clip-timing-ctx timing-ctx item bpm)]
+                               (if (neg? (double (:effective-beats ctx)))
+                                 {}
+                                 (render-item-tree-by-zone item nil ctx by-track fallback)))
+                             (render-item-tree-by-zone item nil timing-ctx by-track fallback)))
                          items)
          combined-by-zone (if (and timeline? (model/track-effects? tracks))
                             (let [clips-by-track (update-vals (group-by :track-id (map (fn [item m] {:track-id (:track-id item) :m m})

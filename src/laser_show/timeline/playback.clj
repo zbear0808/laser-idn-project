@@ -43,15 +43,20 @@
   (max 0.0 (min (double (model/effective-length cue)) (double beat))))
 
 (defn clip-timing-ctx
-  "The cue's timing context made local to a clip: beats and ms count from the
-   clip's start, and time-ms is the local ms, so once-mode modulators measure
-   their progress from the clip start too. A :trigger-time from an older
+  "The cue's timing context made local to a clip: beats and ms count its
+   own time, beats − :timeline/start + :timeline/offset, so a cut clip
+   goes on from where its content was (C-2 of docs/RECORDED_SHOWS.md), and
+   time-ms is the local ms, so once-mode modulators measure their
+   progress from the clip's own beat 0 too. Own time below 0 (before the
+   clip's start, or in the empty space a negative offset leaves) is below
+   0 here: the render draws nothing there. A :trigger-time from an older
    context is dropped: timing contexts hold relative time only.
    :window-beats keeps the absolute position, because nested clips and
    effects keep absolute windows (decision D5)."
   [timing-ctx clip bpm]
   (let [absolute (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0)))
-        local (max 0.0 (- absolute (double (or (model/clip-start clip) 0.0))))
+        local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
+                 (double (or (:timeline/offset clip) 0.0)))
         ms (* local (/ 60000.0 (double bpm)))]
     (-> timing-ctx
         (dissoc :trigger-time)

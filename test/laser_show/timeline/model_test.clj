@@ -1,5 +1,6 @@
 (ns laser-show.timeline.model-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.edn]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize])
@@ -216,6 +217,66 @@
     (let [cue {:editor-type :cue-chain :items [{:id :a}]}]
       (is (identical? cue (model/normalize-timeline-cue cue))))))
 
+(def ^:private takes-tracks
+  "PR-T §8.1's tracks: t1 with take k1, t2 with none, in folder f."
+  [{:id :f :type :group :items [{:id :t1 :type :track :takes [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}]}
+                                {:id :t2 :type :track}]}])
+
+(defn- takes-cue [& items]
+  {:editor-type :timeline :tracks takes-tracks :items (vec items)})
+
+(defn- t1-takes [cue] (:takes (model/find-track (:tracks cue) :t1)))
+
+(deftest normalize-takes-examples-test
+  (let [norm model/normalize-timeline-cue
+        one (fn [item] (first (:items (norm (takes-cue item)))))
+        lane {:id :a :type :preset :track-id :t1 :take-id :k1 :timeline/start 1.0 :timeline/duration 1.0}]
+    (testing "§8.1"
+      (let [old {:editor-type :timeline :tracks [{:id :t :type :track}]
+                 :items [{:id :a :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 1.0}]}]
+        (is (identical? old (norm old)) "an old show: the same map"))
+      (let [c (takes-cue lane)] (is (identical? c (norm c)) "a lane item of t1's k1: unchanged"))
+      (is (not (contains? (one (assoc lane :take-id :k9)) :take-id)) "no such take")
+      (is (not (contains? (one (assoc lane :track-id :t2)) :take-id)) "k1 isn't t2's")
+      (let [moved (one (assoc lane :track-id :gone))]
+        (is (= [:t1 :k1] ((juxt :track-id :take-id) moved)) "a deleted track's item goes to the first leaf, t1, which has k1"))
+      (let [moved (first (:items (norm {:editor-type :timeline
+                                        :tracks [{:id :t2 :type :track} {:id :t1 :type :track :takes [{:id :k1 :spans []}]}]
+                                        :items [(assoc lane :track-id :gone)]})))]
+        (is (= :t2 (:track-id moved)))
+        (is (not (contains? moved :take-id)) "the first leaf has no k1"))
+      (is (not (contains? (one (assoc lane :take/source {:take-id :k1 :item-id :x})) :take/source)) "a lane item has no source")
+      (let [main (dissoc lane :take-id)]
+        (is (not (contains? (one (assoc main :take/source {:take-id :k9 :item-id :x})) :take/source)) "no such take")
+        (is (= {:take-id :k1 :item-id :gone} (:take/source (one (assoc main :take/source {:take-id :k1 :item-id :gone}))))
+            "a missing source item is allowed")
+        (is (not (contains? (one (assoc main :take/source "k1")) :take/source)))
+        (doseq [bad ["2" ##NaN ##Inf 0.0 0]]
+          (is (not (contains? (one (assoc main :timeline/offset bad)) :timeline/offset)) (pr-str bad)))
+        (is (= -1.0 (:timeline/offset (one (assoc main :timeline/offset -1.0)))) "a negative offset is kept"))
+      (is (not (contains? (first (:tracks (norm (assoc-in (takes-cue) [:tracks 0 :takes] [{:id :kf :spans []}]))))
+                          :takes))
+          "a folder has no takes")
+      (let [ks (fn [takes] (t1-takes (norm (assoc-in (takes-cue) [:tracks 0 :items 0 :takes] takes))))]
+        (is (= [{:id :k1 :spans []}] (ks [{:name "no id" :spans []} {:id :k1 :spans []} "junk"])) "a take with no :id goes")
+        (is (= [{:id :k1 :spans [[0 4]]}] (ks [{:id :k1 :spans [[0 4] [1] ["a" 3] [0 ##NaN] :x]}])) "spans that aren't two numbers go")
+        (doseq [[in out] [[[[8 4]] []]
+                          [[[-2 3]] [[0.0 3]]]
+                          [[[0 4] [3 6]] [[0 6]]]
+                          [[[0 4] [4 6]] [[0 6]]]
+                          [[[0 0.01]] []]]]
+          (is (= [{:id :k1 :spans out}] (ks [{:id :k1 :spans in}])) (pr-str in)))
+        (is (= [{:id :k1 :spans []}] (ks [{:id :k1}])) "no spans: none")
+        (is (= [{:id :k1 :name "first" :spans []}] (ks [{:id :k1 :name "first" :spans []} {:id :k1 :name "second" :spans [[0 1]]}]))
+            "two takes k1: the second goes"))
+      (is (= [[0.0 8.0] [10.0 11.0]] (:spans (first (t1-takes (norm (takes-cue (assoc lane :timeline/start 10.0))))))) "widened")
+      (is (= [[0.0 9.0]] (:spans (first (t1-takes (norm (takes-cue (assoc lane :timeline/start 7.0 :timeline/duration 2.0))))))))
+      (let [c (assoc-in (takes-cue) [:tracks 0 :items 1 :takes-shown?] true)]
+        (is (identical? c (norm c)) ":takes-shown? on a track with no takes: unchanged")))
+    (testing "the invariants, on the recorded show"
+      (let [show (val (first (clojure.edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))))]
+        (is (identical? show (norm show)))))))
+
 (deftest normalize-migrates-disabled-tracks-to-muted-test
   (let [cue (model/normalize-timeline-cue
              {:editor-type :timeline
@@ -229,15 +290,24 @@
   (let [pick (fn [& xs] (nth xs (.nextInt rnd (count xs))))
         leaf-ids [:t1 :t2]
         item (fn [i]
-               (cond-> {:id i :type (pick :preset :group)}
-                 (.nextBoolean rnd) (assoc :timeline/start (pick -1.0 0.0 2.5 7.0))
+               (cond-> {:id i :type (pick :preset :group :press :fx :automation :blackout)}
+                 (.nextBoolean rnd) (assoc :timeline/start (pick -1.0 0.0 2.5 7.0 30.0))
                  (.nextBoolean rnd) (assoc :timeline/duration (pick 0.0 0.01 1.0 4.0))
-                 (.nextBoolean rnd) (assoc :track-id (pick :t1 :t2 :f :gone nil))))]
+                 (.nextBoolean rnd) (assoc :track-id (pick :t1 :t2 :f :gone nil))
+                 (.nextBoolean rnd) (assoc :take-id (pick :k1 :k2 :k9 nil))
+                 (.nextBoolean rnd) (assoc :take/source (pick {:take-id :k1 :item-id 0} {:take-id :k9 :item-id 1} nil "k1"))
+                 (.nextBoolean rnd) (assoc :timeline/offset (pick 0.0 -1.0 2.5 "x" ##NaN))))
+        spans #(pick [] [[0.0 8.0]] [[8.0 4.0] [-2.0 3.0]] [[0.0 4.0] [4.0 6.0] [5.0 9.0]] [[0.0 0.01]] [[1] ["a" 2]])
+        takes #(pick nil [] [{:id :k1 :spans (spans)}]
+                     [{:id :k1 :spans (spans)} {:id :k2 :name "Take 2" :spans (spans)} {:id :k1 :spans (spans)} {:spans []}])
+        leaf (fn [id] (cond-> {:id id :type :track}
+                        (.nextBoolean rnd) (assoc :takes (takes))
+                        (.nextBoolean rnd) (assoc :takes-shown? true)))]
     {:editor-type :timeline
-     :tracks (pick [] [{:id :t1 :type :track}]
-                   [{:id :f :type :group :enabled? (.nextBoolean rnd)
-                     :items (mapv (fn [id] {:id id :type :track}) leaf-ids)}])
-     :items (mapv item (range (.nextInt rnd 4)))}))
+     :tracks (pick [] [(leaf :t1)]
+                   [{:id :f :type :group :enabled? (.nextBoolean rnd) :takes (takes)
+                     :items (mapv leaf leaf-ids)}])
+     :items (mapv item (range (.nextInt rnd 5)))}))
 
 (deftest normalize-timeline-cue-idempotent-test
   (let [rnd (java.util.Random. 42)]
@@ -250,7 +320,21 @@
         (doseq [item (:items once)]
           (is (>= (:timeline/start item) 0.0))
           (is (>= (:timeline/duration item) model/min-clip-length))
-          (is (contains? leaf-ids (:track-id item))))))))
+          (is (contains? leaf-ids (:track-id item)))
+          (when-let [k (:take-id item)]
+            (let [take (some #(when (= k (:id %)) %) (:takes (model/find-track (:tracks once) (:track-id item))))]
+              (is (some? take) (str "names a take of its own track: " (pr-str cue)))
+              (is (some (fn [[s e]] (and (<= s (:timeline/start item)) (<= (+ (:timeline/start item) (:timeline/duration item)) e)))
+                        (:spans take))
+                  (str "a span covers it: " (pr-str cue)))))
+          (when (:take/source item) (is (nil? (:take-id item)) "a source on main-lane items only")))
+        (doseq [t (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks once)})]
+          (if (= :group (:type t))
+            (is (not (contains? t :takes)) "no folder has takes")
+            (doseq [{:keys [spans]} (:takes t)]
+              (is (= spans (sort-by first spans)))
+              (is (every? (fn [[s e]] (and (>= s 0.0) (>= (- e s) model/min-clip-length))) spans))
+              (is (every? (fn [[[_ e] [s _]]] (< e s)) (partition 2 1 spans)) "disjoint, not touching"))))))))
 
 (deftest convert-to-timeline-examples-test
   (testing "empty cell"
@@ -818,3 +902,72 @@
                                                             {:items items})))]
               (is (empty? problems)
                   (str "QUANTIZE_FUZZ_SEED=" seed " " (pr-str op) ": " problems " items " (pr-str small))))))))))
+
+;; Takes and offsets (plans/2026-12-02-performance-recording/03-takes-and-comping.md §8)
+
+(deftest trim-start-keeps-content-in-place-test
+  (let [trim (fn [item to] (let [r (model/trim-start item to nil)]
+                             [(:timeline/start r) (model/clip-end r) (:timeline/offset r)]))
+        c {:id :c :timeline/start 1.0 :timeline/duration 4.0}]
+    (testing "§8.5"
+      (is (= [2.0 5.0 1.0] (trim c 2.0)) "the content stays in place")
+      (is (= [0.5 5.0 0.5] (trim (assoc c :timeline/offset 1.0) 0.5)))
+      (is (= [0.0 5.0 nil] (trim (assoc c :timeline/offset 1.0) 0.0)) "offset removed at 0")
+      (is (= [3.0 5.0 nil] (trim {:id :c :timeline/start 2.0 :timeline/duration 3.0 :timeline/offset -1.0} 3.0))))
+    (testing "the origin never moves while the start is free"
+      (doseq [to (range 0.0 4.9 0.13)]
+        (let [r (model/trim-start (assoc c :timeline/offset 0.25) to nil)]
+          (is (< (Math/abs (- 0.75 (- (:timeline/start r) (or (:timeline/offset r) 0.0)))) 1e-9) (str to)))))))
+
+(deftest trim-before-content-keeps-it-in-place-test
+  (let [trim (fn [item to] (let [r (model/trim-start item to nil)]
+                             [(:timeline/start r) (:timeline/duration r) (:timeline/offset r)]))
+        c {:id :c :timeline/start 1.0 :timeline/duration 4.0}]
+    (is (= [0.0 5.0 -1.0] (trim c 0.0)) "the content still starts at 1")
+    (is (= [0.0 5.0 -0.5] (trim (assoc c :timeline/offset 0.5) -3.0)) "the start stops at 0, the content stays at 0.5")
+    (is (= [4.0 1.0 1.0] (trim {:id :c :timeline/start 2.0 :timeline/duration 3.0 :timeline/offset -1.0} 4.0))
+        "dragged back, as a split leaves its second half")
+    (let [g {:id :g :type :group :timeline/start 2.0 :timeline/duration 6.0
+             :items [{:id :c1 :timeline/start 3.0 :timeline/duration 1.0}]}
+          r (model/trim-start g 1.0 nil)]
+      (is (= [1.0 7.0 -1.0] ((juxt :timeline/start :timeline/duration :timeline/offset) r)))
+      (is (= (:items g) (:items r)) "its children's windows as they were"))
+    (testing "an FX item and a blackout: the edge just moves"
+      (is (= [2.0 6.0 -2.0] (trim {:id :f :type :fx :timeline/start 4.0 :timeline/duration 4.0} 2.0)))
+      (is (= [2.0 6.0 -2.0] (trim {:id :b :type :blackout :timeline/start 4.0 :timeline/duration 4.0} 2.0))))
+    (testing "the op, as the editor sends it"
+      (let [cue (op-cue (clip :a 1.0 4.0 :t1))
+            a (first (:items (model/apply-op cue {:op :trim-start :clip-id :a :to 0.0} q)))]
+        (is (= [0.0 5.0 -1.0] ((juxt :timeline/start :timeline/duration :timeline/offset) a)))))
+    (testing "loops keep only start and length"
+      (is (= {:enabled? true :start 0.0 :duration 5.0} (model/trim-loop-start {:enabled? true :start 1.0 :duration 4.0} 0.0 nil))))))
+
+(deftest automation-trim-keeps-its-curve-test
+  (let [trim (fn [item to] (let [r (model/trim-start item to nil)]
+                             [(:timeline/start r) (model/clip-end r) (:timeline/offset r)]))
+        a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0] [4.0 0.0]]
+           :timeline/start 4.0 :timeline/duration 12.0}]
+    (is (= [6.0 16.0 2.0] (trim a 6.0)))
+    (is (= [4.0 16.0 nil] (trim a 2.0)) "its start stops at its curve's own beat 0")
+    (is (= [4.0 16.0 nil] (trim (assoc a :timeline/start 6.0 :timeline/duration 10.0 :timeline/offset 2.0) 3.0))
+        "offset removed")
+    (is (= (:points a) (:points (model/trim-start a 9.0 nil))) "the curve itself never changes")))
+
+(deftest content-end-counts-take-spans-test
+  (let [cue (op-cue (clip :a 0.0 2.0 :t1))]
+    (is (= 2.0 (model/content-end cue)) "the main lane, as before")
+    (is (= 16.0 (model/content-end (assoc-in cue [:tracks 0 :items 0 :takes] [{:id :k1 :spans [[0.0 16.0]]}]))))
+    (is (= 2.0 (model/content-end (assoc-in cue [:tracks 0 :items 0 :takes] [{:id :k1 :spans [[0.0 1.0]]}]))))
+    (is (= 24.0 (model/effective-length (assoc-in cue [:tracks 1 :takes] [{:id :k :spans [[0.0 8.0] [16.0 24.0]]}]))))
+    (is (= 4.0 (model/effective-length (-> cue
+                                           (assoc-in [:tracks 1 :takes] [{:id :k :spans [[0.0 8.0]]}])
+                                           (assoc :timeline/length 4.0))))
+        "a set length wins")
+    (is (= 0.0 (model/content-end {:editor-type :timeline :items [] :tracks []})))))
+
+(deftest loop-fits-a-recorded-span-test
+  (let [cue (model/normalize-timeline-cue
+             {:editor-type :timeline :tracks [{:id :t :type :track :takes [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}]}]
+              :items [] :loop {:enabled? true :start 0.0 :duration 8.0}})]
+    (is (= 8.0 (model/effective-length cue)) "an empty show whose first pass was [0 8) with no presses")
+    (is (identical? cue (model/loop-inside nil cue)) "its switched-on loop keeps fitting")))

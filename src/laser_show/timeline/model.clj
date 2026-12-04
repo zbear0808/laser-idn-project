@@ -33,7 +33,8 @@
             [laser-show.common.util :as u]
             [laser-show.events.handlers.list.helpers :as list-helpers]
             [laser-show.routing.targets :as targets]
-            [laser-show.timeline.quantize :as quantize]))
+            [laser-show.timeline.quantize :as quantize]
+            [laser-show.timeline.takes :as takes]))
 
 ;; ============================================================
 ;; Track Creation
@@ -265,13 +266,29 @@
         (assoc :timeline/start new-start)
         (shift-nested-starts applied))))
 
+(defn with-offset
+  "item with :timeline/offset offset, or without one when it is 0."
+  [item offset]
+  (if (zero? (double offset))
+    (dissoc item :timeline/offset)
+    (assoc item :timeline/offset (double offset))))
+
 (defn trim-start
-  "Move the clip's left edge to new-start, keeping its end fixed.
-   Start is snapped, then clamped to [0, end - min-clip-length]."
+  "Move the clip's left edge to new-start, keeping its end fixed and its
+   content in place (Q-T3): the offset follows the edge, both ways, so
+   dragged before the content's start a clip gets a negative offset and
+   draws nothing there. Start is snapped, then clamped to [0, end -
+   min-clip-length]; an :automation item's start also stays at or after
+   its curve's own beat 0, so its curve never moves."
   [item new-start snap-opts]
-  (let [end (or (clip-end item) (+ (double (or (clip-start item) 0.0)) default-clip-length))
-        s (-> (snap new-start snap-opts) (max 0.0) (min (- end min-clip-length)))]
-    (assoc item :timeline/start s :timeline/duration (- end s))))
+  (let [start (double (or (clip-start item) 0.0))
+        end (double (or (clip-end item) (+ start default-clip-length)))
+        offset (double (or (:timeline/offset item) 0.0))
+        lo (if (= :automation (:type item)) (max 0.0 (- start offset)) 0.0)
+        s (-> (snap new-start snap-opts) (max lo) (min (- end min-clip-length)))]
+    (-> item
+        (assoc :timeline/start s :timeline/duration (- end s))
+        (with-offset (+ offset (- s start))))))
 
 (defn trim-end
   "Move the clip's right edge to new-end, keeping its start fixed.
@@ -398,12 +415,148 @@
       (and default-track-id (not (contains? leaf-ids (:track-id item))))
       (assoc :track-id default-track-id))))
 
+(defn- finite? [v]
+  (and (number? v) (Double/isFinite (double v))))
+
+(defn- normalize-spans
+  "A take's :spans in normal form: each [s e] two finite numbers, s
+   clamped to 0, sorted and merged (takes/merge-spans), none shorter than
+   min-clip-length. spans itself when it already is."
+  [spans]
+  (if-not (sequential? spans)
+    []
+    (let [valid (into []
+                      (keep (fn [sp]
+                              (when (and (sequential? sp) (= 2 (count sp)) (finite? (first sp)) (finite? (second sp)))
+                                (let [[s e] sp
+                                      sp (if (vector? sp) sp [s e])]
+                                  (if (neg? (double s)) [0.0 e] sp)))))
+                      spans)
+          merged (takes/merge-spans valid)
+          out (if (every? (fn [[s e]] (>= (- (double e) (double s)) min-clip-length)) merged)
+                merged
+                (filterv (fn [[s e]] (>= (- (double e) (double s)) min-clip-length)) merged))]
+      (if (= out spans) spans out))))
+
+(defn- normalize-take-list
+  "A leaf's :takes: maps with an :id, the first of two with one id, each
+   with normal :spans; takes itself when nothing changes."
+  [takes]
+  (if-not (sequential? takes)
+    []
+    (let [out (loop [[t & more :as ts] (seq takes) seen #{} acc []]
+                (cond
+                  (empty? ts) acc
+                  (not (and (map? t) (some? (:id t)) (not (contains? seen (:id t))))) (recur more seen acc)
+                  :else (let [spans (normalize-spans (:spans t))]
+                          (recur more (conj seen (:id t))
+                                 (conj acc (if (identical? spans (:spans t)) t (assoc t :spans spans)))))))]
+      (if (and (vector? takes) (= (count out) (count takes)) (every? true? (map identical? takes out)))
+        takes
+        out))))
+
+(defn- normalize-track-takes
+  "C-1 on the track tree: a folder has no :takes; a leaf's are in normal
+   form (normalize-take-list)."
+  [tracks]
+  (mapv-identical
+   (fn [t]
+     (if (track-group? t)
+       (let [t' (if (contains? t :takes) (dissoc t :takes) t)
+             children (:items t')]
+         (if (sequential? children)
+           (let [children' (normalize-track-takes children)]
+             (if (identical? children' children) t' (assoc t' :items children')))
+           t'))
+       (if (contains? t :takes)
+         (let [ts (normalize-take-list (:takes t))]
+           (if (identical? ts (:takes t)) t (assoc t :takes ts)))
+         t)))
+   tracks))
+
+(defn takes-by-track
+  "{leaf-id takes} for the leaf tracks with takes; {} without."
+  [tracks]
+  (letfn [(walk [acc level]
+            (reduce (fn [acc t]
+                      (cond
+                        (track-group? t) (walk acc (:items t []))
+                        (seq (:takes t)) (assoc acc (:id t) (:takes t))
+                        :else acc))
+                    acc level))]
+    (walk {} tracks)))
+
+(defn- normalize-take-keys
+  "C-2's keys on a top-level item, its :track-id final: a :take-id naming
+   no take of its track goes; :take/source only on a main-lane item whose
+   source take is on its track; :timeline/offset only when finite and not
+   0. take-ids is {leaf-id #{take-id}}."
+  [item take-ids]
+  (if-not (or (contains? item :take-id) (contains? item :take/source) (contains? item :timeline/offset))
+    item
+    (let [ids (get take-ids (:track-id item))
+          item (if (and (contains? item :take-id) (not (contains? ids (:take-id item))))
+                 (dissoc item :take-id)
+                 item)
+          src (:take/source item)
+          item (if (and (contains? item :take/source)
+                        (or (contains? item :take-id) (not (map? src)) (not (contains? ids (:take-id src)))))
+                 (dissoc item :take/source)
+                 item)
+          offset (:timeline/offset item)]
+      (if (and (contains? item :timeline/offset) (not (and (finite? offset) (not (zero? (double offset))))))
+        (dissoc item :timeline/offset)
+        item))))
+
+(defn- covered? [spans s e]
+  (some (fn [[a b]] (and (<= (double a) s) (<= e (double b)))) spans))
+
+(defn- widen-spans
+  "Each take's :spans widened where one of its items pokes out (C-1)."
+  [tracks items]
+  (let [windows (reduce (fn [acc item]
+                          (if-let [k (:take-id item)]
+                            (let [s (double (clip-start item))
+                                  e (+ s (double (clip-length item)))]
+                              (update acc [(:track-id item) k] (fnil conj []) [s e]))
+                            acc))
+                        {}
+                        items)]
+    (if (empty? windows)
+      tracks
+      (letfn [(walk [level]
+                (mapv-identical
+                 (fn [t]
+                   (cond
+                     (track-group? t) (let [children (:items t)]
+                                        (if (sequential? children)
+                                          (let [c' (walk children)] (if (identical? c' children) t (assoc t :items c')))
+                                          t))
+                     (seq (:takes t))
+                     (let [ts (mapv-identical
+                               (fn [take]
+                                 (let [ws (get windows [(:id t) (:id take)])
+                                       spans (:spans take)]
+                                   (if (every? (fn [[s e]] (covered? spans s e)) ws)
+                                     take
+                                     (assoc take :spans (takes/merge-spans (into (vec spans) ws))))))
+                               (:takes t))]
+                       (if (identical? ts (:takes t)) t (assoc t :takes ts)))
+                     :else t))
+                 level))]
+        (walk tracks)))))
+
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
    item gets a numeric start >= 0, a length >= min-clip-length and a :track-id
    that is a leaf track; existing valid timing is never changed. Legacy track
-   :enabled? is migrated to :muted?. Non-timeline cues and cues that already
-   satisfy the invariants are returned identical.
+   :enabled? is migrated to :muted?. Takes (C-1 and C-2 of
+   docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
+   unique on its track and :spans in normal form, widened last to cover its
+   items; an item's :take-id names a take of its own track, :take/source is
+   on main-lane items only and names a take of theirs, and
+   :timeline/offset is finite and not 0. Non-timeline cues and cues that
+   already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
    there's no leaf track (default: a random uuid)."
@@ -413,7 +566,7 @@
      cue-chain
      (let [items (:items cue-chain [])
            tracks0 (:tracks cue-chain [])
-           tracks1 (migrate-track-enabled tracks0)
+           tracks1 (normalize-track-takes (migrate-track-enabled tracks0))
            tracks2 (if (or (empty? items) (first-leaf-track tracks1))
                      tracks1
                      (conj (vec tracks1)
@@ -421,9 +574,11 @@
                                   :id (or new-track-id (random-uuid)))))
            leaf-ids (leaf-track-ids tracks2)
            default-id (:id (first-leaf-track tracks2))
-           items' (mapv-identical #(normalize-item % leaf-ids default-id) items)]
+           take-ids (update-vals (takes-by-track tracks2) #(into #{} (map :id) %))
+           items' (mapv-identical #(normalize-take-keys (normalize-item % leaf-ids default-id) take-ids) items)
+           tracks3 (if (empty? take-ids) tracks2 (widen-spans tracks2 items'))]
        (cond-> cue-chain
-         (not (identical? tracks0 tracks2)) (assoc :tracks tracks2)
+         (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
          (not (identical? items items')) (assoc :items items'))))))
 
 (defn normalize-timeline-cues
@@ -490,10 +645,25 @@
 ;; normalize-timeline-cue never touches these keys.
 
 
+(defn- spans-end
+  "The last end of any take span on tracks, or m."
+  ^double [^double m tracks]
+  (reduce (fn [^double m t]
+            (if (track-group? t)
+              (spans-end m (:items t))
+              (reduce (fn [^double m take]
+                        (reduce (fn [^double m sp]
+                                  (let [e (nth sp 1 nil)]
+                                    (if (number? e) (max m (double e)) m)))
+                                m (:spans take)))
+                      m (:takes t))))
+          m tracks))
+
 (defn content-end
-  "End of the last clip in beats (0 for an empty cue)."
+  "End of the last clip, main lane or take lane, or of any take's span, in
+   beats (0 for an empty cue): a show's length counts its takes (Q-T4)."
   [cue]
-  (reduce max 0.0 (keep clip-end (:items cue))))
+  (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
 
 (defn effective-length
   "Where the timeline ends: :timeline/length when set, else the last clip end."
