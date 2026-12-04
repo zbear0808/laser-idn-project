@@ -6,7 +6,7 @@
 ## Start here
 
 - Lane A of the review's six lanes (`00-overview.md` § 4), on `improvement-review/a-pipeline`: items 1.2 (§ 1), 1.17 (§ 2) and 0.3 (§ 3), in that order. Each section is a tier-1 brief with its As built.
-- Done: 1.2 (`18c28d9e`). Next is item 1.17.
+- Done: 1.2 (`18c28d9e`), 1.17 (`7d758d12`). Next is item 0.3.
 
 ## 1. Item 1.2 · Dialogs that only their handlers fill (02 #1, #10; Q1)
 
@@ -62,6 +62,21 @@ Tier 1.
 
 ### As built
 
+- `7d758d12`: in `events/core.clj`, NEW `turn-type` (the ThreadLocal), `failure-text`, `failure-notice`, `effect-failed!`, `with-handler-errors` and `uncaught`. `ordered-pipeline` is now `(with-handler-errors (state-first handle-event-pipeline))`, and `run-inline` puts `turn-type` back. Docstrings updated: the ns, `effects`, `guard-all`, `ordered-pipeline`, and `app.clj`'s `agent-error-handler`.
+- NEW headless UI test `laser-show.ui-test.status-bar-test/a-press-whose-handler-fails-says-so-test`: a real click whose handler throws shows "Something went wrong with Trigger cell; see the log", and the next press plays.
+- Red first:
+  - At HEAD both core tests errored, the throw reaching the caller (`the probe's handler failed`, `No space left on device`).
+  - The UI test timed out against the old `events/core.clj`, with no notice shown.
+  - With the restore in `run-inline` taken out, the follow-up case failed, its notice saying "Probe 2" instead of "Probe".
+- Runs, all green:
+  - `-n laser-show.events.core-test` (41 tests).
+  - `renderer-wiring-test`, `history-walk-test`, `transport-walk-test`, `engine-fuzz-test`, `show-clock-test`, `devices-test`, `link-test`, `handlers.input-test`, `show-time-test` and `rig-autosave-test` (187 tests in one JVM).
+  - Headless UI `-n laser-show.ui-test.status-bar-test -n laser-show.ui-test.app-lifecycle-test` (18 tests).
+  - kondo is clean, and `clj -M:mac-arm:reflection` passes at the baseline.
+- Checked against the pipeline order (02 § 2):
+  - The write guard: `:state` isn't caught, so a refused write still throws to the caller or the agent's handler.
+  - The lost-update check: in dev mode it tags the notice's write-back too.
+  - The show lock: still innermost, and `handle-event-pipeline` is unchanged.
 ## 3. Item 0.3 · Contract tests for routing and effects (02 #7, Q3; 06 #10, Q5)
 
 Tier 0.
