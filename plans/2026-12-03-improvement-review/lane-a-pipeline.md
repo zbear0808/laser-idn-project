@@ -1,12 +1,12 @@
 # Lane A · pipeline: handler-owned dialogs, visible errors, routing contracts
 
-**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 02 #1, #7, #8, #10; 06 #10 (proposals 02 Q1, M3, Q3; 06 Q5)
 
 ## Start here
 
 - Lane A of the review's six lanes (`00-overview.md` § 4), on `improvement-review/a-pipeline`: items 1.2 (§ 1), 1.17 (§ 2) and 0.3 (§ 3), in that order. Each section is a tier-1 brief with its As built.
-- Done: 1.2 (`18c28d9e`), 1.17 (`7d758d12`). Next is item 0.3.
+- Done: 1.2 (`18c28d9e`), 1.17 (`7d758d12`), 0.3 (`eee1d283`, `e6387942`). Nothing is next in this lane; § 4 is what the integrator owes.
 
 ## 1. Item 1.2 · Dialogs that only their handlers fill (02 #1, #10; Q1)
 
@@ -99,3 +99,25 @@ Tier 0.
 - The walks' own tests then check every event of every step and seed: `laser-show.state.history-walk-test/undo-and-redo-round-trip-for-random-edits-test` and `laser-show.timeline.transport-walk-test/transport-invariants-hold-for-random-steps-test`.
 
 ### As built
+
+- `eee1d283`:
+  - NEW `test/laser_show/events/routing_contract_test.clj`: 372 event types read from `src/`; the routes are read from `handle-event`'s `case`, and each domain's branches from the source of its routed fn and the fns of its namespace it calls.
+  - The two walks' `run` throw on an unregistered effect key. The history walk's ns docstring lists the invariant; the transport walk's docstring is left to lane D.
+  - `dev/event_audit.clj` deleted, and the plugins plan's citation pinned to `dev/event_audit.clj@47434a57`. The 2026-11-07 review's two mentions stay: it is a frozen report.
+- `e6387942`: the section-header comments of lane A's new tests folded into their docstrings and testing strings.
+- Red first:
+  - With no known exception listed, both contract tests failed on `[:preset/apply "src/laser_show/events/handlers/triggers.clj" 186]` and nothing else.
+  - With `:grid/trigger-cell` taken out of grid's branches (a mutation, reverted), the branch test named its two senders.
+  - With the check taken out of the runners, both `every-effect-key-is-registered-test` failed.
+- Runs, all green: `-n laser-show.events.routing-contract-test -n laser-show.state.history-walk-test -n laser-show.timeline.transport-walk-test` (7 tests; the walks on their default seeds), `-n laser-show.events.ui-handlers-test -n laser-show.events.core-test` after `e6387942` (63 tests), and `-n laser-show.docs-test`. kondo is clean.
+
+## 4. For the integrator
+
+- **Suites:** the full unit and UI suites, once, on the merged tree. 1.17 changes what the running app does when a handler or an effect throws: a UI test that hit a handler error silently before now sees a status-bar notice, and the log has the error.
+- **Sweeps owed** (I ran the default seeds only): `UNDO_FUZZ_SEEDS=200 clj -M:<platform>:test -n laser-show.state.history-walk-test` and `TRANSPORT_FUZZ_SEEDS=200 clj -M:<platform>:test -n laser-show.timeline.transport-walk-test`. Both runners now also check every effect key.
+- **No speed claim:** 1.17 adds a `ThreadLocal` set and a `try` to each event, *unverified* by the scorecard.
+- **Expected conflicts:**
+  - `test/laser_show/timeline/transport_walk_test.clj` with lane D: mine are `run`, the NEW pin right after it, and one require (`laser-show.events.handlers.timing`); theirs is the step generator.
+  - The routing contract test reads all of `src/`, so after the merge it checks lane D's new show-clock report, and lane C's trigger table. Lane C lists `:preset/apply` as its known exception too.
+  - The four UI tests changed in 1.2 and `status_bar_test.clj` (1.17), if another lane edits the same tests.
+- **Outside my lane, not fixed:** none found beyond the review's own findings.
