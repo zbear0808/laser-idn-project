@@ -13,7 +13,9 @@
    with blocked areas, around each dark jump that crosses anything not
    allowed the light switches only while the beam stands still (edge-dwell).
    The default zone changes nothing: the frame comes back identical?."
-  (:require [laser-show.animation.types :as t]))
+  (:require [laser-show.animation.types :as t])
+  (:import [clojure.lang RT]
+           [java.util Iterator]))
 
 
 (def default-safety
@@ -91,153 +93,237 @@
 ;; Geometry
 
 
-(defn- in-rect? [[x0 y0 x1 y1] x y]
-  (let [x (double x) y (double y)]
-    (and (<= (double x0) x (double x1)) (<= (double y0) y (double y1)))))
+;; A zone's rectangles as one double[] a call: z = [the limit's x0 y0 x1 y1,
+;; then each blocked area's]. apply-safety's zone is normalized first;
+;; intervals' and inside?'s are taken as given. The scratch w a call, for
+;; one move at a time: [px py dx dy | t0 t1 | parts A: 2(k+1) | parts B:
+;; 2(k+1)], k blocked areas, as a move's allowed parts are at most k+1.
+;; Nothing a lit point passes through is boxed or put in a vector, so the
+;; stage allocates for the points it makes only.
+
+(def ^:private ^:const a-at 6)
+
+(defn- zone-doubles
+  "limit then blocked's rectangles in a double[] (z, above): each needs four
+   numbers, as before, where intervals and inside? read them."
+  ^doubles [limit blocked]
+  (let [bs (vec blocked)
+        z (double-array (* 4 (inc (count bs))))
+        put! (fn [^long at r]
+               (aset z at (double (nth r 0 nil)))
+               (aset z (+ at 1) (double (nth r 1 nil)))
+               (aset z (+ at 2) (double (nth r 2 nil)))
+               (aset z (+ at 3) (double (nth r 3 nil))))]
+    (put! 0 limit)
+    (dotimes [i (count bs)] (put! (* 4 (inc i)) (bs i)))
+    z))
+
+(defn- scratch
+  "A move's scratch (w, above) for zone z."
+  ^doubles [^doubles z]
+  (double-array (+ a-at (alength z))))
+
+(defn- in-rect?
+  "Does the closed rectangle z[r..r+3] hold (x, y)?"
+  [^doubles z ^long r ^double x ^double y]
+  (and (<= (aget z r) x) (<= x (aget z (+ r 2)))
+       (<= (aget z (+ r 1)) y) (<= y (aget z (+ r 3)))))
+
+(defn- z-inside?
+  "Is (x, y) inside z's limit and in none of its blocked areas?"
+  [^doubles z ^double x ^double y]
+  (and (in-rect? z 0 x y)
+       (loop [r 4]
+         (cond (>= r (alength z)) true
+               (in-rect? z r x y) false
+               :else (recur (+ r 4))))))
 
 (defn inside?
   "Is (x, y) allowed: inside the limit (edges count) and in no blocked area
    (edges count as blocked)?"
   [{:keys [limit blocked]} x y]
-  (and (in-rect? (or limit (:limit default-safety)) x y)
-       (not-any? #(in-rect? % x y) blocked)))
+  (z-inside? (zone-doubles (or limit (:limit default-safety)) blocked) (double x) (double y)))
 
-(defn- clip
-  "Liang–Barsky: the part [t0 t1] of p + t·d, t in 0..1, inside the closed
-   rectangle, or nil."
-  [[x0 y0 x1 y1] px py dx dy]
-  (let [px (double px) py (double py) dx (double dx) dy (double dy)]
-    (loop [edges [[(- dx) (- px (double x0))]
-                  [dx (- (double x1) px)]
-                  [(- dy) (- py (double y0))]
-                  [dy (- (double y1) py)]]
-           t0 0.0
-           t1 1.0]
-      (if-let [[p q] (first edges)]
-        (let [p (double p) q (double q)]
+(defn- clip!
+  "Liang–Barsky: the part [t0 t1] (t in 0..1) of the move w[0..3] = px py
+   dx dy inside the closed rectangle z[r..r+3], into w[4] and w[5]: 1, or 0
+   when there is none. The edges are taken left, right, bottom, top, each t
+   by Math/max or Math/min, so the parts are the same bits as ever."
+  ^long [^doubles z ^long r ^doubles w]
+  (let [px (aget w 0) py (aget w 1) dx (aget w 2) dy (aget w 3)]
+    (loop [e 0 t0 0.0 t1 1.0]
+      (if (== e 4)
+        (if (<= t0 t1) (do (aset w 4 t0) (aset w 5 t1) 1) 0)
+        (let [p (if (== e 0) (- dx) (if (== e 1) dx (if (== e 2) (- dy) dy)))
+              q (if (== e 0) (- px (aget z r))
+                    (if (== e 1) (- (aget z (+ r 2)) px)
+                        (if (== e 2) (- py (aget z (+ r 1))) (- (aget z (+ r 3)) py))))]
           (cond
-            (zero? p) (if (< q (- eps)) nil (recur (rest edges) t0 t1))
-            (neg? p) (recur (rest edges) (Math/max t0 (/ q p)) t1)
-            :else (recur (rest edges) t0 (Math/min t1 (/ q p)))))
-        (when (<= t0 t1) [t0 t1])))))
+            (zero? p) (if (< q (- eps)) 0 (recur (inc e) t0 t1))
+            (neg? p) (recur (inc e) (Math/max t0 (/ q p)) t1)
+            :else (recur (inc e) t0 (Math/min t1 (/ q p)))))))))
 
-(defn- subtract
-  "The parts of parts (sorted [a b] intervals) outside [b0 b1]."
-  [parts b0 b1]
-  (into []
-        (mapcat (fn [[a b :as part]]
-                  (if (or (<= b b0) (>= a b1))
-                    [part]
-                    (cond-> []
-                      (< a b0) (conj [a b0])
-                      (< b1 b) (conj [b1 b])))))
-        parts))
+(defn- subtract!
+  "The n parts at A without (b0 b1), written through B and back to A: how
+   many there are now. Each loop is in return position: one bound in a let
+   compiles to a closure, an object a call."
+  ^long [^doubles w ^long n ^double b0 ^double b1]
+  (let [b-at (+ a-at (quot (- (alength w) a-at) 2))]
+    (loop [i 0 o 0]
+      (if (< i n)
+        (let [a (aget w (+ a-at (* 2 i)))
+              b (aget w (+ a-at (* 2 i) 1))]
+          (if (or (<= b b0) (>= a b1))
+            (do (aset w (+ b-at (* 2 o)) a) (aset w (+ b-at (* 2 o) 1) b) (recur (inc i) (inc o)))
+            (let [o (if (< a b0)
+                      (do (aset w (+ b-at (* 2 o)) a) (aset w (+ b-at (* 2 o) 1) b0) (inc o))
+                      o)
+                  o (if (< b1 b)
+                      (do (aset w (+ b-at (* 2 o)) b1) (aset w (+ b-at (* 2 o) 1) b) (inc o))
+                      o)]
+              (recur (inc i) o))))
+        (do (System/arraycopy w b-at w a-at (* 2 o))
+            o)))))
+
+(defn- cut-blocked!
+  "The limit's part, at A, with each blocked area's part taken out in turn,
+   but one shorter than min-blocked (a touch at a corner): how many parts."
+  ^long [^doubles z ^doubles w]
+  (loop [r 4 n 1]
+    (if (< r (alength z))
+      (recur (+ r 4)
+             (if (and (== 1 (clip! z r w))
+                      (not (< (- (aget w 5) (aget w 4)) min-blocked)))
+               (subtract! w n (aget w 4) (aget w 5))
+               n))
+      n)))
+
+(defn- drop-short!
+  "The n parts at A without those shorter than min-allowed: how many."
+  ^long [^doubles w ^long n]
+  (loop [i 0 o 0]
+    (if (< i n)
+      (let [a (aget w (+ a-at (* 2 i)))
+            b (aget w (+ a-at (* 2 i) 1))]
+        (if (>= (- b a) min-allowed)
+          (do (aset w (+ a-at (* 2 o)) a) (aset w (+ a-at (* 2 o) 1) b) (recur (inc i) (inc o)))
+          (recur (inc i) o)))
+      o)))
+
+(defn- parts!
+  "intervals of the move p→q in z, into w: its allowed parts at A as t0 t1
+   pairs, sorted, not overlapping. How many."
+  ^long [^doubles z ^doubles w p q]
+  (let [px (double (p t/X)) py (double (p t/Y))
+        qx (double (q t/X)) qy (double (q t/Y))
+        dx (- qx px) dy (- qy py)]
+    (if (and (< (Math/abs dx) eps) (< (Math/abs dy) eps))
+      (if (z-inside? z qx qy)
+        (do (aset w a-at 0.0) (aset w (inc a-at) 1.0) 1)
+        0)
+      (do (aset w 0 px) (aset w 1 py) (aset w 2 dx) (aset w 3 dy)
+          (if (zero? (clip! z 0 w))
+            0
+            (do (aset w a-at (aget w 4))
+                (aset w (inc a-at) (aget w 5))
+                (drop-short! w (cut-blocked! z w))))))))
 
 (defn intervals
   "The parts [[t0 t1] …] of the move p→q (t from 0 to 1) that are allowed:
    the limit clipped with Liang–Barsky, then each blocked area's part taken
    out. Sorted, not overlapping. Allowed parts shorter than 1e-6 are dropped,
    and a blocked part shorter than 1e-9 (a touch at a corner) is ignored. A
-   zero-length move (a dwell) is [[0 1]] where it is allowed, else []."
+   zero-length move (a dwell) is [[0 1]] where it is allowed, else []. Each
+   of the zone's rectangles needs four numbers."
   [{:keys [limit blocked]} p q]
-  (let [px (double (p t/X)) py (double (p t/Y))
-        dx (- (double (q t/X)) px) dy (- (double (q t/Y)) py)
-        limit (or limit (:limit default-safety))]
-    (if (and (< (Math/abs dx) eps) (< (Math/abs dy) eps))
-      (if (inside? {:limit limit :blocked blocked} (q t/X) (q t/Y)) [[0.0 1.0]] [])
-      (if-let [[t0 t1] (clip limit px py dx dy)]
-        (->> blocked
-             (reduce (fn [parts b]
-                       (if-let [[b0 b1] (clip b px py dx dy)]
-                         (if (< (- (double b1) (double b0)) min-blocked) parts (subtract parts b0 b1))
-                         parts))
-                     [[t0 t1]])
-             (filterv (fn [[a b]] (>= (- (double b) (double a)) min-allowed))))
-        []))))
+  (let [z (zone-doubles (or limit (:limit default-safety)) blocked)
+        w (scratch z)
+        n (parts! z w p q)]
+    (loop [i 0 out (transient [])]
+      (if (< i n)
+        (recur (inc i) (conj! out [(aget w (+ a-at (* 2 i))) (aget w (+ a-at (* 2 i) 1))]))
+        (persistent! out)))))
 
 
 ;; apply-safety
 
+
+(defn- full?
+  "Are w's n parts the whole move, [0 1]?"
+  [^doubles w ^long n]
+  (and (== n 1) (== 0.0 (aget w a-at)) (== 1.0 (aget w (inc a-at)))))
 
 (defn- finite-point? [pt]
   (and (vector? pt) (<= 5 (count pt))
        (finite-number? (pt t/X)) (finite-number? (pt t/Y))
        (finite-number? (pt t/R)) (finite-number? (pt t/G)) (finite-number? (pt t/B))))
 
-(defn- clamp-to [[x0 y0 x1 y1] x y]
-  [(Math/max (double x0) (Math/min (double x1) (double x)))
-   (Math/max (double y0) (Math/min (double y1) (double y)))])
-
-(defn- dark-at [limit x y]
-  (let [[cx cy] (clamp-to limit x y)]
-    [cx cy 0.0 0.0 0.0]))
+(defn- dark-at
+  "A dark point at (x, y) moved into z's limit."
+  [^doubles z ^double x ^double y]
+  [(Math/max (aget z 0) (Math/min (aget z 2) x))
+   (Math/max (aget z 1) (Math/min (aget z 3) y))
+   0.0 0.0 0.0])
 
 (defn- dark-copy [pt]
   [(pt t/X) (pt t/Y) 0.0 0.0 0.0])
 
-(defn- in-limit-point? [limit pt]
-  (in-rect? limit (pt t/X) (pt t/Y)))
-
-(defn- along [p q t]
-  (let [t (double t)
-        px (double (p t/X)) py (double (p t/Y))]
-    [(+ px (* t (- (double (q t/X)) px)))
-     (+ py (* t (- (double (q t/Y)) py)))]))
-
-(defn- full? [parts]
-  (and (= 1 (count parts))
-       (let [[a b] (first parts)] (and (== 0.0 (double a)) (== 1.0 (double b))))))
+(defn- cut!
+  "q's move from p cut to its n allowed parts in w onto out: a dark point
+   where each part starts after p, the part's end lit (q itself when it is
+   q), and a dark point at q when the last part ends before it."
+  [^doubles z ^doubles w out p q n]
+  (let [n (long n)
+        px (double (p t/X)) py (double (p t/Y))
+        qx (double (q t/X)) qy (double (q t/Y))]
+    (loop [i 0 out out]
+      (if (< i n)
+        (let [a (aget w (+ a-at (* 2 i)))
+              b (aget w (+ a-at (* 2 i) 1))
+              out (if (> a 0.0)
+                    (conj! out (dark-at z (+ px (* a (- qx px))) (+ py (* a (- qy py)))))
+                    out)]
+          (recur (inc i)
+                 (conj! out (if (== 1.0 b)
+                              q
+                              [(Math/max (aget z 0) (Math/min (aget z 2) (+ px (* b (- qx px)))))
+                               (Math/max (aget z 1) (Math/min (aget z 3) (+ py (* b (- qy py)))))
+                               (q t/R) (q t/G) (q t/B)]))))
+        (if (or (zero? n) (< (aget w (+ a-at (* 2 (dec n)) 1)) 1.0))
+          (conj! out (dark-at z qx qy))
+          out)))))
 
 (defn- clip-frame
   "Steps 1-3 of 03 §4: drop non-finite points, move dark points into the
-   limit, and cut every lit move to its allowed parts."
-  [{:keys [limit] :as s} frame]
-  (loop [points (seq frame)
-         p nil
-         out (transient [])]
-    (if-let [q (first points)]
-      (cond
-        (not (finite-point? q))
-        (recur (next points) p out)
+   limit, and cut every lit move to its allowed parts. A nil or false point
+   ends the frame, as it always has."
+  [^doubles z ^doubles w frame]
+  (let [^Iterator it (RT/iter frame)]
+    (loop [p nil out (transient [])]
+      (if-let [q (when (.hasNext it) (.next it))]
+        (cond
+          (not (finite-point? q)) (recur p out)
 
-        (t/blanked? q)
-        (recur (next points) q
-               (conj! out (if (in-limit-point? limit q) q (dark-at limit (q t/X) (q t/Y)))))
+          (t/blanked? q)
+          (let [qx (double (q t/X)) qy (double (q t/Y))]
+            (recur q (conj! out (if (in-rect? z 0 qx qy) q (dark-at z qx qy)))))
 
-        :else
-        (let [parts (intervals s (or p q) q)
-              colour (subvec q t/R (inc t/B))
-              lit-at (fn [tb]
-                       (if (== 1.0 (double tb))
-                         q
-                         (let [[x y] (along (or p q) q tb)
-                               [cx cy] (clamp-to limit x y)]
-                           (into [cx cy] colour))))]
-          (if (full? parts)
-            (recur (next points) q (conj! out q))
-            (let [out (reduce (fn [out [a b]]
-                                (let [out (if (> (double a) 0.0)
-                                            (let [[x y] (along (or p q) q a)]
-                                              (conj! out (dark-at limit x y)))
-                                            out)]
-                                  (conj! out (lit-at b))))
-                              out
-                              parts)
-                  ends-early? (or (empty? parts) (< (double (second (peek parts))) 1.0))]
-              (recur (next points) q
-                     (cond-> out ends-early? (conj! (dark-at limit (q t/X) (q t/Y)))))))))
-      (persistent! out))))
+          :else
+          (let [from (or p q)
+                n (parts! z w from q)]
+            (recur q (if (full? w n) (conj! out q) (cut! z w out from q n)))))
+        (persistent! out)))))
 
-(defn- allowed-move? [s a b]
-  (full? (intervals s a b)))
+(defn- allowed-move? [^doubles z ^doubles w a b]
+  (full? w (parts! z w a b)))
 
 (defn- hold-stretch
   "A dark stretch (stretch, after the lit point before it, or nil at the
    frame's start), held edge-dwell samples at both ends when one of its moves
    isn't allowed. The jumps into and out of the frame count as not allowed."
-  [s before stretch boundary?]
+  [z w before stretch boundary?]
   (let [moves (partition 2 1 (cond->> stretch before (cons before)))
-        held? (or boundary? (some (fn [[a b]] (not (allowed-move? s a b))) moves))]
+        held? (or boundary? (some (fn [[a b]] (not (allowed-move? z w a b))) moves))]
     (if held?
       (concat (when before (repeat edge-dwell (dark-copy before)))
               stretch
@@ -247,7 +333,7 @@
 (defn- hold-dark-jumps
   "Step 4 of 03 §4, for zones with blocked areas: the light switches only
    where the beam stands still."
-  [s points]
+  [z w points]
   (if-not (some #(not (t/blanked? %)) points)
     points
     (loop [pts (seq points)
@@ -258,14 +344,24 @@
         (if (t/blanked? pt)
           (recur (next pts) before (conj stretch pt) out)
           (let [out (cond
-                      (seq stretch) (reduce conj! out (hold-stretch s before stretch (nil? before)))
+                      (seq stretch) (reduce conj! out (hold-stretch z w before stretch (nil? before)))
                       (nil? before) (reduce conj! out (repeat (inc edge-dwell) (dark-copy pt)))
                       :else out)]
             (recur (next pts) pt [] (conj! out pt))))
         (persistent!
          (if (seq stretch)
-           (reduce conj! out (hold-stretch s before stretch true))
+           (reduce conj! out (hold-stretch z w before stretch true))
            (reduce conj! out (repeat edge-dwell (dark-copy before)))))))))
+
+(defn- wholly-inside?
+  "Is every point of frame five finite numbers inside z's limit? By reduce,
+   no seq a point."
+  [^doubles z frame]
+  (reduce (fn [_ pt]
+            (if (and (finite-point? pt) (in-rect? z 0 (double (pt t/X)) (double (pt t/Y))))
+              true
+              (reduced false)))
+          true frame))
 
 (defn apply-safety
   "frame inside zone s (03 §4): lit moves cut to their allowed parts, every
@@ -274,17 +370,14 @@
    zone, or a frame that is already wholly inside a zone with no blocked
    areas, comes back as it is (identical?)."
   [s frame]
-  (let [{:keys [limit blocked] :as s} (normalize s)]
-    (cond
-      (and (= [-1.0 -1.0 1.0 1.0] limit) (empty? blocked)) frame
-
-      (and (empty? blocked)
-           (every? #(and (finite-point? %) (in-limit-point? limit %)) frame))
+  (let [{:keys [limit blocked]} (normalize s)]
+    (if (and (= [-1.0 -1.0 1.0 1.0] limit) (empty? blocked))
       frame
-
-      (empty? blocked) (clip-frame s frame)
-
-      :else (hold-dark-jumps s (clip-frame s frame)))))
+      (let [z (zone-doubles limit blocked)]
+        (cond
+          (and (empty? blocked) (wholly-inside? z frame)) frame
+          (empty? blocked) (clip-frame z (scratch z) frame)
+          :else (let [w (scratch z)] (hold-dark-jumps z w (clip-frame z w frame))))))))
 
 
 ;; Editing

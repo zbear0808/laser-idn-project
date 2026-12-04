@@ -25,5 +25,8 @@
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946
-                  :projector-frame-blocked 2737346
-                  :projector-frame-pin 556130}}
+                  :projector-frame-blocked 107554
+                  :projector-frame-pin 556130
+                  ;; A limit that clips the frame (frame-copying phase 3):
+                  ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
+                  :projector-frame-limit 102914}}
