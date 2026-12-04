@@ -1343,11 +1343,10 @@
   (zone-maps/all-maps {:zone-maps (fx/sub-val context :zone-maps)}))
 
 (defn- each-laser-lanes
-  "Each laser's lanes on the rig as it is (routing.rig/map-lanes): each
-   laser's own ref, left to right, or one laser's halves."
+  "Each laser's lanes on the rig as it is (routing.rig/each-laser-lanes):
+   each laser's own ref, left to right, or one laser's halves."
   [context]
-  (rig/map-lanes (rig/rig-inputs {:projectors (fx/sub-val context :projectors) :rig (fx/sub-val context :rig)})
-                 {:each-laser? true}))
+  (rig/each-laser-lanes {:projectors (fx/sub-val context :projectors) :rig (fx/sub-val context :rig)}))
 
 (defn zone-map
   "The map id names (a built-in or yours), or nil; Each laser with the

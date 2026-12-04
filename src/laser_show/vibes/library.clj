@@ -101,7 +101,8 @@
 
 (defn- rig-maps
   "Every map of state's show (zone-maps/all-maps), each with the lanes it
-   has on this rig (rig/rig-map)."
+   has on this rig (rig/rig-map: Each laser's are worked out once a rig,
+   not once a zone)."
   [state]
   (map #(rig/rig-map state %) (zone-maps/all-maps state)))
 

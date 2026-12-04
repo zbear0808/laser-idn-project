@@ -421,14 +421,35 @@
       (if (= 1 (count e)) [:auto/left :auto/right] (mapv laser-ref e)))
     (vec (:lanes m))))
 
+(defonce ^:private !each-laser
+  ;; {:projectors :rig :lanes}: the last Each laser lanes computed, for the
+  ;; identity of [:projectors] and [:rig], all E reads, as !refs keeps the
+  ;; refs: a vibe's press reads them for every zone of every cue it checks.
+  ;; The engine threads and the UI share it; a race only recomputes.
+  (atom nil))
+
+(defn each-laser-lanes
+  "Each laser's lanes on state's rig (map-lanes): E's lasers' own refs in
+   rig order, or one laser's halves. The same value (identical?) while
+   [:projectors] and [:rig] are."
+  [state]
+  (let [projectors (:projectors state)
+        rig (:rig state)
+        cached @!each-laser]
+    (if (and cached (identical? projectors (:projectors cached)) (identical? rig (:rig cached)))
+      (:lanes cached)
+      (let [lanes (map-lanes (rig-inputs {:projectors projectors :rig rig}) {:each-laser? true})]
+        (reset! !each-laser {:projectors projectors :rig rig :lanes lanes})
+        lanes))))
+
 (defn rig-map
   "Zone map m on state's rig: Each laser with the lanes the rig gives it
-   (map-lanes), any other map as it is; nil for nil. Each laser's own
-   :lanes are [], so whatever reads a map's lanes and isn't the routing
+   (each-laser-lanes), any other map as it is; nil for nil. Each laser's
+   own :lanes are [], so whatever reads a map's lanes and isn't the routing
    (which carries map-lanes) reads the map through this."
   [state m]
   (if (:each-laser? m)
-    (assoc m :lanes (map-lanes (rig-inputs state) m))
+    (assoc m :lanes (each-laser-lanes state))
     m))
 
 (defn routing

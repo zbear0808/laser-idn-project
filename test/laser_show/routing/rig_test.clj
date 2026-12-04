@@ -191,6 +191,19 @@
     (testing "an equal state that isn't identical computes the same refs"
       (is (= refs (rig/refs-for (update state :projectors #(into {} %)) :p1))))))
 
+(deftest each-laser-lanes-are-cached-by-identity-test
+  (let [state (rig-state 3)
+        lanes (rig/each-laser-lanes state)]
+    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] lanes))
+    (is (identical? lanes (rig/each-laser-lanes (assoc state :chains {:cue-chains {}} :zone-groups {:front {}})))
+        "nothing but the projectors and [:rig] counts")
+    (is (identical? lanes (:lanes (rig/rig-map state {:id :map/each-laser :lanes [] :each-laser? true}))))
+    (testing "a reorder or a laser turned off gives the new lanes"
+      (is (= [:auto.laser/p2 :auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:rig :order] [:p2 :p1 :p3]))))
+      (is (= [:auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:projectors :p2 :enabled?] false)))))
+    (is (= {:lanes [:auto/left]} (rig/rig-map state {:lanes [:auto/left]})) "any other map as it is")
+    (is (nil? (rig/rig-map state nil)))))
+
 (deftest refs-for-disabled-is-nil-test
   (let [state (rig-state 2 :disabled #{2})]
     (is (nil? (rig/refs-for state :p2)) "a laser that is off draws nothing")
