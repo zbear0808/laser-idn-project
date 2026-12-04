@@ -1,6 +1,6 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
-**Status:** In progress (four prototypes, `96c496b4`…`90fd21e4`, on `frame-copying/investigate`; 2026-12-04)   **Last verified against:** `90fd21e4` (`zones-revisions/zv4`, master `426648c2` plus the zones revisions)
+**Status:** In progress (four prototypes, `4102bf8b`…`03cf2de2`, on `frame-copying/investigate`; 2026-12-04)   **Last verified against:** `03cf2de2` (on master `09c9d609`)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list and waits for the owner's yes (Q1). Phase 4 is the encode-garbage plan, as written. Phase 6 is design only.
@@ -13,17 +13,17 @@ The owner asked (2026-12-04): reduce copying our vectors, then see what tighteni
 - **At the stress load, the biggest copier was the fit guard, not compose:** 471 MB of a 1.04 GB tick, 89.8 % of it boxed `Long`s in its thinning loop. compose's joins were 19 MB.
 - **"Pre-size when the length is known" doesn't apply to PersistentVector** (§9.1): the lever is fewer passes, fewer transients and no boxing, which the prototypes do.
 
-Done, each a commit with its numbers in the message (§4.1): P1 the fit guard thins with primitive indexes (`96c496b4`); P2 a laser's frame is one join on one transient (`bcea964d`); P3 the routing indexes each ref's entries by laser, and `zone-index` uses no regex (`10b29871`); P4 static resolvers take three fixed arguments and point updates take primitive doubles (`90fd21e4`, the scorecard's baselines lowered). The probes are in `probes/` (§8.3).
+Done, each a commit with its numbers in the message (§4.1): P1 the fit guard thins with primitive indexes (`4102bf8b`); P2 a laser's frame is one join on one transient (`fe5b362c`); P3 the routing indexes each ref's entries by laser, and `zone-index` uses no regex (`8388d065`); P4 static resolvers take three fixed arguments and point updates take primitive doubles (`03cf2de2`, the scorecard's baselines lowered). The probes are in `probes/` (§8.3).
 
 **Next is** the owner's answers (§11), then phase 1's integration: review the four commits, run the full suites on the merged tree, merge. Then phase 2.
 
 Read first: §1's table, then §4.
 
-## 1. Current behaviour: every copy of a frame (file:line at `90fd21e4`)
+## 1. Current behaviour: every copy of a frame (file:line at `03cf2de2`)
 
 A point is `[x y r g b]`, a PersistentVector of five boxed Doubles: 40 bytes of vector, 40 of its `Object[]` tail, 16 for each Double that isn't a shared constant, 160 in all. A frame is a vector of points. Writing one slot of a frame's vector costs about 5 bytes (its share of the 32-wide leaf arrays). So a stage that *re-points* a frame (new vector, same points) is cheap in bytes, and one that makes *new points* is not.
 
-**The copy map** (`probes/copy_map.clj`: every stage wrapped through its var; ThreadMXBean bytes per tick, exclusive of the stages it calls; one thread does the whole tick, so µs add up across lasers that the app runs on 100 engine threads). Apple M1 (8 cores, 16 GB), Java 25.0.5, escape analysis off and SerialGC, as the scorecard counts. Before at `8b3f8bac` (load 2.8–3.4), after at `90fd21e4` (load 6.0–7.1, so after-µs read high). "new pts" are point objects not in the stage's input; "slots" are vector slots written.
+**The copy map** (`probes/copy_map.clj`: every stage wrapped through its var; ThreadMXBean bytes per tick, exclusive of the stages it calls; one thread does the whole tick, so µs add up across lasers that the app runs on 100 engine threads). Apple M1 (8 cores, 16 GB), Java 25.0.5, escape analysis off and SerialGC, as the scorecard counts. Before at `8b3f8bac` (load 2.8–3.4), after with the four prototypes (load 6.0–7.1, so after-µs read high); both before the rebase onto master `09c9d609` (As built). "new pts" are point objects not in the stage's input; "slots" are vector slots written.
 
 **Realistic:** legacy-shows-test's rig (Lasers 1–3 in All, Laser 2 the split middle with a smaller safety zone, Crowd out of All) under Left / Right; three cues of 739 points rendered (a 128-point circle turning, a wave in zone A and a star in zone B, a beam fan); an FX cell of Intensity and Scale; Laser 1 calibrated with RGB curves and a corner pin, Laser 3 with a corner pin. 1,733 points composed across the lasers.
 
@@ -103,9 +103,9 @@ So the arrays did make static effects 7–9× faster and the generator 4×. Why 
 |---|---|
 | `animation/frames.clj:15` `concatenate-frames` | kept as the one join; now one transient (P2) |
 | `routing/compose.clj:195` `build`, `:202` `projector-frame` | `build` joins `pieces` (`:184`, NEW private); `projector-frame` joins every cue's pieces once (P2) |
-| `routing/compose.clj:163` `plan-points` | already counts a plan's points before building; phase 5 uses it to size work |
-| `routing/rig.clj:424` `routing`, `:494` `cached-routing` | the per-laser index is built with the routing, so the clock's cache keeps it (P3) |
-| `routing/rig.clj:472` `resolve-ref` | `resolve-ref-for` (`:484`) gives its entries for one laser (P3) |
+| `routing/compose.clj:161` `plan-points` | already counts a plan's points before building; phase 5 uses it to size work |
+| `routing/rig.clj:455` `routing`, `:525` `cached-routing` | the per-laser index is built with the routing, so the clock's cache keeps it (P3) |
+| `routing/rig.clj:503` `resolve-ref` | `resolve-ref-for` (`:515`) gives its entries for one laser (P3) |
 | `animation/fit_guard.clj:120` `keep-mask`, `:192` `thin` | same contracts, one pass (`scan`, `:86`) (P1); Decimate (`effects/points.clj:49`) thins through it too |
 | `animation/effects.clj:489` `make-param-resolver` | same contract `(fn [x y idx])`; constants by `constant-resolver` (`:481`) (P4) |
 | `test/laser_show/perf/scorecard_test.clj` | counts chain-1fx, chain-4fx, encode and tick with escape analysis off; P4 lowered three baselines |
@@ -116,15 +116,15 @@ So the arrays did make static effects 7–9× faster and the generator 4×. Why 
 
 ### 4.1 Done (prototypes, on `frame-copying/investigate`)
 
-- **P1 `laser-show.animation.fit-guard`** (existing): NEW private `scan` (`fit_guard.clj:86`) reads the frame once through its iterator, giving `lit` and `kept` boolean arrays; `keep-mask` (`:120`) returns its `kept`; `removable-runs` (`:129`) gives the removable indexes and the runs' ends as `int` arrays; `thin-with` (`:163`) cuts with `long` arithmetic and builds the output on one transient. `96c496b4`. Gain (`probes/guard_probe.clj`, a fresh JVM per number): a stress laser's guard (21,040 → 12,624 points) 4,840,128 → 319,016 bytes a call with escape analysis off (−93 %), 2,103 → 1,299 µs (load 3.7 → 8.5); a 2,000-point circle 478,656 → 33,400 bytes, 220 → 126 µs; with ZGC 230,952 → 40,648 bytes, 237 → 100 µs. Risk: low (equivalence pinned, §8). Size: three private fns rewritten, one of them NEW.
-- **P2 `laser-show.animation.frames`, `laser-show.routing.compose`** (existing): `concatenate-frames` keeps its first non-empty frame as it is and conj!es the rest, with their jumps, onto one transient; NEW private `compose/pieces`; `build` and `projector-frame` join pieces. `bcea964d`. Gain (`probes/compose_probe.clj`, every laser's frame for a tick): stress shared rig 30,453,218 → 23,070,898 bytes (−24 %), 37,601 → 27,084 µs, escape analysis off; ZGC 50.2 → 37.3 MB, 46.8 → 36.9 ms; Each laser −6 %; realistic −2 % (49 µs both). Risk: low (goldens). Size: ~40 lines.
-- **P3 `laser-show.routing.rig`, `.compose`, `.targets`** (existing): `routing` adds `:by-laser` (`rig.clj:457`); NEW `resolve-ref-for` (`:484`); `compose/contributions` (`:73`) and `heaviest-item` (`:234`) read through it; `targets/zone-index` (`targets.clj:56`) loops over the letters. `10b29871`. Gain: cue warnings at stress 6,868 → 2,959 µs (−57 %) off, 10,969 → 6,092 µs ZGC; every laser's frame 26,452 → 20,565 µs (−22 %) off, 33,487 → 27,279 µs ZGC (load 2.4–2.9). Risk: low; the routing map gains a key (Q4). Size: ~30 lines.
-- **P4 `laser-show.animation.effects`, `.types`** (existing): NEW private `constant-resolver` (`effects.clj:481`) for static and global parameters; `t/update-point-xy` (`types.clj:109`) and `t/update-point-rgb` (`:136`) take `^double`s, the latter clamping with NEW private `unit` (`:128`), u/clamp's rule for a double. `90fd21e4`. Gain (scorecard, escape analysis off): chain-1fx 320,386 → 208,386 (−35 %), chain-4fx 1,972,714 → 1,580,714 (−20 %), tick 10,362,198 → 8,250,455 (−20 %); baselines lowered in the commit. Times unverified. Risk: low (goldens, registry properties). Size: ~20 lines.
+- **P1 `laser-show.animation.fit-guard`** (existing): NEW private `scan` (`fit_guard.clj:86`) reads the frame once through its iterator, giving `lit` and `kept` boolean arrays; `keep-mask` (`:120`) returns its `kept`; `removable-runs` (`:129`) gives the removable indexes and the runs' ends as `int` arrays; `thin-with` (`:163`) cuts with `long` arithmetic and builds the output on one transient. `4102bf8b`. Gain (`probes/guard_probe.clj`, a fresh JVM per number): a stress laser's guard (21,040 → 12,624 points) 4,840,128 → 319,016 bytes a call with escape analysis off (−93 %), 2,103 → 1,299 µs (load 3.7 → 8.5); a 2,000-point circle 478,656 → 33,400 bytes, 220 → 126 µs; with ZGC 230,952 → 40,648 bytes, 237 → 100 µs. Risk: low (equivalence pinned, §8). Size: three private fns rewritten, one of them NEW.
+- **P2 `laser-show.animation.frames`, `laser-show.routing.compose`** (existing): `concatenate-frames` keeps its first non-empty frame as it is and conj!es the rest, with their jumps, onto one transient; NEW private `compose/pieces`; `build` and `projector-frame` join pieces. `fe5b362c`. Gain (`probes/compose_probe.clj`, every laser's frame for a tick): stress shared rig 30,453,218 → 23,070,898 bytes (−24 %), 37,601 → 27,084 µs, escape analysis off; ZGC 50.2 → 37.3 MB, 46.8 → 36.9 ms; Each laser −6 %; realistic −2 % (49 µs both). Risk: low (goldens). Size: ~40 lines.
+- **P3 `laser-show.routing.rig`, `.compose`, `.targets`** (existing): `routing` adds `:by-laser` (`rig.clj:488`); NEW `resolve-ref-for` (`:515`); `compose/contributions` (`:73`) and `heaviest-item` (`:234`) read through it; `targets/zone-index` (`targets.clj:56`) loops over the letters. `8388d065`. Gain: cue warnings at stress 6,868 → 2,959 µs (−57 %) off, 10,969 → 6,092 µs ZGC; every laser's frame 26,452 → 20,565 µs (−22 %) off, 33,487 → 27,279 µs ZGC (load 2.4–2.9). Risk: low; the routing map gains a key (Q4). Size: ~30 lines.
+- **P4 `laser-show.animation.effects`, `.types`** (existing): NEW private `constant-resolver` (`effects.clj:481`) for static and global parameters; `t/update-point-xy` (`types.clj:109`) and `t/update-point-rgb` (`:136`) take `^double`s, the latter clamping with NEW private `unit` (`:128`), u/clamp's rule for a double. `03cf2de2`. Gain (scorecard, escape analysis off): chain-1fx 320,386 → 208,386 (−35 %), chain-4fx 1,972,714 → 1,580,714 (−20 %), tick 10,362,198 → 8,250,455 (−20 %); baselines lowered in the commit. Times unverified. Risk: low (goldens, registry properties). Size: ~20 lines.
 
 None touches the safety list, the IDN oracles or the reflection baseline (`clj -M:mac-arm:reflection` passes at each file's count).
 
 ### 4.2 The four together with the app's JVM
-`probes/copy_map.clj` with ZGC and escape analysis on, before in a worktree of `8b3f8bac` (load 5.0–6.6), after at `90fd21e4` (load 4.2–5.5). Bytes and µs a tick, one thread:
+`probes/copy_map.clj` with ZGC and escape analysis on, before in a worktree of `8b3f8bac` (load 5.0–6.6), after with the four prototypes (load 4.2–5.5), before the rebase. Bytes and µs a tick, one thread:
 
 | | before | after |
 |---|---|---|
@@ -154,7 +154,7 @@ So the prototypes cut the stress tick by 38 % and barely move the realistic one:
 
 | Key / path | Lives in | Written by | Undo/dirty? |
 |---|---|---|---|
-| `:by-laser` in the routing (`rig.clj:457`) | the show clock's runtime: the cached routing (`show_clock.clj:221`), in each tick's snapshot | `rig/routing`, when its inputs change | no |
+| `:by-laser` in the routing (`rig.clj:488`) | the show clock's runtime: the cached routing (`show_clock.clj:221`), in each tick's snapshot | `rig/routing`, when its inputs change | no |
 
 Nothing else: every other change is inside a pure function.
 
@@ -255,13 +255,14 @@ Prototypes on `frame-copying/investigate` (each its own commit, its numbers in i
 
 | Commit | What | Focused tests (0 failures each) |
 |---|---|---|
-| `750bd568` | the probes and the handoff | |
-| `96c496b4` | P1 the fit guard | fit-guard, effects.points, compose, output-lifecycle, multi-engine, frame-service: 187 tests, 139,632 assertions |
-| `bcea964d` | P2 one join | compose, legacy-shows, zone-shows, frame-concatenation, frame-service, multi-engine, output-lifecycle, rig, scale, zone-remap, zone-routing-integration, show-clock, migration, preview, contact-sheet: 341 tests, 129,747 assertions |
-| `10b29871` | P3 the routing's index, `zone-index` | the routing's 13 namespaces with show-clock, multi-engine, frame-service, contact-sheet, preview: 361 tests, 132,136 assertions |
-| `90fd21e4` | P4 resolvers and point updates; the scorecard's baselines | every effects namespace, effects-coverage, registry-property, types, modulation, generators, keyframes, effect-presets, legacy-shows, zone-shows, frame-service, show-clock, multi-engine, scorecard, test-pattern, safety: 306 tests, 429,046 assertions |
+| `9584e445` | the probes and the handoff | |
+| `4102bf8b` | P1 the fit guard | fit-guard, effects.points, compose, output-lifecycle, multi-engine, frame-service: 187 tests, 139,632 assertions |
+| `fe5b362c` | P2 one join | compose, legacy-shows, zone-shows, frame-concatenation, frame-service, multi-engine, output-lifecycle, rig, scale, zone-remap, zone-routing-integration, show-clock, migration, preview, contact-sheet: 341 tests, 129,747 assertions |
+| `8388d065` | P3 the routing's index, `zone-index` | the routing's 13 namespaces with show-clock, multi-engine, frame-service, contact-sheet, preview: 361 tests, 132,136 assertions |
+| `03cf2de2` | P4 resolvers and point updates; the scorecard's baselines | every effects namespace, effects-coverage, registry-property, types, modulation, generators, keyframes, effect-presets, legacy-shows, zone-shows, frame-service, show-clock, multi-engine, scorecard, test-pattern, safety: 306 tests, 429,046 assertions |
 
 - Contact sheets (`probes/sheets.clj`, every stage `[:render :calibrated :sent]`, beats 0–3, 7 cues: `realistic-circle`, `realistic-wave-star`, `realistic-beams`, `heavy` (thinned on every laser), `many-keys`, `zones-both-halves`, `zones-steps`): `debug-output/sheets/<cue>-before.png` (at `8b3f8bac`) against `<cue>-fitguard.png`, `-compose.png`, `-routing.png` and `-effects.png`, one after each prototype: byte-identical PNGs, and identical digests of every laser's composed and sent frame at each beat. Nothing changed between them, as intended.
 - kondo clean at `--fail-level warning` on every changed file; `clj -M:mac-arm:reflection` passes at each file's count.
 - Not yet run: the full unit and UI suites (phase 1's integration does that once, on the merged tree).
+- Rebased onto master `09c9d609` (the zones revisions and their review fixes) on 2026-12-04, with no conflicts. The prototypes were `96c496b4`, `bcea964d`, `10b29871` and `90fd21e4`, and the probes `750bd568`; every number above was measured on that pre-rebase code. Master's changes since (`rig/each-laser-lanes`, `rig/rig-map`, the views, the subs and the vibes' lint) touch none of the measured stages. After the rebase: kondo on `src` and `test` as CI runs it, clean; 733 focused tests (every namespace named above, with vibes.library, subs and docs), 587,941 assertions, 0 failures; the scorecard at its lowered baselines (tick 8,250,452 against 8,250,455); the reflection check passes; and the contact sheets (`<cue>-rebased.png`) and their digests are byte-identical to `<cue>-before.png`.
 - Machine for every number: Apple M1, 8 cores, 16 GB, Homebrew OpenJDK 25.0.5, with other agents' JVMs and tools running (loads as given with each number). Treat bytes as exact and µs as indicative.
