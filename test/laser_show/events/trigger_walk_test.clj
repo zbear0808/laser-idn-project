@@ -659,9 +659,10 @@
    for each press the pipeline took: while what the key's last press holds
    still holds (c-still-held?), the press plays nothing and the key's
    activation stays (counted :dropped); else it plays the key's binding,
-   which becomes its activation (counted :replayed when it ends a hold that
-   ended without its release), or, the key unbound, the activation goes. A
-   watchdog report that lets go of a role counts :let-go."
+   which becomes its activation (counted :replayed when the key's last
+   press held something, c-held-by not {}, that stopped holding without
+   its release), or, the key unbound, the activation goes. A watchdog
+   report that lets go of a role counts :let-go."
   [presses trace counts]
   (reduce
    (fn [[presses problems counts] {:keys [event before effects]}]
@@ -708,8 +709,8 @@
               (cond-> problems
                 (not (and (= bound (:source-trigger sent)) (= bound activation')))
                 (conj (str "I-3: a press of " (pr-str k) " didn't play its binding " (pr-str bound)
-                           (when held (str ": what its last press held, " (pr-str held) ", is held no more")))))
-              (cond-> counts held (update :replayed (fnil inc 0)))]
+                           (when (seq held) (str ": what its last press held, " (pr-str held) ", is held no more")))))
+              (cond-> counts (seq held) (update :replayed (fnil inc 0)))]
 
              :else
              [(dissoc presses k)
