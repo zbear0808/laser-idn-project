@@ -24,7 +24,7 @@
                   ;; again by phase 2 (Corner Pin's resolvers unboxed)
                   :calibration 140826
                   :encode 488930
-                  :tick 3034366
+                  :tick 2950143
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946
