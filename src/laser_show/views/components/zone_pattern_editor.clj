@@ -167,7 +167,7 @@
 (def ^:private style-lanes
   "Each style by its preset, as the chip's menu says it (07 §7.1)."
   {:alternate "A ⇄ B" :chase "across every laser" :ping-pong "across every laser"
-   :random "across every laser" :shift "A → B → C → D" :swap "A ⇄ B (what's in them)"})
+   :random "across every laser" :shift "A → B" :swap "A ⇄ B (what's in them)"})
 
 
 ;; The rows a style uses (07 §7.1)

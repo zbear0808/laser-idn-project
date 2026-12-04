@@ -152,12 +152,12 @@
   (filterv #(contains? zone-patterns/zone-stage-ids (:effect-id %)) (chains/flatten-chain items)))
 
 (defn- cycle-audience
-  "[map ref] of the first of a Map cycle's maps (params) with a lane, or an
-   override, that is one of groups; nil for none."
+  "[map ref] of the first of a Map cycle's maps (params) with a lane, an
+   override or a Past the lanes that is one of groups; nil for none."
   [state groups params]
   (some (fn [id]
           (when-let [m (zone-maps/map-by-id state id)]
-            (when-let [ref (some #(when (contains? groups %) %) (concat (:lanes m) (vals (:overrides m))))]
+            (when-let [ref (some #(when (contains? groups %) %) (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)]))]
               [m ref])))
         (:maps params)))
 

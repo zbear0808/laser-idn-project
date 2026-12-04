@@ -19,7 +19,8 @@
   (is (= "None" (zpe/chip-text nil names)) "07 §7.3: Pattern: None")
   (is (= "Alternate · A ⇄ B" (zpe/chip-text (preset :alternate :cue) names)))
   (is (= "Chase · every laser" (zpe/chip-text (preset :chase :cue) names)))
-  (is (= "Shift · A → B → C → D" (zpe/chip-text (preset :shift :cue) names)))
+  (is (= "Shift · A → B" (zpe/chip-text (preset :shift :cue) names)) "its preset, over A and B (Q-ZV4 A)")
+  (is (= "Shift · A → B → C → D" (zpe/chip-text (preset :shift :cue :zones [:zone/a :zone/b :zone/c :zone/d]) names)))
   (is (= "None" (zpe/chip-text (assoc (preset :swap :cue) :enabled? false) names)) "a disabled one is none")
   (testing "a step grid: its length and rows (zones plan Z6)"
     (is (= "Steps · 8 · A B" (zpe/chip-text (preset :steps :cue) names)))
@@ -35,7 +36,7 @@
     (is (= "Zone pattern: Swap. Trades what's in A ⇄ B, 1 step on each HIT."
            (zpe/chip-tooltip (preset :swap :cue :step-on :hit) names)))
     (is (= "Zone pattern: Shift. Moves what's in the zones along A → B → C → D, 1 step every 2 beats, from the cue's start, starting again at each FLASH."
-           (zpe/chip-tooltip (preset :shift :cue :rate 0.5 :restart-on :flash) names)))
+           (zpe/chip-tooltip (preset :shift :cue :zones [:zone/a :zone/b :zone/c :zone/d] :rate 0.5 :restart-on :flash) names)))
     (is (= "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."
            (zpe/chip-tooltip nil names))))
   (testing "a cell's tooltip (07 §7.2)"

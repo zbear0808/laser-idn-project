@@ -90,7 +90,7 @@
       (ui/click! robot "#target-chip-item")
       (ui/wait-for! #(some? (ui/query ".menu-item")))
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE))
-    (is (= ["✓ Inherit (All)" "   All" "ZONES · map: Left / Right" "   A → Left" "   B → Right" "   New zone (C → Left)" "GROUPS"]
+    (is (= ["✓ Inherit (All)" "   All" "ZONES · map: Left / Right" "   A → Left" "   B → Right" "   New zone (C → nothing ⚠)" "GROUPS"]
            (take 7 (item-texts "#target-chip-item"))))
     (fire-item! "#target-chip-item" "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
@@ -147,10 +147,10 @@
 
 (deftest new-zone-takes-the-next-letter-test
   (open-editor! 0 0)
-  (fire-item! "#target-chip-item" "New zone (C → Left)")
+  (fire-item! "#target-chip-item" "New zone (C → nothing ⚠)")
   (ui/wait-for! #(= :zone/c (item-target)))
-  (ui/wait-for! #(some #{"   New zone (D → Right)"} (item-texts "#target-chip-item")))
-  (is (= ["   A → Left" "   B → Right" "✓ C → Left" "   New zone (D → Right)"]
+  (ui/wait-for! #(some #{"   New zone (D → nothing ⚠)"} (item-texts "#target-chip-item")))
+  (is (= ["   A → Left" "   B → Right" "✓ C → nothing ⚠" "   New zone (D → nothing ⚠)"]
          (filterv #(and % (re-find #"→" %) (not (str/starts-with? % "Pin"))) (item-texts "#target-chip-item")))
       "A and B, the zone the show uses now, then the next letter (Z4-Q3 A)"))
 
@@ -294,7 +294,7 @@
     (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id :kick})
     (ui/wait-for! #(= "TRACK PROPERTIES" (ui/node-text "#timeline-inspector-title")))
     (ui/wait-for! #(some? (ui/query "#target-chip-track")))
-    (ui/assert-text! "#target-chip-track" "(C → Left)")
+    (ui/assert-text! "#target-chip-track" "(C → nothing ⚠)")
     (ui/assert-text! "#target-from-track" "from folder Beat")
     (fire-item! "#target-chip-track" "A → Left")
     (ui/wait-for! #(= :zone/a (track-target :kick)))

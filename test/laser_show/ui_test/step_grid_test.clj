@@ -172,7 +172,7 @@
     (ui/wait-for! #(window-open? cue-title))
     (ui/wait-for! #(= :steps (:style (cue-params))))
     (is (= (vec (take 8 (cycle [[A C] [B :zone/d]]))) (steps)))
-    (ui/assert-text! "#step-row-3" "D → Right")))
+    (ui/assert-text! "#step-row-3" "D → nothing ⚠")))
 
 (deftest opens-from-an-effect-cell-test
   (events/write-state! assoc-in [:chains :effect-chains [3 1]]
@@ -513,7 +513,7 @@
   (testing "+ Row adds the next zone letter"
     (fire! "#step-grid-add-row")
     (ui/wait-for! #(= [A B C] (:zones (cue-params))))
-    (ui/assert-text! "#step-row-2" "C → Left"))
+    (ui/assert-text! "#step-row-2" "C → nothing ⚠"))
   (testing "its menu: any zone, group or laser"
     (let [items (menu-items "#step-grid-add-row")]
       (is (not-any? #{"Every laser, left to right"} (map item-text items)) "Every laser can't be a row")

@@ -1653,9 +1653,9 @@
    groups (fold-projector-keys); the rig's order and middle laser; the
    groups' names; and the map the line says (fold-map-id: a switch due by
    beat 0, else the manual map, Left / Right for one that is gone) as
-   [:zone-map :active], with its name, lanes and overrides when it is
-   yours. Not the keys learned, the zones' labels, a Map cycle, nor what
-   else a projector or a map holds."
+   [:zone-map :active], with its name, lanes, overrides and Past the lanes
+   when it is yours. Not the keys learned, the zones' labels, a Map cycle,
+   nor what else a projector or a map holds."
   [context]
   (let [map-id (fx/sub-val context fold-map-id)]
     {:projectors (into {} (map (fn [[id p]] [id (select-keys p fold-projector-keys)])) (fx/sub-val context :projectors))
@@ -1663,7 +1663,7 @@
      :zone-groups (into {} (map (fn [[id g]] [id (select-keys g [:name])])) (fx/sub-val context :zone-groups))
      :zone-maps (if (zone-maps/built-in? map-id)
                   {}
-                  {map-id (select-keys (fx/sub-ctx context zone-map map-id) [:name :lanes :overrides])})
+                  {map-id (select-keys (fx/sub-ctx context zone-map map-id) [:name :lanes :overrides :past-lanes])})
      :zone-map {:active map-id}}))
 
 (defn- fold-names
@@ -1800,22 +1800,28 @@
     (str/join " and " xs)
     (str (str/join ", " (butlast xs)) " and " (last xs))))
 
-(defn- wrap-note
-  "The rows that go to one lane under zone-map (S-5): \"A and C both go to
-   Left under Left / Right.\"; nil when none share one, and under Unison,
-   whose fold line says every zone is All."
+(defn- lane-note
+  "Where the rows go under zone-map when it isn't each to a lane of its own
+   (S-5): the rows that share a lane, \"A and C both go to Left\" (not
+   under Unison, whose fold line says every zone is All), then the rows that
+   go nowhere, \"D goes nowhere\" (zones revisions ZV2), then \" under
+   Quad.\"; nil when neither."
   [names zone-map rows]
-  (let [shared (->> rows
-                    (filter targets/zone-ref?)
-                    (group-by #(targets/zone-lane zone-map %))
-                    (filter (fn [[lane zones]] (and lane (next zones))))
-                    (sort-by (comp targets/zone-index first second)))]
-    (when (and (seq shared) (not= :map/unison (:id zone-map)))
-      (str (str/join "; " (for [[lane zones] shared]
-                            (str (and-words (map targets/zone-letter zones))
-                                 (if (next (next zones)) " all go to " " both go to ")
-                                 (targets/ref-name names lane))))
-           " under " (:name zone-map) "."))))
+  (let [zones (filter targets/zone-ref? rows)
+        shared (when-not (= :map/unison (:id zone-map))
+                 (->> zones
+                      (group-by #(targets/zone-lane zone-map %))
+                      (filter (fn [[lane zs]] (and lane (next zs))))
+                      (sort-by (comp targets/zone-index first second))))
+        nowhere (sort-by targets/zone-index (filter #(targets/goes-nowhere? zone-map %) zones))
+        parts (concat (for [[lane zs] shared]
+                        (str (and-words (map targets/zone-letter zs))
+                             (if (next (next zs)) " all go to " " both go to ")
+                             (targets/ref-name names lane)))
+                      (when (seq nowhere)
+                        [(str (and-words (map targets/zone-letter nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
+    (when (seq parts)
+      (str (str/join "; " parts) " under " (:name zone-map) "."))))
 
 (defn- every-laser-note
   "What became of Every laser in a new grid (S-4), zones the zones it became."
@@ -1838,7 +1844,8 @@
    [{:ref :text}] (each row and where it goes under the map in use) :lit
    (each step's refs, as sets) :length :cursor [row step] :keyframes? (its
    keyframes are on: the grid is greyed out) :locked? (the show lock is on)
-   :wrap-note (S-5) :every-laser-note (S-4, once it became zones)}."
+   :lane-note (S-5, lane-note) :every-laser-note (S-4, once it became
+   zones)}."
   [context {:keys [domain entity-key effect-instance-id] :as target}]
   (let [items-path (chain-helpers/zone-pattern-items-path domain entity-key)
         fx (when items-path
@@ -1861,7 +1868,7 @@
          :cursor [(max 0 (min (dec (max 1 (count rows))) (long r))) (max 0 (min (dec (max 1 len)) (long s)))]
          :keyframes? (true? (get-in fx [:keyframe-modulator :enabled?]))
          :locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
-         :wrap-note (wrap-note names zone-map rows)
+         :lane-note (lane-note names zone-map rows)
          :every-laser-note (when (and (= target (:target dialog)) (seq (:every-laser dialog)))
                              (every-laser-note (:every-laser dialog)))}))))
 
@@ -2581,11 +2588,12 @@
 (defn map-warnings
   "What the map editor says of map id (routing.zone-maps/map-warnings): its
    empty lanes, the ones with no projector or that reach the audience, the
-   overrides to a group that's gone."
+   zones the show uses that go nowhere past its lanes, its Past the lanes
+   as a lane, the overrides to a group that's gone."
   [context id]
   (when-let [m (fx/sub-ctx context zone-map id)]
     (zone-maps/map-warnings m {:names (fx/sub-ctx context names-ctx)
-                               :zones (fx/sub-ctx context map-zones)
+                               :in-use (fx/sub-ctx context zones-in-use)
                                :reach (fx/sub-ctx context ref-reach)
                                :audience (fx/sub-ctx context vibe-audience-groups)})))
 

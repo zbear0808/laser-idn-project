@@ -143,9 +143,9 @@
     (ui/wait-for! #(= "Under Unison every zone is All, so this pattern doesn't move." (ui/node-text "#zone-pattern-fold")))
     (events/write-state! assoc-in [:zone-map :active] :map/left-right))
   (testing "a place added from the lane's + menu"
-    (fire-item! "#zone-pattern-lane-add" "New zone (C → Left)")
+    (fire-item! "#zone-pattern-lane-add" "New zone (C → nothing ⚠)")
     (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (get-in (cue-pattern) [:params :zones])))
-    (ui/wait-for! #(= ["A → Left" "B → Right" "C → Left"] (texts "#zone-pattern-lane .zone-pattern-place-name"))))
+    (ui/wait-for! #(= ["A → Left" "B → Right" "C → nothing ⚠"] (texts "#zone-pattern-lane .zone-pattern-place-name"))))
   (testing "and taken out with its ×"
     (ui/click! (ui/robot) "#zone-pattern-place-remove-2")
     (ui/wait-for! #(= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones]))))
@@ -465,7 +465,7 @@
     (fire-item! "#pattern-chip-cue" "Edit pattern…")
     (ui/wait-for! window-open?)
     (ui/wait-for! #(some? (ui/query "#zone-pattern-lane-add")))
-    (fire-item! "#zone-pattern-lane-add" "New zone (C → Left)")
+    (fire-item! "#zone-pattern-lane-add" "New zone (C → nothing ⚠)")
     (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (zones)))
     (ui/focus! robot "#zone-pattern-remove")
     (push! javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/Z)

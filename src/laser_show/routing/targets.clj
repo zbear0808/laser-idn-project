@@ -8,8 +8,8 @@
    normal form (normalize-target): nil, a keyword, or a vector of 2 or more
    distinct keywords sorted by namespace and name. Frame keys are targets in
    normal form. A zone is :zone/a, :zone/b … :zone/z, :zone/aa …: a place a
-   cue draws into, which the zone map in use sends to one of its lanes
-   (zone-lane, routing.zone-maps).
+   cue draws into, which the zone map in use sends to one of its lanes, or
+   nowhere (zone-lane, routing.zone-maps).
 
    Inheriting (spec §2, resolve-item): an item's own :target, else its
    track's (walking up its folders, track-targets), else its parent group's
@@ -104,23 +104,31 @@
     (normalize-target (if (some #{ref} refs) (remove #{ref} refs) (conj refs ref)))))
 
 (defn zone-lane
-  "Zone's lane in zone map m ({:lanes [ref …] :overrides {zone ref}}, spec
-   §4): its override, else lane i mod n of the lanes, so zones wrap over
-   them. nil when m has no lanes or that lane is empty, and nil for a ref
-   that isn't a zone: either reaches nothing. A zone never maps to a zone,
-   so a lane that is one counts as empty."
+  "Zone's lane in zone map m ({:lanes [ref …] :overrides {zone ref}
+   :past-lanes ref}, spec §4): its override, else lane i of the lanes while
+   there is one, else m's :past-lanes, where the zones past its lanes go;
+   without one they go nowhere (Q-Z1 C: they never wrap). nil when that
+   lane is empty, and nil for a ref that isn't a zone: either reaches
+   nothing. A zone never maps to a zone, so a lane that is one counts as
+   empty."
   [m zone]
   (when-let [i (zone-index zone)]
     (let [lanes (:lanes m)
-          n (count lanes)
-          lane (get (:overrides m) zone (when (pos? n) (nth lanes (mod i n))))]
+          lane (get (:overrides m) zone (if (< (long i) (count lanes)) (nth lanes i) (:past-lanes m)))]
       (when (and (keyword? lane) (not (zone-ref? lane)))
         lane))))
 
+(defn goes-nowhere?
+  "Does zone reach no lane under zone map m (zone-lane nil): past its
+   lanes with no :past-lanes or override, on an empty lane, or on one that
+   is a zone? false for a ref that isn't a zone."
+  [m zone]
+  (and (zone-ref? zone) (nil? (zone-lane m zone))))
+
 (defn pin
   "t with each zone replaced by its lane in zone map m, in normal form, so
-   the content stops following the map (§7.1's Pin). A zone whose lane is
-   empty goes; nil when nothing is left."
+   the content stops following the map (§7.1's Pin). A zone that goes
+   nowhere (goes-nowhere?) goes; nil when nothing is left."
   [m t]
   (normalize-target (keep #(if (zone-ref? %) (zone-lane m %) %) (target-refs t))))
 
