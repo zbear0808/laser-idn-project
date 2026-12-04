@@ -26,7 +26,8 @@
    A handler (or middleware) that throws is logged, and its event only
    says so on the status bar (with-handler-errors); an effect that throws
    is logged and said there too, and the event's other effects still run
-   (guard-all).
+   (guard-all). Under strict events (strict-events?), which the test runner
+   turns on, both throws go on to whoever runs the event instead.
    
    Threading (with the app running):
    - UI callbacks (inline fns) run briefly on FX thread, then delegate to agent
@@ -306,6 +307,16 @@
     (str "Something went wrong with " (history-handlers/format-event-description type) "; see the log")
     "Something went wrong; see the log"))
 
+(defn- strict-events?
+  "Does a handler's or an effect's throw go on to whoever runs the event,
+   after its log, instead of the status bar's notice? While the JVM property
+   laser-show.strict-events is true, read on each call: the test runner sets
+   it before it loads a test (test-runner/-main), so every test, a seeded
+   walk's step too, fails on the throw as it comes. The app, the probe and
+   the jar smoke never set it."
+  []
+  (Boolean/getBoolean "laser-show.strict-events"))
+
 (defn- failure-notice
   "The effects that say on the status bar that an event of type failed, on
    state (h/show-notice of failure-text, at :error, with its clear timer):
@@ -324,14 +335,18 @@
    and say so on the status bar as a failing handler does (failure-notice):
    [:ui :notice] is written at once, on the event thread after the event's
    :state, as :output/write-status writes its path, and its clear timer
-   set."
+   set. Under strict events (strict-events?) it logs, then rethrows t: the
+   event's other effects don't run."
   [k ^Throwable t dispatch]
-  (let [type (.get turn-type)
-        {s :state later :dispatch-later} (failure-notice (state/get-raw-state) type)]
-    (log/error t "Effect" k "of" type "failed; the event's other effects still run")
-    (when s
-      (swap-app-state! assoc-in [:ui :notice] (get-in s [:ui :notice]))
-      (effect-dispatch-later later dispatch))))
+  (let [type (.get turn-type)]
+    (if (strict-events?)
+      (do (log/error t "Effect" k "of" type "failed")
+          (throw t))
+      (let [{s :state later :dispatch-later} (failure-notice (state/get-raw-state) type)]
+        (log/error t "Effect" k "of" type "failed; the event's other effects still run")
+        (when s
+          (swap-app-state! assoc-in [:ui :notice] (get-in s [:ui :notice]))
+          (effect-dispatch-later later dispatch))))))
 
 ;; A press's deadline (reactivity plan 16): one wake-up, for the press whose
 ;; transaction is open, so a missed mouse-up is sealed even while nothing
@@ -1054,8 +1069,10 @@
    middleware's, is logged at ERROR with the event's type, and the event's
    effects are only the notice that says so (failure-notice, on the event's
    own :state, which the lost-update check tags as any write-back): nothing
-   else of the event happens. It notes the event's type for its effects
-   (turn-type)."
+   else of the event happens. Under strict events (strict-events?, every
+   test's) it logs, then rethrows: what runs the event gets the throw, a
+   test's caller or the app's agent (app/agent-error-handler). It notes the
+   event's type for its effects (turn-type)."
   [handler]
   (let [notice (state-first (wrap-lost-update-check (fn [{:keys [event/type] :as event}]
                                                       (failure-notice (:state event) type))))]
@@ -1065,14 +1082,17 @@
         (handler event)
         (catch Throwable t
           (log/error t "Event" (:event/type event) "failed; it changed nothing")
-          (notice event))))))
+          (if (strict-events?)
+            (throw t)
+            (notice event)))))))
 
 (def ordered-pipeline
   "handle-event-pipeline with its :state effect first (state-first), and a
    throw anywhere in it said on the status bar (with-handler-errors,
    outermost). What event-handler runs, and an app's instance-handler while
-   it is live. Tests that call handle-event-pipeline itself, such as the
-   seeded walks, still see a handler's throw."
+   it is live. Under strict events, the tests', the throw goes on instead,
+   as from handle-event-pipeline itself: a test that runs events through
+   this, event-handler or dispatch! fails on it."
   (with-handler-errors (state-first handle-event-pipeline)))
 
 (def co-effects
@@ -1094,7 +1114,9 @@
    app instance, but :dev/deliver: events/flush!'s promise is delivered
    anyway. One that throws, but the uncaught ones, is logged and said on the
    status bar (effect-failed!), and the event's other effects still run:
-   cljfx runs them in one loop, which a throw would end."
+   cljfx runs them in one loop, which a throw would end. Under strict events
+   (strict-events?, every test's) the throw goes on after its log, as cljfx
+   would have it, so a test that runs the event fails on it."
   [effects]
   (into {}
         (map (fn [[k consumer]]
@@ -1118,7 +1140,7 @@
    Each does nothing (logged) for an event of a retired app instance, but
    :dev/deliver; one that throws, but :state, :dispatch and :dispatch-n, is
    logged and said on the status bar, and the event's other effects still
-   run (guard-all).
+   run, or under strict events the throw goes on (guard-all).
    - :state - update application state
    - :dispatch - continue with another event (inline)
    - :dispatch-n - continue with several events, in order (inline)
