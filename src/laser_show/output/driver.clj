@@ -19,7 +19,8 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.lsps :as lsps]))
+            [laser-show.output.lsps :as lsps]
+            [laser-show.output.scan-rate :as scan-rate]))
 
 (def ^:private api-version
   "The output API the drivers here are checked against."
@@ -357,13 +358,10 @@
 (defn clamp-scan-rate
   "rate (pts/s) through stream/clamp-scan-rate, then into the driver's
    :capabilities :scan-rate :min–:max when its descriptor says one (01 §1);
-   nil unless rate is a finite number."
+   nil unless rate is a finite number: scan-rate/clamp, which the engine
+   and the routing keep a projector's rate with too."
   [descriptor rate]
-  (when-let [r (stream/clamp-scan-rate rate)]
-    (let [{lo :min hi :max} (get-in descriptor [:capabilities :scan-rate])]
-      (cond-> (long r)
-        (number? lo) (max (long lo))
-        (number? hi) (min (long hi))))))
+  (scan-rate/clamp descriptor rate))
 
 (defn default-scan-rate
   "The scan rate a new projector of the driver starts with: its
