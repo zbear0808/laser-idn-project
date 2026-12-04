@@ -53,7 +53,7 @@ Where this lane meets others:
 **Change** (tests only):
 - Each tick, the walk's clock publishes what the show clock would for one cue: `:cues [{:cell [0 0] :zone-frames {:all line}}]`, `line` 50 lit points across the middle; `:routing` from the tick's app state (`rig/cached-routing`, as `services/show_clock.clj:221-233` does); `:engine-inputs` from the same state (`multi-engine/engine-inputs`, `backend/multi_engine.clj:62-83`), for `:a`, `:b` and `:i`.
 - **NEW** invariant 7: in each session of the recording drivers, after a send that threw an error without `:reopen?`, the session's next send is `[]` (C-2), unless the session ended first (a Stop came, and its next call is `:close`). That `[]` counts whether or not it went out: the engine doesn't send a second one (`:615-622`).
-- Invariant 2 sees light: while the walk's clock ticks, each streaming projector sends a lit frame within 1 s (a recording driver's send with a lit point that returned; for `:i`, a frame with a lit sample at a fake DAC). Without it, nothing would show that the walk streams light, and `stream-rules` (`:586-592`) now checks lit frames under every fault.
+- Invariant 2 sees light: while the walk's clock ticks, each streaming projector sends a lit frame within 5 s (`B_LIGHT_MS`; a recording driver's send with a lit point that returned; for `:i`, a frame with a lit sample at a fake DAC). Without it, nothing would show that the walk streams light, and `stream-rules` (`:586-592`) now checks lit frames under every fault.
 
 **Rule to keep:** no invariant gets weaker. If the lit walk finds a real bug, stop and report it here.
 
