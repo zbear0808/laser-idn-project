@@ -1,0 +1,96 @@
+;; Fixture F of plans/2026-12-02-performance-recording/04-replay-and-automation.md
+;; (PR-P §7.3, §7.5, §7.6, §8): one show holding every replayed item type,
+;; for the replay tests only. Not one pass's recording: a real BLACKOUT
+;; would also have cut f1 and bd at 5.0.
+;; - HIT: p1 [1.0 +0.25), p2 [3.0 +0.5); recorded clips v1 at 1.0, v2 recorded
+;;   at 3.0 and extended to start at 2.5 (offset -0.5), v3 at 3.5 with offset
+;;   0.5 (the second half of a split);
+;; - Muted (a muted track): m1, a HIT at 2.5;
+;; - FLASH: p3 [2.0 +2.0);
+;; - VIBE: c0 at 0.0 (:pulse? false: a HIT made it current), c1 at 8.0, and
+;;   the bed clip bd [0 8) (offset 37.25: open when the pass began);
+;; - Look: f1 [0 1] [0 8) Scale, f2 [1 1] [8 16) Hue, f3 [2 1] [4 5) Strobe
+;;   (:by :flash), all offset 3.0; f4 [1 1] [10 12) Hue', from pass 3, offset 7.0;
+;; - Faders: a1, a2, a3 (P2);
+;; - Dark: b1 [5.0 +1.0);
+;; - Hand: h1, a hand-made circle over [0 16).
+;; :timeline/length 20.0; a 4-beat loop that is off.
+{:name "F" :editor-type :timeline
+ :timeline/length 20.0
+ :loop {:enabled? false :start 0.0 :duration 4.0}
+ :tracks [{:id :t-hit :type :track :name "HIT" :record {:input #{:hit}}}
+          {:id :t-muted :type :track :name "Muted" :muted? true}
+          {:id :t-flash :type :track :name "FLASH" :record {:input #{:flash}}}
+          {:id :t-vibe :type :track :name "VIBE" :record {:input #{:vibe}}}
+          {:id :t-look :type :track :name "Look" :record {:input #{:fx}}}
+          {:id :t-faders :type :track :name "Faders" :record {:input #{:fader-1 :fader-2}}}
+          {:id :t-dark :type :track :name "Dark" :record {:input #{:blackout}}}
+          {:id :t-hand :type :track :name "Hand"}]
+ :items [{:id :h1 :type :preset :preset-id :circle :enabled? true :params {:num-points 40} :effects []
+          :track-id :t-hand :timeline/start 0.0 :timeline/duration 16.0}
+         {:id :p1 :type :press :role :hit :track-id :t-hit :timeline/start 1.0 :timeline/duration 0.25
+          :press {:src :input :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
+         {:id :p2 :type :press :role :hit :track-id :t-hit :timeline/start 3.0 :timeline/duration 0.5
+          :press {:src :input :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
+         {:id :v1 :type :group :name "Groove · Hit 1" :target :all :enabled? true
+          :track-id :t-hit :timeline/start 1.0 :timeline/duration 1.0
+          :recorded {:role :hit :voice :hit :cell [1 0] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :items [{:id :v1-a :type :preset :preset-id :square :enabled? true :params {:num-points 8} :effects []}]}
+         {:id :v2 :type :group :name "Groove · Hit 2" :target :all :enabled? true
+          :track-id :t-hit :timeline/start 2.5 :timeline/duration 1.5 :timeline/offset -0.5
+          :recorded {:role :hit :voice :hit :cell [2 0] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :items [{:id :v2-a :type :preset :preset-id :triangle :enabled? true :params {:num-points 6} :effects []}]}
+         {:id :v3 :type :group :name "Groove · Hit 3" :target :all :enabled? true
+          :track-id :t-hit :timeline/start 3.5 :timeline/duration 1.0 :timeline/offset 0.5
+          :recorded {:role :hit :voice :hit :cell [3 0] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :items [{:id :v3-a :type :preset :preset-id :star :enabled? true :params {:num-points 5} :effects []}]}
+         {:id :m1 :type :press :role :hit :track-id :t-muted :timeline/start 2.5 :timeline/duration 0.25
+          :press {:src :input :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
+         {:id :p3 :type :press :role :flash :track-id :t-flash :timeline/start 2.0 :timeline/duration 2.0
+          :press {:src :pad :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
+         {:id :c0 :type :press :role :vibe :track-id :t-vibe :timeline/start 0.0 :timeline/duration 0.0625
+          :press {:to :v-1 :from nil :src :input :pulse? false} :recorded {:session :rec-1 :pass 2}}
+         {:id :c1 :type :press :role :vibe :track-id :t-vibe :timeline/start 8.0 :timeline/duration 0.0625
+          :press {:to :v-2 :from :v-1 :src :pad} :recorded {:session :rec-1 :pass 2}}
+         {:id :bd :type :group :name "Groove · Bed" :target :all :enabled? true
+          :track-id :t-vibe :timeline/start 0.0 :timeline/duration 8.0 :timeline/offset 37.25
+          :recorded {:role :vibe :voice :bed :cell [0 1] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :items [{:id :bd-a :type :preset :preset-id :wave :enabled? true :params {:num-points 6} :effects []}]}
+         {:id :f1 :type :fx :name "Groove · Punch size" :fx/cell [0 1] :fx/beat-offset 3.0
+          :effects [{:id :f1-e :effect-id :scale :enabled? true
+                     :params {:x-scale {:type :envelope :active? true :source :hit :min 1.0 :max 1.25 :attack 0.0
+                                        :release 0.5 :curve :exp :hold? false}
+                              :y-scale {:type :envelope :active? true :source :hit :min 1.0 :max 1.25 :attack 0.0
+                                        :release 0.5 :curve :exp :hold? false}
+                              :uniform? false}}]
+          :track-id :t-look :timeline/start 0.0 :timeline/duration 8.0
+          :recorded {:vibe :v-1 :by :set :session :rec-1 :pass 2}}
+         {:id :f2 :type :fx :name "Storm · Hue" :fx/cell [1 1] :fx/beat-offset 3.0
+          :effects [{:id :f2-e :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}]
+          :track-id :t-look :timeline/start 8.0 :timeline/duration 8.0
+          :recorded {:vibe :v-2 :by :set :session :rec-1 :pass 2}}
+         {:id :f3 :type :fx :name "Groove · Strobe" :fx/cell [2 1] :fx/beat-offset 3.0
+          :effects [{:id :f3-e :effect-id :intensity :enabled? true
+                     :params {:amount {:type :square :active? true :min 0.0 :max 1.0 :period 0.125
+                                       :time-unit :beats :loop-mode :loop :once-periods 1.0
+                                       :duty-cycle 0.5 :phase 0.0 :restart-on :flash}}}]
+          :track-id :t-look :timeline/start 4.0 :timeline/duration 1.0
+          :recorded {:vibe :v-1 :by :flash :session :rec-1 :pass 2}}
+         {:id :f4 :type :fx :name "Storm · Hue'" :fx/cell [1 1] :fx/beat-offset 7.0
+          :effects [{:id :f4-e :effect-id :hue-shift :enabled? true :params {:degrees -90.0}}]
+          :track-id :t-look :timeline/start 10.0 :timeline/duration 2.0
+          :recorded {:vibe :v-2 :by :set :session :rec-1 :pass 3}}
+         {:id :a1 :type :automation :name "Intensity" :slot :slider-1
+          :points [[0.0 1.0] [4.0 0.5] [8.0 0.5] [12.0 1.0]]
+          :track-id :t-faders :timeline/start 0.0 :timeline/duration 16.0
+          :recorded {:session :rec-1 :pass 2}}
+         {:id :a2 :type :automation :name "Morph" :slot :slider-2
+          :points [[0.0 0.0] [4.0 1.0]]
+          :track-id :t-faders :timeline/start 4.0 :timeline/duration 8.0 :timeline/offset 2.0
+          :recorded {:session :rec-1 :pass 2}}
+         {:id :a3 :type :automation :name "Intensity" :slot :slider-1
+          :points [[0.0 0.2]]
+          :track-id :t-faders :timeline/start 6.0 :timeline/duration 2.0
+          :recorded {:session :rec-1 :pass 3}}
+         {:id :b1 :type :blackout :track-id :t-dark :timeline/start 5.0 :timeline/duration 1.0
+          :recorded {:session :rec-1 :pass 2}}]}

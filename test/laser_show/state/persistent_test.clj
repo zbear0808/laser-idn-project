@@ -428,6 +428,25 @@
                 (of-type :blackout))
           "a recorded BLACKOUT, a span with its session and pass"))))
 
+(deftest recorded-show-holds-the-replay-shapes-test
+  (testing "the shared fixture's :fx and :automation items have 04 §7.1's shapes, and docs/RECORDED_SHOWS.md names them (P1.1)"
+    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
+          of-type (fn [t] (filter #(= t (:type %)) (:items show)))
+          doc (slurp "docs/RECORDED_SHOWS.md")]
+      (is (some #(and (string? (:name %)) (vector? (:effects %)) (vector? (:fx/cell %)) (number? (:fx/beat-offset %))
+                      (= #{:vibe :by :session :pass} (set (keys (:recorded %))))
+                      (contains? #{:set :flash} (get-in % [:recorded :by])))
+                (of-type :fx))
+          "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
+      (is (some #(and (contains? #{:slider-1 :slider-2} (:slot %)) (string? (:name %))
+                      (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) (:points %))
+                      (apply <= (map first (:points %)))
+                      (= #{:session :pass} (set (keys (:recorded %)))))
+                (of-type :automation))
+          "an automation item: a slot, ascending [own beat, value] points, :recorded {:session :pass}")
+      (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
+        (is (.contains ^String doc k) (str "the contract doc names " k))))))
+
 (deftest takes-shown-is-saved-test
   (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
         [id show] (first recorded)
