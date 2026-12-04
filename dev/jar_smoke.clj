@@ -4,11 +4,15 @@
 ;; root and on the jar's own classpath, so this file isn't in the jar:
 ;;
 ;;   java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true \
-;;        -cp target/laser-show-<version>-standalone.jar clojure.main dev/jar_smoke.clj
+;;        -cp target/laser-show-<version>-standalone.jar \
+;;        clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 ;;
-;; The rig file and the add-ons folder are a temp folder's, and start-test!
-;; starts no scan, device or show clock. Exits 0, or 1 with the trace.
-(ns jar-smoke
+;; Loading it only defines: dev/ is on the :dev classpath, and a REPL's
+;; refresh loads every namespace there, so a smoke run at load would mount
+;; a test app over the REPL's own and exit its JVM. -main runs it. The rig
+;; file and the add-ons folder are a temp folder's, and start-test! starts
+;; no scan, device or show clock. Exits 0, or 1 with the trace.
+(ns ^{:clojure.tools.namespace.repl/load false} jar-smoke
   (:require [clojure.java.io :as io]
             [laser-show.app :as app]
             [laser-show.common.timing :as timing]
@@ -98,6 +102,9 @@
       (finally
         (app/stop!)))))
 
-(let [code (smoke!)]
-  (shutdown-agents)
-  (System/exit code))
+(defn -main
+  "Run the smoke, then exit with its code."
+  [& _]
+  (let [code (smoke!)]
+    (shutdown-agents)
+    (System/exit code)))
