@@ -1379,3 +1379,35 @@
     (is (= #{id} (set (selection))) "and the selection is left alone")
     (ui/wait-for! #(nil? (open-transaction)))
     (is (nil? (open-transaction)))))
+
+(defn- record-quantization-items
+  "The toolbar Quantize menu's Record Quantization ▸ items, {id item}."
+  []
+  (let [^javafx.scene.control.Menu menu (quantize-item "timeline-record-quantization")]
+    (ui/on-fx-thread #(into {} (map (fn [^javafx.scene.control.MenuItem m] [(.getId m) m])) (.getItems menu)))))
+
+(deftest record-quantization-menu-sets-the-pref-test
+  ;; plans/2026-12-02-performance-recording/01-quantize.md §4 Q4
+  (open-timeline!)
+  (let [record #(get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :record])
+        selected (fn [] (ui/on-fx-thread
+                         #(set (keep (fn [[id ^javafx.scene.control.RadioMenuItem m]] (when (.isSelected m) id))
+                                     (record-quantization-items)))))
+        fire! (fn [id] (let [^javafx.scene.control.MenuItem m (get (record-quantization-items) id)]
+                         (ui/on-fx-thread #(.fire m))))]
+    (is (= ["timeline-record-quantization-off" "timeline-record-quantization-1-4" "timeline-record-quantization-1-8"
+            "timeline-record-quantization-1-8T" "timeline-record-quantization-1-16" "timeline-record-quantization-1-16T"
+            "timeline-record-quantization-1-32"]
+           (ui/on-fx-thread #(mapv (fn [^javafx.scene.control.MenuItem m] (.getId m))
+                                   (.getItems ^javafx.scene.control.Menu (quantize-item "timeline-record-quantization"))))))
+    (is (nil? (record)) "off to begin with")
+    (ui/wait-for! #(= #{"timeline-record-quantization-off"} (selected)))
+    (fire! "timeline-record-quantization-1-16")
+    (ui/wait-for! #(= 0.25 (record)))
+    (ui/wait-for! #(= #{"timeline-record-quantization-1-16"} (selected)))
+    (fire! "timeline-record-quantization-1-8T")
+    (ui/wait-for! #(< (Math/abs (- (/ 1.0 3) (double (or (record) 0.0)))) 1e-9))
+    (fire! "timeline-record-quantization-off")
+    (ui/wait-for! #(nil? (record)))
+    (ui/wait-for! #(= #{"timeline-record-quantization-off"} (selected)))
+    (is (= :current (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :grid])) "Quantize's own grid stays")))

@@ -14,6 +14,7 @@
    :timeline/apply-op on release."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
+            [clojure.string :as str]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
@@ -22,6 +23,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -888,10 +890,35 @@
                        :freewheel "MIDI timecode dropped out: carrying on at the last speed"
                        "No MIDI timecode coming in")}}))
 
+(def ^:private record-quantization-choices
+  "Record Quantization's grids: Off (nil), then Quantize's from 1/4 down
+   (PR-Q §4 Q4)."
+  (into [{:label "Off" :beats nil}]
+        (remove #(#{"1 bar" "1/2"} (:label %)))
+        quantize/grid-choices))
+
+(defn- record-quantization-menu
+  "Record Quantization ▸: the grid each recorded pass is quantized to, as
+   its own undo step after the take (PR-Q Q-1), or Off."
+  [record]
+  {:fx/type :menu
+   :id "timeline-record-quantization"
+   :text "Record Quantization"
+   :items (mapv (fn [{:keys [label beats]}]
+                  {:fx/type :radio-menu-item
+                   :id (str "timeline-record-quantization-" (if beats (str/replace label "/" "-") "off"))
+                   :text label
+                   :selected (if beats
+                               (and (number? record) (< (Math/abs (- (double record) (double beats))) 1e-9))
+                               (nil? record))
+                   :on-action {:event/type :timeline/set-quantize :record beats}})
+                record-quantization-choices)})
+
 (defn- quantize-menu
-  "Quantize and its settings. The texts name ⌘U and ⇧⌘U without an
-   accelerator: the lane canvas's on-key is the chords' one handler."
-  [show-id selection-count]
+  "Quantize and its settings, then Record Quantization. The texts name ⌘U
+   and ⇧⌘U without an accelerator: the lane canvas's on-key is the chords'
+   one handler."
+  [show-id selection-count record]
   {:fx/type :menu-button
    :id "timeline-quantize-menu"
    :style-class ["menu-button" "tl-icon-button"]
@@ -906,12 +933,14 @@
            {:fx/type :menu-item
             :id "timeline-quantize-settings"
             :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
-            :on-action {:event/type :timeline/open-quantize-settings}}]})
+            :on-action {:event/type :timeline/open-quantize-settings}}
+           {:fx/type :separator-menu-item}
+           (record-quantization-menu record)]})
 
 (defn- toolbar
   [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open?
            cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
-           selection-count]}]
+           selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
         locked (:timeline/tempo-bpm cue)
@@ -1004,7 +1033,7 @@
                                     (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
                                       (when (not= v (:value snap))
                                         (events/dispatch! {:event/type :timeline/set-snap :value v}))))}
-               (quantize-menu show-id selection-count)
+               (quantize-menu show-id selection-count record-quantize)
                (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
                         :selected loop-enabled?
                         :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
@@ -1157,7 +1186,8 @@
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :cursor-beat cursor-beat :zoom-view! zoom-view! :fit! fit! :swap-state swap-state
            :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
-           :selection-count (count selection)}
+           :selection-count (count selection)
+           :record-quantize (get-in timeline-prefs [:quantize :record])}
      :center
      {:fx/type :border-pane
       :center
