@@ -1,9 +1,10 @@
 (ns laser-show.views.components.visual-editors.timeline.recording
   "The timeline editor's Record controls and the overlay of a pass as it
    records (performance recording PR-R, 02-record.md §4 Views):
-   record-controls, the ● button (timeline-record) and Record ▸
-   (timeline-record-menu: count-in, Overdub, Punch, Add performance
-   tracks, Learn and Clear its control); recording-overlay, a canvas over
+   record-controls, the ● button (timeline-record), Capture
+   (timeline-record-capture, R2) and Record ▸ (timeline-record-menu:
+   count-in, Overdub, Punch, Add performance tracks, Learn and Clear the
+   Record and Capture controls); recording-overlay, a canvas over
    the lanes that draws the open pass from the show clock's newest tick
    (show-time's snapshot :recording): a red band over the recorded rows to
    the playhead, the quieted rows shaded in replace mode, each press and
@@ -27,6 +28,12 @@
     (empty? armed) "Arm a track to record (Record ▸ Add performance tracks)"
     :else "Record the armed tracks (F9)"))
 
+(defn- capture-tooltip [status armed]
+  (cond
+    status "Capture keeps what you played without Record: stop recording first"
+    (empty? armed) "Arm a track to capture into (Record ▸ Add performance tracks)"
+    :else "Capture: keep what you just played on the armed tracks"))
+
 (defn record-controls
   "The ● Record button and the Record ▸ menu for show show-id."
   [{:keys [fx/context show-id]}]
@@ -34,6 +41,7 @@
         armed (fx/sub-ctx context subs/armed-tracks show-id)
         {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
         bound? (fx/sub-ctx context subs/record-bound?)
+        capture-bound? (fx/sub-ctx context subs/capture-bound?)
         document-id (fx/sub-val context get-in [:project :document-id])
         recording-here? (= show-id (:show-id status))]
     {:fx/type :h-box
@@ -50,6 +58,14 @@
        :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
        :tooltip {:fx/type :tooltip :text (record-tooltip status armed show-id)}
        :on-action {:event/type :recording/toggle :show-id show-id}}
+      {:fx/type :button
+       :id "timeline-record-capture"
+       :style-class ["button" "tl-icon-button"]
+       :focus-traversable false
+       :graphic {:fx/type fa/icon :name :history :size 11}
+       :disable (or (some? status) (empty? armed))
+       :tooltip {:fx/type :tooltip :text (capture-tooltip status armed)}
+       :on-action {:event/type :recording/capture :show-id show-id}}
       {:fx/type :menu-button
        :id "timeline-record-menu"
        :style-class ["menu-button" "tl-icon-button"]
@@ -89,7 +105,16 @@
                       :id "timeline-record-clear"
                       :text "Clear Record control"
                       :disable (not bound?)
-                      :on-action {:event/type :recording/clear-control}}])}]}))
+                      :on-action {:event/type :recording/clear-control}}
+                     {:fx/type :menu-item
+                      :id "timeline-record-capture-learn"
+                      :text "Learn Capture control…"
+                      :on-action {:event/type :input/start-learn :target-action {:type :capture} :document-id document-id}}
+                     {:fx/type :menu-item
+                      :id "timeline-record-capture-clear"
+                      :text "Clear Capture control"
+                      :disable (not capture-bound?)
+                      :on-action {:event/type :recording/clear-control :action :capture}}])}]}))
 
 
 ;; The overlay
