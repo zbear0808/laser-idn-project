@@ -1617,3 +1617,17 @@
         (is (= [4.25 4.25 4.25] (mapv at [:p3 :v9 :f3])))
         (is (= 0.1 (at :a1)))
         (is (= 4.2 (at :f3k)) "the lane's original stays")))))
+
+(deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
+  (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
+        at (fn [c id] (some #(when (= id (:id %)) ((juxt :track-id :timeline/start) %)) (:items c)))]
+    (testing ":to-track with a delta: the group moves in time, the FX item stays on the Look track"
+      (let [moved (model/apply-op cue {:op :move-clips :clip-ids #{:p3} :delta 1.0 :to-track :t-other})]
+        (is (= [:t-other 5.2] (at moved :p3)))
+        (is (= [:t-other 5.2] (at moved :v9)))
+        (is (= [:t-look 5.2] (at moved :f3)) "in time with its press, on its own track")))
+    (testing ":set-clip-track: the press and its clip change track, the FX item doesn't"
+      (let [moved (model/apply-op cue {:op :set-clip-track :clip-id :p3 :track-id :t-other})]
+        (is (= [:t-other 4.2] (at moved :p3)))
+        (is (= [:t-other 4.2] (at moved :v9)))
+        (is (= [:t-look 4.2] (at moved :f3)))))))

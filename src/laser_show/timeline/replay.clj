@@ -39,6 +39,16 @@
 
 ;; The index
 
+(defn- strip-masters [items]
+  (into []
+        (keep (fn [item]
+                (cond
+                  (chains/group? item) (let [g (update item :items strip-masters)]
+                                         (when (seq (:items g)) g))
+                  (faders/master-effect? item) nil
+                  :else item)))
+        items))
+
 (defn- start-of ^double [item] (double (or (model/clip-start item) 0.0)))
 
 (defn- end-of ^double [item]
@@ -125,8 +135,8 @@
    {:presses {source {:starts :ends :wrap-ends :holds}} :looks [{:start :end
    :cell :offset :effects :order}] :blackouts [[s e] …] :look? :bed?}: no
    :vibe press with :pulse? false; each FX item's :effects through
-   effects/point-effects again, so an edit that put a zone pattern in one
-   plays its point effects only."
+   effects/point-effects and without a Master again, so an edit that put a
+   zone pattern or a Master in one plays its other point effects only."
   [cue playing]
   (let [lp (loop-span cue)
         by-role (group-by :role (filter pulses? playing))
@@ -137,7 +147,7 @@
                            (when (= :fx (:type item))
                              {:start (start-of item) :end (end-of item) :cell (:fx/cell item)
                               :offset (double (or (:fx/beat-offset item) 0.0))
-                              :effects (effects/point-effects (vec (:effects item [])))
+                              :effects (strip-masters (effects/point-effects (vec (:effects item []))))
                               :order i}))
                          playing)
         looks (vec (sort-by (juxt :start :order) fx))
@@ -304,16 +314,6 @@
 
 
 ;; What a pass's look becomes (04 §7.8)
-
-(defn- strip-masters [items]
-  (into []
-        (keep (fn [item]
-                (cond
-                  (chains/group? item) (let [g (update item :items strip-masters)]
-                                         (when (seq (:items g)) g))
-                  (faders/master-effect? item) nil
-                  :else item)))
-        items))
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with

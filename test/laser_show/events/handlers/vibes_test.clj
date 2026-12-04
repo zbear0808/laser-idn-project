@@ -1103,4 +1103,6 @@
       (is (not (touched? s0 {:event/type :vibe/press :role :blackout})) "BLACKOUT")
       (let [dark (run s0 {:event/type :vibe/press :role :blackout})]
         (is (not (touched? dark {:event/type :vibe/press :role :flash :src :pad})) "a press the engine ignores during BLACKOUT")
-        (is (not (touched? dark {:event/type :vibe/press :role :blackout})) "BLACKOUT's release")))))
+        (is (not (touched? dark {:event/type :vibe/press :role :blackout})) "BLACKOUT's release")
+        (is (touched? dark {:event/type :vibe/select :vibe :vibe-2})
+            "a vibe select during BLACKOUT hands the look back: it chooses the vibe whose look returns at the release")))))

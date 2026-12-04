@@ -27,6 +27,7 @@
    stuck key (vibes.watchdog)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.events.handlers.input :as input]
+            [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.faders :as faders]
@@ -229,16 +230,11 @@
   "result (an engine result) with the show clock asked to hand every
    playing show's recorded look and bed back to the live vibe
    (:look-touch), when touch? (an operator's input, whether or not a
-   session records: wrap-capture runs only while one does). Its id is the
-   event's time and a count, not a random one, so the same state, event
-   and time give the same result (the engine fuzz's invariant 11)."
+   session records: wrap-capture runs only while one does), with a counted
+   id (timing/counted-request) so the handler stays deterministic."
   [touch? event result]
   (if (and touch? (:state result))
-    (update result :state
-            (fn [state]
-              (let [[_ n] (let [id (get-in state [:playback :requests :look-touch :id])] (when (vector? id) id))]
-                (assoc-in state [:playback :requests :look-touch]
-                          {:id [(or (:input-time event) (h/current-time-ms event)) (inc (long (or n 0)))]}))))
+    (update result :state timing/counted-request :look-touch (or (:input-time event) (h/current-time-ms event)))
     result))
 
 (defn handle

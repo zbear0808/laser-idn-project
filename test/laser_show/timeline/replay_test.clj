@@ -289,6 +289,11 @@
   (let [f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f1 (:id %)) (update :effects conj (zone-hop))) items)))]
     (is (= [:scale] (effect-ids (first (replay/look-at (index-of f) 2.0 #{})))))))
 
+(deftest index-drops-masters-from-fx-items-test
+  (let [master (first (:items (faders/master-cell)))
+        f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f1 (:id %)) (update :effects conj master)) items)))]
+    (is (= [:scale] (effect-ids (first (replay/look-at (index-of f) 2.0 #{})))) "an FX item edited to hold a Master plays without it")))
+
 (deftest fx-items-from-look-changes-test
   (let [punch {:name "Punch size" :items [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.2}}]}
         strobe {:name "Strobe" :items [{:id :e2 :effect-id :intensity :enabled? true :params {:amount 0.5}}]}

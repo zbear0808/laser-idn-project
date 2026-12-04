@@ -844,11 +844,9 @@
    clips it started (with-partners, Q-T7), and in time an FX item with the
    press that switched its cell on. With :to-track, a leaf, they land on
    that track: on its take :to-take when it has one, else on its main
-   lane; an FX item, on its own track, stays."
+   lane; an FX item moves in time with them but keeps its own track."
   [cue {:keys [clip-ids delta start to-track to-take anchor-id]} snap-opts]
-  (let [ids (if to-track
-              (with-partners (:items cue []) clip-ids)
-              (with-partners (:items cue []) clip-ids (:tracks cue)))
+  (let [ids (with-partners (:items cue []) clip-ids (:tracks cue))
         clips (top-level-clips cue ids)]
     (if (empty? clips)
       cue
@@ -872,7 +870,7 @@
                   (mapv (fn [item]
                           (if (contains? ids (:id item))
                             (cond-> (move-clip item applied nil)
-                              leaf? land)
+                              (and leaf? (not= :fx (:type item))) land)
                             item))
                         items)))))))
 
@@ -1385,8 +1383,12 @@
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
     ;; A move off its lane, as :move-clips with :to-track and no :to-take
     :set-clip-track (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
-                      (update cue :items update-items-by-id (with-partners (:items cue []) #{(:clip-id o)})
-                              #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id)))
+                      (let [ids (with-partners (:items cue []) #{(:clip-id o)} (:tracks cue))
+                            ;; An FX item keeps its own track
+                            moved (into #{} (keep #(when (and (contains? ids (:id %)) (not= :fx (:type %))) (:id %)))
+                                        (:items cue []))]
+                        (update cue :items update-items-by-id moved
+                                #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
                       cue)
     :set-clip-target (update cue :items set-target (:id o) (:target o))
     :set-track-target (update cue :tracks set-target (:id o) (:target o))
