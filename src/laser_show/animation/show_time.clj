@@ -92,8 +92,10 @@
                  :replay {show-key {:cue :playing :owner :pass-n :index}} (index-replays:
                  each playing show's replay index, timeline.replay/index, and what it
                  was built from)
-                 :automation {:refs {} :overridden {show-key #{:look}}} (what an
-                 operator's input handed back to the live vibe, 04 §7.7)
+                 :automation {:refs {show-key {slot v}} :overridden {show-key
+                 #{:look slot}}} (what an operator's input or a fader move
+                 handed back to the live vibe and faders, and where each fader
+                 was when its show began, 04 §7.7)
                  :routing-cache {:inputs :routing}}, the last routing and what it
                  was worked out from, routing.rig/cached-routing). Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
@@ -158,7 +160,8 @@
    S-2) resets nothing: every run and the global clock count on undrawn;
    its id still counts as applied, and refuses in app state what was
    decided before it. Re-Enable gives every playing show its recorded look
-   back; an operator's input (:look-touch) hands it to the live vibe, on
+   and fader curves back (each fader's ref taken again, fader-overrides);
+   an operator's input (:look-touch) hands it to the live vibe, on
    the shows the last tick's :replay holds (a show that starts in this tick
    started after the touch)."
   [runtime kind request]
@@ -175,7 +178,7 @@
              (-> runtime
                  (update :global #(shift-target offset %))
                  (update :runs update-vals #(if (:timeline? %) % (shift-target offset %)))))
-    :re-enable (assoc-in runtime [:automation :overridden] {})
+    :re-enable (assoc runtime :automation {:refs {} :overridden {}})
     :look-touch (reduce-kv (fn [rt k {:keys [index]}]
                              (if (hands-back? index)
                                (update-in rt [:automation :overridden k] (fnil conj #{}) :look)
@@ -570,9 +573,64 @@
                                      (let [ks (disj ks :look)] (cond-> acc (seq ks) (assoc k ks)))
                                      :else (assoc acc k ks))))
                                {}
-                               overridden)]
+                               overridden)
+        refs (get-in runtime [:automation :refs])
+        refs' (reduce-kv (fn [acc k r]
+                           (let [now (get replay k) was (get old k)]
+                             (if (or (nil? now) (and was (not= (:owner was) (:owner now))))
+                               acc
+                               (assoc acc k r))))
+                         {}
+                         refs)]
     (cond-> (assoc runtime :replay replay)
-      (not= overridden overridden') (assoc-in [:automation :overridden] overridden'))))
+      (not= overridden overridden') (assoc-in [:automation :overridden] overridden')
+      (not= refs refs') (assoc-in [:automation :refs] refs'))))
+
+(def ^:private ^:const override-delta
+  "How far a fader moves from its ref before it hands a show's curve back
+   (04 §7.7)."
+  0.02)
+
+(defn- fader-overrides
+  "Stage 8 (P2, 04 §7.7): a playing show's fader curve handed back to the
+   live fader once the fader (faders {slot v}, the tick's) moves more than
+   override-delta from its ref: where it was when the show began, or at
+   the last Re-Enable (refs per show; a slot with no value then takes its
+   first one). A slot an open pass records on the show is never
+   overridden, and its ref is taken again once the pass ends, so playing
+   the take back plays the curve just recorded."
+  [runtime state faders]
+  (let [rec (:recording runtime)
+        recorded (when (:current rec) (:slots (recording/open-pass-quiet state rec)))
+        rec-key (:key rec)
+        {:keys [refs overridden]} (:automation runtime)
+        step (fn [[refs overridden :as acc] k {:keys [index]}]
+               (let [slots (:slots index)
+                     mine (when (= k rec-key) recorded)]
+                 (if (and (empty? slots) (empty? mine))
+                   acc
+                   (reduce (fn [[refs overridden] slot]
+                             (let [v (get faders slot)
+                                   ref (get-in refs [k slot])]
+                               (cond
+                                 (contains? mine slot)
+                                 [(cond-> refs ref (update k dissoc slot))
+                                  (cond-> overridden
+                                    (contains? (get overridden k) slot)
+                                    (as-> o (let [ks (disj (get o k) slot)]
+                                              (if (seq ks) (assoc o k ks) (dissoc o k)))))]
+                                 (nil? v) [refs overridden]
+                                 (nil? ref) [(assoc-in refs [k slot] v) overridden]
+                                 (and (> (Math/abs (- (double v) (double ref))) override-delta)
+                                      (not (contains? (get overridden k) slot)))
+                                 [refs (update overridden k (fnil conj #{}) slot)]
+                                 :else [refs overridden])))
+                           acc
+                           (into (set slots) mine)))))
+        [refs' overridden'] (reduce-kv step [refs overridden] (:replay runtime))]
+    (cond-> runtime
+      (not (identical? refs refs')) (assoc-in [:automation :refs] refs')
+      (not (identical? overridden overridden')) (assoc-in [:automation :overridden] overridden'))))
 
 (defn- stamp-pulses
   "The presses in app state stamped on the pulse clock, as it is now."
@@ -613,7 +671,9 @@
       state, and :faders, the tick's fader values), and its reports;
    7. each playing show's replay index (index-replays), after the
       session's step so it sees this tick's pass;
-   8. reports for app state, each at most every report-interval-ms.
+   8. the fader curves a fader move hands back (fader-overrides, from
+      inputs' :faders);
+   9. reports for app state, each at most every report-interval-ms.
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
   [runtime state inputs now-ms]
@@ -630,7 +690,8 @@
                                                   {:wall-ms (:wall-ms inputs) :now-ms now-ms :bpm bpm
                                                    :faders (:faders inputs)})
                             [nil nil])
-        rt (index-replays (assoc rt :recording rec) state)
+        rt (-> (index-replays (assoc rt :recording rec) state)
+               (fader-overrides state (:faders inputs)))
         [sent reports] (due-reports (:sent rt) (cond-> (pending-reports rt state (:failed runtime))
                                                  (seq rec-reports) (concat rec-reports))
                                     now-ms)]

@@ -14,23 +14,29 @@
   (:import [javafx.scene Node]
            [javafx.scene.control Label ProgressBar]))
 
+(defn- percent [value] (str (Math/round (* 100.0 (double value))) " %"))
+
 (defn meter-text
   "What a meter says: \"Intensity 45 %\", \"Intensity –\" before the
-   fader's first value, then \" · not wired\" while nothing follows it."
-  [label value wired?]
-  (str label " " (if value (str (Math/round (* 100.0 (double value))) " %") "–")
-       (when-not wired? " · not wired")))
+   fader's first value, then \" · show 80 %\" while a playing show's curve
+   drives the slot (show-value, performance recording 04 §7.6), then
+   \" · not wired\" while nothing follows it."
+  ([label value wired?] (meter-text label value wired? nil))
+  ([label value wired? show-value]
+   (str label " " (if value (percent value) "–")
+        (when show-value (str " · show " (percent show-value)))
+        (when-not wired? " · not wired"))))
 
 (defn redraw-meter!
   "A meter, whose user data is {:slot :label :wired?}: its bar and its text
    from where the newest tick had the fader (snapshot :faders; none before
-   the first tick)."
+   the first tick) and a playing show's curve on it (snapshot :automation)."
   [^Node node snapshot {:keys [slot label wired?]}]
   (let [value (get-in snapshot [:faders slot])]
     (when-let [^ProgressBar bar (.lookup node ".vibe-meter-bar")]
       (.setProgress bar (if value (double value) 0.0)))
     (when-let [^Label text (.lookup node ".vibe-meter-text")]
-      (.setText text (meter-text label value wired?)))))
+      (.setText text (meter-text label value wired? (get-in snapshot [:automation slot]))))))
 
 (defn- meter
   "One fader's meter (props: :slot)."
