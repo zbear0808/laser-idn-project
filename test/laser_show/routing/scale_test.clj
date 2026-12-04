@@ -81,10 +81,10 @@
                           (if (< (.nextDouble rng) 0.8) (pick rng [[1.0 0.0 0.0] [0.0 1.0 0.0] [0.0 0.0 1.0]]) [0.0 0.0 0.0])))))
 
 (defn- scale-world
-  "A rig of n lasers, a map, and 1-3 cues of frames by key, from rng: keys
-   over All, the automatic groups, zones A to F, the groups, a few lasers'
-   own refs, and unions of them; pictures from a small pool, so some keys
-   share one object."
+  "A rig of n lasers, a built-in map (Each laser too), and 1-3 cues of
+   frames by key, from rng: keys over All, the automatic groups, zones A to
+   F, the groups, a few lasers' own refs, and unions of them; pictures from
+   a small pool, so some keys share one object."
   [^java.util.Random rng n]
   (let [state (rigs/rig-state n
                               :middle (pick rng [:split :both :left :right :none])
@@ -100,7 +100,7 @@
                   (targets/normalize-target (repeatedly (+ 2 (.nextInt rng 2)) (fn [] (pick rng refs))))
                   (pick rng refs))]
     {:state state
-     :map-id (pick rng [:map/left-right :map/odd-even :map/unison])
+     :map-id (pick rng [:map/left-right :map/odd-even :map/unison :map/each-laser])
      :cues (vec (for [c (range (inc (.nextInt rng 3)))]
                   {:cell [c 0] :zone-frames (into {} (repeatedly (inc (.nextInt rng 5)) #(vector (key-of) (pick rng pool))))}))}))
 
@@ -131,6 +131,26 @@
                 (str p ": " (count (:frame result)) " points, not " points))))
           (sort (keys (:outputs r))))))
 
+(defn- world-entries
+  "A world's cues as walk/shrink's steps: [cell key picture] each."
+  [{:keys [cues]}]
+  (vec (for [{:keys [cell zone-frames]} cues
+             [k frame] zone-frames]
+         [cell k frame])))
+
+(defn- with-entries
+  "world with the cues entries (world-entries) make, in cell order."
+  [world entries]
+  (assoc world :cues (vec (for [[cell es] (sort-by key (group-by first entries))]
+                            {:cell cell :zone-frames (into {} (map (fn [[_ k frame]] [k frame])) es)}))))
+
+(defn- rig-text
+  "What a failure prints of a world's rig: [:rig], and each laser's
+   switches, groups and safety limit."
+  [state]
+  (pr-str {:rig (:rig state)
+           :projectors (into (sorted-map) (update-vals (:projectors state) #(select-keys % [:enabled? :exclude-from-all? :zone-groups :safety])))}))
+
 (deftest composition-holds-from-1-to-100-lasers-test
   (doseq [seed (walk/seeds "ZONES_FUZZ" [20261203])
           n sizes]
@@ -141,9 +161,13 @@
                         (range trials))]
       (is (nil? failure)
           (when-let [[problem world] failure]
-            (println (str "ZONES FUZZ FAILURE (scale), seed " seed " (ZONES_FUZZ_SEED=" seed "), " n " lasers: " problem
-                          "\nMap: " (:map-id world) "\nCues: " (pr-str (:cues world))))
-            (str "seed " seed ", " n " lasers: " problem))))))
+            (let [replay #(some->> (composition-problem (with-entries world %)) (hash-map :problem))
+                  {:keys [steps] {shrunk :problem} :failure} (walk/shrink (world-entries world) replay)]
+              (println (str "ZONES FUZZ FAILURE (scale), seed " seed " (ZONES_FUZZ_SEED=" seed "), " n " lasers: " problem
+                            "\nMap: " (:map-id world) "\nRig: " (rig-text (:state world))
+                            "\nCues: " (pr-str (:cues world))
+                            "\nShrunk: " shrunk "\nShrunk cues: " (pr-str (:cues (with-entries world steps)))))
+              (str "seed " seed ", " n " lasers: " problem)))))))
 
 
 ;; A big rig shares a few zones (Q-ZV7, §7.4)
