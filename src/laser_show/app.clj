@@ -95,10 +95,12 @@
 
 (defn- agent-error-handler
   "Error handler for the event processing agent: what the pipeline lets
-   throw, a refused or failed state write (the :state effect's, or a
-   follow-up's through :dispatch). A handler's or another effect's throw is
-   said on the status bar instead (events/core.clj with-handler-errors,
-   guard-all).
+   throw. That is a refused or failed state write (the :state effect's,
+   write-state!'s :dev/swap-state, or a follow-up's through :dispatch), an
+   effect key nothing registers (cljfx's wrap-effects: \"Effect … does not
+   exist\"), a co-effect's throw, and under strict events (the tests') any
+   handler's or effect's. Without strict events, those two are said on the
+   status bar instead (events/core.clj with-handler-errors, guard-all).
    
    Logs errors and continues processing. The agent will remain usable."
   [agent-ref exception]

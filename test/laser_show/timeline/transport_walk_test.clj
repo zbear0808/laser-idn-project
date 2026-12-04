@@ -29,7 +29,8 @@
    - every playhead (show-time/positions) stays in [0, length] of its
      timeline;
    - at every tick, every run playing but the foreign show's moves on: a
-     malformed show stops only itself.
+     malformed show stops only itself;
+   - every effect an event returns is one events/effects registers (run).
    A failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
    TRANSPORT_FUZZ_SEEDS=<n> for seeds 1 to n."
