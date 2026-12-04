@@ -74,7 +74,7 @@
    it there (after the row's effect), as the platform does: DRAG_ENTERED,
    DRAG_OVER, DRAG_DROPPED. FX thread."
   [^Node row effect-id]
-  (let [db (ui/test-dragboard (list-dnd/drag-content effect-id) [TransferMode/MOVE])
+  (let [db (ui/test-dragboard (list-dnd/drag-content [:item-effects 0 0] effect-id) [TransferMode/MOVE])
         y (- (.getHeight (.getBoundsInLocal row)) 2.0)
         scene (.localToScene row 20.0 y)
         screen (.localToScreen row 20.0 y)]

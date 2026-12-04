@@ -17,11 +17,14 @@
    3. User drops -> setup-drag-target! dispatches handle-drop! which triggers :list/perform-drop
    4. Drag completes -> clears drag state via :list/clear-drag
    
-   A list drag carries its item in the app's private format (drag-content),
-   and the targets take only such drags: text dragged in from another app,
-   or a timeline bank item, is left to the node's other handlers. A drop
-   that moves nothing says so (setDropCompleted false), so the source
-   doesn't take it for a move.
+   A list drag carries its list and item in the app's private format
+   (drag-content), and the targets take only such drags: text dragged in
+   from another app, or a timeline bank item, is left to the node's other
+   handlers. Of those a list takes only its own (own-dragging): a drag
+   from another list moves nothing, nor do this list's :dragging-ids left
+   over from a drag whose drag-done never came. A drop that moves nothing
+   says so (setDropCompleted false), so the source doesn't take it for a
+   move.
    
    CSS Classes Applied:
    - chain-item-dragging - on item being dragged
@@ -42,17 +45,35 @@
    list takes no drag from another app, nor any other drag of this one."
   :list-item)
 
+(defn- payload
+  "A list drag's payload: the list it started in and the item dragged."
+  [component-id item-id]
+  {:component-id component-id :item-id item-id})
+
 (defn drag-content
-  "What a list drag of item-id puts on its dragboard: the item under the
-   app's private format, not text another app could take."
-  ^ClipboardContent [item-id]
-  (drag-drop-cell/drag-content drag-type {:item-id item-id}))
+  "What a list drag of item-id in list component-id puts on its dragboard,
+   under the app's private format, not text another app could take."
+  ^ClipboardContent [component-id item-id]
+  (drag-drop-cell/drag-content drag-type (payload component-id item-id)))
 
 (defn- list-drag?
-  "Is e a list's drag? Only its format is checked: a drop takes the items
-   from the list's state (:dragging-ids), not from the dragboard."
+  "Is e a list's drag, in its format? Not which list's: own-dragging."
   [^DragEvent e]
   (drag-drop-cell/has-payload? (.getDragboard e) drag-type))
+
+(defn- own-dragging
+  "The :dragging-ids of ui-state, list component-id's, when the drag e
+   started in that list (its payload names it) and it has ids to drag,
+   else nil. Not the dragged item among the ids: a drag of a row in a
+   selected group drags the group, and :list/start-drag keeps only the
+   group's id. drag-drop-cell/read-payload reads the payload while a
+   platform hides the content, from the drag the row started
+   (setup-drag-source!)."
+  [^DragEvent e component-id ui-state]
+  (let [{from :component-id} (drag-drop-cell/read-payload e drag-type #(contains? % :component-id))
+        dragging-ids (:dragging-ids ui-state)]
+    (when (and (some? from) (= component-id from) (seq dragging-ids))
+      dragging-ids)))
 
 
 ;; State Access
@@ -146,7 +167,9 @@
   "Setup drag source handlers on a node.
    
    When drag starts:
-   1. Creates dragboard with the item in the app's format (drag-content)
+   1. Starts it with its list and item in the app's format
+      (drag-drop-cell/start-drag!, which keeps it on the scene for a
+      platform that hides the content until the drop)
    2. Dispatches :list/start-drag event, in the list at (address)
    3. Adds 'chain-item-dragging' CSS class
    
@@ -161,15 +184,16 @@
                         (on-fx-event
                          (fn [^MouseEvent event]
                            (when-let [{:keys [component-id items-path]} (address)]
-                             (let [dragboard (.startDragAndDrop node (into-array TransferMode [TransferMode/MOVE]))]
-                               (.setContent dragboard (drag-content item-id))
+                             (when (drag-drop-cell/start-drag! node drag-type (payload component-id item-id)
+                                                               [TransferMode/MOVE])
                                (reset! dragging-in component-id)
                                (start-drag! component-id item-id items-path)
-                               (.add (.getStyleClass node) "chain-item-dragging")
-                               (.consume event))))))
+                               (.add (.getStyleClass node) "chain-item-dragging"))
+                             (.consume event)))))
     (.setOnDragDone node
                     (on-fx-event
                      (fn [^DragEvent event]
+                       (drag-drop-cell/end-drag! node)
                        (.remove (.getStyleClass node) "chain-item-dragging")
                        (when-let [old-target @current-drop-target-node]
                          (clear-drop-indicator-classes! old-target))
@@ -183,7 +207,8 @@
 ;; Drag Target Setup
 
 (defn setup-drag-target!
-  "Setup drag target handlers on a node, for list drags only (list-drag?).
+  "Setup drag target handlers on a node, for its own list's drags only
+   (own-dragging).
    
    Parameters:
    - node: JavaFX node to make a drop target
@@ -202,9 +227,8 @@
                      (fn [^DragEvent event]
                        (when (list-drag? event)
                          (when-let [{:keys [component-id]} (address)]
-                           (let [ui-state (get-ui-state component-id)
-                                 dragging-ids (:dragging-ids ui-state)]
-                             (when-not (contains? (or dragging-ids #{}) target-id)
+                           (when-let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
+                             (when-not (contains? dragging-ids target-id)
                                (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
                                (let [bounds (.getBoundsInLocal node)
                                      y (.getY event)
@@ -225,9 +249,8 @@
                         (fn [^DragEvent event]
                           (when (list-drag? event)
                             (when-let [{:keys [component-id]} (address)]
-                              (let [ui-state (get-ui-state component-id)
-                                    dragging-ids (:dragging-ids ui-state)]
-                                (when-not (contains? (or dragging-ids #{}) target-id)
+                              (when-let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
+                                (when-not (contains? dragging-ids target-id)
                                   (when-let [old-target @current-drop-target-node]
                                     (when (not= old-target node)
                                       (clear-drop-indicator-classes! old-target)))
@@ -247,9 +270,8 @@
                         (fn [^DragEvent event]
                           (when (list-drag? event)
                             (when-let [{:keys [component-id] :as addr} (address)]
-                              (let [ui-state (get-ui-state component-id)
-                                    dragging-ids (:dragging-ids ui-state)]
-                                (if (contains? (or dragging-ids #{}) target-id)
+                              (let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
+                                (if (or (nil? dragging-ids) (contains? dragging-ids target-id))
                                   (do
                                     (clear-drop-indicator-classes! node)
                                     (reset! current-drop-target-node nil)
@@ -267,19 +289,20 @@
 (defn setup-container-drop-target!
   "Setup drag target handlers on a container node (e.g. ScrollPane or background VBox)
    so dropping on empty space appends dragged items to the top-level list:
-   the one at (address) when the drop comes (ns doc). List drags only
-   (list-drag?)."
+   the one at (address) when the drop comes (ns doc). Its own drags only
+   (own-dragging)."
   [^Node node address]
   (.setOnDragOver node
                   (on-fx-event
                    (fn [^DragEvent event]
                      (when (list-drag? event)
                        (when-let [{:keys [component-id]} (address)]
-                         (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
-                         (when-let [old-target @current-drop-target-node]
-                           (clear-drop-indicator-classes! old-target)
-                           (reset! current-drop-target-node nil))
-                         (update-drop-target! component-id :root-end :append)))
+                         (when (own-dragging event component-id (get-ui-state component-id))
+                           (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
+                           (when-let [old-target @current-drop-target-node]
+                             (clear-drop-indicator-classes! old-target)
+                             (reset! current-drop-target-node nil))
+                           (update-drop-target! component-id :root-end :append))))
                      (.consume event))))
   (.setOnDragDropped node
                      (on-fx-event
@@ -289,7 +312,8 @@
                             (when-let [old-target @current-drop-target-node]
                               (clear-drop-indicator-classes! old-target)
                               (reset! current-drop-target-node nil))
-                            (let [moved? (handle-drop! addr (:dragging-ids (get-ui-state component-id)) :root-end :append)]
+                            (let [dragging-ids (own-dragging event component-id (get-ui-state component-id))
+                                  moved? (handle-drop! addr dragging-ids :root-end :append)]
                               (clear-drag-state! component-id)
                               (.setDropCompleted event (boolean moved?)))
                             (.consume event))))))

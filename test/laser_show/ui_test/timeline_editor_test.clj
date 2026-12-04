@@ -837,7 +837,7 @@
                          :item-id moved :items-path (show-path :tracks)})
       (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))
       (is (:completed? (ui/fire-drop! (ui/query "#timeline-track-header-0")
-                                      (list-dnd/drag-content moved)
+                                      (list-dnd/drag-content (tracks-list-id) moved)
                                       100 2 :mode javafx.scene.input.TransferMode/MOVE)))
       (ui/wait-for! #(= moved (:id (first (tracks)))))
       (is (= 2 (count (tracks)))))))
@@ -861,7 +861,7 @@
                            :item-id t1 :items-path (conj (shows/show-path other) :tracks)})
         (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id other) :dragging-ids])))
         (is (:completed? (ui/fire-drop! pane
-                                        (list-dnd/drag-content t1)
+                                        (list-dnd/drag-content (tracks-list-id other) t1)
                                         20 5 :mode javafx.scene.input.TransferMode/MOVE)))
         (ui/wait-for! #(= [t2 t1] (map :id (tracks-of other))))
         (is (= first-tracks (tracks-of first-show)) "the first show's tracks are as they were")))))
