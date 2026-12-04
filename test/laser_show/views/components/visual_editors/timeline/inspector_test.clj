@@ -38,3 +38,21 @@
     (is (= [:timeline/apply-op show-id] [(:event/type event) (:show-id event)]))
     (is (= 3.0 (model/clip-start (first (:items twice)))) "at 3, once or twice")
     (is (= 4.0 (model/clip-length (first (:items twice)))) "its length kept")))
+
+(deftest number-fields-refuse-what-isnt-a-finite-number-test
+  ;; The field refuses before the model does, so it puts its value back at
+  ;; once. One that sent (parse-double typed) would pass a UI test anyway:
+  ;; the model refuses the op, and commit-field puts the text back after
+  ;; its settle-ms
+  (let [timeline (#'inspector/timeline-section {:show-id show-id :cue cue :global-bpm 120.0})
+        clip (clip-fields)]
+    (doseq [[desc id] [[timeline "timeline-length"] [timeline "timeline-tempo-bpm"]
+                       [timeline "timeline-loop-start"] [timeline "timeline-loop-length"]
+                       [clip "timeline-clip-start"] [clip "timeline-clip-length"]]
+            typed ["NaN" "Infinity" "-Infinity" "1e999" "soon" ""]]
+      (is (nil? (sent desc id typed)) (str id " sends nothing for " (pr-str typed))))
+    (is (nil? (sent timeline "timeline-tempo-bpm" "120")) "the value it shows already")
+    (is (= {:op :set-loop :start 0.0} (:op (sent timeline "timeline-loop-start" "-3"))) "below its floor: the floor")
+    (is (= {:op :set-loop :duration model/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
+    (is (= {:op :set-length :beats 24.0 :snap? false} (:op (sent timeline "timeline-length" "24"))))
+    (is (= {:op :set-tempo :bpm 128.0} (:op (sent timeline "timeline-tempo-bpm" "128"))))))

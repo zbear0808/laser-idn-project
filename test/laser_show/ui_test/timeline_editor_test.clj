@@ -884,6 +884,7 @@
     (testing "over the column, below the tracks"
       (is (= {:accepted? false :completed? false}
              (ui/fire-drop! column text 20 5 :mode javafx.scene.input.TransferMode/MOVE))))
+    (is (events/flush!))
     (is (= before (tracks)) "no track moved")
     (is (empty? (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))))
 
@@ -1053,6 +1054,7 @@
       (let [shown (ui/node-text "#timeline-length")]
         (enter! "#timeline-length" "NaN")
         (ui/assert-text! "#timeline-length" shown)
+        (is (events/flush!))
         (is (nil? (show :timeline/length)))
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
@@ -1062,6 +1064,7 @@
             loop-before (show :loop)]
         (enter! "#timeline-loop-start" "-Infinity")
         (ui/assert-text! "#timeline-loop-start" shown)
+        (is (events/flush!))
         (is (= loop-before (show :loop)))))
     (testing "where it starts on timecode: text that isn't timecode is put back; timecode applies"
       (let [shown (ui/node-text "#timeline-tc-start")]
@@ -1076,6 +1079,7 @@
             shown (ui/node-text "#timeline-tempo-bpm")]
         (enter! "#timeline-tempo-bpm" "Infinity")
         (ui/assert-text! "#timeline-tempo-bpm" shown)
+        (is (events/flush!))
         (is (= bpm (show :timeline/tempo-bpm)))
         (enter! "#timeline-tempo-bpm" "128")
         (ui/wait-for! #(= 128.0 (show :timeline/tempo-bpm)))
@@ -1088,6 +1092,7 @@
               before (start)]
           (enter! "#timeline-clip-start" "NaN")
           (ui/assert-text! "#timeline-clip-start" shown)
+          (is (events/flush!))
           (is (= before (start)))
           (enter! "#timeline-clip-start" "2")
           (ui/wait-for! #(= 2.0 (start)))
