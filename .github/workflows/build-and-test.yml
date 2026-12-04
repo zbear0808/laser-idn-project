@@ -26,9 +26,12 @@ permissions:
 
 concurrency:
   # The event too, so a push and the nightly run on master don't cancel
-  # each other.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  # each other. On master each push gets a result of its own: its group
+  # names its commit, since GitHub cancels a run that waits in a group as
+  # soon as another queues there, whatever cancel-in-progress says. On a PR
+  # a new push cancels the run of the last.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}${{ github.ref == 'refs/heads/master' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   lint:
@@ -93,16 +96,17 @@ jobs:
   # Each OS runs it as 4 jobs at once, each with a quarter of the tests
   # (laser-show.test-runner --shard: every 4th test, so each quarter has
   # some of every namespace and they take about as long as each other).
-  # Measured at 489 UI tests (run 46972790339, 2026-12-02), the whole suite
-  # took about 100 min on macOS, 24 on Windows and 21 on Linux: every
-  # namespace runs about 5x slower on the macOS runner than on Linux. No test
-  # waits out a timeout; the runner is slow.
-  # So on macOS a push or PR runs only the tests tagged :os-specific: those
+  # The whole suite took 7.7-10.1 min a shard on macOS (run 47021315687,
+  # 2026-12-03, after the faster helpers of a65e9343; 24.8-27.8 min before
+  # them, run 46999844431), and 3-4 min a shard on Windows and Linux.
+  # On a push or PR, macOS runs only the tests tagged :os-specific: those
   # whose outcome can differ by OS (shortcuts and modifier keys, the
   # clipboard, drag and drop, menus, files and add-on jars, window sizes and
   # text that may be cut off). The nightly and manual runs (`on`, above) run
-  # every test there. A new test that needs macOS gets the tag; list them
-  # with
+  # every test there. Whether a push runs every test there again is the
+  # owner's decision 25 in the 2026-12-03 improvement review
+  # (plans/2026-12-03-improvement-review/00-overview.md § 6). A new test
+  # that needs macOS gets the tag; list them with
   #   clj -M:test-ui:<platform>:test-ui-headless --list -i :os-specific
   # The limits leave room for a slow day, macOS's for the nightly whole
   # suite, and still stop a hang.
