@@ -7,13 +7,17 @@
 
    HIT, ACCENT and FLASH are timed on the show clock: every press of one
    pulses ([:playback :pulses role], held until its release, whether or
-   not it played anything), and its hold's age is the press's in the show
-   clock's pulse view, which a step of the wall clock doesn't move, so it
-   neither hides a stuck key nor hastens one
-   (plans/2026-12-03-improvement-review/05 #4). VIBE, which lights nothing,
-   is the engine's hold ([:vibe-runtime :held :vibe]), timed by its :at on
-   app state's wall clock. A :sustain voice whose key was let go is no
-   hold.
+   not it played anything, and while the engine holds the role:
+   vibes.engine/holder), and its hold's age is the newest press's in the
+   show clock's pulse view, which a step of the wall clock doesn't move, so
+   it neither hides a stuck key nor hastens one
+   (plans/2026-12-03-improvement-review/05 #4). That clock has two limits:
+   a press held across a restart of the clock is never timed (pulses/seed
+   stamps it with no age), and the pulse clock drops any gap of over 1 s
+   between ticks (cue-timing/update-global-clock), so a stall doesn't count
+   toward a stuck key's age. VIBE, which lights nothing, is the engine's
+   hold ([:vibe-runtime :held :vibe]), timed by its :at on app state's
+   wall clock. A :sustain voice whose key was let go is no hold.
 
    Pure. The show clock asks due on every tick (services/show_clock.clj)
    and sends what it returns with auto-advance's reports, at most every
