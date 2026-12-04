@@ -2,12 +2,14 @@
 ;; practices review 16 §5): bytes per call, counted in a JVM with escape
 ;; analysis off, so every run of the same code counts the same. These were
 ;; the same to the byte on macOS arm64 (Homebrew 25.0.5) and Linux x86-64
-;; (Temurin 25.0.5.1), 2026-12-01. A metric fails above 115 % of its
+;; (Temurin 25.0.5.1), 2026-12-01; chain-1fx, chain-4fx and tick were
+;; lowered on macOS arm64 alone, 2026-12-04 (frame-copying: constant
+;; resolvers and primitive point updates). A metric fails above 115 % of its
 ;; baseline, and below 85 % with the number to lower it to. Lower one in the
 ;; commit that claims the gain; raise one only with the reason in the commit.
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
- :bytes-per-call {:chain-1fx 319986
-                  :chain-4fx 1970722
+ :bytes-per-call {:chain-1fx 208386
+                  :chain-4fx 1580714
                   :encode 488930
-                  :tick 10352381}}
+                  :tick 8250455}}

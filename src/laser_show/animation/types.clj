@@ -109,13 +109,14 @@
 (defn update-point-xy
   "Replace XY without losing the point's colour. Finite coordinates are
    clamped by default. An unchecked transform leaves them for later stages;
-   non-finite coordinates must stay invalid so the output sanitiser drops them."
-  ([pt new-x new-y] (update-point-xy pt new-x new-y true))
-  ([pt new-x new-y clamp?]
-   (let [x (double new-x) y (double new-y)]
-     [(if (and clamp? (Double/isFinite x)) (Math/clamp x -1.0 1.0) x)
-      (if (and clamp? (Double/isFinite y)) (Math/clamp y -1.0 1.0) y)
-      (pt R) (pt G) (pt B)])))
+   non-finite coordinates must stay invalid so the output sanitiser drops them.
+   The coordinates are primitive doubles, so an effect's call boxes nothing
+   but the point's two new numbers."
+  ([pt ^double new-x ^double new-y] (update-point-xy pt new-x new-y true))
+  ([pt ^double new-x ^double new-y clamp?]
+   [(if (and clamp? (Double/isFinite new-x)) (Math/clamp new-x -1.0 1.0) new-x)
+    (if (and clamp? (Double/isFinite new-y)) (Math/clamp new-y -1.0 1.0) new-y)
+    (pt R) (pt G) (pt B)]))
 
 (defn clamp-point-xy
   "Final XY bounds for an effect chain with deferred transforms. Keep
@@ -124,14 +125,20 @@
   (let [x (double (pt X)) y (double (pt Y))]
     (if (and (<= -1.0 x 1.0) (<= -1.0 y 1.0)) pt (update-point-xy pt x y))))
 
+(defn- unit
+  "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
+   itself (NaN and -0.0 too), without boxing it on the way."
+  ^double [^double v]
+  (cond (< v 0.0) 0.0
+        (> v 1.0) 1.0
+        :else v))
+
 (defn update-point-rgb
  "Update r, g, b of a point, preserving position.
-  Clamps colors to [0.0, 1.0]."
- [pt new-r new-g new-b]
- [(pt X) (pt Y)
-  (u/clamp (double new-r) 0.0 1.0)
-  (u/clamp (double new-g) 0.0 1.0)
-  (u/clamp (double new-b) 0.0 1.0)])
+  Clamps colors to [0.0, 1.0]. The colours are primitive doubles, so an
+  effect's call boxes nothing but the point's three new numbers."
+ [pt ^double new-r ^double new-g ^double new-b]
+ [(pt X) (pt Y) (unit new-r) (unit new-g) (unit new-b)])
 
 (defn make-frame
   "Create a LaserFrame (vector of points) from a sequence of points."

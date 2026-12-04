@@ -478,6 +478,14 @@
 ;; Simplified Per-Point Resolution via Resolver Functions
 
 
+(defn- constant-resolver
+  "A resolver that gives v at every point. Three fixed parameters, not
+   constantly's rest args, so a call puts its arguments in no seq: called
+   once a point per parameter, that seq was most of a static effect's
+   garbage (plans/2026-12-04-frame-copying)."
+  [v]
+  (fn [_x _y _idx] v))
+
 (defn make-param-resolver
   "Create a resolver function for a single parameter.
    
@@ -485,8 +493,8 @@
    (fn [x y idx] -> value) that efficiently resolves the parameter value.
    
    Optimization hierarchy:
-   1. Static values: returns (constantly value) - no per-point overhead
-   2. Global modulators: resolves once, returns (constantly resolved-value)
+   1. Static values: returns a constant resolver - no per-point overhead
+   2. Global modulators: resolves once, returns a constant resolver
    3. Per-point modulators WITH compiler: compiles once, returns optimized fn
    4. Per-point modulators WITHOUT compiler: falls back to interpreter
    
@@ -515,7 +523,7 @@
     (cond
       ;; Static value (number, keyword, boolean, etc.) - return constant fn
       (not (mod/modulator-config? param-val))
-      (constantly param-val)
+      (constant-resolver param-val)
       
       ;; Per-point modulator - try compilation first, fall back to interpreter
       (mod/config-requires-per-point? param-val)
@@ -531,7 +539,7 @@
       ;; Global modulator - resolve once, return constant fn
       :else
       (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
-        (constantly resolved)))))
+        (constant-resolver resolved)))))
 
 (def resolve-param-fn
   "Alias for make-param-resolver for compatibility with modulation architecture."
