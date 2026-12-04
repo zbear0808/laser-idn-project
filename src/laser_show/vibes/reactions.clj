@@ -9,7 +9,7 @@
    The zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11 §12) are
    zone patterns (routing.zone-patterns) that step on the press itself: Zone
    hop and Zone chase move the All picture across every laser, Zone swap
-   and Zone shift trade what is drawn into zones A and B (A to D). A new
+   and Zone shift trade what is drawn into zones A and B. A new
    one's places keep clear of the audience (lane), and one the rig has too
    few places for isn't made (zone-hint).
 

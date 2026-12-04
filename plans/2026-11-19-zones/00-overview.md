@@ -24,7 +24,8 @@ After this plan:
 3. **Cues never name the venue.** A cue draws into **All**, or into **zones A, B, C…** (as many as it likes), or it is pinned to a group. A **zone map** says what the zones mean tonight:
    - **Left / Right**: A = Left, B = Right; C and later go nowhere until a map gives them a lane (Q-Z1 C, 2026-12-03)
    - **Odd / Even**
-   - **Unison**: everything on every laser.
+   - **Unison**: everything on every laser
+   - **Each laser**: zone A on the first laser, B on the second, and so on, left to right (Q-ZV4 A, 2026-12-03).
 
    You switch maps live, on the beat.
 4. **Zone patterns** (alternate, chase, swap, shift, cycling maps) move content between zones on the beat or on a press, from a cue or from an effects-grid cell. A drum-machine **step grid** comes later.
@@ -210,32 +211,32 @@ Z1 ─────────┘           │
 
 **All the open questions, from this overview and from every phase doc, are collected in `10-questions.md`.** Each has its context, the options and a recommendation (★), and the docs are written assuming the ★ answer. The ones below are this overview's own *plan* decisions.
 
-**Q-Z1 · More zones than a map has lanes (D-25).**
+**Q-Z1 · More zones than a map has lanes (D-25).** **Answered C (2026-12-03, `plans/2026-12-03-zones-revisions.md`).**
 A cue may use zones A–F, but Left / Right has 2 lanes.
 - **A ★ Wrap:** C → Left, D → Right… Patterns work under every map, and content is never lost.
 - **B Extra zones go to All.**
 - **C Extra zones go nowhere,** with a warning, so the author has to map them.
 
-**Q-Z2 · A target that names both halves of one laser (D-26).**
+**Q-Z2 · A target that names both halves of one laser (D-26).** **Answered B (2026-12-03).**
 For example, an item → `[Zone A, Zone B]` on a one-laser rig.
 - **A ★** Draw it once on the whole laser.
 - **B** Draw it twice, once in each half.
 
-**Q-Z3 · When a laser goes offline mid-show (D-21).**
+**Q-Z3 · When a laser goes offline mid-show (D-21).** **Answered A (2026-12-03).**
 - **A ★** It keeps its place, so the others keep their Left/Odd roles and its content just isn't seen.
 - **B** The groups re-fold without it, so the remaining lasers cover its role, but Odd/Even reshuffles live.
 
-**Q-Z4 · Where targets can be set by default (D-24).**
+**Q-Z4 · Where targets can be set by default (D-24).** **Answered A (2026-12-03).**
 - **A ★** Grid column and show default (plus item, track, group and cue).
 - **B** Also per vibe.
 - **C** Only cue and below.
 
-**Q1 · How many lasers do you usually run, and in what layout?** (Still open.) This sizes the strip (scrolling past about 8 cards) and the test rigs. Options: 1–2 · 3–4 · 5–8 · more than 8, plus the layout (truss line, sides + center, front/back, audience).
+**Q1 · How many lasers do you usually run, and in what layout?** (Answered 2026-12-03: from 1 or 2 lasers to over 100; `plans/2026-12-03-zones-revisions.md`.) This sized the strip (scrolling past about 8 cards) and the test rigs. Options: 1–2 · 3–4 · 5–8 · more than 8, plus the layout (truss line, sides + center, front/back, audience).
 
-**Q-Z5 · What "used by N cues" should count.**
+**Q-Z5 · What "used by N cues" should count.** **Answered A (2026-12-03).**
 - **A ★** Cues that name the group directly, plus those that reach it through the *current* zone map, shown separately ("3 direct · 9 through Zone A").
 - **B** Only direct references.
 
-**Q-Z6 · Zone labels.**
+**Q-Z6 · Zone labels.** **Answered B (2026-12-03).**
 - **A ★** Zones are letters, with an optional label per show ("A · Beams").
 - **B** Free names instead of letters.

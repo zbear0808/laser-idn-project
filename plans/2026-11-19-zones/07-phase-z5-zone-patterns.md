@@ -1,5 +1,7 @@
 # Phase Z5: zone patterns on cues and effect cells, the Map cycle, pattern pads
 
+**Revised by** `plans/2026-12-03-zones-revisions.md` (2026-12-03: zones past a map's lanes go nowhere, Q-Z1 C; a target naming both halves of a laser draws in each, Q-Z2 B; zones read by their names, Q-Z6 B; the Each laser map). Where this doc and that plan differ, the plan is what's built.
+
 **Written:** 2026-11-19   **Written for commit:** `f178f56` (`master`; first written at `739bd74`, then re-verified here: `src/` is as vibe Phase 5 left it in `9f5d78a`, after vibe Phase 4b (`f5a4f84`), 4a (`6715fb4`) and UX Phase 3 (`b9b9d55`), and `test/` as `43fa00d` left it; every line below is at that source). Z2–Z4 edit several of these files first, so **re-check every path and line at HEAD before starting.**
 **Status:** **Done in code, on `master`** (`1d3d3b8`..`376d5f6`, 2026-11-20; as built in §13). Still owed: the checks on a real projector.   **Needs:** Z4 (`06`), and through it Z3's routing and "each picture once" (`05`) and Z2's rig (`04`). Vibe Phase 8a has **not** landed (`routing/` holds only `zone_effects.clj` at `f178f56`), so Z5 builds the stage Phase 8 designed, over refs. If 8a lands first, Z5 extends it instead (§3). Vibe **Phase 4 has landed** (4a `6715fb4`, 4b `f5a4f84`): pulses, Restart on, the Envelope, Step and Energy modulators, and tap reactions with `listens-to`. So patterns step on its pulses from the start (§4.2), and the names below are as built (`plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md` (in git history at `8b4b7d7`) §10–11). Vibe **Phase 5 has landed** too (`9f5d78a`): its Fader modulator can drive a pattern's rate, offset or style (§8.3), and a new project's Master cell is a point effect, outside the zone stage (§7.2). V10 is answered A (2026-11-20; `11-vibe-phase8-zone-effects.md` §11), as this doc plans.
 **Implements spec** (`01-model-and-routing-spec.md`): §4 (the Map cycle in the effective map, and its pause: S-2), §5 (the order within a tick: S-3), §6.1 (pattern copies: S-1), §6.2 a, §9 (pattern-pad switches), invariants 1, 3, 4, 8 and 10. S-1 to S-3 started in this doc and are now in the spec. Overview §6 (vibe Phase 8), and D-4, D-5, D-11, D-16, D-19, D-25, D-26.   **Size:** ~4.5 d
@@ -204,7 +206,7 @@ No handler reads the clock: `:show-clock/read` hands it the beats (Z4's SQ-3). T
                                 │   Chase       across every laser      │
                                 │   Ping-pong   across every laser      │
                                 │   Random      across every laser      │
-                                │   Shift       A → B → C → D           │
+                                │   Shift       A → B                   │
                                 │   Swap        A ⇄ B (what's in them)  │
                                 │ ───────────────────────────────────── │
                                 │   Edit pattern…                       │
@@ -373,7 +375,7 @@ So Phase 8's invariant 1 becomes: *a remap changes no point and no colour. It mo
 
 ### 8.5 Folding onto the rig
 
-The cue draws only its All picture P. Lanes wrap (D-25), the middle laser splits (spec §3), and each place set is one key (§8.4).
+The cue draws only its All picture P. A zone past the lanes goes nowhere (Q-Z1 C; Z5 built them wrapping, D-25), the middle laser splits (spec §3), and each place set is one key (§8.4).
 
 **Alternate over A–D** (A C on even steps, B D on odd ones):
 
@@ -385,7 +387,7 @@ The cue draws only its All picture P. Lanes wrap (D-25), the middle laser splits
 | 4 | p1, p2 | p3, p4 | p1, p3 | p2, p4 | all four |
 | 5 | p1, p2, p3's left half | p3's right half, p4, p5 | p1, p3, p5 | p2, p4 | all five |
 
-**Chase over A–D** lights A, B, C, D in turn. Under Left / Right that's Left, Right, Left, Right, and under Odd / Even it's Odd, Even, Odd, Even: per laser, the Alternate table again, with steps 0 and 2 as "even" and 1 and 3 as "odd". Under Unison every laser draws P on every step.
+**Chase over A–D** lights A, B, C, D in turn. Under Left / Right that's Left, Right, dark, dark (C and D go nowhere, zones revisions §7.2), and under Odd / Even it's Odd, Even, dark, dark: per laser, the Alternate table again for steps 0 ("even") and 1 ("odd"). Under Unison every laser draws P on every step.
 
 **Chase across Every laser** (`:lane/lasers`) doesn't use zones, so the map doesn't matter:
 
@@ -526,7 +528,7 @@ About 4.5 days. If it runs long, `:width`, `:seed` and the choice modulator can 
 - **Patterns on items, groups and tracks**: later. D-5 puts them on cues and cells, and a cue's `:zone-patterns` list already runs in order.
 - **Per-cue pattern pads** (a pad that switches one cue's pattern): Z5-Q1 B/C. **A Hold pad** that freezes the step: later; Off keeps content where it was drawn.
 - **The rig simulator** ("Preview on: 1, 2, 3 lasers", needs `06`): later. The fold line names this rig, and `rig/routing` with an invented rig is the simulator's core (spec invariant 9).
-- **Center-out, time-share and other fold policies** (needs `06`): Center-out is one of Z6's grid starting points. Time-share isn't needed: at most two regions (D-1), and the lanes wrap (D-25).
+- **Center-out, time-share and other fold policies** (needs `06`): Center-out is one of Z6's grid starting points. Time-share isn't needed: at most two regions (D-1), and a zone past the lanes goes nowhere (Q-Z1 C).
 - **One effect per style** (Phase 8's three): rejected. A pad and a modulator couldn't switch the style, and Z6's grid would be a fourth effect. Phase 8's ids stay only if 8a lands first.
 - **Copies as one object under several keys** (spec §6.1's first wording, before it took S-1): rejected, because a join breaks the identity (§8.4). Z3's sharing stays, as a second line of defence.
 - **Latest takes precedence between pads and the cycle** (Z5-Q2 B), or the cycle always winning (C): see Z5-Q2.

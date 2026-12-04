@@ -1,5 +1,7 @@
 # Phase Z6: the step grid
 
+**Revised by** `plans/2026-12-03-zones-revisions.md` (2026-12-03: zones past a map's lanes go nowhere, Q-Z1 C; a target naming both halves of a laser draws in each, Q-Z2 B; zones read by their names, Q-Z6 B; the Each laser map). Where this doc and that plan differ, the plan is what's built.
+
 **Written:** 2026-11-19   **Written for commit:** `f178f56` (`master`; first written at `739bd74`, then re-verified here: `src/` is as vibe Phase 5 left it in `9f5d78a`, after vibe Phase 4b (`f5a4f84`), 4a (`6715fb4`) and UX Phase 3 (`b9b9d55`), and `test/` as `43fa00d` left it; every line below is at that source). Z2–Z5 change several of these files first, so **re-check every path and line at HEAD before starting.**
 **Status:** **Done in code, on `master`** (`e31d24b`..`372e00a`, 2026-11-20; as built in §13). Still owed: seeing it on a real projector.   **Needs:** Z5 (`07`): the zone stage (`routing/zone_remap.clj`), the `:zone-pattern` effect, a cue's `:zone-patterns`, the pattern window, and `:zone-steps` in the snapshot. Vibe **Phase 4 has landed** (4a `6715fb4`, 4b `f5a4f84`), so a grid steps on HIT, ACCENT, FLASH, a vibe change or any cue start from the start, and can restart on one, through Z5's `:step-on` and `:restart-on` (`07` §4.2). Vibe **Phase 5 has landed** (`9f5d78a`): its Fader modulator can scrub a grid (§8).
 **Implements:** D-6; overview "Start here" 4 ("a drum-machine step grid comes later"); needs `06`'s "Custom step grid". Spec §6 steps 1–3, for a step that lights several zones (spec §6.1's pattern copies, from Z5's S-1).   **Size:** ~3 d
@@ -145,8 +147,8 @@ Wherever a label or tooltip names one of these keys, it is written with `shortcu
 |---|---|
 | title | "Step Grid — Cue A1 "Beams" · Zone pattern", or "Step Grid — Effects B3 "Run" · Zone pattern" |
 | Start from tooltip | "Replaces the grid with the first 8 steps of Chase over these rows" |
-| Every laser note | "Every laser can't be a row, because the number of lasers changes. It became zones A–D: pick a zone map that sends them where you want." |
-| wrap note | "A and C both go to Left under Left / Right." |
+| Every laser note | "Every laser can't be a row, because the number of lasers changes. It became zones A–D: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want." (zones from A, zones revisions ZV4; others end "…: pick a zone map that sends them where you want.") |
+| lane note | "C goes nowhere under Left / Right." (Q-Z1 C, zones revisions ZV2), and for rows an override sends to one lane, "A and C both go to Left under Sweep." |
 | keyframes on | "This pattern's keyframes are on. Switch them off to edit its grid." |
 | not playing | "Not playing" |
 
@@ -253,7 +255,7 @@ About 2.75 days.
 | S-2 | "Source picture copied to each lit zone — dedup makes it safe" | Spec §6.1 used to make a copy one object under several keys | Z5's S-1, now spec §6.1 ("Pattern copies (Z5 S-1)"): one frame under the union of the lit zones. Each laser draws it once either way, and the union survives a join |
 | S-3 | Levels later "need weights" (overview §8) | v1 has no gains per output | On and off only. The step's shape leaves room for `{ref level}` |
 | S-4 | Rows are "the zones the pattern uses" | Z5's `:lane/lasers` can't be a fixed row, and pinning the rig's lasers would name the venue | Rows are refs. A pattern over Every laser becomes zones A, B, C… when it turns into a grid, and the window says so |
-| S-5 | D-25: zones wrap over a map's lanes | Rows A and C can both mean Left | Allowed. Each row shows its lane, and a note names the rows that share one |
+| S-5 | D-25: zones wrap over a map's lanes (until Q-Z1 C) | Rows A and C can both mean Left | Allowed. Each row shows its lane, and a note names the rows that share one. Since zones revisions ZV2 a row past the lanes goes nowhere, and the note names it |
 | S-6 | Spec §9: beats per bar "from the clock, 4 by default" | There's no setting (Z4's SQ-8) | Bar lines every `4 × rate` steps, counted from global beat 0 with the show's beats, or from the cue's start with the cue's |
 
 **Open questions for you** (★ = recommended)
