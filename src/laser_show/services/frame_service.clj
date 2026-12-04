@@ -449,9 +449,11 @@
              curves))
 
 (defn- dimmer
-  "A show's dimmer (04 §7.6), fader 1's curve at v: one Intensity, the last
-   chain of :show-look, before the live grid and its Master (S-3). v is
-   0..1, so it never brightens; none at 1.0."
+  "A show's dimmer (04 §7.6), fader 1's curve at v: one Intensity, last in
+   :show-look (the last effect of its last look chain, or a chain of its
+   own without a look), before the live grid and its Master (S-3). v is
+   0..1, so it never brightens; none at 1.0. A look chain that throws
+   leaves its frames as they were, undimmed: at the live level."
   [v]
   (when (< (double v) 1.0)
     {:offset 0.0 :cells [:dimmer]
@@ -477,7 +479,7 @@
      automation-at, P2 §7.6), but a slot a fader move handed back (in its
      :overridden): at [:macro slot] in its own input values
      (show-input-values; the grid keeps the live ones), as :automation
-     {slot v}, and fader 1's as its dimmer, the last chain of :show-look,
+     {slot v}, and fader 1's as its dimmer, last in :show-look (dimmer),
      whether it plays its look or not."
   [{:keys [cell cue-chain cue-timing replay]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
@@ -499,8 +501,14 @@
                 curves (when (seq (:slots index))
                          (not-empty (reduce dissoc (replay/automation-at index window) overridden)))
                 dim (some-> (:slider-1 curves) dimmer)
-                look (cond-> (when grid (replay/look-at index window (:live-cells grid)))
-                       dim (-> vec (conj dim)))
+                chains (when grid (replay/look-at index window (:live-cells grid)))
+                look (cond
+                       (nil? dim) chains
+                       ;; The dimmer is static, so it can ride on the last
+                       ;; look chain's pass over the points (one pass fewer)
+                       (seq chains) (update chains (dec (count chains)) update :effects
+                                            #(conj (vec %) (first (:effects dim))))
+                       :else [dim])
                 rc (if (identical? joined (:pulses render-ctx))
                      rc
                      (assoc rc :global-ctx (assoc (:global-ctx rc) :pulses joined)))]
