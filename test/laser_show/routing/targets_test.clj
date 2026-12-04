@@ -292,3 +292,17 @@
           "a name cut to 5 letters, as a group's")
       (is (= {:zones "Fans+C" :pins nil} (targets/badge fans #{[:zone/b :zone/c]})) "a union")
       (is (= "Fans" (targets/short-name fans :zone/b))))))
+
+(deftest zone-index-reads-what-the-pattern-did-test
+  (let [as-before (fn [ref]
+                    (when (and (keyword? ref) (= "zone" (namespace ref)))
+                      (let [letters (name ref)]
+                        (when (re-matches #"[a-z]{1,12}" letters)
+                          (dec (reduce (fn [acc c] (+ (* 26 acc) (- (int c) 96))) 0 letters))))))
+        letters (map str "abcxyzAZ09_-é`{")
+        names (concat [""] letters (for [a letters b letters] (str a b)) (for [a ["a" "z" "A"] b ["a" "z" "0"] c ["a" "b"]] (str a b c))
+                      ["abcdefghijkl" "abcdefghijklm" "zzzzzzzzzzzz" "zone" " a" "a " "aa\n"])
+        refs (concat (for [n names ns ["zone" "zones" "auto" nil]] (keyword ns n))
+                     [nil "zone/a" 'zone/a :zone/a 42 [:zone/a]])]
+    (doseq [ref refs]
+      (is (= (as-before ref) (targets/zone-index ref)) (pr-str ref)))))

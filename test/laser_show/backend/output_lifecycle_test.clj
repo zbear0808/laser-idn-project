@@ -858,6 +858,12 @@
           (is (= #{} (closed-ports)) "and wasn't closed"))
         (is (stop-streaming!))))))
 
+(deftest a-thread-not-yet-started-is-starting-not-ended-test
+  (let [e (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :unstarted)]
+    (reset! (:thread e) (Thread. ^Runnable (fn [])))
+    (is (= {:state :starting} (#'output-runtime/engine-status e {} :unstarted))
+        "start! sets :thread before the thread starts; a status read in between isn't an ended thread")))
+
 (deftest failing-open-is-reported-and-retried-test
   (let [rec (rd/recording-driver {:id :test/flaky :fail-open? #{0 1}})
         status #(get-in (output-runtime/status) [:projectors :flaky])]

@@ -786,3 +786,57 @@
       (let [heavy (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))
             warned (compose/cue-warnings [{:cell [0 0] :zone-frames {:zone/b heavy}}] (zone-routing state :map/left-right))]
         (is (= :p2 (get-in warned [[0 0] :projector])) "B is on the right laser")))))
+
+(def ^:private odd-map
+  "A map of one's own with every way a zone can go: A on Left (a lane), B
+   on a lane that is nil, C on a lane that is a zone (both nowhere), D on
+   Graphics, E overridden to Right, G overridden to a zone (nowhere), and
+   the rest past the lanes, to Odd."
+  {:name "Odd one" :lanes [:auto/left nil :zone/a :graphics]
+   :overrides {:zone/e :auto/right :zone/g :zone/b} :past-lanes :auto/odd})
+
+(defn- with-groups [state]
+  (-> state
+      (assoc-in [:projectors :p1 :zone-groups] [:graphics])
+      (assoc-in [:projectors :p4 :zone-groups] [:graphics :crowd])
+      (assoc :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}})))
+
+(deftest resolve-ref-for-is-resolve-ref-for-one-laser-test
+  (testing "every ref, zone (A-Z, AA-AD) and laser of several rigs and maps: :by-laser gives what filtering every entry gave (plans/2026-12-04-frame-copying)"
+    (doseq [[what state map-id] [["three, the middle split" (rig-state 3) :map/left-right]
+                                 ["three, the middle in both" (rig-state 3 :middle :both) :map/odd-even]
+                                 ["one laser, its halves" (rig-state 1) :map/left-right]
+                                 ["four, one excluded, one off, Unison (AA-AD past its lanes)" (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison]
+                                 ["five, groups, Each laser" (with-groups (rig-state 5)) :map/each-laser]
+                                 ["one laser, Each laser (its halves)" (rig-state 1) :map/each-laser]
+                                 ["four, one excluded, one off, Each laser" (rig-state 4 :excluded #{2} :disabled #{4}) :map/each-laser]
+                                 ["five, groups, a map with an override, a nil lane and a zone for a lane"
+                                  (assoc (with-groups (rig-state 5)) :zone-maps {:map/custom-9 odd-map}) :map/custom-9]]
+            :let [r (rig/routing (rig/routing-inputs state map-id))
+                  zones (concat (map #(keyword "zone" (str (char (+ 97 %)))) (range 26))
+                                (map #(keyword "zone" (str "a" (char (+ 97 %)))) (range 4)))
+                  refs (concat (keys (:refs r)) zones [:nobody])]]
+      (testing what
+        (is (contains? r :by-laser))
+        (doseq [ref refs
+                p (concat (keys (:outputs r)) [:p99])]
+          (is (= (filterv #(= p (nth % 0)) (rig/resolve-ref r ref)) (rig/resolve-ref-for r ref p)) (pr-str ref p))))))
+  (testing "the paths those reach"
+    (let [r (rig/routing (rig/routing-inputs (assoc (with-groups (rig-state 5)) :zone-maps {:map/custom-9 odd-map}) :map/custom-9))
+          unison (rig/routing (rig/routing-inputs (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison))
+          each-one (rig/routing (rig/routing-inputs (rig-state 1) :map/each-laser))]
+      (is (= [(w 1)] (rig/resolve-ref-for r :zone/a :p1)) "a lane")
+      (is (= [] (rig/resolve-ref-for r :zone/b :p1) (rig/resolve-ref-for r :zone/c :p1) (rig/resolve-ref-for r :zone/g :p1))
+          "a nil lane, a zone for a lane, an override to a zone: nowhere")
+      (is (= [(w 1)] (rig/resolve-ref-for r :zone/d :p1)) "Graphics")
+      (is (= [(w 5)] (rig/resolve-ref-for r :zone/e :p5)) "an override, to Right")
+      (is (= [(w 3)] (rig/resolve-ref-for r :zone/f :p3) (rig/resolve-ref-for r :zone/zz :p3)) "past the lanes, to Odd")
+      (is (= [(w 3)] (rig/resolve-ref-for unison :zone/ad :p3)) "Unison past its lane: All")
+      (is (= [[:p1 :L nil]] (rig/resolve-ref-for each-one :zone/a :p1)) "Each laser on one laser: its left half")
+      (is (= [[:p1 :R nil]] (rig/resolve-ref-for each-one :zone/b :p1)) "and its right")))
+  (testing "a routing made by hand, with no :by-laser: its entries filtered"
+    (let [hand {:refs {:all [(w 1) (w 2)] :graphics [[:p2 :L nil] (w 3)]} :lanes [:graphics] :overrides {}}]
+      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :graphics :p2)))
+      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :zone/a :p2)) "a zone through its lane")
+      (is (= [] (rig/resolve-ref-for hand :zone/b :p2)) "past the lanes: nowhere")
+      (is (= [] (rig/resolve-ref-for hand :nobody :p1))))))
