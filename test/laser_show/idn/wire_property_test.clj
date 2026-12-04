@@ -3,8 +3,9 @@
    points, in every output config, from timestamps near 2^32 and sequence
    numbers near 2^16, go out through stream/frame->packet-with-config and
    stream/frame->packet, wrapped as the driver sends them, and come back
-   through the fake DAC, which reads with its own literal words
-   (reference-test checks it against other people's IDN traffic). For every
+   through the fake DAC, idn-mock-receiver's decoder, which reads with its
+   own literal words (its idn-mock.reference-test checks it against other
+   people's IDN traffic). For every
    case and config:
    - the stream keeps the rules (idn-mock.wire/check)
    - no message is over 0xFF00 octets (Stream §2.1)
@@ -228,7 +229,7 @@
         [with without] (wire/decode-all datagrams)
         tags (:tags with)]
     (concat
-     (map #(str "check: " (pr-str %)) (wire/check datagrams))
+     (map #(str "check: " (pr-str %)) (wire/check datagrams :commands #{0x40 0x44}))
      (message-problems with (:bytes (nth datagrams 0)) (frames 0) ts (durations 0) config true tags)
      (message-problems without (:bytes (nth datagrams 1)) (frames 1) (+ (long ts) frame-us) (durations 1)
                        config false tags))))
@@ -363,7 +364,7 @@
         octets (sample-octets (:tags (first firsts)))
         limit (min (long mtu) (+ 0xFF00 4))]
     (concat
-     (map #(str "check: " (pr-str %)) (wire/check datagrams))
+     (map #(str "check: " (pr-str %)) (wire/check datagrams :commands #{0x40 0x44}))
      (for [[{:keys [^bytes bytes]} {:keys [chunk-type last-fragment?] sq :seq}] (map vector datagrams msgs)
            :let [size (alength bytes)]
            problem [(when (> size limit) (str "datagram " sq ": " size " octets, over " limit))

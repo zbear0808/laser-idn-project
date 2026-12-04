@@ -82,9 +82,14 @@ jobs:
           what=$(git log -1 --format='%h %s' "$c")
           what=${what//%/%25}
           files=$(git diff-tree --root --no-commit-id --name-only -r "$c")
-          if grep -qE "$oracle" <<< "$files" &&
+          # The decoder the IDN tests check our encoder against is the
+          # idn-mock-receiver library: moving its pin in deps.edn moves the oracle
+          moves_decoder=$(grep -qxF deps.edn <<< "$files" &&
+                          git show --format= -U0 "$c" -- deps.edn | grep -qE '^[-+][^-+].*idn-mock-receiver' &&
+                          echo yes || true)
+          if { grep -qE "$oracle" <<< "$files" || [ -n "$moves_decoder" ]; } &&
              [ -z "$(git log -1 --format='%(trailers:key=Oracle-change,valueonly)' "$c")" ]; then
-            echo "::error title=Oracle-change trailer missing::$what changes the IDN oracle (test-resources/idn-reference/, idn.reference-test), which comes from outside this repo. Don't edit, regenerate or loosen it to make a test pass; if the change is meant, give the reason in an Oracle-change: trailer."
+            echo "::error title=Oracle-change trailer missing::$what changes the IDN oracle (test-resources/idn-reference/, idn.reference-test, or the idn-mock-receiver pin in deps.edn), which comes from outside this repo. Don't edit, regenerate or loosen it to make a test pass; if the change is meant, give the reason in an Oracle-change: trailer."
             status=1
           fi
           touched=$(safety_touched "$c" "$files")

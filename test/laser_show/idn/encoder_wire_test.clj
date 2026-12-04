@@ -3,7 +3,8 @@
    decoder (idn-mock.wire), which reads with its own words, as the specs give
    them, never with laser-show.idn.stream's constants. How the decoder and
    the rules themselves behave is that library's own tests."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.edn :as edn]
+            [clojure.test :refer [deftest is testing]]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
             [laser-show.backend.streaming-engine :as se]
@@ -70,7 +71,7 @@
           (is (= {:cmd hello/CMD_RT_CLOSE :seq 4 :payload nil}
                  (select-keys rt-close [:cmd :seq :payload]))))
         (testing "the whole stream keeps the rules"
-          (is (= [] (wire/check (encoded-stream output-config))))))))
+          (is (= [] (wire/check (encoded-stream output-config) :commands #{0x40 0x44})))))))
 
   (testing "a frame before any config is no frame: the channel isn't open"
     (let [buf (stream/create-packet-buffer)
@@ -97,7 +98,15 @@
       (is (dac/wait-for! #(<= 20 (count (dac/frames fake))) 3000))
       (se/stop! engine)
       (is (dac/wait-for! #(= hello/CMD_RT_CLOSE (:cmd (last (dac/messages fake)))) 1000))
-      (is (empty? (dac/violations fake)))
+      (is (empty? (dac/violations fake :commands #{0x40 0x44})))
       (finally
         (se/stop! engine)
         (dac/stop! fake)))))
+
+(deftest one-receiver-in-every-alias-test
+  ;; The decoder is the oracle these tests check our encoder against: every
+  ;; alias that streams to it pins the same commit
+  (let [coords (keep #(get-in % [:extra-deps 'io.github.zbear0808/idn-mock-receiver])
+                     (vals (:aliases (edn/read-string (slurp "deps.edn")))))]
+    (is (<= 5 (count coords)) ":dev, :test, :test-all, :test-timing and :test-ui")
+    (is (= 1 (count (set coords))) (str "they differ: " (pr-str (set coords))))))

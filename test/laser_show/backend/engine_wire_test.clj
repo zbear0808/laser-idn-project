@@ -1,10 +1,10 @@
 (ns laser-show.backend.engine-wire-test
   "One streaming engine with a fixed frame provider, observed on the fake DAC."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [idn-mock.receiver :as dac]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as oe]
             [laser-show.backend.streaming-engine :as se]
-            [idn-mock.receiver :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
             [laser-show.idn.stream :as stream]
@@ -34,7 +34,7 @@
       (finally
         (run! se/stop! @engines)
         (reset! engines [])
-        (let [found (dac/violations fake :skip @broken-on-purpose)]
+        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @broken-on-purpose)]
           (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
         (dac/stop! fake)))))
 
@@ -47,6 +47,12 @@
   (let [engine (apply se/create-engine "127.0.0.1" provider :port (:port *dac*) opts)]
     (swap! engines conj engine)
     (se/start! engine)))
+
+(defn- first-frame-message
+  "The first message in msgs that carries a frame, whole (0x02) or its
+   first fragment (0x03), whether the decoder counted it as one or not."
+  [msgs]
+  (first (filter (comp #{0x02 0x03} :chunk-type) msgs)))
 
 (defn- port-of
   "The engine's source port, which identifies it on the fake DAC (once its
@@ -115,7 +121,7 @@
             label (str fps " fps, " (if (seq provided) "lit" "empty"))]
         (is (dac/wait-for! #(<= frames-to-wait (count (mine))) 3000) label)
         (se/stop! engine)
-        (is (:has-config? (first (mine))) label)
+        (is (:has-config? (first-frame-message (filterv (comp #{port} :port) (dac/messages *dac*)))) label)
         (let [gaps (config-to-config-us port)]
           (is (seq gaps) (str label ": the config repeats"))
           (is (every? #(<= % 250000) gaps) (str label ": " gaps " µs from config to config")))))))
@@ -250,7 +256,9 @@
                                              (apply send-packet-to args)))]
         (start-engine! (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
                        :id :wire-outage :output-config oc/standard-config)
-        (is (dac/wait-for! #(:has-config? (first (dac/frames *dac*))) 3000) "the first frame carries it")
+        ;; The decoder counts a frame only on a channel a configuration opened,
+        ;; so the first frame message, counted or not, is the one to ask
+        (is (dac/wait-for! #(:has-config? (first-frame-message (dac/messages *dac*))) 3000) "the first frame carries it")
         ;; From just after it, for longer than its resend interval: it falls due while sends fail
         (reset! failing? true)
         (Thread/sleep 300)

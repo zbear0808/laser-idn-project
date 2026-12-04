@@ -61,14 +61,14 @@
    OUTPUT_WALK_SEED=<seed>; seeds 1 to n: OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.events.core :as events]
-            [idn-mock.receiver :as dac]
-            [idn-mock.wire :as wire]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
@@ -740,7 +740,7 @@
   "What reached the fake DACs and breaks the IDN stream rules."
   [world]
   (for [[n fake] (map-indexed vector (:dacs world))
-        :let [found (dac/violations fake)]
+        :let [found (dac/violations fake :commands #{0x40 0x44})]
         :when (seq found)]
     (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
 

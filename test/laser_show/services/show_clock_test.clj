@@ -5,8 +5,9 @@
             [cljfx.event-handler :as event-handler]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
-            [laser-show.animation.effects.shape]
+            [idn-mock.receiver :as dac]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app]
             [laser-show.backend.multi-engine :as me]
@@ -19,7 +20,6 @@
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.events.handlers.timing :as timing]
-            [idn-mock.receiver :as dac]
             [laser-show.input.events :as ie]
             [laser-show.input.learn :as learn]
             [laser-show.input.mtc :as mtc]
@@ -232,7 +232,7 @@
        engines
        (finally
          (se/stop-all! engines)
-         (is (empty? (dac/violations fake)))
+         (is (empty? (dac/violations fake :commands #{0x40 0x44})))
          (dac/stop! fake))))))
 
 (deftest renders-once-per-tick-test

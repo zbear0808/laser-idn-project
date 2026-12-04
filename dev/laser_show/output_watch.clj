@@ -17,12 +17,12 @@
    writes to app state (events/write-state!) add no undo step and leave the
    unsaved flag and the rig file alone; finally puts the projectors back as
    they were."
-  (:require [laser-show.app :as app]
+  (:require [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
+            [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
-            [idn-mock.receiver :as dac]
-            [idn-mock.wire :as wire]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
             [laser-show.services.show-clock :as show-clock]
@@ -160,7 +160,7 @@
                 0)
         kept (subvec kept start)]
     (merge (frame-stats (subvec msgs start))
-           {:violations (wire/check kept)
+           {:violations (wire/check kept :commands #{0x40 0x44})
             :close-arrived? (close-pair? kept)
             :dropped dropped})))
 

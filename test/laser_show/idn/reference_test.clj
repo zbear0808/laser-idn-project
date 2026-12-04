@@ -2,9 +2,10 @@
   "Our IDN encoder, where it sends the same format, and our IDN-Hello
    parsers against bytes other people's IDN software and hardware sent (agent
    practices 07 §5.2). Decoding is idn-mock-receiver's (idn-mock.wire), whose
-   own reference test reads these fixtures as a DAC does. The fixtures are UDP payloads cut from the Uni Bonn Wireshark
-   traces, and each must decode to what the traces' document shows (Matthias
-   Frank, \"Understanding IDN: Looking at Wireshark Traces\", 2021-05-26).
+   own reference test reads these fixtures as a DAC does. The fixtures are
+   UDP payloads cut from the Uni Bonn Wireshark traces, and each must decode
+   to what the traces' document shows (Matthias Frank, \"Understanding IDN:
+   Looking at Wireshark Traces\", 2021-05-26).
    Sources, frames and SHA-256s: test-resources/idn-reference/README.md.
 
    Every expected value is a literal: from the trace, the document, the specs
@@ -15,8 +16,8 @@
    and report the mismatch. A commit that changes them carries an
    Oracle-change: trailer.
 
-   Where a trace breaks a spec, the test records that producer's deviation
-   (plans/2026-12-02-idn-conformance/00-overview.md@40257272); where the traces and
+   Where a trace breaks a spec, idn-mock.reference-test records that
+   producer's deviation (plans/2026-12-02-idn-conformance/00-overview.md@40257272); where the traces and
    this repo differ, the difference is an open question in
    plans/2026-12-01-agent-practices-review/as-built/d1.md@40257272. Neither is a
    tolerance here."
