@@ -859,9 +859,9 @@
 
 (defn op-label
   "Undo label for an op, e.g. \"Move Clip\", \"Move 3 Clips\", \"Delete Track\"."
-  [{:keys [op clip-ids track-ids to-track delta] :as _op}]
+  [{:keys [op clip-ids track-ids to-track delta start] :as _op}]
   (case op
-    :move-clips (if (and to-track (zero? (double (or delta 0.0))))
+    :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
                   (str "Move " (n-clips (count clip-ids)) " to Track")
                   (str "Move " (n-clips (count clip-ids))))
     (:trim-start :trim-end) "Trim Clip"
