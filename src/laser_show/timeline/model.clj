@@ -32,7 +32,8 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.list.helpers :as list-helpers]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.timeline.quantize :as quantize]))
 
 ;; ============================================================
 ;; Track Creation
@@ -237,7 +238,7 @@
   "Snap beats to the nearest multiple of :value when :enabled?."
   [beats {:keys [enabled? value]}]
   (if (and enabled? value (pos? (double value)))
-    (* (Math/round (/ (double beats) (double value))) (double value))
+    (quantize/grid-line beats value)
     (double beats)))
 
 (defn- shift-nested-starts
@@ -571,6 +572,89 @@
                             item))
                         items)))))))
 
+;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md)
+
+(defn- group-role
+  "A press's :role, or the role of the press that started a recorded clip;
+   nil for an item in no group (a hand-made clip, a recorded BLACKOUT)."
+  [item]
+  (if (= :press (:type item))
+    (:role item)
+    (get-in item [:recorded :role])))
+
+(defn- group-key
+  "What the items of one group share, or nil. -0.0 is 0.0 here, as == has
+   it, so the two start one group."
+  [item]
+  (when-let [role (group-role item)]
+    (when-let [start (clip-start item)]
+      [(:track-id item) (:take-id item) (+ 0.0 (double start)) role
+       (get-in item [:recorded :session]) (get-in item [:recorded :pass])])))
+
+(defn with-partners
+  "ids and the id of every top-level item of items in a group with one of
+   theirs: a press and the clips it started share a track, a lane, a start,
+   a role, a session and a pass, and an edit to one is an edit to all."
+  [items ids]
+  (let [ids (set ids)
+        keys (into #{} (keep #(when (contains? ids (:id %)) (group-key %))) items)]
+    (if (empty? keys)
+      ids
+      (into ids (keep #(when (contains? keys (group-key %)) (:id %))) items))))
+
+(defn- quantize-item
+  "item quantized by opts (quantize/quantize-span on its start and end):
+   moved when its start moves, its children with it, and trimmed when its
+   end does, so an edge that stays keeps its double. A negative
+   :timeline/offset puts where its light starts at start - offset: that
+   edge is quantized, and the whole clip moves with it."
+  [item {:keys [ends? pass] :as opts}]
+  (if (or (= :automation (:type item)) (nil? (clip-start item)))
+    item
+    (let [start (double (clip-start item))
+          end (double (or (clip-end item) (+ start default-clip-length)))
+          offset (double (or (:timeline/offset item) 0.0))
+          edge (if (neg? offset) (- start offset) start)
+          [edge' end'] (quantize/quantize-span [edge end] opts)
+          delta (- (double edge') edge)
+          moved (if (zero? delta)
+                  item
+                  (let [m (move-clip item delta nil)
+                        target (if (neg? offset) (+ start delta) (double edge'))]
+                    (cond-> m (>= target 0.0) (assoc :timeline/start target))))]
+      (if (and ends? (not pass) (not= (double end') end))
+        (trim-end moved end' nil)
+        moved))))
+
+(defn quantize-items
+  "Every item of items quantized by opts {:grid beats :amount :starts? :ends?
+   :pass}; :automation items as they are."
+  [items opts]
+  (mapv #(quantize-item % opts) items))
+
+(defn- valid-pass? [{[s e :as span] :span}]
+  (and (= 2 (count span)) (number? s) (number? e)
+       (Double/isFinite (double s)) (Double/isFinite (double e)) (< (double s) (double e))))
+
+(defn- quantize-clips
+  "The :quantize op: the top-level clip-ids and their groups quantized on
+   the op's own grid, never the editor's snap. With :pass only starts move,
+   at amount 1 (Record Quantization)."
+  [cue {:keys [clip-ids grid amount starts? ends? pass]}]
+  (let [opts (cond-> {:grid grid
+                      :amount (if (number? amount) (-> (double amount) (max 0.0) (min 1.0)) 1.0)
+                      :starts? (boolean starts?)
+                      :ends? (boolean ends?)}
+               pass (assoc :pass pass :amount 1.0 :starts? true :ends? false))]
+    (if (or (not (number? grid)) (not (pos? (double grid)))
+            (and pass (not (valid-pass? pass)))
+            (and (not pass) (not starts?) (not ends?)))
+      cue
+      (let [ids (with-partners (:items cue []) (set clip-ids))]
+        (update cue :items
+                (fn [items]
+                  (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) (or items []))))))))
+
 (defn- duplicate-clips [cue {:keys [clip-ids]}]
   (let [clips (vec (top-level-clips cue (set clip-ids)))]
     (if-let [[s e] (clips-span clips)]
@@ -681,6 +765,7 @@
                                  snap-opts))
     :delete-clips (update cue :items #(remove-ids (or % []) (set (:clip-ids o))))
     :duplicate-clips (duplicate-clips cue o)
+    :quantize (quantize-clips cue o)
     :add-clip (let [track-id (insert-track (:tracks cue []) (:track-id o))
                     clip (-> (cue-chains/create-preset-instance (:preset-id o) {})
                              (assoc :id (or (:clip-id o) (random-uuid))
@@ -740,7 +825,8 @@
     :add-folder :delete-tracks :move-tracks :rename-track :set-track-color
     :set-track-muted :set-collapsed :set-loop :move-loop :trim-loop-start
     :trim-loop-end :set-length :set-tempo :set-tc-start :set-tc-fps
-    :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target})
+    :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target
+    :quantize})
 
 (defn- within-end
   "loop ending no later than end, which is at least min-clip-length: its
@@ -822,9 +908,9 @@
    index, :to): each must be nil or a number (finite-numbers?). A new op's
    timing key goes here, so text there is refused too. Only an op's
    top-level values are checked: a timing number nested deeper needs the
-   op's own check, as ops the performance-recording plan adds will, its
-   :add-take :take and :quantize :pass :span (on branch
-   performance-recording/plan, plans/2026-12-02-performance-recording@a29a4ec5)."
+   op's own check, as :quantize's :pass :span has (valid-pass?), and as
+   the performance-recording plan's :add-take :take will
+   (plans/2026-12-02-performance-recording/03-takes-and-comping.md)."
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
 (defn- finite-numbers?
@@ -862,7 +948,7 @@
 
 (defn op-label
   "Undo label for an op, e.g. \"Move Clip\", \"Move 3 Clips\", \"Delete Track\"."
-  [{:keys [op clip-ids track-ids to-track delta start] :as _op}]
+  [{:keys [op clip-ids track-ids to-track delta start pass] :as _op}]
   (case op
     :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
                   (str "Move " (n-clips (count clip-ids)) " to Track")
@@ -871,6 +957,7 @@
     :delete-clips (str "Delete " (n-clips (count clip-ids)))
     :duplicate-clips (str "Duplicate " (n-clips (count clip-ids)))
     :add-clip "Add Clip"
+    :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
     :remove-effect "Remove Effect"
     :set-effect-enabled "Toggle Effect"

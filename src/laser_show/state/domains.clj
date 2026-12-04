@@ -47,8 +47,6 @@
                     :doc "Timestamp of last beat"}
    :beats-elapsed {:default 0
                    :doc "Total beats elapsed since start"}
-   :quantization {:default :beat
-                  :doc "Quantization mode (:beat :bar :none)"}
 
    ;; The beat indicator
    :beat-index {:default 0
@@ -68,8 +66,6 @@
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cue {:default nil
                 :doc "Currently active cue data (legacy, may remove)"}
-   :cue-queue {:default []
-               :doc "Queue of pending cues for quantized triggering"}
 
    ;; Multi-cue playback
    :active-cues {:default {}
@@ -224,8 +220,9 @@
                               :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
                               :inspector-open? true
                               :ruler-mode :bars
-                              :detail-height 300.0}
-                    :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height); kept for the session, not saved"}
+                              :detail-height 300.0
+                              :quantize {:grid :current :amount 1.0 :starts? true :ends? false :record nil}}
+                    :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
    :preview-zone-selector-open {:default nil
                                 :doc "Cell index whose zone selector popup is open, or nil if none"}
    :vibes {:default {:selected nil :slot :hit}

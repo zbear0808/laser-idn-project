@@ -1,6 +1,9 @@
 (ns laser-show.timeline.model-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.timeline.model :as model]))
+            [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.quantize :as quantize])
+  (:import [java.util Random]))
 
 (deftest track-group?-test
   (testing "identifies groups correctly"
@@ -461,7 +464,7 @@
         clip-ids (map :id (:items cue))
         track-ids (map :id (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks cue)}))
         beats #(- (* 0.25 (.nextInt rnd 80)) 4.0)]
-    (case (.nextInt rnd 12)
+    (case (.nextInt rnd 13)
       0 {:op :move-clips :clip-ids (set (take 2 (seeded-shuffle clip-ids))) :delta (beats) :to-track (pick track-ids)}
       1 {:op :trim-start :clip-id (pick clip-ids) :to (beats)}
       2 {:op :trim-end :clip-id (pick clip-ids) :to (beats)}
@@ -473,7 +476,9 @@
       8 {:op :delete-tracks :track-ids #{(pick (rest track-ids))}}
       9 {:op :set-clip-track :clip-id (pick clip-ids) :track-id (pick track-ids)}
       10 {:op :move-tracks :track-ids #{(pick (rest track-ids))} :target-id (pick (rest track-ids)) :position :into}
-      11 {:op :trim-loop-end :to (beats)})))
+      11 {:op :trim-loop-end :to (beats)}
+      12 {:op :quantize :clip-ids (set (take 2 (seeded-shuffle clip-ids))) :grid (pick [0.25 1.0 (/ 1.0 3)])
+          :amount (pick [1.0 0.5]) :starts? true :ends? (.nextBoolean rnd)})))
 
 (deftest apply-op-output-is-normalized-test
   (let [rnd (java.util.Random. 1234)]
@@ -496,6 +501,9 @@
   (is (= "Trim Clip" (model/op-label {:op :trim-start})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))
+  (is (= "Quantize Clip" (model/op-label {:op :quantize :clip-ids #{:a}})))
+  (is (= "Quantize 3 Clips" (model/op-label {:op :quantize :clip-ids #{:a :b :c}})))
+  (is (= "Record Quantization" (model/op-label {:op :quantize :clip-ids #{:a} :pass {:span [0.0 4.0]}})))
   (doseq [op model/op-types]
     (is (string? (model/op-label {:op op})))))
 
@@ -597,3 +605,216 @@
                           :timeline/chase))
           "anything else is Off")
       (is (= "Set Sync" (model/op-label {:op :set-chase :source :djlink}))))))
+
+;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md §7)
+
+(defn- quantize-cue
+  "01 §7's fixture: a HIT press and its clip on lane :k1 of :t-hit, their
+   copies on the main lane, and a hand-made clip on :t2; extra items are
+   added after them."
+  [& extra]
+  {:editor-type :timeline
+   :tracks [{:id :t-hit :type :track :takes [{:id :k1 :name "Take 1" :spans [[8.0 16.0]]}]}
+            {:id :t2 :type :track}]
+   :items (into [{:id :v7 :type :group :track-id :t-hit :take-id :k1 :target :zone/a
+                  :recorded {:role :hit :voice :hit :cell [2 0] :session :s1 :pass 1 :allow-audience? false}
+                  :timeline/start 12.1 :timeline/duration 0.94
+                  :items [{:id :n1 :type :preset :preset-id :circle :timeline/start 12.1 :timeline/duration 0.5}]}
+                 {:id :p7 :type :press :role :hit :track-id :t-hit :take-id :k1 :recorded {:session :s1 :pass 1}
+                  :timeline/start 12.1 :timeline/duration 0.39 :press {:src :input}}
+                 {:id :v7c :type :group :track-id :t-hit :target :zone/a :take/source {:take-id :k1 :item-id :v7}
+                  :recorded {:role :hit :voice :hit :cell [2 0] :session :s1 :pass 1 :allow-audience? false}
+                  :timeline/start 12.1 :timeline/duration 0.94
+                  :items [{:id :n1c :type :preset :preset-id :circle :timeline/start 12.1 :timeline/duration 0.5}]}
+                 {:id :p7c :type :press :role :hit :track-id :t-hit :take/source {:take-id :k1 :item-id :p7}
+                  :recorded {:session :s1 :pass 1} :timeline/start 12.1 :timeline/duration 0.39 :press {:src :input}}
+                 {:id :m1 :type :preset :preset-id :circle :track-id :t2 :timeline/start 3.9 :timeline/duration 4.0
+                  :timeline/offset 2.0}]
+                extra)})
+
+(defn- quantized [cue op]
+  (model/apply-op cue (merge {:op :quantize :amount 1.0} op) q))
+
+(defn- starts [cue] (into {} (map (juxt :id :timeline/start)) (:items cue)))
+
+(deftest quantize-moves-groups-test
+  (let [moved (fn [cue ids] (set (keep (fn [[id s]] (when (not= s (get (starts cue) id)) id))
+                                       (starts (quantized cue {:clip-ids ids :grid 0.25 :starts? true})))))]
+    (is (= #{:v7c :p7c} (moved (quantize-cue) #{:v7c})) "same track, main lane, start, role, session and pass")
+    (is (= #{:p7 :v7} (moved (quantize-cue) #{:p7})) "both on lane :k1; the main-lane copies don't move")
+    (is (= #{:m1} (moved (quantize-cue) #{:m1})) "it moves alone: it has no role")
+    (is (= #{:m1} (model/with-partners (:items (quantize-cue)) #{:m1})))
+    (let [c (assoc-in (quantize-cue) [:items 3 :timeline/start] 12.2)]
+      (is (= #{:v7c} (moved c #{:v7c})) "their starts differ"))
+    (let [accent {:id :pa :type :press :role :accent :track-id :t-hit :recorded {:session :s1 :pass 1}
+                  :timeline/start 12.1 :timeline/duration 0.2 :press {:src :input}}]
+      (is (not (contains? (moved (quantize-cue accent) #{:v7c}) :pa)) "another role"))
+    (let [p9c {:id :p9c :type :press :role :hit :track-id :t-hit :recorded {:session :s1 :pass 2}
+               :timeline/start 12.1 :timeline/duration 0.2 :press {:src :input}}]
+      (is (= #{:v7c :p7c} (moved (quantize-cue p9c) #{:v7c})) "another pass"))
+    (let [b2 {:id :b2 :type :group :track-id :t2 :recorded {:role :vibe :voice :bed :session :s1 :pass 1}
+              :timeline/start 10.2 :timeline/duration 4.0 :items []}
+          c1 {:id :c1 :type :press :role :vibe :track-id :t2 :recorded {:session :s1 :pass 1}
+              :timeline/start 10.2 :timeline/duration 0.1 :press {:src :input}}
+          r (starts (quantized (quantize-cue b2 c1) {:clip-ids #{:b2} :grid 0.25 :starts? true}))]
+      (is (= [10.25 10.25] [(:b2 r) (:c1 r)]) "a bed clip's role is its VIBE change's"))))
+
+(deftest quantize-op-examples-test
+  (testing "a main-lane copy moves with its press; its length, target and source kept"
+    (let [r (by-id (quantized (quantize-cue) {:clip-ids #{:v7c} :grid 0.25 :starts? true}))]
+      (is (= [12.0 0.94] [(get-in r [:v7c :timeline/start]) (get-in r [:v7c :timeline/duration])]))
+      (is (= 12.0 (get-in r [:v7c :items 0 :timeline/start])))
+      (is (= [:zone/a {:take-id :k1 :item-id :v7}] [(get-in r [:v7c :target]) (get-in r [:v7c :take/source])]))
+      (is (= [12.0 0.39] [(get-in r [:p7c :timeline/start]) (get-in r [:p7c :timeline/duration])]))
+      (is (= (select-keys (by-id (quantize-cue)) [:v7 :p7 :m1]) (select-keys r [:v7 :p7 :m1]))
+          "the rest doesn't change")))
+  (testing "a lane item and a main-lane one each bring their own lane's partner"
+    (is (= [12.0 12.0 12.0 12.0]
+           ((juxt :v7 :p7 :v7c :p7c) (starts (quantized (quantize-cue) {:clip-ids #{:v7 :p7c} :grid 0.25 :starts? true}))))))
+  (testing "a hand-made clip, its offset kept"
+    (let [m1 (:m1 (by-id (quantized (quantize-cue) {:clip-ids #{:m1} :grid 4.0 :starts? true})))]
+      (is (= [4.0 4.0 2.0] [(:timeline/start m1) (:timeline/duration m1) (:timeline/offset m1)]))))
+  (testing "a negative offset: the edge quantized is where the content starts"
+    (let [c (update-in (quantize-cue) [:items 4] assoc :timeline/start 2.4 :timeline/duration 5.5 :timeline/offset -1.6)]
+      (is (identical? c (quantized c {:clip-ids #{:m1} :grid 1.0 :starts? true})))))
+  (testing "amount 0.5, both edges"
+    (let [m1 (:m1 (by-id (quantized (quantize-cue) {:clip-ids #{:m1} :grid 1.0 :amount 0.5 :starts? true :ends? true})))]
+      (is (< (Math/abs (- 3.95 (:timeline/start m1))) 1e-9))
+      (is (< (Math/abs (- 7.95 (+ (:timeline/start m1) (:timeline/duration m1)))) 1e-9))))
+  (testing "two clips that meet on one line both stay"
+    (let [r (quantized (quantize-cue (clip :m2 4.05 1.0 :t2)) {:clip-ids #{:m1 :m2} :grid 1.0 :starts? true})]
+      (is (= [4.0 4.0] ((juxt :m1 :m2) (starts r))))
+      (is (= 6 (count (:items r))))))
+  (testing "End: each item of the group gets its own end"
+    (let [r (by-id (quantized (quantize-cue) {:clip-ids #{:p7c} :grid 0.25 :ends? true}))]
+      (is (= 12.1 (get-in r [:p7c :timeline/start])))
+      (is (< (Math/abs (- 12.5 (model/clip-end (:p7c r)))) 1e-9))
+      (is (< (Math/abs (- 13.0 (model/clip-end (:v7c r)))) 1e-9))))
+  (testing "a recorded BLACKOUT quantizes like a clip, in no group"
+    (let [bk {:id :bk :type :blackout :track-id :t-hit :timeline/start 12.1 :timeline/duration 2.0
+              :recorded {:session :s1 :pass 1}}
+          r (by-id (quantized (quantize-cue bk) {:clip-ids #{:bk} :grid 0.25 :starts? true :ends? true}))]
+      (is (= 12.0 (get-in r [:bk :timeline/start])))
+      (is (< (Math/abs (- 14.0 (model/clip-end (:bk r)))) 1e-9))
+      (is (= 12.1 (get-in r [:v7c :timeline/start])))
+      (is (= 12.1 (get-in (by-id (quantized (quantize-cue bk) {:clip-ids #{:v7c} :grid 0.25 :starts? true})) [:bk :timeline/start])))))
+  (testing "what changes nothing"
+    (let [a1 {:id :a1 :type :automation :name "Intensity" :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]]
+              :track-id :t2 :timeline/start 3.9 :timeline/duration 4.0}
+          c (quantize-cue a1)
+          once (quantized (quantize-cue) {:clip-ids #{:v7c} :grid 0.25 :starts? true})]
+      (doseq [op [{:clip-ids #{:a1} :grid 0.25 :starts? true :ends? true}
+                  {:clip-ids #{:zz} :grid 0.25 :starts? true}
+                  {:clip-ids #{:n1} :grid 0.25 :starts? true}
+                  {:clip-ids #{:v7c} :grid 0 :starts? true}
+                  {:clip-ids #{:v7c} :grid -1.0 :starts? true}
+                  {:clip-ids #{:v7c} :grid 0.25}
+                  {:clip-ids #{:v7c} :grid 0.25 :amount 0.0 :starts? true :ends? true}
+                  {:clip-ids #{:v7c} :grid 0.25 :starts? true :pass {:span [16.0 8.0]}}]]
+        (is (identical? c (quantized c op)) (pr-str op)))
+      (is (identical? once (quantized once {:clip-ids #{:v7c} :grid 0.25 :starts? true})) "a second run"))))
+
+(deftest quantize-items-pass-test
+  (let [item (fn [id type start len & kvs]
+               (apply assoc (cond-> {:id id :type type :track-id :t-hit :take-id :k1
+                                     :recorded {:session :rec-1 :pass 1}
+                                     :timeline/start start :timeline/duration len}
+                              (= :press type) (assoc :role :hit :press {:src :input})
+                              (= :group type) (assoc :items [] :recorded {:role :hit :voice :hit :session :rec-1 :pass 1}))
+                      (or (seq kvs) [:id id])))
+        lane [(item :p1 :press 3.92 0.30) (item :v1 :group 3.92 0.94)
+              (item :p2 :press 15.90 0.20) (item :v2 :group 15.90 0.10)]
+        copies (mapv #(-> % (dissoc :take-id) (assoc :id (keyword (str (name (:id %)) "c"))
+                                                    :take/source {:take-id :k1 :item-id (:id %)}))
+                     lane)
+        cue {:editor-type :timeline
+             :tracks [{:id :t-hit :type :track :takes [{:id :k1 :name "Take 1" :spans [[0.0 16.0]]}]}]
+             :items (into lane copies)}
+        r (model/apply-op cue {:op :quantize :clip-ids #{:p1 :v1 :p2 :v2 :p1c :v1c :p2c :v2c} :grid 0.25
+                               :amount 1.0 :starts? true :ends? false :pass {:span [0.0 16.0] :loop? true}} q)
+        by (by-id r)]
+    (is (= {:p1 4.0 :v1 4.0 :p2 0.0 :v2 0.0 :p1c 4.0 :v1c 4.0 :p2c 0.0 :v2c 0.0} (starts r)))
+    (is (= (mapv :timeline/duration (:items cue)) (mapv :timeline/duration (:items r))) "durations the same doubles")
+    (is (= "Record Quantization" (model/op-label {:op :quantize :clip-ids #{:p1} :pass {:span [0.0 16.0]}})))
+    (is (= 0.94 (get-in by [:v1 :timeline/duration])))))
+
+(defn- quantize-fuzz-cue
+  "A seeded cue: press and clip pairs from two passes on two lanes of :t1,
+   their main-lane copies, a :blackout and an :automation item, and
+   hand-made clips on :t2."
+  [^Random rnd]
+  (let [beat #(* 0.01 (.nextInt rnd 3200))
+        pairs (for [i (range (+ 2 (.nextInt rnd 6)))
+                    :let [pass (inc (.nextInt rnd 2))
+                          lane (if (.nextBoolean rnd) :k1 :k2)
+                          start (beat)
+                          role (if (.nextBoolean rnd) :hit :accent)
+                          rec {:session :s1 :pass pass}]
+                    [lane? [pid cid]] [[true [(keyword (str "p" i)) (keyword (str "v" i))]]
+                                       [false [(keyword (str "p" i "c")) (keyword (str "v" i "c"))]]]]
+                [(cond-> {:id pid :type :press :role role :track-id :t1 :recorded rec
+                          :timeline/start start :timeline/duration 0.3 :press {:src :input}}
+                   lane? (assoc :take-id lane))
+                 (cond-> {:id cid :type :group :track-id :t1 :recorded (assoc rec :role role :voice role)
+                          :timeline/start start :timeline/duration (+ 0.1 (* 0.01 (.nextInt rnd 300)))
+                          :items [{:id (keyword (str (name cid) "n")) :type :preset :preset-id :circle
+                                   :timeline/start start :timeline/duration 0.5}]}
+                   lane? (assoc :take-id lane))])]
+    {:editor-type :timeline
+     :tracks [{:id :t1 :type :track :takes [{:id :k1 :name "Take 1"} {:id :k2 :name "Take 2"}]}
+              {:id :t2 :type :track}]
+     :items (-> (vec (apply concat pairs))
+                (conj {:id :bk :type :blackout :track-id :t1 :timeline/start (beat) :timeline/duration 1.0
+                       :recorded {:session :s1 :pass 1}}
+                      {:id :a1 :type :automation :track-id :t2 :timeline/start (beat) :timeline/duration 4.0
+                       :points [[0.0 1.0]]}
+                      (clip :m1 (beat) 2.0 :t2)
+                      (clip :m2 (beat) 1.5 :t2)))}))
+
+(defn- quantize-item-problems
+  "Invariants 1, 2, 3, 7 and 8 of 01 §7 that op on cue breaks, as strings."
+  [cue op]
+  (let [cue' (model/apply-op cue op q)
+        before (:items cue)
+        after (:items cue')
+        partners (model/with-partners before (:clip-ids op))
+        timing #{:timeline/start :timeline/duration}
+        strip (fn [item] (-> (apply dissoc item timing)
+                             (update :items (fn [xs] (mapv #(dissoc % :timeline/start) xs)))))
+        group (fn [items] (group-by (juxt :track-id :take-id :timeline/start
+                                          #(or (:role %) (get-in % [:recorded :role]))
+                                          #(get-in % [:recorded :pass]))
+                                    (filter #(or (:role %) (get-in % [:recorded :role])) items)))]
+    (cond-> []
+      (not= (mapv :id before) (mapv :id after)) (conj "2: items added, removed or reordered")
+      (not= (mapv strip before) (mapv strip after)) (conj "1: only timing changes")
+      (some #(< (double (:timeline/duration %)) (- model/min-clip-length 1e-12)) after) (conj "3: a duration under min-clip-length")
+      (some (fn [[b a]] (and (not (contains? partners (:id b))) (not= b a))) (map vector before after))
+      (conj "8: an item outside the given ids and their groups changed")
+      (some (fn [[b a]] (and (= :automation (:type b)) (not= b a))) (map vector before after))
+      (conj "8: an automation item moved")
+      (some (fn [[_ members]]
+              (let [ids (set (map :id members))
+                    starts' (set (keep #(when (ids (:id %)) (:timeline/start %)) after))]
+                (and (some partners ids) (< 1 (count starts')))))
+            (group before))
+      (conj "7: a group that started together no longer does"))))
+
+(deftest quantize-changes-only-timing-test
+  (doseq [seed (walk/seeds "QUANTIZE_FUZZ" [1 2 3])]
+    (let [rnd (Random. (long seed))]
+      (dotimes [_ 200]
+        (let [cue (quantize-fuzz-cue rnd)
+              ids (vec (map :id (:items cue)))
+              op {:op :quantize
+                  :clip-ids (set (repeatedly (inc (.nextInt rnd 3)) #(nth ids (.nextInt rnd (count ids)))))
+                  :grid (double (:beats (nth quantize/grid-choices (.nextInt rnd (count quantize/grid-choices)))))
+                  :amount (if (.nextBoolean rnd) 1.0 (.nextDouble rnd))
+                  :starts? (.nextBoolean rnd) :ends? (.nextBoolean rnd)}
+              problems (quantize-item-problems cue op)]
+          (when (seq problems)
+            (let [{small :steps} (walk/shrink (:items cue)
+                                              (fn [items] (when (seq (quantize-item-problems (assoc cue :items items) op))
+                                                            {:items items})))]
+              (is (empty? problems)
+                  (str "QUANTIZE_FUZZ_SEED=" seed " " (pr-str op) ": " problems " items " (pr-str small))))))))))

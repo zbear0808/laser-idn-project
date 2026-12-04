@@ -10,6 +10,7 @@
             [laser-show.state.history :as history]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.quantize :as quantize]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]))
 
 (def base-state
@@ -388,6 +389,8 @@
    {:event/type :timeline/nudge-selection :delta-beats 1.0}
    {:event/type :timeline/toggle-loop}
    {:event/type :timeline/apply-op :op {:op :set-tempo :bpm 128.0}}
+   {:event/type :timeline/quantize-selection}
+   {:event/type :timeline/apply-quantize-settings}
    {:event/type :timeline/update-tracks :items [{:id :t2 :type :track}] :history/description "Reorder Items"}
    {:event/type :timeline/set-track-muted :track-id :t1 :muted? true}
    {:event/type :timeline/add-track}
@@ -787,3 +790,75 @@
       (is (= [(:row-id (:ghost preview)) (:start (:ghost preview)) (:length (:ghost preview))]
              [(:track-id clip) (:timeline/start clip) (:timeline/duration clip)])
           (pr-str snap x y)))))
+
+;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md §7)
+
+(defn- quantize-show []
+  {:editor-type :timeline
+   :tracks [{:id :t-hit :type :track} {:id :t2 :type :track}]
+   :items [{:id :v7c :type :group :track-id :t-hit :recorded {:role :hit :voice :hit :session :s1 :pass 1}
+            :timeline/start 12.1 :timeline/duration 0.94 :items []}
+           {:id :p7c :type :press :role :hit :track-id :t-hit :recorded {:session :s1 :pass 1}
+            :timeline/start 12.1 :timeline/duration 0.39 :press {:src :input}}
+           {:id :m1 :type :preset :preset-id :circle :track-id :t2 :timeline/start 3.9 :timeline/duration 4.0}]})
+
+(defn- quantize-state [selection]
+  (-> (show-state (model/normalize-timeline-cue (quantize-show)))
+      (assoc-in [:ui :timeline-editor u :selection] selection)
+      (assoc-in [:ui :timeline-prefs :snap] {:enabled? false :value 0.5})))
+
+(defn- item-start [s id] (some #(when (= id (:id %)) (:timeline/start %)) (:items (show-of s))))
+
+(deftest quantize-selection-test
+  (let [s0 (quantize-state #{:v7c})
+        r (run s0 {:event/type :timeline/quantize-selection})]
+    (is (= [12.0 12.0] [(item-start (:state r) :v7c) (item-start (:state r) :p7c)])
+        "the grid :current is the snap value, magnet off too")
+    (is (= "Quantize Clip" (:history/description r)))
+    (is (= 3.9 (item-start (:state r) :m1))))
+  (testing "Quantize Settings' Quantize: the editor's show, and the window closes"
+    (let [s0 (-> (quantize-state #{:v7c})
+                 (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u})
+                 (assoc-in [:ui :dialogs :quantize-settings :open?] true))
+          s1 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0}))]
+      (is (= 12.0 (item-start s1 :v7c)))
+      (is (false? (get-in s1 [:ui :dialogs :quantize-settings :open?])))))
+  (testing "nothing selected, or no editor open: nothing"
+    (let [s0 (quantize-state #{})]
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/quantize-selection})))))
+    (let [s0 (quantize-state #{:v7c})]
+      (is (identical? s0 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0})))))))
+
+(deftest quantize-is-one-undo-step-test
+  (let [s0 (assoc (quantize-state #{:v7c}) :history {:undo-stack [] :redo-stack [] :transaction nil})
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))
+        s1 (pipe s0 {:event/type :timeline/quantize-selection :show-id u})]
+    (is (= 12.0 (item-start s1 :v7c)))
+    (is (= 1 (count (get-in s1 [:history :undo-stack]))))
+    (is (= "Quantize Clip" (history/undo-label (:history s1))))
+    (is (= (:items (show-of s0)) (:items (show-of (pipe s1 {:event/type :edit/undo})))))))
+
+(deftest set-quantize-is-session-state-test
+  (let [set-q (fn [s m] (:state (timeline/handle (merge {:event/type :timeline/set-quantize :state s} m))))
+        q (fn [s] (get-in s [:ui :timeline-prefs :quantize]))]
+    (is (= (quantize/normalize-settings nil) (q base-state)))
+    (is (= 1.0 (:amount (q (set-q base-state {:amount 1.7})))))
+    (is (= 0.0 (:amount (q (set-q base-state {:amount -0.2})))))
+    (is (= 0.5 (:grid (q (set-q base-state {:grid 0.5})))))
+    (is (= :current (:grid (q (set-q (set-q base-state {:grid 0.5}) {:grid :current})))))
+    (is (= :current (:grid (q (set-q base-state {:grid 0})))))
+    (is (= 0.25 (:record (q (set-q base-state {:record 0.25})))))
+    (is (nil? (:record (q (set-q (set-q base-state {:record 0.25}) {:record 0})))))
+    (is (= {:grid :current :amount 1.0 :starts? false :ends? true :record nil}
+           (q (set-q base-state {:starts? false :ends? true}))) "only the keys given change")
+    (is (history/document-roots-identical? base-state (set-q base-state {:amount 0.5}))
+        "no undo step, nothing unsaved")))
+
+(deftest quantize-goes-through-the-show-lock-test
+  (let [s0 (-> (quantize-state #{:v7c})
+               (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
+               (assoc-in [:ui :show-lock?] true))
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))
+        s1 (pipe s0 {:event/type :timeline/quantize-selection :show-id u})]
+    (is (= 12.0 (item-start s1 :v7c)) "it applies")
+    (is (= 12.0 (item-start (pipe s1 {:event/type :edit/undo}) :v7c)) "its Undo waits for the unlock")))

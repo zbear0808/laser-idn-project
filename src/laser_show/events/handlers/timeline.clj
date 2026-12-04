@@ -33,6 +33,7 @@
             [laser-show.events.handlers.list.helpers :as list-helpers]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.shows :as shows]))
 
 
@@ -54,7 +55,8 @@
    :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
    :inspector-open? true
    :ruler-mode :bars
-   :detail-height layout/default-detail-height})
+   :detail-height layout/default-detail-height
+   :quantize quantize/default-settings})
 
 (defn view-path [show-id] [:ui :timeline-editor show-id])
 
@@ -161,13 +163,56 @@
 
 (defn- handle-apply-op
   "Apply one edit op ({:op ...}, see model/apply-op) to show :show-id.
-   One undo entry, labelled by model/op-label unless the event has its own
-   :history/description."
+   One undo entry, labelled by model/op-label: an event's own
+   :history/description doesn't replace it."
   [{:keys [show-id op state]}]
   (if (contains? model/op-types (:op op))
     (op-effects state show-id op)
     (do (log/warn "Unknown timeline op:" (:op op))
         {:state state})))
+
+
+;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md)
+
+(defn- quantize-prefs [state]
+  (quantize/normalize-settings (prefs-get state [:quantize])))
+
+(defn- quantize-selection
+  "state's show show-id with its selection quantized by the prefs, as one
+   undo step; the grid :current is the snap value, magnet on or off."
+  [state show-id]
+  (let [selection (view-get state show-id :selection)
+        {:keys [grid amount starts? ends?]} (quantize-prefs state)]
+    (if (empty? selection)
+      {:state state}
+      (op-effects state show-id {:op :quantize :clip-ids selection
+                                 :grid (quantize/resolve-grid grid (:value (snap-opts state)))
+                                 :amount amount :starts? starts? :ends? ends?}))))
+
+(defn- handle-quantize-selection
+  "⌘U: quantize the show's selected items and their groups."
+  [{:keys [show-id state]}]
+  (quantize-selection state show-id))
+
+(defn- handle-apply-quantize-settings
+  "Quantize Settings' Quantize: the editor's show's selection, then the
+   window closes."
+  [{:keys [show-id state]}]
+  (update (quantize-selection state show-id) :state
+          assoc-in [:ui :dialogs :quantize-settings :open?] false))
+
+(defn- handle-set-quantize
+  "Change the Quantize settings, a session pref: whichever of :grid
+   :amount :starts? :ends? :record the event has (quantize/normalize-
+   settings)."
+  [{:keys [state] :as event}]
+  (let [given (select-keys event [:grid :amount :starts? :ends? :record])]
+    {:state (prefs-assoc state [:quantize]
+                         (quantize/normalize-settings (merge (quantize-prefs state) given)))}))
+
+(defn- handle-open-quantize-settings
+  [{:keys [state]}]
+  {:state (assoc-in state [:ui :dialogs :quantize-settings :open?] true)})
 
 
 ;; Selection
@@ -685,6 +730,8 @@
 
    ;; Edits as data
    :timeline/apply-op handle-apply-op
+   :timeline/quantize-selection handle-quantize-selection
+   :timeline/apply-quantize-settings handle-apply-quantize-settings
 
    ;; Transport. A show following MIDI timecode ignores them: the timecode
    ;; drives it
@@ -734,6 +781,8 @@
       :timeline/set-ruler-mode (handle-set-ruler-mode event)
       :timeline/toggle-add-panel (handle-toggle-add-panel event)
       :timeline/set-add-panel-tab (handle-set-add-panel-tab event)
+      :timeline/set-quantize (handle-set-quantize event)
+      :timeline/open-quantize-settings (handle-open-quantize-settings event)
 
       ;; Unknown event in this domain
       (do

@@ -279,7 +279,7 @@
 
 (defn timeline-prefs
   "Timeline editor preferences: {:snap {:enabled? :value} :add-panel {...} :inspector-open?
-   :ruler-mode :detail-height}."
+   :ruler-mode :detail-height :quantize {:grid :amount :starts? :ends? :record}}."
   [context]
   (fx/sub-val context get-in [:ui :timeline-prefs]))
 
