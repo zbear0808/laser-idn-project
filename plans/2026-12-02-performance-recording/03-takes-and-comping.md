@@ -1,6 +1,6 @@
 # Performance recording, PR-T: takes and comping
 
-**Status:** In progress (T1 done on `performance-recording/build`, `0f8b80d8`…`924d44a3`, 2026-12-04; T2 next)   **Last verified against:** `924d44a3`
+**Status:** Done (T1 on `performance-recording/build`, `0f8b80d8`…`924d44a3`; T2 on `performance-recording/t2`, `61480b4f`…, 2026-12-04; T3 is Future)   **Last verified against:** `70ec5906`
 **Depends on:** performance-recording/Q1 (T1 step 7 only: `model/with-partners`)   **Supersedes:** none   **Related findings:** 00 §4 C-1–C-3 (this plan owns them), PR-Q §11 A and §12 (`01-quantize.md`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. "00" is `00-overview.md` and "PR-Q" is `01-quantize.md` in this folder. Ids in examples are short names (`t1`, `k1`, `v1c`); in the app they are uuids. `v1 [1 2) +0.5` means an item starting at beat 1, ending at 2, with `:timeline/offset 0.5`; `⟵k1/v1` means `:take/source {:take-id k1 :item-id v1}`. The audit of every reader of a show's `:items` is in `03a-items-audit.md`.
@@ -551,116 +551,6 @@ On `performance-recording/build`, on top of Q1 (`0e7fea4a`), 2026-12-04, macOS a
 
 **Results.** Full unit suite on the merged branch: 2,709 tests, 671,157 assertions, 0 failures. Headless `laser-show.ui-test.timeline-editor-test`: 36 tests, 0 failures; `select-all-leaves-lane-items-test` failed with the Cmd+A change stashed (red first). `TAKES_FUZZ_SEEDS=200`: green (52 s); taking the Kept copy out of `lay-down` fails seeds 1–5 at once. Kondo clean; reflection at its baseline (nothing raised or lowered). The pins never changed after step 1 and stayed green at every step.
 
-**Scorecard** (bytes per call, escape analysis off, macOS arm64): `:tick-show-plain` 722,296 before T1 (its baseline), 718,873 after: −0.5 %, noise inside the band, no claim, baseline kept; `:tick` 8,250,455 → 8,249,798, the same; NEW `:tick-show-takes` 742,625 (three takes a track, 600 lane items that don't play), its baseline.
-
-**Contact sheets** (AGENTS.md "Frames"; `contact-sheet/cue-sheet!`, `contact_sheet.clj:379`): the pin show at `426648c2` and after T1 (the same); a clip whole and split at 2.0 (the same); a show with three takes and the same show without its lanes (the same); the same show with Take 2 auditioned (its frames in place of the main lane's); a clip trimmed before its content's start and the clip as it was (the same, but dark before the content). The as-built note names all five pairs.
-
-## 10. Phases
-
-- **T1 · The take model** (~4 d). Steps, a commit each:
-  1. the pins (§9), green at `426648c2`, and the "before" contact sheet; **NEW** `docs/RECORDED_SHOWS.md` with every saved shape of C-1 and C-2 (§4), so R1 and P1 can check theirs against it;
-  2. `laser-show.timeline.takes`;
-  3. normalize, `content-end`, the offset in `clip-timing-ctx`, `trim-start`;
-  4. `clip-to`, the ten ops and their labels, `:to-take`, `:take-id` on `:add-clip`; `items-by-track` deleted; C-3's rules added to `docs/RECORDED_SHOWS.md`, naming each function in full now that it exists (the docs test resolves backticked `laser-show.…/name`s, `test/laser_show/docs_test.clj:188`);
-  5. `playing-items` and `playing-key`, the render through them, `shows/audition-at` in `show-clock/render` and the contact sheet's `render`, `live-item-paths`, `targets/cue-refs`, `layout/rows`' main rows without lane items, and ⌘A through `layout/visible-item-ids` (P-12);
-  6. the walk, with the 200-seed sweep;
-  7. after Q1 merges: `with-partners` in move, duplicate and delete.
-
-  **Done when** §9's T1 tests pass (`clj -M:mac-arm:test -n laser-show.timeline.model-test`, `-n laser-show.timeline.takes-test`, `-n laser-show.timeline.takes-walk-test`, `-n laser-show.timeline.layout-test`, `-n laser-show.services.frame-service-test`, `-n laser-show.state.persistent-test`, `-n laser-show.state.history-test`, and headless `clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.timeline-editor-test`), the pins are unchanged and green, `docs/RECORDED_SHOWS.md` holds every shape of §4 and `-n laser-show.docs-test` passes with it (its paths exist and its names resolve), `:tick` and `:tick-show-plain` are inside their bands, kondo is clean, the reflection baseline isn't raised, and the five contact-sheet pairs are named. Speed is *unverified* until then. What the review's probe measured at `426648c2`, on an M1 under a load of 5.6: `muted-track-ids`, which `playing-items` walks the tracks like, under 0.4 µs a tick; `content-end` (every tick through `timeline-cfg`, `animation/show_time.clj:211-212`, for a show without `:timeline/length`) 5.9 µs for 200 clips and 52.5 µs for 2,000, to which T1 adds the spans.
-- **T2 · Take lanes and comping** (~5 d): lane rows and headers, drawing, the range and the comp commands, audition, the lane menus, ⌘E, drops and the inspector, the clip menu entries. **Done when** §9's T2 tests pass headless (`clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.takes-test`, then `-n laser-show.ui-test.timeline-editor-test`) with the unit namespaces above.
-- **T3 · Later** (Future): dragging a highlight's edge moves a comp's split point (21.7); Delete clears a range; ranges across tracks; Live's T key for audition (it would be taken from the keyboard triggers).
-
-## 11. Lanes and merge order
-
-| Lane | Branch | Owns | Focused tests | Merges after |
-|---|---|---|---|---|
-| T1 | `performance-recording/t1` | `timeline/takes.clj`; the take section, normalize, `content-end`, `trim-start`, `move-clips`, `:add-clip`, `playing-items` and the op cases in `timeline/model.clj`; `timeline/playback.clj` `:41-60`; `timeline/shows.clj` (`audition-at`); `services/frame_service.clj` `:465-492`; `services/show_clock.clj` `render`; `test/laser_show/test_support/contact_sheet.clj` `render`; `state/history.clj` `:63`; `routing/targets.clj` `cue-refs`; `timeline/layout.clj` `rows`' main-row filter and `visible-item-ids`; ⌘A in `timeline_editor.clj` (`:440-443`) | §9 T1 | nothing; it runs beside Q1 (both add op cases: keep both in `apply-op*`, `op-types`, `op-label`, `random-op`); step 7 after Q1. PR-P's P1 (its `cue-render` refactor of the same `render`s) comes after T1 (PR-P §10). The zones revisions' ZV2 and ZV3 edit `routing/targets.clj` too, but not `cue-refs`: either merges first |
-| T2a | `performance-recording/t2-canvas` | `timeline/layout.clj`, `gesture.clj`, `timeline_editor.clj`, `css/canvas.clj` | layout, gesture, UI canvas tests | T1, and R1's and Q2's toolbar edits |
-| T2b | `performance-recording/t2-headers` | `header.clj`, `inspector.clj`, `drop.clj`, `events/handlers/timeline.clj` | handler, drop, UI header tests | T1; T2a's lane-row shape (§5 `rows`) is frozen first |
-
-R1 (PR-R) also changes the header rows: T2 goes after R1, or each lane rebases on it by file. One owner merges T2a and T2b and runs the full suites once.
-
-## 12. Contract changes
-
-A–J are in 00 §4 and §5 (2026-12-03). D3's `:blackout?`, K, L and M come from the review (2026-12-03), and 00 §4 doesn't carry them yet.
-
-- **A. C-3's function lives in `model`:** `model/add-take`, as PR-R calls `model/quantize-items` (PR-Q §11 A). Comp, split and the take edits are `model` ops too; `laser-show.timeline.takes` requires nothing.
-- **B. C-3's semantics:** §4 C-3. Items are cut to the span, an `:id` naming an existing take appends to it, an overdub take holds what was heard (Q-T2), and `:replace` and comps keep unbacked main-lane content in a "Kept n" take (PR-R §12 e).
-- **C. C-1:** `:takes` on leaf tracks only; spans in normal form and widened to their items; `:takes-shown?` a live field.
-- **D. C-2:** the offset (any finite number, absent when 0, the clip's own clock only; a clip draws nothing while its own time is below 0: the integrator's Q-T3 ruling, 2026-12-03, which 00 §4 C-2 mirrors); `:take/source` on main-lane items only; marks never cut; `:fx`, `:automation` and `:blackout` items cut like clips; content kept in place by split, comp and trim, and an `:automation` item's trim never moves its curve (PR-P §12).
-- **D2. No light of their own:** `takes/no-light-types`; a `:blackout` is a span cut like a clip (PR-P §11.4, PR-R's recorded BLACKOUT).
-- **D3. One "which items play":** `model/playing-items` and its cache key `model/playing-key`, for the render and PR-P's `replay/index`; the audition from `shows/audition-at`, the `:pass` `{:tracks #{…} :fx? b :slots #{…} :bed? b :blackout? b}` from PR-R's render context (PR-R §4 `pass-quiet`). `:blackout?`, which quiets every `:blackout` item while a pass records BLACKOUT, is the review's: 00 §4 C-7 doesn't have it yet.
-- **D4. One round-trip pin:** `test-resources/recorded-shows/recorded-show.edn` with `laser-show.state.persistent-test/recorded-show-round-trips-test` (§9); the contract doc is `docs/RECORDED_SHOWS.md`.
-- **E. Length:** `content-end` counts take spans (Q-T4).
-- **F. C-6:** the editor's events are `:timeline/*` in `show-handlers` (`events/handlers/timeline.clj:670`), so no route is added to `events/handlers.clj:84`.
-- **G. R-4, made exact:** a take's items leave it only through a delete (clips, a take, takes, the track, the track list's delete) or a move off the lane (`:move-clips` with `:to-track`, `:set-clip-track`); `:replace` and a comp keep unbacked main-lane content in a Kept take. **R-5:** an audition plays only while the editor shows its show (Q-T5).
-- **H. Copies carry a press:** move, nudge, duplicate and delete widen their ids with `model/with-partners` (Q-T7).
-- **I. Labels:** every take op has an `op-label` case; `:add-take`'s is "Record " plus the take's name.
-- **J. The clip menu:** whichever of Q3 and T2 lands first builds `:on-context-menu` (PR-Q §5 Q3).
-- **K. Backed:** C-2's definition (the copy is still its source cut to its own window) replaces "no `:take/source`, or one naming no item still on its take" in C-3 step 5 and in the comp. So `:take/source` is no longer display only, and 00 §4 C-2's comment on it follows.
-- **L. Takes and their items:** a take that goes takes its items (§8.11); a Kept take and a duplicated take have no `:recorded` (PR-P §11.14), a Kept take sits just above the take it was made beside, and `reusable-take` never picks either; §8.2 has 20 rows. 00 §4 C-1's example (it lists "Kept 1" below "Take 1") and C-3's count follow.
-- **M. An overdub copies only what was heard** (PR-P §11.13): the pass's `:quiet` layers go as in a replace (C-3 steps 3 and 5). 00 §4 C-3 item 3 follows.
-
-## 13. Requirements on other plans
-
-- **PR-R (02):**
-  - Call `model/add-take` once per armed track per pass, in the one handler that writes the pass (R-3). Give items in show beats, each with a fresh unique id; add-take keeps those ids on the lane and gives copies new ones, so the copies are found by `:take/source :item-id`.
-  - Take each track's take from `takes/reusable-take` at the pass's start (Live's reuse, 21.3), and make a fresh one when it gives nil; a reused take keeps its name and its `:recorded`. Reuse only when every recorded track's `reusable-take` gives a take with the same `[:recorded :session]` and `[:recorded :pass]`, else make a fresh take on each, so lane FX items keep their groups (PR-P §11.14). It never gives a Kept or a duplicated take, which have no `:recorded`. Inside a loop it gives nil once each take there has a cycle ending after the next cycle's start, but a cycle can still land on an older take that ends before the cycle's start, as any pass can. Name a fresh take ("Take 3": one name for all tracks of a pass), or let `next-take-name` do it. Pass `:mode` from your overdub switch, and your `:pass` as `:quiet`, so an overdub copies only what was heard (C-3 step 3).
-  - Don't write a span under 1/16 beat (it's ignored). Keep `:recorded` as you want it copied: copies keep it exactly.
-  - To show lanes after a pass, put `{:op :show-takes …}` in the same handler: a live field adds no undo step.
-  - Draw a pass while it records (00 §4 C-5's live view of a pass, PR-R §4 `recording-overlay`) on the track's main-lane row, where its copy will be.
-  - With Record Quantization as its own step (PR-Q §11 C), quantize the pass's lane items and their copies together, not an overdub take's copies of older content: a copy quantized without its source is unbacked (C-2).
-  - While a pass records, give `playing-items` your `:pass` through the render context (`render-cue`, PR-R §4), in your shape `{:tracks :fx? :slots :bed? :blackout?}`; PR-P reads the same.
-  - An edit to the main lane while a pass records (a Quantize, a nudge) leaves an unbacked copy, which the pass's replace keeps in a Kept take (C-3 step 5).
-- **PR-Q (01):** a quantized start moves an item as `move-clip` does, its offset kept; an end changes the duration only; `:take-id`, `:take/source` and `:target` stay. Lane items need no special case, and normalize widens a span a quantized lane item leaves. A quantized copy is unbacked unless its source moved with it, so a later replace or comp keeps it in a Kept take; PR-Q §7's note that a replace loses the move no longer holds.
-- **PR-P (04):**
-  - Build `replay/index` from `model/playing-items`, with the audition from `shows/audition-at`, and key its cache by the cue's identity and `model/playing-key`. A lane plays, and replays, only while auditioned.
-  - FX items cut like clips (PR-P §11.2): a cut keeps `:effects`, `:fx/cell` and `:fx/beat-offset`, and their effects run on the look's clock, so `:timeline/offset` means nothing to them. Automation reads its curve from `:timeline/offset` (§8.3, §8.5).
-  - A `:blackout` item (PR-R's) replays as darkness on its show's own frames for its span, read from `playing-items` like the rest; a cut keeps the part inside (§8.3), and it never adds light.
-  - The FX group rule compares the session and the pass (`[:recorded :session]`, `:pass`; 01 §7, 04 §7.8), which press items now carry: copies keep `:recorded` exactly, so groups survive `add-take` and comps. On lanes it also compares the takes' `:recorded` (04 §7.8), which a Kept, an inserted or a duplicated take doesn't have, so their items join no FX group.
-  - If tap-reaction readers (`vibes/reactions.clj:213`, `:254`) ever read a show, they read `playing-items`.
-
-## 14. Questions for the owner (answered 2026-12-03)
-
-The owner answered Q-T1 and Q-T3; the rest take their recommended answer, as this folder follows the zones plan's rule (`plans/2026-11-19-zones/10-questions.md:5`).
-
-1. **Q-T1. Must a show with takes open in a build from before this change?** **No.** The owner: "don't worry about older builds, i don't care abt backward compatibility." Lane items stay top-level `:items`, every reader in `03a` keeps working, and there is no file version.
-2. **Q-T2. What does an overdub take hold?** **What you heard** (recommended; Live does this): the main lane's content in the span, plus what you played. Comping or swapping to it gives back the whole layered result. A layer the pass kept quiet wasn't heard, so it goes as in a replace (C-3 step 3).
-3. **Q-T3. Trimming a clip's left edge:** **A, it keeps its content in place, as a split does.** The owner: "dragging a clips left edge should keep content in place, just like ableton, this is expected." The offset follows the edge both ways: dragging it back undoes a split, and dragging it before the content's start leaves the content where it was, with empty space before it (a negative offset; the integrator's ruling, 2026-12-03). An `:automation` item's curve never moves (PR-P §12).
-4. **Q-T4. Does a show's length count its takes?** **Yes, every take's spans** (recommended). A loop over a recorded pass keeps fitting, even with an empty main lane; a show whose takes run longer plays dark to their end, unless you set a length.
-5. **Q-T5. Where does an audition play?** **Only while the editor shows the show** (recommended). The Shows tab, triggers and timecode always play the main lanes.
-6. **Q-T6. Are shown lanes saved with the show?** **Yes, as a live field like a folder's collapse** (recommended).
-7. **Q-T7. Do move, nudge, duplicate and delete carry a press with its clip?** **Yes, as Quantize does** (recommended). A replayed tap reaction then fires where its light starts.
-8. **Q-T8. Comp highlights:** **only where a copied clip sits** (recommended): no new key.
-
-## 15. Out of scope / alternatives considered
-
-- **Lane items nested in their takes**, so that older builds play only the main lane: rejected (Q-T1: older builds don't matter). Every reader would have to walk them, and `refs/replace-refs` (`routing/refs.clj:423`) would otherwise leave a deleted zone group in a take for a comp to bring back.
-- **`add-take`, comp and split in `takes`, with `apply-op` dispatching there:** rejected; it is the cycle of §12 A. **A new low namespace holding `clip-start`, `min-clip-length` and the trims:** a cleaner layering, but it moves code with many callers for no behaviour; refactor in place instead.
-- **Negative offsets: chosen** (2026-12-03), where the first plan rejected them. A clip dragged before its content's start keeps the content in place, because the owner asked for it: "dragging a clips left edge should keep content in place, just like ableton, this is expected" (Q-T3). The reason first given against them, that the clip would show its phase-0 state before its content starts, no longer applies: a clip draws nothing while its own time is below 0 (C-2). The rejected alternative is an offset clamped at 0, which moved the content to the new edge. An `:automation` item still stops at its curve's own beat 0, since the curve has no value before it.
-- **A copy backed only while it is its source's whole window** (a reading of the PR-Q review's rule): rejected. A comp of part of a take, a split and a shortening trim all make shorter copies that a comp of the same window gives back exactly; counting them unbacked would make a Kept take at every ⌘↓ over part of a take.
-- **Alt for a main-lane range** (§8.10) is kept, though some Linux window managers take Alt+drag to move the window: there a lane's range with Enter, and ⌘↓/⌘↑ from it, still comp.
-- **Splitting a group's children at the cut:** rejected. Children keep absolute windows (D5) and both halves keep all of them, so dragging an edge back shows them again, as Live keeps notes outside a clip's region.
-- **A stored link from a clip to its press:** rejected, as PR-Q rejected it (PR-Q §9): every copy would have to remap it.
-- **Live's Draw-mode comp gesture and the T key:** out (T3). A click on a lane fills a main-lane range instead (21.6).
-- **Replace or refactor:** refactor in place. `model.clj` gains a take section, ten op cases and the normalize rules; the render's filter grows where the mute filter is; nothing is replaced.
-
-## 16. As built (T1)
-
-On `performance-recording/build`, on top of Q1 (`0e7fea4a`), 2026-12-04, macOS arm64:
-
-| Step | Commit | What |
-|---|---|---|
-| 1 | `0f8b80d8` | the pins: `takes-pin-test` with `pre_takes/show.edn` and its golden (recorded on `0e7fea4a`, Q1's tree, before any T1 change), `recorded-show-round-trips-test` with `test-resources/recorded-shows/recorded-show.edn`, `:tick-show-plain`'s baseline, NEW `docs/RECORDED_SHOWS.md` (C-1, C-2) |
-| 2 | `b8bfdac5` | `laser-show.timeline.takes`, `takes-test` |
-| 3 | `9f3a7258` | normalize's take rules, `content-end` with spans, the offset in `clip-timing-ctx`, `trim-start` keeping content in place |
-| 4 | `c965f4e9` | `clip-to`, `split-clip`, `backed?`, `add-take`, `comp-take`, the ten take ops and labels, `:to-take`, `:take-id` on `:add-clip`, `items-by-track` deleted; C-3 in the doc |
-| 5 | `1ff68126` | `playing-items`/`playing-key`, the render through them, `shows/audition-at` in both `render`s, `live-item-paths`, `targets/cue-refs`, `layout/rows` and `visible-item-ids`, Cmd+A |
-| 6 | `d3b0a9c5` | `takes-walk-test` |
-| 7 | `924d44a3` | `with-partners` in move, nudge, duplicate and delete |
-
-**Results.** Full unit suite on the merged branch: 2,709 tests, 671,157 assertions, 0 failures. Headless `laser-show.ui-test.timeline-editor-test`: 36 tests, 0 failures; `select-all-leaves-lane-items-test` failed with the Cmd+A change stashed (red first). `TAKES_FUZZ_SEEDS=200`: green (52 s); taking the Kept copy out of `lay-down` fails seeds 1–5 at once. Kondo clean; reflection at its baseline (nothing raised or lowered). The pins never changed after step 1 and stayed green at every step.
-
 **Scorecard** (bytes per call, escape analysis off, macOS arm64): `:tick-show-plain` 722,296 before T1 (its baseline), 718,873 after (−0.5 %: a clip whose own time is below 0, before its start, now skips its render, and `playing-items` takes the mute filter's place at no extra cost); `:tick` 8,250,455 → 8,249,798; NEW `:tick-show-takes` 742,625 (three takes a track, 600 lane items that don't play: +3 % over plain for the filtered vector). Baselines unchanged but the new one.
 
 **Contact sheets** (`plans/2026-12-02-performance-recording/probes/t1_sheets.clj`, into `debug-output/`): (1) the pin show before and after T1: byte-identical PNGs; (2) a sine-rotated star whole and split at 2.0: byte-identical; (3) a show with three takes and a Kept take, and the same without its lanes and takes: byte-identical (Take 3's copy on the main lane plays); (4) the same with Take 2 auditioned: Take 2's triangle from 0.5 to 3.5 in place of the main lane's shape, the other track's circle unchanged; (5) a clip at [1 5) trimmed to [0 5) −1.0, and the clip as it was: byte-identical, both dark before beat 1 and the same star from 1.
@@ -684,3 +574,34 @@ On `performance-recording/build`, on top of Q1 (`0e7fea4a`), 2026-12-04, macOS a
 - For T2: a drag within a lane must always send `:to-take` (its own take), or the item lands on its track's main lane (`:move-clips` with `:to-track` and no `:to-take`).
 
 **Left for T2 / the owner:** nothing needs the owner. T2 owns the lane rows and headers, `prune-selection` of `:range`/`:audition`, the comp events, `content-beats` with spans, and `handle-add-preset-to-track`'s `:take-id`. PR-R calls `model/add-take` with its `:quiet`; PR-P reads `model/playing-items` and `playing-key`.
+
+## 17. As built (T2)
+
+On `performance-recording/t2`, on top of Q1–Q3, T1 and R1 (`7e261051`), 2026-12-04, macOS arm64, in one lane (not T2a/T2b: one agent built both and merged nothing):
+
+| Commit | What |
+|---|---|
+| `61480b4f` | `layout`: `:take-h 30`, `:mark-px 6`; each track and folder row's `:index`; a `:take` row per take under a leaf track with `:takes-shown?` (`:index` is its track's, `:lane` its place); `content-beats` through `model/content-end` (spans); `mark?`, `mark-rect`, `item-rect`, `automation-points`; `hit-test` hits marks first (always `:center`); `css/canvas` `tl-take-lane`, `tl-comp-highlight`, `tl-range`, `tl-mark`, `tl-curve`, `tl-blackout` from theme colours; layout tests |
+| `89a56e3b` | `gesture`: the `:range` gesture (§8.10), moves onto a track row (`:to-track`) or a take row (`:to-track` and `:to-take`), `{:select-range …}` and `{:lane-click …}`; the editor: lane rows drawn, lane clips dimmed unless auditioned, comp regions bright with a highlight line, a main lane dimmed while its track auditions, presses as ticks, blackouts as dark bands, curves, the hollow part before a negative offset's origin, the range band, no hatch for marks, curves and blackouts; `on-press`/`on-release` as §5; Enter (claimed), ⌘↓/⌘↑, ⌘E; Split at Cursor and Copy to Main Lane in the clip menu; gesture tests |
+| `52b963a1` | the five events, `prune-selection` (hidden lanes' selected items, a range or audition whose take is gone or hidden), `:replace` and Clear clear the range, `:take-id` on preset adds, effects refused on presses, curves and blackouts; NEW `takes/take-name`; handler tests |
+| `363ba444` | the inspector (`:press`, `:automation`, `:blackout` targets and sections, an `:fx` item without Target, `timeline-clip-take`, `timeline-summary` counting main-lane clips and takes) and `drop` (lane rows; no effect on a no-light item or a lane's background) |
+| `c9cd9233` | `header`: ids by `:index`, `timeline-track-takes-<index>`, the track menu's take items, `take-header-row` (`timeline-take-header-<index>-<lane>`, `timeline-take-rename`, `timeline-take-audition-<index>-<lane>`, the lane menu) |
+| `f6bdbd20` | NEW `ui-test.takes-test` (12 tests), `timeline-headers-align-with-lanes` with lanes shown, the claims test's `:enter`; `header.clj` reflection-free, its baseline entry removed |
+| (Q4 `70ec5906`) | 01's Record Quantization chooser |
+| last | no new colour literals (the full unit run's one failure, `colour-literals-test`) |
+
+**Results.** Full unit suite on `70ec5906`: 2,800 tests, 673,074 assertions, 1 failure: `colour-literals-test` (a lane header and the press tick each added a hex fallback), fixed in the last commit and that namespace re-run green. Full headless UI suite on `70ec5906`: 527 tests, 3,566 assertions, 0 failures (the last commit changes two fallback colours only). Focused at every commit: `layout-test`, `gesture-test`, `drop-test`, `inspector-test`, `timeline-handlers-test`, headless `takes-test` and `timeline-editor-test`. Kondo clean; reflection passes, `header.clj`'s baseline lowered from 2 to none. No frame contact sheet: T2 changes nothing under `animation/`, `routing/`, `services/` or an effect. No speed claim.
+
+**Readings and deviations:**
+- ⌘E and Split at Cursor send `:snap? false`: the cursor is already where a click snapped it, and Live splits at the insert marker exactly.
+- The clip menu's Split at Cursor names the clips the menu acts on (its press's selection) and the cursor at the request, as data; Copy to Main Lane sends `{:op :comp}` with the lane item's extent, as §7 says. No new event.
+- `:timeline/select-range` clears the clip selection (Live does), refuses a range under 1/16 beat, a take that isn't there, and a lane whose lanes are hidden; the comp events keep the range.
+- A press on a take row's background, or with Alt on a track row, sends only `:timeline/select-track`; a click on a lane with no main-lane range then clears the selection and moves the cursor on release. An Alt-click on a track row without a drag does nothing.
+- `on-release` decides "the track has a main-lane range" from the canvas value (this render's timeline UI); the handler checks it again in state.
+- Hiding a track's lanes stops its audition (the prune), as §5 says "whose lanes are hidden".
+- `visible-item-ids-test` stayed as T1 wrote it; NEW `visible-item-ids-with-lanes-test` covers shown and hidden lanes. Beyond §9: `layout-test` checks hidden lanes under a collapsed folder; `inspector-test` gains `selection-target-kinds-test`, `clip-take-label-test`, `timeline-section-counts-main-clips-and-takes-test`; the handler tests gain `preset-drop-on-a-lane-adds-to-its-take-test` and `effects-refuse-items-that-make-no-light-test`; `takes-test` gains `clip-menu-split-and-copy-to-main-lane-test`.
+- §5's duplicated §10–§16 (an earlier As built (T1) and a second copy of §10–§15, left by a merge) were removed; the full §16 stays.
+- The lane header and lane row draw the track's colour at half opacity; their CSS class is `tl-header-row-take`.
+
+**Left:** T3 (Future). The walk (`takes-walk-test`) wasn't changed: T2 adds no model op.
+
