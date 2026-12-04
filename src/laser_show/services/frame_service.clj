@@ -51,6 +51,7 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.color]
@@ -435,6 +436,8 @@
           {:frames frames :steps {} :fs []}
           patterns))
 
+(defn- no-light? [item] (contains? takes/no-light-types (:type item)))
+
 (defn cue-render
   "What one playing cue's render gets in a tick, {:ctx :render-ctx}: its
    timing context at its run's timing and tempo (playback/cue-bpm of bpm,
@@ -565,7 +568,12 @@
          timing-ctx (assoc timing-ctx :defer-final-xy! defer-final!)
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
-         items (model/playing-items cue-chain {:audition audition :pass pass})
+         items (let [playing (model/playing-items cue-chain {:audition audition :pass pass})]
+                 ;; A show's presses, look and BLACKOUTs would each cost a
+                 ;; render that draws nothing (04 §7.10's :tick-show)
+                 (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
+                   (filterv (complement no-light?) playing)
+                   playing))
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if-let [loop-config (:loop cue-chain)]
