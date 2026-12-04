@@ -91,8 +91,9 @@
 (defn- handle-clear-control
   "Unbind the controls of role, or the control learned for the fader slot
    (an undoable edit of the trigger map or the macro map; nothing to unbind
-   changes nothing). A key that holds the role lets go of it now: its
-   release would reach nothing (engine/release-unbound)."
+   changes nothing). An input's hold of the role lets go now
+   (engine/release-unbound); its key keeps its activation, so the key's
+   release still ends whatever holds the role by then."
   [{:keys [state role slot] :as event}]
   (if slot
     (let [m (get-in state [:config :input :macro-map])

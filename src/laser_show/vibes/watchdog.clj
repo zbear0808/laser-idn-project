@@ -8,9 +8,9 @@
    HIT, ACCENT and FLASH are timed on the show clock: every press of one
    pulses ([:playback :pulses role], held until its release, whether or
    not it played anything, and while the engine holds the role:
-   vibes.engine/holder), and its hold's age is the newest press's in the
-   show clock's pulse view, which a step of the wall clock doesn't move, so
-   it neither hides a stuck key nor hastens one
+   vibes.engine, pulse-goes?), and its hold's age is the newest press's in
+   the show clock's pulse view, which a step of the wall clock doesn't
+   move, so it neither hides a stuck key nor hastens one
    (plans/2026-12-03-improvement-review/05 #4). That clock has two limits:
    a press held across a restart of the clock is never timed (pulses/seed
    stamps it with no age), and the pulse clock drops any gap of over 1 s

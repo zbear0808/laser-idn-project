@@ -221,8 +221,9 @@
 
 (defn still-holds?
   "Does action, a key's activation, still hold what its press started, in
-   state: a role an input holds (vibes.engine/holder: the engine's hold, or
-   the held pulse of a press that played nothing); a While-held cue cell or
+   state: a role while an input holds it (vibes.engine/holds?: the engine's
+   hold is an input's, or the role's held pulse is, from a press that
+   played nothing, whoever else holds the role); a While-held cue cell or
    show still in [:playback :active-cues]; a While-held effect cell still
    :active?. BLACKOUT toggles and holds nothing to end, yet holds until its
    key's release: an OSC fader learned for it presses with every message,
@@ -237,7 +238,7 @@
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
     (case type
-      :vibe (or (= :blackout role) (= :input (engine/holder state role)))
+      :vibe (or (= :blackout role) (engine/holds? state role :input))
       :trigger-cue (and momentary? (vector? target) (let [[col row] target] (playing? [col row])))
       :trigger-effect (and momentary? (vector? target)
                            (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))
