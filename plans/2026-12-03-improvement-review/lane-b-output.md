@@ -12,7 +12,7 @@ Lane B of the 2026-12-03 improvement review (`00-overview.md` § 3, § 4; `04-ou
 3. **1.4** · the scan rate stays in the driver's range (tier 1, tightening: `Safety-reviewed:`);
 4. **0.5** · the scorecard counts each projector's path (tier 0, baselines only).
 
-Item 1.15 is built (its As built below). Next is item 0.4: the walk's clock publishes a lit cue.
+Items 1.15 and 0.4 are built (their As built below). Next is item 1.4: the contact sheet before, then its failing tests.
 
 Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEEDS=200 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` in the background (items 1.15 and 0.4 change the walk), the full unit and UI suites on the merged tree, and the `^:timing` walk (`output-runtime-walk-timing-test`) once no lane runs. Expected meeting points: `scorecard_test.clj` and `scorecard.edn` with lane D's `:calibration`; `routing/rig.clj` with `zones-revisions/zv0`.
 
@@ -54,6 +54,10 @@ Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEED
 **Tests:** `laser-show.backend.output-runtime-walk-test/output-runtime-walk-test`, default seeds (1–10).
 
 ### As built
+- `ba6ebb44`: `b-lit-tick` (the walk clock's tick: the cue, `rig/cached-routing`, `multi-engine/engine-inputs`); the light in invariant 2 (`b-check-light`, `B_LIGHT_MS` 5 s: a send block or a reopen left by the last step can be taken after the runtime settles); invariant 7 (`b-check-dark-after-error`, over the walk driver's **NEW** `:b-sends` log per session); the walk driver keeps one frame (`:keep 1`): the walk reads only the calls. Also: a failure's problems are worked out before the teardown, since their lazy checks used to read stopped engines in the report ("inv 5: … isn't running").
+- The walk, default seeds 1–10: 0 failures (38 s). An instrumented run (not committed) made 13 light checks with the clock ticking, every streaming projector lit at each; in about half of the walks a send threw and its session sent again, `[]` each time.
+- Mutations (not committed): a clock publishing `:cues []` fails 7 of the 10 seeds on the light; a blanking frame of two lit points (`backend/streaming_engine.clj:617`) fails 5 on invariant 7. Both reverted.
+- No real bug found at the default seeds. Owed: the 200-seed sweep.
 
 ## Item 1.4 · The scan rate stays in the driver's range (04 #3, QW2)
 
