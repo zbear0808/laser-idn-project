@@ -33,7 +33,8 @@
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
             [laser-show.views.components.visual-editors.timeline.header :as header]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Label]
            [javafx.scene.input DragEvent KeyCode MouseButton MouseEvent ScrollEvent]
@@ -132,7 +133,7 @@
   (.restore gc))
 
 (defn- draw-clip!
-  [^GraphicsContext gc view r clip {:keys [selected? hover? dimmed? color]}]
+  [^GraphicsContext gc view r clip {:keys [selected? hover? dimmed? color audience?]}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (cc/color (or color "#808080"))
         body (cond-> (cc/with-alpha base (if dimmed? 0.30 0.75))
@@ -159,6 +160,11 @@
         (.setTextAlign gc TextAlignment/RIGHT)
         (.fillText gc (str "fx " (count n)) (+ x w -6) (+ y (/ h 2.0) 4)))
       (.restore gc))
+    ;; A recorded clip that can reach the audience now (Q-R9): a red
+    ;; corner, whatever else marks it
+    (when audience?
+      (.setFill gc cc/tl-record-mark)
+      (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
     (cond
       selected? (do (.setStroke gc cc/tl-selection)
                     (.setLineWidth gc 2.0)
@@ -183,7 +189,7 @@
       (let [x0 (layout/beat->x view s) x1 (layout/beat->x view e)]
         (draw-hatch! gc x0 y (- x1 x0) h)))))
 
-(defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id]} width height]
+(defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids]} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         visible? (fn [c] (and (< (double (or (model/clip-start c) 0.0)) b1)
                               (> (double (or (model/clip-end c) 0.0)) b0)))]
@@ -206,7 +212,8 @@
                                      :hover? (= hover-id (:id c))
                                      :dimmed? (or (false? (:enabled? c))
                                                   (contains? muted-track-ids (:track-id c)))
-                                     :color (:color r)}))
+                                     :color (:color r)
+                                     :audience? (contains? audience-ids (:id c))}))
           (draw-overlaps! gc view r (filter visible? (:clips r))))))
     (.restore gc)))
 
@@ -607,13 +614,25 @@
     [(bar-beat-sub pos)
      (str (when approx? "≈") (tc/format-tc (tc/seconds->tc seconds (tc/cue-fps cue))))]))
 
+(defn- count-in-text
+  "\"-bar.beat\" left before Record's count-in ends (02-record.md §4), while
+   the tick's recording session counts in for show-id, else nil."
+  [snapshot show-id]
+  (let [{:keys [state count-in-at key]} (:recording snapshot)]
+    (when (and (= :count-in state) (number? count-in-at) (= key (shows/play-key show-id)))
+      (let [left (max 0.0 (- (double count-in-at) (show-time/global-beats)))
+            beats (long (Math/ceil left))]
+        (str "-" (quot beats 4) "." (inc (mod (max 0 (dec beats)) 4)))))))
+
 (defn- redraw-readout!
   "The readout's labels from the show clock's tick (clock-view): the
    playhead's position while the tick has one for the cue, else the
-   cursor's, which is also what cljfx renders."
+   cursor's, which is also what cljfx renders; Record's count-in as
+   negative bars while it counts in."
   [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm]}]
   (let [pos (or (show-time/cue-beats snapshot (shows/play-key show-id)) cursor-beat 0.0)
         [bbs timecode] (readout-texts cue pos global-bpm)
+        bbs (or (count-in-text snapshot show-id) bbs)
         children (.getChildren box)
         ^Label bbs-label (.get children 0)
         ^Label tc-label (.get children 1)]
@@ -733,6 +752,7 @@
                (icon-button {:id "timeline-stop" :icon :stop :tooltip (if chasing? chase-tip "Stop")
                              :disable (or chasing? (= :stopped transport))
                              :on-action {:event/type :timeline/stop :show-id show-id}})
+               {:fx/type rec-view/record-controls :show-id show-id}
                {:fx/type readout :show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
                (when (playback/chases-mtc? cue) {:fx/type mtc-chip})
                (separator)
@@ -995,7 +1015,8 @@
                     :muted-track-ids (model/muted-track-ids tracks)
                     :cursor-beat cursor-beat
                     :ruler-opts ruler-opts
-                    :snap snap}
+                    :snap snap
+                    :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press on-press
             :on-drag on-drag
@@ -1006,6 +1027,7 @@
             :on-drag-over on-drop-over
             :on-drag-exited on-drop-exit
             :on-drag-dropped on-drop}
+           {:fx/type rec-view/recording-overlay :show-id show-id :view view :rows rows}
            {:fx/type overlay-canvas
             :show-id show-id :view view :cursor-beat cursor-beat
             :follow? follow? :swap-state swap-state}]}}

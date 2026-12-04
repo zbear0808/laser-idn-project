@@ -294,6 +294,50 @@
       (:paused? t) :paused
       :else :playing)))
 
+(defn recording-status
+  "The recording session for the Record button, ● REC and the readout:
+   {:state :count-in|:recording|:stopping :show-id :name}, or nil. The
+   show clock's finer state (:waiting, the count-in's end) is in its
+   snapshot (show-time's :recording), which the overlay reads itself."
+  [context]
+  (when-let [{:keys [show-id stop start]} (fx/sub-val context get-in [:recording :session])]
+    {:state (cond stop :stopping
+                  (:at-global-beat start) :count-in
+                  :else :recording)
+     :show-id show-id
+     :name (shows/title (fx/sub-val context get-in [:chains :shows show-id]))}))
+
+(defn armed-tracks
+  "The armed track ids of show show-id (session state, [:recording :armed])."
+  [context show-id]
+  (fx/sub-val context get-in [:recording :armed show-id] #{}))
+
+(defn recording-settings
+  "Record ▸'s options for the session."
+  [context]
+  (merge {:count-in 1 :overdub? false :punch? false} (fx/sub-val context get-in [:recording :settings])))
+
+(defn record-bound?
+  "Has Record a learned control ({:type :record} in the trigger map)?"
+  [context]
+  (boolean (some #(= :record (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
+
+(defn- audience-clip-ids [state show-id]
+  (let [groups (library/audience-groups state)]
+    (into #{}
+          (keep (fn [{:keys [recorded] :as item}]
+                  (when (and (= :group (:type item)) (false? (:allow-audience? recorded))
+                             (library/audience-cue? state (or (:cell recorded) [0 0]) {:items [item]} groups))
+                    (:id item))))
+          (get-in state [:chains :shows show-id :items]))))
+
+(defn recorded-audience-clips
+  "The ids of show show-id's recorded voice clips whose vibe didn't allow
+   the audience but which now reach it (the rig or a map changed since the
+   take, Q-R9): the editor marks them, and they play as any clip does."
+  [context show-id]
+  (fx/sub-val context audience-clip-ids show-id))
+
 (defn mtc-status
   "Incoming MIDI timecode for the UI: {:state (:running | :freewheel | :stopped)
    :fps :text}. From the show clock's status, at most 10 times a second."
