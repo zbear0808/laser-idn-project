@@ -2032,6 +2032,27 @@
         "kept as it is, read only")
     (is (nil? (info :nope)))))
 
+(deftest settings-that-arent-a-map-read-as-none-test
+  (testing "lane B review: a :driver-config that isn't a map (a hand-edited rig file's) reads as none, so the projector's settings and its card still show"
+    (let [message "Output driver :lsps's settings must be a map, not \"port=1\""
+          s (-> base-state with-drivers
+                (assoc :projectors {:b (assoc bridge :driver-config "port=1")
+                                    :n (assoc bridge :name "Bridge N" :stable-id [:manual :lsps :n] :driver-config 5)
+                                    :nova {:name "Nova" :driver :acme/nova :driver-config [:serial "NV-1"]
+                                           :stable-id [:device :acme/nova "NV-1" 0] :enabled? false}})
+                (assoc-in [:backend :streaming :status :projectors :b] {:state :error :error message}))
+          info #(fx/sub-ctx (context s) subs/projector-driver %)
+          cards (into {} (map (juxt :id identity)) (fx/sub-ctx (context s) subs/rig-cards))]
+      (is (= {:config {:port 7266 :max-packet-bytes 1400} :summary "LSPS · 7266"}
+             (select-keys (info :b) [:config :summary]))
+          "a string: the field defaults")
+      (is (= {:port 7266 :max-packet-bytes 1400} (:config (info :n))) "a number too")
+      (is (= {} (:config (info :nova))) "a driver that isn't installed: nothing to show as kept")
+      (is (= ["LSPS · 7266" ["LSPS" "7266"]] ((juxt :host-label :address-lines) (cards :b))) "every card has its summary")
+      (is (= #{:b :n :nova} (set (keys cards))))
+      (is (= {:state :error :error message} (fx/sub-ctx (context s) subs/projector-output-status :b))
+          "so the card can show why it doesn't stream (review fix 7's message)"))))
+
 (deftest projector-driver-info-sub-test
   (is (= "buffer-ms 40 · interlock closed · lit? true · rate 30.5 · scan-rate 30303"
          (subs/driver-info-text {:scan-rate 30303 :buffer-ms 40 :interlock :closed :lit? true :rate 30.5

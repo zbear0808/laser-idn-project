@@ -394,7 +394,7 @@
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
-      ;; It draws nothing more, so each seed's other steps stay as they were
+      ;; It draws nothing more from the seed: a seed's other steps don't depend on it
       (< r 92) {:step :color-depth}
       :else {:step :wait})))
 
@@ -804,8 +804,7 @@
                 (Thread/sleep gap-ms)
                 (run-step! world step)
                 (if-let [problems (seq (concat (taken-problems! world)
-                                               ;; :color-depth took a third of the waits' draws: it
-                                               ;; settles and checks as they did
+                                               ;; :color-depth's draws come out of :wait's share, so it keeps their check points
                                                (when (#{:wait :color-depth} (:step step)) (settle-and-check))))]
                   (failure i problems taken)
                   (recur (inc i) taken))))))))))

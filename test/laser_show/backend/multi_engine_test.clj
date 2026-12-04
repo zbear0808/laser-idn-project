@@ -184,7 +184,7 @@
               (se/stop! e))))
         (is (= [30000 25000 1000]
                (mapv #(:scan-rate (me/create-engine-for-projector :p (assoc p :scan-rate %))) [30000 nil 10]))
-            "a rate in range as it is; none is the default, 25,000; one under the range its minimum")
+            "a rate in range as it is; none is the default, 25,000; one under the core's 1,000 at 1,000")
         (testing "the routing the fit guard counts with agrees"
           (state/assoc-in-state! [:projectors :p] p)
           (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
@@ -194,20 +194,24 @@
             (is (= {:scan-rate 30000 :budget 1500}
                    (select-keys (:fit (meta (#'me/projector-frame :p tick))) [:scan-rate :budget]))
                 "1,500 points a frame at 20 fps, not 3,000")))
-        (testing "review fix 1: with a range outside the core's, or not finite, the engine and the routing still agree, inside 1,000-100,000"
-          (doseq [[caps expected] [[{:min 120000 :max 200000} 100000]
-                                   [{:min 100 :max 500} 1000]
-                                   [{:min ##Inf :max 1e30} 60000]
-                                   [{:min ##NaN :max ##NaN} 60000]]]
+        (testing "review fix 1 and decision 32: the engine and the routing agree, inside 1,000-100,000, whatever the driver's range; only its finite maximum counts"
+          (doseq [[caps stored expected] [[{:min 120000 :max 200000} 60000 60000]
+                                          [{:min 100 :max 500} 60000 1000]
+                                          [{:min ##Inf :max 1e30} 60000 60000]
+                                          [{:min ##NaN :max ##NaN} 60000 60000]
+                                          [{:min 5000 :max 30000} 60000 30000]
+                                          [{:min 5000 :max 30000} 2000 2000]
+                                          [{:max 29999.7} 60000 29999]
+                                          ['(1000 30000 5) 60000 60000]]]
             (driver/register! (assoc (:driver (rd/recording-driver {:id :test/odd-range})) :capabilities {:scan-rate caps}))
             (try
-              (let [q (assoc p :driver :test/odd-range)]
+              (let [q (assoc p :driver :test/odd-range :scan-rate stored)]
                 (state/assoc-in-state! [:projectors :q] q)
                 (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
                 (is (= [expected expected]
                        [(:scan-rate (me/create-engine-for-projector :q q))
                         (get-in (snapshot []) [:routing :outputs :q :scan-rate])])
-                    (pr-str caps)))
+                    (str (pr-str caps) ", stored " stored)))
               (finally
                 (driver/unregister! :test/odd-range)))))
         (finally

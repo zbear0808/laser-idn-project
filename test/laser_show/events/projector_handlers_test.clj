@@ -1891,6 +1891,18 @@
       (let [missing (assoc-in s [:projectors :b :driver] :acme/nova)]
         (is (identical? missing (edit-config missing :b :port "7300")) "its settings are kept as they are (OD-10)")))))
 
+(deftest update-driver-config-replaces-settings-that-arent-a-map-test
+  (testing "lane B review: a :driver-config that isn't a map (a hand-edited rig file's) reads as none, so a field edit writes a fresh map"
+    (doseq [bad ["port=1" 5 [:port 1]]]
+      (let [s (assoc-in (with-lsps) [:projectors :b :driver-config] bad)
+            config #(get-in % [:projectors :b :driver-config])]
+        (is (= {:host "10.0.0.9"} (config (edit-config s :b :host "10.0.0.9"))) (pr-str bad))
+        (is (= {} (config (edit-config s :b :port ""))) (str (pr-str bad) ": unsetting a field writes one too"))
+        (is (identical? s (edit-config s :b :port "99999")) "an invalid value still changes nothing")))
+    (testing "none, as before: unsetting a field writes nothing"
+      (let [s (update-in (with-lsps) [:projectors :b] dissoc :driver-config)]
+        (is (identical? s (edit-config s :b :port "")))))))
+
 (deftest update-driver-config-is-undoable-test
   (let [pipeline #(events/handle-event-pipeline (assoc %2 :state %1))
         start (-> (with-lsps) history/mark-clean (assoc-in [:backend :streaming :running?] true))

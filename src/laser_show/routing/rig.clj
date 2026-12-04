@@ -422,8 +422,9 @@
    map, or none), which resolve-ref sends a zone through. :refs is
    ref-entries: every ref the rig knows but the zones. :outputs has every
    enabled laser, excluded ones too: :index its place in E (nil when
-   excluded from All), :scan-rate kept in its driver's range as its engine
-   keeps it (output.scan-rate/of-projector, the descriptor from :drivers),
+   excluded from All), :scan-rate lowered to its driver's maximum as its
+   engine's is (output.scan-rate/of-projector, the descriptor from
+   :drivers; a rate under the driver's minimum stays, decision 32),
    :fit its fit-guard/settings, :regions the region-fits of its safety
    limit, and, only while its calibration chain has an enabled Decimate,
    that Decimate's (points/chain-decimate): :decimate-budget, the most

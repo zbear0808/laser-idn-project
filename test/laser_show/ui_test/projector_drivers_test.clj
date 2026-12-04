@@ -326,11 +326,11 @@
     (is (= :lsps (get-in (app-state) [:projectors :bridge :driver])))))
 
 (deftest scan-rate-outside-the-drivers-range-says-what-runs-test
-  (testing "lane B review fix 6: a rate stored outside the driver's range (P4's 60,000 on a 30,000 driver) shows as stored, and says what the projector runs at"
+  (testing "lane B review fix 6 and decision 32: a rate stored above the driver's maximum (P4's 60,000 on a 30,000 driver) shows as stored, and says what the projector runs at; one under its minimum runs as stored"
     (let [robot (ui/robot)
           rate #(get-in (app-state) [:projectors :slow :scan-rate])
           rec (update (rd/recording-driver {:id :test/slow-dac}) :driver assoc
-                      :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}})]
+                      :capabilities {:scan-rate {:min 5000 :max 30000 :default 30000}})]
       (with-driver rec
         (fn []
           (events/write-state! #(-> % (assoc :projectors {:slow {:name "Slow" :driver :test/slow-dac :driver-config {}
@@ -351,6 +351,16 @@
             (ui/submit! robot "#projector-scan-rate-field")
             (ui/wait-for! #(= 20000 (rate)))
             (ui/assert-text! "#projector-scan-rate-field" "20000")
+            (ui/assert-no-node! "#projector-scan-rate-runs-at"))
+          (testing "decision 32: a rate stored under the driver's minimum, as a rig file may have it, runs as stored: no note"
+            (events/write-state! #(assoc-in % [:projectors :slow :scan-rate] 2000))
+            (ui/assert-text! "#projector-scan-rate-field" "2000")
+            (ui/assert-no-node! "#projector-scan-rate-runs-at"))
+          (testing "typing a rate under the minimum still stores the minimum: the edit's clamp is master's"
+            (ui/fill! robot "#projector-scan-rate-field" "3000")
+            (ui/submit! robot "#projector-scan-rate-field")
+            (ui/wait-for! #(= 5000 (rate)))
+            (ui/assert-text! "#projector-scan-rate-field" "5000")
             (ui/assert-no-node! "#projector-scan-rate-runs-at")))))))
 
 (deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
