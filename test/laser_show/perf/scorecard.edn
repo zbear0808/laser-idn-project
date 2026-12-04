@@ -29,6 +29,10 @@
                   ;; The same show with three takes a track (PR-T §9): counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   :tick-show-takes 742625
+                  ;; The plain show with a recording session open (PR-R 02a
+                  ;; §7): counted on macOS arm64 only, 2026-12-04, in the
+                  ;; commit that adds it
+                  :tick-recording 1140028
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946

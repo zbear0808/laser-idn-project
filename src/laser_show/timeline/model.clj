@@ -22,7 +22,10 @@
     :muted?     Boolean  — muted track/folder (live field, not undoable)
     :collapsed? Boolean  — folder collapsed in the editor (live field)
     :effects    [effect] — optional chain applied to everything on the track
-                           (a folder's: to all its tracks), at timeline time}
+                           (a folder's: to all its tracks), at timeline time
+    :record     {:input #{role}} — a leaf track's: the roles a recording
+                           pass writes onto it (docs/RECORDED_SHOWS.md C-1);
+                           the arm is session state}
    
    Pure: used by event handlers, views, frame-service and persistence.
    Must not require views, events or state (the pure list tree helpers in
@@ -234,7 +237,7 @@
     (quantize/grid-line beats value)
     (double beats)))
 
-(defn- shift-nested-starts
+(defn shift-nested-starts
   "Shift :timeline/start of every nested child (under :items) by delta."
   [item delta]
   (if (seq (:items item))
@@ -1343,6 +1346,11 @@
     :set-track-color (update-track cue (:track-id o) #(assoc % :color (:color o)))
     :set-track-muted (update-track cue (:track-id o) #(if (:muted? o) (assoc % :muted? true) (dissoc % :muted?)))
     :set-collapsed (update-track cue (:track-id o) #(assoc % :collapsed? (boolean (:collapsed? o))))
+    :set-track-input (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
+                       (update-track cue (:track-id o) #(if (seq (:roles o))
+                                                          (assoc-in % [:record :input] (set (:roles o)))
+                                                          (dissoc % :record)))
+                       cue)
     :set-loop (edit-loop cue #(merge % (select-keys o [:enabled? :start :duration])))
     :move-loop (edit-loop cue #(move-loop % (:delta o) snap-opts))
     :trim-loop-start (edit-loop cue #(trim-loop-start % (:to o) snap-opts))
@@ -1375,7 +1383,7 @@
     :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
-    :duplicate-take :show-takes})
+    :duplicate-take :show-takes :set-track-input})
 
 (defn- within-end
   "loop ending no later than end, which is at least min-clip-length: its
@@ -1531,6 +1539,7 @@
     :set-track-color "Change Track Colour"
     :set-track-muted "Mute Track"
     :set-collapsed "Collapse Folder"
+    :set-track-input "Set Track Input"
     (:set-loop :move-loop :trim-loop-start :trim-loop-end) "Edit Loop"
     :set-length "Set Timeline Length"
     :set-tempo "Set Timeline Tempo"

@@ -406,6 +406,28 @@
       (doseq [[id show] (get-in loaded [:chains :shows])]
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
+(deftest recorded-show-holds-the-record-keys-test
+  (testing "the shared fixture holds every key the record phase writes (02-record.md §0), so its round trip pins them"
+    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
+          leaves (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})
+          items (:items show)
+          of-type (fn [t] (filter #(= t (:type %)) items))]
+      (is (some #(set? (get-in % [:record :input])) leaves) "a track's :record :input, a set of roles")
+      (is (some #(contains? #{:wrap :jump :stop :punch-out :paused} (get-in % [:recorded :ended]))
+                (mapcat :takes leaves))
+          "a take's :recorded with how its pass ended")
+      (is (some #(every? (set (keys (:recorded %))) [:role :voice :cell :vibe :session :pass :allow-audience?])
+                (of-type :group))
+          "a voice clip's :recorded, every key")
+      (is (some :target (of-type :group)) "a voice clip's resolved :target")
+      (is (some #(get-in % [:press :continued?]) (of-type :press)) "a hold carried over")
+      (is (some #(and (= :vibe (:role %)) (contains? (:press %) :to) (contains? (:press %) :from)) (of-type :press))
+          "a vibe change")
+      (is (some #(false? (get-in % [:press :pulse?])) (of-type :press)) "a vibe change that pulsed nothing live")
+      (is (some #(and (= #{:session :pass} (set (keys (:recorded %)))) (number? (:timeline/duration %)))
+                (of-type :blackout))
+          "a recorded BLACKOUT, a span with its session and pass"))))
+
 (deftest takes-shown-is-saved-test
   (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
         [id show] (first recorded)

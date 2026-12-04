@@ -1,0 +1,1036 @@
+(ns laser-show.timeline.recording
+  "Recording the vibe pads into a show (performance recording PR-R,
+   plans/2026-12-02-performance-recording/02-record.md and
+   02a-capture-path.md): the capture path, pure, for both threads.
+
+   The event side writes what happened and when. capture compares an
+   event's state before and after while a session records, and appends
+   log entries to [:recording :log], each stamped with wall-clock time:
+   presses and releases, voices starting and ending, vibe changes, BLACKOUT
+   on and off, and (while a route takes :fx) the look's cells. It also ends
+   the session when its show stops, goes, or the transport's Stop comes.
+
+   The show clock turns times into beats. clock-step, once a tick after
+   show time has stepped, finds where passes close and open (a loop's wrap,
+   a seek, a deck's jump; BLACKOUT's restart while recording resets
+   nothing, so it is none), then stamps the new entries with the show's
+   beat at their time, then reports each closed pass as one
+   :recording/pass-ended, made once and resent as the same object until
+   app state has written it.
+
+   The pass handler turns the log and the report into takes (pass-takes,
+   write-pass), one document change per pass: a voice clip for each cue a
+   press played (a deep copy of the cue at its resolved target), a press
+   item for each press and vibe change, a :blackout item for the dark, on
+   the tracks whose input takes their role (docs/RECORDED_SHOWS.md)."
+  (:require [clojure.string :as str]
+            [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.routing.targets :as targets]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]))
+
+
+;; Words
+
+(def roles
+  "The roles a track records in R1, in the order Records ▸ lists them."
+  [:hit :accent :flash :vibe :blackout])
+
+(def role-names
+  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :fx "Look"
+   :fader-1 "Fader 1" :fader-2 "Fader 2"})
+
+(def fader-slots
+  "The fader roles (P2) and the slot each samples."
+  {:fader-1 :slider-1 :fader-2 :slider-2})
+
+(def default-settings
+  "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch."
+  {:count-in 1 :overdub? false :punch? false})
+
+(def count-in-choices [0 1 2 4])
+
+(def ^:private max-age-ms
+  "How far back an entry is dated at most (02a §3, as zone-maps/press-beats)."
+  250.0)
+
+(def ^:private vibe-change-length 0.0625)
+
+(def ^:private pulse-roles [:hit :accent :flash])
+
+(def ^:private tempo-tolerance 0.05)
+
+(def ^:private chase-jump-beats
+  "A chased show more than this from where its anchor puts it jumped."
+  0.05)
+
+(def ^:private anchor-tolerance 1e-6)
+
+(defn session
+  "The recording session of state, or nil."
+  [state]
+  (get-in state [:recording :session]))
+
+(defn recording?
+  "Does a session record in state: there is one, and it isn't stopping?"
+  [state]
+  (let [s (session state)]
+    (boolean (and s (nil? (:stop s))))))
+
+
+;; The routes: which tracks record which role
+
+(defn- leaf-tracks
+  "Every leaf track of tracks, top to bottom."
+  [tracks]
+  (filterv model/leaf-track?
+           (rest (tree-seq #(model/track-group? %) #(:items % []) {:type :group :items tracks}))))
+
+(defn armed
+  "The armed track ids of show-id in state ([:recording :armed])."
+  [state show-id]
+  (get-in state [:recording :armed show-id] #{}))
+
+(defn routes
+  "{role #{track-id}} of show: each armed leaf track's roles."
+  [show armed-ids]
+  (reduce (fn [acc {:keys [id record]}]
+            (if (contains? armed-ids id)
+              (reduce #(update %1 %2 (fnil conj #{}) id) acc (:input record))
+              acc))
+          {}
+          (leaf-tracks (:tracks show))))
+
+(defn- routed-tracks [routes]
+  (into #{} cat (vals routes)))
+
+(defn pass-quiet
+  "What a session's pass quiets in its show while it is open (02 §11): in
+   replace mode the main lanes of the tracks it records; in either mode the
+   show's own layers of what it records: bed clips (a route takes :vibe),
+   :blackout items (:blackout), FX items (:fx) and a slot's curve (a
+   fader). nil when it quiets nothing."
+  [{:keys [routes mode]}]
+  (let [q {:tracks (if (= :overdub mode) #{} (routed-tracks routes))
+           :fx? (contains? routes :fx)
+           :slots (into #{} (keep (fn [[role slot]] (when (contains? routes role) slot))) fader-slots)
+           :bed? (contains? routes :vibe)
+           :blackout? (contains? routes :blackout)}]
+    (when (or (seq (:tracks q)) (:fx? q) (seq (:slots q)) (:bed? q) (:blackout? q))
+      q)))
+
+
+;; The event side: the log
+
+(defn- vibe-name [state id]
+  (get-in state [:config :vibes :library id :name]))
+
+(defn- cue-name [cue [col row]]
+  (or (not-empty (:name cue)) (str "Cue " (inc (long col)) "." (inc (long row)))))
+
+(defn voice-entry
+  "What a voice-start entry says of voice v's {:cell :run :mode} in state:
+   the cue as it is now (a reference), its resolved target (never nil: S-1)
+   and the vibe it played for."
+  [state v {:keys [cell run mode]}]
+  (let [cue (get-in state [:chains :cue-chains cell])
+        current (get-in state [:vibe-runtime :current])]
+    (cond-> {:kind :voice-start :voice v :role (if (= :bed v) :vibe v) :cell cell :run run
+             :vibe current :vibe-name (vibe-name state current)
+             :allow-audience? (boolean (get-in state [:config :vibes :library current :allow-audience?]))
+             :cue cue
+             :target (:target (targets/cue-fallback (:target cue)
+                                                    (get-in state [:grid :column-targets (first cell)])
+                                                    (get-in state [:config :default-target])))}
+      mode (assoc :mode mode))))
+
+(defn live-voices
+  "{run entry} of the voices playing in state (their cue still plays their
+   run), as voice-start entries without a seq."
+  [state]
+  (into {}
+        (keep (fn [[v {:keys [cell run] :as voice}]]
+                (when (and (some? run) (some? cell) (= run (get-in state [:playback :active-cues cell :run])))
+                  [run (voice-entry state v voice)])))
+        (get-in state [:vibe-runtime :voices])))
+
+(defn look-set
+  "{cell :set|:flash}: the effect cells the vibe engine switched on that
+   are on (P1's look)."
+  [state]
+  (let [vr (:vibe-runtime state)
+        on? #(true? (get-in state [:chains :effect-chains % :active?]))]
+    (merge (into {} (comp (filter on?) (map #(vector % :flash))) (get-in vr [:voices :flash :fx-on]))
+           (into {} (comp (filter on?) (map #(vector % :set))) (:fx-on vr)))))
+
+(defn- vibe-src [event]
+  (case (:event/type event)
+    :vibe/select :select
+    :vibe/advance :auto
+    (:vibe/press :vibe/release) (or (:src event) :input)
+    :edit))
+
+(defn- id-up? [before after path]
+  (let [a (get-in before path) b (get-in after path)]
+    (and (some? b) (not= a b))))
+
+(defn capture-entries
+  "The log entries of one event, without :seq and :t, in the order they
+   are numbered: presses, the vibe change, releases, BLACKOUT, voice ends,
+   voice starts, look cells off and on (02a §2). live is the session's
+   {run cell}; look? whether a route takes :fx."
+  [before after event live look?]
+  (let [pb (:playback before) pa (:playback after)
+        vb (:vibe-runtime before) va (:vibe-runtime after)
+        current (:current va)
+        presses (for [r pulse-roles
+                      :when (id-up? before after [:playback :pulses r :id])]
+                  {:kind :press :role r :src (or (get-in pa [:pulses r :src]) (:src event) :input) :vibe current})
+        change (when (not= (:current vb) current)
+                 [(cond-> {:kind :vibe-change :to current :from (:current vb) :src (vibe-src event)}
+                    (not (id-up? before after [:playback :pulses :vibe :id])) (assoc :pulse? false))])
+        releases (for [r pulse-roles
+                       :when (and (true? (get-in pb [:pulses r :held?]))
+                                  (false? (boolean (get-in pa [:pulses r :held?])))
+                                  (not (id-up? before after [:playback :pulses r :id])))]
+                   {:kind :release :role r})
+        dark-before (true? (:blackout? vb))
+        dark-after (true? (:blackout? va))
+        blackout (cond
+                   (and (not dark-before) dark-after) [{:kind :blackout :on? true}]
+                   (and dark-before (not dark-after)) [{:kind :blackout :on? false}]
+                   (and dark-before dark-after (not (true? (:playing? pb))) (true? (:playing? pa)))
+                   [{:kind :blackout :on? false}])
+        ends (for [[run cell] live
+                   :when (not= run (get-in pa [:active-cues cell :run]))]
+               {:kind :voice-end :run run})
+        starts (for [[v {:keys [cell run] :as voice}] (:voices va)
+                     :when (and (some? run) (some? cell)
+                                (not= run (get-in vb [:voices v :run]))
+                                (not (contains? live run))
+                                (= run (get-in pa [:active-cues cell :run])))]
+                 (voice-entry after v voice))
+        [offs ons] (when look?
+                     (let [lb (look-set before) la (look-set after)]
+                       [(for [cell (keys lb) :when (not (contains? la cell))]
+                          {:kind :fx-off :cell cell :vibe current :vibe-name (vibe-name after current)})
+                        (for [[cell by] la :when (not (contains? lb cell))]
+                          {:kind :fx-on :cell cell :by by :chain (get-in after [:chains :effect-chains cell])
+                           :vibe current :vibe-name (vibe-name after current)})]))]
+    (vec (concat presses change releases blackout ends starts offs ons))))
+
+(defn- stop-why
+  "Why the session ends at this event, or nil (02a §2's last rows)."
+  [before after event {:keys [show-id key run chased?]}]
+  (let [show (get-in after (shows/show-path show-id))
+        intent-before (get-in before [:playback :active-cues key])
+        intent (get-in after [:playback :active-cues key])]
+    (cond
+      (nil? show) :show-gone
+      (and (= :transport/stop (:event/type event)) (not= :blackout (:reason event))) :stop
+      chased? (when-not (playback/chases? show) :stop)
+      (and (some? intent-before) (nil? intent)) :stop
+      (and (some? run) (some? intent) (some? (:run intent)) (not= run (:run intent))) :stop
+      (and (true? (:paused? intent)) (not (true? (:paused? intent-before)))) :paused)))
+
+(defn capture
+  "after, the state an event left, with what it did logged while a session
+   records (02a §2): its entries appended to [:recording :log] with the
+   next seqs and time t (the input's, else the event's), the session's
+   :live voices kept, and its :stop set when the event ended it. after
+   itself when no session recorded before the event, or the event changed
+   nothing captured."
+  [before after event t]
+  (let [sb (session before)
+        sa (session after)]
+    (if-not (and sb (nil? (:stop sb)) sa (= (:id sb) (:id sa)) (nil? (:stop sa)))
+      after
+      (let [entries (capture-entries before after event (:live sa) (contains? (:routes sa) :fx))
+            why (stop-why before after event sa)]
+        (if (and (empty? entries) (nil? why))
+          after
+          (let [seq0 (long (get-in after [:recording :next-seq] 1))
+                numbered (into [] (map-indexed (fn [i e] (assoc e :seq (+ seq0 i) :t t))) entries)
+                cause (or (some #(when (#{:press :vibe-change} (:kind %)) (:seq %)) numbered)
+                          (some #(when (= :release (:kind %)) (:seq %)) numbered)
+                          (some #(when (= :blackout (:kind %)) (:seq %)) numbered))
+                numbered (mapv #(if (#{:voice-start :fx-on :fx-off} (:kind %)) (assoc % :cause (or cause (:seq %))) %)
+                               numbered)
+                live (reduce (fn [m e]
+                               (case (:kind e)
+                                 :voice-start (assoc m (:run e) (:cell e))
+                                 :voice-end (dissoc m (:run e))
+                                 m))
+                             (:live sa)
+                             numbered)]
+            (cond-> (update after :recording
+                            (fn [rec]
+                              (-> rec
+                                  (update :log (fnil into []) numbered)
+                                  (assoc :next-seq (+ seq0 (count numbered)))
+                                  (assoc-in [:session :live] live))))
+              why (assoc-in [:recording :session :stop] {:t t :why why}))))))))
+
+
+;; Record starts (02 §7.1)
+
+(defn- bar-floor ^double [x] (* 4.0 (Math/floor (/ (double x) 4.0))))
+
+(defn- zone-pattern-on? [show]
+  (boolean (some chains/item-enabled? (:zone-patterns show))))
+
+(defn- refusal
+  "Why Record can't record show, or nil."
+  [state show show-id rts]
+  (let [bpm (double (or (get-in state [:timing :bpm]) 120.0))
+        locked (:timeline/tempo-bpm show)]
+    (cond
+      (some-> (session state) :stop) "Finishing the last take."
+      (nil? show) "Open a show in the timeline editor to record."
+      (empty? rts) "Arm a track to record (Record ▸ Add performance tracks)."
+      (and (not (playback/chases? show)) (number? locked)
+           (> (Math/abs (- bpm (double locked))) tempo-tolerance))
+      (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." (double locked) bpm)
+      (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be recorded into."
+      :else (when-not show-id "Open a show in the timeline editor to record."))))
+
+(defn count-in-beat
+  "G, the global beat a stopped show starts on (02 §7.1): the next bar
+   line of the beat squares after g (the press's beats, backed off to its
+   input's time), or that bar line itself when the press came just after
+   it, then 4 × n bars; nil without a running clock (at once)."
+  [g bpm running? n]
+  (when (and running? (number? g))
+    (let [line (or (when (and (number? bpm) (pos? (double bpm)))
+                     (let [t (/ (double g) 4.0)
+                           window (/ (* 0.05 (double bpm)) 60.0 4.0)
+                           fraction (- t (Math/floor t))]
+                       (when (> fraction window) (* 4.0 (Math/ceil t)))))
+                   (bar-floor g))]
+      (+ (double line) (* 4.0 (double (or n 0)))))))
+
+(defn- zone-maps-press-beats
+  "The global beats a press counts from: clock's, backed off to its
+   input's time, at most 250 ms (routing.zone-maps/press-beats's rule)."
+  [{:keys [beats now-ms]} input-time bpm]
+  (when (number? beats)
+    (if (and (number? input-time) (number? now-ms))
+      (let [age (max 0.0 (min max-age-ms (- (double now-ms) (double input-time))))]
+        (- (double beats) (/ (* (double bpm) age) 60000.0)))
+      (double beats))))
+
+(defn start-plan
+  "Record for show-id in state, at clock ({:beats :running? :now-ms}, the
+   global clock's from :show-clock/read), with opts {:input-time (the
+   press's, which dates the count-in's bar line back) :t (when Record was
+   pressed, on the wall clock; default the input's) :session-id :run
+   :quantize :master-cell}: {:state} with the session made and the show's intent
+   written as 02 §7.1 has it, or {:refusal text}. A stopped show starts at
+   the cursor's bar on the next bar line of the beat squares, after the
+   count-in; a playing one records from now; a paused one resumes; a
+   chased one waits for its deck. In the dark the show counts in and runs
+   undrawn: Record never lights the output."
+  [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
+  (let [show (get-in state (shows/show-path show-id))
+        rts (when show (routes show (armed state show-id)))]
+    (if-let [why (refusal state show show-id rts)]
+      {:refusal why}
+      (let [k (shows/play-key show-id)
+            settings (merge default-settings (get-in state [:recording :settings]))
+            bpm (double (or (get-in state [:timing :bpm]) 120.0))
+            intent (get-in state [:playback :active-cues k])
+            playing? (true? (get-in state [:playback :playing?]))
+            dark? (and (true? (get-in state [:vibe-runtime :blackout?])) (not playing?))
+            {:keys [enabled? start duration] :as lp} (:loop show)
+            loop-on? (and enabled? (number? start) (number? duration))
+            punch (when (and (:punch? settings) loop-on?) [(double start) (+ (double start) (double duration))])
+            cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
+            cursor (if (and loop-on? (or (< cursor (double start)) (>= cursor (+ (double start) (double duration)))))
+                     (double start)
+                     cursor)
+            chased? (playback/chases? show)
+            held? (and intent (not playing?) (not (:paused? intent)) (not dark?))
+            mode (cond
+                   chased? :waiting
+                   (and intent (:paused? intent)) :paused
+                   (and intent (some? (:run intent)) (not held?)) :playing
+                   :else :stopped)
+            g (zone-maps-press-beats clock input-time bpm)
+            G (when (= :stopped mode) (count-in-beat g bpm (:running? clock) (:count-in settings)))
+            run (or run (random-uuid))
+            session {:id (or session-id (random-uuid)) :show-id show-id :key k
+                     :run (case mode :stopped run (:paused :playing) (:run intent) nil)
+                     :chased? chased?
+                     :mode (if (:overdub? settings) :overdub :replace)
+                     :count-in (:count-in settings) :punch punch :quantize quantize
+                     :routes rts
+                     :master-cell master-cell
+                     :start (cond-> {:t (or t input-time) :mode mode}
+                              G (assoc :at-global-beat G)
+                              (= :stopped mode) (assoc :start-beat (bar-floor cursor) :punch-in (if punch (first punch) cursor))
+                              (and (#{:playing :paused} mode) punch) (assoc :punch-in (first punch)))
+                     :open (live-voices state)
+                     :open-press (into {} (keep (fn [r] (when (true? (get-in state [:playback :pulses r :held?]))
+                                                          [r {:src (get-in state [:playback :pulses r :src] :input)
+                                                              :vibe (get-in state [:vibe-runtime :current])}])))
+                                       pulse-roles)
+                     :dark? (true? (get-in state [:vibe-runtime :blackout?]))
+                     :next-pass 1
+                     :seq0 (long (get-in state [:recording :next-seq] 1))}
+            session (assoc session :live (update-vals (:open session) :cell))
+            state' (case mode
+                     :stopped (cond-> (update state :playback
+                                              (fn [pb]
+                                                (-> pb
+                                                    (update :active-cues dissoc k)
+                                                    (assoc-in [:active-cues k]
+                                                              (cond-> {:run run :timeline? true
+                                                                       :start-beat (bar-floor cursor)}
+                                                                G (assoc :at-global-beat G)))
+                                                    (assoc :playing? true :active-cell k))))
+                                (true? (get-in state [:vibe-runtime :blackout?]))
+                                (assoc-in [:playback :playing?] playing?))
+                     :paused (assoc-in state [:playback :active-cues k :paused?] false)
+                     state)]
+        {:state (-> state'
+                    (assoc-in [:recording :session] session)
+                    (assoc-in [:recording :log] [])
+                    (assoc-in [:recording :written] #{}))}))))
+
+(defn stop-session
+  "state with the session asked to stop at t (Record again: the show
+   plays on). Counting in, with the clock's beats short of G, the show's
+   intent goes too, so nothing starts at G."
+  [state clock t]
+  (let [{:keys [key run start] :as s} (session state)]
+    (if (or (nil? s) (:stop s))
+      state
+      (let [G (:at-global-beat start)
+            counting? (and G (number? (:beats clock)) (< (double (:beats clock)) (double G)))]
+        (cond-> (assoc-in state [:recording :session :stop] {:t t :why :toggle})
+          (and counting? (= run (get-in state [:playback :active-cues key :run])))
+          (update :playback cue-timing/deactivate-cue key))))))
+
+
+;; The clock side (02a §3, §4)
+
+(defn- rate
+  "The show's beats per ms."
+  ^double [show bpm]
+  (/ (double (playback/cue-bpm show bpm)) 60000.0))
+
+(defn- observe
+  "Where the session's show is in runtime rt: {:pos :run :seek-id} or nil
+   (no run yet, or its chase stopped)."
+  [state rt {:keys [key chased?]}]
+  (if chased?
+    (when-let [timing (get-in rt [:chase key])]
+      (when-not (:stopped? timing)
+        {:pos (double (:accumulated-beats timing 0.0)) :chase-id (:chase-id timing)}))
+    (let [intent (get-in state [:playback :active-cues key])]
+      (when-let [run (get-in rt [:runs (:run intent)])]
+        {:pos (double (:accumulated-beats run 0.0)) :run (:run intent) :seek-id (:seek-id run)
+         :paused? (:paused? run)}))))
+
+(defn- anchor-beat
+  "The beat at m on pass's anchors: the latest one at or before m (the
+   first for an earlier m)."
+  ^double [{:keys [anchors]} ^double m]
+  (let [[am ap ar] (or (last (filter #(<= (double (first %)) m) anchors)) (first anchors))]
+    (+ (double ap) (* (- m (double am)) (double ar)))))
+
+(defn- entry-ms
+  "An entry's time on the clock's base: at most 250 ms back, never ahead."
+  ^double [t o now-ms]
+  (let [now (double now-ms)]
+    (if (and (number? t) (number? o))
+      (min now (max (- (double t) (double o)) (- now max-age-ms)))
+      now)))
+
+(defn stamp
+  "{:beat :pass} of an entry at wall time t in rec (02a §3), with o the
+   wall clock less the clock's now-ms; beat nil outside every pass."
+  [rec t o now-ms]
+  (let [m (entry-ms t o now-ms)
+        open (get-in rec [:passes (:current rec)])
+        closing (filter #(and (:closing? (val %)) (<= (double (:start-ms (val %))) m) (< m (double (:end-ms (val %)))))
+                        (:passes rec))]
+    (cond
+      (seq closing) (let [[n p] (first closing)]
+                      {:beat (min (double (:end p)) (max (double (:start p)) (anchor-beat p m))) :pass n})
+      (and open (>= m (double (:start-ms open)))) {:beat (max (double (:start open)) (anchor-beat open m)) :pass (:current rec)}
+      (and open (some (fn [[a b]] (and (<= (double a) m) (< m (double b)))) (:closed-ms rec)))
+      {:beat (double (:start open)) :pass (:current rec)}
+      :else {:beat nil :pass nil})))
+
+(defn- trim-anchors [anchors now-ms]
+  (let [cut (- (double now-ms) max-age-ms)
+        older (filterv #(< (double (first %)) cut) anchors)
+        newer (filterv #(>= (double (first %)) cut) anchors)]
+    (if (seq older) (into [(peek older)] newer) newer)))
+
+(defn- open-pass
+  "rec with pass n open at beat start, moment start-ms."
+  [rec n start start-ms r {:keys [at-loop-start? offsets beat-offset]}]
+  (-> rec
+      (assoc-in [:passes n] {:start (double start) :start-ms (double start-ms) :at-loop-start? (boolean at-loop-start?)
+                             :anchors [[(double start-ms) (double start) r]]
+                             :offsets offsets :beat-offset beat-offset
+                             :samples {} :stamps (or (:nil-stamps rec) {})})
+      (assoc :current n :next (inc (long n)) :nil-stamps {})))
+
+(defn- close-pass
+  "rec with its open pass closed at beat end, moment end-ms, as ended. It
+   stays :closing? (stamps can still land in it) until report-closed
+   reports it."
+  [rec end end-ms ended]
+  (let [n (:current rec)
+        p (get-in rec [:passes n])]
+    (-> rec
+        (update-in [:passes n] assoc :end (max (double (:start p)) (double end)) :end-ms (max (double (:start-ms p)) (double end-ms))
+                   :ended ended :closing? true :closed-at (:now-ms rec))
+        (update :closed-ms (fnil conj []) [(:start-ms p) (max (double (:start-ms p)) (double end-ms))])
+        (assoc :current nil))))
+
+(defn- run-offsets
+  "{run own-beats} at moment ms of the session's live vibe cue runs in rt,
+   their own beats (accumulated plus phase offset, as their modulators see
+   them) less what they played since ms."
+  [rt live bpm now-ms ms]
+  (let [back (* (- (double now-ms) (double ms)) (/ (double bpm) 60000.0))]
+    (into {}
+          (keep (fn [run-id]
+                  (when-let [run (get-in rt [:runs run-id])]
+                    [run-id (- (+ (double (:accumulated-beats run 0.0)) (double (:phase-offset run 0.0))) back)])))
+          (keys live))))
+
+(defn- global-at ^double [rt bpm now-ms ms]
+  (- (double (get-in rt [:global :effective-beats] 0.0))
+     (* (- (double now-ms) (double ms)) (/ (double bpm) 60000.0))))
+
+(defn- opening
+  "The extras a pass opening at ms gets: its voices' offsets and the beat
+   offset between the global clock and the show."
+  [rt sess bpm now-ms ms start]
+  {:offsets (run-offsets rt (:live sess) bpm now-ms ms)
+   :beat-offset (- (global-at rt bpm now-ms ms) (double start))})
+
+(defn- restart-moved?
+  "Did a restart that resets the clocks come since the tick before: a new
+   :restart id whose :keep isn't :all (BLACKOUT's while recording)."
+  [state last]
+  (let [{:keys [id keep]} (get-in state [:playback :requests :restart])]
+    (and (some? last) (not= id (:restart-id last)) (not= :all keep))))
+
+(defn- loop-of [show]
+  (let [{:keys [enabled? start duration]} (:loop show)]
+    (when (and enabled? (number? start) (number? duration) (pos? (double duration)))
+      [(double start) (+ (double start) (double duration))])))
+
+(defn- boundary
+  "rec with this tick's boundary found: its open pass closed (a wrap, a
+   jump, a punch-out, a pause, the session's stop) and the next one opened,
+   or the first one opened (02a §4)."
+  [rec state rt sess obs show bpm now-ms o]
+  (let [now (double now-ms)
+        r (rate show bpm)
+        last (:last rec)
+        stop (:stop sess)
+        open (get-in rec [:passes (:current rec)])
+        lp (loop-of show)
+        opening* #(opening rt sess bpm now-ms %1 %2)]
+    (cond
+      ;; The session's stop ends the open pass at the stop's beat
+      (and open stop)
+      (let [m (entry-ms (:t stop) o now)]
+        (assoc (close-pass rec (max (double (:start open)) (anchor-beat open m)) m :stop) :stopped? true))
+
+      stop (assoc rec :stopped? true)
+
+      (:punched? rec) rec
+
+      ;; An open pass, and the show
+      open
+      (let [pos (:pos obs)]
+        (cond
+          (nil? obs)
+          (close-pass rec (:pos last (:start open)) (:ms last now) :paused)
+
+          (or (and (:run last) (not= (:run obs) (:run last)))
+              (and (contains? last :seek-id) (not= (:seek-id obs) (:seek-id last)))
+              (restart-moved? state last))
+          (-> (close-pass rec (:pos last) now :jump)
+              (open-pass (:next rec) pos now r (opening* now pos)))
+
+          (< (double pos) (double (:pos last)))
+          (if (and lp (>= (double (:pos last)) (first lp)) (< (double (:pos last)) (second lp)))
+            (let [[s e] lp
+                  m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
+              (-> (close-pass rec e m :wrap)
+                  (open-pass (:next rec) s m r (assoc (opening* m s) :at-loop-start? true))))
+            (-> (close-pass rec (:pos last) now :jump)
+                (open-pass (:next rec) pos now r (opening* now pos))))
+
+          (and (:chased? sess)
+               (> (Math/abs (- (double pos) (anchor-beat open now))) chase-jump-beats)
+               (> (Math/abs (- (double pos) (+ (double (:pos last)) (* (- now (double (:ms last))) r)))) chase-jump-beats))
+          (-> (close-pass rec (:pos last) (:ms last) :jump)
+              (open-pass (:next rec) pos now r (opening* now pos)))
+
+          (and (:punch sess) (nil? lp) (>= (double pos) (double (second (:punch sess)))))
+          (let [e (double (second (:punch sess)))
+                m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) r))]
+            (assoc (close-pass rec e (min now m) :punch-out) :punched? true))
+
+          :else rec))
+
+      ;; No pass open: one opens when the show is there
+      (nil? obs) rec
+
+      :else
+      (let [pos (double (:pos obs))
+            punch-in (get-in sess [:start :punch-in])
+            first? (empty? (:closed-ms rec))]
+        (cond
+          ;; A seek before the run started can put it far past the
+          ;; punch-in: then the pass opens where the show is, as after a
+          ;; jump, unless that is past the brace's end
+          (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
+          (cond
+            (and (:punch sess) (or (< pos (double (first (:punch sess)))) (>= pos (double (second (:punch sess))))))
+            (cond-> rec (>= pos (double (second (:punch sess)))) (assoc :punched? true))
+            :else (open-pass rec (:next rec 1) pos now r (opening* now pos)))
+
+          (and first? (number? punch-in))
+          (if (>= (+ pos 1e-9) (double punch-in))
+            (let [m (- now (/ (- pos (double punch-in)) r))]
+              (open-pass rec (:next rec 1) punch-in m r
+                         (assoc (opening* m punch-in) :at-loop-start? (boolean (and lp (== (double punch-in) (first lp)))))))
+            rec)
+
+          (and first? (not (:chased? sess)))
+          (let [m (entry-ms (get-in sess [:start :t]) o now)
+                b (max 0.0 (- pos (* (- now m) r)))]
+            (open-pass rec (:next rec 1) b m r (opening* m b)))
+
+          :else (open-pass rec (:next rec 1) pos now r (opening* now pos)))))))
+
+(defn- re-anchor
+  "The open pass's anchors kept on the show's line: a new one, at the tick
+   before, when the show left it (a tempo change, a stall, a chase source
+   setting the position)."
+  [rec obs show bpm now-ms]
+  (let [n (:current rec)
+        p (get-in rec [:passes n])
+        last (:last rec)]
+    (if (or (nil? p) (nil? obs) (nil? last) (> (double (:start-ms p)) (double (:ms last))))
+      (cond-> rec p (update-in [:passes n :anchors] trim-anchors now-ms))
+      (let [pos (double (:pos obs))
+            r (rate show bpm)]
+        (if (> (Math/abs (- pos (anchor-beat p now-ms))) anchor-tolerance)
+          (update-in rec [:passes n :anchors] #(trim-anchors (conj % [(double (:ms last)) (double (:pos last)) r]) now-ms))
+          (update-in rec [:passes n :anchors] trim-anchors now-ms))))))
+
+(defn- new-entries
+  "The log's entries above rec's :stamped-to, oldest first."
+  [log stamped-to]
+  (let [st (long stamped-to)]
+    (reverse (take-while #(> (long (:seq %)) st) (rseq (or (not-empty log) []))))))
+
+(defn- stamp-new
+  "rec with every new entry of log stamped into its pass (or as nil)."
+  [rec log o now-ms]
+  (let [entries (new-entries log (:stamped-to rec 0))]
+    (if (empty? entries)
+      rec
+      (reduce (fn [rec {:keys [seq t]}]
+                (let [{:keys [beat pass]} (stamp rec t o now-ms)]
+                  ;; One before the open pass's start (logged before it
+                  ;; opened, stamped at the tick that opened it) is that
+                  ;; pass's carry, as nil; with none open, the next one's
+                  (-> (cond
+                        (some? beat) (assoc-in rec [:passes pass :stamps seq] beat)
+                        (:current rec) (assoc-in rec [:passes (:current rec) :stamps seq] nil)
+                        :else (assoc-in rec [:nil-stamps seq] nil))
+                      (assoc :stamped-to seq))))
+              rec
+              entries))))
+
+(defn- fader-value [state sess faders slot]
+  (let [v (double (or (get faders slot) 0.0))]
+    (if (and (= :slider-1 slot) (not (true? (get-in state [:chains :effect-chains (:master-cell sess) :active?]))))
+      1.0
+      v)))
+
+(defn- sample-faders
+  "rec with the recorded faders sampled at this tick's beat in the open
+   pass (and the last sample of a pass closing now at its end)."
+  [rec state sess obs faders]
+  (let [slots (keep (fn [[role slot]] (when (contains? (:routes sess) role) slot)) fader-slots)]
+    (if (empty? slots)
+      rec
+      (let [add (fn [samples slot beat v]
+                  (let [pts (get samples slot [])
+                        [_ lv] (peek pts)]
+                    (if (and (seq pts) (< (Math/abs (- (double lv) (double v))) 1e-6))
+                      samples
+                      (assoc samples slot (conj pts [(double beat) (double v)])))))
+            rec (reduce (fn [rec [n p]]
+                          (if (:closing? p)
+                            (update-in rec [:passes n :samples]
+                                       (fn [samples]
+                                         (reduce (fn [s slot]
+                                                   (let [pts (get s slot [])
+                                                         [lb lv] (peek pts)]
+                                                     (if (and (seq pts) (< (double lb) (double (:end p))))
+                                                       (assoc s slot (conj pts [(double (:end p)) (double lv)]))
+                                                       s)))
+                                                 samples slots)))
+                            rec))
+                        rec (:passes rec))]
+        (if-let [n (when obs (:current rec))]
+          (update-in rec [:passes n :samples]
+                     (fn [samples]
+                       (reduce #(add %1 %2 (:pos obs) (fader-value state sess faders %2)) samples slots)))
+          rec)))))
+
+(defn- pass-report [sess n p]
+  {:event/type :recording/pass-ended :session (:id sess) :show-id (:show-id sess) :pass n
+   :span [(:start p) (:end p)] :loop? (and (:at-loop-start? p) (= :wrap (:ended p)))
+   :ended (:ended p) :last? (= :stop (:ended p))
+   :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)})
+
+(defn- report-closed
+  "rec with a report made once for each closed pass whose entries can't
+   come any more: max-age-ms after it closed, since an input is dated at
+   most that far back (02a §3), so one played before a wrap or a jump but
+   logged after it still lands in the pass it was played in. Each report
+   is kept in :reports, and its pass forgotten but its span."
+  [rec sess now-ms]
+  (reduce (fn [rec [n p]]
+            (if (and (:closing? p) (>= (- (double now-ms) (double (:closed-at p now-ms))) max-age-ms))
+              (-> rec
+                  (assoc-in [:reports n] (pass-report sess n p))
+                  (update :passes dissoc n))
+              rec))
+          rec
+          (:passes rec)))
+
+(defn count-in-label
+  "The count-in readout, \"-bar.beat\", left beats before Record's
+   count-in ends: the beat it is in, counted down to the bar line G."
+  [left]
+  (let [beats (max 1 (long (Math/ceil (double left))))]
+    (str "-" (quot (dec beats) 4) "." (inc (mod (dec beats) 4)))))
+
+(defn- live-state
+  "What the editor shows of the session: :count-in, :waiting or :recording."
+  [rec sess obs]
+  (cond
+    (:current rec) :recording
+    (and (empty? (:closed-ms rec)) (nil? obs) (get-in sess [:start :at-global-beat])) :count-in
+    :else :waiting))
+
+(defn clock-step
+  "[rec' reports]: the recording runtime one tick on (02a §4), rec the one
+   before (nil before the session's first tick), with state the tick's app
+   state, rt the show time runtime after this tick's step and inputs
+   {:wall-ms :now-ms :bpm :faders}. In order: the tick's boundary, then the
+   stamps of the entries logged since, then the samples, then a report for
+   each pass that closed, and every report app state hasn't written yet
+   (the same objects, tick after tick). nil and no reports once no session
+   exists."
+  [rec state rt {:keys [wall-ms now-ms bpm faders]}]
+  (let [sess (session state)]
+    (if (nil? sess)
+      [nil []]
+      (let [rec (if (= (:id sess) (:session rec))
+                  rec
+                  {:session (:id sess) :key (:key sess) :passes {} :current nil :next 1
+                   :stamped-to (dec (long (:seq0 sess 1))) :reports {} :nil-stamps {}})
+            show (get-in state (shows/show-path (:show-id sess)))
+            bpm (double (or bpm 120.0))
+            o (when (number? wall-ms) (- (double wall-ms) (double now-ms)))
+            obs (when show (observe state rt sess))
+            rec (assoc rec :now-ms (double now-ms))
+            rec (if show (boundary rec state rt sess obs show bpm now-ms o) (cond-> rec (:stop sess) (assoc :stopped? true)))
+            rec (cond-> rec show (re-anchor obs show bpm now-ms))
+            rec (stamp-new rec (get-in state [:recording :log]) o now-ms)
+            rec (sample-faders rec state sess obs faders)
+            rec (report-closed rec sess now-ms)
+            rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
+                         (not-any? :closing? (vals (:passes rec)))
+                         (not (some :last? (vals (:reports rec)))))
+                  (assoc-in rec [:reports :ended] {:event/type :recording/session-ended :session (:id sess)
+                                                   :count-in? (and (empty? (:closed-ms rec)) (nil? obs))})
+                  rec)
+            written (get-in state [:recording :written] #{})
+            rec (update rec :reports #(into {} (remove (fn [[n _]] (and (number? n) (contains? written [(:id sess) n])))) %))
+            rec (assoc rec
+                       :last (when obs (assoc obs :ms (double now-ms)
+                                              :restart-id (get-in state [:playback :requests :restart :id])))
+                       :state (live-state rec sess obs)
+                       :count-in-at (get-in sess [:start :at-global-beat]))
+            rec (if (= :count-in (:state rec))
+                  (assoc rec :global-beats (double (get-in rt [:global :effective-beats] 0.0)))
+                  (dissoc rec :global-beats))]
+        [rec (into (mapv val (sort-by key (filter (comp number? key) (:reports rec))))
+                   (keep (fn [[k r]] (when-not (number? k) r)))
+                   (:reports rec))]))))
+
+(defn open-pass-quiet
+  "The :pass the render gives the recorded show while rec has a pass open,
+   else nil."
+  [state rec]
+  (when (and rec (:current rec))
+    (when-let [sess (session state)]
+      (when (= (:id sess) (:session rec))
+        (pass-quiet sess)))))
+
+
+;; From a pass to items (02a §5)
+
+(defn- copyable?
+  "Can a clip carry cue's pictures (S-1): not one with its own zone
+   patterns on, nor a grid timeline."
+  [cue]
+  (and (map? cue) (not (zone-pattern-on? cue)) (not (cue-chains/timeline-cue? cue))))
+
+(defn voice-clip
+  "A voice clip of entry's cue from start to end, its own time offset beats
+   in at its start: the cue's items deep-copied, their nested windows moved
+   to its origin (start − offset), at the cue's resolved target (C-2).
+   nil for a cue a clip can't carry (copyable?)."
+  [entry start end offset {:keys [session pass]}]
+  (let [cue (:cue entry)]
+    (when (copyable? cue)
+      (let [origin (- (double start) (double offset))]
+        (-> {:id (random-uuid) :type :group :enabled? true
+             :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name cue (:cell entry)))
+             :items (:items (model/shift-nested-starts {:items (chains/deep-copy-items (vec (:items cue [])))} origin))
+             :target (:target entry)
+             :timeline/start (double start) :timeline/duration (- (double end) (double start))
+             :recorded {:role (:role entry) :voice (:voice entry) :cell (:cell entry) :vibe (:vibe entry)
+                        :session session :pass pass :allow-audience? (boolean (:allow-audience? entry))}}
+            (model/with-offset offset))))))
+
+(defn- press-item [role start end press rec]
+  {:id (random-uuid) :type :press :role role
+   :timeline/start (double start)
+   :timeline/duration (max model/min-clip-length (- (double end) (double start)))
+   :press press :recorded rec})
+
+(defn- carry-of [sess]
+  {:open (:open sess {}) :press (:open-press sess {}) :dark? (boolean (:dark? sess))})
+
+(defn- apply-pre
+  "The carry with an entry from before the pass opened applied."
+  [carry {:keys [kind run role on?] :as e}]
+  (case kind
+    :voice-start (assoc-in carry [:open run] (dissoc e :seq :t))
+    :voice-end (update carry :open dissoc run)
+    :press (assoc-in carry [:press role] (select-keys e [:src :vibe]))
+    :release (update carry :press dissoc role)
+    :blackout (assoc carry :dark? (boolean on?))
+    carry))
+
+(defn pass-takes
+  "{:by-role {role [item …]} :carry :skipped n} for one pass (02a §5): what
+   sess carried open into it, with the report's entries stamped before it
+   (nil) applied, then its own entries in seq order, cut at its end. The
+   carry is what is still open at its end: voices, holds, the dark."
+  [sess log report]
+  (let [{:keys [stamps offsets pass] [s e] :span} report
+        rec {:session (:session report) :pass pass}
+        es (sort-by :seq (filter #(contains? stamps (:seq %)) log))
+        carry (reduce apply-pre (carry-of sess) (filter #(nil? (get stamps (:seq %))) es))
+        in (filter #(some? (get stamps (:seq %))) es)
+        acc0 {:voices (into {} (map (fn [[run entry]] [run {:entry entry :start s :offset (double (get offsets run 0.0))}])) (:open carry))
+              :presses (into {} (map (fn [[role p]] [role (assoc p :start s :continued? true)])) (:press carry))
+              :dark (when (:dark? carry) s)
+              :items [] :skipped 0}
+        add (fn [acc role item] (if item (update acc :items conj [role item]) (update acc :skipped inc)))
+        close-voice (fn [acc run end]
+                      (if-let [{:keys [entry start offset]} (get-in acc [:voices run])]
+                        (-> (if (> (double end) (double start))
+                              (add acc (:role entry) (voice-clip entry start end offset rec))
+                              acc)
+                            (update :voices dissoc run)
+                            (assoc-in [:ended (:voice entry)] (max (double start) (double end))))
+                        acc))
+        close-press (fn [acc role end]
+                      (if-let [{:keys [start src vibe continued?]} (get-in acc [:presses role])]
+                        (-> acc
+                            (update :items conj [role (press-item role start end
+                                                                  (if continued? {:continued? true :src (or src :input)} {:src (or src :input) :vibe vibe})
+                                                                  rec)])
+                            (update :presses dissoc role))
+                        acc))
+        acc (reduce (fn [acc {:keys [kind role run on?] :as entry}]
+                      (let [b (double (get stamps (:seq entry)))]
+                        (case kind
+                          :press (-> (close-press acc role b)
+                                     (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
+                          :release (close-press acc role b)
+                          ;; A voice never starts before the last of its kind
+                          ;; ended in this pass: a late input dated back past
+                          ;; an earlier event (a MIDI release behind a pad's
+                          ;; press) would overlap the two
+                          :voice-start (if (contains? (:voices acc) run)
+                                         acc
+                                         (let [start (double (or (get stamps (:cause entry)) b))
+                                               floor (get-in acc [:ended (:voice entry)])]
+                                           (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
+                                                                        :start (if (and floor (< start (double floor))) (double floor) start)
+                                                                        :offset 0.0})))
+                          :voice-end (close-voice acc run b)
+                          :vibe-change (update acc :items conj
+                                               [:vibe (press-item :vibe b (+ b vibe-change-length)
+                                                                  (cond-> {:to (:to entry) :from (:from entry) :src (:src entry)}
+                                                                    (false? (:pulse? entry)) (assoc :pulse? false))
+                                                                  rec)])
+                          :blackout (if on?
+                                      (cond-> acc (nil? (:dark acc)) (assoc :dark b))
+                                      (if-let [d (:dark acc)]
+                                        (cond-> (assoc acc :dark nil)
+                                          (> b (double d)) (update :items conj [:blackout {:id (random-uuid) :type :blackout
+                                                                                           :timeline/start (double d)
+                                                                                           :timeline/duration (- b (double d))
+                                                                                           :recorded rec}]))
+                                        acc))
+                          acc)))
+                    acc0
+                    in)
+        open-voices (:voices acc)
+        open-presses (:presses acc)
+        acc (reduce #(close-voice %1 %2 e) acc (keys open-voices))
+        acc (reduce #(close-press %1 %2 e) acc (keys open-presses))
+        acc (if-let [d (:dark acc)]
+              (cond-> acc
+                (> (double e) (double d)) (update :items conj [:blackout {:id (random-uuid) :type :blackout
+                                                                          :timeline/start (double d)
+                                                                          :timeline/duration (- (double e) (double d))
+                                                                          :recorded rec}]))
+              acc)]
+    {:by-role (reduce (fn [m [role item]] (update m role (fnil conj []) item)) {} (:items acc))
+     :skipped (:skipped acc)
+     :carry {:open (into {} (map (fn [[run {:keys [entry]}]] [run entry])) open-voices)
+             :open-press (into {} (map (fn [[role p]] [role (select-keys p [:src :vibe])])) open-presses)
+             :dark? (some? (:dark acc))}}))
+
+(defn- take-number [take]
+  (when-let [[_ d] (and (string? (:name take)) (re-find #"^Take (\d+)$" (:name take)))]
+    (parse-long d)))
+
+(defn- take-plan
+  "{track-id {:id :name}}: the takes the pass goes on, one name for all
+   (04 §11.14): the takes reusable-take finds, when every recorded track
+   has one and all came from one earlier pass; else new ones named one
+   more than the highest take number on those tracks."
+  [show track-ids start]
+  (let [by-id (into {} (map (juxt :id identity)) (leaf-tracks (:tracks show)))
+        items (:items show [])
+        reusable (into {} (map (fn [t] [t (takes/reusable-take (:takes (by-id t)) items t start)])) track-ids)
+        origins (into #{} (map #(select-keys (:recorded %) [:session :pass])) (vals reusable))]
+    (if (and (seq track-ids) (every? :recorded (vals reusable)) (= 1 (count origins)))
+      (into {} (map (fn [[t take]] [t {:id (:id take) :name (:name take)}])) reusable)
+      (let [n (inc (long (reduce max 0 (keep take-number (mapcat #(:takes (by-id %)) track-ids)))))
+            name (str "Take " n)]
+        (into {} (map (fn [t] [t {:id (random-uuid) :name name}])) track-ids)))))
+
+(defn- refresh-ids [item]
+  (assoc item :id (random-uuid)))
+
+(defn write-pass
+  "The pass handler's work (02 §7.2), pure: {:state :label :quantize :notice}
+   for report, or nil when it changes nothing (a report of another
+   session, one written already, or one ahead of the pass the session
+   waits for). One add-take per recorded track, in track order, the show
+   written once; the session carries on what is still open, or ends with
+   the last pass."
+  [state report]
+  (let [sess (session state)
+        n (:pass report)
+        written (get-in state [:recording :written] #{})]
+    (when (and sess (= (:session report) (:id sess)) (not (contains? written [(:id sess) n]))
+               (= n (:next-pass sess 1)))
+      (let [show-path (shows/show-path (:show-id sess))
+            show (get-in state show-path)
+            {:keys [by-role carry skipped]} (pass-takes sess (get-in state [:recording :log]) report)
+            leaves (when show (leaf-tracks (:tracks show)))
+            leaf-ids (into #{} (map :id) leaves)
+            track-index (into {} (map-indexed (fn [i t] [(:id t) i])) leaves)
+            routes (:routes sess)
+            dropped (into [] (comp (filter (fn [[_ ts]] (not-any? leaf-ids ts))) (map key)) routes)
+            per-track (reduce (fn [acc [role items]]
+                                (let [ts (filter leaf-ids (get routes role))]
+                                  (reduce (fn [acc [i t]]
+                                            (update acc t (fnil into []) (if (zero? (long i)) items (mapv refresh-ids items))))
+                                          acc
+                                          (map-indexed vector (sort-by #(get track-index %) ts)))))
+                              {}
+                              by-role)
+            order (filterv #(contains? per-track %) (map :id leaves))
+            [s e] (:span report)
+            plan (when show (take-plan show order s))
+            recorded {:session (:id sess) :pass n :ended (:ended report)}
+            quiet (pass-quiet sess)
+            show' (when show
+                    (let [with-takes (reduce (fn [cue t]
+                                               (model/add-take cue t (merge (get plan t)
+                                                                            {:span [s e] :mode (:mode sess) :items (get per-track t)
+                                                                             :recorded recorded :quiet quiet})))
+                                             show
+                                             order)
+                          shown (reduce #(model/apply-op %1 {:op :show-takes :track-id %2 :shown? true}) with-takes order)
+                          len (:timeline/length shown)]
+                      (if (and (number? len) (< (double len) (double e)))
+                        (assoc shown :timeline/length (double e))
+                        shown)))
+            changed? (and show' (not (identical? show show')) (seq order))
+            lane-ids (into #{} (comp (mapcat val) (map :id)) per-track)
+            stamped (set (keys (:stamps report)))
+            rec' (-> (:recording state)
+                     (update :written (fnil conj #{}) [(:id sess) n])
+                     (update :log (fn [log] (filterv #(not (contains? stamped (:seq %))) log))))
+            rec' (if (:last? report)
+                   (assoc rec' :session nil :log [] :written #{})
+                   (update rec' :session merge carry {:next-pass (inc (long n))}))
+            state' (cond-> (assoc state :recording rec')
+                     changed? (assoc-in show-path show'))
+            take-name (when changed? (:name (get plan (first order))))]
+        {:state state'
+         :label (when changed? (str "Record " take-name))
+         :quantize (when (and changed? (number? (:quantize sess)))
+                     {:op :quantize
+                      :clip-ids (into lane-ids
+                                      (comp (filter #(contains? lane-ids (get-in % [:take/source :item-id]))) (map :id))
+                                      (:items show'))
+                      :grid (double (:quantize sess)) :amount 1.0 :starts? true :ends? false
+                      :pass {:span [s e] :loop? (boolean (:loop? report))}})
+         :notice (cond
+                   (seq dropped) (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
+                                      ": its track is gone.")
+                   (pos? (long skipped)) (str skipped (if (= 1 skipped) " cue" " cues")
+                                              " couldn't be copied (a zone pattern or a timeline); its presses are kept."))}))))
+
+(defn- recording-session-of [state id]
+  (let [s (session state)]
+    (when (and s (= id (:id s))) s)))
+
+(defn end-session
+  "The :recording/session-ended handler's work: state without the session
+   and its log, and with :count-in? the show's intent too while it still
+   names the session's run. state itself for another session's report."
+  [state {:keys [session count-in?]}]
+  (let [sess (recording-session-of state session)]
+    (if (nil? sess)
+      state
+      (cond-> (update state :recording assoc :session nil :log [] :written #{})
+        (and count-in? (= (:run sess) (get-in state [:playback :active-cues (:key sess) :run])))
+        (update :playback cue-timing/deactivate-cue (:key sess))))))
+

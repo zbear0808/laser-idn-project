@@ -47,6 +47,9 @@
     :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color :vibe/set-energy
     :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/make-from-rows :vibe/clear-control
     :vibe/add-reaction :vibe/add-master :vibe/add-morph
+    ;; Record's learned control, as a vibe key's Clear (recording, a
+    ;; pass's write and the arm go through: 02-record.md §11 S-5)
+    :recording/clear-control
     ;; They rebuild or re-route the engines
     :projectors/add-manual :projectors/submit-manual-form :projectors/update-settings
     :projectors/update-driver-config :projectors/toggle-enabled

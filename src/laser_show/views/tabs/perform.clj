@@ -94,6 +94,23 @@
                                             (zero? i) (conj "beat-downbeat"))}))
                      (range 4))}))
 
+(defn- rec-label
+  "● REC and the show a recording session records (COUNT-IN while it
+   counts in, FINISHING while its last take is written); nothing without
+   one (performance recording PR-R)."
+  [{:keys [fx/context]}]
+  (let [{:keys [state name]} (fx/sub-ctx context subs/recording-status)]
+    {:fx/type :label
+     :id "vibe-rec"
+     :style-class "vibe-rec"
+     :text (case state
+             :count-in (str "● COUNT-IN · " name)
+             :stopping (str "● FINISHING · " name)
+             :recording (str "● REC · " name)
+             "")
+     :visible (some? state)
+     :managed (some? state)}))
+
 (defn- header
   "The current vibe in its colour, its energy, the lock, whether it may
    reach the audience, the tempo, what a learn waits for, auto-advance (its
@@ -129,6 +146,7 @@
                                :text "AUDIENCE ALLOWED"
                                :visible audience?
                                :managed audience?}
+                              {:fx/type rec-label}
                               {:fx/type :region
                                :h-box/hgrow :always}
                               {:fx/type tempo}]}

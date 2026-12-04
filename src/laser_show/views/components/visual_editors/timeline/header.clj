@@ -15,8 +15,10 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
+            [laser-show.subs :as subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as dnd]
@@ -48,7 +50,24 @@
                                      :inherited (get-in explain [:track-inherits (:id r)])))
    (track-on-set show-id r)))
 
-(defn- context-menu [{:keys [show-id swap-state] :as props} r]
+(defn- records-menu
+  "Records ▸: the roles a leaf track records (performance recording
+   PR-R), one check item each."
+  [show-id idx r]
+  (let [input (set (get-in r [:track :record :input]))]
+    {:fx/type :menu
+     :id (str "timeline-track-records-" idx)
+     :text "Records"
+     :items (mapv (fn [role]
+                    {:fx/type :check-menu-item
+                     :id (str "timeline-track-records-" idx "-" (name role))
+                     :text (recording/role-names role)
+                     :selected (contains? input role)
+                     :on-action {:event/type :recording/set-input :show-id show-id :track-id (:id r)
+                                 :role role :on? (not (contains? input role))}})
+                  recording/roles)}))
+
+(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
         muted? (true? (get-in r [:track :muted?]))]
     {:fx/type :context-menu
@@ -62,7 +81,8 @@
                       :text "Target"
                       :items (target-menu-items props r)}]
               (not folder?)
-              (conj {:fx/type :menu
+              (conj (records-menu show-id idx r)
+                    {:fx/type :menu
                      :text "Colour"
                      :items (mapv (fn [hex]
                                     {:fx/type :menu-item
@@ -172,6 +192,37 @@
                (.setDropCompleted e (some? t))
                (.consume e)))))))
 
+(defn- arm-tip [input recording? armed?]
+  (cond
+    (empty? input) "Arm: choose what this track records first (right-click ▸ Records)"
+    recording? "Recording: the armed tracks are fixed until it stops"
+    armed? "Armed: Record records this track"
+    :else "Arm this track to record"))
+
+(defn- arm-button
+  "Row r's ● Arm (session state): disabled while the track records
+   nothing, and while a session records this show (its routes are fixed
+   when Record starts). A disabled control shows no tooltip, so the hint
+   is on a label around it (timeline-track-arm-hint-<idx>)."
+  [{:keys [show-id armed recording?]} idx r]
+  (let [input (get-in r [:track :record :input])
+        armed? (contains? armed (:id r))
+        tip (arm-tip input recording? armed?)]
+    {:fx/type :label
+     :id (str "timeline-track-arm-hint-" idx)
+     :content-display :graphic-only
+     :padding 0
+     :tooltip {:fx/type :tooltip :text tip}
+     :graphic {:fx/type :toggle-button
+               :text "●"
+               :id (str "timeline-track-arm-" idx)
+               :style-class ["toggle-button" "tl-mute" "tl-arm"]
+               :focus-traversable false
+               :selected armed?
+               :disable (boolean (or (empty? input) recording?))
+               :tooltip {:fx/type :tooltip :text tip}
+               :on-action {:event/type :recording/arm :show-id show-id :track-id (:id r) :armed? (not armed?)}}}))
+
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
@@ -194,7 +245,7 @@
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (context-menu props r)
+      :context-menu (context-menu props idx r)
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]
@@ -233,6 +284,8 @@
                   {:fx/type :region :min-width 6 :pref-width 6})
                 (name-node props r)
                 (target-chip props idx r)
+                (when-not folder?
+                  (arm-button props idx r))
                 {:fx/type :toggle-button
                  :text "M"
                  :id (str "timeline-track-mute-" idx)
@@ -249,7 +302,10 @@
    the show's levels resolve: subs/show-target-explain) :renaming-id
    :swap-state :on-scroll"
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
-  (let [props (assoc props :menu-ctx (target-control/menu-context context))]
+  (let [props (assoc props
+                     :menu-ctx (target-control/menu-context context)
+                     :armed (fx/sub-ctx context subs/armed-tracks show-id)
+                     :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]
     {:fx/type :v-box
      :style-class "tl-header-column"
      :children

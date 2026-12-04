@@ -450,7 +450,10 @@
      what their stage reads (zone-ctx). :audition {track-id take-id}, the
      take lanes that play in place of their tracks' main lanes
      (model/playing-items; the show clock gives it only to the show the
-     editor shows, shows/audition-at). With :item-points? true (the show
+     editor shows, shows/audition-at). :pass, what a recording pass quiets
+     in the show it records ({:tracks :fx? :slots :bed? :blackout?},
+     recording/pass-quiet; the show clock gives it only to that show while
+     a pass is open). With :item-points? true (the show
      clock sets it for a cue whose editor is open), the result's metadata has
      :item-points [[item-id {key points}] …]: each top-level item's (or
      clip's) points by key, before track and global effects, after the zone
@@ -466,7 +469,7 @@
                             (render-context (state/get-raw-state)
                                             (input-store/get-all-continuous-values)
                                             (show-time/global-clock))))
-  ([cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition]}]
+  ([cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition pass]}]
    (ze/log-once :frame-service-generate
                 (format "[zone-debug] generate-frames-by-zone: target=%s effective-beats=%.2f item-count=%d"
                         (pr-str (:target cue-chain))
@@ -477,7 +480,7 @@
          timing-ctx (assoc timing-ctx :defer-final-xy! defer-final!)
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
-         items (model/playing-items cue-chain {:audition audition})
+         items (model/playing-items cue-chain {:audition audition :pass pass})
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if-let [loop-config (:loop cue-chain)]

@@ -298,7 +298,8 @@
 
 (defn- reset-session
   "Reset state that refers to the previous document (playback, what vibe
-   mode is doing, what the keys hold, selection, list UI, dialogs, the
+   mode is doing, recording's arm and session (its options are kept),
+   what the keys hold, selection, list UI, dialogs, the
    status bar's notice, the Vibes tab's selection, the Shows tab's
    selection, edit and banner (its search and sort are kept), the timeline
    editor's views, a pending zone map
@@ -315,6 +316,10 @@
       (assoc :playback (:playback initial))
       (update :trigger-runtime clear-input-holds)
       (assoc :vibe-runtime (:vibe-runtime initial))
+      ;; Recording's arm and session belong to the show that went; its
+      ;; options are the performer's, as the timeline prefs are
+      (assoc :recording (assoc (:recording initial) :settings (get-in state [:recording :settings]
+                                                                      (get-in initial [:recording :settings]))))
       (assoc :list-ui (:list-ui initial))
       (assoc :history (:history initial))
       (assoc :project (:project initial))

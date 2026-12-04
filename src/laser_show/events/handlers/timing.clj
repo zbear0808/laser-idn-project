@@ -84,8 +84,12 @@
 
 (defn- commit-pending-switch
   "state with a pending zone map switch landed now (zones plan Z4, 06
-   SQ-2): a restart puts the global clock back to beat 0, and the beat it
-   waits for belongs to the old count."
+   SQ-2), at every transport Stop and Retrigger: a restart puts the global
+   clock back to beat 0, and the beat it waits for belongs to the old
+   count. BLACKOUT's stop while a recording session exists restarts no
+   clock ({:keep :all}), so the beat would still come; it lands now
+   anyway, in the dark, as at any Stop before recording existed: nothing
+   is drawn until the release, which draws with the map then in use."
   [state]
   (if-let [pending (get-in state [:zone-map :pending])]
     (zone-maps/commit state (:map pending))
@@ -101,12 +105,21 @@
 
 (defn- handle-transport-stop
   "Stop playback and restart every clock (the global one and each cue's); a
-   pending zone map switch, and a pattern pads' one, land now."
-  [{:keys [state]}]
+   pending zone map switch, and a pattern pads' one, land now. BLACKOUT's
+   stop (:reason :blackout) while a recording session counts in, waits or
+   records asks for a restart that resets no clock ({:keep :all},
+   02-record.md §11 S-2): the recorded show counts on undrawn, and the beat
+   squares stay on its bars; its new id still refuses what was decided
+   before it."
+  [{:keys [state reason]}]
   {:state (-> state
               (assoc-in [:playback :playing?] false)
               (assoc-in [:playback :active-cue] nil)
-              (request :restart)
+              (request :restart (if (and (= :blackout reason)
+                                         (some? (get-in state [:recording :session]))
+                                         (nil? (get-in state [:recording :session :stop])))
+                                  {:keep :all}
+                                  {}))
               (commit-pending-switch)
               (commit-pending-style))})
 

@@ -49,6 +49,7 @@
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
 
@@ -70,7 +71,8 @@
    :chase {}
    :applied {}
    :sent {}
-   :vibe-sent {}})
+   :vibe-sent {}
+   :recording nil})
 
 (defonce ^{:doc "Show time ({:tick :t0-ns :global :pulse-clock :pulses {source stamp}
                  :runs {run-id timing} :failed {key message} (the runs, advance, and
@@ -79,6 +81,8 @@
                  :start and :source (:mtc, or :djlink with :player and :deck)}
                  :applied {kind request-id}
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
+                 :recording (recording/clock-step's runtime: the session's passes,
+                 stamps and reports, nil without a session)
                  :routing-cache {:inputs :routing}}, the last routing and what it
                  was worked out from, routing.rig/cached-routing). Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
@@ -129,12 +133,18 @@
   "Transport Stop and Retrigger restart every clock; a tap aligns the beat
    phase to the nearest whole beat; Link shifts the phase targets. Timelines
    keep their position through align and shift. None of them touches the
-   pulse clock, so a press keeps its age."
+   pulse clock, so a press keeps its age. A restart with :keep :all
+   (BLACKOUT's stop while a recording session exists, 02-record.md §11
+   S-2) resets nothing: every run and the global clock count on undrawn;
+   its id still counts as applied, and refuses in app state what was
+   decided before it."
   [runtime kind request]
   (case kind
-    :restart (-> runtime
-                 (update :global cue-timing/reset-global-clock)
-                 (update :runs update-vals cue-timing/reset-cue-timing))
+    :restart (if (= :all (:keep request))
+               runtime
+               (-> runtime
+                   (update :global cue-timing/reset-global-clock)
+                   (update :runs update-vals cue-timing/reset-cue-timing)))
     :align (-> runtime
                (update :global cue-timing/align-global-clock-phase)
                (update :runs update-vals cue-timing/align-cue-timing-phase))
@@ -164,14 +174,36 @@
   [intent cue]
   (or (:chasing? intent) (playback/chases? cue)))
 
+(defn- global-now
+  "The global clock's effective beats run on to now-ms at bpm."
+  ^double [global bpm now-ms]
+  (let [last-ms (:last-frame-time global)]
+    (+ (effective-beats global)
+       (if (number? last-ms)
+         (* (max 0.0 (- (double now-ms) (double last-ms))) (/ (double bpm) 60000.0))
+         0.0))))
+
+(defn- waits?
+  "Does the intent wait for its global beat (:at-global-beat G, Record's
+   count-in, 02-record.md §7.1) at global beats g, with no run yet?"
+  [runs intent g]
+  (and (number? (:at-global-beat intent))
+       (nil? (get runs (:run intent)))
+       (< (double g) (double (:at-global-beat intent)))))
+
 (defn- run-for
   "The run the intent names (started now if the runtime doesn't have it yet),
-   at the intent's key, with its pause, decay and seek applied."
-  [runs global k intent now-ms]
-  (let [run (or (get runs (:run intent))
+   at the intent's key, with its pause, decay and seek applied. One that
+   waits for a global beat G starts once the global clock, run on to now,
+   has reached it, at :start-beat plus how far the clock is past G, so its
+   beats sit on the global grid."
+  [runs global k intent now-ms g]
+  (let [G (:at-global-beat intent)
+        run (or (get runs (:run intent))
                 (cue-timing/start-timing now-ms (effective-beats global)
                                          {:timeline? (:timeline? intent)
-                                          :start-beat (:start-beat intent)}))
+                                          :start-beat (cond-> (double (or (:start-beat intent) 0.0))
+                                                        (number? G) (+ (- (double g) (double G))))}))
         run (cond-> (assoc run
                            :cell k
                            :paused? (boolean (:paused? intent)))
@@ -190,25 +222,39 @@
   "Runs for exactly the intents in app state: new ones start, moved ones keep
    their position, the rest go. Cues driven by timecode are the chase's."
   [runtime state now-ms]
-  (let [{:keys [runs global]} runtime]
+  (let [{:keys [runs global]} runtime
+        g (global-now global (double (or (ex/bpm state) 120.0)) now-ms)]
     (assoc runtime :runs
            (reduce-kv (fn [acc k intent]
-                        (if (or (nil? (:run intent)) (chased? intent (shows/cue-at state k)))
+                        (if (or (nil? (:run intent)) (chased? intent (shows/cue-at state k)) (waits? runs intent g))
                           acc
-                          (assoc acc (:run intent) (run-for runs global k intent now-ms))))
+                          (assoc acc (:run intent) (run-for runs global k intent now-ms g))))
                       {}
                       (or (get-in state [:playback :active-cues]) {})))))
 
 (def ^:private no-loop {:enabled? false :start 0.0 :duration 4.0})
 
+(defn- recorded-key
+  "The key of the show a recording session records in state, while that
+   show doesn't loop: it plays on past its end until the session's last
+   pass is written (02-record.md §4), as an empty show must to be recorded
+   into at all."
+  [state]
+  (when-let [{:keys [key show-id]} (recording/session state)]
+    (when-not (get-in state [:chains :shows show-id :loop :enabled?])
+      key)))
+
 (defn- advance-run
-  "run one tick on to now-ms, at its cue's tempo, loop and timeline length."
-  [run state bpm resync-rate now-ms]
+  "run one tick on to now-ms, at its cue's tempo, loop and timeline length
+   (none for the show a session records, recorded-key)."
+  [run state bpm resync-rate now-ms past-end]
   (let [chain (shows/cue-at state (:cell run))]
     (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
                                   (get chain :loop no-loop)
                                   (when (and (:timeline? run) chain)
-                                    (playback/timeline-cfg chain)))))
+                                    (if (= past-end (:cell run))
+                                      {:length nil}
+                                      (playback/timeline-cfg chain))))))
 
 (defn- advance
   "Every clock to now-ms: the global clock and the pulse clock at the global
@@ -221,10 +267,11 @@
   [runtime state bpm now-ms]
   (let [resync-rate (ex/resync-rate state)
         failed (volatile! nil)
+        past-end (recorded-key state)
         runs (update-vals (:runs runtime)
                           (fn [run]
                             (try
-                              (advance-run run state bpm resync-rate now-ms)
+                              (advance-run run state bpm resync-rate now-ms past-end)
                               (catch Throwable e
                                 (vswap! failed assoc (:cell run) (output-errors/message e))
                                 (assoc run :last-frame-time now-ms)))))
@@ -477,7 +524,11 @@
       state's, so a cue removed, replaced or no longer following is gone
       from this tick on; a follower that throws goes dark, and the others
       go on;
-   6. reports for app state, each at most every report-interval-ms.
+   6. the recording session's step (recording/clock-step, 02a §4): where
+      its passes close and open, the stamps of what was logged since, its
+      fader samples (inputs' :wall-ms, the wall clock read with the tick's
+      state, and :faders, the tick's fader values), and its reports;
+   7. reports for app state, each at most every report-interval-ms.
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
   [runtime state inputs now-ms]
@@ -489,7 +540,15 @@
                (stamp-pulses state)
                (chase state inputs bpm now-ms)
                (update :tick inc))
-        [sent reports] (due-reports (:sent rt) (pending-reports rt state (:failed runtime)) now-ms)]
+        [rec rec-reports] (if (or (:recording rt) (recording/session state))
+                            (recording/clock-step (:recording rt) state rt
+                                                  {:wall-ms (:wall-ms inputs) :now-ms now-ms :bpm bpm
+                                                   :faders (:faders inputs)})
+                            [nil nil])
+        rt (assoc rt :recording rec)
+        [sent reports] (due-reports (:sent rt) (cond-> (pending-reports rt state (:failed runtime))
+                                                 (seq rec-reports) (concat rec-reports))
+                                    now-ms)]
     {:runtime (assoc rt :sent sent)
      :reports reports}))
 
@@ -611,7 +670,10 @@
                  engines compose from) :engine-inputs (multi-engine/engine-inputs: each
                  laser's calibration and safety zone, the test pattern, Identify, BLACKOUT
                  and the tick's wall clock, all from the tick's read of app state)
-                 :projector-ctx :preview (delay …) :render-us}."}
+                 :projector-ctx :preview (delay …) :render-us
+                 :recording (the runtime's :recording: a session's passes and
+                 stamps, its :state :count-in, :waiting or :recording and
+                 :count-in-at, for the editor's overlay and readout; nil without one)}."}
   !snapshot
   (atom nil))
 

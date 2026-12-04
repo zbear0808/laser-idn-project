@@ -333,6 +333,26 @@
                     :input-event {:type type :source :midi :channel 0 :note 36 :timestamp timestamp}
                     :time 99999}))
 
+(deftest unknown-action-plays-nothing-test
+  (testing "a binding whose :type this build doesn't know plays nothing, press or release: what an older build does with a newer show's bindings (02-record.md §0). Pinned with {:type :record} before R1 gave it a branch; now with R2's {:type :capture}"
+    (doseq [action [{:type :capture} {:type :capture :behavior :momentary}]]
+      (let [state (pad-state action)
+            pressed (pad state :note-on 1000)
+            released (pad (:state pressed) :note-off 1090)]
+        (is (nil? (:dispatch pressed)) (pr-str action))
+        (is (nil? (:dispatch released)) (pr-str action))))))
+
+(deftest record-binding-toggles-test
+  (let [[input] (osc/osc-msg->events {:path "/record" :args [1.0]} osc/default-mappings)
+        state {:config {:input {:trigger-map {{:source :osc :id :record} {:type :record}}}}
+               :trigger-runtime {:held-inputs #{} :active-triggers {}}}
+        pressed (triggers/handle-input {:state state :input-event input :time 99999})]
+    (is (= {:event/type :recording/toggle :input-time (:timestamp input)}
+           (select-keys (:dispatch pressed) [:event/type :input-time]))
+        "OSC /record, as the library delivers it: Record, timed by the input")
+    (is (= {:type :record} (get-in pressed [:dispatch :source-trigger])) "so its own event gets no undo step")
+    (is (empty? (get-in pressed [:state :trigger-runtime :held-inputs])) "no held-input bookkeeping")))
+
 (deftest vibe-action-maps-press-and-release-test
   (let [state (pad-state {:type :vibe :role :hit})
         pressed (pad state :note-on 1000)
@@ -798,6 +818,8 @@
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :zone-map/press :pattern-pads/press :pattern-pads/step
     :transport/stop :timing/tap-tempo
+    ;; Record's learned control (performance recording PR-R)
+    :recording/toggle
     ;; The legacy {:type :apply-preset}'s, which nothing routes
     ;; (plans/2026-12-03-improvement-review/02 #7): what becomes of it is
     ;; decision 17 of that review's 00 §6. The routing contract test lists
@@ -833,7 +855,7 @@
   (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
     (concat
      (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all :blackout
-                 :tap-tempo :start-timeline :stop-timeline :apply-preset :no-such-type]
+                 :tap-tempo :start-timeline :stop-timeline :apply-preset :record :no-such-type]
            target targets
            behavior [nil :momentary :follow :retrigger :toggle :one-shot :quantized-decay]]
        (cond-> {:type type :target target} behavior (assoc :behavior behavior)))

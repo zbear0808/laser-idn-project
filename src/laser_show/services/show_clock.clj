@@ -67,6 +67,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.rotation :as rotation]
@@ -132,21 +133,26 @@
    (zone-ctx: the routing's refs and lasers, the pattern pads' style); a cue
    whose editor is open also counts its items' points (:item-points?), and
    a show the timeline editor shows plays its audition (:audition,
-   shows/audition-at).
+   shows/audition-at), and the show a recording pass records leaves out
+   what the pass quiets (:pass, recording/open-pass-quiet: monitoring,
+   02-record.md §11).
    Calibration gets the same input values and no presses."
-  [state input-values global-clock runs pulses zone-ctx]
+  [state input-values global-clock runs pulses zone-ctx rec]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
     (let [bpm (double (or (ex/bpm state) 120.0))
           t0 (System/nanoTime)
           render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
           edited (edited-cells state)
+          pass (recording/open-pass-quiet state rec)
+          pass-key (when pass (:key rec))
           cues (mapv (fn [run]
                        (let [audition (shows/audition-at state (:cell run))]
                          {:cell (:cell run) :run (:run run)
                           :zone-frames (render-cue run bpm (cond-> render-ctx
                                                              (contains? edited (:cell run)) (assoc :item-points? true)
-                                                             audition (assoc :audition audition)))}))
+                                                             audition (assoc :audition audition)
+                                                             (and pass (= pass-key (:cell run))) (assoc :pass pass)))}))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
@@ -283,6 +289,9 @@
    reset. Returns the snapshot."
   [now-ns]
   (let [state (state/get-raw-state)
+        ;; Every entry the recording log holds now is older than this read
+        ;; (02a §3): it joins the wall clock to now-ms
+        wall-ms (System/currentTimeMillis)
         ;; The tick's one read of the input store, each fader where the
         ;; control learned for it now puts it (vibes.faders/tick-inputs):
         ;; the Map cycle, every cue and calibration read these input values,
@@ -295,7 +304,9 @@
         ;; out on :djlink/decks; each deck's position comes from its
         ;; runtime entry, read at this tick's now-ns (only lookups here)
         chase-inputs {:mtc mtc-pos
-                      :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)}
+                      :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
+                      :wall-ms wall-ms
+                      :faders (:faders inputs)}
         before @show-time/!runtime
         t0 (or (:t0-ns before) now-ns)
         now-ms (/ (- (long now-ns) (long t0)) 1e6)
@@ -316,7 +327,8 @@
         _ (reset! show-time/!runtime runtime)
         playing? (boolean (get-in state [:playback :playing?]))
         {:keys [cues] :as rendered} (render state input-values (:global runtime)
-                                            (when playing? (show-time/active-runs state runtime)) pulses zone-ctx)
+                                            (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
+                                            (:recording runtime))
         snapshot (show-time/publish! (assoc rendered
                                             :at-ns (System/nanoTime)
                                             :playing? playing?
@@ -325,6 +337,7 @@
                                             :djlink-player (show-time/djlink-player runtime)
                                             :pulses pulses
                                             :faders (:faders inputs)
+                                            :recording (:recording runtime)
                                             :routing (cond-> routing cycle (assoc :cycle cycle))
                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
                                             :engine-inputs (multi-engine/engine-inputs state (System/currentTimeMillis))

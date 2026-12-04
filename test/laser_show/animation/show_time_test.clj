@@ -1657,3 +1657,76 @@
       (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
         (is (= [S1 S2] (map :cell (failures reports))))
         (is (= #{S1 S2} (set (keys (:failed rt)))))))))
+
+
+;; Recording (performance recording PR-R, 02-record.md §8 R1.3)
+
+(def ^:private b-show #uuid "00000000-0000-0000-0000-0000000000b1")
+
+(defn- b-state
+  "A pure state: show b-show (16 beats unless extra says), 120 BPM, intents
+   as given."
+  [extra intents]
+  (-> (domains/build-initial-state)
+      (assoc-in [:timing :bpm] 120.0)
+      (assoc-in [:chains :shows b-show] (timeline extra))
+      (assoc-in [:playback :active-cues] intents)
+      (assoc-in [:playback :playing?] true)))
+
+(defn- b-ticks
+  "runtime after ticks of 1000/60 ms from from-ms to to-ms on state."
+  [runtime state from-ms to-ms]
+  (reduce (fn [rt t] (:runtime (show-time/step rt state nil t)))
+          runtime
+          (range from-ms (+ to-ms 1e-9) (/ 1000.0 60))))
+
+(deftest at-global-beat-starts-on-the-grid-test
+  (let [K (shows/play-key b-show)
+        idle (b-ticks show-time/initial-runtime (b-state {} {}) 0.0 31700.0)
+        g (show-time/global-beats idle)
+        state (b-state {} {K {:run :r9 :timeline? true :start-beat 8.0 :at-global-beat 64.0}})]
+    (is (< 63.0 g 64.0) (str "global " g))
+    (let [waiting (b-ticks idle state 31716.7 31950.0)]
+      (is (nil? (get-in waiting [:runs :r9])) "no run before the global clock reaches G")
+      (let [rt (b-ticks waiting state 31966.7 33000.0)
+            run (get-in rt [:runs :r9])
+            frac (fn [x] (- x (Math/floor x)))]
+        (is (some? run))
+        (is (< (Math/abs (- (frac (:accumulated-beats run)) (frac (show-time/global-beats rt)))) 1e-6)
+            "the show's beats minus the global beats' fraction is constant: it sits on the grid")
+        (is (< (Math/abs (- (- (:accumulated-beats run) 8.0) (- (show-time/global-beats rt) 64.0))) 1e-6))))))
+
+(deftest recorded-show-plays-past-its-end-test
+  (let [K (shows/play-key b-show)
+        state (b-state {:items [] :timeline/length nil} {K {:run :r1 :timeline? true :start-beat 0.0}})
+        session {:id :rec-1 :show-id b-show :key K :run :r1 :routes {:hit #{:t}} :mode :replace :start {:t 0 :mode :playing}}
+        without (b-ticks show-time/initial-runtime state 0.0 500.0)
+        with (b-ticks show-time/initial-runtime (assoc-in state [:recording :session] session) 0.0 500.0)]
+    (is (:ended? (get-in without [:runs :r1])) "probe 7: an empty show ends on its first tick")
+    (is (not (:ended? (get-in with [:runs :r1]))) "recording, it plays on past its end")
+    (is (< 0.9 (get-in with [:runs :r1 :accumulated-beats])))))
+
+(deftest blackout-restart-resets-no-clock-test
+  (let [K (shows/play-key b-show)
+        state (b-state {} {K {:run :r1 :timeline? true :start-beat 4.0}})
+        rt (b-ticks show-time/initial-runtime state 0.0 1000.0)
+        pos (get-in rt [:runs :r1 :accumulated-beats])
+        g (show-time/global-beats rt)
+        kept (b-ticks rt (assoc-in state [:playback :requests :restart] {:id :x1 :keep :all}) 1016.7 1016.7)
+        reset (b-ticks rt (assoc-in state [:playback :requests :restart] {:id :x2}) 1016.7 1016.7)]
+    (is (< pos (get-in kept [:runs :r1 :accumulated-beats])) "the show counts on")
+    (is (< g (show-time/global-beats kept)) "and the global clock")
+    (is (= :x1 (get-in kept [:applied :restart])) "its id counts as applied")
+    (is (< (get-in reset [:runs :r1 :accumulated-beats]) 0.1) "one without :keep: probe 5, back to 0")
+    (testing "its new id still refuses an end decided before it"
+      (let [s (assoc-in state [:playback :requests :restart] {:id :x1 :keep :all})]
+        (is (not= (cue-timing/position-ids (:playback state) K) (cue-timing/position-ids (:playback s) K)))))))
+
+(deftest no-session-step-is-unchanged-test
+  (let [K (shows/play-key b-show)
+        state (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+        rt (b-ticks show-time/initial-runtime state 0.0 500.0)
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms 1e12 :faders {:slider-1 0.3}} 516.7)]
+    (is (nil? (:recording runtime)))
+    (is (= (:runtime (show-time/step rt state nil 516.7)) runtime) "the new inputs change nothing without a session")
+    (is (empty? reports))))

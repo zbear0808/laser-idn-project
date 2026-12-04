@@ -116,7 +116,7 @@
 (def ^:private quiet-action?
   "These bindings skip generic held-input and active-trigger bookkeeping.
    A keyboard press still keeps its action for the matching release."
-  #{:vibe :vibe-select :zone-map :pattern-pad :zone-step})
+  #{:vibe :vibe-select :zone-map :pattern-pad :zone-step :record})
 
 (defn- vibe-event
   "A role hears its press and its release, timed by the input (the
@@ -155,6 +155,12 @@
       (= :zone-step type)
       (when (pressed? input-event)
         {:event/type :pattern-pads/step :src :input :input-time (:timestamp input-event)})
+
+      ;; Record (performance recording PR-R): a press toggles it, timed by
+      ;; the input; its release does nothing
+      (= :record type)
+      (when (pressed? input-event)
+        {:event/type :recording/toggle :input-time (:timestamp input-event)})
 
       (and (= :momentary (:behavior action))
            (#{:trigger-cue :trigger-effect :toggle-show} type))

@@ -24,6 +24,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders])
   (:import [java.awt BasicStroke Color Font Graphics2D RenderingHints]
@@ -258,12 +259,15 @@
    (frame-service/generate-frames-by-zone) at its run's timing and its
    tempo, with the tick's one render context, a grid cell's with its
    column's default target, a show the editor shows with its audition
-   (shows/audition-at); and the context the projector effects run at,
+   (shows/audition-at), the show a recording pass records without what
+   the pass quiets (recording/open-pass-quiet, rec the runtime's
+   :recording); and the context the projector effects run at,
    the first run's timing at the global tempo with the tick's input values
    (nil with no run). {:cues [{:cell :run :zone-frames} …] :projector-ctx}"
-  [state input-values global runs pulses zone-ctx]
+  [state input-values global runs pulses zone-ctx rec]
   (let [bpm (double (or (ex/bpm state) 120.0))
-        render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)]
+        render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
+        pass (recording/open-pass-quiet state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] timing :cue-timing}]
                    (let [ctx (assoc (cue-timing/get-cue-timing-context timing (playback/cue-bpm cue-chain bpm))
                                     :input-values (:input-values render-ctx)
@@ -274,7 +278,8 @@
                       :run run
                       :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx
                                                                           (cond-> (assoc render-ctx :column-target column-target)
-                                                                            audition (assoc :audition audition)))}))
+                                                                            audition (assoc :audition audition)
+                                                                            (and pass (= cell (:key rec))) (assoc :pass pass)))}))
                  runs)
      :projector-ctx (when (seq runs)
                       (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
@@ -295,7 +300,8 @@
         map-id (zone-maps/effective-map-id state beats (cycle-map state global input-values pulses beats))
         routing (rig/routing (rig/routing-inputs state map-id))
         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
-        {:keys [cues] :as rendered} (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx)]
+        {:keys [cues] :as rendered} (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx
+                                             (:recording runtime))]
     (assoc rendered
            :routing routing
            :playing? (boolean (get-in state [:playback :playing?]))
