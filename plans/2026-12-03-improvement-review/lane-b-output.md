@@ -1,6 +1,6 @@
 # Lane B · output: start-up, the lit walk, the scan rate, the scorecard
 
-**Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 04 #3, #6, #11, #14, #15; 04 QW1, QW2, QW3, MR5 step 1; overview items 1.15, 0.4, 1.4, 0.5
 
 ## Start here
@@ -12,9 +12,15 @@ Lane B of the 2026-12-03 improvement review (`00-overview.md` § 3, § 4; `04-ou
 3. **1.4** · the scan rate stays in the driver's range (tier 1, tightening: `Safety-reviewed:`);
 4. **0.5** · the scorecard counts each projector's path (tier 0, baselines only).
 
-Items 1.15, 0.4 and 1.4 are built (their As built below). Next is item 0.5: the three scorecard metrics and their baselines.
+All four are built (each item's As built below); none stopped. Next is the integrator's merge.
 
-Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEEDS=200 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` in the background (items 1.15 and 0.4 change the walk), the full unit and UI suites on the merged tree, and the `^:timing` walk (`output-runtime-walk-timing-test`) once no lane runs. Expected meeting points: `scorecard_test.clj` and `scorecard.edn` with lane D's `:calibration`; `routing/rig.clj` with `zones-revisions/zv0`.
+Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEEDS=200 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` in the background (items 1.15 and 0.4 change the walk); the full unit and UI suites on the merged tree; the `^:timing` walk (`output-runtime-walk-timing-test`) once no lane runs.
+
+Where this lane meets others:
+- `test/laser_show/perf/scorecard_test.clj` and `scorecard.edn`, with lane D's `:calibration`: both append to `count-metrics` and `:bytes-per-call`; keep both. The report's `%-10s` column is narrower than the new names (and `calibration`): left for the merge, so the two lanes don't both change that line.
+- `test/laser_show/backend/output_runtime_walk_test.clj`, if lane A's effect-key checks reach the walks: this lane changed `walk-driver`, the walk clock, `next-step`, `run-step!`, `unsettled`, `check-on`, `check` and `walk`'s `failure`.
+- `routing/rig.clj` with `zones-revisions/zv0`: one commit, `ee548180` (`routing-keys`, `routing-inputs`, the `:scan-rate` line, the ns's requires).
+- For lane E, not changed here: the projector settings' rate field shows the stored rate (`views/tabs/projectors.clj:188`: P4's 60,000, or 25,000 without one), while the engine and the routing now run at it kept in the driver's range (30,000; the card's load meter already reads the routing's). It only differs for a rate stored outside the range, from a rig file or an add-on update: the field's own edits are clamped (`:239`), and Add Manual and Scan store the driver's default.
 
 ## Item 1.15 · Each projector starts on its own (04 #6, #15, QW1)
 
@@ -106,3 +112,7 @@ Their baselines go in `test/laser_show/perf/scorecard.edn`, counted by the score
 **Tests:** `laser-show.perf.scorecard-test/allocation-scorecard-test` (`clj -M:mac-arm:test scorecard`), with checks of the inputs: each frame has its 1,000 points' worth, the blocked frame has dark points the plain one hasn't, the pin moves the points, and nothing fails.
 
 ### As built
+- `23f4da71`: `b-projector-frame` builds the tick as the show clock does (`rig/routing`, `multi-engine/engine-inputs`) from a state of its own, and counts `#'multi-engine/projector-frame`; `b-blocked-zone` (limit `[-0.9 -0.9 0.9 0.9]`, blocked `[[-0.3 -1.0 0.3 -0.5]]`, which the radius-0.8 circle's bottom crosses) and `b-corner-pin` (a keystone). The three sit together at the end of `count-metrics` and of `:bytes-per-call`.
+- Bytes per call, escape analysis off, the same to the byte in two runs (macOS arm64, Homebrew 25.0.5): `:projector-frame` 11,946 (P8 11,944), `:projector-frame-blocked` 2,737,346 for 1,007 points out (P8 2,752,720, another zone), `:projector-frame-pin` 1,115,506 (P8 1,115,504). `clj -M:mac-arm:test scorecard`: 25 assertions, 0 failures.
+- The old four count slightly over their baselines on this JDK build (chain-1fx 320,386, +0.1 %; tick 10,362,437, +0.1 %), and the same at `47434a57` (chain-1fx 320,386, tick 10,362,197): not this lane's, inside the 15 %, left alone.
+- Counted on macOS arm64 only (`scorecard.edn` says so): CI's Linux run is the first on x86-64; the old metrics were the same to the byte there, so these are expected to be too (*unverified*).
