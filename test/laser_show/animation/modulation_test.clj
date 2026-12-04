@@ -1013,16 +1013,15 @@
 (deftest midi-channel-is-the-editors-channel-test
   ;; The editor offers Channel 1-16 (modulators.clj's midi-params), and the
   ;; input store keys a CC by midi-clj's channel, 0-15 (input.midi, the
-  ;; input mapper): Channel n is the store's n - 1. It read the editor's n,
-  ;; with a fallback between 1 and 0 (review 03 #5)
+  ;; input mapper): Channel n is the store's n - 1
   (let [eval-midi (get mod-eval/modulator-evaluators :midi)
         cc (fn [channel] {:type :midi :channel channel :cc 7 :min 0.0 :max 1.0})]
     (doseq [[channel input why]
-            [[1 {[:midi 0 7] 0.8} "Channel 1 follows MIDI channel 1"]
+            [[1 {[:midi 0 7] 0.8} "review 03 #5: Channel 1 follows MIDI channel 1"]
              [2 {[:midi 1 7] 0.8 [:midi 2 7] 0.3} "Channel 2 follows MIDI channel 2, not 3"]
              [16 {[:midi 15 7] 0.8} "Channel 16 follows MIDI channel 16"]
              [1 {[:midi 0 7] 0.8 [:midi 1 7] 0.3} "Channel 1 follows MIDI channel 1, not 2"]
-             [0 {[:midi 0 7] 0.8} "a hand-made :channel 0 reads MIDI channel 1, as it did"]]]
+             [0 {[:midi 0 7] 0.8} "a hand-made :channel 0 reads MIDI channel 1, so old files still work"]]]
       (is (approx= 0.8 (eval-midi (cc channel) {:input-values input}) 1e-9) why))
     (testing "nothing on its own channel: its :min, whatever another channel sends"
       (is (approx= 0.0 (eval-midi (cc 2) {:input-values {[:midi 2 7] 0.8 [:midi 0 7] 0.8}}) 1e-9))

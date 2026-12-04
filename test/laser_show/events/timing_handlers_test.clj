@@ -345,13 +345,14 @@
 
 
 (deftest run-failed-reports-the-output-error-test
-  ;; show-time's run reports (review 03 #4): a run the clock couldn't step
-  ;; is an output error under its key, and the handler writes no app state
+  ;; show-time's run reports: a run the clock couldn't step is an output
+  ;; error under its key, and the handler writes no app state
   (let [sk (shows/play-key #uuid "00000000-0000-0000-0000-0000000000f2")
         message "java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Number"
         failed {:event/type :show-clock/run-failed :cell sk :message message}
         runs-again (assoc failed :message nil)]
-    (is (= {:output/error {:key [:run sk] :message message}} (timing/handle (assoc failed :state {}))))
+    (is (= {:output/error {:key [:run sk] :message message}} (timing/handle (assoc failed :state {})))
+        "review 03 #4: the run's key, and why")
     (is (= {:output/error {:key [:run sk] :message nil}} (timing/handle (assoc runs-again :state {}))) "it runs again")
     (testing "through the pipeline, the effect reports it, then clears it"
       (state/init-state! (domains/build-initial-state))

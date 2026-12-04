@@ -216,29 +216,35 @@
   (let [keyframes (get keyframe-mod :keyframes [])]
     (into #{} (mapcat (comp keys :params) keyframes))))
 
+(defn- first-of
+  "[v] for the first value of key k in keyframes that is (pred v), or nil."
+  [keyframes k pred]
+  (some (fn [kf]
+          (let [v (get-in kf [:params k])]
+            (when (and (some? v) (pred v)) [v])))
+        keyframes))
+
 (defn- create-spatial-keyframe-params
-  "The params a spatial keyframe animation gives an effect: each key whose
+  "The params a spatial keyframe animation gives an effect, from its
+   keyframes in position order, as the evaluators read them: each key whose
    value is a number in every keyframe as a synthetic per-point modulator
    config, which make-param-resolver evaluates at each point; every other
-   key (a choice, a flag) as it is in the first keyframe (the editor keeps
-   them in position order), for the effect reads such a value straight
-   from its params, and only numbers interpolate (review 03 #7).
+   key as its first number, so text or a keyframe that lacks the key costs
+   that key its animation alone, or else, a choice or a flag, which only
+   the effect reads, as its first value (review 03 #7).
    
    Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
   [keyframe-mod]
-  (let [keyframes (get keyframe-mod :keyframes [])
-        first-params (:params (first keyframes))]
+  (let [keyframes (sort-by :position (get keyframe-mod :keyframes []))]
     (into {}
           (keep (fn [k]
-                  (cond
-                    (every? #(number? (get-in % [:params k])) keyframes)
+                  (if (every? #(number? (get-in % [:params k])) keyframes)
                     [k {:type :unified-keyframe-param
                         :keyframe-mod keyframe-mod
                         :param-key k
                         :active? true}]
-
-                    (contains? first-params k)
-                    [k (get first-params k)])))
+                    (when-let [[v] (or (first-of keyframes k number?) (first-of keyframes k any?))]
+                      [k v]))))
           (extract-keyframe-param-keys keyframe-mod))))
 
 (def ^:private failed-to-build
@@ -289,7 +295,9 @@
    failing effect is under [:effect id], or clear it once there is none.
    The effect still runs: NaN darkens its points, and the sanitizer drops
    them (review 03 #16). Not under [:effect id], which the chain clears
-   for every effect that runs."
+   for every effect that runs. Like that key it is cleared only here, while
+   the effect runs: switched off, deleted or with its cue stopped, it stays
+   reported (output-errors)."
   [effect-instance effect-def]
   (if-let [k (nan-param effect-instance)]
     (oe/report! (param-error-key effect-instance) (nan-message effect-def k))
@@ -347,54 +355,57 @@
 
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A
-   parameter that is NaN is reported (report-nan-param!).
+   parameter that is NaN is reported (report-nan-param!). One whose params
+   can't be made (a keyframe's position that isn't a number) is skipped
+   and reported as one whose transducer throws, so its chain's other
+   effects still run.
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
   (when (effect-instance-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (when-let [effect-def (get-effect effect-id)]
-        (let [xf-fn (:apply-transducer effect-def)
-              {:keys [time-ms bpm]} (:timing-ctx frame-ctx)
-              
-              ;; Check for keyframe modulator FIRST
-              keyframe-mod (:keyframe-modulator effect-instance)
-              keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
-              
-              ;; Check if spatial driver (requires per-point evaluation)
-              spatial-driver? (and keyframe-enabled?
-                                   (mod/keyframe-modulator-requires-per-point? effect-instance))
-              
-              ;; Resolve params based on modulation mode
-              user-params (cond
-                            ;; Spatial keyframe mode: create synthetic per-point modulator configs
-                            ;; These will be resolved per-point by make-param-resolver
-                            spatial-driver?
-                            (create-spatial-keyframe-params keyframe-mod)
-                            
-                            ;; Time-based keyframe mode: evaluate once per frame
-                            keyframe-enabled?
-                            (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
-                            
-                            ;; Normal mode: use per-param modulators
-                            :else
-                            (:params effect-instance))
-              
-              merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
-          (report-nan-param! effect-instance effect-def)
-          ;; Note: We pass merged-params (may contain modulators) to the transducer factory
-          ;; The transducer is responsible for resolving them (either globally or per-point)
-          ;; frame-ctx now includes :timing-ctx for modulator beat accumulation
-          ;; When in keyframe mode (non-spatial), params are already resolved (no modulators)
-          ;; When in spatial keyframe mode, params contain synthetic modulator configs
-          (try
+        (report-nan-param! effect-instance effect-def)
+        (try
+          (let [xf-fn (:apply-transducer effect-def)
+                {:keys [time-ms bpm]} (:timing-ctx frame-ctx)
+
+                ;; Check for keyframe modulator FIRST
+                keyframe-mod (:keyframe-modulator effect-instance)
+                keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
+
+                ;; Check if spatial driver (requires per-point evaluation)
+                spatial-driver? (and keyframe-enabled?
+                                     (mod/keyframe-modulator-requires-per-point? effect-instance))
+
+                ;; Resolve params based on modulation mode
+                user-params (cond
+                              ;; Spatial keyframe mode: create synthetic per-point modulator configs
+                              ;; These will be resolved per-point by make-param-resolver
+                              spatial-driver?
+                              (create-spatial-keyframe-params keyframe-mod)
+
+                              ;; Time-based keyframe mode: evaluate once per frame
+                              keyframe-enabled?
+                              (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
+
+                              ;; Normal mode: use per-param modulators
+                              :else
+                              (:params effect-instance))
+
+                merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
+            ;; Note: We pass merged-params (may contain modulators) to the transducer factory
+            ;; The transducer is responsible for resolving them (either globally or per-point)
+            ;; frame-ctx now includes :timing-ctx for modulator beat accumulation
+            ;; When in keyframe mode (non-spatial), params are already resolved (no modulators)
+            ;; When in spatial keyframe mode, params contain synthetic modulator configs
             (xf-fn time-ms bpm merged-params
                    (cond-> frame-ctx
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
-                     (assoc :clamp-after? false)))
-            (catch Throwable e
-              (oe/report! (effect-error-key effect-instance) e)
-              failed-to-build)))))))
+                     (assoc :clamp-after? false))))
+          (catch Throwable e
+            (oe/report! (effect-error-key effect-instance) e)
+            failed-to-build))))))
 
 (defn- effect-transducers
   "[effect transducer] for each enabled, known effect of the chain, after

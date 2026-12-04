@@ -35,10 +35,10 @@
 
 (deftest a-loop-that-isnt-numbers-is-off-test
   ;; A hand-edited or foreign file's loop; the show clock adds its start
-  ;; and duration every tick (review 03 #4)
+  ;; and duration every tick
   (let [step (fn [lp] (:accumulated-beats (tick (timeline-at 3.0) 1.0 {:length 16.0} lp)))]
     (is (== 0.0 (step {:enabled? true :start 0.0 :duration 4.0})) "a loop over beats 0-4 takes 3 + 1 back to 0")
-    (testing "one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
+    (testing "review 03 #4: one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
       (doseq [lp [{:enabled? true :start nil :duration 4.0}
                   {:enabled? true :start "0" :duration 4.0}
                   {:enabled? true :start 0.0}

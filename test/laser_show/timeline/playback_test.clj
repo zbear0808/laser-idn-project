@@ -29,8 +29,8 @@
 (deftest cue-bpm-ignores-a-tempo-that-isnt-a-number-test
   ;; Only the editor's :set-tempo holds the tempo to 20-999 (model/apply-op);
   ;; a hand-edited or foreign file can hold anything, and the show clock
-  ;; divides by it every tick (review 03 #4)
-  (testing "a locked tempo that isn't a positive finite number plays at the global BPM"
+  ;; divides by it every tick
+  (testing "review 03 #4: a locked tempo that isn't a positive finite number plays at the global BPM"
     (doseq [bad ["fast" "120" :fast [120.0] {} 0 0.0 -120.0 ##NaN ##Inf ##-Inf]]
       (is (= 140.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm bad} 140.0)) (pr-str bad))))
   (testing "a number that is one is the tempo, as a double"

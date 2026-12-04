@@ -31,9 +31,10 @@
    as events: a run's end (a timeline's, or a vibe cue's decay, with the
    restart and seek ids of the position that ended) and timecode taking a
    key over or letting go of it, naming the show, the cue's version and the
-   owner it found there (:show-clock/cue-ended, :show-clock/chase), a run it
-   couldn't step, by its key (:show-clock/run-failed: a value in its cue that
-   threw; the run stays where it is and the others go on),
+   owner it found there (:show-clock/cue-ended, :show-clock/chase), a run or
+   a follower it couldn't step, by its key (:show-clock/run-failed: a value
+   in its cue that threw; the run stays where it is, the follower goes dark,
+   and the others go on),
    auto-advance's arm and advance and a stuck key's release
    (laser-show.vibes.rotation and .watchdog, with their own memory,
    :vibe-sent),
@@ -72,8 +73,9 @@
    :vibe-sent {}})
 
 (defonce ^{:doc "Show time ({:tick :t0-ns :global :pulse-clock :pulses {source stamp}
-                 :runs {run-id timing} :failed {key message} (the runs that threw
-                 at the last tick, advance; none, no key) :chase {key timing, with its :chase-id,
+                 :runs {run-id timing} :failed {key message} (the runs, advance, and
+                 the followers, chase, that threw at the last tick; none, no key)
+                 :chase {key timing, with its :chase-id,
                  :start and :source (:mtc, or :djlink with :player and :deck)}
                  :applied {kind request-id}
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
@@ -215,7 +217,7 @@
    playback/cue-bpm), stays where it is, its clock at now-ms so that it goes
    on from there once it can, and the others advance as ever: :failed is
    {key message} of the runs that threw at this tick, absent when none did
-   (review 03 #4)."
+   (chase adds its followers'; review 03 #4)."
   [runtime state bpm now-ms]
   (let [resync-rate (ex/resync-rate state)
         failed (volatile! nil)
@@ -272,6 +274,25 @@
   (or (not= :djlink (:source timing))
       (= (:deck timing) (djlink-deck djlink))))
 
+(defn- chase-each
+  "pb, the chase's {:active-cues …}, with each cue of cues that follows
+   (follows?) chased by chase-cues on its own, given a map of that cue
+   alone: one that throws, at a value in it no coercion takes (a
+   :timeline/tc-start typed as text, a length or an anchor that isn't a
+   number), goes dark, its key in failed with why, and the others are
+   chased as ever (review 03 #4)."
+  [pb cues follows? chase-cues failed]
+  (reduce-kv (fn [pb k cue]
+               (if-not (follows? cue)
+                 pb
+                 (try
+                   (chase-cues pb {k cue})
+                   (catch Throwable e
+                     (vswap! failed assoc k (output-errors/message e))
+                     (update pb :active-cues dissoc k)))))
+             pb
+             (or cues {})))
+
 (defn- chase
   "The chased cues one tick on (playback/apply-chase for the timelines
    following timecode, playback/apply-djlink-chase for those following the
@@ -290,16 +311,19 @@
    start the transport for it, as it was then: {:restart (the restart
    request's id) :allowed? (free-to-start?)}. One a press stopped
    ([:playback :chase-stopped], follow-up B7) goes on as the same episode,
-   :stopped? true: it is neither drawn, positioned nor reported."
+   :stopped? true: it is neither drawn, positioned nor reported. A
+   follower whose chase throws goes dark, its key added to :failed
+   (chase-each)."
   [runtime state {:keys [mtc djlink]} bpm now-ms]
   (let [seed (into {} (filter (fn [[k timing]] (and (current-episode? state k timing)
                                                     (same-source? timing djlink))))
                    (:chase runtime))
         stopped (get-in state [:playback :chase-stopped])
         cues (shows/playable-shows state)
+        failed (volatile! nil)
         chased (-> {:active-cues seed}
-                   (playback/apply-chase cues mtc bpm now-ms)
-                   (playback/apply-djlink-chase cues djlink bpm now-ms)
+                   (chase-each cues playback/chases-mtc? #(playback/apply-chase %1 %2 mtc bpm now-ms) failed)
+                   (chase-each cues playback/chases-djlink? #(playback/apply-djlink-chase %1 %2 djlink bpm now-ms) failed)
                    :active-cues)
         entry (fn [k]
                 (merge {:chase-id [(document-id state) k (playback/source-version state k)
@@ -309,13 +333,14 @@
                        (if (playback/chases-djlink? (get cues k))
                          {:source :djlink :player (:driving djlink) :deck (djlink-deck djlink)}
                          {:source :mtc})))]
-    (assoc runtime :chase
-           (reduce-kv (fn [acc k timing]
-                        (let [timing (if (:chase-id timing) timing (merge timing (entry k)))
-                              stopped? (= (:chase-id timing) (get stopped k))]
-                          (assoc acc k (if stopped? (assoc timing :stopped? true) (dissoc timing :stopped?)))))
-                      chased
-                      chased))))
+    (cond-> (assoc runtime :chase
+                   (reduce-kv (fn [acc k timing]
+                                (let [timing (if (:chase-id timing) timing (merge timing (entry k)))
+                                      stopped? (= (:chase-id timing) (get stopped k))]
+                                  (assoc acc k (if stopped? (assoc timing :stopped? true) (dissoc timing :stopped?)))))
+                              chased
+                              chased))
+      @failed (update :failed merge @failed))))
 
 
 ;; Reports back to app state
@@ -358,10 +383,10 @@
           ks)))
 
 (defn- run-reports
-  "A :show-clock/run-failed for each key whose run threw at this tick
-   (failed, advance's :failed), with why, and one with :message nil for
-   each key of was (the tick before's) that doesn't now: its run goes on
-   again, or went. In shows/key-order."
+  "A :show-clock/run-failed for each key whose run or chase threw at this
+   tick (failed, the step's :failed: advance's and chase's), with why, and
+   one with :message nil for each key of was (the tick before's) that
+   doesn't now: it goes on again, or went. In shows/key-order."
   [failed was]
   (when (or (seq failed) (seq was))
     (for [k (sort shows/key-order (distinct (concat (keys failed) (keys was))))]
@@ -443,7 +468,8 @@
    5. the timelines following timecode or the CDJs set from them (chase):
       an episode only while its show and its cue's version are app
       state's, so a cue removed, replaced or no longer following is gone
-      from this tick on;
+      from this tick on; a follower that throws goes dark, and the others
+      go on;
    6. reports for app state, each at most every report-interval-ms.
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."

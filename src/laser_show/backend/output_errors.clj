@@ -11,9 +11,16 @@
    skipped: the message names it), [:item-effects item-id],
    [:global-effects], [:effect instance-id], [:effect-params instance-id]
    (a parameter is NaN: the effect runs, its points go dark), [:render
-   cell], [:run cell] (a cue's run the show clock couldn't step:
-   :show-clock/run-failed), [:routing] (the show clock's resolver,
-   routing.rig), [:show-clock]."
+   cell], [:run cell] (a cue the show clock couldn't step, or a follower it
+   couldn't chase: :show-clock/run-failed; forgotten when the clock
+   starts), [:routing] (the show clock's resolver, routing.rig),
+   [:show-clock].
+
+   Only the next success of what a key names clears it, so the keys of an
+   effect or a cue whose code stops running, [:effect id], [:effect-params
+   id], [:item-effects id] and [:render cell] (an effect switched off or
+   deleted, its cue stopped), stay failing until the app restarts: failing?
+   stays true, and the log never says they recovered."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]))
 

@@ -26,10 +26,6 @@
       (is (Double/isNaN (nan-red t/R))))))
 
 
-;; Identity curves are the identity (review 03 #2): curve-value floored v ·
-;; 255 to a LUT entry, so a new projector's identity Curves took 0.5 to
-;; 0.498 and 0.0039 to black, and kept 256 of a ramp's levels
-
 (def ^:private d-identity-points [[0.0 0.0] [1.0 1.0]])
 
 (defn- d-curves
@@ -47,7 +43,7 @@
   (<= (Math/abs (- (double expected) (double actual))) tolerance))
 
 (deftest identity-curves-change-nothing-test
-  (testing "a new projector's calibration chain leaves every colour as it is"
+  (testing "review 03 #2: a new projector's calibration chain leaves every colour as it is"
     (let [in (d-grey-ramp)
           chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector/DEFAULT_PROJECTOR_EFFECTS)}]
       (is (= 1 (count (:effects chain))))
