@@ -2,7 +2,8 @@
   "Record in the timeline editor (performance recording PR-R, 02-record.md
    §8 R1.5): Add performance tracks, Arm, Record and its count-in, a pass
    written as a take, ● REC on the Perform tab, learning Record's control,
-   the mark on a recorded clip that now reaches the audience, and F9."
+   the mark on a recorded clip that now reaches the audience, F9, and
+   Capture (R2): its button and learning its control."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.animation.show-time :as show-time]
@@ -180,3 +181,34 @@
     (.push ^org.testfx.api.FxRobot robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode [KeyCode/F9]))
     (ui/sync-fx!)
     (ui/wait-for! #(= show-id (get-in (tr-state) [:recording :session :show-id])))))
+
+(deftest capture-button-keeps-what-was-played-test
+  (let [robot (ui/robot)
+        show-id (tr-open!)]
+    (ui/assert-disabled! "#timeline-record-capture")
+    (tr-add-tracks! show-id)
+    (fixtures/with-clock
+      (fn [_]
+        (ui/wait-for! #(ui/enabled? "#timeline-record-capture"))
+        (events/dispatch! {:event/type :vibe/press :role :hit :src :pad})
+        (Thread/sleep 200)
+        (events/dispatch! {:event/type :vibe/release :role :hit :src :pad})
+        (ui/wait-for! #(let [log (get-in (tr-state) [:recording :log])]
+                         (and (seq log) (every? (fn [e] (contains? (get-in @show-time/!runtime [:capture :stamps]) (:seq e))) log))))
+        (ui/click! robot "#timeline-record-capture")
+        (ui/wait-for! #(seq (:takes (tr-track show-id "HIT"))))))
+    (let [hit (tr-track show-id "HIT")
+          items (get-in (tr-state) (conj (shows/show-path show-id) :items))]
+      (is (= ["Capture"] (mapv :name (:takes hit))))
+      (is (some #(and (= (:id hit) (:track-id %)) (= :press (:type %)) (nil? (:take-id %))) items) "the press, on the main lane")
+      (is (nil? (get-in (tr-state) [:playback :active-cues [:show show-id]])) "the show wasn't started")
+      (is (nil? (get-in (tr-state) [:recording :session])) "no session")
+      (is (= "Capture" (:description (peek (get-in (tr-state) [:history :undo-stack]))))))))
+
+(deftest learn-capture-control-test
+  (tr-open!)
+  (tr-fire-record-item! "timeline-record-capture-learn")
+  (ui/wait-for! #(= {:type :capture} (get-in (tr-state) [:ui :input-learn :active :target-action])))
+  (let [^MenuButton menu (ui/query "#timeline-record-menu")]
+    (is (ui/on-fx-thread #(some (fn [^MenuItem i] (and (= "timeline-record-capture-clear" (.getId i)) (.isDisable i))) (.getItems menu)))
+        "nothing learned yet: nothing to clear")))

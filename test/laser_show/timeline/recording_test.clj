@@ -86,26 +86,29 @@
   (let [s (a-press (a-recording (a-world)) :hit 100550)
         [press start] (a-log s)
         cell (:cell start)]
-    (is (= [[1 :press] [2 :voice-start]] (kinds s)))
-    (is (= {:seq 1 :t 100550 :kind :press :role :hit :src :input :vibe :vibe-1} press))
-    (is (= {:seq 2 :t 100550 :kind :voice-start :voice :hit :role :hit :mode :decay :vibe :vibe-1 :cause 1}
+    ;; The world's select logged seqs 1 and 2 in the always-on log (R2),
+    ;; which Record clears; seqs go on counting
+    (is (= [[3 :press] [4 :voice-start]] (kinds s)))
+    (is (= {:seq 3 :t 100550 :kind :press :role :hit :src :input :vibe :vibe-1} press))
+    (is (= {:seq 4 :t 100550 :kind :voice-start :voice :hit :role :hit :mode :decay :vibe :vibe-1 :cause 3}
            (select-keys start [:seq :t :kind :voice :role :mode :vibe :cause])))
     (is (identical? (get-in s [:chains :cue-chains cell]) (:cue start)) "the cue, a reference")
     (is (= (if (= [2 0] cell) :zone/a (if (zero? (first cell)) :zone/b :all)) (:target start))
         "its resolved target: its own, else its column's, else :all (S-1)")
     (is (= cell (get-in s [:recording :session :live (:run start)])) "the session's open voices")
-    (testing "without a session the pipeline leaves [:recording] as it was"
+    (testing "without a session the press goes to Capture's always-on log (R2), and the session is still none"
       (let [w (a-world)
             s (a-press w :hit 100550)]
-        (is (identical? (:recording w) (:recording s)))))))
+        (is (= [[1 :vibe-change] [2 :voice-start] [3 :press] [4 :voice-start]] (kinds s)))
+        (is (nil? (recording/session s)))))))
 
 (deftest tap-then-decay-end-logs-voice-end-test
   (let [s (-> (a-recording (a-world)) (a-press :hit 100550) (a-release :hit 100610))
         {:keys [cell run]} (get-in s [:vibe-runtime :voices :hit])
         s (a-run s {:event/type :show-clock/cue-ended :cell cell :run run
                     :position-ids {:restart nil :seek nil}} 101068)]
-    (is (= [[1 :press] [2 :voice-start] [3 :release] [4 :voice-end]] (kinds s)))
-    (is (= {:seq 4 :t 101068 :kind :voice-end :run run} (last (a-log s))))
+    (is (= [[3 :press] [4 :voice-start] [5 :release] [6 :voice-end]] (kinds s)))
+    (is (= {:seq 6 :t 101068 :kind :voice-end :run run} (last (a-log s))))
     (is (not (contains? (get-in s [:recording :session :live]) run)))))
 
 (deftest vibe-tap-logs-change-and-beds-test
@@ -725,3 +728,223 @@
           [b1 b2] beds]
       (is (close? 10.2 (+ (:timeline/start b1) (:timeline/duration b1))))
       (is (= 10.2 (:timeline/start b2)) "it starts where the last bed ended, so the two never overlap (invariant 3)"))))
+
+
+;; Capture (R2): the always-on log, its global stamps and the take
+
+(defn- cp-g
+  "The global clock's beat at wall time t in these tests: 120 BPM, beat 0
+   at 80000."
+  ^double [t]
+  (/ (- (double t) 80000.0) 500.0))
+
+(defn- cp-play
+  "[state cap]: world after each [t event] (or event of the state then)
+   through the pipeline, the
+   capture runtime stepped right after each (the wall clock and the
+   clock's own base the same), as the clock stamps an entry within a tick."
+  [world steps]
+  (reduce (fn [[state cap] [t event]]
+            (let [event (if (fn? event) (event state) event)
+                  s (a-run state (cond-> event (#{:vibe/press :vibe/release} (:event/type event)) (assoc :input-time t)) t)]
+              [s (recording/capture-step cap s {:global {:effective-beats (cp-g t)}} t t)]))
+          [world (recording/capture-step nil world {:global {:effective-beats (cp-g 89000)}} 89000 89000)]
+          steps))
+
+(defn- cp-taps
+  "[t event] steps of a tap of role at each wall time: pressed, released
+   after held ms."
+  [role held & ts]
+  (mapcat (fn [t] [[t {:event/type :vibe/press :role role}] [(+ t held) {:event/type :vibe/release :role role}]]) ts))
+
+(defn- cp-capture
+  "capture-plan at wall t on [state cap], the clock's tick at t, its runs runs."
+  ([sc t] (cp-capture sc t {}))
+  ([[state cap] t runs]
+   (recording/capture-plan state s1 (recording/capture-clock {:capture cap :global {:effective-beats (cp-g t)} :runs runs})
+                           {:t t :id :cap-1})))
+
+(defn- cp-lane [state track]
+  (sort-by :timeline/start (filter #(and (= track (:track-id %)) (:take-id %)) (get-in state [:chains :shows s1 :items]))))
+
+(defn- cp-takes [state track]
+  (:takes (model/find-track (get-in state [:chains :shows s1 :tracks]) track)))
+
+(defn- cp-hit-ends
+  "The HIT voice's decay ending, as the clock reports it."
+  [state]
+  (let [{:keys [cell run]} (get-in state [:vibe-runtime :voices :hit])]
+    {:event/type :show-clock/cue-ended :cell cell :run run :position-ids {:restart nil :seek nil}}))
+
+(def ^:private cp-steps
+  "VIBE's select at global 20 (its bed plays on), a HIT at 30 that decays
+   by 32, then two bars and more of nothing, then HITs at 41.5 (held 0.25
+   beats) and 43.0 (held 0.1)."
+  (concat [[90000 {:event/type :vibe/select :vibe :vibe-1}]]
+          (cp-taps :hit 100 95000)
+          [[96000 cp-hit-ends]]
+          (cp-taps :hit 125 100750)
+          (cp-taps :hit 50 101500)))
+
+(deftest capture-stopped-lands-at-the-cursors-bar-test
+  (let [[state :as sc] (cp-play (assoc-in (a-fresh-world) [:ui :timeline-editor s1 :cursor-beat] 9.0) cp-steps)
+        {:keys [refusal label quantize] written :state} (cp-capture sc 102000)
+        hits (cp-lane written t-hit)
+        presses (filter #(= :press (:type %)) hits)
+        [k] (cp-takes written t-hit)]
+    (is (nil? refusal) refusal)
+    (is (= "Capture" label))
+    (is (nil? quantize) "Record Quantization off")
+    (is (= [9.5 11.0] (mapv :timeline/start presses))
+        "the phrase after two bars without a press: global 41.5's bar (40) at the cursor's bar (8), each press keeping its place in the bar")
+    (is (close? 0.25 (:timeline/duration (first presses))))
+    (is (= {:session :cap-1 :pass 1} (:recorded (first presses))))
+    (is (= "Capture" (:name k)) "one take named Capture")
+    (is (= [[8.0 12.0]] (:spans k)) "from the phrase's bar to the capture (global 44)")
+    (is (= {:session :cap-1 :pass 1} (:recorded k)))
+    (is (= [[9.5 1.5] [11.0 1.0]] (mapv (juxt :timeline/start :timeline/duration) (filter #(= :group (:type %)) hits)))
+        "the voices: the first cut by the second, the second cut at the capture")
+    (testing "the bed, open since the select at 20, from the take's start, its own time 20 beats in"
+      (let [[bed] (cp-lane written t-vibe)]
+        (is (= [8.0 4.0] [(:timeline/start bed) (:timeline/duration bed)]))
+        (is (close? 20.0 (:timeline/offset bed)))
+        (is (= :bed (get-in bed [:recorded :voice])))))
+    (is (= (dissoc state :chains :recording) (dissoc written :chains :recording))
+        "nothing but the show and the log's mark: no transport, no vibe engine, no BPM")
+    (is (nil? (get-in written [:playback :active-cues [:show s1]])) "the show isn't started")
+    (testing "a second Capture with nothing new played takes nothing"
+      (is (= "Nothing to capture yet: play the pads, then Capture."
+             (:refusal (cp-capture [written (second sc)] 102500)))))))
+
+(deftest capture-playing-lands-at-the-shows-beat-test
+  (let [run #uuid "00000000-0000-4000-8000-0000000000c1"
+        [state cap] (cp-play (a-fresh-world) cp-steps)
+        state (-> state
+                  (assoc-in [:playback :active-cues [:show s1]] {:run run :timeline? true :start-beat 0.0})
+                  (assoc-in [:playback :playing?] true))
+        {written :state} (cp-capture [state cap] 102000 {run {:accumulated-beats 5.0}})
+        presses (filter #(= :press (:type %)) (cp-lane written t-hit))
+        [k] (cp-takes written t-hit)]
+    (is (= [2.5 4.0] (mapv :timeline/start presses))
+        "global 41.5 and 43.0 at the show's beat: the show at 5.0 when the global clock is at 44, an offset of -39")
+    (is (= [[1.0 5.0]] (:spans k)) "from the global bar line 40 (show 1.0) to now (5.0)")))
+
+(deftest capture-empty-window-test
+  (testing "nothing played: a notice, and nothing changes"
+    (let [[state cap] (cp-play (a-fresh-world) [])]
+      (is (= "Nothing to capture yet: play the pads, then Capture." (:refusal (cp-capture [state cap] 102000))))))
+  (testing "played before the clock's last restart (a Stop): the stamps are on the old count, so none are kept"
+    (let [[state cap] (cp-play (a-fresh-world) (cp-taps :hit 100 100750))
+          state' (assoc-in state [:playback :requests :restart] {:id (random-uuid)})
+          cap' (recording/capture-step cap state' {:global {:effective-beats 0.5}} 101000 101000)]
+      (is (empty? (:stamps cap')))
+      (is (= "Nothing to capture yet: play the pads, then Capture." (:refusal (cp-capture [state' cap'] 101000))))))
+  (testing "refusals"
+    (let [[state cap] (cp-play (a-fresh-world) cp-steps)]
+      (is (= "Arm a track to capture into (Record ▸ Add performance tracks)."
+             (:refusal (cp-capture [(assoc-in state [:recording :armed s1] #{}) cap] 102000))))
+      (is (= "Stop recording first: Capture keeps what you played without Record."
+             (:refusal (cp-capture [(a-recording state) cap] 102000))))
+      (is (= "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to capture."
+             (:refusal (cp-capture [(assoc-in state [:chains :shows s1 :timeline/tempo-bpm] 128.0) cap] 102000)))))))
+
+(deftest capture-the-windows-end-test
+  (let [;; a press every second, for 150 s: one phrase longer than the window
+        ts (range 100000 250000 1000)
+        [state cap] (cp-play (a-fresh-world) (apply cp-taps :hit 100 ts))
+        tc 250000
+        oldest (:t (first (get-in state [:recording :log])))
+        {written :state} (cp-capture [state cap] tc)
+        presses (filter #(= :press (:type %)) (cp-lane written t-hit))
+        [k] (cp-takes written t-hit)]
+    (is (<= (- tc recording/capture-window-ms 10000) oldest)
+        "the always-on log keeps the window, cut back once its oldest is 10 s past it")
+    (is (= 120 (count presses)) "only the window's 120 presses")
+    (is (= (- (cp-g 130000) (* 4.0 (Math/floor (/ (cp-g 130000) 4.0)))) (:timeline/start (first presses)))
+        "the first press in the window, in its place in the bar from the cursor's bar 0")
+    (is (= 0.0 (ffirst (:spans k))))))
+
+(deftest capture-step-allocates-nothing-without-news-test
+  (let [[state cap] (cp-play (a-fresh-world) (cp-taps :hit 100 100750))]
+    (is (= (count (get-in state [:recording :log])) (count (:stamps cap))) "every entry stamped")
+    (is (identical? cap (recording/capture-step cap state {:global {:effective-beats 99.0}} 101500 101500))
+        "a tick with nothing new gives the runtime itself")
+    (is (nil? (recording/capture-step cap (a-recording state) {} 101500 101500)) "a session's log is the session's")))
+
+(deftest capture-takes-what-came-after-the-last-tick-test
+  (testing "RECORD_FUZZ seed 82: a press logged after the clock's last tick is at that tick's beat (the capture's end), so the voice it replaced ends there and is no carry over the whole take"
+    (let [[state cap] (cp-play (a-fresh-world) (cp-taps :hit 100 100750))
+          state (a-run state {:event/type :vibe/press :role :hit :input-time 101500} 101500)
+          {written :state} (cp-capture [state cap] 101500)
+          clips (filter #(= :group (:type %)) (cp-lane written t-hit))
+          presses (filter #(= :press (:type %)) (cp-lane written t-hit))]
+      (is (= [[1.5 1.5]] (mapv (juxt :timeline/start :timeline/duration) clips))
+          "the first voice from its press (41.5, its bar 40 at the cursor's 0) to the second press at the capture (43.0): one clip, not two over the take")
+      (is (= [1.5] (mapv :timeline/start presses)) "the press at the capture's own moment lies at the take's end, outside it"))))
+
+(deftest capture-step-starts-fresh-when-the-log-went-back-test
+  (testing "a log whose seqs are below what the runtime stamped (a new document's) is stamped afresh, not skipped"
+    (let [cap {:stamps (sorted-map 40 1.0 41 2.0) :stamped-to 41 :restart-id nil}
+          state (-> (a-fresh-world)
+                    (assoc-in [:recording :log] [{:seq 1 :t 100000 :kind :press :role :hit}])
+                    (assoc-in [:recording :next-seq] 2))
+          cap' (recording/capture-step cap state {:global {:effective-beats 40.0}} 100010 100010)]
+      (is (= [1] (keys (:stamps cap'))))
+      (is (close? 39.98 (get (:stamps cap') 1)) "10 ms before the tick at 40, at 120 BPM")
+      (is (= 1 (:stamped-to cap'))))))
+
+(deftest capture-step-clamps-a-restart-ticks-stamps-test
+  (testing "on the tick a restart reset the global clock, an entry dated back before it is at the reset beat, never below"
+    (let [[state cap] (cp-play (a-fresh-world) (cp-taps :hit 100 100750))
+          state (-> state
+                    (assoc-in [:playback :requests :restart] {:id (random-uuid)})
+                    (a-run {:event/type :vibe/press :role :hit :input-time 101400} 101500))
+          cap' (recording/capture-step cap state {:global {:effective-beats 0.0333}} 101500 101500)
+          new (filter #(> (long (key %)) (long (:stamped-to cap))) (:stamps cap'))]
+      (is (seq new))
+      (is (every? #(<= 0.0 (double (val %))) new) (pr-str new)))))
+
+(deftest record-start-clears-the-always-on-log-test
+  (let [w (a-press (a-world) :hit 100550)
+        s (a-recording w)]
+    (is (seq (get-in w [:recording :capture-live])))
+    (is (= [] (get-in s [:recording :log])))
+    (is (nil? (get-in s [:recording :capture-live])) "the session keeps its own :live")
+    (is (= (get-in w [:recording :next-seq]) (get-in s [:recording :next-seq])) "seqs keep counting")))
+
+(deftest capture-mark-is-what-the-take-holds-test
+  (testing "a press at the capture's own moment lies outside its take, so the next Capture still takes it"
+    (let [[state cap] (cp-play (a-fresh-world) (cp-taps :hit 100 100750))
+          state (a-run state {:event/type :vibe/press :role :hit :input-time 101500} 101500)
+          {written :state} (cp-capture [state cap] 101500)
+          cap (recording/capture-step cap written {:global {:effective-beats (cp-g 101500)}} 101500 101500)
+          written (a-run written {:event/type :vibe/release :role :hit :input-time 101600} 101600)
+          cap (recording/capture-step cap written {:global {:effective-beats (cp-g 101600)}} 101600 101600)
+          {again :state refusal :refusal} (cp-capture [written cap] 102000)]
+      (is (nil? refusal) refusal)
+      (is (= 2 (count (filter #(= "Capture" (:name %)) (cp-takes again t-hit))))))))
+
+(deftest capture-refuses-across-a-loop-wrap-test
+  (let [run #uuid "00000000-0000-4000-8000-0000000000c1"
+        [state cap] (cp-play (a-fresh-world) cp-steps)
+        state (-> state
+                  (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 8.0})
+                  (assoc-in [:playback :active-cues [:show s1]] {:run run :timeline? true :start-beat 0.0})
+                  (assoc-in [:playback :playing?] true))]
+    (testing "the show at 2.0 in its loop [0 8) when the global clock is at 44: the phrase from 41.5 began before the loop's last wrap"
+      (let [{:keys [refusal] written :state} (cp-capture [state cap] 102000 {run {:accumulated-beats 2.0}})]
+        (is (= "Capture with the loop off, or Record: what you played crosses the loop's wrap." refusal))
+        (is (nil? written))))
+    (testing "inside one cycle it lands as with the loop off"
+      (let [{written :state} (cp-capture [state cap] 102000 {run {:accumulated-beats 7.5}})]
+        (is (= [5.0 6.5] (mapv :timeline/start (filter #(= :press (:type %)) (cp-lane written t-hit)))))))))
+
+(deftest capture-refuses-after-a-seek-test
+  (let [[state cap] (cp-play (assoc-in (a-fresh-world) [:ui :timeline-editor s1 :cursor-beat] 0.0)
+                             (concat [[100000 {:event/type :timeline/play :show-id s1}]]
+                                     (cp-taps :hit 100 100750 101500)
+                                     [[101800 {:event/type :timeline/seek :show-id s1 :beat 20.0}]]))
+        run (get-in state [:playback :active-cues [:show s1] :run])
+        {:keys [refusal]} (cp-capture [state cap] 102000 {run {:accumulated-beats 20.1}})]
+    (is (some? run))
+    (is (= "The show jumped since you played this: stop it and Capture, or Record." refusal))))
