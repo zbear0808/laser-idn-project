@@ -218,7 +218,17 @@
     (testing "no row where it has somewhere to go"
       (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (assoc-in s [:zone-map :active] :map/unison)))
           "Unison sends C to All")
-      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (on (starter) [0 0] :zone/b)))))))
+      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (on (starter) [0 0] :zone/b)))))
+    (testing "zones revisions ZV4: under Each laser, the lanes are the rig's lasers"
+      (let [each (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n)}))
+                             (starter)
+                             [[:p1 1] [:p2 2] [:p3 3]])
+                     (assoc-in [:zone-map :active] :map/each-laser))]
+        (is (not-any? #(re-find #"nowhere" (:text %)) (library/lint (on each [0 0] [:zone/a :zone/b])))
+            "A and B go to the first two lasers")
+        (is (some #(= "Shapes: A1 draws into Zone D, which goes nowhere under Each laser" (:text %))
+                  (library/lint (on each [0 0] :zone/d)))
+            "three lasers, three lanes")))))
 
 (deftest lint-names-the-zone-and-its-map-test
   (let [s (on (sweep-rig) [1 0] :zone/b)
