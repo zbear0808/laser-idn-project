@@ -25,15 +25,18 @@
    Access via index constants: (pt t/X), (pt t/Y), (pt t/R), (pt t/G), (pt t/B)
    Update via helper functions: t/update-point-xy, t/update-point-rgb
    
-   Point index is obtained via map-indexed in per-point effect paths,
-   and point-count is available in ctx parameter."
+   Point index is obtained via map-points in per-point effect paths, and
+   a parameter's value at a point via at, both with nothing boxed;
+   point-count is available in ctx parameter."
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.types :as t]
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
-   [laser-show.backend.output-errors :as oe]))
+   [laser-show.backend.output-errors :as oe])
+  (:import
+   [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -562,13 +565,73 @@
 ;; Simplified Per-Point Resolution via Resolver Functions
 
 
+(deftype ConstantNumber [v ^double d]
+  ;; A number's resolver: called as a fn it gives v itself, as constant-
+  ;; resolver's fns do; through IFn$DDLD (at) it gives d with nothing boxed.
+  ;; A deftype, not a reify: a reify form carries its line metadata, so
+  ;; each one made is copied by withMeta
+  Fn
+  IFn
+  (invoke [_ _x _y _idx] v)
+  (applyTo [this args] (AFn/applyToHelper this args))
+  IFn$DDLD
+  (invokePrim [_ _x _y _idx] d))
+
 (defn- constant-resolver
   "A resolver that gives v at every point. Three fixed parameters, not
    constantly's rest args, so a call puts its arguments in no seq: called
    once a point per parameter, that seq was most of a static effect's
-   garbage (plans/2026-12-04-frame-copying)."
+   garbage (plans/2026-12-04-frame-copying). A number's is a
+   ConstantNumber, which at reads as a double."
   [v]
-  (fn [_x _y _idx] v))
+  (if (number? v)
+    (ConstantNumber. v (double v))
+    (fn [_x _y _idx] v)))
+
+(defmacro at
+  "The value resolver r (make-param-resolver) gives at a point, as a
+   primitive double, with nothing boxed when r is a number's
+   (ConstantNumber) or a compiled per-point modulator's (an IFn$DDLD).
+   Any other r, the interpreter's or one a test wraps, is called as a fn,
+   as before, and its value cast.
+
+   (at r pt idx) reads the point's x and y only when r needs them, so a
+   point whose place isn't a number passes an effect with static
+   parameters; (at r x y idx) is for an effect that has them as doubles
+   already. idx is the point's index, a long (map-points gives it so). A
+   macro: the compiler calls a local fn boxed."
+  ([r pt idx]
+   (let [rs (gensym "r") ps (gensym "pt") is (gensym "idx")]
+     `(let [~rs ~r ~ps ~pt ~is (long ~idx)]
+        (if (instance? ConstantNumber ~rs)
+          (.-d ~(with-meta rs {:tag `ConstantNumber}))
+          (if (instance? IFn$DDLD ~rs)
+            (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (double (~ps t/X)) (double (~ps t/Y)) ~is)
+            (double (~rs (~ps t/X) (~ps t/Y) ~is)))))))
+  ([r x y idx]
+   (let [rs (gensym "r") xs (gensym "x") ys (gensym "y") is (gensym "idx")]
+     `(let [~rs ~r ~xs (double ~x) ~ys (double ~y) ~is (long ~idx)]
+        (if (instance? IFn$DDLD ~rs)
+          (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) ~xs ~ys ~is)
+          (double (~rs ~xs ~ys ~is)))))))
+
+(defn map-points
+  "map-indexed for a point effect's (f idx pt): when f takes its index as a
+   primitive long, (fn [^long idx pt] …), the index is counted and passed
+   unboxed (map-indexed boxes each one past 127); otherwise map-indexed.
+   Each use of the transducer counts from 0, as map-indexed's does."
+  [f]
+  (if (instance? IFn$LOO f)
+    (fn [rf]
+      (let [i (long-array 1)]
+        (fn
+          ([] (rf))
+          ([result] (rf result))
+          ([result pt]
+           (let [idx (aget i 0)]
+             (aset i 0 (unchecked-inc idx))
+             (rf result (.invokePrim ^IFn$LOO f idx pt)))))))
+    (map-indexed f)))
 
 (defn make-param-resolver
   "Create a resolver function for a single parameter.
@@ -591,14 +654,16 @@
      context. When apply-effect-chain made it, the resolver uses the chain's
      shared contexts (:mod-ctx, :base-ctx) instead of making its own.
    
-   Returns: (fn [x y idx] -> resolved-value)
+   Returns: (fn [x y idx] -> resolved-value); a number's (a ConstantNumber)
+   and a compiled per-point modulator's are also IFn$DDLD, which at calls
+   with primitives.
    
    Example usage:
    ```clojure
    (let [get-amount (make-param-resolver :amount params time-ms bpm ctx)]
-     (map-indexed
-       (fn [idx pt]
-         (let [amount (get-amount (pt t/X) (pt t/Y) idx)]
+     (map-points
+       (fn [^long idx pt]
+         (let [amount (at get-amount pt idx)]
            ...))))
    ```"
   [param-key params time-ms bpm ctx]

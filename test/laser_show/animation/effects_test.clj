@@ -829,3 +829,33 @@
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
     (is (not (effects/zone-stage-effect? (effects/get-effect :zone-selector))) "the hidden selector routes nothing")
     (is (not (effects/zone-stage-effect? nil)))))
+
+
+;; Resolvers read with nothing boxed (plans/2026-12-04-frame-copying phase 2)
+
+(deftest at-reads-every-resolver-as-it-gives-test
+  (let [pt [0.25 -0.5 1.0 1.0 1.0]
+        ctx {:point-count 10}
+        resolvers {:number (effects/make-param-resolver :a {:a 3} 0 120 ctx)
+                   :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}} 0 120
+                                                        {:timing-ctx {:input-values {[:midi 0 1] 0.5}}})
+                   :compiled (effects/make-param-resolver :a {:a (mod/bounded {:type :pos-x :min 0.0 :max 4.0} 0.0 3.0)} 0 120 ctx)
+                   :keyword (fn [_ _ _] 7)
+                   :wrapped (let [r (effects/make-param-resolver :a {:a 2.5} 0 120 ctx)] (fn [x y idx] (double (r x y idx))))}]
+    (doseq [[k r] resolvers
+            idx [0 9 1000]]
+      (testing k
+        (is (= (double (r 0.25 -0.5 idx)) (effects/at r pt idx)))
+        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))
+    (testing "a number's resolver doesn't read the point"
+      (is (== 3.0 (effects/at (:number resolvers) [:x nil 1.0 1.0 1.0] 0))))))
+
+(deftest map-points-counts-as-map-indexed-test
+  (let [frame (vec (for [i (range 300)] [(double i) 0.0 1.0 1.0 1.0]))
+        hinted (effects/map-points (fn [^long idx pt] (assoc pt 1 (double idx))))
+        boxed (effects/map-points (fn [idx pt] (assoc pt 1 (double idx))))
+        expected (into [] (map-indexed (fn [idx pt] (assoc pt 1 (double idx)))) frame)]
+    (is (= expected (into [] hinted frame)))
+    (is (= expected (into [] hinted frame)) "each use counts from 0")
+    (is (= expected (into [] boxed frame)))
+    (is (= (take 3 expected) (into [] (comp hinted (take 3)) frame)))))
