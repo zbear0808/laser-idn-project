@@ -101,12 +101,21 @@
 
 (defn- handle-transport-stop
   "Stop playback and restart every clock (the global one and each cue's); a
-   pending zone map switch, and a pattern pads' one, land now."
-  [{:keys [state]}]
+   pending zone map switch, and a pattern pads' one, land now. BLACKOUT's
+   stop (:reason :blackout) while a recording session counts in, waits or
+   records asks for a restart that resets no clock ({:keep :all},
+   02-record.md §11 S-2): the recorded show counts on undrawn, and the beat
+   squares stay on its bars; its new id still refuses what was decided
+   before it."
+  [{:keys [state reason]}]
   {:state (-> state
               (assoc-in [:playback :playing?] false)
               (assoc-in [:playback :active-cue] nil)
-              (request :restart)
+              (request :restart (if (and (= :blackout reason)
+                                         (some? (get-in state [:recording :session]))
+                                         (nil? (get-in state [:recording :session :stop])))
+                                  {:keep :all}
+                                  {}))
               (commit-pending-switch)
               (commit-pending-style))})
 

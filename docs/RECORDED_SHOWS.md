@@ -97,3 +97,7 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 **Take edits:** `:rename-take`, `:delete-take`, `:delete-takes` (all, or `:unused? true`: those no main-lane copy names), `:move-take`, `:insert-take` (an empty lane, which also shows the lanes), `:duplicate-take` (its spans and copies of its items, no `:recorded`), and `:show-takes` (the live `:takes-shown?`). A take that goes takes its items with it; the main lane's copies stay and lose their source.
 
 **What never happens:** no edit but a delete (of clips, a take, takes or the track) or a move off its lane takes an item off a take. A move off the lane is `:move-clips` with `:to-track` and no `:to-take` (onto that track's main lane, its own track's too) or `:set-clip-track`; both take the clip's press along; no pass or comp loses main-lane content that no take backs, but for a sliver under 1/16 beat at the span's edge; a copy keeps its original's target and replay keys.
+
+## The Record binding
+
+A show's input bindings (`[:config :input :trigger-map]`, saved with the show) can hold Record's learned control as the action `{:type :record}`, for example `{{:source :osc :id :record} {:type :record}}`: its press toggles Record (`laser-show.events.handlers.recording`), timed by the input; its release does nothing. A build from before recording plays nothing for it, as for any action it doesn't know. Record's arm, its session and its log are session state under `[:recording]`, never saved.

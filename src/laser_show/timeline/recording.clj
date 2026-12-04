@@ -325,14 +325,16 @@
 
 (defn start-plan
   "Record for show-id in state, at clock ({:beats :running? :now-ms}, the
-   global clock's from :show-clock/read), with opts {:input-time :session-id
-   :run :quantize}: {:state} with the session made and the show's intent
+   global clock's from :show-clock/read), with opts {:input-time (the
+   press's, which dates the count-in's bar line back) :t (when Record was
+   pressed, on the wall clock; default the input's) :session-id :run
+   :quantize :master-cell}: {:state} with the session made and the show's intent
    written as 02 §7.1 has it, or {:refusal text}. A stopped show starts at
    the cursor's bar on the next bar line of the beat squares, after the
    count-in; a playing one records from now; a paused one resumes; a
    chased one waits for its deck. In the dark the show counts in and runs
    undrawn: Record never lights the output."
-  [state show-id clock {:keys [input-time session-id run quantize]}]
+  [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
   (let [show (get-in state (shows/show-path show-id))
         rts (when show (routes show (armed state show-id)))]
     (if-let [why (refusal state show show-id rts)]
@@ -366,7 +368,8 @@
                      :mode (if (:overdub? settings) :overdub :replace)
                      :count-in (:count-in settings) :punch punch :quantize quantize
                      :routes rts
-                     :start (cond-> {:t input-time :mode mode}
+                     :master-cell master-cell
+                     :start (cond-> {:t (or t input-time) :mode mode}
                               G (assoc :at-global-beat G)
                               (= :stopped mode) (assoc :start-beat (bar-floor cursor) :punch-in (if punch (first punch) cursor))
                               (and (#{:playing :paused} mode) punch) (assoc :punch-in (first punch)))
@@ -594,7 +597,8 @@
           (and first? (number? punch-in))
           (if (>= (+ pos 1e-9) (double punch-in))
             (let [m (- now (/ (- pos (double punch-in)) r))]
-              (open-pass rec (:next rec 1) punch-in m r (opening* m punch-in)))
+              (open-pass rec (:next rec 1) punch-in m r
+                         (assoc (opening* m punch-in) :at-loop-start? (boolean (and lp (== (double punch-in) (first lp)))))))
             rec)
 
           (and first? (not (:chased? sess)))

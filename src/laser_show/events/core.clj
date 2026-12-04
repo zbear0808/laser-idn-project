@@ -96,6 +96,7 @@
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
+            [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as safety-guard]
             [laser-show.events.show-lock :as show-lock]
@@ -1010,7 +1011,10 @@
    found where it is now before the lock classifies it,
    handlers/step_grid.clj), timeline
    invariants enforced on changed cue chains (so history sees normalized
-   state), undo history for undoable document edits, then the
+   state), the recording log (handlers/recording.clj wrap-capture: outside
+   the normalizing, which can drop a chase marker a session's end must
+   see, and inside history, which never sees [:recording], no document
+   root), undo history for undoable document edits, then the
    unsaved-changes flag derived for every event
    (see handlers/history.clj), then the safety versions: a change to a
    projector's safety zone (undo included) moves its versions on
@@ -1034,6 +1038,7 @@
       chain-helpers/wrap-effect-instance-target
       step-grid-handlers/wrap-step-grid-control-target
       timeline-handlers/wrap-normalize-timelines
+      recording-handlers/wrap-capture
       history-handlers/wrap-history
       history-handlers/wrap-dirty
       safety-guard/wrap-safety-versions

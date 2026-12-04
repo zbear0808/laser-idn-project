@@ -55,7 +55,7 @@
    each logged as wrap-capture logs it."
   [state event t]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
-        s (recording/capture state (or (:state effects) state) event (or (:input-time event) t))]
+        s (or (:state effects) state)]
     (if-let [d (:dispatch effects)]
       (a-run s d t)
       s)))
@@ -132,6 +132,56 @@
     (is (= [:bed :vibe] ((juxt :voice :role) (last (a-log s)))))
     (is (= (:seq (nth (a-log s) 3)) (:cause (last (a-log s)))) "the bed's return is the release's")))
 
+(declare c-world c-record c-for c-event c-stop passes spans-close?)
+
+(deftest blackout-keeps-the-pass-test
+  (let [s (-> (a-world)
+              (a-recording)
+              (a-press :blackout 102300))]
+    (is (nil? (get-in s [:recording :session :stop])) "BLACKOUT doesn't end the session")
+    (is (= [:blackout :voice-end] (map :kind (a-log s))))
+    (is (true? (:on? (first (a-log s)))))
+    (is (false? (get-in s [:playback :playing?])) "dark at once")
+    (is (= :all (get-in s [:playback :requests :restart :keep])) "its restart resets no clock")
+    (let [released (a-press s :blackout 103300)]
+      (is (= [:blackout :voice-end :blackout :voice-start] (map :kind (a-log released))))
+      (is (false? (:on? (nth (a-log released) 2))))
+      (is (nil? (get-in released [:recording :session :stop])) "its release starts nothing new"))
+    (testing "the toolbar's Play in the dark closes the dark; the release's then closes nothing"
+      (let [played (a-run s {:event/type :transport/play} 102800)
+            released (a-press played :blackout 103300)]
+        (is (= [false 102800] ((juxt :on? :t) (last (a-log played)))))
+        (is (= [:blackout :voice-end :blackout :blackout :voice-start] (map :kind (a-log released))))))
+    (testing "the transport's Stop in the dark ends the session"
+      (is (= :stop (get-in (a-run s {:event/type :transport/stop} 102900) [:recording :session :stop :why]))))
+    (testing "and its pass holds the dark, the bed's return after it"
+      (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000)
+                  (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
+                  (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000) c-stop (c-for 100))
+            cue (get-in w [:state :chains :shows s1])
+            lane (filter #(and (= t-vibe (:track-id %)) (:take-id %)) (:items cue))
+            [d] (filter #(= :blackout (:type %)) lane)]
+        (is (spans-close? [[1 [8.0 14.0] :stop false]] (passes w)) (pr-str (passes w)))
+        (is (< (Math/abs (- 10.0 (:timeline/start d))) 0.05))
+        (is (< (Math/abs (- 2.0 (:timeline/duration d))) 0.05) "the show counted on undrawn: no clock reset")
+        (is (some #(and (= :group (:type %)) (< (Math/abs (- 12.0 (:timeline/start %))) 0.05)) lane) "the bed again at the release")))))
+
+(deftest blackout-across-a-loop-wrap-test
+  (let [w (-> (c-world (assoc-in (a-world) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
+              (c-record 16.0) (c-for 3000)                                          ; 22.0
+              (c-event {:event/type :vibe/press :role :blackout}) (c-for 2000)    ; 18.0, the next cycle
+              (c-event {:event/type :vibe/press :role :blackout}) (c-for 500) c-stop (c-for 100))
+        cue (get-in w [:state :chains :shows s1])
+        darks (sort-by (juxt (comp :pass :recorded) :timeline/start)
+                       (filter #(and (= :blackout (:type %)) (:take-id %)) (:items cue)))]
+    (is (spans-close? [[1 [16.0 24.0] :wrap true] [2 [16.0 19.0] :stop false]] (passes w)) (pr-str (passes w)))
+    (is (= 2 (count darks)) (pr-str (map (juxt :timeline/start :timeline/duration) darks)))
+    (let [[a b] darks]
+      (is (< (Math/abs (- 22.0 (:timeline/start a))) 0.05))
+      (is (< (Math/abs (- 24.0 (+ (:timeline/start a) (:timeline/duration a)))) 1e-9) "cut at the wrap")
+      (is (= 16.0 (:timeline/start b)) "and on from the next pass's start")
+      (is (< (Math/abs (- 18.0 (+ (:timeline/start b) (:timeline/duration b)))) 0.05)))))
+
 (deftest vibe-change-pulse-test
   (testing "a VIBE tap's change pulses, the session's first too (:from nil)"
     (let [s (-> (a-recording (a-fresh-world))
@@ -144,7 +194,14 @@
   (testing "the vibe a HIT press makes current pulses nothing live"
     (let [s (a-press (a-recording (a-fresh-world)) :hit 100500)
           vc (first (filter #(= :vibe-change (:kind %)) (a-log s)))]
-      (is (= [:vibe-1 nil false] ((juxt :to :from :pulse?) vc))))))
+      (is (= [:vibe-1 nil false] ((juxt :to :from :pulse?) vc)))))
+  (testing "a select in the dark pulses nothing"
+    (let [s (-> (a-world)
+                (a-recording)
+                (a-press :blackout 100000)
+                (a-run {:event/type :vibe/select :vibe :vibe-2} 100500))
+          vc (first (filter #(= :vibe-change (:kind %)) (a-log s)))]
+      (is (= [:vibe-2 :select false] ((juxt :to :src :pulse?) vc))))))
 
 (deftest look-set-changes-logged-test
   (let [w (-> (a-fresh-world)
