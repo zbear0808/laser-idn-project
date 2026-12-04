@@ -763,28 +763,33 @@
 (deftest spatial-keyframe-with-a-non-number-skips-only-that-key-test
   (let [times [0.0 250.0 700.0 1300.0]
         kf (fn [position params] {:position position :params (merge d-trace-params params)})
+        lacking (fn [keyframe k] (update keyframe :params dissoc k))
         keyed (fn [& keyframes]
                 (let [frames (d-trace-frames d-trace-params (vec keyframes) times)]
                   [frames (oe/snapshot)]))
         [good] (keyed (kf 0.0 {:tail-length 0.3}) (kf 1.0 {:tail-length 0.6}))]
     (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) good)) "the keyframes animate Tail Length, so the cases can see it")
-    (testing "review 03 #7: text where a number goes, in a later keyframe or in the first, is that key's only: its Period is the first number, 2.0, and Tail Length still runs from 0.3 to 0.6"
-      (doseq [keyframes [[(kf 0.0 {:tail-length 0.3}) (kf 1.0 {:period "2" :tail-length 0.6})]
-                         [(kf 0.0 {:period "2" :tail-length 0.3}) (kf 1.0 {:tail-length 0.6})]]]
-        (let [[frames errors] (apply keyed keyframes)]
+    (testing "review 03 #7: a number the effect declares reads as the editor shows each keyframe, so text where it goes, or none, is its default there (Period 1.0, Tail Length 0.3), and the key still runs along the points"
+      (doseq [[odd shown] [[[(kf 0.0 {}) (kf 1.0 {:period "2"})] [(kf 0.0 {}) (kf 1.0 {:period 1.0})]]
+                           [[(kf 0.0 {:period "2"}) (kf 1.0 {})] [(kf 0.0 {:period 1.0}) (kf 1.0 {})]]
+                           [[(lacking (kf 0.0 {}) :tail-length) (kf 1.0 {:tail-length 0.6})] [(kf 0.0 {:tail-length 0.3}) (kf 1.0 {:tail-length 0.6})]]
+                           [[(kf 0.0 {:tail-length 0.6}) (lacking (kf 1.0 {}) :tail-length)] [(kf 0.0 {:tail-length 0.6}) (kf 1.0 {:tail-length 0.3})]]]]
+        (let [[frames errors] (apply keyed odd)
+              [expected] (apply keyed shown)]
           (is (= {} errors) "nothing failed")
-          (is (d-same-frames? good frames) (pr-str (mapv :params keyframes))))))
+          (is (d-same-frames? expected frames) (pr-str (mapv :params odd))))))
+    (testing "text in every keyframe: the effect's default, never the text, so the effect still runs"
+      (let [[frames errors] (keyed (kf 0.0 {:period "2"}) (kf 1.0 {:period "2"}))
+            [expected] (keyed (kf 0.0 {:period 1.0}) (kf 1.0 {:period 1.0}))]
+        (is (= {} errors))
+        (is (d-same-frames? expected frames))))
     (testing "keyframes out of position order: a choice from the first by position, as the evaluators read them"
       (let [[frames errors] (keyed (kf 1.0 {:direction :forward :tail-length 0.6}) (kf 0.0 {:direction :reverse :tail-length 0.3}))]
         (is (= {} errors))
         (is (d-same-frames? good frames) "Reverse, from the keyframe at 0")))
     (testing "a choice the first keyframe lacks: the first that has it"
-      (let [[frames] (keyed (update (kf 0.0 {:tail-length 0.3}) :params dissoc :direction) (kf 1.0 {:tail-length 0.6}))]
+      (let [[frames] (keyed (lacking (kf 0.0 {:tail-length 0.3}) :direction) (kf 1.0 {:tail-length 0.6}))]
         (is (d-same-frames? good frames) "Reverse, not the effect's default, Forward")))
-    (testing "a number a keyframe lacks holds the first one, as time keyframes hold a value one lacks, rather than running to 0"
-      (let [[frames errors] (keyed (kf 0.0 {:tail-length 0.3}) (update (kf 1.0 {}) :params dissoc :tail-length))]
-        (is (= {} errors))
-        (is (d-same-frames? (d-trace-frames d-trace-params nil times) frames) "Tail Length 0.3 along every point")))
     (testing "keyframes that can't be read (a position that is text, or :keyframes 5) skip their effect alone, reported, and the chain's next effect still runs"
       (let [frame [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
             half {:id :half :effect-id :intensity :enabled? true :params {:amount 0.5}}]
