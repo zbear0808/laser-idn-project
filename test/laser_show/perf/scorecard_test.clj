@@ -25,9 +25,10 @@
      unwritten report of 1,000 stamps resent, and fader 1 recorded and
      moving every tick (its store write counted too); tick-show, a
      recorded show replaying (performance recording PR-P §7.10): one
-     1,000-point clip, 64 HIT presses and a 2-effect look of two FX items,
-     under an FX set cell in [:vibe-runtime :fx-on], so its frames take the
-     grid without it (:show-grid);
+     1,000-point clip, 64 HIT presses, a 2-effect look of two FX items and
+     both faders automated, fader 1 below 1.0 (its dimmer runs), under an
+     FX set cell in [:vibe-runtime :fx-on], so its frames take the grid
+     without it (:show-grid);
    - projector-frame, projector-frame-blocked, projector-frame-pin: one
      laser's frame of a tick, as its engine makes it each frame on its
      streaming thread (multi-engine's projector-frame: compose, fit guard,
@@ -276,8 +277,10 @@
 
 (defn- replay-show
   "A recorded show replaying (04 §7.10): one 1,000-point circle over [0
-   64), looped, 64 HIT presses a beat apart, and two FX items (a Scale
-   that punches on HIT and a Hue Shift) for cells [1 1] and [2 1]."
+   64), looped, 64 HIT presses a beat apart, two FX items (a Scale that
+   punches on HIT and a Hue Shift) for cells [1 1] and [2 1], and both
+   faders automated (P2): fader 1 a 256-point curve between 0.25 and 0.75,
+   so its dimmer runs every tick, fader 2 a ramp."
   []
   (let [track (java.util.UUID. 7 1)
         rec {:session (java.util.UUID. 7 2) :pass 1}]
@@ -292,7 +295,13 @@
                     :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
                    {:id (java.util.UUID. 7 4) :type :fx :name "Hue" :fx/cell [2 1] :fx/beat-offset 0.0 :track-id track
                     :effects [(effect 8 :hue-shift {:degrees 30.0})]
-                    :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}]
+                    :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
+                   {:id (java.util.UUID. 7 5) :type :automation :name "Intensity" :slot :slider-1 :track-id track
+                    :points (mapv (fn [i] [(* 0.25 i) (+ 0.5 (* 0.25 (Math/sin (* 0.1 i))))]) (range 256))
+                    :timeline/start 0.0 :timeline/duration 64.0 :recorded rec}
+                   {:id (java.util.UUID. 7 6) :type :automation :name "Morph" :slot :slider-2 :track-id track
+                    :points [[0.0 0.2] [32.0 0.9] [64.0 0.2]]
+                    :timeline/start 0.0 :timeline/duration 64.0 :recorded rec}]
                   (for [i (range 64)]
                     {:id (java.util.UUID. 8 i) :type :press :role :hit :track-id track :press {:src :input}
                      :timeline/start (double i) :timeline/duration 0.25 :recorded rec}))}))

@@ -35,8 +35,12 @@
                   :tick-recording 1140028
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
-                  ;; 2026-12-04, in the commit that adds it
-                  :tick-show 1750357
+                  ;; 2026-12-04, in the commit that adds it (1,750,357).
+                  ;; Raised in P2 (2026-12-04): the show gains both fader
+                  ;; curves, fader 1 below 1.0, so its dimmer, one
+                  ;; Intensity on 1,000 points, runs every tick (+254 KB;
+                  ;; the curves alone at 1.0, no dimmer: 1,751,629)
+                  :tick-show 2005965
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946
