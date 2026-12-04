@@ -785,19 +785,19 @@
       (let [[frames errors] (keyed (kf 0.0 {:tail-length 0.3}) (update (kf 1.0 {}) :params dissoc :tail-length))]
         (is (= {} errors))
         (is (d-same-frames? (d-trace-frames d-trace-params nil times) frames) "Tail Length 0.3 along every point")))
-    (testing "a position that is text skips its effect alone, reported, and the chain's next effect still runs"
+    (testing "keyframes that can't be read (a position that is text, or :keyframes 5) skip their effect alone, reported, and the chain's next effect still runs"
       (let [frame [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
             half {:id :half :effect-id :intensity :enabled? true :params {:amount 0.5}}]
-        (doseq [driver [:point-index :time]]
+        (doseq [driver [:point-index :time]
+                keyframes [[(kf 0.0 {}) (kf "1" {})] 5]]
           (oe/clear!)
           (let [out (effects/apply-effect-chain frame
                                                 {:effects [{:id :tf :effect-id :trace-fade :enabled? true :params d-trace-params
-                                                            :keyframe-modulator {:enabled? true :driver driver
-                                                                                 :keyframes [(kf 0.0 {}) (kf "1" {})]}}
+                                                            :keyframe-modulator {:enabled? true :driver driver :keyframes keyframes}}
                                                            half]}
                                                 {:time-ms 0.0 :bpm 120.0 :accumulated-ms 0.0 :accumulated-beats 0.0 :effective-beats 0.0})]
-            (is (= [[0.0 0.0 0.5 0.5 0.5] [0.5 0.0 0.5 0.5 0.5]] out) (str driver))
-            (is (= #{[:effect :tf]} (set (keys (oe/snapshot)))) (str driver))))
+            (is (= [[0.0 0.0 0.5 0.5 0.5] [0.5 0.0 0.5 0.5 0.5]] out) (pr-str driver keyframes))
+            (is (= #{[:effect :tf]} (set (keys (oe/snapshot)))) (pr-str driver keyframes))))
         (oe/clear!)))))
 
 (deftest zone-stage-effects-register-test

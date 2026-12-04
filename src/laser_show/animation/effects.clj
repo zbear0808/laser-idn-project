@@ -349,56 +349,38 @@
    Supports keyframe modulation: if :keyframe-modulator is present and enabled,
    the keyframe modulator's interpolated params are used instead of per-param modulators.
    
-   For spatial keyframe drivers (point-index, pos-x, pos-y, radial), creates synthetic
-   per-point modulator configs that get evaluated per-point by make-param-resolver,
-   for the keys that are numbers in every keyframe (create-spatial-keyframe-params).
+   For spatial keyframe drivers (point-index, pos-x, pos-y, radial), its
+   keyframes become the params of create-spatial-keyframe-params: numbers as
+   synthetic per-point modulator configs, which make-param-resolver
+   evaluates at each point, choices and flags as plain values.
 
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A
    parameter that is NaN is reported (report-nan-param!). One whose params
-   can't be made (a keyframe's position that isn't a number) is skipped
-   and reported as one whose transducer throws, so its chain's other
-   effects still run.
+   can't be read (a keyframe's position that isn't a number, :keyframes that
+   aren't a collection) is skipped and reported as one whose transducer
+   throws, so its chain's other effects still run.
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
   (when (effect-instance-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (when-let [effect-def (get-effect effect-id)]
-        (report-nan-param! effect-instance effect-def)
         (try
+          (report-nan-param! effect-instance effect-def)
           (let [xf-fn (:apply-transducer effect-def)
                 {:keys [time-ms bpm]} (:timing-ctx frame-ctx)
-
-                ;; Check for keyframe modulator FIRST
                 keyframe-mod (:keyframe-modulator effect-instance)
                 keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
-
-                ;; Check if spatial driver (requires per-point evaluation)
                 spatial-driver? (and keyframe-enabled?
                                      (mod/keyframe-modulator-requires-per-point? effect-instance))
-
-                ;; Resolve params based on modulation mode
                 user-params (cond
-                              ;; Spatial keyframe mode: create synthetic per-point modulator configs
-                              ;; These will be resolved per-point by make-param-resolver
-                              spatial-driver?
-                              (create-spatial-keyframe-params keyframe-mod)
-
-                              ;; Time-based keyframe mode: evaluate once per frame
-                              keyframe-enabled?
-                              (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
-
-                              ;; Normal mode: use per-param modulators
-                              :else
-                              (:params effect-instance))
-
+                              spatial-driver? (create-spatial-keyframe-params keyframe-mod)
+                              keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
+                              :else (:params effect-instance))
                 merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
-            ;; Note: We pass merged-params (may contain modulators) to the transducer factory
-            ;; The transducer is responsible for resolving them (either globally or per-point)
-            ;; frame-ctx now includes :timing-ctx for modulator beat accumulation
-            ;; When in keyframe mode (non-spatial), params are already resolved (no modulators)
-            ;; When in spatial keyframe mode, params contain synthetic modulator configs
+            ;; merged-params can still hold modulators: the transducer
+            ;; resolves them, once a frame or at each point
             (xf-fn time-ms bpm merged-params
                    (cond-> frame-ctx
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
