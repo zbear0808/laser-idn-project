@@ -208,6 +208,17 @@
           (is (zero? failures) "the effect ran, not skipped"))))))
 
 
+(deftest infinite-colours-fail-as-they-did-test
+  ;; Two infinite channels make an HSV effect's hue NaN, and clojure.core/mod
+  ;; of NaN throws, so the chain skips the effect for the frame
+  (let [frame [[0.1 0.2 ##Inf ##Inf 0.5] [0.1 0.2 0.5 0.4 0.3]]]
+    (doseq [id [:hue-shift :saturation :set-hue]]
+      (testing id
+        (let [[out failures] (p2-apply {:id (java.util.UUID. 9 6) :effect-id id :enabled? true :params {}} frame nil)]
+          (is (= 1 failures))
+          (is (= frame out)))))))
+
+
 ;; A number's resolver
 
 (deftest a-number-resolver-gives-the-number-test

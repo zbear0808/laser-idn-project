@@ -110,6 +110,12 @@
   laser-show.input.gamepad {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
   laser-show.input.djlink {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}}
 
+ ;; colors.clj's Oklab binding macros bind as let does
+ :lint-as {laser-show.animation.colors/let-oklab clojure.core/let
+           laser-show.animation.colors/let-rgb-of-oklab clojure.core/let
+           laser-show.animation.colors/let-oklch clojure.core/let
+           laser-show.animation.colors/let-oklab-of-oklch clojure.core/let}
+
  :hooks
  {:analyze-call
   {laser-show.state.core/defstate hooks.laser-show.state.core/defstate}}}
