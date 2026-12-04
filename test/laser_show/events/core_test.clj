@@ -316,6 +316,16 @@
     (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "the unsaved flag untouched")
     (is (= [] @submitted) "nothing reaches the output runtime or the rig writer")))
 
+(deftest a-write-state-whose-fn-throws-throws-test
+  ;; The write is the test's or the REPL's own, so its throw is theirs, with
+  ;; strict events or without, as a refused :state write's is
+  (strict/with-strict-events false
+    (fn []
+      (log-test/with-log
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"a broken write"
+                              (events/write-state! (fn [_] (throw (ex-info "a broken write" {}))))))
+        (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")))))
+
 
 ;; App instances (reactivity plan 19)
 

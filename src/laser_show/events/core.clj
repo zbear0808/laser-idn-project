@@ -1103,11 +1103,12 @@
    :time co-effect-time})
 
 (def ^:private uncaught
-  "The effects whose throw guard-all lets through: the event's write, which
-   the write guard refuses loudly off the event thread (state/guard-writes!),
-   and the inline follow-ups, whose handlers and effects are caught as they
-   run."
-  #{:state :dispatch :dispatch-n})
+  "The effects whose throw guard-all lets through: the state writes, the
+   event's own, which the write guard refuses loudly off the event thread
+   (state/guard-writes!), and events/write-state!'s, a test's or the REPL's
+   (:dev/swap-state); and the inline follow-ups, whose handlers and effects
+   are caught as they run."
+  #{:state :dev/swap-state :dispatch :dispatch-n})
 
 (defn- guard-all
   "effects with each one doing nothing (logged) for an event of a retired
@@ -1138,9 +1139,10 @@
    event through run-inline; those marked (later) call back through dispatch
    from another thread, which with the app running queues on the agent.
    Each does nothing (logged) for an event of a retired app instance, but
-   :dev/deliver; one that throws, but :state, :dispatch and :dispatch-n, is
-   logged and said on the status bar, and the event's other effects still
-   run, or under strict events the throw goes on (guard-all).
+   :dev/deliver; one that throws, but :state, :dev/swap-state, :dispatch
+   and :dispatch-n, is logged and said on the status bar, and the event's
+   other effects still run, or under strict events the throw goes on
+   (guard-all).
    - :state - update application state
    - :dispatch - continue with another event (inline)
    - :dispatch-n - continue with several events, in order (inline)
@@ -1357,7 +1359,11 @@
    
    Fallback: Before app initialization (or in tests when app not started),
    runs the event through event-handler synchronously on the calling thread,
-   with every effect.
+   with every effect. A throw in its handler or in one of its effects is
+   then logged and said on the status bar, as in the app, and dispatch!
+   returns as ever; under strict events (the tests') it throws to the
+   caller instead, and so does a state write's (:state, write-state!'s) or
+   an unregistered effect's either way.
    
    Use cases:
    - Imperative event handlers in UI (drag/drop, context menus)
@@ -1396,7 +1402,8 @@
    write while an event is in flight would be lost to its write-back. Like a
    direct write it adds no undo step, leaves the unsaved flag, the output
    sync and the rig file alone (:dev/write-state returns no :state, so no
-   middleware sees it). Without an app it writes at once. Throws ex-info
+   middleware sees it). Without an app it writes at once, and what f throws
+   goes to the caller; with one, to the agent's error handler. Throws ex-info
    when the write wasn't handled within flush!'s timeout (or this is the
    event or FX thread, where flush! can't wait)."
   [f & args]
