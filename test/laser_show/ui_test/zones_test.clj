@@ -733,6 +733,21 @@
       (ui/assert-text! "#zone-map-zones" "A → All · B → All · D → All")
       (ui/wait-for! #(not (nowhere?))))))
 
+(deftest each-laser-map-editor-names-the-lasers-test
+  (testing "zones revisions ZV4: Each laser's lanes are the rig's lasers, and follow it"
+    (events/write-state! #(-> %
+                              (assoc :projectors (into {} (for [k (range 1 4)]
+                                                            [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                                    :enabled? true :zone-groups [:all]}])))
+                              (assoc-in [:ui :zone-maps :selected] :map/each-laser)))
+    (open-zones-tab!)
+    (ui/assert-text! "#zone-map-lanes-text" "1 Laser 1 · 2 Laser 2 · 3 Laser 3")
+    (ui/assert-text! "#zone-map-zones" "A → Laser 1 · B → Laser 2")
+    (testing "a laser turned off"
+      (events/write-state! assoc-in [:projectors :p2 :enabled?] false)
+      (ui/assert-text! "#zone-map-lanes-text" "1 Laser 1 · 2 Laser 3")
+      (ui/assert-text! "#zone-map-zones" "A → Laser 1 · B → Laser 3"))))
+
 (deftest past-lanes-chip-sends-the-rest-test
   (events/write-state! #(-> %
                             (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)

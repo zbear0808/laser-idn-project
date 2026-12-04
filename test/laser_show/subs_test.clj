@@ -2606,6 +2606,29 @@
         (is (= cycle-mode (editor ctx' :map/odd-even)) "while cycling, Use now takes over on any map")
         (is (= {} (manual-marks ctx')))))))
 
+(deftest each-laser-map-follows-the-rig-test
+  (testing "zones revisions ZV4: Each laser's lanes are the rig's lasers, left to right"
+    (let [s (-> (domains/build-initial-state)
+                (assoc :projectors (into {} (for [k (range 1 4)]
+                                              [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                      :enabled? true :zone-groups [:all]}])))
+                (assoc-in [:zone-map :active] :map/each-laser))
+          ctx (context s)
+          say (fn [ctx zones] (let [names (fx/sub-ctx ctx subs/names-ctx)
+                                    m (fx/sub-ctx ctx subs/active-zone-map)]
+                                (mapv #(targets/target-text names m %) zones)))
+          lanes (fn [ctx] (let [names (fx/sub-ctx ctx subs/names-ctx)]
+                            (mapv #(targets/ref-name names %) (:lanes (fx/sub-ctx ctx subs/zone-map :map/each-laser)))))]
+      (is (= ["A → Laser 1" "B → Laser 2" "C → Laser 3" "D → nothing ⚠"] (say ctx [:zone/a :zone/b :zone/c :zone/d])))
+      (is (= ["Laser 1" "Laser 2" "Laser 3"] (lanes ctx)) "what the map editor's Lanes name")
+      (testing "a laser turned off: the same context's next state has its lanes"
+        (let [ctx' (fx/swap-context ctx assoc-in [:projectors :p1 :enabled?] false)]
+          (is (= ["A → Laser 2" "B → Laser 3" "C → nothing ⚠"] (say ctx' [:zone/a :zone/b :zone/c])))
+          (is (= ["Laser 2" "Laser 3"] (lanes ctx')))))
+      (testing "any other map, its own lanes"
+        (is (= ["Left" "Right"] (mapv #(targets/ref-name (fx/sub-ctx ctx subs/names-ctx) %)
+                                      (:lanes (fx/sub-ctx ctx subs/zone-map :map/left-right)))))))))
+
 
 (deftest vibe-pick-fx-blocks-audience-cells-test
   (let [s (-> (domains/build-initial-state)
