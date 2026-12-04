@@ -739,14 +739,43 @@
       [(apply min (map start clips))
        (apply max (map #(or (clip-end %) (start %)) clips))])))
 
+(defn- group-role
+  "A press's :role, or the role of the press that started a recorded clip;
+   nil for an item in no group (a hand-made clip, a recorded BLACKOUT)."
+  [item]
+  (if (= :press (:type item))
+    (:role item)
+    (get-in item [:recorded :role])))
+
+(defn- group-key
+  "What the items of one group share, or nil. -0.0 is 0.0 here, as == has
+   it, so the two start one group."
+  [item]
+  (when-let [role (group-role item)]
+    (when-let [start (clip-start item)]
+      [(:track-id item) (:take-id item) (+ 0.0 (double start)) role
+       (get-in item [:recorded :session]) (get-in item [:recorded :pass])])))
+
+(defn with-partners
+  "ids and the id of every top-level item of items in a group with one of
+   theirs: a press and the clips it started share a track, a lane, a start,
+   a role, a session and a pass, and an edit to one is an edit to all."
+  [items ids]
+  (let [ids (set ids)
+        keys (into #{} (keep #(when (contains? ids (:id %)) (group-key %))) items)]
+    (if (empty? keys)
+      ids
+      (into ids (keep #(when (contains? keys (group-key %)) (:id %))) items))))
+
 (defn- move-clips
   "Move the top-level clips clip-ids by delta beats, or, given start, so
    the anchor starts there: a start comes from what applies when the op
-   does, so the same op twice moves them once. With :to-track, a leaf,
+   does, so the same op twice moves them once. A press moves with the
+   clips it started (with-partners, Q-T7). With :to-track, a leaf,
    they land on that track: on its take :to-take when it has one, else on
    its main lane."
   [cue {:keys [clip-ids delta start to-track to-take anchor-id]} snap-opts]
-  (let [ids (set clip-ids)
+  (let [ids (with-partners (:items cue []) clip-ids)
         clips (top-level-clips cue ids)]
     (if (empty? clips)
       cue
@@ -775,34 +804,6 @@
                         items)))))))
 
 ;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md)
-
-(defn- group-role
-  "A press's :role, or the role of the press that started a recorded clip;
-   nil for an item in no group (a hand-made clip, a recorded BLACKOUT)."
-  [item]
-  (if (= :press (:type item))
-    (:role item)
-    (get-in item [:recorded :role])))
-
-(defn- group-key
-  "What the items of one group share, or nil. -0.0 is 0.0 here, as == has
-   it, so the two start one group."
-  [item]
-  (when-let [role (group-role item)]
-    (when-let [start (clip-start item)]
-      [(:track-id item) (:take-id item) (+ 0.0 (double start)) role
-       (get-in item [:recorded :session]) (get-in item [:recorded :pass])])))
-
-(defn with-partners
-  "ids and the id of every top-level item of items in a group with one of
-   theirs: a press and the clips it started share a track, a lane, a start,
-   a role, a session and a pass, and an edit to one is an edit to all."
-  [items ids]
-  (let [ids (set ids)
-        keys (into #{} (keep #(when (contains? ids (:id %)) (group-key %))) items)]
-    (if (empty? keys)
-      ids
-      (into ids (keep #(when (contains? keys (group-key %)) (:id %))) items))))
 
 (defn- quantize-item
   "item quantized by opts (quantize/quantize-span on its start and end):
@@ -857,8 +858,11 @@
                 (fn [items]
                   (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) (or items []))))))))
 
-(defn- duplicate-clips [cue {:keys [clip-ids]}]
-  (let [clips (vec (top-level-clips cue (set clip-ids)))]
+(defn- duplicate-clips
+  "Copies of the top-level clip-ids and their partners (with-partners),
+   right after their span."
+  [cue {:keys [clip-ids]}]
+  (let [clips (vec (top-level-clips cue (with-partners (:items cue []) clip-ids)))]
     (if-let [[s e] (clips-span clips)]
       (let [offset (- e s)
             copies (mapv #(move-clip % offset nil) (chains/deep-copy-items clips))]
@@ -1275,7 +1279,7 @@
                                      (+ (double (or (clip-start %) 0.0)) (double length))
                                      (:to o))
                                  snap-opts))
-    :delete-clips (update cue :items #(remove-ids (or % []) (set (:clip-ids o))))
+    :delete-clips (update cue :items #(remove-ids (or % []) (with-partners (or % []) (:clip-ids o))))
     :duplicate-clips (duplicate-clips cue o)
     :quantize (quantize-clips cue o)
     :add-take (add-take cue (:track-id o) (:take o))

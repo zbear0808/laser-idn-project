@@ -1392,9 +1392,12 @@
       (let [comped (comp-of r :k1 2.0 6.0)]
         (doseq [orig [v f a]]
           (is (same? orig (first (filter #(and (= [:k1 (:id orig)] (source-of %)) (= 2.0 (:timeline/start %))) (:items comped)))))))
-      (let [dup (model/apply-op r {:op :duplicate-clips :clip-ids #{:v :f}} q)]
-        (is (same? v (last (butlast (:items dup)))))
-        (is (same? f (last (:items dup)))))
+      (let [dup (model/apply-op r {:op :duplicate-clips :clip-ids #{:v :f}} q)
+            copies (drop (count (:items r)) (:items dup))
+            of-type (fn [t] (some #(when (= t (:type %)) %) copies))]
+        (is (same? v (of-type :preset)))
+        (is (same? f (of-type :fx)))
+        (is (same? p (of-type :press)) "v's press goes with it (Q-T7)"))
       (let [split (model/apply-op r {:op :split-clips :clip-ids #{:v} :at 2.0 :snap? false} q)
             [left right] (filter #(and (= :k1 (:take-id %)) (= :preset (:type %))) (:items split))]
         (is (every? #(same? v %) [left right]))
@@ -1486,3 +1489,30 @@
         (when (= (model/playing-key playing-cue {:audition a :pass p}) (model/playing-key playing-cue {:audition b :pass p'}))
           (is (= (model/playing-items playing-cue {:audition a :pass p}) (model/playing-items playing-cue {:audition b :pass p'}))
               "an equal key, an equal result"))))))
+
+(deftest press-goes-with-its-clip-test
+  ;; Q-T7: move, nudge, duplicate and delete carry a press with the clip it
+  ;; started, as Quantize does (01 §7's fixture)
+  (let [cue (model/normalize-timeline-cue (quantize-cue))
+        op #(model/apply-op cue % q)
+        at (fn [c id] (:timeline/start (item-by c id)))]
+    (let [r (op {:op :move-clips :clip-ids #{:v7c} :delta 1.0 :snap? false})]
+      (is (= [13.1 13.1] [(at r :v7c) (at r :p7c)]) "move")
+      (is (= [12.1 12.1] [(at r :v7) (at r :p7)]) "the lane's pair stays"))
+    (let [r (op {:op :move-clips :clip-ids #{:p7c} :delta -0.25 :snap? false})]
+      (is (= [11.85 11.85] [(at r :v7c) (at r :p7c)]) "a nudge of the press brings its clip"))
+    (let [r (op {:op :move-clips :clip-ids #{:v7c} :delta 0.0 :to-track :t2})]
+      (is (= [:t2 :t2] [(:track-id (item-by r :v7c)) (:track-id (item-by r :p7c))]) "to another track, together"))
+    (let [r (op {:op :duplicate-clips :clip-ids #{:v7c}})
+          copies (drop (count (:items cue)) (:items r))]
+      (is (= #{:group :press} (set (map :type copies))) "duplicate")
+      (is (apply = (map :timeline/start copies)) "the copies start together"))
+    (let [r (op {:op :delete-clips :clip-ids #{:v7c}})]
+      (is (nil? (item-by r :v7c)))
+      (is (nil? (item-by r :p7c)) "delete")
+      (is (some? (item-by r :v7))))
+    (testing "a hand-made clip moves alone, and an old show's ids come back unchanged"
+      (is (= #{:m1} (model/with-partners (:items cue) #{:m1})))
+      (let [old (op-cue (clip :a 0.0 4.0 :t1) (clip :b 0.0 4.0 :t1))]
+        (is (= #{:a} (model/with-partners (:items old) #{:a})))
+        (is (= [:b] (mapv :id (:items (model/apply-op old {:op :delete-clips :clip-ids #{:a}} q)))))))))
