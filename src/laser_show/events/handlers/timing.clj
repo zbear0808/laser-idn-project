@@ -317,10 +317,11 @@
                      show-time/status-paths)})
 
 (defn- handle-show-clock-run-failed
-  "The show clock couldn't step the run at key cell (a grid cell or a show,
-   timeline.shows): a value in its cue threw, so the run stays where it is
-   and the others go on (show-time's advance), and :message says why; nil:
-   it goes on again, or went. The output error under [:run cell] says so
+  "The show clock couldn't step the run, or chase the follower, at key cell
+   (a grid cell or a show, timeline.shows): a value in its cue threw, so a
+   run stays where it is, a follower goes dark, and the others go on
+   (show-time's advance and chase), and :message says why; nil: it goes on
+   again, or went. The output error under [:run cell] says so
    (:output/error), rate-limited as every output error is. No app state."
   [{:keys [cell message]}]
   {:output/error {:key [:run cell] :message message}})

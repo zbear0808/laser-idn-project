@@ -1600,3 +1600,51 @@
         (is (= #{[DA false] [DB true]} (set (map (juxt :cell :active?) r2))) "A off, B on")
         (deliver! rt2 r2)
         (is (= [{DB nil} DB] ((juxt #(update-vals (:active-cues %) :run) :active-cell) (:playback (state/get-raw-state)))))))))
+
+(deftest a-malformed-follower-stops-only-itself-test
+  ;; A follower from a hand-typed or foreign file can hold text where the
+  ;; chase does arithmetic every tick: its timecode start, its length, its
+  ;; anchor in the track
+  (let [failures (fn [reports] (filterv #(= :show-clock/run-failed (:event/type %)) reports))]
+    (testing "review 03 #4, the chase: a timecode start typed as text goes dark and is reported by its key; the good follower beside it chases timecode"
+      (init! {} {u1 follower u2 (assoc follower :timeline/tc-start "01:00:00:00")})
+      (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
+        (is (close? 11.10 (chase-at rt S1)))
+        (is (not (contains? (:chase rt) S2)))
+        (is (= [S2] (keys (:failed rt))))
+        (is (= [S2] (map :cell (failures reports))))
+        (is (re-find #"ClassCastException" (str (:message (first (failures reports))))))
+        (is (= {S1 1} (drawn rt)))
+        (testing "mended, it chases, and the report says it goes on again, once"
+          (state/swap-state! assoc-in [:chains :shows u2 :timeline/tc-start] 3600.0)
+          (let [{rt2 :runtime r2 :reports} (step rt 100.0 (mtc-at 100))
+                {r3 :reports} (step rt2 200.0 (mtc-at 200))]
+            (is (some? (chase-at rt2 S2)))
+            (is (= [{:event/type :show-clock/run-failed :cell S2 :message nil}] (failures r2)))
+            (is (empty? (failures r3)))
+            (is (nil? (:failed rt2)))))))
+    (testing "a length that is text"
+      (init! {} {u1 follower u2 (assoc follower :timeline/length "64")})
+      (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
+        (is (= [#{S1} [S2]] [(set (keys (:chase rt))) (map :cell (failures reports))]))))
+    (testing "chased, then its timecode start made text: dark from the next tick, not held where it was"
+      (init! {} {u1 follower u2 follower})
+      (let [rt1 (:runtime (step (:runtime start) 70.0 (mtc-at 70)))]
+        (is (= #{S1 S2} (set (keys (:chase rt1)))))
+        (state/swap-state! assoc-in [:chains :shows u2 :timeline/tc-start] "01:00:00:00")
+        (let [{rt2 :runtime reports :reports} (step rt1 100.0 (mtc-at 100))]
+          (is (= #{S1} (set (keys (:chase rt2)))))
+          (is (= [S2] (map :cell (failures reports)))))))
+    (testing "a CDJ show's anchor that is text: dark and reported, the timecode show beside it chases"
+      (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120") u1 follower})
+      (decks! {1 (deck 1 strobe da)})
+      (let [{rt :runtime reports :reports} (step-cdj (:runtime start) 70.0 (cdj-inputs {1 (playing-at 60120)} (mtc-at 70)))]
+        (is (= #{S1} (set (keys (:chase rt)))))
+        (is (= [DA] (map :cell (failures reports))))))
+    (testing "with a run that throws at the same tick, both are reported, in key order"
+      (init! {} {u1 (assoc follower :timeline/tc-start "01:00:00:00") u2 (timeline {})})
+      (handle! {:event/type :timeline/play :show-id u2})
+      (state/swap-state! assoc-in [:chains :shows u2 :timeline/length] "16")
+      (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
+        (is (= [S1 S2] (map :cell (failures reports))))
+        (is (= #{S1 S2} (set (keys (:failed rt)))))))))
