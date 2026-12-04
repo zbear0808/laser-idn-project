@@ -5,8 +5,7 @@
    NOTE: Colors are now NORMALIZED (0.0-1.0), not 8-bit (0-255).
    Use clamp-normalized for color values, not clamp-byte.
    
-   For blanked? checking, use t/blanked? from laser-show.animation.types."
-  )
+   For blanked? checking, use t/blanked? from laser-show.animation.types.")
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)

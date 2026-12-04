@@ -831,8 +831,6 @@
     (is (not (effects/zone-stage-effect? nil)))))
 
 
-;; Resolvers read with nothing boxed (plans/2026-12-04-frame-copying phase 2)
-
 (deftest at-reads-every-resolver-as-it-gives-test
   (let [pt [0.25 -0.5 1.0 1.0 1.0]
         ctx {:point-count 10}

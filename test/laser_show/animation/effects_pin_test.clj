@@ -41,8 +41,6 @@
   (:import [java.util SplittableRandom]))
 
 
-;; The effects' and presets' frames
-
 (def ^:private p2-input-values {[:midi 0 7] 0.7})
 
 (defn- p2-drive [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
@@ -103,13 +101,16 @@
                      {:position 1.0 :params {key hi}}]}))))
 
 (defn- p2-step
-  "A frame's number in steps of 1/65536; NaN, the infinities and anything
-   not a Double apart."
+  "A frame's number in steps of 1/65536; NaN, the infinities, -0.0 and
+   anything not a Double apart. Changes smaller than a step don't show: the
+   bit-for-bit check is research/phase2-effects/p2_probe.clj's, run before
+   and after each change of phase 2."
   [v]
   (cond
     (not (instance? Double v)) [(.getName (class v)) v]
     (Double/isNaN v) :nan
     (Double/isInfinite v) (if (pos? (double v)) :inf :-inf)
+    (and (zero? (double v)) (neg? (Math/copySign 1.0 (double v)))) :-0
     :else (Math/round (* 65536.0 (double v)))))
 
 (defn- p2-frame-digest [frame]
@@ -188,8 +189,6 @@
       (is (= v (get now group)) (str (pr-str group) " draws otherwise than recorded")))))
 
 
-;; A point a colour effect doesn't need the place of
-
 (deftest odd-points-pass-colour-effects-test
   (let [frame [[:x nil 0.5 0.4 0.3] [0.1 0.2 0.5 0.4 0.3]]]
     (doseq [[id params] [[:intensity {:amount 0.5}]
@@ -219,16 +218,12 @@
           (is (= frame out)))))))
 
 
-;; A number's resolver
-
 (deftest a-number-resolver-gives-the-number-test
   (doseq [v [5 0.25 1/2 -0.0 ##NaN]]
     (let [r (effects/make-param-resolver :a {:a v} 0 120 {})]
       (is (identical? v (r 0.0 0.0 0)))
       (is (identical? v (r :x nil 999))))))
 
-
-;; The point makers, the colour conversions and the compilers as they were
 
 (defn- p2-make-point-as-before
   ([x y] (p2-make-point-as-before x y 1.0 1.0 1.0))

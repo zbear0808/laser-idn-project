@@ -85,7 +85,7 @@
     (+ base m)))
 
 (defn hsv-hue
-  "The hue, in degrees [0, 360), of normalized RGB r g b: normalized->hsv's
+  "The hue, in degrees [0, 360], of normalized RGB r g b: normalized->hsv's
    h, with no vector and nothing boxed."
   ^double [^double r ^double g ^double b]
   (let [cmax (max r g b)
@@ -223,7 +223,7 @@
 
 (defmacro let-oklch
   "(let-oklch [[C h] [a b]] body): body with C and h bound to Oklab a b's
-   chroma and hue in degrees [0, 360), as doubles. oklab->oklch is built on
+   chroma and hue in degrees [0, 360], as doubles. oklab->oklch is built on
    it."
   [[[C h] [a b]] & body]
   (let [[a' b' h'] (repeatedly gensym)]

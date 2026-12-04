@@ -107,8 +107,10 @@
    Per IDN-Stream spec, blanking is indicated by r=g=b=0.0.
 
    A call is expanded inline, so a generator's primitive doubles are
-   clamped as they are and boxed once, into the point; a redefinition
-   (with-redefs, the REPL) reaches only calls compiled after it."
+   clamped as they are and boxed once, into the point. with-redefs never
+   reaches an expanded call, and a REPL defn reaches only calls compiled
+   after it. Each argument is clamped as it is evaluated, so of two bad
+   arguments the first one's exception wins."
   {:inline (fn
              ([x y] `(make-point ~x ~y 1.0 1.0 1.0))
              ([x y r g b]
