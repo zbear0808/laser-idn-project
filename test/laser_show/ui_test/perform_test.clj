@@ -637,6 +637,9 @@
     (ui/press-node! robot "#vibe-pad-hit")
     (ui/wait-for! #(= :pad (rt :held :hit :src)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held"))
+    ;; The show clock sees the press, then sees it 600 ms old: a stuck key's
+    ;; age is the show clock's (vibes.watchdog)
+    (show-clock/tick! (System/nanoTime))
     (Thread/sleep 600)
     (show-clock/tick! (System/nanoTime))
     (ui/wait-for! #(= {:role :hit :why :stuck-key} (rt :problem)))

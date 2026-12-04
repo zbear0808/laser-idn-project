@@ -501,16 +501,17 @@
 
 (defn- check-watchdog
   "07 invariant 5 for a stuck key's report (:vibe/release :reason :watchdog,
-   the clock's or a late one): a hold still stuck at t, the engine's held
-   hold-limit-ms or more, or the pulse of the report's press that played
-   nothing, still held, is let go of as release-all lets go (check-release,
-   cut), once, with its problem, and the vibe, the lock and the other roles'
-   holds stay. A report that finds nothing stuck changes nothing."
+   the clock's or a late one): a hold still stuck at t, HIT's, ACCENT's or
+   FLASH's the report's press with its pulse still held (the clock judged
+   its age on the show clock), VIBE's the engine's held hold-limit-ms or
+   more, is let go of as release-all lets go (check-release, cut), once,
+   with its problem, and the vibe, the lock and the other roles' holds
+   stay. A report that finds nothing stuck changes nothing."
   [before {:keys [role] pulse-id :pulse} after t]
   (let [{:keys [at] :as held} (vr before :held role)
-        stuck? (if held
-                 (>= (- t at) hold-limit-ms)
-                 (and (some? pulse-id) (= pulse-id (:id (pulse before role))) (true? (:held? (pulse before role)))))]
+        stuck? (if (#{:hit :accent :flash} role)
+                 (and (some? pulse-id) (= pulse-id (:id (pulse before role))) (true? (:held? (pulse before role))))
+                 (boolean (and held (>= (- t at) hold-limit-ms))))]
     (if-not stuck?
       (when (not= before after)
         [(bad "07 inv 5: a stuck-key report for " role ", which isn't stuck, changed the state")])
@@ -529,15 +530,16 @@
 (defn- check-stuck-holds
   "07 invariant 5 after the clock's ticks up to now (view: the last tick's
    pulse view): nothing is held longer than the limit, the watchdog let go of
-   it."
+   it. HIT, ACCENT and FLASH are as old as their press in the view, VIBE as
+   its :at."
   [state now view]
   (concat
-   (for [[role {:keys [at]}] (vr state :held)
+   (for [[role {:keys [at]}] (select-keys (vr state :held) [:vibe])
          :when (>= (- now at) hold-limit-ms)]
      (bad "07 inv 5: " role " is held " (- now at) " ms, past the limit, after a tick"))
    (for [r [:hit :accent :flash]
          :let [{:keys [held? ms]} (get view r)]
-         :when (and (:held? (pulse state r)) (nil? (vr state :held r)) held? (>= ms hold-limit-ms))]
+         :when (and (:held? (pulse state r)) held? (>= ms hold-limit-ms))]
      (bad "07 inv 5: " r "'s pulse is held " ms " ms, past the limit, after a tick"))))
 
 (defn- locked? [state] (true? (get-in state [:ui :show-lock?])))
