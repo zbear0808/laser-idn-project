@@ -23,7 +23,8 @@
    the same result.
 
    Every press of HIT, ACCENT and FLASH is also a pulse, held until its
-   release, and every vibe change one of :vibe ([:playback :pulses], which
+   release, and let go with the role's hold while the engine holds it
+   (holder), and every vibe change one of :vibe ([:playback :pulses], which
    the show clock stamps for tap reactions, laser-show.animation.pulses),
    whether or not the press plays anything. Nothing pulses during blackout.
 
@@ -148,13 +149,25 @@
     (update-in state [:playback :pulses role] #(-> % (assoc :held? false) (dissoc :src)))
     state))
 
+(defn holder
+  "Who holds role in state: the engine's hold's :src (:input, :pad), else,
+   while its pulse is held, that press's (one that played nothing); nil
+   when nothing does. A role's pulse is let go with its hold, judged by
+   this, so while the engine holds HIT, ACCENT or FLASH its pulse is held,
+   and the watchdog, which times their pulses, times every hold of them."
+  [state role]
+  (or (get-in state [:vibe-runtime :held role :src])
+      (when (true? (get-in state [:playback :pulses role :held?]))
+        (get-in state [:playback :pulses role :src]))))
+
 (defn- release-pulses
-  "Every role's pulse that a press from only held (all with nil) let go;
-   with roles, those roles' only."
+  "The pulses of the roles only holds (holder; all with nil) let go; with
+   roles, those roles' only. A pulse whose press played nothing while the
+   engine held the role for another source stays: the role is still held."
   ([state only] (release-pulses state only nil))
   ([state only roles]
    (reduce (fn [s role]
-             (if (or (nil? only) (= only (get-in s [:playback :pulses role :src])))
+             (if (or (nil? only) (= only (holder s role)))
                (pulse-release s role)
                s))
            state
@@ -577,8 +590,8 @@
    sustain, FLASH lets go, and a held VIBE neither switches nor locks
    (:vibe/release-all; :roles is the trigger runtime's, for the keys of an
    input that can't send their releases any more, events/handlers/
-   triggers.clj). The pulses those presses held, and those of presses that
-   played nothing, are let go too."
+   triggers.clj). Each role's pulse goes with it, and so does that of a
+   press that played nothing from only (release-pulses)."
   [state {:keys [only roles] :as event}]
   (let [t (event-time event)
         roles-held (sort-by #(= :flash %)
@@ -589,21 +602,22 @@
     {:state (reduce #(let-go-of-hold %1 %2 t) (release-pulses state only roles) roles-held)}))
 
 (defn release-unbound
-  "state with each role a key holds (:src :input: the engine's hold, or the
-   pulse of a press that played nothing) let go of, as release-all lets go,
-   when the trigger map lost a binding of that role since was (the trigger
-   map before an edit): a learn moved the role to another key, or Clear took
-   it, so that key's release would reach nothing. A pad's hold stays: its
-   release still comes."
+  "state with each role an input holds (holder: the engine's hold, or the
+   pulse of a press that played nothing) let go of, its pulse with it, as
+   release-all lets go, when the trigger map lost a binding of that role
+   since was (the trigger map before an edit): a learn moved the role to
+   another key, or Clear took it, so that key's release would reach
+   nothing. A pad's hold stays: its release still comes."
   [state was t]
   (let [now (get-in state [:config :input :trigger-map])
         lost? (fn [role]
                 (some (fn [[k action]] (and (library/binds-role? action role) (not (library/binds-role? (get now k) role))))
                       was))]
     (reduce (fn [s role]
-              (cond-> s
-                (= :input (get-in s [:playback :pulses role :src])) (pulse-release role)
-                (= :input (get-in s [:vibe-runtime :held role :src])) (let-go-of-hold role t)))
+              (if (= :input (holder s role))
+                (cond-> (pulse-release s role)
+                  (get-in s [:vibe-runtime :held role]) (let-go-of-hold role t))
+                s))
             state
             (sort-by #(= :flash %) (filter lost? library/roles)))))
 

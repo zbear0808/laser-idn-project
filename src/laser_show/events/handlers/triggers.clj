@@ -25,7 +25,8 @@
   (:require [clojure.tools.logging :as log]
             [laser-show.input.events :as input-events]
             [laser-show.timeline.shows :as shows]
-            [laser-show.triggers.matcher :as matcher]))
+            [laser-show.triggers.matcher :as matcher]
+            [laser-show.vibes.engine :as engine]))
 
 (defn- lookup-key [event]
   (cond
@@ -220,22 +221,18 @@
 
 (defn still-holds?
   "Does action, a key's activation, still hold what its press started, in
-   state: a role the engine holds from an input ([:vibe-runtime :held role
-   :src] :input), or whose pulse an input holds (a press that played
-   nothing); a While-held cue cell or show still in [:playback
-   :active-cues]; a While-held effect cell still :active?. BLACKOUT toggles
-   and holds nothing to end, yet holds until its key's release: an OSC
-   fader learned for it presses with every message, and would toggle it
-   with each one (plans/2026-12-03-improvement-review/05 #1, until its M1).
-   Any other action holds nothing."
+   state: a role an input holds (vibes.engine/holder: the engine's hold, or
+   the held pulse of a press that played nothing); a While-held cue cell or
+   show still in [:playback :active-cues]; a While-held effect cell still
+   :active?. BLACKOUT toggles and holds nothing to end, yet holds until its
+   key's release: an OSC fader learned for it presses with every message,
+   and would toggle it with each one (plans/2026-12-03-improvement-review/05
+   #1, until its M1). Any other action holds nothing."
   [state {:keys [type role target behavior]}]
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
     (case type
-      :vibe (or (= :blackout role)
-                (= :input (get-in state [:vibe-runtime :held role :src]))
-                (and (true? (get-in state [:playback :pulses role :held?]))
-                     (= :input (get-in state [:playback :pulses role :src]))))
+      :vibe (or (= :blackout role) (= :input (engine/holder state role)))
       :trigger-cue (and momentary? (vector? target) (let [[col row] target] (playing? [col row])))
       :trigger-effect (and momentary? (vector? target)
                            (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))

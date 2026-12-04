@@ -364,7 +364,9 @@
    (so never decays) unless its role is, and no count is negative. (A
    voice's cell can come to follow timecode or reach the crowd only by a
    move under a playing intent, which the clock drops at its next tick:
-   presses are checked in check-press.)"
+   presses are checked in check-press.) And 07 invariant 5's ground: while
+   the engine holds HIT, ACCENT or FLASH, its pulse is held, which is what
+   the watchdog times it by."
   [state]
   (let [voices (filter #(live? state (val %)) (vr state :voices))
         intents (get-in state [:playback :active-cues])]
@@ -382,6 +384,9 @@
            :let [owner (some (fn [[role v]] (when (= run (:run v)) role)) (vr state :voices))]
            :when (not (and owner (vr state :held owner)))]
        (bad "07 inv 7: " cell " is held, so it never decays, but " (if owner (str owner " isn't") "no voice plays it")))
+     (for [r [:hit :accent :flash]
+           :when (and (vr state :held r) (not (:held? (pulse state r))))]
+       (bad "07 inv 5: the engine holds " r ", but its pulse isn't held: no watchdog times it"))
      (when-not (nat-int? (vr state :started))
        [(bad "07 inv 7: :started is " (vr state :started))])
      (for [[source {:keys [id]}] (get-in state [:playback :pulses])
@@ -575,10 +580,12 @@
 (defn- check-pulses
   "Phase 4's pulses (plans/2026-11-18-vibe-mode/04@f4139d43 §7): a HIT, ACCENT or
    FLASH press outside blackout pulses, held, whatever it plays; every
-   release lets its pulse go, and release-all those its source held;
-   BLACKOUT never pulses; :vibe pulses once per change a VIBE tap, a select
-   or an auto-advance makes (06: a gap, or a FLASH release while armed),
-   never during blackout, and for nothing else."
+   release lets its pulse go, and release-all exactly those of the roles
+   its source holds (by the engine's hold, else by the press that played
+   nothing: a pulse goes with its hold); BLACKOUT never pulses; :vibe
+   pulses once per change a VIBE tap, a select or an auto-advance makes
+   (06: a gap, or a FLASH release while armed), never during blackout, and
+   for nothing else."
   [before {:keys [event/type role only src reason]} after]
   (let [blackout? (vr before :blackout?)
         id (fn [s r] (:id (pulse s r) 0))
@@ -597,8 +604,10 @@
        [(bad "04: " role "'s pulse is held after its release")])
      (when (= :vibe/release-all type)
        (for [r [:hit :accent :flash]
-             :when (and (:held? (pulse after r)) (or (nil? only) (= only (:src (pulse before r)))))]
-         (bad "04: release-all " (pr-str only) " kept " r "'s pulse held")))
+             :let [holder (or (vr before :held r :src) (:src (pulse before r)))
+                   mine? (or (nil? only) (= only holder))]
+             :when (and (:held? (pulse before r)) (= mine? (true? (:held? (pulse after r)))))]
+         (bad "04: release-all " (pr-str only) (if mine? " kept " " let go of ") r "'s pulse, " holder "'s")))
      (when (not= (id after :vibe) (cond-> (id before :vibe) vibe-change? inc))
        [(bad "04: " type " " role " moved :vibe's pulse from " (id before :vibe) " to " (id after :vibe)
              (when vibe-change? ", for a change"))]))))
@@ -1007,3 +1016,13 @@
                         (if again (str ", failing with: " (first (:problems again))) ", which didn't fail again when replayed")
                         ":\n" (pr-str shrunk)))))
       (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))
+
+(deftest a-pulse-goes-with-its-hold-test
+  ;; The steps that broke check-always's pulse invariant before release-all
+  ;; judged a pulse by its role's holder (engine/holder): a pad holds HIT,
+  ;; its pool is emptied, an input's press plays nothing, the input's holds go
+  (is (nil? (replay (concat [{:kind :vibe :event {:event/type :vibe/press :role :hit :src :pad} :dt 10}]
+                            (for [cell [[0 0] [1 0] [2 0] [3 0]]]
+                              {:kind :vibe-edit :event {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell cell} :dt 10})
+                            [{:kind :vibe :event {:event/type :vibe/press :role :hit :src :input} :dt 10}
+                             {:kind :vibe :event {:event/type :vibe/release-all :only :input} :dt 10}])))))

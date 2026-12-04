@@ -32,10 +32,10 @@
      started it;
    - I-2: no activation outlives its source's retire (:trigger/retire);
    - I-3: a press is dropped only while what its key's last press started
-     is still held (a role the engine, or its pulse, holds from an input;
-     BLACKOUT, which holds nothing, until its key's release; a While-held
-     cell or show playing; a While-held effect cell on), and plays the
-     key's binding otherwise;
+     is still held (a role an input holds, by the engine's hold or the held
+     pulse of a press that played nothing; BLACKOUT, which holds nothing,
+     until its key's release; a While-held cell or show playing; a
+     While-held effect cell on), and plays the key's binding otherwise;
    - I-4: an input with no binding and no activation changes no root of
      app state but the trigger runtime's bookkeeping (:held-inputs,
      :active-triggers, :last-input-time, which the same review's 05 QW4 and
@@ -628,16 +628,16 @@
 
 (defn- c-live?
   "Does action, a key's activation, still hold what its press started in
-   state: a role the engine holds from an input, or whose pulse an input
-   holds, and BLACKOUT, which holds nothing, while its key's activation
-   stands; a While-held cue cell or show still playing; a While-held effect
-   cell still on?"
+   state: a role an input holds (the engine's hold, or the held pulse of a
+   press that played nothing), and BLACKOUT, which holds nothing, while its
+   key's activation stands; a While-held cue cell or show still playing; a
+   While-held effect cell still on?"
   [state {:keys [type role target behavior]}]
   (case type
     :vibe (or (= :blackout role)
-              (= :input (get-in state [:vibe-runtime :held role :src]))
-              (and (true? (get-in state [:playback :pulses role :held?]))
-                   (= :input (get-in state [:playback :pulses role :src]))))
+              (= :input (or (get-in state [:vibe-runtime :held role :src])
+                            (when (true? (get-in state [:playback :pulses role :held?]))
+                              (get-in state [:playback :pulses role :src])))))
     (:trigger-cue :toggle-show) (and (= :momentary behavior) (c-playing? state target))
     :trigger-effect (and (= :momentary behavior) (c-fx-on? state target))
     false))
