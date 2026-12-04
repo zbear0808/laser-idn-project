@@ -295,9 +295,11 @@ jobs:
     # merged, such as its services files and resources. It checks that the
     # app logs through logback, from logback.xml (dev/jar_smoke.clj, loaded
     # from disk: it isn't in the jar; its -main runs the smoke). After the
-    # upload, so a jar that fails here can still be downloaded.
+    # upload, so a jar that fails here can still be downloaded. If the file
+    # can't load, clojure.main.report=stderr prints its trace in this log,
+    # not in a report file the job doesn't upload.
     - name: Start the JAR
-      run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -cp target/laser-show-*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
+      run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/laser-show-*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 
     # What a failing unit test wrote, such as a golden's pictures (agent
     # practices 06 §5.2), as the UI jobs do.
