@@ -1,0 +1,111 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../2026-11-21-live-performance-ux/mockups/kit.css">
+<style>
+.learnbar { height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #2a1d08; border-bottom: 1px solid #5a3a06; color: #ffd9a0; font-size: 13px; }
+.learnbar .state { font-weight: 800; letter-spacing: .06em; color: var(--orange); }
+.learnbar b { color: #fff; font-weight: 600; }
+.learnbar .was { color: #ffb74d; }
+.learnbar .sp { flex: 1; }
+.learnbar .btn.sm { background: #4a3410; color: #ffe0b0; border: 1px solid #7a5418; }
+.behind { flex: 1; position: relative; display: flex; }
+.perform { flex: 1; padding: 18px; opacity: .45; }
+.perform .hdr { height: 92px; border-radius: 10px; background: var(--blue); padding: 14px 18px; font-size: 34px; font-weight: 800; }
+.perform .pads { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 16px; }
+.perform .pd { height: 240px; border-radius: 10px; background: var(--interactive); border: 1px solid #555; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.perform .pd .r { font-size: 22px; font-weight: 800; }
+.perform .pd .k { font-size: 12px; color: var(--text2); }
+.win { position: absolute; top: 22px; right: 26px; width: 900px; height: 640px; background: #161616; border: 1px solid #555; border-radius: 8px; box-shadow: 0 16px 50px rgba(0,0,0,.7); display: flex; flex-direction: column; overflow: hidden; }
+.win .tt { height: 30px; display: flex; align-items: center; justify-content: center; background: #222; border-bottom: 1px solid #000; color: #ddd; font-size: 13px; position: relative; }
+.win .tt .lights { position: absolute; left: 10px; display: flex; gap: 6px; }
+.win .tt .lights i { width: 11px; height: 11px; border-radius: 50%; background: #555; display: block; }
+.lastline { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px; font-size: 14px; }
+.lastline .lbl { color: var(--muted); font-size: 12px; }
+.lastline b { font-weight: 600; }
+.lastline .arrow { color: var(--muted); }
+.filters { display: flex; align-items: center; gap: 14px; padding: 4px 16px 10px; border-bottom: 1px solid #2c2c2c; font-size: 12px; color: var(--text2); }
+.filters label { display: inline-flex; align-items: center; gap: 6px; }
+.tbl { flex: 1; overflow: hidden; padding: 0 8px 8px; }
+.th, .tr { display: grid; grid-template-columns: 220px 1fr 190px 150px; align-items: center; gap: 10px; padding: 0 8px; }
+.th { height: 30px; color: var(--muted); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; border-bottom: 1px solid #2c2c2c; }
+.sec { padding: 10px 8px 4px; font-size: 11px; font-weight: 700; color: var(--text2); letter-spacing: .08em; }
+.tr { min-height: 34px; border-radius: 5px; font-size: 13px; }
+.tr:nth-child(odd) { background: #1b1b1b; }
+.tr.last { background: #1c3550; box-shadow: inset 3px 0 0 var(--blue); }
+.tr .plays small { color: var(--muted); }
+.ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+.cchip { height: 24px; padding: 0 6px 0 10px; border-radius: 12px; background: var(--interactive); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.cchip .x { width: 16px; height: 16px; border-radius: 50%; background: #555; color: #ddd; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; }
+.warn { color: #ffb74d; font-size: 12px; }
+.none { color: var(--muted); font-style: italic; font-size: 12px; }
+.press { color: var(--text2); font-size: 12px; }
+.acts { display: flex; gap: 6px; justify-content: flex-end; }
+.acts .btn.sm { height: 22px; font-size: 11.5px; }
+.note { position: absolute; left: 22px; bottom: 40px; width: 420px; font-size: 12px; color: var(--text2); line-height: 1.5; background: #171717; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 12px; }
+.note b { color: #fff; }
+</style></head><body>
+<div class="page">
+  <div class="caption-bar"><b>controls-map · p1 + p2</b><span class="tag">the learn bar just took HIT's pad for Cue B3</span><span class="tag">View ▸ Controls… open beside Perform</span></div>
+  <div class="menubar"><span class="logo"></span><span>File</span><span>Edit</span><span>Transport</span><span>View</span><span>Help</span><span class="title">Laser Show *</span></div>
+  <div class="toolbar">
+    <span class="tb-btn green">■</span><span class="tb-btn">↻</span><span class="tb-sep"></span>
+    <span class="tb-label">Trigger:</span><span class="tb-field">Default ▾</span><span class="tb-sep"></span>
+    <span class="tb-label">BPM:</span><span class="tb-field">120.0</span>
+    <span class="beat"><i class="on"></i><i></i><i></i><i></i></span><span class="tb-btn">TAP</span>
+    <span style="margin-left:auto" class="dot green"></span><span class="tb-label">Streaming to 3 of 3</span><span class="tb-btn">Stop</span>
+  </div>
+  <div class="learnbar">
+    <span class="state">LEARNED</span>
+    <span><b>MIDI Ch 1 Note 48</b> now plays <b>Cue B3 · Pulse square</b> · <span class="was">was HIT's, which has no control now</span></span>
+    <span class="sp"></span>
+    <span class="btn sm">Undo</span><span class="btn sm">✕</span>
+  </div>
+  <div class="tabbar"><span class="tab">Grid</span><span class="tab">Vibes</span><span class="tab active">Perform</span><span class="tab">Shows</span><span class="tab">Effects</span><span class="tab">Projectors</span><span class="tab">Zone Groups</span><span class="tab">Settings</span></div>
+  <div class="behind">
+    <div class="perform">
+      <div class="hdr">SHAPES</div>
+      <div class="pads">
+        <div class="pd"><span class="r">HIT</span><span class="k">Right-click to learn a control</span></div>
+        <div class="pd"><span class="r">ACCENT</span><span class="k">MIDI Ch 1 Note 49</span></div>
+        <div class="pd"><span class="r">FLASH</span><span class="k">Gamepad 1 A</span></div>
+        <div class="pd"><span class="r">VIBE</span><span class="k">Key Space</span></div>
+        <div class="pd"><span class="r">BLACKOUT</span><span class="k">MIDI Ch 1 Note 52</span></div>
+      </div>
+    </div>
+    <div class="win">
+      <div class="tt"><span class="lights"><i></i><i></i><i></i></span>Controls</div>
+      <div class="lastline">
+        <span class="lbl">Last</span><b>MIDI Ch 1 Note 48</b><span class="arrow">→</span><b>Cue B3 · Pulse square</b>
+        <span style="flex:1"></span><span class="btn sm">Map controls…</span>
+      </div>
+      <div class="filters">
+        <span>Show</span>
+        <span class="seg"><span class="on">All</span><span>MIDI</span><span>OSC</span><span>Keys</span><span>Gamepad</span></span>
+        <label><span class="check"></span>Only problems</label>
+        <label><span class="check"></span>Also list cells with no control</label>
+      </div>
+      <div class="tbl">
+        <div class="th"><span>Plays</span><span>Controls</span><span>A press</span><span></span></div>
+        <div class="sec">VIBE PADS</div>
+        <div class="tr"><span class="plays">HIT</span><span class="ctl"><span class="none">No control</span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="tr"><span class="plays">ACCENT</span><span class="ctl"><span class="cchip">MIDI Ch 1 Note 49 <span class="x">✕</span></span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="tr"><span class="plays">FLASH</span><span class="ctl"><span class="cchip">Gamepad 1 A <span class="x">✕</span></span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="tr"><span class="plays">VIBE</span><span class="ctl"><span class="cchip">Key Space <span class="x">✕</span></span><span class="warn">⚠ overrides the Play/Stop shortcut</span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="tr"><span class="plays">BLACKOUT</span><span class="ctl"><span class="cchip">MIDI Ch 1 Note 52 <span class="x">✕</span></span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="sec">FADERS</div>
+        <div class="tr"><span class="plays">Fader 1 <small>· Intensity</small></span><span class="ctl"><span class="cchip">MIDI Ch 1 CC 7 <span class="x">✕</span></span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="tr"><span class="plays">Fader 2 <small>· Morph</small></span><span class="ctl"><span class="cchip">OSC /1/fader1 → CC 1 <span class="x">✕</span></span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+        <div class="sec">CUES</div>
+        <div class="tr"><span class="plays">Cue A1 <small>· circle</small></span><span class="ctl"><span class="cchip">OSC Note 0 <span class="x">✕</span></span><span class="warn">⚠ no OSC address sends Note 0 now</span></span><span class="press">As the cue says: Toggle</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span><span class="btn sm">Add</span></span></div>
+        <div class="tr last"><span class="plays">Cue B3 <small>· Pulse square</small></span><span class="ctl"><span class="cchip">MIDI Ch 1 Note 48 <span class="x">✕</span></span></span><span class="press">As the cue says: Toggle</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span><span class="btn sm">Add</span></span></div>
+        <div class="tr"><span class="plays">Cue B4 <small>· Comet spiral</small></span><span class="ctl"><span class="cchip">MIDI Ch 1 Note 54 <span class="x">✕</span></span></span><span class="press">While held</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span><span class="btn sm">Add</span></span></div>
+        <div class="sec">EFFECTS</div>
+        <div class="tr"><span class="plays">Effect A2 <small>· Strobe</small></span><span class="ctl"><span class="cchip">Key Q <span class="x">✕</span></span></span><span class="press">On or off with each press</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span><span class="btn sm">Add</span></span></div>
+        <div class="sec">ZONE MAP PADS</div>
+        <div class="tr"><span class="plays">Map pad Left / Right</span><span class="ctl"><span class="cchip">MIDI Ch 1 Note 60 <span class="x">✕</span></span></span><span class="press">—</span><span class="acts"><span class="btn sm ghost">Go to</span><span class="btn sm">Learn</span></span></div>
+      </div>
+    </div>
+    <div class="note"><b>Mockup, not a screenshot.</b> The learn bar sits under the toolbar on every tab (or in honest-status's band). The window is non-modal: press a pad and the Last line names what it plays and highlights its row. Words and ids: <code>00-plan.md</code> §7.7.</div>
+  </div>
+  <div class="status">Playing: <b>B2 Spin star · C1 Left / Right</b></div>
+</div>
+</body></html>

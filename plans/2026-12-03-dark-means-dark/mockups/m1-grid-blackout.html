@@ -1,0 +1,136 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../2026-11-21-live-performance-ux/mockups/kit.css">
+<script src="../../2026-11-21-live-performance-ux/mockups/kit.js"></script>
+<style>
+/* dark-means-dark P3 mockup: the Grid tab with BLACKOUT on. Colours from kit.css (the app's theme). */
+.tb-sq { width: 40px; height: 32px; border-radius: 4px; background: var(--interactive); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.tb-gap { width: 18px; }
+.blackout { height: 34px; padding: 0 16px; border-radius: 5px; border: 2px solid var(--red); color: #ff9a9a; background: #2a1111;
+            font-weight: 800; letter-spacing: .05em; font-size: 13px; display: inline-flex; align-items: center; position: relative; overflow: hidden; white-space: nowrap; }
+.blackout.on { background: var(--red); color: #fff; border-color: #ff9a9a; box-shadow: 0 0 16px rgba(253,54,54,.55); }
+.blackout .sub { font-weight: 600; letter-spacing: 0; margin-left: 6px; opacity: .92; }
+.blackout .hold { position: absolute; left: 0; bottom: 0; height: 5px; background: #fff; }
+.chip-held { height: 20px; padding: 0 9px; border-radius: 8px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; white-space: nowrap; }
+.chip-held.stopped { background: var(--orange); color: #121212; }
+.chip-held.bo { background: var(--red); color: #fff; }
+.pill { width: 10px; height: 24px; border-radius: 5px; background: #4caf50; }
+.band-opt { position: relative; }
+.band-opt::after { content: "honest-status's band, if it's built: this plan works without it"; position: absolute; right: 48px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: #ffcfb8; opacity: .8; }
+
+.gridwrap { padding: 16px 18px 0 18px; }
+.gtitle { font-size: 16px; font-weight: 700; }
+.ghint { color: var(--muted); font-size: 11px; margin: 6px 0 10px; }
+.gnums { display: grid; grid-template-columns: 22px repeat(8, 104px); gap: 4px; color: #ccc; font-size: 15px; text-align: center; margin-bottom: 6px; }
+.grows { display: grid; grid-template-columns: 22px repeat(8, 104px); grid-auto-rows: 96px; gap: 4px; }
+.rl { display: flex; align-items: center; color: #ccc; font-size: 15px; }
+.gc { border-radius: 4px; background: #2e2e2e; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 15px; color: #eee; position: relative; }
+.gc.has { background: #505050; }
+.gc.held { background: #505050; outline: 2px dashed var(--blue); outline-offset: -2px; }
+.gc .tag { position: absolute; top: 5px; right: 6px; font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 6px; background: #1c1c1c; color: #ddd; }
+.gc .now { position: absolute; bottom: 5px; left: 0; right: 0; font-size: 10px; color: #9cc8f2; font-weight: 700; }
+
+.inset { margin: 14px 18px 0; padding: 10px 12px; border: 1px solid #333; border-radius: 8px; background: #161616; width: 900px; }
+.inset h3 { margin-bottom: 8px; }
+.trow { display: flex; align-items: center; gap: 8px; height: 34px; font-size: 12px; }
+.trow .st { width: 110px; color: var(--text2); }
+.trow .mini { height: 24px; padding: 0 8px; border-radius: 4px; background: var(--interactive); display: inline-flex; align-items: center; font-size: 11px; white-space: nowrap; }
+.trow .mini.green { background: var(--green); }
+.trow .mini.bo { border: 2px solid var(--red); color: #ff9a9a; background: #2a1111; font-weight: 800; }
+.trow .mini.bo.on { background: var(--red); color: #fff; }
+.trow .sp { flex: 1; }
+
+.right { width: 498px; padding: 14px 10px 0 12px; border-left: 3px solid #2c2c2c; }
+.ptitle { font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; }
+.panes { display: grid; grid-template-columns: 236px 236px; grid-auto-rows: 150px; gap: 4px; }
+.pane { background: #000; border: 1px solid #4b6f96; border-radius: 2px; position: relative; }
+.pane .pl { position: absolute; top: 0; left: 0; right: 0; height: 18px; background: #1d2a38; font-size: 10.5px; color: #ddd; display: flex; align-items: center; gap: 5px; padding: 0 6px; }
+.pane .dk { position: absolute; inset: 18px 0 0 0; display: flex; align-items: center; justify-content: center; color: #555; font-size: 12px; }
+
+.menu { width: 300px; background: #2b2b2b; border: 1px solid #444; border-radius: 6px; padding: 4px 0; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+.menu div { display: flex; justify-content: space-between; padding: 5px 14px; }
+.menu div.off { color: #6b6b6b; }
+.menu div.bo { color: #ff9a9a; font-weight: 700; }
+</style></head><body>
+<div class="page">
+  <div class="caption-bar"><b>dark-means-dark · the Grid tab with BLACKOUT on</b><span class="tag">P3</span><span class="tag">B2 and C1 were playing; A3 was clicked during BLACKOUT; the hold is 0.6 s in</span></div>
+  <div class="menubar"><span class="logo"></span><span>File</span><span>Edit</span><span>Transport</span><span>View</span><span>Help</span><span class="title">Laser Show *</span></div>
+  <div class="toolbar">
+    <span class="tb-sq">▶</span><span class="tb-sq">↻</span>
+    <span class="tb-gap"></span><span class="tb-sep"></span>
+    <span class="blackout on">BLACKOUT ON<span class="sub">· hold 1 s</span><span class="hold" style="width:60%"></span></span>
+    <span class="tb-sep"></span><span class="tb-gap"></span>
+    <span class="tb-label">Trigger:</span><span class="tb-field" style="width:86px">Default ▾</span>
+    <span class="tb-sep"></span>
+    <span class="tb-label">BPM:</span><span class="tb-field" style="width:60px">120.0</span>
+    <span class="beat"><i class="on"></i><i></i><i></i><i></i></span>
+    <span class="tb-btn">TAP</span><span class="tb-btn">Link</span>
+    <span style="flex:1"></span>
+    <span class="chip-held bo">BLACKOUT · 3 cues held</span>
+    <span class="pill"></span><span class="tb-label" style="color:#ccc">Streaming to 3 of 3</span>
+    <span class="tb-btn" style="height:26px;font-size:12px">Stop streaming</span>
+  </div>
+  <div class="status-band dark band-opt">■ BLACKOUT · 3 cues held · hold BLACKOUT 1 s to bring them back</div>
+  <div class="tabbar"><div class="tab active">Grid</div><div class="tab">Vibes</div><div class="tab">Perform</div><div class="tab">Shows</div><div class="tab">Effects</div><div class="tab">Projectors</div><div class="tab">Zone Groups</div><div class="tab">Settings</div></div>
+
+  <div class="body">
+    <div class="col grow">
+      <div class="gridwrap">
+        <div class="gtitle">Cue Grid</div>
+        <div class="ghint">Click: play or stop · Double-click or right-click: edit · Drag: move</div>
+        <div class="gnums"><span></span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+        <div class="grows">
+          <span class="rl">A</span>
+          <div class="gc has">circle</div><div class="gc has">square</div>
+          <div class="gc held">triangle<span class="now">pressed now · waits</span></div>
+          <div class="gc has">star</div><div class="gc has">spiral</div><div class="gc has">wave</div><div class="gc has">beam fan</div><div class="gc has">horizontal line</div>
+          <span class="rl">B</span>
+          <div class="gc has">Rainbow ring</div><div class="gc held">Spin star</div><div class="gc has">Pulse square</div><div class="gc has">Comet spiral</div><div class="gc has">Fan sweep</div><div class="gc has">Wave colours</div><div class="gc"></div><div class="gc"></div>
+          <span class="rl">C</span>
+          <div class="gc held">Left / Right<span class="tag">L/R</span></div><div class="gc has">Odd / Even<span class="tag">Even/Odd</span></div><div class="gc has">Double star</div><div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div>
+          <span class="rl">D</span>
+          <div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div><div class="gc"></div>
+        </div>
+      </div>
+      <div class="inset">
+        <h3>The toolbar, on every tab</h3>
+        <div class="trow"><span class="st">playing</span><span class="mini green">■</span><span class="mini">↻</span><span class="mini bo">BLACKOUT</span><span class="sp"></span><span class="mini" style="background:none">● Streaming to 3 of 3</span><span class="mini">Stop streaming</span></div>
+        <div class="trow"><span class="st">after ■ (Space)</span><span class="mini">▶</span><span class="mini">↻</span><span class="mini bo">BLACKOUT</span><span class="sp"></span><span class="chip-held stopped">STOPPED · 2 cues held</span><span class="mini" style="background:none">● Streaming to 3 of 3</span><span class="mini">Stop streaming</span></div>
+        <div class="trow"><span class="st">BLACKOUT on</span><span class="mini">▶</span><span class="mini">↻</span><span class="mini bo on">BLACKOUT ON · hold 1 s</span><span class="sp"></span><span class="chip-held bo">BLACKOUT · 3 cues held</span><span class="mini" style="background:none">● Streaming to 3 of 3</span><span class="mini">Stop streaming</span></div>
+      </div>
+    </div>
+    <div class="right col">
+      <div class="ptitle">Preview Grid<span style="margin-left:auto" class="hint">2x2 ▾</span></div>
+      <div class="panes">
+        <div class="pane"><div class="pl">● Master ▾</div><div class="dk">dark</div></div>
+        <div class="pane"><div class="pl">● Stage Left ▾</div><div class="dk">dark</div></div>
+        <div class="pane"><div class="pl">● Truss Center ▾</div><div class="dk">dark</div></div>
+        <div class="pane"><div class="pl">● Stage Right ▾</div><div class="dk">dark</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="status"><span>Playing: <b>—</b></span><span style="margin-left:auto">Output: 59.9–60.1 fps</span></div>
+
+  <!-- the Transport menu, drawn beside the page's content, not open over it -->
+  <div style="position:absolute; left:956px; top:530px;">
+    <div class="hint" style="margin-bottom:4px">Transport menu, BLACKOUT off / on</div>
+    <div class="row gap8">
+      <div class="menu" style="width:200px"><div><span>Stop</span><span class="muted">Space</span></div><div class="bo"><span>BLACKOUT</span><span class="muted">Esc</span></div><div><span>Retrigger</span><span class="muted">R</span></div></div>
+      <div class="menu" style="width:220px"><div><span>Play</span><span class="muted">Space</span></div><div class="off"><span>BLACKOUT is on</span><span>Esc</span></div><div class="off"><span>Retrigger</span><span>R</span></div></div>
+    </div>
+  </div>
+
+  <span class="callout" style="left:372px; top:74px">1</span>
+  <span class="callout" style="left:1000px; top:74px">2</span>
+  <span class="callout" style="left:250px; top:290px">3</span>
+  <span class="callout" style="left:1402px; top:99px">4</span>
+  <div class="notes" style="left:956px; top:648px; width:470px">
+    <b>What this shows</b>
+    <ol>
+      <li><b>BLACKOUT on every tab</b>, set apart from ▶ and ↻. A press goes dark at once; so do Esc and Transport → BLACKOUT. It is Perform's BLACKOUT, the same state. While on it says how to leave: hold it 1 s (the bar fills), then let go. A tap, ▶ and Space only say so.</li>
+      <li><b>The chip counts what waits</b>: "BLACKOUT · 3 cues held". After ■ it reads "STOPPED · 2 cues held", and a cue started then plays on its own.</li>
+      <li><b>A press during BLACKOUT waits</b>: A3 turns dashed like B2 and C1. Nothing reaches the lasers until the hold.</li>
+      <li>The stream button says <b>Stop streaming</b>, so only one control is called Stop.</li>
+    </ol>
+  </div>
+</div>
+</body></html>

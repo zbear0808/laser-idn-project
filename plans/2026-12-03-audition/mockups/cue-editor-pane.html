@@ -1,0 +1,144 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>audition P2 · the cue editor's off-air preview</title>
+<link rel="stylesheet" href="../../2026-11-21-live-performance-ux/mockups/kit.css">
+<style>
+  .stage { flex: 1; position: relative; background: #0d0d0d; }
+  .behind { position: absolute; inset: 0; opacity: .25; padding: 16px; color: var(--muted); font-size: 12px; }
+  .win { position: absolute; left: 160px; top: 40px; width: 1120px; height: 760px; background: var(--bg);
+         border: 1px solid #000; box-shadow: 0 12px 40px rgba(0,0,0,.7); display: flex; flex-direction: column; }
+  .win-title { height: 26px; background: #2a2a2a; color: #ccc; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .hdr { height: 48px; display: flex; align-items: center; padding: 0 24px; font-size: 16px; font-weight: 600; border-bottom: 1px solid #333; }
+  .cols { flex: 1; display: flex; min-height: 0; }
+  .left { width: 280px; border-right: 1px solid #333; display: flex; flex-direction: column; }
+  .left .sec { padding: 10px 8px; }
+  .left .sec + .sec { border-top: 1px solid #333; flex: 1; }
+  .h { font-size: 11px; font-weight: 700; color: var(--text2); letter-spacing: .02em; }
+  .hint { font-size: 10px; color: var(--muted); margin: 4px 0 8px; }
+  .row { height: 30px; border-radius: 4px; background: var(--interactive); display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-top: 4px; font-size: 12px; }
+  .row.sel { background: var(--blue); }
+  .chk { width: 16px; height: 16px; border: 1px solid #ccc; border-radius: 2px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+  .mid { flex: 1; display: flex; flex-direction: column; border-right: 1px solid #333; min-width: 0; }
+  .tabs { display: flex; height: 34px; border-bottom: 1px solid #333; }
+  .tabs span { padding: 0 14px; display: flex; align-items: center; color: var(--text2); border-right: 1px solid #333; font-size: 12px; }
+  .tabs span.on { color: #fff; border-top: 2px solid var(--blue); }
+  .bank { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #333; }
+  .bank span { background: var(--interactive); padding: 4px 8px; border-radius: 2px; font-size: 11px; }
+  .box { padding: 10px 12px; border-bottom: 1px solid #333; }
+  .p { display: flex; align-items: center; gap: 10px; height: 26px; font-size: 12px; color: var(--text2); }
+  .p .l { width: 96px; }
+  .slider { width: 140px; height: 4px; background: #555; border-radius: 2px; position: relative; }
+  .slider i { position: absolute; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #222; border: 1px solid #888; }
+  .num { width: 54px; height: 20px; background: var(--interactive); color: #fff; border-radius: 3px; font-size: 11px; display: flex; align-items: center; padding: 0 6px; }
+  .mod { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 18px; background: var(--green); border-radius: 3px; font-size: 11px; color: #fff; }
+  .combo { height: 22px; padding: 0 8px; background: var(--interactive); border-radius: 3px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #fff; }
+  .readout { display: flex; align-items: center; gap: 10px; margin: 4px 0 4px 106px; }
+  .readout canvas { background: #0b0b0b; border: 1px solid #333; }
+  .readout .w { font-size: 11px; color: var(--text2); }
+  .p6 { font-size: 9px; color: #000; background: var(--muted); border-radius: 6px; padding: 1px 5px; margin-left: 6px; }
+  .right { width: 288px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .tagline { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--orange); }
+  .frame { width: 264px; height: 264px; border: 2px dashed var(--orange); padding: 0; background: #000; }
+  .ctrl { display: flex; gap: 8px; align-items: center; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 4px; background: var(--interactive); color: #fff; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .btn.play { background: var(--green); width: 100%; justify-content: center; height: 32px; font-size: 13px; }
+  .small { font-size: 10px; color: var(--muted); line-height: 1.4; }
+  .ftr { height: 54px; border-top: 1px solid #333; display: flex; align-items: center; gap: 12px; padding: 0 12px; font-size: 12px; color: var(--text2); }
+  .chip { height: 24px; padding: 0 12px; border: 1px solid #666; border-radius: 12px; display: inline-flex; align-items: center; font-size: 11px; color: #aaa; }
+  .ftr .grow { flex: 1; }
+  .ftr .close { background: var(--green); color: #fff; padding: 0 14px; height: 30px; border-radius: 4px; display: inline-flex; align-items: center; }
+  .note { position: absolute; right: 16px; top: 52px; width: 140px; font-size: 11px; color: var(--text2); line-height: 1.45; }
+  .note b { color: #fff; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="caption-bar"><b>audition · P2</b> The cue editor shows the cue it edits, off air, while B4 isn't playing <span class="tag">PREVIEW · NOT SENT</span> <span class="tag">▶ plays it for real</span></div>
+  <div class="stage">
+    <div class="behind">Main window (Grid tab) behind the editor: the cue editor no longer needs the Preview Grid.</div>
+    <div class="win">
+      <div class="win-title">Cue Chain Editor - Comet spiral (Cell B4)</div>
+      <div class="hdr">Comet spiral</div>
+      <div class="cols">
+        <div class="left">
+          <div class="sec">
+            <div class="h">CUE CHAIN</div>
+            <div class="hint">⌘Click multi-select · Drag to reorder · ⌘G group</div>
+            <div class="row sel"><span class="chk">✓</span>Spiral [All]</div>
+          </div>
+          <div class="sec">
+            <div class="h">ITEM EFFECTS</div>
+            <div class="hint">⌘Click multi-select · Drag to reorder · ⌘G group</div>
+            <div class="row"><span class="chk">✓</span>Trace Fade (Comet)</div>
+            <div class="row sel"><span class="chk">✓</span>Rotation</div>
+          </div>
+        </div>
+        <div class="mid">
+          <div class="tabs"><span class="on">Geometric</span><span>Wave</span><span>Beam</span></div>
+          <div class="bank"><span>Circle</span><span>Square</span><span>Triangle</span><span>Spiral</span><span>Star</span></div>
+          <div class="box">
+            <div class="p"><span class="l">Target:</span><span class="chip">(All)</span></div>
+            <div class="h" style="margin:6px 0 4px">PRESET: Spiral</div>
+            <div class="p"><span class="l">Color</span><span class="combo"><span style="width:10px;height:10px;background:#ff9900;display:inline-block"></span>#ff99… ▾</span></div>
+            <div class="p"><span class="l">Turns</span><span class="slider"><i style="left:20%"></i></span><span class="num">3</span></div>
+            <div class="p"><span class="l">Outer Radius</span><span class="slider"><i style="left:38%"></i></span><span class="num">0.50</span></div>
+          </div>
+          <div class="tabs"><span class="on">Shape</span><span>Color</span><span>Intensity</span></div>
+          <div class="bank"><span>Corner Pin</span><span>Rotation</span><span>Scale</span><span>Lens Distortion</span><span>Translate</span><span>Decimate</span><span>Smart Size</span></div>
+          <div class="box" style="border-bottom:none">
+            <div class="h" style="margin-bottom:6px">PARAMETERS: Rotation</div>
+            <div class="p"><span class="l">Angle</span><span class="mod">∿</span><span class="combo">Sine ▾</span></div>
+            <div class="readout"><canvas id="wave" width="160" height="28"></canvas><span class="w">sine −20° → 20° · every 2 beats · now 12°</span><span class="p6">P6</span></div>
+            <div class="p" style="padding-left:12px"><span class="l">Min</span><span class="slider"><i style="left:44%"></i></span><span class="num">-20.00</span></div>
+            <div class="p" style="padding-left:12px"><span class="l">Max</span><span class="slider"><i style="left:56%"></i></span><span class="num">20.00</span></div>
+            <div class="p" style="padding-left:12px"><span class="l">Period</span><span class="slider"><i style="left:12%"></i></span><span class="num">2.00</span></div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="tagline">PREVIEW · NOT SENT</div>
+          <div class="frame"><canvas id="pv" width="260" height="260"></canvas></div>
+          <div class="ctrl"><span class="combo" style="flex:1;justify-content:space-between">Whole cue <span>▾</span></span><span class="btn" title="Start the preview again, as a press would start it">↻</span></div>
+          <span class="btn play">▶ Play on lasers</span>
+          <div class="small">Never sent. ▶ plays it for real.</div>
+        </div>
+      </div>
+      <div class="ftr">
+        <span>Target:</span><span class="chip">(All)</span><span>Pattern:</span><span class="chip">None</span>
+        <span>Trigger:</span><span class="combo">Toggle ▾</span><span class="btn">⚡ Triggers...</span>
+        <span class="grow"></span><span class="btn">New Show from Cue</span><span class="close">Close</span>
+      </div>
+    </div>
+    <div class="note"><b>When B4 plays</b> the tag reads <b style="color:#4caf50">ON AIR</b> (solid green frame) with Stream on, or <b>PLAYING · OUTPUT OFF</b> (grey) without; the pane then shows the live render, so B4 is still rendered once a tick.<br><br><b>▾</b> lists the Preview Grid's rows: All, zones, groups, each laser, "· audience" where it applies.</div>
+  </div>
+</div>
+<script>
+  // The spiral as the preview draws it: lines then dots, a comet's fade along it.
+  const c = document.getElementById('pv'), g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 260, 260);
+  g.strokeStyle = '#282828'; g.lineWidth = 0.5;
+  g.beginPath(); g.moveTo(0, 130); g.lineTo(260, 130); g.moveTo(130, 0); g.lineTo(130, 260); g.stroke();
+  const n = 128, turns = 3, r0 = 0.10, r1 = 0.50, rot = 12 * Math.PI / 180;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), a = t * turns * 2 * Math.PI + rot, r = r0 + (r1 - r0) * t;
+    pts.push([130 + r * Math.cos(a) * 130, 130 - r * Math.sin(a) * 130, t]);
+  }
+  g.lineWidth = 2;
+  for (let i = 1; i < n; i++) {
+    const k = pts[i][2];
+    g.strokeStyle = `rgba(255,153,0,${0.15 + 0.85 * k})`;
+    g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); g.stroke();
+  }
+  for (const [x, y, k] of pts) { g.fillStyle = `rgba(255,153,0,${0.15 + 0.85 * k})`; g.beginPath(); g.arc(x, y, 2, 0, 2 * Math.PI); g.fill(); }
+  // The ∿ readout: one period of the sine, a dot at the value now.
+  const w = document.getElementById('wave'), h = w.getContext('2d');
+  h.strokeStyle = '#808080'; h.lineWidth = 1.5; h.beginPath();
+  for (let x = 0; x <= 160; x++) { const y = 14 - 10 * Math.sin(x / 160 * 2 * Math.PI); x ? h.lineTo(x, y) : h.moveTo(x, y); }
+  h.stroke();
+  const xd = 160 * Math.asin(0.6) / (2 * Math.PI);
+  h.fillStyle = '#FF9800'; h.beginPath(); h.arc(xd, 14 - 10 * 0.6, 3.5, 0, 2 * Math.PI); h.fill();
+</script>
+</body>
+</html>
