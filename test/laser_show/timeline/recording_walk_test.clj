@@ -281,13 +281,22 @@
   [w before after role latency]
   (let [sess (recording/session before)
         rec (:recording (:rt w))
-        pos (get (show-time/positions (:rt w)) (:key sess))]
+        ;; The session's own run (a held run's position is another
+        ;; run's, RECORD_FUZZ seed 84), or its chase
+        pos (if (:run sess)
+              (get-in (:rt w) [:runs (:run sess) :accumulated-beats])
+              (get (show-time/positions (:rt w)) (:key sess)))]
     (when (and sess (nil? (:stop sess))
                (seq (get-in sess [:routes role]))
                (not= (get-in before [:playback :pulses role :id]) (get-in after [:playback :pulses role :id])))
-      (if (nil? pos)
-        ;; The show's run hasn't started yet: the press may land in a pass
-        ;; that opens back-dated, at a beat the walk can't know
+      (if (or (nil? pos)
+              ;; A restart or a seek the clock hasn't applied yet moves the
+              ;; show before the press is stamped (RECORD_FUZZ seed 84)
+              (not= (get-in before [:playback :requests :restart :id]) (get-in w [:rt :applied :restart]))
+              (let [intent (get-in before [:playback :active-cues (:key sess)])]
+                (and (:seek intent) (not= (get-in intent [:seek :id]) (get-in w [:rt :runs (:run intent) :seek-id])))))
+        ;; The show's run hasn't started yet, or will move: the press may
+        ;; land in a pass that opens back-dated, at a beat the walk can't know
         {:session (:id sess) :role role :beat nil :maybe true :unknown true}
       (let [now (double (:now w))
             m (max (- now (double latency)) (- (+ now tick) 250.0))
