@@ -1,6 +1,6 @@
 # Replay and automation: a recorded show replays its presses, its look and its faders (PR-P)
 
-**Status:** Ready (2026-12-03: §13 answered; P1 starts after R1, T1 and Q1)   **Last verified against:** `426648c2`
+**Status:** In progress (2026-12-04: P1 built on `performance-recording/p1`, `6def9371`…; see §14, As built (P1); P2 next)   **Last verified against:** `426648c2`
 **Depends on:** performance-recording/R1, performance-recording/T1, performance-recording/Q1 (P1.4 extends its group rule)   **Supersedes:** none   **Related findings:** zones probe v24 (the effects grid's point chain is in map order: `plans/2026-11-19-zones/probes/vibe_probes_test.clj:764-781`), zones S-11 (a press's count isn't its id: `plans/2026-11-19-zones/07-phase-z5-zone-patterns.md:554`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/` or `plans/`. **NEW** marks what doesn't exist yet. Short names (`p1`, `f2`, `t-look`) stand for uuids. "00" is `00-overview.md` in this folder.
@@ -670,3 +670,38 @@ All answered on 2026-12-03. Q-P1 takes your change; Q-P2 to Q-P6 take their reco
 **Q-P5. Automation Arm:** A, as recommended: per track, as you arm any track (PR-R's model). Not taken: B, one global Automation Arm button, as in Ableton (25.1).
 
 **Q-P6. Replaying fader 1 (Intensity):** A, as recommended: the show dims its own frames as recorded, under the live Master, two dimmers in series (live 0.5 × recorded 0.8 gives 0.4). Not taken: B, the lower of the two; C, fader 2 only.
+
+## 14. As built (P1)
+
+On `performance-recording/p1`, on top of Q1–Q3, T1 and R1 (`7e261051`), 2026-12-04, macOS arm64:
+
+| Step | Commit | What |
+|---|---|---|
+| P1.1 | `6def9371` | fixture F (`test-resources/recorded-shows/replay-show.edn`); `persistent-test/recorded-show-holds-the-replay-shapes-test` checks T1's fixture's `:fx` and `:automation` items against §7.1 and that `docs/RECORDED_SHOWS.md` names their keys and `:pulse? false` (no difference found) |
+| P1.2 | `80e62a3c` | NEW `laser-show.timeline.replay` (`index`, `pulses-at`, `look?`, `look-at`, `look-ctx`, `dark?`, `look-effects`, `fx-items`), `pulses/join-views` and `with-any`, a run's `:wrapped?` (`update-cue-timing`; `seek` and `reset-cue-timing` forget it), `effects/point-effects` (moved), `faders/master-effect?` and `holds-master?`; `replay-test` with the golden `replay-golden.edn` |
+| P1.3 | `b06e99c2` | `frame-service/cue-render`, called by `show-clock`'s `render-cue` and the contact sheet's `render`; show time's `index-replays` stage (after R1's step) and `:replay` on a show's entry; `show-clock-replay-test`'s press tests |
+| P1.4 | `de6e894b` | `:show-grid`, `show-grid`, the two `except` arities, `:show-look` between the zone stage and the grid's chain, `:dark?`; `with-partners`' FX groups; R1's pass writes the look's FX items |
+| P1.5 | `b4a9da41` | `:look-touch` and `:re-enable` (show time's request kinds), the overrides, the live bed kept off (`active-runs`), `:automation/re-enable`, `[:playback :automation]` and its status copy, `subs/automation-overridden?`, Back to show (`#re-enable-automation`) |
+| P1.6 | `ba071dae` | the scorecard's `:tick-show` and its baseline; the render skips items with no light of their own |
+| fix | `0c881dd0` | the `:look-touch` request's id is the event's time and a count, not a random uuid, so the vibe handler stays deterministic (the full suite's `engine-fuzz-test` invariant 11 failed seeds 7, 4242 and 20261118 on the random id) |
+
+**Results.** Full unit suite, first run on `ba071dae`: 2,817 tests, 3 failures, all `vibes.engine-fuzz-test` invariant 11 (above), fixed in `0c881dd0`; again on `0c881dd0`: 2,817 tests, 673,166 assertions, 0 failures. Full headless UI suite on `0c881dd0`: 515 tests, 3,474 assertions, 0 failures. `REPLAY_FUZZ_SEEDS=200` (`pulses-at-matches-live-stamps-test`): green, before and after the clock steps. Kondo clean, reflection at its baseline (nothing raised or lowered), the docs test green. T1's pins (`takes-pin-test`, `recorded-show-round-trips-test`), `legacy-shows-test` (both tests) and R1's walks at their default seeds stayed green at every step; no safety-list file was touched.
+
+**Scorecard** (bytes per call, escape analysis off, macOS arm64): NEW `:tick-show` 1,750,357, its baseline (§7.10's show: a 1,000-point clip, 64 HIT presses a beat apart, two FX items, under a four-effect FX set in `[:vibe-runtime :fx-on]`). `:tick` 8,250,455 → 8,251,369 (+0.0 %), `:tick-show-plain` 722,296 → 721,605, `:tick-show-takes` 742,625 → 745,357, `:tick-recording` 1,140,028 → 1,143,672; the rest unchanged. Measured once on the way, with the same tick's show and grid (not kept as metrics): without its presses and FX items the show costs 2,172,180; with its presses only, 2,321,662 before the render skipped no-light items and 2,188,741 after, so a show's presses cost +16.6 KB a tick (+0.8 %; the prototype said 20.6 KB), and its 64 press items had cost +133 KB in a render that drew nothing for them (T1's cost, since `playing-items` returns them); with its look too, 1,750,357: the look's two effects run in place of the FX set's four (§7.10, "the cost moves rather than grows"). `pulses-at` of that show alone is 6.4 KB a call and `join-views` 5.5 KB (a probe, `ThreadMXBean`, escape analysis off). No timing claim.
+
+**Contact sheets** (`probes/p1_sheets.clj`, into `debug-output/`): `p1-timeline-before.png` and `p1-timeline-after.png`, `legacy_shows/timeline.edn`'s first timeline cue: the same bytes. `p1-f-before.png` and `p1-f-after.png`, F under a live grid (the Master on, the FX set's Spin [0 1] and Zone hop [5 5], a Rainbow [6 0] by hand), beats 0 to 16. Before (the tree before P1.3, which plays F's clips only): the Zone hop puts every frame on Laser 1, the Spin turns the bed's wave, no punch. After: F's look keeps the Spin and the Zone hop off its frames (all three lasers draw it, the wave stands still), F's HITs at 1.0 and 3.0 punch its circle through f1's Scale (and the Laser 2 sent row shows its safety zone clipping the bigger circle), b1 darkens 5.5, f2's and f4's hues tint 8 to 13 under the live Rainbow, and nothing draws at 16 in both.
+
+**Changed from the plan, and why:**
+- **#30**: only a FLASH or VIBE press (outside BLACKOUT) and a vibe select write `:look-touch`; HIT and ACCENT play their pulse and hand nothing back (`vibes-test/an-operator-press-writes-the-look-touch-test`). A select hands back during BLACKOUT too (it changes the vibe whose look comes back at the release); a press the engine ignores there doesn't.
+- In one tick, Re-Enable is applied after a touch (`request-kinds` order), so Back to show wins a tie.
+- One override key, `:look`, covers the look and the bed. A touch takes it only from a show whose index plays a look or a bed (layers a pass records are quiet in it); a pass that recorded either layer clears `:look` when its pass number changes (a wrap included).
+- `look-at` groups chains by `:fx/beat-offset` and gives each its `:cells`; an error is reported under `[:show-look cells]`.
+- FX groups (`with-partners` with the show's tracks) apply to Quantize, moves in time, duplicate and delete; a move to another track (`:to-track`, `:set-clip-track`) takes the press and its clips but leaves an FX item on its own track. Without tracks, an FX item on a take lane joins nothing.
+- P1 wires §12's PR-R 1, 3 and 4 itself, as R1 left them: `:fx` is a Records ▸ role ("Look", not among Add performance tracks' five), a session starts with the look it records (`recording/look-entries`), the carry holds the look's open cells, and `pass-takes` makes the FX items with `replay/fx-items`, each from its `:cause`'s stamp (R-2) (`recording-test/pass-takes-make-fx-items-test`).
+- The clock tests are in NEW `laser-show.services.show-clock-replay-test`, not `show-clock-test` (1,469 lines already), with §8's names, plus `the-handed-back-look-is-the-live-grid-test` and `an-fx-items-audience-reach-counts-through-its-cell-test` (T1's review: `cue-refs` counts no FX item, `library/audience-fx?` trips on its cell's crowd Zone hop, the index drops the pattern, and F's frames stay where its clips draw). `seek-and-restart-forget-the-wrap-test` is in `cue-timing-test`, and `show-time-test/a-keep-all-restart-keeps-the-wrap-test` beside R1's.
+- The UI test presses FLASH (#30), on a clock ticked by hand.
+- The status copy is `{}` with no override, as `[:playback :automation]`'s default, so a tick writes nothing new.
+- P1.3's commit also carries the request kinds and the status path (P1.5 used them).
+
+**Left for P2:** `automation-at`, `thin`, `automation-items`, the dimmer, fader overrides and the meters. F already holds `a1`–`a3`; nothing reads them yet.
+
