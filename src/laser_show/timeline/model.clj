@@ -10,7 +10,8 @@
    - :loop    {:enabled? :start :duration} (optional)
    - :editor-type :timeline
    Every time, length and tempo in it is a finite number: apply-op refuses
-   an op that would write NaN or an infinity.
+   an op that would write NaN or an infinity, and code that writes one of
+   them without an op keeps to it too (rekordbox.apply/track-bpm).
    
    Track structure:
    {:id         UUID
@@ -195,6 +196,11 @@
 (def conversion-length 16.0)
 
 (def min-clip-length 0.0625) ;; 1/16 beat
+
+(defn clamp-tempo
+  "bpm as a show's locked tempo, :timeline/tempo-bpm: 20 to 999 BPM."
+  [bpm]
+  (-> (double bpm) (max 20.0) (min 999.0)))
 
 (defn clip-start
   "Clip start in beats, or nil when the item has no timing."
@@ -703,7 +709,7 @@
                   (assoc cue :timeline/length (max min-clip-length (snap (double b) snap-opts)))
                   (dissoc cue :timeline/length))
     :set-tempo (if-let [bpm (:bpm o)]
-                 (assoc cue :timeline/tempo-bpm (-> (double bpm) (max 20.0) (min 999.0)))
+                 (assoc cue :timeline/tempo-bpm (clamp-tempo bpm))
                  (dissoc cue :timeline/tempo-bpm))
     :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (or (:seconds o) 0.0))))
     :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
