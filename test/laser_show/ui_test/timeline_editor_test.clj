@@ -117,6 +117,33 @@
         (is (not-any? #(= added-id (:id %)) (get-in (state/get-raw-state) items-path)))
         (is (empty? (get-in (state/get-raw-state) (ui-path :selection))))))))
 
+(deftest ^:os-specific select-all-leaves-lane-items-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-12:
+  ;; no row shows a take lane yet, so Select All then Delete leaves them
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks))))
+          take-id (random-uuid)]
+      (events/write-state! update-in (show-path) model/add-take track-id
+                           {:id take-id :span [0.0 8.0] :mode :overdub
+                            :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []
+                                     :timeline/start 1.0 :timeline/duration 2.0}]})
+      (let [lane-items #(filterv :take-id (get-in (state/get-raw-state) (show-path :items)))
+            before (lane-items)]
+        (is (seq before))
+        (ui/focus! robot "#timeline-canvas")
+        (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode
+                                                         [javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/A]))
+        (ui/sync-fx!)
+        (ui/wait-for! #(seq (get-in (state/get-raw-state) (ui-path :selection))))
+        (is (not-any? (set (map :id before)) (get-in (state/get-raw-state) (ui-path :selection))) "no lane item selected")
+        (ui/press! robot javafx.scene.input.KeyCode/DELETE)
+        (ui/wait-for! #(empty? (remove :take-id (get-in (state/get-raw-state) (show-path :items)))))
+        (is (= before (lane-items)) "every lane item stays")
+        (is (some #(= take-id (:id %))
+                  (:takes (model/find-track (get-in (state/get-raw-state) (show-path :tracks)) track-id)))
+            "and its take")))))
+
 (defn- slider-value []
   (.getValue ^javafx.scene.control.Slider (ui/query "#timeline-zoom-slider")))
 

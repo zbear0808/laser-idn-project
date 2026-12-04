@@ -443,3 +443,13 @@
     (is (= {:left {:cues #{[0 0]} :effect-cells #{} :shows #{}}}
            (refs/chain-ref-usage (:cue-chains chains) nil nil))
         "no shows: :shows there, empty")))
+
+(deftest lane-item-targets-are-named-and-rewritten-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-5: a
+  ;; deleted zone group leaves no take for a comp to bring back
+  (let [show {:editor-type :timeline
+              :tracks [{:id "t1" :type :track :takes [{:id "k1" :spans [[0.0 8.0]]}]}]
+              :items [(preset "lane" :track-id "t1" :take-id "k1" :target :balcony :timeline/start 0.0 :timeline/duration 1.0)]}
+        state (refs/replace-refs {:chains {:cue-chains {} :shows {#uuid "00000000-0000-4000-8000-000000000001" show}}} {:balcony :left})]
+    (is (contains? (refs/cue-refs show) :balcony) "named")
+    (is (= :left (get-in state [:chains :shows #uuid "00000000-0000-4000-8000-000000000001" :items 0 :target])) "rewritten")))

@@ -447,7 +447,10 @@
      the show clock as they are.
      :column-target and :show-target are the cue's column's default and the
      show's; :zone-effects and :zone-ctx the effects grid's zone patterns and
-     what their stage reads (zone-ctx). With :item-points? true (the show
+     what their stage reads (zone-ctx). :audition {track-id take-id}, the
+     take lanes that play in place of their tracks' main lanes
+     (model/playing-items; the show clock gives it only to the show the
+     editor shows, shows/audition-at). With :item-points? true (the show
      clock sets it for a cue whose editor is open), the result's metadata has
      :item-points [[item-id {key points}] …]: each top-level item's (or
      clip's) points by key, before track and global effects, after the zone
@@ -463,7 +466,7 @@
                             (render-context (state/get-raw-state)
                                             (input-store/get-all-continuous-values)
                                             (show-time/global-clock))))
-  ([cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx]}]
+  ([cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition]}]
    (ze/log-once :frame-service-generate
                 (format "[zone-debug] generate-frames-by-zone: target=%s effective-beats=%.2f item-count=%d"
                         (pr-str (:target cue-chain))
@@ -474,9 +477,7 @@
          timing-ctx (assoc timing-ctx :defer-final-xy! defer-final!)
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
-         muted (model/muted-track-ids tracks)
-         items (cond->> (:items cue-chain [])
-                 (seq muted) (filterv #(not (contains? muted (:track-id %)))))
+         items (model/playing-items cue-chain {:audition audition})
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if-let [loop-config (:loop cue-chain)]

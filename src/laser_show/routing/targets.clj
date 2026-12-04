@@ -1,8 +1,8 @@
 (ns laser-show.routing.targets
   "Targets (zones plan Z4, plans/2026-11-19-zones/06 §4.1, spec 01 §1, §2):
    where content goes, and where that came from. Pure, and it requires
-   nothing, so the rig, the zone maps, the timeline and the vibes can all
-   read a target.
+   only timeline.takes, which requires nothing, so the rig, the zone maps,
+   the timeline and the vibes can all read a target.
 
    A target is nil (inherit), one ref, or several refs (their union), in
    normal form (normalize-target): nil, a keyword, or a vector of 2 or more
@@ -17,7 +17,8 @@
    its grid column's default, the show's, All. Each resolution says where it
    came from, {:target t :from level :via id}, for the editors' \"from
    column 3\"."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [laser-show.timeline.takes :as takes]))
 
 
 ;; The normal form (spec 01 §1)
@@ -322,15 +323,17 @@
 (defn cue-refs
   "Every ref cue's content can draw to: the resolution (spec §2) of each of
    its presets, at any depth, on or off and on muted tracks too, its column's
-   default col-target and the show's show-target included. What \"used by\"
-   and the audience rule count. A cue with no preset draws nowhere: #{}.
-   (routing.refs/cue-refs is the refs a cue's own data names.)"
+   default col-target and the show's show-target included; not an item
+   that makes no light of its own (takes/no-light-types: a press, an FX or
+   automation item, a BLACKOUT). What \"used by\" and the audience rule
+   count. A cue with no preset draws nowhere: #{}. (routing.refs/cue-refs
+   is the refs a cue's own data names.)"
   [cue col-target show-target]
   (let [fallback (cue-fallback (:target cue) col-target show-target)
         by-track (track-targets (:tracks cue))]
     (letfn [(refs [parent nodes]
               (mapcat (fn [node]
-                        (when (map? node)
+                        (when (and (map? node) (not (contains? takes/no-light-types (:type node))))
                           (let [res (resolve-item (:target node) (get by-track (:track-id node)) parent fallback)]
                             (if (= :group (:type node))
                               (refs (inherited res (:id node)) (:items node))

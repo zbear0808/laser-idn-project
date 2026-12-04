@@ -18,7 +18,8 @@
      four-effect FX set (chain-4fx's);
    - tick-show-plain: the same tick of one show of four tracks and 200
      clips, four playing at a time, with no takes (performance recording
-     PR-T §9, R-7);
+     PR-T §9, R-7); tick-show-takes, the same show with three takes a
+     track, 600 lane items that don't play;
    - projector-frame, projector-frame-blocked, projector-frame-pin: one
      laser's frame of a tick, as its engine makes it each frame on its
      streaming thread (multi-engine's projector-frame: compose, fit guard,
@@ -225,6 +226,22 @@
                     :track-id (track-ids t) :timeline/start (double i) :timeline/duration 1.0
                     :effects [(effect (+ 1000 n) :rotation {:angle {:type :sine :min 0.0 :max 360.0 :period 1.0}})]}))}))
 
+(defn- takes-show
+  "plain-show with three takes a track, each holding a copy of its track's
+   50 clips: 800 items, of which the main lanes' 200 play."
+  []
+  (let [show (plain-show)
+        take-ids (fn [t] (mapv #(java.util.UUID. 4 (+ (* 10 t) %)) (range 3)))]
+    (-> show
+        (update :tracks (fn [ts] (vec (map-indexed (fn [t track]
+                                                      (assoc track :takes (mapv (fn [k] {:id k :name "Take" :spans [[0.0 50.0]]})
+                                                                                (take-ids t))))
+                                                    ts))))
+        (update :items into (for [[n item] (map-indexed vector (:items show))
+                                  :let [t (quot n 50)]
+                                  [j k] (map-indexed vector (take-ids t))]
+                              (assoc item :id (java.util.UUID. 5 (+ (* 3 n) j)) :take-id k))))))
+
 (defn- tick-show
   "One show (show) playing, nothing else: the show clock's tick of a
    timeline, its clips' windows, own clocks, length and loop. Fresh app
@@ -291,6 +308,7 @@
    [:encode (encode)]
    [:tick (tick)]
    [:tick-show-plain (tick-show (plain-show))]
+   [:tick-show-takes (tick-show (takes-show))]
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
    [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
@@ -407,6 +425,7 @@
             (is (= [1000 1000 1000 1000] (get-in by-metric [:tick :points])) "the tick: four cues of 1,000 points, in one zone each")
             (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
             (is (= 406 (get-in by-metric [:tick-show-plain :points])) "the show: four 100-point circles in one frame, joined by blanking")
+            (is (= 406 (get-in by-metric [:tick-show-takes :points])) "with takes, the same: lanes don't play")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")

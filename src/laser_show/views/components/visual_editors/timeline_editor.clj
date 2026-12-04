@@ -418,9 +418,10 @@
 (defn- on-key
   "Space plays/pauses. Escape cancels a drag (or clears the selection), Delete/Backspace delete
    the selection, arrows nudge (Shift = 1/4 beat), Ctrl/Cmd+D duplicates,
-   Ctrl/Cmd+A selects every clip."
+   Ctrl/Cmd+A selects every clip the rows show (layout/visible-item-ids),
+   so a take lane's items, on no row, aren't."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
-  (let [{:keys [show-id selection cue]} value
+  (let [{:keys [show-id selection cue rows]} value
         shortcut? (:shortcut? modifiers)]
     (cond
       (= key-code KeyCode/SPACE)
@@ -439,7 +440,9 @@
 
       (and shortcut? (= key-code KeyCode/A))
       {:dispatch {:event/type :timeline/select-items :show-id show-id
-                  :ids (mapv :id (:items cue)) :mode :replace}
+                  :ids (let [shown (layout/visible-item-ids rows)]
+                         (into [] (comp (map :id) (filter shown)) (:items cue)))
+                  :mode :replace}
        :consumed? true}
 
       (or (= key-code KeyCode/DELETE) (= key-code KeyCode/BACK_SPACE))

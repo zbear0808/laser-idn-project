@@ -1,5 +1,6 @@
 (ns laser-show.events.shows-handlers-test
-  (:require [clojure.set :as set]
+  (:require [clojure.edn]
+            [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as walk]
             [laser-show.events.core :as events]
@@ -1183,3 +1184,21 @@
             s1 (:state ((timeline-handlers/wrap-normalize-timelines unlock) {:event/type :test/edit :state s0}))]
         (is (= [nil nil] (map #(chase-of s1 %) [sa sb])))
         (is (= "Sync off for 2 shows: 'B' (needs a BPM), 'A' (needs a BPM)" (get-in s1 [:ui :notice :text])))))))
+
+(deftest duplicate-keeps-takes-consistent-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-1
+  (let [recorded (clojure.edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
+        [id show] (first recorded)
+        s0 (assoc-in (with-shows (base) recorded) [:ui :shows :selected] #{id})
+        s1 (run s0 {:event/type :shows/duplicate :from-row id})
+        [_ copy] (first (dissoc (get-in s1 [:chains :shows]) id))
+        takes (model/takes-by-track (:tracks copy))]
+    (is (some? copy))
+    (is (empty? (set/intersection (uuids show) (disj (uuids copy) #uuid "00000000-0000-4000-8000-0000000000e1")))
+        "new ids throughout, but the recording session's")
+    (is (identical? copy (model/normalize-timeline-cue copy)) "normal form: every reference followed its take and item")
+    (is (= (count (filter :take-id (:items show))) (count (filter :take-id (:items copy)))) "every lane item stays on a lane")
+    (doseq [item (:items copy) :when (:take/source item)]
+      (let [{:keys [take-id item-id]} (:take/source item)]
+        (is (some #(= take-id (:id %)) (get takes (:track-id item))))
+        (is (some #(and (= item-id (:id %)) (= take-id (:take-id %))) (:items copy)) "its source, copied too")))))

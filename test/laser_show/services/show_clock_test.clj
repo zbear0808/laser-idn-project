@@ -1391,3 +1391,35 @@
               (is (= [{:slider-1 0.0} "Intensity 0 %"] [(:faders s) (meter s)]))
               (is (zero? (brightness s)))
               (is (= once calls)))))))))
+
+(deftest audition-reaches-only-the-edited-show-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md §9 (Q-T5)
+  (let [u1 #uuid "00000000-0000-0000-0000-0000000005b1"
+        u2 #uuid "00000000-0000-0000-0000-0000000005b2"
+        pass (fn [cue k preset-id]
+               (model/add-take cue :t {:id k :span [0.0 4.0]
+                                       :items [{:id (keyword (name preset-id)) :type :preset :preset-id preset-id :enabled? true
+                                                :effects [] :timeline/start 0.0 :timeline/duration 4.0}]}))
+        show (-> one-clip-timeline (pass :k1 :square) (pass :k2 :triangle))
+        frames (fn [s] (into {} (map (fn [{:keys [cell zone-frames]}] [cell zone-frames])) (:cues s)))
+        k1 (shows/play-key u1)
+        k2 (shows/play-key u2)]
+    (init! {} {u1 show u2 show})
+    (doseq [k [k1 k2]]
+      (state/swap-state! update :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0}))
+    (state/swap-state! #(-> %
+                            (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u1})
+                            (assoc-in [:ui :timeline-editor u1 :audition] {:t :k1})))
+    (let [f (frames (ticks! 2))]
+      (is (seq (get f k1)))
+      (is (true? (not= (get f k1) (get f k2))) "the edited show plays its audition, Take 1's square")
+      (is (= 65 (count (get-in f [k1 :all]))) "the square")
+      (is (true? (not= 65 (count (get-in f [k2 :all])))) "the other, the main lane's triangle"))
+    (state/swap-state! assoc-in [:ui :timeline-editor u2 :audition] {:t :k1})
+    (testing "another show's audition plays only while the editor shows it"
+      (let [f (frames (ticks! 2 50000000))]
+        (is (true? (not= (get f k1) (get f k2))))))
+    (state/swap-state! assoc-in [:ui :dialogs :timeline-cue-editor :open?] false)
+    (testing "editor closed: neither"
+      (let [f (frames (ticks! 2 100000000))]
+        (is (true? (= (get f k1) (get f k2))))))))

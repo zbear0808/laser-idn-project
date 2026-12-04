@@ -573,6 +573,38 @@
          (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
          (not (identical? items items')) (assoc :items items'))))))
 
+(defn- any-takes?
+  "Does any leaf track on tracks have a take?"
+  [tracks]
+  (boolean (some #(if (track-group? %) (any-takes? (:items %)) (seq (:takes %))) tracks)))
+
+(defn playing-key
+  "What playing-items filters cue's items by, {:muted :audition :pass}:
+   the muted track ids, the entries of audition whose take exists
+   (takes/audible), and pass. With the same cue, an equal key gives an
+   equal result."
+  [cue {:keys [audition pass]}]
+  (let [tracks (:tracks cue)]
+    {:muted (muted-track-ids tracks)
+     :audition (if (empty? audition) {} (takes/audible (takes-by-track tracks) audition))
+     :pass pass}))
+
+(defn playing-items
+  "The items of cue that play (C-2 of docs/RECORDED_SHOWS.md): the main
+   lanes of unmuted tracks; on a track with an audible audition
+   ({track-id take-id}), that take's items instead; minus what a recording
+   pass {:tracks :fx? :slots :bed? :blackout?} quiets. (:items cue) itself
+   when nothing is left out. The render and the replay both read it."
+  [cue {:keys [audition pass]}]
+  (let [items (:items cue [])
+        tracks (:tracks cue)
+        muted (muted-track-ids tracks)
+        audition (if (empty? audition) {} (takes/audible (takes-by-track tracks) audition))]
+    (if (and (empty? muted) (empty? audition) (nil? pass) (not (any-takes? tracks)))
+      items
+      (let [out (filterv #(takes/plays? % muted audition pass) items)]
+        (if (= (count out) (count items)) items out)))))
+
 (defn normalize-timeline-cues
   "normalize-timeline-cue over a {cell -> cue-chain} map.
    Only entries not identical? to old-cue-chains are checked (all, when it's nil).

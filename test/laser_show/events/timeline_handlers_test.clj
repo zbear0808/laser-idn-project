@@ -891,4 +891,16 @@
           (is (not= (show-of s0) (show-of s1)))
           (is (= 1 (count (get-in s1 [:history :undo-stack]))) "exactly one undo entry")
           (is (= label (history/undo-label (:history s1))))
-          (is (= (show-of s0) (show-of (pipe s1 {:event/type :edit/undo}))) "undone"))))))
+          (is (= (show-of s0) (update (show-of (pipe s1 {:event/type :edit/undo})) :tracks
+                                      (fn [ts] (mapv #(dissoc % :takes-shown?) ts))))
+              "undone, but the lanes an insert showed (a live field)"))))))
+
+(deftest show-takes-is-no-undo-step-test
+  (let [s0 (takes-state)
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))
+        s1 (pipe s0 {:event/type :timeline/apply-op :show-id u :op {:op :show-takes :track-id :t :shown? true}})]
+    (is (true? (:takes-shown? (model/find-track (:tracks (show-of s1)) :t))))
+    (is (empty? (get-in s1 [:history :undo-stack])) "a live field: no undo step")
+    (let [s2 (pipe s1 {:event/type :timeline/apply-op :show-id u :op {:op :show-takes :track-id :t :shown? false}})]
+      (is (not (contains? (model/find-track (:tracks (show-of s2)) :t) :takes-shown?)))
+      (is (empty? (get-in s2 [:history :undo-stack]))))))

@@ -257,7 +257,8 @@
   "show-clock's render of runs: each cue's frames by target
    (frame-service/generate-frames-by-zone) at its run's timing and its
    tempo, with the tick's one render context, a grid cell's with its
-   column's default target; and the context the projector effects run at,
+   column's default target, a show the editor shows with its audition
+   (shows/audition-at); and the context the projector effects run at,
    the first run's timing at the global tempo with the tick's input values
    (nil with no run). {:cues [{:cell :run :zone-frames} …] :projector-ctx}"
   [state input-values global runs pulses zone-ctx]
@@ -267,11 +268,13 @@
                    (let [ctx (assoc (cue-timing/get-cue-timing-context timing (playback/cue-bpm cue-chain bpm))
                                     :input-values (:input-values render-ctx)
                                     :pulses (:pulses render-ctx))
-                         column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))]
+                         column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))
+                         audition (shows/audition-at state cell)]
                      {:cell cell
                       :run run
                       :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx
-                                                                          (assoc render-ctx :column-target column-target))}))
+                                                                          (cond-> (assoc render-ctx :column-target column-target)
+                                                                            audition (assoc :audition audition)))}))
                  runs)
      :projector-ctx (when (seq runs)
                       (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)

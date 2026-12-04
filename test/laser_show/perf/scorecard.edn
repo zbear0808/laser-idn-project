@@ -26,6 +26,9 @@
                   ;; (performance recording PR-T §9): counted on macOS arm64
                   ;; only, 2026-12-04, before T1 changed anything
                   :tick-show-plain 722296
+                  ;; The same show with three takes a track (PR-T §9): counted
+                  ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
+                  :tick-show-takes 742625
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946

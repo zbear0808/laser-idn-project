@@ -1440,3 +1440,49 @@
                                {:op :delete-takes :unused? true} {:op :move-take} {:op :insert-take} {:op :duplicate-take}])))
   (is (every? model/op-types [:add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take
                               :insert-take :duplicate-take :show-takes])))
+
+(def ^:private playing-cue
+  "§8.6's show: t1 with takes k1 and k2, t2 and t3 with none."
+  {:editor-type :timeline
+   :tracks [{:id :t1 :type :track :takes [{:id :k1 :spans [[0.0 8.0]]} {:id :k2 :spans [[0.0 8.0]]}]}
+            {:id :t2 :type :track} {:id :t3 :type :track}]
+   :items [{:id :main1 :track-id :t1 :timeline/start 0.0 :timeline/duration 1.0}
+           {:id :lane1 :track-id :t1 :take-id :k1 :timeline/start 0.0 :timeline/duration 1.0}
+           {:id :main2 :track-id :t2 :timeline/start 0.0 :timeline/duration 1.0}
+           {:id :lane2 :track-id :t1 :take-id :k2 :timeline/start 0.0 :timeline/duration 1.0}]})
+
+(deftest playing-items-examples-test
+  (let [ids (fn [cue opts] (mapv :id (model/playing-items cue opts)))]
+    (testing "§8.6"
+      (is (= [:main1 :main2] (ids playing-cue {})) "main lanes play, lanes don't")
+      (is (= [:lane1 :main2] (ids playing-cue {:audition {:t1 :k1}})) "the audition instead of t1's main lane")
+      (is (= [:main2] (ids (assoc-in playing-cue [:tracks 0 :muted?] true) {:audition {:t1 :k1}})) "muted: neither")
+      (is (= [:main1 :main2] (ids playing-cue {:audition {:t1 :k9}})) "no such take: the main lane")
+      (is (= [:main2] (ids playing-cue {:audition {:t1 :k1} :pass {:tracks #{:t1}}}))
+          "a pass quiets its tracks' auditioned lanes too")
+      (let [cue {:editor-type :timeline :tracks [{:id :t1 :type :track} {:id :t2 :type :track} {:id :t3 :type :track}]
+                 :items [{:id :fx :type :fx :track-id :t2} {:id :s1 :type :automation :slot :slider-1 :track-id :t2}
+                         {:id :s2 :type :automation :slot :slider-2 :track-id :t2} {:id :clip :type :preset :track-id :t1}
+                         {:id :bed :type :group :track-id :t2 :recorded {:voice :bed}} {:id :bk :type :blackout :track-id :t3}]}]
+        (is (= [:s2] (ids cue {:pass {:tracks #{:t1} :fx? true :slots #{:slider-1} :bed? true :blackout? true}})))))
+    (testing "nothing left out: (:items cue) itself"
+      (let [old {:editor-type :timeline :tracks [{:id :t :type :track}] :items [{:id :a :track-id :t}]}]
+        (is (identical? (:items old) (model/playing-items old {})))
+        (is (identical? (:items old) (model/playing-items old {:pass {:fx? true}})) "a pass that quiets none of it"))
+      (let [no-lane (update playing-cue :items #(filterv (comp nil? :take-id) %))]
+        (is (identical? (:items no-lane) (model/playing-items no-lane {}))) "takes, but no lane item in the show"))))
+
+(deftest playing-key-test
+  (is (= {:muted #{} :audition {} :pass nil}
+         (model/playing-key {:editor-type :timeline :tracks [{:id :t :type :track}] :items []} {})))
+  (is (= {:muted #{} :audition {:t1 :k1} :pass nil} (model/playing-key playing-cue {:audition {:t1 :k1 :t2 :k1}})))
+  (is (= (model/playing-key playing-cue {:audition {:t1 :k9}}) (model/playing-key playing-cue {})) "a take that's gone: the same key")
+  (let [rnd (Random. 5)
+        auditions [{} {:t1 :k1} {:t1 :k2} {:t1 :k9} {:t2 :k1}]
+        passes [nil {:tracks #{:t1}} {:fx? true}]]
+    (dotimes [_ 100]
+      (let [a (nth auditions (.nextInt rnd 5)) b (nth auditions (.nextInt rnd 5))
+            p (nth passes (.nextInt rnd 3)) p' (nth passes (.nextInt rnd 3))]
+        (when (= (model/playing-key playing-cue {:audition a :pass p}) (model/playing-key playing-cue {:audition b :pass p'}))
+          (is (= (model/playing-items playing-cue {:audition a :pass p}) (model/playing-items playing-cue {:audition b :pass p'}))
+              "an equal key, an equal result"))))))

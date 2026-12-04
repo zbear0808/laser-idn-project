@@ -130,7 +130,9 @@
    its presses (pulses, show-time/pulse-view), its global effects,
    global-clock's timing, and what the zone stage reads of the tick
    (zone-ctx: the routing's refs and lasers, the pattern pads' style); a cue
-   whose editor is open also counts its items' points (:item-points?).
+   whose editor is open also counts its items' points (:item-points?), and
+   a show the timeline editor shows plays its audition (:audition,
+   shows/audition-at).
    Calibration gets the same input values and no presses."
   [state input-values global-clock runs pulses zone-ctx]
   (if (empty? runs)
@@ -140,9 +142,11 @@
           render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
           edited (edited-cells state)
           cues (mapv (fn [run]
-                       {:cell (:cell run) :run (:run run)
-                        :zone-frames (render-cue run bpm (cond-> render-ctx
-                                                           (contains? edited (:cell run)) (assoc :item-points? true)))})
+                       (let [audition (shows/audition-at state (:cell run))]
+                         {:cell (:cell run) :run (:run run)
+                          :zone-frames (render-cue run bpm (cond-> render-ctx
+                                                             (contains? edited (:cell run)) (assoc :item-points? true)
+                                                             audition (assoc :audition audition)))}))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))

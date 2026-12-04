@@ -159,3 +159,23 @@
   (testing "lanes already shorter than that: the panel can shrink but not grow"
     (is (= 300.0 (layout/detail-drag-height 300.0 500.0 400.0 100.0)))
     (is (= 250.0 (layout/detail-drag-height 300.0 500.0 550.0 100.0)))))
+
+(def ^:private with-lanes
+  "clips and lane items of t1 and t3 (PR-T P-8)."
+  (conj clips
+        {:id :la :track-id :t1 :take-id :k1 :timeline/start 0.0 :timeline/duration 1.0}
+        {:id :lc :track-id :t3 :take-id :k3 :timeline/start 8.0 :timeline/duration 1.0}))
+
+(deftest main-rows-hold-main-lane-items-test
+  (let [by-id (into {} (map (juxt :id identity)) (layout/rows tracks with-lanes))]
+    (is (= [:a] (mapv :id (get-in by-id [:t1 :clips]))) "a track row: its main lane")
+    (is (= [:c] (mapv :id (get-in by-id [:t3 :clips]))))
+    (is (= [:a :b] (mapv :id (get-in by-id [:f :summary-clips]))) "a folder's summary too"))
+  (is (= [:a :b] (mapv :id (:summary-clips (first (layout/rows (assoc-in tracks [0 :collapsed?] true) with-lanes)))))
+      "collapsed"))
+
+(deftest visible-item-ids-test
+  (is (= #{:a :b :c} (layout/visible-item-ids (layout/rows tracks with-lanes))) "no lane's")
+  (is (= #{:a :b :c} (layout/visible-item-ids (layout/rows (assoc-in tracks [0 :collapsed?] true) with-lanes)))
+      "a collapsed folder's tracks' clips, as its summary shows them")
+  (is (= #{} (layout/visible-item-ids []))))

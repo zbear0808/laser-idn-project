@@ -406,6 +406,17 @@
       (doseq [[id show] (get-in loaded [:chains :shows])]
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
+(deftest takes-shown-is-saved-test
+  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
+        [id show] (first recorded)
+        hit (get-in show [:tracks 0 :items 0])
+        saved (-> (test-state) (assoc-in [:chains :shows] recorded) history/mark-clean)]
+    (is (true? (:takes-shown? hit)))
+    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (let [loaded (open (domains/build-initial-state) test-project-file)]
+      (is (true? (get-in loaded [:chains :shows id :tracks 0 :items 0 :takes-shown?])) "saved, though it is live")
+      (is (false? (get-in loaded [:project :dirty?]))))))
+
 (deftest session-reset-keeps-show-search-test
   (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"
     (let [busy (-> (test-state)

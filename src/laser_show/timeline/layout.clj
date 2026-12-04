@@ -52,13 +52,14 @@
   "Display rows for the tracks tree, top to bottom:
    [{:id :kind (:track | :folder) :depth :y :h :track :color :muted?
      :target :target-inherited? :clips :summary-clips}]
-   :clips are the clips on a track row (by start). Folder rows carry every
-   descendant clip as :summary-clips; a collapsed folder hides its children.
+   :clips are the main-lane clips on a track row (by start): a take lane's
+   items (:take-id) are on no row yet. Folder rows carry every descendant
+   main-lane clip as :summary-clips; a collapsed folder hides its children.
    :target is the effective target (its own, else its folder's; nil = the
    cue's), :target-inherited? whether it isn't the row's own (zones plan Z4)."
   ([tracks clips] (rows tracks clips metrics))
   ([tracks clips {:keys [track-h folder-h row-gap]}]
-   (let [by-track (group-by :track-id clips)
+   (let [by-track (group-by :track-id (remove :take-id clips))
          colors (track-colors tracks)
          muted (model/muted-track-ids tracks)
          descendant-clips (fn [folder]
@@ -89,6 +90,13 @@
                           (map (fn [c] [c (inc depth) target]) (:items track [])))]
            (recur (concat children (rest todo)) (+ y h row-gap) (conj out row)))
          out)))))
+
+(defn visible-item-ids
+  "The ids of the items rows show: each track row's clips and each
+   folder row's summary clips (a collapsed folder's tracks'). Lane items
+   are on no row. What Select All selects (PR-T P-12)."
+  [rows]
+  (into #{} (comp (mapcat #(concat (:clips %) (:summary-clips %))) (map :id)) rows))
 
 (defn content-height
   "Height of all rows (content px)."
