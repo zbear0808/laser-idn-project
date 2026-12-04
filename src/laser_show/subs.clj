@@ -1837,15 +1837,18 @@
 (defn- every-laser-note
   "What became of Every laser in a new grid (S-4), zones the zones it
    became: a run of three or more unnamed ones as \"A–D\", else each by its
-   name (zone-name)."
+   name (zone-name). Zones from A are Each laser's lasers, left to right
+   (zones revisions ZV4), so the note says that map then."
   [names zones]
-  (let [letters (mapv #(targets/zone-name names %) zones)
+  (let [said (mapv #(targets/zone-name names %) zones)
         idx (mapv targets/zone-index zones)
         run? (and (< 2 (count zones)) (= idx (vec (range (first idx) (inc (peek idx)))))
                   (every? #(str/blank? (get-in names [:labels %])) zones))]
     (str "Every laser can't be a row, because the number of lasers changes. It became zones "
-         (if run? (str (first letters) "–" (peek letters)) (and-words letters))
-         ": the Each laser map sends each to a laser, left to right, or pick another that sends them where you want.")))
+         (if run? (str (first said) "–" (peek said)) (and-words said))
+         (if (= :zone/a (first zones))
+           ": the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
+           ": pick a zone map that sends them where you want."))))
 
 (defn step-grid
   "The step grid window's grid at target ({:domain :entity-key
