@@ -94,7 +94,11 @@
         :else identity))))
 
 (defn- agent-error-handler
-  "Error handler for the event processing agent.
+  "Error handler for the event processing agent: what the pipeline lets
+   throw, a refused or failed state write (the :state effect's, or a
+   follow-up's through :dispatch). A handler's or another effect's throw is
+   said on the status bar instead (events/core.clj with-handler-errors,
+   guard-all).
    
    Logs errors and continues processing. The agent will remain usable."
   [agent-ref exception]

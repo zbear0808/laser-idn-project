@@ -34,6 +34,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.timing :as timing]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.test-support.walk :as walk]
@@ -103,17 +104,34 @@
   "state after event through the real pipeline and each event it
    dispatches inline, as the agent runs them; with the clock's runtime,
    :show-clock/read of its chase at a key too (as engine-fuzz-test runs
-   them)."
+   them). Each effect an event returns must be one events/effects
+   registers: in the app cljfx's wrap-effects throws for any other, and so
+   does this, so the walk fails on it with its steps (improvement review
+   2026-12-03, 02 Q3)."
   ([state event t] (run state event t nil))
   ([state event t runtime]
    (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
          s (or (:state effects) state)
          {:keys [on-read chase-cell] :as read} (:show-clock/read effects)]
+     (when-let [k (first (remove #(contains? events/effects %) (keys effects)))]
+       (throw (ex-info (str (:event/type event) " returned " k ", an effect events/effects doesn't register") {:effect k})))
      (cond
        (:dispatch effects) (run s (:dispatch effects) t runtime)
        (and runtime on-read (contains? read :chase-cell))
        (run s (assoc on-read :clock {:chase-id (show-time/chase-id runtime chase-cell)}) t runtime)
        :else s))))
+
+(deftest every-effect-key-is-registered-test
+  ;; run checks it for every event of every step of the walk below; here,
+  ;; that it does
+  (let [handle timing/handle]
+    (with-redefs [timing/handle (fn [event]
+                                  (cond-> (handle event)
+                                    (= :timing/set-bpm (:event/type event)) (assoc :a-walk/unregistered true)))]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":timing/set-bpm returned :a-walk/unregistered"
+                            (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1)))))
+  (is (= 99.0 (get-in (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1) [:timing :bpm]))
+      "the registered ones pass"))
 
 (defn- deck-event
   "The CDJ network's decks now: player 1 with track, playing or not."

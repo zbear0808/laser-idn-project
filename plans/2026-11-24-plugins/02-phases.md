@@ -180,7 +180,7 @@ The UI and runtime tests copy fixtures into a temp plugins folder, using `jar_bu
 **Tests**
 - `laser-show.plugins.catalog-test`:
   - `never-list-test` (`01` §3.4, invariant 3), which also checks `(empty? (set/intersection (set (keys catalog)) show-lock/safety-edits))`;
-  - `every-entry-is-routed-test`: each type's namespace is routed by `events/handlers.clj:44-82`, and the type is a branch of its domain's `handle`. This reuses `dev/event_audit.clj:86-96`'s approach in a test;
+  - `every-entry-is-routed-test`: each type's namespace is routed by `events/handlers.clj:44-82`, and the type is a branch of its domain's `handle`. This reuses the approach of `test/laser_show/events/routing_contract_test.clj`, which replaced `dev/event_audit.clj@47434a57`;
   - `payloads-match-trigger-actions-test`: for each catalog type that `triggers/action-event` makes (`events/handlers/triggers.clj:106-155`), the trigger's keys ⊆ the entry's keys plus stamps.
 - `laser-show.plugins.gate-test`:
   - `admit-table-test` (the gate rows of `01` §3.6);

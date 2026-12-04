@@ -19,6 +19,7 @@
      BPM, an effect cell's switch, a track's mute, a pref) between rounds.
    - After every step, the unsaved flag is the saved document's
      (history/persisted-changed?).
+   - Every effect an event returns is one events/effects registers (run).
    Effect cells' :active? is live, so the comparisons leave it out. A
    failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). UNDO_FUZZ_SEED=<seed> for one seed,
@@ -26,6 +27,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.timing :as timing]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
@@ -51,10 +53,15 @@
 (defn- run
   "state after event at t through the real pipeline, and each event it
    dispatches inline. Other effects (the rig writer, the OS clipboard, the
-   wake-ups) aren't run."
+   wake-ups) aren't run, but each must be one events/effects registers: in
+   the app cljfx's wrap-effects throws for any other, and so does this, so
+   the walk fails on it with its steps (improvement review 2026-12-03, 02
+   Q3)."
   [state event t]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
         s (or (:state effects) state)]
+    (when-let [k (first (remove #(contains? events/effects %) (keys effects)))]
+      (throw (ex-info (str (:event/type event) " returned " k ", an effect events/effects doesn't register") {:effect k})))
     (reduce #(run %1 %2 t) s (concat (some-> (:dispatch effects) vector) (:dispatch-n effects)))))
 
 (defn- world-state []
@@ -83,6 +90,18 @@
     (-> s
         (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
         (history/mark-clean))))
+
+(deftest every-effect-key-is-registered-test
+  ;; run checks it for every event of every step of the walk below; here,
+  ;; that it does
+  (let [handle timing/handle]
+    (with-redefs [timing/handle (fn [event]
+                                  (cond-> (handle event)
+                                    (= :timing/set-bpm (:event/type event)) (assoc :a-walk/unregistered true)))]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":timing/set-bpm returned :a-walk/unregistered"
+                            (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1)))))
+  (is (= 99.0 (get-in (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1) [:timing :bpm]))
+      "the registered ones pass"))
 
 
 ;; What the state offers to edit

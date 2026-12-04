@@ -336,7 +336,9 @@
                                 [:rig-report {:mode :report :file "friday.zip" :hardware {} :chains {} :pins {}} "#rig-report-title"]
                                 [:about {} "#about-title"]]]
       (testing (name id)
-        (events/dispatch! {:event/type :ui/open-dialog :dialog-id id :data data})
+        ;; The question dialogs open only from the handlers that ask
+        ;; (events/handlers/ui.clj handler-owned): each is written as one would
+        (events/write-state! update-in [:ui :dialogs id] merge data {:open? true})
         (ui/focus! robot selector)
         (ui/press! robot KeyCode/J)
         (ui/press! robot KeyCode/ESCAPE)
