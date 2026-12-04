@@ -17,9 +17,11 @@
      folder (output.addons/addons-dir), unless -Dlaser-show.addons-dir does
      (test-support.isolation)
    - strict events, before any test loads (test-support.strict-events): a
-     handler's or an effect's throw goes on to the test that runs the event,
-     where the app would show it as a notice, so no test, a seeded walk's
-     step included, passes over a throw
+     handler's or an effect's throw, which the app shows as a notice, goes
+     on. A test that runs the event itself (event-handler, ordered-pipeline,
+     dispatch! without an app), a seeded walk's step too, gets the throw;
+     with an app mounted (the UI tests, probe-test) it reaches the agent's
+     error handler, which logs it
 
    Directories are skipped here rather than with a default -r because
    cognitect.test-runner ORs -n with -r, so a fixed -r would stop `-n <ns>`

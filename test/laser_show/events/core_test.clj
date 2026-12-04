@@ -595,7 +595,7 @@
 (def ^:private a-failed-probe {:text "Something went wrong with Probe; see the log" :level :error})
 
 (deftest a-throwing-handler-shows-a-notice-test
-  ;; As the app does: the test runner turns strict events on for every test
+  ;; Strict events off, as in the app; the runner turns them on for every test
   (strict/with-strict-events false
     (fn []
       (let [throwing {:timing/probe (fn [_] (throw (ex-info "the probe's handler failed" {})))}]
@@ -631,7 +631,7 @@
             (is (= (assoc-in s [:ui :notice] (get-in effects [:state :ui :notice])) (:state effects)))))))))
 
 (deftest a-throwing-effect-shows-a-notice-and-the-rest-run-test
-  ;; As the app does: the test runner turns strict events on for every test
+  ;; Strict events off, as in the app; the runner turns them on for every test
   (strict/with-strict-events false
     (fn []
       (log-test/with-log
@@ -663,8 +663,9 @@
               (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":timing/probe-2")))))))))
 
 (deftest strict-events-rethrow-a-handlers-throw-test
-  ;; Every test runs strict (test-runner/-main): a walk's step, or any test
-  ;; that runs events, must fail on a handler's throw, not pass with a notice
+  ;; Every test runs strict (test-runner/-main): one that runs the event
+  ;; itself, a walk's step too, gets a handler's throw, not a notice; with an
+  ;; app mounted, the agent's error handler logs it
   (strict/with-strict-events true
     (fn []
       (log-test/with-log

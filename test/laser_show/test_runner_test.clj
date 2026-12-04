@@ -5,7 +5,7 @@
 
 (deftest tests-run-with-strict-events-test
   (is (Boolean/getBoolean strict/property)
-      (str "-main turns strict events on before it loads a test, so a test fails on a throw in an event"
+      (str "-main turns strict events on before it loads a test, so a test that runs an event itself gets its throw"
            " (events/core.clj strict-events?); run the tests through the runner")))
 
 (deftest every-test-is-in-exactly-one-shard-test
