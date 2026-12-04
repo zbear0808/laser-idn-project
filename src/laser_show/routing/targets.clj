@@ -57,7 +57,7 @@
   "A zone ref's index: :zone/a 0 … :zone/z 25, :zone/aa 26 …; nil for any
    other ref. It orders frame keys, and picks a zone's lane. The routing
    reads it for every key of every cue on every laser, so it reads the
-   name's letters itself: no pattern, nothing allocated."
+   name's letters itself: no pattern, no seq."
   [ref]
   (when (and (keyword? ref) (= "zone" (namespace ref)))
     (let [^String letters (name ref)

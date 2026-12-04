@@ -16,6 +16,9 @@
    flag, which a frame nobody sees (no lit point) never sets or clears (S-14)."
   (:require [laser-show.animation.types :as t]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def defaults
   "A laser's fit settings when it has none (D-18): a minimum of 20 fps, fewer
    points below it but never under 60% of them, and no dimming unless it is
@@ -23,10 +26,13 @@
   {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5})
 
 (defn- clamped
-  "v clamped to lo-hi, or default unless v is a finite number."
+  "v clamped to lo-hi, or default unless v is a finite number. v keeps its
+   type (a file's 30 stays a long), so it is compared with compare, as min
+   and max compare, and a tie keeps v."
   [v lo hi default]
   (if (and (number? v) (Double/isFinite (double v)))
-    (max lo (min hi v))
+    (let [m (if (neg? (compare hi v)) hi v)]
+      (if (pos? (compare lo m)) lo m))
     default))
 
 (defn settings
@@ -86,8 +92,8 @@
 (defn- scan
   "One pass over frame, a vector, in order: [lit kept], boolean arrays of
    which points are lit and which thinning must keep (keep-mask). Each
-   point is read once, with its neighbours, so a frame of thousands isn't
-   walked by index three times over."
+   point is read once with its neighbours, in one pass of the frame's
+   iterator, so a frame of thousands of points is one walk of its tree."
   [frame]
   (let [n (count frame)
         lit (boolean-array n)
@@ -128,10 +134,10 @@
 
 (defn- removable-runs
   "The indexes of the points thinning may take (lit, and not kept), in
-   frame order, by lit run: [idx ends], idx every such index and ends where
-   each lit run that has any ends in idx (exclusive), so run r is idx from
-   ends[r-1] (0 for the first) to ends[r]. Primitive arrays: a frame over
-   its budget can have thousands of them."
+   frame order: [idx ends]. idx holds them all; ends[r] is the exclusive
+   end in idx of the r-th lit run that has a removable point, so that run's
+   indexes are idx from ends[r-1] (0 for the first) to ends[r]. Primitive
+   arrays: a frame over its budget can have thousands of them."
   [^booleans lit ^booleans kept]
   (let [n (alength lit)
         idx (int-array n)
@@ -153,12 +159,13 @@
   "k shared among runs in proportion to counts, by largest remainder (ties
    in frame order)."
   [k counts]
-  (let [total (reduce + counts)
-        base (mapv #(quot (* k %) total) counts)
-        rems (mapv #(rem (* k %) total) counts)
-        extra (set (take (- k (reduce + base))
+  (let [k (long k)
+        total (long (reduce + counts))
+        base (mapv #(quot (* k (long %)) total) counts)
+        rems (mapv #(rem (* k (long %)) total) counts)
+        extra (set (take (- k (long (reduce + base)))
                          (sort-by (fn [i] [(- (long (rems i))) i]) (range (count counts)))))]
-    (into [] (map-indexed (fn [i b] (if (extra i) (inc b) b))) base)))
+    (into [] (map-indexed (fn [i b] (if (extra i) (inc (long b)) b))) base)))
 
 (defn- thin-with
   [frame k]
@@ -167,12 +174,13 @@
         [lit kept] (scan frame)
         [^ints idx ^ints ends] (removable-runs lit kept)
         runs (alength ends)
-        total (if (pos? runs) (aget ends (dec runs)) 0)
-        k (min (long k) (long total))]
+        total (if (pos? runs) (long (aget ends (dec runs))) 0)
+        k (min (long k) total)]
     (if (<= k 0)
       frame
       (let [gone (boolean-array n)
-            qs (shares k (mapv (fn [r] (- (aget ends r) (if (zero? r) 0 (aget ends (dec r))))) (range runs)))
+            qs (shares k (mapv (fn [r] (let [r (long r)] (- (aget ends r) (if (zero? r) 0 (long (aget ends (dec r)))))))
+                               (range runs)))
             it (.iterator ^java.util.List frame)]
         (loop [r 0 start 0]
           (when (< r runs)
@@ -225,12 +233,12 @@
   (let [{:keys [min-fps reduce-points? dim? dim-floor]} settings
         r (double scan-rate)
         n (count frame)
-        b (budget r min-fps)
-        fps (fn [k] (when (pos? k) (/ r k)))
+        b (long (budget r min-fps))
+        fps (fn [^long k] (when (pos? k) (/ r k)))
         record (fn [points dim-pct]
                  {:points-in n :points points :budget b :min-fps min-fps :scan-rate scan-rate
                   :est-fps (fps n) :guard-fps (fps points)
-                  :reduced-pct (if (pos? n) (* 100.0 (/ (- n points) (double n))) 0.0)
+                  :reduced-pct (if (pos? n) (* 100.0 (/ (- n (long points)) (double n))) 0.0)
                   :dim-pct dim-pct})
         dark? (not-any? lit? frame)]
     (cond
@@ -238,7 +246,7 @@
       (<= n b) {:frame frame :fit (record n 0.0)}
       :else
       (let [thinned (if reduce-points?
-                      (let [k (- n (target-points n b settings))]
+                      (let [k (- n (long (target-points n b settings)))]
                         (if (pos? k) (thin frame k) frame))
                       frame)
             points (count thinned)
@@ -246,7 +254,7 @@
             factor (when (and dim? (< guard-fps (double min-fps)))
                      (max (double dim-floor) (/ guard-fps (double min-fps))))]
         {:frame (if factor (dim thinned factor) thinned)
-         :fit (record points (if factor (* 100.0 (- 1.0 factor)) 0.0))}))))
+         :fit (record points (if factor (* 100.0 (- 1.0 (double factor))) 0.0))}))))
 
 (defn recount
   "guard's record for a frame that something after the guard left with
@@ -311,7 +319,7 @@
             (assoc record :low? false :samples 0)))
         (let [avg (fn [k] (let [v (double (get record k))]
                             (if averaged? (+ (* (- 1.0 alpha) (double (get prev k))) (* alpha v)) v)))
-              guard-fps (avg :guard-fps)
+              guard-fps (double (avg :guard-fps))
               min-fps (double (:min-fps record))]
           (assoc record
                  :est-fps (avg :est-fps)
@@ -320,3 +328,6 @@
                          (< guard-fps (+ min-fps low-margin))
                          (< guard-fps min-fps))
                  :samples (inc samples)))))))
+
+(set! *warn-on-reflection* false)
+(set! *unchecked-math* false)

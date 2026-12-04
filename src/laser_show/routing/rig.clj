@@ -24,8 +24,9 @@
    projectors, the groups and the effective zone map, every ref's entries,
    the map's lanes, and each laser's scan rate, fit settings and the boxes
    its halves fit into. The show clock keeps it (cached-routing) and puts it
-   in each tick's snapshot; everything reads a ref through resolve-ref,
-   which sends a zone through the map's lanes (zones plan Z4)."
+   in each tick's snapshot. Everything reads a ref's entries through
+   resolve-ref, or one laser's of them through resolve-ref-for; both send a
+   zone through the map's lanes (zones plan Z4)."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [laser-show.animation.effects.points :as points]
@@ -501,10 +502,11 @@
                     (:order inputs))}))
 
 (defn resolve-ref
-  "ref's entries in routing, [] for a ref it doesn't know: the only way to
-   read them. A zone resolves through the effective map (zones plan Z4): its
-   lane's entries (zone-maps/zone-lane over the routing's :lanes, :overrides
-   and :past-lanes), [] for an empty lane or none."
+  "ref's entries in routing, [] for a ref it doesn't know: the way to read
+   them all (one laser's: resolve-ref-for). A zone resolves through the
+   effective map (zones plan Z4): its lane's entries (zone-maps/zone-lane
+   over the routing's :lanes, :overrides and :past-lanes), [] for an empty
+   lane or none."
   [routing ref]
   (if (targets/zone-ref? ref)
     (if-let [lane (zone-maps/zone-lane routing ref)]
@@ -513,9 +515,10 @@
     (get (:refs routing) ref [])))
 
 (defn resolve-ref-for
-  "resolve-ref's entries for projector pid alone, in their order: from the
-   routing's :by-laser, so a laser's lookup doesn't scan every laser's; a
-   routing without it (one made by hand) has its entries filtered."
+  "resolve-ref's entries for projector pid alone, in their order: the way
+   to read one laser's. From the routing's :by-laser, so a laser's lookup
+   doesn't scan every laser's; a routing without it (one made by hand) has
+   its entries filtered."
   [routing ref pid]
   (if-let [by-laser (:by-laser routing)]
     (let [lane (if (targets/zone-ref? ref) (zone-maps/zone-lane routing ref) ref)]

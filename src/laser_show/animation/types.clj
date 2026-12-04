@@ -55,6 +55,9 @@
    - Empty frame (no points) voids the frame buffer"
   (:require [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 
 ;; Point index constants for readability and performance
 (def ^:const X 0)
@@ -98,9 +101,9 @@
    A NaN channel counts as dark."
   [point]
   (let [epsilon 1e-6]
-    (not (or (>= (point R) epsilon)
-             (>= (point G) epsilon)
-             (>= (point B) epsilon)))))
+    (not (or (>= (double (point R)) epsilon)
+             (>= (double (point G)) epsilon)
+             (>= (double (point B)) epsilon)))))
 
 
 ;; Point Update Helpers (for effects operating on 5-element vectors)
@@ -149,3 +152,6 @@
   "Create an empty frame."
   []
   [])
+
+(set! *warn-on-reflection* false)
+(set! *unchecked-math* false)
