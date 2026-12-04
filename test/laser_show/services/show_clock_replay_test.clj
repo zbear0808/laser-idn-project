@@ -16,11 +16,17 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
             [laser-show.input.mtc :as mtc]
+            [laser-show.routing.legacy-shows-test :as legacy]
+            [laser-show.routing.targets :as targets]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.replay :as replay]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.library :as library]
+            [laser-show.vibes.reactions :as reactions]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005f1")
 (def ^:private k1 (shows/play-key s1))
@@ -153,3 +159,142 @@
       (is (true? (get-in @show-time/!runtime [:runs (get-in (state/get-raw-state) [:playback :active-cues k1 :run]) :wrapped?])))
       (is (< 0.45 (get-in wrapped [:positions k1]) 0.55))
       (is (not= (frames once k1) (frames wrapped k1)) "wrapped, 3.0's HIT still decays across the seam"))))
+
+
+;; P1.4: the look, and a recorded BLACKOUT
+
+(defn- static-cell [effect-id params]
+  {:active? true :items [{:id (random-uuid) :effect-id effect-id :enabled? true :params params}]})
+
+(defn- master-at
+  "A Master cell whose fader 1 hasn't moved: at level until it does."
+  [level]
+  (assoc-in (assoc (faders/master-cell) :active? true) [:items 0 :params :amount :default] level))
+
+(defn- run-f
+  "F (or show) played from beat for n ticks beside grid cue [0 0], with the
+   effects grid chains and the vibe runtime vr; the last snapshot."
+  [show beat n & {:keys [chains vr extra-shows]}]
+  (init! (merge {s1 show} extra-shows) {[0 0] (grid-cue)})
+  (state/swap-state! #(cond-> (assoc-in % [:chains :effect-chains] (or chains {}))
+                        vr (assoc :vibe-runtime (merge (:vibe-runtime %) vr))))
+  (play! s1 beat)
+  (doseq [id (keys extra-shows)] (play! id beat))
+  (trigger! [0 0])
+  (quiet #(ticks! 0 n)))
+
+(def ^:private fx-set
+  "The vibe's FX set, as §7.5 has it: a Scale at [0 1] and a Zone hop at [5 5]."
+  {[0 1] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})
+   [5 5] (assoc (reactions/reaction-cell :zone-hop nil) :active? true)})
+
+(defn- without [show & ids] (update show :items (fn [items] (filterv #(not (contains? (set ids) (:id %))) items))))
+
+(deftest show-look-keeps-the-fx-set-off-its-frames-test
+  (testing "invariant 8: the FX set's Scale and its Zone hop stay off F's frames; the grid cue beside F keeps both"
+    (let [on (run-f (fixture) 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
+          off (run-f (fixture) 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
+      (is (seq (frames on k1)))
+      (is (= (frames off k1) (frames on k1)) "F: as if the FX set were off")
+      (is (not= (frames off [0 0]) (frames on [0 0])) "the grid cue: the FX set applies")))
+  (testing "a show with no FX item gets the whole live grid, as today"
+    (let [plain (without (fixture) :f1 :f2 :f3 :f4)
+          on (run-f plain 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
+          off (run-f plain 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
+      (is (not= (frames off k1) (frames on k1)))))
+  (testing "a cell the FX set names that was switched on by hand is no different: the FX set is what the vibe owns"
+    (let [on (run-f (fixture) 2.0 2 :chains {[6 0] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})} :vr {:fx-on []})
+          off (run-f (fixture) 2.0 2 :chains {} :vr {:fx-on []})]
+      (is (not= (frames off k1) (frames on k1)) "a cell switched on by hand reaches F"))))
+
+(deftest held-flash-reaches-a-show-that-plays-its-look-test
+  (let [flash {[7 7] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})}
+        on (run-f (fixture) 2.0 2 :chains flash :vr {:voices {:flash {:fx-on [[7 7]]}}})
+        off (run-f (fixture) 2.0 2 :chains {} :vr {})]
+    (is (not= (frames off k1) (frames on k1)) "the held flash's cells reach F")))
+
+(deftest a-cell-applies-once-to-a-frame-test
+  (testing "invariant 7: at 4.5 f3's cell [2 1] is on live (the held flash's), so f3 is left out"
+    (let [live {[2 1] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})}
+          vr {:voices {:flash {:fx-on [[2 1]]}}}
+          f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f3 (:id %))
+                                                          (assoc :effects [{:id :f3-s :effect-id :rotation :enabled? true
+                                                                            :params {:angle 45.0}}]))
+                                                       items)))]
+      (is (= (frames (run-f (without f :f3) 4.5 2 :chains live :vr vr) k1)
+             (frames (run-f f 4.5 2 :chains live :vr vr) k1))
+          "with the cell live: F with f3 draws as F without it")
+      (is (not= (frames (run-f (without f :f3) 4.5 2) k1)
+                (frames (run-f f 4.5 2) k1))
+          "with the cell off, f3 plays"))))
+
+(defn- max-channel [frames-by-key]
+  (reduce max 0.0 (for [[_ frame] frames-by-key [_ _ r g b] frame] (max r g b))))
+
+(deftest live-master-caps-a-replayed-show-test
+  (testing "invariant 10 (S-3): with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
+    (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
+                                              :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
+                                              :timeline/start 0.0 :timeline/duration 16.0})
+          free (max-channel (frames (run-f hot 2.0 2) k1))
+          capped (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)}) k1))
+          in-set (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)} :vr {:fx-on [[0 3]]}) k1))]
+      (is (< 0.9 free) "without a Master, F's look brightens")
+      (is (<= capped (+ 0.3 1e-9)) (str capped))
+      (is (< 0.25 capped) "and the Master dims rather than darkens")
+      (is (<= in-set (+ 0.3 1e-9)) (str "the Master's cell in the FX set, which switched it on, is never left out: " in-set)))))
+
+(deftest a-recorded-blackout-darkens-its-show-test
+  (let [at (fn [show beat] (run-f show beat 2))
+        no-b1 (without (fixture) :b1)]
+    (is (= {} (frames (at (fixture) 5.5) k1)) "inside b1, F draws nothing")
+    (doseq [beat [4.9 6.0]]
+      (is (seq (frames (at (fixture) beat) k1)))
+      (is (= (frames (at no-b1 beat) k1) (frames (at (fixture) beat) k1)) (str "at " beat ", as without b1")))
+    (is (= (:pulses (at no-b1 5.5)) (:pulses (at (fixture) 5.5))) "the snapshot's presses: unchanged, nothing pulses for it")
+    (testing "b1's track muted: as without it"
+      (let [muted (update (fixture) :tracks (fn [ts] (mapv #(cond-> % (= :t-dark (:id %)) (assoc :muted? true)) ts)))]
+        (is (= (frames (at no-b1 5.5) k1) (frames (at muted 5.5) k1)))))))
+
+(def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005f2")
+
+(deftest a-recorded-blackout-leaves-other-cues-lit-test
+  (let [other {s2 (without (fixture) :b1)}
+        with (run-f (fixture) 5.5 2 :extra-shows other)
+        none (run-f (without (fixture) :b1) 5.5 2 :extra-shows other)]
+    (is (= {} (frames with k1)))
+    (is (seq (frames with [0 0])))
+    (is (= (frames none [0 0]) (frames with [0 0])) "the grid cue as without b1")
+    (is (= (frames none (shows/play-key s2)) (frames with (shows/play-key s2))) "the second show as without b1")))
+
+(deftest an-fx-items-audience-reach-counts-through-its-cell-test
+  (testing "T1's review: cue-refs skips :fx items, so the audience rule checks an FX item's cell; and its zone pattern never plays"
+    (let [rig (legacy/rig-state)
+          hop (reactions/reaction-cell :zone-hop nil [:crowd])
+          show (update (fixture) :items conj {:id :f8 :type :fx :fx/cell [5 5] :track-id :t-look
+                                               :effects (:items hop) :timeline/start 0.0 :timeline/duration 16.0})
+          state (assoc-in rig [:chains :effect-chains [5 5]] hop)]
+      (is (true? (library/audience-fx? state [5 5] (library/audience-groups state)))
+          "its cell's crowd Zone hop trips the audience rule")
+      (is (= #{} (targets/cue-refs {:items [(last (:items show))]} nil nil)) "cue-refs counts none of it")
+      (is (not-any? #(= :zone-pattern (:effect-id %))
+                    (mapcat :effects (replay/look-at (replay/index show (model/playing-items show {})) 2.0 #{}))))
+      (init! {s1 show} {})
+      (state/swap-state! merge (select-keys rig [:projectors :virtual-projectors :rig]))
+      (play! s1 2.0)
+      (is (= #{:all} (set (keys (frames (quiet #(ticks! 0 2)) k1)))) "F's frames stay where its clips draw"))))
+
+(deftest replay-writes-only-the-status-test
+  (testing "invariant 2: 2 s of F write app state only on the status paths"
+    (let [paths (vals show-time/status-paths)
+          writes (atom [])
+          strip #(reduce (fn [m p] (assoc-in m p nil)) % paths)]
+      (init! {s1 (fixture)} {})
+      (play! s1 0.0)
+      (add-watch (state/get-context-atom) ::w
+                 (fn [_ _ old new]
+                   (let [o (state/root-context->snapshot old) n (state/root-context->snapshot new)]
+                     (swap! writes conj (not= (strip o) (strip n))))))
+      (try (ticks! 0 121) (finally (remove-watch (state/get-context-atom) ::w)))
+      (is (<= (count @writes) 14) (str (count @writes) " writes"))
+      (is (not-any? true? @writes) "nothing but the status"))))

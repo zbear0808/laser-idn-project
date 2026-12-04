@@ -19,7 +19,8 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.timeline.model :as model]))
+            [laser-show.timeline.model :as model]
+            [laser-show.vibes.faders :as faders]))
 ;; Test Fixtures
 
 (defn setup-test-state
@@ -764,3 +765,37 @@
     (is (= (render (only #{:a :b}) {}) (render cue {:pass {:tracks #{} :bed? true}})) "bed clips quiet while :bed?")
     (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
         "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))
+
+
+;; A show's recorded look (performance recording 04 §7.5)
+
+(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
+
+(deftest show-look-runs-between-the-zone-stage-and-the-grid-test
+  (testing "the cue's Alternate moves its picture, then the show's look (a translate) runs, then the grid's Scale"
+    (let [P (the-circle)
+          cue (circle-cue (pattern-fx :cue-p :alternate :cue))
+          look [{:offset 0.0 :cells [[0 1]]
+                 :effects [{:id :t :effect-id :translate :enabled? true :params {:x 0.1 :y 0.0}}]}]
+          grid {:effects [{:id :s :effect-id :scale :enabled? true :params {:x-scale 1.2 :y-scale 1.0 :uniform? false}}]}
+          out (frame-service/generate-frames-by-zone
+               cue (at-beats 0.0)
+               {:show-look look :global-effects grid :global-ctx (at-beats 0.0) :zone-ctx every-ref-ctx})]
+      (is (= [:zone/a] (keys out)) "the zone stage ran first")
+      (is (every? true? (map (fn [x0 x] (< (Math/abs (- (* 1.2 (+ x0 0.1)) x)) 1e-9)) (xs P) (xs (:zone/a out))))
+          "the look before the grid: (x + 0.1) × 1.2, not x × 1.2 + 0.1")))
+  (testing ":dark? draws nothing"
+    (is (= {} (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true})))))
+
+(deftest show-grid-leaves-out-the-fx-set-but-a-master-test
+  (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
+        master (assoc (faders/master-cell) :active? true)
+        rainbow {:active? true :items [{:id :hu :effect-id :hue-shift :enabled? true :params {:degrees 60.0}}]}
+        hop {:active? true :items [(pattern-fx :hop :chase :cell)]}
+        state {:chains {:effect-chains {[0 1] scale [5 5] hop [0 3] master [6 0] rainbow}}
+               :vibe-runtime {:fx-on [[0 1] [5 5] [0 3]]}}
+        {:keys [live-cells global-effects zone-effects]} (frame-service/show-grid state)]
+    (is (= #{[0 3] [6 0]} live-cells) "the FX set's cells are left out, but the one holding a Master")
+    (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
+    (is (= [] zone-effects) "the FX set's zone patterns too")
+    (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
