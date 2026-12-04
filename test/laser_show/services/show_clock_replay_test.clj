@@ -468,11 +468,12 @@
 
 (defn- run-faders
   "show played from beat for n ticks beside grid cue [0 0], with effects
-   grid chains, the live faders at levels and, before the ticks, the
+   grid chains, the vibe runtime vr, the live faders at levels and, before the ticks, the
    runtime's overrides for F set to overridden; the last snapshot."
-  [show beat n levels & {:keys [chains overridden]}]
+  [show beat n levels & {:keys [chains overridden vr]}]
   (init! {s1 show} {[0 0] (grid-cue)})
-  (state/swap-state! assoc-in [:chains :effect-chains] (or chains {}))
+  (state/swap-state! #(cond-> (assoc-in % [:chains :effect-chains] (or chains {}))
+                        vr (assoc :vibe-runtime (merge (:vibe-runtime %) vr))))
   (faders! levels)
   (play! s1 beat)
   (trigger! [0 0])
@@ -659,3 +660,22 @@
       (is (= {[:midi 0 7] 0.8 [:midi 0 8] 0.3} (input-store/get-all-continuous-values)))
       (is (= {:slider-1 0.8 :slider-2 0.3} (:faders s)))
       (is (some? (:automation s)) "F's curves play"))))
+
+(deftest live-master-caps-a-dimmed-replay-test
+  (testing "S-3 with the curve below 1: F whole, a look Intensity at 3.0, the live Master at 0.3: at most 0.3 × the curve, the FX set on or off"
+    (input-store/clear-continuous-values!)
+    (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
+                                              :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
+                                              :timeline/start 0.0 :timeline/duration 16.0})
+          master {[0 3] (master-at 1.0)}]
+      (doseq [[beat curve] [[2.0 0.75] [7.0 0.2]]
+              [label chains vr] [["no FX set" master nil]
+                                 ["the FX set on" (merge master fx-set) {:fx-on [[0 1] [5 5]]}]
+                                 ["the Master's cell in the FX set" (merge master fx-set) {:fx-on [[0 1] [5 5] [0 3]]}]]]
+        (let [m (max-channel (frames (run-faders hot beat 1 {:slider-1 0.3} :chains chains :vr vr) k1))]
+          (is (<= m (+ (* 0.3 curve) 1e-6)) (str label " at " beat ": " m))
+          (is (pos? m) (str label " at " beat ": lit"))))))
+  (testing "a ##NaN point in fader 1's curve dims as if it weren't there"
+    (let [nan (update (curves-only) :items (fn [items] (mapv #(cond-> % (= :a1 (:id %)) (update :points conj [5.0 ##NaN])) items)))
+          at (fn [show] (max-channel (frames (run-faders show 5.0 1 {:slider-1 0.8} :chains live-master) k1)))]
+      (is (near? 0.4 (at nan))))))
