@@ -116,6 +116,17 @@
       (ui/assert-text! "#pattern-chip-cue" "Swap · A ⇄ B")
       (is (nil? (cue-pattern)) "the cue it was copied from keeps its own"))))
 
+(deftest footer-chip-menu-names-the-zones-test
+  (testing "zones revisions ZV3: the styles' lanes say A and B by their names"
+    (events/write-state! update-in [:zones :labels] assoc :zone/a "Drops" :zone/b "Fans")
+    (open-editor! 0 0)
+    (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
+    (let [expected ["None" "Alternate   Drops ⇄ Fans" "Chase   across every laser" "Ping-pong   across every laser"
+                    "Random   across every laser" "Shift   Drops → Fans" "Swap   Drops ⇄ Fans (what's in them)" ""
+                    "Step grid…" "Edit pattern…"]]
+      (ui/wait-for! #(= expected (item-texts "#pattern-chip-cue")))
+      (is (= expected (item-texts "#pattern-chip-cue"))))))
+
 (deftest pattern-window-shows-the-fold-test
   (lasers! 3)
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
