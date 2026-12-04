@@ -234,7 +234,7 @@
     (quantize/grid-line beats value)
     (double beats)))
 
-(defn- shift-nested-starts
+(defn shift-nested-starts
   "Shift :timeline/start of every nested child (under :items) by delta."
   [item delta]
   (if (seq (:items item))

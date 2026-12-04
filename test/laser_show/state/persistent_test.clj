@@ -419,7 +419,7 @@
       (is (some #(every? (set (keys (:recorded %))) [:role :voice :cell :vibe :session :pass :allow-audience?])
                 (of-type :group))
           "a voice clip's :recorded, every key")
-      (is (some #(:target %) (of-type :group)) "a voice clip's resolved :target")
+      (is (some :target (of-type :group)) "a voice clip's resolved :target")
       (is (some #(get-in % [:press :continued?]) (of-type :press)) "a hold carried over")
       (is (some #(and (= :vibe (:role %)) (contains? (:press %) :to) (contains? (:press %) :from)) (of-type :press))
           "a vibe change")
