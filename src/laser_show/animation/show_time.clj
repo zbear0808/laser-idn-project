@@ -34,7 +34,7 @@
    owner it found there (:show-clock/cue-ended, :show-clock/chase), a run or
    a follower it couldn't step, by its key (:show-clock/run-failed: a value
    in its cue that threw; the run stays where it is, the follower goes dark,
-   and the others go on),
+   reported while its source runs, and the others go on),
    auto-advance's arm and advance and a stuck key's release
    (laser-show.vibes.rotation and .watchdog, with their own memory,
    :vibe-sent),
@@ -280,7 +280,12 @@
    alone: one that throws, at a value in it no coercion takes (a
    :timeline/tc-start typed as text, a length or an anchor that isn't a
    number), goes dark, its key in failed with why, and the others are
-   chased as ever (review 03 #4)."
+   chased as ever (review 03 #4). It is reported while its source runs:
+   with timecode stopped, its deck paused or another deck driving,
+   chase-cues reads no beat from it (playback/apply-chase,
+   apply-djlink-chase), so nothing throws. Its report then says it goes on
+   again, the log says it recovered, and its source's next start logs it
+   afresh, with its stack."
   [pb cues follows? chase-cues failed]
   (reduce-kv (fn [pb k cue]
                (if-not (follows? cue)
@@ -386,7 +391,8 @@
   "A :show-clock/run-failed for each key whose run or chase threw at this
    tick (failed, the step's :failed: advance's and chase's), with why, and
    one with :message nil for each key of was (the tick before's) that
-   doesn't now: it goes on again, or went. In shows/key-order."
+   doesn't now: it goes on again or went, or a follower's source stopped
+   (chase-each). In shows/key-order."
   [failed was]
   (when (or (seq failed) (seq was))
     (for [k (sort shows/key-order (distinct (concat (keys failed) (keys was))))]
@@ -400,8 +406,9 @@
    where timecode takes a key over or lets go of it (chase-reports), a
    zone map switch whose beat the global clock has reached (zones plan Z4:
    the tick routes by it already, and the report lands it in app state),
-   a pattern pads' switch likewise (zones plan Z5), and the runs that
-   threw, or did at the tick before, failed-before (run-reports)."
+   a pattern pads' switch likewise (zones plan Z5), and the runs and
+   followers that threw, or did at the tick before, failed-before
+   (run-reports)."
   [runtime state failed-before]
   (let [intents (or (get-in state [:playback :active-cues]) {})
         pending (get-in state [:zone-map :pending])

@@ -12,8 +12,8 @@
    [:global-effects], [:effect instance-id], [:effect-params instance-id]
    (a parameter is NaN: the effect runs, its points go dark), [:render
    cell], [:run cell] (a cue the show clock couldn't step, or a follower it
-   couldn't chase: :show-clock/run-failed; forgotten when the clock
-   starts), [:routing] (the show clock's resolver, routing.rig),
+   couldn't chase, reported while its source runs: :show-clock/run-failed;
+   forgotten when the clock starts), [:routing] (the show clock's resolver, routing.rig),
    [:show-clock].
 
    Only the next success of what a key names clears it, so the keys of an

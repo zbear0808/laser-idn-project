@@ -224,28 +224,58 @@
             (when (and (some? v) (pred v)) [v])))
         keyframes))
 
+(defn- numeric-param?
+  "Does the parameter spec declare a number (:float or :int)?"
+  [spec]
+  (contains? #{:float :int} (:type spec)))
+
+(defn- as-the-editor-shows
+  "keyframes with each of ks that specs declares a number read as the
+   keyframe editor shows it (views.components.parameter-controls): a
+   keyframe's number as it is, and anything else, nothing or text, as the
+   parameter's :default."
+  [keyframes ks specs]
+  (mapv (fn [kf]
+          (update kf :params
+                  (fn [params]
+                    (reduce (fn [params k]
+                              (let [spec (get specs k)]
+                                (if (and (numeric-param? spec) (not (number? (get params k))))
+                                  (assoc params k (:default spec))
+                                  params)))
+                            (or params {})
+                            ks))))
+        keyframes))
+
 (defn- create-spatial-keyframe-params
-  "The params a spatial keyframe animation gives an effect, from its
-   keyframes in position order, as the evaluators read them: each key whose
-   value is a number in every keyframe as a synthetic per-point modulator
-   config, which make-param-resolver evaluates at each point; every other
-   key as its first number, so text or a keyframe that lacks the key costs
-   that key its animation alone, or else, a choice or a flag, which only
-   the effect reads, as its first value (review 03 #7).
+  "The params a spatial keyframe animation gives effect-def's effect, from
+   its keyframes in position order, as the evaluators read them. A number
+   the effect declares (:float, :int) that some keyframe holds runs along
+   the points, with each keyframe read as the editor shows it (its number,
+   or else the parameter's default: as-the-editor-shows), as a synthetic
+   per-point modulator config, which make-param-resolver evaluates at each
+   point; so does a key the effect doesn't declare that is a number in
+   every keyframe. A declared number that no keyframe holds is left to the
+   effect's default. Any other key, a choice or a flag, which only the
+   effect reads, is its first value (review 03 #7).
    
    Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
-  [keyframe-mod]
-  (let [keyframes (sort-by :position (get keyframe-mod :keyframes []))]
+  [keyframe-mod effect-def]
+  (let [ks (extract-keyframe-param-keys keyframe-mod)
+        specs (into {} (map (juxt :key identity)) (:parameters effect-def))
+        raw (sort-by :position (get keyframe-mod :keyframes []))
+        keyframes (as-the-editor-shows raw ks specs)
+        shown (assoc keyframe-mod :keyframes keyframes)]
     (into {}
           (keep (fn [k]
-                  (if (every? #(number? (get-in % [:params k])) keyframes)
-                    [k {:type :unified-keyframe-param
-                        :keyframe-mod keyframe-mod
-                        :param-key k
-                        :active? true}]
-                    (when-let [[v] (or (first-of keyframes k number?) (first-of keyframes k any?))]
-                      [k v]))))
-          (extract-keyframe-param-keys keyframe-mod))))
+                  (let [spec (get specs k)
+                        animates? (and (every? #(number? (get-in % [:params k])) keyframes)
+                                       (or (nil? spec) (and (numeric-param? spec) (first-of raw k number?))))]
+                    (cond
+                      animates? [k {:type :unified-keyframe-param :keyframe-mod shown :param-key k :active? true}]
+                      (numeric-param? spec) nil
+                      :else (when-let [[v] (first-of keyframes k any?)] [k v])))))
+          ks)))
 
 (def ^:private failed-to-build
   "Stands in for an effect whose transducer failed to build: it passes points through."
@@ -349,56 +379,38 @@
    Supports keyframe modulation: if :keyframe-modulator is present and enabled,
    the keyframe modulator's interpolated params are used instead of per-param modulators.
    
-   For spatial keyframe drivers (point-index, pos-x, pos-y, radial), creates synthetic
-   per-point modulator configs that get evaluated per-point by make-param-resolver,
-   for the keys that are numbers in every keyframe (create-spatial-keyframe-params).
+   For spatial keyframe drivers (point-index, pos-x, pos-y, radial), its
+   keyframes become the params of create-spatial-keyframe-params: numbers as
+   synthetic per-point modulator configs, which make-param-resolver
+   evaluates at each point, choices and flags as plain values.
 
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A
    parameter that is NaN is reported (report-nan-param!). One whose params
-   can't be made (a keyframe's position that isn't a number) is skipped
-   and reported as one whose transducer throws, so its chain's other
-   effects still run.
+   can't be read (a keyframe's position that isn't a number, :keyframes that
+   aren't a collection) is skipped and reported as one whose transducer
+   throws, so its chain's other effects still run.
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
   (when (effect-instance-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (when-let [effect-def (get-effect effect-id)]
-        (report-nan-param! effect-instance effect-def)
         (try
+          (report-nan-param! effect-instance effect-def)
           (let [xf-fn (:apply-transducer effect-def)
                 {:keys [time-ms bpm]} (:timing-ctx frame-ctx)
-
-                ;; Check for keyframe modulator FIRST
                 keyframe-mod (:keyframe-modulator effect-instance)
                 keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
-
-                ;; Check if spatial driver (requires per-point evaluation)
                 spatial-driver? (and keyframe-enabled?
                                      (mod/keyframe-modulator-requires-per-point? effect-instance))
-
-                ;; Resolve params based on modulation mode
                 user-params (cond
-                              ;; Spatial keyframe mode: create synthetic per-point modulator configs
-                              ;; These will be resolved per-point by make-param-resolver
-                              spatial-driver?
-                              (create-spatial-keyframe-params keyframe-mod)
-
-                              ;; Time-based keyframe mode: evaluate once per frame
-                              keyframe-enabled?
-                              (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
-
-                              ;; Normal mode: use per-param modulators
-                              :else
-                              (:params effect-instance))
-
+                              spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
+                              keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
+                              :else (:params effect-instance))
                 merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
-            ;; Note: We pass merged-params (may contain modulators) to the transducer factory
-            ;; The transducer is responsible for resolving them (either globally or per-point)
-            ;; frame-ctx now includes :timing-ctx for modulator beat accumulation
-            ;; When in keyframe mode (non-spatial), params are already resolved (no modulators)
-            ;; When in spatial keyframe mode, params contain synthetic modulator configs
+            ;; merged-params can still hold modulators: the transducer
+            ;; resolves them, once a frame or at each point
             (xf-fn time-ms bpm merged-params
                    (cond-> frame-ctx
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))

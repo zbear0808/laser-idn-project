@@ -1,6 +1,6 @@
 # Lane D · render and time: the 2026-12-03 review's items 1.16, 1.19, 1.20, 1.23 and 0.8
 
-**Status:** Done (2026-12-03)   **Last verified against:** `99958c56`
+**Status:** Done (2026-12-03)   **Last verified against:** `c17d003b`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 03 #2, #3, #4, #5, #7, #16, #18; 03 QW2, QW3, QW4, QW6, QW8 (its safety seed), MR2 step 1
 
 Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement-review/d-render` from `47434a57` (master `426648c2` and the review's docs). Each item is a tier-1 brief (`.agents/rules/planning-guide.md`). Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. Contact sheets go to `debug-output/lane-d/<item>-<what>-<commit>.png` (gitignored), from the scratch script `lane-d/sheets.clj`; the "before" ones are at `47434a57`.
@@ -10,7 +10,8 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
 - The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. All five items are built, each with its As built below.
 - The integrator's review of the lane is fixed on `improvement-review/d-fixes`, from `improvement-review/integration` at `99958c56` (Review fixes, at the end).
-- Next is the integrator's: the sweeps owed, then the merge (For the integrator, and Review fixes).
+- The second review is fixed on `improvement-review/d-fixes-2`, from `improvement-review/integration` at `c17d003b` (Second review fixes, after it).
+- Next is the integrator's: the sweeps owed, then the merge (For the integrator, Review fixes and Second review fixes).
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
@@ -87,6 +88,7 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 - **Commit:** `e5799896` (`create-spatial-keyframe-params`, and `make-effect-transducer`'s docstring).
 - **Tests:** both named ones failed first (3 failures: the keyed frames apart from the plain ones; the non-number skipped the effect and reported `[:effect :tf]`). After: effects, modulation, keyframes, registry-property, effects-coverage, keyframe-handlers and intensity tests: 145 tests, 1,622 assertions, 0 failures.
 - **Sheets:** `1.23-trace-keyframed-47434a57.png` sweeps the comet forward twice in 4 beats (Seconds read as beats), where `1.23-trace-plain-47434a57.png` sweeps it once in reverse; at `e5799896` the keyframed sheet is byte-identical to the plain one, which hasn't changed.
+- **Later:** Review fixes 4 (`dea2056c`) and the second review's 2 to 4 (`a7d9d2a3`, `0889e783`) changed how a number that isn't one in every keyframe reads, and made keyframes that can't be read skip their effect alone.
 
 ## 0.8 · The safety zone's random checks take a seed (03 #18; QW8, part)
 
@@ -118,16 +120,17 @@ The integrator's read-only review of the lane, fixed on `improvement-review/d-fi
 
 1. **A follower could still stop the clock (Med):** `4946ce8e`, `f18271c7`.
    - At `99958c56`, a show following timecode with `:timeline/tc-start "01:00:00:00"` or a text `:timeline/length`, or one following the CDJ with a text `:show/anchor-ms`, threw in `chase-beat`, `inside?` or `djlink-beat` (`timeline/playback.clj:112`, `:135`, `:169`), called from `chase` (`animation/show_time.clj`, `step`'s fifth stage). `step` threw: every laser dark after 250 ms, and no `vibe-step`, so lane C's watchdog stopped too.
-   - **NEW** `chase-each` gives `apply-chase` and `apply-djlink-chase` one follower at a time. One that throws goes dark, and its key joins the step's `:failed`, reported as a failing run is (`:show-clock/run-failed`, then `:message nil` once it chases again). A catch, not a coercion of the three values: it also covers a clip's start or length as text (`model/effective-length`), and the log names the show.
+   - **NEW** `chase-each` gives `apply-chase` and `apply-djlink-chase` one follower at a time. One that throws goes dark, and its key joins the step's `:failed`, reported as a failing run is (`:show-clock/run-failed`, then `:message nil` once it chases again, or once its source stops: the second review's 1). A catch, not a coercion of the three values: it also covers a clip's start or length as text (`model/effective-length`), and the log names the show.
    - `laser-show.animation.show-time-test/a-malformed-follower-stops-only-itself-test` failed first (the step threw) and passes: text start, length and anchor; mended, it chases; chased, then broken, dark the next tick (a planted catch that kept the old entry fails it); a failing run beside it, both reported in key order.
    - The walk's malform step (`:what`) also breaks the timecode show's start and the CDJ show's anchor, and checks no follower is chased while they are text (`d-dark-problems`). Without the fix the three default seeds fail, each shrunk to three steps (timecode running, the start made text, a tick; or the anchor made text, the deck playing, a tick).
    - Scorecard tick 10,361,173 → 10,361,247 (+74 B).
+   - Sheets: none can show it, because the sheet harness plays a follower as a plain run (`played-alone` drops `:timeline/chase`, `test/laser_show/test_support/contact_sheet.clj:226`). `1.16-good-show-*` and `1.16-grid-cue-*` are byte-identical at `99958c56` and `4946ce8e`.
 2. **Reports that never cleared (Low):** `b28d8008`. `show-clock/start!` forgets every `[:run …]` key before it resets show time (`forget!`, no recovery line): `laser-show.services.show-clock-test/a-start-forgets-the-runs-that-failed-test`, failing first. `[:effect id]` and `[:effect-params id]` stay as they are: forgetting a key when its effect leaves a chain needs every chain's instances on every thread, the engines' projector chains among them, which isn't cheap or contained. `output-errors`' docstring now says that the keys of an effect or a cue whose code stops running (switched off, deleted, its cue stopped; `[:item-effects id]` and `[:render cell]` too) stay failing until the app restarts, with `failing?` true and no "recovered" line.
 3. **Noted, not fixed:** nothing on screen says a show is frozen or dark, or that a projector's own Corner Pin has a NaN: the projector still says streaming (`backend/output_runtime.clj:259-286` reads only its own keys), and only the log says why. Showing it is a design step for later, with two options: `report-skips!` (`backend/multi_engine.clj:86-103`) names a projector's own `[:effect-params id]` as a warning beside its skipped effects; or a run failure raises lane A's status-bar notice once.
 4. **1.23's edge cases (Low):** `dea2056c`.
    - Spatial keyframes are read in position order, as both evaluators read them (`animation/modulator_evaluators.clj:409`, `:576`).
-   - A key that isn't a number in every keyframe takes its first number, so text in the first keyframe costs that key its animation alone; with no number at all (a choice, a flag) it takes its first value, from whichever keyframe has one.
-   - A number a keyframe lacks holds the first one, as 1.23 made it, not running towards 0.0 as before 1.23. Holding is right: time keyframes hold a value a keyframe lacks too (`animation/interpolation.clj:37-50`), and 0.0 is a value nobody set. Pinned.
+   - A key that wasn't a number in every keyframe took its first number, else (a choice, a flag) its first value. For a number the effect declares, the second review's 2 and 3 replaced this (`0889e783`): text there still reached the effect, and a key one keyframe lacked held another's number, where the editor shows the default.
+   - This brief said holding a number a keyframe lacks was right, as time keyframes hold one. That was wrong where the first keyframe lacks it: time keyframes then give the default, as the editor shows (`animation/interpolation.clj:45-50` keeps only the earlier keyframe's keys).
    - `make-effect-transducer` builds an effect's params inside its transducer's catch, so a keyframe position that isn't a number skips that effect alone, reported, and the chain's other effects still run. The time driver's escaped `apply-effect-chain` before; the new sort would have made the spatial one escape too.
    - `laser-show.animation.effects-test/spatial-keyframe-with-a-non-number-skips-only-that-key-test` covers each (4 failures and an error first; green after). The scorecard's chains count the same.
    - Sheets: `1.23-trace-keyframed-*` and `-plain-*` are byte-identical at `b28d8008` and `dea2056c`; `1.23-trace-unsorted-b28d8008.png` differs from the plain one, and `1.23-trace-unsorted-dea2056c.png` is byte-identical to it.
@@ -143,3 +146,39 @@ The integrator's read-only review of the lane, fixed on `improvement-review/d-fi
 **Checked** on `96159427`, in one JVM: the 23 namespaces of the lane's As built, the show clock's with its new test: 494 tests, 430,145 assertions, 0 failures. kondo on `src test`: 0 errors, 0 warnings. The reflection check passes at its baseline. The scorecard is green (chain-1fx 320,314, chain-4fx 1,972,354, calibration 1,105,746, tick 10,361,246, the three projector-frame metrics at their baselines). The trailer script over `99958c56..96159427` warns of nothing.
 
 **The integrator owes:** `TRANSPORT_FUZZ_SEEDS=200` (the malform step changed shape again, so every seed walks differently after its first one), `EFFECT_FUZZ_SEEDS=200` (spatial keyframes and the per-effect catch) and `SAFETY_FUZZ_SEEDS=200` (unchanged since `8806a59c`).
+
+## Second review fixes
+
+The integrator's second review, fixed on `improvement-review/d-fixes-2` from `improvement-review/integration` at `c17d003b`, where lane A's strict events are on in tests. Numbered as the review numbers them; each was re-checked there first.
+
+1. **A broken follower "recovers" while its source is stopped (documented, not fixed):** `e9d86abf`.
+   - With timecode stopped, its deck paused or another deck driving, no beat is read from the follower (`timeline/playback.clj:156-157`, `:212-213`), so nothing throws.
+   - Its `:message nil` report goes out, the log says "recovered", and the source's next start logs a fresh warning with its stack.
+   - `chase-each`, `run-reports`, show-time's ns docstring, the `run-failed` handler and `output-errors`' `[:run cell]` now say a follower is reported while its source runs. `a-malformed-follower-stops-only-itself-test` pins this as it is.
+   - Evaluating a follower every tick is a later item.
+2. **A number the first keyframe lacks (Low):** `0889e783`. A later keyframe's number was held at every point, but the editor shows the default for that keyframe (`views/components/parameter_controls.clj:132`). The review found it reachable: an older effect missing a param, keyframes on, the param set in keyframe 2.
+   - `create-spatial-keyframe-params` now takes `effect-def`. A key the effect declares `:float` or `:int` is read per keyframe as the editor shows it (**NEW** private `as-the-editor-shows`: its number, else the parameter's `:default`), and runs along the points.
+3. **Text in every keyframe reached the effect (Low):** `0889e783`. Trace Fade got `:period "2"`, threw at its first point and was skipped whole. Now a declared number that no keyframe holds is dropped, so the effect's default applies.
+   - A key the effect doesn't declare animates when it is a number in every keyframe; a choice or a flag still takes its first value.
+   - Tested by `spatial-keyframe-with-a-non-number-skips-only-that-key-test`, with fix 2. Its cases are text in either keyframe, a number lacking in the first or the last, and text in both, each against the keyframes the editor shows (6 failures first). The case that held the first number is gone.
+4. **The NaN scan was outside the catch (Low):** `a7d9d2a3`. With `:keyframes 5`, `nan-param` threw before `apply-effect-chain`'s catch, so the frame service skipped the item's whole chain (`[:item-effects id]`). The scan is now the try's first form: that effect alone is skipped (`[:effect id]`). Pinned in the same test under both drivers (an error first).
+5. **Docs (required):** `a7d9d2a3` trims `make-effect-transducer`'s "what" comments and the stale "synthetic modulator configs" note. `e9d86abf` names followers in show-clock's step 5 and in `pending-reports`.
+6. **The follower fix's sheets (required):** in Review fixes 1 above. No sheet can show the fix, and the unchanged pair is named.
+8. **A lead for review 02's load-time checks:**
+   - `nudge-alignment` (`timeline/model.clj:652-665`) is the only op that writes `:show/anchor-ms`. It reads that, and a set `:timeline/tc-start`, with `double`, so a nudge throws on either as text, and a text anchor keeps its CDJ show dark.
+   - Re-checked at HEAD, it is narrower than the review said. A rekordbox re-import replaces a text anchor (`rekordbox/apply.clj` `anchor-ms` keeps only a number).
+   - `:set-tc-start` (`timeline/model.clj:718`, the Shows library's `with-tc-start`) writes a start without reading the old one. The inspector reads the start with `double` to show it (`views/components/visual_editors/timeline/inspector.clj:288`, `:321`); what the inspector does with text is *unverified*.
+
+**Noted, not fixed:** time keyframes don't read as the editor shows either. `animation/interpolation.clj:45-50` keeps the earlier keyframe's value as it is.
+- Under the time driver, `:period "2"` in the first keyframe skips Trace Fade, reported as `[:effect :tf]` (scratch `time_text_probe.clj`).
+- A key that a later keyframe lacks holds the earlier value, not the default.
+- `as-the-editor-shows` would fit `kf/eval-keyframe` too.
+
+**Sheets** (`r2-*`, Trace Fade in Seconds and Reverse under point-index keyframes, Period 2.0, Tail Length 0.3): every earlier sheet is byte-identical at `c17d003b` and `0889e783`.
+- `r2-keyframes-5` (with Intensity 0.5 after it): full brightness at `99958c56`, `4946ce8e` and `c17d003b`, because the whole chain was skipped; half at `a7d9d2a3`.
+- `r2-text-period-everywhere`: plain circles at `a7d9d2a3`; at `0889e783` the comet sweeps twice in 4 beats (Period 1.0 s). `r2-text-period-later` differs there too: Period runs 2.0 → 1.0.
+- `r2-tail-missing-first`: 0.6 along every point at `a7d9d2a3`. At `0889e783` it is byte-identical to `r2-tail-explicit` (0.3 → 0.6), which is the same at every commit.
+
+**Checked** on `e9d86abf`, in one JVM, at default seeds: effects, show-time, show-clock, registry-property, transport-walk, timing-handlers, output-errors, keyframes, modulation, effects-coverage, intensity, keyframe-handlers, frame-service and docs. 308 tests, 2,725 assertions, 0 failures. kondo on `src test` gives 0 errors and 0 warnings, and the reflection check passes at its baseline. The scorecard is green, and its metrics run no keyframes: chain-1fx 320,314, chain-4fx 1,972,354 and calibration 1,105,746, as at `96159427`; tick 10,361,247, one byte above that run's 10,361,246.
+
+**The integrator owes** the three sweeps above. `EFFECT_FUZZ_SEEDS=200` now covers `0889e783` too.

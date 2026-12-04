@@ -321,7 +321,9 @@
    (a grid cell or a show, timeline.shows): a value in its cue threw, so a
    run stays where it is, a follower goes dark, and the others go on
    (show-time's advance and chase), and :message says why; nil: it goes on
-   again, or went. The output error under [:run cell] says so
+   again or went, or a follower's source stopped (a follower is reported
+   while its source runs: show-time's chase-each). The output error under
+   [:run cell] says so
    (:output/error), rate-limited as every output error is. No app state."
   [{:keys [cell message]}]
   {:output/error {:key [:run cell] :message message}})
