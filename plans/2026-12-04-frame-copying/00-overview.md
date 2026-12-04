@@ -1,6 +1,6 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
-**Status:** In progress (phase 1 merged, `b3a22dc8`, 2026-12-04; phases 2–5 next, 6–8 Future)   **Last verified against:** `4a3d26a9` (master)
+**Status:** In progress (phase 1 merged, `b3a22dc8`; phases 2–4 built and integrated on `frame-copying/integration`, 2026-12-04; phase 5 next, 6–8 Future)   **Last verified against:** `70b87435` (master)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (primitive points, then frames), phase 7 (a GC probe) and phase 8 (the preview's drawing) are Future.
@@ -19,7 +19,9 @@ The owner answered §11 on 2026-12-04: "go with your recommendations" (§11 has 
 
 Phase 1 merged into master (`b3a22dc8`, 2026-12-04). On real data (§4.2: the seven fixture shows, a busy 12-laser show built from the app's presets, the running app) it changes no frame. With all of a fixture show's cues playing, the engines run 6–17 % faster under G1. The busy show's tick allocates 20–24 % less and runs 9 % faster (the median of 5 rounds). The running app shows no change in time beyond noise, at a light load where phase 1's stages have little to do. Four research reports designed phases 2, 3, 6 and 7 and prototyped 2 and 3 (§4.3, `research/`). They found two small faults in phase 1 (§4.3, "Phase 1 follow-ups"), and that §1.3's slow ZGC came from the probe, not from ZGC.
 
-**Next is** phase 2 from its prototype, its first commit follow-up 1, with phase 3 (from its prototype) and phase 4 as lanes beside it; then phase 5, its first commit follow-up 2 (§10). The owner's answers to §11's new questions (Q7–Q9) decide phases 6–8 and the app's GC flags.
+Phases 2–4 are built, reviewed and integrated on `frame-copying/integration` with master `70b87435`, and the full suites passed on that tree (As built, "Phases 2–4"). On the scorecard the tick allocates 64 % less, a frame a clipping limit cuts 93 % less, a blocked area's 98 % less, and the encoder 95 % less; every frame, packet and contact sheet is as before.
+
+**Next is** the owner's merge of `frame-copying/integration` into master, then phase 5, its first commit follow-up 2 (§10). The owner's answers to §11's new questions (Q7–Q9) decide phases 6–8 and the app's GC flags.
 
 Read first: §1's table, then §4.2 and §4.3.
 
@@ -377,7 +379,7 @@ Invariants:
    - a nil frame gives `[]` when there are blocked areas;
    - `eps` (`:29`), `min-allowed` (`:31`, kept by `>=`) and `min-blocked` (`:35`, ignored by `<`) as they are, and a whole move is exactly `[0.0 1.0]` (`full?`, `:187`).
 
-   The one difference allowed: `intervals` or `inside?` called directly with a malformed rectangle throws sooner. Only `safety_test.clj` calls them directly (`:55`–`:76`, `:326`).
+   The one difference allowed: `intervals` or `inside?` called directly with a zone whose rectangles aren't a list of four numbers each throws at once. Only the tests call them directly (`safety_test.clj:55`–`:76`, `:326`; the pin).
 
 ## 8. Tests
 
@@ -443,9 +445,9 @@ Refactor in place, not replace: every change keeps its function's contract and i
 | Phase | What | Tier | Branch | Needs |
 |---|---|---|---|---|
 | 1 | P1–P4 and the review's fixes | 1 | `frame-copying/investigate` | Merged into master, `b3a22dc8` (2026-12-04) |
-| 2 | effects without boxing; first, follow-up 1 | 1 | `frame-copying/2` | none: its prototype is in `research/phase2-effects/` |
-| 3 | the safety stage's clip, a refactor | 1, safety list | `frame-copying/3` | yes (Q1): the pin first; `Safety-reviewed:` on every commit |
-| 4 | the encode-garbage plan | 1 (its own) | its own | none |
+| 2 | effects without boxing; first, follow-up 1 | 1 | `frame-copying/p2-effects` | Built, `05022745`; integrated (As built) |
+| 3 | the safety stage's clip, a refactor | 1, safety list | `frame-copying/p3-safety` | Built, `f2e3b74d`, the pin first and `Safety-reviewed:` on every commit; integrated |
+| 4 | the encode-garbage plan | 1 (its own) | `frame-copying/p4-encode` | Built, `60736979`; integrated |
 | 5 | once per tick; first, follow-up 2 | 1 | `frame-copying/5` | none |
 | 6 | points of five doubles, then frames: a design spike | Future | none | phases 1–4 measured in the app (Q5); phase 2; Q8 |
 | 7 | the GC choice: a probe | Future | none | Q7 |
@@ -481,7 +483,7 @@ Phase 5 (`routing/compose.clj`, `services/frame_service.clj`) can run beside the
 
 ## As built
 
-**Status:** phase 1 (P1–P4) merged into master as `b3a22dc8` (2026-12-04), after the integrator's two read-only reviews, their findings fixed and the full suites run once on the final tree ("Review fixes" below), and measured on real data after the merge (the last section below). The owner's answers to §11 Q1–Q6 are recorded above. Phases 2–5 not started; 6–8 Future.
+**Status:** phase 1 (P1–P4) merged into master as `b3a22dc8` (2026-12-04), after the integrator's two read-only reviews, their findings fixed and the full suites run once on the final tree ("Review fixes" below), and measured on real data after the merge (the last section below). The owner's answers to §11 Q1–Q6 are recorded above. Phases 2–4 built and integrated (the last section below); phase 5 not started; 6–8 Future.
 
 Prototypes on `frame-copying/investigate` (each its own commit, its numbers in its message):
 
@@ -528,3 +530,36 @@ Then, from the agents' worktrees, checked once more:
 - `update-point-rgb` at 224 B a call, against 152 with nested `if`s (follow-up 1, `research/phase2-effects/rgb_boxing.clj`).
 
 The ten worktrees were removed once their scripts and results were in `bench/` and `research/`.
+
+### Phases 2–4 (2026-12-04)
+
+Three lanes, each from `309ba9f1`; phase 2 by this plan's author, phase 4 by its own lane (`plans/2026-12-02-encode-garbage.md`, As built), phase 3 finished here from an earlier lane's uncommitted pin. Each lane got a read-only review of its whole diff; none found a blocker, and their findings are fixed on the branches. `frame-copying/integration` merges the three onto master `70b87435`; the two scorecard conflicts keep each lane's lines.
+
+| Branch | Commits |
+|---|---|
+| `frame-copying/p2-effects` | `e2679e7e` the pin (NEW `effects-pin-test`, `effects_pin.edn`, copies of the old point makers, colour conversions and compilers); `d0ae2318` follow-up 1; `4cfa84b7` inline `make-point`, `unit-box`; `d9f41ba3` `ConstantNumber`, `effects/at`, `effects/map-points`, primitive compilers; `41ef0425` intensity effects, NEW `util/mod-double`; `92d2538c` shape effects; `7ec652f1` colour effects, the HSV channel fns and Oklab binding macros; `ae9dc484` generators; `05022745` review fixes |
+| `frame-copying/p3-safety` | `47b50c98` the pin (NEW `safety-as-before`, `safety-as-before-test`); `c4f9ce38` the clip on double arrays; `4bb310d9` `hold-dark-jumps` by index; `f2e3b74d` review fix (a frame with no seq throws as before) |
+| `frame-copying/p4-encode` | `3ae3895f`…`60736979` (the encode-garbage plan's As built); `181584df` review fixes, on the integration branch |
+
+**The scorecard** (escape analysis off, bytes a call; `309ba9f1` against the integrated tree):
+
+| Metric | before | after |
+|---|---|---|
+| chain-1fx | 208,314 | 115,394 (−45 %) |
+| chain-4fx | 1,580,354 | 512,674 (−68 %) |
+| calibration | 545,746 | 140,826 (−74 %) |
+| encode | 488,930 | 24,554 (−95 %) |
+| tick | 8,249,503 | 2,950,141 (−64 %) |
+| projector-frame | 12,570 | 12,570 (follow-up 2, phase 5) |
+| projector-frame-blocked | 2,737,970 | 42,450 (−98 %) |
+| projector-frame-pin | 556,130 | 151,210 (−73 %) |
+| NEW projector-frame-limit | 1,381,226 | 102,914 (−93 %) |
+
+**Frames:**
+- Phase 2: p2_probe's 2,352 effect cases and 76 whole frames bit-identical to `309ba9f1` after every commit, and the same 48 throw; the pin's golden, recorded on the old code, holds.
+- Phase 3: the old-against-new pin green on the default seed and on 200 seeds; 19 of 21 deliberate breakages caught, and the two missed can't change an output (a cut of length zero, the edges in another order).
+- Phase 4: the encoder's, sanitize's and sample-format's pins compare bytes, positions, exceptions and identity.
+- The seven contact sheets (`probes/sheets.clj`, tags `phase2`, `phase3`, `phase3b` on the lanes and `integrated` on this tree) are byte-identical PNGs and digests to phase 1's `-review` set.
+
+**The full checks, once, on the integrated tree** (2026-12-04, Apple M1, load 3.5–7.7): kondo as CI runs it, 0 errors and 0 warnings; the reflection check passes at each file's count; the headless UI suite, 498 tests, 3,381 assertions, 0 failures; the unit suite, 2,652 tests, 648,176 assertions, 0 failures, with the scorecard at its baselines. The first unit run, beside the UI suite, failed 9 assertions of `streaming-engine-test/engine-sends-again-before-the-longest-gap-test` (a wall-clock test of master's, gaps of 182 ms against a floor of 185); it passed alone twice on this tree and twice on master, and the unit run above was alone.
+
