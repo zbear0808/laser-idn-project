@@ -189,15 +189,6 @@
         stage-full? #(ui/on-fx-thread (fn [] (.isFullScreen ^Stage (main-stage))))]
     (is (identical? (main-stage) (ui/on-fx-thread events/main-stage)) "the effect finds the app's window, not TestFX's")
     (is (not (stage-full?)))
-    ;; Inside the 1000×1000 headless screen first: the window opens past its
-    ;; left edge (x -100, 1200 wide), and a frame drawn at the fullscreen
-    ;; size and blitted at the other (or back) then throws in the headless
-    ;; window's blit, which TestFX reports in the next test (Linux, run
-    ;; 47019268154). Fullscreen and restored, the window now fits.
-    (ui/set-size! (main-stage) 1000 800)
-    (ui/wait-for! #(= [0.0 0.0 1000.0 800.0]
-                      (ui/on-fx-thread (fn [] (let [^Stage s (main-stage)]
-                                                [(.getX s) (.getY s) (.getWidth s) (.getHeight s)])))))
     (try
       (testing "F11 puts the main window in fullscreen"
         (press-in-main-window! KeyCode/F11)

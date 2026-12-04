@@ -142,7 +142,9 @@
 
 (def ^:private dialogs
   "Each dialog: its id, its open event as the app dispatches it, and the
-   title it opens with. The order is the root's."
+   title it opens with. The order is the root's. The shared confirm has no
+   such event: only the handler that asks opens and fills it
+   (events/handlers/ui.clj handler-owned), so it is written here."
   [{:id :effect-chain-editor
     :open {:event/type :effect-chain/open-editor :col 0 :row 0}
     :title "Effects Chain - Cell A1"}
@@ -176,9 +178,9 @@
     :open {:event/type :rig/open-report}
     :title "friday.zip on this rig"}
    {:id :confirm
-    :open {:event/type :ui/open-dialog :dialog-id :confirm
-           :data {:title "Remove Intro?" :message "It goes from the grid."
-                  :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}}}
+    :before #(events/write-state! assoc-in [:ui :dialogs :confirm]
+                                  {:open? true :title "Remove Intro?" :message "It goes from the grid."
+                                   :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
     :title "Remove Intro?"}
    {:id :about
     :open {:event/type :help/about}
@@ -192,7 +194,7 @@
   (doseq [{:keys [id open title before]} dialogs]
     (testing (str id)
       (when before (before))
-      (events/dispatch! open)
+      (when open (events/dispatch! open))
       (is (waited? #(title-showing? title)) (str title " opens; showing: " (pr-str (ui/window-titles))))
       (is (dialog-open? id))
       (when-let [stage (stage-titled title)]
@@ -323,14 +325,16 @@
 (deftest ^:flaky-windows ^:flaky-linux question-dialogs-keep-enter-and-escape-test
   (let [robot (ui/robot)
         ask! (fn [id open title]
-               (events/dispatch! open)
+               (if (fn? open) (open) (events/dispatch! open))
                (ui/wait-for! #(title-showing? title))
                (focus-window! robot (stage-titled title))
                (is (dialog-open? id)))
         closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (title-showing? title)))))
-        confirm {:event/type :ui/open-dialog :dialog-id :confirm
-                 :data {:title "Rename A1?"
-                        :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Confirmed"}}}]
+        ;; Only the handler that asks opens the confirm (events/handlers/ui.clj
+        ;; handler-owned): its question, written as one would
+        confirm #(events/write-state! assoc-in [:ui :dialogs :confirm]
+                                      {:open? true :title "Rename A1?"
+                                       :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Confirmed"}})]
     (testing "the confirm: Escape cancels, Enter confirms"
       (ask! :confirm confirm "Rename A1?")
       (push! robot KeyCode/ESCAPE)

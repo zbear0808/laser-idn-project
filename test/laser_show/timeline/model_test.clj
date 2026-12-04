@@ -358,6 +358,83 @@
                   {:op :no-such-op}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))))
 
+(deftest timing-ops-refuse-non-finite-numbers-test
+  ;; Every timing number in a show is finite (improvement review 01 #3): an
+  ;; op that would write NaN, an infinity or a value that isn't a number
+  ;; changes nothing, so it makes no undo step either
+  (let [c (-> (op-cue (clip :a 1.0 4.0 :t1))
+              (assoc :timeline/tempo-bpm 120.0 :loop {:enabled? false :start 0.0 :duration 4.0})
+              model/normalize-timeline-cue)]
+    (testing "refused: the cue itself"
+      (doseq [op [{:op :set-length :beats ##NaN :snap? false}
+                  {:op :set-length :beats ##Inf}
+                  {:op :set-tempo :bpm ##NaN}
+                  {:op :set-tempo :bpm ##Inf}
+                  {:op :set-tempo :bpm "128"}
+                  {:op :move-clips :clip-ids #{:a} :delta ##Inf :snap? false}
+                  {:op :move-clips :clip-ids #{:a} :delta ##NaN}
+                  {:op :trim-start :clip-id :a :to ##-Inf}
+                  {:op :trim-end :clip-id :a :to ##Inf :snap? false}
+                  {:op :set-loop :start ##NaN}
+                  {:op :set-loop :enabled? true :duration ##Inf}
+                  {:op :move-loop :delta ##NaN}
+                  {:op :trim-loop-start :to ##NaN}
+                  {:op :trim-loop-end :to ##Inf}
+                  {:op :add-clip :preset-id :circle :start ##Inf}
+                  {:op :add-clip :preset-id :circle :start 2.0 :length ##NaN}
+                  {:op :set-tc-start :seconds ##NaN}
+                  {:op :nudge-alignment :ms ##-Inf}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
+      ;; An op performance recording adds keeps a time under its own key
+      ;; (:split-clips :at, :comp :end, :quantize :grid): it can't reopen
+      ;; the hole by being left out of the list. :index and :fps too
+      (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
+                  {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
+                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
+                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
+                  {:op :set-tc-fps :fps ##Inf}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "finite numbers still apply, and nil still clears"
+      (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
+      (is (= 999.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 5000} q))) "clamped, as before")
+      (is (not (contains? (model/apply-op c {:op :set-tempo :bpm nil} q) :timeline/tempo-bpm)) "follow")
+      (is (= 24.0 (:timeline/length (model/apply-op c {:op :set-length :beats 24.0 :snap? false} q))))
+      (is (not (contains? (model/apply-op (assoc c :timeline/length 8.0) {:op :set-length :beats nil} q)
+                          :timeline/length))
+          "Auto")
+      (is (= 3.0 (get-in (by-id (model/apply-op c {:op :move-clips :clip-ids #{:a} :delta 2.0} q)) [:a :timeline/start])))
+      (is (= {:enabled? false :start 2.0 :duration 4.0} (:loop (model/apply-op c {:op :set-loop :start 2.0} q))))
+      (is (= 1.5 (:timeline/tc-start (model/apply-op c {:op :set-tc-start :seconds 1.5} q)))))))
+
+(deftest move-clips-to-a-start-test
+  ;; The inspector's Start field sends where the clip starts, not a delta
+  ;; from the clip as it rendered: the same op twice moves it once
+  (let [c (op-cue (clip :a 1.0 4.0 :t1) (clip :b 6.0 2.0 :t1))
+        move #(model/apply-op %1 (merge {:op :move-clips :clip-ids #{:a :b} :anchor-id :b} %2) q)
+        starts #(mapv :timeline/start (:items %))]
+    (is (= [5.0 10.0] (starts (move c {:start 10.0}))) "the anchor at the start, the other keeps its offset")
+    (is (= (move c {:start 10.0}) (move (move c {:start 10.0}) {:start 10.0})) "twice is once")
+    (is (= [5.0 10.0] (starts (move c {:start 10.1}))) "snapped where the anchor lands")
+    (is (= [0.0 5.0] (starts (move c {:start 0.0}))) "the earliest stays at >= 0")
+    (is (= [1.0 6.0] (starts (move c {:start 6.0 :delta 3.0}))) "a start wins over a delta")))
+
+(deftest trim-end-to-a-length-test
+  ;; The inspector's Length field sends the length typed, and the clip's end
+  ;; is worked out from where it starts when the op applies: a Length
+  ;; committed after a Start, before a render, keeps the length typed
+  (let [c (op-cue (clip :a 1.0 4.0 :t1))
+        trim #(model/apply-op %1 (merge {:op :trim-end :clip-id :a} %2) q)
+        span #(let [a (first (:items %))] [(:timeline/start a) (:timeline/duration a)])]
+    (is (= [1.0 2.0] (span (trim c {:length 2.0}))))
+    (is (= [5.0 2.0] (span (-> c
+                                (model/apply-op {:op :move-clips :clip-ids #{:a} :start 5.0} q)
+                                (trim {:length 2.0}))))
+        "from the start it has now")
+    (is (= [1.0 2.0] (span (trim c {:length 2.0 :to 9.0}))) "a length wins over an end")
+    (is (= [1.0 model/min-clip-length] (span (trim c {:length 0.0}))) "at least min-clip-length")
+    (is (identical? c (trim c {:length ##Inf})) "a length that isn't finite changes nothing")))
+
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
     (dotimes [_ 100]
@@ -414,6 +491,8 @@
   (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 1.0})))
   (is (= "Move 3 Clips" (model/op-label {:op :move-clips :clip-ids #{:a :b :c} :delta 1.0})))
   (is (= "Move Clip to Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 0.0 :to-track :t})))
+  (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :start 2.0 :to-track :t}))
+      "a start moves it, so it isn't only a change of track")
   (is (= "Trim Clip" (model/op-label {:op :trim-start})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))

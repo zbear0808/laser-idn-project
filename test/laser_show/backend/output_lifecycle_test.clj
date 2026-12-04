@@ -779,6 +779,59 @@
     (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "the projector is kept as it is (OD-10)")
     (is (stop-streaming!))))
 
+(deftest one-bad-projector-starts-the-others-test
+  (testing "04 #6: a projector whose engine can't be built fails alone, and says why"
+    (let [rec (rd/recording-driver {:id :test/odd-config})
+          create me/create-engine-for-projector]
+      (with-driver rec
+        (fn []
+          ;; The sync tries them in this order: the three bad ones before B
+          (init-with-projectors! (array-map :a (assoc-in (projector 1 true) [:output-config :color-bit-depth] 12)
+                                            :c (driver-projector :test/odd-config "port=1")
+                                            :d (projector 3 true)
+                                            :b (projector 2 true)))
+          (with-redefs [me/create-engine-for-projector (fn [id p]
+                                                         (if (= :d id)
+                                                           (throw (IllegalStateException. "test: no engine for D"))
+                                                           (create id p)))]
+            (dispatch! {:event/type :idn/start-multi-streaming})
+            (is (wait-for-senders! 1) "B streams")
+            (is (wait-settled!)))
+          (is (= #{:b} (set (keys (output-runtime/registry)))) "only B has an engine")
+          (is (= #{2} (set (map :channel-id (dac/frames *dac* :since-ns (dac/ms-ago 150))))))
+          (is (dac/wait-for! #(= :streaming (get-in (output-runtime/status) [:projectors :b :state])) 3000))
+          (let [status (:projectors (output-runtime/status))]
+            (is (= {:state :error :error "IDN colour bit depth must be 8 or 16, not 12"} (:a status)))
+            (is (= {:state :error :error "Output driver :test/odd-config's settings must be a map, not \"port=1\""} (:c status))
+                "lane B review fix 7: a :driver-config that isn't a map is refused in words")
+            (is (= {:state :error :error "java.lang.IllegalStateException: test: no engine for D"} (:d status))
+                "any other throwable: its class and message"))
+          (is (not-any? #(= :open (first %)) @(:calls rec)) "C's driver is never opened")
+          (is (stop-streaming!)))))))
+
+(deftest unknown-bit-depth-is-reported-test
+  (testing "04 #15: an IDN bit depth that isn't 8 or 16 is a message, not an assertion, and says which"
+    (doseq [[output-config message] [[{:color-bit-depth 12 :xy-bit-depth 16} "IDN colour bit depth must be 8 or 16, not 12"]
+                                     [{:color-bit-depth 8 :xy-bit-depth 12} "IDN XY bit depth must be 8 or 16, not 12"]]]
+      (let [error (try (driver/projector-config {:host "10.0.0.5" :output-config output-config}) nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+        (is (= message (ex-message error)) (pr-str output-config))
+        (is (= {:driver :idn} (ex-data error))))))
+  (testing "streaming, the card says so, and the projector streams once it is set back"
+    (init-with-projectors! {:a (assoc-in (projector 1 true) [:output-config :xy-bit-depth] 12)})
+    (dispatch! {:event/type :idn/start-multi-streaming})
+    (is (wait-settled!))
+    (is (dac/wait-for! #(= {:state :error :error "IDN XY bit depth must be 8 or 16, not 12"}
+                           (get-in (state/get-raw-state) [:backend :streaming :status :projectors :a]))
+                       3000)
+        (pr-str (get-in (state/get-raw-state) [:backend :streaming :status])))
+    (is (empty? (output-runtime/registry)))
+    (dispatch! {:event/type :projectors/update-settings :projector-id :a
+                :updates {:output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+    (is (wait-for-senders! 1))
+    (is (dac/wait-for! #(= :streaming (get-in (output-runtime/status) [:projectors :a :state])) 3000))
+    (is (stop-streaming!))))
+
 (deftest driver-config-change-restarts-the-engine-test
   (let [rec (assoc-in (rd/recording-driver {:id :test/config}) [:driver :fields]
                       [{:key :port :label "Port" :type :int :min 1 :max 65535}])

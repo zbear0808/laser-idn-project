@@ -6,7 +6,8 @@ name: Commit trailers
 # Oracle-change: trailer, or the job fails (agent practices 07 §5.3); one that
 # changes the safety stage without a Safety-reviewed: trailer gets a warning
 # (20 §5.2). Agents write trailers too: this shows such a change, it can't
-# stop one.
+# stop one. The docs job runs the docs test here too: build-and-test ignores
+# docs-only pushes.
 on:
   push:
     branches: [ master ]
@@ -16,8 +17,8 @@ on:
 permissions:
   contents: read
 
-# No concurrency group: a cancelled run would leave its push's commits
-# unchecked, and the job takes seconds.
+# No concurrency group: a cancelled run would leave its push's commits and
+# docs unchecked, and the trailers job takes seconds.
 jobs:
   trailers:
     runs-on: ubuntu-latest
@@ -94,3 +95,43 @@ jobs:
         done
         echo "Checked $(git rev-list --no-merges --count "$range") commits in $range."
         exit $status
+
+  # The docs test (test/laser_show/docs_test.clj): the paths, aliases and
+  # names in the files agents read (AGENTS.md, the skills, docs/ ...) still
+  # match the repo. Here, because build-and-test ignores a push that changes
+  # only those files: one that broke a link would fail the next code push.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Setup Clojure
+      uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+      with:
+        cli: '1.12.4.1582'
+
+    # A key of its own, as each build-and-test job has: the first job to
+    # miss a key saves it, with only the dependencies of its own aliases
+    - name: Cache Maven dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.gitlibs
+        key: ${{ runner.os }}-clojure-docs-${{ hashFiles('**/deps.edn') }}
+        restore-keys: |
+          ${{ runner.os }}-clojure-docs-
+
+    # It loads the namespaces the docs name, and cljfx starts JavaFX as it
+    # loads: headless, as in build-and-test
+    - name: Docs test
+      run: clojure -M:linux:test:test-ui-headless -n laser-show.docs-test

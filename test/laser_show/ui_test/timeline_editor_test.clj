@@ -19,6 +19,7 @@
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.keys :as keys]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -818,13 +819,13 @@
         (ui/wait-for! #(= [:scale] (effect-ids (first (tracks)))))
         (is (= (map :id before) (map :id (tracks))) "no reorder")
         (is (= (inc undo-before) (undo-count)))))
-    (testing "a list drag (a string, MOVE) still reorders the tracks"
+    (testing "a list drag (the app's format, MOVE) still reorders the tracks"
       ;; The source side of a header drag, as list-dnd's drag-detected does it
       (events/dispatch! {:event/type :list/start-drag :component-id (tracks-list-id)
                          :item-id moved :items-path (show-path :tracks)})
       (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))
       (is (:completed? (ui/fire-drop! (ui/query "#timeline-track-header-0")
-                                      (doto (javafx.scene.input.ClipboardContent.) (.putString (pr-str moved)))
+                                      (list-dnd/drag-content (tracks-list-id) moved)
                                       100 2 :mode javafx.scene.input.TransferMode/MOVE)))
       (ui/wait-for! #(= moved (:id (first (tracks)))))
       (is (= 2 (count (tracks)))))))
@@ -848,10 +849,32 @@
                            :item-id t1 :items-path (conj (shows/show-path other) :tracks)})
         (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id other) :dragging-ids])))
         (is (:completed? (ui/fire-drop! pane
-                                        (doto (javafx.scene.input.ClipboardContent.) (.putString (pr-str t1)))
+                                        (list-dnd/drag-content (tracks-list-id other) t1)
                                         20 5 :mode javafx.scene.input.TransferMode/MOVE)))
         (ui/wait-for! #(= [t2 t1] (map :id (tracks-of other))))
         (is (= first-tracks (tracks-of first-show)) "the first show's tracks are as they were")))))
+
+(deftest ^:os-specific a-text-drag-from-another-app-is-refused-by-a-track-header-test
+  ;; Improvement review 01 #2: the track headers and their column take list
+  ;; drags through list-dnd, which accepted any text with MOVE and completed
+  ;; its drop, though no track moved
+  (open-timeline!)
+  (events/dispatch! {:event/type :timeline/add-track :show-id (sid)})
+  (ui/wait-for! #(= 2 (count (tracks))))
+  (ui/wait-for! #(some? (ui/query "#timeline-track-header-2")))
+  (let [before (tracks)
+        text (doto (javafx.scene.input.ClipboardContent.) (.putString "a line from a text editor"))
+        header (ui/query "#timeline-track-header-2")
+        column (some-> ^javafx.scene.Node (ui/query "#timeline-track-header-0") .getParent .getParent)]
+    (testing "over a track's header"
+      (is (= {:accepted? false :completed? false}
+             (ui/fire-drop! header text 100 2 :mode javafx.scene.input.TransferMode/MOVE))))
+    (testing "over the column, below the tracks"
+      (is (= {:accepted? false :completed? false}
+             (ui/fire-drop! column text 20 5 :mode javafx.scene.input.TransferMode/MOVE))))
+    (is (events/flush!))
+    (is (= before (tracks)) "no track moved")
+    (is (empty? (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))))
 
 (deftest escape-cancels-a-track-rename-test
   ;; Keyboard plan 03: the rename field keeps its keys (Delete, letters) and
@@ -1001,3 +1024,64 @@
       (ui/wait-for! #(not (ui/selected? "#timeline-chase-djlink")))
       (is (ui/selected? "#timeline-chase-off"))
       (is (nil? (chase))))))
+
+(deftest inspector-numbers-apply-on-focus-loss-and-put-back-refusals-test
+  ;; Improvement review 01 #3: the inspector's numbers read "NaN" and
+  ;; "Infinity" into the show, applied on Enter only, and kept a refused
+  ;; entry on screen
+  (let [robot (ui/robot)
+        show #(get-in (state/get-raw-state) (show-path %))
+        enter! (fn [selector text]
+                 ;; Typed, then Tab: the field loses the focus
+                 (ui/focus! robot selector)
+                 (ui/fill! robot selector text)
+                 (ui/press! robot javafx.scene.input.KeyCode/TAB))]
+    (open-timeline!)
+    (testing "the show's length: NaN is put back; a number applies on Tab alone"
+      (ui/wait-for! #(some? (ui/query "#timeline-length")))
+      (let [shown (ui/node-text "#timeline-length")]
+        (enter! "#timeline-length" "NaN")
+        (ui/assert-text! "#timeline-length" shown)
+        (is (events/flush!))
+        (is (nil? (show :timeline/length)))
+        (enter! "#timeline-length" "24")
+        (ui/wait-for! #(= 24.0 (show :timeline/length)))
+        (ui/assert-text! "#timeline-length" "24.00")))
+    (testing "the loop's start: -Infinity is put back"
+      (let [shown (ui/node-text "#timeline-loop-start")
+            loop-before (show :loop)]
+        (enter! "#timeline-loop-start" "-Infinity")
+        (ui/assert-text! "#timeline-loop-start" shown)
+        (is (events/flush!))
+        (is (= loop-before (show :loop)))))
+    (testing "where it starts on timecode: text that isn't timecode is put back; timecode applies"
+      (let [shown (ui/node-text "#timeline-tc-start")]
+        (enter! "#timeline-tc-start" "soon")
+        (ui/assert-text! "#timeline-tc-start" shown)
+        (enter! "#timeline-tc-start" "00:00:10:00")
+        (ui/wait-for! #(= 10.0 (show :timeline/tc-start)))))
+    (testing "a locked tempo: Infinity is put back; 128 applies"
+      (ui/click! robot "#timeline-tempo-lock")
+      (ui/wait-for! #(some? (ui/query "#timeline-tempo-bpm")))
+      (let [bpm (show :timeline/tempo-bpm)
+            shown (ui/node-text "#timeline-tempo-bpm")]
+        (enter! "#timeline-tempo-bpm" "Infinity")
+        (ui/assert-text! "#timeline-tempo-bpm" shown)
+        (is (events/flush!))
+        (is (= bpm (show :timeline/tempo-bpm)))
+        (enter! "#timeline-tempo-bpm" "128")
+        (ui/wait-for! #(= 128.0 (show :timeline/tempo-bpm)))
+        (ui/assert-text! "#timeline-tempo-bpm" "128.00")))
+    (testing "a clip's start: NaN is put back; a number moves it"
+      (let [id (add-clip-at-zero!)
+            start #(clip-start id)]
+        (ui/wait-for! #(some? (ui/query "#timeline-clip-start")))
+        (let [shown (ui/node-text "#timeline-clip-start")
+              before (start)]
+          (enter! "#timeline-clip-start" "NaN")
+          (ui/assert-text! "#timeline-clip-start" shown)
+          (is (events/flush!))
+          (is (= before (start)))
+          (enter! "#timeline-clip-start" "2")
+          (ui/wait-for! #(= 2.0 (start)))
+          (ui/assert-text! "#timeline-clip-start" "2.00"))))))

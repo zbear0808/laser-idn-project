@@ -7,11 +7,21 @@
    - chain-1fx: effects/apply-effect-chain on 1,000 points, one Intensity;
    - chain-4fx: the same with Intensity, Scale, Rotation and Hue Shift,
      probe v17's chain (plans/2026-11-19-zones/probes/vibe_probes_test.clj);
+   - calibration: the same with the calibration chain a new projector
+     starts with (projector handlers' DEFAULT_PROJECTOR_EFFECTS: identity
+     RGB Curves and an identity Corner Pin), which each projector's engine
+     runs on every frame it sends (multi-engine's apply-projector-effects);
    - encode: what an engine does to a frame before it sends it
      (frame-rules/sanitize-frame, stream/frame->packet,
      hello/wrap-channel-message), 1,000 points;
    - tick: show-clock/tick! on a fake clock, four 1,000-point cues under a
-     four-effect FX set (chain-4fx's).
+     four-effect FX set (chain-4fx's);
+   - projector-frame, projector-frame-blocked, projector-frame-pin: one
+     laser's frame of a tick, as its engine makes it each frame on its
+     streaming thread (multi-engine's projector-frame: compose, fit guard,
+     calibration chain, safety stage), 1,000 points to All: with no zone
+     and no calibration; with a limit and a blocked area the frame crosses;
+     with no zone and a Corner Pin (04 #14).
 
    The counting runs in a JVM of the test's own with escape analysis off
    (counting-jvm-opts), so a count is what the code allocates: the same in
@@ -30,17 +40,21 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.projector :as projector]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.input.store :as input-store]
+            [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains])
@@ -190,11 +204,50 @@
       (output-errors/clear!)
       (state/init-state! (domains/build-initial-state)))))
 
+(def ^:private b-blocked-zone
+  "A limit the circle is inside, and a blocked area its bottom crosses."
+  {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.3 -1.0 0.3 -0.5]]})
+
+(def ^:private b-corner-pin
+  "A keystone: the top edge pulled in."
+  (effect 5 :corner-pin {:tl-x -0.8 :tl-y 0.9 :tr-x 0.8 :tr-y 0.9 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0}))
+
+(defn- b-projector-frame
+  "One laser's frame of a tick (multi-engine's projector-frame), as its
+   engine makes it each frame: the tick's one cue, 1,000 lit points to All,
+   composed for it, through its fit guard, its calibration chain (chain)
+   and its safety zone (zone, nil for none). The tick is built as the show
+   clock builds it (rig/routing, multi-engine/engine-inputs), from a state
+   of its own: the app's isn't touched."
+  [zone chain]
+  (output-errors/clear!)
+  (let [frame (circle-frame 1000)
+        state (cond-> (assoc (domains/build-initial-state)
+                             :projectors {:p (cond-> {:name "P" :host "10.0.0.5" :enabled? true :zone-groups [:all]}
+                                               zone (assoc :safety zone))})
+                chain (assoc-in [:chains :projector-effects :p :items] chain))
+        tick {:tick 1 :at-ns 0 :playing? true
+              :cues [{:cell [0 0] :zone-frames {:all frame}}]
+              :projector-ctx (cue-timing/get-global-timing-context {} 120.0)
+              :routing (rig/routing (rig/routing-inputs state nil))
+              :engine-inputs (me/engine-inputs state 0)}
+        out (#'me/projector-frame :p tick)]
+    {:bytes (bytes-per-call (fn [_] (#'me/projector-frame :p tick)))
+     :floor (points-floor (count out))
+     :points (count out)
+     :dark (count (filter (fn [[_ _ r g b]] (and (< (double r) 1e-6) (< (double g) 1e-6) (< (double b) 1e-6))) out))
+     :moved? (not= (mapv #(subvec % 0 2) frame) (mapv #(subvec % 0 2) out))
+     :errors (output-errors/snapshot)}))
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
+   [:calibration (chain projector/DEFAULT_PROJECTOR_EFFECTS)]
    [:encode (encode)]
-   [:tick (tick)]])
+   [:tick (tick)]
+   [:projector-frame (b-projector-frame nil nil)]
+   [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
+   [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -216,8 +269,10 @@
   (let [results (File/createTempFile "scorecard" ".edn")
         output (File/createTempFile "scorecard" ".log")
         ;; The test runner's temporary rig file and add-ons folder, so nothing
-        ;; it loads can reach the user's own
-        props (for [p ["laser-show.rig-file" "laser-show.addons-dir"]
+        ;; it loads can reach the user's own, and its strict events, so a
+        ;; throw in the setup's events fails the scorecard instead of
+        ;; becoming a notice
+        props (for [p ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.strict-events"]
                     :let [v (System/getProperty p)]
                     :when v]
                 (str "-D" p "=" v))
@@ -269,14 +324,15 @@
 (defn- report [results baselines recorded-on]
   (println (format "Allocation scorecard, bytes per call with escape analysis off (JDK %d, %s %s), against %s (%s):"
                    (jdk) (System/getProperty "os.name") (System/getProperty "os.arch") baseline-file recorded-on))
-  (doseq [[metric {:keys [bytes floor]}] results
-          :let [baseline (get baselines metric)]]
-    (println (format "  %-10s %,11d   %s   floor %,9d (%s): %.1f×"
-                     (name metric) (Math/round (double bytes))
-                     (if baseline
-                       (format "baseline %,11d %+6.1f %%" baseline (* 100.0 (/ (- bytes baseline) baseline)))
-                       (format "%-29s" "no baseline"))
-                     (:bytes floor) (:what floor) (/ bytes (:bytes floor))))))
+  (let [width (reduce max 0 (map (comp count name first) results))]
+    (doseq [[metric {:keys [bytes floor]}] results
+            :let [baseline (get baselines metric)]]
+      (println (format (str "  %-" width "s %,11d   %s   floor %,9d (%s): %.1f×")
+                       (name metric) (Math/round (double bytes))
+                       (if baseline
+                         (format "baseline %,11d %+6.1f %%" baseline (* 100.0 (/ (- bytes baseline) baseline)))
+                         (format "%-29s" "no baseline"))
+                       (:bytes floor) (:what floor) (/ bytes (:bytes floor)))))))
 
 (deftest allocation-scorecard-test
   (let [{baselines :bytes-per-call baseline-jdk :jdk recorded-on :recorded-on}
@@ -298,11 +354,17 @@
           (report results baselines (str "recorded on " recorded-on))
           (testing "the inputs are what the metrics say"
             (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
+            (is (every? (comp effects/get-effect :effect-id) projector/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
             (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
             (is (= (+ 4 8 4 (* 8 1001)) (get-in by-metric [:encode :floor :bytes]))
                 "encode's packet: a dark point in front, then the 1,000")
             (is (= [1000 1000 1000 1000] (get-in by-metric [:tick :points])) "the tick: four cues of 1,000 points, in one zone each")
             (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
+            (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
+              (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
+                  "projector-frame: the cue's 1,000 lit points, as they are")
+              (is (pos? (:dark (frame-of :projector-frame-blocked))) "the blocked area cuts the circle: dark points")
+              (is (= {:points 1000 :dark 0 :moved? true} (frame-of :projector-frame-pin)) "the Corner Pin moves them"))
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
           (doseq [[metric {:keys [bytes]}] results

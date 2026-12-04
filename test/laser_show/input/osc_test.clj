@@ -35,7 +35,35 @@
 (deftest unmapped-int-and-address-only-test
   (is (= [:trigger] (mapv :type (osc/osc-msg->events (fx/osc-msg "/btn" (int 1)) {}))))
   (is (= [:trigger-release] (mapv :type (osc/osc-msg->events (fx/osc-msg "/btn" (int 0)) {}))))
-  (is (= [:trigger] (mapv :type (osc/osc-msg->events (fx/osc-msg "/go") {})))))
+  (is (= [:trigger :trigger-release] (mapv :type (osc/osc-msg->events (fx/osc-msg "/go") {})))))
+
+(deftest a-message-without-arguments-is-a-tap-test
+  (testing "an unmapped address (QLab's default, and Companion's action without arguments): a press, then its release at the same time"
+    (let [[press release :as evts] (osc/osc-msg->events (fx/osc-msg "/go") {})]
+      (is (= [[:trigger "/go" :pressed] [:trigger-release "/go" :released]] (mapv (juxt :type :id :state) evts)))
+      (is (= (:timestamp press) (:timestamp release)))
+      (is (= 1.0 (:value press)))
+      (is (not (contains? release :value)) "the release has no value to give")))
+  (testing "a mapped trigger and a mapped note: the same"
+    (let [[press release] (osc/osc-msg->events (fx/osc-msg "/play") osc/default-mappings)]
+      (is (= [[:trigger :play :pressed] [:trigger-release :play :released]] (mapv (juxt :type :id :state) [press release])))
+      (is (= (:timestamp press) (:timestamp release))))
+    (let [[on off] (osc/osc-msg->events (fx/osc-msg "/grid/1/1") osc/default-mappings)]
+      (is (= [[:note-on 0] [:note-off 0]] (mapv (juxt :type :note) [on off])))
+      (is (= (:timestamp on) (:timestamp off)))))
+  (testing "a mapped fader without arguments is one control change, as before"
+    (is (= [:control-change] (mapv :type (osc/osc-msg->events (fx/osc-msg "/fader1") osc/default-mappings)))))
+  (testing "with an argument, one event, as before"
+    (is (= [:trigger] (mapv :type (osc/osc-msg->events (fx/osc-msg "/go" (float 1.0)) {}))))
+    (is (= [:trigger-release] (mapv :type (osc/osc-msg->events (fx/osc-msg "/go" (float 0.0)) {})))))
+  (testing "through the router and the mapper: the press, then the release; the store keeps the press's value"
+    (let [dispatched (atom [])]
+      (mapper/set-dispatch-fn! #(swap! dispatched conj %))
+      (mapper/start-mapper!)
+      (run! router/dispatch! (osc/osc-msg->events (fx/osc-msg "/go") {}))
+      (is (= [[:trigger/input :trigger] [:trigger/input :trigger-release]]
+             (mapv (juxt :event/type (comp :type :input-event)) @dispatched)))
+      (is (= 1.0 (store/get-continuous-value [:osc "/go"] nil))))))
 
 (deftest unmapped-faders-do-not-collide-test
   (testing "unmapped faders are stored by address, not under a shared CC 0"

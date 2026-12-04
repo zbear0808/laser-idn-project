@@ -318,17 +318,19 @@
                zone-group-look))))))
 
 (deftest confirm-dialog-uses-theme-classes-test
-  (events/dispatch! {:event/type :ui/open-dialog
-                     :dialog-id :confirm
-                     :data {:title "Delete \"Balcony\"?"
-                            :message "3 cues and 2 projectors use it."
-                            :details "A1 Intro · B4 Tunnel · C2 Drop"
-                            :choice {:key :retarget-to :label "Send its cues to:"
-                                     :options [{:value :all :text "All"} {:value :left :text "Left"}]}
-                            :choice-value :all
-                            :confirm-label "Delete group"
-                            :danger? true
-                            :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}}})
+  ;; Only the handler that asks opens the confirm (events/handlers/ui.clj
+  ;; handler-owned): a question with every part, written as one would
+  (events/write-state! assoc-in [:ui :dialogs :confirm]
+                       {:open? true
+                        :title "Delete \"Balcony\"?"
+                        :message "3 cues and 2 projectors use it."
+                        :details "A1 Intro · B4 Tunnel · C2 Drop"
+                        :choice {:key :retarget-to :label "Send its cues to:"
+                                 :options [{:value :all :text "All"} {:value :left :text "Left"}]}
+                        :choice-value :all
+                        :confirm-label "Delete group"
+                        :danger? true
+                        :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}})
   (ui/wait-for! #(some? (stage-titled "Delete \"Balcony\"?")))
   (let [dialog (stage-titled "Delete \"Balcony\"?")
         root (scene-root dialog)]

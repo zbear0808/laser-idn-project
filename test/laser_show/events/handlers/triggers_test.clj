@@ -1,8 +1,10 @@
 (ns laser-show.events.handlers.triggers-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.triggers :as triggers]
+            [laser-show.events.show-lock :as show-lock]
             [laser-show.input.devices :as devices]
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as fixtures]
@@ -13,7 +15,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.templates :as templates]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows]
+            [laser-show.vibes.watchdog :as watchdog]))
 
 (deftest legacy-cue-trigger-dispatches-grid-event
   (let [input {:type :trigger :source :keyboard :id :space :timestamp 1000}
@@ -557,12 +560,98 @@
     (is (nil? (playing released [0 0])) "the release lets go of A1")
     (is (nil? (playing released [1 0])))
     (is (empty? (activations released))))
-  (testing "a press that holds nothing (a toggled cue; an OSC address that never sends a release) plays each time"
-    (let [bang (key-event (first (osc/osc-msg->events (fixtures/osc-msg "/go") {})))
-          on (played (world {{:source :osc :id "/go"} {:type :trigger-cue :target [2 0]}}) bang)
-          off (played on bang)]
+  (testing "a press that holds nothing (a toggled cue) plays each time, a bang's too"
+    (let [bang (map key-event (osc/osc-msg->events (fixtures/osc-msg "/go") {}))
+          on (apply played (world {{:source :osc :id "/go"} {:type :trigger-cue :target [2 0]}}) bang)
+          off (apply played on bang)]
       (is (some? (playing on [2 0])))
       (is (nil? (playing off [2 0])) "the second bang toggles C1 off"))))
+
+(deftest a-press-after-the-watchdog-let-go-plays-test
+  (let [k {:source :midi :channel 0 :note 36}
+        t0 1000000
+        note-on #(key-event (assoc (midi/midi-msg->event (fixtures/note-on 0 36 100)) :timestamp %))
+        pulse #(get-in % [:playback :pulses :hit :id])
+        pressed (played (world {k {:type :vibe :role :hit}}) (note-on t0))
+        again (played pressed (note-on (+ t0 1000)))
+        ;; Its note-off was lost: the tick after 61 s finds HIT stuck
+        reports (watchdog/due pressed (+ t0 61000) {:hit {:held? true :ms 61000.0}})
+        let-go (apply played pressed (map #(assoc % :input-time (+ t0 61000)) reports))
+        after (played let-go (note-on (+ t0 62000)))]
+    (is (= :input (held-role pressed :hit)))
+    (testing "a press again, no release since: ignored"
+      (is (= (pulse pressed) (pulse again)))
+      (is (= (activations pressed) (activations again))))
+    (testing "the watchdog lets go of HIT, and the key's activation stays"
+      (is (= [:hit] (mapv :role reports)))
+      (is (nil? (held-role let-go :hit)))
+      (is (= {:role :hit :why :stuck-key} (get-in let-go [:vibe-runtime :problem])))
+      (is (= {k {:type :vibe :role :hit}} (activations let-go))))
+    (testing "the next press plays: a new press, and HIT is held again"
+      (is (= (inc (pulse let-go)) (pulse after)))
+      (is (= :input (held-role after :hit)))
+      (is (= {k {:type :vibe :role :hit}} (activations after))))))
+
+(deftest a-press-after-a-click-stopped-the-cell-plays-test
+  (testing "a While-held cue: a click stops A1, the note-off is lost, the next note-on starts A1 again"
+    (let [pressed (played (world {note-60 a1}) (midi-note 60 100))
+          clicked (played pressed {:event/type :grid/trigger-cell :col 0 :row 0})
+          again (played clicked (midi-note 60 100))
+          released (played again (midi-note 60 0))]
+      (is (some? (playing pressed [0 0])))
+      (is (nil? (playing clicked [0 0])) "the click stopped A1")
+      (is (= {note-60 a1} (activations clicked)) "the key's activation stays: no note-off came")
+      (is (some? (playing again [0 0])) "the press plays A1 again")
+      (is (not= (playing pressed [0 0]) (playing again [0 0])) "as a new run")
+      (is (= {note-60 a1} (activations again)))
+      (is (nil? (playing released [0 0])) "and its note-off lets go of it")
+      (is (empty? (activations released)))))
+  (testing "a While-held effect cell: a click switches B4 off, the 0.0 is lost, the next 1.0 switches B4 on"
+    (let [b4 {:type :trigger-effect :target [1 3] :behavior :momentary}
+          pressed (played (world {push b4}) (osc-button "/1/push1" 1.0))
+          clicked (played pressed {:event/type :effects/toggle-cell :col 1 :row 3})
+          again (played clicked (osc-button "/1/push1" 1.0))]
+      (is (effect-on? pressed [1 3]))
+      (is (not (effect-on? clicked [1 3])))
+      (is (effect-on? again [1 3]))
+      (is (not (effect-on? (played again (osc-button "/1/push1" 0.0)) [1 3]))))))
+
+(deftest a-press-that-played-nothing-holds-its-pulse-test
+  (let [k {:source :midi :channel 0 :note 36}
+        note-on #(key-event (assoc (midi/midi-msg->event (fixtures/note-on 0 36 100)) :timestamp %))
+        pulse #(select-keys (get-in % [:playback :pulses :hit]) [:id :held? :src])
+        empty-pool #(assoc-in % [:config :vibes :library :vibe-1 :hit :cells] [])
+        s0 (world {k {:type :vibe :role :hit}})]
+    (testing "HIT's pool empty: the key's press plays nothing but pulses, and a press again after its lost note-off is a repeat"
+      (let [pressed (played (empty-pool s0) (note-on 1000))
+            again (played pressed (note-on 2000))]
+        (is (nil? (held-role pressed :hit)))
+        (is (= {:id 1 :held? true :src :input} (pulse pressed)))
+        (is (= (pulse pressed) (pulse again)) "it neither plays nor pulses")
+        (is (= (activations pressed) (activations again)))))
+    (testing "a Perform pad holds HIT, then the key's press plays nothing: the key's own pulse makes its next press a repeat"
+      (let [pad (played s0 {:event/type :vibe/press :role :hit :src :pad :input-time 500})
+            pressed (played (empty-pool pad) (note-on 1000))
+            again (played pressed (note-on 2000))
+            refilled (played (assoc-in again [:config :vibes :library :vibe-1 :hit :cells] [[3 0]]) (note-on 3000))]
+        (is (= :pad (held-role pressed :hit)) "the pad's hold stays")
+        (is (= {:id 2 :held? true :src :input} (pulse pressed)) "the pulse is the key's")
+        (is (= (pulse pressed) (pulse again)) "the repeat neither plays nor pulses")
+        (is (= (pulse pressed) (pulse refilled)) "nor once the pool has a cue again")
+        (is (= :pad (held-role refilled :hit)) "so the pad's hold stays the pad's, for its release")
+        (is (= {k {:type :vibe :role :hit}} (activations refilled)))))))
+
+(deftest a-bang-bound-to-a-while-held-cue-leaves-it-off-test
+  (let [bang #(map key-event (osc/osc-msg->events (fixtures/osc-msg "/go") {}))
+        s0 (world {{:source :osc :id "/go"} a1})
+        once (apply played s0 (bang))
+        later (apply played once (bang))
+        cue-pulse #(get-in % [:playback :pulses :cue :id] 0)]
+    (doseq [[what before s] [["a bang (no arguments)" s0 once] ["another, later" once later]]]
+      (testing what
+        (is (= (inc (cue-pulse before)) (cue-pulse s)) "A1 started")
+        (is (nil? (playing s [0 0])) "and let go of at once: a bang is a tap")
+        (is (empty? (activations s)))))))
 
 (defn- disconnected
   "state after the device worker said the MIDI inputs it was asked to
@@ -698,3 +787,84 @@
                           (midi-note 60 0) (osc-button "/1/push1" 0.0) (pad-button :a false) (keyboard :h :released))]
             (is (some? (playing s [1 0])) "B1 plays on")
             (is (effect-on? s [2 3]) "C4 stays on")))))))
+
+(def ^:private c-performer-events
+  "Every event a binding's press, its release or its retire may send: what
+   a performer plays (the trigger table's pin,
+   plans/2026-12-03-improvement-review/02 #2, Q2). A row of the table that
+   sends anything else fails trigger-actions-send-only-performer-events-test."
+  #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
+    :timeline/play :timeline/stop :shows/toggle-run
+    :vibe/press :vibe/release :vibe/select :vibe/release-all
+    :zone-map/press :pattern-pads/press :pattern-pads/step
+    :transport/stop :timing/tap-tempo
+    ;; The legacy {:type :apply-preset}'s, which nothing routes
+    ;; (plans/2026-12-03-improvement-review/02 #7): what becomes of it is
+    ;; decision 17 of that review's 00 §6. The routing contract test lists
+    ;; it the same way
+    :preset/apply})
+
+(defn- c-forbidden?
+  "Is type an event no key may send: a dialog's or the UI's, a file's, a
+   :dev/ or :history/ event, an edit of projectors, zone groups or the rig,
+   a safety edit, or the show lock?"
+  [type]
+  (or (contains? #{"ui" "file" "dev" "history" "projectors" "zone-groups" "rig"} (namespace type))
+      (contains? show-lock/safety-edits type)
+      (= :vibe/set-show-lock type)))
+
+(defn- c-source-event-types
+  "Each :event/type in the trigger handler's source: a keyword, the two of
+   an (if test a b), else the form itself."
+  []
+  (let [forms (with-open [r (java.io.PushbackReader. (io/reader (io/resource "laser_show/events/handlers/triggers.clj")))]
+                (binding [*read-eval* false]
+                  (doall (take-while #(not= ::eof %) (repeatedly #(read {:eof ::eof} r))))))]
+    (for [m (tree-seq coll? seq forms)
+          :when (and (map? m) (contains? m :event/type))
+          :let [v (:event/type m)]
+          t (if (and (seq? v) (= 'if (first v)) (= 4 (count v))) (drop 2 v) [v])]
+      t)))
+
+(defn- c-actions
+  "A saved action of every :type the table knows (and one it doesn't), with
+   every :behavior a project may hold and targets of every kind."
+  []
+  (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
+    (concat
+     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all :blackout
+                 :tap-tempo :start-timeline :stop-timeline :apply-preset :no-such-type]
+           target targets
+           behavior [nil :momentary :follow :retrigger :toggle :one-shot :quantized-decay]]
+       (cond-> {:type type :target target} behavior (assoc :behavior behavior)))
+     (for [role [:hit :accent :flash :vibe :blackout nil]
+           behavior [nil :momentary]]
+       (cond-> {:type :vibe :role role} behavior (assoc :behavior behavior)))
+     [{:type :vibe-select :vibe :vibe-2} {:type :vibe-select} {}])))
+
+(deftest trigger-actions-send-only-performer-events-test
+  (is (not-any? c-forbidden? c-performer-events) "the list itself holds no dialog, file, dev, history or safety event")
+  (let [keys+edges [[{:source :midi :channel 0 :note 60}
+                     (assoc (input-events/note-on :midi 0 60 0.8) :timestamp 1)
+                     (assoc (input-events/note-off :midi 0 60) :timestamp 2)]
+                    [{:source :keyboard :id :k}
+                     (assoc (input-events/trigger :keyboard :k :pressed) :timestamp 1)
+                     (assoc (input-events/trigger :keyboard :k :released) :timestamp 2)]]
+        sent (for [action (c-actions)
+                   [k press release] keys+edges
+                   :let [pressed (triggers/handle-input {:state {:config {:input {:trigger-map {k action}}}}
+                                                         :input-event press :time 1})
+                         released (triggers/handle-input {:state (:state pressed) :input-event release :time 2})
+                         retired (triggers/handle {:event/type :trigger/retire :source (:source k)
+                                                   :state (:state pressed) :time 3})]
+                   event (concat (keep :dispatch [pressed released]) (:dispatch-n retired))]
+               [(:event/type event) action])
+        by-type (group-by first sent)]
+    (doseq [[type [[_ action]]] by-type]
+      (is (contains? c-performer-events type)
+          (str (pr-str action) " sends " type ": put it in the list only if a performer may play it")))
+    (is (= c-performer-events (set (keys by-type))) "every event in the list is one some action sends")
+    (testing "the handler's source names only those: every :event/type a keyword of the list"
+      (let [in-source (c-source-event-types)]
+        (is (every? keyword? in-source) (str "a type the table works out: " (pr-str (remove keyword? in-source))))
+        (is (= c-performer-events (set (filter keyword? in-source))))))))

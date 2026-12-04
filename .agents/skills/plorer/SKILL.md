@@ -7,7 +7,7 @@ description: Inspect and drive the running laser show UI with cljfx.plorer from 
 
 [cljfx.plorer](https://github.com/cljfx/plorer) inspects and drives the live JavaFX scene graph from the app's REPL. It is a `:dev` dependency in `deps.edn`.
 
-This skill assumes your own app REPL is running: started with the `:dev` alias, with its port in `.nrepl-port`. If it isn't, use the `app-repl` skill to start one; use a REPL you didn't start, such as the owner's Calva REPL, only when the owner says so. For repeatable regression tests, use the `targeted-ui-testing` skill instead.
+This skill assumes your own app REPL is running: started with the `:dev` alias, with its port in `.nrepl-port`. If it isn't, use the `app-repl` skill to start one; use a REPL you didn't start, such as the owner's Calva REPL, only when the owner says so. For repeatable regression tests, use the `targeted-ui-testing` skill instead. Without a REPL of your own, the same helpers run in a one-shot probe's script (the `app-repl` skill, "A one-shot probe, no REPL").
 
 ## Evaluating the forms
 
@@ -87,7 +87,7 @@ Open a screenshot with the `read` tool to see it.
 | `(fill! target "text")` | Clicks a field, selects all, types, and presses Enter. |
 | `(wait-for f)`, `(wait-for f ms)` | Calls `f` every 50 ms until it returns a truthy value, and returns that value. Errors count as not yet. Gives up after 3 s by default. |
 | `(state)`, `(state [:timing :bpm])` | Returns the app state, or the value at a path in it. |
-| `(shot!)`, `(shot! target "name")` | Saves a PNG to `debug-output/` and returns its path. |
+| `(shot!)`, `(shot! target "name")`, `(shot! target "name" dir)` | Saves a PNG to `debug-output/`, or to `dir`, and returns its path. |
 | `shortcut` | `:meta` on macOS, `:control` elsewhere, for key chords. |
 
 ## Finding things

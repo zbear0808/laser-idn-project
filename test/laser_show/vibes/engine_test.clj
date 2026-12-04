@@ -472,6 +472,32 @@
       (is (= :active (rt s1 :rotation)))
       (is (= s1 (:state (engine/release-all s1 {:only :input :roles #{:hit} :time 1040}))) "HIT again: nothing to let go"))))
 
+(deftest a-pulse-goes-with-its-own-source-test
+  (let [press-from (fn [s src t] (:state (engine/press s {:role :hit :time t :src src})))
+        empty-pool #(assoc-in % [:config :vibes :library :vibe-1 :hit :cells] [])
+        let-go-of-input (fn [s]
+                          [["the input's keys retired" (:state (engine/release-all s {:only :input :roles #{:hit} :time 3000}))]
+                           ["the input's key's binding gone"
+                            (engine/release-unbound s {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}} 3000)]])
+        pulse-src (fn [s] (select-keys (get-in s [:playback :pulses :hit]) [:held? :src]))]
+    (testing "a pad holds HIT, then an input's press plays nothing: the pulse is the input's"
+      (let [s (-> (starter) (press-from :pad 1000) empty-pool (press-from :input 2000))]
+        (is (= :pad (rt s :held :hit :src)))
+        (is (= {:held? true :src :input} (pulse-src s)))
+        (doseq [[what s'] (let-go-of-input s)]
+          (testing (str what ": the pad's hold stays, and so does the pulse, with that hold")
+            (is (= :pad (rt s' :held :hit :src)))
+            (is (= {:held? true :src :input} (pulse-src s')))))))
+    (testing "an input holds HIT, then a pad's press plays nothing: the pulse is the pad's"
+      (let [s (-> (starter) (press-from :input 1000) empty-pool (press-from :pad 2000))]
+        (is (= :input (rt s :held :hit :src)))
+        (is (= {:held? true :src :pad} (pulse-src s)))
+        (doseq [[what s'] (let-go-of-input s)]
+          (testing (str what ": the input's hold goes, the pad's pulse stays")
+            (is (nil? (rt s' :held :hit)))
+            (is (= {:held? true :src :pad} (pulse-src s')))
+            (is (= {:held? false} (pulse-src (release s' :hit 4000))) "until the pad's release")))))))
+
 
 ;; Edits to the vibe that plays (Phase 3): the Vibes tab's edits take effect
 ;; at once, so the lasers show what the editor says

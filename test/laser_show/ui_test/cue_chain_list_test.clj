@@ -17,7 +17,9 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.drag-drop-cell :as drag-drop-cell]
+            [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control Control Labeled]
@@ -458,7 +460,7 @@
                      :items-path [:chains :cue-chains [0 0] :items idx :effects]})
   (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
 
-(defn- drag-content [item] (doto (ClipboardContent.) (.putString (pr-str (:id item)))))
+(defn- drag-content [component-id item] (list-dnd/drag-content component-id (:id item)))
 
 (deftest ^:os-specific item-effects-background-drop-lands-in-the-selected-preset-test
   ;; Selecting another preset keeps the item effects list's nodes, and its
@@ -483,7 +485,7 @@
       (ui/wait-for! #(= 3 (count (item-effect-rows))))
       (is (identical? pane (background)) "the same list shows the second preset's effects")
       (start-effect-drag! g1 2)
-      (is (:completed? (ui/fire-drop! pane (drag-content g1) 20 5 :mode TransferMode/MOVE)))
+      (is (:completed? (ui/fire-drop! pane (drag-content [:item-effects 0 0] g1) 20 5 :mode TransferMode/MOVE)))
       (ui/wait-for! #(= (mapv :id [g2 g3 g1]) (preset-effects 2)))
       (is (= (mapv :id [f1 f2]) (preset-effects 1)) "the first preset's are as they were"))))
 
@@ -506,7 +508,7 @@
       (start-effect-drag! f1 1)
       (let [^javafx.scene.Node target (nth rows 2)
             h (ui/on-fx-thread #(.getHeight (.getBoundsInLocal target)))]
-        (is (:completed? (ui/fire-drop! target (drag-content f1) 20 (- h 2) :mode TransferMode/MOVE))))
+        (is (:completed? (ui/fire-drop! target (drag-content [:item-effects 0 0] f1) 20 (- h 2) :mode TransferMode/MOVE))))
       (ui/wait-for! #(= (mapv :id [f2 f3 f1]) (preset-effects 1)))
       (is (= 1 (count (preset-effects 0))) "the other preset's are as they were"))))
 
@@ -542,7 +544,7 @@
         (events/dispatch! {:event/type :list/start-drag :component-id [:effect-chain 0 0] :item-id (:id c)
                            :items-path [:chains :effect-chains [0 0] :items]})
         (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))
-        (is (:completed? (ui/fire-drop! (rows "Scale") (drag-content c) 20 2 :mode TransferMode/MOVE)))
+        (is (:completed? (ui/fire-drop! (rows "Scale") (drag-content [:effect-chain 0 0] c) 20 2 :mode TransferMode/MOVE)))
         (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids)))
         (ui/wait-for! #(= ["Rotation" "Scale" "Intensity"] (shown-names)))
         (is (= rows (effect-rows)) "each item keeps its row's node"))
@@ -570,6 +572,47 @@
       (testing "a row's On box turns its own item off"
         (ui/click-node! robot (ui/on-fx-thread #(.lookup ^Node ((effect-rows) "Rotation") ".check-box")))
         (ui/wait-for! #(= [false true true] (mapv (fn [i] (:enabled? i true)) (cell-effects 0 0))))))))
+
+(defn- e-start-list-drag!
+  "A drag detected on row, the platform's part of its start
+   (drag-drop-cell's private open-dragboard!) answered by a test dragboard:
+   the row's own handler starts the list's drag."
+  [^Node row]
+  (with-redefs-fn {#'drag-drop-cell/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
+    #(ui/fire-drag-detected! row)))
+
+(deftest ^:os-specific a-list-drag-whose-content-is-hidden-drops-in-its-own-list-test
+  ;; A list reads from a drag's payload which list it started in
+  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #7), so it
+  ;; must read it where a platform hides the content until the drop too:
+  ;; from the row that started the drag (drag-drop-cell/start-drag!)
+  (let [[a b c] [(effect :scale) (effect :intensity) (effect :rotation)]
+        hidden (doto (ClipboardContent.)
+                 (.put (key (first (list-dnd/drag-content [:effect-chain 0 0] (:id c)))) nil))]
+    (effect-cells! {[0 0] [a b c]})
+    (show-effects-cell! 0 0)
+    (ui/wait-for! #(= ["Scale" "Intensity" "Rotation"] (shown-names)))
+    (let [rows (effect-rows)
+          row (rows "Rotation")
+          scene (ui/on-fx-thread #(.getScene ^Node row))
+          kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::drag-drop-cell/active-drag)))
+          marked? #(ui/on-fx-thread (fn [] (.contains (.getStyleClass ^Node row) "chain-item-dragging")))]
+      (e-start-list-drag! row)
+      (ui/wait-for! #(= #{(:id c)} (set (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids]))))
+      (is (kept?) "the scene keeps the row's drag, for a drop that hides the content")
+      (ui/wait-for! marked?)
+      (testing "another row as its gesture source: no drag of this list's to read"
+        (is (= {:accepted? false :completed? false}
+               (ui/fire-drop! (rows "Scale") hidden 20 2 :mode TransferMode/MOVE :gesture-source (rows "Intensity")))))
+      (testing "the row that started it: dropped before Scale"
+        (is (:completed? (ui/fire-drop! (rows "Scale") hidden 20 2 :mode TransferMode/MOVE
+                                        :gesture-source row)))
+        (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids))))
+      (testing "its drag-done ends the drag (list-dnd's end-drag!): the scene keeps none, and the row isn't marked"
+        (ui/fire-drag-done! row TransferMode/MOVE)
+        (is (not (kept?)))
+        (ui/wait-for! #(not (marked?)))
+        (is (nil? (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))))))
 
 (deftest a-reopened-list-keeps-its-rows-and-deletes-in-its-cell-test
   ;; Plans 04, 33 and 34 together (overview: "04/33/34 list -> 36 cache"):

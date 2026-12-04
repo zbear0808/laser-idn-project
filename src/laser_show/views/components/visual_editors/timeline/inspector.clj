@@ -8,32 +8,46 @@
             [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
+            [laser-show.events.helpers :as h]
             [laser-show.subs :as subs]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
+            [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.show-sync :as show-sync]
-            [laser-show.views.components.target-control :as target-control])
-  (:import [javafx.scene.control TextField]))
+            [laser-show.views.components.target-control :as target-control]))
 
+
+(defn- op-event [show-id op]
+  {:event/type :timeline/apply-op :show-id show-id :op op})
 
 (defn- apply-op! [show-id op]
-  (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op op}))
+  (events/dispatch! (op-event show-id op)))
 
 (defn- title [text] {:fx/type :label :id "timeline-inspector-title" :text text :style-class "tl-inspector-title"})
 (defn- field-label [text] {:fx/type :label :text text :style-class "tl-field-label"})
 
+(def ^:private field-classes
+  "A TextField's own style classes, which commit-field's default would
+   replace, and the padding with them."
+  ["text-input" "text-field"])
+
 (defn- beats-field
-  "Text field in beats; Enter commits (on-commit beats)."
-  [{:keys [id value on-commit]}]
-  (let [commit! (fn [^TextField tf]
-                  (when-let [v (parse-double (.getText tf))]
-                    (when (not= v (double value)) (on-commit v))))]
-    {:fx/type :text-field
+  "A commit-field showing value in beats: Enter, or leaving the field,
+   applies what was typed as the event (event-for beats), read as a finite
+   number no lower than floor (h/parse-number-text). Text that isn't one,
+   or the value it shows already, puts the value back."
+  [{:keys [id value floor event-for]}]
+  (let [value (double (or value 0.0))]
+    {:fx/type commit-field/commit-field
      :id id
-     :text (format "%.2f" (double (or value 0.0)))
+     :text (format "%.2f" value)
      :pref-width 80
-     :on-action (fn [e] (commit! (.getSource e)))}))
+     :style-class field-classes
+     :on-commit (fn [typed]
+                  (when-let [beats (h/parse-number-text typed floor nil false)]
+                    (when (not= beats value)
+                      (event-for beats))))}))
 
 (defn- leaf-tracks [tracks]
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
@@ -82,18 +96,20 @@
       :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
                  (assoc (beats-field {:id "timeline-clip-start"
                                       :value (model/clip-start clip)
-                                      :on-commit (fn [v]
-                                                   (apply-op! show-id {:op :move-clips :clip-ids #{(:id clip)}
-                                                                       :delta (- v (model/clip-start clip))
-                                                                       :snap? false}))})
+                                      :floor 0.0
+                                      :event-for (fn [v]
+                                                   (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
+                                                                      :anchor-id (:id clip) :start v
+                                                                      :snap? false}))})
                         :grid-pane/row 0 :grid-pane/column 1)
                  (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
                  (assoc (beats-field {:id "timeline-clip-length"
                                       :value (model/clip-length clip)
-                                      :on-commit (fn [v]
-                                                   (apply-op! show-id {:op :trim-end :clip-id (:id clip)
-                                                                       :to (+ (model/clip-start clip) v)
-                                                                       :snap? false}))})
+                                      :floor model/min-clip-length
+                                      :event-for (fn [v]
+                                                   (op-event show-id {:op :trim-end :clip-id (:id clip)
+                                                                      :length v
+                                                                      :snap? false}))})
                         :grid-pane/row 1 :grid-pane/column 1)]}
      (field-label "Track")
      {:fx/type :combo-box
@@ -150,15 +166,6 @@
                                  :style (str "-fx-background-color: " hex ";")
                                  :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id track) :color hex}))})
                               model/track-palette)}]))))
-
-(defn- text-commit-field
-  "Text field committing (on-commit text) on Enter."
-  [{:keys [id text on-commit pref-width]}]
-  {:fx/type :text-field
-   :id id
-   :text text
-   :pref-width (or pref-width 110)
-   :on-action (fn [e] (on-commit (.getText ^TextField (.getSource e))))})
 
 (defn- fps-name [f] (if (tc/drop-frame? f) "29.97 DF" (str f)))
 
@@ -289,8 +296,8 @@
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Length"))
-                 (cell 0 1 (beats-field {:id "timeline-length" :value length
-                                         :on-commit #(apply-op! show-id {:op :set-length :beats % :snap? false})}))
+                 (cell 0 1 (beats-field {:id "timeline-length" :value length :floor model/min-clip-length
+                                         :event-for #(op-event show-id {:op :set-length :beats % :snap? false})}))
                  (cell 0 2 {:fx/type :button
                             :id "timeline-length-auto"
                             :text "Auto"
@@ -301,7 +308,7 @@
                  (cell 1 0 (field-label "Tempo"))
                  (cell 1 1 (if locked
                              (beats-field {:id "timeline-tempo-bpm" :value locked
-                                           :on-commit #(apply-op! show-id {:op :set-tempo :bpm %})})
+                                           :event-for #(op-event show-id {:op :set-tempo :bpm %})})
                              {:fx/type :label :text (format "follows %.1f" (double (or global-bpm 120.0)))
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
@@ -309,12 +316,14 @@
                             :style-class ["button" "tl-icon-button"]
                             :on-action (fn [_] (apply-op! show-id {:op :set-tempo :bpm (when-not locked global-bpm)}))})
                  (cell 2 0 (field-label "Starts at"))
-                 (cell 2 1 (text-commit-field
-                            {:id "timeline-tc-start"
-                             :text (tc/format-tc (tc/seconds->tc tc-start fps))
-                             :on-commit (fn [text]
-                                          (when-let [t (tc/parse-tc text fps)]
-                                            (apply-op! show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))}))
+                 (cell 2 1 {:fx/type commit-field/commit-field
+                            :id "timeline-tc-start"
+                            :text (tc/format-tc (tc/seconds->tc tc-start fps))
+                            :pref-width 110
+                            :style-class field-classes
+                            :on-commit (fn [text]
+                                         (when-let [t (tc/parse-tc text fps)]
+                                           (op-event show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))})
                  (cell 3 0 (field-label "Frame rate"))
                  (cell 3 1 {:fx/type :combo-box
                             :id "timeline-tc-fps"
@@ -338,11 +347,11 @@
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Loop start"))
-                 (cell 0 1 (beats-field {:id "timeline-loop-start" :value start
-                                         :on-commit #(apply-op! show-id {:op :set-loop :start (max 0.0 %)})}))
+                 (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
+                                         :event-for #(op-event show-id {:op :set-loop :start %})}))
                  (cell 1 0 (field-label "Loop length"))
-                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration
-                                         :on-commit #(apply-op! show-id {:op :set-loop :duration (max model/min-clip-length %)})}))]}
+                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor model/min-clip-length
+                                         :event-for #(op-event show-id {:op :set-loop :duration %})}))]}
      {:fx/type :label
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
                  "so beats map to fixed times. Click or drag the ruler to move the cursor; Space plays from it.")

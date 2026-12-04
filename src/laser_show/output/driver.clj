@@ -19,7 +19,8 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.lsps :as lsps]))
+            [laser-show.output.lsps :as lsps]
+            [laser-show.output.scan-rate :as scan-rate]))
 
 (def ^:private api-version
   "The output API the drivers here are checked against."
@@ -186,11 +187,30 @@
   [projector]
   (:driver projector :idn))
 
+(defn stored-config
+  "projector's :driver-config when it is a map, else {}: none, or one that
+   isn't a map, as a hand-edited rig file can give, which projector-config
+   refuses. So its card and its settings still show, and an edit of one of
+   its fields writes a fresh map."
+  [projector]
+  (let [config (:driver-config projector)]
+    (if (map? config) config {})))
+
+(defn- idn-bit-depth
+  "depth when IDN can send it, 8 or 16, else an ex-info with :driver :idn
+   whose message, naming which depth (what: \"colour\" or \"XY\"), is what
+   the projector's card shows (04 #15)."
+  [what depth]
+  (if (contains? #{8 16} depth)
+    depth
+    (throw (ex-info (str "IDN " what " bit depth must be 8 or 16, not " (pr-str depth)) {:driver :idn}))))
+
 (defn- idn-config
   "The config IDN opens with, as multi-engine/create-engine-for-projector
    builds it: port 7255 and service 0 by default, the channel the service,
    the output config from :output-config's bit depths (8/16 for a missing
-   one), else output-config/default-config."
+   one), else output-config/default-config. A depth that isn't 8 or 16
+   throws (idn-bit-depth)."
   [projector]
   (let [service-id (or (:service-id projector) 0)]
     {:host (:host projector)
@@ -198,23 +218,35 @@
      :service-id service-id
      :channel-id service-id
      :output-config (if-let [cfg (:output-config projector)]
-                      (output-config/make-config (or (:color-bit-depth cfg) 8)
-                                                 (or (:xy-bit-depth cfg) 16))
+                      (output-config/make-config (idn-bit-depth "colour" (or (:color-bit-depth cfg) 8))
+                                                 (idn-bit-depth "XY" (or (:xy-bit-depth cfg) 16)))
                       output-config/default-config)}))
 
 (defn projector-config
   "[driver-id config] for projector (01 §5.2). IDN's config comes from the
    projector's own keys and needs no registered driver; any other driver's
-   is its :driver-config over its field defaults. Throws \"Output driver
-   :acme/nova is not installed\" for a driver the registry doesn't have
-   (OD-10)."
+   is its :driver-config (none: {}) over its field defaults. Throws an
+   ex-info with :driver for a projector whose config can't be built:
+   \"Output driver :acme/nova is not installed\" for a driver the registry
+   doesn't have (OD-10), \"Output driver :acme/nova's settings must be a
+   map, not 5\" for a :driver-config that isn't one, \"IDN colour bit depth
+   must be 8 or 16, not 12\" (or XY) for an IDN depth it can't send."
   [projector]
-  (let [id (projector-driver-id projector)]
-    (if (= :idn id)
+  (let [id (projector-driver-id projector)
+        driver (when-not (= :idn id) (lookup id))
+        driver-config (:driver-config projector)]
+    (cond
+      (= :idn id)
       [:idn (idn-config projector)]
-      (if-let [driver (lookup id)]
-        [id (merge (field-defaults (:fields driver)) (:driver-config projector))]
-        (throw (ex-info (str "Output driver " id " is not installed") {:driver id}))))))
+
+      (nil? driver)
+      (throw (ex-info (str "Output driver " id " is not installed") {:driver id}))
+
+      (not (or (nil? driver-config) (map? driver-config)))
+      (throw (ex-info (str "Output driver " id "'s settings must be a map, not " (pr-str driver-config)) {:driver id}))
+
+      :else
+      [id (merge (field-defaults (:fields driver)) driver-config)])))
 
 
 ;; Fields (01 §5.4), the summary line, the scan rate (pure, over descriptors)
@@ -330,7 +362,7 @@
       (let [{:keys [host service-id]} projector]
         [(if (and (integer? service-id) (pos? service-id)) (str host " #" service-id) (str host)) nil])
       (if-let [d (get descriptors id)]
-        (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (:driver-config projector)))]
+        (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (stored-config projector)))]
           [(display-name d id) (when (seq values) (str/join " · " values))])
         [(display-name nil id) "not installed"]))))
 
@@ -344,15 +376,15 @@
   (str/join " · " (remove nil? (summary-parts projector descriptors))))
 
 (defn clamp-scan-rate
-  "rate (pts/s) through stream/clamp-scan-rate, then into the driver's
-   :capabilities :scan-rate :min–:max when its descriptor says one (01 §1);
-   nil unless rate is a finite number."
+  "What an edit of a projector's scan rate stores (the settings handler and
+   field, 01 §1): rate (pts/s) clamped into its driver's :capabilities
+   :scan-rate :min–:max, each bound only when it is a finite number, and
+   the core's 1,000–100,000 winning last (scan-rate/clamp-to-range). A
+   stored rate runs only lowered to a finite :max, and one under :min runs
+   as it is (scan-rate/clamp, decision 32). nil unless rate is a finite
+   number."
   [descriptor rate]
-  (when-let [r (stream/clamp-scan-rate rate)]
-    (let [{lo :min hi :max} (get-in descriptor [:capabilities :scan-rate])]
-      (cond-> (long r)
-        (number? lo) (max (long lo))
-        (number? hi) (min (long hi))))))
+  (scan-rate/clamp-to-range descriptor rate))
 
 (defn default-scan-rate
   "The scan rate a new projector of the driver starts with: its

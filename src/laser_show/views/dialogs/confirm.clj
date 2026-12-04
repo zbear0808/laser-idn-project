@@ -9,7 +9,9 @@
    keeps the picked option in :choice-value. Cancel closes the dialog; the
    confirm button dispatches :ui/confirm, which closes it and continues with
    :confirm-event, plus {(:key choice) choice-value} when there's a choice.
-   :confirm-event is plain data: whoever opens the dialog builds it fresh.
+   :confirm-event is plain data, built fresh by the handler that asks: only
+   such handlers open and fill the dialog, and the generic dialog events
+   write only :choice-value here (events/handlers/ui.clj handler-owned).
    A safety zone's question has :safety-review {:id …}
    (events/safety_guard.clj ask-review): Cancel, the confirm button and the
    window's close send its :review-id, so they answer that question only."

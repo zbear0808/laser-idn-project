@@ -11,11 +11,12 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event ActionEvent Event]
            [javafx.scene Node]
            [javafx.scene.control Button Labeled TextField]
-           [javafx.scene.input ClipboardContent DragEvent TransferMode]))
+           [javafx.scene.input DragEvent TransferMode]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -73,7 +74,7 @@
    it there (after the row's effect), as the platform does: DRAG_ENTERED,
    DRAG_OVER, DRAG_DROPPED. FX thread."
   [^Node row effect-id]
-  (let [db (ui/test-dragboard (doto (ClipboardContent.) (.putString (pr-str effect-id))) [TransferMode/MOVE])
+  (let [db (ui/test-dragboard (list-dnd/drag-content [:item-effects 0 0] effect-id) [TransferMode/MOVE])
         y (- (.getHeight (.getBoundsInLocal row)) 2.0)
         scene (.localToScene row 20.0 y)
         screen (.localToScreen row 20.0 y)]

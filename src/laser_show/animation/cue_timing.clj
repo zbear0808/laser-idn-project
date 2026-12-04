@@ -37,6 +37,16 @@
       (- 1.0 beat-phase)
       (- beat-phase))))
 
+(defn finite
+  "x as a double when it is a finite number, else nil: how show time reads
+   a cue's numbers, which a hand-edited or foreign file can make anything
+   (review 03 #4). A Double is returned as it is."
+  [x]
+  (when (number? x)
+    (let [d (double x)]
+      (when (Double/isFinite d)
+        (if (instance? Double x) x d)))))
+
 (defn- with-aligned-target
   "timing with a :phase-offset-target that glides its effective beats onto
    the nearest whole beat, the shorter way."
@@ -141,7 +151,8 @@
    made shorter under its playhead, by any edit, is caught here. A cue with :decay-beats
    (vibe mode) ends with :ended? true once its accumulated beats reach them
    while :hold? is false. Missing accumulators and phase keys count as 0, and
-   a missing resync-rate as 4 beats.
+   a missing resync-rate as 4 beats. A loop whose start or duration isn't a
+   finite number (finite) counts as switched off.
    
    Returns: Updated cue timing state"
   ([ct current-time-ms bpm resync-rate loop-config]
@@ -176,14 +187,16 @@
                                         (double (or resync-rate 4.0))))
 
                new-accumulated-beats (+ (or accumulated-beats 0.0) delta-beats)
-               looping? (and enabled? (pos? duration))
+               loop-start (when enabled? (finite start))
+               loop-duration (when loop-start (finite duration))
+               looping? (and loop-duration (pos? (double loop-duration)))
                length (:length timeline-cfg)
 
                ;; Wrap beats if we crossed the loop end
                wrapped-beats (if (and looping?
-                                      (>= new-accumulated-beats (+ start duration)))
-                               (let [overshoot (- new-accumulated-beats (+ start duration))]
-                                 (+ start (mod overshoot duration)))
+                                      (>= new-accumulated-beats (+ loop-start loop-duration)))
+                               (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
+                                 (+ loop-start (mod overshoot loop-duration)))
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
