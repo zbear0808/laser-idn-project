@@ -1,8 +1,10 @@
 (ns laser-show.events.handlers.triggers-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.triggers :as triggers]
+            [laser-show.events.show-lock :as show-lock]
             [laser-show.input.devices :as devices]
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as fixtures]
@@ -764,3 +766,87 @@
                           (midi-note 60 0) (osc-button "/1/push1" 0.0) (pad-button :a false) (keyboard :h :released))]
             (is (some? (playing s [1 0])) "B1 plays on")
             (is (effect-on? s [2 3]) "C4 stays on")))))))
+
+
+;; What a key can make the app do: action-event's table, pinned
+;; (plans/2026-12-03-improvement-review/02 #2, Q2)
+
+(def ^:private c-performer-events
+  "Every event a binding's press, its release or its retire may send: what
+   a performer plays. A row of the table that sends anything else fails
+   trigger-actions-send-only-performer-events-test."
+  #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
+    :timeline/play :timeline/stop :shows/toggle-run
+    :vibe/press :vibe/release :vibe/select :vibe/release-all
+    :zone-map/press :pattern-pads/press :pattern-pads/step
+    :transport/stop :timing/tap-tempo
+    ;; The legacy {:type :apply-preset}'s, which nothing routes
+    ;; (plans/2026-12-03-improvement-review/02 #7): what becomes of it is
+    ;; decision 17 of that review's 00 §6. The routing contract test lists
+    ;; it the same way
+    :preset/apply})
+
+(defn- c-forbidden?
+  "Is type an event no key may send: a dialog's or the UI's, a file's, a
+   :dev/ or :history/ event, an edit of projectors, zone groups or the rig,
+   a safety edit, or the show lock?"
+  [type]
+  (or (contains? #{"ui" "file" "dev" "history" "projectors" "zone-groups" "rig"} (namespace type))
+      (contains? show-lock/safety-edits type)
+      (= :vibe/set-show-lock type)))
+
+(defn- c-source-event-types
+  "Each :event/type in the trigger handler's source: a keyword, the two of
+   an (if test a b), else the form itself."
+  []
+  (let [forms (with-open [r (java.io.PushbackReader. (io/reader (io/resource "laser_show/events/handlers/triggers.clj")))]
+                (binding [*read-eval* false]
+                  (doall (take-while #(not= ::eof %) (repeatedly #(read {:eof ::eof} r))))))]
+    (for [m (tree-seq coll? seq forms)
+          :when (and (map? m) (contains? m :event/type))
+          :let [v (:event/type m)]
+          t (if (and (seq? v) (= 'if (first v)) (= 4 (count v))) (drop 2 v) [v])]
+      t)))
+
+(defn- c-actions
+  "A saved action of every :type the table knows (and one it doesn't), with
+   every :behavior a project may hold and targets of every kind."
+  []
+  (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
+    (concat
+     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all :blackout
+                 :tap-tempo :start-timeline :stop-timeline :apply-preset :no-such-type]
+           target targets
+           behavior [nil :momentary :follow :retrigger :toggle :one-shot :quantized-decay]]
+       (cond-> {:type type :target target} behavior (assoc :behavior behavior)))
+     (for [role [:hit :accent :flash :vibe :blackout nil]
+           behavior [nil :momentary]]
+       (cond-> {:type :vibe :role role} behavior (assoc :behavior behavior)))
+     [{:type :vibe-select :vibe :vibe-2} {:type :vibe-select} {}])))
+
+(deftest trigger-actions-send-only-performer-events-test
+  (is (not-any? c-forbidden? c-performer-events) "the list itself holds no dialog, file, dev, history or safety event")
+  (let [keys+edges [[{:source :midi :channel 0 :note 60}
+                     (assoc (input-events/note-on :midi 0 60 0.8) :timestamp 1)
+                     (assoc (input-events/note-off :midi 0 60) :timestamp 2)]
+                    [{:source :keyboard :id :k}
+                     (assoc (input-events/trigger :keyboard :k :pressed) :timestamp 1)
+                     (assoc (input-events/trigger :keyboard :k :released) :timestamp 2)]]
+        sent (for [action (c-actions)
+                   [k press release] keys+edges
+                   :let [pressed (triggers/handle-input {:state {:config {:input {:trigger-map {k action}}}}
+                                                         :input-event press :time 1})
+                         released (triggers/handle-input {:state (:state pressed) :input-event release :time 2})
+                         retired (triggers/handle {:event/type :trigger/retire :source (:source k)
+                                                   :state (:state pressed) :time 3})]
+                   event (concat (keep :dispatch [pressed released]) (:dispatch-n retired))]
+               [(:event/type event) action])
+        by-type (group-by first sent)]
+    (doseq [[type [[_ action]]] by-type]
+      (is (contains? c-performer-events type)
+          (str (pr-str action) " sends " type ": put it in the list only if a performer may play it")))
+    (is (= c-performer-events (set (keys by-type))) "every event in the list is one some action sends")
+    (testing "the handler's source names only those: every :event/type a keyword of the list"
+      (let [in-source (c-source-event-types)]
+        (is (every? keyword? in-source) (str "a type the table works out: " (pr-str (remove keyword? in-source))))
+        (is (= c-performer-events (set (filter keyword? in-source))))))))
