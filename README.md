@@ -120,7 +120,7 @@ Every projector sends through an output driver. Two are built in: IDN, and **LSP
 Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells and the vibe keys can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows).
-- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments, as Bitfocus Companion (Stream Deck) and QLab send by default, is a tap: a press and its release.
+- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes; the watchdog lets go of a vibe key after 60 s.
 - **Gamepad**: Xbox-style controllers (through Jamepad). There's no settings page: learn a button like any other control.
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).

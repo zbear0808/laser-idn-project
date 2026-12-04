@@ -8,8 +8,8 @@
    [4 1]), a While-held effect cell ([1 3]) and a While-held show, which
    only their momentary keys and clicks start (no vibe plays them), and
    bindings on MIDI notes (two channels), OSC buttons, bangs (messages
-   without arguments, as Companion and QLab send by default) and an
-   unmapped fader, gamepad buttons and keys.
+   without arguments: QLab's default, and Companion's action without
+   arguments) and an unmapped fader, gamepad buttons and keys.
 
    The steps: a control's press or release (two in ten MIDI or OSC
    releases lost on the way, and keys that are down pressed again), a
