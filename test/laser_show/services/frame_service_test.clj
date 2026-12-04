@@ -684,3 +684,16 @@
         out (frame-service/generate-frames-by-zone cue (at-beats 1.0) {:item-points? true :zone-ctx every-ref-ctx})]
     (is (= [[:ring {:zone/b (count (:zone/b out))}]] (:item-points (meta out)))
         "an editor's \"Most points\" finds the item where the pattern put it")))
+
+(deftest split-clip-renders-as-the-whole-test
+  (let [whole {:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+               :timeline/start 0.0 :timeline/duration 4.0
+               :effects [{:id :fx :effect-id :rotation :enabled? true
+                          :params {:angle {:type :sine :min 0.0 :max 180.0 :period 3.0}}}]}
+        cue (timeline-cue {:items [whole]})
+        split (model/apply-op cue {:op :split-clips :clip-ids #{:a} :at 2.0 :snap? false})
+        render (fn [c b] (frame-service/generate-frames-by-zone c (beats-ctx b)))]
+    (is (= 2 (count (:items split))))
+    (doseq [b [1.5 2.25 3.0]]
+      (is (= (render cue b) (render split b)) (str "beat " b)))
+    (is (not= (render cue 1.5) (render cue 3.0)) "the rotation does move")))

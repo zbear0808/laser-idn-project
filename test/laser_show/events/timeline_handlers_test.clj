@@ -862,3 +862,33 @@
         s1 (pipe s0 {:event/type :timeline/quantize-selection :show-id u})]
     (is (= 12.0 (item-start s1 :v7c)) "it applies")
     (is (= 12.0 (item-start (pipe s1 {:event/type :edit/undo}) :v7c)) "its Undo waits for the unlock")))
+
+;; Takes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9)
+
+(defn- takes-state []
+  (-> (show-state (model/add-take (model/normalize-timeline-cue
+                                   {:editor-type :timeline :tracks [{:id :t :type :track}]
+                                    :items [{:id :m :type :preset :preset-id :circle :track-id :t
+                                             :timeline/start 0.0 :timeline/duration 8.0}]})
+                                  :t {:id :k1 :span [0.0 4.0]
+                                      :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]}))
+      (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})))
+
+(deftest take-ops-are-one-undo-step-test
+  (let [s0 (takes-state)
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))]
+    (doseq [[label op] [["Record Take 2" {:op :add-take :track-id :t :take {:id :k2 :name "Take 2" :span [4.0 8.0] :items []}}]
+                        ["Split Clip" {:op :split-clips :clip-ids #{:m} :at 6.0 :snap? false}]
+                        ["Comp Take" {:op :comp :track-id :t :take-id :k1}]
+                        ["Rename Take" {:op :rename-take :track-id :t :take-id :k1 :name "Verse"}]
+                        ["Delete Take" {:op :delete-take :track-id :t :take-id :k1}]
+                        ["Delete Take Lanes" {:op :delete-takes :track-id :t}]
+                        ["Move Take" {:op :move-take :track-id :t :take-id :k1 :to 0}]
+                        ["Insert Take Lane" {:op :insert-take :track-id :t}]
+                        ["Duplicate Take" {:op :duplicate-take :track-id :t :take-id :k1}]]]
+      (testing label
+        (let [s1 (pipe s0 {:event/type :timeline/apply-op :show-id u :op op})]
+          (is (not= (show-of s0) (show-of s1)))
+          (is (= 1 (count (get-in s1 [:history :undo-stack]))) "exactly one undo entry")
+          (is (= label (history/undo-label (:history s1))))
+          (is (= (show-of s0) (show-of (pipe s1 {:event/type :edit/undo}))) "undone"))))))

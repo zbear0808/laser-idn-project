@@ -73,3 +73,27 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 - **No light of their own:** `:press`, `:fx`, `:automation` and `:blackout`. `:fx` and `:automation` items change the light of the show they are in; a `:blackout` only takes it away, from its own show. A `:press` is a *mark*: an instant that is never cut. `:fx`, `:automation` and `:blackout` items are spans, cut like clips.
 - **A copy keeps everything** it carries: `:target`, `:role`, `:recorded`, `:effects`, `:fx/cell`, `:fx/beat-offset`, `:slot` and `:points`, and its timing exactly unless it is cut.
 - **Length:** a show without `:timeline/length` ends at the last end of any item, main lane or lane, or of any take's span.
+
+## C-3. How a pass reaches a track, and what edits keep
+
+`laser-show.timeline.model/add-take` writes a pass onto one track, also as the op `{:op :add-take :track-id t :take {...}}` (labelled "Record " and the take's name):
+
+```edn
+(model/add-take cue t {:id k :name "Take 3" :span [s e] :mode :replace ; or :overdub
+                       :items [...] :recorded {...}
+                       :quiet {:fx? true :slots #{:slider-1} :bed? true :blackout? true}})
+```
+
+1. A track that isn't a leaf, or a span under 1/16 beat: the show comes back as it was.
+2. The pass's items get `:track-id t` and `:take-id k`, lose `:take/source`, keep their ids, and are cut to `[s e)` (`laser-show.timeline.model/clip-to`): a clip keeps the part inside, its content in place; a mark stays when its start is inside; a piece under 1/16 beat goes.
+3. `:overdub`: the take also gets copies (fresh ids, no source) of what you heard, the main lane's items in the span that `:quiet` didn't silence. `:quiet` is the pass's quiet layers (FX items while `:fx?`, the curves of `:slots`, bed clips while `:bed?`, BLACKOUTs while `:blackout?`); its `:tracks` is ignored here. The quiet ones go as in a replace.
+4. A new take `k` goes at the bottom, named by `:name` or the next "Take n" (`laser-show.timeline.takes/next-take-name`), spanning `[[s e]]`, with the pass's `:recorded`. A take `k` already on the track gains the span and the items instead, and keeps its name and `:recorded` (`laser-show.timeline.takes/reusable-take` finds one with nothing after the pass's start).
+5. What the main lane held in the span and no take backs (`laser-show.timeline.model/backed?`: a copy still its source cut to its own window), and in `:overdub` the quiet ones, is first copied, cut to the span, into a new take "Kept n" just above `k`, with no `:recorded`. So nothing is lost, even while the show lock refuses Undo. With nothing to keep, no Kept take is made.
+6. The track's main lane is cut out of the span (the parts outside stay, in time; a mark that starts inside goes), and a copy of each new lane item goes in, with a fresh id and `:take/source {:take-id k :item-id <its id>}`.
+7. The show comes back normalized.
+
+**Comp** (`laser-show.timeline.model/comp-take`, the op `{:op :comp :track-id :take-id :start :end}`, the whole take without a range) does steps 5 and 6 for an existing take over the range where its spans meet it. **Split** (`laser-show.timeline.model/split-clip`, the op `{:op :split-clips :clip-ids :at}`) cuts a clip in two with its content in place; a press is never split. **Trim** keeps content in place too: dragging a left edge moves the offset with it, below 0 before the content's start; an automation item's start stops at its curve's beat 0.
+
+**Take edits:** `:rename-take`, `:delete-take`, `:delete-takes` (all, or `:unused? true`: those no main-lane copy names), `:move-take`, `:insert-take` (an empty lane, which also shows the lanes), `:duplicate-take` (its spans and copies of its items, no `:recorded`), and `:show-takes` (the live `:takes-shown?`). A take that goes takes its items with it; the main lane's copies stay and lose their source.
+
+**What never happens:** no edit but a delete (of clips, a take, takes or the track) or a move off its lane takes an item off a take; no pass or comp loses main-lane content that no take backs, but for a sliver under 1/16 beat at the span's edge; a copy keeps its original's target and replay keys.
