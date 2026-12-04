@@ -58,12 +58,13 @@ On macOS, from the repo root:
 - Starting the REPL doesn't start the app. `(laser-show.app/start-test!)` does.
 - Stop only the REPL you started: `kill "$(cat debug-output/repl.pid)"`. Never `pkill` by name, which can also kill the owner's REPL. Then delete `.nrepl-port` if it remains, so a stale port file isn't mistaken for a live REPL, and the temporary folder: `rm -rf "$(cat debug-output/repl.tmp)"`.
 - The first run downloads dependencies and may print `Downloading:` lines.
+- On Windows this skill has no recipe yet for a REPL that keeps running in the background. Until it has one, use a one-shot probe (below), or ask the owner.
 
 ## A one-shot probe, no REPL
 
 When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all you need, run a probe: a JVM of its own that mounts the app in test mode, loads your script, and exits. Agents that share a worktree can each run their own.
 
-1. Write the script, for example `debug-output/probe.clj`. It runs in the `user` namespace once the main window is up, with plorer's helpers loaded (the plorer skill), so it needs no `ns` form:
+1. Write the script in a file named for your task, such as `debug-output/probe-zone-labels.clj`: agents in one worktree share `debug-output/`, so don't reuse another's name. It runs in the `user` namespace once the main window is up, with plorer's helpers loaded (the plorer skill), so it needs no `ns` form:
 
    ```clojure
    (require '[laser-show.output-watch :as watch]
@@ -73,22 +74,27 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
    (probe/shot! "after-a1")                                     ; prints the PNG's path
    ```
 
-2. Run it from the repo root. On macOS:
+2. Run it from the repo root. As for a REPL, Java 25 or newer must be the `java` on `PATH` and in `JAVA_HOME`, which agent shells don't set for you. On macOS, with the Homebrew JDK:
 
    ```sh
-   clj -M:mac-arm:dev:test-ui-headless:probe debug-output/probe.clj
+   export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
+   export PATH="$JAVA_HOME/bin:$PATH"
+   clj -M:mac-arm:dev:test-ui-headless:probe debug-output/probe-zone-labels.clj
    ```
 
-   On Windows, in PowerShell:
+   On Windows, in PowerShell, with the JDK `.vscode/settings.json` names (these lines haven't been run on Windows yet):
 
    ```powershell
-   clj -M:win:dev:test-ui-headless:probe debug-output/probe.clj
+   $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-25.0.4.101-hotspot"
+   $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+   clj -M:win:dev:test-ui-headless:probe debug-output/probe-zone-labels.clj
    ```
 
 - `laser-show.probe` (`dev/laser_show/probe.clj`) points the rig file and the add-ons folder at temp folders itself (`laser-show.test-support.isolation`), unless `-J-Dlaser-show.rig-file=…` or `-J-Dlaser-show.addons-dir=…` says otherwise. It starts the app with `start-test!` (see "Run the app"): no scan, devices, inputs or show clock.
 - It prints what the script prints, and the app's log. It stops the app and exits 0, or 1 with the stack trace when the start or the script throws. Leave `stop!` and `System/exit` to it.
 - `(laser-show.probe/shot! "name")` saves the main window, and `(laser-show.probe/shot! target "name")` a window, node or selector, as a PNG in the probe's temp folder. Each prints its path for the `read` tool.
 - Each probe starts a JVM and loads the app, so put everything you want to see in one script.
+- The main window is the app's own default, 1200 × 800, as a user sees it, so it reaches past the 1000 × 1000 headless screen. Going fullscreen there can throw in the headless window's blit (CI run 47019268154); the UI tests' fixture fits its window inside the screen.
 
 ## Evaluate code
 
