@@ -217,7 +217,7 @@ Branch `zones-revisions/zv4`, after ZV3: the Each laser map shares `zone_maps.cl
 
 **Sheets:** ZV0's [0 0] under Each laser, on 3 and on 8 lasers. **Done when** those pass and the probe's numbers are in the as-built note. If composing for 100 lasers takes more than about 1 ms of a laser's frame, or a cue-warnings run more than about 10 ms, a follow-up adds the per-laser index (§10).
 
-**Status:** Done in code (branch `zones-revisions/zv4`: `0b33ef47` red, `54ead52f` Each laser, `0f6851c0` the docs). **Owed:** the probe, run alone on a quiet machine (below).
+**Status:** Done (branch `zones-revisions/zv4`: `0b33ef47` red, `54ead52f` Each laser, `0f6851c0` the docs; the review's fixes on `zones-revisions/review`, §4's Review fixes). **Owed:** the probe, run alone on a quiet machine (below), and Each laser on real projectors: zone A on the first laser, B on the second.
 
 **As built (2026-12-03).** As planned for the reduced scope.
 - **The tests.** NEW `laser-show.test-support.rigs` (`rig-state`, `shared-rig`). NEW `laser-show.routing.scale-test`, 5 tests, 154 assertions:
@@ -226,7 +226,7 @@ Branch `zones-revisions/zv4`, after ZV3: the Each laser map shares `zone_maps.cl
   - `shared-zones-at-100-lasers-test` checks §7.4's table: 45, 30 and 30 lasers draw A, B and C, p43 draws A + B, one object under two zones is drawn once;
   - `cue-warnings-at-100-lasers-test`;
   - `each-laser-map-lanes-test`.
-- **Each laser.** `rig/map-lanes` gives a map's lanes on the rig. `routing`, `subs/zone-map` (through a NEW private `each-laser-lanes` sub) and the audience rule's NEW `rig-maps` (lazy, so the rig is read only when a search reaches Each laser) read it. Two deviations: `cycle-audience` (a Map cycle's maps) reads it too, and a copy of Each laser takes the lasers it has then as fixed lanes (`handle-duplicate`). The step grid's Every laser note names Each laser.
+- **Each laser.** `rig/map-lanes` gives a map's lanes on the rig. `routing`, `subs/zone-map` (through a NEW private `each-laser-lanes` sub) and the audience rule's NEW `rig-maps` read it (`rig-maps` was meant to be lazy, but `map` over a vector reads 32 at a time, so it read the rig on every zone; see the review fixes). Two deviations: `cycle-audience` (a Map cycle's maps) reads it too, and a copy of Each laser takes the lasers it has then as fixed lanes (`handle-duplicate`). The step grid's Every laser note names Each laser.
 - **What else changed because of the fourth built-in.** `map-pad-sub-test` lists it, `perform-test` counts 5 pads, `step-grid-test` and `subs-test` have the note's new words, and `persistent-test` reopens a show on Each laser.
 - **Tests:** `zone-maps-test` 15 tests, 159 assertions; `vibes.library-test` 31, 226 (NEW `each-laser-counts-for-the-audience-test`: under the audience rule Unison already sends every zone to All, so Each laser shows only through a Map cycle over it); `events.zone-maps-handlers-test` 21, 162; `persistent-test` 42, 366.
 - **The full suites, once, on this tree (`0f6851c0`):**
