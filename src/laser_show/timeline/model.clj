@@ -544,7 +544,11 @@
       [(apply min (map start clips))
        (apply max (map #(or (clip-end %) (start %)) clips))])))
 
-(defn- move-clips [cue {:keys [clip-ids delta to-track anchor-id]} snap-opts]
+(defn- move-clips
+  "Move the top-level clips clip-ids by delta beats, or, given start, so
+   the anchor starts there: a start comes from what applies when the op
+   does, so the same op twice moves them once."
+  [cue {:keys [clip-ids delta start to-track anchor-id]} snap-opts]
   (let [ids (set clip-ids)
         clips (top-level-clips cue ids)]
     (if (empty? clips)
@@ -555,7 +559,7 @@
             ;; are kept. The earliest clip stays at >= 0.
             anchor-start (or (some #(when (= anchor-id (:id %)) (double (or (clip-start %) 0.0))) clips)
                              earliest)
-            target (snap (+ anchor-start (double delta)) snap-opts)
+            target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
             leaf? (and to-track (contains? (leaf-track-ids (:tracks cue [])) to-track))]
         (update cue :items

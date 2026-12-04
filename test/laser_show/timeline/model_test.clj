@@ -407,6 +407,18 @@
       (is (= {:enabled? false :start 2.0 :duration 4.0} (:loop (model/apply-op c {:op :set-loop :start 2.0} q))))
       (is (= 1.5 (:timeline/tc-start (model/apply-op c {:op :set-tc-start :seconds 1.5} q)))))))
 
+(deftest move-clips-to-a-start-test
+  ;; The inspector's Start field sends where the clip starts, not a delta
+  ;; from the clip as it rendered: the same op twice moves it once
+  (let [c (op-cue (clip :a 1.0 4.0 :t1) (clip :b 6.0 2.0 :t1))
+        move #(model/apply-op %1 (merge {:op :move-clips :clip-ids #{:a :b} :anchor-id :b} %2) q)
+        starts #(mapv :timeline/start (:items %))]
+    (is (= [5.0 10.0] (starts (move c {:start 10.0}))) "the anchor at the start, the other keeps its offset")
+    (is (= (move c {:start 10.0}) (move (move c {:start 10.0}) {:start 10.0})) "twice is once")
+    (is (= [5.0 10.0] (starts (move c {:start 10.1}))) "snapped where the anchor lands")
+    (is (= [0.0 5.0] (starts (move c {:start 0.0}))) "the earliest stays at >= 0")
+    (is (= [1.0 6.0] (starts (move c {:start 6.0 :delta 3.0}))) "a start wins over a delta")))
+
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
     (dotimes [_ 100]

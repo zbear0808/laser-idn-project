@@ -99,7 +99,7 @@
                                       :floor 0.0
                                       :event-for (fn [v]
                                                    (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
-                                                                      :delta (- v (model/clip-start clip))
+                                                                      :anchor-id (:id clip) :start v
                                                                       :snap? false}))})
                         :grid-pane/row 0 :grid-pane/column 1)
                  (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
