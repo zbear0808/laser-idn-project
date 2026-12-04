@@ -1168,6 +1168,7 @@
          :selected-track-id selected-track-id
          :explain explain
          :renaming-id (:renaming-id state) :swap-state swap-state
+         :audition audition
          :on-scroll wheel}
         {:fx/type fx/ext-on-instance-lifecycle
          :h-box/hgrow :always
