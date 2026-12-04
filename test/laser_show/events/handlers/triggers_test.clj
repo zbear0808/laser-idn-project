@@ -333,6 +333,15 @@
                     :input-event {:type type :source :midi :channel 0 :note 36 :timestamp timestamp}
                     :time 99999}))
 
+(deftest unknown-action-plays-nothing-test
+  (testing "a binding whose :type this build doesn't know plays nothing, press or release: what an older build does with a newer show's bindings (02-record.md §0)"
+    (doseq [action [{:type :record} {:type :record :behavior :momentary}]]
+      (let [state (pad-state action)
+            pressed (pad state :note-on 1000)
+            released (pad (:state pressed) :note-off 1090)]
+        (is (nil? (:dispatch pressed)) (pr-str action))
+        (is (nil? (:dispatch released)) (pr-str action))))))
+
 (deftest vibe-action-maps-press-and-release-test
   (let [state (pad-state {:type :vibe :role :hit})
         pressed (pad state :note-on 1000)
