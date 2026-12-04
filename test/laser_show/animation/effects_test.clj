@@ -768,15 +768,43 @@
 
 (deftest spatial-keyframe-with-a-non-number-skips-only-that-key-test
   (let [times [0.0 250.0 700.0 1300.0]
-        kf (fn [period tail] {:params (assoc d-trace-params :period period :tail-length tail)})
-        frames (fn [p1 p2] (d-trace-frames d-trace-params [(assoc (kf 2.0 0.3) :position 0.0)
-                                                           (assoc (kf p1 p2) :position 1.0)]
-                                           times))
-        odd (frames "2" 0.6)]
-    (is (= {} (oe/snapshot)) "nothing failed")
-    (is (d-same-frames? (frames 2.0 0.6) odd)
-        "its Period is the first keyframe's 2.0, while its Tail Length still runs from 0.3 to 0.6 along the points")
-    (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) odd)) "the effect ran, with its animation")))
+        kf (fn [position params] {:position position :params (merge d-trace-params params)})
+        keyed (fn [& keyframes]
+                (let [frames (d-trace-frames d-trace-params (vec keyframes) times)]
+                  [frames (oe/snapshot)]))
+        [good] (keyed (kf 0.0 {:tail-length 0.3}) (kf 1.0 {:tail-length 0.6}))]
+    (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) good)) "the keyframes animate Tail Length, so the cases can see it")
+    (testing "review 03 #7: text where a number goes, in a later keyframe or in the first, is that key's only: its Period is the first number, 2.0, and Tail Length still runs from 0.3 to 0.6"
+      (doseq [keyframes [[(kf 0.0 {:tail-length 0.3}) (kf 1.0 {:period "2" :tail-length 0.6})]
+                         [(kf 0.0 {:period "2" :tail-length 0.3}) (kf 1.0 {:tail-length 0.6})]]]
+        (let [[frames errors] (apply keyed keyframes)]
+          (is (= {} errors) "nothing failed")
+          (is (d-same-frames? good frames) (pr-str (mapv :params keyframes))))))
+    (testing "keyframes out of position order: a choice from the first by position, as the evaluators read them"
+      (let [[frames errors] (keyed (kf 1.0 {:direction :forward :tail-length 0.6}) (kf 0.0 {:direction :reverse :tail-length 0.3}))]
+        (is (= {} errors))
+        (is (d-same-frames? good frames) "Reverse, from the keyframe at 0")))
+    (testing "a choice the first keyframe lacks: the first that has it"
+      (let [[frames] (keyed (update (kf 0.0 {:tail-length 0.3}) :params dissoc :direction) (kf 1.0 {:tail-length 0.6}))]
+        (is (d-same-frames? good frames) "Reverse, not the effect's default, Forward")))
+    (testing "a number a keyframe lacks holds the first one, as time keyframes hold a value one lacks, rather than running to 0"
+      (let [[frames errors] (keyed (kf 0.0 {:tail-length 0.3}) (update (kf 1.0 {}) :params dissoc :tail-length))]
+        (is (= {} errors))
+        (is (d-same-frames? (d-trace-frames d-trace-params nil times) frames) "Tail Length 0.3 along every point")))
+    (testing "a position that is text skips its effect alone, reported, and the chain's next effect still runs"
+      (let [frame [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
+            half {:id :half :effect-id :intensity :enabled? true :params {:amount 0.5}}]
+        (doseq [driver [:point-index :time]]
+          (oe/clear!)
+          (let [out (effects/apply-effect-chain frame
+                                                {:effects [{:id :tf :effect-id :trace-fade :enabled? true :params d-trace-params
+                                                            :keyframe-modulator {:enabled? true :driver driver
+                                                                                 :keyframes [(kf 0.0 {}) (kf "1" {})]}}
+                                                           half]}
+                                                {:time-ms 0.0 :bpm 120.0 :accumulated-ms 0.0 :accumulated-beats 0.0 :effective-beats 0.0})]
+            (is (= [[0.0 0.0 0.5 0.5 0.5] [0.5 0.0 0.5 0.5 0.5]] out) (str driver))
+            (is (= #{[:effect :tf]} (set (keys (oe/snapshot)))) (str driver))))
+        (oe/clear!)))))
 
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)
