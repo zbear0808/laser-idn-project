@@ -1,0 +1,45 @@
+Reflection warning, cljfx/coerce.clj:89:16 - call to javafx.scene.image.Image ctor can't be resolved.
+
+Mac OS X aarch64, 8 cores, load average 53.59, Java 25.0.5.0.3, EA off, GC SerialGC
+
+== (a) realistic Laser 2, a limit of its box (120 frames, 745 points, 708 lit, 745 out)
+   today          221,552 B/call    312.9 B/lit pt
+   steps 1-2        1,048 B/call      1.5 B/lit pt  (0.5 % of today)
+   step 3           1,048 B/call      1.5 B/lit pt  (0.5 % of today)
+   parts: reduce check 24, clip-frame 4,456, hold-dark-jumps step 2 0 / step 3 0, normalize ~1-2 K
+
+== (a) circle 1000, limit 0.9 (1 frames, 1000 points, 1000 lit, 1000 out)
+   today          297,032 B/call    297.0 B/lit pt
+   steps 1-2        1,048 B/call      1.0 B/lit pt  (0.4 % of today)
+   step 3           1,048 B/call      1.0 B/lit pt  (0.4 % of today)
+   parts: reduce check 24, clip-frame 5,792, hold-dark-jumps step 2 0 / step 3 0, normalize ~1-2 K
+
+== (b) realistic Laser 2, its limit (120 frames, 745 points, 708 lit, 745 out)
+   today        1,304,504 B/call  1,842.5 B/lit pt
+   steps 1-2        7,696 B/call     10.9 B/lit pt  (0.6 % of today)
+   step 3           7,696 B/call     10.9 B/lit pt  (0.6 % of today)
+   parts: reduce check 40, clip-frame 6,632, hold-dark-jumps step 2 0 / step 3 0, normalize ~1-2 K
+
+== (b) circle 1000, limit 0.7 (1 frames, 1000 points, 1000 lit, 1008 out)
+   today        1,368,656 B/call  1,368.7 B/lit pt
+   steps 1-2       90,344 B/call     90.3 B/lit pt  (6.6 % of today)
+   step 3          90,344 B/call     90.3 B/lit pt  (6.6 % of today)
+   parts: reduce check 40, clip-frame 89,280, hold-dark-jumps step 2 0 / step 3 0, normalize ~1-2 K
+
+== (c) realistic Laser 2, its limit + a blocked band (120 frames, 745 points, 708 lit, 775 out)
+   today        1,987,642 B/call  2,807.4 B/lit pt
+   steps 1-2      152,412 B/call    215.3 B/lit pt  (7.7 % of today)
+   step 3          43,552 B/call     61.5 B/lit pt  (2.2 % of today)
+   parts: reduce check 40, clip-frame 33,674, hold-dark-jumps step 2 117,370 / step 3 8,510, normalize ~1-2 K
+
+== (c) circle, the scorecard's blocked zone (1 frames, 1000 points, 1000 lit, 1007 out)
+   today        2,724,984 B/call  2,725.0 B/lit pt
+   steps 1-2       94,568 B/call     94.6 B/lit pt  (3.5 % of today)
+   step 3          29,512 B/call     29.5 B/lit pt  (1.1 % of today)
+   parts: reduce check 24, clip-frame 21,832, hold-dark-jumps step 2 71,368 / step 3 6,312, normalize ~1-2 K
+
+== (c) circle, 3 blocked areas (1 frames, 1000 points, 1000 lit, 1013 out)
+   today        4,496,960 B/call  4,497.0 B/lit pt
+   steps 1-2      137,080 B/call    137.1 B/lit pt  (3.0 % of today)
+   step 3          46,896 B/call     46.9 B/lit pt  (1.0 % of today)
+   parts: reduce check 24, clip-frame 37,784, hold-dark-jumps step 2 97,056 / step 3 6,872, normalize ~1-2 K

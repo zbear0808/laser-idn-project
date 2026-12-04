@@ -1,0 +1,14 @@
+start Thu Dec  3 23:35:04 PST 2026
+load gate passed (1-min load 3.97) Thu Dec  3 23:35:04 PST 2026
+killed Thu Dec  3 23:38:51 PST 2026: waiting for the lock, not holding it; restarted with a load check after the lock too
+start Thu Dec  3 23:38:58 PST 2026
+  took the lock at load 6.06 (23:48:29): gave it back
+load gate timed out after 991 s (1-min load 6.89)
+acquired Thu Dec  3 23:55:29 PST 2026
+23:55  up 38 days,  4:02, 2 users, load averages: 6.89 6.28 10.11
+g1 done Thu Dec  3 23:56:24 PST 2026
+23:56  up 38 days,  4:03, 2 users, load averages: 5.00 5.90 9.73
+zgc done Thu Dec  3 23:57:19 PST 2026
+23:57  up 38 days,  4:04, 2 users, load averages: 4.71 5.68 9.41
+released Thu Dec  3 23:57:19 PST 2026
+23:57  up 38 days,  4:04, 2 users, load averages: 4.71 5.68 9.41

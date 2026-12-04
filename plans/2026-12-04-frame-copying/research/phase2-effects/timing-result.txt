@@ -1,0 +1,29 @@
+waiting for load < 6 from 23:24:21, load 12.82
+load 5.55 after 480 s
+lock taken 23:45:22, load 6.65
+== before (b3a22dc8), round 1, load 6.65
+chain-1fx        median     37.8 µs   best     31.2 µs
+chain-4fx        median    384.1 µs   best    222.9 µs
+hue-static       median    244.4 µs   best    116.5 µs
+scale-radial     median     81.2 µs   best     46.8 µs
+gen-circle-999   median    102.4 µs   best     51.9 µs
+== after (v3), round 1, load 6.39
+chain-1fx        median     31.9 µs   best     30.5 µs
+chain-4fx        median    195.0 µs   best    165.0 µs
+hue-static       median     92.3 µs   best     91.7 µs
+scale-radial     median     40.2 µs   best     39.8 µs
+gen-circle-999   median     50.7 µs   best     50.5 µs
+== before (b3a22dc8), round 2, load 6.20
+chain-1fx        median     42.8 µs   best     29.3 µs
+chain-4fx        median    231.1 µs   best    183.1 µs
+hue-static       median    132.1 µs   best    115.7 µs
+scale-radial     median     79.5 µs   best     41.8 µs
+gen-circle-999   median     50.5 µs   best     49.7 µs
+== after (v3), round 2, load 5.87
+chain-1fx        median     32.5 µs   best     30.5 µs
+chain-4fx        median    158.3 µs   best    158.0 µs
+hue-static       median     91.1 µs   best     90.9 µs
+scale-radial     median     29.0 µs   best     28.9 µs
+gen-circle-999   median     60.9 µs   best     57.5 µs
+ 7 files changed, 172 insertions(+), 73 deletions(-)
+lock released 23:45:48, load 5.96, 26 s under the lock
