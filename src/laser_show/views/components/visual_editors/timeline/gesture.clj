@@ -33,61 +33,86 @@
       drag-threshold-px))
 
 
+(defn- range-start
+  "A range gesture on row's lane (a take row's, or a track row's main
+   lane) from the pressed beat."
+  [base hit pointer view]
+  (let [row (:row hit)
+        lane? (= :take (:kind row))]
+    (assoc base
+           :kind :range
+           :track-id (if lane? (:track-id row) (:id row))
+           :take-id (when lane? (:take-id row))
+           :anchor (max 0.0 (layout/x->beat view (:x pointer))))))
+
 (defn start
   "Begin a gesture for a press. hit is the layout/hit-test result.
    Returns a gesture, or nil when the press doesn't start one.
    
    Pressing a clip that's already selected (no modifiers) keeps the selection
    so several clips can be dragged; the click collapses it on release.
-   Otherwise :press-select is the selection to apply right away."
-  [hit {:keys [shift? shortcut?] :as pointer} cue view]
+   Otherwise :press-select is the selection to apply right away.
+   
+   A take row's background starts a range on that lane, and so does Alt on
+   a track row's background (its main lane) or on a clip of a track or
+   take row (that row's lane); a folder row never does (PR-T §8.10)."
+  [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
-        selection (or (:selection view) #{})]
-    (case (:type hit)
-      :clip
-      (let [{:keys [clip edge row-idx]} hit
-            item clip
-            id (:id item)
-            selected? (contains? selection id)]
-        (merge base
-               {:clip-id id
-                :origin-row row-idx
-                :press-select (cond
-                                shortcut? {:ids [id] :mode :toggle}
-                                shift? {:ids [id] :mode :add}
-                                selected? nil
-                                :else {:ids [id] :mode :replace})
-                :collapse-on-click? (and selected? (not shift?) (not shortcut?))}
-               (case edge
-                 :left {:kind :trim-start :original (model/clip-start item)}
-                 :right {:kind :trim-end :original (model/clip-end item)}
-                 ;; Drag the clips selected after this press, always
-                 ;; including the pressed one
-                 {:kind :move
-                  :clip-ids (if (or selected? shift? shortcut?)
-                              (conj selection id)
-                              #{id})})))
+        selection (or (:selection view) #{})
+        row-kind (:kind (:row hit))]
+    (cond
+      (and (= :lane (:type hit)) (= :take row-kind))
+      (range-start base hit pointer view)
 
-      :loop
-      (let [{:keys [start duration] :or {start 0.0 duration model/default-clip-length}} (:loop cue)]
-        (merge base
-               (case (:edge hit)
-                 :left {:kind :loop-trim-start :original start}
-                 :right {:kind :loop-trim-end :original (+ start duration)}
-                 {:kind :loop-move :original start})))
+      (and alt? (#{:lane :clip} (:type hit)) (#{:track :take} row-kind))
+      (range-start base hit pointer view)
 
-      (:lane :empty)
-      (assoc base :kind :marquee :additive? (boolean (or shift? shortcut?)))
+      :else
+      (case (:type hit)
+        :clip
+        (let [{:keys [clip edge row-idx]} hit
+              item clip
+              id (:id item)
+              selected? (contains? selection id)]
+          (merge base
+                 {:clip-id id
+                  :origin-row row-idx
+                  :press-select (cond
+                                  shortcut? {:ids [id] :mode :toggle}
+                                  shift? {:ids [id] :mode :add}
+                                  selected? nil
+                                  :else {:ids [id] :mode :replace})
+                  :collapse-on-click? (and selected? (not shift?) (not shortcut?))}
+                 (case edge
+                   :left {:kind :trim-start :original (model/clip-start item)}
+                   :right {:kind :trim-end :original (model/clip-end item)}
+                   ;; Drag the clips selected after this press, always
+                   ;; including the pressed one
+                   {:kind :move
+                    :clip-ids (if (or selected? shift? shortcut?)
+                                (conj selection id)
+                                #{id})})))
 
-      ;; Scrubbing the ruler moves the cursor (and a playing timeline)
-      :ruler
-      (assoc base :kind :scrub :beat (max 0.0 (double (:beat hit))))
+        :loop
+        (let [{:keys [start duration] :or {start 0.0 duration model/default-clip-length}} (:loop cue)]
+          (merge base
+                 (case (:edge hit)
+                   :left {:kind :loop-trim-start :original start}
+                   :right {:kind :loop-trim-end :original (+ start duration)}
+                   {:kind :loop-move :original start})))
 
-      ;; Dragging the end marker sets an explicit length
-      :end
-      (assoc base :kind :end :original (:beat hit))
+        (:lane :empty)
+        (assoc base :kind :marquee :additive? (boolean (or shift? shortcut?)))
 
-      nil)))
+        ;; Scrubbing the ruler moves the cursor (and a playing timeline)
+        :ruler
+        (assoc base :kind :scrub :beat (max 0.0 (double (:beat hit))))
+
+        ;; Dragging the end marker sets an explicit length
+        :end
+        (assoc base :kind :end :original (:beat hit))
+
+        nil))))
 
 
 (defn- marquee-ids
@@ -125,15 +150,19 @@
         g
         (case (:kind g)
           :move
+          ;; One clip dropped on another row lands on that row's lane: a
+          ;; track row's main lane, or a take row's take (any track's)
           (let [[row-idx row] (row-at view (:y pointer))
-                to-track (when (and (= 1 (count (:clip-ids g)))
-                                    (some? row-idx)
-                                    (not= row-idx (:origin-row g))
-                                    (= :track (:kind row)))
-                           (:id row))]
-            (assoc g :op (cond-> {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)
-                                  :delta delta :snap? snap?}
-                           to-track (assoc :to-track to-track))))
+                land (when (and (= 1 (count (:clip-ids g)))
+                                (some? row-idx)
+                                (not= row-idx (:origin-row g)))
+                       (case (:kind row)
+                         :track {:to-track (:id row)}
+                         :take {:to-track (:track-id row) :to-take (:take-id row)}
+                         nil))]
+            (assoc g :op (merge {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)
+                                 :delta delta :snap? snap?}
+                                land)))
           :trim-start (assoc g :op {:op :trim-start :clip-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
           :trim-end (assoc g :op {:op :trim-end :clip-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
           :loop-move (assoc g :op {:op :move-loop :delta delta :snap? snap?})
@@ -141,17 +170,33 @@
           :loop-trim-end (assoc g :op {:op :trim-loop-end :to (+ (:original g) delta) :snap? snap?})
           :end (assoc g :op {:op :set-length :beats (max model/min-clip-length (+ (:original g) delta)) :snap? snap?})
           :marquee (assoc g :marquee-ids (marquee-ids g pointer view))
+          :range (let [b (max 0.0 (layout/x->beat view x))
+                       a (double (:anchor g))]
+                   (assoc g :range {:track-id (:track-id g) :take-id (:take-id g)
+                                    :start (min a b) :end (max a b)}))
           g))))))
 
 
 (defn finish
   "End the gesture on release. Returns {:op op} for an edit, {:select {...}}
-   for a selection change, {:seek beat} for a scrub, or nil for nothing to do."
+   for a selection change, {:seek beat} for a scrub, {:select-range {:track-id
+   :take-id :start :end :snap?}} for a range dragged, {:lane-click {:track-id
+   :take-id :beat}} for a click on a take row, or nil for nothing to do."
   [gesture]
   (when gesture
     (cond
       (= :scrub (:kind gesture))
       {:seek (:beat gesture)}
+
+      (= :range (:kind gesture))
+      (cond
+        (and (:moved? gesture) (:range gesture))
+        {:select-range (assoc (:range gesture) :snap? (not (get-in gesture [:pointer :shift?])))}
+
+        (:take-id gesture)
+        {:lane-click {:track-id (:track-id gesture) :take-id (:take-id gesture) :beat (:anchor gesture)}}
+
+        :else nil)
 
       (and (:moved? gesture) (= :marquee (:kind gesture)))
       {:select {:ids (vec (:marquee-ids gesture))
