@@ -1,7 +1,7 @@
 # Improvement review 2026-12-03: overview
 
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
-**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/` (every finding reconciled in the area files' first tables); the agent practices review (`plans/2026-12-01-agent-practices-review/00-overview.md@40257272`); performance-recording § 8 F-1 and F-2 (branch `performance-recording/plan`)
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/` (every finding reconciled in the area files' first tables); the agent practices review (`plans/2026-12-01-agent-practices-review/00-overview.md@40257272`); performance-recording § 8 F-1 and F-2 (`plans/2026-12-02-performance-recording/00-overview.md`)
 
 Six read-only reviews ran in parallel on 2026-12-03, one per area, against `426648c2` (master). Each one read its whole area, ran small probes in one-shot headless JVMs (no display, no DAC, loopback only), and reconciled the 2026-11-07 review's findings. Findings are cited as `NN #n` and proposals by their area's label (`04 MR1`, `05 QW1`). Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `.github/`.
 
@@ -222,7 +222,7 @@ Later, once their decisions are answered:
 
 ## 5. Dependencies
 
-**Performance recording** (branch `performance-recording/plan`, Ready since its owner's answers on 2026-12-03):
+**Performance recording** (`plans/2026-12-02-performance-recording/`, merged into master at `09c9d609`, Ready since its owner's answers on 2026-12-03):
 - **Before its Q1 and T1,** which add ops to `timeline/model.clj`'s `apply-op*`: 1.13's model half. Lane E built it, and its review fix makes it refuse a non-finite number under any top-level key, so Q1's `:quantize :grid` and T1's `:split-clips :at` and `:comp :end` are covered without joining `timing-keys`. Nested timing (`:add-take`'s `:take`, `:quantize`'s `:pass :span`) needs a check of its own.
 - **Before its T2,** which adds start and length fields and take-lane colours to the inspector: 1.13's view half (built). Its PRESS and BLACKOUT start fields should send an absolute start, as the clip Start field now does (lane E's review fix: `:move-clips` takes an absolute `:start`, which wins over `:delta`), not a relative `:delta`. Also before T2: 3.8's `css/timeline.clj` and `css/canvas.clj` tokens, and the colour-literal gate (0.7, built) counts any colour T2 adds.
 - **Before its R1:**
@@ -235,7 +235,7 @@ Later, once their decisions are answered:
 - **With or after its PR-T:** 2.9's clip time, in the same `timeline/playback.clj`, whose clip-timing code is now at `:45-64` (it was `:41-60`).
 - 04 QW5 edits `record-render!` (`services/show_clock.clj:102-109`), which R1 and P1 change around. Whichever merges second resolves it.
 
-**Zones revisions** (branch `zones-revisions/zv0`, `plans/2026-12-03-zones-revisions.md`, In progress): ZV1–ZV4 change `routing/compose.clj`, `routing/targets.clj`, `routing/rig.clj`, `routing/zone_maps.clj`, `vibes/library.clj` and the zone views. Item 1.4 also touches `routing/rig.clj`, so lane B keeps its change there small, and whichever merges second resolves the overlap.
+**Zones revisions** (`plans/2026-12-03-zones-revisions.md`, ZV0–ZV4 merged into master at `22a56806`): they changed `routing/compose.clj`, `routing/targets.clj`, `routing/rig.clj`, `routing/zone_maps.clj`, `vibes/library.clj` and the zone views. Item 1.4 also touches `routing/rig.clj`; the integration branch merged master after them (`38407ccd`) with no conflict, and § 10's checks ran again on that merge.
 
 **Other plans:**
 - CDJ follow gaps: item 1.22; 05 § 2.2 sharpens both gaps.
@@ -344,7 +344,7 @@ None of these is in `plans/2026-11-25-manual-checks.md` yet. Each is proved head
 - `plans/2026-12-02-encode-garbage.md`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md` is current (05 § 2.2).
 - The branch `ci-macos-timing`: two commits are superseded and four are worth landing (06's table; item 3.9).
 - This review and its lanes merged into master through `improvement-review/integration`. The lane branches and worktrees go once CI is green on master.
-- `src/laser_show/timeline/model.clj`'s docstring pins `plans/2026-12-02-performance-recording@a29a4ec5`, a commit only on the unpushed branch `performance-recording/plan`. Until that branch is pushed or merged, nobody else can open the link. The docs test skips pinned links.
+- `src/laser_show/timeline/model.clj`'s docstring pins `plans/2026-12-02-performance-recording@a29a4ec5`, a commit that reached master with the performance-recording plans (`09c9d609`), so the link resolves.
 
 ## 10. As built (2026-12-03)
 
@@ -358,16 +358,16 @@ The items that waited on no decision were built in six lanes, A to F (§ 4). Eac
   - 0.8 and 0.10.
 - **Phase 1:** 1.1, 1.2, 1.4 with decision 32, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.23 and 1.24, plus 02 Q2, the trigger table's pin.
 - **Strict events in tests** (lane A), the integrator's answer to a finding three reviews shared. Since 1.17, a handler's or effect's throw becomes a notice. The test runner sets `laser-show.strict-events`, so a test that runs an event itself gets the throw again, as on master. With an app mounted, the agent's error handler logs it. `-X` aliases skip the runner's `-main`, so they run without it (lane A's brief).
-- **Verified on the final tree** (`92ef8371`):
+- **Verified on the final tree,** `38407ccd`: master at `09c9d609`, with the zones revisions and the performance-recording plans, merged into the integration branch.
 
 | Check | Result |
 |---|---|
 | kondo `src test` | 0 errors, 0 warnings |
 | Reflection check | passes; 52 warnings outside the output path, down from 94 |
-| Unit (`:test`) | 2,607 tests, 0 failures |
+| Unit (`:test`) | 2,638 tests, 0 failures |
 | Integration (`:test-integration`) | 17 tests, 0 failures |
-| UI (`:test-ui-headless`) | 504 tests, 0 failures |
-| 200-seed sweeps | the output walk, trigger, vibe, history, transport, effect registry and safety: 0 failures |
+| UI (`:test-ui-headless`) | 510 tests, 0 failures |
+| 200-seed sweeps | the output walk, trigger, vibe, history and transport: 0 failures. The effect registry and safety sweeps passed on `92ef8371`, just before master's merge, which changed neither `animation/` nor the safety stage |
 
 **Found on the way, already on master and still open:**
 - `clj -M:mac-arm:test-timing` fails three tests at `426648c2` too, the same way. No CI job runs them (06 #3), and item 0.9 would surface them:
