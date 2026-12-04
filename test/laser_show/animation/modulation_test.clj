@@ -1004,11 +1004,29 @@
       (is (approx= 10.0 (eval-midi config {:input-values {}})))
       (is (approx= 10.0 (eval-midi config {})))
 
-      ;; Fallback between 0-based and 1-based channels
-      (let [config-ch1 {:type :midi :channel 1 :cc 1 :min 10.0 :max 50.0}
-            config-ch0 {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}]
+      ;; Channel 1 is MIDI channel 1, the store's 0, with no fallback
+      ;; between the two (midi-channel-is-the-editors-channel-test)
+      (let [config-ch1 {:type :midi :channel 1 :cc 1 :min 10.0 :max 50.0}]
         (is (approx= 50.0 (eval-midi config-ch1 {:input-values {[:midi 0 1] 1.0}})))
-        (is (approx= 50.0 (eval-midi config-ch0 {:input-values {[:midi 1 1] 1.0}})))))))
+        (is (approx= 10.0 (eval-midi config-ch1 {:input-values {[:midi 1 1] 1.0}})) "MIDI channel 2 is another channel")))))
+
+(deftest midi-channel-is-the-editors-channel-test
+  ;; The editor offers Channel 1-16 (modulators.clj's midi-params), and the
+  ;; input store keys a CC by midi-clj's channel, 0-15 (input.midi, the
+  ;; input mapper): Channel n is the store's n - 1. It read the editor's n,
+  ;; with a fallback between 1 and 0 (review 03 #5)
+  (let [eval-midi (get mod-eval/modulator-evaluators :midi)
+        cc (fn [channel] {:type :midi :channel channel :cc 7 :min 0.0 :max 1.0})]
+    (doseq [[channel input why]
+            [[1 {[:midi 0 7] 0.8} "Channel 1 follows MIDI channel 1"]
+             [2 {[:midi 1 7] 0.8 [:midi 2 7] 0.3} "Channel 2 follows MIDI channel 2, not 3"]
+             [16 {[:midi 15 7] 0.8} "Channel 16 follows MIDI channel 16"]
+             [1 {[:midi 0 7] 0.8 [:midi 1 7] 0.3} "Channel 1 follows MIDI channel 1, not 2"]
+             [0 {[:midi 0 7] 0.8} "a hand-made :channel 0 reads MIDI channel 1, as it did"]]]
+      (is (approx= 0.8 (eval-midi (cc channel) {:input-values input}) 1e-9) why))
+    (testing "nothing on its own channel: its :min, whatever another channel sends"
+      (is (approx= 0.0 (eval-midi (cc 2) {:input-values {[:midi 2 7] 0.8 [:midi 0 7] 0.8}}) 1e-9))
+      (is (approx= 0.0 (eval-midi (cc 16) {:input-values {[:midi 16 7] 0.8}}) 1e-9)))))
 
 (deftest osc-modulator-evaluation-test
   (testing "OSC modulator evaluation with path and channel/control routing"
@@ -1228,7 +1246,7 @@
     (is (= [:chase nil "8"] (mapv #(mod/within % -5.0 5.0) [:chase nil "8"])))))
 
 (deftest a-bounded-modulator-is-clamped-wherever-it-is-evaluated-test
-  (let [ctx (mod/make-context {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 1 7] 1.0}})
+  (let [ctx (mod/make-context {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
         cc (fn [hi] {:type :midi :channel 1 :cc 7 :min 0.0 :max hi})]
     (is (= 10.0 (mod/evaluate-modulator (cc 10.0) ctx)) "unbound, as it gives")
     (is (= 5.0 (mod/evaluate-modulator (mod/bounded (cc 10.0) nil 5.0) ctx)))

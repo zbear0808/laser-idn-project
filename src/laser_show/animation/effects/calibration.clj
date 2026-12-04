@@ -16,33 +16,50 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn- curve-value
-  "The LUT value for a normalized channel value. NaN stays NaN, so the frame
-   sanitiser drops the point instead of the curve lighting it."
-  [lut ^double v]
+  "The curve's value at a normalized channel value v: its LUT (256 entries
+   for 0, 1/255 … 1) interpolated between the two entries around v · 255,
+   so identity curves give v back and every level of a fade stays its own
+   (review 03 #2: the entry at ⌊v · 255⌋ took 0.5 to 0.498 and 0.0039 to
+   black). v outside [0, 1] is its end; the value stays in [0, 1]. NaN
+   stays NaN, so the frame sanitiser drops the point instead of the curve
+   lighting it."
+  ^double [lut ^double v]
   (if (Double/isNaN v)
     v
-    (nth lut (long (Math/min 255.0 (Math/max 0.0 (* v 255.0)))))))
+    (let [p (* 255.0 (Math/min 1.0 (Math/max 0.0 v)))
+          i (long p)]
+      (if (>= i 255)
+        (double (nth lut 255))
+        (let [a (double (nth lut i))
+              b (double (nth lut (inc i)))]
+          (Math/min 1.0 (Math/max 0.0 (+ a (* (- p (double i)) (- b a))))))))))
 
-(defn- rgb-curves-xf [time-ms bpm params ctx]
+(defn- rgb-curves-xf
+  "Each channel through its curve's LUT (curve-value); when all three
+   curves are the identity (curves/identity-curve?), clojure.core/identity,
+   a transducer that adds no step: no LUT built, no point made."
+  [time-ms bpm params ctx]
   (let [resolved (effects/resolve-params-global params time-ms bpm ctx)
         ;; Get control points with defaults (normalized 0.0-1.0)
         r-points (or (:r-curve-points resolved) [[0.0 0.0] [1.0 1.0]])
         g-points (or (:g-curve-points resolved) [[0.0 0.0] [1.0 1.0]])
-        b-points (or (:b-curve-points resolved) [[0.0 0.0] [1.0 1.0]])
-        ;; Generate LUTs (returns 256-entry vector of normalized values)
-        r-lut (curves/generate-curve-lut r-points)
-        g-lut (curves/generate-curve-lut g-points)
-        b-lut (curves/generate-curve-lut b-points)]
-    (map (fn [pt]
-           ;; Blanked points stay dark, even when a curve's low end is raised
-           (if (t/blanked? pt)
-             pt
-             ;; r, g, b are normalized 0.0-1.0, convert to LUT index
-             (let [r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))]
-               (t/update-point-rgb pt
-                 (curve-value r-lut r)
-                 (curve-value g-lut g)
-                 (curve-value b-lut b))))))))
+        b-points (or (:b-curve-points resolved) [[0.0 0.0] [1.0 1.0]])]
+    (if (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
+      identity
+      (let [;; Generate LUTs (returns 256-entry vector of normalized values)
+            r-lut (curves/generate-curve-lut r-points)
+            g-lut (curves/generate-curve-lut g-points)
+            b-lut (curves/generate-curve-lut b-points)]
+        (map (fn [pt]
+               ;; Blanked points stay dark, even when a curve's low end is raised
+               (if (t/blanked? pt)
+                 pt
+                 ;; The point is made here, not with t/update-point-rgb: the
+                 ;; values are in [0, 1] already, and each is boxed once
+                 [(pt t/X) (pt t/Y)
+                  (curve-value r-lut (double (pt t/R)))
+                  (curve-value g-lut (double (pt t/G)))
+                  (curve-value b-lut (double (pt t/B)))])))))))
 
 (effects/register-effect!
  {:id :rgb-curves

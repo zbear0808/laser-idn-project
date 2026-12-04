@@ -7,7 +7,9 @@
    that follows timecode); timecode running, stopping and jumping; a CDJ
    playing, pausing and seeking a show that follows it, and loading a
    track no show has; Follow Timecode and CDJ sync switched; Undo and
-   Redo; and the show clock's ticks (show-time/step, pure) with their
+   Redo; a foreign file's show, its tempo text or its loop without a start
+   (review 03 #4), played beside the others; and the show clock's ticks
+   (show-time/step, pure) with their
    reports, some held back and delivered late, some delivered twice. Every
    event goes through the real pipeline, and a chase report reads the
    clock's runtime as it is when the report is handled
@@ -25,7 +27,9 @@
    - every show's switched-on loop stays inside the show (one switched off
      may wait past its end until it is switched on again);
    - every playhead (show-time/positions) stays in [0, length] of its
-     timeline.
+     timeline;
+   - at every tick, every run playing but the foreign show's moves on: a
+     malformed show stops only itself.
    A failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
    TRANSPORT_FUZZ_SEEDS=<n> for seeds 1 to n."
@@ -69,6 +73,11 @@
 (def ^:private manual-shows [short-show long-show])
 (def ^:private all-shows [short-show long-show mtc-show cdj-show])
 
+(def ^:private d-foreign-show
+  "A show from a hand-edited or foreign file, which the malform step breaks
+   and plays; no other step edits it."
+  #uuid "00000000-0000-0000-0000-0000000000a5")
+
 (def ^:private session #uuid "00000000-0000-0000-0000-000000000d11")
 
 (def ^:private grid-cells
@@ -85,15 +94,18 @@
                                        [2 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3604.0
                                                         :timeline/tempo-bpm 120.0 :timeline/length 8.0})})
       ;; A show of 2 beats (1 s at 120 BPM), one of 32 beats looping over
-      ;; beats 4-8, one following timecode over [3600, 3608) s, and one
-      ;; following the CDJ that plays Strobe: 64 beats at 128 BPM from 120 ms
+      ;; beats 4-8, one following timecode over [3600, 3608) s, one
+      ;; following the CDJ that plays Strobe: 64 beats at 128 BPM from 120 ms,
+      ;; and the foreign file's, 16 beats looping over beats 0-4 until it breaks
       (assoc-in [:chains :shows] {short-show (timeline {:name "Short" :timeline/tempo-bpm 120.0 :timeline/length 2.0})
                                   long-show (timeline {:name "Long" :timeline/length 32.0
                                                        :loop {:enabled? true :start 4.0 :duration 4.0}})
                                   mtc-show (timeline {:name "Timecode" :timeline/chase :mtc :timeline/tc-start 3600.0
                                                       :timeline/tempo-bpm 120.0 :timeline/length 16.0})
                                   cdj-show (timeline {:name "Strobe" :timeline/chase :djlink :timeline/tempo-bpm 128.0
-                                                      :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})})
+                                                      :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})
+                                  d-foreign-show (timeline {:name "Foreign" :timeline/tempo-bpm 100.0 :timeline/length 16.0
+                                                          :loop {:enabled? true :start 0.0 :duration 4.0}})})
       (assoc-in [:backend :djlink :session] session)
       (history/mark-clean)))
 
@@ -242,6 +254,22 @@
         :when (and enabled? (> (+ (double start) (double duration)) (+ (double length) 1e-9)))]
     (str "the loop of " id " runs to " (+ (double start) (double duration)) ", past the show's end at " length)))
 
+(defn- d-stalled-problems
+  "Every run a tick stepped from (before) and to (after), playing (not
+   paused now, not ended before) with no restart applied at that tick, its
+   milliseconds on: all but the foreign show's, which the malform step
+   breaks (review 03 #4)."
+  [before after]
+  (when (= (get-in before [:applied :restart]) (get-in after [:applied :restart]))
+    (for [[id run] (:runs after)
+          :let [was (get-in before [:runs id])]
+          :when (and was
+                     (not= (shows/play-key d-foreign-show) (:cell run))
+                     (not (:paused? run))
+                     (not (:ended? was))
+                     (not (> (double (:accumulated-ms run)) (double (:accumulated-ms was)))))]
+      (str "the run at " (:cell run) " stopped moving at " (:accumulated-ms run) " ms"))))
+
 (defn- tick
   "[world problems] after n ticks of the show clock: each reads app state,
    the timecode (running on as the ticks go) and the CDJ, and its reports
@@ -268,7 +296,9 @@
                                 held)]
        [(-> w
             (update :late #(vec (take-last 40 (into % held)))))
-        (into problems (playhead-problems (:state w) runtime))]))
+        (-> problems
+            (into (playhead-problems (:state w) runtime))
+            (into (d-stalled-problems rt runtime)))]))
    [world []]
    (range n)))
 
@@ -303,7 +333,9 @@
   "A random step: {:kind :event :event e}, {:kind :tick :n :seed},
    {:kind :mtc :mtc}, {:kind :deck :track :playing? :ms}, {:kind :late
    :back i :of type} (the ith report from the newest the clock made, of
-   that type if given), or {:kind
+   that type if given), {:kind :malform :tempo?} (the foreign show's tempo
+   made text, or its loop's start taken away, then the show played), or
+   {:kind
    :quiet}: everything played by hand stopped, so the transport is free
    again. Events include a show's length set (length-event) and its loop
    edited (loop-event)."
@@ -313,7 +345,8 @@
         [c r] (one-of rng grid-cells)
         r100 (.nextInt rng 100)]
     (cond
-      (< r100 25) {:kind :tick :n (inc (.nextInt rng 40)) :seed (.nextLong rng)}
+      (< r100 24) {:kind :tick :n (inc (.nextInt rng 40)) :seed (.nextLong rng)}
+      (< r100 25) {:kind :malform :tempo? (.nextBoolean rng)}
       (< r100 35) (event {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})
       (< r100 55) (let [id (show)]
                     (event (case (.nextInt rng 6)
@@ -361,6 +394,11 @@
                 [world []]
                 (deliver-report world (nth late i) t (:rt world) false)))
       :mtc [(assoc world :mtc (:mtc step)) []]
+      :malform (let [broken (update-in (:state world) (shows/show-path d-foreign-show)
+                                       #(if (:tempo? step)
+                                          (assoc % :timeline/tempo-bpm "fast")
+                                          (assoc % :loop {:enabled? true :start nil :duration 4.0})))]
+                 [(assoc world :state (run broken {:event/type :timeline/play :show-id d-foreign-show} t)) []])
       :quiet (reduce (fn [[w problems] e]
                        (let [before (:state w)
                              after (run before e t)]

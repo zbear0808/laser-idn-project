@@ -316,6 +316,15 @@
                      state
                      show-time/status-paths)})
 
+(defn- handle-show-clock-run-failed
+  "The show clock couldn't step the run at key cell (a grid cell or a show,
+   timeline.shows): a value in its cue threw, so the run stays where it is
+   and the others go on (show-time's advance), and :message says why; nil:
+   it goes on again, or went. The output error under [:run cell] says so
+   (:output/error), rate-limited as every output error is. No app state."
+  [{:keys [cell message]}]
+  {:output/error {:key [:run cell] :message message}})
+
 
 ;; Link Settings Events
 
@@ -448,6 +457,7 @@
     :show-clock/status (handle-show-clock-status event)
     :show-clock/zone-map-due (handle-show-clock-zone-map-due event)
     :show-clock/pattern-due (handle-show-clock-pattern-due event)
+    :show-clock/run-failed (handle-show-clock-run-failed event)
     
     ;; Link sync events
     :timing/toggle-link-sync (handle-timing-toggle-link-sync event)

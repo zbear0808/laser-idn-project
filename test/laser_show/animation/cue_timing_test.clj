@@ -33,6 +33,24 @@
     (let [r (tick (assoc (timeline-at 16.0) :ended? true) 1.0 {:length 16.0} no-loop)]
       (is (= 16.0 (:accumulated-beats r))))))
 
+(deftest a-loop-that-isnt-numbers-is-off-test
+  ;; A hand-edited or foreign file's loop; the show clock adds its start
+  ;; and duration every tick (review 03 #4)
+  (let [step (fn [lp] (:accumulated-beats (tick (timeline-at 3.0) 1.0 {:length 16.0} lp)))]
+    (is (== 0.0 (step {:enabled? true :start 0.0 :duration 4.0})) "a loop over beats 0-4 takes 3 + 1 back to 0")
+    (testing "one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
+      (doseq [lp [{:enabled? true :start nil :duration 4.0}
+                  {:enabled? true :start "0" :duration 4.0}
+                  {:enabled? true :start 0.0}
+                  {:enabled? true :start 0.0 :duration :four}
+                  {:enabled? true :start 0.0 :duration ##NaN}
+                  {:enabled? true :start ##-Inf :duration 4.0}
+                  {:enabled? true :start 0.0 :duration ##Inf}]]
+        (is (== 4.0 (step lp)) (pr-str lp))))
+    (testing "whole numbers and ratios are numbers"
+      (is (== 0.0 (step {:enabled? true :start 0 :duration 4})))
+      (is (== 0.5 (step {:enabled? true :start 1/2 :duration 7/2})) "3 + 1 reaches its end at 4: back at its start"))))
+
 (deftest a-held-timeline-past-its-length-moves-to-it-test
   (testing "its show made shorter under it: a paused one moves to the new end, still paused"
     (let [r (tick (assoc (timeline-at 10.0) :paused? true) 0.5 {:length 6.0} no-loop)]

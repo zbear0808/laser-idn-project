@@ -31,7 +31,9 @@
    as events: a run's end (a timeline's, or a vibe cue's decay, with the
    restart and seek ids of the position that ended) and timecode taking a
    key over or letting go of it, naming the show, the cue's version and the
-   owner it found there (:show-clock/cue-ended, :show-clock/chase),
+   owner it found there (:show-clock/cue-ended, :show-clock/chase), a run it
+   couldn't step, by its key (:show-clock/run-failed: a value in its cue that
+   threw; the run stays where it is and the others go on),
    auto-advance's arm and advance and a stuck key's release
    (laser-show.vibes.rotation and .watchdog, with their own memory,
    :vibe-sent),
@@ -41,6 +43,7 @@
    (views/components/clock_view.clj)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.pulses :as pulses]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.util :as u]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.state.extractors :as ex]
@@ -69,7 +72,8 @@
    :vibe-sent {}})
 
 (defonce ^{:doc "Show time ({:tick :t0-ns :global :pulse-clock :pulses {source stamp}
-                 :runs {run-id timing} :chase {key timing, with its :chase-id,
+                 :runs {run-id timing} :failed {key message} (the runs that threw
+                 at the last tick, advance; none, no key) :chase {key timing, with its :chase-id,
                  :start and :source (:mtc, or :djlink with :player and :deck)}
                  :applied {kind request-id}
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
@@ -195,21 +199,40 @@
 
 (def ^:private no-loop {:enabled? false :start 0.0 :duration 4.0})
 
+(defn- advance-run
+  "run one tick on to now-ms, at its cue's tempo, loop and timeline length."
+  [run state bpm resync-rate now-ms]
+  (let [chain (shows/cue-at state (:cell run))]
+    (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
+                                  (get chain :loop no-loop)
+                                  (when (and (:timeline? run) chain)
+                                    (playback/timeline-cfg chain)))))
+
 (defn- advance
   "Every clock to now-ms: the global clock and the pulse clock at the global
-   BPM, each run at its cue's tempo, loop and timeline length."
+   BPM, each run at its cue's tempo, loop and timeline length. A run that
+   throws, at a value in its cue the coercions don't take (cue-timing/finite,
+   playback/cue-bpm), stays where it is, its clock at now-ms so that it goes
+   on from there once it can, and the others advance as ever: :failed is
+   {key message} of the runs that threw at this tick, absent when none did
+   (review 03 #4)."
   [runtime state bpm now-ms]
-  (let [resync-rate (ex/resync-rate state)]
-    (-> runtime
-        (update :global cue-timing/update-global-clock now-ms bpm resync-rate)
-        (update :pulse-clock cue-timing/update-global-clock now-ms bpm resync-rate)
-        (update :runs update-vals
-                (fn [run]
-                  (let [chain (shows/cue-at state (:cell run))]
-                    (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
-                                                  (get chain :loop no-loop)
-                                                  (when (and (:timeline? run) chain)
-                                                    (playback/timeline-cfg chain)))))))))
+  (let [resync-rate (ex/resync-rate state)
+        failed (volatile! nil)
+        runs (update-vals (:runs runtime)
+                          (fn [run]
+                            (try
+                              (advance-run run state bpm resync-rate now-ms)
+                              (catch Throwable e
+                                (vswap! failed assoc (:cell run) (output-errors/message e))
+                                (assoc run :last-frame-time now-ms)))))
+        rt (-> runtime
+               (update :global cue-timing/update-global-clock now-ms bpm resync-rate)
+               (update :pulse-clock cue-timing/update-global-clock now-ms bpm resync-rate)
+               (assoc :runs runs))]
+    (if-let [f @failed]
+      (assoc rt :failed f)
+      (dissoc rt :failed))))
 
 (defn- document-id
   "The show open in state ([:project :document-id], state.domains)."
@@ -334,16 +357,27 @@
                 (and (some? version) (some? (:run intent))) (assoc report :active? false))))
           ks)))
 
+(defn- run-reports
+  "A :show-clock/run-failed for each key whose run threw at this tick
+   (failed, advance's :failed), with why, and one with :message nil for
+   each key of was (the tick before's) that doesn't now: its run goes on
+   again, or went. In shows/key-order."
+  [failed was]
+  (when (or (seq failed) (seq was))
+    (for [k (sort shows/key-order (distinct (concat (keys failed) (keys was))))]
+      {:event/type :show-clock/run-failed :cell k :message (get failed k)})))
+
 (defn- pending-reports
   "What app state needs to hear now: runs that ended (a timeline at its end,
    a decay after its beats) while their intent is still there, each with the
    ids of the restart and seek that put it where it ended
    (cue-timing/position-ids of state, the snapshot this step applied),
-   where timecode takes a key over or lets go of it (chase-reports), and a
+   where timecode takes a key over or lets go of it (chase-reports), a
    zone map switch whose beat the global clock has reached (zones plan Z4:
    the tick routes by it already, and the report lands it in app state),
-   and a pattern pads' switch likewise (zones plan Z5)."
-  [runtime state]
+   a pattern pads' switch likewise (zones plan Z5), and the runs that
+   threw, or did at the tick before, failed-before (run-reports)."
+  [runtime state failed-before]
   (let [intents (or (get-in state [:playback :active-cues]) {})
         pending (get-in state [:zone-map :pending])
         style-pending (get-in state [:pattern-pads :pending])
@@ -357,7 +391,8 @@
            :when (and (:ended? run) (= run-id (get-in intents [(:cell run) :run])))]
        {:event/type :show-clock/cue-ended :cell (:cell run) :run run-id
         :position-ids (cue-timing/position-ids (:playback state) (:cell run))})
-     (chase-reports runtime state))))
+     (chase-reports runtime state)
+     (run-reports (:failed runtime) failed-before))))
 
 (defn due-reports
   "[sent' reports]: each of pending goes out unless the same report went out
@@ -401,7 +436,8 @@
    Pure: returns {:runtime r :reports [event …]}. In order:
    1. requests not applied yet (restart, align, shift);
    2. runs: started, moved, paused, seeked or dropped to match the intents;
-   3. every clock advanced to now-ms;
+   3. every clock advanced to now-ms (advance: a run that throws stays where
+      it is, and the others go on);
    4. the presses stamped on the pulse clock (pulses/stamp), so a press and
       the cue it starts reach the render at the same tick;
    5. the timelines following timecode or the CDJs set from them (chase):
@@ -420,7 +456,7 @@
                (stamp-pulses state)
                (chase state inputs bpm now-ms)
                (update :tick inc))
-        [sent reports] (due-reports (:sent rt) (pending-reports rt state) now-ms)]
+        [sent reports] (due-reports (:sent rt) (pending-reports rt state (:failed runtime)) now-ms)]
     {:runtime (assoc rt :sent sent)
      :reports reports}))
 

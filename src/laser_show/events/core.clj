@@ -98,6 +98,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as safety-guard]
             [laser-show.events.show-lock :as show-lock]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
             [laser-show.common.util :as u]
@@ -913,6 +914,15 @@
   [_ dispatch]
   (output-runtime/submit-stop! dispatch))
 
+(defn- effect-output-error
+  "Effect that sets an output error, {:key k :message m}: a message
+   reports it (output-errors/report!, logged at most once per 10 s per
+   key), nil clears it (output-errors/ok!)."
+  [{:keys [key message]} _dispatch]
+  (if (some? message)
+    (output-errors/report! key message)
+    (output-errors/ok! key)))
+
 
 ;; Wrapped Event Handler
 
@@ -1140,6 +1150,8 @@
      later through dispatch (later, output-status thread)
    - :multi-engine/stop - queue a stop of every engine on the output thread
    - :output/write-status - store the output status at its path only
+   - :output/error - report an output error ({:key :message}), or clear it
+     (:message nil)
    - :project/save - write project zip to disk, then :project/mark-clean (inline)
    - :project/load - read project zip from disk, then :on-loaded (inline)
    - :rig/write - hand the rig file's contents to the rig writer; :rig/written
@@ -1192,6 +1204,7 @@
     :multi-engine/stop effect-output-stop
     :multi-engine/refresh effect-output-sync
     :output/write-status effect-output-write-status
+    :output/error effect-output-error
     ;; Project persistence
     :project/save effect-save-project
     :project/load effect-load-project

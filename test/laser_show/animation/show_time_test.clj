@@ -682,6 +682,57 @@
   (is (close? 1.0 (beats (run-at (:runtime start) 1000.0 2000.0) TL))
       "1 s at the locked 60 BPM = 1 beat, not 3"))
 
+(deftest a-malformed-cue-stops-only-itself-test
+  ;; A hand-edited or foreign file can hold any value: one show's stopped
+  ;; the clock for every laser (review 03 #4)
+  (let [odd #uuid "00000000-0000-0000-0000-0000000000a9"
+        ODD (shows/play-key odd)
+        play-both! (fn [odd-show]
+                     (init! {} {tl (timeline {}) odd odd-show})
+                     (handle! {:event/type :timeline/play :show-id tl})
+                     (handle! {:event/type :timeline/play :show-id odd}))
+        text-length! #(state/swap-state! assoc-in [:chains :shows odd :timeline/length] "16")]
+    (testing "a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
+      (doseq [odd-show [(timeline {:timeline/tempo-bpm "fast"})
+                        (timeline {:loop {:enabled? true :start nil :duration 4.0}})]]
+        (play-both! odd-show)
+        (let [{rt :runtime reports :reports} (step (run-at (:runtime start) 0.0) 1000.0)]
+          (is (close? 2.0 (beats rt TL)))
+          (is (close? 2.0 (beats rt ODD)) "1 s at the global 120 BPM")
+          (is (empty? reports))
+          (is (nil? (:failed rt))))))
+    (testing "a value no coercion knows (its length as text): that run stays where it is and is reported by its key, the good one moves on"
+      (play-both! (timeline {}))
+      (text-length!)
+      (let [{rt1 :runtime r1 :reports} (step (run-at (:runtime start) 0.0) 500.0)
+            {rt2 :runtime r2 :reports} (step rt1 600.0)
+            {rt3 :runtime r3 :reports} (step rt2 800.0)
+            [failed] r1]
+        (is (close? 1.0 (beats rt1 TL)) "the good show moved on")
+        (is (close? 0.0 (beats rt1 ODD)) "the odd one stays at its start")
+        (is (= [:show-clock/run-failed ODD] ((juxt :event/type :cell) failed)))
+        (is (re-find #"ClassCastException" (str (:message failed))))
+        (is (= [{ODD (:message failed)} 1] [(:failed rt1) (count r1)]))
+        (is (empty? r2) "at most every 250 ms while it fails")
+        (is (= [failed] r3) "and then again")
+        (is (= #{TL ODD} (set (map :cell (show-time/active-runs (state/get-raw-state) rt3)))) "both are still drawn")
+        (testing "mended, it moves on from where it stayed, and the report says it runs again, once"
+          (state/swap-state! assoc-in [:chains :shows odd :timeline/length] 16.0)
+          (let [{rt4 :runtime r4 :reports} (step rt3 900.0)
+                {r5 :reports} (step rt4 1200.0)]
+            (is (close? 0.2 (beats rt4 ODD)) "the 100 ms since its last tick, not the 900 ms since it started")
+            (is (= [{:event/type :show-clock/run-failed :cell ODD :message nil}] r4))
+            (is (empty? r5))
+            (is (nil? (:failed rt4)))))))
+    (testing "a failing run that stops says so too"
+      (play-both! (timeline {}))
+      (text-length!)
+      (let [rt1 (run-at (:runtime start) 0.0)]
+        (handle! {:event/type :timeline/stop :show-id odd})
+        (let [{rt2 :runtime r2 :reports} (step rt1 100.0)]
+          (is (= [{:event/type :show-clock/run-failed :cell ODD :message nil}] r2))
+          (is (= [nil [TL]] [(:failed rt2) (keys (show-time/positions rt2))])))))))
+
 (deftest chasing-timeline-follows-mtc-test
   (init! {[0 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3600.0 :timeline/tempo-bpm 120.0
                            :timeline/length 64.0})})

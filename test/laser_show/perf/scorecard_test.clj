@@ -7,6 +7,10 @@
    - chain-1fx: effects/apply-effect-chain on 1,000 points, one Intensity;
    - chain-4fx: the same with Intensity, Scale, Rotation and Hue Shift,
      probe v17's chain (plans/2026-11-19-zones/probes/vibe_probes_test.clj);
+   - calibration: the same with the calibration chain a new projector
+     starts with (projector handlers' DEFAULT_PROJECTOR_EFFECTS: identity
+     RGB Curves and an identity Corner Pin), which each projector's engine
+     runs on every frame it sends (multi-engine's apply-projector-effects);
    - encode: what an engine does to a frame before it sends it
      (frame-rules/sanitize-frame, stream/frame->packet,
      hello/wrap-channel-message), 1,000 points;
@@ -36,6 +40,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
@@ -43,6 +48,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.projector :as projector]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
@@ -236,6 +242,7 @@
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
+   [:calibration (chain projector/DEFAULT_PROJECTOR_EFFECTS)]
    [:encode (encode)]
    [:tick (tick)]
    [:projector-frame (b-projector-frame nil nil)]
@@ -344,6 +351,7 @@
           (report results baselines (str "recorded on " recorded-on))
           (testing "the inputs are what the metrics say"
             (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
+            (is (every? (comp effects/get-effect :effect-id) projector/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
             (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
             (is (= (+ 4 8 4 (* 8 1001)) (get-in by-metric [:encode :floor :bytes]))
                 "encode's packet: a dark point in front, then the 1,000")

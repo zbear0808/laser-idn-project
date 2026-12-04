@@ -9,6 +9,7 @@
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {:chain-1fx 319986
                   :chain-4fx 1970722
+                  :calibration 1105746
                   :encode 488930
                   :tick 10352381
                   ;; One laser's frame of a tick (04 #14): counted on macOS

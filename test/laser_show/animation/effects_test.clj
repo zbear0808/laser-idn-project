@@ -464,6 +464,41 @@
         (is (= 5 (get-in (oe/snapshot) [[:effect :test-fails-to-build-1] :count])))
         (is (= 1 (count (error-log-entries))) "logged once, not every frame")))))
 
+(deftest a-nan-parameter-is-reported-once-per-effect-test
+  ;; Only a hand-edited file holds ##NaN. It darkens the effect's points
+  ;; (within and u/clamp keep NaN, and the sanitizer drops them), so the
+  ;; effect still runs, and it is reported as a throw is, under its own key
+  ;; (review 03 #16)
+  (oe/clear!)
+  (try
+    (log-test/with-log
+      (let [frame [[0.0 0.0 1.0 1.0 1.0]]
+            dim (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
+            chain! (fn [& fx] (effects/apply-effect-chain frame {:effects (vec fx)}))]
+        (testing "a NaN amount: the point goes dark as before, and [:effect-params id] says why"
+          (is (Double/isNaN (double (nth (first (chain! (dim :a ##NaN))) 2))))
+          (is (= #{[:effect-params :a]} (set (keys (oe/snapshot)))))
+          (is (re-find #"Intensity" (:message (get (oe/snapshot) [:effect-params :a])))))
+        (testing "every frame it stays NaN counts again, under the one key, logged once"
+          (chain! (dim :a ##NaN))
+          (chain! (dim :a ##NaN))
+          (is (= 3 (get-in (oe/snapshot) [[:effect-params :a] :count])))
+          (is (= 1 (count (error-log-entries)))))
+        (testing "a NaN among a modulator's numbers, or a keyframe's, each under its own key"
+          (chain! (dim :b {:type :sine :min ##NaN :max 1.0 :period 1.0})
+                  (assoc (dim :c 1.0) :keyframe-modulator {:enabled? true :driver :time :period 4.0
+                                                           :keyframes [{:position 0.0 :params {:amount 1.0}}
+                                                                       {:position 1.0 :params {:amount ##NaN}}]}))
+          (is (= #{[:effect-params :a] [:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
+        (testing "a number again: cleared, and the chain as it was"
+          (is (= [[0.0 0.0 0.5 0.5 0.5]] (chain! (dim :a 0.5))))
+          (is (= #{[:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
+        (testing "a switched-off effect is never read, nor reported"
+          (oe/clear!)
+          (chain! (assoc (dim :d ##NaN) :enabled? false))
+          (is (= {} (oe/snapshot))))))
+    (finally (oe/clear!))))
+
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
     (let [frame (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
@@ -632,8 +667,8 @@
 ;; -5 to 5
 
 (def ^:private cc-7-up
-  "A timing context with MIDI CC 7 on channel 1 all the way up."
-  {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 1 7] 1.0}})
+  "A timing context with MIDI CC 7 on channel 1 (the store's 0) all the way up."
+  {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
 
 (defn- cc-7 [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
 
@@ -686,6 +721,62 @@
                                {:type :step :active? true :source :hit :values [315.0 45.0] :order :up :wrap? true :glide 1.0}
                                {:count 3 :beats 0.75}))
         "Rotation from 315 up to 45: past 360 it goes on from 0, not held at 360")))
+
+
+;; Spatial keyframes keep an effect's choice parameters (review 03 #7): every
+;; key of the keyframes became a per-point config, so Trace Fade's Time Unit,
+;; Direction and Wave Shape got maps, and a value that isn't a number threw
+;; and skipped the whole effect
+
+(def ^:private d-trace-params
+  "Trace Fade in seconds and in reverse, as its editor writes it."
+  {:time-unit :seconds :direction :reverse :wave-shape :smooth :period 2.0 :tail-length 0.3 :min-brightness 0.0})
+
+(defn- d-trace-frames
+  "A row of ten white points through Trace Fade with params, under the
+   point-index keyframes given (none: nil), at each of the times (ms, at
+   120 BPM)."
+  [params keyframes times]
+  (let [frame (mapv (fn [i] [(- (* i 0.2) 0.9) 0.0 1.0 1.0 1.0]) (range 10))]
+    (oe/clear!)
+    (vec (for [ms times]
+           (effects/apply-effect-chain frame
+                                       {:effects [(cond-> {:id :tf :effect-id :trace-fade :enabled? true :params params}
+                                                    keyframes (assoc :keyframe-modulator {:enabled? true :driver :point-index
+                                                                                          :keyframes keyframes}))]}
+                                       {:time-ms ms :bpm 120.0 :accumulated-ms ms
+                                        :accumulated-beats (/ ms 500.0) :effective-beats (/ ms 500.0)})))))
+
+(defn- d-same-frames? [a b]
+  (and (= (count a) (count b))
+       (every? true? (map (fn [fa fb] (and (= (count fa) (count fb))
+                                           (every? true? (map (fn [p q] (every? true? (map #(< (Math/abs (- (double %1) (double %2))) 1e-9) p q)))
+                                                              fa fb))))
+                          a b))))
+
+(deftest spatial-keyframes-keep-choice-params-test
+  (let [times [0.0 250.0 700.0 1300.0]
+        plain (d-trace-frames d-trace-params nil times)
+        keyed (d-trace-frames d-trace-params [{:position 0.0 :params d-trace-params}
+                                              {:position 1.0 :params d-trace-params}]
+                              times)
+        errors (oe/snapshot)]
+    (is (= {} errors))
+    (is (d-same-frames? plain keyed) "identical keyframes: the frames of no keyframes, seconds and reverse kept")
+    (is (not= (d-trace-frames (assoc d-trace-params :time-unit :beats :direction :forward) nil times) plain)
+        "the choices change the frames, so the test can see them")))
+
+(deftest spatial-keyframe-with-a-non-number-skips-only-that-key-test
+  (let [times [0.0 250.0 700.0 1300.0]
+        kf (fn [period tail] {:params (assoc d-trace-params :period period :tail-length tail)})
+        frames (fn [p1 p2] (d-trace-frames d-trace-params [(assoc (kf 2.0 0.3) :position 0.0)
+                                                           (assoc (kf p1 p2) :position 1.0)]
+                                           times))
+        odd (frames "2" 0.6)]
+    (is (= {} (oe/snapshot)) "nothing failed")
+    (is (d-same-frames? (frames 2.0 0.6) odd)
+        "its Period is the first keyframe's 2.0, while its Tail Length still runs from 0.3 to 0.6 along the points")
+    (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) odd)) "the effect ran, with its animation")))
 
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)

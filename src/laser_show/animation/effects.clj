@@ -217,19 +217,29 @@
     (into #{} (mapcat (comp keys :params) keyframes))))
 
 (defn- create-spatial-keyframe-params
-  "Create synthetic per-point modulator configs for each param in a spatial keyframe.
-   These configs will be processed by make-param-resolver for per-point evaluation.
+  "The params a spatial keyframe animation gives an effect: each key whose
+   value is a number in every keyframe as a synthetic per-point modulator
+   config, which make-param-resolver evaluates at each point; every other
+   key (a choice, a flag) as it is in the first keyframe (the editor keeps
+   them in position order), for the effect reads such a value straight
+   from its params, and only numbers interpolate (review 03 #7).
    
-   Returns: Map of {param-key -> unified-keyframe-param-config}"
+   Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
   [keyframe-mod]
-  (let [param-keys (extract-keyframe-param-keys keyframe-mod)]
+  (let [keyframes (get keyframe-mod :keyframes [])
+        first-params (:params (first keyframes))]
     (into {}
-          (map (fn [k]
-                 [k {:type :unified-keyframe-param
-                     :keyframe-mod keyframe-mod
-                     :param-key k
-                     :active? true}])
-               param-keys))))
+          (keep (fn [k]
+                  (cond
+                    (every? #(number? (get-in % [:params k])) keyframes)
+                    [k {:type :unified-keyframe-param
+                        :keyframe-mod keyframe-mod
+                        :param-key k
+                        :active? true}]
+
+                    (contains? first-params k)
+                    [k (get first-params k)])))
+          (extract-keyframe-param-keys keyframe-mod))))
 
 (def ^:private failed-to-build
   "Stands in for an effect whose transducer failed to build: it passes points through."
@@ -237,6 +247,54 @@
 
 (defn- effect-error-key [effect-instance]
   [:effect (or (:id effect-instance) (:effect-id effect-instance))])
+
+(defn- param-error-key [effect-instance]
+  [:effect-params (or (:id effect-instance) (:effect-id effect-instance))])
+
+(defn- nan-number? [x]
+  (and (number? x) (Double/isNaN (double x))))
+
+(defn- nan-value-step [_ _ v]
+  (if (nan-number? v) (reduced true) false))
+
+(defn- nan-param-step [_ k v]
+  (if (or (nan-number? v) (and (map? v) (reduce-kv nan-value-step false v)))
+    (reduced k)
+    nil))
+
+(defn- nan-keyframe-step [_ kf]
+  (let [params (:params kf)]
+    (if-let [k (when (map? params) (reduce-kv nan-param-step nil params))]
+      (reduced k)
+      nil)))
+
+(defn- nan-param
+  "The key of effect-instance's first parameter that is NaN, which only a
+   hand-edited file can hold: its value, or one of its modulator's numbers;
+   with its keyframes on, a keyframe's value. nil when none is."
+  [effect-instance]
+  (let [km (:keyframe-modulator effect-instance)
+        params (:params effect-instance)]
+    (cond
+      (and km (:enabled? km)) (reduce nan-keyframe-step nil (:keyframes km))
+      (map? params) (reduce-kv nan-param-step nil params))))
+
+(defn- nan-message [effect-def k]
+  (str (:name effect-def) ": "
+       (or (some #(when (= k (:key %)) (:label %)) (:parameters effect-def)) (pr-str k))
+       " is not a number (NaN), so its points go dark"))
+
+(defn- report-nan-param!
+  "Report effect-instance's NaN parameter under [:effect-params id], as a
+   failing effect is under [:effect id], or clear it once there is none.
+   The effect still runs: NaN darkens its points, and the sanitizer drops
+   them (review 03 #16). Not under [:effect id], which the chain clears
+   for every effect that runs."
+  [effect-instance effect-def]
+  (if-let [k (nan-param effect-instance)]
+    (oe/report! (param-error-key effect-instance) (nan-message effect-def k))
+    (when (oe/failing?)
+      (oe/ok! (param-error-key effect-instance)))))
 
 (defn- timing-of
   "The timing context in ctx: a frame context's :timing-ctx, or ctx itself
@@ -284,10 +342,12 @@
    the keyframe modulator's interpolated params are used instead of per-param modulators.
    
    For spatial keyframe drivers (point-index, pos-x, pos-y, radial), creates synthetic
-   per-point modulator configs that get evaluated per-point by make-param-resolver.
+   per-point modulator configs that get evaluated per-point by make-param-resolver,
+   for the keys that are numbers in every keyframe (create-spatial-keyframe-params).
 
    What a modulator or a keyframe animation gives a parameter stays inside
-   the :min and :max the effect declares for it (in-declared-ranges).
+   the :min and :max the effect declares for it (in-declared-ranges). A
+   parameter that is NaN is reported (report-nan-param!).
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
@@ -321,6 +381,7 @@
                             (:params effect-instance))
               
               merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
+          (report-nan-param! effect-instance effect-def)
           ;; Note: We pass merged-params (may contain modulators) to the transducer factory
           ;; The transducer is responsible for resolving them (either globally or per-point)
           ;; frame-ctx now includes :timing-ctx for modulator beat accumulation
