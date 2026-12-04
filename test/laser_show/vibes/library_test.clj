@@ -257,14 +257,24 @@
 
 (deftest each-laser-counts-for-the-audience-test
   (testing "zones revisions ZV4: a Map cycle over Each laser reaches a scanner in E, Each laser's lanes being its lasers"
+    ;; A scanner out of All is out of E too, so it never has an Each laser
+    ;; lane; and one in All is reached through Unison's All. The scanner's
+    ;; own group alone (own) leaves Unison out
     (let [s (-> (sweep-rig)
                 (assoc-in [:projectors :p5 :exclude-from-all?] false)
                 (assoc-in [:projectors :p5 :zone-groups] []))
-          fx? (fn [state] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] (cycle-fx [:map/each-laser])) [2 1]
-                                                (library/audience-groups state)))]
-      (is (true? (fx? s)) "Laser 5 scans the crowd and is the fifth laser of E")
-      (is (false? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] true))) "out of All, it isn't in E: no lane")
-      (is (true? (library/audience-cell? (on s :zone/e) [0 1])) "zone E reaches it"))))
+          own #{:auto.laser/p5}
+          fx? (fn [state groups] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] (cycle-fx [:map/each-laser])) [2 1]
+                                                       groups))]
+      (is (true? (fx? s own)) "Laser 5 scans the crowd and is the fifth laser of E")
+      (is (true? (fx? s (library/audience-groups s))))
+      (is (false? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] true) own)) "out of All, it isn't in E: no lane")
+      (is (true? (library/audience-cell? (on s :zone/e) [0 1])) "zone E reaches it")
+      (is (true? (library/audience-ref? s own :zone/e)) "through Each laser alone")
+      (is (false? (library/audience-ref? s own :zone/d)) "D goes to Laser 4")
+      (let [p4-off (assoc-in s [:projectors :p4 :enabled?] false)]
+        (is (false? (library/audience-ref? p4-off own :zone/e)) "Laser 4 off: Laser 5 is the fourth of E, so D's")
+        (is (true? (library/audience-ref? p4-off own :zone/d)))))))
 
 (deftest audience-fx-test
   (let [s (sweep-rig)
@@ -704,7 +714,12 @@
 (defn- aud-fuzz-problem
   "A zone the audience rule and the routing disagree on: the rule says it
    reaches the crowd (library/audience-ref?) exactly when, under some map
-   of the show, the routing sends it to the scanner; nil for none."
+   of the show, the routing sends it to the scanner; and map by map, its
+   lane there (rig/rig-map, as the rule reads it) is an audience group
+   exactly when that map's routing sends it to the scanner. A scanner in
+   All is reached through Unison's All, which answers the first for every
+   zone, and one out of All has no Each laser lane, so only the second
+   checks Each laser. nil for none."
   [steps]
   (let [state (aud-fuzz-state steps)
         groups (library/audience-groups state)
@@ -713,8 +728,17 @@
             (let [zone (targets/zone-ref i)
                   rule (library/audience-ref? state groups zone)
                   routed (boolean (some #(reaches-scanner? % zone) (zone-maps/all-maps state)))]
-              (when (not= rule routed)
-                {:problem (str (pr-str zone) ": the audience rule says " rule ", the routing " routed)})))
+              (or (when (not= rule routed)
+                    {:problem (str (pr-str zone) ": the audience rule says " rule ", the routing " routed)})
+                  (some (fn [m]
+                          (let [lane (targets/zone-lane (rig/rig-map state m) zone)
+                                rule (contains? groups lane)
+                                routed (boolean (reaches-scanner? m zone))]
+                            (when (not= rule routed)
+                              {:problem (str (pr-str zone) " under " (:name m) ": its lane " (pr-str lane)
+                                             (if rule " is" " isn't") " an audience group, the routing "
+                                             (if routed "reaches" "doesn't reach") " the scanner")})))
+                        (zone-maps/all-maps state)))))
           (range 20))))
 
 (deftest audience-rule-matches-what-the-routing-reaches-test
