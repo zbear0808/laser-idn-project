@@ -15,7 +15,9 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **What changed (2026-12-03):** the owner took the ★ of Q-ZV1 to Q-ZV6, and changed Q-ZV7: "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'" (§9). So ZV4 keeps the Each laser map, the scale tests (with a 100-laser rig whose lasers share a few groups and zones) and the timing probe, and the compact cards, the faster reordering, the laser submenus and the shared thumbnail timer wait (§10). Then the owner asked for the work to be built.
 
-**Next is** ZV4. ZV0 (`e041820f`), ZV1 (`0799fadb`), ZV2 (`feff2d1a`) and ZV3 (`8dd3ed20`) are done. Read §1 and §2, then your phase in §4. In all, about 5–7 days.
+**Next is** integrating it, then what is owed. Every phase is built, on stacked branches (ZV0 `e041820f`, ZV1 `0799fadb`, ZV2 `feff2d1a`, ZV3 `8dd3ed20`, ZV4 `0f6851c0`; `zones-revisions/zv4` holds them all), and the full suites passed once on ZV4's tree. Whoever integrates reviews the branch's whole diff, merges master into it and runs the suites on that tree (AGENTS.md). Still owed:
+- the timing probe run alone on a quiet machine, which decides whether §10's per-laser index is needed (ZV4's as-built note);
+- the real-projector check of ZV1 (R-1: one laser, a picture in each half, at 25 and 40 kpps, no flicker).
 
 | Phase | What you can do after it | Size | Needs |
 |---|---|---|---|
@@ -214,6 +216,35 @@ Branch `zones-revisions/zv4`, after ZV3: the Each laser map shares `zone_maps.cl
 **Tests:** `laser-show.routing.scale-test` NEW `each-laser-map-lanes-test`; `laser-show.routing.zone-maps-test` NEW `each-laser-is-a-built-in-test`; `laser-show.vibes.library-test` NEW `each-laser-counts-for-the-audience-test`; `laser-show.state.persistent-test/show-reopens-on-its-map-test` (:727) with Each laser. A fourth built-in is a fourth map pad and a fourth row in the map list: the zones UI tests (`laser-show.ui-test.zones-test`) run.
 
 **Sheets:** ZV0's [0 0] under Each laser, on 3 and on 8 lasers. **Done when** those pass and the probe's numbers are in the as-built note. If composing for 100 lasers takes more than about 1 ms of a laser's frame, or a cue-warnings run more than about 10 ms, a follow-up adds the per-laser index (§10).
+
+**Status:** Done in code (branch `zones-revisions/zv4`: `0b33ef47` red, `54ead52f` Each laser, `0f6851c0` the docs). **Owed:** the probe, run alone on a quiet machine (below).
+
+**As built (2026-12-03).** As planned for the reduced scope.
+- **The tests.** NEW `laser-show.test-support.rigs` (`rig-state`, `shared-rig`). NEW `laser-show.routing.scale-test`, 5 tests, 154 assertions:
+  - `fold-holds-from-1-to-100-lasers-test` checks spec §3 for every size and middle policy;
+  - `composition-holds-from-1-to-100-lasers-test` is seeded (`ZONES_FUZZ_SEED`/`ZONES_FUZZ_SEEDS`; 40, 12 or 4 worlds a size): at most 2 halves, each picture at most once in each region, never both whole and in a half, the points;
+  - `shared-zones-at-100-lasers-test` checks §7.4's table: 45, 30 and 30 lasers draw A, B and C, p43 draws A + B, one object under two zones is drawn once;
+  - `cue-warnings-at-100-lasers-test`;
+  - `each-laser-map-lanes-test`.
+- **Each laser.** `rig/map-lanes` gives a map's lanes on the rig. `routing`, `subs/zone-map` (through a NEW private `each-laser-lanes` sub) and the audience rule's NEW `rig-maps` (lazy, so the rig is read only when a search reaches Each laser) read it. Two deviations: `cycle-audience` (a Map cycle's maps) reads it too, and a copy of Each laser takes the lasers it has then as fixed lanes (`handle-duplicate`). The step grid's Every laser note names Each laser.
+- **What else changed because of the fourth built-in.** `map-pad-sub-test` lists it, `perform-test` counts 5 pads, `step-grid-test` and `subs-test` have the note's new words, and `persistent-test` reopens a show on Each laser.
+- **Tests:** `zone-maps-test` 15 tests, 159 assertions; `vibes.library-test` 31, 226 (NEW `each-laser-counts-for-the-audience-test`: under the audience rule Unison already sends every zone to All, so Each laser shows only through a Map cycle over it); `events.zone-maps-handlers-test` 21, 162; `persistent-test` 42, 366.
+- **The full suites, once, on this tree (`0f6851c0`):**
+  - unit `clj -M:mac-arm:test`: 2,569 tests, 624,959 assertions, 0 failures (3.4 min);
+  - the full headless UI suite: 497 tests, 3,331 assertions, 0 failures (12 min);
+  - kondo: 0 errors, 0 warnings; reflection: passed, at its baseline.
+- **Sheets**, in `debug-output/zones-revisions/` (not committed):
+  - On 3 lasers (legacy rig): `before-3-lasers-each-laser-0-0.png` is Left / Right, which is what an older build draws for an id it doesn't know. `zv4-after-3-lasers-each-laser-0-0.png`: Laser 1 draws the circle (A), Laser 2 the square (B), Laser 3 the triangle (C), and the star (D) goes nowhere.
+  - On 8 lasers: `before-8-lasers-each-laser-0-0.png` has circle on 1–4 and square on 5–8. `zv4-after-8-lasers-each-laser-0-0.png` has A–D on lasers 1–4, and 5–8 dark (the cue has no zones E–H).
+
+**The probe** (`clj -M:mac-arm:test-timing scale`). *Unverified for a quiet machine.* It ran on an Apple M1 (8 cores, Java 25) while other agents' JVMs ran: load average 27–47, and 5 JVMs on the machine. Two runs; median µs each:
+
+| Rig | Every laser's `projector-frame`, one tick (a laser) | One `cue-warnings` | Building the routing |
+|---|---|---|---|
+| Shared rig (Front / Mid / Back) | 40,119 (401) · 120,600 (1,206) | 6,324 · 12,171 | 1,101 · 1,036 |
+| 100 lasers, Each laser | 14,856 (149) · 24,328 (243) | 3,474 · 5,107 | 745 · 809 |
+
+The first run is under both of §10's thresholds (1 ms of a laser's frame, 10 ms a cue-warnings). The second, on a busier machine, is over both for the shared rig. Whether the per-laser index is needed waits for the probe run alone on the machine. Each laser composes faster because each zone reaches one laser. On the shared rig each laser joins its group's zone and union frames as well as All's, up to 30 frames of 1,000 points a tick.
 
 ## 5. State placement
 
