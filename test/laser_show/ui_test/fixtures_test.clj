@@ -64,6 +64,13 @@
                                #(do (Platform/runLater (fn [] (throw (ex-info "f-thrown in its test" {}))))
                                     (ui/sync-fx!)
                                     (is true)))
+        ;; A thread with no handler of its own, as the show clock's or an
+        ;; engine's: its exception goes to the JVM's default handler, TestFX's
+        dies (f-nested-test! nested 'f-a-thread-dies
+                             #(do (doto (Thread. ^Runnable (fn [] (throw (ex-info "f-uncaught on another thread" {}))))
+                                    (.start)
+                                    (.join))
+                                  (is true)))
         ;; A robot's click: TestFX would throw what it still held here
         clicks (f-nested-test! nested 'f-clicks-after-it
                                #(do (ui/click! (ui/robot) "#effects-tab")
@@ -71,16 +78,19 @@
         shot (io/file "test-results/laser-show/ui-test/fixtures-test/f-nested/f-throws-on-the-fx-thread.png")]
     (io/delete-file shot true)
     (try
-      ;; Thrown before either test starts: neither one's
+      ;; Thrown before the tests start: none of theirs
       (Platform/runLater (fn [] (throw (ex-info "f-thrown before the tests" {}))))
       (ui/sync-fx!)
-      (let [reports (f-run-nested [throws clicks])]
-        (is (= [['f-throws-on-the-fx-thread :error "f-thrown in its test"]]
+      (let [reports (f-run-nested [throws dies clicks])]
+        (is (= [['f-throws-on-the-fx-thread :error "f-thrown in its test"]
+                ['f-a-thread-dies :error "f-uncaught on another thread"]]
                (mapv (fn [{:keys [var type actual]}]
                        [(:name (meta var)) type (some-> actual f-root-message)])
                      reports))
-            "only the test that threw fails, and the next one's click doesn't")
+            "only the tests whose exceptions went uncaught fail, and the next one's click doesn't")
+        (is (every? #(= "Uncaught on the FX thread or another thread while its app was mounted" (:message %)) reports))
         (is (.isFile shot) "with its own screenshot, taken while its app was mounted"))
       (finally
         (io/delete-file shot true)
+        (io/delete-file (io/file "test-results/laser-show/ui-test/fixtures-test/f-nested/f-a-thread-dies.png") true)
         (remove-ns 'laser-show.ui-test.fixtures-test.f-nested)))))
