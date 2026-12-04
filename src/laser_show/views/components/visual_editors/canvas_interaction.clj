@@ -23,8 +23,10 @@
             [laser-show.events.core :as events]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.keys :as keys])
-  (:import [javafx.scene.canvas Canvas]
-           [javafx.scene.input DragEvent KeyEvent KeyCode MouseEvent ScrollEvent TransferMode]))
+  (:import [javafx.event EventHandler]
+           [javafx.scene.canvas Canvas]
+           [javafx.scene.control ContextMenu MenuItem SeparatorMenuItem]
+           [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent ScrollEvent TransferMode]))
 
 (defn- dispatch-result!
   "Dispatch event maps from a callback result.
@@ -151,6 +153,45 @@
             (draw-interactive-canvas! canvas props)))
         (events/dispatch! {:event/type :history/commit-transaction :source-id source-id :history/gesture-id gesture-id})))))
 
+(defn- end-press-for-menu!
+  "The press the canvas began ends before its menu shows: a captured press
+   as an interruption ends it (press-ended!), one with no undo transaction
+   by dropping its drag, so a release that does come sends nothing."
+  [^Canvas canvas]
+  (if (gesture/capture canvas)
+    (gesture/finish! canvas nil :menu)
+    (when (:dragging? (get-drag-state canvas))
+      (update-drag-state! canvas no-drag)
+      (when-let [props (.get (.getProperties canvas) ::props)]
+        (draw-interactive-canvas! canvas props)))))
+
+(defn- menu-item
+  "A MenuItem for one of :on-context-menu's entries: :separator, or
+   {:id :text :event :disable?}, which dispatches its event map."
+  ^MenuItem [entry]
+  (if (= :separator entry)
+    (SeparatorMenuItem.)
+    (let [{:keys [id text event disable?]} entry
+          item (MenuItem. (str text))]
+      (when id (.setId item (name id)))
+      (.setDisable item (boolean disable?))
+      (.setOnAction item (reify EventHandler
+                           (handle [_ _e] (events/dispatch! event))))
+      item)))
+
+(defn- show-menu!
+  "Show menu's entries at the request's screen point, in place of the
+   canvas's last menu."
+  [^Canvas canvas ^ContextMenuEvent e menu-id entries]
+  (let [props (.getProperties canvas)]
+    (when-let [^ContextMenu old (.get props ::menu)]
+      (.hide old))
+    (let [menu (ContextMenu.)]
+      (when menu-id (.setId menu (name menu-id)))
+      (.addAll (.getItems menu) ^java.util.Collection (mapv menu-item entries))
+      (.put props ::menu menu)
+      (.show menu canvas (.getScreenX e) (.getScreenY e)))))
+
 (defn interactive-canvas
   "Creates an interactive canvas with standardized mouse/keyboard handling.
    Interaction state lives in a view-local atom (see the ns docstring).
@@ -185,6 +226,15 @@
                            :hover-id    - id of hovered element
                            :cursor      - cursor CSS string
      :on-exit          - (fn [value drag-info])
+     :on-context-menu  - (fn [mx my value drag-info]) for a menu asked for
+                         (right-click, Control-click on macOS)
+                         Returns nil for no menu, or a map with keys:
+                           :dispatch    - event map or vector, sent first
+                           :menu        - entries: {:id :text :event :disable?}
+                                          or :separator; each item dispatches
+                                          its :event
+                           :menu-id     - the ContextMenu's id
+                         The press the canvas began ends first (ns docstring, 6).
 
    Keyboard interaction opts:
      :claimed-keys     - full set of bare keys to keep (e.g. the timeline). Without a set,
@@ -225,7 +275,7 @@
                                Default true. Pass false when the canvas
                                commits one edit on release itself."
   [{:keys [width height value render!
-           on-press on-drag on-release on-hover on-key on-exit on-scroll
+           on-press on-drag on-release on-hover on-key on-exit on-scroll on-context-menu
            on-drag-over on-drag-exited on-drag-dropped
            initial-drag-state history-transaction? claimed-keys
            cursor focus-traversable? id style-class managed]
@@ -385,6 +435,19 @@
           ;; alias) rejects a nil :id
           id (assoc :id id)
           style-class (assoc :style-class style-class)
+
+          on-context-menu
+          (assoc :on-context-menu-requested
+                 (fn [^ContextMenuEvent e]
+                   (let [canvas ^Canvas (.getSource e)
+                         drag-state (or (get-drag-state canvas) {})
+                         result (on-context-menu (.getX e) (.getY e) value drag-state)]
+                     (end-press-for-menu! canvas)
+                     (when result
+                       (dispatch-result! (:dispatch result))
+                       (when (seq (:menu result))
+                         (show-menu! canvas e (:menu-id result) (:menu result))))
+                     (.consume e))))
 
           on-drag-over
           (assoc :on-drag-over

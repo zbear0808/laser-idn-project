@@ -159,3 +159,105 @@
   (testing "lanes already shorter than that: the panel can shrink but not grow"
     (is (= 300.0 (layout/detail-drag-height 300.0 500.0 400.0 100.0)))
     (is (= 250.0 (layout/detail-drag-height 300.0 500.0 550.0 100.0)))))
+
+(def ^:private with-lanes
+  "clips and lane items of t1 and t3 (PR-T P-8)."
+  (conj clips
+        {:id :la :track-id :t1 :take-id :k1 :timeline/start 0.0 :timeline/duration 1.0}
+        {:id :lc :track-id :t3 :take-id :k3 :timeline/start 8.0 :timeline/duration 1.0}))
+
+(deftest main-rows-hold-main-lane-items-test
+  (let [by-id (into {} (map (juxt :id identity)) (layout/rows tracks with-lanes))]
+    (is (= [:a] (mapv :id (get-in by-id [:t1 :clips]))) "a track row: its main lane")
+    (is (= [:c] (mapv :id (get-in by-id [:t3 :clips]))))
+    (is (= [:a :b] (mapv :id (get-in by-id [:f :summary-clips]))) "a folder's summary too"))
+  (is (= [:a :b] (mapv :id (:summary-clips (first (layout/rows (assoc-in tracks [0 :collapsed?] true) with-lanes)))))
+      "collapsed"))
+
+(deftest visible-item-ids-test
+  (is (= #{:a :b :c} (layout/visible-item-ids (layout/rows tracks with-lanes))) "no lane's")
+  (is (= #{:a :b :c} (layout/visible-item-ids (layout/rows (assoc-in tracks [0 :collapsed?] true) with-lanes)))
+      "a collapsed folder's tracks' clips, as its summary shows them")
+  (is (= #{} (layout/visible-item-ids []))))
+
+;; Take lanes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §5, §9 T2)
+
+(def ^:private take-tracks
+  "t1 in folder f with two takes, shown; t3 with one take, hidden."
+  [{:id :f :type :group :items [{:id :t1 :type :track :takes-shown? true
+                                 :takes [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}
+                                         {:id :k2 :name "Take 2" :spans [[0.0 4.0]]}]}
+                                {:id :t2 :type :track}]}
+   {:id :t3 :type :track :takes [{:id :k3 :spans [[8.0 12.0]]}]}])
+
+(def ^:private take-items
+  (conj clips
+        {:id :la :track-id :t1 :take-id :k1 :timeline/start 0.0 :timeline/duration 1.0}
+        {:id :lb :track-id :t1 :take-id :k2 :timeline/start 2.0 :timeline/duration 1.0}
+        {:id :lc :track-id :t3 :take-id :k3 :timeline/start 8.0 :timeline/duration 1.0}))
+
+(deftest rows-with-take-lanes-test
+  (let [rows (layout/rows take-tracks take-items)]
+    (is (= [[:f :folder 0 26] [:t1 :track 27 36] [[:t1 :k1] :take 64 30] [[:t1 :k2] :take 95 30]
+            [:t2 :track 126 36] [:t3 :track 163 36]]
+           (shape rows)))
+    (let [[k1 k2] (filter #(= :take (:kind %)) rows)]
+      (is (= [:t1 :k1 0 2] ((juxt :track-id :take-id :lane :depth) k1)))
+      (is (= [:t1 :k2 1] ((juxt :track-id :take-id :lane) k2)))
+      (is (= "Take 1" (get-in k1 [:take :name])))
+      (is (= [:la] (mapv :id (:clips k1))) "a lane row holds its take's items")
+      (is (= [:lb] (mapv :id (:clips k2))))
+      (is (= (:color (second rows)) (:color k1)) "the track's colour"))
+    (is (= [:a] (mapv :id (:clips (second rows)))) "the track row keeps its main lane")))
+
+(deftest hidden-lanes-make-no-rows-test
+  (is (= [:f :t1 :t2 :t3] (mapv :id (layout/rows (assoc-in take-tracks [0 :items 0 :takes-shown?] nil) take-items))))
+  (testing "a track with no takes shows none, whatever it says"
+    (is (= [:t] (mapv :id (layout/rows [{:id :t :type :track :takes-shown? true}] [])))))
+  (testing "a collapsed folder hides its tracks' lanes"
+    (is (= [:f :t3] (mapv :id (layout/rows (assoc-in take-tracks [0 :collapsed?] true) take-items))))))
+
+(deftest track-index-skips-lane-rows-test
+  (let [rows (layout/rows take-tracks take-items)]
+    (is (= [0 1 1 1 2 3] (mapv :index rows)) "a lane row carries its track's index")
+    (is (= (mapv :index (layout/rows (assoc-in take-tracks [0 :items 0 :takes-shown?] nil) take-items))
+           (mapv :index (remove #(= :take (:kind %)) rows)))
+        "track rows keep their index when lanes show")))
+
+(deftest hit-test-lane-rows-and-marks-test
+  (let [items (conj take-items
+                    {:id :p :type :press :track-id :t1 :take-id :k1 :timeline/start 0.5 :timeline/duration 0.4})
+        rows (layout/rows take-tracks items)
+        lane-y (+ 36 64 15)]
+    (testing "a lane row's background"
+      (let [h (layout/hit-test rows {} v0 300 lane-y #{})]
+        (is (= [:lane :take [:t1 :k1]] [(:type h) (get-in h [:row :kind]) (get-in h [:row :id])]))))
+    (testing "a lane item"
+      (is (= :la (get-in (layout/hit-test rows {} v0 40 lane-y #{}) [:clip :id]))))
+    (testing "a press is hit before the clip it sits on, and never by an edge"
+      (let [h (layout/hit-test rows {} v0 25 lane-y #{})]
+        (is (= [:p :center] [(get-in h [:clip :id]) (:edge h)]))))
+    (testing "the mark's rect is mark-px wide, centred on its start"
+      (let [[x _ w] (layout/mark-rect v0 (nth rows 2) {:timeline/start 0.5})]
+        (is (= [22.0 6.0] [x w]))))))
+
+(deftest content-beats-counts-take-spans-test
+  (is (= 32.0 (layout/content-beats {:items [] :tracks []})) "at least 16, plus 16")
+  (is (= 56.0 (layout/content-beats {:items [] :tracks [{:id :t :type :track :takes [{:id :k :spans [[0.0 40.0]]}]}]}))))
+
+(deftest automation-points-test
+  (let [row {:kind :track :y 0 :h 36}
+        item {:type :automation :timeline/start 4.0 :timeline/duration 4.0 :timeline/offset 4.0
+              :points [[0.0 0.0] [8.0 1.0] [16.0 0.0]]}
+        pts (layout/automation-points v0 row item)
+        [_ cy _ ch] (layout/clip-rect v0 row item)
+        value (fn [[_ y]] (- 1.0 (/ (- y cy) ch)))]
+    (is (= [200.0 400.0] [(ffirst pts) (first (peek pts))]) "cut to its window, beats 4 to 8")
+    (is (< (Math/abs (- 0.5 (value (first pts)))) 1e-9) "it starts at its own beat 4, half way up")
+    (is (< (Math/abs (- 1.0 (value (peek pts)))) 1e-9) "and ends at its own beat 8")
+    (is (= [] (layout/automation-points v0 row (dissoc item :points))))))
+
+(deftest visible-item-ids-with-lanes-test
+  (is (= #{:a :b :c :la :lb} (layout/visible-item-ids (layout/rows take-tracks take-items)))
+      "shown lanes' items, not hidden ones' (t3's)")
+  (is (= #{:a :b :c} (layout/visible-item-ids (layout/rows (assoc-in take-tracks [0 :items 0 :takes-shown?] nil) take-items)))))

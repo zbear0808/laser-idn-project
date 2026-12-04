@@ -7,7 +7,7 @@
 
 (def timeline
   (css/register ::timeline
-    (let [{:keys [bg-base interactive border text-muted blue orange]} theme/base-colors
+    (let [{:keys [bg-base interactive border text-muted blue orange red]} theme/base-colors
           {:keys [text-primary text-secondary]} theme/semantic-colors]
       {".tl-root"
        {:-fx-background-color bg-base}
@@ -107,6 +107,9 @@
         ":hover" {:-fx-background-color "#222222"}}
        ".tl-header-row-folder"
        {:-fx-background-color "#222222"}
+       ".tl-header-row-take"
+       {:-fx-background-color bg-base
+        :-fx-cursor "default"}
        ".tl-header-row-selected"
        {:-fx-background-color (str blue "2E")
         :-fx-border-color ["transparent" "transparent" "transparent" blue]
@@ -148,6 +151,19 @@
         ":selected" {:-fx-background-color orange
                      :-fx-border-color orange
                      :-fx-text-fill "#121212"}}
+
+       ;; Recording (performance recording PR-R): Arm, and the Record button
+       ".tl-arm"
+       {":selected" {:-fx-background-color red
+                     :-fx-border-color red
+                     :-fx-text-fill bg-base}}
+       ".tl-record"
+       {:-fx-text-fill text-muted
+        :-fx-font-size 14}
+       ".tl-record-on"
+       {:-fx-text-fill red}
+       ".tl-record-count-in"
+       {:-fx-text-fill orange}
 
        ;; Detail panel (bottom): inspector column (300 px) + device chain
        ".tl-detail"

@@ -27,6 +27,7 @@
    stuck key (vibes.watchdog)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.events.handlers.input :as input]
+            [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.faders :as faders]
@@ -219,15 +220,35 @@
   (input/cancel event))
 
 
+(def ^:private look-roles
+  "The presses that change a look live, and so hand a playing show's
+   recorded look and bed back to the live vibe (04 §7.7; the owner's #30:
+   HIT and ACCENT play their pulse over the show and hand nothing back)."
+  #{:flash :vibe})
+
+(defn- touch-look
+  "result (an engine result) with the show clock asked to hand every
+   playing show's recorded look and bed back to the live vibe
+   (:look-touch), when touch? (an operator's input, whether or not a
+   session records: wrap-capture runs only while one does), with a counted
+   id (timing/counted-request) so the handler stays deterministic."
+  [touch? event result]
+  (if (and touch? (:state result))
+    (update result :state timing/counted-request :look-touch (or (:input-time event) (h/current-time-ms event)))
+    result))
+
 (defn handle
   "Dispatch vibe events to the engine.
    
    Accepts events with :event/type in the :vibe/* namespace."
   [{:keys [event/type state vibe] :as event}]
   (case type
-    :vibe/press (engine/press state event)
+    :vibe/press (touch-look (and (contains? look-roles (:role event))
+                                 (not (get-in state [:vibe-runtime :blackout?])))
+                            event
+                            (engine/press state event))
     :vibe/release (engine/release state event)
-    :vibe/select (engine/select state event)
+    :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
 
     ;; Auto-advance (vibes.rotation): the show clock's reports, the Perform

@@ -131,3 +131,84 @@
         g (gesture/update (gesture/start {:type :end :beat 8.0} {:x 400 :y 10} cue view) {:x 300 :y 10} cue view)]
     (is (= {:op :set-length :beats 6.0 :snap? true} (:op (gesture/finish g))))
     (is (= {:enabled? true :start 4.0 :duration 2.0} (:loop (gesture/preview cue g snap))))))
+
+;; Take lanes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §8.10).
+;; Rows on the canvas: folder :f 36-62, :t1 63-99, lane [:t1 :k1] 100-130,
+;; lane [:t1 :k2] 131-161, :t2 162-198, lane [:t2 :k3] 199-229. Clip :a on
+;; :t1 at beat 2 (x 101-299); lane item :l1 on :k1 at beat 6 (x 301-399).
+
+(def ^:private lane-cue
+  {:editor-type :timeline
+   :tracks [{:id :f :type :group
+             :items [{:id :t1 :type :track :takes-shown? true
+                      :takes [{:id :k1 :spans [[0.0 16.0]]} {:id :k2 :spans [[0.0 16.0]]}]}]}
+            {:id :t2 :type :track :takes-shown? true :takes [{:id :k3 :spans [[0.0 8.0]]}]}]
+   :items [clip-a
+           {:id :l1 :type :preset :preset-id :square :track-id :t1 :take-id :k1
+            :timeline/start 6.0 :timeline/duration 2.0}]})
+
+(def ^:private lane-rows (layout/rows (:tracks lane-cue) (:items lane-cue)))
+
+(def ^:private lane-view (assoc view :rows lane-rows))
+
+(def ^:private k1-y 115)
+(def ^:private k2-y 146)
+(def ^:private t2-y 180)
+(def ^:private k3-y 214)
+
+(defn- lane-drag [[x0 y0 & {:as mods0}] & points]
+  (reduce (fn [g [x y & {:as mods}]]
+            (gesture/update g (merge {:x x :y y} mods) lane-cue lane-view))
+          (gesture/start (layout/hit-test lane-rows lane-cue lane-view x0 y0 #{})
+                         (merge {:x x0 :y y0} mods0) lane-cue lane-view)
+          points))
+
+(deftest range-on-a-lane-test
+  (testing "a drag on a lane row's background selects a range on that lane"
+    (is (= {:select-range {:track-id :t1 :take-id :k2 :start 1.0 :end 3.0 :snap? true}}
+           (gesture/finish (lane-drag [150 k2-y] [50 k2-y])))))
+  (testing "Shift drags it unsnapped"
+    (is (false? (get-in (gesture/finish (lane-drag [150 k2-y] [60 k2-y :shift? true])) [:select-range :snap?])))))
+
+(deftest alt-drag-selects-a-range-test
+  (testing "on a track row's background: its main lane"
+    (is (= {:track-id :t2 :take-id nil :start 1.0 :end 4.0}
+           (dissoc (:select-range (gesture/finish (lane-drag [50 t2-y :alt? true] [200 t2-y]))) :snap?))))
+  (testing "on a clip of a track row: that row's main lane, not a move"
+    (let [g (lane-drag [150 row1-y :alt? true] [250 row1-y])]
+      (is (nil? (:op g)))
+      (is (= [:t1 nil 3.0 5.0] ((juxt :track-id :take-id :start :end) (:select-range (gesture/finish g)))))))
+  (testing "on a lane item: that lane"
+    (is (= :k1 (get-in (gesture/finish (lane-drag [350 k1-y :alt? true] [380 k1-y])) [:select-range :take-id])))))
+
+(deftest move-between-lanes-test
+  (testing "onto a lane row of its track"
+    (is (= [:t1 :k2] ((juxt :to-track :to-take) (:op (gesture/finish (lane-drag [150 row1-y] [150 k2-y])))))))
+  (testing "onto a lane row of another track"
+    (let [r (gesture/finish (lane-drag [150 row1-y] [150 k3-y]))]
+      (is (= [:t2 :k3] ((juxt :to-track :to-take) (:op r))))
+      (is (= :t2 (:select-track r)))))
+  (testing "a lane item back to a track row: its main lane"
+    (let [op (:op (gesture/finish (lane-drag [350 k1-y] [350 row1-y])))]
+      (is (= :t1 (:to-track op)))
+      (is (not (contains? op :to-take)))))
+  (testing "within its own lane: no :to-track, so it stays on its take"
+    (let [op (:op (gesture/finish (lane-drag [350 k1-y] [400 k1-y])))]
+      (is (= [#{:l1} 1.0] [(:clip-ids op) (:delta op)]))
+      (is (not (contains? op :to-track))))))
+
+(deftest lane-click-test
+  (is (= {:lane-click {:track-id :t1 :take-id :k1 :beat 1.0}} (gesture/finish (lane-drag [50 k1-y]))))
+  (testing "a click on a lane's clip names its lane, beside the clip's own selection"
+    (is (= {:clip-lane-click {:track-id :t1 :take-id :k1}} (gesture/finish (lane-drag [350 k1-y])))))
+  (testing "an Alt-click on a track row is nothing"
+    (is (nil? (gesture/finish (lane-drag [50 t2-y :alt? true]))))))
+
+(deftest folder-rows-are-as-today-test
+  (testing "a folder row's background is a marquee, with or without Alt"
+    (is (= :marquee (:kind (lane-drag [600 folder-y]))))
+    (is (= :marquee (:kind (lane-drag [600 folder-y :alt? true])))))
+  (testing "a track row's background without Alt is a marquee"
+    (is (= :marquee (:kind (lane-drag [600 t2-y])))))
+  (testing "a clip dropped on a folder row keeps its track"
+    (is (nil? (:to-track (:op (gesture/finish (lane-drag [150 row1-y] [150 folder-y]))))))))

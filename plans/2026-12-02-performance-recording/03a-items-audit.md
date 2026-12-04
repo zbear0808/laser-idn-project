@@ -1,6 +1,6 @@
 # PR-T detail: every reader of a show's `:items`
 
-**Status:** Ready (2026-12-03: the owner answered `03` §14; reviewed the same day)   **Last verified against:** `426648c2`
+**Status:** Done (the readers it lists were handled in T1, built and merged on `performance-recording/build` (2026-12-04))   **Last verified against:** `8f45affe`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `03-takes-and-comping.md` §1 (probes P-1…P-9), 00 C-2
 
 The audit `03-takes-and-comping.md` §5 works from. Found by grepping `src/` for `:items`, `clip-start`, `clip-end`, `effective-length`, `content-end`, `layout/rows`, `cue-refs` and `fresh-ids`, then keeping the readers a show's `:items` reach (a show is a timeline cue map in `[:chains :shows id]`; grid cells are readers only where a show can get into one). The review (2026-12-03) checked the citations and verdicts, and folded the readers it found missing into rows 5, 11, 16, 22 and 52. For each reader: what it must do with **lane items** (items with a `:take-id`) and with the **no-light types** (`:press`, `:fx`, `:automation`, `:blackout`, 00 C-2 as `03` §4 words it). "None" means the reader is right as it is; the test that pins it is named in `03` §9. Paths are under `src/laser_show/`.

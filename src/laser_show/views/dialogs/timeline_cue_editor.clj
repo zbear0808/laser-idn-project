@@ -136,15 +136,18 @@
 ;; Dialog Window
 
 
-(defn- handle-space
-  "Space plays and pauses the timeline. It only gets here when no control
-   used it (buttons do), and never while you type (keys/typing-target?)."
+(defn- handle-transport-key
+  "Space plays and pauses the timeline, F9 toggles Record (performance
+   recording PR-R, as Live's Arrangement Record). They only get here when
+   no control used them (buttons do), and never while you type
+   (keys/typing-target?)."
   [^KeyEvent e]
-  (when (and (= KeyCode/SPACE (.getCode e))
-             (not (or (.isShortcutDown e) (.isControlDown e)))
+  (when (and (not (or (.isShortcutDown e) (.isControlDown e)))
              (not (keys/typing-target? e)))
-    (.consume e)
-    (events/dispatch! {:event/type :timeline/toggle-play})))
+    (condp = (.getCode e)
+      KeyCode/SPACE (do (.consume e) (events/dispatch! {:event/type :timeline/toggle-play}))
+      KeyCode/F9 (do (.consume e) (events/dispatch! {:event/type :recording/toggle}))
+      nil)))
 
 (defn- window-title
   "\"Timeline Editor - Intro\", \"Timeline Editor - Untitled\" without a
@@ -164,6 +167,6 @@
     {:fx/type common/dialog-stage
      :dialog-id :timeline-cue-editor
      :title (window-title show)
-     :claimed-keys #{:space}
-     :on-key-extra handle-space
+     :claimed-keys #{:space :f9}
+     :on-key-extra handle-transport-key
      :content {:fx/type timeline-cue-editor-content}}))

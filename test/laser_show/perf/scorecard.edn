@@ -22,6 +22,32 @@
                   :calibration 545746
                   :encode 488930
                   :tick 8250455
+                  ;; One show of four tracks and 200 clips, no takes
+                  ;; (performance recording PR-T §9): counted on macOS arm64
+                  ;; only, 2026-12-04, before T1 changed anything
+                  :tick-show-plain 722296
+                  ;; The same show with three takes a track (PR-T §9): counted
+                  ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
+                  :tick-show-takes 742625
+                  ;; The plain show with a recording session open (PR-R 02a
+                  ;; §7): counted on macOS arm64 only, 2026-12-04, in the
+                  ;; commit that adds it
+                  :tick-recording 1140028
+                  ;; A recorded show replaying, its presses and look under
+                  ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
+                  ;; 2026-12-04, in the commit that adds it (1,750,357).
+                  ;; Raised in P2 (2026-12-04, Apple M1, macOS arm64): the
+                  ;; show gains both fader curves, fader 1 below 1.0, so
+                  ;; its dimmer, one Intensity on 1,000 points, runs every
+                  ;; tick (+254 KB, to 2,005,965; the curves alone at 1.0,
+                  ;; no dimmer: 1,751,629). Lowered in the P2 review: the
+                  ;; dimmer rides on the last look chain's pass,
+                  ;; 2,005,965 -> 1,999,053
+                  :tick-show 1999053
+                  ;; The plain show with no session and a 2,000-entry
+                  ;; always-on log (PR-R R2): counted on macOS arm64 only,
+                  ;; 2026-12-04, in the commit that adds it
+                  :tick-capture 719640
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946

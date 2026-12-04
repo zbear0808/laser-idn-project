@@ -66,7 +66,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
-            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.rotation :as rotation]
@@ -82,24 +82,32 @@
 ;; Rendering a tick
 
 (defn- render-cue
-  "One cue's frames by target at its run's timing, with the tick's render
-   context (its input values and presses) and, for a grid cell, its column's
-   default target (zones plan Z4; a show has no column); {} if the render
-   throws, reported under [:render key]."
-  [{:keys [cell cue-chain cue-timing]} bpm render-ctx]
-  (let [cue-bpm (playback/cue-bpm cue-chain bpm)
-        ctx (assoc (cue-timing/get-cue-timing-context cue-timing cue-bpm)
-                   :input-values (:input-values render-ctx)
-                   :pulses (:pulses render-ctx))
-        column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))]
-    (try
-      (let [zone-frames (frame-service/generate-frames-by-zone
-                         cue-chain ctx (assoc render-ctx :column-target column-target))]
-        (output-errors/ok! [:render cell])
-        zone-frames)
-      (catch Throwable e
-        (output-errors/report! [:render cell] e)
-        {}))))
+  "One cue's {:cell :run :zone-frames}: its frames by target, its timing and
+   render contexts as frame-service/cue-render gives them for the tick's
+   render context ({} if the render throws, reported under [:render key]),
+   and a show's fader curves there (cue-render's :automation) as
+   :automation when it has any."
+  [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
+  (let [{:keys [ctx render-ctx automation]} (frame-service/cue-render entry render-ctx bpm)
+        zone-frames (try
+                      (let [zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
+                        (output-errors/ok! [:render cell])
+                        zone-frames)
+                      (catch Throwable e
+                        (output-errors/report! [:render cell] e)
+                        {}))]
+    (cond-> {:cell cell :run run :zone-frames zone-frames}
+      automation (assoc :automation automation))))
+
+(defn- show-automation
+  "The snapshot's :automation {slot v}, for the meters: each slot's value
+   in the first playing show (in shows/key-order) whose curve plays there
+   and no fader move handed back. nil when none."
+  [cues]
+  (when-let [shows (seq (filter :automation cues))]
+    (reduce (fn [acc {:keys [automation]}] (merge automation acc))
+            {}
+            (sort-by :cell shows/key-order shows))))
 
 (defn- record-render!
   "The profiler sample and the JFR event for one tick's render."
@@ -123,30 +131,40 @@
 
 (defn- render
   "The snapshot fields for runs (show-time/active-runs), or none while not
-   playing: {:cues [{:cell :run :zone-frames}] :projector-ctx :render-us}.
+   playing: {:cues [{:cell :run :zone-frames}] :automation :projector-ctx
+   :render-us} (:automation, show-automation: the meters' show values).
    Every cue shares one render context (frame-service/
    render-context-with-inputs): input-values, the tick's with the faders'
    slots already derived from their bindings (vibes.faders/tick-inputs),
    its presses (pulses, show-time/pulse-view), its global effects,
    global-clock's timing, and what the zone stage reads of the tick
    (zone-ctx: the routing's refs and lasers, the pattern pads' style); a cue
-   whose editor is open also counts its items' points (:item-points?).
+   whose editor is open also counts its items' points (:item-points?), and
+   a show the timeline editor shows plays its audition (:audition,
+   shows/audition-at), and the show a recording pass records leaves out
+   what the pass quiets (:pass, recording/open-pass-quiet: monitoring,
+   02-record.md §11).
    Calibration gets the same input values and no presses."
-  [state input-values global-clock runs pulses zone-ctx]
+  [state input-values global-clock runs pulses zone-ctx rec]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
     (let [bpm (double (or (ex/bpm state) 120.0))
           t0 (System/nanoTime)
           render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
           edited (edited-cells state)
+          pass (recording/open-pass-quiet state rec)
+          pass-key (when pass (:key rec))
           cues (mapv (fn [run]
-                       {:cell (:cell run) :run (:run run)
-                        :zone-frames (render-cue run bpm (cond-> render-ctx
-                                                           (contains? edited (:cell run)) (assoc :item-points? true)))})
+                       (let [audition (shows/audition-at state (:cell run))]
+                         (render-cue run bpm (cond-> render-ctx
+                                               (contains? edited (:cell run)) (assoc :item-points? true)
+                                               audition (assoc :audition audition)
+                                               (and pass (= pass-key (:cell run))) (assoc :pass pass)))))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
+       :automation (show-automation cues)
        ;; Projector effects run at the first cue's timing and the global BPM
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
@@ -189,7 +207,9 @@
    bar, the frame stats and the cue warnings (both recomputed every
    stats-interval-ms, the stats kept while the profiler has none; the
    warnings from snapshot, the tick just published) and the MTC text
-   (mtc/mirror-status's 100 ms limit), all on the step's now-ms. It goes when
+   (mtc/mirror-status's 100 ms limit), and which playing shows an
+   operator's input handed back to the live vibe (:automation, the
+   runtime's overrides), all on the step's now-ms. It goes when
    app state doesn't hold it, and again at most every report-interval-ms
    while app state still differs. The first tick after a reset starts from
    what app state holds."
@@ -201,7 +221,8 @@
         value' {:beat-index (int (mod (show-time/global-beats runtime) 4.0))
                 :frame-stats (or (when stats-due? (frame-stats)) (:frame-stats value))
                 :mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
-                :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))}
+                :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
+                :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
         send? (and (not= value' held)
                    (or (not= value' sent)
                        (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
@@ -279,6 +300,9 @@
    reset. Returns the snapshot."
   [now-ns]
   (let [state (state/get-raw-state)
+        ;; Every entry the recording log holds now is older than this read
+        ;; (02a §3): it joins the wall clock to now-ms
+        wall-ms (System/currentTimeMillis)
         ;; The tick's one read of the input store, each fader where the
         ;; control learned for it now puts it (vibes.faders/tick-inputs):
         ;; the Map cycle, every cue and calibration read these input values,
@@ -291,7 +315,9 @@
         ;; out on :djlink/decks; each deck's position comes from its
         ;; runtime entry, read at this tick's now-ns (only lookups here)
         chase-inputs {:mtc mtc-pos
-                      :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)}
+                      :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
+                      :wall-ms wall-ms
+                      :faders (:faders inputs)}
         before @show-time/!runtime
         t0 (or (:t0-ns before) now-ns)
         now-ms (/ (- (long now-ns) (long t0)) 1e6)
@@ -312,7 +338,8 @@
         _ (reset! show-time/!runtime runtime)
         playing? (boolean (get-in state [:playback :playing?]))
         {:keys [cues] :as rendered} (render state input-values (:global runtime)
-                                            (when playing? (show-time/active-runs state runtime)) pulses zone-ctx)
+                                            (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
+                                            (:recording runtime))
         snapshot (show-time/publish! (assoc rendered
                                             :at-ns (System/nanoTime)
                                             :playing? playing?
@@ -321,6 +348,7 @@
                                             :djlink-player (show-time/djlink-player runtime)
                                             :pulses pulses
                                             :faders (:faders inputs)
+                                            :recording (:recording runtime)
                                             :routing (cond-> routing cycle (assoc :cycle cycle))
                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
                                             :engine-inputs (multi-engine/engine-inputs state (System/currentTimeMillis))

@@ -12,6 +12,7 @@
             [laser-show.subs :as subs]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.show-sync :as show-sync]
@@ -55,6 +56,8 @@
 (defn selection-target
   "What the detail panel and the effect browser act on:
    {:kind :clip :entity clip :path p}     one selected clip (p within :items)
+   {:kind k :entity item :path p}         one press, curve or blackout: k is
+                                          :press, :automation or :blackout
    {:kind :clips :ids ids}                several clips
    {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks)
    {:kind :timeline}                      nothing selected"
@@ -66,7 +69,11 @@
                   {:kind kind :entity (get-in coll path) :path path}
                   {:kind :timeline}))]
     (cond
-      (= 1 (count selection)) (found :clip items (first selection))
+      (= 1 (count selection))
+      (let [{:keys [entity] :as t} (found :clip items (first selection))]
+        (if (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity)))
+          (assoc t :kind (:type entity))
+          t))
       (> (count selection) 1) {:kind :clips :ids selection}
       selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
@@ -79,18 +86,34 @@
   [{:keys [kind entity ids]}]
   (case kind
     :clip (clip-name entity)
+    :press "Press"
+    :automation (:name entity "Automation")
+    :blackout "Blackout"
     :clips (str (count ids) " clips")
     :track (:name entity (if (model/track-group? entity) "Folder" "Track"))
     "Timeline"))
 
+(defn- take-text
+  "\"On Take 2\" for a lane item, \"From Take 2\" for a main-lane copy of
+   a take still on its track, else nil."
+  [track clip]
+  (let [ts (:takes track)]
+    (if-let [k (:take-id clip)]
+      (some->> (takes/take-name ts k) (str "On "))
+      (some->> (get-in clip [:take/source :take-id]) (takes/take-name ts) (str "From ")))))
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
-        leaves (leaf-tracks tracks)]
-    [(title "CLIP")
+        leaves (leaf-tracks tracks)
+        take-label (take-text track clip)]
+    [(title (if (= :fx (:type clip)) "FX" "CLIP"))
      {:fx/type :label
       :text (clip-name clip)
       :style-class "tl-inspector-name"}
+     (if take-label
+       {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"}
+       {:fx/type :region :managed false})
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
@@ -121,14 +144,59 @@
       :on-value-changed (fn [t]
                           (when (and t (not= (:id t) (:track-id clip)))
                             (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-     {:fx/type target-control/target-field
+     ;; An :fx item draws nothing of its own: its effects change the look
+     (if (= :fx (:type clip))
+       {:fx/type :region :managed false}
+       {:fx/type target-control/target-field
       :id "target-chip-clip"
       :from-id "target-from-clip"
       :scope :clip
       :own (:target clip)
       :inherited (get-in explain [:item-inherits (:id clip)])
       :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
-      :tooltip "Where this clip goes"}]))
+      :tooltip "Where this clip goes"})]))
+
+(defn- timing-grid
+  "Start and Length fields for item (rows of field-label and beats-field)."
+  [show-id item length-label]
+  {:fx/type :grid-pane
+   :hgap 8 :vgap 6
+   :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-start"
+                                   :value (model/clip-start item)
+                                   :floor 0.0
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :move-clips :clip-ids #{(:id item)}
+                                                                   :anchor-id (:id item) :start v
+                                                                   :snap? false}))})
+                     :grid-pane/row 0 :grid-pane/column 1)
+              (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-length"
+                                   :value (model/clip-length item)
+                                   :floor model/min-clip-length
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :trim-end :clip-id (:id item)
+                                                                   :length v
+                                                                   :snap? false}))})
+                     :grid-pane/row 1 :grid-pane/column 1)]})
+
+(defn- no-light-section
+  "A press (its role, start and held length), a curve (its name and
+   slot) or a blackout (start and length): no target, no effects."
+  [{:keys [show-id tracks]} kind item]
+  (let [take-label (take-text (model/find-track tracks (:track-id item)) item)]
+    (cond-> [(title (case kind :press "PRESS" :automation "AUTOMATION" "BLACKOUT"))]
+      (= :press kind)
+      (conj {:fx/type :label :id "timeline-press-role" :style-class "tl-inspector-name"
+             :text (str "Role: " (some-> (:role item) name))})
+      (= :automation kind)
+      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
+            {:fx/type :label :id "timeline-automation-slot" :style-class "tl-field-value"
+             :text (str "Slot: " (some-> (:slot item) name))})
+      take-label
+      (conj {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"})
+      (not= :automation kind)
+      (conj (timing-grid show-id item (if (= :press kind) "Held" "Length"))))))
 
 (defn- clips-section [{:keys [show-id]} clip-ids]
   [(title "CLIPS")
@@ -280,7 +348,8 @@
 
 (defn- timeline-section [{:keys [show-id cue global-bpm]}]
   (let [{:keys [enabled? start duration] :or {start 0.0 duration 4.0}} (:loop cue)
-        clips (:items cue)
+        clips (remove :take-id (:items cue))
+        take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)
         length (model/effective-length cue)
         locked (:timeline/tempo-bpm cue)
@@ -290,7 +359,9 @@
         cell (fn [r c node] (assoc node :grid-pane/row r :grid-pane/column c))]
     [(title "TIMELINE")
      {:fx/type :label
+      :id "timeline-summary"
       :text (str (count clips) " clips · "
+                 (when (pos? take-count) (str take-count (if (= 1 take-count) " take · " " takes · ")))
                  (if enabled? "loops" (str "stops at beat " (format "%.2f" (double length)))))
       :style-class "tl-field-value"}
      {:fx/type :grid-pane
@@ -372,6 +443,7 @@
              :style-class "tl-inspector"
              :children (case (:kind target)
                          :clip (clip-section props (:entity target))
+                         (:press :automation :blackout) (no-light-section props (:kind target) (:entity target))
                          :clips (clips-section props (:ids target))
                          :track (track-section props (:entity target))
                          (timeline-section props))}})

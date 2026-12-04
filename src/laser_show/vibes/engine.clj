@@ -320,13 +320,17 @@
 
 (defn- with-tap
   "effects with HIT's tap of the tempo (V3) at the press's time t, on every
-   HIT press, whatever it plays, unless the setting is off or Link sync is
-   on."
+   HIT press, whatever it plays, unless the setting is off, Link sync is
+   on, or a recording session exists ([:recording :session], counting in,
+   waiting or recording): every HIT is a tap, and busking would move the
+   BPM and the beat squares off the show's bars (performance recording
+   02-record.md §11 R-1)."
   [effects state role t]
   (cond-> effects
     (and (= :hit role)
          (:hit-taps-tempo? (library/settings state))
-         (not (ex/link-sync-enabled? state)))
+         (not (ex/link-sync-enabled? state))
+         (nil? (get-in state [:recording :session])))
     (assoc :dispatch {:event/type :timing/tap-tempo :input-time t})))
 
 (defn- press-pool
@@ -497,8 +501,11 @@
 
 (defn- toggle-blackout
   "On: every voice stops, holds clear (the pulses' too, though nothing
-   pulses), effect cells off, and the transport stops. Off: the current
-   vibe's bed and FX set come back, its time counts from t, and it plays."
+   pulses), effect cells off, and the transport stops, in this write and
+   by :transport/stop {:reason :blackout}, whose restart resets no clock
+   while a recording session exists (02-record.md §11 S-2). Off: the
+   current vibe's bed and FX set come back, its time counts from t, and it
+   plays."
   [state t]
   (if (get-in state [:vibe-runtime :blackout?])
     (let [state (assoc-in state [:vibe-runtime :blackout?] false)
@@ -517,7 +524,7 @@
                   ;; In this write, not only :transport/stop's: a tick between
                   ;; the two would draw a show or grid cue still playing (F-3)
                   (assoc-in [:playback :playing?] false))
-       :dispatch {:event/type :transport/stop}})))
+       :dispatch {:event/type :transport/stop :reason :blackout}})))
 
 
 ;; The events

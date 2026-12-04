@@ -31,6 +31,17 @@
             [clojure.tools.logging :as log]))
 
 
+(defn counted-request
+  "state asking the show clock for kind once, with the id [t n]: the
+   event's time t and one more than the kind's last count. Unlike
+   request's random id, the same state, event and time give the same
+   result (the vibe engine fuzz's invariant 11); the time keeps an id from
+   repeating after New resets the count."
+  [state kind t]
+  (let [id (get-in state [:playback :requests kind :id])
+        n (if (vector? id) (long (second id)) 0)]
+    (assoc-in state [:playback :requests kind] {:id [t (inc n)]})))
+
 (defn- request
   "state asking the show clock for kind (:restart, :align or :shift) once."
   ([state kind] (request state kind {}))
@@ -84,8 +95,12 @@
 
 (defn- commit-pending-switch
   "state with a pending zone map switch landed now (zones plan Z4, 06
-   SQ-2): a restart puts the global clock back to beat 0, and the beat it
-   waits for belongs to the old count."
+   SQ-2), at every transport Stop and Retrigger: a restart puts the global
+   clock back to beat 0, and the beat it waits for belongs to the old
+   count. BLACKOUT's stop while a recording session exists restarts no
+   clock ({:keep :all}), so the beat would still come; it lands now
+   anyway, in the dark, as at any Stop before recording existed: nothing
+   is drawn until the release, which draws with the map then in use."
   [state]
   (if-let [pending (get-in state [:zone-map :pending])]
     (zone-maps/commit state (:map pending))
@@ -101,12 +116,21 @@
 
 (defn- handle-transport-stop
   "Stop playback and restart every clock (the global one and each cue's); a
-   pending zone map switch, and a pattern pads' one, land now."
-  [{:keys [state]}]
+   pending zone map switch, and a pattern pads' one, land now. BLACKOUT's
+   stop (:reason :blackout) while a recording session counts in, waits or
+   records asks for a restart that resets no clock ({:keep :all},
+   02-record.md §11 S-2): the recorded show counts on undrawn, and the beat
+   squares stay on its bars; its new id still refuses what was decided
+   before it."
+  [{:keys [state reason]}]
   {:state (-> state
               (assoc-in [:playback :playing?] false)
               (assoc-in [:playback :active-cue] nil)
-              (request :restart)
+              (request :restart (if (and (= :blackout reason)
+                                         (some? (get-in state [:recording :session]))
+                                         (nil? (get-in state [:recording :session :stop])))
+                                  {:keep :all}
+                                  {}))
               (commit-pending-switch)
               (commit-pending-style))})
 
@@ -442,8 +466,8 @@
 (defn handle
   "Dispatch timing and transport events to their handlers.
    
-   Accepts events with :event/type in the :timing/*, :transport/* or
-   :show-clock/* namespace."
+   Accepts events with :event/type in the :timing/*, :transport/*,
+   :show-clock/* or :automation/* namespace."
   [{:keys [event/type] :as event}]
   (case type
     :timing/set-bpm (handle-timing-set-bpm event)
@@ -458,6 +482,10 @@
     :show-clock/chase (handle-show-clock-chase event)
     :show-clock/apply-chase (handle-show-clock-apply-chase event)
     :show-clock/status (handle-show-clock-status event)
+
+    ;; Back to show (Re-Enable Automation, 04 §7.7): every playing show's
+    ;; recorded look and bed take over from the live vibe again
+    :automation/re-enable {:state (counted-request (:state event) :re-enable (h/current-time-ms event))}
     :show-clock/zone-map-due (handle-show-clock-zone-map-due event)
     :show-clock/pattern-due (handle-show-clock-pattern-due event)
     :show-clock/run-failed (handle-show-clock-run-failed event)

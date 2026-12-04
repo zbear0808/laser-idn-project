@@ -6,9 +6,12 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
+            [laser-show.state.persistent :as persistent]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap-tempo]))
 
@@ -398,3 +401,20 @@
       ;; Effective beats is continuous
       (is (= (:effective-beats frame-1)
              (+ (:accumulated-beats frame-1) (:phase-offset frame-1)))))))
+
+(deftest re-enable-writes-its-request-test
+  (testing "Back to show: a new [:playback :requests :re-enable] id each time, the same for the same state and time, and nothing in a document root"
+    (let [s0 (domains/build-initial-state)
+          s1 (:state (handlers/handle-event {:event/type :automation/re-enable :time 5 :state s0}))
+          s2 (:state (handlers/handle-event {:event/type :automation/re-enable :time 5 :state s1}))]
+      (is (= [5 1] (get-in s1 [:playback :requests :re-enable :id])))
+      (is (= [5 2] (get-in s2 [:playback :requests :re-enable :id])) "a new id, though at the same time")
+      (is (= s1 (:state (handlers/handle-event {:event/type :automation/re-enable :time 5 :state s0}))) "deterministic")
+      (is (= (dissoc s0 :playback) (dissoc s1 :playback)) "only [:playback]")
+      (is (= (update s0 :playback dissoc :requests) (update s1 :playback dissoc :requests)))))
+  (testing "through the pipeline: no undo step, the show stays saved"
+    (let [clean (-> (domains/build-initial-state) persistent/begin-document history/mark-clean)
+          s (:state (events/handle-event-pipeline {:event/type :automation/re-enable :time 5 :state clean}))]
+      (is (some? (get-in s [:playback :requests :re-enable :id])))
+      (is (empty? (get-in s [:history :undo-stack])))
+      (is (false? (get-in s [:project :dirty?]))))))

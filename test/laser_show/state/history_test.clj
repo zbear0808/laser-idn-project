@@ -583,3 +583,20 @@
     (is (= 0.0 (get-in restored [:chains :shows show-id :items 0 :timeline/start])) "the move is undone")
     (is (true? (get-in restored [:chains :shows show-id :tracks 0 :muted?])) "the mute stays on")
     (is (= (get-in current [:chains :shows show-id :show/info]) (get-in restored [:chains :shows show-id :show/info])))))
+
+(def ^:private takes-show-id #uuid "44444444-4444-4444-4444-444444444444")
+(def ^:private takes-track-id #uuid "55555555-5555-5555-5555-555555555555")
+
+(deftest takes-shown-is-a-live-field-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-7, P-13
+  (let [track {:id takes-track-id :type :track :name "HIT"}
+        with-show (assoc-in sample-state [:chains :shows takes-show-id] {:editor-type :timeline :tracks [track] :items []})
+        path [:chains :shows takes-show-id :tracks 0]
+        shown #(assoc-in % (conj path :takes-shown?) true)
+        recorded (assoc-in with-show (conj path :takes) [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}])]
+    (is (false? (history/undoable-changed? (doc recorded) (doc (shown recorded)))) "no undo step")
+    (is (false? (history/persisted-changed? (doc recorded) (doc (shown recorded)))) "not unsaved")
+    (is (true? (history/undoable-changed? (doc with-show) (doc recorded))) "the takes themselves are")
+    (let [restored (history/restore-document (shown recorded) (doc with-show))]
+      (is (nil? (get-in restored (conj path :takes))) "the pass undone")
+      (is (true? (get-in restored (conj path :takes-shown?))) "its lanes stay shown"))))

@@ -790,6 +790,12 @@
          [(bad "inv 1: entering " (:id vibe) " started " (:cell b1) " as its bed, not " (:bed vibe))]))
      (when (not= (handled before event t) (handled before event t))
        ["inv 11: the same state, event and time gave another result"])
+     ;; Capture's always-on log (performance recording R2) writes its log,
+     ;; seqs and open voices on any press or release: the engine's "changed
+     ;; no more than" invariants are about the rest, the rest of
+     ;; [:recording] included
+     (let [before (update before :recording dissoc :log :next-seq :capture-live)
+           after (update after :recording dissoc :log :next-seq :capture-live)]
      (case type
        :vibe/press (check-press before after role t)
        :vibe/release (if (= :watchdog (:reason event))
@@ -801,7 +807,7 @@
                            (concat (mapcat #(check-release before after % t true) roles)
                                    (when (some (set roles) (keys (vr after :held)))
                                      ["release-all kept a hold it should let go of"])))
-       nil))))
+       nil)))))
 
 (defn- rename [from to] #(if (= from %) to %))
 

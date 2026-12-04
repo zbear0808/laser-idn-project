@@ -9,7 +9,9 @@
    counts through its touch events), so the pads are pressed with
    ui/press-node! and ui/release-node!, which fire a real mouse's events
    headless."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn :as edn]
+            [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input]
@@ -20,6 +22,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.reactions :as reactions])
@@ -705,3 +708,53 @@
     (testing "none again: gone"
       (events/write-state! update-in [:chains :effect-chains] dissoc [1 1])
       (ui/wait-for! #(not (ui/visible? "#pattern-row"))))))
+
+(deftest re-enable-automation-button-test
+  (testing "performance recording 04 §7.7: a FLASH press while a show plays its recorded look lights Back to show; a click puts the show's look back"
+    (let [robot (ui/robot)
+          tick! (meter-ticks)
+          show-id #uuid "00000000-0000-4000-8000-0000000005f1"
+          show (model/normalize-timeline-cue
+                (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+          overridden? #(seq (get-in (app-state) [:playback :automation]))]
+      (events/write-state! assoc-in [:chains :shows show-id] show)
+      (events/dispatch! {:event/type :timeline/play :show-id show-id})
+      (open-perform! robot)
+      (dotimes [_ 3] (tick!))
+      (ui/assert-text! "#re-enable-automation" "Back to show")
+      (is (not (ui/enabled? "#re-enable-automation")) "nothing handed back yet")
+      (ui/press-node! robot "#vibe-pad-flash")
+      (ui/release-node! robot "#vibe-pad-flash")
+      (ui/wait-for! #(do (tick!) (overridden?)))
+      (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
+      (ui/click! robot "#re-enable-automation")
+      (ui/wait-for! #(do (tick!) (not (overridden?))))
+      (ui/wait-for! #(not (ui/enabled? "#re-enable-automation"))))))
+
+(deftest meter-says-the-show-value-test
+  (testing "performance recording 04 §7.6: while a playing show's curve drives fader 1, its meter says the show's value; a fader move hands it back"
+    (let [robot (ui/robot)
+          tick! (meter-ticks)
+          show-id #uuid "00000000-0000-4000-8000-0000000005f1"
+          show (-> (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn"))
+                   (update :items (fn [items] (mapv #(cond-> % (= :a1 (:id %)) (assoc :points [[0.0 0.75]])) items)))
+                   model/normalize-timeline-cue)
+          fader! (fn [v]
+                   (input-router/dispatch! (input-events/control-change :midi 0 1 v))
+                   (tick!))]
+      (try
+        (store/clear-continuous-values!)
+        (events/write-state! assoc-in [:config :input :macro-map] {[:midi 0 1] :slider-1})
+        (events/write-state! assoc-in [:chains :shows show-id] show)
+        (open-perform! robot)
+        (fader! 0.45)
+        (events/dispatch! {:event/type :timeline/play :show-id show-id})
+        (ui/wait-for! #(do (tick!) (some? (get-in (show-time/latest) [:automation :slider-1]))))
+        (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 45 % · show 75 %")
+        (is (< (Math/abs (- 0.45 (progress "#vibe-meter-slider-1-bar"))) 1e-9) "the bar is the live fader's")
+        (fader! 0.6)
+        (ui/wait-for! #(do (tick!) (seq (get-in (app-state) [:playback :automation]))))
+        (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 60 %")
+        (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
+        (finally
+          (store/clear-continuous-values!))))))

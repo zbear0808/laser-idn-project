@@ -18,7 +18,9 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.timeline.model :as model]
+            [laser-show.vibes.faders :as faders]))
 ;; Test Fixtures
 
 (defn setup-test-state
@@ -224,6 +226,33 @@
       (is (< (Math/abs (- (* 1.5 rest-width) (width (hit 0.0)))) 1e-9) "a press now: the peak")
       (is (< (Math/abs (- (* 1.25 rest-width) (width (hit 0.5)))) 1e-9) "half a beat on: half way back")
       (is (< (Math/abs (- rest-width (width (hit 2.0)))) 1e-9) "at rest again"))))
+
+;; Takes and offsets (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9)
+
+(defn- beats-ctx [beats]
+  {:accumulated-beats beats :effective-beats beats :phase-offset 0.0
+   :accumulated-ms (* beats 500.0) :time-ms (* beats 500.0) :bpm 120.0 :trigger-time 0})
+
+(def ^:private sine-scale
+  [{:id :fx :effect-id :scale :enabled? true
+    :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 3.0} :y-scale 1.0}}])
+
+(deftest negative-own-time-draws-nothing-test
+  (let [clip {:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+              :timeline/start 1.0 :timeline/duration 4.0 :effects sine-scale}
+        group {:id :g :type :group :track-id :t :enabled? true :timeline/start 1.0 :timeline/duration 4.0
+               :items [{:id :c1 :type :preset :preset-id :square :enabled? true :effects []
+                        :timeline/start 0.0 :timeline/duration 8.0}]
+               :effects sine-scale}
+        render (fn [item beats] (frame-service/generate-frames-by-zone (timeline-cue {:items [item]}) (beats-ctx beats)))]
+    (doseq [item [clip group]
+            :let [trimmed (model/trim-start item 0.0 nil)]]
+      (testing (:id item)
+        (is (= [0.0 5.0 -1.0] ((juxt :timeline/start :timeline/duration :timeline/offset) trimmed)))
+        (is (= {} (render trimmed 0.5)) "nothing before the content's start, children included")
+        (is (seq (render item 1.0)))
+        (doseq [b [1.0 1.75 3.5 4.9]]
+          (is (= (render item b) (render trimmed b)) (str "from 1, the untrimmed clip's frames: " b)))))))
 
 ;; Track and folder effects
 
@@ -656,3 +685,118 @@
         out (frame-service/generate-frames-by-zone cue (at-beats 1.0) {:item-points? true :zone-ctx every-ref-ctx})]
     (is (= [[:ring {:zone/b (count (:zone/b out))}]] (:item-points (meta out)))
         "an editor's \"Most points\" finds the item where the pattern put it")))
+
+(deftest split-clip-renders-as-the-whole-test
+  (let [whole {:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+               :timeline/start 0.0 :timeline/duration 4.0
+               :effects [{:id :fx :effect-id :rotation :enabled? true
+                          :params {:angle {:type :sine :min 0.0 :max 180.0 :period 3.0}}}]}
+        cue (timeline-cue {:items [whole]})
+        split (model/apply-op cue {:op :split-clips :clip-ids #{:a} :at 2.0 :snap? false})
+        render (fn [c b] (frame-service/generate-frames-by-zone c (beats-ctx b)))]
+    (is (= 2 (count (:items split))))
+    (doseq [b [1.5 2.25 3.0]]
+      (is (= (render cue b) (render split b)) (str "beat " b)))
+    (is (not= (render cue 1.5) (render cue 3.0)) "the rotation does move")))
+
+(def ^:private takes-show
+  (model/add-take (timeline-cue {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+                                          :timeline/start 0.0 :timeline/duration 4.0}]})
+                  :t {:id :k1 :span [0.0 8.0]
+                      :items [{:id :sq :type :preset :preset-id :square :enabled? true :effects []
+                               :timeline/start 0.0 :timeline/duration 4.0}]}))
+
+(defn- without-lanes [cue]
+  (-> cue
+      (update :items #(filterv (comp nil? :take-id) %))
+      (update :tracks (fn [ts] (mapv #(dissoc % :takes) ts)))))
+
+(deftest lane-items-dont-play-test
+  (let [two-takes (model/add-take takes-show :t {:id :k2 :span [0.0 8.0] :mode :overdub
+                                                  :items [{:id :tri :type :preset :preset-id :triangle :enabled? true :effects []
+                                                           :timeline/start 1.0 :timeline/duration 2.0}]})
+        render (fn [c b] (frame-service/generate-frames-by-zone c (beats-ctx b)))]
+    (is (some :take-id (:items two-takes)))
+    (doseq [b [0.5 1.5 3.0]]
+      (is (= (render (without-lanes two-takes) b) (render two-takes b)) (str "beat " b)))))
+
+(defn- take-id-of [cue n]
+  (some #(when (= n (:name %)) (:id %)) (:takes (first (:tracks cue)))))
+
+(deftest auditioned-take-plays-instead-of-the-main-lane-test
+  (let [k1-alone (timeline-cue {:items [{:id :sq :type :preset :preset-id :square :track-id :t :enabled? true :effects []
+                                         :timeline/start 0.0 :timeline/duration 4.0}]})
+        replaced (model/add-take takes-show :t {:id :k2 :span [0.0 8.0] :items []})
+        render (fn [c opts] (frame-service/generate-frames-by-zone c (beats-ctx 1.0) opts))]
+    (is (= (render k1-alone {}) (render replaced {:audition {:t :k1}})) "k1's square, not the main lane")
+    (is (= {} (render replaced {:audition {:t (take-id-of replaced "Take 2")}})) "an empty take: nothing on its track")
+    (is (= {} (render replaced {})) "the main lane, empty after the replace")))
+
+(deftest audition-of-a-missing-take-is-ignored-test
+  (let [render (fn [opts] (frame-service/generate-frames-by-zone takes-show (beats-ctx 1.0) opts))]
+    (is (= (render {}) (render {:audition {:t :gone}})))
+    (is (= (render {}) (render {:audition {:nope :k1}})))))
+
+(deftest no-light-items-draw-nothing-test
+  (doseq [item [{:id :p :type :press :role :hit :press {:src :input}}
+                {:id :f :type :fx :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 2.0 :y-scale 2.0}}]}
+                {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]]}
+                {:id :b :type :blackout}]]
+    (is (= {} (frame-service/generate-frames-by-zone
+               (timeline-cue {:items [(assoc item :track-id :t :timeline/start 0.0 :timeline/duration 4.0)]})
+               (beats-ctx 1.0)))
+        (str (:type item)))))
+
+(deftest pass-quiets-what-it-records-test
+  (let [clip (fn [id preset track] {:id id :type :preset :preset-id preset :track-id track :enabled? true :effects []
+                                     :timeline/start 0.0 :timeline/duration 4.0})
+        cue (model/normalize-timeline-cue
+             {:editor-type :timeline :destination-zone {:zone-group-id :all}
+              :tracks [{:id :t :type :track} {:id :armed :type :track}]
+              :items [(clip :a :circle :t)
+                      (clip :b :square :armed)
+                      (assoc (clip :bed :triangle :t) :recorded {:voice :bed :role :vibe})
+                      {:id :d :type :blackout :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]})
+        render (fn [c opts] (frame-service/generate-frames-by-zone c (beats-ctx 1.0) opts))
+        only (fn [ids] (update cue :items (fn [items] (filterv #(contains? ids (:id %)) items))))]
+    (is (= (render cue {}) (render cue {:pass nil})) "no :pass: as before")
+    (is (= (render (only #{:a :bed}) {}) (render cue {:pass {:tracks #{:armed}}}))
+        "replace mode: the armed track's main lane is quiet")
+    (is (= (render (only #{:a :b}) {}) (render cue {:pass {:tracks #{} :bed? true}})) "bed clips quiet while :bed?")
+    (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
+        "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))
+
+
+;; A show's recorded look (performance recording 04 §7.5)
+
+(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
+
+(deftest show-look-runs-between-the-zone-stage-and-the-grid-test
+  (testing "the cue's Alternate moves its picture, then the show's look (a translate) runs, then the grid's Scale"
+    (let [P (the-circle)
+          cue (circle-cue (pattern-fx :cue-p :alternate :cue))
+          look [{:offset 0.0 :cells [[0 1]]
+                 :effects [{:id :t :effect-id :translate :enabled? true :params {:x 0.1 :y 0.0}}]}]
+          grid {:effects [{:id :s :effect-id :scale :enabled? true :params {:x-scale 1.2 :y-scale 1.0 :uniform? false}}]}
+          out (frame-service/generate-frames-by-zone
+               cue (at-beats 0.0)
+               {:show-look look :global-effects grid :global-ctx (at-beats 0.0) :zone-ctx every-ref-ctx})]
+      (is (= [:zone/a] (keys out)) "the zone stage ran first")
+      (is (every? true? (map (fn [x0 x] (< (Math/abs (- (* 1.2 (+ x0 0.1)) x)) 1e-9)) (xs P) (xs (:zone/a out))))
+          "the look before the grid: (x + 0.1) × 1.2, not x × 1.2 + 0.1")))
+  (testing ":dark? draws nothing, its editor's metadata kept"
+    (is (= {} (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true})))
+    (is (= {:item-points []} (meta (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true :item-points? true}))))))
+
+(deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
+  (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
+        master (assoc (faders/master-cell) :active? true)
+        rainbow {:active? true :items [{:id :hu :effect-id :hue-shift :enabled? true :params {:degrees 60.0}}]}
+        hop {:active? true :items [(pattern-fx :hop :chase :cell)]}
+        state {:chains {:effect-chains {[0 1] scale [5 5] hop [0 3] master [6 0] rainbow}}
+               :vibe-runtime {:fx-on [[0 1] [5 5] [0 3]]}}
+        {:keys [live-cells global-effects] :as grid} (frame-service/show-grid state)]
+    (is (= #{[0 3] [6 0]} live-cells) "the FX set's cells are left out, but the one holding a Master")
+    (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
+    (is (not (contains? grid :zone-effects)) "the FX set's zone patterns aren't its: the live grid's stay on a show's frames (S-1)")
+    (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
