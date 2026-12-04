@@ -16,8 +16,8 @@ Six read-only reviews ran in parallel on 2026-12-03, one per area, against `4266
   - a control that never sends a release holds HIT and then leaves its key dead; on a While-held cue it stays lit for good (05 #2);
   - nothing starts the jar that ships, and the release workflow hasn't run since February (06 #1).
 - **The safety stage holds** (04 § 2.2): it is the last stage, every driver gets sanitized frames, and failures go dark. What leaks is around it (theme T2). No input, saved binding or file can reach the show lock or a safety question today (02 #2, 05 § 2.4), but in-app code can answer a safety question for itself (02 #1).
-- **Next is** Phase 0 and the Phase 1 items with "–" under Needs (§ 3). None of those waits on you. Meanwhile, answer § 6: "all ★" is a complete answer, or name the exceptions. Decisions 1–13 unblock the rest of Phase 1.
-- **Started (2026-12-03):** those items, in six lanes, each on its own branch and worktree (§ 4). Each lane keeps a brief, `lane-<x>.md` in this folder on its branch, with its As built.
+- **Next is** the items that wait on § 6. "All ★" is a complete answer, or name the exceptions. Decisions 1–13 unblock the rest of Phase 1. Decision 32 is answered.
+- **Built (2026-12-03), in six lanes** (§ 4), each read twice by a reviewer and fixed. Each lane's brief, `lane-<x>.md` in this folder, has its As built. § 10 says what was built, what was found on the way, and what's left.
 
 ## 1. The six reviews
 
@@ -286,7 +286,7 @@ Later, once their decisions are answered:
 | 29 | One rounding for IDN | Round half away from zero, as the point encoder does; IDN's bytes move by at most one step | Keep truncating | 3.7 | 04 LE2 |
 | 30 | Perform's direction | Design A's step 1, its view-only half first (the laser strip, then the pad faces) | Another design in `plans/2026-11-21-live-performance-ux/` | 2.8 | 01 MR2, MR3 |
 | 31 | Orphaned tooling | Delete `prompts/`, `.github/workflows/ai-code-review.yml` and `linux-install.sh` | Keep them | 3.10 | 06 Q7 |
-| 32 | A stored scan rate below its driver's minimum (built in lane B, item 1.4; scan-rate bounds are on the ask-first list) | Raised to the driver's minimum, as `docs/OUTPUT_DRIVERS.md` §1.2 says: frames get shorter and the fit guard's budget rises, and no light reaches anywhere new. Lane B's two `Safety-reviewed:` trailers say "only lowers", which is wrong for this case | Only lower a rate above the maximum, and leave a low rate as stored | 1.4 (built) | 04 #3, lane B's review |
+| 32 | A stored scan rate below its driver's minimum (lane B, item 1.4; scan-rate bounds are on the ask-first list) | **Answered 2026-12-03: No, keep low rates.** Built in `abd35ace`: a driver's range only lowers a stored rate above its finite `:max`; one below its `:min` runs as stored, inside the core's 1,000–100,000. An edit still clamps into the driver's whole range, as on master | — | 1.4 (built) | 04 #3, lane B's review |
 
 Until item 1.7 (decision 11) lands, BLACKOUT keeps its old repeat rule (lane C), which has these costs, written into the README too:
 - a lost release swallows the next BLACKOUT press;
@@ -343,4 +343,59 @@ None of these is in `plans/2026-11-25-manual-checks.md` yet. Each is proved head
 - `plans/2026-11-19-zones-needs/00-README.md` still lists `07-plan.md`, which was deleted.
 - `plans/2026-12-02-encode-garbage.md`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md` is current (05 § 2.2).
 - The branch `ci-macos-timing`: two commits are superseded and four are worth landing (06's table; item 3.9).
-- This review is committed on the branch `improvement-review/review` (worktree `~/.local/share/opencode/worktree/2e7f27/improvement-review/review`), and its live copy lives there until the lanes merge.
+- This review and its lanes merged into master through `improvement-review/integration`. The lane branches and worktrees go once CI is green on master.
+- `src/laser_show/timeline/model.clj`'s docstring pins `plans/2026-12-02-performance-recording@a29a4ec5`, a commit only on the unpushed branch `performance-recording/plan`. Until that branch is pushed or merged, nobody else can open the link. The docs test skips pinned links.
+
+## 10. As built (2026-12-03)
+
+The items that waited on no decision were built in six lanes, A to F (§ 4). Each lane was read once by a reviewer and fixed, then its fixes were read again and fixed. Every branch merged into `improvement-review/integration`, which went into master with `--no-ff`. Each lane's brief has its commits, its tests and its departures from this review: `lane-a-pipeline.md`, `lane-b-output.md`, `lane-c-input.md`, `lane-d-render.md`, `lane-e-views.md` and `lane-f-ci.md`.
+
+**Built:**
+- **Phase 0:**
+  - 0.1, without decision 25's choice of the macOS tests on a push;
+  - 0.2, 0.3, 0.4, 0.5 and 0.7;
+  - 0.6: the docs job and `CONTRIBUTING.md` only, since `--strict` and the headers wait for decision 26;
+  - 0.8 and 0.10.
+- **Phase 1:** 1.1, 1.2, 1.4 with decision 32, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.23 and 1.24, plus 02 Q2, the trigger table's pin.
+- **Strict events in tests** (lane A), the integrator's answer to a finding three reviews shared. Since 1.17, a handler's or effect's throw becomes a notice. The test runner sets `laser-show.strict-events`, so a test that runs an event itself gets the throw again, as on master. With an app mounted, the agent's error handler logs it. `-X` aliases skip the runner's `-main`, so they run without it (lane A's brief).
+- **Verified on the final tree** (`92ef8371`):
+
+| Check | Result |
+|---|---|
+| kondo `src test` | 0 errors, 0 warnings |
+| Reflection check | passes; 52 warnings outside the output path, down from 94 |
+| Unit (`:test`) | 2,607 tests, 0 failures |
+| Integration (`:test-integration`) | 17 tests, 0 failures |
+| UI (`:test-ui-headless`) | 504 tests, 0 failures |
+| 200-seed sweeps | the output walk, trigger, vibe, history, transport, effect registry and safety: 0 failures |
+
+**Found on the way, already on master and still open:**
+- `clj -M:mac-arm:test-timing` fails three tests at `426648c2` too, the same way. No CI job runs them (06 #3), and item 0.9 would surface them:
+  - `output-lifecycle-test`'s `^:timing` tests send the IDN config 272–279 ms apart, which the fake DAC's `:config` rule flags. They do it on every run, so it isn't load.
+  - `sleep-comparison-test` (`^:performance`) throws `IllegalFormatConversionException`: `quot` of a ratio gives a BigInt, which `format "%d"` refuses. It asserts nothing anyway (06 #17).
+  - `precise-timing-loop-test` measures 4–5 ms jitter in `precise-sleep-until`, which nothing in `src/` calls (02 #16, 02 Q6).
+- A global BPM saved as text in a show still stops the show clock. It isn't a cue's number, so 1.16 doesn't cover it (lane D). This is for 02's load-time checks.
+- A text timecode start or CDJ anchor can't be fixed in the app: the nudge reads them as numbers (lane D's brief). Also for 02's load-time checks.
+- Time-driven keyframes keep the two gaps that 1.23's review fixed for spatial ones: text in the first keyframe skips the effect, and a key missing from a later keyframe keeps the earlier value (lane D).
+
+**Left by the lanes,** each documented in its brief:
+- `[:effect id]` and `[:effect-params id]` reports don't clear when their effect leaves a chain. A frozen show, or a projector's own Corner Pin with a NaN, says nothing on screen (lane D).
+- A broken follower reads as recovered while its source isn't running (lane D).
+- An OSC fader learned as a button presses again once a hold ends without its release. Item 1.7 fixes it (lane C).
+- `still-holds?` asks about a key's own source, not its press. So two keys on one role or cell can still end each other's holds after a lost release, and a key that loses its binding keeps its activation (lane C).
+- A pad released while an input holds the role, followed by the input's hold ending without a release, leaves the pad's pulse held until the role's next press or release, or the watchdog (lane C).
+- A `:driver-config` that isn't a map is read as none wherever it's used, but the rig file's loader still accepts it (lane B; `state/rig_file.clj` is tier 2).
+- The colour-literal gate's counting gaps, until item 3.8 (lane E's brief § 5).
+- The docs job runs without `:dev`, so it doesn't check `docs/PROFILING.md`'s profiler calls on a docs-only push. There is no Windows recipe for a REPL that keeps running (lane F).
+- The scorecard's four new baselines were counted on macOS arm64 only, so CI's first Linux run confirms them (lanes B and D).
+
+**Add to the desktop checks** (`plans/2026-11-25-manual-checks.md`, with H2):
+- a real in-app list reorder on macOS, Windows and Linux. Since 1.14, a list's drag-over reads the drag's payload, and synthetic events can't show what a real platform hands over mid-drag (lane E);
+- the probe's PowerShell commands, on Windows (lane F).
+
+**The first CI run on master after the merge checks:**
+- the jar step (`dev/jar_smoke.clj` through its `-main`);
+- the `docs` job, on this code push and on the next docs-only one;
+- that master runs aren't cancelled;
+- the probe tests in the dev-mode step;
+- the scorecard on Linux.
