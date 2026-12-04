@@ -1,0 +1,425 @@
+Clojure 1.12.4 Java 25.0.5.0.3
+
+== points ==
+pv              PersistentVector
+    vector?          true
+    =                [true true]
+    hash=            true
+    equals+hashCode  [true true true]
+    nth              0.5
+    invoke           0.5
+    get              0.5
+    count            5
+    destructure      true
+    peek             0.75
+    subvec           true
+    into-subvec      true
+    assoc-double     [true PersistentVector]
+    assoc-long       [true PersistentVector]
+    conj             [6 PersistentVector]
+    mapv             true
+    reduce           2.0
+    apply            2.0
+    seq              true
+    vec              PersistentVector
+    pr-str           "[0.5 -0.25 1.0 0.0 0.75]"
+    compare          0
+    in-set           [true true]
+    java-hashset     true
+    meta             {:a 1}
+    frame=           [true true]
+    t-blanked?       false
+    concatenate      true
+    safety-clip      true
+    safety-blocked   true
+    safety-inside    true
+    sanitize         true
+    scale-effect     [true PersistentVector]
+    encode-packet=   true
+vector-of       Vec
+    vector?          true
+    =                [true true]
+    hash=            true
+    equals+hashCode  [true true true]
+    nth              0.5
+    invoke           0.5
+    get              0.5
+    count            5
+    destructure      true
+    peek             0.75
+    subvec           true
+    into-subvec      true
+    assoc-double     [true Vec]
+    assoc-long       [false Vec]
+    conj             [6 Vec]
+    mapv             true
+    reduce           2.0
+    apply            2.0
+    seq              true
+    vec              Vec
+    pr-str           "[0.5 -0.25 1.0 0.0 0.75]"
+    compare          0
+    in-set           [true true]
+    java-hashset     true
+    meta             {:a 1}
+    frame=           [true true]
+    t-blanked?       false
+    concatenate      true
+    safety-clip      true
+    safety-blocked   true
+    safety-inside    true
+    sanitize         true
+    scale-effect     [true PersistentVector]
+    encode-packet=   true
+vp5             VP5
+    vector?          true
+    =                [true true]
+    hash=            true
+    equals+hashCode  [true true true]
+    nth              0.5
+    invoke           0.5
+    get              0.5
+    count            5
+    destructure      true
+    peek             0.75
+    subvec           true
+    into-subvec      true
+    assoc-double     [true VP5]
+    assoc-long       [true PersistentVector]
+    conj             [6 PersistentVector]
+    mapv             true
+    reduce           2.0
+    apply            2.0
+    seq              true
+    vec              VP5
+    pr-str           "[0.5 -0.25 1.0 0.0 0.75]"
+    compare          0
+    in-set           [true true]
+    java-hashset     true
+    meta             {:a 1}
+    frame=           [true true]
+    t-blanked?       false
+    concatenate      true
+    safety-clip      true
+    safety-blocked   true
+    safety-inside    true
+    sanitize         true
+    scale-effect     [true PersistentVector]
+    encode-packet=   true
+ptview          PtView
+    vector?          true
+    =                [true true]
+    hash=            true
+    equals+hashCode  [true true true]
+    nth              0.5
+    invoke           0.5
+    get              0.5
+    count            5
+    destructure      true
+    peek             0.75
+    subvec           true
+    into-subvec      true
+    assoc-double     [true PtView]
+    assoc-long       [true PersistentVector]
+    conj             [6 PersistentVector]
+    mapv             true
+    reduce           2.0
+    apply            2.0
+    seq              true
+    vec              PersistentVector
+    pr-str           "[0.5 -0.25 1.0 0.0 0.75]"
+    compare          0
+    in-set           [true true]
+    java-hashset     true
+    meta             {:a 1}
+    frame=           [true true]
+    t-blanked?       false
+    concatenate      true
+    safety-clip      true
+    safety-blocked   true
+    safety-inside    true
+    sanitize         true
+    scale-effect     [true PersistentVector]
+    encode-packet=   true
+java-flatpoint  FlatPoint
+    vector?          true
+    =                [true true]
+    hash=            true
+    equals+hashCode  [true true true]
+    nth              0.5
+    invoke           0.5
+    get              0.5
+    count            5
+    destructure      true
+    peek             0.75
+    subvec           true
+    into-subvec      true
+    assoc-double     [true FlatPoint]
+    assoc-long       [true PersistentVector]
+    conj             [6 PersistentVector]
+    mapv             true
+    reduce           2.0
+    apply            2.0
+    seq              true
+    vec              FlatPoint
+    pr-str           "[0.5 -0.25 1.0 0.0 0.75]"
+    compare          0
+    in-set           [true true]
+    java-hashset     true
+    meta             {:a 1}
+    frame=           [true true]
+    t-blanked?       false
+    concatenate      true
+    safety-clip      true
+    safety-blocked   true
+    safety-inside    true
+    sanitize         true
+    scale-effect     [true PersistentVector]
+    encode-packet=   true
+hamf-dvec       DoubleArraySubList
+    vector?          true
+    =                [true true]
+    hash=            true
+    equals+hashCode  [true true false]
+    nth              0.5
+    invoke           0.5
+    get              0.5
+    count            5
+    destructure      true
+    peek             0.75
+    subvec           true
+    into-subvec      true
+    assoc-double     [true ArrayImmutList]
+    assoc-long       [true ArrayImmutList]
+    conj             [6 ArrayImmutList]
+    mapv             true
+    reduce           2.0
+    apply            2.0
+    seq              true
+    vec              DoubleArraySubList
+    pr-str           "[0.5 -0.25 1.0 0.0 0.75]"
+    compare          0
+    in-set           [true true]
+    java-hashset     false
+    meta             {:a 1}
+    frame=           [true true]
+    t-blanked?       false
+    concatenate      true
+    safety-clip      true
+    safety-blocked   true
+    safety-inside    true
+    sanitize         true
+    scale-effect     [true PersistentVector]
+    encode-packet=   true
+defrecord       R5
+22:56:20.145 [main] [31mWARN [0;39m [36mlaser-show.backend.output-errors[0;39m - Output error [:effect #uuid "00000000-0000-0000-0000-000000000001"]: java.lang.ClassCastException: class user.R5 cannot be cast to class clojure.lang.IFn (user.R5 is in unnamed module of loader clojure.lang.DynamicClassLoader @3eb6d7a9; clojure.lang.IFn is in unnamed module of loader 'app')
+java.lang.ClassCastException: class user.R5 cannot be cast to class clojure.lang.IFn (user.R5 is in unnamed module of loader clojure.lang.DynamicClassLoader @3eb6d7a9; clojure.lang.IFn is in unnamed module of loader 'app')
+	at laser_show.animation.effects.shape$scale_xf$fn__6461.invoke(shape.clj:15)
+	at clojure.core$map_indexed$fn__8680$fn__8681.invoke(core.clj:7490)
+	at clojure.lang.PersistentVector.reduce(PersistentVector.java:418)
+	at clojure.core$transduce.invokeStatic(core.clj:7025)
+	at clojure.core$into.invokeStatic(core.clj:7042)
+	at clojure.core$into.invoke(core.clj:7029)
+	at laser_show.animation.effects$apply_pairs_one_by_one$fn__6401.invoke(effects.clj:467)
+	at clojure.lang.PersistentVector.reduce(PersistentVector.java:418)
+	at clojure.core$reduce.invokeStatic(core.clj:6964)
+	at clojure.core$reduce.invoke(core.clj:6947)
+	at laser_show.animation.effects$apply_pairs_one_by_one.invokeStatic(effects.clj:462)
+	at laser_show.animation.effects$apply_pairs_one_by_one.invoke(effects.clj:458)
+	at laser_show.animation.effects$apply_effect_chain.invokeStatic(effects.clj:533)
+	at laser_show.animation.effects$apply_effect_chain.invoke(effects.clj:489)
+	at laser_show.animation.effects$apply_effect_chain.invokeStatic(effects.clj:514)
+	at laser_show.animation.effects$apply_effect_chain.invoke(effects.clj:489)
+	at user$app_checks$fn__6847.invoke(fc_behaviour.clj:88)
+	at user$app_checks.invokeStatic(fc_behaviour.clj:88)
+	at user$app_checks.invoke(fc_behaviour.clj:70)
+	at user$eval6862.invokeStatic(fc_behaviour.clj:97)
+	at user$eval6862.invoke(fc_behaviour.clj:94)
+	at clojure.lang.Compiler.eval(Compiler.java:7757)
+	at clojure.lang.Compiler.load(Compiler.java:8223)
+	at clojure.lang.Compiler.loadFile(Compiler.java:8161)
+	at clojure.main$load_script.invokeStatic(main.clj:476)
+	at clojure.main$init_opt.invokeStatic(main.clj:478)
+	at clojure.main$init_opt.invoke(main.clj:478)
+	at clojure.main$initialize.invokeStatic(main.clj:509)
+	at clojure.main$null_opt.invokeStatic(main.clj:543)
+	at clojure.main$null_opt.invoke(main.clj:540)
+	at clojure.main$main.invokeStatic(main.clj:665)
+	at clojure.main$main.doInvoke(main.clj:617)
+	at clojure.lang.RestFn.applyTo(RestFn.java:140)
+	at clojure.lang.Var.applyTo(Var.java:707)
+	at clojure.main.main(main.java:40)
+22:56:20.150 [main] [34mINFO [0;39m [36mlaser-show.backend.output-errors[0;39m - Output error [:effect #uuid "00000000-0000-0000-0000-000000000001"] recovered after 1 failure
+    vector?          false
+    =                [false false]
+    hash=            false
+    equals+hashCode  [false false false]
+    nth              THROWS:UnsupportedOperationException
+    invoke           THROWS:ClassCastException
+    get              nil
+    count            5
+    destructure      THROWS:UnsupportedOperationException
+    peek             THROWS:ClassCastException
+    subvec           THROWS:ClassCastException
+    into-subvec      THROWS:ClassCastException
+    assoc-double     [false R5]
+    assoc-long       [false R5]
+    conj             THROWS:IllegalArgumentException
+    mapv             THROWS:ClassCastException
+    reduce           THROWS:ClassCastException
+    apply            THROWS:ClassCastException
+    seq              false
+    vec              PersistentVector
+    pr-str           "#user.R5{:x 0.5, :y -0.25, :r 1.0, :g 0.0, :b 0.75}"
+    compare          THROWS:ClassCastException
+    in-set           [false false]
+    java-hashset     false
+    meta             {:a 1}
+    frame=           [false false]
+    t-blanked?       THROWS:ClassCastException
+    concatenate      THROWS:ClassCastException
+    safety-clip      false
+    safety-blocked   false
+    safety-inside    false
+    sanitize         false
+    scale-effect     [false R5]
+    encode-packet=   false
+p5-bare         P5
+22:56:20.156 [main] [31mWARN [0;39m [36mlaser-show.backend.output-errors[0;39m - Output error [:effect #uuid "00000000-0000-0000-0000-000000000001"]: java.lang.ClassCastException: class fc.types.P5 cannot be cast to class clojure.lang.IFn (fc.types.P5 is in unnamed module of loader clojure.lang.DynamicClassLoader @77fa9381; clojure.lang.IFn is in unnamed module of loader 'app')
+java.lang.ClassCastException: class fc.types.P5 cannot be cast to class clojure.lang.IFn (fc.types.P5 is in unnamed module of loader clojure.lang.DynamicClassLoader @77fa9381; clojure.lang.IFn is in unnamed module of loader 'app')
+	at laser_show.animation.effects.shape$scale_xf$fn__6461.invoke(shape.clj:15)
+	at clojure.core$map_indexed$fn__8680$fn__8681.invoke(core.clj:7490)
+	at clojure.lang.PersistentVector.reduce(PersistentVector.java:418)
+	at clojure.core$transduce.invokeStatic(core.clj:7025)
+	at clojure.core$into.invokeStatic(core.clj:7042)
+	at clojure.core$into.invoke(core.clj:7029)
+	at laser_show.animation.effects$apply_pairs_one_by_one$fn__6401.invoke(effects.clj:467)
+	at clojure.lang.PersistentVector.reduce(PersistentVector.java:418)
+	at clojure.core$reduce.invokeStatic(core.clj:6964)
+	at clojure.core$reduce.invoke(core.clj:6947)
+	at laser_show.animation.effects$apply_pairs_one_by_one.invokeStatic(effects.clj:462)
+	at laser_show.animation.effects$apply_pairs_one_by_one.invoke(effects.clj:458)
+	at laser_show.animation.effects$apply_effect_chain.invokeStatic(effects.clj:533)
+	at laser_show.animation.effects$apply_effect_chain.invoke(effects.clj:489)
+	at laser_show.animation.effects$apply_effect_chain.invokeStatic(effects.clj:514)
+	at laser_show.animation.effects$apply_effect_chain.invoke(effects.clj:489)
+	at user$app_checks$fn__6847.invoke(fc_behaviour.clj:88)
+	at user$app_checks.invokeStatic(fc_behaviour.clj:88)
+	at user$app_checks.invoke(fc_behaviour.clj:70)
+	at user$eval6862.invokeStatic(fc_behaviour.clj:97)
+	at user$eval6862.invoke(fc_behaviour.clj:94)
+	at clojure.lang.Compiler.eval(Compiler.java:7757)
+	at clojure.lang.Compiler.load(Compiler.java:8223)
+	at clojure.lang.Compiler.loadFile(Compiler.java:8161)
+	at clojure.main$load_script.invokeStatic(main.clj:476)
+	at clojure.main$init_opt.invokeStatic(main.clj:478)
+	at clojure.main$init_opt.invoke(main.clj:478)
+	at clojure.main$initialize.invokeStatic(main.clj:509)
+	at clojure.main$null_opt.invokeStatic(main.clj:543)
+	at clojure.main$null_opt.invoke(main.clj:540)
+	at clojure.main$main.invokeStatic(main.clj:665)
+	at clojure.main$main.doInvoke(main.clj:617)
+	at clojure.lang.RestFn.applyTo(RestFn.java:140)
+	at clojure.lang.Var.applyTo(Var.java:707)
+	at clojure.main.main(main.java:40)
+22:56:20.158 [main] [34mINFO [0;39m [36mlaser-show.backend.output-errors[0;39m - Output error [:effect #uuid "00000000-0000-0000-0000-000000000001"] recovered after 1 failure
+    vector?          false
+    =                [false false]
+    hash=            false
+    equals+hashCode  [false false false]
+    nth              THROWS:UnsupportedOperationException
+    invoke           THROWS:ClassCastException
+    get              nil
+    count            THROWS:UnsupportedOperationException
+    destructure      THROWS:UnsupportedOperationException
+    peek             THROWS:ClassCastException
+    subvec           THROWS:ClassCastException
+    into-subvec      THROWS:ClassCastException
+    assoc-double     THROWS:ClassCastException
+    assoc-long       THROWS:ClassCastException
+    conj             THROWS:ClassCastException
+    mapv             THROWS:IllegalArgumentException
+    reduce           THROWS:IllegalArgumentException
+    apply            THROWS:IllegalArgumentException
+    seq              THROWS:IllegalArgumentException
+    vec              THROWS:RuntimeException
+    pr-str           "#object[fc.types.P5 0x5c0d876c \"fc.types.P5@5c0d876c\"]"
+    compare          THROWS:ClassCastException
+    in-set           [false false]
+    java-hashset     false
+    meta             THROWS:ClassCastException
+    frame=           [false false]
+    t-blanked?       THROWS:ClassCastException
+    concatenate      THROWS:ClassCastException
+    safety-clip      false
+    safety-blocked   false
+    safety-inside    false
+    sanitize         false
+    scale-effect     [false P5]
+    encode-packet=   false
+
+== frames of two points ==
+pv-of-pv        PersistentVector
+    vector?          true
+    =                [true true]
+    hash=            true
+    nth              true
+    point-type       PersistentVector
+    peek             true
+    subvec           true
+    vec              PersistentVector
+    into             PersistentVector
+    conj             PersistentVector
+    transient        TransientVector
+    pr-str           "[[0.5 -0.25 1.0 0.0 0.75] [-0.75 0.9 0.0 0.0 0.0]]"
+    concatenate      true
+    safety-clip      true
+    sanitize         [true PersistentVector]
+flat-deftype    FlatFrame
+    vector?          true
+    =                [true true]
+    hash=            true
+    nth              true
+    point-type       PtView
+    peek             true
+    subvec           true
+    vec              FlatFrame
+    into             PersistentVector
+    conj             PersistentVector
+    transient        THROWS:ClassCastException
+    pr-str           "[[0.5 -0.25 1.0 0.0 0.75] [-0.75 0.9 0.0 0.0 0.0]]"
+    concatenate      THROWS:ClassCastException
+    safety-clip      true
+    sanitize         [true PersistentVector]
+flat-proxy      APersistentVector$ff19274a
+    vector?          true
+    =                [true true]
+    hash=            true
+    nth              true
+    point-type       PtView
+    peek             true
+    subvec           true
+    vec              PersistentVector
+    into             PersistentVector
+    conj             PersistentVector
+    transient        THROWS:ClassCastException
+    pr-str           "[[0.5 -0.25 1.0 0.0 0.75] [-0.75 0.9 0.0 0.0 0.0]]"
+    concatenate      true
+    safety-clip      true
+    sanitize         [true PersistentVector]
+flat-java       FlatFrame
+    vector?          true
+    =                [true true]
+    hash=            true
+    nth              true
+    point-type       FlatPoint
+    peek             true
+    subvec           true
+    vec              FlatFrame
+    into             PersistentVector
+    conj             PersistentVector
+    transient        THROWS:ClassCastException
+    pr-str           "[[0.5 -0.25 1.0 0.0 0.75] [-0.75 0.9 0.0 0.0 0.0]]"
+    concatenate      THROWS:ClassCastException
+    safety-clip      true
+    sanitize         [true PersistentVector]

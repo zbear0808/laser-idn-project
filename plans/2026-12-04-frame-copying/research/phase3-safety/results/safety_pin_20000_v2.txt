@@ -1,0 +1,18 @@
+seed 20261205, 20000 cases (+5 intervals and inside? each): 0 failures (steps 1-2), 0 (step 3), 46.6 s
+paths reached: {:blocked-cuts 81542, :blocked-ignored 7531, :blocked-splits 5295, :dark-move-not-allowed 170207, :dwell-allowed 2472, :dwell-not 17992, :identity-default 965, :identity-inside 1195, :limit-cut 97952, :limit-misses 135905, :limit-only-clipped 5276, :limit-touch 2707, :limit-whole 12470, :nil-point 1672, :parallel-within-eps 640, :part-dropped 7180, :part-ends-at-1 18401, :several-parts 3166, :unfinite-or-odd-point 8330, :unreadable 181, :with-blocked 12238}
+mutant  0 t0 by a hand-written max                   caught: {:intervals 654}
+mutant  1 no eps slack on a parallel edge            caught: {:apply-safety 130, :intervals 16}
+mutant  2 a part touching a blocked area is cut      NOT caught
+mutant  3 no min-blocked                             caught: {:apply-safety 254, :intervals 132}
+mutant  4 no min-allowed                             caught: {:apply-safety 1229, :intervals 766}
+mutant  5 the limit's left edge outside              caught: {:apply-safety 1342, :inside? 269, :intervals 2}
+mutant  6 a dark point outside not moved in          caught: {:apply-safety 7749}
+mutant  7 a new point for q at t = 1                 caught: {:apply-safety 3296}
+mutant  8 a nil point skipped, not the frame's end   caught: {:apply-safety 788}
+mutant  9 every dark move allowed                    caught: {:apply-safety 1862}
+mutant 10 a dwell checked at p                       caught: {:apply-safety 41, :intervals 6}
+mutant 11 the inside check skips finite-point?       caught: {:apply-safety 10}
+mutant 12 NaN p not narrowing t1                     caught: {:intervals 153}
+mutant 13 t1 by a hand-written min                   caught: {:intervals 181}
+mutant 14 dwell eps <=                               caught: {:intervals 1, :apply-safety 1}
+mutant 15 (free) the edges in the other order        NOT caught

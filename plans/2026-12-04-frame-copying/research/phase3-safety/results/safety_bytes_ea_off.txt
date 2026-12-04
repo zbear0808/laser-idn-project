@@ -1,0 +1,92 @@
+Reflection warning, cljfx/coerce.clj:89:16 - call to javafx.scene.image.Image ctor can't be resolved.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by com.sun.glass.utils.NativeLibLoader in an unnamed module (file:/Users/zubair/.m2/repository/org/openjfx/javafx-graphics/28-ea+11/javafx-graphics-28-ea+11-mac-aarch64.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+2026-12-03 22:51:07.864 java[65745:104599298] CVDisplayLinkCreateWithActiveCGDisplays error: -6661
+2026-12-03 22:51:07.864 java[65745:104599298] CVDisplayLinkSetCurrentCGDisplay error: -6661
+2026-12-03 22:51:07.864 java[65745:104599298] CVDisplayLinkSetOutputCallback error: -6661
+2026-12-03 22:51:07.864 java[65745:104599298] CVDisplayLinkStart error: -6661
+Mac OS X aarch64, 8 cores, load average 4.99, Java 25.0.5.0.3, EA off, GC SerialGC
+22:51:11.655 [main] [34mINFO [0;39m [36mlaser-show.state.core[0;39m - State initialized with 26 top-level keys
+22:51:11.666 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 0, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+22:51:11.667 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 0, :row 0, :trigger-mode :toggle, :cue-active? false}
+22:51:11.674 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 1, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+22:51:11.674 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 1, :row 0, :trigger-mode :toggle, :cue-active? false}
+22:51:11.674 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 2, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+22:51:11.674 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 2, :row 0, :trigger-mode :toggle, :cue-active? false}
+Laser 2's zone at guard-safety: {:limit [-0.8 -0.6 0.8 0.9], :blocked []} ; its frames' box: [-0.891 -0.4499999999999993 0.891 0.4499999999999971] ; frames per laser: {:p1 120, :p2 120, :p3 120}
+other lasers' zones: {:p1 {:limit [-1.0 -1.0 1.0 1.0], :blocked []}, :p2 {:limit [-0.8 -0.6 0.8 0.9], :blocked []}, :p3 {:limit [-1.0 -1.0 1.0 1.0], :blocked []}}
+
+== (a) realistic Laser 2 frames, a limit of their box: 120 frames, zone {:limit [-0.891 -0.4499999999999993 0.891 0.4499999999999971], :blocked []}
+   points in 745.0 (lit 708.0, outside the limit 0.0), out 745.0
+   apply-safety      221,552 B/call     312.9 B/lit pt     297.4 B/pt
+   normalize             928 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      220,624 B/call (alone, to its first point outside)
+   clip-frame      1,115,528 B/call   1,575.6 B/lit pt
+     intervals of its 708.0 lit moves    1,006,560 B/call   1,421.7 B/move
+
+== (a) circle r0.8 x1000, limit 0.9: 1 frames, zone {:limit [-0.9 -0.9 0.9 0.9], :blocked []}
+   points in 1000.0 (lit 1000.0, outside the limit 0.0), out 1000.0
+   apply-safety      297,032 B/call     297.0 B/lit pt     297.0 B/pt
+   normalize             928 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      296,104 B/call (alone, to its first point outside)
+   clip-frame      1,724,432 B/call   1,724.4 B/lit pt
+     intervals of its 1000.0 lit moves    1,587,704 B/call   1,587.7 B/move
+
+== (b) realistic Laser 2 frames, its limit: 120 frames, zone {:limit [-0.8 -0.6 0.8 0.9], :blocked []}
+   points in 745.0 (lit 708.0, outside the limit 17.0), out 745.0
+   apply-safety    1,304,504 B/call   1,842.5 B/lit pt   1,751.0 B/pt
+   normalize             928 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      187,344 B/call (alone, to its first point outside)
+   clip-frame      1,116,232 B/call   1,576.6 B/lit pt
+     intervals of its 708.0 lit moves    1,004,736 B/call   1,419.1 B/move
+
+== (b) circle r0.8 x1000, limit 0.7: 1 frames, zone {:limit [-0.7 -0.7 0.7 0.7], :blocked []}
+   points in 1000.0 (lit 1000.0, outside the limit 644.0), out 1008.0
+   apply-safety    1,368,656 B/call   1,368.7 B/lit pt   1,368.7 B/pt
+   normalize             928 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check          232 B/call (alone, to its first point outside)
+   clip-frame      1,367,496 B/call   1,367.5 B/lit pt
+     intervals of its 1000.0 lit moves    1,107,024 B/call   1,107.0 B/move
+
+== (c) realistic Laser 2, its limit + one blocked band: 120 frames, zone {:limit [-0.8 -0.6 0.8 0.9], :blocked [[-0.3 -1.0 0.0 1.0]]}
+   points in 745.0 (lit 708.0, outside the limit 17.0), out 775.3
+   apply-safety    1,987,642 B/call   2,807.4 B/lit pt   2,668.0 B/pt
+   normalize           1,344 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      187,344 B/call (alone, to its first point outside)
+   clip-frame      1,808,265 B/call   2,554.0 B/lit pt
+     intervals of its 708.0 lit moves    1,653,280 B/call   2,335.1 B/move
+   hold-dark-jumps   178,033 B/call
+     intervals of its 253.7 dark moves     660,403 B/call   2,603.1 B/move
+
+== (c) circle, the scorecard's blocked zone: 1 frames, zone {:limit [-0.9 -0.9 0.9 0.9], :blocked [[-0.3 -1.0 0.3 -0.5]]}
+   points in 1000.0 (lit 1000.0, outside the limit 0.0), out 1007.0
+   apply-safety    2,724,984 B/call   2,725.0 B/lit pt   2,725.0 B/pt
+   normalize           1,344 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      296,104 B/call (alone, to its first point outside)
+   clip-frame      2,649,328 B/call   2,649.3 B/lit pt
+     intervals of its 1000.0 lit moves    2,488,656 B/call   2,488.7 B/move
+   hold-dark-jumps    74,312 B/call
+     intervals of its 124.0 dark moves     380,928 B/call   3,072.0 B/move
+
+== (c) circle, limit 0.9 + 3 blocked areas: 1 frames, zone {:limit [-0.9 -0.9 0.9 0.9], :blocked [[-0.3 -1.0 0.3 -0.5] [0.5 -0.2 1.0 0.2] [-0.1 0.6 0.1 1.0]]}
+   points in 1000.0 (lit 1000.0, outside the limit 0.0), out 1013.0
+   apply-safety    4,496,960 B/call   4,497.0 B/lit pt   4,497.0 B/pt
+   normalize           2,168 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      296,104 B/call (alone, to its first point outside)
+   clip-frame      4,388,520 B/call   4,388.5 B/lit pt
+     intervals of its 1000.0 lit moves    4,203,144 B/call   4,203.1 B/move
+   hold-dark-jumps   106,272 B/call
+     intervals of its 245.0 dark moves   1,155,288 B/call   4,715.5 B/move
+
+== (c) circle, limit 0.9 + 1 blocked area it misses: 1 frames, zone {:limit [-0.9 -0.9 0.9 0.9], :blocked [[-0.1 -0.1 0.1 0.1]]}
+   points in 1000.0 (lit 1000.0, outside the limit 0.0), out 1003.0
+   apply-safety    2,587,096 B/call   2,587.1 B/lit pt   2,587.1 B/pt
+   normalize           1,344 B/call (apply-safety's own; guard-safety's is the same again)
+   every? check      296,104 B/call (alone, to its first point outside)
+   clip-frame      2,539,784 B/call   2,539.8 B/lit pt
+     intervals of its 1000.0 lit moves    2,403,056 B/call   2,403.1 B/move
+   hold-dark-jumps    45,968 B/call
+     intervals of its 0.0 dark moves           0 B/call       0.0 B/move

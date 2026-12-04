@@ -1,0 +1,31 @@
+
+args: [-XX:-OmitStackTraceInFastThrow -Dlaser-show.dev=true -Djdk.attach.allowAttachSelf -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints -Dclj-async-profiler.output-dir=./profiling-results -XX:CompileThresholdScaling=0.1 -XX:+UseZGC -XX:NewRatio=1 -XX:+UseCompactObjectHeaders -XX:-DoEscapeAnalysis -Dprobe.scale=0.2 -Dclojure.basis=.cpcache/2397830287.basis]
+heap max 4096 MB
+  a point [x y r g b], 5 fresh Doubles: 184.0 bytes
+== realistic: legacy rig, 4 lasers, 3 cues (Mac OS X aarch64, 8 cores, load average 7.88, Java 25.0.5.0.3, EA off, GC ZGC) at 7.555 s
+  tick (render+engines)      med    2394.1 p10    1764.2 p90    5766.8 p99   11985.6 max   12580.6 | cpu    2724.9 user    2317.0 |    4,000,597 B | wall/cpu 1.13 | gc -
+  engines, fresh tick        med    1275.0 p10    1075.0 p90    1601.3 p99    3610.3 max    4710.8 | cpu    1329.3 user    1181.0 |    3,024,938 B | wall/cpu 1.01 | gc {"ZGC Minor Cycles" [1 319], "ZGC Minor Pauses" [2 0]}
+  engines, one tick          med    1129.1 p10    1019.3 p90    1586.7 p99    3278.8 max    5375.6 | cpu    1237.1 user    1157.6 |    3,024,760 B | wall/cpu 1.02 | gc {"ZGC Minor Cycles" [1 187], "ZGC Minor Pauses" [2 0]}
+  render only                med     271.5 p10     219.7 p90     387.7 p99    1452.4 max    4183.6 | cpu     314.3 user     290.3 |      885,487 B | wall/cpu 1.00 | gc {"ZGC Minor Cycles" [1 35], "ZGC Minor Pauses" [2 0]}
+== stress: laser :p1 of 100, 21,040 points composed, 12,624 guarded (Mac OS X aarch64, 8 cores, load average 7.88, Java 25.0.5.0.3, EA off, GC ZGC) at 10.8 s
+  walk-x built               med     461.5 p10     407.2 p90     602.7 p99     645.5 max     645.5 | cpu     485.9 user     485.6 |           57 B | wall/cpu 1.00 | gc - | since built -
+  walk-5 built               med    1028.8 p10     862.0 p90    1215.3 p99    1837.8 max    1837.8 | cpu    1052.4 user    1051.9 |           57 B | wall/cpu 1.00 | gc - | since built -
+  copy built                 med     224.7 p10     201.7 p90     231.7 p99     314.4 max     314.4 | cpu     218.3 user     217.9 |      201,497 B | wall/cpu 1.00 | gc - | since built -
+  guard built                med    3164.0 p10    2401.9 p90    3939.4 p99    4694.9 max    4694.9 | cpu    3148.6 user    3144.7 |      371,345 B | wall/cpu 1.00 | gc - | since built -
+  sanitize built             med    1845.0 p10     956.3 p90    3176.5 p99    3596.2 max    3596.2 | cpu    1962.9 user    1959.1 |      606,097 B | wall/cpu 1.00 | gc - | since built -
+00:04:26.690 [main] [31mWARN [0;39m [36mlaser-show.idn.stream[0;39m - Frame exceeds IDN message size limit (0xFF00). Truncating from 12624 to 8158 points.
+  encode built               med    2902.6 p10    2539.8 p90    3695.5 p99    5053.5 max    5053.5 | cpu    3067.5 user    3060.2 |    3,064,085 B | wall/cpu 1.00 | gc - | since built -
+  walk-x after gc            med      88.1 p10      87.7 p90      95.7 p99     125.5 max     125.5 | cpu      92.0 user      91.7 |           57 B | wall/cpu 1.00 | gc - | since built {"ZGC Major Cycles" [2 251], "ZGC Major Pauses" [16 0]}
+  walk-5 after gc            med     303.3 p10     297.4 p90     320.6 p99     339.6 max     339.6 | cpu     306.8 user     306.9 |           57 B | wall/cpu 1.00 | gc - | since built {"ZGC Major Cycles" [2 251], "ZGC Major Pauses" [16 0]}
+  copy after gc              med     210.8 p10     209.8 p90     222.6 p99     542.6 max     542.6 | cpu     224.2 user     223.6 |      201,520 B | wall/cpu 1.00 | gc - | since built {"ZGC Major Cycles" [2 251], "ZGC Major Pauses" [16 0]}
+  guard after gc             med    1173.3 p10    1111.7 p90    1365.9 p99    1981.1 max    1981.1 | cpu    1213.2 user    1209.9 |      371,345 B | wall/cpu 1.01 | gc - | since built {"ZGC Major Cycles" [2 251], "ZGC Major Pauses" [16 0]}
+  sanitize after gc          med    1835.6 p10     893.3 p90    2796.6 p99    3681.3 max    3681.3 | cpu    1446.0 user    1417.9 |      606,097 B | wall/cpu 1.23 | gc - | since built {"ZGC Major Cycles" [2 251], "ZGC Major Pauses" [16 0]}
+  encode after gc            med    2632.0 p10    2109.1 p90    5431.5 p99   11870.1 max   11870.1 | cpu    2699.8 user    2659.6 |    3,064,089 B | wall/cpu 1.20 | gc - | since built {"ZGC Major Cycles" [2 251], "ZGC Major Pauses" [16 0]}
+  engine path, fresh tick    med   14337.0 p10    9297.0 p90   20413.8 p99   21633.9 max   21633.9 | cpu   13864.5 user   12458.6 |    4,387,133 B | wall/cpu 1.04 | gc {"ZGC Minor Cycles" [1 83], "ZGC Minor Pauses" [3 0]}
+  compose, fresh tick        med     475.8 p10     381.5 p90     541.1 p99     574.1 max     574.1 | cpu     469.5 user     377.8 |      342,440 B | wall/cpu 0.98 | gc -
+== small: a 2,000-point circle (Mac OS X aarch64, 8 cores, load average 7.89, Java 25.0.5.0.3, EA off, GC ZGC) at 14.365 s
+  walk-x                     med       8.7 p10       8.5 p90       8.9 p99       9.3 max      10.5 | cpu       8.8 user       8.7 |           56 B | wall/cpu 1.00 | gc -
+  walk-5                     med      30.5 p10      28.7 p90      31.3 p99      40.1 max      62.3 | cpu      30.4 user      30.3 |           56 B | wall/cpu 1.00 | gc -
+  copy                       med      23.0 p10      20.2 p90      28.5 p99      41.9 max      76.8 | cpu      24.3 user      21.0 |       19,752 B | wall/cpu 1.00 | gc -
+  guard                      med     116.2 p10     110.9 p90     129.1 p99     177.5 max    1889.5 | cpu     119.3 user     116.1 |       40,080 B | wall/cpu 1.04 | gc -
+gc over the run: {ZGC Major Cycles [6 631], ZGC Major Pauses [36 0], ZGC Minor Cycles [4 624], ZGC Minor Pauses [12 0]} at 14.531 s

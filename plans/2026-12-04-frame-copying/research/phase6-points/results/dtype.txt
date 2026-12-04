@@ -1,0 +1,37 @@
+Downloading: cnuernber/dtype-next/11.027/dtype-next-11.027.pom from clojars
+Downloading: org/roaringbitmap/RoaringBitmap/0.9.0/RoaringBitmap-0.9.0.pom from central
+Downloading: com/github/wendykierp/JTransforms/3.1/JTransforms-3.1.pom from central
+Downloading: org/xerial/larray/larray-mmap/0.4.1/larray-mmap-0.4.1.pom from central
+Downloading: insn/insn/0.5.2/insn-0.5.2.pom from clojars
+Downloading: techascent/tech.resource/5.09/tech.resource-5.09.pom from clojars
+Downloading: org/xerial/larray/larray-buffer/0.4.1/larray-buffer-0.4.1.pom from central
+Downloading: camel-snake-kebab/camel-snake-kebab/0.4.2/camel-snake-kebab-0.4.2.pom from clojars
+Downloading: org/clj-commons/primitive-math/1.0.0/primitive-math-1.0.0.pom from clojars
+Downloading: org/roaringbitmap/shims/0.9.0/shims-0.9.0.pom from central
+Downloading: pl/edu/icm/JLargeArrays/1.5/JLargeArrays-1.5.pom from central
+Downloading: org/xerial/larray/larray-buffer/0.4.1/larray-buffer-0.4.1.jar from central
+Downloading: org/xerial/larray/larray-mmap/0.4.1/larray-mmap-0.4.1.jar from central
+Downloading: pl/edu/icm/JLargeArrays/1.5/JLargeArrays-1.5.jar from central
+Downloading: insn/insn/0.5.2/insn-0.5.2.jar from clojars
+Downloading: org/clj-commons/primitive-math/1.0.0/primitive-math-1.0.0.jar from clojars
+Downloading: techascent/tech.resource/5.09/tech.resource-5.09.jar from clojars
+Downloading: com/github/wendykierp/JTransforms/3.1/JTransforms-3.1.jar from central
+Downloading: cnuernber/dtype-next/11.027/dtype-next-11.027.jar from clojars
+Downloading: camel-snake-kebab/camel-snake-kebab/0.4.2/camel-snake-kebab-0.4.2.jar from clojars
+Downloading: org/roaringbitmap/shims/0.9.0/shims-0.9.0.jar from central
+Downloading: org/roaringbitmap/RoaringBitmap/0.9.0/RoaringBitmap-0.9.0.jar from central
+point: tech.v3.datatype.MutListBuffer
+  vector?            false
+  =                  [true true]
+  hash=              true
+  nth                0.5
+  invoke             0.5
+  get                0.5
+  destructure        [0.5 -0.25]
+  assoc              ham_fisted.ArrayImmutList
+  pr-str             "#buffer<float64>[5]\n[0.5000, -0.2500, 1.000, 0.000, 0.7500]"
+  t-blanked?         false
+  safety-keeps-it?   false
+  sanitize-keeps-it? false
+tensor [n 5]: tech.v3.tensor_api.DirectTensor | row: tech.v3.tensor_api.DirectTensor | vector? row false
+bytes: ->buffer of a double[5] 112.0 | make-container :float64 5 88.0 | reshape double[5000] [1000 5] 6032.0 | (nth tensor i), a row 6424.0 | (.ndReadDouble t i k) 24.0 | dfn/* a column of 1000 by 1.1 15280.0
