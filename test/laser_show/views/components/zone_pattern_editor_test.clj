@@ -46,6 +46,16 @@
            (zpe/cell-tooltip (:params (preset :alternate :cue)) names)))
     (is (= "Zone pattern: Swap A ⇄ B, 1 step on each ACCENT" (zpe/cell-tooltip (:params (preset :swap :cell :step-on :accent)) names)))))
 
+(deftest style-menu-says-the-preset-lanes-test
+  (is (= ["A ⇄ B" "across every laser" "across every laser" "across every laser" "A → B" "A ⇄ B (what's in them)"]
+         (mapv #(zpe/style-lanes % names) zone-patterns/rule-styles))
+      "07 §7.1: each style by its preset")
+  (testing "zones revisions ZV3: a zone by its name"
+    (let [named (targets/names [{:id :all :name "All" :kind :all}] {:zone/a "Drops" :zone/b "Fans"})]
+      (is (= ["Drops ⇄ Fans" "across every laser" "across every laser" "across every laser" "Drops → Fans"
+              "Drops ⇄ Fans (what's in them)"]
+             (mapv #(zpe/style-lanes % named) zone-patterns/rule-styles))))))
+
 (deftest rows-per-style-test
   (let [base [:style :follow-pads? :zones]]
     (is (= (into base [:source :rate :step-on :clock :restart-on :offset]) (zpe/rows :alternate :clock))
