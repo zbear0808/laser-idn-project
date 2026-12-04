@@ -120,10 +120,10 @@
              (drop-with-reads background (dnd/drag-content component-id (random-uuid)) [(dragging nil)]))))))
 
 (deftest a-drag-from-another-list-is-refused-test
-  ;; Lane E's review fixes: a list's format tells a list drag from another
-  ;; app's drag, not from another list's. One from another list was
-  ;; accepted with MOVE and dropped nothing; with this list's :dragging-ids
-  ;; left over (a DRAG_DONE that never came), it moved those
+  ;; A list takes only its own drags
+  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #7): the
+  ;; format alone can't tell another list's drag, and its drop would move
+  ;; this list's :dragging-ids if a drag-done never came to clear them
   (let [row (doto (Pane.) (dnd/setup-drag-target! (random-uuid) false (constantly address)))
         background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))
         elsewhere (dnd/drag-content [:effect-chain 0 0] (random-uuid))

@@ -650,9 +650,10 @@
     #(ui/fire-drag-detected! row)))
 
 (deftest ^:os-specific a-list-drag-whose-content-is-hidden-drops-in-its-own-list-test
-  ;; Lane E's review fixes: a list reads from a drag's payload which list it
-  ;; started in. A platform may hide the content until the drop: then the
-  ;; row that started the drag supplies it (drag-drop-cell/start-drag!)
+  ;; A list reads from a drag's payload which list it started in
+  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #7), so it
+  ;; must read it where a platform hides the content until the drop too:
+  ;; from the row that started the drag (drag-drop-cell/start-drag!)
   (let [[a b c] [(effect :scale) (effect :intensity) (effect :rotation)]
         hidden (doto (ClipboardContent.)
                  (.put (key (first (list-dnd/drag-content [:effect-chain 0 0] (:id c)))) nil))]
