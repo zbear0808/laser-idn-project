@@ -704,6 +704,25 @@
   [effect-def]
   (boolean (or (:apply-zones effect-def) (:select-map effect-def))))
 
+(defn- zone-stage?
+  "Is fx (an effect, not a group) a zone-stage one: a zone pattern or a
+   Map cycle?"
+  [fx]
+  (and (not (chains/group? fx)) (zone-stage-effect? (get-effect (:effect-id fx)))))
+
+(defn point-effects
+  "items without their zone-stage effects (in groups too): the zone stage
+   runs those (zones plan Z5), so the point chain gains no identity stage,
+   and a replayed look (timeline.replay) never holds one."
+  [items]
+  (into []
+        (keep (fn [item]
+                (cond
+                  (chains/group? item) (update item :items point-effects)
+                  (zone-stage? item) nil
+                  :else item)))
+        items))
+
 (defn choice-at
   "The choice a modulated :choice parameter's value v picks: the one at
    index ⌊v + 1e-9⌋, clamped to choices; nil for none."

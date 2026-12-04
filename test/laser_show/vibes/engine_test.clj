@@ -208,7 +208,8 @@
     (is (= [{} {} {} []] [(rt state :held) (rt state :voices) (rt state :duck) (rt state :fx-on)]))
     (is (not-any? #(fx-on? state %) [[0 3] [1 3]]) "the FX set and the flash's effect cells off")
     (is (true? (rt state :blackout?)))
-    (is (= {:event/type :transport/stop} dispatch))
+    (is (= {:event/type :transport/stop :reason :blackout} dispatch)
+        "its reason: while a recording session exists its restart resets no clock (Q-R1, 02-record.md §11 S-2)")
     (is (false? (get-in (:state (engine/press (update s0 :playback cue-timing/activate-cue [5 5] :a-grid-run {})
                                               {:role :blackout :time 1300}))
                         [:playback :playing?]))
@@ -819,3 +820,15 @@
   (let [s (-> (crowd-rig) (with-vibe :vibe-1 {:fx [[2 3]]}) (tap :hit 1000))
         on (:state (handlers/handle-event {:event/type :effects/toggle-cell :col 2 :row 3 :state s}))]
     (is (fx-on? on [2 3]) "a click on the Effects grid is a decision: it isn't blocked")))
+
+
+(deftest hit-doesnt-tap-the-tempo-while-recording-test
+  (let [s (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] true)]
+    (is (= :timing/tap-tempo (get-in (engine/press s {:role :hit :time 1000}) [:dispatch :event/type]))
+        "no session: it taps, as hit-press-starts-a-pool-cue-test pins")
+    (doseq [sess [{:id :rec-1} {:id :rec-1 :stop {:t 900 :why :toggle}}]]
+      (let [{:keys [state dispatch]} (engine/press (assoc-in s [:recording :session] sess) {:role :hit :time 1000})]
+        (is (nil? dispatch) (str "a session " (pr-str sess) ": no tap (00 §7 #29, R-1)"))
+        (is (some? (rt state :voices :hit)) "it still plays")
+        (is (= 1 (get-in state [:playback :pulses :hit :id])) "pulses")
+        (is (= 1000 (rt state :last-hit-at)))))))

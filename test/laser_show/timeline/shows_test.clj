@@ -533,3 +533,13 @@
   (let [a (cdj (timed 128.0 64.0 0.0))]
     (is (= {[:show u1] a [:show u2] follower}
            (shows/playable-shows {:chains {:shows {u1 a u2 follower u3 not-following}}})))))
+
+(deftest audition-at-test
+  (let [state {:ui {:dialogs {:timeline-cue-editor {:open? true :show-id u1}}
+                    :timeline-editor {u1 {:audition {:t :k1}} u2 {:audition {:t :k2}}}}}]
+    (is (= {:t :k1} (shows/audition-at state (shows/play-key u1))) "the open editor's show")
+    (is (nil? (shows/audition-at state (shows/play-key u2))) "another show")
+    (is (nil? (shows/audition-at (assoc-in state [:ui :dialogs :timeline-cue-editor :open?] false) (shows/play-key u1)))
+        "a closed editor")
+    (is (nil? (shows/audition-at (assoc-in state [:ui :timeline-editor u1 :audition] {}) (shows/play-key u1))) "no audition")
+    (is (nil? (shows/audition-at state [0 0])) "a grid cell")))

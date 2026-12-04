@@ -279,7 +279,7 @@
 
 (defn timeline-prefs
   "Timeline editor preferences: {:snap {:enabled? :value} :add-panel {...} :inspector-open?
-   :ruler-mode :detail-height}."
+   :ruler-mode :detail-height :quantize {:grid :amount :starts? :ends? :record}}."
   [context]
   (fx/sub-val context get-in [:ui :timeline-prefs]))
 
@@ -293,6 +293,86 @@
       (nil? t) :stopped
       (:paused? t) :paused
       :else :playing)))
+
+(defn automation-overridden?
+  "Has an operator's input handed a playing show's recorded look and bed
+   back to the live vibe, or a fader move its curve back to the live fader
+   ([:playback :automation], the show clock's copy): Back to show is lit."
+  [context]
+  (boolean (some seq (vals (fx/sub-val context get-in [:playback :automation])))))
+
+(defn recording-status
+  "The recording session for the Record button, ● REC and the readout:
+   {:state :count-in|:recording|:stopping :show-id :name}, or nil. The
+   show clock's finer state (:waiting, the count-in's end) is in its
+   snapshot (show-time's :recording), which the overlay reads itself."
+  [context]
+  (when-let [{:keys [show-id stop start]} (fx/sub-val context get-in [:recording :session])]
+    {:state (cond stop :stopping
+                  (:at-global-beat start) :count-in
+                  :else :recording)
+     :show-id show-id
+     :name (shows/title (fx/sub-val context get-in [:chains :shows show-id]))}))
+
+(defn armed-tracks
+  "The armed track ids of show show-id (session state, [:recording :armed])."
+  [context show-id]
+  (fx/sub-val context get-in [:recording :armed show-id] #{}))
+
+(defn recording-settings
+  "Record ▸'s options for the session."
+  [context]
+  (merge {:count-in 1 :overdub? false :punch? false} (fx/sub-val context get-in [:recording :settings])))
+
+(defn record-bound?
+  "Has Record a learned control ({:type :record} in the trigger map)?"
+  [context]
+  (boolean (some #(= :record (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
+
+(defn capture-bound?
+  "Has Capture a learned control ({:type :capture} in the trigger map)?"
+  [context]
+  (boolean (some #(= :capture (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
+
+(defn- unguarded-recorded-clips
+  "The recorded voice clips among items whose vibe didn't allow the
+   audience: the clips Q-R9 may mark."
+  [items]
+  (filterv #(and (= :group (:type %)) (false? (get-in % [:recorded :allow-audience?]))) items))
+
+(def ^:private audience-keys
+  "The parts of app state that say what reaches the audience (vibes.library
+   audience-groups, audience-cue?): the rig, its lasers and groups, the
+   zones and maps, a column's and the show's default target."
+  [:projectors :virtual-projectors :zone-groups :rig :zones :zone-maps :zone-map :grid :config])
+
+(defn- audience-slice [context]
+  (into {} (map (fn [k] [k (fx/sub-val context k)])) audience-keys))
+
+(defn audience-clip-ids
+  "The ids of the recorded clips of items that reach the audience in
+   state, a slice of app state with audience-keys (#{} at once without
+   such a clip)."
+  [state items]
+  (let [clips (unguarded-recorded-clips items)]
+    (if (empty? clips)
+      #{}
+      (let [groups (library/audience-groups state)]
+        (into #{}
+              (keep #(when (library/audience-cue? state (or (get-in % [:recorded :cell]) [0 0]) {:items [%]} groups) (:id %)))
+              clips)))))
+
+(defn recorded-audience-clips
+  "The ids of show show-id's recorded voice clips whose vibe didn't allow
+   the audience but which now reach it (the rig or a map changed since the
+   take, Q-R9): the editor marks them, and they play as any clip does.
+   Worked out again only when the show's items or what says who reaches
+   the audience change, and at once #{} without such a clip."
+  [context show-id]
+  (let [items (fx/sub-val context get-in [:chains :shows show-id :items])]
+    (if (empty? (unguarded-recorded-clips items))
+      #{}
+      (audience-clip-ids (audience-slice context) items))))
 
 (defn mtc-status
   "Incoming MIDI timecode for the UI: {:state (:running | :freewheel | :stopped)

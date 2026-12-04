@@ -63,7 +63,7 @@
 (def live-item-paths
   "Paths inside any chain map with an :id that hold view/live state.
    They are neither undoable nor unsaved changes."
-  [[:collapsed?] [:muted?] [:keyframe-modulator :selected-keyframe]])
+  [[:collapsed?] [:muted?] [:takes-shown?] [:keyframe-modulator :selected-keyframe]])
 
 (def ^:private document-roots
   "Top-level state keys that extract-document-state reads from. [:zone-map]

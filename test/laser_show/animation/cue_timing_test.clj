@@ -251,3 +251,17 @@
   (let [t (ct/seek (assoc (timeline-at 16.0) :ended? true) 4.0)]
     (is (= 4.0 (:accumulated-beats t)))
     (is (not (contains? t :ended?)))))
+
+(deftest a-wrap-marks-the-run-test
+  (let [lp {:enabled? true :start 0.0 :duration 4.0}
+        t (tick (timeline-at 3.5) 0.25 nil lp)]
+    (is (nil? (:wrapped? t)) "inside the loop: not yet")
+    (let [w (tick t 0.5 nil lp)]
+      (is (true? (:wrapped? w)) "it crossed the loop's end")
+      (is (< (:accumulated-beats w) 1.0))
+      (is (true? (:wrapped? (tick w 0.5 nil lp))) "and stays marked"))))
+
+(deftest seek-and-restart-forget-the-wrap-test
+  (let [w (assoc (timeline-at 1.0) :wrapped? true)]
+    (is (nil? (:wrapped? (ct/seek w 2.0))))
+    (is (nil? (:wrapped? (ct/reset-cue-timing w))))))

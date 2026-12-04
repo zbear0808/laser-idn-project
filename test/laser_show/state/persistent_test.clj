@@ -5,7 +5,8 @@
    - All critical state is saved
    - Files are organized correctly
    - Load/save round-trips work"
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
@@ -16,6 +17,7 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
             [laser-show.state.templates :as templates]
+            [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [clojure.java.io :as io])
   (:import [clojure.lang ExceptionInfo]
@@ -380,6 +382,81 @@
         (is (not (contains? (get-in old ["content.edn" :chains]) :shows)))
         (is (= {} (get-in loaded [:chains :shows])) "the old show's library goes")
         (is (false? (get-in loaded [:project :dirty?])))))))
+
+(def ^:private recorded-show-file
+  "Every saved key of the performance recording plans' contract
+   (docs/RECORDED_SHOWS.md): one library show, {show-id show}."
+  "test-resources/recorded-shows/recorded-show.edn")
+
+(deftest recorded-show-round-trips-test
+  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
+        saved (-> (test-state)
+                  (assoc-in [:chains :shows] recorded)
+                  history/mark-clean)]
+    (is (= 1 (count recorded)))
+    (doseq [[id show] recorded]
+      (is (identical? show (model/normalize-timeline-cue show)) (str id ": in normal form")))
+    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
+                                                  (persistent/read-project test-project-file)
+                                                  test-project-file)]
+      (is (= recorded (get-in loaded [:chains :shows])) "saved and opened, every key as it was")
+      (is (false? (get-in loaded [:project :dirty?])) "clean")
+      (is (empty? (get-in loaded [:history :undo-stack])) "no undo entry")
+      (doseq [[id show] (get-in loaded [:chains :shows])]
+        (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
+
+(deftest recorded-show-holds-the-record-keys-test
+  (testing "the shared fixture holds every key the record phase writes (02-record.md §0), so its round trip pins them"
+    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
+          leaves (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})
+          items (:items show)
+          of-type (fn [t] (filter #(= t (:type %)) items))]
+      (is (some #(set? (get-in % [:record :input])) leaves) "a track's :record :input, a set of roles")
+      (is (some #(contains? #{:wrap :jump :stop :punch-out :paused} (get-in % [:recorded :ended]))
+                (mapcat :takes leaves))
+          "a take's :recorded with how its pass ended")
+      (is (some #(every? (set (keys (:recorded %))) [:role :voice :cell :vibe :session :pass :allow-audience?])
+                (of-type :group))
+          "a voice clip's :recorded, every key")
+      (is (some :target (of-type :group)) "a voice clip's resolved :target")
+      (is (some #(get-in % [:press :continued?]) (of-type :press)) "a hold carried over")
+      (is (some #(and (= :vibe (:role %)) (contains? (:press %) :to) (contains? (:press %) :from)) (of-type :press))
+          "a vibe change")
+      (is (some #(false? (get-in % [:press :pulse?])) (of-type :press)) "a vibe change that pulsed nothing live")
+      (is (some #(and (= #{:session :pass} (set (keys (:recorded %)))) (number? (:timeline/duration %)))
+                (of-type :blackout))
+          "a recorded BLACKOUT, a span with its session and pass"))))
+
+(deftest recorded-show-holds-the-replay-shapes-test
+  (testing "the shared fixture's :fx and :automation items have 04 §7.1's shapes, and docs/RECORDED_SHOWS.md names them (P1.1)"
+    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
+          of-type (fn [t] (filter #(= t (:type %)) (:items show)))
+          doc (slurp "docs/RECORDED_SHOWS.md")]
+      (is (some #(and (string? (:name %)) (vector? (:effects %)) (vector? (:fx/cell %)) (number? (:fx/beat-offset %))
+                      (= #{:vibe :by :session :pass} (set (keys (:recorded %))))
+                      (contains? #{:set :flash} (get-in % [:recorded :by])))
+                (of-type :fx))
+          "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
+      (is (some #(and (contains? #{:slider-1 :slider-2} (:slot %)) (string? (:name %))
+                      (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) (:points %))
+                      (apply <= (map first (:points %)))
+                      (= #{:session :pass} (set (keys (:recorded %)))))
+                (of-type :automation))
+          "an automation item: a slot, ascending [own beat, value] points, :recorded {:session :pass}")
+      (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
+        (is (.contains ^String doc k) (str "the contract doc names " k))))))
+
+(deftest takes-shown-is-saved-test
+  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
+        [id show] (first recorded)
+        hit (get-in show [:tracks 0 :items 0])
+        saved (-> (test-state) (assoc-in [:chains :shows] recorded) history/mark-clean)]
+    (is (true? (:takes-shown? hit)))
+    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (let [loaded (open (domains/build-initial-state) test-project-file)]
+      (is (true? (get-in loaded [:chains :shows id :tracks 0 :items 0 :takes-shown?])) "saved, though it is live")
+      (is (false? (get-in loaded [:project :dirty?]))))))
 
 (deftest session-reset-keeps-show-search-test
   (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"

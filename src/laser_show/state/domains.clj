@@ -47,8 +47,6 @@
                     :doc "Timestamp of last beat"}
    :beats-elapsed {:default 0
                    :doc "Total beats elapsed since start"}
-   :quantization {:default :beat
-                  :doc "Quantization mode (:beat :bar :none)"}
 
    ;; The beat indicator
    :beat-index {:default 0
@@ -68,8 +66,6 @@
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cue {:default nil
                 :doc "Currently active cue data (legacy, may remove)"}
-   :cue-queue {:default []
-               :doc "Queue of pending cues for quantized triggering"}
 
    ;; Multi-cue playback
    :active-cues {:default {}
@@ -89,7 +85,9 @@
    :chase-stopped {:default {}
                    :doc "{key chase-id}, key a grid cell [col row] or a show [:show id] (timeline.shows/play-key): a cue that follows timecode which a grid press stopped while the show clock chased it as that episode (events.handlers.grid): the clock neither draws nor reports the episode, and its On is ignored (:show-clock/apply-chase), until a new episode begins there, which plays; pressed again, it follows again. Session only: not saved, undone or compared for unsaved changes; New and Open start without"}
    :requests {:default {}
-              :doc "{:restart {:id} :align {:id} :shift {:id :offset}}: the show clock applies each id once (Stop and Retrigger, tap tempo, Link)"}
+              :doc "{:restart {:id} :align {:id} :shift {:id :offset} :re-enable {:id} :look-touch {:id}}: the show clock applies each id once (Stop and Retrigger, tap tempo, Link; Back to show, :automation/re-enable, which gives a playing show its recorded look, bed and fader curves back, and an operator's FLASH or VIBE press or vibe select, which hands the look and bed to the live vibe: performance recording 04 §7.7)"}
+   :automation {:default {}
+                :doc "{show-key #{:look :slider-1 :slider-2}}: which playing shows an operator's input handed back to the live vibe (:look: their recorded look and bed off), and which fader curves a fader move handed back to the live fader, the show clock's copy for the Back to show button (show-time/status-paths, subs/automation-overridden?). Session only: not saved or undone"}
    :pulses {:default {}
             :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); grid/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
@@ -112,6 +110,29 @@
                  :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}
    :last-input-time {:default nil
                      :doc "Timestamp of the most recent discrete input"}})
+
+(defstate recording
+  "Recording the vibe pads into a show (performance recording PR-R,
+   plans/2026-12-02-performance-recording/02-record.md §5;
+   laser-show.timeline.recording, events/handlers/recording.clj). Session
+   only: not a document root, never saved or undone. New and Open put it
+   back to its defaults but :settings (state.persistent/reset-session)."
+  {:settings {:default {:count-in 1 :overdub? false :punch? false}
+              :doc "Record ▸'s options for the session: :count-in bars (0, 1, 2 or 4), :overdub?, :punch? (at the loop brace)"}
+   :armed {:default {}
+           :doc "{show-id #{track-id}}: the armed tracks of each show. Session state, so a reopened show can't record by accident"}
+   :session {:default nil
+             :doc "The recording session, or nil: {:id :show-id :key :run :chased? :mode :replace|:overdub :count-in :punch :quantize :routes {role #{track-id}} :start {:t :mode :at-global-beat :start-beat :punch-in} :live {run cell} :open {run voice-start entry} :open-press {role {:src :vibe}} :dark? :master-cell :next-pass :seq0 :stop {:t :why}}"}
+   :log {:default []
+         :doc "What was played, oldest first (02a §2): entries {:seq :t :kind …}. While a session exists, the session's: each pass's write drops those its report names, and its end clears it. With none, Capture's always-on log (R2, 02a §6), cut back to the last capture-window-ms"}
+   :next-seq {:default 1
+              :doc "The seq the next log entry gets"}
+   :capture-live {:default nil
+                  :doc "{run cell}: the voices the always-on log has open, with no session; nil until its first entry, and again after a session"}
+   :captures {:default []
+              :doc "[{:id :show-id :seq} …], the newest last (at most 32): each Capture's take session id and the highest seq its take holds; the newest whose take is still in its show marks what a next Capture doesn't take again (timeline.recording/capture-mark)"}
+   :written {:default #{}
+             :doc "#{[session pass]}: the passes the current session has written, so a report resent or late changes nothing"}})
 
 (defstate vibe-runtime
   "What vibe mode is doing (laser-show.vibes.engine, the :vibe/* events).
@@ -184,6 +205,7 @@
                                              :row nil
                                              :active-bank-tab :shape}
                        :timeline-cue-editor {:open? false}
+                       :quantize-settings {:open? false}
                        :zone-pattern-editor {:open? false}
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
@@ -224,8 +246,9 @@
                               :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
                               :inspector-open? true
                               :ruler-mode :bars
-                              :detail-height 300.0}
-                    :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height); kept for the session, not saved"}
+                              :detail-height 300.0
+                              :quantize {:grid :current :amount 1.0 :starts? true :ends? false :record nil}}
+                    :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
    :preview-zone-selector-open {:default nil
                                 :doc "Cell index whose zone selector popup is open, or nil if none"}
    :vibes {:default {:selected nil :slot :hit}

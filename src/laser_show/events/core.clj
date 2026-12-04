@@ -96,6 +96,7 @@
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
+            [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as safety-guard]
             [laser-show.events.show-lock :as show-lock]
@@ -108,7 +109,8 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
-            [laser-show.animation.show-time :as show-time])
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.timeline.recording :as recording])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
            [javafx.application Platform]
            [javafx.scene.input Clipboard ClipboardContent]
@@ -584,11 +586,19 @@
    times something on the beat stays pure (zones plan Z4 SQ-3). With
    :chase-cell, :clock is {:chase-id k} instead, the timecode episode the
    clock chases at that cell now, nil for none (one read of its runtime,
-   show-time/chase-id), for :show-clock/apply-chase (reactivity plan 15)."
+   show-time/chase-id), for :show-clock/apply-chase (reactivity plan 15).
+   With :capture?, :clock is what Capture reads, all from one tick
+   (recording/capture-clock: the always-on log's global stamps, the global
+   beats and the runs; performance recording R2)."
   [{:keys [on-read] :as request} dispatch]
   (when on-read
-    (run-inline (assoc on-read :clock (if (contains? request :chase-cell)
+    (run-inline (assoc on-read :clock (cond
+                                        (contains? request :chase-cell)
                                         {:chase-id (show-time/chase-id (:chase-cell request))}
+                                        (:capture? request)
+                                        (assoc (recording/capture-clock @show-time/!runtime)
+                                               :now-ms (System/currentTimeMillis))
+                                        :else
                                         {:beats (show-time/global-beats)
                                          :running? ((:running? show-time/frame-signal))
                                          :now-ms (System/currentTimeMillis)}))
@@ -1010,7 +1020,10 @@
    found where it is now before the lock classifies it,
    handlers/step_grid.clj), timeline
    invariants enforced on changed cue chains (so history sees normalized
-   state), undo history for undoable document edits, then the
+   state), the recording log (handlers/recording.clj wrap-capture: outside
+   the normalizing, which can drop a chase marker a session's end must
+   see, and inside history, which never sees [:recording], no document
+   root), undo history for undoable document edits, then the
    unsaved-changes flag derived for every event
    (see handlers/history.clj), then the safety versions: a change to a
    projector's safety zone (undo included) moves its versions on
@@ -1034,6 +1047,7 @@
       chain-helpers/wrap-effect-instance-target
       step-grid-handlers/wrap-step-grid-control-target
       timeline-handlers/wrap-normalize-timelines
+      recording-handlers/wrap-capture
       history-handlers/wrap-history
       history-handlers/wrap-dirty
       safety-guard/wrap-safety-versions

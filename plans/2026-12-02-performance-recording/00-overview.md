@@ -1,6 +1,6 @@
 # Performance recording: record the vibe pads into a show, with takes, comping and quantize
 
-**Status:** Ready (2026-12-03: your answers are in §7; Q1 and T1 can start)   **Last verified against:** `426648c2`
+**Status:** Done for Q1–Q4, T1–T2, R1–R2 and P1–P2 (built and merged on `performance-recording/build` (2026-12-04)); T3, R3 and P3 are Future (P3 needs the owner's yes)   **Last verified against:** `8f45affe`
 **Depends on:** none   **Supersedes:** none   **Related findings:** research r08 #15 "record and re-time loops", r07 #9 gesture record and #10 layered looping (`plans/2026-11-21-live-performance-ux/research/`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Ids in the EDN examples are uuids in the app; here they are written as short names (`t-hit`, `k1`).
@@ -25,7 +25,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 | `04-replay-and-automation.md` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 672 |
 | `probes/` | | the four planners' probes, run once at `426648c2` | |
 
-**Next:** build in §6's order, starting with Q1 and T1 side by side. Every decision is answered (§7, 2026-12-03). Two answers changed the plans: BLACKOUT stays inside a recording pass (#11, S-2) and any press from you hands a show's look back to the vibe (#21, R-8).
+**Next:** T3, R3 and P3 are Future (§6). The as-built notes are in each plan: 01 (Q1–Q4), 02 §16–§17 (R1, R2), 03 §16–§17 (T1, T2), 04 §14–§15 (P1, P2). Still owed: a live check with a pad controller and real lasers.
 
 **How this was made.** Four planners wrote one plan each against the first version of this overview (`d22c700a`), then the plans were cross-checked. §4 and §5 are the result: each change from `d22c700a` names the plan that asked for it. **Reviewed 2026-12-03** by four fresh reviewers, one per plan, against the code at `426648c2` (each plan's Start here says what changed). Among the fixes: Quantize kept durations exact; the capture path finds a pass's boundary before it stamps; resent reports stay one object; BLACKOUT while recording resets no clock; a copy is backed only while it matches its source; an overdub doesn't copy what a pass quieted; a cell holding the Master is never left off a show's frames; negative offsets, so a left edge dragged before the content keeps it in place (#3); HIT doesn't tap the tempo while recording (#29).
 
@@ -233,8 +233,8 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
   - A render change gets a frame contact sheet before and after.
   - PR-P's prototype measured about 25 µs a tick for one show's presses. The figure is *unverified* until `:tick-show` is in.
 - **R-8 A cell applies at most once to a frame, and a playing show's look wins** (PR-P §11.9; #21 and #24, 2026-12-03).
-  - A show that plays its own recorded look, or a recorded bed, keeps the live FX set and the live bed off while it plays.
-  - The live vibe gets them back when you stop the show, or as soon as you make any input: a HIT, ACCENT or FLASH press, a VIBE tap, or a vibe pad or select. It keeps them until Re-Enable Automation, or until the show starts again.
+  - A show that plays its own recorded look, or a recorded bed, keeps the live FX set's point effects and the live bed off while it plays. The FX set's zone patterns and Map cycles stay on its frames (S-1: a replay never reaches more zones than live; widening waits for P3 and your yes).
+  - The live vibe gets them back when you stop the show, or as soon as you make an input that changes a look live: a FLASH or VIBE press (not during BLACKOUT), or a vibe pad or select (#30: a HIT or ACCENT hands nothing back). It keeps them until Re-Enable Automation, or until the show starts again.
   - Auto-advance, release-all, the watchdog and BLACKOUT hand nothing back.
   - Presses during a pass that records the look don't hand it back either.
   - A fader move hands back that fader's curve only.
@@ -249,7 +249,7 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 | 3 | **R1** Record | L | PR-R | T1, Q1 | arm, inputs, Record, count-in, loop passes as takes, BLACKOUT kept inside a pass as a `:blackout` item, the capture path (the look and faders are captured but don't make items yet), the live view of a pass, one undo step per pass |
 | 4 | **Q3, Q4** The clip menu; Record Quantization's chooser | ~1¼ d | PR-Q | Q2; R1 for Q4 | right-click on clips; Record Quantization from the editor |
 | 4 | **T2** Take lanes and comping | ~5 d | PR-T | T1, R1 (they share the header and toolbar) | see the takes, audition, Enter and ⌘↑/⌘↓, click to comp, ⌘E, take menus |
-| 5 | **P1** Presses, the look and the dark replay | L | PR-P | R1, T1, Q1 | tap reactions, the vibe's FX set and bed, and recorded BLACKOUTs replay in a show; any press from you hands the look back; Re-Enable Automation |
+| 5 | **P1** Presses, the look and the dark replay | L | PR-P | R1, T1, Q1 | tap reactions, the vibe's FX set and bed, and recorded BLACKOUTs replay in a show; a FLASH or VIBE press, or a vibe pad or select, hands the look back (#30); Re-Enable Automation |
 | 6 | **P2** Fader automation | M | PR-P | P1 | fader curves recorded and replayed under the live Master |
 | 6 | **R2** Capture | M | PR-R | R1 | keep what you just played without pressing Record |
 | later | **T3, R3, P3** | Future | | your yes | comp-edge dragging; grid clicks and the map and pattern pads; zone reactions in a replayed look |
@@ -286,7 +286,7 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 | 18 | Recorded clips that could now reach the audience (the rig changed)? | The editor marks them; they play as any clip | ★ | R1 | Q-R9 |
 | 19 | A clip right-click menu? | Build it in Q3 (Quantize, Settings, Delete; T2 adds Split and Copy to Main Lane) | ★ | Q3 | PR-Q Q-3 |
 | 20 | Comp highlights? | Only where a copied clip sits | ★ | T2 | Q-T8 |
-| 21 | A show's recorded look and your live vibe's look? | **Changed:** a playing show's look (and bed, #24) wins over the vibe's "unless the operator manually turns off the timeline, or starts making inputs". Stopping the show, or **any** press from you (HIT, ACCENT, FLASH, VIBE, a vibe pad), hands the look and bed back to the live vibe until Re-Enable Automation or the show starts again. Auto-advance and BLACKOUT don't (R-8) | **yours** | P1 | Q-P1 |
+| 21 | A show's recorded look and your live vibe's look? | **Changed:** a playing show's look (and bed, #24) wins over the vibe's "unless the operator manually turns off the timeline, or starts making inputs". Stopping the show, or **any** press from you (HIT, ACCENT, FLASH, VIBE, a vibe pad; #30 later took HIT and ACCENT out), hands the look and bed back to the live vibe until Re-Enable Automation or the show starts again. Auto-advance and BLACKOUT don't (R-8) | **yours** | P1 | Q-P1 |
 | 22 | Where do a show's replayed presses go? | Only to that show's frames, joined with your live presses there | ★ | P1 | Q-P2 |
 | 23 | Zone reactions and Map cycles in a replayed look? | Leave them out now; P3 later, with the crowd check at replay | ★ | P1 | Q-P3 |
 | 24 | The live bed after a pass? | A show playing a recorded bed keeps the live bed off, handed back as #21 | ★ | P1 | Q-R10 |

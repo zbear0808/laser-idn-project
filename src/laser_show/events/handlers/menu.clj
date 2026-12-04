@@ -166,14 +166,25 @@
 (defn- close-confirm [state]
   (update-in state confirm-path #(-> % (assoc :open? false :pending nil) (dissoc :reason :error :queued))))
 
+(defn- recording-waits?
+  "Does a recording session exist, whose pass isn't in the document yet
+   (02-record.md §6)? New and Open wait for it."
+  [state]
+  (some? (get-in state [:recording :session])))
+
+(defn- wait-for-recording [state]
+  (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
+
 (defn- handle-file-new-project
   "Replace the document with a fresh starter project.
    Backend/runtime state (streaming, Link, MIDI/OSC) is left untouched; the
    CDJ network follows the new show's switch (:djlink/sync).
    Asks first when the project has unsaved changes."
   [{:keys [state] :as event}]
-  (if (guard-needed? state event)
-    (ask-first state event)
+  (cond
+    (recording-waits? state) (wait-for-recording state)
+    (guard-needed? state event) (ask-first state event)
+    :else
     (do
       (log/info "File > New Project")
       {:state (persistent/new-project-state state)
@@ -185,8 +196,10 @@
    The chooser's result carries the permission this gave (:authorized,
    discard-authorization), for :file/project-loaded to check."
   [{:keys [state] :as event}]
-  (if (guard-needed? state event)
-    (ask-first state event)
+  (cond
+    (recording-waits? state) (wait-for-recording state)
+    (guard-needed? state event) (ask-first state event)
+    :else
     (do
       (log/info "File > Open")
       {:state state
@@ -257,11 +270,17 @@
    opened), nothing is replaced either: the unsaved-changes dialog asks
    again, parked as an Open of file-path, so Don't Save and Save go on to
    that file; while it asks something else, after that question
-   (ask-again)."
+   (ask-again). While a recording session exists, it waits: the notice
+   says so, and nothing is replaced."
   [{:keys [state file-path contents authorized]}]
-  (if (and authorized (not (may-discard? state authorized)))
+  (cond
+    (recording-waits? state) (wait-for-recording state)
+
+    (and authorized (not (may-discard? state authorized)))
     (do (log/info "The show changed while" (file-name file-path) "was being chosen: asking before opening it")
         (ask-again state {:event/type :file/open-result :file-path file-path}))
+
+    :else
     (if-let [opened (try
                       (prepare-open state contents file-path)
                       (catch Exception e
@@ -382,10 +401,13 @@
    question to ask its own, or the rig's, once it is answered (ask-again);
    back for a show the answer replaced, it does nothing (stale-exit?). Exit
    pressed while the dialog is open is ignored (ask-first,
-   ask-about-the-rig). Also the handler for closing the main window."
+   ask-about-the-rig). While a recording session exists it waits, as New
+   and Open do: its open pass isn't in the document yet. Also the handler
+   for closing the main window."
   [{:keys [state authorized] :as event}]
   (log/debug "File > Exit")
   (cond
+    (recording-waits? state) (wait-for-recording state)
     (stale-exit? state event) (do (log/info "Not closing: the show this Exit waited for is no longer open")
                                   {})
     (and authorized (not (may-discard? state authorized))) (ask-again state {:event/type :file/exit})

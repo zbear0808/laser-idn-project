@@ -26,6 +26,7 @@
    [laser-show.events.handlers.triggers :as triggers]
    [laser-show.events.handlers.vibes :as vibes]
    [laser-show.events.handlers.timeline :as timeline]
+   [laser-show.events.handlers.recording :as recording]
    [laser-show.events.handlers.shows :as shows]
    [laser-show.events.handlers.history :as history]
    [laser-show.events.handlers.addons :as addons]
@@ -62,6 +63,7 @@
       "timing" (timing/handle event)
       "transport" (timing/handle event)  ; Transport grouped with timing
       "show-clock" (timing/handle event)  ; What the show clock reports back
+      "automation" (timing/handle event)  ; Back to show: a playing show's recorded look again
       "ui" (ui/handle event)
       "preview" (ui/handle event)  ; Preview settings (grid layout, cells) -> UI handler
       "project" (project/handle event)
@@ -83,6 +85,7 @@
       "vibe" (vibes/handle event)  ; Vibe mode's five roles
       "timeline" (timeline/handle event)  ; Timeline editor operations
       "shows" (shows/handle event)  ; The timeline show library, playing shows by hand
+      "recording" (recording/handle event)  ; Recording the vibe pads into a show (performance recording PR-R)
       "history" (history/handle event)
       "addons" (addons/handle event)  ; Output drivers and add-ons
       "registries" (registries/handle event)  ; The effect and modulator registries, as data

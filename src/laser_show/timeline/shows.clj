@@ -67,6 +67,16 @@
   (when (some? k)
     (get-in state (cue-path k))))
 
+(defn audition-at
+  "The audition {track-id take-id} of the show at playback key k while the
+   timeline editor is open on it, else nil: an audition plays only there
+   (PR-T Q-T5), so the Shows tab, triggers and timecode play main lanes."
+  [state k]
+  (when (play-key? k)
+    (let [{:keys [open? show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
+      (when (and open? (some? show-id) (= show-id (key-show-id k)))
+        (not-empty (get-in state [:ui :timeline-editor show-id :audition]))))))
+
 (defn- key-rank ^long [k]
   (cond (grid-cell? k) 0
         (play-key? k) 1

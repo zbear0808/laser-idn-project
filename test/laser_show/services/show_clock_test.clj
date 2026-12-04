@@ -1391,3 +1391,79 @@
               (is (= [{:slider-1 0.0} "Intensity 0 %"] [(:faders s) (meter s)]))
               (is (zero? (brightness s)))
               (is (= once calls)))))))))
+
+(deftest audition-reaches-only-the-edited-show-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md §9 (Q-T5)
+  (let [u1 #uuid "00000000-0000-0000-0000-0000000005b1"
+        u2 #uuid "00000000-0000-0000-0000-0000000005b2"
+        pass (fn [cue k preset-id]
+               (model/add-take cue :t {:id k :span [0.0 4.0]
+                                       :items [{:id (keyword (name preset-id)) :type :preset :preset-id preset-id :enabled? true
+                                                :effects [] :timeline/start 0.0 :timeline/duration 4.0}]}))
+        show (-> one-clip-timeline (pass :k1 :square) (pass :k2 :triangle))
+        frames (fn [s] (into {} (map (fn [{:keys [cell zone-frames]}] [cell zone-frames])) (:cues s)))
+        k1 (shows/play-key u1)
+        k2 (shows/play-key u2)]
+    (init! {} {u1 show u2 show})
+    (doseq [k [k1 k2]]
+      (state/swap-state! update :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0}))
+    (state/swap-state! #(-> %
+                            (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u1})
+                            (assoc-in [:ui :timeline-editor u1 :audition] {:t :k1})))
+    (let [f (frames (ticks! 2))]
+      (is (seq (get f k1)))
+      (is (not= (get f k1) (get f k2)) "the edited show plays its audition, Take 1's square")
+      (is (= 65 (count (get-in f [k1 :all]))) "the square")
+      (is (not= 65 (count (get-in f [k2 :all]))) "the other, the main lane's triangle"))
+    (state/swap-state! assoc-in [:ui :timeline-editor u2 :audition] {:t :k1})
+    (testing "another show's audition plays only while the editor shows it"
+      (let [f (frames (ticks! 2 50000000))]
+        (is (not= (get f k1) (get f k2)))))
+    (state/swap-state! assoc-in [:ui :dialogs :timeline-cue-editor :open?] false)
+    (testing "editor closed: neither"
+      (let [f (frames (ticks! 2 100000000))]
+        (is (= (get f k1) (get f k2)))))))
+
+(deftest tick-passes-wall-ms-and-faders-test
+  (let [seen (atom nil)
+        step show-time/step]
+    (with-redefs [show-time/step (fn [rt state inputs now-ms] (reset! seen inputs) (step rt state inputs now-ms))]
+      (let [before (System/currentTimeMillis)]
+        (ticks! 2)
+        (is (<= before (:wall-ms @seen) (System/currentTimeMillis)) "the wall clock, read with the tick's state")
+        (is (= (:faders (faders/tick-inputs (input-store/get-all-continuous-values) (get-in (state/get-raw-state) [:config :input :macro-map])))
+               (:faders @seen))
+            "the tick's fader values")))))
+
+(deftest blackout-darkens-while-recording-test
+  (let [show-id #uuid "00000000-0000-4000-8000-0000000005e1"
+        track #uuid "00000000-0000-4000-8000-0000000000a1"]
+    (state/init-state! (-> (domains/build-initial-state)
+                           (templates/apply-starter-cue-chains)
+                           (templates/apply-starter-vibes)
+                           (assoc-in [:timing :bpm] 120.0)
+                           (assoc :projectors {:p {:name "P" :host "10.0.0.5" :enabled? true :zone-groups [:all]}})
+                           (assoc-in [:chains :shows show-id]
+                                     (model/normalize-timeline-cue
+                                      (assoc one-clip-timeline :tracks [{:id :t :type :track} {:id track :type :track :record {:input #{:blackout}}}])))
+                           (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id show-id})
+                           (assoc-in [:recording :armed show-id] #{track})))
+    (show-time/reset-runtime!)
+    (events/event-handler {:event/type :timeline/play :show-id show-id})
+    (ticks! 3)
+    (events/event-handler {:event/type :recording/toggle})
+    (let [lit (ticks! 3 (* 3 16666667))]
+      (is (some? (get-in (state/get-raw-state) [:recording :session])) "recording")
+      (is (seq (:cues lit)) "the show draws")
+      (is (seq (#'me/projector-frame :p lit)) "and the laser is sent it")
+      (events/event-handler {:event/type :vibe/press :role :blackout})
+      (doseq [i (range 6)]
+        (let [snapshot (show-clock/tick! (* (+ 6 i) 16666667))]
+          (is (= [] (:cues snapshot)) "the tick after BLACKOUT and its inline stop draws nothing, and every tick until its release")
+          (is (false? (:playing? snapshot)))
+          (is (true? (get-in snapshot [:engine-inputs :blackout?])))
+          (is (empty? (#'me/projector-frame :p snapshot)) "so the laser is sent nothing")))
+      (is (nil? (get-in (state/get-raw-state) [:recording :session :stop])) "the pass goes on")
+      (is (some? (position [:show show-id])) "the show counts on undrawn")
+      (events/event-handler {:event/type :vibe/press :role :blackout})
+      (is (seq (:cues (ticks! 2 (* 12 16666667)))) "its release draws again"))))

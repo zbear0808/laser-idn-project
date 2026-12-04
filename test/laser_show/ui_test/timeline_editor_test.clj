@@ -110,12 +110,40 @@
         (ui/focus! robot "#timeline-canvas")
         (let [canvas (ui/query "#timeline-canvas")
               claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) id)))]
-          (is (every? claims? [:left :right :delete :back_space :space :escape]))
+          (is (every? claims? [:left :right :delete :back_space :space :escape :enter])
+              "Enter comps a lane's range (PR-T P-14)")
           (is (not-any? claims? [:up :down :a :d]) "only horizontal nudges; Select All and Duplicate are chords"))
         (ui/press! robot javafx.scene.input.KeyCode/DELETE)
         (ui/wait-for! #(= count-before (count (get-in (state/get-raw-state) items-path))))
         (is (not-any? #(= added-id (:id %)) (get-in (state/get-raw-state) items-path)))
         (is (empty? (get-in (state/get-raw-state) (ui-path :selection))))))))
+
+(deftest ^:os-specific select-all-leaves-lane-items-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-12:
+  ;; no row shows a take lane yet, so Select All then Delete leaves them
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks))))
+          take-id (random-uuid)]
+      (events/write-state! update-in (show-path) model/add-take track-id
+                           {:id take-id :span [0.0 8.0] :mode :overdub
+                            :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []
+                                     :timeline/start 1.0 :timeline/duration 2.0}]})
+      (let [lane-items #(filterv :take-id (get-in (state/get-raw-state) (show-path :items)))
+            before (lane-items)]
+        (is (seq before))
+        (ui/focus! robot "#timeline-canvas")
+        (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode
+                                                         [javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/A]))
+        (ui/sync-fx!)
+        (ui/wait-for! #(seq (get-in (state/get-raw-state) (ui-path :selection))))
+        (is (not-any? (set (map :id before)) (get-in (state/get-raw-state) (ui-path :selection))) "no lane item selected")
+        (ui/press! robot javafx.scene.input.KeyCode/DELETE)
+        (ui/wait-for! #(empty? (remove :take-id (get-in (state/get-raw-state) (show-path :items)))))
+        (is (= before (lane-items)) "every lane item stays")
+        (is (some #(= take-id (:id %))
+                  (:takes (model/find-track (get-in (state/get-raw-state) (show-path :tracks)) track-id)))
+            "and its take")))))
 
 (defn- slider-value []
   (.getValue ^javafx.scene.control.Slider (ui/query "#timeline-zoom-slider")))
@@ -310,28 +338,46 @@
 
 (deftest timeline-headers-align-with-lanes
   (let [robot (ui/robot)
-        tracks-path #(show-path :tracks)]
+        tracks-path #(show-path :tracks)
+        cue #(get-in (state/get-raw-state) (show-path))
+        header-id (fn [r] (if (= :take (:kind r))
+                            (str "#timeline-take-header-" (:index r) "-" (:lane r))
+                            (str "#timeline-track-header-" (:index r))))]
     (open-timeline!)
     ;; Enough tracks to scroll: 2 starter rows + 24 tracks of 37 px
     (dotimes [_ 24] (events/dispatch! {:event/type :timeline/add-track :show-id (sid)}))
     (ui/wait-for! #(<= 26 (count (layout/rows (get-in (state/get-raw-state) (tracks-path)) []))))
     (let [check! (fn [scroll-y]
-                   (let [rows (layout/rows (get-in (state/get-raw-state) (tracks-path)) [])
+                   (let [rows (layout/rows (:tracks (cue)) (:items (cue)))
                          canvas (ui/query "#timeline-canvas")
                          canvas-top (scene-min-y canvas)]
-                     (doseq [[i r] (map-indexed vector rows)
-                             :let [header (ui/query (str "#timeline-track-header-" i))
+                     (doseq [r rows
+                             :let [header (ui/query (header-id r))
                                    lane-y (+ canvas-top 36 (- (:y r) scroll-y))]
                              :when (< -1 (- (:y r) scroll-y) 300)]
-                       (is (< (Math/abs (- (scene-min-y header) lane-y)) 1.01)
-                           (str "row " i " at scroll " scroll-y)))))]
+                       (is (some? header) (header-id r))
+                       (when header
+                         (is (< (Math/abs (- (scene-min-y header) lane-y)) 1.01)
+                             (str (header-id r) " at scroll " scroll-y))))))
+          scroll! (fn [v]
+                    (.interact robot (reify Runnable
+                                       (run [_] (.setValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll") v))))
+                    (ui/wait-for! #(< (Math/abs (- v (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll")))) 0.01))
+                    (ui/sync-fx!))]
       (check! 0.0)
       ;; Scroll the lanes down 100 px with the vertical scroll bar
-      (.interact robot (reify Runnable
-                         (run [_] (.setValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll") 100.0))))
-      (ui/wait-for! #(< (Math/abs (- 100.0 (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll")))) 0.01))
-      (ui/sync-fx!)
-      (check! 100.0))))
+      (scroll! 100.0)
+      (check! 100.0)
+      (testing "with take lanes shown under the first track: track rows keep their ids"
+        (let [t (:id (model/first-leaf-track (:tracks (cue))))]
+          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
+          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
+          (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :show-takes :track-id t :shown? true}})
+          (ui/wait-for! #(some? (ui/query "#timeline-take-header-1-1")))
+          (scroll! 0.0)
+          (check! 0.0)
+          (scroll! 100.0)
+          (check! 100.0))))))
 
 (deftest timeline-scrollbar-does-not-snap-back
   (let [robot (ui/robot)]
@@ -1085,3 +1131,283 @@
           (enter! "#timeline-clip-start" "2")
           (ui/wait-for! #(= 2.0 (start)))
           (ui/assert-text! "#timeline-clip-start" "2.00"))))))
+
+(defn- add-clip-at-1-1!
+  "Snap off, then a clip at beat 1.1 (selected, as the add selects it);
+   returns its id."
+  []
+  (events/dispatch! {:event/type :timeline/set-snap :enabled? false})
+  (let [items-path (show-path :items)
+        before (count (get-in (state/get-raw-state) items-path))]
+    (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 1.1})
+    (ui/wait-for! #(and (= (inc before) (count (get-in (state/get-raw-state) items-path)))
+                        (seq (get-in (state/get-raw-state) (ui-path :selection)))))
+    (let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
+      (is (= 1.1 (clip-start id)))
+      id)))
+
+(defn- push-keys! [robot & codes]
+  (.push ^org.testfx.api.FxRobot robot
+         ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode codes))
+  (ui/sync-fx!))
+
+(defn- quantize-item
+  "The toolbar Quantize menu's item with this id."
+  ^javafx.scene.control.MenuItem [id]
+  (let [^javafx.scene.control.MenuButton menu (ui/query "#timeline-quantize-menu")]
+    (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem item] (when (= id (.getId item)) item))
+                            (.getItems menu)))))
+
+(defn- fire-quantize-item! [id]
+  (let [item (quantize-item id)]
+    (ui/on-fx-thread #(.fire item))))
+
+(defn- quantize-stage
+  ^javafx.stage.Stage []
+  (ui/on-fx-thread
+   #(some (fn [^javafx.stage.Window w]
+            (when (and (instance? javafx.stage.Stage w) (.isShowing w)
+                       (= "Quantize Settings" (.getTitle ^javafx.stage.Stage w)))
+              w))
+          (vec (javafx.stage.Window/getWindows)))))
+
+(defn- quantize-prefs []
+  (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize]))
+
+(deftest ^:os-specific shortcut-u-quantizes-the-selection-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [id (add-clip-at-1-1!)]
+      (ui/focus! robot "#timeline-canvas")
+      (push-keys! robot javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/U)
+      (ui/wait-for! #(= 1.0 (clip-start id)))
+      (is (= 1.0 (clip-start id)) "the current grid is the snap value, 1/16, though the magnet is off")
+      (is (= "Quantize Clip" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack])))))
+      (let [canvas (ui/query "#timeline-canvas")]
+        (is (not (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) :u)))
+            "U is a chord: the canvas claims no :u")))))
+
+(deftest ^:os-specific shortcut-shift-u-opens-quantize-settings-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (add-clip-at-1-1!)
+    (ui/focus! robot "#timeline-canvas")
+    (push-keys! robot javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/SHIFT javafx.scene.input.KeyCode/U)
+    (ui/wait-for! #(some? (quantize-stage)))
+    (is (= javafx.stage.Modality/NONE (ui/on-fx-thread #(.getModality (quantize-stage))))
+        "non-modal: the main window and the keyboard's bindings stay live")
+    (is (true? (get-in (state/get-raw-state) [:ui :dialogs :quantize-settings :open?])))))
+
+(deftest quantize-settings-dialog-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [id (add-clip-at-1-1!)]
+      (fire-quantize-item! "timeline-quantize-settings")
+      (ui/wait-for! #(some? (quantize-stage)))
+      (ui/select! robot "#quantize-grid" "1.0")
+      (ui/wait-for! #(= 1.0 (:grid (quantize-prefs))))
+      (ui/check! robot "#quantize-end")
+      (ui/wait-for! #(true? (:ends? (quantize-prefs))))
+      (ui/slide! robot "#quantize-amount" 0.5)
+      (ui/wait-for! #(= 0.5 (:amount (quantize-prefs))))
+      (ui/assert-text! "#quantize-amount-value" "50 %")
+      (is (true? (:starts? (quantize-prefs))) "Start stays on")
+      (testing "Quantize needs Start or End, and a selection"
+        (ui/wait-for! #(ui/enabled? "#quantize-apply"))
+        (ui/uncheck! robot "#quantize-start")
+        (ui/uncheck! robot "#quantize-end")
+        (ui/wait-for! #(not (ui/enabled? "#quantize-apply")))
+        (ui/check! robot "#quantize-start")
+        (ui/wait-for! #(ui/enabled? "#quantize-apply"))
+        (ui/check! robot "#quantize-end")
+        (ui/wait-for! #(:ends? (quantize-prefs)))
+        (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+        (ui/wait-for! #(not (ui/enabled? "#quantize-apply")))
+        (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace})
+        (ui/wait-for! #(ui/enabled? "#quantize-apply")))
+      (ui/click! robot "#quantize-apply")
+      (ui/wait-for! #(= 1.05 (clip-start id)))
+      (let [clip (some #(when (= id (:id %)) %) (get-in (state/get-raw-state) (show-path :items)))]
+        (is (< (Math/abs (- 1.05 (:timeline/start clip))) 1e-9))
+        (is (< (Math/abs (- 5.05 (+ (:timeline/start clip) (:timeline/duration clip)))) 1e-9)))
+      (ui/wait-for! #(nil? (quantize-stage)))
+      (is (false? (get-in (state/get-raw-state) [:ui :dialogs :quantize-settings :open?]))))))
+
+(deftest quantize-menu-needs-a-selection-test
+  (open-timeline!)
+  (let [id (add-clip-at-1-1!)
+        disabled? #(ui/on-fx-thread (fn [] (.isDisable (quantize-item "timeline-quantize"))))]
+    (ui/wait-for! #(not (disabled?)))
+    (is (false? (disabled?)))
+    (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+    (ui/wait-for! disabled?)
+    (is (false? (ui/on-fx-thread #(.isDisable (quantize-item "timeline-quantize-settings"))))
+        "the settings open with nothing selected")
+    (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace})
+    (ui/wait-for! #(not (disabled?)))))
+
+(defn- clip-menu
+  "The clip menu while it shows, or nil."
+  ^javafx.scene.control.ContextMenu []
+  (ui/on-fx-thread
+   #(some (fn [^javafx.stage.Window w]
+            (when (and (instance? javafx.scene.control.ContextMenu w) (.isShowing w)
+                       (= "timeline-clip-menu" (.getId ^javafx.scene.control.ContextMenu w)))
+              w))
+          (vec (javafx.stage.Window/getWindows)))))
+
+(defn- fire-clip-menu-item! [id]
+  (let [menu (clip-menu)
+        item (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem item] (when (= id (.getId item)) item))
+                                     (.getItems menu)))]
+    (is (some? item) (str id " is in the clip menu"))
+    (ui/on-fx-thread #(do (.fire ^javafx.scene.control.MenuItem item) (.hide menu)))))
+
+(defn- close-clip-menu! []
+  (when-let [menu (clip-menu)]
+    (ui/on-fx-thread #(.hide menu)))
+  (ui/wait-for! #(nil? (clip-menu))))
+
+(defn- fire-at-canvas!
+  "Fire steps at canvas point x, y, each on its own, as a mouse button's
+   press and release (button, with Control held for ctrl?) and the menu
+   asked for (:menu) come on a real display (cue_chain_list_test's
+   fire-at-row!)."
+  [x y button ctrl? steps]
+  ;; query-all: query looks in the last window only, the menu once it shows
+  (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
+    (doseq [step steps]
+      (ui/on-fx-thread
+       ;; The events take scene points, and give the canvas its own
+       #(let [screen (.localToScreen canvas (double x) (double y))
+              scene (.localToScene canvas (double x) (double y))
+              x (.getX scene)
+              y (.getY scene)
+              sx (.getX screen)
+              sy (.getY screen)
+              down? (= :press step)]
+          (javafx.event.Event/fireEvent
+           canvas
+           (if (= :menu step)
+             (javafx.scene.input.ContextMenuEvent. javafx.scene.input.ContextMenuEvent/CONTEXT_MENU_REQUESTED
+                                                   x y sx sy false nil)
+             (javafx.scene.input.MouseEvent. ({:press javafx.scene.input.MouseEvent/MOUSE_PRESSED
+                                               :release javafx.scene.input.MouseEvent/MOUSE_RELEASED} step)
+                                             x y sx sy button 1
+                                             false ctrl? false false
+                                             (and down? (= javafx.scene.input.MouseButton/PRIMARY button)) false
+                                             (and down? (= javafx.scene.input.MouseButton/SECONDARY button))
+                                             false false true nil)))))
+      (ui/sync-fx!))))
+
+(defn- selection []
+  (get-in (state/get-raw-state) (ui-path :selection)))
+
+(defn- open-transaction []
+  (get-in (state/get-raw-state) [:history :transaction]))
+
+(def ^:private right-click
+  "The secondary button's press, the menu and the release."
+  [javafx.scene.input.MouseButton/SECONDARY false])
+
+(def ^:private control-click
+  "macOS's right click: a Control-held primary press, the menu, the release."
+  [javafx.scene.input.MouseButton/PRIMARY true])
+
+(deftest ^:os-specific clip-menu-selects-then-quantizes-test
+  (open-timeline!)
+  (doseq [[label [button ctrl?]] [["the secondary button" right-click]
+                                  ["a Control-held primary press" control-click]]]
+    (testing label
+      (let [id (add-clip-at-1-1!)]
+        (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+        (ui/wait-for! #(empty? (selection)))
+        ;; 50 px a beat: beat 3, inside the clip (1.1 to 5.1)
+        (fire-at-canvas! 150 first-track-y button ctrl? [:press :menu])
+        (ui/wait-for! #(some? (clip-menu)))
+        (ui/wait-for! #(= #{id} (set (selection))))
+        (is (= #{id} (set (selection))) "the clip is selected before the menu is used (B1)")
+        (fire-at-canvas! 150 first-track-y button ctrl? [:release])
+        (fire-clip-menu-item! "timeline-clip-quantize")
+        (ui/wait-for! #(= 1.0 (clip-start id)))
+        (is (= 1.0 (clip-start id)))
+        (is (= #{id} (set (selection))) "the release after the menu changes nothing")
+        (ui/wait-for! #(nil? (open-transaction)))
+        (is (nil? (open-transaction)))
+        (events/dispatch! {:event/type :timeline/delete-selection :show-id (sid)})
+        (ui/wait-for! #(nil? (clip-start id)))))))
+
+(deftest ^:os-specific clip-menu-keeps-the-selection-it-is-in-test
+  (open-timeline!)
+  (let [a (add-clip-at-1-1!)
+        items-path (show-path :items)
+        before (count (get-in (state/get-raw-state) items-path))
+        _ (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 6.0})
+        _ (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
+        b (:id (last (get-in (state/get-raw-state) items-path)))
+        asks (cond-> [right-click]
+               ;; Control-click is the right click on macOS only; elsewhere
+               ;; Control is the shortcut, and its press toggles the clip
+               (= "Mac OS X" (System/getProperty "os.name")) (conj control-click))]
+    (is (= 6.0 (clip-start b)))
+    (doseq [[button ctrl?] asks]
+      (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [a b] :mode :replace})
+      (ui/wait-for! #(= #{a b} (set (selection))))
+      ;; Beat 8, inside B (6 to 10)
+      (fire-at-canvas! 400 first-track-y button ctrl? [:press :menu :release])
+      (ui/wait-for! #(some? (clip-menu)))
+      (is (events/flush!))
+      (is (= #{a b} (set (selection))) "a menu in the selection keeps it")
+      (ui/wait-for! #(nil? (open-transaction)))
+      (is (nil? (open-transaction)))
+      (close-clip-menu!))
+    (fire-at-canvas! 400 first-track-y (first right-click) false [:press :menu :release])
+    (ui/wait-for! #(some? (clip-menu)))
+    (fire-clip-menu-item! "timeline-clip-delete")
+    (ui/wait-for! #(and (nil? (clip-start a)) (nil? (clip-start b))))
+    (is (and (nil? (clip-start a)) (nil? (clip-start b))) "Delete deletes the whole selection")
+    (ui/wait-for! #(nil? (open-transaction)))
+    (is (nil? (open-transaction)))))
+
+(deftest no-menu-off-a-clip-test
+  (open-timeline!)
+  (let [id (add-clip-at-1-1!)]
+    ;; Below the rows, under the clip
+    (fire-at-canvas! 150 (+ first-track-y 150) (first right-click) false [:press :menu :release])
+    (is (events/flush!))
+    (is (nil? (clip-menu)) "no menu off a clip")
+    (is (= #{id} (set (selection))) "and the selection is left alone")
+    (ui/wait-for! #(nil? (open-transaction)))
+    (is (nil? (open-transaction)))))
+
+(defn- record-quantization-items
+  "The toolbar Quantize menu's Record Quantization ▸ items, {id item}."
+  []
+  (let [^javafx.scene.control.Menu menu (quantize-item "timeline-record-quantization")]
+    (ui/on-fx-thread #(into {} (map (fn [^javafx.scene.control.MenuItem m] [(.getId m) m])) (.getItems menu)))))
+
+(deftest record-quantization-menu-sets-the-pref-test
+  ;; plans/2026-12-02-performance-recording/01-quantize.md §4 Q4
+  (open-timeline!)
+  (let [record #(get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :record])
+        selected (fn [] (ui/on-fx-thread
+                         #(set (keep (fn [[id ^javafx.scene.control.RadioMenuItem m]] (when (.isSelected m) id))
+                                     (record-quantization-items)))))
+        fire! (fn [id] (let [^javafx.scene.control.MenuItem m (get (record-quantization-items) id)]
+                         (ui/on-fx-thread #(.fire m))))]
+    (is (= ["timeline-record-quantization-off" "timeline-record-quantization-1-4" "timeline-record-quantization-1-8"
+            "timeline-record-quantization-1-8T" "timeline-record-quantization-1-16" "timeline-record-quantization-1-16T"
+            "timeline-record-quantization-1-32"]
+           (ui/on-fx-thread #(mapv (fn [^javafx.scene.control.MenuItem m] (.getId m))
+                                   (.getItems ^javafx.scene.control.Menu (quantize-item "timeline-record-quantization"))))))
+    (is (nil? (record)) "off to begin with")
+    (ui/wait-for! #(= #{"timeline-record-quantization-off"} (selected)))
+    (fire! "timeline-record-quantization-1-16")
+    (ui/wait-for! #(= 0.25 (record)))
+    (ui/wait-for! #(= #{"timeline-record-quantization-1-16"} (selected)))
+    (fire! "timeline-record-quantization-1-8T")
+    (ui/wait-for! #(< (Math/abs (- (/ 1.0 3) (double (or (record) 0.0)))) 1e-9))
+    (fire! "timeline-record-quantization-off")
+    (ui/wait-for! #(nil? (record)))
+    (ui/wait-for! #(= #{"timeline-record-quantization-off"} (selected)))
+    (is (= :current (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :grid])) "Quantize's own grid stays")))

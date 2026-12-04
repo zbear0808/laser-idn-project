@@ -306,3 +306,16 @@
                      [nil "zone/a" 'zone/a :zone/a 42 [:zone/a]])]
     (doseq [ref refs]
       (is (= (as-before ref) (targets/zone-index ref)) (pr-str ref)))))
+
+(deftest press-items-draw-nowhere-test
+  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-4
+  (let [cue (fn [& items] {:editor-type :timeline :target :zone/b :tracks [{:id :t :type :track}] :items (vec items)})]
+    (is (= #{} (targets/cue-refs (cue {:id :p :type :press :role :hit :track-id :t}) nil nil)) "a press alone")
+    (is (= #{} (targets/cue-refs (cue {:id :f :type :fx :track-id :t} {:id :a :type :automation :track-id :t}
+                                      {:id :b :type :blackout :track-id :t})
+                                 nil nil))
+        "FX, automation and BLACKOUT items")
+    (is (= #{:zone/a} (targets/cue-refs (cue {:id :p :type :press :track-id :t}
+                                             {:id :c :type :preset :preset-id :circle :track-id :t :target :zone/a})
+                                        nil nil))
+        "a clip beside it still counts")))

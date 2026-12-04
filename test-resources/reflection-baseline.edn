@@ -22,5 +22,4 @@
  "laser_show/views/components/visual_editors/canvas_interaction.clj" 5
  "laser_show/views/components/visual_editors/keyframe_timeline.clj" 1
  "laser_show/views/components/visual_editors/scale_canvas.clj" 5
- "laser_show/views/components/visual_editors/spatial_canvas.clj" 1
- "laser_show/views/components/visual_editors/timeline/header.clj" 2}
+ "laser_show/views/components/visual_editors/spatial_canvas.clj" 1}
