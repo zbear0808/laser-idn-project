@@ -19,6 +19,15 @@
   (when (and (number? b) (Double/isFinite (double b)))
     (long (Math/min (double stream/MAX_SCAN_RATE) (Math/max (double stream/MIN_SCAN_RATE) (double b))))))
 
+(defn- range-of
+  "The driver's :capabilities :scan-rate when it is a map, else nil: no
+   one checks a driver's :capabilities (driver/validate doesn't), and
+   destructuring a list of odd length throws, which inside rig/routing
+   would take every laser dark."
+  [descriptor]
+  (let [caps (get-in descriptor [:capabilities :scan-rate])]
+    (when (map? caps) caps)))
+
 (defn clamp
   "What a projector set to rate (pts/s) runs at with its driver
    (descriptor): rate through stream/clamp-scan-rate, then lowered to the
@@ -27,7 +36,7 @@
    unless rate is a finite number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
-    (let [hi (bound (get-in descriptor [:capabilities :scan-rate :max]))]
+    (let [hi (bound (:max (range-of descriptor)))]
       (cond-> (long r)
         hi (min hi)))))
 
@@ -39,7 +48,7 @@
    a finite number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
-    (let [{lo :min hi :max} (get-in descriptor [:capabilities :scan-rate])
+    (let [{lo :min hi :max} (range-of descriptor)
           lo (bound lo)
           hi (bound hi)]
       (cond-> (long r)

@@ -285,6 +285,8 @@
     (is (= [1000 100000] (mapv #(driver/clamp-scan-rate nil %) [500 200000])) "without one, the core's range")
     (is (= 29999 (driver/clamp-scan-rate {:capabilities {:scan-rate {:max 29999.7}}} 60000))
         "a fractional bound truncated, as on master, so never above it")
+    (is (= 60000 (driver/clamp-scan-rate {:capabilities {:scan-rate '(1000 30000 5)}} 60000))
+        "a range that isn't a map (a list of odd length) counts for nothing, and doesn't throw")
     (is (nil? (driver/clamp-scan-rate narrow "fast")))
     (is (nil? (driver/clamp-scan-rate narrow ##NaN)))
     (is (= 30000 (driver/default-scan-rate narrow)) "its default, in its range")

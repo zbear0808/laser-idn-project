@@ -201,7 +201,8 @@
                                           [{:min ##NaN :max ##NaN} 60000 60000]
                                           [{:min 5000 :max 30000} 60000 30000]
                                           [{:min 5000 :max 30000} 2000 2000]
-                                          [{:max 29999.7} 60000 29999]]]
+                                          [{:max 29999.7} 60000 29999]
+                                          ['(1000 30000 5) 60000 60000]]]
             (driver/register! (assoc (:driver (rd/recording-driver {:id :test/odd-range})) :capabilities {:scan-rate caps}))
             (try
               (let [q (assoc p :driver :test/odd-range :scan-rate stored)]
