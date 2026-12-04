@@ -8,8 +8,11 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.safety :as safety]
             [laser-show.events.core :as events]
+            [laser-show.output.driver :as driver]
+            [laser-show.output.recording-driver :as rd]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as fs]
@@ -164,6 +167,35 @@
     (is (= 40000 (scan-rate {:scan-rate 40000})))
     (is (= 25000 (scan-rate {})) "a projector without one gets the default")
     (is (= 1000 (scan-rate {:scan-rate 10})) "clamped to the range")))
+
+(deftest engine-scan-rate-keeps-to-its-drivers-range-test
+  (testing "04 #3: a driver whose scan rate goes up to 30,000, and a projector of it set to 60,000 (P4)"
+    (let [opened (promise)
+          rec (rd/recording-driver {:id :test/slow-dac :on-open (fn [_ _ ctx] (deliver opened ctx))})
+          p {:name "Slow" :driver :test/slow-dac :driver-config {} :enabled? true :zone-groups [:all] :scan-rate 60000}]
+      (driver/register! (assoc (:driver rec) :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}))
+      (try
+        (let [e (me/create-engine-for-projector :p p)]
+          (is (= 30000 (:scan-rate e)) "the engine times its frames at the driver's maximum")
+          (se/start! e)
+          (try
+            (is (= 30000 (:scan-rate (deref opened 3000 nil))) "and its :open is told so")
+            (finally
+              (se/stop! e))))
+        (is (= [30000 25000 1000]
+               (mapv #(:scan-rate (me/create-engine-for-projector :p (assoc p :scan-rate %))) [30000 nil 10]))
+            "a rate in range as it is; none is the default, 25,000; one under the range its minimum")
+        (testing "the routing the fit guard counts with agrees"
+          (state/assoc-in-state! [:projectors :p] p)
+          (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
+          (let [line (vec (for [i (range 2000)] [(- (/ i 2000.0) 0.5) 0.0 1.0 1.0 1.0]))
+                tick (snapshot [{:cell [0 0] :zone-frames {:all line}}])]
+            (is (= 30000 (get-in tick [:routing :outputs :p :scan-rate])))
+            (is (= {:scan-rate 30000 :budget 1500}
+                   (select-keys (:fit (meta (#'me/projector-frame :p tick))) [:scan-rate :budget]))
+                "1,500 points a frame at 20 fps, not 3,000")))
+        (finally
+          (driver/unregister! :test/slow-dac))))))
 
 (deftest multiple-engines-get-unique-channel-ids-test
   (testing "Multiple engines for same host get unique channel IDs based on service-id"
