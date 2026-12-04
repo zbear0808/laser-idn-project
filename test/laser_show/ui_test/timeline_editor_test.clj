@@ -1085,3 +1085,104 @@
           (enter! "#timeline-clip-start" "2")
           (ui/wait-for! #(= 2.0 (start)))
           (ui/assert-text! "#timeline-clip-start" "2.00"))))))
+
+(defn- add-clip-at-1-1!
+  "Snap off, then a clip at beat 1.1 (selected, as the add selects it);
+   returns its id."
+  []
+  (events/dispatch! {:event/type :timeline/set-snap :enabled? false})
+  (let [items-path (show-path :items)
+        before (count (get-in (state/get-raw-state) items-path))]
+    (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 1.1})
+    (ui/wait-for! #(and (= (inc before) (count (get-in (state/get-raw-state) items-path)))
+                        (seq (get-in (state/get-raw-state) (ui-path :selection)))))
+    (let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
+      (is (= 1.1 (clip-start id)))
+      id)))
+
+(defn- push-keys! [robot & codes]
+  (.push ^org.testfx.api.FxRobot robot
+         ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode codes))
+  (ui/sync-fx!))
+
+(defn- quantize-item
+  "The toolbar Quantize menu's item with this id."
+  ^javafx.scene.control.MenuItem [id]
+  (let [^javafx.scene.control.MenuButton menu (ui/query "#timeline-quantize-menu")]
+    (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem item] (when (= id (.getId item)) item))
+                            (.getItems menu)))))
+
+(defn- fire-quantize-item! [id]
+  (let [item (quantize-item id)]
+    (ui/on-fx-thread #(.fire item))))
+
+(defn- quantize-stage
+  ^javafx.stage.Stage []
+  (ui/on-fx-thread
+   #(some (fn [^javafx.stage.Window w]
+            (when (and (instance? javafx.stage.Stage w) (.isShowing w)
+                       (= "Quantize Settings" (.getTitle ^javafx.stage.Stage w)))
+              w))
+          (vec (javafx.stage.Window/getWindows)))))
+
+(defn- quantize-prefs []
+  (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize]))
+
+(deftest ^:os-specific shortcut-u-quantizes-the-selection-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [id (add-clip-at-1-1!)]
+      (ui/focus! robot "#timeline-canvas")
+      (push-keys! robot javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/U)
+      (ui/wait-for! #(= 1.0 (clip-start id)))
+      (is (= 1.0 (clip-start id)) "the current grid is the snap value, 1/16, though the magnet is off")
+      (is (= "Quantize Clip" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack])))))
+      (let [canvas (ui/query "#timeline-canvas")]
+        (is (not (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) :u)))
+            "U is a chord: the canvas claims no :u")))))
+
+(deftest ^:os-specific shortcut-shift-u-opens-quantize-settings-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (add-clip-at-1-1!)
+    (ui/focus! robot "#timeline-canvas")
+    (push-keys! robot javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/SHIFT javafx.scene.input.KeyCode/U)
+    (ui/wait-for! #(some? (quantize-stage)))
+    (is (= javafx.stage.Modality/NONE (ui/on-fx-thread #(.getModality (quantize-stage))))
+        "non-modal: the main window and the keyboard's bindings stay live")
+    (is (true? (get-in (state/get-raw-state) [:ui :dialogs :quantize-settings :open?])))))
+
+(deftest quantize-settings-dialog-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [id (add-clip-at-1-1!)]
+      (fire-quantize-item! "timeline-quantize-settings")
+      (ui/wait-for! #(some? (quantize-stage)))
+      (ui/select! robot "#quantize-grid" "1.0")
+      (ui/wait-for! #(= 1.0 (:grid (quantize-prefs))))
+      (ui/check! robot "#quantize-end")
+      (ui/wait-for! #(true? (:ends? (quantize-prefs))))
+      (ui/slide! robot "#quantize-amount" 0.5)
+      (ui/wait-for! #(= 0.5 (:amount (quantize-prefs))))
+      (ui/assert-text! "#quantize-amount-value" "50 %")
+      (is (true? (:starts? (quantize-prefs))) "Start stays on")
+      (ui/click! robot "#quantize-apply")
+      (ui/wait-for! #(= 1.05 (clip-start id)))
+      (let [clip (some #(when (= id (:id %)) %) (get-in (state/get-raw-state) (show-path :items)))]
+        (is (< (Math/abs (- 1.05 (:timeline/start clip))) 1e-9))
+        (is (< (Math/abs (- 5.05 (+ (:timeline/start clip) (:timeline/duration clip)))) 1e-9)))
+      (ui/wait-for! #(nil? (quantize-stage)))
+      (is (false? (get-in (state/get-raw-state) [:ui :dialogs :quantize-settings :open?]))))))
+
+(deftest quantize-menu-needs-a-selection-test
+  (open-timeline!)
+  (let [id (add-clip-at-1-1!)
+        disabled? #(ui/on-fx-thread (fn [] (.isDisable (quantize-item "timeline-quantize"))))]
+    (is (false? (disabled?)))
+    (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+    (ui/wait-for! disabled?)
+    (is (false? (ui/on-fx-thread #(.isDisable (quantize-item "timeline-quantize-settings"))))
+        "the settings open with nothing selected")
+    (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace})
+    (ui/wait-for! #(not (disabled?)))
+    (is (false? (disabled?)))))

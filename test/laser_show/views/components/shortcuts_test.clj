@@ -8,11 +8,14 @@
   (testing "macOS: ⌘ and the key, as its menus show a :shortcut accelerator"
     (is (= "⌘C" (shortcuts/shortcut-text :mac :c)))
     (is (= "⌘V" (shortcuts/shortcut-text :mac "v")))
-    (is (= "⌘Click" (shortcuts/shortcut-text :mac "Click"))))
+    (is (= "⌘Click" (shortcuts/shortcut-text :mac "Click")))
+    (is (= "⇧⌘U" (shortcuts/shortcut-text :mac :u {:shift? true})) "Shift first, as Redo's ⇧⌘Z"))
   (testing "elsewhere: Ctrl+ and the key"
     (is (= "Ctrl+C" (shortcuts/shortcut-text :other :c)))
     (is (= "Ctrl+G" (shortcuts/shortcut-text :other "g")))
-    (is (= "Ctrl+Click" (shortcuts/shortcut-text :other "Click"))))
+    (is (= "Ctrl+Click" (shortcuts/shortcut-text :other "Click")))
+    (is (= "Ctrl+Shift+U" (shortcuts/shortcut-text :other :u {:shift? true}))))
   (testing "without a platform, this JVM's"
     (let [mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")]
-      (is (= (if mac? "⌘C" "Ctrl+C") (shortcuts/shortcut-text :c))))))
+      (is (= (if mac? "⌘C" "Ctrl+C") (shortcuts/shortcut-text :c)))
+      (is (= (if mac? "⇧⌘U" "Ctrl+Shift+U") (shortcuts/shortcut-text :u {:shift? true}))))))
