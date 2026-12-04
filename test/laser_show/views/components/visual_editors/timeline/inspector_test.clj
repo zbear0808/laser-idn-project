@@ -67,3 +67,31 @@
         length (sent fields "timeline-clip-length" "2")
         clip (first (:items (-> cue (model/apply-op (:op start)) (model/apply-op (:op length)))))]
     (is (= [3.0 2.0] [(model/clip-start clip) (model/clip-length clip)]))))
+
+;; Takes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §5 inspector)
+
+(def ^:private take-cue
+  (-> (model/normalize-timeline-cue
+       {:editor-type :timeline :tracks [{:id :t1 :type :track}]
+        :items [{:id :p :type :press :role :hit :track-id :t1 :timeline/start 9.0 :timeline/duration 0.5}
+                {:id :c :type :automation :slot :slider-1 :name "Intensity" :track-id :t1 :timeline/start 9.0 :timeline/duration 4.0}
+                {:id :b :type :blackout :track-id :t1 :timeline/start 9.0 :timeline/duration 1.0}]})
+      (model/add-take :t1 {:id :k1 :span [0.0 8.0]
+                           :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]})))
+
+(deftest selection-target-kinds-test
+  (doseq [[id kind] [[:p :press] [:c :automation] [:b :blackout] [:v1 :clip]]]
+    (is (= kind (:kind (inspector/selection-target take-cue #{id} nil))) (str id))))
+
+(deftest clip-take-label-test
+  (let [copy (some #(when (:take/source %) %) (:items take-cue))
+        text (fn [item] (:text (field (#'inspector/clip-section {:show-id show-id :tracks (:tracks take-cue)} item)
+                                      "timeline-clip-take")))]
+    (is (= "On Take 1" (text (some #(when (= :v1 (:id %)) %) (:items take-cue)))))
+    (is (= "From Take 1" (text copy)))
+    (is (nil? (field (clip-fields) "timeline-clip-take")) "a clip no take holds says nothing")))
+
+(deftest timeline-section-counts-main-clips-and-takes-test
+  (is (re-find #"^4 clips · 1 take · "
+               (:text (field (#'inspector/timeline-section {:show-id show-id :cue take-cue :global-bpm 120.0})
+                             "timeline-summary")))))

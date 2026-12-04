@@ -11,6 +11,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]))
 
 (def base-state
@@ -405,7 +406,12 @@
    {:event/type :timeline/stop}
    {:event/type :timeline/seek :beat 6.0}
    {:event/type :timeline/set-name :name "Intro"}
-   {:event/type :timeline/set-cue-target :target :zone/a}])
+   {:event/type :timeline/set-cue-target :target :zone/a}
+   {:event/type :timeline/select-range :track-id :t1 :start 0.0 :end 4.0}
+   {:event/type :timeline/comp-range}
+   {:event/type :timeline/swap-take :direction :next}
+   {:event/type :timeline/comp-take-into-range :track-id :t1 :take-id :k1}
+   {:event/type :timeline/audition-take :track-id :t1 :take-id :k1}])
 
 (defn- a-show []
   {:editor-type :timeline
@@ -909,3 +915,170 @@
     (let [s2 (pipe s1 {:event/type :timeline/apply-op :show-id u :op {:op :show-takes :track-id :t :shown? false}})]
       (is (not (contains? (model/find-track (:tracks (show-of s2)) :t) :takes-shown?)))
       (is (empty? (get-in s2 [:history :undo-stack]))))))
+
+;; Take lanes and comping from the editor (03 §7, §8.7, §9 T2)
+
+(defn- lanes-cue
+  "Track :t with takes :k1 … :k4 (§8.7: :k3 covers only [16 24]), each a
+   replace pass holding one clip, its lanes shown; :k4's copy is on the
+   main lane."
+  []
+  (let [clip (fn [id s] {:id id :type :preset :preset-id :square :timeline/start s :timeline/duration 1.0})]
+    (-> (model/normalize-timeline-cue {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
+        (model/add-take :t {:id :k1 :span [0.0 8.0] :items [(clip :v1 2.0)]})
+        (model/add-take :t {:id :k2 :span [0.0 8.0] :items [(clip :v2 3.0)]})
+        (model/add-take :t {:id :k3 :span [16.0 24.0] :items [(clip :v3 17.0)]})
+        (model/add-take :t {:id :k4 :span [0.0 8.0] :items [(clip :v4 2.5)]})
+        (model/apply-op {:op :show-takes :track-id :t :shown? true}))))
+
+(defn- lanes-state []
+  (assoc (show-state (lanes-cue)) :history {:undo-stack [] :redo-stack [] :transaction nil}))
+
+(defn- pipe [s event] (:state (events/handle-event-pipeline (assoc event :show-id u :state s))))
+
+(defn- range-of [s] (get-in s [:ui :timeline-editor u :range]))
+
+(defn- main-sources
+  "{item-id take-id} of the main lane's copies in [0 8) (k3's, at 17,
+   stays out of these tests' ranges)."
+  [s]
+  (into {} (keep #(when-let [k (get-in % [:take/source :take-id])]
+                    (when (< (:timeline/start %) 8.0) [(get-in % [:take/source :item-id]) k])))
+        (remove :take-id (:items (show-of s)))))
+
+(defn- with-range [s r] (assoc-in s [:ui :timeline-editor u :range] r))
+
+(deftest select-range-snaps-test
+  (let [s0 (assoc-in (lanes-state) [:ui :timeline-editor u :selection] #{:v1})
+        s1 (:state (run s0 {:event/type :timeline/select-range :track-id :t :take-id :k1 :start 2.1 :end 0.9}))]
+    (is (= {:track-id :t :take-id :k1 :start 1.0 :end 2.0} (range-of s1)) "snapped to the 1/16 grid, in order")
+    (is (= #{} (get-in s1 [:ui :timeline-editor u :selection])) "a range clears the clip selection")
+    (is (= {:track-id :t :take-id nil :start 0.9 :end 2.1}
+           (range-of (:state (run s0 {:event/type :timeline/select-range :track-id :t :take-id nil
+                                      :start 2.1 :end 0.9 :snap? false}))))
+        "unsnapped, on the main lane")
+    (testing "nothing: under 1/16 beat, a take that isn't there, hidden lanes, a folder or no track"
+      (doseq [e [{:start 1.0 :end 1.01 :take-id :k1}
+                 {:start 1.0 :end 3.0 :take-id :k9}
+                 {:start 1.0 :end 3.0 :track-id :nope}]]
+        (is (identical? s0 (:state (run s0 (merge {:event/type :timeline/select-range :track-id :t} e)))) (pr-str e)))
+      (let [hidden (pipe s0 {:event/type :timeline/apply-op :op {:op :show-takes :track-id :t :shown? false}})]
+        (is (nil? (range-of (:state (run hidden {:event/type :timeline/select-range :track-id :t :take-id :k1
+                                                 :start 1.0 :end 3.0})))))))))
+
+(deftest comp-range-test
+  (let [s0 (with-range (lanes-state) {:track-id :t :take-id :k1 :start 0.0 :end 8.0})
+        s1 (pipe s0 {:event/type :timeline/comp-range})]
+    (is (= {:v1 :k1} (main-sources s1)) "k1's clip replaces k4's on the main lane")
+    (is (= "Comp Take 1" (history/undo-label (:history s1))))
+    (is (= 1 (count (get-in s1 [:history :undo-stack]))))
+    (is (= (range-of s0) (range-of s1)) "the range stays")
+    (is (= {:v1 :k1} (main-sources (pipe s0 {:event/type :timeline/comp-range :take-id :k2 :start 6.0 :end 7.0})))
+        "a stale :take-id or :start in the event is ignored: the range in state decides")
+    (testing "a range on the main lane, or none: nothing"
+      (is (identical? (show-of s0) (show-of (pipe (with-range s0 {:track-id :t :start 0.0 :end 8.0}) {:event/type :timeline/comp-range}))))
+      (is (identical? (show-of s0) (show-of (pipe (with-range s0 nil) {:event/type :timeline/comp-range})))))))
+
+(deftest swap-take-test
+  (let [s0 (lanes-state)
+        swap (fn [r dir] (pipe (with-range s0 (assoc r :track-id :t :start 2.0 :end 4.0))
+                               {:event/type :timeline/swap-take :direction dir}))]
+    (testing "from lane k1, ↓: k2, and the range moves there"
+      (let [s1 (swap {:take-id :k1} :next)]
+        (is (= {:v2 :k2} (main-sources s1)))
+        (is (= :k2 (:take-id (range-of s1))))
+        (is (= "Comp Take 2" (history/undo-label (:history s1))))))
+    (testing "from lane k2, ↓: k4, skipping k3, which doesn't meet the range"
+      (is (= :k4 (:take-id (range-of (swap {:take-id :k2} :next))))))
+    (testing "no wrap"
+      (is (identical? (show-of s0) (show-of (swap {:take-id :k4} :next))))
+      (is (identical? (show-of s0) (show-of (swap {:take-id :k1} :prev)))))
+    (testing "from the main lane, comped from k4: ↑ picks k2, and the range stays on the main lane"
+      (let [s1 (swap {:take-id nil} :prev)]
+        (is (= {:v2 :k2} (main-sources s1)))
+        (is (nil? (:take-id (range-of s1))))))))
+
+(deftest comp-take-into-range-test
+  (let [s0 (with-range (lanes-state) {:track-id :t :take-id nil :start 0.0 :end 8.0})
+        s1 (pipe s0 {:event/type :timeline/comp-take-into-range :track-id :t :take-id :k2})]
+    (is (= {:v2 :k2} (main-sources s1)))
+    (is (= "Comp Take 2" (history/undo-label (:history s1))))
+    (testing "a range on a lane, another track's, or an unknown take: nothing"
+      (doseq [[r k] [[{:track-id :t :take-id :k1 :start 0.0 :end 8.0} :k2]
+                     [{:track-id :other :take-id nil :start 0.0 :end 8.0} :k2]
+                     [{:track-id :t :take-id nil :start 0.0 :end 8.0} :k9]]]
+        (is (identical? (show-of s0) (show-of (pipe (with-range s0 r) {:event/type :timeline/comp-take-into-range
+                                                                        :track-id :t :take-id k}))))))))
+
+(deftest audition-take-toggles-test
+  (let [s0 (lanes-state)
+        audition #(get-in % [:ui :timeline-editor u :audition])
+        s1 (pipe s0 {:event/type :timeline/audition-take :track-id :t :take-id :k2})]
+    (is (= {:t :k2} (audition s1)))
+    (is (= {:t :k3} (audition (pipe s1 {:event/type :timeline/audition-take :track-id :t :take-id :k3}))) "one a track")
+    (is (= {} (audition (pipe s1 {:event/type :timeline/audition-take :track-id :t :take-id :k2}))) "the same take again: off")
+    (is (empty? (get-in s1 [:history :undo-stack])) "UI state: no undo step")
+    (is (identical? s0 (pipe s0 {:event/type :timeline/audition-take :track-id :t :take-id :k9})))))
+
+(deftest deleted-take-leaves-no-audition-or-range-test
+  (let [s0 (-> (lanes-state)
+               (assoc-in [:ui :timeline-editor u :audition] {:t :k2})
+               (with-range {:track-id :t :take-id :k2 :start 0.0 :end 4.0}))
+        s1 (pipe s0 {:event/type :timeline/apply-op :op {:op :delete-take :track-id :t :take-id :k2}})]
+    (is (= {} (get-in s1 [:ui :timeline-editor u :audition])))
+    (is (nil? (range-of s1)))
+    (testing "another take's range and audition stay"
+      (let [s2 (pipe (-> s0 (assoc-in [:ui :timeline-editor u :audition] {:t :k1})
+                         (with-range {:track-id :t :take-id :k1 :start 0.0 :end 4.0}))
+                     {:event/type :timeline/apply-op :op {:op :delete-take :track-id :t :take-id :k2}})]
+        (is (= {:t :k1} (get-in s2 [:ui :timeline-editor u :audition])))
+        (is (= :k1 (:take-id (range-of s2))))))))
+
+(deftest hidden-lanes-leave-the-selection-test
+  (let [s0 (-> (lanes-state)
+               (assoc-in [:ui :timeline-editor u :selection] #{:v1 :v2})
+               (assoc-in [:ui :timeline-editor u :audition] {:t :k1})
+               (with-range {:track-id :t :take-id :k1 :start 0.0 :end 4.0}))
+        main-id (first (keys (main-sources s0)))
+        main-copy (some #(when (= :v4 (get-in % [:take/source :item-id])) (:id %)) (:items (show-of s0)))
+        s0 (update-in s0 [:ui :timeline-editor u :selection] conj main-copy)
+        s1 (pipe s0 {:event/type :timeline/apply-op :op {:op :show-takes :track-id :t :shown? false}})]
+    (is (= :v4 main-id))
+    (is (= #{main-copy} (get-in s1 [:ui :timeline-editor u :selection])) "only the main lane's stays selected")
+    (is (nil? (range-of s1)))
+    (is (= {} (get-in s1 [:ui :timeline-editor u :audition])))))
+
+(deftest undone-take-leaves-a-silent-audition-test
+  (let [s0 (lanes-state)
+        s1 (pipe s0 {:event/type :timeline/apply-op :op {:op :insert-take :track-id :t :new-take-id :k5}})
+        s2 (pipe s1 {:event/type :timeline/audition-take :track-id :t :take-id :k5})
+        s3 (pipe s2 {:event/type :edit/undo})
+        cue (show-of s3)]
+    (is (= {:t :k5} (get-in s3 [:ui :timeline-editor u :audition])) "the audition stays in UI state")
+    (is (= {} (takes/audible (model/takes-by-track (:tracks cue)) {:t :k5})) "and nothing plays it")
+    (is (= (remove :take-id (:items cue)) (model/playing-items cue {:audition (get-in s3 [:ui :timeline-editor u :audition])}))
+        "the main lane plays")))
+
+(deftest select-items-clears-the-range-test
+  (let [s0 (with-range (lanes-state) {:track-id :t :take-id :k1 :start 0.0 :end 4.0})]
+    (is (nil? (range-of (:state (run s0 {:event/type :timeline/select-items :ids [:v1] :mode :replace})))))
+    (is (some? (range-of (:state (run s0 {:event/type :timeline/select-items :ids [:v1] :mode :add})))))
+    (is (nil? (range-of (:state (run s0 {:event/type :timeline/clear-selection})))))))
+
+(deftest preset-drop-on-a-lane-adds-to-its-take-test
+  (let [s1 (pipe (lanes-state) {:event/type :timeline/add-preset-to-track :item-id :square :track-id :t :take-id :k3 :start 18.0})
+        added (some #(when (= 18.0 (:timeline/start %)) %) (:items (show-of s1)))]
+    (is (= [:t :k3] ((juxt :track-id :take-id) added)))))
+
+(deftest effects-refuse-items-that-make-no-light-test
+  (let [s0 (show-state {:editor-type :timeline :tracks [{:id :t :type :track}]
+                        :items [{:id :p :type :press :track-id :t :timeline/start 0.0 :timeline/duration 0.5}
+                                {:id :a :type :automation :track-id :t :timeline/start 0.0 :timeline/duration 4.0}
+                                {:id :b :type :blackout :track-id :t :timeline/start 0.0 :timeline/duration 1.0}
+                                {:id :f :type :fx :track-id :t :effects [] :timeline/start 0.0 :timeline/duration 4.0}]})]
+    (doseq [id [:p :a :b]]
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id id}))) (str id)))
+    (is (= 1 (count (:effects (some #(when (= :f (:id %)) %)
+                                    (:items (show-of (:state (run s0 {:event/type :timeline/add-effect-to-item
+                                                                       :item-id :scale :target-item-id :f}))))))))
+        "an :fx item takes it")))

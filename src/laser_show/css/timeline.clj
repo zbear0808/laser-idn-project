@@ -107,6 +107,9 @@
         ":hover" {:-fx-background-color "#222222"}}
        ".tl-header-row-folder"
        {:-fx-background-color "#222222"}
+       ".tl-header-row-take"
+       {:-fx-background-color bg-base
+        :-fx-cursor "default"}
        ".tl-header-row-selected"
        {:-fx-background-color (str blue "2E")
         :-fx-border-color ["transparent" "transparent" "transparent" blue]

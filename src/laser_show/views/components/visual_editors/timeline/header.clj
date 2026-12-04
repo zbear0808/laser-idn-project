@@ -20,6 +20,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as dnd]
             [laser-show.views.components.target-control :as target-control]
@@ -67,6 +68,30 @@
                                  :role role :on? (not (contains? input role))}})
                   recording/roles)}))
 
+(defn- op-event [show-id op]
+  {:event/type :timeline/apply-op :show-id show-id :op op})
+
+(defn- take-menu-items
+  "A leaf track's take lane commands (PR-T §8.11): show or hide its lanes,
+   insert one, and delete the unused or all of them."
+  [show-id r]
+  (let [track-id (:id r)
+        takes? (seq (get-in r [:track :takes]))
+        shown? (and takes? (get-in r [:track :takes-shown?]))]
+    (cond-> []
+      takes? (conj {:fx/type :menu-item
+                    :text (if shown? "Hide Take Lanes" "Show Take Lanes")
+                    :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})})
+      true (conj {:fx/type :menu-item
+                  :text "Insert Take Lane"
+                  :on-action (op-event show-id {:op :insert-take :track-id track-id})})
+      takes? (conj {:fx/type :menu-item
+                    :text "Delete Unused Take Lanes"
+                    :on-action (op-event show-id {:op :delete-takes :track-id track-id :unused? true})}
+                   {:fx/type :menu-item
+                    :text "Delete All Take Lanes"
+                    :on-action (op-event show-id {:op :delete-takes :track-id track-id})}))))
+
 (defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
         muted? (true? (get-in r [:track :muted?]))]
@@ -91,7 +116,10 @@
                                                :min-width 12 :min-height 12
                                                :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
                                      :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id r) :color hex}))})
-                                  model/track-palette)})
+                                  model/track-palette)}
+                    {:fx/type :separator-menu-item})
+              (not folder?)
+              (into (take-menu-items show-id r))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
@@ -111,7 +139,7 @@
        :text (:name track "")
        :style-class ["text-field" "tl-header-name-input"]
        :h-box/hgrow :always
-       :on-action (fn [e]
+       :on-action (fn [^javafx.event.ActionEvent e]
                     (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
                       (when (seq text)
                         (apply-op! show-id {:op :rename-track :track-id (:id r) :name text}))
@@ -122,7 +150,7 @@
                            (swap-state assoc :renaming-id nil)))}
       {:fx/type :label
        :text (cond-> (:name track (if folder? "Folder" "Track"))
-               folder? (.toUpperCase))
+               folder? (#(.toUpperCase ^String %)))
        :style-class (cond-> ["tl-header-name"]
                       folder? (conj "tl-header-name-folder")
                       (:muted? r) (conj "tl-header-name-muted"))
@@ -284,6 +312,16 @@
                   {:fx/type :region :min-width 6 :pref-width 6})
                 (name-node props r)
                 (target-chip props idx r)
+                (when (and (not folder?) (seq (get-in r [:track :takes])))
+                  (let [shown? (true? (get-in r [:track :takes-shown?]))]
+                    {:fx/type :toggle-button
+                     :text "≡"
+                     :id (str "timeline-track-takes-" idx)
+                     :style-class ["toggle-button" "tl-mute"]
+                     :focus-traversable false
+                     :selected shown?
+                     :tooltip {:fx/type :tooltip :text (if shown? "Hide take lanes" "Show take lanes")}
+                     :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
                 (when-not folder?
                   (arm-button props idx r))
                 {:fx/type :toggle-button
@@ -297,12 +335,123 @@
                               (apply-op! show-id {:op :set-track-muted :track-id track-id
                                                   :muted? (not (true? (get-in r [:track :muted?])))}))}])}}}))
 
+(defn- take-name-node
+  "A lane header's name, or the field renaming it (:renaming-id [t k]).
+   Unlike a track's, an empty name is sent: :rename-take then removes the
+   take's :name, and the lane shows \"Take n\" by its place again (§8.11)."
+  [{:keys [show-id renaming-id swap-state]} r label]
+  (if (= renaming-id (:id r))
+    {:fx/type :text-field
+     :id "timeline-take-rename"
+     :text (or (get-in r [:take :name]) label)
+     :style-class ["text-field" "tl-header-name-input"]
+     :h-box/hgrow :always
+     :on-action (fn [^javafx.event.ActionEvent e]
+                  (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
+                    (events/dispatch! (op-event show-id {:op :rename-take :track-id (:track-id r)
+                                                         :take-id (:take-id r) :name text}))
+                    (swap-state assoc :renaming-id nil)))
+     :on-key-pressed (fn [^KeyEvent e]
+                       (when (= KeyCode/ESCAPE (.getCode e))
+                         (.consume e)
+                         (swap-state assoc :renaming-id nil)))}
+    {:fx/type :label
+     :text label
+     :style-class (cond-> ["tl-header-name" "tl-header-name-take"]
+                    (:muted? r) (conj "tl-header-name-muted"))
+     :max-width Double/MAX_VALUE
+     :h-box/hgrow :always
+     :min-width 0}))
+
+(defn- take-context-menu
+  [{:keys [show-id swap-state]} r last-lane]
+  (let [{:keys [track-id take-id lane]} r
+        op (fn [o] (op-event show-id (assoc o :track-id track-id :take-id take-id)))]
+    {:fx/type :context-menu
+     :items [{:fx/type :menu-item
+              :text "Rename"
+              :on-action (fn [_] (swap-state assoc :renaming-id (:id r)))}
+             {:fx/type :menu-item
+              :text "Audition"
+              :on-action {:event/type :timeline/audition-take :show-id show-id :track-id track-id :take-id take-id}}
+             {:fx/type :menu-item
+              :text "Use Whole Take"
+              :on-action (op {:op :comp})}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item
+              :text "Duplicate"
+              :on-action (op {:op :duplicate-take})}
+             {:fx/type :menu-item
+              :text "Insert Take Lane"
+              :on-action (op {:op :insert-take})}
+             {:fx/type :menu-item
+              :text "Move Up"
+              :disable (zero? (long lane))
+              :on-action (op {:op :move-take :to (dec (long lane))})}
+             {:fx/type :menu-item
+              :text "Move Down"
+              :disable (>= (long lane) (long last-lane))
+              :on-action (op {:op :move-take :to (inc (long lane))})}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item
+              :text "Delete Take"
+              :on-action (op {:op :delete-take})}]}))
+
+(defn- take-header-row
+  "A take lane's header (PR-T §5): its name (double-click renames), the
+   audition toggle and its menu. No drag source and no drop target: a
+   lane is no track."
+  [{:keys [show-id swap-state audition] :as props} r]
+  (let [{:keys [track-id take-id index lane]} r
+        takes (get-in props [:takes-of track-id])
+        label (takes/take-name takes take-id)
+        auditioned? (= take-id (get audition track-id))
+        row-id (:id r)]
+    {:fx/type :label
+     :fx/key row-id
+     :id (str "timeline-take-header-" index "-" lane)
+     :content-display :graphic-only
+     :padding 0
+     :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+     :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+     :max-width (:header-w layout/metrics)
+     :context-menu (take-context-menu props r (dec (count takes)))
+     :graphic
+     {:fx/type :h-box
+      :style-class ["tl-header-row" "tl-header-row-take"]
+      :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+      :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+      :on-mouse-clicked (fn [^MouseEvent e]
+                          (when (and (= MouseButton/PRIMARY (.getButton e)) (= 2 (.getClickCount e)))
+                            (swap-state assoc :renaming-id row-id)))
+      :children
+      [{:fx/type :region
+        :min-width 4 :pref-width 4 :max-width 4
+        :max-height Double/MAX_VALUE
+        ;; A lane row always has its leaf track's colour (layout/track-colors)
+        :style (str "-fx-background-color: " (:color r) "; -fx-opacity: 0.5;")}
+       {:fx/type :region
+        :min-width (* (:indent-px layout/metrics) (:depth r))
+        :pref-width (* (:indent-px layout/metrics) (:depth r))}
+       (take-name-node props r label)
+       {:fx/type :toggle-button
+        :text "▶"
+        :id (str "timeline-take-audition-" index "-" lane)
+        :style-class ["toggle-button" "tl-mute"]
+        :focus-traversable false
+        :selected auditioned?
+        :tooltip {:fx/type :tooltip :text (if auditioned? "Stop auditioning" "Audition: play this take in place of the main lane")}
+        :on-action {:event/type :timeline/audition-take :show-id show-id :track-id track-id :take-id take-id}}]}}))
+
 (defn header-column
   "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
    the show's levels resolve: subs/show-target-explain) :renaming-id
-   :swap-state :on-scroll"
+   :swap-state :on-scroll :audition (the audible one, takes/audible).
+   Track and folder rows' ids end in the row's :index, take rows' in the
+   track's :index and the lane's place."
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
   (let [props (assoc props
+                     :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
                      :menu-ctx (target-control/menu-context context)
                      :armed (fx/sub-ctx context subs/armed-tracks show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]
@@ -337,4 +486,8 @@
                           :spacing (:row-gap layout/metrics)
                           :translate-y (- (double (:scroll-y view 0.0)))
                           :pref-width (:header-w layout/metrics)
-                          :children (into [] (map-indexed (fn [i r] (header-row props i r))) rows)}]}}]}))
+                          :children (mapv (fn [r]
+                                            (if (= :take (:kind r))
+                                              (take-header-row props r)
+                                              (header-row props (:index r) r)))
+                                          rows)}]}}]}))

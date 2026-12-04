@@ -22,6 +22,11 @@
    are in, a blackout only takes it away."
   #{:press :fx :automation :blackout})
 
+(def no-own-light-types
+  "no-light-types but :fx: a press, a curve and a blackout take no effect
+   and draw no clip body; an :fx item's effects are its content."
+  (disj no-light-types :fx))
+
 (def mark-types
   "Item types that are instants, never cut: inside a range when their
    start is."
@@ -246,3 +251,11 @@
                                  (parse-long d))
                               takes))]
     (str prefix " " (inc (long n)))))
+
+(defn take-name
+  "What take take-id of takes is called: its :name, else \"Take n\" by
+   its place (C-1); nil when it isn't one of takes."
+  [takes take-id]
+  (first (keep-indexed (fn [i t] (when (= take-id (:id t))
+                                   (if (and (string? (:name t)) (seq (:name t))) (:name t) (str "Take " (inc (long i))))))
+                       takes)))
