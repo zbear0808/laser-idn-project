@@ -35,7 +35,9 @@
       that the screen forces (views/components/clock_view.clj draws it on
       each screen refresh);
    5. sends what it learned back as events: a timeline's end and a timecode
-      chase (:show-clock/cue-ended, :show-clock/chase), auto-advance's arm and
+      chase (:show-clock/cue-ended, :show-clock/chase), a run it couldn't
+      step or a follower it couldn't chase (:show-clock/run-failed),
+      auto-advance's arm and
       advance (:vibe/arm, :vibe/advance: laser-show.vibes.rotation/due, on
       the tick's read of app state), a key held too long (:vibe/release
       :reason :watchdog: laser-show.vibes.watchdog/due), and the status views
@@ -233,9 +235,10 @@
       [cache (or (:routing cache) no-routing)])))
 
 (defn- vibe-step
-  "[runtime reports]: vibe mode's reports, auto-advance's (vibes.rotation/due)
-   and the stuck-key guard's (vibes.watchdog/due, with the tick's presses),
-   on app state's time base, the wall clock, each at most every
+  "[runtime reports]: vibe mode's reports, auto-advance's (vibes.rotation/due,
+   on app state's time base, the wall clock) and the stuck-key guard's
+   (vibes.watchdog/due: HIT, ACCENT and FLASH by their presses' ages in the
+   tick's pulse view, VIBE by the wall clock), each at most every
    report-interval-ms by the runtime's :vibe-sent."
   [runtime state pulses now-ms]
   (let [wall-ms (System/currentTimeMillis)
@@ -360,12 +363,23 @@
   []
   (some? @!loop))
 
+(defn- forget-run-errors!
+  "Forget every [:run key] output error (:show-clock/run-failed's): a start
+   resets show time, the runs and their :failed with it, so no report would
+   ever say those go on again (review 03 #4)."
+  []
+  (doseq [k (keys (output-errors/snapshot))
+          :when (and (vector? k) (= :run (first k)))]
+    (output-errors/forget! k)))
+
 (defn start!
   "Start the clock thread, with show time reset (a stopped app keeps no
-   positions). Does nothing if it is running."
+   positions) and the runs' output errors forgotten with it. Does nothing
+   if it is running."
   []
   (locking lock
     (when-not @!loop
+      (forget-run-errors!)
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
             thread (doto (Thread. ^Runnable #(run-clock running?) "show-clock")

@@ -541,8 +541,9 @@
    attempt, :behavior included). A vibe role and a zone map pad keep one
    control (one-key-types): its other bindings go, so learning it again
    moves it. The undo label names what the input did before, if anything.
-   A role whose key lost its binding so lets go now, if that key holds it
-   (engine/release-unbound): its release would reach nothing.
+   A role whose key lost its binding so lets go now, if an input holds it
+   (engine/release-unbound); the key keeps its activation, so its release
+   still ends whatever holds the role by then.
    During Learn all the next role's attempt begins in the same state, and a
    key already learned for an earlier role of it is refused: the same step
    waits again, as a new attempt, and the wizard says whose the key is

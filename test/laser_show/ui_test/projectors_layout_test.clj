@@ -1,10 +1,11 @@
 (ns laser-show.ui-test.projectors-layout-test
   "The Projectors tab's layout (plans/2026-11-19-zones/13): at 1200 × 800 a
    selected laser's settings, test pattern and safety zone show without
-   scrolling; each inspector column scrolls on its own; the divider between
-   the rig strip and the inspector stays where it is dragged, for the
-   session."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+   scrolling; with no laser selected the rig strip shows all its rows; each
+   inspector column scrolls on its own; the divider between the rig strip
+   and the inspector stays where it is dragged, for the session."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -206,6 +207,36 @@
                                 (assoc-in [:backend :streaming :status] nil)))
       (eventually #(near? before (height "#rig-strip-scroll")))
       (is (near? before (height "#rig-strip-scroll")) "the inspector gets its room back"))))
+
+(deftest ^:os-specific strip-shows-its-rows-while-no-laser-is-selected-test
+  ;; Improvement review 01 #6: with no card selected the inspector is one
+  ;; line, yet the strip kept the room a selected laser's safety zone takes,
+  ;; and at 1000 × 860 its rows stopped at Left
+  (let [robot (ui/robot)
+        row-selectors #(ui/on-fx-thread
+                        (fn [] (into [] (keep (fn [^Node n]
+                                                (when-let [id (.getId n)]
+                                                  (when (str/starts-with? id "rig-row-") (str "#" id)))))
+                                     (.getChildrenUnmodifiable ^Parent (ui/query "#rig-strip")))))]
+    (events/write-state! #(assoc % :projectors {:a (laser 1 :name "Laser A")
+                                                :b (laser 2 :name "Laser B")
+                                                :c (laser 3 :name "Laser C")}))
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(some? (ui/query "#rig-row-all")))
+    (at-window-size! 1000 860)
+    (let [strip (conj (row-selectors) "#rig-add-group-button")]
+      (testing "no laser selected: the strip shows every row, and + Group"
+        (is (< 4 (count strip)) (pr-str strip))
+        (eventually #(every? shown? strip))
+        (doseq [selector strip]
+          (is (shown? selector) selector)))
+      (testing "a card clicked: its settings and its safety zone get their room again"
+        (ui/click! robot "#rig-card-a")
+        (ui/wait-for! #(= "CONFIGURE: Laser A" (ui/node-text "#projector-config-title")))
+        (let [setting-up ["#rig-card-a" "#projector-config-title" "#safety-canvas" "#safety-add-blocked-button"]]
+          (eventually #(every? shown? setting-up))
+          (doseq [selector setting-up]
+            (is (shown? selector) selector)))))))
 
 (deftest ^:os-specific dragged-divider-stays-for-the-session-test
   (let [robot (ui/robot)

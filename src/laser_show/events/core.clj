@@ -23,6 +23,11 @@
       the learn slot's exchange (:input/sync-learn), then the others in the
       map's order
    6. State atom watch triggers re-render on FX thread
+   A handler (or middleware) that throws is logged, and its event only
+   says so on the status bar (with-handler-errors); an effect that throws
+   is logged and said there too, and the event's other effects still run
+   (guard-all). Under strict events (strict-events?), which the test runner
+   turns on, both throws go on to whoever runs the event instead.
    
    Threading (with the app running):
    - UI callbacks (inline fns) run briefly on FX thread, then delegate to agent
@@ -91,8 +96,10 @@
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
+            [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as safety-guard]
             [laser-show.events.show-lock :as show-lock]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
             [laser-show.common.util :as u]
@@ -183,13 +190,26 @@
 
 (declare event-handler)
 
+(def ^:private ^ThreadLocal turn-type
+  "The type of the event whose effects run on this thread now:
+   with-handler-errors notes each event's as it comes, and run-inline puts
+   back the one it continued once its follow-up is done. A failing effect's
+   notice names it (effect-failed!)."
+  (ThreadLocal.))
+
 (defn- run-inline
   "Run event now, on this thread, as part of the current turn. Its effects get
-   the same dispatch. Nothing for a retired app instance's event (logged)."
+   the same dispatch. Nothing for a retired app instance's event (logged).
+   Once it is done, the effects that run are the current event's again
+   (turn-type)."
   [event dispatch]
   (if-let [instance (retired)]
     (dropped instance (:event/type event))
-    (event-handler event dispatch)))
+    (let [outer (.get turn-type)]
+      (try
+        (event-handler event dispatch)
+        (finally
+          (.set turn-type outer))))))
 
 (defn- changed-paths
   "Paths (at most depth+1 keys long) where maps a and b differ."
@@ -279,6 +299,56 @@
     (future
       (Thread/sleep (long delay-ms))
       (dispatch event))))
+
+(defn- failure-text
+  "What the status bar says when an event of type failed."
+  [type]
+  (if (keyword? type)
+    (str "Something went wrong with " (history-handlers/format-event-description type) "; see the log")
+    "Something went wrong; see the log"))
+
+(defn- strict-events?
+  "Does a handler's or an effect's throw go on to whoever runs the event,
+   after its log, instead of the status bar's notice? While the JVM property
+   laser-show.strict-events is true, read on each call. The test runner
+   sets it before it loads a test (test-runner/-main): a test that runs the
+   event itself (event-handler, ordered-pipeline, dispatch! without an app),
+   a seeded walk's step too, gets the throw; with an app mounted it reaches
+   the agent's error handler, which logs it. The app, the probe and the jar
+   smoke never set it."
+  []
+  (Boolean/getBoolean "laser-show.strict-events"))
+
+(defn- failure-notice
+  "The effects that say on the status bar that an event of type failed, on
+   state (h/show-notice of failure-text, at :error, with its clear timer):
+   a press whose handler or effect throws isn't silent (improvement review
+   2026-12-03, 02 #8). {} while that notice shows already, so a failure
+   that repeats (a fader's every message) shows one notice per notice
+   lifetime and starts one timer; {} without a state too."
+  [state type]
+  (let [text (failure-text type)]
+    (if (or (not (map? state)) (= text (get-in state [:ui :notice :text])))
+      {}
+      (h/show-notice state text :error))))
+
+(defn- effect-failed!
+  "Log that effect k threw t, with the event whose effects run (turn-type),
+   and say so on the status bar as a failing handler does (failure-notice):
+   [:ui :notice] is written at once, on the event thread after the event's
+   :state, as :output/write-status writes its path, and its clear timer
+   set. Under strict events (strict-events?) it logs, then rethrows t: the
+   effects after it don't run."
+  [k ^Throwable t dispatch]
+  (let [type (.get turn-type)]
+    (if (strict-events?)
+      (do (log/error t "Effect" k "of" type "failed")
+          (throw t))
+      (let [{s :state later :dispatch-later} (failure-notice (state/get-raw-state) type)]
+        (log/error t "Effect" k "of" type "failed; the event's other effects still run")
+        (when s
+          (swap-app-state! assoc-in [:ui :notice] (get-in s [:ui :notice]))
+          (effect-dispatch-later later dispatch))))))
 
 ;; A press's deadline (reactivity plan 16): one wake-up, for the press whose
 ;; transaction is open, so a missed mouse-up is sealed even while nothing
@@ -861,6 +931,15 @@
   [_ dispatch]
   (output-runtime/submit-stop! dispatch))
 
+(defn- effect-output-error
+  "Effect that sets an output error, {:key k :message m}: a message
+   reports it (output-errors/report!, logged at most once per 10 s per
+   key), nil clears it (output-errors/ok!)."
+  [{:keys [key message]} _dispatch]
+  (if (some? message)
+    (output-errors/report! key message)
+    (output-errors/ok! key)))
+
 
 ;; Wrapped Event Handler
 
@@ -987,10 +1066,37 @@
                 (apply dissoc result leading-effects))
         result))))
 
+(defn- with-handler-errors
+  "Wrap handler (the pipeline) so a throw anywhere in it, a handler's or a
+   middleware's, is logged at ERROR with the event's type, and the event's
+   effects are only the notice that says so (failure-notice, on the event's
+   own :state, which the lost-update check tags as any write-back): nothing
+   else of the event happens. Under strict events (strict-events?, every
+   test's) it logs, then rethrows: what runs the event gets the throw, a
+   test's caller or the app's agent (app/agent-error-handler). It notes the
+   event's type for its effects (turn-type)."
+  [handler]
+  (let [notice (state-first (wrap-lost-update-check (fn [{:keys [event/type] :as event}]
+                                                      (failure-notice (:state event) type))))]
+    (fn [event]
+      (.set turn-type (:event/type event))
+      (try
+        (handler event)
+        (catch Throwable t
+          (log/error t "Event" (:event/type event) "failed; it changed nothing")
+          (if (strict-events?)
+            (throw t)
+            (notice event)))))))
+
 (def ordered-pipeline
-  "handle-event-pipeline with its :state effect first (state-first). What
-   event-handler runs, and an app's instance-handler while it is live."
-  (state-first handle-event-pipeline))
+  "handle-event-pipeline with its :state effect first (state-first), and a
+   throw anywhere in it said on the status bar (with-handler-errors,
+   outermost). What event-handler runs, and an app's instance-handler while
+   it is live. Under strict events, the tests', the throw goes on instead,
+   as from handle-event-pipeline itself: a test that runs the event itself
+   (event-handler, this, dispatch! without an app) gets it; with an app
+   mounted it reaches the agent's error handler, which logs it."
+  (with-handler-errors (state-first handle-event-pipeline)))
 
 (def co-effects
   "Co-effects injected into every event:
@@ -999,10 +1105,25 @@
   {:state co-effect-state
    :time co-effect-time})
 
+(def ^:private uncaught
+  "The effects whose throw guard-all lets through: two of the state writes,
+   the event's own (:state), which the write guard refuses loudly off the
+   event thread (state/guard-writes!), and events/write-state!'s, a test's
+   or the REPL's (:dev/swap-state); and the inline follow-ups, whose
+   handlers and effects are caught as they run. :output/write-status, the
+   app's own write of the output's status, stays caught: its failure is the
+   app's, for the status bar to say."
+  #{:state :dev/swap-state :dispatch :dispatch-n})
+
 (defn- guard-all
   "effects with each one doing nothing (logged) for an event of a retired
    app instance, but :dev/deliver: events/flush!'s promise is delivered
-   anyway."
+   anyway. One that throws, but the uncaught ones, is logged and said on the
+   status bar (effect-failed!), and the event's other effects still run:
+   cljfx runs them in one loop, which a throw would end. Under strict events
+   (strict-events?, the tests') the throw goes on after its log, as cljfx
+   would have it: a test that runs the event itself gets it; with an app
+   mounted it reaches the agent's error handler, which logs it."
   [effects]
   (into {}
         (map (fn [[k consumer]]
@@ -1011,7 +1132,12 @@
                     (fn [value dispatch]
                       (if-let [instance (retired)]
                         (dropped instance (str "its " k))
-                        (consumer value dispatch))))]))
+                        (if (contains? uncaught k)
+                          (consumer value dispatch)
+                          (try
+                            (consumer value dispatch)
+                            (catch Throwable t
+                              (effect-failed! k t dispatch)))))))]))
         effects))
 
 (def effects
@@ -1019,7 +1145,10 @@
    event through run-inline; those marked (later) call back through dispatch
    from another thread, which with the app running queues on the agent.
    Each does nothing (logged) for an event of a retired app instance, but
-   :dev/deliver (guard-all).
+   :dev/deliver; one that throws, but :state, :dev/swap-state, :dispatch
+   and :dispatch-n, is logged and said on the status bar, and the event's
+   other effects still run, or under strict events the throw goes on
+   (guard-all).
    - :state - update application state
    - :dispatch - continue with another event (inline)
    - :dispatch-n - continue with several events, in order (inline)
@@ -1051,6 +1180,8 @@
      later through dispatch (later, output-status thread)
    - :multi-engine/stop - queue a stop of every engine on the output thread
    - :output/write-status - store the output status at its path only
+   - :output/error - report an output error ({:key :message}), or clear it
+     (:message nil)
    - :project/save - write project zip to disk, then :project/mark-clean (inline)
    - :project/load - read project zip from disk, then :on-loaded (inline)
    - :rig/write - hand the rig file's contents to the rig writer; :rig/written
@@ -1103,6 +1234,7 @@
     :multi-engine/stop effect-output-stop
     :multi-engine/refresh effect-output-sync
     :output/write-status effect-output-write-status
+    :output/error effect-output-error
     ;; Project persistence
     :project/save effect-save-project
     :project/load effect-load-project
@@ -1233,7 +1365,11 @@
    
    Fallback: Before app initialization (or in tests when app not started),
    runs the event through event-handler synchronously on the calling thread,
-   with every effect.
+   with every effect. A throw in its handler or in one of its effects is
+   then logged and said on the status bar, as in the app, and dispatch!
+   returns as ever; under strict events (the tests') it throws to the
+   caller instead, and so does a state write's (:state, write-state!'s) or
+   an unregistered effect's either way.
    
    Use cases:
    - Imperative event handlers in UI (drag/drop, context menus)
@@ -1272,7 +1408,8 @@
    write while an event is in flight would be lost to its write-back. Like a
    direct write it adds no undo step, leaves the unsaved flag, the output
    sync and the rig file alone (:dev/write-state returns no :state, so no
-   middleware sees it). Without an app it writes at once. Throws ex-info
+   middleware sees it). Without an app it writes at once, and what f throws
+   goes to the caller; with one, to the agent's error handler. Throws ex-info
    when the write wasn't handled within flush!'s timeout (or this is the
    event or FX thread, where flush! can't wait)."
   [f & args]

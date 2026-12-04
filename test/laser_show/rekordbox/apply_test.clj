@@ -92,6 +92,28 @@
       (is (nil? (get-in (apply/apply-import {:free aligned-show} [(row 0 (dissoc ghosts :bpm) {:show-id :free})] {})
                         [:shows :free :timeline/tempo-bpm]))))))
 
+(deftest track-bpm-is-a-tempo-a-show-can-lock-to-test
+  ;; A show's tempo is finite, 20 to 999 BPM, as :set-tempo keeps it
+  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #2): the
+  ;; readers pass an XML's AverageBpm="Infinity" on as ##Inf
+  ;; (rekordbox/xml.clj), and it is positive
+  (testing "finite, and clamped as :set-tempo clamps"
+    (is (= 128.0 (apply/track-bpm {:bpm 128.0})))
+    (is (= 128.0 (apply/track-bpm {:bpm 128})))
+    (is (= 999.0 (apply/track-bpm {:bpm 5000.0})))
+    (is (= 20.0 (apply/track-bpm {:bpm 10.0}))))
+  (testing "none: NaN, an infinity, not positive, not a number"
+    (doseq [b [##Inf ##-Inf ##NaN 0 -5.0 "128" nil]]
+      (is (nil? (apply/track-bpm {:bpm b})) (pr-str b))))
+  (testing "an import of a track whose BPM is infinite: no tempo, and no length from it"
+    (let [infinite (assoc strobe :bpm ##Inf)
+          created (get-in (apply/apply-import {} [(row 0 infinite :new)] {:new-key-fn keys-from}) [:shows [:new 0]])
+          updated (get-in (apply/apply-import {:free aligned-show} [(row 0 infinite {:show-id :free})] {})
+                          [:shows :free])]
+      (is (not-any? #(contains? created %) [:timeline/tempo-bpm :timeline/length]))
+      (is (not (contains? updated :timeline/tempo-bpm)))
+      (is (nil? (apply/tempo-difference (assoc aligned-show :timeline/tempo-bpm 126.0) infinite))))))
+
 (deftest anchor-for-hand-aligned-show-test
   (testing "Q-3: tc-start minus its whole hour"
     (let [out (apply/apply-import {:s aligned-show} [(row 0 strobe {:show-id :s})] {})]

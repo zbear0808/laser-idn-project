@@ -9,6 +9,9 @@
    - :tracks  tree of {:type :track} and {:type :group :items [...]} folders
    - :loop    {:enabled? :start :duration} (optional)
    - :editor-type :timeline
+   Every time, length and tempo in it is a finite number: apply-op refuses
+   an op that would write NaN or an infinity, and code that writes one of
+   them without an op keeps to it too (rekordbox.apply/track-bpm).
    
    Track structure:
    {:id         UUID
@@ -193,6 +196,11 @@
 (def conversion-length 16.0)
 
 (def min-clip-length 0.0625) ;; 1/16 beat
+
+(defn clamp-tempo
+  "bpm as a show's locked tempo, :timeline/tempo-bpm: 20 to 999 BPM."
+  [bpm]
+  (-> (double bpm) (max 20.0) (min 999.0)))
 
 (defn clip-start
   "Clip start in beats, or nil when the item has no timing."
@@ -536,7 +544,11 @@
       [(apply min (map start clips))
        (apply max (map #(or (clip-end %) (start %)) clips))])))
 
-(defn- move-clips [cue {:keys [clip-ids delta to-track anchor-id]} snap-opts]
+(defn- move-clips
+  "Move the top-level clips clip-ids by delta beats, or, given start, so
+   the anchor starts there: a start comes from what applies when the op
+   does, so the same op twice moves them once."
+  [cue {:keys [clip-ids delta start to-track anchor-id]} snap-opts]
   (let [ids (set clip-ids)
         clips (top-level-clips cue ids)]
     (if (empty? clips)
@@ -547,7 +559,7 @@
             ;; are kept. The earliest clip stays at >= 0.
             anchor-start (or (some #(when (= anchor-id (:id %)) (double (or (clip-start %) 0.0))) clips)
                              earliest)
-            target (snap (+ anchor-start (double delta)) snap-opts)
+            target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
             leaf? (and to-track (contains? (leaf-track-ids (:tracks cue [])) to-track))]
         (update cue :items
@@ -660,7 +672,13 @@
   (case op
     :move-clips (move-clips cue o snap-opts)
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    :trim-end (update cue :items update-items-by-id #{(:clip-id o)} #(trim-end % (:to o) snap-opts))
+    ;; A :length ends the clip that far from where it starts now, so a
+    ;; Length sent with a Start before a render keeps the length typed
+    :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
+                      #(trim-end % (if-some [length (:length o)]
+                                     (+ (double (or (clip-start %) 0.0)) (double length))
+                                     (:to o))
+                                 snap-opts))
     :delete-clips (update cue :items #(remove-ids (or % []) (set (:clip-ids o))))
     :duplicate-clips (duplicate-clips cue o)
     :add-clip (let [track-id (insert-track (:tracks cue []) (:track-id o))
@@ -701,7 +719,7 @@
                   (assoc cue :timeline/length (max min-clip-length (snap (double b) snap-opts)))
                   (dissoc cue :timeline/length))
     :set-tempo (if-let [bpm (:bpm o)]
-                 (assoc cue :timeline/tempo-bpm (-> (double bpm) (max 20.0) (min 999.0)))
+                 (assoc cue :timeline/tempo-bpm (clamp-tempo bpm))
                  (dissoc cue :timeline/tempo-bpm))
     :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (or (:seconds o) 0.0))))
     :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
@@ -799,28 +817,54 @@
                new
                new)))
 
+(def ^:private timing-keys
+  "The keys an op gives a time, a length or a tempo in (and :move-effect its
+   index, :to): each must be nil or a number (finite-numbers?). A new op's
+   timing key goes here, so text there is refused too. Only an op's
+   top-level values are checked: a timing number nested deeper needs the
+   op's own check, as ops the performance-recording plan adds will, its
+   :add-take :take and :quantize :pass :span (on branch
+   performance-recording/plan, plans/2026-12-02-performance-recording@a29a4ec5)."
+  [:beats :bpm :delta :to :start :duration :length :seconds :ms])
+
+(defn- finite-numbers?
+  "Is every number at op's top level finite, and each of its timing-keys
+   nil or a number? A NaN or an infinity under any key, :index or :fps as
+   well as the timing-keys (and the times the performance-recording
+   plan's ops keep under keys of their own, :split-clips :at, :comp :end
+   and :quantize :grid), or text where a time belongs, would go into the
+   show as it is, or throw. No op has a non-finite number for a reason."
+  [op]
+  (and (every? (fn [v] (or (not (number? v)) (Double/isFinite (double v)))) (vals op))
+       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
+
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
-   (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged.
+   (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
+   and so does an op with a number that isn't finite, or a time, a length
+   or a tempo that isn't a number (finite-numbers?), so every timing
+   number in a show stays finite.
    opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
    ignores snapping (e.g. Shift held during a drag)."
   ([cue op] (apply-op cue op nil))
   ([cue op opts]
-   (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
-     ;; Ops that find nothing to change may still rebuild maps; return the
-     ;; original so callers can use identical? to detect no-ops
-     (if (or (identical? cue' cue) (= cue' cue))
-       cue
-       (normalize-timeline-cue cue')))))
+   (if-not (finite-numbers? op)
+     cue
+     (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
+       ;; Ops that find nothing to change may still rebuild maps; return the
+       ;; original so callers can use identical? to detect no-ops
+       (if (or (identical? cue' cue) (= cue' cue))
+         cue
+         (normalize-timeline-cue cue'))))))
 
 (defn- n-clips [n] (if (= 1 n) "Clip" (str n " Clips")))
 (defn- n-tracks [n] (if (= 1 n) "Track" (str n " Tracks")))
 
 (defn op-label
   "Undo label for an op, e.g. \"Move Clip\", \"Move 3 Clips\", \"Delete Track\"."
-  [{:keys [op clip-ids track-ids to-track delta] :as _op}]
+  [{:keys [op clip-ids track-ids to-track delta start] :as _op}]
   (case op
-    :move-clips (if (and to-track (zero? (double (or delta 0.0))))
+    :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
                   (str "Move " (n-clips (count clip-ids)) " to Track")
                   (str "Move " (n-clips (count clip-ids))))
     (:trim-start :trim-end) "Trim Clip"

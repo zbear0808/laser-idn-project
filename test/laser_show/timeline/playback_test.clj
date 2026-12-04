@@ -26,6 +26,20 @@
   (is (= 140.0 (playback/cue-bpm {:editor-type :cue-chain :timeline/tempo-bpm 100.0} 140.0))
       "only timeline cues lock their tempo"))
 
+(deftest cue-bpm-ignores-a-tempo-that-isnt-a-number-test
+  ;; Only the editor's :set-tempo holds the tempo to 20-999 (model/apply-op);
+  ;; a hand-edited or foreign file can hold anything, and the show clock
+  ;; divides by it every tick
+  (testing "review 03 #4: a locked tempo that isn't a positive finite number plays at the global BPM"
+    (doseq [bad ["fast" "120" :fast [120.0] {} 0 0.0 -120.0 ##NaN ##Inf ##-Inf]]
+      (is (= 140.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm bad} 140.0)) (pr-str bad))))
+  (testing "a number that is one is the tempo, as a double"
+    (is (= 100.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 100} 140.0)))
+    (is (= 0.5 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 1/2} 140.0))))
+  (testing "and so the chase and the CDJ beat play it at the global BPM too: a minute is 140 beats"
+    (is (< (Math/abs (- 140.0 (playback/chase-beat {:editor-type :timeline :timeline/tempo-bpm "fast"} 60.0 140.0))) 1e-9))
+    (is (< (Math/abs (- 140.0 (playback/djlink-beat {:editor-type :timeline :timeline/tempo-bpm ##NaN} 60000 0 140.0))) 1e-9))))
+
 (deftest timeline-cfg-test
   (is (= {:length 6.0} (playback/timeline-cfg {:items [{:timeline/start 2.0 :timeline/duration 4.0}]})))
   (is (= {:length 32.0} (playback/timeline-cfg {:timeline/length 32.0 :items []}))))

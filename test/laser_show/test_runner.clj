@@ -13,9 +13,15 @@
      skip test/laser_show/ui_test, which needs the :test-ui classpath (TestFX).
    - selecting no tests is an error instead of a silent \"Ran 0 tests\"
    - the rig file (state.persistent/default-rig-file) is a temp folder's,
-     unless -Dlaser-show.rig-file says otherwise
-   - so is the add-ons folder (output.addons/addons-dir), unless
-     -Dlaser-show.addons-dir says otherwise
+     unless -Dlaser-show.rig-file says otherwise, and so is the add-ons
+     folder (output.addons/addons-dir), unless -Dlaser-show.addons-dir does
+     (test-support.isolation)
+   - strict events, before any test loads (test-support.strict-events): a
+     handler's or an effect's throw, which the app shows as a notice, goes
+     on. A test that runs the event itself (event-handler, ordered-pipeline,
+     dispatch! without an app), a seeded walk's step too, gets the throw;
+     with an app mounted (the UI tests, probe-test) it reaches the agent's
+     error handler, which logs it
 
    Directories are skipped here rather than with a default -r because
    cognitect.test-runner ORs -n with -r, so a fixed -r would stop `-n <ns>`
@@ -24,9 +30,9 @@
             [clojure.string :as str]
             [clojure.tools.cli :as cli]
             [clojure.tools.namespace.find :as find]
-            [cognitect.test-runner :as runner])
-  (:import [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+            [cognitect.test-runner :as runner]
+            [laser-show.test-support.isolation :as isolation]
+            [laser-show.test-support.strict-events :as strict-events]))
 
 (defn- accumulate [m k v]
   (update m k (fnil conj #{}) v))
@@ -177,30 +183,9 @@
   (println "\nAll options may be repeated for a logical OR effect.")
   (println "If neither -n nor -r is supplied, namespaces ending in '-test' are used."))
 
-(defn- isolate-rig-file!
-  "Point the JVM property laser-show.rig-file (state.persistent/default-rig-file)
-   at a fresh temp folder unless it is set, so no test can reach the user's
-   own rig file (~/LaserShowProjects/rig.edn)."
-  []
-  (when (str/blank? (System/getProperty "laser-show.rig-file"))
-    (let [dir (.toFile (Files/createTempDirectory "laser-show-test-rig" (make-array FileAttribute 0)))]
-      (.deleteOnExit dir)
-      (System/setProperty "laser-show.rig-file" (str (io/file dir "rig.edn"))))))
-
-(defn- isolate-addons-dir!
-  "Point the JVM property laser-show.addons-dir (output.addons/addons-dir) at
-   a fresh temp folder unless it is set, so no test can reach the user's own
-   add-ons (~/LaserShowProjects/addons). The folder itself isn't made: a
-   missing one is what a machine without add-ons has."
-  []
-  (when (str/blank? (System/getProperty "laser-show.addons-dir"))
-    (let [dir (.toFile (Files/createTempDirectory "laser-show-test-addons" (make-array FileAttribute 0)))]
-      (.deleteOnExit dir)
-      (System/setProperty "laser-show.addons-dir" (str (io/file dir "addons"))))))
-
 (defn -main [& args]
-  (isolate-rig-file!)
-  (isolate-addons-dir!)
+  (System/setProperty strict-events/property "true")
+  (isolation/isolate!)
   (let [{:keys [options arguments errors summary]} (cli/parse-opts args cli-options)]
     (cond
       errors (do (run! println errors)

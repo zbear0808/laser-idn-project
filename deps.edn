@@ -17,8 +17,13 @@
 
         overtone/midi-clj {:mvn/version "0.5.0"}
         overtone/osc-clj {:mvn/version "0.9.0"}
-        ;; Ableton Link
-        beat-carabiner/beat-carabiner {:mvn/version "8.0.0"}
+        ;; Ableton Link. It logs through timbre itself. Its slf4j-timbre
+        ;; would be a second SLF4J provider, which the uberjar lists first,
+        ;; so the app would never read logback.xml (laser-show.logging-test)
+        beat-carabiner/beat-carabiner {:mvn/version "8.0.0"
+                                       :exclusions [com.fzakaria/slf4j-timbre]}
+        ;; app.clj sets timbre's levels: the version beat-carabiner brings
+        com.taoensso/timbre {:mvn/version "6.7.1"}
 
         org.clojars.zubad/clj-font-awesome {:mvn/version "0.0.7"}
         org.clojars.zubad/cljfx-svg {:mvn/version "0.1.4"}
@@ -96,6 +101,17 @@
   ;; Use: clj -M:dev:laser-show:jfr
   :jfr
   {:jvm-opts ["-XX:StartFlightRecording=name=continuous,settings=profile,maxage=5m"]}
+
+  ;; A one-shot headless probe of the app (dev/laser_show/probe.clj, the
+  ;; app-repl skill), for agents that share a worktree: start-test!,
+  ;; plorer's helpers, then the script, in a JVM of its own. After :dev and
+  ;; :test-ui-headless, from the repo root:
+  ;;   clj -M:mac-arm:dev:test-ui-headless:probe path/to/script.clj
+  :probe
+  {:jvm-opts ["-Djavafx.enablePreview=true"
+              "-Djavafx.suppressPreviewWarning=true"
+              "--enable-native-access=ALL-UNNAMED"]
+   :main-opts ["-m" "laser-show.probe"]}
 
 
   ;; Platform-specific JavaFX dependencies

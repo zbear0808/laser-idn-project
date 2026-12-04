@@ -1,6 +1,12 @@
 (ns laser-show.test-runner-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.test-runner :as runner]))
+            [laser-show.test-runner :as runner]
+            [laser-show.test-support.strict-events :as strict]))
+
+(deftest tests-run-with-strict-events-test
+  (is (Boolean/getBoolean strict/property)
+      (str "-main turns strict events on before it loads a test, so a test that runs an event itself gets its throw"
+           " (events/core.clj strict-events?); run the tests through the runner")))
 
 (deftest every-test-is-in-exactly-one-shard-test
   (doseq [total [0 1 3 4 5 17 355]

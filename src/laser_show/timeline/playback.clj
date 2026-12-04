@@ -20,9 +20,13 @@
 
 
 (defn cue-bpm
-  "Tempo a cue plays at: a timeline's locked tempo, else the global BPM."
+  "Tempo a cue plays at: a timeline's locked tempo when it is a positive
+   finite number (cue-timing/finite), else the global BPM, so a hand-edited
+   or foreign file's text or 0 plays at the global BPM (review 03 #4)."
   [cue global-bpm]
-  (or (when (cue-chains/timeline-cue? cue) (:timeline/tempo-bpm cue))
+  (or (when (cue-chains/timeline-cue? cue)
+        (when-let [bpm (cue-timing/finite (:timeline/tempo-bpm cue))]
+          (when (pos? (double bpm)) bpm)))
       global-bpm))
 
 (defn timeline-cfg

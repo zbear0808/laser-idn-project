@@ -32,7 +32,7 @@
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
-            [laser-show.idn.stream :as stream]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]))
 
@@ -378,20 +378,23 @@
           {:L [(+ x0 (/ half 2.0)) cy s]
            :R [(- x1 (/ half 2.0)) cy s]})))))
 
-(def ^:private routing-keys [:rig :projectors :zone-groups :zone-maps :projector-effects :map])
+(def ^:private routing-keys [:rig :projectors :zone-groups :zone-maps :projector-effects :drivers :map])
 
 (defn routing-inputs
   "What the routing is worked out from, slices of one tick's app state:
    {:rig :projectors :zone-groups :zone-maps (your zone maps) :map (the
    effective map id, routing.zone-maps/effective-map-id) :projector-effects
-   (the lasers' calibration chains, for their Decimate budgets)}. Their
-   identity is cached-routing's key."
+   (the lasers' calibration chains, for their Decimate budgets) :drivers
+   (the output drivers' descriptors, [:backend :output :drivers], for the
+   range each laser's scan rate is kept in)}. Their identity is
+   cached-routing's key."
   [state map-id]
   {:rig (:rig state)
    :projectors (:projectors state)
    :zone-groups (:zone-groups state)
    :zone-maps (:zone-maps state)
    :projector-effects (get-in state [:chains :projector-effects])
+   :drivers (get-in state [:backend :output :drivers])
    :map map-id})
 
 (defn- halves
@@ -466,15 +469,18 @@
    their order, which resolve-ref-for reads, so composing a laser's frame
    doesn't scan every laser's entries (plans/2026-12-04-frame-copying).
    :outputs has every enabled laser, excluded ones too: :index its place in
-   E (nil when excluded from All), :scan-rate clamped as its engine clamps
-   it, :fit its fit-guard/settings, :regions the region-fits of its safety
+   E (nil when excluded from All), :scan-rate lowered to its driver's
+   maximum as its engine's is (output.scan-rate/of-projector, the
+   descriptor from :drivers; a rate under the driver's minimum stays,
+   decision 32), :fit its fit-guard/settings, :regions the region-fits of
+   its safety
    limit, and, only while its calibration chain has an enabled Decimate,
    that Decimate's (points/chain-decimate): :decimate-budget, the most
    points the cue warnings count a cue at on it (zones plan 12, Q-D-2 B),
    which also has the load meter count what the laser draws (Q-D-3 B); and
    its scan rate and target fps, :decimate-kpps and :decimate-fps, which
    the warnings' advice reads (Q-D-4 B). Pure."
-  [{:keys [rig projectors zone-groups zone-maps projector-effects] map-id :map}]
+  [{:keys [rig projectors zone-groups zone-maps projector-effects drivers] map-id :map}]
   (let [inputs (rig-inputs {:rig rig :projectors projectors :zone-groups zone-groups})
         index (zipmap (e-order inputs) (range))
         w (:split-width inputs)
@@ -493,7 +499,7 @@
                               (let [p (get projectors id)
                                     decimate (decimate-of projector-effects id)]
                                 [id (cond-> {:index (get index id)
-                                             :scan-rate (or (stream/clamp-scan-rate (:scan-rate p)) stream/DEFAULT_SCAN_RATE)
+                                             :scan-rate (scan-rate/of-projector (get drivers (:driver p :idn)) (:scan-rate p))
                                              :fit (fit-guard/settings (:fit p))
                                              :regions (halves p w)}
                                       decimate (assoc :decimate-budget (:budget decimate)

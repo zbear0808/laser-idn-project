@@ -2,14 +2,28 @@
 ;; practices review 16 §5): bytes per call, counted in a JVM with escape
 ;; analysis off, so every run of the same code counts the same. These were
 ;; the same to the byte on macOS arm64 (Homebrew 25.0.5) and Linux x86-64
-;; (Temurin 25.0.5.1), 2026-12-01; chain-1fx, chain-4fx and tick were
-;; lowered on macOS arm64 alone, 2026-12-04 (frame-copying: constant
-;; resolvers and primitive point updates). A metric fails above 115 % of its
-;; baseline, and below 85 % with the number to lower it to. Lower one in the
-;; commit that claims the gain; raise one only with the reason in the commit.
+;; (Temurin 25.0.5.1), 2026-12-01, but :calibration and the three
+;; :projector-frame* metrics, which were counted on macOS arm64 only
+;; (2026-12-03), and chain-1fx, chain-4fx and tick, lowered on macOS arm64
+;; alone (2026-12-04, frame-copying: constant resolvers and primitive point
+;; updates), as were :calibration and :projector-frame-pin, the same
+;; change counted on master's merge (frame-copying phase 1, 2026-12-04):
+;; CI's first Linux run confirms them. A metric fails above 115 %
+;; of its baseline, and below 85 % with the number to lower it to. Lower one
+;; in the commit that claims the gain; raise one only with the reason in the
+;; commit.
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {:chain-1fx 208386
                   :chain-4fx 1580714
+                  ;; A new projector's calibration chain (03 #3): counted on
+                  ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
+                  ;; 2026-12-04 (frame-copying P4: primitive point updates)
+                  :calibration 545746
                   :encode 488930
-                  :tick 8250455}}
+                  :tick 8250455
+                  ;; One laser's frame of a tick (04 #14): counted on macOS
+                  ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
+                  :projector-frame 11946
+                  :projector-frame-blocked 2737346
+                  :projector-frame-pin 556130}}

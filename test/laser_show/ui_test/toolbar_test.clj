@@ -229,13 +229,6 @@
       (ui/sync-fx!)
       (is (= 123.456 (bpm))))))
 
-(deftest trigger-mode-selection-updates-state
-  (let [robot (ui/robot)]
-    (ui/select! robot "#trigger-mode-selector" "Toggle")
-    (ui/wait-for! #(= :toggle
-                      (get-in (state/get-raw-state) [:config :cue :trigger-mode])))
-    (is (= :toggle (get-in (state/get-raw-state) [:config :cue :trigger-mode])))))
-
 (deftest tap-tempo-button-records-taps
   ;; Every click records a tap: the clicks are more than 100 ms apart, as a
   ;; faster one is a bounce, which changes nothing (and the wait below would

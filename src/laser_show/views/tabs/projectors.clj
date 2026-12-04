@@ -21,6 +21,7 @@
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
             [laser-show.views.components.parameter-controls :as param-controls]
@@ -34,6 +35,7 @@
             [laser-show.views.components.rig-strip :as rig-strip])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
+           [javafx.collections MapChangeListener]
            [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control SplitPane]
@@ -174,18 +176,38 @@
                                                   :projector-id (:id projector)}})
     :else (missing-driver-cells row driver config)))
 
+(defn- runs-at-note
+  "What a projector whose stored scan rate it doesn't run at runs at
+   (scan-rate/of-projector, as its engine and routing do: one above its
+   driver's maximum, or outside the core's 1,000–100,000; one under the
+   driver's minimum runs as stored, decision 32), after the field, which
+   shows the stored rate that typing replaces; why in its tooltip (04 #3)."
+  [descriptor runs-at]
+  {:fx/type :label
+   :id "projector-scan-rate-runs-at"
+   :text (str "runs at " runs-at)
+   :tooltip {:fx/type :tooltip
+             :text (str "Its output driver goes up to " (scan-rate/clamp descriptor stream/MAX_SCAN_RATE)
+                        " pts/s, and no projector runs outside " stream/MIN_SCAN_RATE "–" stream/MAX_SCAN_RATE
+                        ", so this one runs at " runs-at ". A rate typed here is kept in the driver's range.")
+             :wrap-text true
+             :max-width 320}
+   :style-class ["label-warning"]})
+
 (defn- projector-basic-settings
   "Basic projector settings, their labels and fields in one grid (two grid
    rows each, as driver-fields/grid-cells, whose second is a field's
    problem): name, its output driver (read only: it is set when the
    projector is added, OD-11) and the driver's settings (IDN's host and
-   port, or another driver's fields), scan rate (kept in the driver's
-   range), service info."
+   port, or another driver's fields), scan rate (an edit kept in the
+   driver's range; what it runs at when that isn't the stored rate:
+   runs-at-note), service info."
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
         descriptor (fx/sub-ctx context subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
+        runs-at (scan-rate/of-projector descriptor scan-rate)
         rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
         output-row (+ 2 rate-row)]
     {:fx/type :grid-pane
@@ -231,19 +253,21 @@
                           :grid-pane/column 1
                           :spacing 8
                           :alignment :center-left
-                          :children [{:fx/type commit-field/commit-field
-                                      :id "projector-scan-rate-field"
-                                      :text (str stored-rate)
-                                      :pref-width 80
-                                      :on-commit (fn [typed]
-                                                   (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
-                                                     (when (and rate (not= rate stored-rate))
-                                                       {:event/type :projectors/update-settings
-                                                        :projector-id id
-                                                        :updates {:scan-rate rate}})))}
-                                     {:fx/type :label
-                                      :text "pts/s"
-                                      :style-class ["label-secondary"]}]})
+                          :children (cond-> [{:fx/type commit-field/commit-field
+                                              :id "projector-scan-rate-field"
+                                              :text (str stored-rate)
+                                              :pref-width 80
+                                              :on-commit (fn [typed]
+                                                           (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
+                                                             (when (and rate (not= rate stored-rate))
+                                                               {:event/type :projectors/update-settings
+                                                                :projector-id id
+                                                                :updates {:scan-rate rate}})))}
+                                             {:fx/type :label
+                                              :text "pts/s"
+                                              :style-class ["label-secondary"]}]
+                                      (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
+                                      (conj (runs-at-note descriptor runs-at)))})
                    ;; Service info (if multi-output device)
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (field-label output-row "Output:")
@@ -778,24 +802,30 @@
 
 (def ^:private inspector-room
   "The height the inspector gets before the strip grows past its cards,
-   while the divider hasn't been moved: its right column down to SAFETY
-   ZONE's Copy to… row, with one blocked area: the canvas, and 170 px for
-   the column's padding, the section's title, rows and buttons."
+   while a card is selected and the divider hasn't been moved: its right
+   column down to SAFETY ZONE's Copy to… row, with one blocked area: the
+   canvas, and 170 px for the column's padding, the section's title, rows
+   and buttons."
   (+ safety-editor/canvas-size 170.0))
 
 (defn- default-divider
   "Where split's divider goes while it hasn't been moved, as a position
-   (0-1): the inspector gets inspector-room and the strip the rest, no
-   shorter than its cards and no taller than all its rows (the strip's min
-   and max height, which the split pane keeps to). nil before split has a
-   height."
+   (0-1). With a card selected (:card-selected? in split's :user-data) the
+   inspector gets inspector-room and the strip the rest; with none, the
+   inspector is one line, so it gets its min height and the strip the
+   rest. Either way the strip is no shorter than its cards and no taller
+   than all its rows (the strip's min and max height, which the split pane
+   keeps to). nil before split has a height."
   [^SplitPane split]
-  (let [^Region strip (first (.getItems split))
+  (let [[^Region strip ^Region inspector] (.getItems split)
         thick (or (some-> ^Node (.lookup split ".split-pane-divider") (.prefWidth -1)) 6.0)
         insets (.getInsets split)
-        size (- (.getHeight split) (.getTop insets) (.getBottom insets))]
+        size (- (.getHeight split) (.getTop insets) (.getBottom insets))
+        room (if (or (:card-selected? (.getUserData split) true) (nil? inspector))
+               inspector-room
+               (.minHeight inspector -1.0))]
     (when (and strip (pos? size))
-      (let [strip-height (max (.getMinHeight strip) (min (.getMaxHeight strip) (- size thick inspector-room)))]
+      (let [strip-height (max (.getMinHeight strip) (min (.getMaxHeight strip) (- size thick room)))]
         ;; a position is where the divider's middle goes
         (/ (+ strip-height (/ thick 2.0)) size)))))
 
@@ -807,8 +837,9 @@
 (defn- follow-default-divider!
   "Until split's divider is moved, put it at default-divider whenever
    split's height changes: when it is first laid out, and as the window is
-   resized; and whenever the strip's min or max height does, as its cards
-   grow a line or lose one (rig-strip/fit-to-cards!)."
+   resized; whenever the strip's min or max height does, as its cards grow
+   a line or lose one (rig-strip/fit-to-cards!); and when a card is
+   selected or none is (split's :user-data, kept in its properties)."
   [^SplitPane split]
   (let [follow! (fn []
                   (when-not (moved? split)
@@ -817,8 +848,10 @@
         on-height (reify ChangeListener (changed [_ _ _ _] (follow!)))
         ;; the strip's sizes change while it is laid out, where the split
         ;; pane would put its divider back: after that pass
-        on-strip (reify ChangeListener (changed [_ _ _ _] (Platform/runLater follow!)))]
+        on-strip (reify ChangeListener (changed [_ _ _ _] (Platform/runLater follow!)))
+        on-user-data (reify MapChangeListener (onChanged [_ _] (follow!)))]
     (.addListener (.heightProperty split) on-height)
+    (.addListener (.getProperties split) on-user-data)
     (when-let [^Region strip (first (.getItems split))]
       (.addListener (.minHeightProperty strip) on-strip)
       (.addListener (.maxHeightProperty strip) on-strip))))
@@ -850,13 +883,21 @@
 ;; Main Tab
 
 
+(defn- card-selected?
+  "Is a card selected (subs/active-projector)? A boolean, so the tab renders
+   again only when it flips."
+  [context]
+  (some? (fx/sub-ctx context subs/active-projector)))
+
 (defn projectors-tab
   "The Projectors tab: the rig strip on top (views/components/rig_strip), the
    selected card's inspector below, and a divider between them to drag: it
    stays where it is left for the session ([:rig-ui :divider]); until then
-   the inspector gets the room its safety zone needs (default-divider)."
+   the inspector gets the room its safety zone needs while a card is
+   selected, and the strip its rows while none is (default-divider)."
   [{:keys [fx/context]}]
-  (let [divider (fx/sub-val context get-in [:rig-ui :divider])]
+  (let [divider (fx/sub-val context get-in [:rig-ui :divider])
+        selected? (fx/sub-ctx context card-selected?)]
     {:fx/type :v-box
      :style (str "-fx-background-color: " (css/bg-primary) ";")
      :padding 16
@@ -882,6 +923,7 @@
                                 :id "projectors-split"
                                 :orientation :vertical
                                 :style (str "-fx-background-color: " (css/bg-primary) "; -fx-padding: 0;")
+                                :user-data {:card-selected? selected?}
                                 :event-filter remember-divider
                                 :items [{:fx/type rig-strip/rig-strip}
                                         {:fx/type projector-config-panel}]}

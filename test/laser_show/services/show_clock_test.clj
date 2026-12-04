@@ -544,6 +544,16 @@
         (is (seq (get-in cues [[0 0] :all])) "the other still renders")
         (is (contains? (output-errors/snapshot) [:render [1 0]]))))))
 
+(deftest a-start-forgets-the-runs-that-failed-test
+  ;; A start resets show time, the runs and their :failed with it, so no
+  ;; report could ever say they go on again
+  (output-errors/report! [:run [:show #uuid "00000000-0000-0000-0000-0000000000f3"]] "test: a run that threw")
+  (output-errors/report! [:run [0 0]] "test: a follower that threw")
+  (output-errors/report! [:render [1 0]] "test: a render that threw")
+  (show-clock/start!)
+  (is (= #{[:render [1 0]]} (set (keys (output-errors/snapshot))))
+      "review 03 #4's [:run …] keys are forgotten, with no recovery line; the others wait for their own success"))
+
 (deftest preview-zones-have-blanking-between-cues-test
   (testing "a zone's preview joins its cues as an engine does, with a blanking jump (review 04 #27)"
     (init! {[0 0] (cue :circle) [1 0] (cue :square)})
@@ -977,23 +987,28 @@
 ;; The stuck-key guard (plans/2026-11-18-vibe-mode/07@f4139d43 §7)
 
 (deftest watchdog-event-is-sent-once-per-interval-test
-  (testing "a key held past :max-hold-secs: a tick sends its release with auto-advance's reports,
-            on their memory, at most every 250 ms"
+  (testing "a key held past :max-hold-secs (1 s here) on the show clock: a tick sends its release with
+            auto-advance's reports, on their memory, at most every 250 ms"
     (state/init-state! (-> (domains/build-initial-state)
                            (templates/apply-starter-cue-chains)
                            (templates/apply-starter-vibes)
                            (assoc-in [:timing :bpm] 120.0)
-                           (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
+                           (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
+                           (assoc-in [:config :vibes :settings :max-hold-secs] 1)))
     (show-time/reset-runtime!)
+    ;; Pressed a minute ago by the wall clock: the press's age is the show clock's
     (events/event-handler {:event/type :vibe/press :role :hit :input-time (- (System/currentTimeMillis) 61000)})
     (let [sent (atom [])
-          release {:event/type :vibe/release :role :hit :reason :watchdog}
+          release {:event/type :vibe/release :role :hit :reason :watchdog :pulse 1}
           vibe-reports #(filterv (comp #{"vibe"} namespace :event/type) @sent)]
       (with-redefs [events/dispatch! #(swap! sent conj %)]
         (show-clock/tick! 0)
-        (show-clock/tick! 100000000)
-        (is (= [release] (vibe-reports)) "two ticks 100 ms apart: one")
-        (show-clock/tick! 300000000)
+        (show-clock/tick! 500000000)
+        (is (empty? (vibe-reports)) "the press 500 ms old on the show clock: nothing")
+        (show-clock/tick! 1000000000)
+        (show-clock/tick! 1100000000)
+        (is (= [release] (vibe-reports)) "1 s old, then 100 ms on: one")
+        (show-clock/tick! 1300000000)
         (is (= [release release] (vibe-reports)) "300 ms after the first: again"))
       (testing "handled twice: let go of once, and the pad says why"
         (run! events/event-handler (vibe-reports))
@@ -1002,7 +1017,7 @@
       (testing "and then nothing is due"
         (reset! sent [])
         (with-redefs [events/dispatch! #(swap! sent conj %)]
-          (show-clock/tick! 400000000))
+          (show-clock/tick! 1400000000))
         (is (empty? (vibe-reports)))))))
 
 

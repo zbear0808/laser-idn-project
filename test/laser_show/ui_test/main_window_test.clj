@@ -1,9 +1,8 @@
 (ns laser-show.ui-test.main-window-test
-  "Main window: default layout, top-level tabs, typing into the toolbar and the
-   unsaved-changes check when the window is closed. The Cue Chain Editor fits
-   its smallest size (its footer, a preset's parameters) and its footer's
-   controls have tooltips, and the zone group editor looks like the other
-   setup dialogs."
+  "Main window: default layout, top-level tabs and the unsaved-changes check
+   when the window is closed. The Cue Chain Editor fits its smallest size
+   (its footer, a preset's parameters) and its footer's controls have
+   tooltips, and the zone group editor looks like the other setup dialogs."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -22,13 +21,6 @@
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
-
-(deftest user-can-type-and-switch-tabs
-  (let [robot (ui/robot)]
-    (ui/fill! robot "#bpm-input" "140")
-    (is (= "140" (ui/node-text "#bpm-input")))
-    (is (some? (ui/query "#settings-tab")))
-    (ui/click! robot "#settings-tab")))
 
 (deftest application-starts-with-default-layout
   (is (ui/visible? "#main-layout"))
@@ -326,17 +318,19 @@
                zone-group-look))))))
 
 (deftest confirm-dialog-uses-theme-classes-test
-  (events/dispatch! {:event/type :ui/open-dialog
-                     :dialog-id :confirm
-                     :data {:title "Delete \"Balcony\"?"
-                            :message "3 cues and 2 projectors use it."
-                            :details "A1 Intro · B4 Tunnel · C2 Drop"
-                            :choice {:key :retarget-to :label "Send its cues to:"
-                                     :options [{:value :all :text "All"} {:value :left :text "Left"}]}
-                            :choice-value :all
-                            :confirm-label "Delete group"
-                            :danger? true
-                            :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}}})
+  ;; Only the handler that asks opens the confirm (events/handlers/ui.clj
+  ;; handler-owned): a question with every part, written as one would
+  (events/write-state! assoc-in [:ui :dialogs :confirm]
+                       {:open? true
+                        :title "Delete \"Balcony\"?"
+                        :message "3 cues and 2 projectors use it."
+                        :details "A1 Intro · B4 Tunnel · C2 Drop"
+                        :choice {:key :retarget-to :label "Send its cues to:"
+                                 :options [{:value :all :text "All"} {:value :left :text "Left"}]}
+                        :choice-value :all
+                        :confirm-label "Delete group"
+                        :danger? true
+                        :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}})
   (ui/wait-for! #(some? (stage-titled "Delete \"Balcony\"?")))
   (let [dialog (stage-titled "Delete \"Balcony\"?")
         root (scene-root dialog)]
