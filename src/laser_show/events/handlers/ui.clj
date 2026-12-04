@@ -27,19 +27,38 @@
             (-> (assoc-in [:projector-ui :active-projector] projector-id)
                 (assoc-in [:projector-ui :active-virtual-projector] nil)))})
 
+(def ^:private handler-owned
+  "The dialogs only their handlers open and fill, each with the keys
+   :ui/update-dialog-data may still write. Each holds a question and what its
+   answer goes on with, so a generic write would answer it for nobody
+   (improvement review 2026-12-03, 02 #1): the shared confirm, a safety
+   zone's question too (safety-guard/ask-review, whose Allow is :ui/confirm
+   with its :review-id), and its choice combo's :choice-value
+   (views/dialogs/confirm.clj); the unsaved changes question, whose Don't
+   Save sends its :pending again (handlers/menu.clj ask-first); the rig
+   report, whose Import and Set up take its :hardware (menu/prepare-open).
+   :ui/open-dialog opens none of them."
+  {:confirm #{:choice-value}
+   :unsaved-confirm #{}
+   :rig-report #{}})
+
 (defn- handle-ui-open-dialog
   "Open a dialog.
    
    FLATTENED STRUCTURE: Dialog fields are stored directly alongside :open?
-   Data map is merged into [:ui :dialogs dialog-id] (not into a nested :data key)."
+   Data map is merged into [:ui :dialogs dialog-id] (not into a nested :data key).
+   A dialog only its handlers open (handler-owned) stays as it is."
   [{:keys [dialog-id data state]}]
-  (log/debug "Opening dialog via ui/open-dialog"
-             {:dialog-id dialog-id
-              :data data
-              :current-open? (get-in state [:ui :dialogs dialog-id :open?])})
-  {:state (-> state
-              (update-in [:ui :dialogs dialog-id] merge data)
-              (assoc-in [:ui :dialogs dialog-id :open?] true))})
+  (if (contains? handler-owned dialog-id)
+    (do (log/warn ":ui/open-dialog opens no" dialog-id "dialog: only its handlers do")
+        {:state state})
+    (do (log/debug "Opening dialog via ui/open-dialog"
+                   {:dialog-id dialog-id
+                    :data data
+                    :current-open? (get-in state [:ui :dialogs dialog-id :open?])})
+        {:state (-> state
+                    (update-in [:ui :dialogs dialog-id] merge data)
+                    (assoc-in [:ui :dialogs dialog-id :open?] true))})))
 
 (defn- handle-ui-close-dialog
   "Close the dialog. Cancel and window close discard the Add Projector form,
@@ -61,6 +80,20 @@
                 state)
               :else (assoc-in state [:ui :dialogs dialog-id :open?] false))}))
 
+(def ^:private not-dialog-fields
+  "An event's unqualified keys that are no dialog's fields: where it goes,
+   and what the pipeline and the inputs add to every event (the co-effects
+   :state and :time, a learn attempt's :fresh-learn-id, a trigger's
+   :source-trigger and :source-input; 02 #10). A qualified key (:event/type,
+   :fx/event, the app's :fx/context, the undo meta keys :history/*) is none
+   either."
+  #{:dialog-id :updates :tab-id :state :time :fresh-learn-id :source-trigger :source-input})
+
+(defn- dialog-field?
+  "Can k, an event's top-level key, be a dialog's field?"
+  [k]
+  (and (simple-keyword? k) (not (contains? not-dialog-fields k))))
+
 (defn- handle-ui-update-dialog-data
   "Update data associated with a dialog (e.g., selected item within dialog).
    
@@ -71,18 +104,22 @@
    - :updates - A map of keys to merge into dialog state
    - :tab-id - If present without :updates, sets :active-bank-tab to this value
                (used by styled-tab-bar in dialogs)
-   - Any other keys (except reserved ones) are merged directly as updates"
+   - Otherwise the event's other keys that can be a dialog's fields
+     (dialog-field?), so a view can send :editing-name? without wrapping it
+     in :updates
+   A dialog only its handlers fill (handler-owned) takes only the keys listed
+   there."
   [{:keys [dialog-id updates tab-id state] :as event}]
-  ;; Extract any extra keys from event that should be merged directly
-  ;; This allows callers to pass keys like :editing-name? directly without wrapping in :updates
-  (let [reserved-keys #{:event/type :dialog-id :updates :tab-id :state :fx/event}
-        extra-updates (into {} (remove (fn [[k _]] (reserved-keys k)) event))
-        actual-updates (cond
+  (let [actual-updates (cond
                          updates updates
                          tab-id {:active-bank-tab tab-id}
-                         (seq extra-updates) extra-updates
-                         :else {})]
-    {:state (update-in state [:ui :dialogs dialog-id] merge actual-updates)}))
+                         :else (into {} (filter (comp dialog-field? key)) event))
+        allowed (get handler-owned dialog-id)
+        written (cond-> actual-updates allowed (select-keys allowed))]
+    (when (< (count written) (count actual-updates))
+      (log/warn ":ui/update-dialog-data dropped" (vec (remove (set (keys written)) (keys actual-updates)))
+                "for the" dialog-id "dialog: only its handlers fill it"))
+    {:state (update-in state [:ui :dialogs dialog-id] merge written)}))
 
 (defn- handle-ui-clear-notice
   "Clear the notice with :id: its timer's (events/helpers.clj show-notice) or
@@ -100,7 +137,9 @@
    with nothing. A safety zone's question (:safety-review,
    safety-guard/ask-review) answers only to its own :review-id, and stays
    open for the answer it continues with, which closes it in this turn; a
-   :review-id answers no other question."
+   :review-id answers no other question. Only the handlers that ask write
+   the dialog (handler-owned), so what it continues with is what they asked
+   about."
   [{:keys [review-id state]}]
   (let [{:keys [open? confirm-event choice choice-value safety-review]} (get-in state [:ui :dialogs :confirm])
         closed (assoc-in state [:ui :dialogs :confirm] {:open? false})]
