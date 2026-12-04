@@ -1779,3 +1779,39 @@
           rt (b-ticks show-time/initial-runtime state 0.0 100.0)]
       (is (nil? (get-in rt [:replay K :index])))
       (is (= #{:cell :run :cue-chain :cue-timing} (set (keys (first (show-time/active-runs state rt)))))))))
+
+(def ^:private look-item
+  {:id :f1 :type :fx :fx/cell [0 1] :fx/beat-offset 0.0 :track-id :t :timeline/start 0.0 :timeline/duration 16.0
+   :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 1.2}}]})
+
+(deftest a-new-run-clears-its-overrides-test
+  (testing "04 §7.7: a touch hands a playing show's look back until Re-Enable or a new run"
+    (let [K (shows/play-key b-show)
+          show (timeline {:items (conj (:items (timeline {})) look-item)})
+          state (-> (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+                    (assoc-in [:chains :shows b-show] show))
+          rt (b-ticks show-time/initial-runtime state 0.0 100.0)
+          touched (b-ticks rt (assoc-in state [:playback :requests :look-touch] {:id :t1}) 116.7 116.7)]
+      (is (= {} (get-in rt [:automation :overridden])))
+      (is (= {K #{:look}} (get-in touched [:automation :overridden])))
+      (is (= #{:look} (get-in (first (show-time/active-runs state touched)) [:replay :overridden])))
+      (is (= {K #{:look}} (get-in (b-ticks touched (assoc-in state [:playback :requests :look-touch] {:id :t1}) 133.3 200.0)
+                                  [:automation :overridden]))
+          "kept, the request applied once")
+      (testing "Re-Enable"
+        (is (= {} (get-in (b-ticks touched (-> state
+                                                (assoc-in [:playback :requests :look-touch] {:id :t1})
+                                                (assoc-in [:playback :requests :re-enable] {:id :r1}))
+                                   133.3 133.3)
+                          [:automation :overridden]))))
+      (testing "a new run at the key"
+        (is (= {} (get-in (b-ticks touched (-> state
+                                                (assoc-in [:playback :requests :look-touch] {:id :t1})
+                                                (assoc-in [:playback :active-cues K] {:run :r2 :timeline? true :start-beat 0.0}))
+                                   133.3 150.0)
+                          [:automation :overridden]))))
+      (testing "a show with nothing to hand back takes no override"
+        (let [plain (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+              rt (b-ticks show-time/initial-runtime plain 0.0 100.0)]
+          (is (= {} (get-in (b-ticks rt (assoc-in plain [:playback :requests :look-touch] {:id :t1}) 116.7 116.7)
+                            [:automation :overridden]))))))))

@@ -128,7 +128,8 @@
 
 ;; Requests: restart, align and shift, each applied once per id
 
-(def ^:private request-kinds [:restart :align :shift :re-enable :look-touch])
+;; Re-Enable after a touch: in one tick, Back to show wins
+(def ^:private request-kinds [:restart :align :shift :look-touch :re-enable])
 
 (defn- hands-back?
   "Does a show's replay index play a recorded look or bed that an
@@ -565,7 +566,8 @@
                                    (cond
                                      (nil? now) acc
                                      (and was (not= (:owner was) (:owner now))) acc
-                                     (and (:pass-n was) (not= (:pass-n was) (:pass-n now))) (assoc acc k (disj ks :look))
+                                     (and (:pass-n was) (not= (:pass-n was) (:pass-n now)))
+                                     (let [ks (disj ks :look)] (cond-> acc (seq ks) (assoc k ks)))
                                      :else (assoc acc k ks))))
                                {}
                                overridden)]
@@ -690,9 +692,12 @@
    of app state's intents, and on a show that replays something :replay
    {:index :overridden} (index-replays; what an operator's input handed
    back). Runs the clock hasn't started yet, ended runs and chains without
-   items are left out. A chased cue takes its intent's place, or goes last
-   (in shows/key-order) while app state has no chasing intent for it yet,
-   unless a press stopped its episode (:stopped?, chase)."
+   items are left out, and so is the live bed's run while a playing show
+   plays a recorded bed and no operator's input handed it back (R-8, Q-R10
+   A: the run keeps its position, so the bed comes back in time). A chased
+   cue takes its intent's place, or goes last (in shows/key-order) while
+   app state has no chasing intent for it yet, unless a press stopped its
+   episode (:stopped?, chase)."
   ([state] (active-runs state @!runtime))
   ([state {:keys [runs chase replay automation]}]
    (let [intents (or (get-in state [:playback :active-cues]) {})
@@ -713,8 +718,16 @@
          chased-later (keep (fn [k]
                               (when-not (or (:chasing? (get intents k)) (:stopped? (get chase k)))
                                 (entry k nil (get chase k))))
-                            (sort shows/key-order (keys chase)))]
-     (into from-intents chased-later))))
+                            (sort shows/key-order (keys chase)))
+         entries (into from-intents chased-later)
+         bed-run (get-in state [:vibe-runtime :voices :bed :run])
+         bed-off? (and (some? bed-run)
+                       (some (fn [{:keys [replay]}]
+                               (and (:bed? (:index replay)) (not (contains? (:overridden replay) :look))))
+                             entries))]
+     (if bed-off?
+       (filterv #(not= bed-run (:run %)) entries)
+       entries))))
 
 (defn global-clock
   "The global clock (beat indicator, global effects)."

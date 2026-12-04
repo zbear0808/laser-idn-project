@@ -21,6 +21,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.state.templates :as templates]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
@@ -298,3 +299,136 @@
       (try (ticks! 0 121) (finally (remove-watch (state/get-context-atom) ::w)))
       (is (<= (count @writes) 14) (str (count @writes) " writes"))
       (is (not-any? true? @writes) "nothing but the status"))))
+
+
+;; P1.5: the operator's hand-back (04 §7.7, the owner's #21 and #30)
+
+(defn- fire! [event] (events/event-handler event))
+
+(defn- overridden [] (get-in @show-time/!runtime [:automation :overridden]))
+
+(defn- look-world!
+  "show (default F) playing from beat 2.0 beside grid cue [0 0], with the
+   starter cues and vibes, vibe-1 current, its bed [3 3] playing and its
+   FX set a Scale at [0 1], which the vibe engine switched on."
+  ([] (look-world! (fixture)))
+  ([show]
+   (init! {s1 show} {})
+   (state/swap-state! #(-> %
+                           (templates/apply-starter-cue-chains)
+                           (templates/apply-starter-vibes)
+                           (assoc-in [:chains :cue-chains [0 0]] (grid-cue))
+                           (assoc-in [:chains :effect-chains [0 1]] (assoc (get fx-set [0 1]) :active? false))
+                           (assoc-in [:chains :cue-chains [3 3]] (grid-cue))
+                           (assoc-in [:config :vibes :library :vibe-1 :bed] [3 3])
+                           (assoc-in [:config :vibes :library :vibe-1 :fx] [[0 1]])))
+   (fire! {:event/type :vibe/select :vibe :vibe-1})
+   (play! s1 2.0)))
+
+(deftest an-operator-input-hands-the-look-back-test
+  (look-world!)
+  (let [before (quiet #(ticks! 0 2))]
+    (is (= [[0 1]] (get-in (state/get-raw-state) [:vibe-runtime :fx-on])) "the vibe's FX set is on")
+    (is (= {} (overridden)))
+    (fire! {:event/type :vibe/press :role :hit :src :pad})
+    (fire! {:event/type :vibe/release :role :hit :src :pad})
+    (quiet #(ticks! 2 2))
+    (is (= {} (overridden)) "#30: a HIT plays its pulse over the show and hands nothing back")
+    (fire! {:event/type :vibe/press :role :flash :src :pad})
+    (fire! {:event/type :vibe/release :role :flash :src :pad})
+    (quiet #(ticks! 4 2))
+    (is (= {k1 #{:look}} (overridden)) "a FLASH press from a pad hands F's look back")
+    (let [s (ticks! 6 20)]
+      (is (= {k1 #{:look}} (get-in (state/get-raw-state) [:playback :automation])) "the status copy, for the button")
+      (is (seq (frames s k1))))
+    (fire! {:event/type :automation/re-enable})
+    (quiet #(ticks! 26 2))
+    (is (= {} (overridden)) "Back to show")
+    (fire! {:event/type :vibe/select :vibe :vibe-2})
+    (quiet #(ticks! 28 2))
+    (is (= {k1 #{:look}} (overridden)) "a vibe select hands it back too")
+    (play! s1 2.0)
+    (quiet #(ticks! 30 2))
+    (is (= {} (overridden)) "a new run: F's look again")
+    (fire! {:event/type :vibe/press :role :vibe :src :input})
+    (quiet #(ticks! 32 2))
+    (is (= {k1 #{:look}} (overridden)) "a VIBE press from an input")
+    (state/swap-state! update :playback cue-timing/deactivate-cue k1)
+    (quiet #(ticks! 34 2))
+    (is (= {} (overridden)) "F stopped: its entry dropped, the vibe has its look")
+    (is (seq before))))
+
+(deftest the-handed-back-look-is-the-live-grid-test
+  (testing "once handed back, F's frames get the live FX set, as a show without a look does"
+    (let [run (fn [show touch?]
+                (look-world! show)
+                (quiet #(ticks! 0 2))
+                (is (= [[0 1]] (get-in (state/get-raw-state) [:vibe-runtime :fx-on])))
+                (when touch? (fire! {:event/type :vibe/press :role :vibe :src :pad}))
+                (frames (quiet #(ticks! 2 2)) k1))]
+      (is (not= (run (fixture) false) (run (fixture) true)))
+      (is (= (run (without (fixture) :f1 :f2 :f3 :f4) true) (run (fixture) true)) "everything live, as today"))))
+
+(deftest auto-advance-and-blackout-dont-hand-the-look-back-test
+  (look-world!)
+  (quiet #(ticks! 0 2))
+  (is (= {} (overridden)))
+  (doseq [[label event] [["auto-advance" {:event/type :vibe/advance :reason :gap :from :vibe-1}]
+                         ["release-all" {:event/type :vibe/release-all}]
+                         ["the watchdog's release" {:event/type :vibe/release :role :flash :reason :watchdog}]
+                         ["BLACKOUT" {:event/type :vibe/press :role :blackout}]
+                         ["a FLASH during BLACKOUT" {:event/type :vibe/press :role :flash :src :pad}]
+                         ["BLACKOUT's release" {:event/type :vibe/press :role :blackout}]]]
+    (fire! event)
+    (quiet #(ticks! 4 2))
+    (is (= {} (overridden)) label))
+  (is (= {} (get-in (state/get-raw-state) [:playback :automation]))))
+
+(deftest a-recorded-bed-keeps-the-live-bed-off-test
+  (testing "Q-R10 A: while F plays its bed clip bd, the live bed's run is off the lasers, and keeps its place"
+    (look-world!)
+    (let [{:keys [cell]} (get-in (state/get-raw-state) [:vibe-runtime :voices :bed])
+          s (quiet #(ticks! 0 3))]
+      (is (some? cell) "the vibe's bed plays")
+      (is (nil? (frames s cell)) "but not on the lasers")
+      (is (some? (get-in s [:positions cell])) "its run keeps its position")
+      (fire! {:event/type :vibe/press :role :vibe :src :pad})
+      (is (seq (frames (quiet #(ticks! 3 2)) cell)) "an operator's press brings it back")
+      (fire! {:event/type :automation/re-enable})
+      (is (nil? (frames (quiet #(ticks! 5 2)) cell)) "Back to show takes it off again")
+      (state/swap-state! update :playback cue-timing/deactivate-cue k1)
+      (is (seq (frames (quiet #(ticks! 7 2)) cell)) "F stopped: the vibe's bed again"))))
+
+(deftest a-pass-recording-the-look-leaves-it-on-test
+  (testing "a pass that records F's look: a FLASH and a VIBE tap during it hand back only F's bed, which it doesn't record; its end clears :look"
+    (state/init-state! (-> (domains/build-initial-state)
+                           (templates/apply-starter-cue-chains)
+                           (templates/apply-starter-vibes)
+                           (assoc-in [:timing :bpm] 120.0)
+                           (assoc-in [:chains :shows s1] (fixture))
+                           (assoc-in [:chains :effect-chains] (select-keys fx-set [[0 1]]))
+                           (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
+                           (assoc-in [:recording :armed s1] #{:t-look})))
+    (show-time/reset-runtime!)
+    (state/swap-state! assoc-in [:vibe-runtime :fx-on] [[0 1]])
+    (fire! {:event/type :timeline/play :show-id s1})
+    (ticks! 0 3)
+    (fire! {:event/type :recording/toggle})
+    (ticks! 3 3)
+    (is (some? (get-in (state/get-raw-state) [:recording :session])) "recording")
+    (is (false? (get-in @show-time/!runtime [:replay k1 :index :look?])) "the pass quiets F's look")
+    (fire! {:event/type :vibe/press :role :flash :src :pad})
+    (fire! {:event/type :vibe/release :role :flash :src :pad})
+    (fire! {:event/type :vibe/press :role :vibe :src :pad})
+    (fire! {:event/type :vibe/release :role :vibe :src :pad})
+    (ticks! 6 2)
+    (is (= {k1 #{:look}} (overridden)) "they hand back the bed the pass doesn't record")
+    (fire! {:event/type :recording/toggle})
+    (ticks! 8 40)
+    (is (nil? (get-in (state/get-raw-state) [:recording :session])) "the pass is written")
+    (is (some #(and (= :fx (:type %)) (= :t-look (:track-id %)) (:take/source %))
+              (get-in (state/get-raw-state) [:chains :shows s1 :items]))
+        "the look it recorded, as FX items on the Look track's main lane")
+    (is (= {} (overridden)) "its end cleared :look")
+    (is (true? (get-in @show-time/!runtime [:replay k1 :index :look?])) "F plays its recorded look")
+    (is (= {} (get-in (state/get-raw-state) [:playback :automation])))))

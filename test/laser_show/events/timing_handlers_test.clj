@@ -6,6 +6,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -398,3 +399,13 @@
       ;; Effective beats is continuous
       (is (= (:effective-beats frame-1)
              (+ (:accumulated-beats frame-1) (:phase-offset frame-1)))))))
+
+(deftest re-enable-writes-its-request-test
+  (testing "Back to show: a new [:playback :requests :re-enable] id each time, and nothing in a document root"
+    (let [s0 (domains/build-initial-state)
+          s1 (:state (handlers/handle-event {:event/type :automation/re-enable :state s0}))
+          s2 (:state (handlers/handle-event {:event/type :automation/re-enable :state s1}))]
+      (is (uuid? (get-in s1 [:playback :requests :re-enable :id])))
+      (is (not= (get-in s1 [:playback :requests :re-enable :id]) (get-in s2 [:playback :requests :re-enable :id])))
+      (is (= (dissoc s0 :playback) (dissoc s1 :playback)) "only [:playback]")
+      (is (= (update s0 :playback dissoc :requests) (update s1 :playback dissoc :requests))))))

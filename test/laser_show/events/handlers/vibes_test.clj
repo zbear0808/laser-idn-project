@@ -1083,3 +1083,24 @@
             undone (-> s0 (run (key :note-on 1000)) (run (move cell-a cell-b)) (run {:event/type :edit/undo}))]
         (is (= #{cell-b} (switched-on undone)) "B back on, the key's")
         (is (= #{} (let-go undone)) "its release switches B off")))))
+
+(deftest an-operator-press-writes-the-look-touch-test
+  (testing "04 §7.7 with the owner's #30: a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"
+    (let [s0 (run (starter) {:event/type :vibe/select :vibe :vibe-1})
+          touch #(get-in % [:playback :requests :look-touch :id])
+          touched? (fn [state event] (not= (touch state) (touch (run state event))))]
+      (doseq [src [:pad :input]]
+        (is (touched? s0 {:event/type :vibe/press :role :flash :src src}) (str "FLASH from " src))
+        (is (touched? s0 {:event/type :vibe/press :role :vibe :src src}) (str "VIBE from " src))
+        (is (not (touched? s0 {:event/type :vibe/press :role :hit :src src})) (str "HIT from " src))
+        (is (not (touched? s0 {:event/type :vibe/press :role :accent :src src})) (str "ACCENT from " src)))
+      (is (touched? s0 {:event/type :vibe/select :vibe :vibe-2}) "a select")
+      (let [held (run s0 {:event/type :vibe/press :role :flash :src :pad :time 100})]
+        (is (not (touched? held {:event/type :vibe/release :role :flash :src :pad :time 200})) "a release")
+        (is (not (touched? held {:event/type :vibe/release-all :time 200})) "release-all")
+        (is (not (touched? held {:event/type :vibe/release :role :flash :reason :watchdog :time 60000})) "the watchdog's release"))
+      (is (not (touched? s0 {:event/type :vibe/advance :reason :gap :from :vibe-1 :time 50000})) "auto-advance")
+      (is (not (touched? s0 {:event/type :vibe/press :role :blackout})) "BLACKOUT")
+      (let [dark (run s0 {:event/type :vibe/press :role :blackout})]
+        (is (not (touched? dark {:event/type :vibe/press :role :flash :src :pad})) "a press the engine ignores during BLACKOUT")
+        (is (not (touched? dark {:event/type :vibe/press :role :blackout})) "BLACKOUT's release")))))
