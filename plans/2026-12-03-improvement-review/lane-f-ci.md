@@ -8,8 +8,8 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 ## Start here
 
 - Items, in this order: **0.2** the jar starts in CI, with one logger; **0.1** CI results you can trust, without decision 25's part; **0.6** the docs test on docs-only pushes; **0.10** a one-shot headless probe for agents.
-- Done: 0.2 (`b72c2f85`, `c71a43bb`); 0.1 (`793b6988`, `58466051`).
-- Next is 0.6: the docs test with `CONTRIBUTING.md` on its list, and the `docs` job.
+- Done: 0.2 (`b72c2f85`, `c71a43bb`); 0.1 (`793b6988`, `58466051`); 0.6 (`4f951efa`, `ba2f6f50`).
+- Next is 0.10: the shared isolation, the probe and its alias, its tests, then the skills.
 - No workflow runs locally: each item's "CI owes" says what only a CI run shows.
 
 ## 0.2 · Start the shipped jar in CI, with one logger
@@ -90,6 +90,11 @@ Lane F of the review's six lanes ([00-overview.md](00-overview.md) § 4), on the
 **CI owes.** The `docs` job's first runs: on a push with code, and on a docs-only one.
 
 ### As built
+- `4f951efa` test(docs): `CONTRIBUTING.md` is on `instruction-files`. Nothing in it was broken: `laser-show.docs-test` 5 tests, 0 failures. A path broken on purpose in it then failed `instruction-paths-exist` (`CONTRIBUTING.md:38: docs/F_NOT_THERE.md doesn't exist`), and was put back.
+- `ba2f6f50` ci: the `docs` job in `commit-trailers.yml`, set up as `build-and-test.yml` is (Java 25, the pinned Clojure CLI, a cache key of its own), runs `clojure -M:linux:test:test-ui-headless -n laser-show.docs-test`. The `trailers` job is byte for byte as it was. actionlint: clean.
+- Left for the integrator:
+  - Without `:dev` the docs test skips `docs/PROFILING.md`'s `prof/` calls. The dev-mode step still checks them on a push with code, so a docs-only push that breaks one fails only the next code push. Adding `:dev` to the job's command would close that, at the cost of `:dev`'s jars in its cache.
+  - On a push with code the docs test now runs twice: in the dev-mode step and in this job. Once this job has run green, `-n laser-show.docs-test` can leave the dev-mode step, if `:dev` comes here.
 
 ## 0.10 · A one-shot headless probe for agents (M1)
 
