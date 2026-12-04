@@ -104,8 +104,9 @@
 (def ^:private ^:const a-at 6)
 
 (defn- zone-doubles
-  "limit then blocked's rectangles in a double[] (z, above): each needs four
-   numbers, as before, where intervals and inside? read them."
+  "limit then blocked's rectangles in a double[] (z, above). blocked must be
+   a list of rectangles, and each rectangle four numbers: anything else
+   throws here."
   ^doubles [limit blocked]
   (let [bs (vec blocked)
         z (double-array (* 4 (inc (count bs))))
@@ -233,8 +234,8 @@
    the limit clipped with Liang–Barsky, then each blocked area's part taken
    out. Sorted, not overlapping. Allowed parts shorter than 1e-6 are dropped,
    and a blocked part shorter than 1e-9 (a touch at a corner) is ignored. A
-   zero-length move (a dwell) is [[0 1]] where it is allowed, else []. Each
-   of the zone's rectangles needs four numbers."
+   zero-length move (a dwell) is [[0 1]] where it is allowed, else []. The
+   zone's rectangles must be a list of four numbers each, or it throws."
   [{:keys [limit blocked]} p q]
   (let [z (zone-doubles (or limit (:limit default-safety)) blocked)
         w (scratch z)
@@ -374,14 +375,18 @@
              (conj-n! out edge-dwell (dark-copy before)))))))))
 
 (defn- wholly-inside?
-  "Is every point of frame five finite numbers inside z's limit? By reduce,
-   no seq a point."
+  "Is every point of frame five finite numbers inside z's limit? Through
+   its iterator, no seq a point; a frame that has neither iterator nor seq
+   throws, as every? did."
   [^doubles z frame]
-  (reduce (fn [_ pt]
-            (if (and (finite-point? pt) (in-rect? z 0 (double (pt t/X)) (double (pt t/Y))))
-              true
-              (reduced false)))
-          true frame))
+  (let [^Iterator it (RT/iter frame)]
+    (loop []
+      (if (.hasNext it)
+        (let [pt (.next it)]
+          (if (and (finite-point? pt) (in-rect? z 0 (double (pt t/X)) (double (pt t/Y))))
+            (recur)
+            false))
+        true))))
 
 (defn apply-safety
   "frame inside zone s (03 §4): lit moves cut to their allowed parts, every

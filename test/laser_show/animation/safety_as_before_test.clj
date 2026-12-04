@@ -260,11 +260,12 @@
   (if (or (:thrown o) (:thrown n))
     (= (dissoc o :value) (dissoc n :value))
     (let [a (:value o) b (:value n)]
-      (and (= (identical? a frame) (identical? b frame))
-           (= (nil? a) (nil? b)) (= (class a) (class b)) (= (meta a) (meta b))
-           (= (count a) (count b))
-           (every? true? (map same-point? a b))
-           (= (sources frame a) (sources frame b))))))
+      (or (and (identical? a frame) (identical? b frame))
+          (and (= (identical? a frame) (identical? b frame))
+               (= (nil? a) (nil? b)) (= (class a) (class b)) (= (meta a) (meta b))
+               (= (count a) (count b))
+               (every? true? (map same-point? a b))
+               (= (sources frame a) (sources frame b)))))))
 
 (defn- same-parts? [o n]
   (if (or (:thrown o) (:thrown n))
@@ -527,7 +528,8 @@
 (defn- boundary-frames
   "Frames on s's edges: its grid walked lit, dark and in turn; each edge
    move and each step as a lit line and from dark; with a nil, a false or an
-   odd point in it; as a list and a seq; nil, empty and one point."
+   odd point in it; as a list, a seq, an eduction and a bare IReduceInit
+   (no seq: the inside check throws); nil, empty and one point."
   [s]
   (let [g (vec (grid s))
         moves (concat (edge-moves s) (mapcat steps-from g))
@@ -539,7 +541,11 @@
       (assoc walk 3 nil) (assoc walk 3 false) (assoc walk 0 nil)
       (assoc walk 2 [##NaN 0.0 1.0 1.0 1.0]) (assoc walk 2 [0.0 0.0 ##Inf 1.0 1.0])
       (assoc walk 2 (vector-of :double 0.3 0.3 1.0 1.0 1.0)) (assoc walk 2 [1 0 1 1 1])
-      (assoc walk 2 (with-meta (lit [0.25 0.25]) {:m 1})) (assoc walk 2 [0.25 0.25 1.0 1.0 1.0 :extra])]
+      (assoc walk 2 (with-meta (lit [0.25 0.25]) {:m 1})) (assoc walk 2 [0.25 0.25 1.0 1.0 1.0 :extra])
+      (reify clojure.lang.IReduceInit (reduce [_ f init] (reduce f init walk)))
+      (let [inside [(lit [0.0 0.0]) (lit [0.01 0.01])]]
+        (reify clojure.lang.IReduceInit (reduce [_ f init] (reduce f init inside))))
+      (eduction (map identity) walk)]
      (for [[a b] moves] [(lit a) (lit b)])
      (for [[a b] moves] [(dark a) (lit b)])
      (for [[a b] (partition 2 (map second moves))] [(lit a) (dark b) (lit a)]))))
