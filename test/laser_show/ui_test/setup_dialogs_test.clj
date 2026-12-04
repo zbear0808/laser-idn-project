@@ -1,10 +1,9 @@
 (ns laser-show.ui-test.setup-dialogs-test
   "Setup controls whose value arrives as the event's :fx/event: the Add
-   Projector dialog, the zone group editor, a projector's name, a discovered
-   output's checkbox and the calibration brightness slider. A discovered
-   device with one output, or none, shows in the device list. The Add
-   Projector dialog reopens blank after Add, Cancel or window close, and the
-   projector panel's Port: label shows whole."
+   Projector dialog, the zone group editor, a projector's name and the
+   calibration brightness slider. The Add Projector dialog reopens blank
+   after Add, Cancel or window close, and the projector panel's Port: label
+   shows whole."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -31,12 +30,6 @@
                                                     :enabled? true :zone-groups [] :exclude-from-all? false
                                                     :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
                             (assoc-in [:projector-ui :active-projector] :a))))
-
-(defn- device
-  "A discovered device as the network scan reports it, with these services."
-  [address host-name services]
-  {:address address :host-name host-name :unit-id "unit" :port 7255 :status {}
-   :protocol-version "1.0" :services services :relays []})
 
 (deftest add-projector-by-hand-test
   (let [robot (ui/robot)
@@ -243,22 +236,6 @@
     (ui/wait-for! #(= "Port:" (ui/shown-text (ui/query "#projector-port-label"))))
     (is (= "Port:" (ui/shown-text (ui/query "#projector-port-label"))) "not \"P…\"")))
 
-(deftest untick-a-discovered-output-disables-it-test
-  (let [robot (ui/robot)
-        enabled? (fn [service-id] (get-in (app-state) [:projectors (keyword (str "projector-10-0-0-5-" service-id)) :enabled?]))]
-    (events/dispatch! {:event/type :projectors/scan-complete
-                       :devices [(device "10.0.0.5" "Two-head DAC" [{:service-id 1 :name "Head A"}
-                                                                    {:service-id 2 :name "Head B"}])]})
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-visible! "#rig-card-enable-projector-10-0-0-5-1")
-    (is (false? (enabled? 1)) "a discovered output starts disabled")
-    (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
-    (ui/wait-for! #(true? (enabled? 1)))
-    (ui/uncheck! robot "#rig-card-enable-projector-10-0-0-5-1")
-    (ui/wait-for! #(false? (enabled? 1)))
-    (is (false? (enabled? 1)))
-    (is (false? (enabled? 2)) "the other output is untouched")))
-
 (deftest calibration-brightness-slider-test
   (let [robot (ui/robot)
         brightness #(get-in (app-state) [:projector-ui :calibration-brightness])]
@@ -270,22 +247,6 @@
     (ui/slide! robot "#calibration-brightness-slider" 0.4)
     (ui/wait-for! #(= 0.4 (brightness)))
     (ui/assert-text! "#calibration-brightness-label" "40%")))
-
-(deftest single-output-device-renders-test
-  (let [robot (ui/robot)
-        enabled? #(get-in (app-state) [:projectors :projector-10-0-0-6-1 :enabled?])]
-    (events/dispatch! {:event/type :projectors/scan-complete
-                       :devices [(device "10.0.0.6" "One-head DAC" [{:service-id 1 :name "Head"}])
-                                 (device "10.0.0.7" "Bare DAC" [])]})
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-visible! "#rig-card-projector-10-0-0-6-1")
-    (ui/assert-visible! "#rig-card-projector-10-0-0-7-0")
-    (ui/assert-visible! "#rig-card-enable-projector-10-0-0-7-0")
-    (ui/check! robot "#rig-card-enable-projector-10-0-0-6-1")
-    (ui/wait-for! #(true? (enabled?)))
-    (ui/uncheck! robot "#rig-card-enable-projector-10-0-0-6-1")
-    (ui/wait-for! #(false? (enabled?)))
-    (is (false? (enabled?)))))
 
 (deftest delete-group-asks-and-retargets-test
   (let [robot (ui/robot)

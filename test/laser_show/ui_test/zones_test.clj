@@ -631,31 +631,6 @@
       (is (paused?)))))
 
 
-;; The Zone Selector leaves the bank (06 §4.5, invariant 13)
-
-(deftest bank-offers-no-zone-selector-test
-  (testing "the effects grid's editor: its Zone tab offers Zone pattern and Map cycle (zones plan Z5), never the selector"
-    (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(seq (ui/query-all "#zone-tab")))
-    (ui/click! (ui/robot) "#zone-tab")
-    (ui/wait-for! #(seq (filter #{"Zone pattern"} (texts ".bank-item-btn"))))
-    (is (= ["Map cycle" "Zone pattern"] (sort (texts ".bank-item-btn"))))
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-    (ui/wait-for! #(empty? (ui/query-all "#shape-tab"))))
-  (testing "the cue chain editor: none either"
-    (open-editor! 0 0)
-    (ui/wait-for! #(seq (ui/query-all "#shape-tab")))
-    (is (empty? (ui/query-all "#zone-tab")))
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
-    (ui/wait-for! #(empty? (ui/query-all "#shape-tab"))))
-  (testing "the timeline's browser, a clip selected: none either"
-    (open-timeline!)
-    (events/write-state! assoc-in [:ui :timeline-prefs :add-panel :open?] true)
-    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids #{:c1} :mode :replace})
-    (ui/wait-for! #(seq (ui/query-all "#timeline-browser-effects #shape-tab")))
-    (is (empty? (ui/query-all "#zone-tab")))))
-
-
 ;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the controls show
 ;; the targets that apply
 

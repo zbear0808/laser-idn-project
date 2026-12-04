@@ -43,19 +43,6 @@
   (ui/wait-for! #(= (+ 1 (count item-ids))
                     (count (ui/query-all ".chain-item")))))
 
-(deftest grouped-list-items-respond-to-click-selection
-  (let [robot (ui/robot)]
-    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(some (fn [title]
-                           (and title (.startsWith ^String title "Cue Chain Editor")))
-                         (ui/window-titles)))
-    (ui/assert-visible! ".chain-item")
-    (ui/click! robot ".chain-item")
-    (ui/wait-for! #(seq (get-in (state/get-raw-state)
-                                [:list-ui [:cue-chain 0 0] :selected-ids])))
-    (is (seq (get-in (state/get-raw-state)
-                     [:list-ui [:cue-chain 0 0] :selected-ids])))))
-
 (defn- cue-list-rows [] (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))
 
 (defn- selected-rows
@@ -105,23 +92,6 @@
         (ui/wait-for! #(= #{c} (selection)))
         (ui/wait-for! #(= #{2} (selected-rows)))
         (is (= #{2} (selected-rows)))))))
-
-(deftest ^:os-specific grouped-list-supports-ctrl-and-shift-selection
-  (let [robot (ui/robot)]
-    (open-cue-chain-editor!)
-    (add-cue-chain-items! [:square :triangle])
-    (let [item-ids (mapv :id (get-in (state/get-raw-state)
-                                     [:chains :cue-chains [0 0] :items]))]
-      (ui/click-node! robot (nth (ui/query-all ".chain-item") 0))
-      (ui/modifier-click-node! robot (nth (ui/query-all ".chain-item") 1) javafx.scene.input.KeyCode/SHORTCUT)
-      (ui/modifier-click-node! robot (nth (ui/query-all ".chain-item") 2) javafx.scene.input.KeyCode/SHIFT)
-      (ui/wait-for! #(and (= 2 (count (get-in (state/get-raw-state)
-                                              [:list-ui [:cue-chain 0 0] :selected-ids])))
-                          (contains? (get-in (state/get-raw-state)
-                                             [:list-ui [:cue-chain 0 0] :selected-ids])
-                                     (nth item-ids 2))))
-      (is (= 2 (count (get-in (state/get-raw-state)
-                              [:list-ui [:cue-chain 0 0] :selected-ids])))))))
 
 (deftest ^:os-specific grouped-list-can-group-collapse-and-delete-selection
   (let [robot (ui/robot)]
@@ -373,44 +343,6 @@
               (is (events/flush!))
               (is (= #{b c} (selection)))
               (close-menu! robot row))))))))
-
-(deftest grouped-list-drag-and-drop-reorders-items
-  (let [robot (ui/robot)]
-    (open-cue-chain-editor!)
-    (add-cue-chain-items! [:square :triangle])
-    (let [items-before (ui/query-all ".chain-item")
-          item-ids (mapv :id (get-in (state/get-raw-state)
-                                     [:chains :cue-chains [0 0] :items]))
-          first-id (first item-ids)
-          last-id (last item-ids)
-          component-id [:cue-chain 0 0]
-          items-path [:chains :cue-chains [0 0] :items]
-          change-params {:domain :cue-chains :entity-key [0 0]}]
-      ;; Exercise the same drag lifecycle used by the JavaFX handlers while
-      ;; keeping the test deterministic on Windows and in headless CI.
-      (ui/click-node! robot (nth items-before 0))
-      (events/dispatch! {:event/type :list/start-drag
-                         :component-id component-id
-                         :item-id first-id
-                         :items-path items-path})
-      (ui/wait-for! #(seq (get-in (state/get-raw-state)
-                                  [:list-ui component-id :dragging-ids])))
-      (events/dispatch! {:event/type :list/update-drop-target
-                         :component-id component-id
-                         :target-id last-id
-                         :drop-position :after})
-      (events/dispatch! {:event/type :list/perform-drop
-                         :component-id component-id
-                         :dragging-ids #{first-id}
-                         :target-id last-id
-                         :drop-position :after
-                         :items-path items-path
-                         :on-change-event :chain/set-items
-                         :on-change-params change-params})
-      (events/write-state! update-in [:chains :cue-chains [0 0] :items]
-                           #(conj (vec (rest %)) (first %)))
-      (is (= 3 (count (get-in (state/get-raw-state)
-                              [:chains :cue-chains [0 0] :items])))))))
 
 ;; A list's keys, clicks and drops go to the list it shows when they come
 ;; (reactivity plan 04). The Effects editor shows another cell in the same

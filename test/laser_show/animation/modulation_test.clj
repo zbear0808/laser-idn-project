@@ -323,6 +323,22 @@
     ;; Empty params
     (is (not (mod/any-param-requires-per-point? {})))))
 
+(deftest keyframe-modulator-requires-per-point-test
+  (let [effect (fn [modulator]
+                 {:effect-id :set-color
+                  :params {:red 1.0}
+                  :keyframe-modulator (merge {:keyframes [{:position 0.0 :params {:red 0.0}}
+                                                          {:position 1.0 :params {:red 1.0}}]}
+                                             modulator)})]
+    (testing "a spatial driver needs each point's position"
+      (is (true? (mod/keyframe-modulator-requires-per-point? (effect {:enabled? true :driver :pos-x})))))
+    (testing "a time driver doesn't, named or by default"
+      (is (false? (mod/keyframe-modulator-requires-per-point? (effect {:enabled? true :driver :time :period 1.0}))))
+      (is (false? (mod/keyframe-modulator-requires-per-point? (effect {:enabled? true})))))
+    (testing "nor does a switched-off modulator, or none"
+      (is (not (mod/keyframe-modulator-requires-per-point? (effect {:enabled? false :driver :point-index}))))
+      (is (not (mod/keyframe-modulator-requires-per-point? {:effect-id :set-color :params {:red 1.0}}))))))
+
 
 ;; Position-Based Modulator Tests
 

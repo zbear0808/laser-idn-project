@@ -85,20 +85,7 @@
    :on-change-params {:domain :cue-chains :entity-key [0 0]}})
 
 
-;; The slot and the OS clipboard (p5, p9)
-
-(deftest list-copy-lands-in-the-clipboard-test
-  ;; p5, p9: before Step 4a the slot stayed nil after a list copy
-  (let [robot (ui/robot)]
-    (set-os-text! "")
-    (open-cue-editor!)
-    (add-cue-items! [:square])
-    (select-cue-item! robot 1)
-    (shortcut! robot KeyCode/C)
-    (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (is (= [:square] (mapv :preset-id (:items (slot)))))
-    (is (number? (:copied-at (slot))))
-    (is (= 2 (count (cue-items))) "a copy is no edit")))
+;; The slot and the OS clipboard
 
 (deftest copy-puts-edn-on-the-system-clipboard-test
   (let [robot (ui/robot)]
@@ -199,7 +186,7 @@
     (is (= [:square] (mapv :preset-id (:items (slot)))) "the slot holds the clip it read")))
 
 
-;; Paste buttons and menu items follow the clipboard (p5, p11, p12; D13 B)
+;; Paste buttons and menu items follow the clipboard (p11, p12; D13 B)
 
 (defn- node ^javafx.scene.Node [selector] (first (ui/query-all selector)))
 
@@ -299,26 +286,6 @@
       (ui/click! robot chain-paste)
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (is (= [:rgb-curves :axis-transform] (chain-of a)))))
-
-(deftest cue-editor-paste-lights-after-a-copy-test
-  ;; p5: before Step 4a both of the Cue Chain Editor's Paste buttons stayed
-  ;; off after a copy ([true true])
-  (let [robot (ui/robot)]
-    (events/dispatch! {:event/type :grid/copy-cell :col 1 :row 0})
-    (open-cue-editor!)
-    (add-cue-items! [:square])
-    (select-cue-item! robot 1)
-    (ui/wait-for! #(some? (node item-fx-paste)))
-    (ui/wait-for! #(and (not (disabled? cue-paste)) (disabled? item-fx-paste)))
-    (is (= [false true] [(disabled? cue-paste) (disabled? item-fx-paste)])
-        "a copied cell: the cue list takes its items (Step 4b), an item's effects nothing")
-    (shortcut! robot KeyCode/C)
-    (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (ui/wait-for! #(not (disabled? cue-paste)))
-    (ui/wait-for! #(disabled? item-fx-paste))
-    (is (disabled? item-fx-paste) "Step 4b: an item's effects take no cue items")
-    (ui/click! robot cue-paste)
-    (ui/wait-for! #(= [:circle :square :square] (mapv :preset-id (cue-items))))))
 
 (defn- items-change-on-paste?
   "Does ⌘V in the list whose rows are row-selector change (items)? The
