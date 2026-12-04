@@ -137,6 +137,14 @@
 
 (defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
 
+(defn- finite-point?
+  "Is p a [beat value] of two finite numbers? A ##NaN would skip the dimmer
+   (NaN < 1.0 is false) and reach the show's content."
+  [p]
+  (and (sequential? p)
+       (let [[b v] p]
+         (and (number? b) (number? v) (Double/isFinite (double b)) (Double/isFinite (double v))))))
+
 (defn- automation-index
   "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
    items, by start, then show order: each one's points as two ascending
@@ -145,7 +153,7 @@
   (let [entries (keep-indexed
                  (fn [i item]
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
-                     (let [pts (sort-by first (filter (fn [[b v]] (and (number? b) (number? v))) (:points item)))]
+                     (let [pts (sort-by first (filter finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
                           :offset (max 0.0 (double (or (:timeline/offset item) 0.0)))
@@ -381,13 +389,17 @@
                {}
                (:automation index))))
 
-(defn thin
-  "samples ([beat value], ascending) thinned to the points a straight line
-   through them needs (04 §7.6): the first and the last, and every sample
-   a line between kept ones misses by more than epsilon in value at its
-   beat (Ramer–Douglas–Peucker on the vertical distance)."
-  [samples epsilon]
-  (let [pts (vec samples)
+(def ^:private ^:const thin-chunk
+  "thin runs on at most this many samples at once (sharing their ends), so
+   its worst case is linear in the samples: about thin-chunk × n steps
+   (RDP's quadratic worst case bounded per chunk; a 10-minute pass at 60
+   samples a second is some 37 million steps, well under a second)."
+  1024)
+
+(defn- thin-run
+  "Ramer–Douglas–Peucker on the vertical distance over pts (a vector)."
+  [pts epsilon]
+  (let [pts (vec pts)
         n (count pts)
         eps (double epsilon)]
     (if (<= n 2)
@@ -414,6 +426,23 @@
                 (recur (rest stack))))))
         (into [] (keep-indexed (fn [i p] (when (aget keep? (long i)) p))) pts)))))
 
+(defn thin
+  "samples ([beat value], ascending) thinned to the points a straight line
+   through them needs (04 §7.6): the first and the last, and every sample
+   a line between kept ones misses by more than epsilon in value at its
+   beat (Ramer–Douglas–Peucker on the vertical distance), in chunks of
+   thin-chunk samples whose ends are kept, so it stays linear."
+  [samples epsilon]
+  (let [pts (vec samples)
+        n (count pts)]
+    (if (<= n thin-chunk)
+      (thin-run pts epsilon)
+      (loop [i 0 out []]
+        (let [j (min (dec n) (+ i (dec thin-chunk)))
+              part (thin-run (subvec pts i (inc j)) epsilon)
+              out (into out (if (seq out) (rest part) part))]
+          (if (>= j (dec n)) out (recur j out)))))))
+
 (def ^:private ^:const thin-epsilon
   "About half a 7-bit MIDI step (04 §7.6)."
   0.004)
@@ -422,14 +451,14 @@
   "The :automation items of a pass's fader samples (04 §7.8): samples
    {slot [[show beat value] …]}, opts {:span [s e] :session :pass}. One
    item per slot whose fader moved, over the span, its points the samples
-   thinned (thin), each beat less s. Fresh ids; a slot that never moved
+   (finite ones, by beat) thinned (thin), each beat less s. Fresh ids; a slot that never moved
    makes none."
   [samples {:keys [span session pass]}]
   (let [[s e] span
         s (double s) len (- (double e) s)]
     (into []
           (keep (fn [slot]
-                  (let [pts (vec (get samples slot))]
+                  (let [pts (vec (sort-by first (filter finite-point? (get samples slot))))]
                     (when (and (pos? len) (seq pts)
                                (let [v0 (double (second (first pts)))]
                                  (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts)))

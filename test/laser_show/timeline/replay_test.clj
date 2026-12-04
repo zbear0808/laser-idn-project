@@ -411,7 +411,38 @@
         (is (= (first samples) (first points)) (str "seed " seed))
         (is (= (peek samples) (peek points)) (str "seed " seed))
         (is (<= miss (+ 0.004 1e-9)) (str "seed " seed ": " miss))
-        (is (<= (count points) (count samples)))))))
+        (is (<= (count points) (count samples)))))
+    (testing "past thin's chunk (1,024 samples) too: a 40-second sweep at 60 a second"
+      (let [samples (mapv (fn [i] [(* i (/ 1.0 30.0)) (+ 0.5 (* 0.4 (Math/sin (* 0.013 i))) (* 0.003 (Math/sin (* 1.7 i))))])
+                          (range 4800))
+            points (replay/thin samples 0.004)]
+        (is (= (first samples) (first points)))
+        (is (= (peek samples) (peek points)))
+        (is (<= (worst-miss samples points) (+ 0.004 1e-9)))))))
+
+(deftest non-finite-points-play-as-if-absent-test
+  (testing "a ##NaN or ##Inf point (beat or value) is dropped: the curve plays as without it, never NaN"
+    (let [a (fn [pts] {:id :a :type :automation :slot :slider-1 :track-id :t :points pts
+                       :timeline/start 0.0 :timeline/duration 8.0})
+          clean (index-of (show [(a [[0.0 0.5] [4.0 0.5]])]))]
+      (doseq [bad [[[0.0 0.5] [2.0 ##NaN] [4.0 0.5]]
+                   [[0.0 0.5] [##NaN 1.0] [4.0 0.5]]
+                   [[0.0 0.5] [2.0 ##Inf] [4.0 0.5]]
+                   [[0.0 0.5] [##Inf 1.0] [4.0 0.5]]
+                   [[0.0 0.5] [2.0 ##-Inf] [4.0 0.5]]]]
+        (let [idx (index-of (show [(a bad)]))]
+          (doseq [beat [0.0 1.0 2.0 3.0 6.0]]
+            (is (= (replay/automation-at clean beat) (replay/automation-at idx beat)) (pr-str bad beat))))))
+    (testing "a curve of only non-finite points plays nothing: the slot follows the live fader"
+      (is (nil? (:slider-1 (replay/automation-at (index-of (show [{:id :a :type :automation :slot :slider-1 :track-id :t
+                                                                   :points [[0.0 ##NaN]] :timeline/start 0.0
+                                                                   :timeline/duration 8.0}]))
+                                                 1.0)))))
+    (testing "automation-items drops them from a pass's samples"
+      (let [[item] (replay/automation-items {:slider-1 [[0.0 1.0] [1.0 ##NaN] [2.0 0.5] [##Inf 0.2] [4.0 0.5]]}
+                                            {:span [0.0 4.0] :session :s :pass 1})]
+        (is (every? (fn [[b v]] (and (Double/isFinite b) (Double/isFinite v))) (:points item)) (pr-str (:points item)))
+        (is (= [[0.0 1.0] [2.0 0.5] [4.0 0.5]] (:points item)))))))
 
 (deftest automation-items-from-samples-test
   (testing "§7.8: own beats, :recorded {:session :pass}, no item for a fader that didn't move"
