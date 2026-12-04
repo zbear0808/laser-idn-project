@@ -11,10 +11,13 @@
    - the preview's [:config :preview :grid-cells i :target];
    - the grid's column defaults, [:grid :column-targets col], and the
      show's, [:config :default-target] (Z4);
-   - every zone map's lanes and overrides, [:zone-maps id :lanes i] and
-     [:zone-maps id :overrides zone] (Z4). A lane cleared is left empty, so
-     the zones after it keep their lanes (SQ-13, spec R5); an override
-     cleared goes, so its zone wraps again;
+   - every zone map's lanes, overrides and past-the-lanes ref,
+     [:zone-maps id :lanes i], [:zone-maps id :overrides zone] (Z4) and
+     [:zone-maps id :past-lanes] (zones revisions ZV2). A lane cleared is
+     left empty, so the zones after it keep their lanes (SQ-13, spec R5);
+     an override cleared goes, so its zone goes by its place again; a
+     past-the-lanes cleared is nil, so the zones past the lanes go
+     nowhere;
    - the zone patterns' own fields (Z5, Z6), on a cue (:zone-patterns) and
      in an effect cell (:items, through its groups): each stored parameter
      map's places (:zones), source (:from) and lit steps (:steps), the
@@ -417,18 +420,20 @@
                                                    (if (map? m)
                                                      (-> m
                                                          (update-same :lanes (fn [lanes] (mapv-same (fn [lane] (rewrite-target lane smap)) lanes)))
-                                                         (update-same :overrides (fn [o] (reduce-kv (fn [acc zone _] (rewrite-target-key acc zone smap)) o o))))
+                                                         (update-same :overrides (fn [o] (reduce-kv (fn [acc zone _] (rewrite-target-key acc zone smap)) o o)))
+                                                         (update-same :past-lanes (fn [ref] (rewrite-target ref smap))))
                                                      m)))))}])
 
 (defn replace-refs
   "Re-point every reference to a zone group in state, by smap {old new}.
    A nil new clears it: the ref leaves a target (a union keeps its other
    refs; with none left the key goes and the level inherits), a column
-   default goes, the show default is none (All), a map lane is left empty
-   and an override goes; a preview cell shows the master view (nil); a
-   zone pattern drops it from its places and steps, and a source of it
-   goes (map-pattern-refs). Membership lists are left alone. Returns state
-   itself (identical?) when nothing names an old id."
+   default goes, the show default is none (All), a map lane is left empty,
+   an override goes and a map's Past the lanes is nil (nowhere); a preview
+   cell shows the master view (nil); a zone pattern drops it from its
+   places and steps, and a source of it goes (map-pattern-refs).
+   Membership lists are left alone. Returns state itself (identical?) when
+   nothing names an old id."
   [state smap]
   (if (empty? smap)
     state

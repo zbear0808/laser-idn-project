@@ -191,6 +191,19 @@
     (testing "an equal state that isn't identical computes the same refs"
       (is (= refs (rig/refs-for (update state :projectors #(into {} %)) :p1))))))
 
+(deftest each-laser-lanes-are-cached-by-identity-test
+  (let [state (rig-state 3)
+        lanes (rig/each-laser-lanes state)]
+    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] lanes))
+    (is (identical? lanes (rig/each-laser-lanes (assoc state :chains {:cue-chains {}} :zone-groups {:front {}})))
+        "nothing but the projectors and [:rig] counts")
+    (is (identical? lanes (:lanes (rig/rig-map state {:id :map/each-laser :lanes [] :each-laser? true}))))
+    (testing "a reorder or a laser turned off gives the new lanes"
+      (is (= [:auto.laser/p2 :auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:rig :order] [:p2 :p1 :p3]))))
+      (is (= [:auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:projectors :p2 :enabled?] false)))))
+    (is (= {:lanes [:auto/left]} (rig/rig-map state {:lanes [:auto/left]})) "any other map as it is")
+    (is (nil? (rig/rig-map state nil)))))
+
 (deftest refs-for-disabled-is-nil-test
   (let [state (rig-state 2 :disabled #{2})]
     (is (nil? (rig/refs-for state :p2)) "a laser that is off draws nothing")
@@ -742,14 +755,24 @@
       (is (= (rig/resolve-ref r :all) (rig/resolve-ref r zone)) (name zone)))
     (is (= [(w 1) (w 2)] (rig/resolve-ref r :zone/a)) "All: the lasers that aren't excluded")))
 
-(deftest wrapped-zones-share-a-lane-test
+(deftest zones-past-the-lanes-reach-nothing-test
   (let [r (zone-routing (rig-state 2) :map/left-right)]
-    (is (= (rig/resolve-ref r :zone/a) (rig/resolve-ref r :zone/c) (rig/resolve-ref r :zone/e) [(w 1)]) "A, C, E: Left")
-    (is (= (rig/resolve-ref r :zone/b) (rig/resolve-ref r :zone/d) [(w 2)]) "B, D: Right")
-    (testing "one laser: the zones take its halves"
+    (is (= [(w 1)] (rig/resolve-ref r :zone/a)) "A: Left")
+    (is (= [(w 2)] (rig/resolve-ref r :zone/b)) "B: Right")
+    (is (= [] (rig/resolve-ref r :zone/c) (rig/resolve-ref r :zone/d) (rig/resolve-ref r :zone/e))
+        "C, D, E past the two lanes: nothing (Q-Z1 C)")
+    (testing "one laser: A and B take its halves, the rest nothing"
       (let [one (zone-routing (rig-state 1) :map/left-right)]
-        (is (= [[:p1 :L nil]] (rig/resolve-ref one :zone/a) (rig/resolve-ref one :zone/c)))
-        (is (= [[:p1 :R nil]] (rig/resolve-ref one :zone/b)))))))
+        (is (= [[:p1 :L nil]] (rig/resolve-ref one :zone/a)))
+        (is (= [[:p1 :R nil]] (rig/resolve-ref one :zone/b)))
+        (is (= [] (rig/resolve-ref one :zone/c)))))
+    (testing "the routing carries the map's Past the lanes"
+      (let [state (assoc (rig-state 2) :zone-maps {:map/custom-1 {:name "Rest on All" :lanes [:auto/left] :past-lanes :all}})
+            r (zone-routing state :map/custom-1)]
+        (is (= :all (:past-lanes r)))
+        (is (= [(w 1) (w 2)] (rig/resolve-ref r :zone/b) (rig/resolve-ref r :zone/q)))
+        (is (nil? (:past-lanes (zone-routing (rig-state 2) :map/left-right))) "Left / Right has none")
+        (is (= :all (:past-lanes (zone-routing (rig-state 2) :map/unison))) "Unison's is All")))))
 
 (deftest resolve-ref-callers-see-zones-test
   (let [state (rig-state 2)

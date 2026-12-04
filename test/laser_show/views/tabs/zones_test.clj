@@ -1,6 +1,10 @@
 (ns laser-show.views.tabs.zones-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.routing.targets :as targets]
             [laser-show.views.tabs.zones :as zones]))
+
+(def ^:private names
+  (targets/names [{:id :all :name "All" :kind :all}] {}))
 
 (deftest cue-usage-text-test
   (is (= "Used by no cues" (zones/cue-usage-text 0)))
@@ -32,20 +36,24 @@
            (explain {:id :graphics :kind :custom :name "Graphics"})))))
 
 (deftest usage-text-test
-  (is (= "Used by no cues" (zones/usage-text {:direct 0 :through 0 :zones []})))
-  (is (= "Used by 3 cues" (zones/usage-text {:direct 3 :through 0 :zones []})))
-  (is (= "Used by 1 cue" (zones/usage-text {:direct 1 :through 0 :zones []})))
-  (is (= "Used by 3 cues · 9 more through Zone A" (zones/usage-text {:direct 3 :through 9 :zones [:zone/a]})))
-  (is (= "Used by 3 cues · 11 more through Zones A, C" (zones/usage-text {:direct 3 :through 11 :zones [:zone/a :zone/c]})))
-  (is (= "Used by 9 cues through Zone A" (zones/usage-text {:direct 0 :through 9 :zones [:zone/a]})))
-  (is (= "Used by 1 cue through Zone B" (zones/usage-text {:direct 0 :through 1 :zones [:zone/b]}))))
+  (is (= "Used by no cues" (zones/usage-text names {:direct 0 :through 0 :zones []})))
+  (is (= "Used by 3 cues" (zones/usage-text names {:direct 3 :through 0 :zones []})))
+  (is (= "Used by 1 cue" (zones/usage-text names {:direct 1 :through 0 :zones []})))
+  (is (= "Used by 3 cues · 9 more through Zone A" (zones/usage-text names {:direct 3 :through 9 :zones [:zone/a]})))
+  (is (= "Used by 3 cues · 11 more through Zones A, C" (zones/usage-text names {:direct 3 :through 11 :zones [:zone/a :zone/c]})))
+  (is (= "Used by 9 cues through Zone A" (zones/usage-text names {:direct 0 :through 9 :zones [:zone/a]})))
+  (is (= "Used by 1 cue through Zone B" (zones/usage-text names {:direct 0 :through 1 :zones [:zone/b]})))
+  (testing "zones revisions ZV3: a zone by its name"
+    (let [named (targets/names [{:id :all :name "All" :kind :all}] {:zone/a "Beams"})]
+      (is (= "Used by 9 cues through Zones Beams, C" (zones/usage-text named {:direct 0 :through 9 :zones [:zone/a :zone/c]})))
+      (is (= "Used by 3 cues · 9 more through Zone Beams" (zones/usage-text named {:direct 3 :through 9 :zones [:zone/a]}))))))
 
 (deftest usage-text-counts-shows-apart-test
-  (is (= "Used by 3 cues and 1 show" (zones/usage-text {:direct 4 :through 0 :zones [] :shows {:direct 1 :through 0}})))
-  (is (= "Used by 1 cue and 2 shows" (zones/usage-text {:direct 3 :through 0 :zones [] :shows {:direct 2 :through 0}})))
-  (is (= "Used by 1 show" (zones/usage-text {:direct 1 :through 0 :zones [] :shows {:direct 1 :through 0}})))
+  (is (= "Used by 3 cues and 1 show" (zones/usage-text names {:direct 4 :through 0 :zones [] :shows {:direct 1 :through 0}})))
+  (is (= "Used by 1 cue and 2 shows" (zones/usage-text names {:direct 3 :through 0 :zones [] :shows {:direct 2 :through 0}})))
+  (is (= "Used by 1 show" (zones/usage-text names {:direct 1 :through 0 :zones [] :shows {:direct 1 :through 0}})))
   (is (= "Used by 3 cues and 1 show · 2 more through Zone A"
-         (zones/usage-text {:direct 4 :through 2 :zones [:zone/a] :shows {:direct 1 :through 1}})))
+         (zones/usage-text names {:direct 4 :through 2 :zones [:zone/a] :shows {:direct 1 :through 1}})))
   (is (= "Used by 2 cues and 1 show through Zone B"
-         (zones/usage-text {:direct 0 :through 3 :zones [:zone/b] :shows {:direct 0 :through 1}})))
-  (is (= "Used by 3 cues" (zones/usage-text {:direct 3 :through 0 :zones []})) "no :shows: cues only"))
+         (zones/usage-text names {:direct 0 :through 3 :zones [:zone/b] :shows {:direct 0 :through 1}})))
+  (is (= "Used by 3 cues" (zones/usage-text names {:direct 3 :through 0 :zones []})) "no :shows: cues only"))

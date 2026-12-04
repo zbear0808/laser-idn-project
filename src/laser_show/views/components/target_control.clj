@@ -51,15 +51,18 @@
 (defn menu-model
   "The Target menu's rows for ctx, as data: each {:kind :text :checked?
    :target} (:target is what a click sets), :kind one of :inherit :master
-   :ref (All) :header :zone :group :separator :combine (its :rows, each a
-   ref ticked or not, :target the own target with it toggled) :pin. ctx:
+   :nowhere (Past the lanes' Nowhere) :ref (All) :header :zone :group
+   :separator :combine (its :rows, each a ref ticked or not, :target the
+   own target with it toggled) :pin. ctx:
    {:scope :own (the level's own target; nil: it inherits) :inherited (the
    resolution it would inherit, for Inherit's text) :names (targets/names)
    :zone-map (the map in use) :zones (the zones the show uses) :audience
    (the refs that reach the crowd) :cycling (while a Map cycle picks the
    map, its maps' names: the zones' header says so, zones plan Z5)}.
    Scopes: :item :group :track :clip :cue :column, every row; :show, no
-   Inherit (nothing set is All); :lane, All and the groups only; :preview,
+   Inherit (nothing set is All); :lane, All and the groups only;
+   :past-lanes (a map's Past the lanes, zones revisions ZV2), Nowhere (nil),
+   All and the groups; :preview,
    Master (everything) for Inherit, no new zone, Combine or Pin; :pattern (a
    zone pattern's places, zones plan Z5), Every laser first, then All, the
    zones and the groups, ticked when ctx's :lane has them, no Inherit,
@@ -69,7 +72,7 @@
         pattern? (= :pattern scope)
         in-lane (set lane)
         checked? (fn [ref] (if pattern? (contains? in-lane ref) (= own ref)))
-        lane? (= :lane scope)
+        lane? (contains? #{:lane :past-lanes} scope)
         zone-list (listed-zones scope (concat zones (when pattern? lane)) own)
         new-zone (targets/next-zone zone-list)
         zone-text #(targets/target-text names zone-map %)
@@ -90,7 +93,9 @@
         (= :preview scope)
         [{:kind :master :text "Master (everything)" :checked? (nil? own) :target nil}]
         pattern?
-        [{:kind :ref :ref :lane/lasers :text "Every laser, left to right" :checked? (checked? :lane/lasers) :target :lane/lasers}])
+        [{:kind :ref :ref :lane/lasers :text "Every laser, left to right" :checked? (checked? :lane/lasers) :target :lane/lasers}]
+        (= :past-lanes scope)
+        [{:kind :nowhere :text "Nowhere" :checked? (nil? own) :target nil}])
       [{:kind :ref :ref :all :text "All" :target :all
         :checked? (if (= :show scope) (or (nil? own) (= :all own)) (checked? :all))}]
       (when-not lane?
@@ -116,7 +121,7 @@
                          :checked? (boolean (some #{ref} (targets/target-refs own)))
                          :target (targets/toggle own ref)}))}]
          (when (targets/has-zone? effective)
-           [{:kind :pin :text (str "Pin: " (targets/target-text (assoc names :labels {}) zone-map effective))
+           [{:kind :pin :text (str "Pin: " (targets/target-text names zone-map effective))
              :target (targets/pin zone-map effective)}])))))))
 
 
@@ -176,14 +181,22 @@
 
 ;; The chip
 
+(defn- nowhere?
+  "Does a zone of target t go nowhere under zone-map (zones revisions
+   ZV2)?"
+  [zone-map t]
+  (boolean (some #(targets/goes-nowhere? zone-map %) (targets/target-refs t))))
+
 (defn chip-text
   "What a chip says: the target the level ends up with (its own, else the
    inherited one, in brackets); compact? (the timeline's rows) just the
-   zone letters or group names."
+   names, and \" ⚠\" when a zone among them goes nowhere under zone-map
+   (zones revisions ZV2)."
   [names zone-map own inherited compact?]
   (let [t (or (targets/normalize-target own) (:target inherited))
         text (if compact?
-               (str/join " + " (map #(or (targets/zone-letter %) (targets/ref-name names %)) (targets/target-refs t)))
+               (cond-> (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
+                 (nowhere? zone-map t) (str " ⚠"))
                (targets/target-text names zone-map t))
         text (if (str/blank? text) "All" text)]
     (if (some? (targets/normalize-target own)) text (str "(" text ")"))))
@@ -205,24 +218,28 @@
    inherited), its menu menu-items of the scope's rows. Props: :id :scope
    :own (the level's own target) :inherited (what it would inherit, a
    resolution) :on-set (an event map; a choice adds :target) :tooltip
-   :compact? (the timeline's rows: the zone letters, and a width it keeps
+   :compact? (the timeline's rows: the zones' and groups' names, marked
+   missing when a zone among them goes nowhere, and a width it keeps
    to)."
   [{:keys [fx/context id scope own inherited on-set tooltip compact?]}]
   (let [{:keys [names zone-map] :as ctx} (menu-context context)
         rows (menu-model (assoc ctx :scope scope :own own :inherited inherited))
         own (targets/normalize-target own)
-        ;; The show's default inherits nothing (none is All), and a map's
-        ;; lane that names nothing is empty (06 SQ-13)
+        ;; The show's default inherits nothing (none is All), a map's lane
+        ;; that names nothing is empty (06 SQ-13), and its Past the lanes
+        ;; that names nothing sends the zones past the lanes nowhere
         empty-lane? (and (nil? own) (= :lane scope))
-        missing? (or empty-lane? (some :missing? rows))]
+        missing? (or empty-lane? (some :missing? rows)
+                     (and compact? (nowhere? zone-map (or own (:target inherited)))))]
     (cond-> {:fx/type :menu-button
              :text (cond
                      (and (nil? own) (= :show scope)) "All"
                      empty-lane? "Empty"
+                     (and (nil? own) (= :past-lanes scope)) "Nowhere"
                      :else (chip-text names zone-map own inherited compact?))
              :style-class (cond-> ["menu-button" "target-chip"]
                             compact? (conj "target-chip-compact")
-                            (and (nil? own) (not (#{:show :lane} scope))) (conj "target-chip-inherited")
+                            (and (nil? own) (not (#{:show :lane :past-lanes} scope))) (conj "target-chip-inherited")
                             missing? (conj "target-chip-missing"))
              :focus-traversable false
              :min-width :use-pref-size

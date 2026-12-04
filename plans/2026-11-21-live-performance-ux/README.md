@@ -120,7 +120,7 @@ In this mix, A's **Tune mode** is dropped in favour of C's Set view, so a vibe h
 3. **One vibe editor: C's Set view or A's Tune?** Tune edits in place on Perform; the Set view shows the whole set. Keeping both is the main way the designs could drift apart.
 4. **Fader 2:** keep Morph (V5), make it a NOW→NEXT transition fader (B), or make it Energy (D)?
 5. **Should BLACKOUT stay one control?** The HCI note (r04 §10) asks whether the creative BLACKOUT pad should be separate from a true safety stop tied to the hardware interlock. Laser rules ask for an immediate, always-reachable terminate control.
-6. **How many lasers do you usually run, and how are they laid out?** This is still open as zones Q1. It decides how much of E is worth building: one or two lasers barely need a stage picture, while six or more plus audience scanners need it badly.
+6. **How many lasers do you usually run, and how are they laid out?** Answered as zones Q1 on 2026-12-03: anything from 1 or 2 lasers to over 100 (`plans/2026-12-03-zones-revisions.md`). It decides how much of E is worth building: one or two lasers barely need a stage picture, while six or more plus audience scanners need it badly.
 
 ---
 

@@ -164,10 +164,17 @@
          (when (= :clock (step-source params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
 
-(def ^:private style-lanes
-  "Each style by its preset, as the chip's menu says it (07 §7.1)."
-  {:alternate "A ⇄ B" :chase "across every laser" :ping-pong "across every laser"
-   :random "across every laser" :shift "A → B → C → D" :swap "A ⇄ B (what's in them)"})
+(defn style-lanes
+  "A style by its preset's lane, as the chip's menu says it (07 §7.1), a
+   zone by its name (zone-patterns/lane-text): \"A ⇄ B\", \"across every
+   laser\", \"Drops → B\", \"A ⇄ B (what's in them)\"."
+  [style names]
+  (let [refs (get-in zone-patterns/presets [style :zones])
+        lane (zone-patterns/lane-text style refs names)]
+    (cond
+      (= [:lane/lasers] refs) (str "across " lane)
+      (= :swap style) (str lane " (what's in them)")
+      :else lane)))
 
 
 ;; The rows a style uses (07 §7.1)
@@ -219,7 +226,7 @@
 ;; Now (07 §7.1): from the snapshot
 
 (defn- now-places [style params l step names]
-  (let [say #(if (targets/zone-ref? %) (targets/zone-letter %) (targets/ref-name names %))]
+  (let [say #(targets/ref-name names %)]
     (cond
       (= :off style) "as drawn (the pads say Off)"
       (contains? zone-remap/lit-styles style)
@@ -556,7 +563,7 @@
                               (concat
                                (for [s zone-patterns/rule-styles]
                                  {:fx/type :menu-item
-                                  :text (check (= s current) (str (style-name s) "   " (style-lanes s)))
+                                  :text (check (= s current) (str (style-name s) "   " (style-lanes s names)))
                                   :on-action (set-style s)})
                                [{:fx/type :separator-menu-item}
                                 {:fx/type :menu-item

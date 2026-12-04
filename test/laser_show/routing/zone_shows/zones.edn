@@ -1,0 +1,222 @@
+;; A show that uses zones, saved by persistent/project-files at 426648c2
+;; (laser-show.routing.zone-shows-test/record-fixtures!): legacy-shows-test's rig,
+;; four cues drawing into zones A-D, a Shift and a step grid, two maps of its own
+;; and zone A labelled Beams.
+{"project-metadata.edn"
+ {:config
+  {:default-target nil,
+   :djlink {:enabled? false, :latency-ms 0},
+   :zone-map-pads {},
+   :grid {:cols 8, :rows 4},
+   :osc {:enabled? false, :port 8000},
+   :window {:width 1200, :height 800},
+   :preview
+   {:grid-layout [2 2],
+    :grid-cells
+    [{:target nil}
+     {:target :auto/left}
+     {:target :auto/right}
+     {:target :auto/center}],
+    :show-labels? true},
+   :pattern-pads {},
+   :cue {:trigger-mode :default},
+   :vibes
+   {:order [],
+    :next-id 1,
+    :library {},
+    :settings
+    {:quick-tap-ms 150,
+     :lock-hold-ms 600,
+     :hit-taps-tempo? true,
+     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
+     :max-hold-secs 60}},
+   :input {:trigger-map {}, :macro-map {}},
+   :midi {:enabled? false, :device nil},
+   :idn {:host nil, :port 7255}},
+  :timing {:bpm 120.0},
+  :grid {:size [8 4], :column-targets {}},
+  :zone-map {:active :map/left-right}},
+ "hardware.edn"
+ {:projectors
+  {:p1
+   {:name "Laser 1",
+    :host "10.0.0.1",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.1" 0]},
+   :p2
+   {:name "Laser 2",
+    :host "10.0.0.2",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:graphics],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.2" 0],
+    :safety {:limit [-0.8 -0.6 0.8 0.9], :blocked []}},
+   :p3
+   {:name "Laser 3",
+    :host "10.0.0.3",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:left],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.3" 0]},
+   :p4
+   {:name "Laser 4",
+    :host "10.0.0.4",
+    :service-id 0,
+    :enabled? false,
+    :zone-groups [:graphics],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.4" 0]},
+   :p5
+   {:name "Crowd",
+    :host "10.0.0.5",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:crowd],
+    :exclude-from-all? true,
+    :tags #{:crowd-scanning},
+    :stable-id [:host "10.0.0.5" 0]}},
+  :virtual-projectors {},
+  :zone-groups
+  {:graphics
+   {:id :graphics,
+    :name "Graphics",
+    :description "Graphics-specific projectors",
+    :color "#9B59B6"},
+   :crowd
+   {:id :crowd,
+    :name "Crowd Scanning",
+    :description "Audience scanning projectors",
+    :color "#E67E22"}},
+  :rig
+  {:order [:p1 :p2 :p3 :p4 :p5], :middle :split, :split-width 0.75}},
+ "content.edn"
+ {:chains
+  {:cue-chains
+   {[0 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000500",
+       :preset-id :circle,
+       :params
+       {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
+       :effects [],
+       :enabled? true,
+       :target :zone/a}
+      {:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000501",
+       :preset-id :square,
+       :params
+       {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 16},
+       :effects [],
+       :enabled? true,
+       :target :zone/b}
+      {:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000502",
+       :preset-id :triangle,
+       :params
+       {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 21},
+       :effects [],
+       :enabled? true,
+       :target :zone/c}
+      {:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000503",
+       :preset-id :star,
+       :params
+       {:red 1.0,
+        :green 1.0,
+        :blue 1.0,
+        :spikes 5,
+        :outer-radius 0.5,
+        :inner-radius 0.25,
+        :num-points 8},
+       :effects [],
+       :enabled? true,
+       :target :zone/d}]},
+    [1 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000504",
+       :preset-id :circle,
+       :params
+       {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
+       :effects [],
+       :enabled? true,
+       :target [:zone/a :zone/b]}]},
+    [2 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000505",
+       :preset-id :circle,
+       :params
+       {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
+       :effects [],
+       :enabled? true,
+       :target :zone/a}],
+     :zone-patterns
+     [{:effect-id :zone-pattern,
+       :enabled? true,
+       :params
+       {:path :loop,
+        :restart-on :own,
+        :step-on :clock,
+        :offset 0.0,
+        :follow-pads? true,
+        :steps [],
+        :width 1,
+        :source :auto,
+        :rate 1.0,
+        :seed 0,
+        :style :shift,
+        :from :all,
+        :zones [:zone/a :zone/b :zone/c :zone/d],
+        :clock :cue},
+       :id #uuid "00000000-0000-4000-8000-000000000600"}]},
+    [3 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000506",
+       :preset-id :circle,
+       :params
+       {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
+       :effects [],
+       :enabled? true}],
+     :zone-patterns
+     [{:effect-id :zone-pattern,
+       :enabled? true,
+       :params
+       {:path :loop,
+        :restart-on :own,
+        :step-on :clock,
+        :offset 0.0,
+        :follow-pads? false,
+        :steps
+        [[:zone/a]
+         []
+         [:zone/b]
+         [:zone/a :zone/b]
+         [:zone/c]
+         [:zone/a :zone/b :zone/c]],
+        :width 1,
+        :source :auto,
+        :rate 2.0,
+        :seed 0,
+        :style :steps,
+        :from :all,
+        :zones [:zone/a :zone/b :zone/c],
+        :clock :cue},
+       :id #uuid "00000000-0000-4000-8000-000000000601"}]}},
+   :shows {},
+   :effect-chains {},
+   :projector-effects {}},
+  :zone-maps
+  {:map/custom-1
+   {:name "Quad",
+    :lanes [:auto/left :auto/right],
+    :overrides {:zone/c :auto/center}},
+   :map/custom-2 {:name "Unison copy", :lanes [:all], :overrides {}}},
+  :zones {:labels {:zone/a "Beams"}}}}

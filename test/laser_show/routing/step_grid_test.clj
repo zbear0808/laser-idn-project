@@ -205,8 +205,11 @@
       (is (= "A · B · C · A · B · C · A · B" (letters (:steps out))))))
   (testing "a pattern a grid can't copy (Shift and Swap trade what's in the zones) starts as a new grid does, Alternate"
     (is (= "A · B · A · B · A · B · A · B" (letters (:steps (sg/as-grid (:params (zone-patterns/preset-instance :swap :cue)) 1)))))
+    (is (= "A · B · A · B · A · B · A · B" (letters (:steps (sg/as-grid (:params (zone-patterns/preset-instance :shift :cue)) 1))))
+        "Shift's preset is over A and B (Q-ZV4 A)")
     (is (= "A C · B D · A C · B D · A C · B D · A C · B D"
-           (letters (:steps (sg/as-grid (:params (zone-patterns/preset-instance :shift :cue)) 1)))))
+           (letters (:steps (sg/as-grid {:style :shift :zones [A B C D]} 1))))
+        "one saved over A to D")
     (is (= "A · B · A · B · A · B · A · B" (letters (:steps (sg/as-grid {:style :steps :zones [A B] :steps []} 1))))
         "Steps with no steps yet"))
   (testing "a grid stays as it is"

@@ -126,6 +126,7 @@
    {:event/type :zone-maps/add-lane :map :map/custom-1}
    {:event/type :zone-maps/remove-lane :map :map/custom-1 :index 1}
    {:event/type :zone-maps/set-override :map :map/custom-1 :zone :zone/c :target nil}
+   {:event/type :zone-maps/set-past-lanes :map :map/custom-1 :target :all}
    {:event/type :zone-maps/delete :map :map/custom-1}
    ;; Where a cue, an item, a track or a clip goes (zones plan Z4): as a
    ;; column's default, they re-route it, and can make it reach the audience

@@ -331,7 +331,8 @@
 
 (defn- map-frames-once
   "Apply f once per distinct frame object, so a picture placed under two
-   keys stays one picture and a laser draws it once. Omit empty frames."
+   keys stays one picture, which a laser draws once in each half it is in
+   (routing.compose). Omit empty frames."
   [frames-by-key f]
   (let [done (java.util.IdentityHashMap.)]
     (reduce-kv

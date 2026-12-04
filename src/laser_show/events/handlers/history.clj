@@ -313,6 +313,7 @@
    :zone-maps/add-lane "Edit Zone Map"
    :zone-maps/remove-lane "Edit Zone Map"
    :zone-maps/set-override "Edit Zone Map"
+   :zone-maps/set-past-lanes "Edit Zone Map"
    :zone-maps/delete "Delete Zone Map"
    :zone-map/set-pad-bar "Change Pad Timing"
    :zone-map/clear-control "Clear Control"

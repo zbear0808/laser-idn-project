@@ -85,7 +85,7 @@
   (is (= "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."
          (tooltip-of "#pattern-chip-cue")))
   (is (= ["None" "Alternate   A ⇄ B" "Chase   across every laser" "Ping-pong   across every laser"
-          "Random   across every laser" "Shift   A → B → C → D" "Swap   A ⇄ B (what's in them)" "" "Step grid…" "Edit pattern…"]
+          "Random   across every laser" "Shift   A → B" "Swap   A ⇄ B (what's in them)" "" "Step grid…" "Edit pattern…"]
          (item-texts "#pattern-chip-cue")))
   (testing "a style adds its preset, on the cue's clock"
     (fire-item! "#pattern-chip-cue" "Alternate   A ⇄ B")
@@ -116,6 +116,17 @@
       (ui/assert-text! "#pattern-chip-cue" "Swap · A ⇄ B")
       (is (nil? (cue-pattern)) "the cue it was copied from keeps its own"))))
 
+(deftest footer-chip-menu-names-the-zones-test
+  (testing "zones revisions ZV3: the styles' lanes say A and B by their names"
+    (events/write-state! update-in [:zones :labels] assoc :zone/a "Drops" :zone/b "Fans")
+    (open-editor! 0 0)
+    (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
+    (let [expected ["None" "Alternate   Drops ⇄ Fans" "Chase   across every laser" "Ping-pong   across every laser"
+                    "Random   across every laser" "Shift   Drops → Fans" "Swap   Drops ⇄ Fans (what's in them)" ""
+                    "Step grid…" "Edit pattern…"]]
+      (ui/wait-for! #(= expected (item-texts "#pattern-chip-cue")))
+      (is (= expected (item-texts "#pattern-chip-cue"))))))
+
 (deftest pattern-window-shows-the-fold-test
   (lasers! 3)
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
@@ -143,9 +154,9 @@
     (ui/wait-for! #(= "Under Unison every zone is All, so this pattern doesn't move." (ui/node-text "#zone-pattern-fold")))
     (events/write-state! assoc-in [:zone-map :active] :map/left-right))
   (testing "a place added from the lane's + menu"
-    (fire-item! "#zone-pattern-lane-add" "New zone (C → Left)")
+    (fire-item! "#zone-pattern-lane-add" "New zone (C → nothing ⚠)")
     (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (get-in (cue-pattern) [:params :zones])))
-    (ui/wait-for! #(= ["A → Left" "B → Right" "C → Left"] (texts "#zone-pattern-lane .zone-pattern-place-name"))))
+    (ui/wait-for! #(= ["A → Left" "B → Right" "C → nothing ⚠"] (texts "#zone-pattern-lane .zone-pattern-place-name"))))
   (testing "and taken out with its ×"
     (ui/click! (ui/robot) "#zone-pattern-place-remove-2")
     (ui/wait-for! #(= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones]))))
@@ -465,7 +476,7 @@
     (fire-item! "#pattern-chip-cue" "Edit pattern…")
     (ui/wait-for! window-open?)
     (ui/wait-for! #(some? (ui/query "#zone-pattern-lane-add")))
-    (fire-item! "#zone-pattern-lane-add" "New zone (C → Left)")
+    (fire-item! "#zone-pattern-lane-add" "New zone (C → nothing ⚠)")
     (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (zones)))
     (ui/focus! robot "#zone-pattern-remove")
     (push! javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/Z)

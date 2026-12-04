@@ -82,16 +82,16 @@
     (is (= {:target :zone/a :from :column :via 2} cue) "the cue has none: its column's")
     (testing "beam-fan: nothing of its own, the column's"
       (is (= {:target :zone/a :from :column :via 2} (items :i1)))
-      (is (= "A · Beams → Left · from column 3" (shown (items :i1)))))
+      (is (= "Beams → Left · from column 3" (shown (items :i1)))))
     (testing "wave: its own"
       (is (= {:target :zone/b :from :item} (items :i2)))
       (is (= "B → Right" (shown (items :i2)))))
     (testing "Pair, a group: its own union"
       (is (= {:target [:zone/a :zone/b] :from :item} (items :i3)))
-      (is (= "A + B → Left + Right" (shown (items :i3)))))
+      (is (= "Beams + B → Left + Right" (shown (items :i3)))))
     (testing "square, in Pair: the group's"
       (is (= {:target [:zone/a :zone/b] :from :group :via :i3 :via-name "Pair"} (items :i4)))
-      (is (= "A + B → Left + Right · from group Pair" (shown (items :i4)))))
+      (is (= "Beams + B → Left + Right · from group Pair" (shown (items :i4)))))
     (testing "star: its own pin"
       (is (= {:target :graphics :from :item} (items :i5)))
       (is (= "Graphics" (shown (items :i5))))))
@@ -102,7 +102,7 @@
                :items [{:type :preset :id :clip :track-id :kick}]}
           {:keys [items tracks]} (targets/explain-cue cue nil nil)]
       (is (= {:target :zone/c :from :track :via :beat :via-name "Beat" :via-folder? true} (items :clip)))
-      (is (= "C → Left · from folder Beat" (shown (items :clip))))
+      (is (= "C → nothing ⚠ · from folder Beat" (shown (items :clip))) "C is past Left / Right's two lanes (zones revisions ZV2)")
       (is (= {:target :zone/c :from :item} (tracks :beat)) "the folder's own")
       (is (= "from folder Beat" (targets/from-text (tracks :kick))) "the track's, from its folder")))
   (testing "nothing set anywhere: All"
@@ -219,11 +219,11 @@
 (deftest badge-text-test
   (testing "06 §8.5's table"
     (doseq [[ts badge tooltip] [[#{:all} nil nil]
-                                [#{:zone/a} {:zones "A" :pins nil} "A · Beams → Left"]
+                                [#{:zone/a} {:zones "Beams" :pins nil} "Beams → Left"]
                                 [#{:zone/a :zone/b} {:zones "A B" :pins nil} "A → Left · B → Right"]
                                 [#{[:zone/a :zone/b]} {:zones "A+B" :pins nil} "A + B → Left + Right"]
                                 [#{:zone/a :zone/b :zone/c :zone/d} {:zones "A–D" :pins nil}
-                                 "A → Left · B → Right · C → Left · D → Right"]
+                                 "A → Left · B → Right · C → nothing ⚠ · D → nothing ⚠"]
                                 [#{:auto/left :auto/right} {:zones nil :pins "L/R"} "Pinned: ignores the zone map"]
                                 [#{:zone/a :graphics} {:zones "A" :pins "Graph…"} "A → Left · Graphics (pinned)"]]]
       (let [n (if (= #{:zone/a} ts) names plain)]
@@ -245,7 +245,7 @@
 
 (deftest ref-name-test
   (is (= "A" (targets/ref-name plain :zone/a)))
-  (is (= "A · Beams" (targets/ref-name names :zone/a)) "a label")
+  (is (= "Beams" (targets/ref-name names :zone/a)) "a name, in place of the letters (Q-Z6 B, zones revisions ZV3)")
   (is (= "B" (targets/ref-name (targets/names groups {:zone/b "  "}) :zone/b)) "a blank one isn't")
   (is (= "Left" (targets/ref-name names :auto/left)))
   (is (= "Laser 2" (targets/ref-name names :auto.laser/p2)))
@@ -253,9 +253,42 @@
   (is (= "All" (targets/ref-name {} :all)) "All even with no groups")
   (is (= "Front (missing)" (targets/ref-name names :front)) "one the show no longer has")
   (testing "a target's text"
-    (is (= "A · Beams → Left" (targets/target-text names left-right :zone/a)))
+    (is (= "Beams → Left" (targets/target-text names left-right :zone/a)))
+    (is (= "Beams + B → Left + Right" (targets/target-text names left-right [:zone/a :zone/b])) "§7.3: a union names its zones too")
     (is (= "B → nothing ⚠" (targets/target-text names {:lanes [:auto/left nil :auto/right]} :zone/b))
         "an empty lane")
-    (is (= "A + Graphics → Left + Graphics" (targets/target-text names left-right [:zone/a :graphics])))
-    (is (= "A + C → Left" (targets/target-text names left-right [:zone/a :zone/c])) "where they go, once")
+    (is (= "Beams + Graphics → Left + Graphics" (targets/target-text names left-right [:zone/a :graphics])))
+    (is (= "Beams + C → Left" (targets/target-text names {:lanes [:auto/left :auto/right :auto/left]} [:zone/a :zone/c]))
+        "where they go, once")
+    (is (= "Beams + C → Left + nothing ⚠" (targets/target-text names left-right [:zone/a :zone/c]))
+        "C, past Left / Right's two lanes, goes nowhere (zones revisions ZV2)")
+    (is (= "C → All" (targets/target-text plain (assoc left-right :past-lanes :all) :zone/c)) "unless Past the lanes sends it")
     (is (nil? (targets/target-text names left-right nil)))))
+
+(deftest zone-name-test
+  (testing "zones revisions ZV3 (Q-Z6 B, §7.3): a zone reads by its name, else by its letters"
+    (is (= "Beams" (targets/zone-name names :zone/a)))
+    (is (= "B" (targets/zone-name names :zone/b)))
+    (is (= "AA" (targets/zone-name plain :zone/aa)))
+    (is (= "Beams" (targets/zone-name (targets/names groups {:zone/a "  Beams "}) :zone/a)) "trimmed")
+    (is (= "B" (targets/zone-name (targets/names groups {:zone/b "  "}) :zone/b)) "a blank name is none")
+    (is (nil? (targets/zone-name names :graphics)) "a ref that isn't a zone")
+    (testing "a name two zones share (a show saved before names were unique) gets the letters, any case"
+      (let [shared (targets/names groups {:zone/a "Beams" :zone/b "beams" :zone/c "Fans"})]
+        (is (= ["Beams (A)" "beams (B)" "Fans"] (mapv #(targets/zone-name shared %) [:zone/a :zone/b :zone/c])))
+        (is (= ["Beams (A)" "beams (B)"] (mapv #(targets/ref-name shared %) [:zone/a :zone/b])) "§7.3")))
+    (testing "where it goes: a zone's place, never its name, picks its lane"
+      (is (= "Beams → Left" (targets/target-text names left-right :zone/a)))
+      (is (= "Fans → Right" (targets/target-text (targets/names groups {:zone/b "Fans"}) left-right :zone/b))))))
+
+(deftest runs-join-only-unnamed-zones-test
+  (testing "zones revisions ZV3 (§7.3): a badge runs three or more unnamed zones in a row into \"A–C\"; a named one stands alone"
+    (let [fans (targets/names groups {:zone/b "Fans"})]
+      (is (= {:zones "A Fans C" :pins nil} (targets/badge fans #{:zone/a :zone/b :zone/c})))
+      (is (= {:zones "A–C" :pins nil} (targets/badge plain #{:zone/a :zone/b :zone/c})) "unnamed: as before")
+      (is (= {:zones "A–C Drops" :pins nil}
+             (targets/badge (targets/names groups {:zone/d "Drops"}) #{:zone/a :zone/b :zone/c :zone/d})))
+      (is (= {:zones "Fanfa…" :pins nil} (targets/badge (targets/names groups {:zone/a "Fanfare"}) #{:zone/a}))
+          "a name cut to 5 letters, as a group's")
+      (is (= {:zones "Fans+C" :pins nil} (targets/badge fans #{[:zone/b :zone/c]})) "a union")
+      (is (= "Fans" (targets/short-name fans :zone/b))))))
