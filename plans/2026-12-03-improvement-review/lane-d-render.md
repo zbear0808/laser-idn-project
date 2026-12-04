@@ -8,15 +8,15 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 ## Start here
 
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
-- The `:calibration` scorecard metric (1.19's first step) lands first, so its baseline is counted on `47434a57`'s source.
-- Next is the `:calibration` metric, then 1.16.
+- The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. 1.16 is built.
+- Next is 1.19's fix: `curve-value` interpolates, identity curves build no LUT.
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
 - **Repro at HEAD** (scratch `repro.clj`): a show playing with `:timeline/tempo-bpm "fast"` beside a good one: `show-time/step` throws ClassCastException at `animation/cue_timing.clj:170` (`(/ bpm 60000.0)`; the tempo from `timeline/playback.clj:22-26`). A loop `{:enabled? true :start nil :duration 4.0}`: NullPointerException at `cue_timing.clj:184`. Both from the first tick: `advance` steps every run in one `update-vals` (`animation/show_time.clj:198-212`), so `tick!` publishes nothing (`services/show_clock.clj:296`, caught at `:351-355` as `[:show-clock]`) and after 250 ms every engine sends empty frames, "Show clock stalled" (`backend/multi_engine.clj:277-281`). The contact sheet can't even be drawn. A NaN parameter darkens its points with no report (`animation/effects.clj:334-336` reports only a throw).
 - **Changes:**
   - **NEW** `cue-timing/finite`: a number as a double when it is finite, else nil. The one coercion: `playback/cue-bpm` takes a locked tempo only when it is a positive finite number, else the global BPM; `update-cue-timing` loops only when the loop's start and duration are finite (a positive duration, as now), else the loop counts as off.
-  - `advance` steps each run in its own try (**NEW** private `advance-run`). A run that throws stays where it is, its clock at now-ms, and its key goes in the runtime's **NEW** `:failed {key message}` (show clock thread only; never app state, saved or undone). `pending-reports` sends `{:event/type :show-clock/run-failed :cell k :message m}` (**NEW** event) for each failing key, at most every 250 ms (`due-reports`), and once with `:message nil` when it no longer fails (it advances again, or its run went). `step` stays pure; `tick!` dispatches the reports as now (`show_clock.clj:329`).
+  - `advance` steps each run in its own try (**NEW** private `advance-run`). A run that throws stays where it is, its clock at now-ms, and its key goes in the runtime's **NEW** `:failed {key message}`, absent when none (show clock thread only; never app state, saved or undone). `pending-reports` sends `{:event/type :show-clock/run-failed :cell k :message m}` (**NEW** event) for each failing key, at most every 250 ms (`due-reports`), and once with `:message nil` when it no longer fails (it advances again, or its run went). `step` stays pure; `tick!` dispatches the reports as now (`show_clock.clj:329`).
   - The handler (`events/handlers/timing.clj`, routed by the `show-clock` domain, `events/handlers.clj:64`) returns the **NEW** effect `:output/error {:key [:run k] :message m}` (`events/core.clj`, lane A's file): `output-errors/report!`, rate-limited as every output error is, or with `:message nil` `ok!`.
   - `make-effect-transducer` reports a NaN parameter (a NaN, or one in a modulator's numbers or a keyframe's) under **NEW** `[:effect-params id]`, as a thrown one is under `[:effect id]`, and clears it once there is none. The effect still runs: its points still go dark at the sanitizer, so no light changes. Not `[:effect id]`: the chain's `ok!` clears that every frame, and `report-skips!` would call the effect skipped.
 - **Rule to keep:** a good cue moves and draws exactly as before; a bad one never stops another; `step` reads no clock and writes nothing; reports are deduplicated as now.
@@ -25,7 +25,11 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 
 ### As built
 
-Nothing yet.
+- **Commits:** `8e7985b4` the coercion (`cue-timing/finite`, `playback/cue-bpm`, `update-cue-timing`); `371ab115` the per-run catch, `:failed`, `:show-clock/run-failed` and its handler, the `:output/error` effect; `7ae66bc1` the NaN report (`[:effect-params id]`); `64577538` the walk's malform step and its check.
+- **Tests:** the six named ones failed first (26 failures, 8 errors; the walk's three default seeds each shrank to `[malform, tick]`, a ClassCastException or an NPE). After: show-time, cue-timing, playback, timing-handlers, effects, transport-walk (default seeds), effects-coverage, registry-property (default seeds), show-clock, multi-engine, legacy-shows, contact-sheet and frame-service tests: 290 tests, 2,597 assertions, 0 failures. A planted catch around all the runs at once fails the walk ("the run at [1 0] stopped moving").
+- **Scorecard** (escape analysis off): chain-1fx 320,386, chain-4fx 1,972,714 and calibration 1,403,410 before and after (the NaN scan allocates nothing); tick 10,362,198 → 10,362,374 (+176 B: the per-run catch's volatile and closure). kondo clean; the reflection check passes at its baseline.
+- **Sheets:** `1.16-good-show-*` and `1.16-grid-cue-*` are byte-identical at `47434a57` and `64577538`. `1.16-string-tempo`: at `47434a57` it can't be drawn (ClassCastException in `cue-ticks`); at `64577538` the show draws at the global BPM.
+- **Left out:** the global BPM `[:timing :bpm]` is saved in the show (`state/persistent.clj:73`) and `step` reads it with `double` (`animation/show_time.clj`, `step`), so text there would still stop the clock: not a cue's number, and a load-time check is 02's.
 
 ## 1.19 · Identity calibration is the identity (03 #2, #3; QW3, MR2 step 1)
 
