@@ -297,8 +297,8 @@
 (defn create-engine-for-projector
   "Create a streaming engine for a specific projector, sending through its
    output driver with the config driver/projector-config gives it, at its
-   scan rate kept in its driver's range (scan-rate/of-projector), as its
-   routing keeps it (04 #3).
+   scan rate lowered to its driver's maximum (scan-rate/of-projector), as
+   its routing has it (04 #3, decision 32).
    
    Args:
    - projector-id: The projector's ID keyword

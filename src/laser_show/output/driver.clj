@@ -369,10 +369,11 @@
 (defn clamp-scan-rate
   "rate (pts/s) through stream/clamp-scan-rate, then into the driver's
    :capabilities :scan-rate :min–:max when its descriptor says one (01 §1);
-   nil unless rate is a finite number: scan-rate/clamp, which the engine
-   and the routing keep a projector's rate with too."
+   nil unless rate is a finite number: what an edit of the setting stores
+   (scan-rate/clamp-to-range). What the engine and the routing run a stored
+   rate at is lowered to the :max only (scan-rate/clamp, decision 32)."
   [descriptor rate]
-  (scan-rate/clamp descriptor rate))
+  (scan-rate/clamp-to-range descriptor rate))
 
 (defn default-scan-rate
   "The scan rate a new projector of the driver starts with: its

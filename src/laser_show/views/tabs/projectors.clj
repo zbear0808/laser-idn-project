@@ -177,18 +177,19 @@
     :else (missing-driver-cells row driver config)))
 
 (defn- runs-at-note
-  "What a projector whose scan rate is stored outside its driver's range
-   runs at (scan-rate/of-projector, as its engine and routing do), after
-   the field, which shows the stored rate that typing replaces; the range
-   in its tooltip (04 #3)."
+  "What a projector whose stored scan rate it doesn't run at runs at
+   (scan-rate/of-projector, as its engine and routing do: one above its
+   driver's maximum, or outside the core's 1,000–100,000; one under the
+   driver's minimum runs as stored, decision 32), after the field, which
+   shows the stored rate that typing replaces; why in its tooltip (04 #3)."
   [descriptor runs-at]
   {:fx/type :label
    :id "projector-scan-rate-runs-at"
    :text (str "runs at " runs-at)
    :tooltip {:fx/type :tooltip
-             :text (str "Its output driver takes " (scan-rate/clamp descriptor stream/MIN_SCAN_RATE)
-                        "–" (scan-rate/clamp descriptor stream/MAX_SCAN_RATE) " pts/s, so this projector runs at "
-                        runs-at ". A rate typed here is kept in that range.")
+             :text (str "Its output driver goes up to " (scan-rate/clamp descriptor stream/MAX_SCAN_RATE)
+                        " pts/s, and no projector runs outside " stream/MIN_SCAN_RATE "–" stream/MAX_SCAN_RATE
+                        ", so this one runs at " runs-at ". A rate typed here is kept in the driver's range.")
              :wrap-text true
              :max-width 320}
    :style-class ["label-warning"]})
@@ -198,9 +199,9 @@
    rows each, as driver-fields/grid-cells, whose second is a field's
    problem): name, its output driver (read only: it is set when the
    projector is added, OD-11) and the driver's settings (IDN's host and
-   port, or another driver's fields), scan rate (kept in the driver's
-   range, and what it runs at when the stored one isn't: runs-at-note),
-   service info."
+   port, or another driver's fields), scan rate (an edit kept in the
+   driver's range; what it runs at when that isn't the stored rate:
+   runs-at-note), service info."
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
