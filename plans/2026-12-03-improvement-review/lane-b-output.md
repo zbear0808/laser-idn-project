@@ -12,7 +12,7 @@ Lane B of the 2026-12-03 improvement review (`00-overview.md` § 3, § 4; `04-ou
 3. **1.4** · the scan rate stays in the driver's range (tier 1, tightening: `Safety-reviewed:`);
 4. **0.5** · the scorecard counts each projector's path (tier 0, baselines only).
 
-Items 1.15 and 0.4 are built (their As built below). Next is item 1.4: the contact sheet before, then its failing tests.
+Items 1.15, 0.4 and 1.4 are built (their As built below). Next is item 0.5: the three scorecard metrics and their baselines.
 
 Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEEDS=200 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` in the background (items 1.15 and 0.4 change the walk), the full unit and UI suites on the merged tree, and the `^:timing` walk (`output-runtime-walk-timing-test`) once no lane runs. Expected meeting points: `scorecard_test.clj` and `scorecard.edn` with lane D's `:calibration`; `routing/rig.clj` with `zones-revisions/zv0`.
 
@@ -85,6 +85,12 @@ Owed by the integrator (none run here: the machine is shared): `OUTPUT_WALK_SEED
 **Frames:** a contact sheet before (at `47434a57`) and after: P4's laser with `:fit {:min-fps 60 :dim? true :point-floor 1.0}` and a 1,000-point circle, next to an IDN laser at 60,000. Expected: the P4 laser's sent row dims to half after (30,000 pts/s is 30 fps), the IDN laser's doesn't change. `zones-revisions/zv0` also changes `routing/rig.clj`: the change there stays small, in a commit of its own.
 
 ### As built
+- `ba677b72` refactor: **NEW** `laser-show.output.scan-rate` (`clamp`, `of-projector`); `driver/clamp-scan-rate` calls `scan-rate/clamp`.
+- `ee548180` the routing, a commit of its own: `routing-inputs`' `:drivers`, `routing-keys`, `routing`'s `:scan-rate` (`routing/rig.clj:380-397`, `:450`); `routing/` no longer requires `idn.stream`.
+- `83471c3c` the engine: `create-engine-for-projector` (`backend/multi_engine.clj:327`).
+- Before the fix the engine test failed 4 assertions (60,000 in the engine, its `ctx` and the routing; a budget of 3,000), the routing test 2. After: `-n laser-show.backend.multi-engine-test -n laser-show.routing.rig-test -n laser-show.output.driver-test` 104 tests, 2,775 assertions; `compose-test`, `zone-routing-integration-test`, `frame-service-test`, `show-clock-test`, `migration-test`, `reactions-test`, `legacy-shows-test` 178 tests, 70,986 assertions; the walk and `output-lifecycle-test` 40 tests, 353 assertions. 0 failures in each.
+- Contact sheets `debug-output/lane-b-scan-rate-before.png` (`src/` at `47434a57`) and `…-after.png` (at `83471c3c`), copies and the script (`sheet_scan_rate.clj`) in the lane's scratch folder. Before: every row full white, both lasers at 60,000 pts/s, 60 fps. After: Slow 30k's render and sent rows at half brightness (30,000 pts/s, 30 fps, dimmed 50 %); the IDN laser's rows and the Master are unchanged. The render row dims too: the preview cell has the fit guard, from the same routing.
+- kondo clean (one old info at `routing/rig.clj:142`); reflection check passed.
 
 ## Item 0.5 · The scorecard counts each projector's path (04 #14, MR5 step 1)
 
