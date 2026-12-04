@@ -76,10 +76,11 @@
 
 (defn- tap
   "evts, a press, with its release after it at the same timestamp: a
-   message without arguments, a bang (what Bitfocus Companion and QLab send
-   by default), is a tap, as no release follows it
+   message without arguments, a bang (QLab's default, and Companion's
+   action without arguments), is a tap, as no release follows it
    (plans/2026-12-03-improvement-review/05 QW1). The release carries no
-   :value: a bang has none to give."
+   :value: a bang has none to give. A press with an argument that no
+   release follows (Companion's /x 1) still holds until a release comes."
   [[press :as evts]]
   (cond
     (events/note-on? press) (conj evts (assoc press :type :note-off :velocity 0.0))

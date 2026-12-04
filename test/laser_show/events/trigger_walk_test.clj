@@ -8,8 +8,8 @@
    [4 1]), a While-held effect cell ([1 3]) and a While-held show, which
    only their momentary keys and clicks start (no vibe plays them), and
    bindings on MIDI notes (two channels), OSC buttons, bangs (messages
-   without arguments, as Companion and QLab send by default) and an
-   unmapped fader, gamepad buttons and keys.
+   without arguments: QLab's default, and Companion's action without
+   arguments) and an unmapped fader, gamepad buttons and keys.
 
    The steps: a control's press or release (two in ten MIDI or OSC
    releases lost on the way, and keys that are down pressed again), a
@@ -32,17 +32,22 @@
      started it;
    - I-2: no activation outlives its source's retire (:trigger/retire);
    - I-3: a press is dropped only while what its key's last press started
-     is still held (a role the engine, or its pulse, holds from an input;
-     BLACKOUT, which holds nothing, until its key's release; a While-held
-     cell or show playing; a While-held effect cell on), and plays the
-     key's binding otherwise;
+     is still held (a role an input holds, by the engine's hold or the held
+     pulse of a press that played nothing; BLACKOUT, which holds nothing,
+     until its key's release; a While-held cell or show playing; a
+     While-held effect cell on), and plays the key's binding otherwise. The
+     walk judges it by its own record of what each key's last press holds,
+     read off the event that press sent (c-follow-presses), and the keys it
+     records are the ones the app keeps an activation for;
    - I-4: an input with no binding and no activation changes no root of
      app state but the trigger runtime's bookkeeping (:held-inputs,
      :active-triggers, :last-input-time, which the same review's 05 QW4 and
      QW5 delete), and a control change none at all.
    I-5 (an OSC address toggles a cue at most once per rise from 0) waits
    for its 05 M1 (decision 11 of its 00 §6), and I-6 (nothing plays during
-   BLACKOUT) for decision 9.
+   BLACKOUT) for decision 9. Over the default seeds the walk must also
+   reach each side of I-3, a press dropped while held and one played after
+   its hold ended, and a let-go of the watchdog's.
 
    A failure prints the seed and the steps up to it, then those steps
    shrunk (test-support.walk/shrink), kept on the same invariant. One seed:
@@ -72,7 +77,9 @@
 
 (def ^:private c-steps 1200)
 
-(def ^:private c-seeds (walk/seeds "TRIGGER_FUZZ" [20261203 3 1103]))
+(def ^:private c-default-seeds [20261203 3 1103])
+
+(def ^:private c-seeds (walk/seeds "TRIGGER_FUZZ" c-default-seeds))
 
 (def ^:private c-tick-ms (/ 1000.0 60))
 
@@ -88,9 +95,6 @@
 (def ^:private c-show-id #uuid "00000000-0000-0000-0000-00000000c5e1")
 
 (def ^:private c-show [:show c-show-id])
-
-
-;; The world
 
 (def ^:private c-controls
   "Each control: a :button, a :bang (an OSC message without arguments) or
@@ -182,8 +186,9 @@
   "The walk's world before its first step: app state, show time, the two
    clocks (the show clock's ms, the wall clock inputs and the pipeline are
    timed by), each control as the hand holds it, the gamepad's stick and
-   last poll, the key filter's held keys, and the While-held things a click
-   started."
+   last poll, the key filter's held keys, the While-held things a click
+   started, what each key's last press holds (c-follow-presses) and the
+   walk's counts."
   []
   (let [state (c-world-state)]
     {:state state
@@ -196,10 +201,9 @@
      :pad-baseline {}
      :kb-held {}
      :clicked #{}
+     :presses {}
+     :counts {}
      :trace []}))
-
-
-;; The app's input path, its event thread and the device worker
 
 (def ^:private c-captured
   "What the input mapper hands the app in a step: its dispatch, captured."
@@ -267,11 +271,16 @@
   "world after event through the pipeline (events/ordered-pipeline: :state
    first, then the learn slot's exchange, then the rest in order) at the
    wall clock, and each event it continues with, as the event thread runs
-   them. Each event handled goes on :trace as {:event :before :effects}."
+   them. Each event handled goes on :trace as {:event :before :effects}.
+   The effects it doesn't run must still be ones events/effects registers:
+   in the app cljfx's wrap-effects throws for any other, and so does this,
+   so the walk fails on it with its steps."
   [world event]
   (let [state (:state world)
         result (events/ordered-pipeline (assoc event :state state :time (long (:wall-ms world))))
         entries (if (map? result) (seq result) result)]
+    (when-let [k (first (remove #(contains? events/effects %) (map key entries)))]
+      (throw (ex-info (str (:event/type event) " returned " k ", an effect events/effects doesn't register") {:effect k})))
     (reduce (fn [w [k v]]
               (case k
                 :state (assoc w :state v)
@@ -311,9 +320,6 @@
   (let [world (c-handle world event)
         id (get-in (:state world) path)]
     (cond-> world id (c-handle (assoc answer :request-id id)))))
-
-
-;; The sources
 
 (defn- c-midi!
   "msg (midi-clj's) to the MIDI input's handler (midi/create-midi-handler),
@@ -413,9 +419,6 @@
        :osc (do (c-osc! state (fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
        :gamepad (c-poll world)
        :keyboard (c-key-filter world (:id key) down?)))))
-
-
-;; The steps
 
 (defn- c-control
   "world after a step on control id: a bang sends its message; a button
@@ -591,9 +594,6 @@
   (let [state (:state world)]
     (update world :clicked #(into #{} (filter (fn [[grid cell]] (if (= :fx grid) (c-fx-on? state cell) (c-playing? state cell)))) %))))
 
-
-;; The invariants
-
 (defn- c-check-held
   "I-1: a While-held cue cell, effect cell or show that plays has a key
    holding it (its momentary activation, the key down or its release lost
@@ -621,50 +621,112 @@
         :when (= source (:source k))]
     (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " source "'s retire")))
 
-(defn- c-live?
-  "Does action, a key's activation, still hold what its press started in
-   state: a role the engine holds from an input, or whose pulse an input
-   holds, and BLACKOUT, which holds nothing, while its key's activation
-   stands; a While-held cue cell or show still playing; a While-held effect
-   cell still on?"
-  [state {:keys [type role target behavior]}]
+(defn- c-held-by
+  "What a press that played holds until its key's release, read off the
+   event it sent rather than its binding: the While-held cue cell
+   ({:cell}), effect cell ({:fx}) or show ({:show}) its momentary press
+   started, a role ({:role}), or nothing ({})."
+  [{:keys [event/type col row show-id role] :as event}]
   (case type
-    :vibe (or (= :blackout role)
-              (= :input (get-in state [:vibe-runtime :held role :src]))
-              (and (true? (get-in state [:playback :pulses role :held?]))
-                   (= :input (get-in state [:playback :pulses role :src]))))
-    (:trigger-cue :toggle-show) (and (= :momentary behavior) (c-playing? state target))
-    :trigger-effect (and (= :momentary behavior) (c-fx-on? state target))
-    false))
+    :grid/activate-cell {:cell [col row]}
+    :effects/toggle-cell (if (true? (:fx/event event)) {:fx [col row]} {})
+    :timeline/play (if (contains? event :from) {:show [:show show-id]} {})
+    :vibe/press {:role role}
+    {}))
 
-(defn- c-check-presses
-  "I-3 for each press the pipeline took in a step: while its key's
-   activation still holds what it started, nothing plays and the activation
-   stays; else the press plays the key's binding, which becomes its
-   activation (unbound, the stale one goes)."
-  [trace]
-  (keep (fn [{:keys [event before effects]}]
-          (let [input (:input-event event)]
-            (when (and (= :trigger/input (:event/type event))
-                       (or (input-events/note-on? input) (input-events/trigger? input)))
-              (let [k (c-key-of input)
-                    held (get-in before [:trigger-runtime :activations k])
-                    bound (get-in before [:config :input :trigger-map k])
-                    after (get-in (or (:state effects) before) [:trigger-runtime :activations k])
-                    played (get-in effects [:dispatch :source-trigger])]
-                (cond
-                  (and held (c-live? before held))
-                  (when (or played (not= held after))
-                    (str "I-3: a press of " (pr-str k) " played while " (pr-str held) " still held"))
+(defn- c-still-held?
+  "Does what a key's last press holds (c-held-by) still hold in state, by
+   the rule: a While-held cell or show while it plays, a While-held effect
+   cell while it is on, a role while an input holds it (the engine's hold,
+   else the held pulse of a press that played nothing), BLACKOUT until the
+   key's release?"
+  [state {:keys [cell fx show role]}]
+  (cond
+    cell (c-playing? state cell)
+    show (c-playing? state show)
+    fx (c-fx-on? state fx)
+    (= :blackout role) true
+    role (= :input (or (get-in state [:vibe-runtime :held role :src])
+                       (when (true? (get-in state [:playback :pulses role :held?]))
+                         (get-in state [:playback :pulses role :src]))))
+    :else false))
 
-                  bound
-                  (when-not (and (= bound played) (= bound after))
-                    (str "I-3: a press of " (pr-str k) " didn't play its binding " (pr-str bound)
-                         (when held (str ": " (pr-str held) " held nothing any more"))))
+(defn- c-follow-presses
+  "[presses problems counts] after a step's trace. presses is the walk's
+   own record of what each key's last press holds (c-held-by), from the
+   event the press sent until the key's release reaches the pipeline, its
+   source is retired, or New or Open gives the show another document. I-3
+   for each press the pipeline took: while what the key's last press holds
+   still holds (c-still-held?), the press plays nothing and the key's
+   activation stays (counted :dropped); else it plays the key's binding,
+   which becomes its activation (counted :replayed when it ends a hold that
+   ended without its release), or, the key unbound, the activation goes. A
+   watchdog report that lets go of a role counts :let-go."
+  [presses trace counts]
+  (reduce
+   (fn [[presses problems counts] {:keys [event before effects]}]
+     (let [{:keys [event/type role reason]} event
+           input (:input-event event)
+           k (some-> input c-key-of)
+           after (or (:state effects) before)]
+       (cond
+         (not= (get-in before [:project :document-id]) (get-in after [:project :document-id]))
+         [{} problems counts]
 
-                  after
-                  (str "I-3: a press of unbound " (pr-str k) " left the activation " (pr-str after)))))))
-        trace))
+         (= :trigger/retire type)
+         [(into {} (remove #(= (:source event) (:source (key %)))) presses) problems counts]
+
+         (and (= :vibe/release type) (= :watchdog reason))
+         [presses problems (cond-> counts
+                             (or (not= (get-in before [:vibe-runtime :held role]) (get-in after [:vibe-runtime :held role]))
+                                 (not= (get-in before [:playback :pulses role :held?]) (get-in after [:playback :pulses role :held?])))
+                             (update :let-go (fnil inc 0)))]
+
+         (not= :trigger/input type)
+         [presses problems counts]
+
+         (or (input-events/note-off? input) (input-events/trigger-release? input))
+         [(dissoc presses k) problems counts]
+
+         :else
+         (let [held (get presses k)
+               bound (get-in before [:config :input :trigger-map k])
+               activation (get-in before [:trigger-runtime :activations k])
+               activation' (get-in after [:trigger-runtime :activations k])
+               sent (:dispatch effects)]
+           (cond
+             (and held (c-still-held? before held))
+             [presses
+              (cond-> problems
+                (or sent (not= activation activation'))
+                (conj (str "I-3: a press of " (pr-str k) " played while what its last press holds, "
+                           (pr-str held) ", is still held")))
+              (update counts :dropped (fnil inc 0))]
+
+             bound
+             [(assoc presses k (c-held-by sent))
+              (cond-> problems
+                (not (and (= bound (:source-trigger sent)) (= bound activation')))
+                (conj (str "I-3: a press of " (pr-str k) " didn't play its binding " (pr-str bound)
+                           (when held (str ": what its last press held, " (pr-str held) ", is held no more")))))
+              (cond-> counts held (update :replayed (fnil inc 0)))]
+
+             :else
+             [(dissoc presses k)
+              (cond-> problems
+                activation' (conj (str "I-3: a press of unbound " (pr-str k) " left the activation " (pr-str activation'))))
+              counts])))))
+   [presses [] counts]
+   trace))
+
+(defn- c-check-activations
+  "I-3's bookkeeping: the keys whose last press played and wasn't let go
+   of (the walk's record) are the keys with an activation."
+  [presses state]
+  (let [recorded (set (keys presses))
+        activated (set (keys (get-in state [:trigger-runtime :activations])))]
+    (when (not= recorded activated)
+      [(str "I-3: the walk saw presses of " (pr-str recorded) " unreleased, the app keeps activations of " (pr-str activated))])))
 
 (defn- c-unbound?
   "Is step an input with no binding and no activation for its key in state
@@ -692,9 +754,6 @@
         (seq changed) (conj (str "I-4: an unbound input changed " (vec (sort changed))))
         (not (identical? (get-in before [:trigger-runtime :activations]) (get-in after [:trigger-runtime :activations])))
         (conj "I-4: an unbound input changed the activations")))))
-
-
-;; The generator
 
 (defn- c-one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
@@ -774,9 +833,6 @@
           (< r 903) {:kind :wall :ms (c-one-of rng [-3600000 120000])}
           :else {:kind :control :id (c-one-of rng c-control-ids)}))))
 
-
-;; The walk
-
 (defn- c-take-step
   "[world' problems] after step, dt ms after the one before it."
   [world step dt]
@@ -785,18 +841,20 @@
           before (:state world)
           unbound? (c-unbound? before step)
           world (c-forget-clicks (c-take world step))
-          after (:state world)]
-      [(assoc world :next (:next step))
+          after (:state world)
+          [presses press-problems counts] (c-follow-presses (:presses world) (:trace world) (:counts world))]
+      [(assoc world :next (:next step) :presses presses :counts counts)
        (concat (c-check-held world)
                (c-check-retires (:trace world) after)
-               (c-check-presses (:trace world))
+               press-problems
+               (c-check-activations presses after)
                (when unbound? (c-check-unbound before after (= :cc (:kind step)))))])
     (catch Throwable e
       [world [(str "exception: " e)]])))
 
 (defn- c-walk
-  "nil, or {:seed :step :problems :prefix} for the first step that breaks
-   an invariant or throws."
+  "{:seed :step :problems :prefix} for the first step that breaks an
+   invariant or throws, else {:counts} (c-follow-presses') of the walk."
   [seed]
   (c-fresh
    (fn []
@@ -804,14 +862,15 @@
        (loop [world (c-new-world)
               i 0
               prefix []]
-         (when (< i c-steps)
+         (if (< i c-steps)
            (let [step (c-next-step rng world)
                  dt (.nextInt rng (if (:quick? step) 140 300))
                  prefix (conj prefix (-> step (dissoc :next) (assoc :dt dt)))
                  [world' problems] (c-take-step world step dt)]
              (if-let [problems (seq (remove nil? problems))]
                {:seed seed :step i :problems problems :prefix prefix}
-               (recur world' (inc i) prefix)))))))))
+               (recur world' (inc i) prefix)))
+           {:counts (:counts world)}))))))
 
 (defn- c-replay
   "nil, or {:step :problems} for the first of the recorded steps that breaks
@@ -836,17 +895,44 @@
 (deftest trigger-layer-invariants-hold-test
   (c-with-input-path
    (fn []
-     (doseq [seed c-seeds]
-       (let [failure (c-walk seed)]
-         (when failure
-           (let [{shrunk :steps again :failure} (walk/shrink (:prefix failure) c-replay
-                                                             {:same? #(= (c-problem-kind (first (:problems %1)))
-                                                                         (c-problem-kind (first (:problems %2))))})]
-             (println (str "TRIGGER FUZZ FAILURE, seed " seed " (TRIGGER_FUZZ_SEED=" seed "), step " (:step failure) ":\n"
-                           (str/join "\n" (:problems failure))
-                           "\nShortest failing prefix (" (count (:prefix failure)) " steps):\n"
-                           (pr-str (:prefix failure))
-                           "\nShrunk to " (count shrunk) " steps"
-                           (if again (str ", failing with: " (first (:problems again))) ", which didn't fail again when replayed")
-                           ":\n" (pr-str shrunk)))))
-         (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))))
+     (let [counts (reduce
+                   (fn [counts seed]
+                     (let [{:keys [problems] :as result} (c-walk seed)]
+                       (when problems
+                         (let [{shrunk :steps again :failure} (walk/shrink (:prefix result) c-replay
+                                                                           {:same? #(= (c-problem-kind (first (:problems %1)))
+                                                                                       (c-problem-kind (first (:problems %2))))})]
+                           (println (str "TRIGGER FUZZ FAILURE, seed " seed " (TRIGGER_FUZZ_SEED=" seed "), step " (:step result) ":\n"
+                                         (str/join "\n" problems)
+                                         "\nShortest failing prefix (" (count (:prefix result)) " steps):\n"
+                                         (pr-str (:prefix result))
+                                         "\nShrunk to " (count shrunk) " steps"
+                                         (if again (str ", failing with: " (first (:problems again))) ", which didn't fail again when replayed")
+                                         ":\n" (pr-str shrunk)))))
+                       (is (nil? problems) (str "seed " seed ": " (first problems)))
+                       (merge-with + counts (:counts result))))
+                   {}
+                   c-seeds)]
+       (when (= c-default-seeds c-seeds)
+         (doseq [[k what] [[:dropped "presses dropped while what their last press held still held"]
+                           [:replayed "presses that played after the hold of their last press had ended"]
+                           [:let-go "holds the watchdog let go of"]]]
+           (is (pos? (get counts k 0)) (str "the default seeds reach no " what))))))))
+
+(deftest every-effect-key-is-registered-test
+  ;; c-handle checks it for every event of every step of the walk; here,
+  ;; that it does
+  (c-with-input-path
+   (fn []
+     (c-fresh
+      (fn []
+        (let [world (c-new-world)
+              press {:event/type :trigger/input
+                     :input-event {:type :note-on :source :midi :channel 0 :note 60 :velocity 1.0 :timestamp 1}}
+              handle triggers/handle]
+          (with-redefs [triggers/handle (fn [event]
+                                          (cond-> (handle event)
+                                            (= :trigger/input (:event/type event)) (assoc :a-walk/unregistered true)))]
+            (is (thrown-with-msg? clojure.lang.ExceptionInfo #":trigger/input returned :a-walk/unregistered"
+                                  (c-handle world press))))
+          (is (c-playing? (:state (c-handle world press)) [0 1]) "the registered ones pass")))))))

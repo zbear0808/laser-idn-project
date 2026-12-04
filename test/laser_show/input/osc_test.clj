@@ -38,7 +38,7 @@
   (is (= [:trigger :trigger-release] (mapv :type (osc/osc-msg->events (fx/osc-msg "/go") {})))))
 
 (deftest a-message-without-arguments-is-a-tap-test
-  (testing "an unmapped address (Companion's and QLab's default): a press, then its release at the same time"
+  (testing "an unmapped address (QLab's default, and Companion's action without arguments): a press, then its release at the same time"
     (let [[press release :as evts] (osc/osc-msg->events (fx/osc-msg "/go") {})]
       (is (= [[:trigger "/go" :pressed] [:trigger-release "/go" :released]] (mapv (juxt :type :id :state) evts)))
       (is (= (:timestamp press) (:timestamp release)))

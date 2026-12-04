@@ -567,10 +567,6 @@
       (is (some? (playing on [2 0])))
       (is (nil? (playing off [2 0])) "the second bang toggles C1 off"))))
 
-;; A press is a repeat only while what its key's last press started is
-;; still held (plans/2026-12-03-improvement-review/05 QW1): once that ended
-;; some other way, the press plays
-
 (deftest a-press-after-the-watchdog-let-go-plays-test
   (let [k {:source :midi :channel 0 :note 36}
         t0 1000000
@@ -629,7 +625,7 @@
     (doseq [[what before s] [["a bang (no arguments)" s0 once] ["another, later" once later]]]
       (testing what
         (is (= (inc (cue-pulse before)) (cue-pulse s)) "A1 started")
-        (is (nil? (playing s [0 0])) "and let go in the same turn: a bang is a tap")
+        (is (nil? (playing s [0 0])) "and let go of at once: a bang is a tap")
         (is (empty? (activations s)))))))
 
 (defn- disconnected
@@ -767,14 +763,11 @@
             (is (some? (playing s [1 0])) "B1 plays on")
             (is (effect-on? s [2 3]) "C4 stays on")))))))
 
-
-;; What a key can make the app do: action-event's table, pinned
-;; (plans/2026-12-03-improvement-review/02 #2, Q2)
-
 (def ^:private c-performer-events
   "Every event a binding's press, its release or its retire may send: what
-   a performer plays. A row of the table that sends anything else fails
-   trigger-actions-send-only-performer-events-test."
+   a performer plays (the trigger table's pin,
+   plans/2026-12-03-improvement-review/02 #2, Q2). A row of the table that
+   sends anything else fails trigger-actions-send-only-performer-events-test."
   #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
