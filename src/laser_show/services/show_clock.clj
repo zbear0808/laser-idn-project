@@ -233,9 +233,10 @@
       [cache (or (:routing cache) no-routing)])))
 
 (defn- vibe-step
-  "[runtime reports]: vibe mode's reports, auto-advance's (vibes.rotation/due)
-   and the stuck-key guard's (vibes.watchdog/due, with the tick's presses),
-   on app state's time base, the wall clock, each at most every
+  "[runtime reports]: vibe mode's reports, auto-advance's (vibes.rotation/due,
+   on app state's time base, the wall clock) and the stuck-key guard's
+   (vibes.watchdog/due: HIT, ACCENT and FLASH by their presses' ages in the
+   tick's pulse view, VIBE by the wall clock), each at most every
    report-interval-ms by the runtime's :vibe-sent."
   [runtime state pulses now-ms]
   (let [wall-ms (System/currentTimeMillis)

@@ -218,28 +218,41 @@
        :dispatch (assoc event :source-trigger action :source-input input-event)}
       {:state next-state})))
 
-(defn- as-release
-  "The release of input-event's key, a press."
-  [input-event]
-  (case (:type input-event)
-    :note-on (assoc input-event :type :note-off)
-    :trigger (assoc input-event :type :trigger-release :state :released)
-    input-event))
-
-(defn- holds?
-  "Does action, played by input-event (a press), hold something until its
-   key's release: a momentary cell, a vibe role?"
-  [action input-event]
-  (some? (action-event action (as-release input-event))))
+(defn still-holds?
+  "Does action, a key's activation, still hold what its press started, in
+   state: a role the engine holds from an input ([:vibe-runtime :held role
+   :src] :input), or whose pulse an input holds (a press that played
+   nothing); a While-held cue cell or show still in [:playback
+   :active-cues]; a While-held effect cell still :active?. BLACKOUT toggles
+   and holds nothing to end, yet holds until its key's release: an OSC
+   fader learned for it presses with every message, and would toggle it
+   with each one (plans/2026-12-03-improvement-review/05 #1, until its M1).
+   Any other action holds nothing."
+  [state {:keys [type role target behavior]}]
+  (let [momentary? (= :momentary behavior)
+        playing? #(contains? (get-in state [:playback :active-cues]) %)]
+    (case type
+      :vibe (or (= :blackout role)
+                (= :input (get-in state [:vibe-runtime :held role :src]))
+                (and (true? (get-in state [:playback :pulses role :held?]))
+                     (= :input (get-in state [:playback :pulses role :src]))))
+      :trigger-cue (and momentary? (vector? target) (let [[col row] target] (playing? [col row])))
+      :trigger-effect (and momentary? (vector? target)
+                           (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))
+      :toggle-show (and momentary? (some? (shows/key-show-id target)) (playing? target))
+      false)))
 
 (defn handle-input
   "A press plays what its key is bound to now and keeps it as the key's
    activation; the key's release ends that, whatever the key is bound to by
    then, and with no activation ends nothing (resolve-action). A press of a
-   key whose activation still holds something (a press again, no release
-   between: a repeat) plays nothing, and the release ends the first press's
-   action. A press after one that held nothing (a toggled cue, a tap; an
-   OSC address that never sends a release) plays as a new one."
+   key whose activation still holds what it started (still-holds?: a press
+   again with no release between, a repeat) plays nothing, and the release
+   ends the first press's action. Any other press plays as a new one: after
+   a press that held nothing (a toggled cue, a tap), or one whose hold ended
+   without its release (the watchdog let go of the role, a click stopped
+   the cell, BLACKOUT went on), whose stale activation the new one
+   replaces."
   [{:keys [state input-event time]}]
   (let [key (lookup-key input-event)
         held (some->> key (activation state))]
@@ -251,7 +264,7 @@
         (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil time)
         :else {})
 
-      (and held (holds? held input-event))
+      (and held (still-holds? state held))
       {}
 
       :else

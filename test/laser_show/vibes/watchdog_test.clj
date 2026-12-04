@@ -2,7 +2,9 @@
   "laser-show.vibes.watchdog: a role held for :max-hold-secs or longer is let
    go of, as a stuck key (plans/2026-11-18-vibe-mode/07@f4139d43 §7, the watchdog
    table). The starter cues and vibes, the limit 60 s; presses at 1000 ms,
-   through the engine as the pipeline would hand them on."
+   through the engine as the pipeline would hand them on. HIT, ACCENT and
+   FLASH are as old as the show clock's pulse view says (c-aged), VIBE by
+   the wall clock."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.templates :as templates]
@@ -23,6 +25,17 @@
 
 (defn- report [role] {:event/type :vibe/release :role role :reason :watchdog})
 
+(defn- c-report
+  "The watchdog's report for role's press in state, as due makes it for
+   HIT, ACCENT and FLASH: with the press's pulse id."
+  [state role]
+  (assoc (report role) :pulse (get-in state [:playback :pulses role :id])))
+
+(defn- c-aged
+  "The show clock's pulse view with role's press held ms."
+  [role ms]
+  {role {:held? true :ms (double ms)}})
+
 (defn- handle
   "state after the watchdog's report for role, handled at t."
   [state rep t]
@@ -35,18 +48,18 @@
   (let [held (press (starter) :hit 1000)
         {:keys [cell run]} (rt held :voices :hit)]
     (testing "HIT (:decay) held 59 s: nothing"
-      (is (nil? (watchdog/due held 60000 nil))))
+      (is (nil? (watchdog/due held 60000 (c-aged :hit 59000)))))
     (testing "held 60 s or more: one report"
-      (is (= [(report :hit)] (watchdog/due held 61000 nil)))
-      (is (= [(report :hit)] (watchdog/due held 62000 nil)) "every tick, until app state has heard it"))
+      (is (= [(c-report held :hit)] (watchdog/due held 61000 (c-aged :hit 60000))))
+      (is (= [(c-report held :hit)] (watchdog/due held 62000 (c-aged :hit 61000))) "every tick, until app state has heard it"))
     (testing "handled: the hold ends as a cut, and the pad says why"
-      (let [s (handle held (report :hit) 61000)]
+      (let [s (handle held (c-report held :hit) 61000)]
         (is (nil? (rt s :held :hit)))
         (is (nil? (intent s cell)) "held a minute: the cue stops, as a long hold's release does")
         (is (not= run (get-in s [:playback :active-cues cell :run])))
         (is (false? (get-in s [:playback :pulses :hit :held?])) "its pulse is let go")
         (is (= {:role :hit :why :stuck-key} (rt s :problem)))
-        (is (nil? (watchdog/due s 70000 nil)) "nothing more to report")))
+        (is (nil? (watchdog/due s 70000 (c-aged :hit 69000))) "nothing more to report")))
     (testing "FLASH held 61 s: the flash ends, and what its solo flash stepped aside comes back"
       (let [s (-> (starter)
                   (assoc-in [:config :vibes :library :vibe-1 :hit :mode] :sustain)
@@ -54,8 +67,8 @@
                   (press :flash 2000))
             hit-cell (get-in s [:vibe-runtime :duck :hit :cell])]
         (is (some? hit-cell) "the solo flash stepped the HIT aside")
-        (is (= [(report :flash)] (watchdog/due s 62000 nil)))
-        (let [s' (handle s (report :flash) 62000)]
+        (is (= [(c-report s :flash)] (watchdog/due s 62000 (c-aged :flash 60000))))
+        (let [s' (handle s (c-report s :flash) 62000)]
           (is (nil? (rt s' :voices :flash)))
           (is (nil? (intent s' [6 0])) "the flash cue stops")
           (is (some? (intent s' hit-cell)) "the HIT it stepped aside plays again")
@@ -70,11 +83,11 @@
         (is (= {:role :vibe :why :stuck-key} (rt s' :problem)))))
     (testing "the limit is the project's :max-hold-secs; one that is no positive number is 60"
       (let [at (fn [secs] (assoc-in held [:config :vibes :settings :max-hold-secs] secs))]
-        (is (= [(report :hit)] (watchdog/due (at 10) 11000 nil)))
-        (is (nil? (watchdog/due (at 10) 10999 nil)))
-        (is (nil? (watchdog/due (at "10") 11000 nil)))
-        (is (nil? (watchdog/due (at 0) 11000 nil)))
-        (is (= [(report :hit)] (watchdog/due (update-in held [:config :vibes :settings] dissoc :max-hold-secs) 61000 nil))
+        (is (= [(c-report held :hit)] (watchdog/due (at 10) 11000 (c-aged :hit 10000))))
+        (is (nil? (watchdog/due (at 10) 11000 (c-aged :hit 9999))))
+        (is (nil? (watchdog/due (at "10") 11000 (c-aged :hit 10000))))
+        (is (nil? (watchdog/due (at 0) 11000 (c-aged :hit 10000))))
+        (is (= [(c-report held :hit)] (watchdog/due (update-in held [:config :vibes :settings] dissoc :max-hold-secs) 61000 (c-aged :hit 60000)))
             "a project saved before the setting")))))
 
 (deftest sustain-is-not-a-hold-test
@@ -87,18 +100,23 @@
 
 (deftest released-once-test
   (let [held (press (starter) :hit 1000)
-        s (handle held (report :hit) 61000)]
+        rep (c-report held :hit)
+        s (handle held rep 61000)]
+    (is (nil? (rt s :held :hit)))
     (testing "the same report again, as the clock sends it after 250 ms while the agent is behind"
-      (is (= s (handle s (report :hit) 61300))))
+      (is (= s (handle s rep 61300))))
     (testing "a late one, for a hold that ended and began again since: the new hold stays"
       (let [again (-> held (release :hit 61000) (press :hit 61100))]
-        (is (= again (handle again (report :hit) 61200)))))))
+        (is (= again (handle again rep 61200)))))
+    (testing "one that names no press, as before the pulse view timed HIT: nothing"
+      (is (= held (handle held (report :hit) 61000))))))
 
 (deftest other-roles-untouched-test
   (let [s (-> (starter) (press :hit 1000) (press :accent 52000))
         accent (rt s :voices :accent)]
-    (is (= [(report :hit)] (watchdog/due s 61000 nil)) "ACCENT, held 9 s, isn't reported")
-    (let [s' (handle s (report :hit) 61000)]
+    (is (= [(c-report s :hit)] (watchdog/due s 61000 (merge (c-aged :hit 60000) (c-aged :accent 9000))))
+        "ACCENT, held 9 s, isn't reported")
+    (let [s' (handle s (c-report s :hit) 61000)]
       (is (nil? (rt s' :held :hit)))
       (is (= {:at 52000 :src :input} (rt s' :held :accent)) "ACCENT's hold stays")
       (is (= accent (rt s' :voices :accent)))
@@ -122,6 +140,29 @@
       (testing "a report for an earlier press of the same key changes nothing"
         (let [again (-> s (release :hit 2000) (press :hit 2100))]
           (is (= again (handle again rep 61000))))))))
+
+(deftest a-wall-clock-step-neither-hides-nor-hastens-a-stuck-key-test
+  (testing "HIT, ACCENT and FLASH: their press's age on the show clock (the pulse view), whatever the wall clock says"
+    (doseq [role [:hit :accent :flash]]
+      (testing (name role)
+        (let [held (press (starter) role 1000)
+              rep (assoc (report role) :pulse (get-in held [:playback :pulses role :id]))
+              back (- 62000 (* 3600 1000))]
+          (is (= :input (rt held :held role :src)))
+          (is (= [rep] (watchdog/due held back {role {:held? true :ms 61000.0}}))
+              "the wall clock stepped back an hour, the press 61 s old: due")
+          (is (nil? (watchdog/due held (+ 1000 120000) {role {:held? true :ms 59000.0}}))
+              "stepped on two minutes, the press 59 s old: not yet")
+          (is (nil? (watchdog/due held 62000 nil)) "no pulse view, nothing judged")
+          (is (watchdog/stuck? held rep back) "the report's press, still held, is stuck at any time")
+          (let [s (handle held rep back)]
+            (is (nil? (rt s :held role)))
+            (is (= {:role role :why :stuck-key} (rt s :problem)))
+            (is (false? (get-in s [:playback :pulses role :held?]))))))))
+  (testing "VIBE, which lights nothing, keeps the wall clock: its :at"
+    (let [held (press (starter) :vibe 1000)]
+      (is (= [(report :vibe)] (watchdog/due held 62000 {:vibe {:held? true :ms 1.0}})))
+      (is (nil? (watchdog/due held (- 62000 (* 3600 1000)) nil))))))
 
 (defn- allocated-bytes ^long []
   (.getCurrentThreadAllocatedBytes ^ThreadMXBean (ManagementFactory/getThreadMXBean)))

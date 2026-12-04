@@ -120,7 +120,7 @@ Every projector sends through an output driver. Two are built in: IDN, and **LSP
 Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells and the vibe keys can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows).
-- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones.
+- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments, as Bitfocus Companion (Stream Deck) and QLab send by default, is a tap: a press and its release.
 - **Gamepad**: Xbox-style controllers (through Jamepad). There's no settings page: learn a button like any other control.
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
@@ -201,7 +201,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 - A cue that can reach the audience (the Crowd Scanning zone group, or a projector tagged crowd-scanning) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. Nor does a vibe switch on an effect cell whose zone pattern can send pictures there (Perform says which), and a new Zone hop or Zone chase leaves out a laser that scans the audience.
 - **BLACKOUT** is the one sure way to dark.
 - **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.
-- A key held 60 s is let go of as stuck, and its pad says so. MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
+- A key held 60 s is let go of as stuck, and its pad says so; the key's next press plays again. MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
 - Playing while nothing streams shows **NO OUTPUT** on Perform.
 
 ### Vibe mode cheat sheet
