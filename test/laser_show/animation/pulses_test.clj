@@ -296,3 +296,24 @@
     (is (= 2 (get-in view [:any :count])) ":any is HIT, ACCENT and FLASH, not the Zone step key")
     (is (= 5 (get-in view [:zone-step :count])))
     (is (nil? (:any (pulses/view (stamps-at [{:zone-step {:id 5}} 4.0]) (clock 4.0)))) "the Zone step key alone makes no :any")))
+
+(deftest join-views-test
+  (testing "04 §7.4: a show's own view joined with the live one, on the show's frames"
+    (let [live {:hit {:count 40 :beats 2.0 :ms 1000.0 :held? false :since-release 1.9 :recent [2.0 2.5]}
+                :vibe {:count 1 :beats 9.0 :ms 4500.0 :held? false :since-release nil :recent [9.0]}}
+          show {:hit {:count 2 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.2]}
+                :cue {:count 2 :beats 0.2 :ms 100.0 :held? false :since-release nil :recent [0.2 2.2]}}
+          joined (pulses/join-views live show)]
+      (is (= {:count 42 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.0 2.2 2.5]} (:hit joined))
+          "the newer press's ages, the counts added, the recent ages merged")
+      (is (= (:vibe live) (:vibe joined)) "live only: as it is")
+      (is (= (:cue show) (:cue joined)) "the show's only: the show's")
+      (is (= {:count 42 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.0 2.2 2.5]} (:any joined))
+          ":any made again from the joined HIT, ACCENT and FLASH")
+      (is (identical? live (pulses/join-views live {})))
+      (is (identical? live (pulses/join-views live nil)))
+      (testing "the recent ages keep the newest 16"
+        (let [r (pulses/join-views {:hit {:count 10 :beats 0.0 :recent (vec (range 10))}}
+                                   {:hit {:count 10 :beats 0.5 :recent (mapv #(+ 0.5 %) (range 10))}})]
+          (is (= 16 (count (get-in r [:hit :recent]))))
+          (is (= (take 16 (sort (concat (range 10) (map #(+ 0.5 %) (range 10))))) (get-in r [:hit :recent]))))))))

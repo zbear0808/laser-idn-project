@@ -66,7 +66,6 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
-            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
@@ -83,19 +82,13 @@
 ;; Rendering a tick
 
 (defn- render-cue
-  "One cue's frames by target at its run's timing, with the tick's render
-   context (its input values and presses) and, for a grid cell, its column's
-   default target (zones plan Z4; a show has no column); {} if the render
-   throws, reported under [:render key]."
-  [{:keys [cell cue-chain cue-timing]} bpm render-ctx]
-  (let [cue-bpm (playback/cue-bpm cue-chain bpm)
-        ctx (assoc (cue-timing/get-cue-timing-context cue-timing cue-bpm)
-                   :input-values (:input-values render-ctx)
-                   :pulses (:pulses render-ctx))
-        column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))]
+  "One cue's frames by target, its timing and render contexts as
+   frame-service/cue-render gives them for the tick's render context; {} if
+   the render throws, reported under [:render key]."
+  [{:keys [cell cue-chain] :as entry} bpm render-ctx]
+  (let [{:keys [ctx render-ctx]} (frame-service/cue-render entry render-ctx bpm)]
     (try
-      (let [zone-frames (frame-service/generate-frames-by-zone
-                         cue-chain ctx (assoc render-ctx :column-target column-target))]
+      (let [zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
         (output-errors/ok! [:render cell])
         zone-frames)
       (catch Throwable e
@@ -199,7 +192,9 @@
    bar, the frame stats and the cue warnings (both recomputed every
    stats-interval-ms, the stats kept while the profiler has none; the
    warnings from snapshot, the tick just published) and the MTC text
-   (mtc/mirror-status's 100 ms limit), all on the step's now-ms. It goes when
+   (mtc/mirror-status's 100 ms limit), and which playing shows an
+   operator's input handed back to the live vibe (:automation, the
+   runtime's overrides), all on the step's now-ms. It goes when
    app state doesn't hold it, and again at most every report-interval-ms
    while app state still differs. The first tick after a reset starts from
    what app state holds."
@@ -211,7 +206,8 @@
         value' {:beat-index (int (mod (show-time/global-beats runtime) 4.0))
                 :frame-stats (or (when stats-due? (frame-stats)) (:frame-stats value))
                 :mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
-                :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))}
+                :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
+                :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
         send? (and (not= value' held)
                    (or (not= value' sent)
                        (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]

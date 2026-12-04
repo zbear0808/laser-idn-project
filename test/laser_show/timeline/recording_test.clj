@@ -342,6 +342,38 @@
         (is (empty? (get-in state [:recording :log])))
         (is (nil? (recording/write-pass state report)) "handled again: nothing")))))
 
+(deftest pass-takes-make-fx-items-test
+  (testing "PR-P §12: the look's cells become :fx items, from their switch-on's stamp to their switch-off's, or the pass's end"
+    (let [chain (fn [name effect-id] {:name name :active? true :items [{:id (keyword name) :effect-id effect-id :enabled? true :params {}}]})
+          sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fx #{t-vibe}}
+                :open {} :open-press {} :dark? false :next-pass 1
+                :look {[0 3] {:by :set :chain (chain "Punch" :scale) :vibe :vibe-1 :vibe-name "Shapes"}}}
+          log [(entry 1 101400 {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad})
+               (entry 2 101400 {:kind :fx-off :cell [0 3] :vibe :vibe-2 :vibe-name "Lines" :cause 1})
+               (entry 3 101400 {:kind :fx-on :cell [1 3] :by :set :chain (chain "Hue" :hue-shift) :vibe :vibe-2 :vibe-name "Lines" :cause 1})
+               (entry 4 102300 {:kind :press :role :flash :src :pad :vibe :vibe-2})
+               (entry 5 102300 {:kind :fx-on :cell [2 1] :by :flash :chain (chain "Strobe" :intensity) :vibe :vibe-2 :vibe-name "Lines" :cause 4})
+               (entry 6 102800 {:kind :release :role :flash})
+               (entry 7 102800 {:kind :fx-off :cell [2 1] :vibe :vibe-2 :vibe-name "Lines" :cause 6})]
+          report {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1 :span [8.0 16.0] :ended :wrap
+                  :stamps {1 10.2 2 10.2 3 10.25 4 12.0 5 12.0 6 13.0 7 13.0} :offsets {} :beat-offset 56.0 :samples {}}
+          {:keys [by-role carry]} (recording/pass-takes sess log report)
+          fx (:fx by-role)]
+      (is (= [["Shapes · Punch" [0 3] 8.0 :set :vibe-1] ["Lines · Hue" [1 3] 10.2 :set :vibe-2] ["Lines · Strobe" [2 1] 12.0 :flash :vibe-2]]
+             (mapv (juxt :name :fx/cell :timeline/start (comp :by :recorded) (comp :vibe :recorded)) fx))
+          "on at its cause's stamp: the vibe change's 10.2, not its own 10.25")
+      (is (every? true? (map close? [2.2 5.8 1.0] (map :timeline/duration fx))))
+      (is (every? #(and (= 56.0 (:fx/beat-offset %)) (= {:session rec-1 :pass 1} (select-keys (:recorded %) [:session :pass]))) fx))
+      (is (= #{[1 3]} (set (keys (:look carry)))) "the look still on carries into the next pass")
+      (testing "written onto the track that takes :fx"
+        (let [w (-> (a-world)
+                    (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:fx})
+                    (assoc-in [:recording :session] (assoc sess :next-pass 1))
+                    (assoc-in [:recording :log] log))
+              cue (get-in (:state (recording/write-pass w report)) [:chains :shows s1])]
+          (is (= 3 (count (filter #(and (= :fx (:type %)) (= t-vibe (:track-id %)) (:take/source %)) (:items cue))))
+              "the main lane's copies"))))))
+
 (deftest record-quantization-keeps-groups-test
   (let [{:keys [world report]} (section-7-2)
         world (assoc-in world [:recording :session :quantize] 0.25)

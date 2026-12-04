@@ -23,7 +23,11 @@
      show with a recording session open (performance recording PR-R, 02a
      §7): a pass open, one armed track quieted, one HIT voice playing, an
      unwritten report of 1,000 stamps resent, and fader 1 recorded and
-     moving every tick (its store write counted too);
+     moving every tick (its store write counted too); tick-show, a
+     recorded show replaying (performance recording PR-P §7.10): one
+     1,000-point clip, 64 HIT presses and a 2-effect look of two FX items,
+     under an FX set cell in [:vibe-runtime :fx-on], so its frames take the
+     grid without it (:show-grid);
    - projector-frame, projector-frame-blocked, projector-frame-pin: one
      laser's frame of a tick, as its engine makes it each frame on its
      streaming thread (multi-engine's projector-frame: compose, fit guard,
@@ -270,6 +274,57 @@
       (output-errors/clear!)
       (state/init-state! (domains/build-initial-state)))))
 
+(defn- replay-show
+  "A recorded show replaying (04 §7.10): one 1,000-point circle over [0
+   64), looped, 64 HIT presses a beat apart, and two FX items (a Scale
+   that punches on HIT and a Hue Shift) for cells [1 1] and [2 1]."
+  []
+  (let [track (java.util.UUID. 7 1)
+        rec {:session (java.util.UUID. 7 2) :pass 1}]
+    {:name "Replay" :editor-type :timeline
+     :loop {:enabled? true :start 0.0 :duration 64.0}
+     :tracks [{:id track :type :track :name "Track" :collapsed? false}]
+     :items (into [(assoc (get-in (cue 0) [:items 0]) :track-id track :timeline/start 0.0 :timeline/duration 64.0)
+                   {:id (java.util.UUID. 7 3) :type :fx :name "Punch" :fx/cell [1 1] :fx/beat-offset 0.0 :track-id track
+                    :effects [(effect 7 :scale {:x-scale {:type :envelope :active? true :source :hit :min 1.0 :max 1.25
+                                                          :attack 0.0 :release 0.5 :curve :exp :hold? false}
+                                                :y-scale 1.0})]
+                    :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
+                   {:id (java.util.UUID. 7 4) :type :fx :name "Hue" :fx/cell [2 1] :fx/beat-offset 0.0 :track-id track
+                    :effects [(effect 8 :hue-shift {:degrees 30.0})]
+                    :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}]
+                  (for [i (range 64)]
+                    {:id (java.util.UUID. 8 i) :type :press :role :hit :track-id track :press {:src :input}
+                     :timeline/start (double i) :timeline/duration 0.25 :recorded rec}))}))
+
+(defn- tick-replay
+  "tick-show's tick of replay-show, under the FX set cell [0 3]
+   (four-effects), which the vibe switched on, so the show's frames take
+   the grid without it."
+  []
+  (state/init-state! (-> (domains/build-initial-state)
+                         (assoc-in [:chains :shows plain-show-id] (replay-show))
+                         (assoc-in [:chains :effect-chains] {[0 3] {:name "FX set" :active? true :items four-effects}})
+                         (assoc-in [:vibe-runtime :fx-on] [[0 3]])
+                         (assoc-in [:timing :bpm] 120.0)))
+  (show-time/reset-runtime!)
+  (output-errors/clear!)
+  (try
+    (events/event-handler {:event/type :shows/play :show-id plain-show-id})
+    (with-redefs [events/dispatch! (fn [_])]
+      (let [per-call (bytes-per-call (fn [i] (show-clock/tick! (* (long i) tick-ns))))
+            snapshot (show-clock/tick! (* (+ warm-up measured) tick-ns))
+            frames (mapcat (comp vals :zone-frames) (:cues snapshot))]
+        {:bytes per-call
+         :floor (points-floor (reduce + (map count frames)))
+         :points (reduce + (map count frames))
+         :replays? (some? (get-in @show-time/!runtime [:replay [:show plain-show-id] :index]))
+         :errors (output-errors/snapshot)}))
+    (finally
+      (show-time/reset-runtime!)
+      (output-errors/clear!)
+      (state/init-state! (domains/build-initial-state)))))
+
 (defn- tick-recording
   "tick-show's tick of plain-show while a session records it: track 0
    armed for HIT and Fader 1 in replace mode (quieted), a HIT voice playing
@@ -367,6 +422,7 @@
    [:tick-show-plain (tick-show (plain-show))]
    [:tick-show-takes (tick-show (takes-show))]
    [:tick-recording (tick-recording)]
+   [:tick-show (tick-replay)]
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
    [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
@@ -487,6 +543,8 @@
             (is (true? (get-in by-metric [:tick-recording :pass-open?])) "recording: a pass open")
             (is (< 100 (get-in by-metric [:tick-recording :samples])) "fader 1 sampled as it moves")
             (is (= (+ 1000 304) (get-in by-metric [:tick-recording :points])) "the armed track quiet (three circles left), the HIT voice's drawn")
+            (is (true? (get-in by-metric [:tick-show :replays?])) "the recorded show replays")
+            (is (= 1000 (get-in by-metric [:tick-show :points])) "its one circle")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")

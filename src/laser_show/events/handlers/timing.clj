@@ -31,6 +31,17 @@
             [clojure.tools.logging :as log]))
 
 
+(defn counted-request
+  "state asking the show clock for kind once, with the id [t n]: the
+   event's time t and one more than the kind's last count. Unlike
+   request's random id, the same state, event and time give the same
+   result (the vibe engine fuzz's invariant 11); the time keeps an id from
+   repeating after New resets the count."
+  [state kind t]
+  (let [id (get-in state [:playback :requests kind :id])
+        n (if (vector? id) (long (second id)) 0)]
+    (assoc-in state [:playback :requests kind] {:id [t (inc n)]})))
+
 (defn- request
   "state asking the show clock for kind (:restart, :align or :shift) once."
   ([state kind] (request state kind {}))
@@ -455,8 +466,8 @@
 (defn handle
   "Dispatch timing and transport events to their handlers.
    
-   Accepts events with :event/type in the :timing/*, :transport/* or
-   :show-clock/* namespace."
+   Accepts events with :event/type in the :timing/*, :transport/*,
+   :show-clock/* or :automation/* namespace."
   [{:keys [event/type] :as event}]
   (case type
     :timing/set-bpm (handle-timing-set-bpm event)
@@ -471,6 +482,10 @@
     :show-clock/chase (handle-show-clock-chase event)
     :show-clock/apply-chase (handle-show-clock-apply-chase event)
     :show-clock/status (handle-show-clock-status event)
+
+    ;; Back to show (Re-Enable Automation, 04 §7.7): every playing show's
+    ;; recorded look and bed take over from the live vibe again
+    :automation/re-enable {:state (counted-request (:state event) :re-enable (h/current-time-ms event))}
     :show-clock/zone-map-due (handle-show-clock-zone-map-due event)
     :show-clock/pattern-due (handle-show-clock-pattern-due event)
     :show-clock/run-failed (handle-show-clock-run-failed event)

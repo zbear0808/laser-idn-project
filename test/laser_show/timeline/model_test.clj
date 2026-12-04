@@ -1553,3 +1553,81 @@
       (is (not= inner (:focus copy)) "deep-copy-item renames the reference")
       (is (not (model/backed? (:items r) copy)) "so such a copy isn't backed: no item kind does this today"))))
 
+
+;; FX items in Quantize groups (plans/2026-12-02-performance-recording/04 §7.8)
+
+(defn- fx-fixture
+  "§7.8's fixture: all from pass 2 of session rec-1 unless named; grid 0.25."
+  []
+  (let [p2 {:session :rec-1 :pass 2}
+        press (fn [id track role start dur & [take]]
+                (cond-> {:id id :type :press :role role :track-id track :timeline/start start :timeline/duration dur
+                         :press {:src :pad} :recorded p2}
+                  take (assoc :take-id take)))
+        clip (fn [id track role start dur & [take]]
+               (cond-> {:id id :type :group :items [] :track-id track :timeline/start start :timeline/duration dur
+                        :recorded (assoc p2 :role role)}
+                 take (assoc :take-id take)))
+        fx (fn [id by start dur & [take rec]]
+             (cond-> {:id id :type :fx :fx/cell [2 1] :effects [] :track-id :t-look :timeline/start start
+                      :timeline/duration dur :recorded (merge {:vibe :v1 :by by} p2 rec)}
+               take (assoc :take-id take)))]
+    {:editor-type :timeline
+     :tracks [{:id :t-flash :type :track :takes [{:id :kF2 :name "Take 2" :spans [[0.0 8.0]] :recorded p2}]}
+              {:id :t-look :type :track :takes [{:id :kL2 :name "Take 2" :spans [[0.0 16.0]] :recorded p2}]}
+              {:id :t-vibe :type :track}
+              {:id :t-faders :type :track}]
+     :items [(press :p3 :t-flash :flash 4.2 0.9)
+             (clip :v9 :t-flash :flash 4.2 0.9)
+             (fx :f3 :flash 4.2 0.9)
+             (fx :f4 :set 8.1 7.9)
+             (fx :f1 :set 0.0 8.1)
+             (press :c1 :t-vibe :vibe 8.1 0.0625)
+             (fx :f7 :flash 4.2 0.5 nil {:pass 3})
+             {:id :a1 :type :automation :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]] :track-id :t-faders
+              :timeline/start 0.1 :timeline/duration 15.0 :recorded p2}
+             (press :p3k :t-flash :flash 4.2 0.9 :kF2)
+             (clip :v9k :t-flash :flash 4.2 0.9 :kF2)
+             (fx :f3k :flash 4.2 0.9 :kL2)]}))
+
+(deftest an-fx-item-moves-with-its-press-test
+  (let [cue (fx-fixture)
+        partners #(model/with-partners (:items %1) %2 (:tracks %1))]
+    (is (= #{:p3 :v9 :f3} (partners cue #{:p3})) "the press, its clip and the flash's FX item; f3k on its lane stays")
+    (is (= #{:f3 :p3 :v9} (partners cue #{:f3})) "from the FX item's side; v9 through p3")
+    (is (= #{:f7} (partners cue #{:f7})) "pass 3's FX item and pass 2's press don't group")
+    (is (= #{:c1 :f4} (partners cue #{:c1})) "the vibe change and the cell it switched on; f1 began at 0.0")
+    (is (= #{:a1} (partners cue #{:a1})) "automation has no group")
+    (is (= #{:f3k :p3k :v9k} (partners cue #{:f3k})) "on take lanes whose takes are both pass 2's")
+    (testing "after p3 was moved by hand to 4.25"
+      (is (= #{:f3} (partners (assoc-in cue [:items 0 :timeline/start] 4.25) #{:f3}))))
+    (testing "without the tracks, a lane FX item joins nothing"
+      (is (= #{:f3k} (model/with-partners (:items cue) #{:f3k}))))
+    (testing "an overdub copy never joins: pass 3's take kF3 holds copies of p3 and v9 with pass 2's :recorded"
+      (let [od (-> cue
+                   (update-in [:tracks 0 :takes] conj {:id :kF3 :name "Take 3" :spans [[0.0 8.0]] :recorded {:session :rec-1 :pass 3}})
+                   (update :items conj
+                           (assoc (get-in cue [:items 0]) :id :p3o :take-id :kF3)
+                           (assoc (get-in cue [:items 1]) :id :v9o :take-id :kF3)))]
+        (is (= #{:f3k :p3k :v9k} (partners od #{:f3k})))
+        (is (= #{:p3o :v9o} (partners od #{:p3o})) "PR-Q's rule on their one take; f3k doesn't join")))
+    (testing "Quantize moves the group and never an automation item"
+      (let [q (model/apply-op cue {:op :quantize :clip-ids #{:p3 :a1} :grid 0.25 :amount 1.0 :starts? true :ends? false})
+            at (fn [id] (some #(when (= id (:id %)) (:timeline/start %)) (:items q)))]
+        (is (= [4.25 4.25 4.25] (mapv at [:p3 :v9 :f3])))
+        (is (= 0.1 (at :a1)))
+        (is (= 4.2 (at :f3k)) "the lane's original stays")))))
+
+(deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
+  (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
+        at (fn [c id] (some #(when (= id (:id %)) ((juxt :track-id :timeline/start) %)) (:items c)))]
+    (testing ":to-track with a delta: the group moves in time, the FX item stays on the Look track"
+      (let [moved (model/apply-op cue {:op :move-clips :clip-ids #{:p3} :delta 1.0 :to-track :t-other})]
+        (is (= [:t-other 5.2] (at moved :p3)))
+        (is (= [:t-other 5.2] (at moved :v9)))
+        (is (= [:t-look 5.2] (at moved :f3)) "in time with its press, on its own track")))
+    (testing ":set-clip-track: the press and its clip change track, the FX item doesn't"
+      (let [moved (model/apply-op cue {:op :set-clip-track :clip-id :p3 :track-id :t-other})]
+        (is (= [:t-other 4.2] (at moved :p3)))
+        (is (= [:t-other 4.2] (at moved :v9)))
+        (is (= [:t-look 4.2] (at moved :f3)))))))

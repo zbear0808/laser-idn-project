@@ -294,6 +294,13 @@
       (:paused? t) :paused
       :else :playing)))
 
+(defn automation-overridden?
+  "Has an operator's input handed a playing show's recorded look and bed
+   back to the live vibe ([:playback :automation], the show clock's copy):
+   Back to show is lit."
+  [context]
+  (boolean (some seq (vals (fx/sub-val context get-in [:playback :automation])))))
+
 (defn recording-status
   "The recording session for the Record button, ● REC and the readout:
    {:state :count-in|:recording|:stopping :show-id :name}, or nil. The

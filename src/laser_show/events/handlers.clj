@@ -63,6 +63,7 @@
       "timing" (timing/handle event)
       "transport" (timing/handle event)  ; Transport grouped with timing
       "show-clock" (timing/handle event)  ; What the show clock reports back
+      "automation" (timing/handle event)  ; Back to show: a playing show's recorded look again
       "ui" (ui/handle event)
       "preview" (ui/handle event)  ; Preview settings (grid layout, cells) -> UI handler
       "project" (project/handle event)

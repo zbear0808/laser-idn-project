@@ -777,26 +777,76 @@
       [(:track-id item) (:take-id item) (+ 0.0 (double start)) role
        (get-in item [:recorded :session]) (get-in item [:recorded :pass])])))
 
+(defn- fx-lane
+  "Where an FX group forms for item: :main on the main lane; on a take lane
+   the take's [:recorded :session] and :pass (takes-recorded, {[track-id
+   take-id] recorded}), so an item on a take that no pass made (a Kept, an
+   inserted or a duplicated take) or on another pass's take joins nothing."
+  [item takes-recorded]
+  (if-let [k (:take-id item)]
+    (let [{:keys [session pass]} (get takes-recorded [(:track-id item) k])]
+      (when (and (some? session) (some? pass))
+        [session pass]))
+    :main))
+
+(defn- fx-key
+  "What an FX item and the press that switched its cell on share (04
+   §7.8), or nil: the role (an FX item's :flash when the held flash
+   switched it on, else :vibe, a vibe change's), the start, the session and
+   the pass, and the lane (fx-lane), on any track."
+  [item takes-recorded]
+  (let [role (case (:type item)
+               :fx (if (= :flash (get-in item [:recorded :by])) :flash :vibe)
+               :press (#{:flash :vibe} (:role item))
+               nil)
+        start (clip-start item)
+        {:keys [session pass]} (:recorded item)]
+    (when (and role start (some? session) (some? pass))
+      (when-let [lane (fx-lane item takes-recorded)]
+        [role (+ 0.0 (double start)) session pass lane]))))
+
+(defn- takes-recorded [tracks]
+  (into {}
+        (for [[track-id ts] (takes-by-track tracks)
+              take ts
+              :when (:recorded take)]
+          [[track-id (:id take)] (:recorded take)])))
+
+(defn- grouped [ids items key-fn]
+  (let [keys (into #{} (keep #(when (contains? ids (:id %)) (key-fn %))) items)]
+    (if (empty? keys)
+      ids
+      (into ids (keep #(when (contains? keys (key-fn %)) (:id %))) items))))
+
 (defn with-partners
   "ids and the id of every top-level item of items in a group with one of
    theirs: a press and the clips it started share a track, a lane, a start,
-   a role, a session and a pass, and an edit to one is an edit to all."
-  [items ids]
-  (let [ids (set ids)
-        keys (into #{} (keep #(when (contains? ids (:id %)) (group-key %))) items)]
-    (if (empty? keys)
-      ids
-      (into ids (keep #(when (contains? keys (group-key %)) (:id %))) items))))
+   a role, a session and a pass, and an edit to one is an edit to all. With
+   the show's tracks, an FX item also joins the press that switched its cell
+   on (fx-key; its clips come with the press): both on main lanes, or on
+   take lanes whose takes carry the same session and pass, so an overdub
+   copy never joins (04 §7.8). Without tracks, no FX item joins a press on
+   a take lane."
+  ([items ids] (with-partners items ids nil))
+  ([items ids tracks]
+   (let [ids (set ids)
+         recorded (takes-recorded tracks)
+         by-fx #(fx-key % recorded)]
+     (-> ids
+         (grouped items group-key)
+         (grouped items by-fx)
+         (grouped items group-key)))))
 
 (defn- move-clips
   "Move the top-level clips clip-ids by delta beats, or, given start, so
    the anchor starts there: a start comes from what applies when the op
    does, so the same op twice moves them once. A press moves with the
-   clips it started (with-partners, Q-T7). With :to-track, a leaf,
-   they land on that track: on its take :to-take when it has one, else on
-   its main lane."
+   clips it started (with-partners, Q-T7), and in time an FX item with the
+   press that switched its cell on. With :to-track, a leaf, they land on
+   that track: on its take :to-take when it has one, else on its main
+   lane; an FX item moves in time with them but keeps its own track."
   [cue {:keys [clip-ids delta start to-track to-take anchor-id]} snap-opts]
-  (let [ids (with-partners (:items cue []) clip-ids)
+  (let [ids (with-partners (:items cue []) clip-ids (:tracks cue))
         clips (top-level-clips cue ids)]
     (if (empty? clips)
       cue
@@ -820,7 +870,7 @@
                   (mapv (fn [item]
                           (if (contains? ids (:id item))
                             (cond-> (move-clip item applied nil)
-                              leaf? land)
+                              (and leaf? (not= :fx (:type item))) land)
                             item))
                         items)))))))
 
@@ -874,7 +924,7 @@
             (and pass (not (valid-pass? pass)))
             (and (not pass) (not starts?) (not ends?)))
       cue
-      (let [ids (with-partners (:items cue []) (set clip-ids))]
+      (let [ids (with-partners (:items cue []) (set clip-ids) (:tracks cue))]
         (update cue :items
                 (fn [items]
                   (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) (or items []))))))))
@@ -883,7 +933,7 @@
   "Copies of the top-level clip-ids and their partners (with-partners),
    right after their span."
   [cue {:keys [clip-ids]}]
-  (let [clips (vec (top-level-clips cue (with-partners (:items cue []) clip-ids)))]
+  (let [clips (vec (top-level-clips cue (with-partners (:items cue []) clip-ids (:tracks cue))))]
     (if-let [[s e] (clips-span clips)]
       (let [offset (- e s)
             copies (mapv #(move-clip % offset nil) (chains/deep-copy-items clips))]
@@ -1305,7 +1355,7 @@
                                      (+ (double (or (clip-start %) 0.0)) (double length))
                                      (:to o))
                                  snap-opts))
-    :delete-clips (update cue :items #(remove-ids (or % []) (with-partners (or % []) (:clip-ids o))))
+    :delete-clips (update cue :items #(remove-ids (or % []) (with-partners (or % []) (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
     :quantize (quantize-clips cue o)
     :add-take (add-take cue (:track-id o) (:take o))
@@ -1333,8 +1383,12 @@
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
     ;; A move off its lane, as :move-clips with :to-track and no :to-take
     :set-clip-track (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
-                      (update cue :items update-items-by-id (with-partners (:items cue []) #{(:clip-id o)})
-                              #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id)))
+                      (let [ids (with-partners (:items cue []) #{(:clip-id o)} (:tracks cue))
+                            ;; An FX item keeps its own track
+                            moved (into #{} (keep #(when (and (contains? ids (:id %)) (not= :fx (:type %))) (:id %)))
+                                        (:items cue []))]
+                        (update cue :items update-items-by-id moved
+                                #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
                       cue)
     :set-clip-target (update cue :items set-target (:id o) (:target o))
     :set-track-target (update cue :tracks set-target (:id o) (:target o))

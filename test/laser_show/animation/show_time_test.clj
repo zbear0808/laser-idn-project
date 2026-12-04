@@ -14,6 +14,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.templates :as templates]
+            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
 
 (def ^:private circle
@@ -1730,3 +1731,87 @@
     (is (nil? (:recording runtime)))
     (is (= (:runtime (show-time/step rt state nil 516.7)) runtime) "the new inputs change nothing without a session")
     (is (empty? reports))))
+
+(deftest a-keep-all-restart-keeps-the-wrap-test
+  (testing "BLACKOUT's restart while recording resets nothing, so a show that wrapped stays wrapped (04 §4)"
+    (let [K (shows/play-key b-show)
+          state (b-state {:loop {:enabled? true :start 0.0 :duration 1.0}} {K {:run :r1 :timeline? true :start-beat 0.0}})
+          rt (b-ticks show-time/initial-runtime state 0.0 1000.0)]
+      (is (true? (get-in rt [:runs :r1 :wrapped?])))
+      (is (true? (get-in (b-ticks rt (assoc-in state [:playback :requests :restart] {:id :x1 :keep :all}) 1016.7 1016.7)
+                         [:runs :r1 :wrapped?])))
+      (is (nil? (get-in (b-ticks rt (assoc-in state [:playback :requests :restart] {:id :x2}) 1016.7 1016.7)
+                        [:runs :r1 :wrapped?]))
+          "a plain restart forgets it"))))
+
+(def ^:private hit-press
+  {:id :p1 :type :press :role :hit :track-id :t :timeline/start 1.0 :timeline/duration 0.25
+   :press {:src :input} :recorded {:session :rec-1 :pass 1}})
+
+(deftest an-index-is-built-once-per-show-version-test
+  (testing "invariant 13: a show's replay index is rebuilt only when its cue map or its playing items change"
+    (let [K (shows/play-key b-show)
+          built (atom 0)
+          index replay/index]
+      (with-redefs [replay/index (fn [cue playing] (swap! built inc) (index cue playing))]
+        (let [show (timeline {:items (conj (:items (timeline {})) hit-press)})
+              state (-> (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+                        (assoc-in [:chains :shows b-show] show))
+              rt (b-ticks show-time/initial-runtime state 0.0 500.0)]
+          (is (= 1 @built) "once for 30 ticks")
+          (is (some? (get-in rt [:replay K :index])))
+          (is (= :r1 (get-in rt [:replay K :owner])))
+          (let [edited (assoc-in state [:chains :shows b-show :items 1 :timeline/start] 2.0)
+                rt (b-ticks rt edited 516.7 1000.0)]
+            (is (= 2 @built) "again when the show changes, then not")
+            (is (= [2.0] (vec (get-in rt [:replay K :index :presses :hit :starts]))))
+            (let [muted (assoc-in edited [:chains :shows b-show :tracks 0 :muted?] true)
+                  rt (b-ticks rt muted 1016.7 1100.0)]
+              (is (= 3 @built))
+              (is (nil? (get-in rt [:replay K :index])) "muted: nothing replays")
+              (let [rt (b-ticks rt (assoc-in muted [:playback :active-cues] {}) 1116.7 1116.7)]
+                (is (= {} (:replay rt)) "a show that stops is dropped")))))))))
+
+(deftest an-old-show-has-no-replay-on-its-entry-test
+  (testing "R-6: an old show's entry is as it was"
+    (let [K (shows/play-key b-show)
+          state (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+          rt (b-ticks show-time/initial-runtime state 0.0 100.0)]
+      (is (nil? (get-in rt [:replay K :index])))
+      (is (= #{:cell :run :cue-chain :cue-timing} (set (keys (first (show-time/active-runs state rt)))))))))
+
+(def ^:private look-item
+  {:id :f1 :type :fx :fx/cell [0 1] :fx/beat-offset 0.0 :track-id :t :timeline/start 0.0 :timeline/duration 16.0
+   :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 1.2}}]})
+
+(deftest a-new-run-clears-its-overrides-test
+  (testing "04 §7.7: a touch hands a playing show's look back until Re-Enable or a new run"
+    (let [K (shows/play-key b-show)
+          show (timeline {:items (conj (:items (timeline {})) look-item)})
+          state (-> (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+                    (assoc-in [:chains :shows b-show] show))
+          rt (b-ticks show-time/initial-runtime state 0.0 100.0)
+          touched (b-ticks rt (assoc-in state [:playback :requests :look-touch] {:id :t1}) 116.7 116.7)]
+      (is (= {} (get-in rt [:automation :overridden])))
+      (is (= {K #{:look}} (get-in touched [:automation :overridden])))
+      (is (= #{:look} (get-in (first (show-time/active-runs state touched)) [:replay :overridden])))
+      (is (= {K #{:look}} (get-in (b-ticks touched (assoc-in state [:playback :requests :look-touch] {:id :t1}) 133.3 200.0)
+                                  [:automation :overridden]))
+          "kept, the request applied once")
+      (testing "Re-Enable"
+        (is (= {} (get-in (b-ticks touched (-> state
+                                                (assoc-in [:playback :requests :look-touch] {:id :t1})
+                                                (assoc-in [:playback :requests :re-enable] {:id :r1}))
+                                   133.3 133.3)
+                          [:automation :overridden]))))
+      (testing "a new run at the key"
+        (is (= {} (get-in (b-ticks touched (-> state
+                                                (assoc-in [:playback :requests :look-touch] {:id :t1})
+                                                (assoc-in [:playback :active-cues K] {:run :r2 :timeline? true :start-beat 0.0}))
+                                   133.3 150.0)
+                          [:automation :overridden]))))
+      (testing "a show with nothing to hand back takes no override"
+        (let [plain (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
+              rt (b-ticks show-time/initial-runtime plain 0.0 100.0)]
+          (is (= {} (get-in (b-ticks rt (assoc-in plain [:playback :requests :look-touch] {:id :t1}) 116.7 116.7)
+                            [:automation :overridden]))))))))

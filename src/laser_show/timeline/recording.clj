@@ -21,7 +21,8 @@
    The pass handler turns the log and the report into takes (pass-takes,
    write-pass), one document change per pass: a voice clip for each cue a
    press played (a deep copy of the cue at its resolved target), a press
-   item for each press and vibe change, a :blackout item for the dark, on
+   item for each press and vibe change, a :blackout item for the dark, an
+   FX item for each effect cell of the look (timeline.replay/fx-items), on
    the tracks whose input takes their role (docs/RECORDED_SHOWS.md)."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
@@ -30,6 +31,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]))
 
@@ -37,8 +39,9 @@
 ;; Words
 
 (def roles
-  "The roles a track records in R1, in the order Records ▸ lists them."
-  [:hit :accent :flash :vibe :blackout])
+  "The roles a track records, in the order Records ▸ lists them: R1's five
+   and the look (:fx, PR-P P1)."
+  [:hit :accent :flash :vibe :blackout :fx])
 
 (def role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :fx "Look"
@@ -166,6 +169,17 @@
         on? #(true? (get-in state [:chains :effect-chains % :active?]))]
     (merge (into {} (comp (filter on?) (map #(vector % :flash))) (get-in vr [:voices :flash :fx-on]))
            (into {} (comp (filter on?) (map #(vector % :set))) (:fx-on vr)))))
+
+(defn look-entries
+  "{cell {:by :chain :vibe :vibe-name}}: the look in state as a pass
+   carries it open (look-set, each cell's chain as it is now)."
+  [state]
+  (let [current (get-in state [:vibe-runtime :current])]
+    (into {}
+          (map (fn [[cell by]]
+                 [cell {:by by :chain (get-in state [:chains :effect-chains cell])
+                        :vibe current :vibe-name (vibe-name state current)}]))
+          (look-set state))))
 
 (defn- vibe-src [event]
   (case (:event/type event)
@@ -379,6 +393,7 @@
                                                               :vibe (get-in state [:vibe-runtime :current])}])))
                                        pulse-roles)
                      :dark? (true? (get-in state [:vibe-runtime :blackout?]))
+                     :look (if (contains? rts :fx) (look-entries state) {})
                      :next-pass 1
                      :seq0 (long (get-in state [:recording :next-seq] 1))}
             session (assoc session :live (update-vals (:open session) :cell))
@@ -825,7 +840,7 @@
    :press press :recorded rec})
 
 (defn- carry-of [sess]
-  {:open (:open sess {}) :press (:open-press sess {}) :dark? (boolean (:dark? sess))})
+  {:open (:open sess {}) :press (:open-press sess {}) :dark? (boolean (:dark? sess)) :look (:look sess {})})
 
 (defn- apply-pre
   "The carry with an entry from before the pass opened applied."
@@ -836,13 +851,25 @@
     :press (assoc-in carry [:press role] (select-keys e [:src :vibe]))
     :release (update carry :press dissoc role)
     :blackout (assoc carry :dark? (boolean on?))
+    :fx-on (assoc-in carry [:look (:cell e)] (select-keys e [:by :chain :vibe :vibe-name]))
+    :fx-off (update carry :look dissoc (:cell e))
     carry))
+
+(defn- look-change
+  "A replay/fx-items change of a look cell's entry at beat."
+  [beat {:keys [cell by chain vibe vibe-name]}]
+  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by (or by :set)
+   :vibe vibe :vibe-name vibe-name})
 
 (defn pass-takes
   "{:by-role {role [item …]} :carry :skipped n} for one pass (02a §5): what
    sess carried open into it, with the report's entries stamped before it
    (nil) applied, then its own entries in seq order, cut at its end. The
-   carry is what is still open at its end: voices, holds, the dark."
+   carry is what is still open at its end: voices, holds, the dark, the
+   look's cells. The look's cells become :fx items (timeline.replay/
+   fx-items), each from the beat of the event that switched it on (its
+   :cause's stamp, R-2) to the one that switched it off, or the pass's end,
+   at the pass's :beat-offset."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
@@ -852,6 +879,8 @@
         acc0 {:voices (into {} (map (fn [[run entry]] [run {:entry entry :start s :offset (double (get offsets run 0.0))}])) (:open carry))
               :presses (into {} (map (fn [[role p]] [role (assoc p :start s :continued? true)])) (:press carry))
               :dark (when (:dark? carry) s)
+              :look (:look carry)
+              :changes (mapv (fn [[cell e]] (look-change s (assoc e :cell cell))) (:look carry))
               :items [] :skipped 0}
         add (fn [acc role item] (if item (update acc :items conj [role item]) (update acc :skipped inc)))
         close-voice (fn [acc run end]
@@ -902,6 +931,12 @@
                                                                                            :timeline/duration (- b (double d))
                                                                                            :recorded rec}]))
                                         acc))
+                          :fx-on (-> acc
+                                     (update :changes conj (look-change (double (or (get stamps (:cause entry)) b)) entry))
+                                     (assoc-in [:look (:cell entry)] (select-keys entry [:by :chain :vibe :vibe-name])))
+                          :fx-off (-> acc
+                                      (update :changes conj {:beat (double (or (get stamps (:cause entry)) b)) :off #{(:cell entry)}})
+                                      (update :look dissoc (:cell entry)))
                           acc)))
                     acc0
                     in)
@@ -915,12 +950,16 @@
                                                                           :timeline/start (double d)
                                                                           :timeline/duration (- (double e) (double d))
                                                                           :recorded rec}]))
-              acc)]
+              acc)
+        fx (replay/fx-items (sort-by :beat (:changes acc))
+                            {:span [s e] :beat-offset (:beat-offset report) :session (:session report) :pass pass})
+        acc (update acc :items into (map #(vector :fx %)) fx)]
     {:by-role (reduce (fn [m [role item]] (update m role (fnil conj []) item)) {} (:items acc))
      :skipped (:skipped acc)
      :carry {:open (into {} (map (fn [[run {:keys [entry]}]] [run entry])) open-voices)
              :open-press (into {} (map (fn [[role p]] [role (select-keys p [:src :vibe])])) open-presses)
-             :dark? (some? (:dark acc))}}))
+             :dark? (some? (:dark acc))
+             :look (:look acc)}}))
 
 (defn- take-number [take]
   (when-let [[_ d] (and (string? (:name take)) (re-find #"^Take (\d+)$" (:name take)))]

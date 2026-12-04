@@ -9,7 +9,8 @@
    counts through its touch events), so the pads are pressed with
    ui/press-node! and ui/release-node!, which fire a real mouse's events
    headless."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn :as edn]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input]
@@ -20,6 +21,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.reactions :as reactions])
@@ -705,3 +707,25 @@
     (testing "none again: gone"
       (events/write-state! update-in [:chains :effect-chains] dissoc [1 1])
       (ui/wait-for! #(not (ui/visible? "#pattern-row"))))))
+
+(deftest re-enable-automation-button-test
+  (testing "performance recording 04 §7.7: a FLASH press while a show plays its recorded look lights Back to show; a click puts the show's look back"
+    (let [robot (ui/robot)
+          tick! (meter-ticks)
+          show-id #uuid "00000000-0000-4000-8000-0000000005f1"
+          show (model/normalize-timeline-cue
+                (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+          overridden? #(seq (get-in (app-state) [:playback :automation]))]
+      (events/write-state! assoc-in [:chains :shows show-id] show)
+      (events/dispatch! {:event/type :timeline/play :show-id show-id})
+      (open-perform! robot)
+      (dotimes [_ 3] (tick!))
+      (ui/assert-text! "#re-enable-automation" "Back to show")
+      (is (not (ui/enabled? "#re-enable-automation")) "nothing handed back yet")
+      (ui/press-node! robot "#vibe-pad-flash")
+      (ui/release-node! robot "#vibe-pad-flash")
+      (ui/wait-for! #(do (tick!) (overridden?)))
+      (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
+      (ui/click! robot "#re-enable-automation")
+      (ui/wait-for! #(do (tick!) (not (overridden?))))
+      (ui/wait-for! #(not (ui/enabled? "#re-enable-automation"))))))

@@ -108,13 +108,23 @@
   [chain slot]
   (boolean (some #(some (partial follows? slot) (vals (:params %))) (reactions/effects-in chain))))
 
+(defn master-effect?
+  "Is effect a Master: an Intensity whose amount follows fader 1?"
+  [effect]
+  (and (= :intensity (:effect-id effect))
+       (follows? :slider-1 (get-in effect [:params :amount]))))
+
+(defn holds-master?
+  "Does chain (an effect cell) hold a Master among its enabled effects?"
+  [chain]
+  (boolean (some master-effect? (reactions/effects-in chain))))
+
 (defn master-at
   "The effect cell holding a Master, an Intensity whose amount follows fader
    1 (on or off on the effects grid), or nil."
   [state]
   (first (for [[cell chain] (get-in state [:chains :effect-chains])
-               :when (some #(and (= :intensity (:effect-id %)) (follows? :slider-1 (get-in % [:params :amount])))
-                           (reactions/effects-in chain))]
+               :when (holds-master? chain)]
            cell)))
 
 (defn master-only?
@@ -122,9 +132,7 @@
    whose amount follows fader 1, as a new project's has it?"
   [chain]
   (let [[effect & more] (reactions/effects-in chain)]
-    (boolean (and effect (empty? more)
-                  (= :intensity (:effect-id effect))
-                  (follows? :slider-1 (get-in effect [:params :amount]))))))
+    (boolean (and effect (empty? more) (master-effect? effect)))))
 
 (defn add-master
   "state with a Master in the first empty effect cell (reactions/

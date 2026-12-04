@@ -46,8 +46,12 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.input.store :as input-store]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.pulses :as pulses]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.replay :as replay]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.color]
@@ -66,44 +70,29 @@
 ;; generate-frames-by-zone samples them itself (state/get-raw-state, the
 ;; input store, the show clock: render-context).
 
-(defn- zone-stage?
-  "Is fx (an effect, not a group) a zone-stage one (animation.effects/
-   zone-stage-effect?): a zone pattern or a Map cycle?"
-  [fx]
-  (and (not (chains/group? fx)) (effects/zone-stage-effect? (effects/get-effect (:effect-id fx)))))
-
-(defn- point-effects
-  "items without their zone-stage effects (in groups too): the zone stage
-   runs those (zones plan Z5), so the point chain gains no identity stage."
-  [items]
-  (into []
-        (keep (fn [item]
-                (cond
-                  (chains/group? item) (update item :items point-effects)
-                  (zone-stage? item) nil
-                  :else item)))
-        items))
-
 (defn get-active-global-effects
   "The active point effects of the effects grid in state, as one effect
-   chain, or nil if there are none. Its zone patterns and Map cycles aren't
-   point effects (get-active-zone-effects, the show clock's cycle).
+   chain, or nil if there are none; without the cells in except (a set), if
+   given. Its zone patterns and Map cycles aren't point effects
+   (get-active-zone-effects, the show clock's cycle).
    
    Performance: Uses eager collection operations to avoid lazy evaluation overhead."
-  [state]
-  (let [effect-chains (get-in state [:chains :effect-chains] {})]
-    (when (seq effect-chains)
-      ;; Use eager operations: into with transducer (comp filter mapcat)
-      (let [active-effects (point-effects
-                            (into []
-                                  (comp (filter :active?)
-                                        (mapcat :items))
-                                  (vals effect-chains)))]
-        (when (seq active-effects)
-          ;; Debug logging - uncomment to trace effect chain construction
-          ;; (println "[DEBUG get-active-effects] Found" (count active-effects) "effects:"
-          ;;          (mapv :effect-id active-effects))
-          {:effects active-effects})))))
+  ([state] (get-active-global-effects state nil))
+  ([state except]
+   (let [effect-chains (get-in state [:chains :effect-chains] {})]
+     (when (seq effect-chains)
+       (let [active-effects (effects/point-effects
+                             (if (empty? except)
+                               (into []
+                                     (comp (filter :active?)
+                                           (mapcat :items))
+                                     (vals effect-chains))
+                               (into []
+                                     (comp (filter (fn [[cell chain]] (and (:active? chain) (not (contains? except cell)))))
+                                           (mapcat (comp :items val)))
+                                     effect-chains)))]
+         (when (seq active-effects)
+           {:effects active-effects}))))))
 
 (defn get-active-zone-effects
   "The effects grid's zone patterns that run (zones plan Z5, 07 §4.4):
@@ -117,6 +106,22 @@
               fx (chains/flatten-chain (:items chain))
               :when (:apply-zones (effects/get-effect (:effect-id fx)))]
           {:cell cell :effect fx})))
+
+(defn show-grid
+  "The effects grid as the frames of a show that plays its own recorded
+   look get it (04 §7.5, R-8): {:live-cells :global-effects}, the point
+   chain without the live FX set's cells ([:vibe-runtime :fx-on]) but a
+   cell holding a Master (faders/holds-master?), which is never left out
+   (S-3). The FX set's zone patterns and Map cycles stay on the show's
+   frames, as on every cue's, so a replay never reaches more places than
+   live (S-1; widening them waits for P3 and the owner's yes). :live-cells
+   are the cells on whose point effects still apply there: a show's FX
+   item for one of them is left out, so a cell applies at most once."
+  [state]
+  (let [chains (get-in state [:chains :effect-chains] {})
+        except (into #{} (remove #(faders/holds-master? (get chains %))) (get-in state [:vibe-runtime :fx-on]))]
+    {:live-cells (into #{} (keep (fn [[cell chain]] (when (and (:active? chain) (not (contains? except cell))) cell))) chains)
+     :global-effects (get-active-global-effects state except)}))
 
 (defn zone-ctx
   "What every cue's zone stage shares in one tick (zones plan Z5): the
@@ -151,9 +156,12 @@
    - :global-ctx: the global clock's timing context, with the input values
      and the presses, at the global BPM. Each cue's render puts its own tempo
      on it, so a timeline with a locked tempo runs the global effects at that
-     tempo."
+     tempo;
+   - :show-grid: a delay of show-grid, forced by the first show of the tick
+     that plays its own look (cue-render)."
   [state input-values global-clock pulses zone-ctx]
   {:input-values input-values
+   :show-grid (delay (show-grid state))
    :pulses pulses
    :column-targets (get-in state [:grid :column-targets])
    :show-target (get-in state [:config :default-target])
@@ -424,6 +432,71 @@
           {:frames frames :steps {} :fs []}
           patterns))
 
+(defn- no-light? [item] (contains? takes/no-light-types (:type item)))
+
+(defn cue-render
+  "What one playing cue's render gets in a tick, {:ctx :render-ctx}: its
+   timing context at its run's timing and tempo (playback/cue-bpm of bpm,
+   the global BPM) with the tick's input values and presses, and the tick's
+   render context with, for a grid cell, its column's default target
+   (zones plan Z4; a show has no column). entry is one of
+   show-time/active-runs'. On a show that replays (its :replay, 04 §7.5):
+   - while one of its recorded BLACKOUTs plays at its window beat, only
+     :dark? true on the render context: it draws nothing;
+   - else its own presses (timeline.replay/pulses-at at its beat) joined
+     with the live ones (pulses/join-views), for it alone;
+   - and while it plays its own look (an FX item plays in it, and no
+     operator's input handed it back: :look in its :overridden), the grid's
+     point chain without the live FX set's (:show-grid; its zone patterns
+     stay) and :show-look, its look chains at its window beat
+     (timeline.replay/look-at)."
+  [{:keys [cell cue-chain cue-timing replay]} render-ctx bpm]
+  (let [cue-bpm (playback/cue-bpm cue-chain bpm)
+        timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
+        ctx (assoc timing-ctx
+                   :input-values (:input-values render-ctx)
+                   :pulses (:pulses render-ctx))
+        rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
+    (if-let [index (:index replay)]
+      (let [beat (:effective-beats timing-ctx)
+            window (wrap-into-loop beat (:loop cue-chain))]
+        (if (replay/dark? index window)
+          {:ctx ctx :render-ctx (assoc rc :dark? true)}
+          (let [own (replay/pulses-at index beat {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
+                joined (pulses/join-views (:pulses render-ctx) own)
+                grid (when (and (replay/look? index) (not (contains? (:overridden replay) :look)))
+                       (some-> (:show-grid render-ctx) deref))
+                rc (if (identical? joined (:pulses render-ctx))
+                     rc
+                     (assoc rc :global-ctx (assoc (:global-ctx rc) :pulses joined)))]
+            {:ctx (assoc ctx :pulses joined)
+             :render-ctx (if grid
+                           (assoc rc
+                                  :global-effects (:global-effects grid)
+                                  :show-look (replay/look-at index window (:live-cells grid)))
+                           rc)})))
+      {:ctx ctx :render-ctx rc})))
+
+(defn- apply-show-look
+  "A show's look chains (cue-render's :show-look) on its frames, each at
+   timeline.replay/look-ctx of the cue's timing-ctx; one that throws is
+   reported under [:show-look cells] and leaves the frames as they were."
+  [frames show-look timing-ctx]
+  (reduce (fn [frames {:keys [offset effects cells]}]
+            (let [ctx (replay/look-ctx timing-ctx offset)
+                  k [:show-look cells]]
+              (try
+                (let [out (map-frames-once frames #(effects/apply-effect-chain % {:effects effects} ctx))]
+                  (output-errors/ok! k)
+                  out)
+                (catch Throwable e
+                  (output-errors/report! k e)
+                  frames))))
+          frames
+          show-look))
+
+(declare render-frames)
+
 (defn generate-frames-by-zone
   "Generate a cue's frames by target (zones plan Z4).
    
@@ -453,7 +526,12 @@
      editor shows, shows/audition-at). :pass, what a recording pass quiets
      in the show it records ({:tracks :fx? :slots :bed? :blackout?},
      recording/pass-quiet; the show clock gives it only to that show while
-     a pass is open). With :item-points? true (the show
+     a pass is open). A show's replay (cue-render): :dark? true, one of its
+     recorded BLACKOUTs plays, so it draws nothing ({}); :show-look, its
+     recorded look's chains, run on its frames after the zone stage and
+     before the effects grid's chain (04 §7.5), so the live grid, its
+     Master too, applies after everything a show replays (S-3). With
+     :item-points? true (the show
      clock sets it for a cue whose editor is open), the result's metadata has
      :item-points [[item-id {key points}] …]: each top-level item's (or
      clip's) points by key, before track and global effects, after the zone
@@ -469,7 +547,13 @@
                             (render-context (state/get-raw-state)
                                             (input-store/get-all-continuous-values)
                                             (show-time/global-clock))))
-  ([cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition pass]}]
+  ([cue-chain timing-ctx {:keys [dark?] :as render-ctx}]
+   (if dark?
+     (cond-> {} (:item-points? render-ctx) (with-meta {:item-points []}))
+     (render-frames cue-chain timing-ctx render-ctx))))
+
+(defn- render-frames
+  [cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition pass show-look]}]
    (ze/log-once :frame-service-generate
                 (format "[zone-debug] generate-frames-by-zone: target=%s effective-beats=%.2f item-count=%d"
                         (pr-str (:target cue-chain))
@@ -480,7 +564,12 @@
          timing-ctx (assoc timing-ctx :defer-final-xy! defer-final!)
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
-         items (model/playing-items cue-chain {:audition audition :pass pass})
+         items (let [playing (model/playing-items cue-chain {:audition audition :pass pass})]
+                 ;; A show's presses, look and BLACKOUTs would each cost a
+                 ;; render that draws nothing (04 §7.10's :tick-show)
+                 (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
+                   (filterv (complement no-light?) playing)
+                   playing))
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if-let [loop-config (:loop cue-chain)]
@@ -520,7 +609,9 @@
                                                 :global (double (or (:effective-beats global-ctx) 0.0))}
                                         :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
          steps (:steps stage)
-         pictures (apply-global-effects-once (if stage (:frames stage) combined-by-zone) global-effects grid-ctx)]
+         staged (if stage (:frames stage) combined-by-zone)
+         looked (if (seq show-look) (apply-show-look staged show-look timing-ctx) staged)
+         pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
        (or item-points? (seq steps))
@@ -532,7 +623,7 @@
                                                                              [(:id item) (update-vals by-zone count)])))
                                                                    (map vector items item-zone-maps))
                                                              (:fs stage)))
-                    (seq steps) (assoc :zone-steps steps)))))))
+                    (seq steps) (assoc :zone-steps steps))))))
 
 (defn- key-reaches
   "The refs a frame key sends to: each ref it names, and for a zone its lane
