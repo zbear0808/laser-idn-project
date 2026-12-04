@@ -1,6 +1,6 @@
 # Lane D · render and time: the 2026-12-03 review's items 1.16, 1.19, 1.20, 1.23 and 0.8
 
-**Status:** Done (2026-12-03)   **Last verified against:** `426648c2`
+**Status:** Done (2026-12-03)   **Last verified against:** `99958c56`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 03 #2, #3, #4, #5, #7, #16, #18; 03 QW2, QW3, QW4, QW6, QW8 (its safety seed), MR2 step 1
 
 Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement-review/d-render` from `47434a57` (master `426648c2` and the review's docs). Each item is a tier-1 brief (`.agents/rules/planning-guide.md`). Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. Contact sheets go to `debug-output/lane-d/<item>-<what>-<commit>.png` (gitignored), from the scratch script `lane-d/sheets.clj`; the "before" ones are at `47434a57`.
@@ -9,7 +9,8 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 
 - Items, in order: 1.16 (a malformed cue can't stop the show clock), 1.19 (identity calibration is the identity), 1.20 (the MIDI CC modulator's channel), 1.23 (spatial keyframes keep choice parameters), 0.8 (the safety zone's random checks take a seed).
 - The `:calibration` scorecard metric (1.19's first step) landed first (`2e1fe4b8`), so its baseline is counted on `47434a57`'s source. All five items are built, each with its As built below.
-- Next is the integrator's: the suites and the sweeps owed, then the merge (For the integrator).
+- The integrator's review of the lane is fixed on `improvement-review/d-fixes`, from `improvement-review/integration` at `99958c56` (Review fixes, at the end).
+- Next is the integrator's: the sweeps owed, then the merge (For the integrator, and Review fixes).
 
 ## 1.16 · A malformed cue can't stop the show clock (03 #4, #16; QW2)
 
@@ -28,7 +29,7 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
 - **Commits:** `8e7985b4` the coercion (`cue-timing/finite`, `playback/cue-bpm`, `update-cue-timing`); `371ab115` the per-run catch, `:failed`, `:show-clock/run-failed` and its handler, the `:output/error` effect; `7ae66bc1` the NaN report (`[:effect-params id]`); `64577538` the walk's malform step and its check.
 - **Tests:** the six named ones failed first (26 failures, 8 errors; the walk's three default seeds each shrank to `[malform, tick]`, a ClassCastException or an NPE). After: show-time, cue-timing, playback, timing-handlers, effects, transport-walk (default seeds), effects-coverage, registry-property (default seeds), show-clock, multi-engine, legacy-shows, contact-sheet and frame-service tests: 290 tests, 2,597 assertions, 0 failures. A planted catch around all the runs at once fails the walk ("the run at [1 0] stopped moving").
 - **Scorecard** (escape analysis off): chain-1fx 320,386, chain-4fx 1,972,714 and calibration 1,403,410 before and after (the NaN scan allocates nothing); tick 10,362,198 → 10,362,374 (+176 B: the per-run catch's volatile and closure). kondo clean; the reflection check passes at its baseline.
-- **Sheets:** `1.16-good-show-*` and `1.16-grid-cue-*` are byte-identical at `47434a57` and `64577538`. `1.16-string-tempo`: at `47434a57` it can't be drawn (ClassCastException in `cue-ticks`); at `64577538` the show draws at the global BPM.
+- **Sheets:** `1.16-good-show-*` and `1.16-grid-cue-*` are byte-identical at `47434a57` and `64577538`. `1.16-string-tempo`: at `47434a57` it can't be drawn (ClassCastException in `cue-ticks`); at `64577538` the show draws, a static circle, which proves that it draws but not its tempo. Review fix 8's turning sheets show the tempo.
 - **Left out:** the global BPM `[:timing :bpm]` is saved in the show (`state/persistent.clj:73`) and `step` reads it with `double` (`animation/show_time.clj`, `step`), so text there would still stop the clock: not a cue's number, and a load-time check is 02's.
 
 ## 1.19 · Identity calibration is the identity (03 #2, #3; QW3, MR2 step 1)
@@ -110,3 +111,35 @@ Lane D of the review's six lanes (`00-overview.md` § 4), on branch `improvement
   - `src/laser_show/animation/show_time.clj`: lane C reads `pulse-view` only. `backend/output_errors.clj`'s docstring lists the two new keys.
 - **For the release notes:** every projector up to 1/255 brighter, its dimmest steps lit (1.19); a MIDI CC modulator on Channel n that followed MIDI channel n + 1 now follows n (1.20); effects under spatial keyframes keep their choices, so a keyframed Trace Fade can look different (1.23).
 - **Left for later:** the identity Corner Pin (MR2's other half; `:calibration` would fall to about the frame copy, *unverified*); a global BPM that is text (02's load checks, 1.16's As built); H1's slow fade to black on a 16-bit DAC (03 § 5) confirms 1.19 on a laser.
+
+## Review fixes
+
+The integrator's read-only review of the lane, fixed on `improvement-review/d-fixes` from `improvement-review/integration` at `99958c56`, numbered as the review numbers them. Each was re-checked there first.
+
+1. **A follower could still stop the clock (Med):** `4946ce8e`, `f18271c7`.
+   - At `99958c56`, a show following timecode with `:timeline/tc-start "01:00:00:00"` or a text `:timeline/length`, or one following the CDJ with a text `:show/anchor-ms`, threw in `chase-beat`, `inside?` or `djlink-beat` (`timeline/playback.clj:112`, `:135`, `:169`), called from `chase` (`animation/show_time.clj`, `step`'s fifth stage). `step` threw: every laser dark after 250 ms, and no `vibe-step`, so lane C's watchdog stopped too.
+   - **NEW** `chase-each` gives `apply-chase` and `apply-djlink-chase` one follower at a time. One that throws goes dark, and its key joins the step's `:failed`, reported as a failing run is (`:show-clock/run-failed`, then `:message nil` once it chases again). A catch, not a coercion of the three values: it also covers a clip's start or length as text (`model/effective-length`), and the log names the show.
+   - `laser-show.animation.show-time-test/a-malformed-follower-stops-only-itself-test` failed first (the step threw) and passes: text start, length and anchor; mended, it chases; chased, then broken, dark the next tick (a planted catch that kept the old entry fails it); a failing run beside it, both reported in key order.
+   - The walk's malform step (`:what`) also breaks the timecode show's start and the CDJ show's anchor, and checks no follower is chased while they are text (`d-dark-problems`). Without the fix the three default seeds fail, each shrunk to three steps (timecode running, the start made text, a tick; or the anchor made text, the deck playing, a tick).
+   - Scorecard tick 10,361,173 → 10,361,247 (+74 B).
+2. **Reports that never cleared (Low):** `b28d8008`. `show-clock/start!` forgets every `[:run …]` key before it resets show time (`forget!`, no recovery line): `laser-show.services.show-clock-test/a-start-forgets-the-runs-that-failed-test`, failing first. `[:effect id]` and `[:effect-params id]` stay as they are: forgetting a key when its effect leaves a chain needs every chain's instances on every thread, the engines' projector chains among them, which isn't cheap or contained. `output-errors`' docstring now says that the keys of an effect or a cue whose code stops running (switched off, deleted, its cue stopped; `[:item-effects id]` and `[:render cell]` too) stay failing until the app restarts, with `failing?` true and no "recovered" line.
+3. **Noted, not fixed:** nothing on screen says a show is frozen or dark, or that a projector's own Corner Pin has a NaN: the projector still says streaming (`backend/output_runtime.clj:259-286` reads only its own keys), and only the log says why. Showing it is a design step for later, with two options: `report-skips!` (`backend/multi_engine.clj:86-103`) names a projector's own `[:effect-params id]` as a warning beside its skipped effects; or a run failure raises lane A's status-bar notice once.
+4. **1.23's edge cases (Low):** `dea2056c`.
+   - Spatial keyframes are read in position order, as both evaluators read them (`animation/modulator_evaluators.clj:409`, `:576`).
+   - A key that isn't a number in every keyframe takes its first number, so text in the first keyframe costs that key its animation alone; with no number at all (a choice, a flag) it takes its first value, from whichever keyframe has one.
+   - A number a keyframe lacks holds the first one, as 1.23 made it, not running towards 0.0 as before 1.23. Holding is right: time keyframes hold a value a keyframe lacks too (`animation/interpolation.clj:37-50`), and 0.0 is a value nobody set. Pinned.
+   - `make-effect-transducer` builds an effect's params inside its transducer's catch, so a keyframe position that isn't a number skips that effect alone, reported, and the chain's other effects still run. The time driver's escaped `apply-effect-chain` before; the new sort would have made the spatial one escape too.
+   - `laser-show.animation.effects-test/spatial-keyframe-with-a-non-number-skips-only-that-key-test` covers each (4 failures and an error first; green after). The scorecard's chains count the same.
+   - Sheets: `1.23-trace-keyframed-*` and `-plain-*` are byte-identical at `b28d8008` and `dea2056c`; `1.23-trace-unsorted-b28d8008.png` differs from the plain one, and `1.23-trace-unsorted-dea2056c.png` is byte-identical to it.
+5. **History and section-header comments (Low):** `ec455449`. What the old code did is gone from `curve-value`'s docstring and two tests' comments; the section headers above calibration's identity tests and effects' spatial keyframe tests are deleted. Every review id of the lane's new tests now sits in a docstring or a testing string.
+6. **The scorecard's header (Low):** `96159427`. It says `:calibration` and the three `:projector-frame*` were counted on macOS arm64 only, 2026-12-03, and that CI's first Linux run confirms them.
+7. **Noted, for performance-recording (branch `performance-recording/plan`); the integrator passes them on:**
+   - R1's `{:length nil}` "in `advance`" (`02-record.md:198`) now belongs in `advance-run`, inside the per-run try.
+   - R1's "doesn't loop" test must use 1.16's rule that a loop with a nil start is off (`animation/cue_timing.clj:190-192`).
+   - P1's per-show replay inside `step` wants the same per-key isolation as `advance-run` and `chase-each`.
+   - T1's `playback.clj:41-60` is now `:45-64`.
+8. **The string-tempo sheet proved less than claimed (Low):** reworded in 1.16's As built, and drawn again with moving content: a triangle turning on a 2-second sine, at a global BPM of 90, its columns the show's beats. `1.16-string-tempo-turning-*` is byte-identical to `1.16-no-tempo-turning-*` (the same show with no tempo) at `b28d8008` and at `dea2056c`, and differs from `1.16-locked-100-turning-*`: the text tempo plays at the global BPM. At `47434a57` such a show couldn't be drawn at all (1.16's As built).
+
+**Checked** on `96159427`, in one JVM: the 23 namespaces of the lane's As built, the show clock's with its new test: 494 tests, 430,145 assertions, 0 failures. kondo on `src test`: 0 errors, 0 warnings. The reflection check passes at its baseline. The scorecard is green (chain-1fx 320,314, chain-4fx 1,972,354, calibration 1,105,746, tick 10,361,246, the three projector-frame metrics at their baselines). The trailer script over `99958c56..96159427` warns of nothing.
+
+**The integrator owes:** `TRANSPORT_FUZZ_SEEDS=200` (the malform step changed shape again, so every seed walks differently after its first one), `EFFECT_FUZZ_SEEDS=200` (spatial keyframes and the per-effect catch) and `SAFETY_FUZZ_SEEDS=200` (unchanged since `8806a59c`).
