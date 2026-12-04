@@ -24,11 +24,12 @@
    Each step comes 0-200 ms after the one before, so most land while the
    runtime is still busy with earlier ones.
 
-   A wait lets the runtime settle (settle!): nothing queued or running, no
-   injected block left, the threads of the engines out of the registry
-   ended, and every one-shot fault recovered from, so each wanted projector
-   streams, or says why it can't be built. Then it checks 09 §5's
-   invariants on what settled, never on rates (check):
+   A wait, and a colour depth step, let the runtime settle (settle!):
+   nothing queued or running, no injected block left, the threads of the
+   engines out of the registry ended, and every one-shot fault recovered
+   from, so each wanted projector streams, or says why it can't be built.
+   Then it checks 09 §5's invariants on what settled, never on rates
+   (check):
    1. streaming off: the registry is empty, nothing is sent for 300 ms, and
       every IDN sender has sent its close pair;
    2. streaming on: the registry holds exactly the wanted projectors whose
@@ -800,7 +801,9 @@
                 (Thread/sleep gap-ms)
                 (run-step! world step)
                 (if-let [problems (seq (concat (taken-problems! world)
-                                               (when (= :wait (:step step)) (settle-and-check))))]
+                                               ;; :color-depth took a third of the waits' draws: it
+                                               ;; settles and checks as they did
+                                               (when (#{:wait :color-depth} (:step step)) (settle-and-check))))]
                   (failure i problems taken)
                   (recur (inc i) taken))))))))))
 
