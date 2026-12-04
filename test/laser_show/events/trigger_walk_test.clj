@@ -267,11 +267,16 @@
   "world after event through the pipeline (events/ordered-pipeline: :state
    first, then the learn slot's exchange, then the rest in order) at the
    wall clock, and each event it continues with, as the event thread runs
-   them. Each event handled goes on :trace as {:event :before :effects}."
+   them. Each event handled goes on :trace as {:event :before :effects}.
+   The effects it doesn't run must still be ones events/effects registers:
+   in the app cljfx's wrap-effects throws for any other, and so does this,
+   so the walk fails on it with its steps."
   [world event]
   (let [state (:state world)
         result (events/ordered-pipeline (assoc event :state state :time (long (:wall-ms world))))
         entries (if (map? result) (seq result) result)]
+    (when-let [k (first (remove #(contains? events/effects %) (map key entries)))]
+      (throw (ex-info (str (:event/type event) " returned " k ", an effect events/effects doesn't register") {:effect k})))
     (reduce (fn [w [k v]]
               (case k
                 :state (assoc w :state v)
@@ -850,3 +855,21 @@
                            (if again (str ", failing with: " (first (:problems again))) ", which didn't fail again when replayed")
                            ":\n" (pr-str shrunk)))))
          (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))))
+
+(deftest every-effect-key-is-registered-test
+  ;; c-handle checks it for every event of every step of the walk; here,
+  ;; that it does
+  (c-with-input-path
+   (fn []
+     (c-fresh
+      (fn []
+        (let [world (c-new-world)
+              press {:event/type :trigger/input
+                     :input-event {:type :note-on :source :midi :channel 0 :note 60 :velocity 1.0 :timestamp 1}}
+              handle triggers/handle]
+          (with-redefs [triggers/handle (fn [event]
+                                          (cond-> (handle event)
+                                            (= :trigger/input (:event/type event)) (assoc :a-walk/unregistered true)))]
+            (is (thrown-with-msg? clojure.lang.ExceptionInfo #":trigger/input returned :a-walk/unregistered"
+                                  (c-handle world press))))
+          (is (c-playing? (:state (c-handle world press)) [0 1]) "the registered ones pass")))))))
