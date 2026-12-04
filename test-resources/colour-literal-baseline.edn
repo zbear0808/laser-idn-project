@@ -1,0 +1,49 @@
+;; Colour literals per file under src/laser_show/views/ and css/
+;; (laser-show.css.colour-literals-test says what counts). The test fails
+;; on a file over its count and on one under it: lower the count in the
+;; commit that put a theme colour in a literal's place, and delete the
+;; entry of a file with none. Never raise one: a new colour goes in
+;; css/theme.clj, which has no entry. Delete this file when it is empty.
+{"laser_show/css/buttons.clj" 14
+ "laser_show/css/canvas.clj" 17
+ "laser_show/css/components.clj" 6
+ "laser_show/css/forms.clj" 3
+ "laser_show/css/list.clj" 7
+ "laser_show/css/rekordbox_import.clj" 5
+ "laser_show/css/shows.clj" 13
+ "laser_show/css/timeline.clj" 34
+ "laser_show/css/typography.clj" 2
+ "laser_show/css/visual_editors.clj" 17
+ "laser_show/css/zones.clj" 3
+ "laser_show/views/components/grid_cell.clj" 1
+ "laser_show/views/components/grid_tab.clj" 1
+ "laser_show/views/components/group_matrix.clj" 1
+ "laser_show/views/components/identify_input.clj" 1
+ "laser_show/views/components/link_settings.clj" 5
+ "laser_show/views/components/midi_settings.clj" 3
+ "laser_show/views/components/modulator_param_control.clj" 14
+ "laser_show/views/components/osc_settings.clj" 4
+ "laser_show/views/components/preview.clj" 21
+ "laser_show/views/components/rig_file_status.clj" 1
+ "laser_show/views/components/rig_strip.clj" 3
+ "laser_show/views/components/safety_editor.clj" 11
+ "laser_show/views/components/step_grid.clj" 2
+ "laser_show/views/components/target_control.clj" 1
+ "laser_show/views/components/visual_editors/curve_canvas.clj" 8
+ "laser_show/views/components/visual_editors/custom_param_renderers.clj" 3
+ "laser_show/views/components/visual_editors/hue_canvas.clj" 6
+ "laser_show/views/components/visual_editors/hue_shift_canvas.clj" 5
+ "laser_show/views/components/visual_editors/keyframe_timeline.clj" 15
+ "laser_show/views/components/visual_editors/rotate_canvas.clj" 13
+ "laser_show/views/components/visual_editors/scale_canvas.clj" 9
+ "laser_show/views/components/visual_editors/spatial_canvas.clj" 10
+ "laser_show/views/components/visual_editors/timeline/device_chain.clj" 2
+ "laser_show/views/components/visual_editors/timeline/header.clj" 1
+ "laser_show/views/components/visual_editors/timeline/inspector.clj" 2
+ "laser_show/views/components/visual_editors/timeline_editor.clj" 4
+ "laser_show/views/components/zone_chips.clj" 2
+ "laser_show/views/dialogs/rig_report.clj" 1
+ "laser_show/views/dialogs/zone_group_editor.clj" 4
+ "laser_show/views/tabs/projectors.clj" 12
+ "laser_show/views/tabs/zones.clj" 4
+ "laser_show/views/toolbar.clj" 1}

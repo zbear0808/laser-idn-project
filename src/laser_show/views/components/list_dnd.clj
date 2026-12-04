@@ -17,6 +17,12 @@
    3. User drops -> setup-drag-target! dispatches handle-drop! which triggers :list/perform-drop
    4. Drag completes -> clears drag state via :list/clear-drag
    
+   A list drag carries its item in the app's private format (drag-content),
+   and the targets take only such drags: text dragged in from another app,
+   or a timeline bank item, is left to the node's other handlers. A drop
+   that moves nothing says so (setDropCompleted false), so the source
+   doesn't take it for a move.
+   
    CSS Classes Applied:
    - chain-item-dragging - on item being dragged
    - chain-item-drop-before / chain-item-drop-after - drop position indicators
@@ -24,9 +30,29 @@
   (:require
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
-   [laser-show.state.core :as state])
+   [laser-show.state.core :as state]
+   [laser-show.views.components.drag-drop-cell :as drag-drop-cell])
   (:import
-   [javafx.scene.input ClipboardContent TransferMode]))
+   [javafx.scene Node]
+   [javafx.scene.input ClipboardContent DragEvent MouseEvent TransferMode]))
+
+
+(def ^:private drag-type
+  "A list drag's type (drag-drop-cell's private DataFormat per type), so a
+   list takes no drag from another app, nor any other drag of this one."
+  :list-item)
+
+(defn drag-content
+  "What a list drag of item-id puts on its dragboard: the item under the
+   app's private format, not text another app could take."
+  ^ClipboardContent [item-id]
+  (drag-drop-cell/drag-content drag-type {:item-id item-id}))
+
+(defn- list-drag?
+  "Is e a list's drag? Only its format is checked: a drop takes the items
+   from the list's state (:dragging-ids), not from the dragboard."
+  [^DragEvent e]
+  (drag-drop-cell/has-payload? (.getDragboard e) drag-type))
 
 
 ;; State Access
@@ -58,13 +84,15 @@
   "Handle drop operation by dispatching to async handler, in the list whose
    command address this is, for dragging-ids: the drag's items from the
    drop's one read of app state, the read its other checks used too.
-   Nothing for none. Handler reads items from state via items-path."
+   Nothing for none. Handler reads items from state via items-path. Returns
+   whether it dispatched the drop."
   [{:keys [component-id on-change-event on-change-params items-path]} dragging-ids target-id drop-position]
   (when-let [dragging-ids (seq dragging-ids)]
     (events/dispatch!
      (u/->map& component-id dragging-ids target-id drop-position
                on-change-event on-change-params items-path
-               :event/type :list/perform-drop))))
+               :event/type :list/perform-drop))
+    true))
 
 (defn- clear-drag-state!
   "Clear all drag-related state after drop or cancel."
@@ -86,20 +114,20 @@
 
 (defonce ^:private current-drop-target-node (atom nil))
 
-(def ^:private drop-indicator-classes
+(def ^:private ^java.util.Collection drop-indicator-classes
   ["chain-item-drop-before" "chain-item-drop-after"
    "group-header-drop-before" "group-header-drop-into"
    "group-header-drop-after"])
 
 (defn- clear-drop-indicator-classes!
   "Remove all drop indicator CSS classes from a node."
-  [^javafx.scene.Node node]
+  [^Node node]
   (when node
     (.removeAll (.getStyleClass node) drop-indicator-classes)))
 
 (defn- set-drop-indicator-class!
   "Set the appropriate drop indicator CSS class on a node."
-  [^javafx.scene.Node node position group?]
+  [^Node node position group?]
   (let [style-class (.getStyleClass node)]
     (.removeAll style-class drop-indicator-classes)
     (let [class-to-add (cond
@@ -118,7 +146,7 @@
   "Setup drag source handlers on a node.
    
    When drag starts:
-   1. Creates dragboard with item ID as string content
+   1. Creates dragboard with the item in the app's format (drag-content)
    2. Dispatches :list/start-drag event, in the list at (address)
    3. Adds 'chain-item-dragging' CSS class
    
@@ -127,23 +155,21 @@
    2. Clears any lingering drop target styling
    3. Dispatches :list/clear-drag event, in the list the drag started in
       (a drop can take the node out of its list first)"
-  [^javafx.scene.Node node item-id address]
+  [^Node node item-id address]
   (let [dragging-in (atom nil)]
     (.setOnDragDetected node
                         (on-fx-event
-                         (fn [event]
+                         (fn [^MouseEvent event]
                            (when-let [{:keys [component-id items-path]} (address)]
-                             (let [dragboard (.startDragAndDrop node (into-array TransferMode [TransferMode/MOVE]))
-                                   content (ClipboardContent.)]
-                               (.putString content (pr-str item-id))
-                               (.setContent dragboard content)
+                             (let [dragboard (.startDragAndDrop node (into-array TransferMode [TransferMode/MOVE]))]
+                               (.setContent dragboard (drag-content item-id))
                                (reset! dragging-in component-id)
                                (start-drag! component-id item-id items-path)
                                (.add (.getStyleClass node) "chain-item-dragging")
                                (.consume event))))))
     (.setOnDragDone node
                     (on-fx-event
-                     (fn [event]
+                     (fn [^DragEvent event]
                        (.remove (.getStyleClass node) "chain-item-dragging")
                        (when-let [old-target @current-drop-target-node]
                          (clear-drop-indicator-classes! old-target))
@@ -157,7 +183,7 @@
 ;; Drag Target Setup
 
 (defn setup-drag-target!
-  "Setup drag target handlers on a node.
+  "Setup drag target handlers on a node, for list drags only (list-drag?).
    
    Parameters:
    - node: JavaFX node to make a drop target
@@ -169,13 +195,12 @@
    Drop Position Calculation:
    - For groups: top 25% = :before, middle 50% = :into, bottom 25% = :after
    - For items: top 50% = :before, bottom 50% = :after"
-  [^javafx.scene.Node node target-id group? address]
+  [^Node node target-id group? address]
   (let [drop-position-atom (atom :before)]
     (.setOnDragOver node
                     (on-fx-event
-                     (fn [event]
-                       (when (and (.getDragboard event)
-                                  (.hasString (.getDragboard event)))
+                     (fn [^DragEvent event]
+                       (when (list-drag? event)
                          (when-let [{:keys [component-id]} (address)]
                            (let [ui-state (get-ui-state component-id)
                                  dragging-ids (:dragging-ids ui-state)]
@@ -197,8 +222,8 @@
                        (.consume event))))
     (.setOnDragEntered node
                        (on-fx-event
-                        (fn [event]
-                          (when (.hasString (.getDragboard event))
+                        (fn [^DragEvent event]
+                          (when (list-drag? event)
                             (when-let [{:keys [component-id]} (address)]
                               (let [ui-state (get-ui-state component-id)
                                     dragging-ids (:dragging-ids ui-state)]
@@ -214,14 +239,13 @@
                           (.consume event))))
     (.setOnDragExited node
                       (on-fx-event
-                       (fn [event]
+                       (fn [^DragEvent event]
                          (clear-drop-indicator-classes! node)
                          (.consume event))))
     (.setOnDragDropped node
                        (on-fx-event
-                        (fn [event]
-                          ;; Not a list drag (e.g. a timeline bank item): leave it to the other handlers
-                          (when (some-> (.getDragboard event) .hasString)
+                        (fn [^DragEvent event]
+                          (when (list-drag? event)
                             (when-let [{:keys [component-id] :as addr} (address)]
                               (let [ui-state (get-ui-state component-id)
                                     dragging-ids (:dragging-ids ui-state)]
@@ -234,22 +258,22 @@
                                   (let [drop-pos @drop-position-atom]
                                     (clear-drop-indicator-classes! node)
                                     (reset! current-drop-target-node nil)
-                                    (handle-drop! addr dragging-ids target-id drop-pos)
-                                    (clear-drag-state! component-id)
-                                    (.setDropCompleted event true)
+                                    (let [moved? (handle-drop! addr dragging-ids target-id drop-pos)]
+                                      (clear-drag-state! component-id)
+                                      (.setDropCompleted event (boolean moved?)))
                                     (.consume event)))))))))))
 
 
 (defn setup-container-drop-target!
   "Setup drag target handlers on a container node (e.g. ScrollPane or background VBox)
    so dropping on empty space appends dragged items to the top-level list:
-   the one at (address) when the drop comes (ns doc)."
-  [^javafx.scene.Node node address]
+   the one at (address) when the drop comes (ns doc). List drags only
+   (list-drag?)."
+  [^Node node address]
   (.setOnDragOver node
                   (on-fx-event
-                   (fn [event]
-                     (when (and (.getDragboard event)
-                                (.hasString (.getDragboard event)))
+                   (fn [^DragEvent event]
+                     (when (list-drag? event)
                        (when-let [{:keys [component-id]} (address)]
                          (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
                          (when-let [old-target @current-drop-target-node]
@@ -259,19 +283,19 @@
                      (.consume event))))
   (.setOnDragDropped node
                      (on-fx-event
-                      (fn [event]
-                        (when (some-> (.getDragboard event) .hasString)
+                      (fn [^DragEvent event]
+                        (when (list-drag? event)
                           (when-let [{:keys [component-id] :as addr} (address)]
                             (when-let [old-target @current-drop-target-node]
                               (clear-drop-indicator-classes! old-target)
                               (reset! current-drop-target-node nil))
-                            (handle-drop! addr (:dragging-ids (get-ui-state component-id)) :root-end :append)
-                            (clear-drag-state! component-id)
-                            (.setDropCompleted event true)
+                            (let [moved? (handle-drop! addr (:dragging-ids (get-ui-state component-id)) :root-end :append)]
+                              (clear-drag-state! component-id)
+                              (.setDropCompleted event (boolean moved?)))
                             (.consume event))))))
   (.setOnDragDone node
                   (on-fx-event
-                   (fn [event]
+                   (fn [^DragEvent event]
                      (when-let [old-target @current-drop-target-node]
                        (clear-drop-indicator-classes! old-target)
                        (reset! current-drop-target-node nil))

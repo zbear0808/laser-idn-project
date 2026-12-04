@@ -358,6 +358,45 @@
                   {:op :no-such-op}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))))
 
+(deftest timing-ops-refuse-non-finite-numbers-test
+  ;; Every timing number in a show is finite (improvement review 01 #3): an
+  ;; op that would write NaN, an infinity or a value that isn't a number
+  ;; changes nothing, so it makes no undo step either
+  (let [c (-> (op-cue (clip :a 1.0 4.0 :t1))
+              (assoc :timeline/tempo-bpm 120.0 :loop {:enabled? false :start 0.0 :duration 4.0})
+              model/normalize-timeline-cue)]
+    (testing "refused: the cue itself"
+      (doseq [op [{:op :set-length :beats ##NaN :snap? false}
+                  {:op :set-length :beats ##Inf}
+                  {:op :set-tempo :bpm ##NaN}
+                  {:op :set-tempo :bpm ##Inf}
+                  {:op :set-tempo :bpm "128"}
+                  {:op :move-clips :clip-ids #{:a} :delta ##Inf :snap? false}
+                  {:op :move-clips :clip-ids #{:a} :delta ##NaN}
+                  {:op :trim-start :clip-id :a :to ##-Inf}
+                  {:op :trim-end :clip-id :a :to ##Inf :snap? false}
+                  {:op :set-loop :start ##NaN}
+                  {:op :set-loop :enabled? true :duration ##Inf}
+                  {:op :move-loop :delta ##NaN}
+                  {:op :trim-loop-start :to ##NaN}
+                  {:op :trim-loop-end :to ##Inf}
+                  {:op :add-clip :preset-id :circle :start ##Inf}
+                  {:op :add-clip :preset-id :circle :start 2.0 :length ##NaN}
+                  {:op :set-tc-start :seconds ##NaN}
+                  {:op :nudge-alignment :ms ##-Inf}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "finite numbers still apply, and nil still clears"
+      (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
+      (is (= 999.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 5000} q))) "clamped, as before")
+      (is (not (contains? (model/apply-op c {:op :set-tempo :bpm nil} q) :timeline/tempo-bpm)) "follow")
+      (is (= 24.0 (:timeline/length (model/apply-op c {:op :set-length :beats 24.0 :snap? false} q))))
+      (is (not (contains? (model/apply-op (assoc c :timeline/length 8.0) {:op :set-length :beats nil} q)
+                          :timeline/length))
+          "Auto")
+      (is (= 3.0 (get-in (by-id (model/apply-op c {:op :move-clips :clip-ids #{:a} :delta 2.0} q)) [:a :timeline/start])))
+      (is (= {:enabled? false :start 2.0 :duration 4.0} (:loop (model/apply-op c {:op :set-loop :start 2.0} q))))
+      (is (= 1.5 (:timeline/tc-start (model/apply-op c {:op :set-tc-start :seconds 1.5} q)))))))
+
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
     (dotimes [_ 100]

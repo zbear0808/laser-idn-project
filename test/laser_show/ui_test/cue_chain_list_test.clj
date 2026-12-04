@@ -17,11 +17,12 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control Control Labeled]
-           [javafx.scene.input ClipboardContent ContextMenuEvent KeyCode MouseButton MouseEvent TransferMode]))
+           [javafx.scene.input ContextMenuEvent KeyCode MouseButton MouseEvent TransferMode]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -526,7 +527,7 @@
                      :items-path [:chains :cue-chains [0 0] :items idx :effects]})
   (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
 
-(defn- drag-content [item] (doto (ClipboardContent.) (.putString (pr-str (:id item)))))
+(defn- drag-content [item] (list-dnd/drag-content (:id item)))
 
 (deftest ^:os-specific item-effects-background-drop-lands-in-the-selected-preset-test
   ;; Selecting another preset keeps the item effects list's nodes, and its
