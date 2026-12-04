@@ -31,9 +31,10 @@
 (defn clamp
   "What a projector set to rate (pts/s) runs at with its driver
    (descriptor): rate through stream/clamp-scan-rate, then lowered to the
-   driver's :max (bound) when it has one. Its :min doesn't count: a rate
-   under it runs as it is (the owner's decision 32, 2026-12-03). nil
-   unless rate is a finite number."
+   driver's :max when it is a finite number, the core's 1,000–100,000
+   winning last (bound). Its :min doesn't count: a rate under it runs as
+   it is (the owner's decision 32, 2026-12-03). nil unless rate is a
+   finite number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
     (let [hi (bound (:max (range-of descriptor)))]
@@ -41,11 +42,11 @@
         hi (min hi)))))
 
 (defn clamp-to-range
-  "rate (pts/s) through stream/clamp-scan-rate, then into the driver's
-   whole range, its :min and :max (bound) when it has them (01 §1): what
-   an edit of the setting stores (driver/clamp-scan-rate), as on master for
-   every finite bound inside the core's 1,000–100,000. nil unless rate is
-   a finite number."
+  "What an edit of the setting stores (driver/clamp-scan-rate, 01 §1):
+   rate (pts/s) through stream/clamp-scan-rate, then into the driver's
+   :min–:max, each when it is a finite number, the core's 1,000–100,000
+   winning last (bound); as on master for every finite bound inside the
+   core's range. nil unless rate is a finite number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
     (let [{lo :min hi :max} (range-of descriptor)

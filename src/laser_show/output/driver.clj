@@ -376,11 +376,13 @@
   (str/join " · " (remove nil? (summary-parts projector descriptors))))
 
 (defn clamp-scan-rate
-  "rate (pts/s) through stream/clamp-scan-rate, then into the driver's
-   :capabilities :scan-rate :min–:max when its descriptor says one (01 §1);
-   nil unless rate is a finite number: what an edit of the setting stores
-   (scan-rate/clamp-to-range). What the engine and the routing run a stored
-   rate at is lowered to the :max only (scan-rate/clamp, decision 32)."
+  "What an edit of a projector's scan rate stores (the settings handler and
+   field, 01 §1): rate (pts/s) clamped into its driver's :capabilities
+   :scan-rate :min–:max, each bound only when it is a finite number, and
+   the core's 1,000–100,000 winning last (scan-rate/clamp-to-range). A
+   stored rate runs only lowered to a finite :max, and one under :min runs
+   as it is (scan-rate/clamp, decision 32). nil unless rate is a finite
+   number."
   [descriptor rate]
   (scan-rate/clamp-to-range descriptor rate))
 
