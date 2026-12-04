@@ -139,7 +139,7 @@
        :text (:name track "")
        :style-class ["text-field" "tl-header-name-input"]
        :h-box/hgrow :always
-       :on-action (fn [e]
+       :on-action (fn [^javafx.event.ActionEvent e]
                     (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
                       (when (seq text)
                         (apply-op! show-id {:op :rename-track :track-id (:id r) :name text}))
@@ -150,7 +150,7 @@
                            (swap-state assoc :renaming-id nil)))}
       {:fx/type :label
        :text (cond-> (:name track (if folder? "Folder" "Track"))
-               folder? (.toUpperCase))
+               folder? (#(.toUpperCase ^String %)))
        :style-class (cond-> ["tl-header-name"]
                       folder? (conj "tl-header-name-folder")
                       (:muted? r) (conj "tl-header-name-muted"))
@@ -344,7 +344,7 @@
      :text (or (get-in r [:take :name]) label)
      :style-class ["text-field" "tl-header-name-input"]
      :h-box/hgrow :always
-     :on-action (fn [e]
+     :on-action (fn [^javafx.event.ActionEvent e]
                   (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
                     (events/dispatch! (op-event show-id {:op :rename-take :track-id (:track-id r)
                                                          :take-id (:take-id r) :name text}))

@@ -110,7 +110,8 @@
         (ui/focus! robot "#timeline-canvas")
         (let [canvas (ui/query "#timeline-canvas")
               claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) id)))]
-          (is (every? claims? [:left :right :delete :back_space :space :escape]))
+          (is (every? claims? [:left :right :delete :back_space :space :escape :enter])
+              "Enter comps a lane's range (PR-T P-14)")
           (is (not-any? claims? [:up :down :a :d]) "only horizontal nudges; Select All and Duplicate are chords"))
         (ui/press! robot javafx.scene.input.KeyCode/DELETE)
         (ui/wait-for! #(= count-before (count (get-in (state/get-raw-state) items-path))))
@@ -337,28 +338,46 @@
 
 (deftest timeline-headers-align-with-lanes
   (let [robot (ui/robot)
-        tracks-path #(show-path :tracks)]
+        tracks-path #(show-path :tracks)
+        cue #(get-in (state/get-raw-state) (show-path))
+        header-id (fn [r] (if (= :take (:kind r))
+                            (str "#timeline-take-header-" (:index r) "-" (:lane r))
+                            (str "#timeline-track-header-" (:index r))))]
     (open-timeline!)
     ;; Enough tracks to scroll: 2 starter rows + 24 tracks of 37 px
     (dotimes [_ 24] (events/dispatch! {:event/type :timeline/add-track :show-id (sid)}))
     (ui/wait-for! #(<= 26 (count (layout/rows (get-in (state/get-raw-state) (tracks-path)) []))))
     (let [check! (fn [scroll-y]
-                   (let [rows (layout/rows (get-in (state/get-raw-state) (tracks-path)) [])
+                   (let [rows (layout/rows (:tracks (cue)) (:items (cue)))
                          canvas (ui/query "#timeline-canvas")
                          canvas-top (scene-min-y canvas)]
-                     (doseq [[i r] (map-indexed vector rows)
-                             :let [header (ui/query (str "#timeline-track-header-" i))
+                     (doseq [r rows
+                             :let [header (ui/query (header-id r))
                                    lane-y (+ canvas-top 36 (- (:y r) scroll-y))]
                              :when (< -1 (- (:y r) scroll-y) 300)]
-                       (is (< (Math/abs (- (scene-min-y header) lane-y)) 1.01)
-                           (str "row " i " at scroll " scroll-y)))))]
+                       (is (some? header) (header-id r))
+                       (when header
+                         (is (< (Math/abs (- (scene-min-y header) lane-y)) 1.01)
+                             (str (header-id r) " at scroll " scroll-y))))))
+          scroll! (fn [v]
+                    (.interact robot (reify Runnable
+                                       (run [_] (.setValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll") v))))
+                    (ui/wait-for! #(< (Math/abs (- v (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll")))) 0.01))
+                    (ui/sync-fx!))]
       (check! 0.0)
       ;; Scroll the lanes down 100 px with the vertical scroll bar
-      (.interact robot (reify Runnable
-                         (run [_] (.setValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll") 100.0))))
-      (ui/wait-for! #(< (Math/abs (- 100.0 (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-vscroll")))) 0.01))
-      (ui/sync-fx!)
-      (check! 100.0))))
+      (scroll! 100.0)
+      (check! 100.0)
+      (testing "with take lanes shown under the first track: track rows keep their ids"
+        (let [t (:id (model/first-leaf-track (:tracks (cue))))]
+          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
+          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
+          (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :show-takes :track-id t :shown? true}})
+          (ui/wait-for! #(some? (ui/query "#timeline-take-header-1-1")))
+          (scroll! 0.0)
+          (check! 0.0)
+          (scroll! 100.0)
+          (check! 100.0))))))
 
 (deftest timeline-scrollbar-does-not-snap-back
   (let [robot (ui/robot)]
