@@ -5,7 +5,8 @@
    - All critical state is saved
    - Files are organized correctly
    - Load/save round-trips work"
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
@@ -16,6 +17,7 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
             [laser-show.state.templates :as templates]
+            [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [clojure.java.io :as io])
   (:import [clojure.lang ExceptionInfo]
@@ -380,6 +382,29 @@
         (is (not (contains? (get-in old ["content.edn" :chains]) :shows)))
         (is (= {} (get-in loaded [:chains :shows])) "the old show's library goes")
         (is (false? (get-in loaded [:project :dirty?])))))))
+
+(def ^:private recorded-show-file
+  "Every saved key of the performance recording plans' contract
+   (docs/RECORDED_SHOWS.md): one library show, {show-id show}."
+  "test-resources/recorded-shows/recorded-show.edn")
+
+(deftest recorded-show-round-trips-test
+  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
+        saved (-> (test-state)
+                  (assoc-in [:chains :shows] recorded)
+                  history/mark-clean)]
+    (is (= 1 (count recorded)))
+    (doseq [[id show] recorded]
+      (is (identical? show (model/normalize-timeline-cue show)) (str id ": in normal form")))
+    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
+                                                  (persistent/read-project test-project-file)
+                                                  test-project-file)]
+      (is (= recorded (get-in loaded [:chains :shows])) "saved and opened, every key as it was")
+      (is (false? (get-in loaded [:project :dirty?])) "clean")
+      (is (empty? (get-in loaded [:history :undo-stack])) "no undo entry")
+      (doseq [[id show] (get-in loaded [:chains :shows])]
+        (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
 (deftest session-reset-keeps-show-search-test
   (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"

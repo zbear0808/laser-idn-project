@@ -22,6 +22,10 @@
                   :calibration 545746
                   :encode 488930
                   :tick 8250455
+                  ;; One show of four tracks and 200 clips, no takes
+                  ;; (performance recording PR-T §9): counted on macOS arm64
+                  ;; only, 2026-12-04, before T1 changed anything
+                  :tick-show-plain 722296
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946

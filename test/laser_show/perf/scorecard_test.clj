@@ -16,6 +16,9 @@
      hello/wrap-channel-message), 1,000 points;
    - tick: show-clock/tick! on a fake clock, four 1,000-point cues under a
      four-effect FX set (chain-4fx's);
+   - tick-show-plain: the same tick of one show of four tracks and 200
+     clips, four playing at a time, with no takes (performance recording
+     PR-T §9, R-7);
    - projector-frame, projector-frame-blocked, projector-frame-pin: one
      laser's frame of a tick, as its engine makes it each frame on its
      streaming thread (multi-engine's projector-frame: compose, fit guard,
@@ -204,6 +207,48 @@
       (output-errors/clear!)
       (state/init-state! (domains/build-initial-state)))))
 
+(def ^:private plain-show-id #uuid "00000000-0000-4000-8000-0000000005c0")
+
+(defn- plain-show
+  "A show of four tracks and 200 one-beat clips, 50 a track end to end,
+   looped over its 50 beats, with no takes: four 100-point circles play at
+   any beat, each turning on a sine of its own clock."
+  []
+  (let [track-ids (mapv #(java.util.UUID. 2 %) (range 4))]
+    {:name "Plain" :editor-type :timeline
+     :loop {:enabled? true :start 0.0 :duration 50.0}
+     :tracks (mapv (fn [id] {:id id :type :track :name "Track" :collapsed? false}) track-ids)
+     :items (vec (for [t (range 4) i (range 50)
+                       :let [n (+ (* 50 t) i)]]
+                   {:id (java.util.UUID. 3 n) :type :preset :preset-id :circle :enabled? true
+                    :params {:num-points 99}
+                    :track-id (track-ids t) :timeline/start (double i) :timeline/duration 1.0
+                    :effects [(effect (+ 1000 n) :rotation {:angle {:type :sine :min 0.0 :max 360.0 :period 1.0}})]}))}))
+
+(defn- tick-show
+  "One show (show) playing, nothing else: the show clock's tick of a
+   timeline, its clips' windows, own clocks, length and loop. Fresh app
+   state, show time and output errors before and after."
+  [show]
+  (state/init-state! (-> (domains/build-initial-state)
+                         (assoc-in [:chains :shows plain-show-id] show)
+                         (assoc-in [:timing :bpm] 120.0)))
+  (show-time/reset-runtime!)
+  (output-errors/clear!)
+  (try
+    (events/event-handler {:event/type :shows/play :show-id plain-show-id})
+    (with-redefs [events/dispatch! (fn [_])]
+      (let [per-call (bytes-per-call (fn [i] (show-clock/tick! (* (long i) tick-ns))))
+            frames (mapcat (comp vals :zone-frames) (:cues (show-clock/tick! (* (+ warm-up measured) tick-ns))))]
+        {:bytes per-call
+         :floor (points-floor (reduce + (map count frames)))
+         :points (reduce + (map count frames))
+         :errors (output-errors/snapshot)}))
+    (finally
+      (show-time/reset-runtime!)
+      (output-errors/clear!)
+      (state/init-state! (domains/build-initial-state)))))
+
 (def ^:private b-blocked-zone
   "A limit the circle is inside, and a blocked area its bottom crosses."
   {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.3 -1.0 0.3 -0.5]]})
@@ -245,6 +290,7 @@
    [:calibration (chain projector/DEFAULT_PROJECTOR_EFFECTS)]
    [:encode (encode)]
    [:tick (tick)]
+   [:tick-show-plain (tick-show (plain-show))]
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
    [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
@@ -360,6 +406,7 @@
                 "encode's packet: a dark point in front, then the 1,000")
             (is (= [1000 1000 1000 1000] (get-in by-metric [:tick :points])) "the tick: four cues of 1,000 points, in one zone each")
             (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
+            (is (= 406 (get-in by-metric [:tick-show-plain :points])) "the show: four 100-point circles in one frame, joined by blanking")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")
