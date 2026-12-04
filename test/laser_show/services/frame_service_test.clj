@@ -784,18 +784,19 @@
       (is (= [:zone/a] (keys out)) "the zone stage ran first")
       (is (every? true? (map (fn [x0 x] (< (Math/abs (- (* 1.2 (+ x0 0.1)) x)) 1e-9)) (xs P) (xs (:zone/a out))))
           "the look before the grid: (x + 0.1) × 1.2, not x × 1.2 + 0.1")))
-  (testing ":dark? draws nothing"
-    (is (= {} (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true})))))
+  (testing ":dark? draws nothing, its editor's metadata kept"
+    (is (= {} (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true})))
+    (is (= {:item-points []} (meta (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true :item-points? true}))))))
 
-(deftest show-grid-leaves-out-the-fx-set-but-a-master-test
+(deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
         master (assoc (faders/master-cell) :active? true)
         rainbow {:active? true :items [{:id :hu :effect-id :hue-shift :enabled? true :params {:degrees 60.0}}]}
         hop {:active? true :items [(pattern-fx :hop :chase :cell)]}
         state {:chains {:effect-chains {[0 1] scale [5 5] hop [0 3] master [6 0] rainbow}}
                :vibe-runtime {:fx-on [[0 1] [5 5] [0 3]]}}
-        {:keys [live-cells global-effects zone-effects]} (frame-service/show-grid state)]
+        {:keys [live-cells global-effects] :as grid} (frame-service/show-grid state)]
     (is (= #{[0 3] [6 0]} live-cells) "the FX set's cells are left out, but the one holding a Master")
     (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
-    (is (= [] zone-effects) "the FX set's zone patterns too")
+    (is (not (contains? grid :zone-effects)) "the FX set's zone patterns aren't its: the live grid's stay on a show's frames (S-1)")
     (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))

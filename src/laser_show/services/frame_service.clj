@@ -91,41 +91,37 @@
                                      (comp (filter (fn [[cell chain]] (and (:active? chain) (not (contains? except cell)))))
                                            (mapcat (comp :items val)))
                                      effect-chains)))]
-        (when (seq active-effects)
-          ;; Debug logging - uncomment to trace effect chain construction
-          ;; (println "[DEBUG get-active-effects] Found" (count active-effects) "effects:"
-          ;;          (mapv :effect-id active-effects))
+         (when (seq active-effects)
            {:effects active-effects}))))))
 
 (defn get-active-zone-effects
   "The effects grid's zone patterns that run (zones plan Z5, 07 §4.4):
    [{:cell :effect} …], each enabled one (:apply-zones) in a cell that is
    on, in reading order: row, then column, then chain order (vibe Phase 8
-   §7, probe v24), so the order never depends on the grid map's. Without the
-   cells in except (a set), if given."
-  ([state] (get-active-zone-effects state nil))
-  ([state except]
-   (into []
-         (for [[cell chain] (sort-by (fn [[[col row]]] [row col]) (get-in state [:chains :effect-chains]))
-               :when (and (:active? chain) (not (contains? except cell)))
-               fx (chains/flatten-chain (:items chain))
-               :when (:apply-zones (effects/get-effect (:effect-id fx)))]
-           {:cell cell :effect fx}))))
+   §7, probe v24), so the order never depends on the grid map's."
+  [state]
+  (into []
+        (for [[cell chain] (sort-by (fn [[[col row]]] [row col]) (get-in state [:chains :effect-chains]))
+              :when (:active? chain)
+              fx (chains/flatten-chain (:items chain))
+              :when (:apply-zones (effects/get-effect (:effect-id fx)))]
+          {:cell cell :effect fx})))
 
 (defn show-grid
   "The effects grid as the frames of a show that plays its own recorded
-   look get it (04 §7.5, R-8): {:live-cells :global-effects :zone-effects},
-   without the live FX set's cells ([:vibe-runtime :fx-on]), its point
-   effects and its zone patterns, but a cell holding a Master
-   (faders/holds-master?), which is never left out (S-3). :live-cells are
-   the cells on that still apply there: a show's FX item for one of them
-   is left out, so a cell applies at most once to a frame."
+   look get it (04 §7.5, R-8): {:live-cells :global-effects}, the point
+   chain without the live FX set's cells ([:vibe-runtime :fx-on]) but a
+   cell holding a Master (faders/holds-master?), which is never left out
+   (S-3). The FX set's zone patterns and Map cycles stay on the show's
+   frames, as on every cue's, so a replay never reaches more places than
+   live (S-1; widening them waits for P3 and the owner's yes). :live-cells
+   are the cells on whose point effects still apply there: a show's FX
+   item for one of them is left out, so a cell applies at most once."
   [state]
   (let [chains (get-in state [:chains :effect-chains] {})
         except (into #{} (remove #(faders/holds-master? (get chains %))) (get-in state [:vibe-runtime :fx-on]))]
     {:live-cells (into #{} (keep (fn [[cell chain]] (when (and (:active? chain) (not (contains? except cell))) cell))) chains)
-     :global-effects (get-active-global-effects state except)
-     :zone-effects (get-active-zone-effects state except)}))
+     :global-effects (get-active-global-effects state except)}))
 
 (defn zone-ctx
   "What every cue's zone stage shares in one tick (zones plan Z5): the
@@ -450,9 +446,10 @@
    - else its own presses (timeline.replay/pulses-at at its beat) joined
      with the live ones (pulses/join-views), for it alone;
    - and while it plays its own look (an FX item plays in it, and no
-     operator's input handed it back: :look in its :overridden), the grid
-     without the live FX set (:show-grid) and :show-look, its look chains at
-     its window beat (timeline.replay/look-at)."
+     operator's input handed it back: :look in its :overridden), the grid's
+     point chain without the live FX set's (:show-grid; its zone patterns
+     stay) and :show-look, its look chains at its window beat
+     (timeline.replay/look-at)."
   [{:keys [cell cue-chain cue-timing replay]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
@@ -476,7 +473,6 @@
              :render-ctx (if grid
                            (assoc rc
                                   :global-effects (:global-effects grid)
-                                  :zone-effects (:zone-effects grid)
                                   :show-look (replay/look-at index window (:live-cells grid)))
                            rc)})))
       {:ctx ctx :render-ctx rc})))
@@ -553,7 +549,7 @@
                                             (show-time/global-clock))))
   ([cue-chain timing-ctx {:keys [dark?] :as render-ctx}]
    (if dark?
-     {}
+     (cond-> {} (:item-points? render-ctx) (with-meta {:item-points []}))
      (render-frames cue-chain timing-ctx render-ctx))))
 
 (defn- render-frames
