@@ -285,10 +285,24 @@
       (into [] (drop-while #(and (number? (:t %)) (< (double (:t %)) cut))) log)
       log)))
 
+(defn- jump-entries
+  "{:kind :jump :key k} for each show whose intent got a new seek or a new
+   run in this event: its beats jumped, so Capture can't line up what was
+   played before it with where the show is now."
+  [before after]
+  (let [ca (get-in after [:playback :active-cues])
+        cb (get-in before [:playback :active-cues])]
+    (when-not (identical? ca cb)
+      (for [[k intent] ca
+            :let [was (get cb k)]
+            :when (and (:timeline? intent) was
+                       (or (not= (:seek intent) (:seek was)) (not= (:run intent) (:run was))))]
+        {:kind :jump :key k}))))
+
 (defn- capture-always
   "after with what the event did logged while no session exists (R2's
    always-on log, 02a §6): the same entries as a pass's but the look's,
-   the open voices kept at [:recording :capture-live], and the log cut
+   plus a :jump for a show that seeked or restarted, the open voices kept at [:recording :capture-live], and the log cut
    back to the capture window. after itself when the event changed neither
    the playback nor the vibe engine, or logged nothing."
   [before after event t]
@@ -296,7 +310,7 @@
            (identical? (:vibe-runtime before) (:vibe-runtime after)))
     after
     (let [live (or (get-in after [:recording :capture-live]) (live-cells before))
-          entries (capture-entries before after event live false)]
+          entries (into (capture-entries before after event live false) (jump-entries before after))]
       (if (empty? entries)
         after
         (let [seq0 (long (get-in after [:recording :next-seq] 1))
@@ -461,6 +475,7 @@
         {:state (-> state'
                     (assoc-in [:recording :session] session)
                     (assoc-in [:recording :log] [])
+                    (assoc-in [:recording :capture-live] nil)
                     (assoc-in [:recording :written] #{}))}))))
 
 (defn stop-session
@@ -863,9 +878,10 @@
   "cap with every entry of log above its :stamped-to stamped with the
    global clock's beat at its time (02a §3's dating), all but those older
    than max-age-ms when fresh? (the first tick after the clock or a
-   session started: they come from before it). Stamps of entries the log
+   session started: they come from before it), none below floor when one
+   is given (a restart's tick: the reset beat). Stamps of entries the log
    cut away go."
-  [cap log rt state wall-ms now-ms fresh?]
+  [cap log rt state wall-ms now-ms fresh? floor]
   (let [now (double now-ms)
         o (when (number? wall-ms) (- (double wall-ms) now))
         g (double (get-in rt [:global :effective-beats] 0.0))
@@ -873,7 +889,8 @@
         stamps (reduce (fn [stamps {:keys [seq t]}]
                          (if (and fresh? (number? t) o (> (- now (- (double t) (double o))) max-age-ms))
                            stamps
-                           (assoc stamps seq (- g (* (- now (entry-ms t o now)) r)))))
+                           (assoc stamps seq (cond-> (- g (* (- now (entry-ms t o now)) r))
+                                               floor (max (double floor))))))
                        (:stamps cap)
                        (new-entries log (:stamped-to cap)))
         first-seq (:seq (first log))
@@ -898,9 +915,11 @@
           last-seq (:seq (peek log))
           restart-id (restart-id-of state)]
       (cond
-        (nil? cap)
+        ;; None yet, or a log whose seqs went back below what was stamped
+        ;; (a new document's): start afresh
+        (or (nil? cap) (and last-seq (< (long last-seq) (long (:stamped-to cap)))))
         (capture-stamp-new {:stamps (sorted-map) :stamped-to 0 :restart-id restart-id}
-                           log rt state wall-ms now-ms true)
+                           log rt state wall-ms now-ms true nil)
 
         (and (= restart-id (:restart-id cap))
              (or (nil? last-seq) (<= (long last-seq) (long (:stamped-to cap)))))
@@ -908,9 +927,9 @@
 
         (not= restart-id (:restart-id cap))
         (capture-stamp-new (assoc cap :stamps (sorted-map) :restart-id restart-id)
-                           log rt state wall-ms now-ms false)
+                           log rt state wall-ms now-ms false 0.0)
 
-        :else (capture-stamp-new cap log rt state wall-ms now-ms false)))))
+        :else (capture-stamp-new cap log rt state wall-ms now-ms false nil)))))
 
 (defn capture-clock
   "What :recording/capture reads of show time runtime rt, all from one
@@ -1240,6 +1259,20 @@
                      [(first i0) (second i0)]
                      more)))))
 
+(defn- capture-mark
+  "The highest seq a Capture still in a show took: the newest of
+   [:recording :captures] whose take is still in its show (an undone
+   Capture's mark doesn't count), else 0."
+  [state]
+  (or (some (fn [{:keys [id show-id seq]}]
+              (let [show (get-in state (shows/show-path show-id))]
+                (when (some #(= id (get-in % [:recorded :session])) (mapcat :takes (leaf-tracks (:tracks show))))
+                  seq)))
+            (rseq (vec (get-in state [:recording :captures]))))
+      0))
+
+(def ^:private kept-captures 32)
+
 (defn capture-plan
   "Capture for show-id in state (02 §15 R2), pure: {:state :label :quantize
    :notice}, or {:refusal text}. clock is capture-clock's read at the
@@ -1269,7 +1302,7 @@
             es (filterv #(contains? stamps (:seq %)) log)
             ;; One from before the window counts only for what it left open
             in-window? #(or (not (number? (:t %))) (>= (double (:t %)) cut))
-            captured-to (long (get-in state [:recording :captured-to] 0))
+            captured-to (capture-mark state)
             g-now (reduce max (double (or tick-beats 0.0)) (map #(double (get stamps (:seq %))) es))
             gs (phrase-start (filter #(> (long (nth % 2)) captured-to) (press-intervals (filterv in-window? es) stamps g-now)))]
         (if (nil? gs)
@@ -1282,6 +1315,11 @@
                 off (if playing?
                       (- (double (:accumulated-beats run 0.0)) (double (or tick-beats 0.0)))
                       (- (bar-floor (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0)) g-bar))
+                lp (loop-of show)
+                jumped? (and playing? (some #(and (= :jump (:kind %)) (= k (:key %))
+                                                  (>= (double (get stamps (:seq %))) (double gs)))
+                                            es))
+                wrapped? (and playing? lp (< (+ (double gs) off) (double (first lp))))
                 s (max 0.0 (+ g-bar off))
                 g-s (- s off)
                 e (max (+ s model/min-clip-length) (+ g-now off))
@@ -1318,11 +1356,21 @@
                             :recorded {:session cap-id :pass 1}
                             :plan-of (fn [_ order] (into {} (map (fn [tr] [tr {:id (random-uuid) :name "Capture"}])) order))})
                 grid (get-in state [:ui :timeline-prefs :quantize :record])]
-            (if (empty? order)
-              {:refusal "Nothing you played goes to the armed tracks."}
+            (cond
+              jumped? {:refusal "The show jumped since you played this: stop it and Capture, or Record."}
+              wrapped? {:refusal "Capture with the loop off, or Record: what you played crosses the loop's wrap."}
+              (empty? order) {:refusal "Nothing you played goes to the armed tracks."}
+              :else
               {:state (-> state
                           (assoc-in (shows/show-path show-id) show')
-                          (assoc-in [:recording :captured-to] (reduce max captured-to (map :seq es))))
+                          (update-in [:recording :captures]
+                                     (fn [cs] (vec (take-last kept-captures
+                                                              (conj (vec cs)
+                                                                    {:id cap-id :show-id show-id
+                                                                     ;; the highest seq inside the take
+                                                                     :seq (reduce max captured-to
+                                                                                  (keep (fn [[sq b]] (when (and b (< (double b) e)) sq))
+                                                                                        show-beats))}))))))
                :label "Capture"
                :quantize (when (number? grid) (quantize-op show' per-track grid [s e] false))
                :notice (skipped-notice skipped)})))))))

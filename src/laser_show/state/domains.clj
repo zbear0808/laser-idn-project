@@ -127,8 +127,8 @@
               :doc "The seq the next log entry gets"}
    :capture-live {:default nil
                   :doc "{run cell}: the voices the always-on log has open, with no session; nil until its first entry, and again after a session"}
-   :captured-to {:default 0
-                 :doc "The highest seq Capture has taken, so a second Capture doesn't take the same phrase again"}
+   :captures {:default []
+              :doc "[{:id :show-id :seq} …], the newest last (at most 32): each Capture's take session id and the highest seq its take holds; the newest whose take is still in its show marks what a next Capture doesn't take again (timeline.recording/capture-mark)"}
    :written {:default #{}
              :doc "#{[session pass]}: the passes the current session has written, so a report resent or late changes nothing"}})
 

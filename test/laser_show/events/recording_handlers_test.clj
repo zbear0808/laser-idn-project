@@ -422,3 +422,34 @@
                   {:event/type :recording/clear-control :action :capture})]
     (is (= {{:source :osc :id :record} {:type :record}} (get-in s [:config :input :trigger-map])))
     (is (= ["Clear Capture Control"] (undo-labels s)))))
+
+(defn- rh-with-show
+  "state with rh-world's show, editor, cursor and arm put back (after New)."
+  [state]
+  (let [w (rh-world)]
+    (-> state
+        (assoc-in [:chains :shows s1] (get-in w [:chains :shows s1]))
+        (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
+        (assoc-in [:ui :timeline-editor s1 :cursor-beat] 8.0)
+        (assoc-in [:recording :armed s1] #{t-hit t-vibe}))))
+
+(deftest capture-after-new-test
+  (let [[state cap] (cap-play (rh-world) (cap-taps 100750 101500))
+        seq-before (get-in state [:recording :next-seq])
+        fresh (rh-run state {:event/type :file/new-project :force? true})
+        _ (is (<= seq-before (get-in fresh [:recording :next-seq])) "seqs keep counting across New")
+        [s2 cap2] (reduce (fn [[s c] [t event]]
+                            (let [s' (rh-run s (assoc event :input-time t) t stopped-clock)]
+                              [s' (recording/capture-step c s' {:global {:effective-beats (cap-g t)}} t t)]))
+                          [(rh-with-show fresh) cap]
+                          (cap-taps 104750))
+        s (capture! [s2 cap2] 106000)]
+    (is (= [9.5] (lane-presses s)) "global 49.5, its bar 48 at the cursor's bar 8")))
+
+(deftest capture-again-after-undo-test
+  (let [sc (cap-play (rh-world) (cap-taps 100750 101500))
+        s (capture! sc 102000)
+        undone (rh-run s {:event/type :edit/undo})
+        again (capture! [undone (second sc)] 102100)]
+    (is (= [] (lane-presses undone)))
+    (is (= [9.5 11.0] (lane-presses again)) "the undone take's mark no longer counts")))

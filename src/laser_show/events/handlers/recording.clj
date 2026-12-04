@@ -157,9 +157,9 @@
 (defn- handle-capture
   "Capture (R2): reads the show clock (:show-clock/read with :capture?, so
    its :clock holds the log's global stamps), then writes what was played
-   since the last two bars without a press as one take, \"Capture\", on the
-   armed tracks of the event's show (recording/capture-plan), labelled
-   \"Capture\", and Record Quantization as its own step when it is on. The
+   since the last two bars without a press as one take on the armed tracks
+   of the event's show (recording/capture-plan), take and undo step both
+   named \"Capture\", and Record Quantization as its own step when it is on. The
    continuation is a new event, so a Capture from a learned control still
    gets its undo step. Refusals are notices and change nothing; it never
    changes the transport, the vibe engine or the BPM."
