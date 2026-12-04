@@ -8,7 +8,7 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 ## Start here
 
 - Items, in order: **0.7** the colour-literal gate (§ 1), **1.13** finite timeline numbers (§ 2), **1.14** list drags in the app's private format (§ 3), **1.24** the rig strip's rows with no laser selected (§ 4).
-- Next is § 3, list drags: the list-dnd unit test first. §§ 1–2 are built (`a7083e6c`; `e5e6ba4d`, `9a4f7b17`).
+- Next is § 4, the rig strip: its layout test first. §§ 1–3 are built (`a7083e6c`; `e5e6ba4d`, `9a4f7b17`; `924cb31d`).
 
 ## 1. Item 0.7 · A colour-literal gate (01 #9, MR1 step 1) · tier 1
 
@@ -75,7 +75,11 @@ Lane E of the six lanes in `00-overview.md` § 4, on branch `improvement-review/
 
 ### As built
 
-(to fill in)
+- `924cb31d`: `list_dnd.clj` gets NEW `drag-content` (drag type `:list-item` through `drag-drop-cell/drag-content`) and a private `list-drag?` (`drag-drop-cell/has-payload?`); its five handlers take list drags only; `handle-drop!` returns whether it dispatched, and a drop completes only then. Hints: `DragEvent`, `MouseEvent`, `^java.util.Collection` on the indicator classes; in `list.clj`, `MouseEvent` and `KeyEvent`. Their reflection entries are deleted (30 and 10): 92 → 52 warnings.
+- Worse at HEAD than 01 #2 says: foreign text dropped while a list's state still had `:dragging-ids` dispatched `:list/perform-drop` for them, so it moved those items.
+- Tests: `laser-show.views.components.list-dnd-test/a-text-drag-from-another-app-is-refused-test` (a row and the background: not accepted; dropped anyway, nothing moves and it doesn't complete, a drag's ids in state or not; a list drag that moves nothing doesn't complete); `laser-show.ui-test.timeline-editor-test/a-text-drag-from-another-app-is-refused-by-a-track-header-test` (`^:os-specific`; a header and the column: `{:accepted? false :completed? false}`, the tracks as they were). Watched both fail at the old handlers (with only `drag-content` added, so the tests compile): `{:accepted? true :completed? true}` on all four, and the stale ids moved.
+- The tests that faked a list drag with plain text use `list-dnd/drag-content` now: `list-dnd-test`'s two, `cue-chain-list-test`'s `drag-content`, `item-effects-test`'s `drop-after!`, and `timeline-editor-test`'s two track drags.
+- Ran: `-n laser-show.views.components.list-dnd-test -n laser-show.events.list-handlers-test -n laser-show.views.components.drag-drop-cell-test -n laser-show.css.colour-literals-test` (56 tests, 230 assertions); UI `-n laser-show.ui-test.timeline-editor-test -n laser-show.ui-test.cue-chain-list-test -n laser-show.ui-test.item-effects-test` (57 tests, 319 assertions); `clj -M:mac-arm:reflection` passed (52); kondo clean.
 
 ## 4. Item 1.24 · The rig strip shows its rows while no laser is selected (01 #6, QW4) · tier 0
 
