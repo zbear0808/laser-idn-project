@@ -1,7 +1,23 @@
-[{:beat 0.0, :pulses {}, :look [[3.0 [[0 1]]]], :dark? false}
- {:beat 0.25, :pulses {}, :look [[3.0 [[0 1]]]], :dark? false}
- {:beat 0.5, :pulses {}, :look [[3.0 [[0 1]]]], :dark? false}
- {:beat 0.75, :pulses {}, :look [[3.0 [[0 1]]]], :dark? false}
+[{:beat 0.0,
+  :pulses {},
+  :look [[3.0 [[0 1]]]],
+  :dark? false,
+  :faders {:slider-1 1.0}}
+ {:beat 0.25,
+  :pulses {},
+  :look [[3.0 [[0 1]]]],
+  :dark? false,
+  :faders {:slider-1 0.96875}}
+ {:beat 0.5,
+  :pulses {},
+  :look [[3.0 [[0 1]]]],
+  :dark? false,
+  :faders {:slider-1 0.9375}}
+ {:beat 0.75,
+  :pulses {},
+  :look [[3.0 [[0 1]]]],
+  :dark? false,
+  :faders {:slider-1 0.90625}}
  {:beat 1.0,
   :pulses
   {:any
@@ -26,7 +42,8 @@
     :since-release nil,
     :recent [0.0]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.875}}
  {:beat 1.25,
   :pulses
   {:any
@@ -51,7 +68,8 @@
     :since-release 0.0,
     :recent [0.25]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.84375}}
  {:beat 1.5,
   :pulses
   {:any
@@ -76,7 +94,8 @@
     :since-release 0.25,
     :recent [0.5]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.8125}}
  {:beat 1.75,
   :pulses
   {:any
@@ -101,7 +120,8 @@
     :since-release 0.5,
     :recent [0.75]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.78125}}
  {:beat 2.0,
   :pulses
   {:any
@@ -133,7 +153,8 @@
     :since-release 0.75,
     :recent [1.0]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.75}}
  {:beat 2.25,
   :pulses
   {:any
@@ -165,7 +186,8 @@
     :since-release 1.0,
     :recent [1.25]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.71875}}
  {:beat 2.5,
   :pulses
   {:any
@@ -197,7 +219,8 @@
     :since-release 1.25,
     :recent [1.5]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.6875}}
  {:beat 2.75,
   :pulses
   {:any
@@ -229,7 +252,8 @@
     :since-release 1.5,
     :recent [1.75]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.65625}}
  {:beat 3.0,
   :pulses
   {:any
@@ -261,7 +285,8 @@
     :since-release nil,
     :recent [0.0 2.0]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.625}}
  {:beat 3.25,
   :pulses
   {:any
@@ -293,7 +318,8 @@
     :since-release nil,
     :recent [0.25 2.25]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.59375}}
  {:beat 3.5,
   :pulses
   {:any
@@ -325,7 +351,8 @@
     :since-release 0.0,
     :recent [0.5 2.5]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5625}}
  {:beat 3.75,
   :pulses
   {:any
@@ -357,7 +384,8 @@
     :since-release 0.25,
     :recent [0.75 2.75]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.53125}}
  {:beat 4.0,
   :pulses
   {:any
@@ -389,7 +417,8 @@
     :since-release 0.5,
     :recent [1.0 3.0]}},
   :look [[3.0 [[0 1] [2 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5, :slider-2 0.5}}
  {:beat 4.25,
   :pulses
   {:any
@@ -421,7 +450,8 @@
     :since-release 0.75,
     :recent [1.25 3.25]}},
   :look [[3.0 [[0 1] [2 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5, :slider-2 0.5625}}
  {:beat 4.5,
   :pulses
   {:any
@@ -453,7 +483,8 @@
     :since-release 1.0,
     :recent [1.5 3.5]}},
   :look [[3.0 [[0 1] [2 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5, :slider-2 0.625}}
  {:beat 4.75,
   :pulses
   {:any
@@ -485,7 +516,8 @@
     :since-release 1.25,
     :recent [1.75 3.75]}},
   :look [[3.0 [[0 1] [2 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5, :slider-2 0.6875}}
  {:beat 5.0,
   :pulses
   {:any
@@ -517,7 +549,8 @@
     :since-release 1.5,
     :recent [2.0 4.0]}},
   :look [[3.0 [[0 1]]]],
-  :dark? true}
+  :dark? true,
+  :faders {:slider-1 0.5, :slider-2 0.75}}
  {:beat 5.25,
   :pulses
   {:any
@@ -549,7 +582,8 @@
     :since-release 1.75,
     :recent [2.25 4.25]}},
   :look [[3.0 [[0 1]]]],
-  :dark? true}
+  :dark? true,
+  :faders {:slider-1 0.5, :slider-2 0.8125}}
  {:beat 5.5,
   :pulses
   {:any
@@ -581,7 +615,8 @@
     :since-release 2.0,
     :recent [2.5 4.5]}},
   :look [[3.0 [[0 1]]]],
-  :dark? true}
+  :dark? true,
+  :faders {:slider-1 0.5, :slider-2 0.875}}
  {:beat 5.75,
   :pulses
   {:any
@@ -613,7 +648,8 @@
     :since-release 2.25,
     :recent [2.75 4.75]}},
   :look [[3.0 [[0 1]]]],
-  :dark? true}
+  :dark? true,
+  :faders {:slider-1 0.5, :slider-2 0.9375}}
  {:beat 6.0,
   :pulses
   {:any
@@ -645,7 +681,8 @@
     :since-release 2.5,
     :recent [3.0 5.0]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 6.25,
   :pulses
   {:any
@@ -677,7 +714,8 @@
     :since-release 2.75,
     :recent [3.25 5.25]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 6.5,
   :pulses
   {:any
@@ -709,7 +747,8 @@
     :since-release 3.0,
     :recent [3.5 5.5]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 6.75,
   :pulses
   {:any
@@ -741,7 +780,8 @@
     :since-release 3.25,
     :recent [3.75 5.75]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 7.0,
   :pulses
   {:any
@@ -773,7 +813,8 @@
     :since-release 3.5,
     :recent [4.0 6.0]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 7.25,
   :pulses
   {:any
@@ -805,7 +846,8 @@
     :since-release 3.75,
     :recent [4.25 6.25]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 7.5,
   :pulses
   {:any
@@ -837,7 +879,8 @@
     :since-release 4.0,
     :recent [4.5 6.5]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 7.75,
   :pulses
   {:any
@@ -869,7 +912,8 @@
     :since-release 4.25,
     :recent [4.75 6.75]}},
   :look [[3.0 [[0 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.2, :slider-2 1.0}}
  {:beat 8.0,
   :pulses
   {:any
@@ -908,7 +952,8 @@
     :since-release nil,
     :recent [0.0]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5, :slider-2 1.0}}
  {:beat 8.25,
   :pulses
   {:any
@@ -947,7 +992,8 @@
     :since-release nil,
     :recent [0.25]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.53125, :slider-2 1.0}}
  {:beat 8.5,
   :pulses
   {:any
@@ -986,7 +1032,8 @@
     :since-release nil,
     :recent [0.5]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.5625, :slider-2 1.0}}
  {:beat 8.75,
   :pulses
   {:any
@@ -1025,7 +1072,8 @@
     :since-release nil,
     :recent [0.75]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.59375, :slider-2 1.0}}
  {:beat 9.0,
   :pulses
   {:any
@@ -1064,7 +1112,8 @@
     :since-release nil,
     :recent [1.0]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.625, :slider-2 1.0}}
  {:beat 9.25,
   :pulses
   {:any
@@ -1103,7 +1152,8 @@
     :since-release nil,
     :recent [1.25]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.65625, :slider-2 1.0}}
  {:beat 9.5,
   :pulses
   {:any
@@ -1142,7 +1192,8 @@
     :since-release nil,
     :recent [1.5]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.6875, :slider-2 1.0}}
  {:beat 9.75,
   :pulses
   {:any
@@ -1181,7 +1232,8 @@
     :since-release nil,
     :recent [1.75]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.71875, :slider-2 1.0}}
  {:beat 10.0,
   :pulses
   {:any
@@ -1220,7 +1272,8 @@
     :since-release nil,
     :recent [2.0]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.75, :slider-2 1.0}}
  {:beat 10.25,
   :pulses
   {:any
@@ -1259,7 +1312,8 @@
     :since-release nil,
     :recent [2.25]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.78125, :slider-2 1.0}}
  {:beat 10.5,
   :pulses
   {:any
@@ -1298,7 +1352,8 @@
     :since-release nil,
     :recent [2.5]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.8125, :slider-2 1.0}}
  {:beat 10.75,
   :pulses
   {:any
@@ -1337,7 +1392,8 @@
     :since-release nil,
     :recent [2.75]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.84375, :slider-2 1.0}}
  {:beat 11.0,
   :pulses
   {:any
@@ -1376,7 +1432,8 @@
     :since-release nil,
     :recent [3.0]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.875, :slider-2 1.0}}
  {:beat 11.25,
   :pulses
   {:any
@@ -1415,7 +1472,8 @@
     :since-release nil,
     :recent [3.25]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.90625, :slider-2 1.0}}
  {:beat 11.5,
   :pulses
   {:any
@@ -1454,7 +1512,8 @@
     :since-release nil,
     :recent [3.5]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.9375, :slider-2 1.0}}
  {:beat 11.75,
   :pulses
   {:any
@@ -1493,7 +1552,8 @@
     :since-release nil,
     :recent [3.75]}},
   :look [[7.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 0.96875, :slider-2 1.0}}
  {:beat 12.0,
   :pulses
   {:any
@@ -1532,7 +1592,8 @@
     :since-release nil,
     :recent [4.0]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 12.25,
   :pulses
   {:any
@@ -1571,7 +1632,8 @@
     :since-release nil,
     :recent [4.25]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 12.5,
   :pulses
   {:any
@@ -1610,7 +1672,8 @@
     :since-release nil,
     :recent [4.5]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 12.75,
   :pulses
   {:any
@@ -1649,7 +1712,8 @@
     :since-release nil,
     :recent [4.75]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 13.0,
   :pulses
   {:any
@@ -1688,7 +1752,8 @@
     :since-release nil,
     :recent [5.0]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 13.25,
   :pulses
   {:any
@@ -1727,7 +1792,8 @@
     :since-release nil,
     :recent [5.25]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 13.5,
   :pulses
   {:any
@@ -1766,7 +1832,8 @@
     :since-release nil,
     :recent [5.5]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 13.75,
   :pulses
   {:any
@@ -1805,7 +1872,8 @@
     :since-release nil,
     :recent [5.75]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 14.0,
   :pulses
   {:any
@@ -1844,7 +1912,8 @@
     :since-release nil,
     :recent [6.0]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 14.25,
   :pulses
   {:any
@@ -1883,7 +1952,8 @@
     :since-release nil,
     :recent [6.25]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 14.5,
   :pulses
   {:any
@@ -1922,7 +1992,8 @@
     :since-release nil,
     :recent [6.5]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 14.75,
   :pulses
   {:any
@@ -1961,7 +2032,8 @@
     :since-release nil,
     :recent [6.75]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 15.0,
   :pulses
   {:any
@@ -2000,7 +2072,8 @@
     :since-release nil,
     :recent [7.0]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 15.25,
   :pulses
   {:any
@@ -2039,7 +2112,8 @@
     :since-release nil,
     :recent [7.25]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 15.5,
   :pulses
   {:any
@@ -2078,7 +2152,8 @@
     :since-release nil,
     :recent [7.5]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 15.75,
   :pulses
   {:any
@@ -2117,7 +2192,8 @@
     :since-release nil,
     :recent [7.75]}},
   :look [[3.0 [[1 1]]]],
-  :dark? false}
+  :dark? false,
+  :faders {:slider-1 1.0}}
  {:beat 16.0,
   :pulses
   {:any
@@ -2156,4 +2232,5 @@
     :since-release nil,
     :recent [8.0]}},
   :look [],
-  :dark? false}]
+  :dark? false,
+  :faders {}}]

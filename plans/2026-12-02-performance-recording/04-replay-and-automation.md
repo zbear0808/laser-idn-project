@@ -1,6 +1,6 @@
 # Replay and automation: a recorded show replays its presses, its look and its faders (PR-P)
 
-**Status:** In progress (2026-12-04: P1 built on `performance-recording/p1`, `6def9371`…; see §14, As built (P1); P2 next)   **Last verified against:** `426648c2`
+**Status:** Done for P1 and P2 (2026-12-04: P1 on `performance-recording/p1`, `6def9371`…, §14; P2 on `performance-recording/p2`, `aae05e7e`…, §15); P3 is Future (needs the owner's yes, Q-P3)   **Last verified against:** `426648c2`
 **Depends on:** performance-recording/R1, performance-recording/T1, performance-recording/Q1 (P1.4 extends its group rule)   **Supersedes:** none   **Related findings:** zones probe v24 (the effects grid's point chain is in map order: `plans/2026-11-19-zones/probes/vibe_probes_test.clj:764-781`), zones S-11 (a press's count isn't its id: `plans/2026-11-19-zones/07-phase-z5-zone-patterns.md:554`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/` or `plans/`. **NEW** marks what doesn't exist yet. Short names (`p1`, `f2`, `t-look`) stand for uuids. "00" is `00-overview.md` in this folder.
@@ -356,6 +356,11 @@ In the show's render, the curve becomes `[:macro slot]` in its input values, and
 
 The dimmer is `{:effect-id :intensity :params {:amount v}}`, with v clamped to 0..1, the last chain of `:show-look`. It runs whenever slot 1's curve plays and isn't overridden, whether the show plays its look or not, and not at all at 1.0. It never brightens.
 
+What the curves can and can't do (P2 review):
+- S-3 covers fader 1 only. A fader-2 curve can drive a show's content anywhere in that fader's range (up to 1.0 while the live fader sits at 0), as a recorded LFO could; the live Master and the safety zone still come after it.
+- Handing fader 1's curve back (§7.7) takes the dimmer away, so the show can brighten up to the live level at once.
+- A look chain that throws leaves the frames as they were (`[:show-look cells]`); the dimmer rides on the last look chain, so its frames are then at the live level, never above it.
+
 `thin` keeps the first and last samples, plus every sample that a straight line between kept samples misses by more than ε **in value**, at that sample's beat (Ramer–Douglas–Peucker on the vertical distance, ε = 0.004, about half a 7-bit MIDI step; Ableton's Simplify Envelope does the same job, 25.5.4). Classic RDP's perpendicular distance would let a steep fader move hide a larger error, against invariant 14 (the steep row: 0.05 in value, 0.003 perpendicular). All rows are checked by probe `review-pr-p_tables.clj`:
 
 | samples | points |
@@ -374,7 +379,7 @@ An override hands a playing show's look and bed, or one fader's curve, back to t
 
 | What happens | That show's overrides after it |
 |---|---|
-| a playing show S automates `:slider-1` (anywhere in it), and the fader moves more than 0.02 from where it was when S began, or since the last Re-Enable (P2); refs are per show (`:refs {show-key {slot v}}`), and a slot with no value then takes its first one as its ref | `#{:slider-1}` |
+| a playing show S automates `:slider-1` (anywhere in it), and the fader moves more than 0.02 from where it was when S began (the ref is taken at S's first tick, not when its curve first plays), or since the last Re-Enable (P2); refs are per show (`:refs {show-key {slot v}}`), and a slot with no value then takes its first one as its ref | `#{:slider-1}` |
 | a pass records `:slider-1` on S (P2) | slot 1 is never overridden while the pass runs; when it ends, slot 1 is cleared |
 | an operator input while S plays its look or bed: a FLASH or VIBE press (not during BLACKOUT), or a vibe pad or select, from a pad or an input (#30: not HIT or ACCENT) | `#{:look}`: its look and its bed go back to the live vibe |
 | an operator input while a pass records S's look or bed (a route takes `:fx` or `:vibe`; PR-R's `pass-quiet` gives `:fx?` or `:bed?` for S) | unchanged for that layer: its items are quiet, so S doesn't play it and the touch can't take it (an input still hands back the layer the pass doesn't record) |
@@ -712,3 +717,32 @@ On `performance-recording/p1`, on top of Q1–Q3, T1 and R1 (`7e261051`), 2026-1
 
 **Left for P2:** `automation-at`, `thin`, `automation-items`, the dimmer, fader overrides and the meters. F already holds `a1`–`a3`; nothing reads them yet.
 
+## 15. As built (P2)
+
+On `performance-recording/p2`, on top of P1's merge (`4e820dc7`), 2026-12-04, macOS arm64:
+
+| Step | Commit | What |
+|---|---|---|
+| P2.1 | `aae05e7e` | `replay/automation-at`, `thin` (RDP on the vertical distance, ε 0.004), `automation-items`; the index's `:automation` (points as double arrays, values clamped to 0..1) and `:slots`; `recording/pass-takes` makes the curves from the pass's samples under `:fader-1`/`:fader-2` (§12 PR-R 4); the replay golden gains each row's `:faders`; `model-test/quantize-never-moves-automation-test` |
+| P2.2 | `9b12869c` | `frame-service/cue-render`: the show's curves at its window beat, minus the overridden slots, in its own input values, and fader 1's as its dimmer (the last chain of `:show-look`); `show-clock`'s snapshot `:automation`; `show-clock-replay-test`'s dimmer, Morph and S-3 tests |
+| P2.3 | `fb83f596` | show time's stage 8, `fader-overrides` (refs per show, the recorded-slot exemption), Re-Enable clears the refs too; the meters' "· show 80 %"; the override tests and TestFX `perform-test/meter-says-the-show-value-test` |
+| P2.4 | `7ecdc098` | `:tick-show` with both curves, fader 1 below 1.0; its baseline raised |
+
+**Results.** Full unit suite on `7ecdc098`: 2,862 tests, 673,461 assertions, 0 failures (first run). Full headless UI suite: 529 tests, 3,575 assertions, 0 failures (first run). `REPLAY_FUZZ_SEEDS=200` on `replay-test` (the live-stamps sweep and the new `thin-keeps-every-sample-within-epsilon-test`): green. Kondo clean, reflection at its baseline (nothing raised or lowered), the docs test green. No safety-list file was touched; P2.2 and P2.3 carry `Safety-reviewed` trailers.
+
+**Scorecard** (bytes per call, escape analysis off, macOS arm64): `:tick-show` 1,749,718 (P1's show on this tree) → 2,005,965 with both curves and the dimmer running (+14.6 %, baseline raised in `7ecdc098`); the same show with fader 1's curve at 1.0 (no dimmer) counted 1,751,629, so the curves, `automation-at` and the show's input values cost +1.9 KB a tick and the dimmer +254 KB (§7.10 said +320 KB). `:tick` 8,250,455 → 8,252,177 (+0.0 %); the rest within 0.5 % of their baselines. No timing claim.
+
+**Contact sheets** (`probes/p2_sheets.clj`, into `debug-output/`): `p2-f-before.png` and `p2-f-after.png`, F plus an FX item whose Size follows fader 2 (a Morph, cell [3 1]) under P1's live grid (the Master full, no fader learned), beats 0 to 16. Before (`4e820dc7`) the curves do nothing: every circle at full brightness and one size. After: a1 dims F to 0.75 at 2, about 0.6 at 3 and 0.5 at 4.5, a3 to 0.2 at 6.5 and 7, a1 brings it back over 8 to 11 and leaves it full from 12; a2 grows the Morph's circle from 4.5 (largest 6.5 to 11) and lets go at 12; b1's dark at 5, the HIT punch, the Zone hop's one-laser-at-a-time and the hues are as before.
+
+**Changed from the plan, and why:**
+- **Fader 1 in a show's own input values is `min(curve, live fader 1)`** (1.0 with nothing learned), not the curve: content in a show that follows fader 1 (a clip's own Intensity on it) never reads a brighter value than the live fader gives it (the parent's safety rule: a curve only dims within what the live controls allow). §7.6's third row then reads 0.3, not 1.0, under a live 0.3; the dimmer is the curve as planned. `live-master-caps-fader-automation-test` checks both. Fader 2's curve is used as is.
+- P1's `live-master-caps-a-replayed-show-test` now takes F without `a1`–`a3`: its "the look brightens" and "dims rather than darkens" checks are about the look and failed once `a1` dimmed F at 2.0; its 0.3 cap and inputs are otherwise unchanged.
+- A pass that records a slot drops the slot's ref as well as its override, so the ref is taken again where the fader is when the pass ends; otherwise the recording's own moves would hand the new take's curve back at once.
+- The override tests set the input store with `[:config :input :macro-map]` learned, not `cc!` and `learn!` (private to `show-clock-test`): the CC-to-store path is unchanged by P2.
+- An automation item with a negative `:timeline/offset` (never written: T1's trim keeps it ≥ 0) reads as offset 0.
+- `automation-items` makes no item for a fader whose samples never move by more than 1e-6, so a pass that only held a fader writes no take on its track (§12 PR-R 4).
+- The editor's curve drawing was already T2's (`layout/automation-points`); P2 adds none.
+
+**Shared files with R2:** `timeline/recording.clj` (P2.1: `slot-roles`, three lines in `pass-takes` and its docstring), `animation/show_time.clj` (stage 8 and `index-replays`' refs), `services/show_clock.clj` (`render-cue`, `show-automation`, the snapshot's `:automation`). The recording handlers are untouched.
+
+**Left:** P3 (Q-P3). Nothing of P2.

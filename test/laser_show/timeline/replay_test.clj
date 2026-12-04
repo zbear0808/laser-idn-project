@@ -315,7 +315,156 @@
     (is (not= :e1 (get-in (first items) [:effects 0 :id])) "the effects copied, with fresh ids")))
 
 
-;; The golden: the view and the look's cells at 0, 1/4 … 16 beats
+;; P2: faders (04 §7.6)
+
+(deftest automation-at-a-beat-test
+  (testing "§7.6's table on F: a1, a2 (offset 2) and a3 (later, over a1)"
+    (let [idx (index-of (fixture))]
+      (is (= #{:slider-1 :slider-2} (:slots idx)))
+      (doseq [[beat want] [[0.0 {:slider-1 1.0}]
+                           [2.0 {:slider-1 0.75}]
+                           [5.0 {:slider-1 0.5 :slider-2 0.75}]
+                           [6.5 {:slider-1 0.2 :slider-2 1.0}]
+                           [14.0 {:slider-1 1.0}]
+                           [16.0 {}]]]
+        (is (close? want (replay/automation-at idx beat)) (str "at " beat)))))
+  (testing "of two items with one start, the later in the show's items wins"
+    (let [a (fn [id v] {:id id :type :automation :slot :slider-1 :track-id :t :points [[0.0 v]]
+                        :timeline/start 2.0 :timeline/duration 4.0})
+          idx (index-of (show [(a :x 0.3) (a :y 0.6)]))]
+      (is (close? {:slider-1 0.6} (replay/automation-at idx 3.0)))
+      (is (close? {:slider-1 0.3} (replay/automation-at (index-of (show [(a :y 0.6) (a :x 0.3)])) 3.0)))))
+  (testing "values clamp to 0..1, a muted track's curve doesn't play, a show with only curves has an index"
+    (let [a {:id :a :type :automation :slot :slider-1 :track-id :t :points [[0.0 -0.5] [4.0 1.7]]
+             :timeline/start 0.0 :timeline/duration 8.0}
+          idx (index-of (show [a]))]
+      (is (some? idx))
+      (is (close? {:slider-1 0.0} (replay/automation-at idx 0.0)))
+      (is (close? {:slider-1 1.0} (replay/automation-at idx 6.0)))
+      (is (nil? (index-of (show [a] :tracks [{:id :t :type :track :muted? true}]))))
+      (is (= {} (replay/automation-at nil 1.0))))))
+
+(deftest a-cut-item-reads-from-its-offset-test
+  (testing "a split's right half reads its curve from its offset, and the halves together are the whole"
+    (let [a {:id :a :type :automation :slot :slider-1 :track-id :t :points [[0.0 1.0] [8.0 0.0]]
+             :timeline/start 0.0 :timeline/duration 8.0}
+          whole (index-of (show [a]))
+          halves (index-of (show [(assoc a :timeline/duration 3.0)
+                                  (assoc a :id :b :timeline/start 3.0 :timeline/duration 5.0 :timeline/offset 3.0)]))]
+      (doseq [beat [0.0 1.0 2.9 3.0 4.5 7.9]]
+        (is (close? (replay/automation-at whole beat) (replay/automation-at halves beat)) (str "at " beat)))
+      (is (close? {:slider-1 0.5} (replay/automation-at halves 4.0)))))
+  (testing "a trimmed start (offset 2) reads from own beat 2; a negative offset reads as 0"
+    (let [a {:id :a :type :automation :slot :slider-1 :track-id :t :points [[0.0 1.0] [8.0 0.0]]
+             :timeline/start 2.0 :timeline/duration 6.0 :timeline/offset 2.0}]
+      (is (close? {:slider-1 0.75} (replay/automation-at (index-of (show [a])) 2.0)))
+      (is (close? {:slider-1 1.0} (replay/automation-at (index-of (show [(assoc a :timeline/offset -1.0)])) 2.0))))))
+
+(deftest thin-test
+  (doseq [[samples points] [[[[0 0.5] [1 0.5] [2 0.5]] [[0 0.5] [2 0.5]]]
+                            [[[0 0.0] [1 0.25] [2 0.5] [3 0.75] [4 1.0]] [[0 0.0] [4 1.0]]]
+                            [[[0 0.0] [1 0.0] [1.0167 1.0] [2 1.0]] [[0 0.0] [1 0.0] [1.0167 1.0] [2 1.0]]]
+                            [[[0 0.5] [1 0.502] [2 0.5]] [[0 0.5] [2 0.5]]]
+                            [[[0 0.5] [1 0.505] [2 0.5]] [[0 0.5] [1 0.505] [2 0.5]]]
+                            [[[0 0.0] [0.0333 0.55] [0.0667 1.0]] [[0 0.0] [0.0333 0.55] [0.0667 1.0]]]
+                            [[[0 0.3]] [[0 0.3]]]]]
+    (is (= points (replay/thin samples 0.004)) (pr-str samples))))
+
+(defn- fader-moves
+  "Seeded fader samples, one a tick at 120 BPM, with changes under 1e-6
+   dropped as R1's capture drops them: holds, slow sweeps, jitter and
+   throws (a value jumping in a tick or two)."
+  [seed]
+  (let [r (Random. (long seed))
+        n (+ 2 (.nextInt r 600))]
+    (loop [i 0 v (.nextDouble r) out []]
+      (if (= i n)
+        out
+        (let [b (* i (/ 1.0 30.0))
+              v' (case (.nextInt r 4)
+                   0 v
+                   1 (+ v (* 0.01 (- (.nextDouble r) 0.5)))
+                   2 (+ v (* 0.002 (- (.nextDouble r) 0.5)))
+                   3 (if (< (.nextDouble r) 0.1) (.nextDouble r) v))
+              v' (-> v' (max 0.0) (min 1.0))
+              out (if (and (seq out) (< (Math/abs (- v' (double (second (peek out))))) 1e-6)) out (conj out [b v']))]
+          (recur (inc i) v' out))))))
+
+(defn- worst-miss
+  "The largest |sample − the thinned curve at its beat|."
+  [samples points]
+  (let [idx (index-of (show [{:id :a :type :automation :slot :slider-1 :track-id :t :points points
+                              :timeline/start 0.0 :timeline/duration 1e6}]))]
+    (reduce max 0.0 (map (fn [[b v]] (Math/abs (- (double v) (double (:slider-1 (replay/automation-at idx b)))))) samples))))
+
+(deftest thin-keeps-every-sample-within-epsilon-test
+  (testing "invariant 14: the first and the last kept, every sample within ε in value of the thinned curve (REPLAY_FUZZ_SEED)"
+    (doseq [seed fuzz-seeds]
+      (let [samples (fader-moves seed)
+            points (replay/thin samples 0.004)
+            miss (worst-miss samples points)]
+        (when-not (and (= (first samples) (first points)) (= (peek samples) (peek points)) (<= miss (+ 0.004 1e-9)))
+          (let [{shrunk :steps} (walk/shrink samples #(when (seq %)
+                                                       (let [p (replay/thin % 0.004)]
+                                                         (when (> (worst-miss % p) (+ 0.004 1e-9)) %))))]
+            (println (str "THIN FUZZ FAILURE, seed " seed " (REPLAY_FUZZ_SEED=" seed "): miss " miss " " (pr-str shrunk)))))
+        (is (= (first samples) (first points)) (str "seed " seed))
+        (is (= (peek samples) (peek points)) (str "seed " seed))
+        (is (<= miss (+ 0.004 1e-9)) (str "seed " seed ": " miss))
+        (is (<= (count points) (count samples)))))
+    (testing "past thin's chunk (1,024 samples) too: a 40-second sweep at 60 a second"
+      (let [samples (mapv (fn [i] [(* i (/ 1.0 30.0)) (+ 0.5 (* 0.4 (Math/sin (* 0.013 i))) (* 0.003 (Math/sin (* 1.7 i))))])
+                          (range 4800))
+            points (replay/thin samples 0.004)]
+        (is (= (first samples) (first points)))
+        (is (= (peek samples) (peek points)))
+        (is (<= (worst-miss samples points) (+ 0.004 1e-9)))))))
+
+(deftest non-finite-points-play-as-if-absent-test
+  (testing "a ##NaN or ##Inf point (beat or value) is dropped: the curve plays as without it, never NaN"
+    (let [a (fn [pts] {:id :a :type :automation :slot :slider-1 :track-id :t :points pts
+                       :timeline/start 0.0 :timeline/duration 8.0})
+          clean (index-of (show [(a [[0.0 0.5] [4.0 0.5]])]))]
+      (doseq [bad [[[0.0 0.5] [2.0 ##NaN] [4.0 0.5]]
+                   [[0.0 0.5] [##NaN 1.0] [4.0 0.5]]
+                   [[0.0 0.5] [2.0 ##Inf] [4.0 0.5]]
+                   [[0.0 0.5] [##Inf 1.0] [4.0 0.5]]
+                   [[0.0 0.5] [2.0 ##-Inf] [4.0 0.5]]]]
+        (let [idx (index-of (show [(a bad)]))]
+          (doseq [beat [0.0 1.0 2.0 3.0 6.0]]
+            (is (= (replay/automation-at clean beat) (replay/automation-at idx beat)) (pr-str bad beat))))))
+    (testing "a curve of only non-finite points plays nothing: the slot follows the live fader"
+      (is (nil? (:slider-1 (replay/automation-at (index-of (show [{:id :a :type :automation :slot :slider-1 :track-id :t
+                                                                   :points [[0.0 ##NaN]] :timeline/start 0.0
+                                                                   :timeline/duration 8.0}]))
+                                                 1.0)))))
+    (testing "automation-items drops them from a pass's samples"
+      (let [[item] (replay/automation-items {:slider-1 [[0.0 1.0] [1.0 ##NaN] [2.0 0.5] [##Inf 0.2] [4.0 0.5]]}
+                                            {:span [0.0 4.0] :session :s :pass 1})]
+        (is (every? (fn [[b v]] (and (Double/isFinite b) (Double/isFinite v))) (:points item)) (pr-str (:points item)))
+        (is (= [[0.0 1.0] [2.0 0.5] [4.0 0.5]] (:points item)))))))
+
+(deftest automation-items-from-samples-test
+  (testing "§7.8: own beats, :recorded {:session :pass}, no item for a fader that didn't move"
+    (let [items (replay/automation-items {:slider-1 [[4.0 1.0] [4.0167 0.98] [6.0 0.5] [12.0 0.6] [20.0 0.6]]
+                                          :slider-2 [[4.0 0.5] [20.0 0.5]]}
+                                         {:span [4.0 20.0] :session :rec-1 :pass 2})
+          [a] items]
+      (is (= 1 (count items)))
+      (is (uuid? (:id a)))
+      (is (= {:type :automation :name "Intensity" :slot :slider-1 :timeline/start 4.0 :timeline/duration 16.0
+              :recorded {:session :rec-1 :pass 2}}
+             (dissoc a :id :points)))
+      (is (= [0.0 1.0] (first (:points a))) "own beats from 0")
+      (is (= [16.0 0.6] (peek (:points a))))
+      (is (apply <= (map first (:points a))) "ascending")
+      (is (close? {:slider-1 0.5} (replay/automation-at (index-of (show [(assoc a :track-id :t)])) 6.0)))))
+  (testing "nothing sampled, an empty span: no item"
+    (is (= [] (replay/automation-items {} {:span [0.0 4.0] :session :s :pass 1})))
+    (is (= [] (replay/automation-items {:slider-1 [[0.0 0.0] [1.0 1.0]]} {:span [2.0 2.0] :session :s :pass 1})))))
+
+
+;; The golden: the view, the look's cells and the faders at 0, 1/4 … 16 beats
 
 (defn- golden-row [idx beat]
   {:beat beat
@@ -324,7 +473,8 @@
                                                                          (vector? v) (mapv (fn [x] (/ (Math/round (* 1e6 (double x))) 1e6)) v)
                                                                          :else v)))))
    :look (mapv (fn [c] [(:offset c) (:cells c)]) (replay/look-at idx beat #{}))
-   :dark? (replay/dark? idx beat)})
+   :dark? (replay/dark? idx beat)
+   :faders (into (sorted-map) (update-vals (replay/automation-at idx beat) #(/ (Math/round (* 1e6 (double %))) 1e6)))})
 
 (defn- golden-rows []
   (let [idx (index-of (fixture))]

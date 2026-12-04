@@ -51,6 +51,8 @@
   "The fader roles (P2) and the slot each samples."
   {:fader-1 :slider-1 :fader-2 :slider-2})
 
+(def ^:private slot-roles (into {} (map (fn [[r s]] [s r])) fader-slots))
+
 (def default-settings
   "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch."
   {:count-in 1 :overdub? false :punch? false})
@@ -1018,7 +1020,9 @@
    look's cells. The look's cells become :fx items (timeline.replay/
    fx-items), each from the beat of the event that switched it on (its
    :cause's stamp, R-2) to the one that switched it off, or the pass's end,
-   at the pass's :beat-offset."
+   at the pass's :beat-offset. The faders' samples become :automation
+   items (timeline.replay/automation-items), one per fader that moved, under
+   its role (:fader-1, :fader-2)."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
@@ -1102,7 +1106,9 @@
               acc)
         fx (replay/fx-items (sort-by :beat (:changes acc))
                             {:span [s e] :beat-offset (:beat-offset report) :session (:session report) :pass pass})
-        acc (update acc :items into (map #(vector :fx %)) fx)]
+        curves (replay/automation-items (:samples report) {:span [s e] :session (:session report) :pass pass})
+        acc (update acc :items into (concat (map #(vector :fx %) fx)
+                                            (map #(vector (slot-roles (:slot %)) %) curves)))]
     {:by-role (reduce (fn [m [role item]] (update m role (fnil conj []) item)) {} (:items acc))
      :skipped (:skipped acc)
      :carry {:open (into {} (map (fn [[run {:keys [entry]}]] [run entry])) open-voices)

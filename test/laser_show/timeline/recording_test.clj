@@ -377,6 +377,27 @@
           (is (= 3 (count (filter #(and (= :fx (:type %)) (= t-vibe (:track-id %)) (:take/source %)) (:items cue))))
               "the main lane's copies"))))))
 
+(deftest pass-takes-make-automation-items-test
+  (testing "PR-P §12 PR-R 4: a pass's fader samples become :automation items, one per fader that moved, written on its track"
+    (let [sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fader-1 #{t-vibe} :fader-2 #{t-vibe}}
+                :open {} :open-press {} :dark? false :next-pass 1}
+          report {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1 :span [8.0 16.0] :ended :wrap
+                  :stamps {} :offsets {} :beat-offset 0.0
+                  :samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}}
+          {:keys [by-role]} (recording/pass-takes sess [] report)
+          [a] (:fader-1 by-role)]
+      (is (nil? (:fader-2 by-role)) "fader 2 never moved: no item")
+      (is (= {:type :automation :slot :slider-1 :timeline/start 8.0 :timeline/duration 8.0 :recorded {:session rec-1 :pass 1}
+              :points [[0.0 1.0] [1.0 0.5] [8.0 0.5]]}
+             (select-keys a [:type :slot :timeline/start :timeline/duration :recorded :points])))
+      (let [w (-> (a-world)
+                  (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:fader-1 :fader-2})
+                  (assoc-in [:recording :session] sess)
+                  (assoc-in [:recording :log] []))
+            cue (get-in (:state (recording/write-pass w report)) [:chains :shows s1])]
+        (is (= 1 (count (filter #(and (= :automation (:type %)) (= t-vibe (:track-id %)) (:take/source %)) (:items cue))))
+            "the main lane's copy")))))
+
 (deftest record-quantization-keeps-groups-test
   (let [{:keys [world report]} (section-7-2)
         world (assoc-in world [:recording :session :quantize] 0.25)

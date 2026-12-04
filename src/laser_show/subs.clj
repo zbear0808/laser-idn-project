@@ -296,8 +296,8 @@
 
 (defn automation-overridden?
   "Has an operator's input handed a playing show's recorded look and bed
-   back to the live vibe ([:playback :automation], the show clock's copy):
-   Back to show is lit."
+   back to the live vibe, or a fader move its curve back to the live fader
+   ([:playback :automation], the show clock's copy): Back to show is lit."
   [context]
   (boolean (some seq (vals (fx/sub-val context get-in [:playback :automation])))))
 

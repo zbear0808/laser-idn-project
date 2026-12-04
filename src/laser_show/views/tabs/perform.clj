@@ -114,7 +114,8 @@
 (defn- back-to-show
   "Back to show (Re-Enable Automation, performance recording 04 §7.7):
    enabled while an operator's input has handed a playing show's recorded
-   look and bed back to the live vibe."
+   look and bed back to the live vibe, or a fader move its curve back to
+   the live fader."
   [{:keys [fx/context]}]
   (let [overridden? (fx/sub-ctx context subs/automation-overridden?)]
     {:fx/type :button

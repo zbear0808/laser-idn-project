@@ -820,6 +820,24 @@
         (is (identical? c (quantized c op)) (pr-str op)))
       (is (identical? once (quantized once {:clip-ids #{:v7c} :grid 0.25 :starts? true})) "a second run"))))
 
+(deftest quantize-never-moves-automation-test
+  (testing "04 §7.8, C-2: an :automation item has no group and Quantize never moves it, selected or not"
+    (let [a1 {:id :a1 :type :automation :name "Intensity" :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]]
+              :track-id :t2 :recorded {:session :s1 :pass 1} :timeline/start 12.1 :timeline/duration 3.9}
+          c (quantize-cue a1)
+          a1-in #(some (fn [i] (when (= :a1 (:id i)) i)) (:items %))]
+      (is (not (contains? (model/with-partners (:items c) #{:p7c} (:tracks c)) :a1)) "no group, though it starts with :p7c in its pass")
+      (doseq [ids [#{:a1} #{:a1 :v7c :m1} #{:v7c} #{:m1}]
+              amount [1.0 0.5]
+              pass [nil {:span [0.0 16.0]}]
+              :let [op (cond-> {:clip-ids ids :grid 0.25 :amount amount :starts? true :ends? true}
+                         pass (assoc :pass pass))]]
+        (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op)))
+      (doseq [opts [{:grid 0.25 :amount 1.0 :starts? true :ends? true}
+                    {:grid 0.25 :amount 0.5 :starts? true}
+                    {:grid 0.25 :amount 1.0 :starts? true :pass {:span [0.0 16.0]}}]]
+        (is (= a1 (first (model/quantize-items [a1] opts))) (pr-str opts))))))
+
 (deftest quantize-items-pass-test
   (let [item (fn [id type start len & kvs]
                (apply assoc (cond-> {:id id :type type :track-id :t-hit :take-id :k1
