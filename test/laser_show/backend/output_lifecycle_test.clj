@@ -17,7 +17,7 @@
             [laser-show.animation.effects.points]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -35,7 +35,7 @@
 
 (defn- with-fake-dac
   "Each test streams to its own fake DAC; afterwards everything that arrived
-   is checked against the stream rules (fake-dac/check)."
+   is checked against the stream rules (idn-mock.wire/check)."
   [f]
   (let [fake (dac/start!)]
     (try

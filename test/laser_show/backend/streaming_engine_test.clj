@@ -5,7 +5,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.types :as t]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
             [laser-show.idn.stream :as stream]
@@ -271,7 +271,7 @@
   "Call (f fake engine port) with an engine paced by show-time/frame-signal,
    streaming tick-provider's frames to a fake DAC, while no clock thread runs
    but the signal says one does (the test publishes the ticks). Afterwards the
-   stream is checked against the rules (fake-dac/check)."
+   stream is checked against the rules (idn-mock.wire/check)."
   ([f] (with-clock-engine {} f))
   ([{:keys [running? skip] :or {running? true}} f]
    (let [fake (dac/start!)]

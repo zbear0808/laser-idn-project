@@ -19,7 +19,7 @@
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.events.handlers.timing :as timing]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
             [laser-show.input.events :as ie]
             [laser-show.input.learn :as learn]
             [laser-show.input.mtc :as mtc]

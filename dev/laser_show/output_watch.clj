@@ -3,9 +3,9 @@
    plans/2026-12-01-agent-practices-review/10@40257272 §5.3).
 
    watch! points one projector, or a temporary one, at a loopback fake DAC
-   that keeps only the last datagrams (idn.fake-dac, in test/, on the :dev
-   classpath), streams for a set time through the app's own Stream and Stop
-   events, and says what arrived.
+   that keeps only the last datagrams (idn-mock.receiver, from the
+   idn-mock-receiver library on the :dev classpath), streams for a set time
+   through the app's own Stream and Stop events, and says what arrived.
 
    It is for an app start-test! mounted (laser-show.app/test-mode?), which
    starts no hardware or network service. watch! refuses any other app, no
@@ -21,7 +21,8 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
             [laser-show.services.show-clock :as show-clock]
@@ -108,10 +109,10 @@
           seen)))))
 
 (defn- close-pair?
-  "Are the last two of datagrams (fake-dac's :received) the channel close
+  "Are the last two of datagrams (the receiver's :received) the channel close
    and the RT close that end a stream?"
   [datagrams]
-  (let [[close rt-close] (dac/decode-all (take-last 2 datagrams))]
+  (let [[close rt-close] (wire/decode-all (take-last 2 datagrams))]
     (boolean (and (= hello/CMD_RT_CHANNEL_MESSAGE (:cmd close))
                   (= stream/CHUNK_TYPE_VOID (:chunk-type close))
                   (:close? close)
@@ -132,15 +133,13 @@
   (/ (Math/round (* 10.0 (double x))) 10.0))
 
 (defn- frame-stats
-  "How many frames msgs (fake-dac/decode-all's, in arrival order) hold,
+  "How many frames msgs (idn-mock.wire/decode-all's, in arrival order) hold,
    their samples, and their rate by arrival: {:frames :points :fps}. A
-   frame is a whole chunk (0x02) or a fragmented one's first fragment
-   (0x03), which fake-dac gives the whole frame's samples once its last
-   fragment arrives (Stream §2.1, §6); its sequels (0xC0) are no frames
-   of their own."
+   frame is a whole chunk (0x02), or a fragmented one put back together,
+   which the decoder gives the message with its last fragment (Stream
+   §2.1, §6)."
   [msgs]
-  (let [frame? #{stream/CHUNK_TYPE_FRAME_SAMPLES stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST}
-        frames (filterv #(frame? (:chunk-type %)) msgs)
+  (let [frames (filterv :frame? msgs)
         points (mapv (comp count :samples) frames)
         secs (when (< 1 (count frames))
                (/ (- (long (:ns (peek frames))) (long (:ns (first frames)))) 1e9))]
@@ -155,13 +154,13 @@
   [fake]
   (let [kept @(:received fake)
         dropped (- (long @(:arrived fake)) (count kept))
-        msgs (vec (dac/decode-all kept))
+        msgs (vec (wire/decode-all kept))
         start (if (pos? dropped)
                 (or (first (keep-indexed (fn [i m] (when (:has-config? m) i)) msgs)) (count msgs))
                 0)
         kept (subvec kept start)]
     (merge (frame-stats (subvec msgs start))
-           {:violations (dac/check kept)
+           {:violations (wire/check kept)
             :close-arrived? (close-pair? kept)
             :dropped dropped})))
 
@@ -191,7 +190,7 @@
             :points - {:min :max :last} samples per frame, as sent (with the
                       dark first sample the engine adds to a lit frame)
             :fps - frames a second, by arrival time
-            :violations - fake-dac/check on what arrived: [] when none
+            :violations - idn-mock.wire/check on what arrived: [] when none
             :close-arrived? - the close pair came after Stop
             :status - the projector's last entry in [:backend :streaming
                       :status] while it streamed

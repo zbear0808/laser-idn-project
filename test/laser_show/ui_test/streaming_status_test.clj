@@ -12,7 +12,7 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.idn.driver :as idn-driver]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])

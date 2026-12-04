@@ -3,12 +3,13 @@
    plans/2026-12-02-idn-conformance/00-overview.md@40257272, C2) on a fake clock:
    timing/nanotime is redefined, so each message's timestamp is exactly when
    the test sends its frame. The driver sends to a fake DAC on loopback, and
-   fake-dac/check measures from one configuration to the next."
+   idn-mock.wire/check measures from one configuration to the next."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.common.timing :as timing]
             [laser-show.idn.driver :as driver]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.idn.output-config :as oc])
   (:import [java.util Random]))
 
@@ -40,7 +41,7 @@
         (dac/stop! fake)))))
 
 (defn- frame-messages [datagrams]
-  (filterv #(= 0x02 (:chunk-type %)) (dac/decode-all datagrams)))
+  (filterv #(= 0x02 (:chunk-type %)) (wire/decode-all datagrams)))
 
 (defn- config-frames
   "Which frames, counted from 0, carried the configuration."
@@ -72,7 +73,7 @@
             12th carries the next, 200 ms on"
     (let [sent (stream-at! {} (at-60-fps 0 37) (constantly lit))]
       (is (= [0 12 24 36] (config-frames sent)))
-      (is (= [] (dac/check sent)))))
+      (is (= [] (wire/check sent)))))
   (testing "frames 16 666 666 ns apart, as the engine sends them, each up to 1 ms early or late (a
             seeded clock): the 11th or the 12th carries the next configuration, about half the time
             each, 181-202 ms on, under 250"
@@ -86,7 +87,7 @@
             ms-apart (mapv #(- (times %2) (times %1)) configs (rest configs))]
         (is (= #{11 12} (set apart)) (str "seed " seed " (IDN_FUZZ_SEED=" seed "): frames apart " apart))
         (is (every? #(< 181.0 % 202.0) ms-apart) (str "seed " seed ": ms apart " ms-apart))
-        (is (= [] (dac/check sent)) (str "seed " seed))))))
+        (is (= [] (wire/check sent)) (str "seed " seed))))))
 
 (deftest config-at-most-250-ms-apart-test
   (testing "timeline B: frames 150 ms apart each carry it, lit or empty (an empty frame lasts the
@@ -94,29 +95,29 @@
     (doseq [frame [lit []]]
       (let [sent (stream-at! {:fps 20/3} (range 0 1500 150) (constantly frame))]
         (is (= (vec (range 10)) (config-frames sent)) (if (seq frame) "lit" "empty"))
-        (is (= [] (dac/check sent)) (if (seq frame) "lit" "empty")))))
+        (is (= [] (wire/check sent)) (if (seq frame) "lit" "empty")))))
   (testing "timeline C: frames at most 120 ms apart, at 0, 80, 199 and 319 ms"
     (let [sent (stream-at! {:fps 25/3} [0 80 199 319] (constantly lit))]
       (is (= [0 1 2 3] (config-frames sent)))
-      (is (= [] (dac/check sent)))))
+      (is (= [] (wire/check sent)))))
   (testing "timeline D: 60 fps; the config's frame went out 1 ms late, then the clock stalls and a
             keepalive comes 52 ms after the last tick"
     (let [sent (stream-at! {} (concat [0.0] (map #(- % 1.0) (at-60-fps 1 13)) [251.0]) (constantly lit))]
       (is (= [0 12] (config-frames sent)) "the frame at 199 ms carries it")
-      (is (= [] (dac/check sent)))))
+      (is (= [] (wire/check sent)))))
   (testing "timeline E: at 60 fps, frames that take 120 or 300 ms to draw change nothing"
     (doseq [ms [120 300]]
       (let [sent (stream-at! {:scan-rate 1000} (at-60-fps 0 37) (constantly (drawn-for ms)))]
         (is (every? #(= (* ms 1000) (:duration-us %)) (frame-messages sent)) (str ms " ms"))
         (is (= [0 12 24 36] (config-frames sent)) (str ms " ms"))
-        (is (= [] (dac/check sent)) (str ms " ms"))))))
+        (is (= [] (wire/check sent)) (str ms " ms"))))))
 
 (deftest frames-over-250-ms-apart-test
   (testing "timeline F: frames 300 ms apart each carry it, and check still finds each 300 ms gap,
             which no rule in the driver can close; no engine sends frames that far apart
             (streaming-engine-test/engine-sends-again-before-the-longest-gap-test)"
     (let [sent (stream-at! {:fps 10/3} (range 0 1500 300) (constantly lit))
-          found (dac/check sent)]
+          found (wire/check sent)]
       (is (= [0 1 2 3 4] (config-frames sent)))
       (is (= [:config :config :config :config] (mapv :rule found)))
       (is (every? #(str/includes? (:detail %) "300000") found)))))

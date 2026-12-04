@@ -4,7 +4,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as oe]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.receiver :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
             [laser-show.idn.stream :as stream]
@@ -18,7 +18,7 @@
 (def ^:private broken-on-purpose (atom #{}))
 
 (defn- breaks!
-  "The test breaks these stream rules on purpose (fake-dac/check), so the
+  "The test breaks these stream rules on purpose (idn-mock.wire/check), so the
    fixture's check leaves them out."
   [& rules]
   (swap! broken-on-purpose into rules))

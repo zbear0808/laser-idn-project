@@ -74,7 +74,7 @@
   ;; Dev extras - combine with :laser-show for full dev environment
   ;; Use: clj -M:dev:laser-show
   :dev
-  {:extra-paths ["dev" "test"] ; test/: the loopback stand-ins dev/laser_show/output_watch.clj uses
+  {:extra-paths ["dev" "test"] ; test/: the recording driver dev/laser_show/output_watch.clj uses
    :jvm-opts ["-Dlaser-show.dev=true"
               ;; Attach to this JVM: clj-async-profiler (below) profiles
               ;; with an agent it attaches, and nREPL stops an eval that
@@ -95,7 +95,9 @@
                 io.github.cljfx/plorer {:mvn/version "1.31"}
                 ;; CPU and allocation flamegraphs (docs/PROFILING.md); only
                 ;; here, so the app's jar doesn't ship it
-                com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.3.1"}}}
+                com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.3.1"}
+                ;; The loopback IDN DAC dev/laser_show/output_watch.clj streams to
+                io.github.zbear0808/idn-mock-receiver {:git/sha "033204723431968c2a9960655e90ecd6004e691f"}}}
 
   ;; JFR continuous recording add-on - combine with :dev:laser-show
   ;; Use: clj -M:dev:laser-show:jfr
@@ -166,7 +168,9 @@
               "-Djavafx.suppressPreviewWarning=true"
               "--enable-native-access=ALL-UNNAMED"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
-                                                      :git/sha "dfb30dd"}}
+                                                      :git/sha "dfb30dd"}
+                ;; The loopback IDN DAC the output tests stream to
+                io.github.zbear0808/idn-mock-receiver {:git/sha "033204723431968c2a9960655e90ecd6004e691f"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
                "--skip-dir" "test/laser_show/ui_test"
@@ -194,7 +198,9 @@
               "-Djavafx.suppressPreviewWarning=true"
               "--enable-native-access=ALL-UNNAMED"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
-                                                      :git/sha "dfb30dd"}}
+                                                      :git/sha "dfb30dd"}
+                ;; The loopback IDN DAC the output tests stream to
+                io.github.zbear0808/idn-mock-receiver {:git/sha "033204723431968c2a9960655e90ecd6004e691f"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
                "-d" "test/integration"
@@ -214,7 +220,9 @@
               "-Djavafx.suppressPreviewWarning=true"
               "--enable-native-access=ALL-UNNAMED"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
-                                                      :git/sha "dfb30dd"}}
+                                                      :git/sha "dfb30dd"}
+                ;; The loopback IDN DAC the output tests stream to
+                io.github.zbear0808/idn-mock-receiver {:git/sha "033204723431968c2a9960655e90ecd6004e691f"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
                "--skip-dir" "test/laser_show/ui_test"
@@ -258,7 +266,9 @@
               "--add-opens=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
                                                       :git/sha "dfb30dd"}
-                org.testfx/testfx-core {:mvn/version "4.0.18"}}
+                org.testfx/testfx-core {:mvn/version "4.0.18"}
+                ;; The loopback IDN DAC the output tests stream to
+                io.github.zbear0808/idn-mock-receiver {:git/sha "033204723431968c2a9960655e90ecd6004e691f"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show/ui_test"]}
 

@@ -6,7 +6,7 @@
    through the fake DAC, which reads with its own literal words
    (reference-test checks it against other people's IDN traffic). For every
    case and config:
-   - the stream keeps the rules (fake-dac/check)
+   - the stream keeps the rules (idn-mock.wire/check)
    - no message is over 0xFF00 octets (Stream §2.1)
    - a message holds its frame's points, cut to as many as fit one message:
      stream/max-points-per-message, and then one more would not have fitted
@@ -25,7 +25,7 @@
    IDN_FUZZ_SEED=<seed>; seeds 1 to n: IDN_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
-            [laser-show.idn.fake-dac :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.idn.fragmentation :as frag]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
@@ -225,10 +225,10 @@
    when nothing does."
   [{:keys [frames durations ts] :as test-case} config]
   (let [datagrams (encode test-case config)
-        [with without] (dac/decode-all datagrams)
+        [with without] (wire/decode-all datagrams)
         tags (:tags with)]
     (concat
-     (map #(str "check: " (pr-str %)) (dac/check datagrams))
+     (map #(str "check: " (pr-str %)) (wire/check datagrams))
      (message-problems with (:bytes (nth datagrams 0)) (frames 0) ts (durations 0) config true tags)
      (message-problems without (:bytes (nth datagrams 1)) (frames 1) (+ (long ts) frame-us) (durations 1)
                        config false tags))))
@@ -350,12 +350,20 @@
    the last full."
   [{:keys [frames durations ts mtu] :as test-case} config]
   (let [datagrams (encode-fragmented test-case config)
-        msgs (dac/decode-all datagrams)
-        [with without] (filterv #(#{0x02 0x03} (:chunk-type %)) msgs)
-        octets (sample-octets (:tags with))
+        msgs (wire/decode-all datagrams)
+        ;; A frame's first message (0x02, or 0x03 with its configuration)
+        ;; says how it was configured; the decoder gives the frame's
+        ;; samples, timestamp and duration to the message that completes
+        ;; it, the last fragment's
+        firsts (filterv #(#{0x02 0x03} (:chunk-type %)) msgs)
+        [with without] (map (fn [first-msg frame-msg]
+                              (merge (select-keys first-msg [:has-config? :tags])
+                                     (select-keys frame-msg [:samples :timestamp :duration-us])))
+                            firsts (filterv :frame? msgs))
+        octets (sample-octets (:tags (first firsts)))
         limit (min (long mtu) (+ 0xFF00 4))]
     (concat
-     (map #(str "check: " (pr-str %)) (dac/check datagrams))
+     (map #(str "check: " (pr-str %)) (wire/check datagrams))
      (for [[{:keys [^bytes bytes]} {:keys [chunk-type last-fragment?] sq :seq}] (map vector datagrams msgs)
            :let [size (alength bytes)]
            problem [(when (> size limit) (str "datagram " sq ": " size " octets, over " limit))
