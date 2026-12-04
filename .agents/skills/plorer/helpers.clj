@@ -271,13 +271,15 @@
 
 (defn shot!
   "Save a screenshot of target (a window, node or selector; default: the main
-   window) to debug-output/<base>.png and return that path, for the read tool
-   to open. A window's screenshot leaves out its open popups."
+   window) to <dir>/<base>.png, dir by default debug-output, and return that
+   path, for the read tool to open. A window's screenshot leaves out its open
+   popups."
   ([] (shot! (main-window) "screenshot"))
   ([target] (shot! target "screenshot"))
-  ([target base]
+  ([target base] (shot! target base "debug-output"))
+  ([target base dir]
    (let [src (io/file (p/screenshot! (el-of target)))
-         dest (io/file "debug-output" (str base ".png"))]
+         dest (io/file dir (str base ".png"))]
      (io/make-parents dest)
      (io/copy src dest)
      (.delete src)

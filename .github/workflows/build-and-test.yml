@@ -26,9 +26,12 @@ permissions:
 
 concurrency:
   # The event too, so a push and the nightly run on master don't cancel
-  # each other.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  # each other. On master each push gets a result of its own: its group
+  # names its commit, since GitHub cancels a run that waits in a group as
+  # soon as another queues there, whatever cancel-in-progress says. On a PR
+  # a new push cancels the run of the last.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}${{ github.ref == 'refs/heads/master' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   lint:
@@ -93,16 +96,17 @@ jobs:
   # Each OS runs it as 4 jobs at once, each with a quarter of the tests
   # (laser-show.test-runner --shard: every 4th test, so each quarter has
   # some of every namespace and they take about as long as each other).
-  # Measured at 489 UI tests (run 46972790339, 2026-12-02), the whole suite
-  # took about 100 min on macOS, 24 on Windows and 21 on Linux: every
-  # namespace runs about 5x slower on the macOS runner than on Linux. No test
-  # waits out a timeout; the runner is slow.
-  # So on macOS a push or PR runs only the tests tagged :os-specific: those
+  # The whole suite took 7.7-10.1 min a shard on macOS (run 47021315687,
+  # 2026-12-03, after the faster helpers of a65e9343; 24.8-27.8 min before
+  # them, run 46999844431), and 3-4 min a shard on Windows and Linux.
+  # On a push or PR, macOS runs only the tests tagged :os-specific: those
   # whose outcome can differ by OS (shortcuts and modifier keys, the
   # clipboard, drag and drop, menus, files and add-on jars, window sizes and
   # text that may be cut off). The nightly and manual runs (`on`, above) run
-  # every test there. A new test that needs macOS gets the tag; list them
-  # with
+  # every test there. Whether a push runs every test there again is the
+  # owner's decision 25 in the 2026-12-03 improvement review
+  # (plans/2026-12-03-improvement-review/00-overview.md § 6). A new test
+  # that needs macOS gets the tag; list them with
   #   clj -M:test-ui:<platform>:test-ui-headless --list -i :os-specific
   # The limits leave room for a slow day, macOS's for the nightly whole
   # suite, and still stop a hang.
@@ -196,13 +200,14 @@ jobs:
     # to them (reactivity plan 31). Only these runs use it, so they keep the
     # specs and corrections honest: the renderer's wiring, the F12 inspector
     # and the Settings tab, in that mode. The first step also runs what only
-    # :dev's classpath can check: dev/'s output watcher, and the docs test's
-    # clj-async-profiler calls (docs/PROFILING.md), which it skips without
-    # :dev. Once, in Linux's first shard (whose cache key says -dev, above),
-    # each step in its own JVM. They run even when the UI tests failed.
+    # :dev's classpath can check: dev/'s output watcher and probe, and the
+    # docs test's clj-async-profiler calls (docs/PROFILING.md), which it
+    # skips without :dev. Once, in Linux's first shard (whose cache key says
+    # -dev, above), each step in its own JVM. They run even when the UI
+    # tests failed.
     - name: Run dev-mode unit tests
       if: &dev-mode ${{ !cancelled() && matrix.shard == 1 && matrix.platform == 'linux' }}
-      run: clojure -M:dev:linux:test:test-ui-headless -n laser-show.renderer-wiring-test -n laser-show.output-watch-test -n laser-show.docs-test
+      run: clojure -M:dev:linux:test:test-ui-headless -n laser-show.renderer-wiring-test -n laser-show.output-watch-test -n laser-show.probe-test -n laser-show.docs-test
 
     - name: Run dev-mode inspector test
       if: *dev-mode
@@ -221,8 +226,8 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
 
-  # The reflection check, unit and integration tests, then the JAR: about
-  # 3 min.
+  # The reflection check, unit and integration tests, then the JAR, which
+  # is started once: about 3 min.
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -284,6 +289,15 @@ jobs:
         name: laser-show-jar
         path: target/laser-show-*-standalone.jar
         retention-days: 30
+
+    # Start the app from the jar, headless: the AOT step loads the
+    # namespaces from the build's classpath, so only this runs what the jar
+    # merged, such as its services files and resources. It checks that the
+    # app logs through logback, from logback.xml (dev/jar_smoke.clj, run
+    # from disk: it isn't in the jar). After the upload, so a jar that fails
+    # here can still be downloaded.
+    - name: Start the JAR
+      run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -cp target/laser-show-*-standalone.jar clojure.main dev/jar_smoke.clj
 
     # What a failing unit test wrote, such as a golden's pictures (agent
     # practices 06 §5.2), as the UI jobs do.
