@@ -16,13 +16,15 @@
    (\"Click\": \"⌘Click\", \"Ctrl+Click\"). With {:shift? true}, Shift as
    well, as a menu writes Shift+Shortcut: \"⇧⌘U\", \"Ctrl+Shift+U\"."
   ([key] (shortcut-text this-platform key nil))
-  ([platform-or-key key-or-opts]
-   (if (map? key-or-opts)
-     (shortcut-text this-platform platform-or-key key-or-opts)
-     (shortcut-text platform-or-key key-or-opts nil)))
+  ([platform key] (shortcut-text platform key nil))
   ([platform key {:keys [shift?]}]
    (let [k (name key)
          k (if (= 1 (count k)) (str/upper-case k) k)]
      (if (= :mac platform)
        (str (when shift? "⇧") "⌘" k)
        (str "Ctrl+" (when shift? "Shift+") k)))))
+
+(defn shortcut-text-with
+  "shortcut-text for this JVM's platform, with its options."
+  [key opts]
+  (shortcut-text this-platform key opts))

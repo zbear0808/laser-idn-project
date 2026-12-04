@@ -196,10 +196,13 @@
 
 (defn- handle-apply-quantize-settings
   "Quantize Settings' Quantize: the editor's show's selection, then the
-   window closes."
+   window closes. Only while the editor is open: its dialog data keeps the
+   last show after it closes, and a hidden show isn't edited."
   [{:keys [show-id state]}]
-  (update (quantize-selection state show-id) :state
-          assoc-in [:ui :dialogs :quantize-settings :open?] false))
+  (if (get-in state [:ui :dialogs :timeline-cue-editor :open?])
+    (update (quantize-selection state show-id) :state
+            assoc-in [:ui :dialogs :quantize-settings :open?] false)
+    {:state state}))
 
 (defn- handle-set-quantize
   "Change the Quantize settings, a session pref: whichever of :grid

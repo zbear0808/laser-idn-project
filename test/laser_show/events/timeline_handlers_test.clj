@@ -827,7 +827,12 @@
     (let [s0 (quantize-state #{})]
       (is (identical? s0 (:state (run s0 {:event/type :timeline/quantize-selection})))))
     (let [s0 (quantize-state #{:v7c})]
-      (is (identical? s0 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0})))))))
+      (is (identical? s0 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0})))))
+    (let [s0 (-> (quantize-state #{:v7c})
+                 (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? false :show-id u})
+                 (assoc-in [:ui :dialogs :quantize-settings :open?] true))]
+      (is (identical? s0 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0})))
+          "the editor closed on the show: its data still names it, but a hidden show isn't edited"))))
 
 (deftest quantize-is-one-undo-step-test
   (let [s0 (assoc (quantize-state #{:v7c}) :history {:undo-stack [] :redo-stack [] :transaction nil})

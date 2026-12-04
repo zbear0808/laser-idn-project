@@ -440,10 +440,11 @@
          :consumed? true})
 
       (and shortcut? (= key-code KeyCode/U))
-      {:dispatch (if shift?
-                   {:event/type :timeline/open-quantize-settings}
-                   {:event/type :timeline/quantize-selection :show-id show-id})
-       :consumed? true}
+      (cond
+        shift? {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}
+        ;; The drag's release commits its own op over the clips' old starts
+        dragging? {:consumed? true}
+        :else {:dispatch {:event/type :timeline/quantize-selection :show-id show-id} :consumed? true})
 
       (and shortcut? (= key-code KeyCode/A))
       {:dispatch {:event/type :timeline/select-items :show-id show-id
@@ -696,7 +697,7 @@
             :on-action {:event/type :timeline/quantize-selection :show-id show-id}}
            {:fx/type :menu-item
             :id "timeline-quantize-settings"
-            :text (str "Quantize Settings… (" (shortcuts/shortcut-text :u {:shift? true}) ")")
+            :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
             :on-action {:event/type :timeline/open-quantize-settings}}]})
 
 (defn- toolbar

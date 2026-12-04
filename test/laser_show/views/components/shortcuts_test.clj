@@ -18,4 +18,4 @@
   (testing "without a platform, this JVM's"
     (let [mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")]
       (is (= (if mac? "⌘C" "Ctrl+C") (shortcuts/shortcut-text :c)))
-      (is (= (if mac? "⇧⌘U" "Ctrl+Shift+U") (shortcuts/shortcut-text :u {:shift? true}))))))
+      (is (= (if mac? "⇧⌘U" "Ctrl+Shift+U") (shortcuts/shortcut-text-with :u {:shift? true}))))))
