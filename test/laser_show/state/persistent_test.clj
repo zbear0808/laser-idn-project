@@ -740,7 +740,11 @@
     (testing "loading it is no unsaved change, and no undo step"
       (let [loaded (persistent/apply-loaded-project (domains/build-initial-state) files "s.zip")]
         (is (false? (get-in loaded [:project :dirty?])))
-        (is (empty? (get-in loaded [:history :undo-stack])))))))
+        (is (empty? (get-in loaded [:history :undo-stack])))))
+    (testing "zones revisions ZV4: a show on Each laser reopens on it"
+      (let [each (persistent/project-files (assoc-in show [:zone-map :active] :map/each-laser))]
+        (is (= {:active :map/each-laser} (get-in each ["project-metadata.edn" :zone-map])))
+        (is (= :map/each-laser (get-in (persistent/apply-loaded-project (domains/build-initial-state) each "e.zip") [:zone-map :active])))))))
 
 (deftest pending-switch-is-not-saved-test
   (let [show (assoc-in (domains/build-initial-state) [:zone-map :pending] {:id 1 :map :map/unison :at-beat 8.0 :bar? false})

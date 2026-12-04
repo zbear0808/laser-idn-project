@@ -668,7 +668,7 @@
     (testing "a cue draws into a zone: the row, one pad per map"
       (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
       (ui/wait-for! #(ui/visible? "#zone-map-row"))
-      (ui/assert-count! "#zone-map-row .zone-map-pad" 4) ; and CYCLE (zones plan Z5)
+      (ui/assert-count! "#zone-map-row .zone-map-pad" 5) ; the four built-ins (Each laser: zones revisions ZV4) and CYCLE (zones plan Z5)
       (is (< (scene-y "#vibe-meter-row") (scene-y "#zone-map-row") (scene-y "#vibe-status"))
           "under the faders' meters, over the status line"))
     (testing "a column's default counts too"

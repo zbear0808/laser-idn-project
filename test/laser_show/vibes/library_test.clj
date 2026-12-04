@@ -245,6 +245,17 @@
 (defn- cycle-fx [maps]
   {:active? false :items [(assoc-in (zone-patterns/cycle-instance) [:params :maps] maps)]})
 
+(deftest each-laser-counts-for-the-audience-test
+  (testing "zones revisions ZV4: a Map cycle over Each laser reaches a scanner in E, Each laser's lanes being its lasers"
+    (let [s (-> (sweep-rig)
+                (assoc-in [:projectors :p5 :exclude-from-all?] false)
+                (assoc-in [:projectors :p5 :zone-groups] []))
+          fx? (fn [state] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] (cycle-fx [:map/each-laser])) [2 1]
+                                                (library/audience-groups state)))]
+      (is (true? (fx? s)) "Laser 5 scans the crowd and is the fifth laser of E")
+      (is (false? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] true))) "out of All, it isn't in E: no lane")
+      (is (true? (library/audience-cell? (on s :zone/e) [0 1])) "zone E reaches it"))))
+
 (deftest audience-fx-test
   (let [s (sweep-rig)
         fx? (fn [state cell] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] cell) [2 1]

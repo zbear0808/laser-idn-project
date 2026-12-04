@@ -28,12 +28,13 @@
 (deftest built-in-maps-test
   (is (= [{:id :map/left-right :name "Left / Right" :lanes [:auto/left :auto/right] :overrides {} :built-in? true}
           {:id :map/odd-even :name "Odd / Even" :lanes [:auto/odd :auto/even] :overrides {} :built-in? true}
-          {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}]
+          {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}
+          {:id :map/each-laser :name "Each laser" :lanes [] :each-laser? true :overrides {} :built-in? true}]
          zone-maps/built-ins))
-  (is (= [nil nil :all] (mapv :past-lanes zone-maps/built-ins)) "Unison sends the zones past its one lane to All (Q-ZV1 A)")
+  (is (= [nil nil :all nil] (mapv :past-lanes zone-maps/built-ins)) "Unison sends the zones past its one lane to All (Q-ZV1 A)")
   (is (= :map/left-right zone-maps/default-map-id))
   (testing "every map: the built-ins, then yours by name"
-    (is (= [:map/left-right :map/odd-even :map/unison :map/custom-2 :map/custom-1]
+    (is (= [:map/left-right :map/odd-even :map/unison :map/each-laser :map/custom-2 :map/custom-1]
            (mapv :id (zone-maps/all-maps state)))))
   (testing "by id"
     (is (= "Odd / Even" (:name (zone-maps/map-by-id state :map/odd-even))))
@@ -43,6 +44,19 @@
     (is (not (zone-maps/built-in? :map/custom-1)))
     (testing "a stored map can't take a built-in's place"
       (is (= "Left / Right" (:name (zone-maps/map-by-id (assoc-in state [:zone-maps :map/left-right] {:name "Mine"}) :map/left-right)))))))
+
+(deftest each-laser-is-a-built-in-test
+  (testing "zones revisions ZV4 (Q-ZV4 A): Each laser, the fourth built-in, its lanes the rig's (routing.rig/map-lanes)"
+    (let [each (zone-maps/map-by-id state :map/each-laser)]
+      (is (= "Each laser" (:name each)))
+      (is (zone-maps/built-in? :map/each-laser))
+      (is (true? (:each-laser? each)))
+      (is (= [] (:lanes each)) "derived from the rig, never stored")
+      (is (nil? (:past-lanes each)) "a zone past the lasers goes nowhere")
+      (is (= :map/each-laser (zone-maps/effective-map-id (assoc-in state [:zone-map :active] :map/each-laser) 0.0 nil))
+          "a map the show can be on")
+      (is (= "Left / Right" (:name (zone-maps/map-by-id (assoc-in state [:zone-maps :map/each-laser] {:name "Mine"}) :map/each-laser)))
+          "a stored map can't take its place either"))))
 
 (deftest zones-past-the-lanes-go-nowhere-test
   (let [lr (zone-maps/map-by-id state :map/left-right)]

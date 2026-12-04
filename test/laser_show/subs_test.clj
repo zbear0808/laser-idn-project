@@ -2168,7 +2168,7 @@
               (waiting-to-learn {:type :zone-map :target :map/custom-1}))
         ctx (context s)
         pad #(fx/sub-ctx ctx subs/map-pad %)]
-    (is (= [:map/left-right :map/odd-even :map/unison :map/custom-1] (fx/sub-ctx ctx subs/map-pad-ids))
+    (is (= [:map/left-right :map/odd-even :map/unison :map/each-laser :map/custom-1] (fx/sub-ctx ctx subs/map-pad-ids))
         "the built-ins, then yours")
     (is (= {:id :map/left-right :name "Left / Right" :active? false :pending nil :bar? false :learning? false
             :bindings [key48]}
