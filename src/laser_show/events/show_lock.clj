@@ -75,8 +75,8 @@
     ;; zone's label, as a vibe's name. Selecting a map is the tab's, and
     ;; goes through
     :zones/set-label :zone-maps/create :zone-maps/duplicate :zone-maps/rename :zone-maps/set-lane
-    :zone-maps/add-lane :zone-maps/remove-lane :zone-maps/set-override :zone-maps/request-delete
-    :zone-maps/delete
+    :zone-maps/add-lane :zone-maps/remove-lane :zone-maps/set-override :zone-maps/set-past-lanes
+    :zone-maps/request-delete :zone-maps/delete
     ;; Where a cue, an item, a track or a clip goes (zones plan Z4): as a
     ;; column's default, it re-routes the cue and can make it reach the
     ;; audience

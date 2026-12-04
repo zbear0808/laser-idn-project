@@ -315,14 +315,15 @@
 (defn usage-text
   "A group's details line (zones plan Z4, 06 §7.5, §8.7): \"Used by 3
    cues\", \"Used by 3 cues · 9 more through Zone A\", \"Used by 9 cues
-   through Zones A, C\", \"Used by no cues\", \"Used by 3 cues and 1 show\";
+   through Zones Beams, C\" (a zone by its name, names: routing.targets/names,
+   zones revisions ZV3), \"Used by no cues\", \"Used by 3 cues and 1 show\";
    usage is subs/ref-usage, whose :shows says how many are shows."
-  [{:keys [direct through zones shows]}]
+  [names {:keys [direct through zones shows]}]
   (let [direct (long (or direct 0))
         through (long (or through 0))
         direct-shows (long (or (:direct shows) 0))
         through-shows (long (or (:through shows) 0))
-        via (str (if (next zones) "Zones " "Zone ") (str/join ", " (map targets/zone-letter zones)))]
+        via (str (if (next zones) "Zones " "Zone ") (str/join ", " (map #(targets/zone-name names %) zones)))]
     (cond
       (zero? through) (cue-usage-text (- direct direct-shows) direct-shows)
       (zero? direct) (str (cue-usage-text (- through through-shows) through-shows) " through " via)
@@ -358,7 +359,7 @@
                   {:fx/type :separator}
                   {:fx/type :label
                    :id "zone-group-cue-usage"
-                   :text (usage-text usage)
+                   :text (usage-text (fx/sub-ctx context subs/names-ctx) usage)
                    :style-class ["label-secondary"]}
                   {:fx/type :region :v-box/vgrow :always}
                   (if (= :custom (:kind group))

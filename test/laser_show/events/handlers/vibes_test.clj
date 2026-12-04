@@ -604,8 +604,7 @@
   (let [s0 (playing three-lasers)]
     (doseq [[kind cell-name slot on? zones step-on] [[:zone-hop "Shapes · Zone hop" [:fx] true [:lane/lasers] :hit]
                                                       [:zone-swap "Shapes · Zone swap" [:fx] true [:zone/a :zone/b] :accent]
-                                                      [:zone-shift "Shapes · Zone shift" [:fx] true
-                                                       [:zone/a :zone/b :zone/c :zone/d] :accent]
+                                                      [:zone-shift "Shapes · Zone shift" [:fx] true [:zone/a :zone/b] :accent]
                                                       [:zone-chase "Shapes · Zone chase" [:flash :fx] false [:lane/lasers]
                                                        :clock]]]
       (testing (name kind)

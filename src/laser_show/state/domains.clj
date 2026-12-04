@@ -450,16 +450,18 @@
 
 (defstate zones
   "The show's zones (zones plan Z4, spec 01 §1): :zone/a, :zone/b … are
-   letters, each with an optional label. Show content: undoable, unsaved,
-   saved."
+   places in order, each read by its letters or, once it has one, by its
+   name (zones revisions ZV3). Show content: undoable, unsaved, saved."
   {:labels {:default {}
-            :doc "{zone \"text\"}: a zone's label, shown after its letters (\"A · Beams\")"}})
+            :doc "{zone \"text\"}: a zone's name, shown in place of its letters (\"Beams\")"}})
 
 (defstate zone-maps
   "Your zone maps (zones plan Z4, routing.zone-maps): {map-id {:id :name
-   :lanes [ref …] :overrides {zone ref}}}, ids :map/custom-1 …. The built-in
-   ones (Left / Right, Odd / Even, Unison) are derived, never stored. Show
-   content: undoable, unsaved, saved."
+   :lanes [ref …] :overrides {zone ref} :past-lanes ref}}, ids
+   :map/custom-1 …; :past-lanes is where the zones past the lanes go, and
+   without it they go nowhere (zones revisions ZV2). The built-in ones
+   (Left / Right, Odd / Even, Unison, Each laser) are derived, never
+   stored. Show content: undoable, unsaved, saved."
   {})
 
 (defstate zone-map

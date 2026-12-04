@@ -13,6 +13,8 @@
    back as :show-clock/zone-map-due (handlers/timing.clj)."
   (:require [clojure.string :as str]
             [laser-show.events.handlers.vibes :as vibes]
+            [laser-show.events.helpers :as h]
+            [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps])
   (:import [javafx.scene.input MouseEvent]))
@@ -37,14 +39,47 @@
 
 ;; The zones' labels
 
+(defn- shown-zones
+  "The zones state's show has, for a name's check: A and B, every zone its
+   cues, shows, effect cells, column defaults, show default and maps name,
+   the zones with a name, and the next new zone after them (the one the
+   Target menu offers)."
+  [state]
+  (let [named (into #{:zone/a :zone/b}
+                    (filter targets/zone-ref?)
+                    (tree-seq coll? seq [(get-in state [:chains :cue-chains]) (get-in state [:chains :shows])
+                                         (get-in state [:chains :effect-chains]) (get-in state [:grid :column-targets])
+                                         (get-in state [:config :default-target]) (:zone-maps state)]))
+        all (into named (keys (get-in state [:zones :labels])))]
+    (conj all (targets/next-zone all))))
+
+(defn- name-taken
+  "Why text can't be zone's name (zones revisions ZV3, Q-ZV6 A: a show's
+   names are unique, and none is another zone's letters): \"Zone A is
+   already called Beams\" (trimmed, any case), \"A is already a zone\" (a
+   zone the show has, shown-zones); nil when it is free."
+  [state zone text]
+  (let [k (str/lower-case text)
+        labels (get-in state [:zones :labels])
+        other (some (fn [[z l]] (when (and (not= z zone) (string? l) (= k (str/lower-case (str/trim l)))) z)) labels)
+        as-zone (keyword "zone" k)]
+    (cond
+      other (str "Zone " (targets/zone-letter other) " is already called " (str/trim (get labels other)))
+      (and (targets/zone-ref? as-zone) (not= as-zone zone) (contains? (shown-zones state) as-zone))
+      (str (targets/zone-letter as-zone) " is already a zone"))))
+
 (defn- handle-set-label
-  "Name zone (\"Beams\"), or take its label away with a blank one."
+  "Name zone (\"Beams\"), or take its name away with a blank one. A name
+   another zone has, or another zone's letters (name-taken), is refused
+   with a notice, and nothing else changes."
   [{:keys [zone label state]}]
   (if (targets/zone-ref? zone)
-    (let [text (str/trim (str label))]
-      {:state (if (str/blank? text)
-                (update-in state [:zones :labels] dissoc zone)
-                (assoc-in state [:zones :labels zone] text))})
+    (let [text (str/trim (str label))
+          taken (when-not (str/blank? text) (name-taken state zone text))]
+      (cond
+        (str/blank? text) {:state (update-in state [:zones :labels] dissoc zone)}
+        taken (h/show-notice state taken :warning)
+        :else {:state (assoc-in state [:zones :labels zone] text)}))
     {:state state}))
 
 
@@ -80,12 +115,15 @@
 
 (defn- handle-duplicate
   "A copy of any map, built-in or yours, as one of yours: \"Odd / Even
-   copy\", selected."
+   copy\", selected, its Past the lanes too (a copy of Unison keeps every
+   zone on All); a copy of Each laser has its lanes as the rig gives them
+   now (rig/rig-map), fixed from then on."
   [{:keys [state] id :map}]
-  (if-let [m (zone-maps/map-by-id state id)]
-    {:state (add-map state {:name (unique-name state (str (:name m) " copy"))
-                            :lanes (vec (:lanes m))
-                            :overrides (into {} (:overrides m))})}
+  (if-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
+    {:state (add-map state (cond-> {:name (unique-name state (str (:name m) " copy"))
+                                    :lanes (vec (:lanes m))
+                                    :overrides (into {} (:overrides m))}
+                             (some? (:past-lanes m)) (assoc :past-lanes (:past-lanes m))))}
     {:state state}))
 
 (defn- edit-map
@@ -132,7 +170,8 @@
   {:state (edit-map state id update :lanes #(conj (vec %) :all))})
 
 (defn- handle-remove-lane
-  "Lane index of your map goes; the zones wrap over the lanes left."
+  "Lane index of your map goes; the zones after it move up a lane, and the
+   last lane's zone is past the lanes now."
   [{:keys [index state] id :map}]
   {:state (if (lane-index? state id index)
             (edit-map state id update :lanes (fn [lanes] (let [v (vec lanes)] (into (subvec v 0 index) (subvec v (inc index))))))
@@ -140,8 +179,9 @@
 
 (defn- handle-set-override
   "Send zone of your map to the event's ref (All or a group) whatever its
-   lane; nil takes the override away, so the zone wraps again. With :from,
-   that zone's override moves to zone."
+   lane; nil takes the override away, so the zone goes by its place again
+   (its lane, or past the lanes). With :from, that zone's override moves to
+   zone."
   [{:keys [zone from state] id :map :as event}]
   (let [given (targets/normalize-target (event-ref event))
         ref (lane-ref given)]
@@ -153,6 +193,20 @@
                           (cond-> (dissoc (or overrides {}) from zone)
                             ref (assoc zone ref))))
               state)}))
+
+(defn- handle-set-past-lanes
+  "Where the zones past your map's lanes go (zones revisions ZV2): the
+   event's ref, All or a group; nil, nowhere, takes the key away. A
+   built-in map isn't edited, and a zone or a union changes nothing."
+  [{:keys [state] id :map :as event}]
+  (let [given (targets/normalize-target (if (or (contains? event :ref) (contains? event :target))
+                                          (event-ref event)
+                                          (chosen-target event)))
+        ref (lane-ref given)]
+    {:state (cond
+              ref (edit-map state id assoc :past-lanes ref)
+              (nil? given) (edit-map state id dissoc :past-lanes)
+              :else state)}))
 
 (defn- map-keys
   "The trigger-map keys learned for map id's pad."
@@ -292,6 +346,7 @@
     :zone-maps/add-lane (handle-add-lane event)
     :zone-maps/remove-lane (handle-remove-lane event)
     :zone-maps/set-override (handle-set-override event)
+    :zone-maps/set-past-lanes (handle-set-past-lanes event)
     :zone-maps/request-delete (handle-request-delete event)
     :zone-maps/delete (handle-delete event)
     :zone-maps/select (handle-select event)
