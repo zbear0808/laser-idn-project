@@ -513,7 +513,10 @@
       {:state (-> (reduce stop-voice state (vals voices))
                   (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
                   (release-pulses nil)
-                  (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on []))
+                  (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on [])
+                  ;; In this write, not only :transport/stop's: a tick between
+                  ;; the two would draw a show or grid cue still playing (F-3)
+                  (assoc-in [:playback :playing?] false))
        :dispatch {:event/type :transport/stop}})))
 
 
