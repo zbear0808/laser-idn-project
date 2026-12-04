@@ -256,9 +256,10 @@
 
 (defn- render
   "show-clock's render of runs: each cue's frames by target
-   (frame-service/generate-frames-by-zone) at its run's timing and its
-   tempo, with the tick's one render context, a grid cell's with its
-   column's default target, a show the editor shows with its audition
+   (frame-service/generate-frames-by-zone) with what frame-service/
+   cue-render gives it of the tick's one render context (its run's timing
+   and tempo, a grid cell's column's default target, a show's replay), a
+   show the editor shows with its audition
    (shows/audition-at), the show a recording pass records without what
    the pass quiets (recording/open-pass-quiet, rec the runtime's
    :recording); and the context the projector effects run at,
@@ -268,18 +269,17 @@
   (let [bpm (double (or (ex/bpm state) 120.0))
         render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
         pass (recording/open-pass-quiet state rec)]
-    {:cues (mapv (fn [{:keys [cell run cue-chain] timing :cue-timing}]
-                   (let [ctx (assoc (cue-timing/get-cue-timing-context timing (playback/cue-bpm cue-chain bpm))
-                                    :input-values (:input-values render-ctx)
-                                    :pulses (:pulses render-ctx))
-                         column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell)))
-                         audition (shows/audition-at state cell)]
+    {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
+                   (let [audition (shows/audition-at state cell)
+                         {:keys [ctx] rc :render-ctx}
+                         (frame-service/cue-render entry
+                                                   (cond-> render-ctx
+                                                     audition (assoc :audition audition)
+                                                     (and pass (= cell (:key rec))) (assoc :pass pass))
+                                                   bpm)]
                      {:cell cell
                       :run run
-                      :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx
-                                                                          (cond-> (assoc render-ctx :column-target column-target)
-                                                                            audition (assoc :audition audition)
-                                                                            (and pass (= cell (:key rec))) (assoc :pass pass)))}))
+                      :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx rc)}))
                  runs)
      :projector-ctx (when (seq runs)
                       (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)

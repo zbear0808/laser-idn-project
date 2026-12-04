@@ -46,8 +46,11 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.input.store :as input-store]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.pulses :as pulses]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.replay :as replay]
+            [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.color]
@@ -405,6 +408,32 @@
                 acc)))
           {:frames frames :steps {} :fs []}
           patterns))
+
+(defn cue-render
+  "What one playing cue's render gets in a tick, {:ctx :render-ctx}: its
+   timing context at its run's timing and tempo (playback/cue-bpm of bpm,
+   the global BPM) with the tick's input values and presses, and the tick's
+   render context with, for a grid cell, its column's default target
+   (zones plan Z4; a show has no column). entry is one of
+   show-time/active-runs'. On a show that replays (its :replay, 04 §7.5)
+   both see its own presses joined with the live ones (timeline.replay/
+   pulses-at at its beat, pulses/join-views), on its frames only."
+  [{:keys [cell cue-chain cue-timing replay]} render-ctx bpm]
+  (let [cue-bpm (playback/cue-bpm cue-chain bpm)
+        timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
+        ctx (assoc timing-ctx
+                   :input-values (:input-values render-ctx)
+                   :pulses (:pulses render-ctx))
+        rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
+    (if-let [index (:index replay)]
+      (let [own (replay/pulses-at index (:effective-beats timing-ctx)
+                                  {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
+            joined (pulses/join-views (:pulses render-ctx) own)]
+        (if (identical? joined (:pulses render-ctx))
+          {:ctx ctx :render-ctx rc}
+          {:ctx (assoc ctx :pulses joined)
+           :render-ctx (assoc rc :global-ctx (assoc (:global-ctx rc) :pulses joined))}))
+      {:ctx ctx :render-ctx rc})))
 
 (defn generate-frames-by-zone
   "Generate a cue's frames by target (zones plan Z4).

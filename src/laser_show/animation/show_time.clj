@@ -22,8 +22,10 @@
    - [:playback :chase-stopped]: {key chase-id}, a follower a press
      stopped for that episode, which the clock goes on chasing unseen
      (chase's :stopped?) until a new one begins there;
-   - [:playback :requests]: {:restart {:id} :align {:id} :shift {:id :offset}},
-     each applied once per id;
+   - [:playback :requests]: {:restart {:id} :align {:id} :shift {:id :offset}
+     :re-enable {:id} :look-touch {:id}}, each applied once per id (the last
+     two hand a playing show's recorded look back to it, or to the live
+     vibe: 04 §7.7);
    - [:playback :pulses]: {source {:id :held?}}, the presses tap reactions
      follow (laser-show.animation.pulses), stamped on the pulse clock, which
      no request moves.
@@ -48,8 +50,10 @@
             [laser-show.common.util :as u]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.state.extractors :as ex]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
 
@@ -72,7 +76,9 @@
    :applied {}
    :sent {}
    :vibe-sent {}
-   :recording nil})
+   :recording nil
+   :replay {}
+   :automation {:refs {} :overridden {}}})
 
 (defonce ^{:doc "Show time ({:tick :t0-ns :global :pulse-clock :pulses {source stamp}
                  :runs {run-id timing} :failed {key message} (the runs, advance, and
@@ -83,6 +89,11 @@
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
                  :recording (recording/clock-step's runtime: the session's passes,
                  stamps and reports, nil without a session)
+                 :replay {show-key {:cue :playing :owner :pass-n :index}} (index-replays:
+                 each playing show's replay index, timeline.replay/index, and what it
+                 was built from)
+                 :automation {:refs {} :overridden {show-key #{:look}}} (what an
+                 operator's input handed back to the live vibe, 04 §7.7)
                  :routing-cache {:inputs :routing}}, the last routing and what it
                  was worked out from, routing.rig/cached-routing). Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
@@ -96,7 +107,8 @@
   {:beat-index [:timing :beat-index]
    :frame-stats [:backend :streaming :frame-stats]
    :mtc [:backend :input :mtc]
-   :cue-warnings [:backend :streaming :cue-warnings]})
+   :cue-warnings [:backend :streaming :cue-warnings]
+   :automation [:playback :automation]})
 
 (defn app-status
   "The show clock's status as app state holds it."
@@ -116,7 +128,14 @@
 
 ;; Requests: restart, align and shift, each applied once per id
 
-(def ^:private request-kinds [:restart :align :shift])
+(def ^:private request-kinds [:restart :align :shift :re-enable :look-touch])
+
+(defn- hands-back?
+  "Does a show's replay index play a recorded look or bed that an
+   operator's input hands back (04 §7.7)? Layers a pass records are quiet
+   in it, so a touch never takes them."
+  [index]
+  (boolean (or (:look? index) (:bed? index))))
 
 (defn request-ids
   "{kind id} of the requests in state that have an id."
@@ -137,7 +156,10 @@
    (BLACKOUT's stop while a recording session exists, 02-record.md §11
    S-2) resets nothing: every run and the global clock count on undrawn;
    its id still counts as applied, and refuses in app state what was
-   decided before it."
+   decided before it. Re-Enable gives every playing show its recorded look
+   back; an operator's input (:look-touch) hands it to the live vibe, on
+   the shows the last tick's :replay holds (a show that starts in this tick
+   started after the touch)."
   [runtime kind request]
   (case kind
     :restart (if (= :all (:keep request))
@@ -151,7 +173,14 @@
     :shift (let [offset (double (or (:offset request) 0.0))]
              (-> runtime
                  (update :global #(shift-target offset %))
-                 (update :runs update-vals #(if (:timeline? %) % (shift-target offset %)))))))
+                 (update :runs update-vals #(if (:timeline? %) % (shift-target offset %)))))
+    :re-enable (assoc-in runtime [:automation :overridden] {})
+    :look-touch (reduce-kv (fn [rt k {:keys [index]}]
+                             (if (hands-back? index)
+                               (update-in rt [:automation :overridden k] (fnil conj #{}) :look)
+                               rt))
+                           runtime
+                           (:replay runtime))))
 
 (defn- apply-requests [runtime requests]
   (reduce (fn [rt kind]
@@ -491,6 +520,58 @@
 
 ;; The step
 
+(defn- show-owners
+  "{show-key owner} of the shows that play in runtime: a run's id, or a
+   chase episode's :chase-id (one a press stopped plays nothing)."
+  [runtime]
+  (as-> {} m
+    (reduce-kv (fn [m run-id run] (cond-> m (shows/play-key? (:cell run)) (assoc (:cell run) run-id)))
+               m (:runs runtime))
+    (reduce-kv (fn [m k timing] (cond-> m (and (shows/play-key? k) (not (:stopped? timing))) (assoc k (:chase-id timing))))
+               m (:chase runtime))))
+
+(defn- index-replays
+  "Stage 7: each playing show's replay index (timeline.replay/index of the
+   items that play: model/playing-items with its audition and, for the show
+   a pass records, the pass's quiet layers), rebuilt only when its cue map
+   or what plays of it changes (model/playing-key). A show that stops is
+   dropped with its overrides; a new run or chase episode at its key clears
+   them; a pass that recorded its look or bed clears :look when it ends, so
+   the take plays back as recorded."
+  [runtime state]
+  (let [rec (:recording runtime)
+        pass (recording/open-pass-quiet state rec)
+        old (:replay runtime)
+        replay (reduce-kv
+                (fn [acc k owner]
+                  (let [cue (shows/cue-at state k)
+                        q (when (= k (:key rec)) pass)
+                        opts {:audition (shows/audition-at state k) :pass q}
+                        pk (model/playing-key cue opts)
+                        was (get old k)
+                        pass-n (when (and q (or (:fx? q) (:bed? q))) (:current rec))]
+                    (assoc acc k (if (and was (identical? cue (:cue was)) (= pk (:playing was)))
+                                   (if (and (= owner (:owner was)) (= pass-n (:pass-n was)))
+                                     was
+                                     (assoc was :owner owner :pass-n pass-n))
+                                   {:cue cue :playing pk :owner owner :pass-n pass-n
+                                    :index (when cue (replay/index cue (model/playing-items cue opts)))}))))
+                {}
+                (show-owners runtime))
+        overridden (get-in runtime [:automation :overridden])
+        overridden' (reduce-kv (fn [acc k ks]
+                                 (let [now (get replay k)
+                                       was (get old k)]
+                                   (cond
+                                     (nil? now) acc
+                                     (and was (not= (:owner was) (:owner now))) acc
+                                     (and (:pass-n was) (not= (:pass-n was) (:pass-n now))) (assoc acc k (disj ks :look))
+                                     :else (assoc acc k ks))))
+                               {}
+                               overridden)]
+    (cond-> (assoc runtime :replay replay)
+      (not= overridden overridden') (assoc-in [:automation :overridden] overridden'))))
+
 (defn- stamp-pulses
   "The presses in app state stamped on the pulse clock, as it is now."
   [runtime state]
@@ -528,7 +609,9 @@
       its passes close and open, the stamps of what was logged since, its
       fader samples (inputs' :wall-ms, the wall clock read with the tick's
       state, and :faders, the tick's fader values), and its reports;
-   7. reports for app state, each at most every report-interval-ms.
+   7. each playing show's replay index (index-replays), after the
+      session's step so it sees this tick's pass;
+   8. reports for app state, each at most every report-interval-ms.
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
   [runtime state inputs now-ms]
@@ -545,7 +628,7 @@
                                                   {:wall-ms (:wall-ms inputs) :now-ms now-ms :bpm bpm
                                                    :faders (:faders inputs)})
                             [nil nil])
-        rt (assoc rt :recording rec)
+        rt (index-replays (assoc rt :recording rec) state)
         [sent reports] (due-reports (:sent rt) (cond-> (pending-reports rt state (:failed runtime))
                                                  (seq rec-reports) (concat rec-reports))
                                     now-ms)]
@@ -604,17 +687,23 @@
 (defn active-runs
   "The cues to render: [{:cell :run :cue-chain :cue-timing} …], :cell the
    playback key and :cue-chain the cue it plays (shows/cue-at), in the order
-   of app state's intents. Runs the clock hasn't started yet, ended runs and
-   chains without items are left out. A chased cue takes its intent's place,
-   or goes last (in shows/key-order) while app state has no chasing intent
-   for it yet, unless a press stopped its episode (:stopped?, chase)."
+   of app state's intents, and on a show that replays something :replay
+   {:index :overridden} (index-replays; what an operator's input handed
+   back). Runs the clock hasn't started yet, ended runs and chains without
+   items are left out. A chased cue takes its intent's place, or goes last
+   (in shows/key-order) while app state has no chasing intent for it yet,
+   unless a press stopped its episode (:stopped?, chase)."
   ([state] (active-runs state @!runtime))
-  ([state {:keys [runs chase]}]
+  ([state {:keys [runs chase replay automation]}]
    (let [intents (or (get-in state [:playback :active-cues]) {})
+         overridden (:overridden automation)
          entry (fn [k run-id timing]
                  (let [chain (shows/cue-at state k)]
                    (when (and timing (not (:ended? timing)) (seq (:items chain)))
-                     {:cell k :run run-id :cue-chain chain :cue-timing timing})))
+                     (if-let [index (get-in replay [k :index])]
+                       {:cell k :run run-id :cue-chain chain :cue-timing timing
+                        :replay {:index index :overridden (get overridden k #{})}}
+                       {:cell k :run run-id :cue-chain chain :cue-timing timing}))))
          from-intents (u/keepv (fn [[k intent]]
                                  (cond
                                    (:chasing? intent) (entry k nil (get chase k))

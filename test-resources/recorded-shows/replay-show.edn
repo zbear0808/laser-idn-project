@@ -26,7 +26,7 @@
           {:id :t-faders :type :track :name "Faders" :record {:input #{:fader-1 :fader-2}}}
           {:id :t-dark :type :track :name "Dark" :record {:input #{:blackout}}}
           {:id :t-hand :type :track :name "Hand"}]
- :items [{:id :h1 :type :preset :preset-id :circle :enabled? true :params {:num-points 40} :effects []
+ :items [{:id :h1 :type :preset :preset-id :circle :enabled? true :params {:num-points 40 :red 1.0 :green 0.2 :blue 0.0} :effects []
           :track-id :t-hand :timeline/start 0.0 :timeline/duration 16.0}
          {:id :p1 :type :press :role :hit :track-id :t-hit :timeline/start 1.0 :timeline/duration 0.25
           :press {:src :input :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
