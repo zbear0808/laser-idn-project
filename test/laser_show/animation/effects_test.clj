@@ -667,8 +667,8 @@
 ;; -5 to 5
 
 (def ^:private cc-7-up
-  "A timing context with MIDI CC 7 on channel 1 all the way up."
-  {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 1 7] 1.0}})
+  "A timing context with MIDI CC 7 on channel 1 (the store's 0) all the way up."
+  {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
 
 (defn- cc-7 [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
 

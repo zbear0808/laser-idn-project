@@ -215,18 +215,15 @@
 
 (defn- eval-midi
   "Evaluate MIDI CC modulator.
-   Reads from generic input-values (already normalized to 0.0-1.0)."
+   Reads from generic input-values (already normalized to 0.0-1.0). Its
+   :channel is the editor's, 1-16 (modulators.clj's midi-params); the
+   store keys a CC by midi-clj's channel, 0-15 (input.midi, the input
+   mapper), so Channel n reads the store's n - 1, and a hand-made 0 reads
+   the store's 0, MIDI channel 1 (review 03 #5)."
   [{:keys [channel cc min max] :or {min 0.0 max 1.0}} {:keys [input-values]}]
-  (let [ch (or channel 0)
+  (let [ch (if (number? channel) (clojure.core/max 0 (dec (long channel))) 0)
         cc-num (or cc 0)
-        val (or (get input-values [:midi ch cc-num])
-                ;; Support 1-based channel fallback if ch is 1
-                (when (and (number? ch) (== (long ch) 1))
-                  (get input-values [:midi 0 cc-num]))
-                ;; Support 0-based channel fallback if ch is 0
-                (when (and (number? ch) (zero? (long ch)))
-                  (get input-values [:midi 1 cc-num]))
-                0.0)
+        val (or (get input-values [:midi ch cc-num]) 0.0)
         cc-val (double val)
         range-v (- (double max) (double min))]
     (+ (double min) (* cc-val range-v))))
