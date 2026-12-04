@@ -36,7 +36,8 @@
       each screen refresh);
    5. sends what it learned back as events: a timeline's end and a timecode
       chase (:show-clock/cue-ended, :show-clock/chase), a run it couldn't
-      step (:show-clock/run-failed), auto-advance's arm and
+      step or a follower it couldn't chase (:show-clock/run-failed),
+      auto-advance's arm and
       advance (:vibe/arm, :vibe/advance: laser-show.vibes.rotation/due, on
       the tick's read of app state), a key held too long (:vibe/release
       :reason :watchdog: laser-show.vibes.watchdog/due), and the status views

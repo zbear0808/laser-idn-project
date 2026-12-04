@@ -1623,6 +1623,15 @@
             (is (= [{:event/type :show-clock/run-failed :cell S2 :message nil}] (failures r2)))
             (is (empty? (failures r3)))
             (is (nil? (:failed rt2)))))))
+    (testing "documented, not fixed (second review of lane D, 1): reported while its source runs; timecode stopped, no beat is read from it, so its report says it goes on again, and timecode running again reports it afresh"
+      (init! {} {u1 follower u2 (assoc follower :timeline/tc-start "01:00:00:00")})
+      (let [rt1 (:runtime (step (:runtime start) 70.0 (mtc-at 70)))
+            {rt2 :runtime r2 :reports} (step rt1 100.0 stopped)
+            {r3 :reports} (step rt2 200.0 (running 3610.0))]
+        (is (= [{:event/type :show-clock/run-failed :cell S2 :message nil}] (failures r2)))
+        (is (not (contains? (:chase rt2) S2)))
+        (is (= [S2] (map :cell (failures r3))))
+        (is (some? (:message (first (failures r3)))))))
     (testing "a length that is text"
       (init! {} {u1 follower u2 (assoc follower :timeline/length "64")})
       (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
