@@ -14,8 +14,9 @@
    - odd-points-pass-colour-effects-test: a point whose x or y isn't a
      number passes a colour effect with static parameters, as it did.
    - the point makers, the colour conversions and the per-point compilers
-     against copies of them as they were (p2-…-as-before), bit for bit, on
-     seeded values."
+     against copies of them as they were (p2-…-as-before), and
+     util/mod-double against clojure.core/mod, bit for bit, on seeded
+     values."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -433,7 +434,8 @@
                               [:oklab->rgb #(p2-oklab->rgb-as-before a b c) #(colors/oklab->rgb a b c)]
                               [:oklab->oklch #(p2-oklab->oklch-as-before a b c) #(colors/oklab->oklch a b c)]
                               [:oklch->oklab #(p2-oklch->oklab-as-before a b c) #(colors/oklch->oklab a b c)]
-                              [:interpolate-value #(p2-interpolate-value-as-before a b c) #(interp/interpolate-value a b c)]]
+                              [:interpolate-value #(p2-interpolate-value-as-before a b c) #(interp/interpolate-value a b c)]
+                              [:mod-double #(double (mod a b)) #(u/mod-double a b)]]
               :when (not (p2-same? old new))]
         (swap! bad conj [what a b c])))
     (is (empty? @bad) (pr-str (take 5 @bad)))))

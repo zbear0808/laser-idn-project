@@ -10,6 +10,17 @@
   ^double [^double a ^double b]
   (- a (* b (Math/floor (/ a b)))))
 
+(defn mod-double
+  "clojure.core/mod on doubles, without boxing either: the same remainder
+   (Numbers/remainder, which throws for NaN and the infinities, as mod does)
+   and the same sign rule, so the same bits. fmod is faster but rounds
+   otherwise."
+  ^double [^double num ^double div]
+  (let [m (rem num div)]
+    (if (or (zero? m) (= (pos? num) (pos? div)))
+      m
+      (+ m div))))
+
 (defn clamp
   "Clamps numeric values (inclusive).
   If either boundary is nil, it will be ignored.
