@@ -87,6 +87,7 @@ The general rule:
   | `:map/left-right` (**default**) | Left / Right | `[:auto/left :auto/right]` |
   | `:map/odd-even` | Odd / Even | `[:auto/odd :auto/even]` |
   | `:map/unison` | Unison | `[:all]`, and Past the lanes All |
+  | `:map/each-laser` | Each laser | E's lasers' own refs, left to right (one laser: its halves), from the rig (`rig/map-lanes`; Q-ZV4 A, `plans/2026-12-03-zones-revisions.md` ZV4) |
 
 - **Custom maps** are saved with the show in `[:zone-maps id]`. Their lanes can be any refs except zones (a zone never maps to a zone). Overrides send one zone somewhere else, and `:past-lanes` (Past the lanes) is where the zones past the lanes go: a ref, or none (nowhere).
 - **Resolving a zone.** Zone `i` (`a` is 0, `z` is 25, `aa` is 26, and so on) resolves to its override, else lane `i` while the map has one, else the map's `:past-lanes`, else nothing (`targets/zone-lane`). Zones **don't wrap** (Q-Z1 C, `plans/2026-12-03-zones-revisions.md` ZV2; they wrapped until then). Under Left / Right, A → Left, B → Right, C and D → nothing; under Unison every zone → All. Empty lanes and zones that go nowhere resolve to nothing, and the map editor, the Target chip and menu, the pattern window and the vibe lint say so.

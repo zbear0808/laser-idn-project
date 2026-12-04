@@ -73,7 +73,7 @@ D-1 to D-13 were made on 2026-11-19 (round 1, recorded in `07-plan.md`). D-14 to
 | D-9 | ~~The middle laser defaults to both~~, replaced by D-17 | Q-M1 |
 | D-10 | **Low fps is allowed.** The laser is **highlighted** when it drops below its minimum, and **heavy cues are warned about** | Q-M3 |
 | D-11 | A switch is **within 50 ms of a beat → now; otherwise the next beat** | Q-M5 |
-| D-12 | **Built-in maps: Left/Right, Odd/Even, Unison** | Q-M6 |
+| D-12 | **Built-in maps: Left/Right, Odd/Even, Unison**, and Each laser (zone i on the (i+1)-th laser, Q-ZV4 A, 2026-12-03) | Q-M6 |
 | D-13 | **The one-laser split applies to Odd/Even too** | Q-M7 |
 | D-14 | **The zone map reopens on the last one used.** It is live state saved with the show | Q-M2 |
 | D-15 | **Both tabs stay.** Projectors (projector first) and Zone Groups (group first) both edit membership, through the same events | Q-M8 |
