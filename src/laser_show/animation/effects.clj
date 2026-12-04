@@ -289,7 +289,9 @@
    failing effect is under [:effect id], or clear it once there is none.
    The effect still runs: NaN darkens its points, and the sanitizer drops
    them (review 03 #16). Not under [:effect id], which the chain clears
-   for every effect that runs."
+   for every effect that runs. Like that key it is cleared only here, while
+   the effect runs: switched off, deleted or with its cue stopped, it stays
+   reported (output-errors)."
   [effect-instance effect-def]
   (if-let [k (nan-param effect-instance)]
     (oe/report! (param-error-key effect-instance) (nan-message effect-def k))

@@ -362,12 +362,23 @@
   []
   (some? @!loop))
 
+(defn- forget-run-errors!
+  "Forget every [:run key] output error (:show-clock/run-failed's): a start
+   resets show time, the runs and their :failed with it, so no report would
+   ever say those go on again (review 03 #4)."
+  []
+  (doseq [k (keys (output-errors/snapshot))
+          :when (and (vector? k) (= :run (first k)))]
+    (output-errors/forget! k)))
+
 (defn start!
   "Start the clock thread, with show time reset (a stopped app keeps no
-   positions). Does nothing if it is running."
+   positions) and the runs' output errors forgotten with it. Does nothing
+   if it is running."
   []
   (locking lock
     (when-not @!loop
+      (forget-run-errors!)
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
             thread (doto (Thread. ^Runnable #(run-clock running?) "show-clock")
