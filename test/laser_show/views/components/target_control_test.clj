@@ -126,3 +126,27 @@
       (is (= [:zone/a :zone/b :auto/left :auto/right :auto/center :auto/odd :auto/even
               :auto.laser/p1 :auto.laser/p2 :crowd :graphics]
              (mapv :ref (combine nil)))))))
+
+(deftest past-lanes-scope-offers-nowhere-test
+  (testing "zones revisions ZV2 (§6): a map's Past the lanes is Nowhere, All or a group, never a zone"
+    (let [rows (target-control/menu-model (assoc ctx :scope :past-lanes :own nil :inherited nil))]
+      (is (= {:kind :nowhere :text "Nowhere" :checked? true :target nil} (first rows)) "nil is nowhere, ticked")
+      (is (= {:kind :ref :ref :all :text "All" :checked? false :target :all} (second rows)))
+      (is (= #{:nowhere :ref :header :group} (set (kinds rows))) "no zones, nothing to combine or pin, no Inherit")
+      (is (= "GROUPS" (:text (nth rows 2)))))
+    (let [rows (target-control/menu-model (assoc ctx :scope :past-lanes :own :graphics :inherited nil))]
+      (is (false? (:checked? (first rows))))
+      (is (:checked? (row rows :group :graphics)) "the group it sends them to, ticked"))
+    (is (:checked? (second (target-control/menu-model (assoc ctx :scope :past-lanes :own :all :inherited nil)))) "All, ticked")))
+
+(deftest compact-chip-marks-a-zone-that-goes-nowhere-test
+  (let [{:keys [names zone-map]} ctx]
+    (testing "zones revisions ZV2 (Q-ZV3 A): the timeline's compact chip says ⚠ when a zone in it goes nowhere"
+      (is (= "C ⚠" (target-control/chip-text names zone-map :zone/c nil true)))
+      (is (= "A + C ⚠" (target-control/chip-text names zone-map [:zone/a :zone/c] nil true)))
+      (is (= "(D ⚠)" (target-control/chip-text names zone-map nil {:target :zone/d} true)) "inherited too")
+      (is (= "A" (target-control/chip-text names zone-map :zone/a nil true)) "a zone with a lane: none")
+      (is (= "Graphics" (target-control/chip-text names zone-map :graphics nil true)))
+      (is (= "C" (target-control/chip-text names (assoc zone-map :past-lanes :all) :zone/c nil true)) "Past the lanes sends it"))
+    (testing "the full chip says where it goes, nothing ⚠ among it"
+      (is (= "C → nothing ⚠" (target-control/chip-text names zone-map :zone/c nil false))))))

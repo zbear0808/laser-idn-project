@@ -710,3 +710,49 @@
         (ui/wait-for! #(= :zone/a (combo-value "#zone-map-override-zone-a")))
         (is (nil? (ui/query "#zone-map-override-zone-b")) "no override for B"))
       (is (= depth (undo-depth)) "no undo step"))))
+
+
+;; Zones past a map's lanes (zones revisions ZV2, §6, §7.2)
+
+(deftest map-editor-says-zones-past-the-lanes-go-nowhere-test
+  (let [robot (ui/robot)
+        nowhere? (fn [] (some #(str/includes? % "goes nowhere") (texts "#zone-map-warnings .label")))]
+    (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
+    (open-zones-tab!)
+    (testing "Left / Right, built in: D, which the show uses, goes nowhere; duplicate it to send D somewhere"
+      (ui/click! robot "#zone-map-item-left-right")
+      (ui/wait-for! #(= :map/left-right (get-in (app-state) [:ui :zone-maps :selected])))
+      (ui/wait-for! #(some #{"Zone D goes nowhere: Left / Right has 2 lanes. Duplicate it to send D somewhere."}
+                           (texts "#zone-map-warnings .label")))
+      (ui/assert-text! "#zone-map-past-lanes-text" "Nowhere")
+      (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → nothing ⚠"))
+    (testing "Unison sends it to All, and says so"
+      (ui/click! robot "#zone-map-item-unison")
+      (ui/wait-for! #(= :map/unison (get-in (app-state) [:ui :zone-maps :selected])))
+      (ui/assert-text! "#zone-map-past-lanes-text" "All")
+      (ui/assert-text! "#zone-map-zones" "A → All · B → All · D → All")
+      (ui/wait-for! #(not (nowhere?))))))
+
+(deftest past-lanes-chip-sends-the-rest-test
+  (events/write-state! #(-> %
+                            (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
+                            (assoc-in [:zone-maps :map/custom-1] {:name "Two lanes" :lanes [:auto/left :auto/right] :overrides {}})
+                            (assoc-in [:ui :zone-maps :selected] :map/custom-1)))
+  (open-zones-tab!)
+  (ui/wait-for! #(some? (ui/query "#zone-map-past-lanes")))
+  (testing "your map: nowhere to start, and the warning says what to do"
+    (ui/assert-text! "#zone-map-past-lanes" "Nowhere")
+    (ui/wait-for! #(some #{"Zone D goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."}
+                         (texts "#zone-map-warnings .label")))
+    (is (= ["✓ Nowhere" "   All" "GROUPS"] (take 3 (item-texts "#zone-map-past-lanes"))) "Nowhere, All, then the groups"))
+  (testing "All sends D there, one undo step"
+    (fire-item! "#zone-map-past-lanes" "All")
+    (ui/wait-for! #(= :all (get-in (app-state) [:zone-maps :map/custom-1 :past-lanes])))
+    (ui/assert-text! "#zone-map-past-lanes" "All")
+    (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → All")
+    (ui/wait-for! #(not-any? (fn [t] (str/includes? t "goes nowhere")) (texts "#zone-map-warnings .label")))
+    (is (= "Edit Zone Map" (history/undo-label (:history (app-state))))))
+  (testing "Nowhere takes it back"
+    (fire-item! "#zone-map-past-lanes" "Nowhere")
+    (ui/wait-for! #(not (contains? (get-in (app-state) [:zone-maps :map/custom-1]) :past-lanes)))
+    (ui/assert-text! "#zone-map-past-lanes" "Nowhere")))
