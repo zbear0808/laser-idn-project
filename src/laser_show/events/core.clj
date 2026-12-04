@@ -109,7 +109,8 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
-            [laser-show.animation.show-time :as show-time])
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.timeline.recording :as recording])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
            [javafx.application Platform]
            [javafx.scene.input Clipboard ClipboardContent]
@@ -585,11 +586,19 @@
    times something on the beat stays pure (zones plan Z4 SQ-3). With
    :chase-cell, :clock is {:chase-id k} instead, the timecode episode the
    clock chases at that cell now, nil for none (one read of its runtime,
-   show-time/chase-id), for :show-clock/apply-chase (reactivity plan 15)."
+   show-time/chase-id), for :show-clock/apply-chase (reactivity plan 15).
+   With :capture?, :clock is what Capture reads, all from one tick
+   (recording/capture-clock: the always-on log's global stamps, the global
+   beats and the runs; performance recording R2)."
   [{:keys [on-read] :as request} dispatch]
   (when on-read
-    (run-inline (assoc on-read :clock (if (contains? request :chase-cell)
+    (run-inline (assoc on-read :clock (cond
+                                        (contains? request :chase-cell)
                                         {:chase-id (show-time/chase-id (:chase-cell request))}
+                                        (:capture? request)
+                                        (assoc (recording/capture-clock @show-time/!runtime)
+                                               :now-ms (System/currentTimeMillis))
+                                        :else
                                         {:beats (show-time/global-beats)
                                          :running? ((:running? show-time/frame-signal))
                                          :now-ms (System/currentTimeMillis)}))

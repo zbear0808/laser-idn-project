@@ -527,7 +527,9 @@
    6. the recording session's step (recording/clock-step, 02a §4): where
       its passes close and open, the stamps of what was logged since, its
       fader samples (inputs' :wall-ms, the wall clock read with the tick's
-      state, and :faders, the tick's fader values), and its reports;
+      state, and :faders, the tick's fader values), and its reports; with
+      no session, Capture's global stamps of the always-on log
+      (recording/capture-step, :capture);
    7. reports for app state, each at most every report-interval-ms.
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
@@ -546,6 +548,7 @@
                                                    :faders (:faders inputs)})
                             [nil nil])
         rt (assoc rt :recording rec)
+        rt (assoc rt :capture (recording/capture-step (:capture rt) state rt (:wall-ms inputs) now-ms))
         [sent reports] (due-reports (:sent rt) (cond-> (pending-reports rt state (:failed runtime))
                                                  (seq rec-reports) (concat rec-reports))
                                     now-ms)]

@@ -334,13 +334,22 @@
                     :time 99999}))
 
 (deftest unknown-action-plays-nothing-test
-  (testing "a binding whose :type this build doesn't know plays nothing, press or release: what an older build does with a newer show's bindings (02-record.md §0). Pinned with {:type :record} before R1 gave it a branch; now with R2's {:type :capture}"
-    (doseq [action [{:type :capture} {:type :capture :behavior :momentary}]]
+  (testing "a binding whose :type this build doesn't know plays nothing, press or release: what an older build does with a newer show's bindings (02-record.md §0). Pinned with {:type :record} before R1 gave it a branch, then R2's {:type :capture} until R2 gave it one; now with a type no plan names"
+    (doseq [action [{:type :from-a-newer-build} {:type :from-a-newer-build :behavior :momentary}]]
       (let [state (pad-state action)
             pressed (pad state :note-on 1000)
             released (pad (:state pressed) :note-off 1090)]
         (is (nil? (:dispatch pressed)) (pr-str action))
         (is (nil? (:dispatch released)) (pr-str action))))))
+
+(deftest capture-binding-captures-test
+  (let [state (pad-state {:type :capture})
+        pressed (pad state :note-on 1000)
+        released (pad (:state pressed) :note-off 1090)]
+    (is (= {:event/type :recording/capture :input-time 1000}
+           (select-keys (:dispatch pressed) [:event/type :input-time :show-id]))
+        "a press captures, timed by the input")
+    (is (nil? (:dispatch released)) "its release does nothing")))
 
 (deftest record-binding-toggles-test
   (let [[input] (osc/osc-msg->events {:path "/record" :args [1.0]} osc/default-mappings)
@@ -818,8 +827,8 @@
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :zone-map/press :pattern-pads/press :pattern-pads/step
     :transport/stop :timing/tap-tempo
-    ;; Record's learned control (performance recording PR-R)
-    :recording/toggle
+    ;; Record's and Capture's learned controls (performance recording PR-R)
+    :recording/toggle :recording/capture
     ;; The legacy {:type :apply-preset}'s, which nothing routes
     ;; (plans/2026-12-03-improvement-review/02 #7): what becomes of it is
     ;; decision 17 of that review's 00 §6. The routing contract test lists
@@ -855,7 +864,7 @@
   (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
     (concat
      (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all :blackout
-                 :tap-tempo :start-timeline :stop-timeline :apply-preset :record :no-such-type]
+                 :tap-tempo :start-timeline :stop-timeline :apply-preset :record :capture :no-such-type]
            target targets
            behavior [nil :momentary :follow :retrigger :toggle :one-shot :quantized-decay]]
        (cond-> {:type type :target target} behavior (assoc :behavior behavior)))

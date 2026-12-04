@@ -23,7 +23,10 @@
      show with a recording session open (performance recording PR-R, 02a
      §7): a pass open, one armed track quieted, one HIT voice playing, an
      unwritten report of 1,000 stamps resent, and fader 1 recorded and
-     moving every tick (its store write counted too);
+     moving every tick (its store write counted too); tick-capture, the
+     plain show with no session and Capture's always-on log full (2,000
+     entries the first tick has passed: the ticks between presses, R2,
+     02a §6);
    - projector-frame, projector-frame-blocked, projector-frame-pin: one
      laser's frame of a tick, as its engine makes it each frame on its
      streaming thread (multi-engine's projector-frame: compose, fit guard,
@@ -323,6 +326,35 @@
         (output-errors/clear!)
         (state/init-state! (domains/build-initial-state))))))
 
+(defn- tick-capture
+  "tick-show's tick of plain-show with no session and the always-on log
+   holding 2,000 entries (performance recording R2), which the first tick
+   passes (they are older than any stamp can reach back): what each tick
+   between two presses costs Capture."
+  []
+  (let [log (mapv (fn [i] {:seq (inc i) :t 0 :kind :press :role :hit :src :input}) (range 2000))]
+    (state/init-state! (-> (domains/build-initial-state)
+                           (assoc-in [:chains :shows plain-show-id] (plain-show))
+                           (assoc-in [:timing :bpm] 120.0)
+                           (assoc-in [:recording :log] log)
+                           (assoc-in [:recording :next-seq] 2001)))
+    (show-time/reset-runtime!)
+    (output-errors/clear!)
+    (try
+      (events/event-handler {:event/type :shows/play :show-id plain-show-id})
+      (with-redefs [events/dispatch! (fn [_])]
+        (let [per-call (bytes-per-call (fn [i] (show-clock/tick! (* (long i) tick-ns))))
+              frames (mapcat (comp vals :zone-frames) (:cues (show-clock/tick! (* (+ warm-up measured) tick-ns))))]
+          {:bytes per-call
+           :floor (points-floor (reduce + (map count frames)))
+           :points (reduce + (map count frames))
+           :stamped-to (get-in @show-time/!runtime [:capture :stamped-to])
+           :errors (output-errors/snapshot)}))
+      (finally
+        (show-time/reset-runtime!)
+        (output-errors/clear!)
+        (state/init-state! (domains/build-initial-state))))))
+
 (def ^:private b-blocked-zone
   "A limit the circle is inside, and a blocked area its bottom crosses."
   {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.3 -1.0 0.3 -0.5]]})
@@ -367,6 +399,7 @@
    [:tick-show-plain (tick-show (plain-show))]
    [:tick-show-takes (tick-show (takes-show))]
    [:tick-recording (tick-recording)]
+   [:tick-capture (tick-capture)]
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
    [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
@@ -485,6 +518,8 @@
             (is (= 406 (get-in by-metric [:tick-show-plain :points])) "the show: four 100-point circles in one frame, joined by blanking")
             (is (= 406 (get-in by-metric [:tick-show-takes :points])) "with takes, the same: lanes don't play")
             (is (true? (get-in by-metric [:tick-recording :pass-open?])) "recording: a pass open")
+            (is (= 2000 (get-in by-metric [:tick-capture :stamped-to])) "capture: the first tick passed the whole log")
+            (is (= 406 (get-in by-metric [:tick-capture :points])) "and the show plays as it does without it")
             (is (< 100 (get-in by-metric [:tick-recording :samples])) "fader 1 sampled as it moves")
             (is (= (+ 1000 304) (get-in by-metric [:tick-recording :points])) "the armed track quiet (three circles left), the HIT voice's drawn")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]

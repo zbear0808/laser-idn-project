@@ -122,9 +122,13 @@
    :session {:default nil
              :doc "The recording session, or nil: {:id :show-id :key :run :chased? :mode :replace|:overdub :count-in :punch :quantize :routes {role #{track-id}} :start {:t :mode :at-global-beat :start-beat :punch-in} :live {run cell} :open {run voice-start entry} :open-press {role {:src :vibe}} :dark? :master-cell :next-pass :seq0 :stop {:t :why}}"}
    :log {:default []
-         :doc "What the session logged, oldest first (02a §2): entries {:seq :t :kind …}; each pass's write drops those its report names"}
+         :doc "What was played, oldest first (02a §2): entries {:seq :t :kind …}. While a session exists, the session's: each pass's write drops those its report names, and its end clears it. With none, Capture's always-on log (R2, 02a §6), cut back to the last capture-window-ms"}
    :next-seq {:default 1
               :doc "The seq the next log entry gets"}
+   :capture-live {:default nil
+                  :doc "{run cell}: the voices the always-on log has open, with no session; nil until its first entry, and again after a session"}
+   :captured-to {:default 0
+                 :doc "The highest seq Capture has taken, so a second Capture doesn't take the same phrase again"}
    :written {:default #{}
              :doc "#{[session pass]}: the passes the current session has written, so a report resent or late changes nothing"}})
 

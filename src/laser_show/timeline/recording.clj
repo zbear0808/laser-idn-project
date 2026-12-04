@@ -237,42 +237,104 @@
       (and (some? run) (some? intent) (some? (:run intent)) (not= run (:run intent))) :stop
       (and (true? (:paused? intent)) (not (true? (:paused? intent-before)))) :paused)))
 
+(def capture-window-ms
+  "How far back Capture can reach (R2, 02a §6): the always-on log keeps
+   what was played in the last two minutes."
+  120000)
+
+(def ^:private capture-slack-ms
+  "The always-on log is cut back to the window only once its oldest entry
+   is this much older, so the cut runs once in a while, not per event."
+  10000)
+
+(defn- number-entries
+  "entries numbered from seq0 at time t, each voice start and look cell
+   given its cause: the event's press or vibe change, else its release,
+   else its BLACKOUT entry, else itself (02a §2)."
+  [entries seq0 t]
+  (let [numbered (into [] (map-indexed (fn [i e] (assoc e :seq (+ (long seq0) (long i)) :t t))) entries)
+        cause (or (some #(when (#{:press :vibe-change} (:kind %)) (:seq %)) numbered)
+                  (some #(when (= :release (:kind %)) (:seq %)) numbered)
+                  (some #(when (= :blackout (:kind %)) (:seq %)) numbered))]
+    (mapv #(if (#{:voice-start :fx-on :fx-off} (:kind %)) (assoc % :cause (or cause (:seq %))) %)
+          numbered)))
+
+(defn- live-after
+  "live ({run cell}) with numbered's voice starts and ends applied."
+  [live numbered]
+  (reduce (fn [m e]
+            (case (:kind e)
+              :voice-start (assoc m (:run e) (:cell e))
+              :voice-end (dissoc m (:run e))
+              m))
+          live
+          numbered))
+
+(defn- live-cells
+  "{run cell} of the voices playing in state."
+  [state]
+  (update-vals (live-voices state) :cell))
+
+(defn- trim-to-window
+  "log without the entries older than the capture window before t, once
+   its oldest is capture-slack-ms past it."
+  [log t]
+  (let [cut (- (double t) (double capture-window-ms))
+        oldest (:t (first log))]
+    (if (and (number? oldest) (< (double oldest) (- cut (double capture-slack-ms))))
+      (into [] (drop-while #(and (number? (:t %)) (< (double (:t %)) cut))) log)
+      log)))
+
+(defn- capture-always
+  "after with what the event did logged while no session exists (R2's
+   always-on log, 02a §6): the same entries as a pass's but the look's,
+   the open voices kept at [:recording :capture-live], and the log cut
+   back to the capture window. after itself when the event changed neither
+   the playback nor the vibe engine, or logged nothing."
+  [before after event t]
+  (if (and (identical? (:playback before) (:playback after))
+           (identical? (:vibe-runtime before) (:vibe-runtime after)))
+    after
+    (let [live (or (get-in after [:recording :capture-live]) (live-cells before))
+          entries (capture-entries before after event live false)]
+      (if (empty? entries)
+        after
+        (let [seq0 (long (get-in after [:recording :next-seq] 1))
+              numbered (number-entries entries seq0 t)]
+          (update after :recording
+                  (fn [rec]
+                    (-> rec
+                        (update :log #(trim-to-window ((fnil into []) % numbered) t))
+                        (assoc :next-seq (+ seq0 (count numbered)))
+                        (assoc :capture-live (live-after live numbered))))))))))
+
 (defn capture
-  "after, the state an event left, with what it did logged while a session
-   records (02a §2): its entries appended to [:recording :log] with the
-   next seqs and time t (the input's, else the event's), the session's
-   :live voices kept, and its :stop set when the event ended it. after
-   itself when no session recorded before the event, or the event changed
-   nothing captured."
+  "after, the state an event left, with what it did logged (02a §2): its
+   entries appended to [:recording :log] with the next seqs and time t
+   (the input's, else the event's). While a session records, the session's
+   :live voices are kept, and its :stop set when the event ended it. With
+   no session before or after the event, the always-on log for Capture
+   (capture-always). after itself when the event changed nothing captured,
+   or a session starts, stops or is being written."
   [before after event t]
   (let [sb (session before)
         sa (session after)]
-    (if-not (and sb (nil? (:stop sb)) sa (= (:id sb) (:id sa)) (nil? (:stop sa)))
-      after
+    (cond
+      (and (nil? sb) (nil? sa)) (capture-always before after event t)
+      (not (and sb (nil? (:stop sb)) sa (= (:id sb) (:id sa)) (nil? (:stop sa)))) after
+      :else
       (let [entries (capture-entries before after event (:live sa) (contains? (:routes sa) :fx))
             why (stop-why before after event sa)]
         (if (and (empty? entries) (nil? why))
           after
           (let [seq0 (long (get-in after [:recording :next-seq] 1))
-                numbered (into [] (map-indexed (fn [i e] (assoc e :seq (+ seq0 i) :t t))) entries)
-                cause (or (some #(when (#{:press :vibe-change} (:kind %)) (:seq %)) numbered)
-                          (some #(when (= :release (:kind %)) (:seq %)) numbered)
-                          (some #(when (= :blackout (:kind %)) (:seq %)) numbered))
-                numbered (mapv #(if (#{:voice-start :fx-on :fx-off} (:kind %)) (assoc % :cause (or cause (:seq %))) %)
-                               numbered)
-                live (reduce (fn [m e]
-                               (case (:kind e)
-                                 :voice-start (assoc m (:run e) (:cell e))
-                                 :voice-end (dissoc m (:run e))
-                                 m))
-                             (:live sa)
-                             numbered)]
+                numbered (number-entries entries seq0 t)]
             (cond-> (update after :recording
                             (fn [rec]
                               (-> rec
                                   (update :log (fnil into []) numbered)
                                   (assoc :next-seq (+ seq0 (count numbered)))
-                                  (assoc-in [:session :live] live))))
+                                  (assoc-in [:session :live] (live-after (:live sa) numbered)))))
               why (assoc-in [:recording :session :stop] {:t t :why why}))))))))
 
 
@@ -792,6 +854,73 @@
         (pass-quiet sess)))))
 
 
+;; Capture's global stamps (R2, 02a §6): the clock side
+
+(defn- restart-id-of [state]
+  (-> state :playback :requests :restart :id))
+
+(defn- capture-stamp-new
+  "cap with every entry of log above its :stamped-to stamped with the
+   global clock's beat at its time (02a §3's dating), all but those older
+   than max-age-ms when fresh? (the first tick after the clock or a
+   session started: they come from before it). Stamps of entries the log
+   cut away go."
+  [cap log rt state wall-ms now-ms fresh?]
+  (let [now (double now-ms)
+        o (when (number? wall-ms) (- (double wall-ms) now))
+        g (double (get-in rt [:global :effective-beats] 0.0))
+        r (/ (double (or (get-in state [:timing :bpm]) 120.0)) 60000.0)
+        stamps (reduce (fn [stamps {:keys [seq t]}]
+                         (if (and fresh? (number? t) o (> (- now (- (double t) (double o))) max-age-ms))
+                           stamps
+                           (assoc stamps seq (- g (* (- now (entry-ms t o now)) r)))))
+                       (:stamps cap)
+                       (new-entries log (:stamped-to cap)))
+        first-seq (:seq (first log))
+        stamps (if (and first-seq (seq stamps) (< (long (key (first stamps))) (long first-seq)))
+                 (into (sorted-map) (subseq stamps >= first-seq))
+                 stamps)]
+    (assoc cap :stamps stamps :stamped-to (or (:seq (peek log)) (:stamped-to cap)))))
+
+(defn capture-step
+  "The capture runtime ((:capture show-time runtime)) one tick on, with no
+   session in state: {:stamps (sorted {seq global-beat}) :stamped-to
+   :restart-id}. Each new entry of the always-on log gets the global
+   clock's beat at its time. A restart that resets the global clock (Stop,
+   Retrigger, BLACKOUT's with no session) drops every stamp before it: they
+   are on the old count, so Capture takes nothing from before it. nil while
+   a session exists (its log is the session's). A tick with nothing new
+   returns cap itself, allocating nothing."
+  [cap state rt wall-ms now-ms]
+  ;; Keyword lookups, not get-in, which allocates a seq of its path each tick
+  (when (nil? (-> state :recording :session))
+    (let [log (-> state :recording :log)
+          last-seq (:seq (peek log))
+          restart-id (restart-id-of state)]
+      (cond
+        (nil? cap)
+        (capture-stamp-new {:stamps (sorted-map) :stamped-to 0 :restart-id restart-id}
+                           log rt state wall-ms now-ms true)
+
+        (and (= restart-id (:restart-id cap))
+             (or (nil? last-seq) (<= (long last-seq) (long (:stamped-to cap)))))
+        cap
+
+        (not= restart-id (:restart-id cap))
+        (capture-stamp-new (assoc cap :stamps (sorted-map) :restart-id restart-id)
+                           log rt state wall-ms now-ms false)
+
+        :else (capture-stamp-new cap log rt state wall-ms now-ms false)))))
+
+(defn capture-clock
+  "What :recording/capture reads of show time runtime rt, all from one
+   tick: the capture stamps, the global clock's beats and the runs."
+  [rt]
+  {:stamps (get-in rt [:capture :stamps])
+   :tick-beats (double (get-in rt [:global :effective-beats] 0.0))
+   :runs (:runs rt)})
+
+
 ;; From a pass to items (02a §5)
 
 (defn- copyable?
@@ -945,6 +1074,59 @@
 (defn- refresh-ids [item]
   (assoc item :id (random-uuid)))
 
+(defn- lay-takes
+  "show with by-role's items laid as takes on the leaf tracks routes
+   names (02 §7.2): one add-take per track, in track order, with the take
+   plan-of gives the tracks (plan-of [show order]), its takes shown and its
+   length raised to the span's end when it had one shorter. A role whose
+   tracks are all gone is dropped. {:show :order :per-track :plan
+   :dropped}; :show nil without show."
+  [show routes by-role [s e] {:keys [mode recorded quiet plan-of]}]
+  (let [leaves (when show (leaf-tracks (:tracks show)))
+        leaf-ids (into #{} (map :id) leaves)
+        track-index (into {} (map-indexed (fn [i t] [(:id t) i])) leaves)
+        dropped (into [] (comp (filter (fn [[_ ts]] (not-any? leaf-ids ts))) (map key)) routes)
+        per-track (reduce (fn [acc [role items]]
+                            (let [ts (filter leaf-ids (get routes role))]
+                              (reduce (fn [acc [i t]]
+                                        (update acc t (fnil into []) (if (zero? (long i)) items (mapv refresh-ids items))))
+                                      acc
+                                      (map-indexed vector (sort-by #(get track-index %) ts)))))
+                          {}
+                          by-role)
+        order (filterv #(contains? per-track %) (map :id leaves))
+        plan (when show (plan-of show order))
+        show' (when show
+                (let [with-takes (reduce (fn [cue t]
+                                           (model/add-take cue t (merge (get plan t)
+                                                                        {:span [s e] :mode mode :items (get per-track t)
+                                                                         :recorded recorded :quiet quiet})))
+                                         show
+                                         order)
+                      shown (reduce #(model/apply-op %1 {:op :show-takes :track-id %2 :shown? true}) with-takes order)
+                      len (:timeline/length shown)]
+                  (if (and (number? len) (< (double len) (double e)))
+                    (assoc shown :timeline/length (double e))
+                    shown)))]
+    {:show show' :order order :per-track per-track :plan plan :dropped dropped}))
+
+(defn- quantize-op
+  "Record Quantization's op for the items laid (per-track) and their
+   main-lane copies in show, on grid, inside span (01 §4)."
+  [show per-track grid span loop?]
+  (let [lane-ids (into #{} (comp (mapcat val) (map :id)) per-track)]
+    {:op :quantize
+     :clip-ids (into lane-ids
+                     (comp (filter #(contains? lane-ids (get-in % [:take/source :item-id]))) (map :id))
+                     (:items show))
+     :grid (double grid) :amount 1.0 :starts? true :ends? false
+     :pass {:span span :loop? (boolean loop?)}}))
+
+(defn- skipped-notice [skipped]
+  (when (pos? (long skipped))
+    (str skipped (if (= 1 skipped) " cue" " cues")
+         " couldn't be copied (a zone pattern or a timeline); its presses are kept.")))
+
 (defn write-pass
   "The pass handler's work (02 §7.2), pure: {:state :label :quantize :notice}
    for report, or nil when it changes nothing (a report of another
@@ -961,44 +1143,19 @@
       (let [show-path (shows/show-path (:show-id sess))
             show (get-in state show-path)
             {:keys [by-role carry skipped]} (pass-takes sess (get-in state [:recording :log]) report)
-            leaves (when show (leaf-tracks (:tracks show)))
-            leaf-ids (into #{} (map :id) leaves)
-            track-index (into {} (map-indexed (fn [i t] [(:id t) i])) leaves)
-            routes (:routes sess)
-            dropped (into [] (comp (filter (fn [[_ ts]] (not-any? leaf-ids ts))) (map key)) routes)
-            per-track (reduce (fn [acc [role items]]
-                                (let [ts (filter leaf-ids (get routes role))]
-                                  (reduce (fn [acc [i t]]
-                                            (update acc t (fnil into []) (if (zero? (long i)) items (mapv refresh-ids items))))
-                                          acc
-                                          (map-indexed vector (sort-by #(get track-index %) ts)))))
-                              {}
-                              by-role)
-            order (filterv #(contains? per-track %) (map :id leaves))
             [s e] (:span report)
-            plan (when show (take-plan show order s))
-            recorded {:session (:id sess) :pass n :ended (:ended report)}
-            quiet (pass-quiet sess)
-            show' (when show
-                    (let [with-takes (reduce (fn [cue t]
-                                               (model/add-take cue t (merge (get plan t)
-                                                                            {:span [s e] :mode (:mode sess) :items (get per-track t)
-                                                                             :recorded recorded :quiet quiet})))
-                                             show
-                                             order)
-                          shown (reduce #(model/apply-op %1 {:op :show-takes :track-id %2 :shown? true}) with-takes order)
-                          len (:timeline/length shown)]
-                      (if (and (number? len) (< (double len) (double e)))
-                        (assoc shown :timeline/length (double e))
-                        shown)))
+            {show' :show :keys [order per-track plan dropped]}
+            (lay-takes show (:routes sess) by-role [s e]
+                       {:mode (:mode sess) :quiet (pass-quiet sess)
+                        :recorded {:session (:id sess) :pass n :ended (:ended report)}
+                        :plan-of #(take-plan %1 %2 s)})
             changed? (and show' (not (identical? show show')) (seq order))
-            lane-ids (into #{} (comp (mapcat val) (map :id)) per-track)
             stamped (set (keys (:stamps report)))
             rec' (-> (:recording state)
                      (update :written (fnil conj #{}) [(:id sess) n])
                      (update :log (fn [log] (filterv #(not (contains? stamped (:seq %))) log))))
             rec' (if (:last? report)
-                   (assoc rec' :session nil :log [] :written #{})
+                   (assoc rec' :session nil :log [] :written #{} :capture-live nil)
                    (update rec' :session merge carry {:next-pass (inc (long n))}))
             state' (cond-> (assoc state :recording rec')
                      changed? (assoc-in show-path show'))
@@ -1006,17 +1163,11 @@
         {:state state'
          :label (when changed? (str "Record " take-name))
          :quantize (when (and changed? (number? (:quantize sess)))
-                     {:op :quantize
-                      :clip-ids (into lane-ids
-                                      (comp (filter #(contains? lane-ids (get-in % [:take/source :item-id]))) (map :id))
-                                      (:items show'))
-                      :grid (double (:quantize sess)) :amount 1.0 :starts? true :ends? false
-                      :pass {:span [s e] :loop? (boolean (:loop? report))}})
-         :notice (cond
-                   (seq dropped) (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
-                                      ": its track is gone.")
-                   (pos? (long skipped)) (str skipped (if (= 1 skipped) " cue" " cues")
-                                              " couldn't be copied (a zone pattern or a timeline); its presses are kept."))}))))
+                     (quantize-op show' per-track (:quantize sess) [s e] (:loop? report)))
+         :notice (if (seq dropped)
+                   (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
+                        ": its track is gone.")
+                   (skipped-notice skipped))}))))
 
 (defn- recording-session-of [state id]
   (let [s (session state)]
@@ -1030,7 +1181,135 @@
   (let [sess (recording-session-of state session)]
     (if (nil? sess)
       state
-      (cond-> (update state :recording assoc :session nil :log [] :written #{})
+      (cond-> (update state :recording assoc :session nil :log [] :written #{} :capture-live nil)
         (and count-in? (= (:run sess) (get-in state [:playback :active-cues (:key sess) :run])))
         (update :playback cue-timing/deactivate-cue (:key sess))))))
 
+
+
+;; Capture (R2, 02 §15): what was played without Record, as a take
+
+(def ^:private phrase-gap-beats
+  "Two bars without a press end a phrase."
+  8.0)
+
+(defn- capture-refusal
+  "Why Capture can't capture into show, or nil."
+  [state show rts]
+  (let [bpm (double (or (get-in state [:timing :bpm]) 120.0))
+        locked (:timeline/tempo-bpm show)]
+    (cond
+      (session state) "Stop recording first: Capture keeps what you played without Record."
+      (nil? show) "Open a show in the timeline editor to capture."
+      (empty? rts) "Arm a track to capture into (Record ▸ Add performance tracks)."
+      (playback/chases? show)
+      "This show follows the CDJs or timecode, so Capture can't place what you played: record it instead."
+      (and (number? locked) (> (Math/abs (- bpm (double locked))) tempo-tolerance))
+      (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to capture." (double locked) bpm)
+      (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be captured into.")))
+
+(defn- press-intervals
+  "[[start end seq] …], in global beats, of the presses among es (stamped,
+   in seq order): HIT, ACCENT and FLASH held to their release (or now), a
+   vibe change from a key, a pad or a select, BLACKOUT on and off."
+  [es stamps now-beat]
+  (loop [[e & more] es held {} out []]
+    (if (nil? e)
+      (into out (map (fn [[_ [b sq]]] [b now-beat sq])) held)
+      (let [b (double (get stamps (:seq e)))
+            close #(if-let [[hb hs] (get held (:role e))] (conj out [hb b hs]) out)]
+        (case (:kind e)
+          :press (recur more (assoc held (:role e) [b (:seq e)]) (close))
+          :release (recur more (dissoc held (:role e)) (close))
+          :vibe-change (recur more held (if (#{:pad :input :select} (:src e)) (conj out [b b (:seq e)]) out))
+          :blackout (recur more held (conj out [b b (:seq e)]))
+          (recur more held out))))))
+
+(defn- phrase-start
+  "The global beat the last phrase of intervals starts at: they join while
+   less than two bars lie between one's end and the next's start. nil for
+   none."
+  [intervals]
+  (when (seq intervals)
+    (let [[i0 & more] (sort-by first intervals)]
+      (first (reduce (fn [[cs ce] [s e]]
+                       (if (< (- (double s) (double ce)) phrase-gap-beats)
+                         [cs (max (double ce) (double e))]
+                         [s e]))
+                     [(first i0) (second i0)]
+                     more)))))
+
+(defn capture-plan
+  "Capture for show-id in state (02 §15 R2), pure: {:state :label :quantize
+   :notice}, or {:refusal text}. clock is capture-clock's read at the
+   capture (time t, on the wall clock, as the log's). It takes the always-on
+   log's last phrase (since the last two bars without a press, inside the
+   capture window, not captured before) and writes it on the armed tracks
+   as one take named \"Capture\", through model/add-take: with the show
+   playing, each entry at the show's beat for its global beat, at the
+   offset between the two clocks now; with it stopped, the phrase's bar at
+   the cursor's bar, each entry keeping its place in the global bar. The
+   BPM and the transport never change. :quantize is Record Quantization's
+   op when it is on. opts {:id} names the take's :recorded :session."
+  [state show-id {:keys [stamps tick-beats runs]} {:keys [t id]}]
+  (let [show (get-in state (shows/show-path show-id))
+        rts (when show (routes show (armed state show-id)))]
+    (if-let [why (capture-refusal state show rts)]
+      {:refusal why}
+      (let [stamps (or stamps {})
+            cut (- (double t) (double capture-window-ms))
+            es (filterv #(and (contains? stamps (:seq %)) (or (not (number? (:t %))) (>= (double (:t %)) cut)))
+                        (get-in state [:recording :log]))
+            captured-to (long (get-in state [:recording :captured-to] 0))
+            g-now (reduce max (double (or tick-beats 0.0)) (map #(double (get stamps (:seq %))) es))
+            gs (phrase-start (filter #(> (long (nth % 2)) captured-to) (press-intervals es stamps g-now)))]
+        (if (nil? gs)
+          {:refusal "Nothing to capture yet: play the pads, then Capture."}
+          (let [k (shows/play-key show-id)
+                intent (get-in state [:playback :active-cues k])
+                run (get runs (:run intent))
+                playing? (and run (not (:paused? intent)) (true? (get-in state [:playback :playing?])))
+                g-bar (bar-floor gs)
+                off (if playing?
+                      (- (double (:accumulated-beats run 0.0)) (double (or tick-beats 0.0)))
+                      (- (bar-floor (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0)) g-bar))
+                s (max 0.0 (+ g-bar off))
+                g-s (- s off)
+                e (max (+ s model/min-clip-length) (+ g-now off))
+                show-beats (into {} (map (fn [x] (let [b (+ (double (get stamps (:seq x))) off)]
+                                                   [(:seq x) (when (>= b s) b)])))
+                                 es)
+                starts (into {} (keep #(when (= :voice-start (:kind %)) [(:run %) %])) es)
+                open (into {} (remove (fn [[r _]] (contains? starts r))) (live-voices state))
+                first-dark (some #(when (= :blackout (:kind %)) %) es)
+                offsets (into {} (map (fn [r]
+                                        [r (if-let [rt-run (get runs r)]
+                                             (- (+ (double (:accumulated-beats rt-run 0.0)) (double (:phase-offset rt-run 0.0)))
+                                                (- (double (or tick-beats 0.0)) g-s))
+                                             (if-let [v (get starts r)]
+                                               (- g-s (double (get stamps (:cause v) (get stamps (:seq v)))))
+                                               0.0))]))
+                              (concat (keys open) (keys starts)))
+                cap-id (or id (random-uuid))
+                {:keys [by-role skipped]} (pass-takes {:open open :open-press {}
+                                                       :dark? (if first-dark
+                                                                (not (:on? first-dark))
+                                                                (true? (get-in state [:vibe-runtime :blackout?])))}
+                                                      es
+                                                      {:session cap-id :pass 1 :span [s e] :stamps show-beats :offsets offsets})
+                settings (merge default-settings (get-in state [:recording :settings]))
+                mode (if (:overdub? settings) :overdub :replace)
+                {show' :show :keys [order per-track]}
+                (lay-takes show rts by-role [s e]
+                           {:mode mode :quiet (pass-quiet {:routes rts :mode mode})
+                            :recorded {:session cap-id :pass 1}
+                            :plan-of (fn [_ order] (into {} (map (fn [tr] [tr {:id (random-uuid) :name "Capture"}])) order))})
+                grid (get-in state [:ui :timeline-prefs :quantize :record])]
+            (if (empty? order)
+              {:refusal "Nothing you played goes to the armed tracks."}
+              {:state (-> state
+                          (assoc-in (shows/show-path show-id) show')
+                          (assoc-in [:recording :captured-to] (reduce max captured-to (map :seq es))))
+               :label "Capture"
+               :quantize (when (number? grid) (quantize-op show' per-track grid [s e] false))
+               :notice (skipped-notice skipped)})))))))
