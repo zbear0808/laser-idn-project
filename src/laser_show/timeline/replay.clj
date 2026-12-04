@@ -11,7 +11,9 @@
    - look?, look-at, look-ctx: the show's recorded look (its FX items), on
      its own frames only;
    - dark?: a recorded BLACKOUT, which only takes the show's own light away;
-   - look-effects, fx-items: what a pass's look changes become (04 §7.8).
+   - look-effects, fx-items: what a pass's look changes become (04 §7.8);
+   - automation-at: the show's fader curves at a beat (P2, 04 §7.6), and
+     thin, automation-items: what a pass's fader samples become.
 
    The saved shapes are docs/RECORDED_SHOWS.md's C-2."
   (:require [laser-show.animation.chains :as chains]
@@ -129,11 +131,37 @@
     (when (and enabled? (number? start) (number? duration) (pos? (double duration)))
       [(double start) (+ (double start) (double duration))])))
 
+(def fader-slots
+  "The slots an :automation item can automate, and each one's name."
+  {:slider-1 "Intensity" :slider-2 "Morph"})
+
+(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
+
+(defn- automation-index
+  "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
+   items, by start, then show order: each one's points as two ascending
+   double arrays, own beats and values clamped to 0..1."
+  [playing]
+  (let [entries (keep-indexed
+                 (fn [i item]
+                   (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
+                     (let [pts (sort-by first (filter (fn [[b v]] (and (number? b) (number? v))) (:points item)))]
+                       (when (seq pts)
+                         {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
+                          :offset (max 0.0 (double (or (:timeline/offset item) 0.0)))
+                          :xs (double-array (map first pts))
+                          :vs (double-array (map #(clamp01 (second %)) pts))}))))
+                 playing)]
+    (into {}
+          (map (fn [[slot es]] [slot (vec (sort-by (juxt :start :order) es))]))
+          (group-by :slot entries))))
+
 (defn index
   "The replay index of cue (04 §7.2) from playing, the items of it that play
    (model/playing-items), or nil when it replays nothing (an old show: R-6).
    {:presses {source {:starts :ends :wrap-ends :holds}} :looks [{:start :end
-   :cell :offset :effects :order}] :blackouts [[s e] …] :look? :bed?}: no
+   :cell :offset :effects :order}] :blackouts [[s e] …] :automation {slot
+   [{:start :end :offset :xs :vs}]} :slots #{slot} :look? :bed?}: no
    :vibe press with :pulse? false; each FX item's :effects through
    effects/point-effects and without a Master again, so an edit that put a
    zone pattern or a Master in one plays its other point effects only."
@@ -154,13 +182,16 @@
         blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(start-of %) (end-of %)]) playing)))
         bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
                                   (not (contains? takes/no-light-types (:type %))))
-                            playing))]
-    (when (or (seq presses) (seq looks) (seq blackouts) bed?)
+                            playing))
+        automation (automation-index playing)]
+    (when (or (seq presses) (seq looks) (seq blackouts) bed? (seq automation))
       {:presses presses
        :looks looks
        :blackouts blackouts
+       :automation automation
        :look? (boolean (seq looks))
-       :bed? bed?})))
+       :bed? bed?
+       :slots (set (keys automation))})))
 
 
 ;; A show's presses at a beat
@@ -311,6 +342,103 @@
   [index beat]
   (let [beat (double beat)]
     (boolean (some (fn [[s e]] (and (<= (double s) beat) (< beat (double e)))) (:blackouts index)))))
+
+
+;; Faders (P2)
+
+(defn- curve-at
+  "The curve xs/vs at own beat x: a straight line between points, the first
+   value before the first, the last after the last."
+  ^double [^doubles xs ^doubles vs ^double x]
+  (let [n (alength xs)
+        k (upper xs x)]
+    (cond
+      (zero? k) (aget vs 0)
+      (>= k n) (aget vs (dec n))
+      :else (let [x0 (aget xs (dec k)) x1 (aget xs k)
+                  v0 (aget vs (dec k)) v1 (aget vs k)
+                  dx (- x1 x0)]
+              (if (pos? dx)
+                (+ v0 (* (- v1 v0) (/ (- x x0) dx)))
+                v1)))))
+
+(defn automation-at
+  "{slot v} of the show's fader curves at its window beat (04 §7.6): each
+   slot a playing :automation item covers there, at the item's own beat
+   (beat − start + offset); of two, the later start wins, and of two with
+   one start, the later in the show's items. A slot none covers is absent:
+   it follows the live fader. {} for a nil index."
+  [index beat]
+  (let [beat (double beat)]
+    (reduce-kv (fn [acc slot entries]
+                 (let [e (reduce (fn [best {:keys [start end] :as e}]
+                                   (if (and (<= (double start) beat) (< beat (double end))) e best))
+                                 nil
+                                 entries)]
+                   (if e
+                     (assoc acc slot (curve-at (:xs e) (:vs e) (+ (- beat (double (:start e))) (double (:offset e)))))
+                     acc)))
+               {}
+               (:automation index))))
+
+(defn thin
+  "samples ([beat value], ascending) thinned to the points a straight line
+   through them needs (04 §7.6): the first and the last, and every sample
+   a line between kept ones misses by more than epsilon in value at its
+   beat (Ramer–Douglas–Peucker on the vertical distance)."
+  [samples epsilon]
+  (let [pts (vec samples)
+        n (count pts)
+        eps (double epsilon)]
+    (if (<= n 2)
+      pts
+      (let [keep? (boolean-array n)]
+        (aset keep? 0 true)
+        (aset keep? (dec n) true)
+        (loop [stack (list [0 (dec n)])]
+          (when-let [[i j] (first stack)]
+            (let [i (long i) j (long j)
+                  [xi vi] (pts i) [xj vj] (pts j)
+                  xi (double xi) vi (double vi) dx (- (double xj) xi) dv (- (double vj) vi)
+                  [far d] (loop [k (inc i) far -1 d 0.0]
+                            (if (< k j)
+                              (let [[xk vk] (pts k)
+                                    line (if (pos? dx) (+ vi (* dv (/ (- (double xk) xi) dx))) vi)
+                                    dk (Math/abs (- (double vk) line))]
+                                (if (> dk d) (recur (inc k) k dk) (recur (inc k) far d)))
+                              [far d]))
+                  far (long far)]
+              (if (and (>= far 0) (> (double d) eps))
+                (do (aset keep? far true)
+                    (recur (conj (rest stack) [i far] [far j])))
+                (recur (rest stack))))))
+        (into [] (keep-indexed (fn [i p] (when (aget keep? (long i)) p))) pts)))))
+
+(def ^:private ^:const thin-epsilon
+  "About half a 7-bit MIDI step (04 §7.6)."
+  0.004)
+
+(defn automation-items
+  "The :automation items of a pass's fader samples (04 §7.8): samples
+   {slot [[show beat value] …]}, opts {:span [s e] :session :pass}. One
+   item per slot whose fader moved, over the span, its points the samples
+   thinned (thin), each beat less s. Fresh ids; a slot that never moved
+   makes none."
+  [samples {:keys [span session pass]}]
+  (let [[s e] span
+        s (double s) len (- (double e) s)]
+    (into []
+          (keep (fn [slot]
+                  (let [pts (vec (get samples slot))]
+                    (when (and (pos? len) (seq pts)
+                               (let [v0 (double (second (first pts)))]
+                                 (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts)))
+                      {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
+                       :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
+                                     (thin pts thin-epsilon))
+                       :timeline/start s :timeline/duration len
+                       :recorded {:session session :pass pass}}))))
+          (sort (keys fader-slots)))))
 
 
 ;; What a pass's look becomes (04 §7.8)
