@@ -2,8 +2,10 @@
   "ZONES AND MAPS, under the Zone Groups tab's three columns (zones plan Z4,
    06 §7.5): the show's default target, the zones' labels, and the maps: the
    built-ins (read only, they follow the rig) and yours, each with its lanes
-   (All or a group each, never a zone), where each zone goes, its overrides
-   and what is wrong with it (routing.zone-maps/map-warnings). The list
+   (All or a group each, never a zone), where the zones past them go (Past
+   the lanes: nowhere, All or a group, zones revisions ZV2), where each
+   zone goes, its overrides and what is wrong with it
+   (routing.zone-maps/map-warnings). The list
    marks the manual map, and the editor says how the map is chosen (the
    manual map, or a Map cycle: subs/editor-map-switch), never which map a
    tick routed by. Use now chooses the edited map at once, pausing a
@@ -109,14 +111,12 @@
 
 (defn zones-line
   "Where each zone goes under map m (06 §7.5): \"A · Beams → Left · B →
-   Right · C → Left (wraps)\", an override marked \"(override)\"."
+   Right · C → nothing ⚠\" (C past its lanes, with no Past the lanes), an
+   override marked \"(override)\"."
   [names m zones]
-  (let [n (count (:lanes m))]
-    (str/join " · " (for [zone zones]
-                      (str (targets/target-text names m zone)
-                           (cond
-                             (contains? (:overrides m) zone) " (override)"
-                             (and (pos? n) (>= (targets/zone-index zone) n)) " (wraps)"))))))
+  (str/join " · " (for [zone zones]
+                    (str (targets/target-text names m zone)
+                         (when (contains? (:overrides m) zone) " (override)")))))
 
 (defn- field-label [text]
   {:fx/type :label :text text :min-width 70 :style-class ["label-secondary"]})
@@ -156,6 +156,18 @@
             :text "+ Lane"
             :style-class ["button-secondary"]
             :on-action {:event/type :zone-maps/add-lane :map id}}])))
+
+(defn- past-lanes-row
+  "Past the lanes: where the zones past your map's lanes go (zones
+   revisions ZV2), a chip with Nowhere, All and the groups."
+  [{:keys [id past-lanes]}]
+  (row "Past the lanes"
+       {:fx/type target-control/target-chip
+        :id "zone-map-past-lanes"
+        :scope :past-lanes
+        :own past-lanes
+        :on-set {:event/type :zone-maps/set-past-lanes :map id}
+        :tooltip "Where the zones past the lanes go: nowhere, All or a group"}))
 
 (defn- override-zone-combo
   "The zone an override is for: the zones listed, less those another
@@ -231,8 +243,8 @@
 
 (defn- map-editor
   "The selected map: its name, Use now, Duplicate, and for yours Delete;
-   how the map is chosen; its lanes, where each zone goes, its overrides
-   and warnings."
+   how the map is chosen; its lanes and where the zones past them go,
+   where each zone goes, its overrides and warnings."
   [{:keys [fx/context]}]
   (let [id (fx/sub-ctx context subs/selected-zone-map-id)
         m (fx/sub-ctx context subs/zone-map id)
@@ -275,6 +287,9 @@
        (conj (row "Lanes" {:fx/type :label
                            :id "zone-map-lanes-text"
                            :text (str/join " · " (map-indexed (fn [i lane] (str (inc i) " " (targets/ref-name names lane))) (:lanes m)))})
+             (row "Past the lanes" {:fx/type :label
+                                    :id "zone-map-past-lanes-text"
+                                    :text (if-let [past (:past-lanes m)] (targets/ref-name names past) "Nowhere")})
              {:fx/type :label
               :id "zone-map-built-in"
               :text "Built-in maps follow the rig. Duplicate one to change it."
@@ -286,7 +301,8 @@
                           :pref-width 200
                           :on-commit (fn [typed] (when-not (str/blank? typed)
                                                    {:event/type :zone-maps/rename :map id :name typed}))})
-             {:fx/type lanes-row :id id :lanes (vec (:lanes m))})
+             {:fx/type lanes-row :id id :lanes (vec (:lanes m))}
+             {:fx/type past-lanes-row :id id :past-lanes (:past-lanes m)})
        true
        (conj (row "Zones" {:fx/type :label
                            :id "zone-map-zones"

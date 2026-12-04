@@ -538,15 +538,40 @@
     (str vibe-name ": " (cell-name cell) " reaches the audience through " through
          ", so this vibe never plays it. Allow audience cells, or take it out")))
 
+(defn- zone-words
+  "\"Zone C, which goes\", \"Zones C and D, which go\", \"Zones C, D and
+   E, which go\"."
+  [zones]
+  (let [letters (mapv targets/zone-letter zones)]
+    (case (count letters)
+      1 (str "Zone " (first letters) ", which goes")
+      2 (str "Zones " (first letters) " and " (second letters) ", which go")
+      (str "Zones " (str/join ", " (pop letters)) " and " (peek letters) ", which go"))))
+
+(defn- nowhere-rows
+  "A lint row for the zones the cue at cell draws into (cue-refs) that go
+   nowhere under the manual map ([:zone-map :active], Left / Right for one
+   that is gone; zones revisions ZV2, Q-ZV3 A): \"Groove: A1 draws into
+   Zone C, which goes nowhere under Left / Right\"."
+  [state vibe-name label cell cue]
+  (let [m (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
+              (zone-maps/map-by-id state zone-maps/default-map-id))
+        zones (sort-by targets/zone-index (filter #(targets/goes-nowhere? m %) (cue-refs state cell cue)))]
+    (when (seq zones)
+      [{:level :warn :text (str vibe-name ": " label (cell-name cell) " draws into " (zone-words zones)
+                                " nowhere under " (:name m))}])))
+
 (defn- cell-problems
-  "Lint rows for the cell a vibe names, label saying as what (\"FLASH cue \")."
+  "Lint rows for the cell a vibe names, label saying as what (\"FLASH cue
+   \"): why it can't be played, or the zones it draws into that go
+   nowhere (nowhere-rows)."
   [state vibe-name label cell groups]
   (let [cue (get-in state [:chains :cue-chains cell])]
     (case (unplayable state cell cue groups)
       :empty [{:level :error :text (str vibe-name ": " label (cell-name cell) " can't be played (empty)")}]
       :timecode [{:level :error :text (str vibe-name ": " label (cell-name cell) " can't be played (follows timecode)")}]
       :crowd [{:level :warn :text (audience-text state vibe-name cell cue groups)}]
-      nil)))
+      (nowhere-rows state vibe-name label cell cue))))
 
 (defn- fx-names
   "What the lint's pattern rows read to name refs (routing.targets/names)."

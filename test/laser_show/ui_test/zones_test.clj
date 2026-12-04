@@ -274,8 +274,8 @@
 (deftest timeline-chip-and-inspector-set-targets-test
   (open-timeline!)
   (testing "the header's chips, compact: the folder's own, the track in it inheriting it, a track with nothing"
-    (ui/assert-text! "#timeline-track-target-0" "C")
-    (ui/assert-text! "#timeline-track-target-1" "(C)")
+    (ui/assert-text! "#timeline-track-target-0" "C ⚠")
+    (ui/assert-text! "#timeline-track-target-1" "(C ⚠)")
     (ui/assert-text! "#timeline-track-target-2" "(All)"))
   (testing "a header chip sets the track's target"
     (fire-item! "#timeline-track-target-2" "B → Right")
@@ -716,7 +716,7 @@
 
 (deftest map-editor-says-zones-past-the-lanes-go-nowhere-test
   (let [robot (ui/robot)
-        nowhere? (fn [] (some #(str/includes? % "goes nowhere") (texts "#zone-map-warnings .label")))]
+        nowhere? (fn [] (some #(str/starts-with? % "Zone D goes nowhere:") (texts "#zone-map-warnings .label")))]
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
     (open-zones-tab!)
     (testing "Left / Right, built in: D, which the show uses, goes nowhere; duplicate it to send D somewhere"
@@ -750,7 +750,7 @@
     (ui/wait-for! #(= :all (get-in (app-state) [:zone-maps :map/custom-1 :past-lanes])))
     (ui/assert-text! "#zone-map-past-lanes" "All")
     (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → All")
-    (ui/wait-for! #(not-any? (fn [t] (str/includes? t "goes nowhere")) (texts "#zone-map-warnings .label")))
+    (ui/wait-for! #(not-any? (fn [t] (str/starts-with? t "Zone D goes nowhere:")) (texts "#zone-map-warnings .label")))
     (is (= "Edit Zone Map" (history/undo-label (:history (app-state))))))
   (testing "Nowhere takes it back"
     (fire-item! "#zone-map-past-lanes" "Nowhere")
