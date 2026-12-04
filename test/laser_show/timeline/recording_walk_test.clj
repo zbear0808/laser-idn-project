@@ -17,7 +17,9 @@
    target (6); Record never lights the output in the dark (7); no take is
    removed and no item of one changes by recording (9); every stamp lies
    in its pass (12); no HIT press while a session exists taps the tempo
-   (13); one pass's takes share a name (14).
+   (13); one pass's takes share a name (14); Capture changes nothing but
+   the document, in one undo step, removes no take and names its take
+   \"Capture\".
    RECORD_FUZZ_SEED=<seed> for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n;
    a failure prints its seed and its steps, shrunk (test-support.walk)."
   (:require [clojure.test :refer [deftest is]]
@@ -117,7 +119,9 @@
     (cond
       (:show-clock/read effects)
       (let [[s' p] (w-run s (assoc (get-in effects [:show-clock/read :on-read])
-                                   :clock {:beats (show-time/global-beats rt) :running? true :now-ms t})
+                                   :clock (if (get-in effects [:show-clock/read :capture?])
+                                            (assoc (recording/capture-clock rt) :now-ms t)
+                                            {:beats (show-time/global-beats rt) :running? true :now-ms t}))
                           t rt)]
         [s' (or problem p)])
       (:dispatch effects) (let [[s' p] (w-run s (:dispatch effects) t rt)] [s' (or problem p)])
@@ -193,6 +197,7 @@
       (< r 86) [:delete-track]
       (< r 87) [:new]
       (< r 89) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
+      (< r 92) [:capture]
       :else [:tick (inc (.nextInt rnd 5))])))
 
 (defn- step-event [[kind a b latency] t]
@@ -212,6 +217,7 @@
     :undo {:event/type :edit/undo}
     :redo {:event/type :edit/redo}
     :new {:event/type :file/new-project :force? true}
+    :capture {:event/type :recording/capture}
     nil))
 
 (defn- show-of [state] (get-in state [:ui :dialogs :timeline-cue-editor :show-id]))
@@ -357,6 +363,32 @@
                   w others)]
     (w-deliver w (map second due) (+ now o-ms))))
 
+(defn- capture-step-problem
+  "Capture (R2) on before gave after: it lights nothing and never changes
+   the transport, the vibe engine or the BPM; it is at most one undo step;
+   it removes no take and changes no take's item; while a session exists
+   it changes nothing; every take it adds is named \"Capture\" (or is
+   the Kept take a replace makes of what no take backs)."
+  [before after]
+  (let [takes-before (into {} (takes-of before))
+        takes-after (into {} (takes-of after))
+        items-after (take-items after)
+        added (remove #(contains? takes-before (key %)) takes-after)]
+    (or (when-not (and (= (:playback before) (:playback after)) (= (:vibe-runtime before) (:vibe-runtime after))
+                       (= (get-in before [:timing :bpm]) (get-in after [:timing :bpm])))
+          {:invariant :capture :why "Capture changed the transport, the vibe engine or the BPM"})
+        (when (> (count (get-in after [:history :undo-stack])) (inc (count (get-in before [:history :undo-stack]))))
+          {:invariant :capture :why "more than one undo step"})
+        (when (and (recording/session before) (not= (:chains before) (:chains after)))
+          {:invariant :capture :why "Capture wrote while a session exists"})
+        (first (for [[k _] takes-before :when (not (contains? takes-after k))] {:invariant :capture :take-gone k}))
+        (first (for [[k i] (take-items before)
+                     :when (and (contains? takes-after [(first k) (:track-id i) (:take-id i)]) (not= i (get items-after k)))]
+                 {:invariant :capture :item-changed k}))
+        (first (for [[k t] added
+                     :when (if (:recorded t) (not= "Capture" (:name t)) (not (re-matches #"Kept \d+" (str (:name t)))))]
+                 {:invariant :capture :take k :name (:name t)})))))
+
 (defn- run-step [w [kind n :as step]]
   (let [t (+ (double (:now w)) o-ms)]
     (case kind
@@ -402,7 +434,10 @@
                   (when (and (= :record kind) dark-before? (true? (get-in s [:playback :playing?])))
                     {:invariant 7 :why "Record lit the output in the dark"})
                   (when (and (= :press kind) (= :hit n) session? (not= taps-before (get-in s [:timing :tap])))
-                    {:invariant 13 :why "a HIT press tapped the tempo while recording"}))]
+                    {:invariant 13 :why "a HIT press tapped the tempo while recording"})
+                  (when (= :capture kind) (capture-step-problem state s)))
+            w (cond-> w
+                (and (= :capture kind) (not= (:chains state) (:chains s))) (update :captured (fnil inc 0)))]
         (assoc w :state s :problem p)))))
 
 (defn- run-walk
@@ -422,7 +457,7 @@
                           w (run-step w [:tick 40])]
                       (if (:problem w)
                         {:failure (assoc (:problem w) :step i)}
-                        {:passes (:written w 0) :verified (:verified w 0)}))
+                        {:passes (:written w 0) :verified (:verified w 0) :captured (:captured w 0)}))
         :else (let [w (try (run-step w step)
                            (catch Throwable e (assoc w :problem {:threw (str e) :at step})))
                     w (if (:problem w) w (if-let [p (check-doc (:state w))] (assoc w :problem p) w))]
@@ -431,17 +466,19 @@
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
 
 (deftest recording-walk-test
-  (let [written (atom 0) verified (atom 0)]
+  (let [written (atom 0) verified (atom 0) captured (atom 0)]
   (doseq [seed seeds]
     (let [rnd (SplittableRandom. (long seed))
           steps (vec (repeatedly steps-per-seed #(gen-step rnd)))
-          {:keys [failure passes] n :verified} (run-walk seed steps)]
+          {:keys [failure passes] n :verified c :captured} (run-walk seed steps)]
       (swap! written + (long (or passes 0)))
+      (swap! captured + (long (or c 0)))
       (swap! verified + (long (or n 0)))
       (when failure
         (let [{:keys [steps failure]} (walk/shrink steps #(replay seed %) {:budget 6000})]
           (is false (str "RECORD_FUZZ_SEED=" seed ": " (pr-str failure) "\nsteps: " (pr-str steps)))))
       (is (nil? failure))))
-  (println "RECORD_FUZZ:" @written "passes written," @verified "presses checked against the ledger, over" (count seeds) "seeds")
+  (println "RECORD_FUZZ:" @written "passes written," @verified "presses checked against the ledger," @captured "captures written, over" (count seeds) "seeds")
   (is (<= (* 3 (count seeds)) @written) "the walk records: three passes a seed on average")
+  (is (<= (count seeds) @captured) "and captures: one a seed on average")
   (is (<= (quot (count seeds) 2) @verified) "and a press every two seeds checked against the walk's own beats (about one a seed in a 200-seed sweep)")))
