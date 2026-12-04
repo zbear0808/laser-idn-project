@@ -187,6 +187,15 @@
   [projector]
   (:driver projector :idn))
 
+(defn stored-config
+  "projector's :driver-config when it is a map, else {}: none, or one that
+   isn't a map, as a hand-edited rig file can give, which projector-config
+   refuses. So its card and its settings still show, and an edit of one of
+   its fields writes a fresh map."
+  [projector]
+  (let [config (:driver-config projector)]
+    (if (map? config) config {})))
+
 (defn- idn-bit-depth
   "depth when IDN can send it, 8 or 16, else an ex-info with :driver :idn
    whose message, naming which depth (what: \"colour\" or \"XY\"), is what
@@ -353,7 +362,7 @@
       (let [{:keys [host service-id]} projector]
         [(if (and (integer? service-id) (pos? service-id)) (str host " #" service-id) (str host)) nil])
       (if-let [d (get descriptors id)]
-        (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (:driver-config projector)))]
+        (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (stored-config projector)))]
           [(display-name d id) (when (seq values) (str/join " · " values))])
         [(display-name nil id) "not installed"]))))
 

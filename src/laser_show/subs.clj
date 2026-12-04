@@ -1035,8 +1035,9 @@
 (defn projector-driver
   "What the projector settings show of projector-id's output driver:
    {:driver :idn? :installed? :name (its descriptor's, or the id's text)
-   :fields :config (its :driver-config, the field defaults filled in)
-   :summary (driver/summary)}, or nil for an unknown projector."
+   :fields :config (its :driver-config, the field defaults filled in; one
+   that isn't a map reads as none, driver/stored-config) :summary
+   (driver/summary)}, or nil for an unknown projector."
   [context projector-id]
   (when-let [p (fx/sub-val context get-in [:projectors projector-id])]
     (let [id (driver/projector-driver-id p)
@@ -1047,7 +1048,7 @@
        :installed? (or (= :idn id) (some? d))
        :name (or (:name d) (if (= :idn id) "IDN" (subs (str id) 1)))
        :fields (:fields d [])
-       :config (if d (merge (driver/field-defaults (:fields d)) (:driver-config p)) (:driver-config p))
+       :config (if d (merge (driver/field-defaults (:fields d)) (driver/stored-config p)) (driver/stored-config p))
        :summary (driver/summary p descriptors)})))
 
 (defn- info-value-text [v]

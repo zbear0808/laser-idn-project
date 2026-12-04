@@ -514,15 +514,19 @@
    it, so its default applies). An invalid value, a key no field has
    (:driver among them: OD-11), an IDN projector, one whose driver isn't
    installed (its settings are kept as they are, OD-10), an unknown
-   projector, or the value it has change nothing."
+   projector, or the value it has change nothing. A :driver-config that
+   isn't a map (a hand-edited rig file's) reads as none
+   (driver/stored-config), so an edit writes a fresh map in its place."
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
         id (driver/projector-driver-id p)
         spec (some #(when (= key (:key %)) %) (:fields (descriptor-of state id)))
         {:keys [ok] :as result} (when (and p (not= :idn id) spec) (driver/coerce-field spec value))
-        config (:driver-config p)
+        stored (:driver-config p)
+        config (driver/stored-config p)
         new-config (if (some? ok) (assoc config key ok) (dissoc config key))]
-    (if (and result (not (contains? result :error)) (not= config new-config))
+    (if (and result (not (contains? result :error))
+             (or (not= config new-config) (and (some? stored) (not (map? stored)))))
       {:state (assoc-in state [:projectors projector-id :driver-config] new-config)}
       {:state state})))
 
