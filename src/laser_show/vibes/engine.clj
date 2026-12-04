@@ -23,10 +23,14 @@
    the same result.
 
    Every press of HIT, ACCENT and FLASH is also a pulse, held until its
-   release, and let go with the role's hold while the engine holds it
-   (holder), and every vibe change one of :vibe ([:playback :pulses], which
+   release, and every vibe change one of :vibe ([:playback :pulses], which
    the show clock stamps for tap reactions, laser-show.animation.pulses),
    whether or not the press plays anything. Nothing pulses during blackout.
+   When release-all or release-unbound lets go of a source's holds, a pulse
+   goes only if its press was that source's and no other source's hold on
+   its role remains (pulse-goes?): while the engine holds a role its pulse
+   is held, so the watchdog, which times HIT, ACCENT and FLASH by their
+   pulses, times every hold of them.
 
    With auto-advance on (laser-show.vibes.rotation), the vibe also changes
    by itself: arm and advance follow the show clock's reports, a FLASH
@@ -152,24 +156,33 @@
 (defn holder
   "Who holds role in state: the engine's hold's :src (:input, :pad), else,
    while its pulse is held, that press's (one that played nothing); nil
-   when nothing does. A role's pulse is let go with its hold, judged by
-   this, so while the engine holds HIT, ACCENT or FLASH its pulse is held,
-   and the watchdog, which times their pulses, times every hold of them."
+   when nothing does."
   [state role]
   (or (get-in state [:vibe-runtime :held role :src])
       (when (true? (get-in state [:playback :pulses role :held?]))
         (get-in state [:playback :pulses role :src]))))
 
+(defn- pulse-goes?
+  "Does role's pulse go when only's holds are let go of without their
+   release (every source's with nil): its press was only's, and no other
+   source's hold on role remains? A pulse stays with another source's hold,
+   which the watchdog times by it, and another source's pulse stays for
+   that source's release: a pad's press that played nothing while an input
+   held the role keeps its pulse when the input's hold goes, until the
+   pad's release (handlers/vibes.clj, pad-holds?), or, when the pad was let
+   go of while the input held (that release sends nothing), until the
+   role's next press or release, or the watchdog."
+  [state only role]
+  (or (nil? only)
+      (and (= only (get-in state [:playback :pulses role :src]))
+           (contains? #{nil only} (get-in state [:vibe-runtime :held role :src])))))
+
 (defn- release-pulses
-  "The pulses of the roles only holds (holder; all with nil) let go; with
-   roles, those roles' only. A pulse whose press played nothing while the
-   engine held the role for another source stays: the role is still held."
+  "state with the pulses of HIT, ACCENT and FLASH (with roles, of those
+   roles) that go when only's holds go (pulse-goes?; every one with nil)."
   ([state only] (release-pulses state only nil))
   ([state only roles]
-   (reduce (fn [s role]
-             (if (or (nil? only) (= only (holder s role)))
-               (pulse-release s role)
-               s))
+   (reduce (fn [s role] (cond-> s (pulse-goes? s only role) (pulse-release role)))
            state
            (cond->> [:hit :accent :flash] roles (filter roles)))))
 
@@ -590,8 +603,8 @@
    sustain, FLASH lets go, and a held VIBE neither switches nor locks
    (:vibe/release-all; :roles is the trigger runtime's, for the keys of an
    input that can't send their releases any more, events/handlers/
-   triggers.clj). Each role's pulse goes with it, and so does that of a
-   press that played nothing from only (release-pulses)."
+   triggers.clj). A role's pulse goes when its press was only's and no
+   other source's hold on the role remains (pulse-goes?)."
   [state {:keys [only roles] :as event}]
   (let [t (event-time event)
         roles-held (sort-by #(= :flash %)
@@ -602,24 +615,17 @@
     {:state (reduce #(let-go-of-hold %1 %2 t) (release-pulses state only roles) roles-held)}))
 
 (defn release-unbound
-  "state with each role an input holds (holder: the engine's hold, or the
-   pulse of a press that played nothing) let go of, its pulse with it, as
-   release-all lets go, when the trigger map lost a binding of that role
-   since was (the trigger map before an edit): a learn moved the role to
-   another key, or Clear took it, so that key's release would reach
-   nothing. A pad's hold stays: its release still comes."
+  "state with the input's holds of each role the trigger map lost a binding
+   of since was (the trigger map before an edit) let go of, as release-all
+   lets go of them for an input's keys (:only :input, :roles): a learn
+   moved the role to another key, or Clear took it, so that key's release
+   would reach nothing. A pad's hold stays: its release still comes."
   [state was t]
   (let [now (get-in state [:config :input :trigger-map])
         lost? (fn [role]
                 (some (fn [[k action]] (and (library/binds-role? action role) (not (library/binds-role? (get now k) role))))
                       was))]
-    (reduce (fn [s role]
-              (if (= :input (holder s role))
-                (cond-> (pulse-release s role)
-                  (get-in s [:vibe-runtime :held role]) (let-go-of-hold role t))
-                s))
-            state
-            (sort-by #(= :flash %) (filter lost? library/roles)))))
+    (:state (release-all state {:only :input :roles (into #{} (filter lost?) library/roles) :time t}))))
 
 
 ;; Auto-advance (laser-show.vibes.rotation): the show clock's reports and
