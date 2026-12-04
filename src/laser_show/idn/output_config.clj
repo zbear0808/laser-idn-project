@@ -142,7 +142,8 @@
    - :y - Y coordinate in output format
    - :r - Red in output format
    - :g - Green in output format
-   - :b - Blue in output format"
+   - :b - Blue in output format
+   Each a Long (the conversions give primitive longs)."
   [point {:keys [color-bit-depth xy-bit-depth]}]
   {:x (normalized->output-xy (point t/X) xy-bit-depth)
    :y (normalized->output-xy (point t/Y) xy-bit-depth)

@@ -295,7 +295,7 @@
    - r, g, b: 0.0 to 1.0
    
    Output format depends on config bit depths. Each value reaches its
-   conversion as a primitive double, so a point boxes nothing."
+   conversion as a primitive double, so a point of Doubles boxes nothing."
   [^ByteBuffer buf point output-config]
   (let [{:keys [color-bit-depth xy-bit-depth]} output-config
         x-out (output-config/normalized->output-xy (double (point t/X)) xy-bit-depth)

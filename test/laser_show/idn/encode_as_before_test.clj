@@ -31,10 +31,20 @@
 
 ;; The encoder at 309ba9f1, as it was
 
+(defn- p4-clamp-as-before
+  "util/clamp's three-argument rule at 309ba9f1, copied, so the pin keeps
+   the old conversions if util/clamp ever changes."
+  [x low high]
+  (cond
+    (nil? x) nil
+    (and low (< (double x) (double low))) low
+    (and high (> (double x) (double high))) high
+    :else x))
+
 (defn- p4-xy-as-before
   "output-config/normalized->output-xy at 309ba9f1."
   [value bit-depth]
-  (let [clamped (u/clamp (double value) -1.0 1.0)]
+  (let [clamped (p4-clamp-as-before (double value) -1.0 1.0)]
     (if (= bit-depth oc/BIT_DEPTH_16)
       (short (* clamped 32767))
       (int (Math/rint (* clamped 127.0))))))
@@ -42,7 +52,7 @@
 (defn- p4-colour-as-before
   "output-config/normalized->output-color at 309ba9f1."
   [value bit-depth]
-  (let [clamped (u/clamp (double value) 0.0 1.0)]
+  (let [clamped (p4-clamp-as-before (double value) 0.0 1.0)]
     (if (= bit-depth oc/BIT_DEPTH_16)
       (int (* clamped 65535))
       (int (* clamped 255)))))
