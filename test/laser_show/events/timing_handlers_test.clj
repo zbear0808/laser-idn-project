@@ -4,7 +4,11 @@
    Tests timing/transport handlers."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap-tempo]))
 
@@ -338,6 +342,30 @@
     (testing "the guard reads the show, never a cue-chains entry under its key"
       (let [st (assoc-in state [:chains :cue-chains sk] {:editor-type :timeline :timeline/chase :mtc :items []})]
         (is (= {} (get-in (handle st end) [:state :playback :active-cues])))))))
+
+
+(deftest run-failed-reports-the-output-error-test
+  ;; show-time's run reports (review 03 #4): a run the clock couldn't step
+  ;; is an output error under its key, and the handler writes no app state
+  (let [sk (shows/play-key #uuid "00000000-0000-0000-0000-0000000000f2")
+        message "java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Number"
+        failed {:event/type :show-clock/run-failed :cell sk :message message}
+        runs-again (assoc failed :message nil)]
+    (is (= {:output/error {:key [:run sk] :message message}} (timing/handle (assoc failed :state {}))))
+    (is (= {:output/error {:key [:run sk] :message nil}} (timing/handle (assoc runs-again :state {}))) "it runs again")
+    (testing "through the pipeline, the effect reports it, then clears it"
+      (state/init-state! (domains/build-initial-state))
+      (output-errors/clear!)
+      (try
+        (let [before (state/get-raw-state)]
+          (events/event-handler failed)
+          (is (= [message 1] ((juxt :message :count) (get (output-errors/snapshot) [:run sk]))))
+          (events/event-handler failed)
+          (is (= 2 (:count (get (output-errors/snapshot) [:run sk]))) "counted again, under the one key")
+          (events/event-handler runs-again)
+          (is (not (contains? (output-errors/snapshot) [:run sk])))
+          (is (= before (state/get-raw-state)) "app state as it was"))
+        (finally (output-errors/clear!))))))
 
 
 (deftest timing-tap-tempo-phase-alignment-test

@@ -9,8 +9,9 @@
    Keys: [:engine id], [:provider projector-id], [:projector-effects
    projector-id], [:calibration projector-id] (a calibration effect was
    skipped: the message names it), [:item-effects item-id],
-   [:global-effects], [:effect instance-id], [:render cell], [:routing] (the
-   show clock's resolver, routing.rig), [:show-clock]."
+   [:global-effects], [:effect instance-id], [:render cell], [:run cell]
+   (a cue's run the show clock couldn't step: :show-clock/run-failed),
+   [:routing] (the show clock's resolver, routing.rig), [:show-clock]."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]))
 
