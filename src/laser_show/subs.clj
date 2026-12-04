@@ -1688,8 +1688,9 @@
    use, the ⓘ line of the pattern window and of the step grid window
    (routing.zone-patterns/fold-text, which reads a pattern's lane alone).
    zones: the lane as the window shows it, in order. Keyed by it, over
-   pattern-fold-world: the pattern's rate or steps, a key learned or a
-   zone's label leave the line be."
+   pattern-fold-world and fold-names: the pattern's rate or steps and a
+   key learned leave the line be; a zone's name changes it (zones
+   revisions ZV3)."
   [context zones]
   (zone-patterns/fold-text (fx/sub-ctx context pattern-fold-world) {:zones zones} (fx/sub-ctx context fold-names)))
 
