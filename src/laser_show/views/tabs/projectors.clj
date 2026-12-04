@@ -21,6 +21,7 @@
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
             [laser-show.views.components.parameter-controls :as param-controls]
@@ -175,18 +176,37 @@
                                                   :projector-id (:id projector)}})
     :else (missing-driver-cells row driver config)))
 
+(defn- runs-at-note
+  "What a projector whose scan rate is stored outside its driver's range
+   runs at (scan-rate/of-projector, as its engine and routing do), after
+   the field, which shows the stored rate that typing replaces; the range
+   in its tooltip (04 #3)."
+  [descriptor runs-at]
+  {:fx/type :label
+   :id "projector-scan-rate-runs-at"
+   :text (str "runs at " runs-at)
+   :tooltip {:fx/type :tooltip
+             :text (str "Its output driver takes " (scan-rate/clamp descriptor stream/MIN_SCAN_RATE)
+                        "–" (scan-rate/clamp descriptor stream/MAX_SCAN_RATE) " pts/s, so this projector runs at "
+                        runs-at ". A rate typed here is kept in that range.")
+             :wrap-text true
+             :max-width 320}
+   :style-class ["label-warning"]})
+
 (defn- projector-basic-settings
   "Basic projector settings, their labels and fields in one grid (two grid
    rows each, as driver-fields/grid-cells, whose second is a field's
    problem): name, its output driver (read only: it is set when the
    projector is added, OD-11) and the driver's settings (IDN's host and
    port, or another driver's fields), scan rate (kept in the driver's
-   range), service info."
+   range, and what it runs at when the stored one isn't: runs-at-note),
+   service info."
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
         descriptor (fx/sub-ctx context subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
+        runs-at (scan-rate/of-projector descriptor scan-rate)
         rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
         output-row (+ 2 rate-row)]
     {:fx/type :grid-pane
@@ -232,19 +252,21 @@
                           :grid-pane/column 1
                           :spacing 8
                           :alignment :center-left
-                          :children [{:fx/type commit-field/commit-field
-                                      :id "projector-scan-rate-field"
-                                      :text (str stored-rate)
-                                      :pref-width 80
-                                      :on-commit (fn [typed]
-                                                   (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
-                                                     (when (and rate (not= rate stored-rate))
-                                                       {:event/type :projectors/update-settings
-                                                        :projector-id id
-                                                        :updates {:scan-rate rate}})))}
-                                     {:fx/type :label
-                                      :text "pts/s"
-                                      :style-class ["label-secondary"]}]})
+                          :children (cond-> [{:fx/type commit-field/commit-field
+                                              :id "projector-scan-rate-field"
+                                              :text (str stored-rate)
+                                              :pref-width 80
+                                              :on-commit (fn [typed]
+                                                           (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
+                                                             (when (and rate (not= rate stored-rate))
+                                                               {:event/type :projectors/update-settings
+                                                                :projector-id id
+                                                                :updates {:scan-rate rate}})))}
+                                             {:fx/type :label
+                                              :text "pts/s"
+                                              :style-class ["label-secondary"]}]
+                                      (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
+                                      (conj (runs-at-note descriptor runs-at)))})
                    ;; Service info (if multi-output device)
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (field-label output-row "Output:")

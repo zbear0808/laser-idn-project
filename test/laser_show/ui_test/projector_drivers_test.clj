@@ -325,6 +325,34 @@
       (ui/wait-for! #(= 1000 (get-in (app-state) [:projectors :bridge :scan-rate]))))
     (is (= :lsps (get-in (app-state) [:projectors :bridge :driver])))))
 
+(deftest scan-rate-outside-the-drivers-range-says-what-runs-test
+  (testing "lane B review fix 6: a rate stored outside the driver's range (P4's 60,000 on a 30,000 driver) shows as stored, and says what the projector runs at"
+    (let [robot (ui/robot)
+          rate #(get-in (app-state) [:projectors :slow :scan-rate])
+          rec (update (rd/recording-driver {:id :test/slow-dac}) :driver assoc
+                      :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}})]
+      (with-driver rec
+        (fn []
+          (events/write-state! #(-> % (assoc :projectors {:slow {:name "Slow" :driver :test/slow-dac :driver-config {}
+                                                                 :stable-id [:manual :test/slow-dac :slow] :zone-groups []
+                                                                 :exclude-from-all? false :enabled? false :scan-rate 60000}})
+                                    (assoc-in [:projector-ui :active-projector] :slow)))
+          (ui/click! robot "#projectors-tab")
+          (ui/assert-text! "#projector-scan-rate-field" "60000")
+          (ui/assert-text! "#projector-scan-rate-runs-at" "runs at 30000")
+          (testing "typing a rate stores it, kept in the range as before, and the note goes"
+            (ui/fill! robot "#projector-scan-rate-field" "40000")
+            (ui/submit! robot "#projector-scan-rate-field")
+            (ui/wait-for! #(= 30000 (rate)))
+            (ui/assert-text! "#projector-scan-rate-field" "30000")
+            (ui/wait-for! #(nil? (ui/query "#projector-scan-rate-runs-at"))))
+          (testing "a rate in the range: no note"
+            (ui/fill! robot "#projector-scan-rate-field" "20000")
+            (ui/submit! robot "#projector-scan-rate-field")
+            (ui/wait-for! #(= 20000 (rate)))
+            (ui/assert-text! "#projector-scan-rate-field" "20000")
+            (ui/assert-no-node! "#projector-scan-rate-runs-at")))))))
+
 (deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
   ;; Enter applies the port and leaves the focus in the field, where ⌘Z (Ctrl+Z)
   ;; was the text field's own undo: the field went back, the projector didn't
