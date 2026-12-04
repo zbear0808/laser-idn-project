@@ -1226,3 +1226,137 @@
         "the settings open with nothing selected")
     (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace})
     (ui/wait-for! #(not (disabled?)))))
+
+(defn- clip-menu
+  "The clip menu while it shows, or nil."
+  ^javafx.scene.control.ContextMenu []
+  (ui/on-fx-thread
+   #(some (fn [^javafx.stage.Window w]
+            (when (and (instance? javafx.scene.control.ContextMenu w) (.isShowing w)
+                       (= "timeline-clip-menu" (.getId ^javafx.scene.control.ContextMenu w)))
+              w))
+          (vec (javafx.stage.Window/getWindows)))))
+
+(defn- fire-clip-menu-item! [id]
+  (let [menu (clip-menu)
+        item (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem item] (when (= id (.getId item)) item))
+                                     (.getItems menu)))]
+    (is (some? item) (str id " is in the clip menu"))
+    (ui/on-fx-thread #(do (.fire ^javafx.scene.control.MenuItem item) (.hide menu)))))
+
+(defn- close-clip-menu! []
+  (when-let [menu (clip-menu)]
+    (ui/on-fx-thread #(.hide menu)))
+  (ui/wait-for! #(nil? (clip-menu))))
+
+(defn- fire-at-canvas!
+  "Fire steps at canvas point x, y, each on its own, as a mouse button's
+   press and release (button, with Control held for ctrl?) and the menu
+   asked for (:menu) come on a real display (cue_chain_list_test's
+   fire-at-row!)."
+  [x y button ctrl? steps]
+  ;; query-all: query looks in the last window only, the menu once it shows
+  (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
+    (doseq [step steps]
+      (ui/on-fx-thread
+       ;; The events take scene points, and give the canvas its own
+       #(let [screen (.localToScreen canvas (double x) (double y))
+              scene (.localToScene canvas (double x) (double y))
+              x (.getX scene)
+              y (.getY scene)
+              sx (.getX screen)
+              sy (.getY screen)
+              down? (= :press step)]
+          (javafx.event.Event/fireEvent
+           canvas
+           (if (= :menu step)
+             (javafx.scene.input.ContextMenuEvent. javafx.scene.input.ContextMenuEvent/CONTEXT_MENU_REQUESTED
+                                                   x y sx sy false nil)
+             (javafx.scene.input.MouseEvent. ({:press javafx.scene.input.MouseEvent/MOUSE_PRESSED
+                                               :release javafx.scene.input.MouseEvent/MOUSE_RELEASED} step)
+                                             x y sx sy button 1
+                                             false ctrl? false false
+                                             (and down? (= javafx.scene.input.MouseButton/PRIMARY button)) false
+                                             (and down? (= javafx.scene.input.MouseButton/SECONDARY button))
+                                             false false true nil)))))
+      (ui/sync-fx!))))
+
+(defn- selection []
+  (get-in (state/get-raw-state) (ui-path :selection)))
+
+(defn- open-transaction []
+  (get-in (state/get-raw-state) [:history :transaction]))
+
+(def ^:private right-click
+  "The secondary button's press, the menu and the release."
+  [javafx.scene.input.MouseButton/SECONDARY false])
+
+(def ^:private control-click
+  "macOS's right click: a Control-held primary press, the menu, the release."
+  [javafx.scene.input.MouseButton/PRIMARY true])
+
+(deftest ^:os-specific clip-menu-selects-then-quantizes-test
+  (open-timeline!)
+  (doseq [[label [button ctrl?]] [["the secondary button" right-click]
+                                  ["a Control-held primary press" control-click]]]
+    (testing label
+      (let [id (add-clip-at-1-1!)]
+        (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+        (ui/wait-for! #(empty? (selection)))
+        ;; 50 px a beat: beat 3, inside the clip (1.1 to 5.1)
+        (fire-at-canvas! 150 first-track-y button ctrl? [:press :menu])
+        (ui/wait-for! #(some? (clip-menu)))
+        (ui/wait-for! #(= #{id} (set (selection))))
+        (is (= #{id} (set (selection))) "the clip is selected before the menu is used (B1)")
+        (fire-at-canvas! 150 first-track-y button ctrl? [:release])
+        (fire-clip-menu-item! "timeline-clip-quantize")
+        (ui/wait-for! #(= 1.0 (clip-start id)))
+        (is (= 1.0 (clip-start id)))
+        (is (= #{id} (set (selection))) "the release after the menu changes nothing")
+        (ui/wait-for! #(nil? (open-transaction)))
+        (is (nil? (open-transaction)))
+        (events/dispatch! {:event/type :timeline/delete-selection :show-id (sid)})
+        (ui/wait-for! #(nil? (clip-start id)))))))
+
+(deftest ^:os-specific clip-menu-keeps-the-selection-it-is-in-test
+  (open-timeline!)
+  (let [a (add-clip-at-1-1!)
+        items-path (show-path :items)
+        before (count (get-in (state/get-raw-state) items-path))
+        _ (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 6.0})
+        _ (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
+        b (:id (last (get-in (state/get-raw-state) items-path)))
+        asks (cond-> [right-click]
+               ;; Control-click is the right click on macOS only; elsewhere
+               ;; Control is the shortcut, and its press toggles the clip
+               (= "Mac OS X" (System/getProperty "os.name")) (conj control-click))]
+    (is (= 6.0 (clip-start b)))
+    (doseq [[button ctrl?] asks]
+      (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [a b] :mode :replace})
+      (ui/wait-for! #(= #{a b} (set (selection))))
+      ;; Beat 8, inside B (6 to 10)
+      (fire-at-canvas! 400 first-track-y button ctrl? [:press :menu :release])
+      (ui/wait-for! #(some? (clip-menu)))
+      (is (events/flush!))
+      (is (= #{a b} (set (selection))) "a menu in the selection keeps it")
+      (ui/wait-for! #(nil? (open-transaction)))
+      (is (nil? (open-transaction)))
+      (close-clip-menu!))
+    (fire-at-canvas! 400 first-track-y (first right-click) false [:press :menu :release])
+    (ui/wait-for! #(some? (clip-menu)))
+    (fire-clip-menu-item! "timeline-clip-delete")
+    (ui/wait-for! #(and (nil? (clip-start a)) (nil? (clip-start b))))
+    (is (and (nil? (clip-start a)) (nil? (clip-start b))) "Delete deletes the whole selection")
+    (ui/wait-for! #(nil? (open-transaction)))
+    (is (nil? (open-transaction)))))
+
+(deftest no-menu-off-a-clip-test
+  (open-timeline!)
+  (let [id (add-clip-at-1-1!)]
+    ;; Below the rows, under the clip
+    (fire-at-canvas! 150 (+ first-track-y 150) (first right-click) false [:press :menu :release])
+    (is (events/flush!))
+    (is (nil? (clip-menu)) "no menu off a clip")
+    (is (= #{id} (set (selection))) "and the selection is left alone")
+    (ui/wait-for! #(nil? (open-transaction)))
+    (is (nil? (open-transaction)))))
