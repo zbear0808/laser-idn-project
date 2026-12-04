@@ -238,6 +238,54 @@
 (defn- effect-error-key [effect-instance]
   [:effect (or (:id effect-instance) (:effect-id effect-instance))])
 
+(defn- param-error-key [effect-instance]
+  [:effect-params (or (:id effect-instance) (:effect-id effect-instance))])
+
+(defn- nan-number? [x]
+  (and (number? x) (Double/isNaN (double x))))
+
+(defn- nan-value-step [_ _ v]
+  (if (nan-number? v) (reduced true) false))
+
+(defn- nan-param-step [_ k v]
+  (if (or (nan-number? v) (and (map? v) (reduce-kv nan-value-step false v)))
+    (reduced k)
+    nil))
+
+(defn- nan-keyframe-step [_ kf]
+  (let [params (:params kf)]
+    (if-let [k (when (map? params) (reduce-kv nan-param-step nil params))]
+      (reduced k)
+      nil)))
+
+(defn- nan-param
+  "The key of effect-instance's first parameter that is NaN, which only a
+   hand-edited file can hold: its value, or one of its modulator's numbers;
+   with its keyframes on, a keyframe's value. nil when none is."
+  [effect-instance]
+  (let [km (:keyframe-modulator effect-instance)
+        params (:params effect-instance)]
+    (cond
+      (and km (:enabled? km)) (reduce nan-keyframe-step nil (:keyframes km))
+      (map? params) (reduce-kv nan-param-step nil params))))
+
+(defn- nan-message [effect-def k]
+  (str (:name effect-def) ": "
+       (or (some #(when (= k (:key %)) (:label %)) (:parameters effect-def)) (pr-str k))
+       " is not a number (NaN), so its points go dark"))
+
+(defn- report-nan-param!
+  "Report effect-instance's NaN parameter under [:effect-params id], as a
+   failing effect is under [:effect id], or clear it once there is none.
+   The effect still runs: NaN darkens its points, and the sanitizer drops
+   them (review 03 #16). Not under [:effect id], which the chain clears
+   for every effect that runs."
+  [effect-instance effect-def]
+  (if-let [k (nan-param effect-instance)]
+    (oe/report! (param-error-key effect-instance) (nan-message effect-def k))
+    (when (oe/failing?)
+      (oe/ok! (param-error-key effect-instance)))))
+
 (defn- timing-of
   "The timing context in ctx: a frame context's :timing-ctx, or ctx itself
    when it is a bare timing context."
@@ -287,7 +335,8 @@
    per-point modulator configs that get evaluated per-point by make-param-resolver.
 
    What a modulator or a keyframe animation gives a parameter stays inside
-   the :min and :max the effect declares for it (in-declared-ranges).
+   the :min and :max the effect declares for it (in-declared-ranges). A
+   parameter that is NaN is reported (report-nan-param!).
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
@@ -321,6 +370,7 @@
                             (:params effect-instance))
               
               merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
+          (report-nan-param! effect-instance effect-def)
           ;; Note: We pass merged-params (may contain modulators) to the transducer factory
           ;; The transducer is responsible for resolving them (either globally or per-point)
           ;; frame-ctx now includes :timing-ctx for modulator beat accumulation

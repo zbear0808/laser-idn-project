@@ -464,6 +464,41 @@
         (is (= 5 (get-in (oe/snapshot) [[:effect :test-fails-to-build-1] :count])))
         (is (= 1 (count (error-log-entries))) "logged once, not every frame")))))
 
+(deftest a-nan-parameter-is-reported-once-per-effect-test
+  ;; Only a hand-edited file holds ##NaN. It darkens the effect's points
+  ;; (within and u/clamp keep NaN, and the sanitizer drops them), so the
+  ;; effect still runs, and it is reported as a throw is, under its own key
+  ;; (review 03 #16)
+  (oe/clear!)
+  (try
+    (log-test/with-log
+      (let [frame [[0.0 0.0 1.0 1.0 1.0]]
+            dim (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
+            chain! (fn [& fx] (effects/apply-effect-chain frame {:effects (vec fx)}))]
+        (testing "a NaN amount: the point goes dark as before, and [:effect-params id] says why"
+          (is (Double/isNaN (double (nth (first (chain! (dim :a ##NaN))) 2))))
+          (is (= #{[:effect-params :a]} (set (keys (oe/snapshot)))))
+          (is (re-find #"Intensity" (:message (get (oe/snapshot) [:effect-params :a])))))
+        (testing "every frame it stays NaN counts again, under the one key, logged once"
+          (chain! (dim :a ##NaN))
+          (chain! (dim :a ##NaN))
+          (is (= 3 (get-in (oe/snapshot) [[:effect-params :a] :count])))
+          (is (= 1 (count (error-log-entries)))))
+        (testing "a NaN among a modulator's numbers, or a keyframe's, each under its own key"
+          (chain! (dim :b {:type :sine :min ##NaN :max 1.0 :period 1.0})
+                  (assoc (dim :c 1.0) :keyframe-modulator {:enabled? true :driver :time :period 4.0
+                                                           :keyframes [{:position 0.0 :params {:amount 1.0}}
+                                                                       {:position 1.0 :params {:amount ##NaN}}]}))
+          (is (= #{[:effect-params :a] [:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
+        (testing "a number again: cleared, and the chain as it was"
+          (is (= [[0.0 0.0 0.5 0.5 0.5]] (chain! (dim :a 0.5))))
+          (is (= #{[:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
+        (testing "a switched-off effect is never read, nor reported"
+          (oe/clear!)
+          (chain! (assoc (dim :d ##NaN) :enabled? false))
+          (is (= {} (oe/snapshot))))))
+    (finally (oe/clear!))))
+
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
     (let [frame (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
