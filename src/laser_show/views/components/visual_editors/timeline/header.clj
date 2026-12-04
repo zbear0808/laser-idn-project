@@ -426,7 +426,8 @@
       [{:fx/type :region
         :min-width 4 :pref-width 4 :max-width 4
         :max-height Double/MAX_VALUE
-        :style (str "-fx-background-color: " (or (:color r) "#555555") "; -fx-opacity: 0.5;")}
+        ;; A lane row always has its leaf track's colour (layout/track-colors)
+        :style (str "-fx-background-color: " (:color r) "; -fx-opacity: 0.5;")}
        {:fx/type :region
         :min-width (* (:indent-px layout/metrics) (:depth r))
         :pref-width (* (:indent-px layout/metrics) (:depth r))}

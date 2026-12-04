@@ -212,7 +212,7 @@
   "A press: a tick at its start."
   [^GraphicsContext gc view r item {:keys [dimmed? color] :as opts}]
   (let [[x y w h] (layout/mark-rect view r item)]
-    (.setFill gc (cc/with-alpha (cc/color (or color "#808080")) (if dimmed? 0.45 1.0)))
+    (.setFill gc (cc/with-alpha (if color (cc/color color) cc/tl-text-muted) (if dimmed? 0.45 1.0)))
     (.fillRect gc x y w h)
     (.setFill gc cc/tl-mark)
     (.fillRect gc (+ x (/ (double w) 2.0) -0.5) y 1.0 h)
