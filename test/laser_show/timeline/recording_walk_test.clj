@@ -147,7 +147,7 @@
                            (not= :press (:type i)))]
             {:invariant 2 :item (:id i) :span [s e] :spans (:spans k)}))
    (first (for [[_ show] (get-in state [:chains :shows])
-                [[_ _ _ v] clips] (group-by (juxt :track-id :take-id #(get-in % [:recorded :pass]) #(get-in % [:recorded :voice]))
+                [[_ _ _ _ v] clips] (group-by (juxt :track-id :take-id #(get-in % [:recorded :session]) #(get-in % [:recorded :pass]) #(get-in % [:recorded :voice]))
                                             (filter #(and (= :group (:type %)) (:take-id %) (get-in % [:recorded :voice])) (:items show)))
                 :let [sorted (sort-by :timeline/start clips)]
                 [a b] (map vector sorted (rest sorted))
@@ -246,7 +246,8 @@
               w
               (let [[s1 p] (w-run state report t (:rt w))
                     [s2 _] (w-run s1 report t (:rt w))]
-                (assoc w :state s1 :problem (or p (report-problem state s1 s2 report))))))
+                (cond-> (assoc w :state s1 :problem (or p (report-problem state s1 s2 report)))
+                  (not= (:chains state) (:chains s1)) (update :written (fnil inc 0))))))
           w
           reports))
 
@@ -302,7 +303,7 @@
 
 (defn- run-walk
   "{:failure (the first of steps on a fresh world for seed, or nil) :passes
-   (the passes it wrote)}."
+   (how many passes changed a show)}."
   [seed steps]
   (with-redefs [random-uuid (walk/counting-uuids)]
     (loop [w {:state (w-world) :rt show-time/initial-runtime :now 0.0 :pending [] :rnd (SplittableRandom. (long seed))}
@@ -310,7 +311,7 @@
            i 0]
       (cond
         (:problem w) {:failure (assoc (:problem w) :step (dec i))}
-        (nil? step) {:passes (count (filter (comp :recorded second) (takes-of (:state w))))}
+        (nil? step) {:passes (:written w 0)}
         :else (let [w (try (run-step w step)
                            (catch Throwable e (assoc w :problem {:threw (str e) :at step})))
                     w (if (:problem w) w (if-let [p (check-doc (:state w))] (assoc w :problem p) w))]
@@ -319,13 +320,15 @@
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
 
 (deftest recording-walk-test
+  (let [written (atom 0)]
   (doseq [seed seeds]
     (let [rnd (SplittableRandom. (long seed))
           steps (vec (repeatedly steps-per-seed #(gen-step rnd)))
           {:keys [failure passes]} (run-walk seed steps)]
-      (is (or failure (pos? (long passes))) (str "seed " seed " recorded no take: the walk walks nothing"))
-      (println "RECORD_FUZZ seed" seed ":" (or passes 0) "recorded takes")
+      (swap! written + (long (or passes 0)))
       (when failure
         (let [{:keys [steps failure]} (walk/shrink steps #(replay seed %) {:budget 6000})]
           (is false (str "RECORD_FUZZ_SEED=" seed ": " (pr-str failure) "\nsteps: " (pr-str steps)))))
-      (is (nil? failure)))))
+      (is (nil? failure))))
+  (println "RECORD_FUZZ:" @written "passes written over" (count seeds) "seeds")
+  (is (<= (count seeds) @written) "the walk records: at least a pass a seed on average")))

@@ -594,6 +594,15 @@
             punch-in (get-in sess [:start :punch-in])
             first? (empty? (:closed-ms rec))]
         (cond
+          ;; A seek before the run started can put it far past the
+          ;; punch-in: then the pass opens where the show is, as after a
+          ;; jump, unless that is past the brace's end
+          (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
+          (cond
+            (and (:punch sess) (or (< pos (double (first (:punch sess)))) (>= pos (double (second (:punch sess))))))
+            (cond-> rec (>= pos (double (second (:punch sess)))) (assoc :punched? true))
+            :else (open-pass rec (:next rec 1) pos now r (opening* now pos)))
+
           (and first? (number? punch-in))
           (if (>= (+ pos 1e-9) (double punch-in))
             (let [m (- now (/ (- pos (double punch-in)) r))]
@@ -638,9 +647,13 @@
       rec
       (reduce (fn [rec {:keys [seq t]}]
                 (let [{:keys [beat pass]} (stamp rec t o now-ms)]
-                  (-> (if (some? beat)
-                        (assoc-in rec [:passes pass :stamps seq] beat)
-                        (assoc-in rec [:nil-stamps seq] nil))
+                  ;; One before the open pass's start (logged before it
+                  ;; opened, stamped at the tick that opened it) is that
+                  ;; pass's carry, as nil; with none open, the next one's
+                  (-> (cond
+                        (some? beat) (assoc-in rec [:passes pass :stamps seq] beat)
+                        (:current rec) (assoc-in rec [:passes (:current rec) :stamps seq] nil)
+                        :else (assoc-in rec [:nil-stamps seq] nil))
                       (assoc :stamped-to seq))))
               rec
               entries))))

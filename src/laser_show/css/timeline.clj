@@ -153,7 +153,7 @@
        ".tl-arm"
        {":selected" {:-fx-background-color red
                      :-fx-border-color red
-                     :-fx-text-fill "#121212"}}
+                     :-fx-text-fill bg-base}}
        ".tl-record"
        {:-fx-text-fill text-muted
         :-fx-font-size 14}

@@ -611,3 +611,25 @@
     (is (= [1.0] (map second (:slider-1 samples))) "slot 1 samples 1.0 while the Master is off, and a still fader once")
     (is (= [0.5 0.7] (map second (:slider-2 samples))))
     (is (nil? (get-in w [:state :recording :samples])) "nothing in app state")))
+
+(deftest entries-before-the-first-tick-are-the-first-pass-carry-test
+  (testing "a press between Record and the first tick (RECORD_FUZZ seed 85): its ends close the voices open at Record"
+    (let [w (-> {:state (a-world) :rt (:rt (c-world (a-world))) :now 16.7}
+                (c-record 8.0)
+                (c-event {:event/type :vibe/press :role :flash :src :pad})
+                (c-for 1000) c-stop (c-for 100))
+          cue (get-in w [:state :chains :shows s1])
+          beds (filter #(and (= :bed (get-in % [:recorded :voice])) (:take-id %)) (:items cue))]
+      (is (spans-close? [[1 [8.0 10.0] :stop false]] (passes w)) (pr-str (passes w)))
+      (is (empty? beds) "the flash ducked the bed before the pass opened: no bed clip"))))
+
+(deftest a-seek-before-the-run-starts-opens-where-the-show-is-test
+  (testing "RECORD_FUZZ seed 57: Record from 8.0, a seek to 22 before the first tick"
+    (let [w (-> {:state (a-world) :rt (:rt (c-world (a-world))) :now 16.7}
+                (c-record 8.0)
+                (c-event {:event/type :timeline/seek :show-id s1 :beat 22.0})
+                (c-for 1000) c-stop (c-for 100))
+          [[_ [s e] ended]] (passes w)]
+      (is (= :stop ended))
+      (is (< 21.9 s 22.1) "the pass opens at 22, not back-dated to the cursor")
+      (is (< 23.9 e 24.1)))))

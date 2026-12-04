@@ -76,8 +76,8 @@
   ;; A recording pass as it records (performance recording PR-R)
   (def tl-record-band (web-a red 0.12))
   (def tl-record-mark (web red))
-  (def tl-record-quiet (web-a "#000000" 0.3))
-  (def tl-record-dark (web-a "#000000" 0.75)))
+  (def tl-record-quiet (web-a bg-base 0.3))
+  (def tl-record-dark (web-a bg-base 0.75)))
 
 (def tl-font-ruler (Font/font "System" FontWeight/BOLD 11.0))
 (def tl-font-clip (Font/font "System" FontWeight/BOLD 11.0))
