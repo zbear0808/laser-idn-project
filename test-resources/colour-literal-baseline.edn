@@ -30,7 +30,7 @@
  "laser_show/views/components/step_grid.clj" 2
  "laser_show/views/components/target_control.clj" 1
  "laser_show/views/components/visual_editors/curve_canvas.clj" 8
- "laser_show/views/components/visual_editors/custom_param_renderers.clj" 3
+ "laser_show/views/components/visual_editors/custom_param_renderers.clj" 9
  "laser_show/views/components/visual_editors/hue_canvas.clj" 6
  "laser_show/views/components/visual_editors/hue_shift_canvas.clj" 5
  "laser_show/views/components/visual_editors/keyframe_timeline.clj" 15
