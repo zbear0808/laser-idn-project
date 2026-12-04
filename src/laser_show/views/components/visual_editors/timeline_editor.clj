@@ -416,6 +416,36 @@
                :ruler "hand"
                "default")}))
 
+(defn- clip-menu-items
+  "The clip menu's entries for the clip hit names, after its selection:
+   data, so commands that need the clip or its row can join them."
+  [{:keys [show-id]} _hit]
+  [{:id :timeline-clip-quantize
+    :text (str "Quantize (" (shortcuts/shortcut-text :u) ")")
+    :event {:event/type :timeline/quantize-selection :show-id show-id}}
+   {:id :timeline-clip-quantize-settings
+    :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
+    :event {:event/type :timeline/open-quantize-settings}}
+   :separator
+   {:id :timeline-clip-delete
+    :text "Delete"
+    :event {:event/type :timeline/delete-selection :show-id show-id}}])
+
+(defn- on-context-menu
+  "On a clip: the selection a primary press with no modifiers makes (the
+   clip alone, unless it's already selected), then the clip menu. Off a
+   clip, no menu."
+  [mx my value _]
+  (let [{:keys [show-id]} value
+        h (hit value mx my)]
+    (when (= :clip (:type h))
+      (let [g (gesture/start h {:x mx :y my} (:cue value) (gesture-view value))]
+        {:dispatch (cond-> []
+                     (:press-select g)
+                     (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id)))
+         :menu-id :timeline-clip-menu
+         :menu (clip-menu-items value h)}))))
+
 (defn- on-key
   "Space plays/pauses. Escape cancels a drag (or clears the selection), Delete/Backspace delete
    the selection, arrows nudge (Shift = 1/4 beat), Ctrl/Cmd+D duplicates,
@@ -1001,6 +1031,7 @@
             :on-drag on-drag
             :on-release on-release
             :on-hover on-hover
+            :on-context-menu on-context-menu
             :claimed-keys #{:space :escape :delete :back_space :left :right}
             :on-key on-key
             :on-drag-over on-drop-over
