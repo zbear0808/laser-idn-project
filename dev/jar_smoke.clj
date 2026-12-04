@@ -4,7 +4,7 @@
 ;; root and on the jar's own classpath, so this file isn't in the jar:
 ;;
 ;;   java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true \
-;;        -cp target/laser-show-<version>-standalone.jar \
+;;        -Dclojure.main.report=stderr -cp target/laser-show-<version>-standalone.jar \
 ;;        clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 ;;
 ;; Loading it only defines: dev/ is on the :dev classpath, and a REPL's
