@@ -246,3 +246,11 @@
                                  (parse-long d))
                               takes))]
     (str prefix " " (inc (long n)))))
+
+(defn take-name
+  "What take take-id of takes is called: its :name, else \"Take n\" by
+   its place (C-1); nil when it isn't one of takes."
+  [takes take-id]
+  (first (keep-indexed (fn [i t] (when (= take-id (:id t))
+                                   (if (and (string? (:name t)) (seq (:name t))) (:name t) (str "Take " (inc (long i))))))
+                       takes)))
