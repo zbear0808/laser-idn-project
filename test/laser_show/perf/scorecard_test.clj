@@ -31,12 +31,13 @@
      without it (:show-grid); tick-capture, the plain show with no
      session and Capture's always-on log full (2,000 entries the first tick
      has passed: the ticks between presses, R2, 02a §6);
-   - projector-frame, projector-frame-blocked, projector-frame-pin: one
-     laser's frame of a tick, as its engine makes it each frame on its
-     streaming thread (multi-engine's projector-frame: compose, fit guard,
-     calibration chain, safety stage), 1,000 points to All: with no zone
-     and no calibration; with a limit and a blocked area the frame crosses;
-     with no zone and a Corner Pin (04 #14).
+   - projector-frame, projector-frame-blocked, projector-frame-pin,
+     projector-frame-limit: one laser's frame of a tick, as its engine makes
+     it each frame on its streaming thread (multi-engine's projector-frame:
+     compose, fit guard, calibration chain, safety stage), 1,000 points to
+     All: with no zone and no calibration; with a limit and a blocked area
+     the frame crosses; with no zone and a Corner Pin (04 #14); with a limit
+     alone that clips the frame.
 
    The counting runs in a JVM of the test's own with escape analysis off
    (counting-jvm-opts), so a count is what the code allocates: the same in
@@ -422,6 +423,10 @@
   "A limit the circle is inside, and a blocked area its bottom crosses."
   {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.3 -1.0 0.3 -0.5]]})
 
+(def ^:private b-limit-zone
+  "A limit alone, inside the circle: it clips every side of it."
+  {:limit [-0.7 -0.7 0.7 0.7] :blocked []})
+
 (def ^:private b-corner-pin
   "A keystone: the top edge pulled in."
   (effect 5 :corner-pin {:tl-x -0.8 :tl-y 0.9 :tr-x 0.8 :tr-y 0.9 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0}))
@@ -466,7 +471,8 @@
    [:tick-capture (tick-capture)]
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
-   [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]])
+   [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]
+   [:projector-frame-limit (b-projector-frame b-limit-zone nil)]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -592,7 +598,8 @@
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")
               (is (pos? (:dark (frame-of :projector-frame-blocked))) "the blocked area cuts the circle: dark points")
-              (is (= {:points 1000 :dark 0 :moved? true} (frame-of :projector-frame-pin)) "the Corner Pin moves them"))
+              (is (= {:points 1000 :dark 0 :moved? true} (frame-of :projector-frame-pin)) "the Corner Pin moves them")
+              (is (pos? (:dark (frame-of :projector-frame-limit))) "the limit clips the circle: dark points"))
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
           (doseq [[metric {:keys [bytes]}] results

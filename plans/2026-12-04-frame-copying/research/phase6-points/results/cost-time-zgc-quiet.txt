@@ -1,0 +1,41 @@
+Java 25.0.5.0.3 | GC [ZGC Minor Cycles ZGC Minor Pauses ZGC Major Cycles ZGC Major Pauses] | EA off? nil | compact headers? nil | load 5.3193359375
+what               how                                         B/point   ns/point  min ns/pt
+make frame         pv literal                                    242.2      45.77      21.66
+make frame         pv t/make-point                               362.2      38.41      36.90
+make frame         vector-of API                                 410.2      54.74      53.53
+make frame         vector-of Vec ctor                            122.2      15.67      15.28
+make frame         VP5                                            74.2      12.68      12.30
+make frame         Java FlatPoint                                106.2      13.72      13.66
+make frame         hamf DoubleArraySubList                       106.2      13.66      13.60
+make frame         flat double[5n] + FlatFrame                    40.0       2.01       2.00
+make frame         flat double[5n] + Java FlatFrame               40.1       2.03       2.01
+read nth+double    pv                                              0.0      16.66      16.62
+read nth+double    vector-of                                     120.0      30.15      29.16
+read nth+double    VP5                                           120.0      27.86      27.22
+read nth+double    Java FlatPoint                                120.0      33.56      29.58
+read nth+double    hamf                                          120.0      40.23      39.40
+read nth+double    flat FlatFrame (PtView)                       144.0      28.32      27.67
+read nth+double    flat Java FlatFrame                           160.0      24.30      24.26
+read (p t/X)       pv                                              0.0      13.25      13.24
+read (p t/X)       vector-of                                       0.0      15.00       7.69
+read (p t/X)       VP5                                             0.0       7.89       7.38
+read (p t/X)       Java FlatPoint                                  0.0       6.01       5.97
+read (p t/X)       hamf                                            0.0       8.12       6.24
+read (p t/X)       flat FlatFrame (PtView)                        24.0      13.45       9.82
+read (p t/X)       flat Java FlatFrame                            40.0       6.32       4.26
+read hinted        vector-of (.-tail)                              0.0       7.30       7.29
+read hinted        VP5 (.-x)                                       0.0       7.40       7.29
+read hinted        VP5 (IPoint .getd)                              0.0       7.31       7.25
+read hinted        Java FlatPoint (.getd)                          0.0       7.64       7.60
+read hinted        hamf (.getDouble)                               0.0       8.05       7.68
+read hinted        flat FlatFrame, PtView (IPoint .getd)          24.0       8.01       7.74
+read hinted        flat aget                                       0.0       4.96       4.74
+read hinted        flat Java FlatFrame (.getd f i k)               0.0       4.75       4.74
+scale              pv (t/update-point-xy)                        170.3      22.66      21.48
+scale              vector-of hinted                              122.3      19.27      19.00
+scale              vector-of unhinted reads                      122.3      20.34      20.29
+scale              VP5 hinted                                     74.3      16.78      16.74
+scale              VP5 unhinted reads                             74.3      24.79      24.75
+scale              hamf hinted                                   106.3      18.50      18.46
+scale              flat double[5n]                                40.0       3.10       3.09
+load 4.70556640625

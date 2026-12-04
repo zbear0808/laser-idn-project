@@ -1,7 +1,8 @@
 (ns laser-show.animation.effects.intensity
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.time :as time]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -10,10 +11,9 @@
 
 (defn- intensity-xf [time-ms bpm params ctx]
   (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
-       (let [x (pt t/X) y (pt t/Y)
-             amount (double (get-amount x y idx))
+    (effects/map-points
+     (fn [^long idx pt]
+       (let [amount (effects/at get-amount pt idx)
              r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))]
          (t/update-point-rgb pt (* r amount) (* g amount) (* b amount)))))))
 
@@ -54,11 +54,10 @@
 
 (defn- threshold-xf [time-ms bpm params ctx]
   (let [get-threshold (effects/make-param-resolver :threshold params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
-       (let [x (pt t/X) y (pt t/Y)
-             r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-             threshold (double (get-threshold x y idx))
+    (effects/map-points
+     (fn [^long idx pt]
+       (let [r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
+             threshold (effects/at get-threshold pt idx)
              max-val (Math/max (Math/max r g) b)]
          (if (< max-val threshold)
            (t/update-point-rgb pt 0.0 0.0 0.0)
@@ -122,14 +121,12 @@
                                     (time/ms->beats time-ms bpm))
                                   0.0))))]
 
-    (map-indexed
-     (fn [idx pt]
-       (let [x (pt t/X)
-             y (pt t/Y)
-             ;; Resolve per-point modulatable params
-             period (double (get-period x y idx))
-             tail-length (double (get-tail-length x y idx))
-             min-val (double (get-min x y idx))
+    (effects/map-points
+     (fn [^long idx pt]
+       (let [;; Resolve per-point modulatable params
+             period (effects/at get-period pt idx)
+             tail-length (effects/at get-tail-length pt idx)
+             min-val (effects/at get-min pt idx)
 
              ;; Total cycle length: head travels from 0 to (1 + tail-length)
              ;; This ensures tail fully passes the last point before looping
@@ -137,7 +134,7 @@
 
              ;; Calculate head position (0.0 to cycle-length, then wraps)
              ;; Normalize so the user-specified period represents entire cycle duration
-             head-pos (double (mod (/ (* time-value cycle-length) (max 0.001 period)) cycle-length))
+             head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
 
              ;; Calculate this point's position in sequence (0.0 to 1.0)
              pos (/ (double idx) (max 1.0 (dec (double point-count))))

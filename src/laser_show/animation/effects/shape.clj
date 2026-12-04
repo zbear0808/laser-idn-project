@@ -10,12 +10,12 @@
   (let [clamp? (:clamp-after? ctx true)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
         get-y-scale (effects/make-param-resolver :y-scale params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (let [px (double (pt t/X))
              py (double (pt t/Y))
-             x-scale (double (get-x-scale px py idx))
-             y-scale (double (get-y-scale px py idx))]
+             x-scale (effects/at get-x-scale px py idx)
+             y-scale (effects/at get-y-scale px py idx)]
          (t/update-point-xy pt
                             (* px x-scale)
                              (* py y-scale) clamp?))))))
@@ -85,18 +85,22 @@
                  cx (double cx)
                  cy (double cy)]
              (vreset! points (transient []))
-             (rf (reduce-kv
-                  (fn [acc idx pt]
-                    (let [px (double (pt t/X))
-                          py (double (pt t/Y))
-                          x-scale (double (get-x-scale px py idx))
-                          y-scale (double (get-y-scale px py idx))]
-                      (rf acc (t/update-point-xy pt
-                                                 (+ cx (* (- px cx) x-scale))
-                                                 (+ cy (* (- py cy) y-scale))
-                                                 clamp?))))
-                  result
-                  frame))))
+             ;; A loop, not reduce-kv, which boxes each index; stops at a
+             ;; reduced as reduce-kv does
+             (rf (let [n (count frame)]
+                   (loop [idx 0 acc result]
+                     (if (< idx n)
+                       (let [pt (nth frame idx)
+                             px (double (pt t/X))
+                             py (double (pt t/Y))
+                             x-scale (effects/at get-x-scale px py idx)
+                             y-scale (effects/at get-y-scale px py idx)
+                             acc (rf acc (t/update-point-xy pt
+                                                            (+ cx (* (- px cx) x-scale))
+                                                            (+ cy (* (- py cy) y-scale))
+                                                            clamp?))]
+                         (if (reduced? acc) @acc (recur (inc idx) acc)))
+                       acc))))))
           ([result point]
            (vswap! points conj! point)
            result))))))
@@ -132,12 +136,12 @@
   (let [clamp? (:clamp-after? ctx true)
         get-x (effects/make-param-resolver :x params time-ms bpm ctx)
         get-y (effects/make-param-resolver :y params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (let [px (double (pt t/X))
              py (double (pt t/Y))
-             dx (double (get-x px py idx))
-             dy (double (get-y px py idx))]
+             dx (effects/at get-x px py idx)
+             dy (effects/at get-y px py idx)]
          (t/update-point-xy pt
                             (+ px dx)
                              (+ py dy) clamp?))))))
@@ -168,11 +172,11 @@
 (defn- rotation-xf [time-ms bpm params ctx]
   (let [clamp? (:clamp-after? ctx true)
         get-angle (effects/make-param-resolver :angle params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (let [x (double (pt t/X))
              y (double (pt t/Y))
-             angle (double (get-angle x y idx))
+             angle (effects/at get-angle x y idx)
              radians (Math/toRadians angle)
              cos-a (Math/cos radians)
              sin-a (Math/sin radians)]
@@ -217,14 +221,14 @@
         get-bl-y (effects/make-param-resolver :bl-y params time-ms bpm ctx)
         get-br-x (effects/make-param-resolver :br-x params time-ms bpm ctx)
         get-br-y (effects/make-param-resolver :br-y params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (let [x (double (pt t/X))
              y (double (pt t/Y))
-             tl-x (double (get-tl-x x y idx)) tl-y (double (get-tl-y x y idx))
-             tr-x (double (get-tr-x x y idx)) tr-y (double (get-tr-y x y idx))
-             bl-x (double (get-bl-x x y idx)) bl-y (double (get-bl-y x y idx))
-             br-x (double (get-br-x x y idx)) br-y (double (get-br-y x y idx))
+             tl-x (effects/at get-tl-x x y idx) tl-y (effects/at get-tl-y x y idx)
+             tr-x (effects/at get-tr-x x y idx) tr-y (effects/at get-tr-y x y idx)
+             bl-x (effects/at get-bl-x x y idx) bl-y (effects/at get-bl-y x y idx)
+             br-x (effects/at get-br-x x y idx) br-y (effects/at get-br-y x y idx)
              ;; Convert from [-1,1] to [0,1] for interpolation
              u (/ (+ x 1.0) 2.0)  ; 0 at left, 1 at right
              v (/ (+ y 1.0) 2.0)  ; 0 at bottom, 1 at top
@@ -309,12 +313,12 @@
   (let [clamp? (:clamp-after? ctx true)
         get-k1 (effects/make-param-resolver :k1 params time-ms bpm ctx)
         get-k2 (effects/make-param-resolver :k2 params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (let [x (double (pt t/X))
              y (double (pt t/Y))
-             k1 (double (get-k1 x y idx))
-             k2 (double (get-k2 x y idx))
+             k1 (effects/at get-k1 x y idx)
+             k2 (effects/at get-k2 x y idx)
              r-sq (+ (* x x) (* y y))
              factor (+ 1.0 (* k1 r-sq) (* k2 r-sq r-sq))]
           (t/update-point-xy pt (* x factor) (* y factor) clamp?))))))

@@ -27,7 +27,9 @@
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.modulators] ;; Load modulator registrations
    [laser-show.animation.pulses :as pulses]
-   [laser-show.common.util :as u]))
+   [laser-show.common.util :as u])
+  (:import
+   [clojure.lang IFn$DDLD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -271,7 +273,9 @@
    1. Looks up the compiler from the registry
    2. Merges defaults with config
    3. Calls the compiler to produce an optimized function
-   4. Keeps its values inside the range config was bound to (bounded)
+   4. Keeps its values inside the range config was bound to (bounded): as
+      within does, and with nothing boxed when the compiled fn is an
+      IFn$DDLD, as every compiler's is
    
    If no compiler is registered for the modulator type, returns nil
    (caller should fall back to interpreter path).
@@ -287,7 +291,14 @@
           full-config (merge defaults config)
           f (compiler full-config point-count)]
       (if-let [[lo hi] (::bounds config)]
-        (fn [x y idx] (within (f x y idx) lo hi))
+        (if (instance? IFn$DDLD f)
+          (let [lo? (some? lo) hi? (some? hi)
+                lo (if lo? (double lo) 0.0)
+                hi (if hi? (double hi) 0.0)]
+            (fn ^double [^double x ^double y ^long idx]
+              (let [v (.invokePrim ^IFn$DDLD f x y idx)]
+                (if (and hi? (> v hi)) hi (if (and lo? (< v lo)) lo v)))))
+          (fn [x y idx] (within (f x y idx) lo hi)))
         f))))
 
 (set! *warn-on-reflection* false)

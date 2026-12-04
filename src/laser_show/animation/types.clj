@@ -52,8 +52,7 @@
    - First point is the start position (should be blanked for repositioning)
    - Last point is the end position
    - Consumer handles movement between frames
-   - Empty frame (no points) voids the frame buffer"
-  (:require [laser-show.common.util :as u]))
+   - Empty frame (no points) voids the frame buffer")
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -70,6 +69,34 @@
 ;; Point Construction Helpers
 
 
+(defn clamp-coord
+  "v in -1..1 as u/clamp has a double there: -1.0 below, 1.0 above, else
+   v itself (NaN and -0.0 too). Public because make-point's inline
+   expansion calls it."
+  ^double [^double v]
+  (if (< v -1.0) -1.0 (if (> v 1.0) 1.0 v)))
+
+(defn- unit
+  "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
+   itself (NaN and -0.0 too), without boxing it on the way. Nested ifs, not
+   cond: cond's last clause is (if :else v nil), an Object, which boxes v
+   in a ^double fn."
+  ^double [^double v]
+  (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
+
+(def ^:private zero (Double/valueOf 0.0))
+(def ^:private one (Double/valueOf 1.0))
+
+(defn unit-box
+  "v in 0-1 (unit) as a Double: a dark or a full channel, exactly 0.0 or
+   1.0, as one shared Double each (-0.0 and NaN as they are), any other
+   value boxed. A point's colour channels are compared by value only, so
+   which Double holds 0.0 doesn't matter. Public because make-point's
+   inline expansion calls it."
+  [^double v]
+  (let [c (unit v)]
+    (if (== c 1.0) one (if (== (Double/doubleToRawLongBits c) 0) zero c))))
+
 (defn make-point
   "Create a LaserPoint vector with normalized coordinates and colors.
    
@@ -77,23 +104,28 @@
    - x, y: range [-1.0, 1.0], clamped if outside
    - r, g, b: range [0.0, 1.0], clamped if outside
    
-   Per IDN-Stream spec, blanking is indicated by r=g=b=0.0."
+   Per IDN-Stream spec, blanking is indicated by r=g=b=0.0.
+
+   A call is expanded inline, so a generator's primitive doubles are
+   clamped as they are and boxed once, into the point. with-redefs never
+   reaches an expanded call, and a REPL defn reaches only calls compiled
+   after it. Each argument is clamped as it is evaluated, so of two bad
+   arguments the first one's exception wins."
+  {:inline (fn
+             ([x y] `(make-point ~x ~y 1.0 1.0 1.0))
+             ([x y r g b]
+              `[(clamp-coord ~x) (clamp-coord ~y) (unit-box ~r) (unit-box ~g) (unit-box ~b)]))
+   :inline-arities #{2 5}}
   ([x y]
    (make-point x y 1.0 1.0 1.0))
   ([x y r g b]
-   [(u/clamp (double x) -1.0 1.0)
-    (u/clamp (double y) -1.0 1.0)
-    (u/clamp (double r) 0.0 1.0)
-    (u/clamp (double g) 0.0 1.0)
-    (u/clamp (double b) 0.0 1.0)]))
+   [(clamp-coord x) (clamp-coord y) (unit-box r) (unit-box g) (unit-box b)]))
 
 (defn blanked-point
   "Create a blanked (invisible) point for beam repositioning.
    Per IDN-Stream spec Section 3.4.11, blanking is done by setting all color intensities to 0."
-  [x y]
-  [(u/clamp (double x) -1.0 1.0)
-   (u/clamp (double y) -1.0 1.0)
-   0.0 0.0 0.0])
+  [^double x ^double y]
+  [(clamp-coord x) (clamp-coord y) 0.0 0.0 0.0])
 
 (defn blanked?
   "Check if a point is blanked (invisible).
@@ -128,20 +160,13 @@
   (let [x (double (pt X)) y (double (pt Y))]
     (if (and (<= -1.0 x 1.0) (<= -1.0 y 1.0)) pt (update-point-xy pt x y))))
 
-(defn- unit
-  "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
-   itself (NaN and -0.0 too), without boxing it on the way."
-  ^double [^double v]
-  (cond (< v 0.0) 0.0
-        (> v 1.0) 1.0
-        :else v))
-
 (defn update-point-rgb
  "Update r, g, b of a point, preserving position.
   Clamps colors to [0.0, 1.0]. The colours are primitive doubles, so an
-  effect's call boxes nothing but the point's three new numbers."
+  effect's call boxes nothing but the point's new numbers, and not a dark
+  or full channel (unit-box)."
  [pt ^double new-r ^double new-g ^double new-b]
- [(pt X) (pt Y) (unit new-r) (unit new-g) (unit new-b)])
+ [(pt X) (pt Y) (unit-box new-r) (unit-box new-g) (unit-box new-b)])
 
 (defn make-frame
   "Create a LaserFrame (vector of points) from a sequence of points."

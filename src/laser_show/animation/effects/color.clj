@@ -15,17 +15,19 @@
 
 (defn- hue-shift-xf [time-ms bpm params ctx]
   (let [get-degrees (effects/make-param-resolver :degrees params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (if (t/blanked? pt)
          pt
-         (let [x (pt t/X) y (pt t/Y)
-               degrees (double (get-degrees x y idx))
+         (let [degrees (effects/at get-degrees pt idx)
                r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-               [h s v] (colors/normalized->hsv r g b)
-               new-h (rem (+ (double h) degrees) 360.0)
-               [nr ng nb] (colors/hsv->normalized new-h s v)]
-           (t/update-point-rgb pt nr ng nb)))))))
+               s (colors/hsv-saturation r g b)
+               v (colors/hsv-value r g b)
+               new-h (rem (+ (colors/hsv-hue r g b) degrees) 360.0)]
+           (t/update-point-rgb pt
+                               (colors/hsv-channel new-h s v 0)
+                               (colors/hsv-channel new-h s v 1)
+                               (colors/hsv-channel new-h s v 2))))))))
 
 (effects/register-effect!
  {:id :hue-shift
@@ -46,17 +48,19 @@
 
 (defn- saturation-xf [time-ms bpm params ctx]
   (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (if (t/blanked? pt)
          pt
-         (let [x (pt t/X) y (pt t/Y)
-               amount (double (get-amount x y idx))
+         (let [amount (effects/at get-amount pt idx)
                r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-               [h s v] (colors/normalized->hsv r g b)
-               new-s (common/clamp-normalized (* (double s) amount))
-               [nr ng nb] (colors/hsv->normalized h new-s v)]
-           (t/update-point-rgb pt nr ng nb)))))))
+               h (colors/hsv-hue r g b)
+               v (colors/hsv-value r g b)
+               new-s (common/clamp-normalized (* (colors/hsv-saturation r g b) amount))]
+           (t/update-point-rgb pt
+                               (colors/hsv-channel h new-s v 0)
+                               (colors/hsv-channel h new-s v 1)
+                               (colors/hsv-channel h new-s v 2))))))))
 
 (effects/register-effect!
  {:id :saturation
@@ -77,13 +81,12 @@
   (let [get-r-mult (effects/make-param-resolver :r-mult params time-ms bpm ctx)
         get-g-mult (effects/make-param-resolver :g-mult params time-ms bpm ctx)
         get-b-mult (effects/make-param-resolver :b-mult params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
-       (let [x (pt t/X) y (pt t/Y)
-             r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-             r-mult (double (get-r-mult x y idx))
-             g-mult (double (get-g-mult x y idx))
-             b-mult (double (get-b-mult x y idx))]
+    (effects/map-points
+     (fn [^long idx pt]
+       (let [r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
+             r-mult (effects/at get-r-mult pt idx)
+             g-mult (effects/at get-g-mult pt idx)
+             b-mult (effects/at get-b-mult pt idx)]
          (t/update-point-rgb pt
                              (common/clamp-normalized (* r r-mult))
                              (common/clamp-normalized (* g g-mult))
@@ -117,17 +120,21 @@
 
 (defn- set-hue-xf [time-ms bpm params ctx]
   (let [get-hue (effects/make-param-resolver :hue params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (let [r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-             [_h s v] (colors/normalized->hsv r g b)
-             v-dbl (double v)]
+             ;; Unused but for its throw: two infinite channels made
+             ;; normalized->hsv, and so Set Hue, throw, which skips the effect
+             _h (colors/hsv-hue r g b)
+             s (colors/hsv-saturation r g b)
+             v (colors/hsv-value r g b)]
          ;; Only apply to non-black points with some saturation
-         (if (and (pos? v-dbl) (not (t/blanked? pt)))
-           (let [x (pt t/X) y (pt t/Y)
-                 hue (get-hue x y idx)
-                 [nr ng nb] (colors/hsv->normalized hue s v)]
-             (t/update-point-rgb pt nr ng nb))
+         (if (and (pos? v) (not (t/blanked? pt)))
+           (let [hue (effects/at get-hue pt idx)]
+             (t/update-point-rgb pt
+                                 (colors/hsv-channel hue s v 0)
+                                 (colors/hsv-channel hue s v 1)
+                                 (colors/hsv-channel hue s v 2)))
            pt))))))
 
 (effects/register-effect!
@@ -149,14 +156,13 @@
   (let [get-red (effects/make-param-resolver :red params time-ms bpm ctx)
         get-green (effects/make-param-resolver :green params time-ms bpm ctx)
         get-blue (effects/make-param-resolver :blue params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (if (t/blanked? pt)
          pt
-         (let [x (pt t/X) y (pt t/Y)
-               red (double (get-red x y idx))
-               green (double (get-green x y idx))
-               blue (double (get-blue x y idx))]
+         (let [red (effects/at get-red pt idx)
+               green (effects/at get-green pt idx)
+               blue (effects/at get-blue pt idx)]
            (t/update-point-rgb pt red green blue)))))))
 
 (effects/register-effect!
@@ -188,19 +194,17 @@
 
 (defn- oklab-hue-shift-xf [time-ms bpm params ctx]
   (let [get-degrees (effects/make-param-resolver :degrees params time-ms bpm ctx)]
-    (map-indexed
-     (fn [idx pt]
+    (effects/map-points
+     (fn [^long idx pt]
        (if (t/blanked? pt)
          pt
-         (let [x (pt t/X) y (pt t/Y)
-               degrees (double (get-degrees x y idx))
-               r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-               [L a b] (colors/rgb->oklab r g b)
-               [L' C' h'] (colors/oklab->oklch L a b)
-               new-h (rem (+ (double h') degrees) 360.0)
-               [L'' a'' b''] (colors/oklch->oklab L' C' new-h)
-               [nr ng nb] (colors/oklab->rgb L'' a'' b'')]
-           (t/update-point-rgb pt nr ng nb)))))))
+         (let [degrees (effects/at get-degrees pt idx)
+               r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))]
+           (colors/let-oklab [[L la lb] [r g b]]
+             (colors/let-oklch [[C h] [la lb]]
+               (colors/let-oklab-of-oklch [[la' lb'] [C (rem (+ h degrees) 360.0)]]
+                 (colors/let-rgb-of-oklab [[nr ng nb] [L la' lb']]
+                   (t/update-point-rgb pt nr ng nb)))))))))))
 
 (effects/register-effect!
  {:id :oklab-hue-shift
