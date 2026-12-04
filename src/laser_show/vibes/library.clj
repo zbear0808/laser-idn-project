@@ -100,12 +100,10 @@
       (into (mapcat rig/stored-refs) (crowd-virtual-projectors state))))
 
 (defn- rig-maps
-  "Every map of state's show (zone-maps/all-maps), lazily, Each laser with
-   the lanes the rig gives it (rig/map-lanes): the rig is read only when a
-   search reaches it."
+  "Every map of state's show (zone-maps/all-maps), each with the lanes it
+   has on this rig (rig/rig-map)."
   [state]
-  (let [inputs (delay (rig/rig-inputs state))]
-    (map #(if (:each-laser? %) (assoc % :lanes (rig/map-lanes @inputs %)) %) (zone-maps/all-maps state))))
+  (map #(rig/rig-map state %) (zone-maps/all-maps state)))
 
 (defn audience-ref?
   "Does ref reach the audience (zones plan Z4, 06 §8.6): it is one of groups
@@ -161,16 +159,15 @@
 
 (defn- cycle-audience
   "[map ref] of the first of a Map cycle's maps (params) with a lane (on
-   this rig: rig/map-lanes), an override or a Past the lanes that is one of
+   this rig: rig/rig-map), an override or a Past the lanes that is one of
    groups; nil for none."
   [state groups params]
-  (let [inputs (rig/rig-inputs state)]
-    (some (fn [id]
-            (when-let [m (zone-maps/map-by-id state id)]
-              (when-let [ref (some #(when (contains? groups %) %)
-                                   (concat (rig/map-lanes inputs m) (vals (:overrides m)) [(:past-lanes m)]))]
-                [m ref])))
-          (:maps params))))
+  (some (fn [id]
+          (when-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
+            (when-let [ref (some #(when (contains? groups %) %)
+                                 (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)]))]
+              [m ref])))
+        (:maps params)))
 
 (defn- stage-reaches?
   "Can a zone-stage effect send pictures to the audience: a pattern's lane
@@ -571,8 +568,8 @@
    that is gone; zones revisions ZV2, Q-ZV3 A): \"Groove: A1 draws into
    Zone C, which goes nowhere under Left / Right\"."
   [state vibe-name label cell cue]
-  (let [m (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
-              (zone-maps/map-by-id state zone-maps/default-map-id))
+  (let [m (rig/rig-map state (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
+                                 (zone-maps/map-by-id state zone-maps/default-map-id)))
         zones (sort-by targets/zone-index (filter #(targets/goes-nowhere? m %) (cue-refs state cell cue)))]
     (when (seq zones)
       [{:level :warn :text (str vibe-name ": " label (cell-name cell) " draws into " (zone-words (fx-names state) zones)

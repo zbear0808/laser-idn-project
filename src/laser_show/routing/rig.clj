@@ -421,6 +421,16 @@
       (if (= 1 (count e)) [:auto/left :auto/right] (mapv laser-ref e)))
     (vec (:lanes m))))
 
+(defn rig-map
+  "Zone map m on state's rig: Each laser with the lanes the rig gives it
+   (map-lanes), any other map as it is; nil for nil. Each laser's own
+   :lanes are [], so whatever reads a map's lanes and isn't the routing
+   (which carries map-lanes) reads the map through this."
+  [state m]
+  (if (:each-laser? m)
+    (assoc m :lanes (map-lanes (rig-inputs state) m))
+    m))
+
 (defn routing
   "The routing (spec 01 §5): {:map map-id :lanes [ref …] :overrides {zone
    ref} :past-lanes ref :refs {ref [[projector-id region side] …]} :outputs

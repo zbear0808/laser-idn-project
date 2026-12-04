@@ -117,11 +117,11 @@
   "A copy of any map, built-in or yours, as one of yours: \"Odd / Even
    copy\", selected, its Past the lanes too (a copy of Unison keeps every
    zone on All); a copy of Each laser has its lanes as the rig gives them
-   now (rig/map-lanes), fixed from then on."
+   now (rig/rig-map), fixed from then on."
   [{:keys [state] id :map}]
-  (if-let [m (zone-maps/map-by-id state id)]
+  (if-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
     {:state (add-map state (cond-> {:name (unique-name state (str (:name m) " copy"))
-                                    :lanes (rig/map-lanes (rig/rig-inputs state) m)
+                                    :lanes (vec (:lanes m))
                                     :overrides (into {} (:overrides m))}
                              (some? (:past-lanes m)) (assoc :past-lanes (:past-lanes m))))}
     {:state state}))
