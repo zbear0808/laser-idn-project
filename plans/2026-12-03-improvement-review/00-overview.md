@@ -222,17 +222,17 @@ Later, once their decisions are answered:
 
 ## 5. Dependencies
 
-**Performance recording** (branch `performance-recording/plan`, Proposed, waiting on its own § 7):
-- **Before its Q1 and T1,** which add ops to `timeline/model.clj`'s `apply-op*`: 1.13's model half.
-- **Before its T2,** which adds start and length fields and take-lane colours to the inspector: 1.13's view half, and 3.8's `css/timeline.clj` and `css/canvas.clj` tokens.
+**Performance recording** (branch `performance-recording/plan`, Ready since its owner's answers on 2026-12-03):
+- **Before its Q1 and T1,** which add ops to `timeline/model.clj`'s `apply-op*`: 1.13's model half. Lane E built it, and its review fix makes it refuse a non-finite number under any top-level key, so Q1's `:quantize :grid` and T1's `:split-clips :at` and `:comp :end` are covered without joining `timing-keys`. Nested timing (`:add-take`'s `:take`, `:quantize`'s `:pass :span`) needs a check of its own.
+- **Before its T2,** which adds start and length fields and take-lane colours to the inspector: 1.13's view half (built). Its PRESS and BLACKOUT start fields should send an absolute start, as the clip Start field now does (lane E's review fix: `:move-clips` takes an absolute `:start`, which wins over `:delta`), not a relative `:delta`. Also before T2: 3.8's `css/timeline.clj` and `css/canvas.clj` tokens, and the colour-literal gate (0.7, built) counts any colour T2 adds.
 - **Before its R1:**
   - 2.6, one clock (otherwise R1 builds its wall-to-clock join and it is simplified later);
   - 1.10, so BLACKOUT is settled before R1's tests pin it;
-  - 1.16, which touches the same `show-time/step`;
-  - 1.7, so a `/record` with no arguments is a tap, which is what a Record button wants.
-- **Before its P1 and P2:** 1.5, the Master last (its § 8 F-1).
+  - 1.16 (built), which touches the same `show-time/step`. R1's `{:length nil}` (its `02-record.md:198`) now belongs in `advance-run`, inside the per-run `try`. Its "doesn't loop" test must use 1.16's rule that a loop with a nil start is off (`animation/cue_timing.clj:190-192`).
+  - A `/record` with no arguments is already a tap since 1.1 (built), not 1.7.
+- **Before its P1 and P2:** 1.5, the Master last (its § 8 F-1). P1's per-show replay inside `step` should get the same per-key isolation that 1.16 gave runs.
 - **With its Q1:** 02 Q4, one rule for which undo label wins (its § 8 F-2). Q1 also deletes `[:timing :quantization]` and `[:playback :cue-queue]` (02 M8).
-- **With or after its PR-T:** 2.9's clip time, in the same `timeline/playback.clj:41-60`.
+- **With or after its PR-T:** 2.9's clip time, in the same `timeline/playback.clj`, whose clip-timing code is now at `:45-64` (it was `:41-60`).
 - 04 QW5 edits `record-render!` (`services/show_clock.clj:102-109`), which R1 and P1 change around. Whichever merges second resolves it.
 
 **Zones revisions** (branch `zones-revisions/zv0`, `plans/2026-12-03-zones-revisions.md`, In progress): ZV1–ZV4 change `routing/compose.clj`, `routing/targets.clj`, `routing/rig.clj`, `routing/zone_maps.clj`, `vibes/library.clj` and the zone views. Item 1.4 also touches `routing/rig.clj`, so lane B keeps its change there small, and whichever merges second resolves the overlap.
@@ -286,6 +286,12 @@ Later, once their decisions are answered:
 | 29 | One rounding for IDN | Round half away from zero, as the point encoder does; IDN's bytes move by at most one step | Keep truncating | 3.7 | 04 LE2 |
 | 30 | Perform's direction | Design A's step 1, its view-only half first (the laser strip, then the pad faces) | Another design in `plans/2026-11-21-live-performance-ux/` | 2.8 | 01 MR2, MR3 |
 | 31 | Orphaned tooling | Delete `prompts/`, `.github/workflows/ai-code-review.yml` and `linux-install.sh` | Keep them | 3.10 | 06 Q7 |
+| 32 | A stored scan rate below its driver's minimum (built in lane B, item 1.4; scan-rate bounds are on the ask-first list) | Raised to the driver's minimum, as `docs/OUTPUT_DRIVERS.md` §1.2 says: frames get shorter and the fit guard's budget rises, and no light reaches anywhere new. Lane B's two `Safety-reviewed:` trailers say "only lowers", which is wrong for this case | Only lower a rate above the maximum, and leave a low rate as stored | 1.4 (built) | 04 #3, lane B's review |
+
+Until item 1.7 (decision 11) lands, BLACKOUT keeps its old repeat rule (lane C), which has these costs, written into the README too:
+- a lost release swallows the next BLACKOUT press;
+- a sender that never sends a release (Companion's `/x 1`) gets one BLACKOUT press per session;
+- a `/blackout` without arguments, now a tap, toggles on every message.
 
 Answered elsewhere on 2026-12-03: performance-recording's § 7 (branch `performance-recording/plan` at `87fa1494`, now Ready), and the zones round-4 questions with Q1 (branch `zones-revisions/zv0`, `plans/2026-12-03-zones-revisions.md`).
 
