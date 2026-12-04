@@ -419,6 +419,22 @@
     (is (= [0.0 5.0] (starts (move c {:start 0.0}))) "the earliest stays at >= 0")
     (is (= [1.0 6.0] (starts (move c {:start 6.0 :delta 3.0}))) "a start wins over a delta")))
 
+(deftest trim-end-to-a-length-test
+  ;; The inspector's Length field sends the length typed, and the clip's end
+  ;; is worked out from where it starts when the op applies: a Length
+  ;; committed after a Start, before a render, keeps the length typed
+  (let [c (op-cue (clip :a 1.0 4.0 :t1))
+        trim #(model/apply-op %1 (merge {:op :trim-end :clip-id :a} %2) q)
+        span #(let [a (first (:items %))] [(:timeline/start a) (:timeline/duration a)])]
+    (is (= [1.0 2.0] (span (trim c {:length 2.0}))))
+    (is (= [5.0 2.0] (span (-> c
+                                (model/apply-op {:op :move-clips :clip-ids #{:a} :start 5.0} q)
+                                (trim {:length 2.0}))))
+        "from the start it has now")
+    (is (= [1.0 2.0] (span (trim c {:length 2.0 :to 9.0}))) "a length wins over an end")
+    (is (= [1.0 model/min-clip-length] (span (trim c {:length 0.0}))) "at least min-clip-length")
+    (is (identical? c (trim c {:length ##Inf})) "a length that isn't finite changes nothing")))
+
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
     (dotimes [_ 100]
@@ -475,6 +491,8 @@
   (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 1.0})))
   (is (= "Move 3 Clips" (model/op-label {:op :move-clips :clip-ids #{:a :b :c} :delta 1.0})))
   (is (= "Move Clip to Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 0.0 :to-track :t})))
+  (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :start 2.0 :to-track :t}))
+      "a start moves it, so it isn't only a change of track")
   (is (= "Trim Clip" (model/op-label {:op :trim-start})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))

@@ -650,25 +650,37 @@
     #(ui/fire-drag-detected! row)))
 
 (deftest ^:os-specific a-list-drag-whose-content-is-hidden-drops-in-its-own-list-test
-  ;; Lane E's review fixes: a list reads from a drag's payload which list it
-  ;; started in. A platform may hide the content until the drop: then the
-  ;; row that started the drag supplies it (drag-drop-cell/start-drag!)
+  ;; A list reads from a drag's payload which list it started in
+  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #7), so it
+  ;; must read it where a platform hides the content until the drop too:
+  ;; from the row that started the drag (drag-drop-cell/start-drag!)
   (let [[a b c] [(effect :scale) (effect :intensity) (effect :rotation)]
         hidden (doto (ClipboardContent.)
                  (.put (key (first (list-dnd/drag-content [:effect-chain 0 0] (:id c)))) nil))]
     (effect-cells! {[0 0] [a b c]})
     (show-effects-cell! 0 0)
     (ui/wait-for! #(= ["Scale" "Intensity" "Rotation"] (shown-names)))
-    (let [rows (effect-rows)]
-      (e-start-list-drag! (rows "Rotation"))
+    (let [rows (effect-rows)
+          row (rows "Rotation")
+          scene (ui/on-fx-thread #(.getScene ^Node row))
+          kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::drag-drop-cell/active-drag)))
+          marked? #(ui/on-fx-thread (fn [] (.contains (.getStyleClass ^Node row) "chain-item-dragging")))]
+      (e-start-list-drag! row)
       (ui/wait-for! #(= #{(:id c)} (set (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids]))))
+      (is (kept?) "the scene keeps the row's drag, for a drop that hides the content")
+      (ui/wait-for! marked?)
       (testing "another row as its gesture source: no drag of this list's to read"
         (is (= {:accepted? false :completed? false}
                (ui/fire-drop! (rows "Scale") hidden 20 2 :mode TransferMode/MOVE :gesture-source (rows "Intensity")))))
       (testing "the row that started it: dropped before Scale"
         (is (:completed? (ui/fire-drop! (rows "Scale") hidden 20 2 :mode TransferMode/MOVE
-                                        :gesture-source (rows "Rotation"))))
-        (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids)))))))
+                                        :gesture-source row)))
+        (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids))))
+      (testing "its drag-done ends the drag (list-dnd's end-drag!): the scene keeps none, and the row isn't marked"
+        (ui/fire-drag-done! row TransferMode/MOVE)
+        (is (not (kept?)))
+        (ui/wait-for! #(not (marked?)))
+        (is (nil? (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))))))
 
 (deftest a-reopened-list-keeps-its-rows-and-deletes-in-its-cell-test
   ;; Plans 04, 33 and 34 together (overview: "04/33/34 list -> 36 cache"):

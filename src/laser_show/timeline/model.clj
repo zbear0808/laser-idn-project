@@ -672,7 +672,13 @@
   (case op
     :move-clips (move-clips cue o snap-opts)
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    :trim-end (update cue :items update-items-by-id #{(:clip-id o)} #(trim-end % (:to o) snap-opts))
+    ;; A :length ends the clip that far from where it starts now, so a
+    ;; Length sent with a Start before a render keeps the length typed
+    :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
+                      #(trim-end % (if-some [length (:length o)]
+                                     (+ (double (or (clip-start %) 0.0)) (double length))
+                                     (:to o))
+                                 snap-opts))
     :delete-clips (update cue :items #(remove-ids (or % []) (set (:clip-ids o))))
     :duplicate-clips (duplicate-clips cue o)
     :add-clip (let [track-id (insert-track (:tracks cue []) (:track-id o))
@@ -815,16 +821,19 @@
   "The keys an op gives a time, a length or a tempo in (and :move-effect its
    index, :to): each must be nil or a number (finite-numbers?). A new op's
    timing key goes here, so text there is refused too. Only an op's
-   top-level values are checked: a timing number nested deeper, such as
-   :add-take's :take or :quantize's :pass :span, needs the op's own check."
+   top-level values are checked: a timing number nested deeper needs the
+   op's own check, as ops the performance-recording plan adds will, its
+   :add-take :take and :quantize :pass :span (on branch
+   performance-recording/plan, plans/2026-12-02-performance-recording@a29a4ec5)."
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
 (defn- finite-numbers?
   "Is every number at op's top level finite, and each of its timing-keys
-   nil or a number? A NaN or an infinity under any key (:at, :grid, :index,
-   :fps as well as the timing-keys), or text where a time belongs, would
-   go into the show as it is, or throw. No op has a non-finite number for
-   a reason."
+   nil or a number? A NaN or an infinity under any key, :index or :fps as
+   well as the timing-keys (and the times the performance-recording
+   plan's ops keep under keys of their own, :split-clips :at, :comp :end
+   and :quantize :grid), or text where a time belongs, would go into the
+   show as it is, or throw. No op has a non-finite number for a reason."
   [op]
   (and (every? (fn [v] (or (not (number? v)) (Double/isFinite (double v)))) (vals op))
        (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
@@ -853,9 +862,9 @@
 
 (defn op-label
   "Undo label for an op, e.g. \"Move Clip\", \"Move 3 Clips\", \"Delete Track\"."
-  [{:keys [op clip-ids track-ids to-track delta] :as _op}]
+  [{:keys [op clip-ids track-ids to-track delta start] :as _op}]
   (case op
-    :move-clips (if (and to-track (zero? (double (or delta 0.0))))
+    :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
                   (str "Move " (n-clips (count clip-ids)) " to Track")
                   (str "Move " (n-clips (count clip-ids))))
     (:trim-start :trim-end) "Trim Clip"

@@ -108,7 +108,7 @@
                                       :floor model/min-clip-length
                                       :event-for (fn [v]
                                                    (op-event show-id {:op :trim-end :clip-id (:id clip)
-                                                                      :to (+ (model/clip-start clip) v)
+                                                                      :length v
                                                                       :snap? false}))})
                         :grid-pane/row 1 :grid-pane/column 1)]}
      (field-label "Track")
