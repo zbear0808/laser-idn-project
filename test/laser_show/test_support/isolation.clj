@@ -1,0 +1,60 @@
+(ns laser-show.test-support.isolation
+  "Keeps tests and probes off the user's own files: the rig file
+   (state.persistent/default-rig-file, the laser-show.rig-file JVM property)
+   and the add-ons folder (output.addons/addons-dir, laser-show.addons-dir)
+   go to fresh temp folders, each unless its property is set already, by a
+   -J-D flag or an earlier call. The test runner's -main and laser-show.probe
+   isolate their JVM for good (isolate!). ui-test.fixtures/with-app isolates
+   each test and then clears what it set (isolated), so a REPL that runs UI
+   tests keeps its own setting."
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str])
+  (:import [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]))
+
+(defn- temp-dir
+  ^java.io.File [prefix]
+  (doto (.toFile (Files/createTempDirectory prefix (make-array FileAttribute 0)))
+    (.deleteOnExit)))
+
+(defn isolate-rig-file!
+  "Point the JVM property laser-show.rig-file (state.persistent/default-rig-file)
+   at a fresh temp folder unless it is set, so no test can reach the user's
+   own rig file (~/LaserShowProjects/rig.edn). The path it set, or nil when
+   the property was set already."
+  []
+  (when (str/blank? (System/getProperty "laser-show.rig-file"))
+    (let [path (str (io/file (temp-dir "laser-show-test-rig") "rig.edn"))]
+      (System/setProperty "laser-show.rig-file" path)
+      path)))
+
+(defn isolate-addons-dir!
+  "Point the JVM property laser-show.addons-dir (output.addons/addons-dir) at
+   a fresh temp folder unless it is set, so no test can reach the user's own
+   add-ons (~/LaserShowProjects/addons). The folder itself isn't made: a
+   missing one is what a machine without add-ons has. The path it set, or
+   nil when the property was set already."
+  []
+  (when (str/blank? (System/getProperty "laser-show.addons-dir"))
+    (let [path (str (io/file (temp-dir "laser-show-test-addons") "addons"))]
+      (System/setProperty "laser-show.addons-dir" path)
+      path)))
+
+(defn isolate!
+  "isolate-rig-file! and isolate-addons-dir!: {property path} of those it set."
+  []
+  (let [rig (isolate-rig-file!)
+        addons (isolate-addons-dir!)]
+    (cond-> {}
+      rig (assoc "laser-show.rig-file" rig)
+      addons (assoc "laser-show.addons-dir" addons))))
+
+(defn isolated
+  "(f) with the rig file and the add-ons folder isolated (isolate!), then
+   the properties that set cleared again."
+  [f]
+  (let [set-here (isolate!)]
+    (try
+      (f)
+      (finally
+        (run! #(System/clearProperty %) (keys set-here))))))

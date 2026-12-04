@@ -18,6 +18,7 @@
             [laser-show.app :as app]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.history :as history]
+            [laser-show.test-support.isolation :as isolation]
             [laser-show.ui-test.testfx :as ui])
   (:import [org.testfx.util WaitForAsyncUtils]))
 
@@ -155,7 +156,9 @@
    hardware or network services) and unmounts it after the test. The
    starter state, a test's own (app/start-test!) too, has its main window
    inside the headless screen (headless-window, fitted). No real Carabiner
-   connection can be made meanwhile (no-real-carabiner).
+   connection can be made meanwhile (no-real-carabiner), and the rig file
+   and the add-ons folder are temp folders unless the JVM has its own
+   (isolation/isolated: the test runner's, or a REPL's -J-D flags).
 
    What the FX thread throws from the mount to the unmount is an error of
    the test, with its screenshot while the app is mounted
@@ -166,17 +169,18 @@
   (let [starter @#'app/starter-state
         report t/report
         tested (atom nil)]
-    (with-redefs [bc/connect no-real-carabiner
-                  app/starter-state #(fitted (starter))]
-      (log-fx-errors! (take-fx-errors!) "between tests")
-      (app/start-test!)
-      (try
-        (ui/sync-fx!)
-        (binding [t/report (fx-errors-fail-the-test (screenshot-on-failure report (atom false)) tested)]
-          (tests))
-        (finally
-          (app/stop!)
-          (report-unmount-errors! report @tested))))))
+    (isolation/isolated
+     #(with-redefs [bc/connect no-real-carabiner
+                    app/starter-state (fn [] (fitted (starter)))]
+        (log-fx-errors! (take-fx-errors!) "between tests")
+        (app/start-test!)
+        (try
+          (ui/sync-fx!)
+          (binding [t/report (fx-errors-fail-the-test (screenshot-on-failure report (atom false)) tested)]
+            (tests))
+          (finally
+            (app/stop!)
+            (report-unmount-errors! report @tested)))))))
 
 (defn with-clock
   "Call (f at-ms) while a thread ticks the show clock every 16 ms, as the
