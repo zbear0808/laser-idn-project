@@ -329,6 +329,11 @@
   [context]
   (boolean (some #(= :record (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
 
+(defn capture-bound?
+  "Has Capture a learned control ({:type :capture} in the trigger map)?"
+  [context]
+  (boolean (some #(= :capture (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
+
 (defn- unguarded-recorded-clips
   "The recorded voice clips among items whose vibe didn't allow the
    audience: the clips Q-R9 may mark."

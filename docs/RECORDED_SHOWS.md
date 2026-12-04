@@ -16,13 +16,14 @@ Ids in the examples are short names; in a show they are uuids. `[s e)` is a wind
          {:id k1 :name "Take 1" :spans [[0.0 16.0]]
           :recorded {:session rec-1 :pass 1 :ended :wrap}}                             ; a take a pass made
          {:id k2 :name "Take 2" :spans [[0.0 8.0] [16.0 24.0]] :recorded {:session rec-1 :pass 2 :ended :stop}}
-         {:id k3 :name "Take 3" :spans []}]}                                            ; an inserted, empty lane
+         {:id k3 :name "Take 3" :spans []}                                              ; an inserted, empty lane
+         {:id k4 :name "Capture" :spans [[24.0 32.0]] :recorded {:session cap-1 :pass 1}}]}  ; a Capture (R2): no :ended
 ```
 
 - `:takes` is on leaf tracks only, top to bottom; absent means no lanes. A folder never has one.
 - A take's `:id` is unique on its track. `:name` is text; a take without one shows as "Take n" by its place.
 - `:spans` are what the take covers, silence included. Normal form: sorted, disjoint, touching spans merged, each `[s e]` two numbers with `s ≥ 0` and `e − s` at least 1/16 beat. They always cover the take's items.
-- `:recorded` is on a take a pass made: its session, its pass number, and how the pass ended (`:wrap :jump :stop :punch-out :paused`). A Kept take, an inserted lane and a duplicated take have none.
+- `:recorded` is on a take a pass made: its session, its pass number, and how the pass ended (`:wrap :jump :stop :punch-out :paused`). A take Capture made has its own session id, pass 1 and no `:ended`, and is named "Capture". A Kept take, an inserted lane and a duplicated take have none.
 - `:takes-shown?` is `true` or absent. It is saved, but it is never an undo step and never an unsaved change, as a folder's `:collapsed?` and a track's `:muted?` aren't.
 - `:record` is the record phase's: the inputs the track records. Arming is session state and never saved.
 
@@ -100,4 +101,4 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 
 ## The Record binding
 
-A show's input bindings (`[:config :input :trigger-map]`, saved with the show) can hold Record's learned control as the action `{:type :record}`, for example `{{:source :osc :id :record} {:type :record}}`: its press toggles Record (`laser-show.events.handlers.recording`), timed by the input; its release does nothing. A build from before recording plays nothing for it, as for any action it doesn't know. Record's arm, its session and its log are session state under `[:recording]`, never saved.
+A show's input bindings (`[:config :input :trigger-map]`, saved with the show) can hold Record's learned control as the action `{:type :record}`, for example `{{:source :osc :id :record} {:type :record}}`: its press toggles Record (`laser-show.events.handlers.recording`), timed by the input; its release does nothing. A build from before recording plays nothing for it, as for any action it doesn't know. Capture's learned control is the action `{:type :capture}` in the same map: its press keeps what was just played as a take (performance recording R2); its release does nothing. A build without Capture plays nothing for it. Record's arm, its session, its log and Capture's always-on log are session state under `[:recording]`, never saved.

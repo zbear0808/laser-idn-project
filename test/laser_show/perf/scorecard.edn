@@ -37,6 +37,10 @@
                   ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
                   :tick-show 1750357
+                  ;; The plain show with no session and a 2,000-entry
+                  ;; always-on log (PR-R R2): counted on macOS arm64 only,
+                  ;; 2026-12-04, in the commit that adds it
+                  :tick-capture 719640
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
                   :projector-frame 11946

@@ -286,11 +286,15 @@
     (is (nil? (get-in off [:chains :shows s1 :timeline/chase])) "normalizing turned its sync off (it needs a BPM)")
     (is (= :stop (get-in off [:recording :session :stop :why])) "wrap-capture sees it")))
 
-(deftest wrap-capture-changes-nothing-without-a-session-test
+(deftest wrap-capture-logs-for-capture-without-a-session-test
   (let [w (rh-world)
-        s (rh-run w {:event/type :vibe/press :role :hit :input-time 100500})]
-    (is (identical? (:recording w) (:recording s)))
-    (is (nil? (recording/session s)))))
+        s (rh-run w {:event/type :vibe/press :role :hit :input-time 100500})
+        settled (rh-run s {:event/type :timeline/set-cursor-beat :show-id s1 :beat 4.0})]
+    (is (nil? (recording/session s)))
+    (is (= [:press :vibe-change :voice-start] (mapv :kind (get-in s [:recording :log])))
+        "R2: the always-on log keeps what was played, for Capture")
+    (is (identical? (get-in s [:recording :log]) (get-in settled [:recording :log]))
+        "an event that touches neither the playback nor the vibe engine logs nothing")))
 
 (deftest exit-waits-for-the-take-test
   (let [s (record (rh-world) {:beats 0.0 :running? false})
@@ -313,3 +317,139 @@
         "the show lock lets :timeline/apply-op through (only Undo is refused): its own step after the take")
     (is (seq hit-lane))
     (is (every? #(= 9.0 (:timeline/start %)) hit-lane) "9.1 on the 1/16 grid")))
+
+
+;; Capture (R2)
+
+(defn- cap-g ^double [t] (/ (- (double t) 80000.0) 500.0))
+
+(defn- cap-play
+  "[state cap]: state after each [t event] through the pipeline, the
+   capture runtime stepped after each, as the clock does within a tick."
+  [state steps]
+  (reduce (fn [[s cap] [t event]]
+            (let [s' (rh-run s (assoc event :input-time t) t stopped-clock)]
+              [s' (recording/capture-step cap s' {:global {:effective-beats (cap-g t)}} t t)]))
+          [state (recording/capture-step nil state {:global {:effective-beats (cap-g 89000)}} 89000 89000)]
+          steps))
+
+(defn- cap-taps [& ts]
+  (mapcat (fn [t] [[t {:event/type :vibe/press :role :hit}] [(+ t 100) {:event/type :vibe/release :role :hit}]]) ts))
+
+(defn- capture!
+  "Capture at wall t through the pipeline, from event (default the
+   editor's button), :show-clock/read answered from cap at t."
+  ([sc t] (capture! sc t {:event/type :recording/capture :show-id s1} {}))
+  ([[state cap] t event runs]
+   (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
+         read (:show-clock/read effects)]
+     (is (true? (:capture? read)) "it reads the capture stamps")
+     (if read
+       (rh-run (or (:state effects) state)
+               (assoc (:on-read read) :clock (recording/capture-clock {:capture cap :global {:effective-beats (cap-g t)} :runs runs}))
+               t stopped-clock)
+       (or (:state effects) state)))))
+
+(defn- lane-presses [state]
+  (mapv :timeline/start (filter #(and (= :press (:type %)) (:take-id %) (= t-hit (:track-id %))) (get-in state [:chains :shows s1 :items]))))
+
+(deftest capture-stopped-is-one-undo-step-test
+  (let [sc (cap-play (rh-world) (cap-taps 100750 101500))
+        before (first sc)
+        s (capture! sc 102000)]
+    (is (= [9.5 11.0] (lane-presses s)) "global 41.5 and 43.0, their bar 40 at the cursor's bar 8")
+    (is (= ["Capture"] (undo-labels s)))
+    (is (= (:playback before) (:playback s)) "the show isn't started: Capture lights nothing")
+    (is (= (:vibe-runtime before) (:vibe-runtime s)))
+    (is (= (:timing before) (:timing s)) "nor changes the BPM")
+    (is (= (get-in before [:chains :shows s1 :items]) (get-in (rh-run s {:event/type :edit/undo}) [:chains :shows s1 :items]))
+        "Undo takes it back (the takes shown stay shown: a live field, 03 §13)")))
+
+(deftest capture-playing-at-the-shows-beat-test
+  (let [run #uuid "00000000-0000-4000-8000-0000000000c1"
+        [state cap] (cap-play (rh-world) (cap-taps 100750 101500))
+        state (-> state
+                  (assoc-in [:playback :active-cues [:show s1]] {:run run :timeline? true :start-beat 0.0})
+                  (assoc-in [:playback :playing?] true))
+        s (capture! [state cap] 102000 {:event/type :recording/capture :show-id s1} {run {:accumulated-beats 21.0}})]
+    (is (= [18.5 20.0] (lane-presses s)) "the show at 21.0 while the global clock is at 44: 41.5 and 43.0 at 18.5 and 20.0")
+    (is (= (:playback state) (:playback s)) "the show plays on as it was")))
+
+(deftest capture-empty-window-test
+  (let [sc (cap-play (rh-world) [])
+        s (capture! sc 102000)]
+    (is (= "Nothing to capture yet: play the pads, then Capture." (notice s)))
+    (is (= (get-in (first sc) [:chains :shows s1]) (get-in s [:chains :shows s1])))
+    (is (empty? (undo-labels s)))))
+
+(deftest capture-the-windows-end-test
+  (let [sc (cap-play (rh-world) (cap-taps 100750))
+        late (+ 100750 recording/capture-window-ms 1)
+        s (capture! sc late)]
+    (is (= "Nothing to capture yet: play the pads, then Capture." (notice s))
+        "a press older than the window is no longer kept")
+    (is (= [9.5] (lane-presses (capture! sc (+ 100750 recording/capture-window-ms -1000))))
+        "inside it, it is")))
+
+(deftest capture-with-record-quantization-and-the-lock-test
+  (let [sc (cap-play (-> (rh-world)
+                         (assoc-in [:ui :timeline-prefs :quantize :record] 1.0)
+                         (assoc-in [:ui :show-lock?] true))
+                     (cap-taps 100750 101500))
+        s (capture! sc 102000)]
+    (is (= ["Capture" "Record Quantization"] (undo-labels s)) "Record Quantization as its own step, the lock on")
+    (is (= [10.0 11.0] (lane-presses s)) "9.5 to the beat grid (a half goes up)")))
+
+(deftest capture-from-a-learned-control-test
+  (let [k {:source :osc :id :capture}
+        sc (cap-play (assoc-in (rh-world) [:config :input :trigger-map k] {:type :capture}) (cap-taps 100750 101500))
+        trigger {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :capture :timestamp 102000}}
+        effects (events/handle-event-pipeline (assoc trigger :state (first sc) :time 102000))
+        s (capture! [(or (:state effects) (first sc)) (second sc)] 102000 (:dispatch effects) {})]
+    (is (= :recording/capture (:event/type (:dispatch effects))))
+    (is (= [9.5 11.0] (lane-presses s)) "the editor's show")
+    (is (= ["Capture"] (undo-labels s)) "its continuation is a new event, so it gets its undo step")))
+
+(deftest capture-refused-while-recording-test
+  (let [[state cap] (cap-play (rh-world) (cap-taps 100750))
+        s (capture! [(record state) cap] 102000)]
+    (is (= "Stop recording first: Capture keeps what you played without Record." (notice s)))))
+
+(deftest clear-capture-control-test
+  (let [k {:source :osc :id :capture}
+        s (rh-run (-> (rh-world) (assoc-in [:config :input :trigger-map k] {:type :capture})
+                      (assoc-in [:config :input :trigger-map {:source :osc :id :record}] {:type :record}))
+                  {:event/type :recording/clear-control :action :capture})]
+    (is (= {{:source :osc :id :record} {:type :record}} (get-in s [:config :input :trigger-map])))
+    (is (= ["Clear Capture Control"] (undo-labels s)))))
+
+(defn- rh-with-show
+  "state with rh-world's show, editor, cursor and arm put back (after New)."
+  [state]
+  (let [w (rh-world)]
+    (-> state
+        (assoc-in [:chains :shows s1] (get-in w [:chains :shows s1]))
+        (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
+        (assoc-in [:ui :timeline-editor s1 :cursor-beat] 8.0)
+        (assoc-in [:recording :armed s1] #{t-hit t-vibe}))))
+
+(deftest capture-after-new-test
+  (let [[state cap] (cap-play (rh-world) (cap-taps 100750 101500))
+        seq-before (get-in state [:recording :next-seq])
+        fresh (rh-run state {:event/type :file/new-project :force? true})
+        _ (is (<= seq-before (get-in fresh [:recording :next-seq])) "seqs keep counting across New")
+        [s2 cap2] (reduce (fn [[s c] [t event]]
+                            (let [s' (rh-run s (assoc event :input-time t) t stopped-clock)]
+                              [s' (recording/capture-step c s' {:global {:effective-beats (cap-g t)}} t t)]))
+                          [(rh-with-show fresh) cap]
+                          (cap-taps 104750))
+        s (capture! [s2 cap2] 106000)]
+    (is (= [9.5] (lane-presses s)) "global 49.5, its bar 48 at the cursor's bar 8")))
+
+(deftest capture-again-after-undo-test
+  (let [sc (cap-play (rh-world) (cap-taps 100750 101500))
+        s (capture! sc 102000)
+        undone (rh-run s {:event/type :edit/undo})
+        again (capture! [undone (second sc)] 102100)]
+    (is (= [] (lane-presses undone)))
+    (is (= [9.5 11.0] (lane-presses again)) "the undone take's mark no longer counts")))
