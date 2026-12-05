@@ -206,26 +206,78 @@
           vc (first (filter #(= :vibe-change (:kind %)) (a-log s)))]
       (is (= [:vibe-2 :select false] ((juxt :to :src :pulse?) vc))))))
 
+(defn- look-cause-world
+  "a-fresh-world with looks: vibe-1's FX set Hue [1 3], its flash's Strobe
+   [2 3], vibe-2's FX set Scale [0 3], and Spin [3 3], in no vibe yet; VIBE
+   records the look too."
+  []
+  (-> (a-fresh-world)
+      (assoc-in [:chains :effect-chains [0 3]] {:name "Scale" :items [{:effect-id :scale}] :active? false})
+      (assoc-in [:chains :effect-chains [1 3]] {:name "Hue" :items [{:effect-id :hue-shift}] :active? false})
+      (assoc-in [:chains :effect-chains [2 3]] {:name "Strobe" :items [{:effect-id :intensity}] :active? false})
+      (assoc-in [:chains :effect-chains [3 3]] {:name "Spin" :items [{:effect-id :rotation}] :active? false})
+      (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])
+      (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [[2 3]])
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
+      (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:vibe :fx})))
+
+(defn- look-logged
+  "[kind cell by vibe vibe-name cause] of each look entry event logs on
+   state at wall t: cause is the kind of the entry that caused it, :self
+   when it is its own (02a §2)."
+  [state event t]
+  (let [new (drop (count (a-log state)) (a-log (a-run state event t)))
+        by-seq (into {} (map (juxt :seq identity)) new)]
+    (vec (for [e new :when (#{:fx-on :fx-off} (:kind e))]
+           [(:kind e) (:cell e) (:by e) (:vibe e) (:vibe-name e)
+            (if (= (:cause e) (:seq e)) :self (:kind (by-seq (:cause e))))]))))
+
 (deftest look-set-changes-logged-test
-  (let [w (-> (a-fresh-world)
-              (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})
-              (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
-              (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:vibe :fx})
-              (a-run {:event/type :vibe/select :vibe :vibe-1} 99000))
-        s (-> (a-recording w)
-              (a-run {:event/type :vibe/press :role :vibe} 101000)
-              (a-run {:event/type :vibe/release :role :vibe} 101050))
-        on (first (filter #(= :fx-on (:kind %)) (a-log s)))]
-    (is (= {:cell [0 3] :by :set :vibe :vibe-2 :vibe-name "Lines"} (select-keys on [:cell :by :vibe :vibe-name])))
-    (is (= (:seq (first (filter #(= :vibe-change (:kind %)) (a-log s)))) (:cause on)) "the change's stamp")
-    (let [dark (a-press s :blackout 102000)]
-      (is (= [[0 3] "Lines"] ((juxt :cell :vibe-name) (first (filter #(= :fx-off (:kind %)) (a-log dark)))))))
-    (testing "without a route that takes :fx, no look entries"
-      (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
-                                      {:event/type :vibe/select :vibe :vibe-1} 99000))
-                  (a-run {:event/type :vibe/press :role :vibe} 101000)
-                  (a-run {:event/type :vibe/release :role :vibe} 101050))]
-        (is (not-any? #(#{:fx-on :fx-off} (:kind %)) (a-log s)))))))
+  (let [w (a-run (look-cause-world) {:event/type :vibe/select :vibe :vibe-1} 99000)
+        rec (a-recording w)
+        flash-held (a-press rec :flash 100500)]
+    (testing "the look set when Record starts, each cell with its chain then"
+      (is (= {[1 3] {:by :set :chain (get-in w [:chains :effect-chains [1 3]]) :vibe :vibe-1 :vibe-name "Shapes"}}
+             (get-in rec [:recording :session :look]))))
+    (testing "04 §12.1's causes, each entry naming the vibe the event left current"
+      (doseq [[cause state event expected]
+              [["HIT, which makes the first vibe current" (a-recording (look-cause-world))
+                {:event/type :vibe/press :role :hit :input-time 100500}
+                [[:fx-on [1 3] :set :vibe-1 "Shapes" :press]]]
+               ["FLASH held" rec {:event/type :vibe/press :role :flash :input-time 100500}
+                [[:fx-on [2 3] :flash :vibe-1 "Shapes" :press]]]
+               ["FLASH let go" flash-held {:event/type :vibe/release :role :flash :input-time 100700}
+                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+               ["VIBE" (a-run rec {:event/type :vibe/press :role :vibe} 101950) {:event/type :vibe/release :role :vibe}
+                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+               ["select" rec {:event/type :vibe/select :vibe :vibe-2}
+                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+               ["auto-advance" (update rec :vibe-runtime assoc :rotation :armed :auto? true)
+                {:event/type :vibe/advance :reason :flash :from :vibe-1}
+                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+               ["release-all" flash-held {:event/type :vibe/release-all}
+                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+               ["the watchdog" flash-held
+                {:event/type :vibe/release :role :flash :reason :watchdog :pulse (get-in flash-held [:playback :pulses :flash :id])}
+                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+               ["reconcile, after an edit of the vibe's FX set" rec {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell [3 3]}
+                [[:fx-on [3 3] :set :vibe-1 "Shapes" :self]]]
+               [":effects/toggle-cell off" rec {:event/type :effects/toggle-cell :col 1 :row 3}
+                [[:fx-off [1 3] nil :vibe-1 "Shapes" :self]]]
+               [":effects/toggle-cell on again" (a-run rec {:event/type :effects/toggle-cell :col 1 :row 3} 101000)
+                {:event/type :effects/toggle-cell :col 1 :row 3}
+                [[:fx-on [1 3] :set :vibe-1 "Shapes" :self]]]
+               ["BLACKOUT" rec {:event/type :vibe/press :role :blackout}
+                [[:fx-off [1 3] nil :vibe-1 "Shapes" :blackout]]]
+               ["BLACKOUT's release" (a-press rec :blackout 101000) {:event/type :vibe/press :role :blackout}
+                [[:fx-on [1 3] :set :vibe-1 "Shapes" :blackout]]]]]
+        (is (= expected (look-logged state event 102000)) cause))))
+  (testing "without a route that takes :fx, no look entries"
+    (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
+                                    {:event/type :vibe/select :vibe :vibe-1} 99000))
+                (a-run {:event/type :vibe/press :role :vibe} 101000)
+                (a-run {:event/type :vibe/release :role :vibe} 101050))]
+      (is (not-any? #(#{:fx-on :fx-off} (:kind %)) (a-log s))))))
 
 
 ;; Stamps (02a §3)
@@ -696,13 +748,20 @@
                (c-record 8.0))
         w0 (assoc-in w0 [:state :recording :session :master-cell] [0 3])
         step (fn [w faders] (let [now (+ (:now w) tick-ms)
-                                  {:keys [runtime]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
-                              (assoc w :rt runtime :now now)))
+                                  {:keys [runtime reports]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
+                              (-> (assoc w :rt runtime :now now)
+                                  (update :passes-ended (fnil into []) (filter #(= :recording/pass-ended (:event/type %))) reports))))
         w (reduce step w0 (concat (repeat 10 {:slider-1 0.2 :slider-2 0.5}) (repeat 10 {:slider-1 0.2 :slider-2 0.7})))
         samples (get-in w [:rt :recording :passes 1 :samples])]
     (is (= [1.0] (map second (:slider-1 samples))) "slot 1 samples 1.0 while the Master is off, and a still fader once")
     (is (= [0.5 0.7] (map second (:slider-2 samples))))
-    (is (nil? (get-in w [:state :recording :samples])) "nothing in app state")))
+    (is (nil? (get-in w [:state :recording :samples])) "nothing in app state")
+    (testing "the pass closed: each slot ends with its last value at the span's end, a still one with its first and last only"
+      (let [w (reduce step (c-stop w) (repeat 20 {:slider-1 0.2 :slider-2 0.7}))
+            {[_ end] :span ended-samples :samples} (first (:passes-ended w))]
+        (is (number? end) "the pass was reported")
+        (is (= [[1.0 1.0] end] [(map second (:slider-1 ended-samples)) (first (last (:slider-1 ended-samples)))]))
+        (is (= [[0.5 0.7 0.7] end] [(map second (:slider-2 ended-samples)) (first (last (:slider-2 ended-samples)))]))))))
 
 (deftest entries-before-the-first-tick-are-the-first-pass-carry-test
   (testing "a press between Record and the first tick (RECORD_FUZZ seed 85): its ends close the voices open at Record"
