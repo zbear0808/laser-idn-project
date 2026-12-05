@@ -51,6 +51,50 @@
     [1 (reduce (fn [tail r] [(ref-order r) tail]) nil (rseq k))]
     [0 (ref-order k)]))
 
+(defn- compare-refs
+  "(compare (ref-order a) (ref-order b)), without building either tuple."
+  ^long [a b]
+  (let [ia (rig/zone-index a)
+        ib (rig/zone-index b)
+        ca (cond ia 0 (keyword? a) 1 :else 2)
+        cb (cond ib 0 (keyword? b) 1 :else 2)]
+    (cond
+      (not (== ca cb)) (if (< ca cb) -1 1)
+      (== 0 ca) (compare (long ia) (long ib))
+      (== 1 ca) (let [c (compare (or (namespace a) "") (or (namespace b) ""))]
+                  (if (zero? c) (compare (name a) (name b)) c))
+      :else (compare (str a) (str b)))))
+
+(defn compare-keys
+  "(compare (key-order a) (key-order b)), without building either tuple:
+   single refs before vector keys, vector keys ref by ref, a key that is
+   the start of another first. Each laser and the preview sort every cue's
+   keys each tick."
+  ^long [a b]
+  (let [va (vector? a)
+        vb (vector? b)]
+    (cond
+      (and va vb) (let [na (count a) nb (count b)]
+                    (loop [i 0]
+                      (cond
+                        (and (== i na) (== i nb)) 0
+                        (== i na) -1
+                        (== i nb) 1
+                        :else (let [c (compare-refs (nth a i) (nth b i))]
+                                (if (zero? c) (recur (inc i)) c)))))
+      va 1
+      vb -1
+      :else (compare-refs a b))))
+
+(defn in-key-order
+  "coll in the key-order of (kf x), as (sort-by (comp key-order kf) coll)
+   puts it (both sorts are stable), with no tuples built: a coll of one or
+   none as it is."
+  [kf coll]
+  (if (next coll)
+    (sort (fn [x y] (compare-keys (kf x) (kf y))) coll)
+    coll))
+
 
 ;; Contributions and pictures
 
@@ -85,7 +129,7 @@
                       :frame f
                       :region (region-of (map #(nth % 1) entries))
                       :side (agreed (map #(nth % 2) entries))})))))
-       (sort-by (comp key-order first :keys))
+       (in-key-order (comp first :keys))
        vec))
 
 (defn merge-pictures
