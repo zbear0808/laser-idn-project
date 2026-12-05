@@ -210,7 +210,7 @@
               elapsed (- (timing/nanotime) start)
               error (- elapsed 10000000)]
           (swap! results conj error)))
-      (let [avg-error-us (quot (/ (reduce + @results) (count @results)) 1000)]
+      (let [avg-error-us (long (quot (/ (reduce + @results) (count @results)) 1000))]
         (println (format "Thread/sleep(10ms) average error: %dμs" avg-error-us))))
     
     ;; Test precise-sleep precision
@@ -221,7 +221,7 @@
               elapsed (- (timing/nanotime) start)
               error (- elapsed 10000000)]
           (swap! results conj error)))
-      (let [avg-error-us (quot (/ (reduce + @results) (count @results)) 1000)]
+      (let [avg-error-us (long (quot (/ (reduce + @results) (count @results)) 1000))]
         (println (format "precise-sleep-ms(10ms) average error: %dμs" avg-error-us))))
     
     (println "=================================\n")))
