@@ -625,6 +625,16 @@
 
 (defn- c-stop [w] (update w :state recording/stop-session {} (+ (:now w) o-ms)))
 
+(defn- c-record-now
+  "w with Record pressed now, the show as it is (playing, or stopped),
+   answered as the clock answers it: its global beats and runs, with a
+   running clock when running? (a count-in needs one)."
+  [w running?]
+  (assoc w :state (:state (recording/start-plan (:state w) s1
+                                                {:beats (show-time/global-beats (:rt w)) :running? running?
+                                                 :now-ms (+ (:now w) o-ms) :runs (:runs (:rt w))}
+                                                {:input-time (+ (:now w) o-ms)}))))
+
 (defn- passes [w] (mapv (juxt :pass :span :ended :loop?) (filter #(= :recording/pass-ended (:event/type %)) (:reports w))))
 
 (defn- spans-close? [expected actual]
@@ -677,6 +687,38 @@
                 (c-record 18.0) (c-for 9500) c-stop (c-for 400))]
       (is (spans-close? [[1 [16.0 24.0] :wrap true] [2 [16.0 24.0] :wrap true] [3 [16.0 19.0] :stop false]] (passes w))
           (pr-str (passes w)))))
+  (let [punch-world #(c-world (-> (a-world)
+                                  (assoc-in [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0})
+                                  (assoc-in [:recording :settings :punch?] true)
+                                  (assoc-in [:ui :timeline-editor s1 :cursor-beat] %)))
+        play #(c-event % {:event/type :timeline/play :show-id s1})]
+    (testing "Punch, the loop off: Record while playing before the brace waits for it"
+      (let [w (-> (punch-world 8.0) play (c-for 1000) (c-record-now false) (c-for 8000))]
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "Record while playing inside the brace records from there"
+      (let [w (-> (punch-world 16.0) play (c-for 1000) (c-record-now false) (c-for 4000))]
+        (is (spans-close? [[1 [18.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "a count-in into the brace: the show starts on the bar line after it, the pass at the brace"
+      (let [w (-> (punch-world 8.0) (update :state assoc-in [:recording :settings :count-in] 1) (c-record-now true))
+            G (get-in w [:state :recording :session :start :at-global-beat])
+            w (c-for w 14000)]
+        (is (number? G) "it counts in")
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "the loop switched on mid-pass: the pass wraps at the brace, each cycle a pass"
+      (let [w (-> (punch-world 8.0) (c-record 8.0) (c-for 6000)
+                  (c-event {:event/type :timeline/toggle-loop :show-id s1}) (c-for 7000) c-stop (c-for 400))]
+        (is (spans-close? [[1 [16.0 24.0] :wrap false] [2 [16.0 24.0] :wrap true] [3 [16.0 18.0] :stop false]] (passes w))
+            (pr-str (passes w)))))
+    (testing "a brace behind the cursor, a zero-length one, or none: Record refuses (start-plan, recording-handlers-test)"
+      (doseq [[cursor brace] [[30.0 {:enabled? false :start 16.0 :duration 8.0}]
+                              [8.0 {:enabled? false :start 16.0 :duration 0.0}]
+                              [8.0 nil]]]
+        (let [state (-> (a-world)
+                        (assoc-in [:chains :shows s1 :loop] brace)
+                        (assoc-in [:recording :settings :punch?] true)
+                        (assoc-in [:ui :timeline-editor s1 :cursor-beat] cursor))]
+          (is (string? (:refusal (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms 0.0} {})))
+              (pr-str [cursor brace]))))))
   (testing "Stop before the pass opens (a count-in): no pass, the session ends"
     (let [w (-> (c-world (a-world))
                 (update :state assoc-in [:recording :settings :count-in] 1)
@@ -750,6 +792,35 @@
       (is (= [[1 :jump]] (map (juxt :pass :ended) reports)) "reported max-age-ms later"))
     (let [[rec'] (recording/clock-step rec state {:chase {}} {:wall-ms (+ 50.1 o-ms) :now-ms 50.1 :bpm 128.0})]
       (is (= :paused (get-in rec' [:passes 1 :ended])) "the deck stopped playing it"))))
+
+(deftest a-chased-show-ignores-punch-test
+  (testing "the reviewer's two cases: Punch on and a brace the loop left, on a show the CDJs drive; its deck decides, as before Punch read a brace with the loop off"
+    (let [K [:show s1]
+          base (-> (a-world)
+                   (assoc-in [:chains :shows s1 :timeline/chase] :djlink)
+                   (assoc-in [:recording :settings :punch?] true))
+          plan (fn [state] (:state (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms 0.0} {})))
+          r 0.0021333333
+          deck (fn [state from n]
+                 (reduce (fn [[rec _] i]
+                           (let [now (* 16.7 i)]
+                             (recording/clock-step rec state {:chase {K {:accumulated-beats (+ from (* r now)) :chase-id [:doc K 0]}}}
+                                                   {:wall-ms (+ now o-ms) :now-ms now :bpm 128.0})))
+                         [nil []]
+                         (range n)))]
+      (testing "a brace [0 8) and the deck at 32: one pass from 32 that stays open"
+        (let [state (plan (assoc-in base [:chains :shows s1 :loop] {:enabled? false :start 0.0 :duration 8.0}))
+              [rec reports] (deck state 32.0 60)]
+          (is (nil? (get-in state [:recording :session :punch])))
+          (is (= 1 (:current rec)))
+          (is (= 32.0 (get-in rec [:passes 1 :start])))
+          (is (empty? reports) "no :punch-out")))
+      (testing "a brace [16 24) and the deck playing from 8 through it: the pass goes on past 24"
+        (let [state (plan (assoc-in base [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0}))
+              [rec reports] (deck state 8.0 600)]
+          (is (= 1 (:current rec)) "still the first pass, past 24")
+          (is (< 28.0 (double (get-in rec [:last :pos]))))
+          (is (empty? reports)))))))
 
 (deftest beat-offset-at-pass-start-test
   (let [w (-> (c-world (a-world)) (c-for 1000) (c-record 8.0) (c-for 500))

@@ -51,16 +51,20 @@
 (defn- handle-toggle
   "Record: with no session, start one for the event's show; with one,
    stop it, whichever show the editor shows; while one is being written,
-   the notice. Through :show-clock/read, for the global beats."
+   the notice. Through :show-clock/read, for the global beats, or for the
+   runs (:capture?) when Punch needs to know where a playing show is
+   (recording/record-reads-position?)."
   [{:keys [state input-time] :as event}]
   (let [sess (recording/session state)
-        t (or input-time (h/current-time-ms event))]
+        t (or input-time (h/current-time-ms event))
+        show-id (event-show event)]
     (cond
       (and sess (:stop sess)) (h/show-notice state "Finishing the last take." :info)
       sess {:show-clock/read {:on-read {:event/type :recording/stop :input-time t}}}
-      (nil? (event-show event)) (h/show-notice state "Open a show in the timeline editor to record." :warning)
-      :else {:show-clock/read {:on-read (cond-> {:event/type :recording/start :show-id (event-show event) :t t}
-                                          input-time (assoc :input-time input-time))}})))
+      (nil? show-id) (h/show-notice state "Open a show in the timeline editor to record." :warning)
+      :else {:show-clock/read (cond-> {:on-read (cond-> {:event/type :recording/start :show-id show-id :t t}
+                                                  input-time (assoc :input-time input-time))}
+                                (recording/record-reads-position? state show-id) (assoc :capture? true))})))
 
 (defn- handle-start
   "Record starts (02 §7.1, recording/start-plan) at the clock's beats, or
