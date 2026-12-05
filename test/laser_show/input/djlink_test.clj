@@ -144,7 +144,7 @@
     (let [calls (atom [])
           [sent dispatch] (recorder)]
       (with-fake-beat-link calls
-        (with-redefs [djlink/start-device-finder! #(throw (BindException. "Address already in use"))]
+        (with-redefs [djlink/start-device-finder! #(throw (BindException. "Address already in use (a test's fake)"))]
           (djlink/submit! {:op :start :session :s1} dispatch)
           (is (eventually? #(seq (statuses sent))))
           (is (= {:event/type :djlink/status :session :s1 :connection :error :error djlink/port-in-use}
