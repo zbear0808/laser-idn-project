@@ -1,10 +1,11 @@
 (ns laser-show.ui-test.timeline-record-test
   "Record in the timeline editor (performance recording PR-R, 02-record.md
    §8 R1.5): Add performance tracks, Arm, Record and its count-in (the ●
-   blinking with the count-in's beats), a pass written as a take, ● REC
-   on the Perform tab, learning Record's control, the mark on a recorded
-   clip that now reaches the audience, F9, and Capture (R2): its button
-   and learning its control."
+   blinking with the count-in's beats), a pass written as a take, the
+   overlay drawing the pass's clips as they grow and leaving them as the
+   lanes draw them once written, ● REC on the Perform tab, learning
+   Record's control, the mark on a recorded clip that now reaches the
+   audience, F9, and Capture (R2): its button and learning its control."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
@@ -19,8 +20,9 @@
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.css PseudoClass]
-           [javafx.scene Node]
+           [javafx.scene Node SnapshotParameters]
            [javafx.scene.control Labeled MenuButton MenuItem]
+           [javafx.scene.image PixelFormat]
            [javafx.scene.input KeyCode]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -209,6 +211,111 @@
       (ui/wait-for! #(not (tr-pseudo? "#timeline-record" "count-in")))
       (is (not (tr-pseudo? "#timeline-record" "blink")))
       (ui/wait-for! #(= "0xfd3636ff" (tr-text-fill "#timeline-record"))))))
+
+(defn- tr-shown
+  "What the record overlay drew at its last redraw: [{:pass :spans}]."
+  []
+  (ui/on-fx-thread #(.get (.getProperties ^Node (ui/query "#timeline-record-overlay"))
+                          :laser-show.views.components.visual-editors.timeline.recording/shown)))
+
+(defn- tr-hit-log
+  "A HIT press at seq 1 and the voice it started at seq 2 (run :r1, the
+   cue at [0 0]), and with ended? its release and its decay's end."
+  [ended?]
+  (cond-> [{:seq 1 :t 0 :kind :press :role :hit :src :pad}
+           (assoc (recording/voice-entry (tr-state) :hit {:cell [0 0] :run :r1 :mode :decay}) :seq 2 :t 0 :cause 1)]
+    ended? (into [{:seq 3 :t 0 :kind :release :role :hit} {:seq 4 :t 0 :kind :voice-end :run :r1}])))
+
+(deftest overlay-draws-each-clip-as-it-grows-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        _ (events/write-state! assoc-in [:recording :log] (tr-hit-log false))
+        sid (tr-session! show-id {:live {:r1 [0 0]}})
+        rec (fn [stamps] {:session sid :key (shows/play-key show-id) :current 1 :state :recording
+                          :stamped-to (reduce max 0 (keys stamps))
+                          :passes {1 {:start 0.5 :start-ms 0.0 :stamps stamps :offsets {}}}})
+        spans #(mapcat :spans (tr-shown))
+        hit-clip (fn [] (some #(when (and (= :group (:type %)) (= :hit (:role %))) %) (spans)))]
+    (tr-tick! show-id 1.5 (rec {1 0.5 2 0.5}))
+    (ui/wait-for! #(some? (hit-clip)))
+    (is (= [0.5 1.0 true] ((juxt :timeline/start :timeline/duration :open?) (hit-clip))) "from its press's stamp to the playhead")
+    (is (some #(= [:press :hit 0.5] ((juxt :type :role :timeline/start) %)) (spans)) "its press, a tick at its stamp")
+    (tr-tick! show-id 2.5 (rec {1 0.5 2 0.5}))
+    (ui/wait-for! #(= 2.0 (:timeline/duration (hit-clip))))
+    (testing "its decay's end closes it where the clock stamped it"
+      (events/write-state! assoc-in [:recording :log] (tr-hit-log true))
+      (tr-tick! show-id 3.0 (rec {1 0.5 2 0.5 3 0.62 4 1.536}))
+      (ui/wait-for! #(not (:open? (hit-clip))))
+      (is (= [0.5 (- 1.536 0.5)] ((juxt :timeline/start :timeline/duration) (hit-clip)))))
+    (testing "nothing for another show's session"
+      (events/write-state! assoc-in [:recording :session :show-id] (random-uuid))
+      (ui/wait-for! #(empty? (spans))))))
+
+(defn- tr-pixels
+  "[width pixels] of the node at selector, from a snapshot: ARGB ints, row
+   by row."
+  [selector]
+  (ui/on-fx-thread
+   #(let [^Node node (ui/query selector)
+          image (.snapshot node (SnapshotParameters.) nil)
+          w (int (.getWidth image))
+          h (int (.getHeight image))
+          argb (int-array (* w h))]
+      (.getPixels (.getPixelReader image) 0 0 w h (PixelFormat/getIntArgbInstance) argb 0 w)
+      [w (vec argb)])))
+
+(defn- tr-rows-px
+  "The pixels of rows y0 to y1 of a [width pixels] snapshot."
+  [[w px] y0 y1]
+  (subvec px (* (long w) (long y0)) (* (long w) (long y1))))
+
+(defn- tr-channel-gap
+  "The most two ARGB pixels differ in one channel."
+  ^long [^long a ^long b]
+  (reduce max 0 (map (fn [shift] (Math/abs (- (bit-and (bit-shift-right a shift) 0xff) (bit-and (bit-shift-right b shift) 0xff))))
+                     [0 8 16 24])))
+
+(deftest a-written-pass-looks-as-it-was-drawn-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
+        _ (events/write-state! assoc-in [:recording :log] (tr-hit-log true))
+        sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
+        report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
+                :loop? false :ended :stop :last? true :stamps {1 0.5 2 0.5 3 0.62 4 1.536}
+                :offsets {} :beat-offset 0.0 :samples {}}
+        show (get-in (tr-state) (shows/show-path show-id))
+        rows (layout/rows (:tracks show) (:items show))
+        hit (:id (tr-track show-id "HIT"))
+        top (+ (:ruler-h layout/metrics) (long (:y (some #(when (= :folder (:kind %)) %) rows))))
+        bottom (let [r (some #(when (= hit (:id %)) %) rows)] (+ (:ruler-h layout/metrics) (long (:y r)) (long (:h r))))
+        lanes-items #(get-in (ui/on-fx-thread (fn [] (.get (.getProperties ^Node (ui/query "#timeline-canvas"))
+                                                           :laser-show.views.components.visual-editors.canvas-interaction/props)))
+                             [:value :cue :items])]
+    (is (< top bottom))
+    (tr-tick! show-id 2.0 nil)
+    (ui/sync-fx!)
+    (let [blank (tr-pixels "#timeline-lanes")
+          _ (tr-tick! show-id 2.0 {:session sid :key (shows/play-key show-id) :current nil :state :waiting :stamped-to 4
+                                   :passes {} :reports {1 report}})
+          _ (ui/wait-for! #(= 2 (count (mapcat :spans (tr-shown)))))
+          _ (ui/sync-fx!)
+          before (tr-pixels "#timeline-lanes")]
+      (is (some pos? (map tr-channel-gap (tr-rows-px blank top bottom) (tr-rows-px before top bottom)))
+          "the overlay draws the closed pass, not yet written")
+      (events/write-state! (fn [s] (:state (recording/write-pass s report))))
+      (tr-tick! show-id 2.0 nil)
+      (ui/wait-for! #(some :take/source (lanes-items)))
+      (ui/wait-for! #(not (ui/visible? "#timeline-record-overlay")))
+      (ui/sync-fx!)
+      (let [after (tr-pixels "#timeline-lanes")
+            gaps (map tr-channel-gap (tr-rows-px before top bottom) (tr-rows-px after top bottom))]
+        (is (= (first before) (first after)))
+        ;; 1: a body drawn at 75 % on its own canvas and composited
+        ;; rounds once more than one drawn on the lanes' canvas
+        (is (every? #(<= (long %) 1) gaps)
+            (str "the HIT row and its folder's summary bars look the same once written: "
+                 (count (filter #(> (long %) 1) gaps)) " pixels differ, by up to " (reduce max 0 gaps)))))))
 
 (deftest perform-tab-shows-rec-test
   (let [robot (ui/robot)

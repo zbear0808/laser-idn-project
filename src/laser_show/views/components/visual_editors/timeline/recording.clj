@@ -4,11 +4,13 @@
    record-controls, the ● button (timeline-record), Capture
    (timeline-record-capture, R2) and Record ▸ (timeline-record-menu:
    count-in, Overdub, Punch, Add performance tracks, Learn and Clear the
-   Record and Capture controls); recording-overlay, a canvas over
-   the lanes that draws the open pass from the show clock's newest tick
-   (show-time's snapshot :recording): a red band over the recorded rows to
-   the playhead, the quieted rows shaded in replace mode, each press and
-   voice start as a mark, and the dark of BLACKOUT as a black band. The ●
+   Record and Capture controls); recording-overlay, a canvas over the
+   lanes that draws the session's passes from the show clock's newest tick
+   (show-time's snapshot :recording), each until app state has written it:
+   in replace mode the quieted rows shaded, a red band over the open
+   pass's rows to the playhead, and every item the pass will write drawn
+   as the lanes will draw it once written, on the same rows, the open ones
+   growing to the playhead (recording/draw-passes, pass-view-spans). The ●
    is red while a session records and orange while the tick's session
    counts in, lit on each beat's first half."
   (:require [cljfx.api :as fx]
@@ -17,12 +19,16 @@
             [laser-show.css.canvas :as cc]
             [laser-show.subs :as subs]
             [laser-show.timeline.layout :as layout]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.clock-view :as clock-view])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.canvas Canvas GraphicsContext]))
+           [javafx.scene.canvas Canvas GraphicsContext]
+           [javafx.scene.paint Color]
+           [javafx.scene.text TextAlignment]))
 
 (defn- record-tooltip [status armed show-id]
   (cond
@@ -143,80 +149,231 @@
 
 ;; The overlay
 
-(defn- routed-rows
-  "{role [row …]}: the rows of the tracks each role records onto."
-  [rows routes]
-  (let [by-id (into {} (map (juxt :id identity)) rows)]
-    (update-vals routes (fn [ids] (keep by-id ids)))))
+(defn- row-targets
+  "Where the overlay draws each role's spans: for a routed track's row
+   {:row :roles :color :dimmed?} (muted, or a take of it auditioned, as
+   the lanes dim its main lane), and for each folder row above a routed
+   track {:row :bars {role [hex …]}}, its summary bars in each such track's
+   colour (a collapsed folder's tracks show only there)."
+  [rows routes tracks audition]
+  (let [track-roles (reduce-kv (fn [m role ids] (reduce #(update %1 %2 (fnil conj #{}) role) m ids)) {} routes)
+        colors (layout/track-colors tracks)
+        auditioned (takes/audible (model/takes-by-track tracks) audition)]
+    (into []
+          (keep (fn [r]
+                  (case (:kind r)
+                    :track (when-let [roles (get track-roles (:id r))]
+                             {:row r :roles roles :color (:color r)
+                              :dimmed? (boolean (or (:muted? r) (contains? auditioned (:id r))))})
+                    :folder (let [inside (into #{} (map :id) (tree-seq model/track-group? #(:items % []) (:track r)))
+                                  bars (reduce-kv (fn [m t roles]
+                                                    (if (contains? inside t)
+                                                      (reduce #(update %1 %2 (fnil conj []) (get colors t)) m roles)
+                                                      m))
+                                                  {} track-roles)]
+                              (when (seq bars) {:row r :bars bars}))
+                    nil)))
+          rows)))
 
-(defn- fill-span! [^GraphicsContext gc view row a b width]
+(defn- crisp
+  "Pixel-snap a coordinate so 1 px lines are sharp."
+  ^double [x]
+  (+ (Math/floor (double x)) 0.5))
+
+;; draw-clip!, draw-mark!, draw-blackout!, draw-overlaps! and draw-hatch!
+;; draw a new item as timeline-editor's private ones of the same names do,
+;; which this ns can't call (timeline-editor requires it); a written pass
+;; must look as it was drawn (a-written-pass-looks-as-it-was-drawn-test).
+;; 02-record.md §16 asks for one ns that both draw from.
+
+(defn- track-color ^Color [hex]
+  (if hex (cc/color hex) cc/tl-text-muted))
+
+(defn- fill-span!
+  "A band over row r from beat a to b, the row's height."
+  [^GraphicsContext gc view r a b width]
   (let [x0 (max 0.0 (double (layout/beat->x view a)))
         x1 (min (double width) (double (layout/beat->x view b)))]
     (when (< x0 x1)
-      (.fillRect gc x0 (layout/row-y view row) (- x1 x0) (double (:h row))))))
+      (.fillRect gc x0 (layout/row-y view r) (- x1 x0) (double (:h r))))))
 
-(defn- mark! [^GraphicsContext gc view row beat width]
-  (let [x (double (layout/beat->x view beat))]
-    (when (<= 0.0 x (double width))
-      (.fillRect gc (- x 1.0) (+ 2.0 (double (layout/row-y view row))) 2.0 (- (double (:h row)) 4.0)))))
+(defn- draw-hatch!
+  "45° hatch over [x y w h]: clips on one row that play at once."
+  [^GraphicsContext gc x y w h]
+  (let [x (double x) y (double y) w (double w) h (double h)]
+    (.save gc)
+    (.beginPath gc)
+    (.rect gc x y w h)
+    (.clip gc)
+    (.setStroke gc cc/tl-hatch)
+    (.setLineWidth gc 1.0)
+    (loop [i (- x h)]
+      (when (< i (+ x w))
+        (.strokeLine gc i (+ y h) (+ i h) y)
+        (recur (+ i 6.0))))
+    (.restore gc)))
 
-(defn- draw-pass! [^Canvas canvas rec {:keys [show-id view rows routes mode log dark?]} playhead]
+(defn- draw-clip!
+  "A clip as the lanes draw a new one: its body in its track's colour, the
+   part before its origin (a negative offset) hollow, its top edge, its
+   name and how many effects it holds."
+  [^GraphicsContext gc view r clip hex dimmed?]
+  (let [[x y w h] (layout/clip-rect view r clip)
+        x (double x) y (double y) w (double w) h (double h)
+        base (track-color hex)
+        body (cc/with-alpha base (if dimmed? 0.30 0.75))
+        top (if dimmed? (cc/with-alpha base 0.45) base)
+        offset (double (or (:timeline/offset clip) 0.0))
+        hollow-w (if (neg? offset) (min w (* (- offset) (double (:zoom view)))) 0.0)]
+    (.setFill gc body)
+    (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)
+    (when (pos? hollow-w)
+      (.setStroke gc top)
+      (.setLineWidth gc 1.0)
+      (.setLineDashes gc (double-array [3.0 3.0]))
+      (.strokeRect gc (crisp x) (crisp y) (dec hollow-w) (dec h))
+      (.setLineDashes gc (double-array 0)))
+    (.setFill gc top)
+    (.fillRect gc x y w 2.0)
+    (when (> w 24.0)
+      (.save gc)
+      (.beginPath gc)
+      (.rect gc (+ x 4.0) y (- w 8.0) h)
+      (.clip gc)
+      (.setFont gc cc/tl-font-clip)
+      (.setTextAlign gc TextAlignment/LEFT)
+      (.setFill gc (cond
+                     dimmed? cc/tl-text-muted
+                     (< (cc/luminance body) 0.5) cc/tl-text-light
+                     :else cc/tl-text-dark))
+      (.fillText gc (str (:name clip "")) (+ x 6.0) (+ y (/ h 2.0) 4.0))
+      (when-let [n (not-empty (:effects clip))]
+        (.setFont gc cc/tl-font-small)
+        (.setTextAlign gc TextAlignment/RIGHT)
+        (.fillText gc (str "fx " (count n)) (+ x w -6.0) (+ y (/ h 2.0) 4.0)))
+      (.restore gc))))
+
+(defn- draw-mark!
+  "A press as the lanes draw one: a tick at its start."
+  [^GraphicsContext gc view r item hex dimmed?]
+  (let [[x y w h] (layout/mark-rect view r item)
+        x (double x) y (double y) w (double w) h (double h)]
+    (.setFill gc (cc/with-alpha (track-color hex) (if dimmed? 0.45 1.0)))
+    (.fillRect gc x y w h)
+    (.setFill gc cc/tl-mark)
+    (.fillRect gc (+ x (/ w 2.0) -0.5) y 1.0 h)))
+
+(defn- draw-blackout!
+  "The dark as the lanes draw a :blackout item: a dark band over its
+   window."
+  [^GraphicsContext gc view r item]
+  (let [[x y w h] (layout/clip-rect view r item)
+        x (double x) y (double y) w (double w) h (double h)]
+    (.setFill gc cc/tl-blackout)
+    (.fillRect gc x y w h)
+    (.setStroke gc cc/tl-mark)
+    (.setLineWidth gc 1.0)
+    (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))))
+
+(defn- draw-overlaps!
+  "Hatch where spans on row r overlap, as the lanes hatch a row's clips;
+   presses and the dark aren't clips that play at once."
+  [^GraphicsContext gc view r spans]
+  (let [clips (into [] (remove #(contains? takes/no-own-light-types (:type %))) spans)
+        bounds (vec (sort-by first (map (fn [c] [(double (:timeline/start c)) (+ (double (:timeline/start c)) (double (:timeline/duration c)))])
+                                        clips)))
+        n (count bounds)]
+    (when (> n 1)
+      (let [[_ y _ h] (layout/clip-rect view r (first clips))]
+        (doseq [i (range n)
+                j (range (inc i) n)
+                :let [[s1 e1] (bounds i) [s2 e2] (bounds j)
+                      s (max (double s1) (double s2)) e (min (double e1) (double e2))]
+                :when (< s e)]
+          (let [x0 (double (layout/beat->x view s))]
+            (draw-hatch! gc x0 y (- (double (layout/beat->x view e)) x0) h)))))))
+
+(defn- draw-target!
+  "spans (a pass's, in view, by start) on one target of row-targets."
+  [^GraphicsContext gc view {:keys [row roles color dimmed? bars]} spans height]
+  (let [y (double (layout/row-y view row))]
+    (when (and (< y (double height)) (> (+ y (double (:h row))) (double (:ruler-h layout/metrics))))
+      (if bars
+        (doseq [span spans
+                hex (get bars (:role span))
+                :let [[x cy w h] (layout/clip-rect view row span)]]
+          (.setFill gc (cc/with-alpha (track-color hex) 0.45))
+          (.fillRect gc (double x) (double cy) (double w) (double h)))
+        (let [mine (filterv #(contains? roles (:role %)) spans)]
+          (doseq [span mine]
+            (case (:type span)
+              :press (draw-mark! gc view row span color dimmed?)
+              :blackout (draw-blackout! gc view row span)
+              (draw-clip! gc view row span color dimmed?)))
+          (draw-overlaps! gc view row mine))))))
+
+(defn- draw-passes!
+  "The overlay: for each pass in order, its quieted rows shaded in replace
+   mode, the red band over the open one's rows to the playhead, then its
+   spans in view, as the lanes draw them, so a closed pass lies under the
+   open one's shade and band as its written copies will. What it drew is
+   kept on the canvas (::shown)."
+  [^Canvas canvas {:keys [view targets mode]} passes]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
-        n (:current rec)
-        pass (get-in rec [:passes n])]
-    (.clearRect gc 0 0 width (.getHeight canvas))
-    (when (and pass playhead (= show-id (some-> (:key rec) shows/key-show-id)))
-      (let [start (double (:start pass))
-            end (double playhead)
-            stamps (:stamps pass)
-            by-role (routed-rows rows routes)
-            all-rows (distinct (mapcat val by-role))]
-        (when (= :replace mode)
-          (.setFill gc cc/tl-record-quiet)
-          (doseq [r all-rows] (fill-span! gc view r start end width)))
-        (.setFill gc cc/tl-record-band)
-        (doseq [r all-rows] (fill-span! gc view r start end width))
-        (let [dark (reduce (fn [dark {:keys [seq kind on?]}]
-                             (let [b (get stamps seq)]
-                               (cond
-                                 (or (nil? b) (not= :blackout kind)) dark
-                                 on? (or dark b)
-                                 :else (do (.setFill gc cc/tl-record-dark)
-                                           (when dark (doseq [r (:blackout by-role)] (fill-span! gc view r dark b width)))
-                                           nil))))
-                           (when dark? start)
-                           log)]
-          (when dark
-            (.setFill gc cc/tl-record-dark)
-            (doseq [r (:blackout by-role)] (fill-span! gc view r dark end width))))
-        (.setFill gc cc/tl-record-mark)
-        (doseq [{:keys [seq kind role]} log
-                :let [b (get stamps seq)]
-                :when (and b (#{:press :voice-start :vibe-change} kind))
-                r (get by-role (if (= :vibe-change kind) :vibe role))]
-          (mark! gc view r (double b) width))))))
+        height (.getHeight canvas)
+        ruler-h (double (:ruler-h layout/metrics))
+        [b0 b1] (layout/visible-beat-range view)
+        ;; A mark's tick reaches half its width before its start
+        half-mark (/ (/ (double (:mark-px layout/metrics)) 2.0) (double (:zoom view)))
+        rows (into [] (comp (filter :roles) (map :row)) targets)]
+    (.clearRect gc 0 0 width height)
+    (.save gc)
+    (.beginPath gc)
+    (.rect gc 0 ruler-h width (- height ruler-h))
+    (.clip gc)
+    (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
+                        (when (= :replace mode)
+                          (.setFill gc cc/tl-record-quiet)
+                          (doseq [r rows] (fill-span! gc view r start end width)))
+                        (when open?
+                          (.setFill gc cc/tl-record-band)
+                          (doseq [r rows] (fill-span! gc view r start end width)))
+                        (let [spans (sort-by :timeline/start
+                                             (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end))]
+                          (doseq [t targets] (draw-target! gc view t spans height))
+                          {:pass pass :spans spans}))
+                      passes)]
+      (.restore gc)
+      (.put (.getProperties canvas) ::shown shown))))
 
 (defn- redraw-pass!
-  "The overlay from the show clock's tick: the session's open pass, drawn
-   when the tick, the view or the log changed."
-  [^Canvas canvas snapshot {:keys [show-id session-id] :as data}]
+  "The overlay from the show clock's tick: the session's passes, folded
+   from the cache kept on the canvas with what the clock stamped since,
+   drawn when the tick's recording, the playhead or the props changed."
+  [^Canvas canvas snapshot {:keys [show-id session] :as data}]
   (let [rec (:recording snapshot)
         playhead (show-time/cue-beats snapshot (shows/play-key show-id))
-        rec (when (= session-id (:session rec)) rec)
-        drawn [(:current rec) (get-in rec [:passes (:current rec) :stamps]) playhead data]
-        props (.getProperties canvas)]
+        props (.getProperties canvas)
+        drawn [playhead (:session rec) (:stamped-to rec) (:current rec) (count (:passes rec)) (count (:reports rec)) data]]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
-      (draw-pass! canvas rec data playhead))))
+      (let [[cache passes] (if session
+                             (recording/draw-passes (.get props ::cache) data rec playhead)
+                             [nil []])]
+        (.put props ::cache cache)
+        (if (seq passes)
+          (draw-passes! canvas data passes)
+          (do (.clearRect (.getGraphicsContext2D canvas) 0 0 (.getWidth canvas) (.getHeight canvas))
+              (.put props ::shown [])))))))
 
 (defn recording-overlay
-  "The canvas over the lanes that draws a pass of show-id as it records
-   (timeline-record-overlay); nothing while no session records it."
+  "The canvas over the lanes that draws the passes of show-id as they
+   record (timeline-record-overlay); nothing while no session records it."
   [{:keys [fx/context show-id view rows]}]
   (let [sess (fx/sub-val context get-in [:recording :session])
         here? (= show-id (:show-id sess))
-        log (when here? (fx/sub-val context get-in [:recording :log]))]
+        tracks (when here? (fx/sub-val context get-in (conj (shows/show-path show-id) :tracks)))]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-pass!
      :desc {:fx/type :canvas
@@ -226,5 +383,10 @@
             :visible here?
             :width (if here? (:width view) 0.0)
             :height (if here? (:height view) 0.0)
-            :user-data {:show-id show-id :session-id (:id sess) :view view :rows rows :dark? (boolean (:dark? sess))
-                        :routes (:routes sess) :mode (:mode sess) :log log}}}))
+            :user-data (if here?
+                         {:show-id show-id :session sess :view view :mode (:mode sess)
+                          :log (fx/sub-val context get-in [:recording :log])
+                          :written (fx/sub-val context get-in [:recording :written])
+                          :targets (row-targets rows (:routes sess) tracks
+                                                (fx/sub-val context get-in [:ui :timeline-editor show-id :audition]))}
+                         {:show-id show-id})}}))
