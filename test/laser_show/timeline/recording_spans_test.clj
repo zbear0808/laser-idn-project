@@ -431,6 +431,17 @@
 
 ;; Folded once, entry by entry
 
+(defn- sp-counting
+  "[what f gives, how many times it called the fold's private fn v] (v
+   wrapped as it is: sp-end returns a primitive double)."
+  [v f]
+  (let [n (atom 0)
+        orig @v
+        counted (if (= v #'recording/sp-end)
+                  (fn ^double [span] (swap! n inc) (double (orig span)))
+                  (fn [& args] (swap! n inc) (apply orig args)))]
+    [(with-redefs-fn {v counted} f) @n]))
+
 (deftest a-long-pass-folds-each-entry-once-test
   (let [{:keys [sess log report]} (sp-long-pass 2500)
         rec {:session sp-rec :current 1 :stamped-to (:seq (peek log))
@@ -441,14 +452,17 @@
     (is (= 10000 (count log)))
     (is (identical? (:acc p) (:acc p2)) "a tick with nothing new folds nothing")
     (is (= 1258.1 (:end p2)) "the open pass ends at the playhead")
-    (is (= 64 (count (recording/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1)))
-        "the 32 HITs near the view, a clip and a press each, not the pass's 5,000 spans")
+    (let [[in-view ends] (sp-counting #'recording/sp-end #(recording/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1))]
+      (is (= 64 (count in-view)) "the 32 HITs in the view, a clip and a press each")
+      (is (< ends 400) (str "found reading " ends " spans' ends: those near the view, not the pass's 5,000 (a scan reads 10,000)")))
     (testing "a new entry is folded on its own"
       (let [e {:seq 10001 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
-            [_ [p3]] (recording/draw-passes cache2 (assoc app :log (conj log e))
-                                            (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] 1258.2))
-                                            1258.3)
+            [[_ [p3]] folded] (sp-counting #'recording/sp-step
+                                           #(recording/draw-passes cache2 (assoc app :log (conj log e))
+                                                                   (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] 1258.2))
+                                                                   1258.3))
             open (filter :open? (recording/pass-view-spans (:acc p3) 1250.0 1260.0 1258.3))]
+        (is (= 1 folded) "one entry folded, not the pass's 10,001")
         (is (= [[:press 1258.2]] (mapv (juxt :type :timeline/start) open)) "the press, held, ticks at its stamp")
         (is (= (recording/pass-view-spans (:acc p3) ##-Inf ##Inf 1258.3)
                (recording/pass-view-spans (:acc (first (second (recording/draw-passes nil (assoc app :log (conj log e))
@@ -587,6 +601,79 @@
         (testing "something was recorded on every track"
           (is (every? (fn [t] (some (fn [{:keys [drawn]}] (some #(contains? (get routes (:role %)) t) (mapcat val drawn))) ticks))
                       [sp-hit sp-vibe sp-look])))))))
+
+
+(defn- sp-three-passes
+  "A session v1's bed r0, a HIT and the look's [0 3] open into, and its log
+   over three passes: pass 1 [8 12) the change to v2 at 10 (r0 and [0 3]
+   off, r2 and [1 3] on), left open; pass 2 [12 16) BLACKOUT at 14 (r2 and
+   [1 3] off), still dark at its end; pass 3 [16 …), open, BLACKOUT's
+   release at 16.5 (r3 and [1 3] on) and the HIT's at 17. Each pass carries
+   into the next a voice, a press, the dark or a look cell."
+  []
+  (let [w (sp-world)
+        chain (get-in w [:chains :effect-chains [0 3]])
+        bed (fn [run cell] (assoc (recording/voice-entry w :bed {:cell cell :run run}) :vibe :vibe-1 :vibe-name "Shapes"))
+        look {:by :set :chain chain :vibe :vibe-2 :vibe-name "Lines"}
+        sess {:id sp-rec :show-id sp-s1 :key [:show sp-s1] :mode :replace :next-pass 1
+              :routes {:hit #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}}
+              :open {:r0 (bed :r0 [0 1])} :open-press {:hit {:src :input :vibe :vibe-1}} :dark? false
+              :look {[0 3] (assoc look :vibe :vibe-1 :vibe-name "Shapes")}}
+        log [(sp-entry 1 0 {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad})
+             (sp-entry 2 0 {:kind :voice-end :run :r0})
+             (sp-entry 3 0 (assoc (bed :r2 [1 1]) :kind :voice-start :cause 1))
+             (sp-entry 4 0 (assoc look :kind :fx-off :cell [0 3] :cause 1))
+             (sp-entry 5 0 (assoc look :kind :fx-on :cell [1 3] :cause 1))
+             (sp-entry 6 0 {:kind :blackout :on? true})
+             (sp-entry 7 0 {:kind :voice-end :run :r2})
+             (sp-entry 8 0 (assoc look :kind :fx-off :cell [1 3] :cause 6))
+             (sp-entry 9 0 {:kind :blackout :on? false})
+             (sp-entry 10 0 (assoc (bed :r3 [1 1]) :kind :voice-start :cause 9))
+             (sp-entry 11 0 (assoc look :kind :fx-on :cell [1 3] :cause 9))
+             (sp-entry 12 0 {:kind :release :role :hit})]
+        report (fn [n span stamps]
+                 {:event/type :recording/pass-ended :session sp-rec :show-id sp-s1 :pass n :span span
+                  :loop? false :ended :jump :last? false :stamps stamps :offsets {} :beat-offset 0.0 :samples {}})
+        r1 (assoc (report 1 [8.0 12.0] {1 10.0 2 10.0 3 10.0 4 10.0 5 10.0}) :offsets {:r0 3.25})
+        r2 (report 2 [12.0 16.0] {6 14.0 7 14.0 8 14.0})
+        p3 {:start 16.0 :start-ms 0.0 :stamps {9 16.5 10 16.5 11 16.5 12 17.0} :offsets {}}]
+    {:state (-> w (assoc-in [:recording :session] sess) (assoc-in [:recording :log] log))
+     :reports {1 r1 2 r2}
+     :rec {:session sp-rec :current 3 :stamped-to 12 :reports {1 r1 2 r2} :passes {3 p3}}
+     :r3 (report 3 [16.0 19.0] (:stamps p3))}))
+
+(deftest a-pass-is-drawn-from-the-cache-until-the-render-sees-it-written-test
+  (let [{:keys [state reports rec r3]} (sp-three-passes)
+        draw (fn [cache state rec] (recording/draw-passes cache (sp-app state) rec 19.0))
+        spans (fn [{:keys [acc end]}] (sp-shapes (recording/pass-view-spans acc ##-Inf ##Inf end)))
+        by-pass (fn [passes] (into {} (map (juxt :pass identity)) passes))
+        [c0 ps0] (draw nil state rec)
+        state1 (:state (recording/write-pass state (reports 1)))
+        rec1 (update rec :reports dissoc 1)
+        state2 (:state (recording/write-pass state1 (reports 2)))
+        rec2 (update rec1 :reports dissoc 2)
+        p0 (by-pass ps0)]
+    (is (= [1 2 3] (mapv :pass ps0)))
+    (testing "one write behind the clock: the clock has let pass 1 go, the render hasn't seen it written"
+      (let [[_ ps] (draw c0 state rec1)]
+        (is (= [1 2 3] (mapv :pass ps)) "pass 1 is still drawn")
+        (is (identical? (:acc (p0 1)) (:acc (first ps))) "from the cache, as it was")))
+    (testing "each pass folds from what the one before it leaves open: the carry its write gives"
+      (let [[c1 ps1] (draw c0 state1 rec1)
+            [_ ps2] (draw c1 state2 rec2)]
+        (is (= [2 3] (mapv :pass ps1)))
+        (is (= [3] (mapv :pass ps2)))
+        (is (identical? (:acc (p0 2)) (:acc ((by-pass ps1) 2))) "pass 2's fold outlives pass 1's write")
+        (is (every? #(identical? (:acc (p0 3)) %) [(:acc ((by-pass ps1) 3)) (:acc (first ps2))]) "and pass 3's both writes")
+        (is (= (sp-shapes (mapcat val (:by-role (recording/pass-takes (get-in state1 [:recording :session])
+                                                                       (get-in state1 [:recording :log]) (reports 2)))))
+               (spans (p0 2)))
+            "pass 2, folded before pass 1 was written, is what its own write lays")
+        (is (= (sp-shapes (mapcat val (:by-role (recording/pass-takes (get-in state2 [:recording :session])
+                                                                       (get-in state2 [:recording :log]) r3))))
+               (spans (p0 3)))
+            "and so is pass 3, ended at the playhead")))))
+
 
 
 ;; A fader as it records (P2): its curve from the pass's samples
