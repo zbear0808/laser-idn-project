@@ -404,7 +404,22 @@
     (fire! event)
     (quiet #(ticks! 4 2))
     (is (= {} (overridden)) label))
-  (is (= {} (get-in (state/get-raw-state) [:playback :automation]))))
+  (is (= {} (get-in (state/get-raw-state) [:playback :automation])))
+  (testing "04 §7.7: with the look handed back, BLACKOUT and its release leave it handed back: its restart is no new run"
+    (look-world!)
+    (quiet #(ticks! 0 2))
+    (fire! {:event/type :vibe/press :role :flash :src :pad})
+    (fire! {:event/type :vibe/release :role :flash :src :pad})
+    (quiet #(ticks! 2 2))
+    (is (= {k1 #{:look}} (overridden)) "a FLASH hands F's look back")
+    (fire! {:event/type :vibe/press :role :blackout})
+    (quiet #(ticks! 4 2))
+    (is (= {k1 #{:look}} (overridden)) "BLACKOUT")
+    (fire! {:event/type :vibe/press :role :blackout})
+    (quiet #(ticks! 6 2))
+    (is (= {k1 #{:look}} (overridden)) "its release")
+    (ticks! 8 20)
+    (is (= {k1 #{:look}} (get-in (state/get-raw-state) [:playback :automation])) "the status copy, for the button")))
 
 (deftest a-recorded-bed-keeps-the-live-bed-off-test
   (testing "Q-R10 A: while F plays its bed clip bd, the live bed's run is off the lasers, and keeps its place"
