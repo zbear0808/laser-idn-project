@@ -132,11 +132,6 @@
       ;; Get the resulting points (frame IS the points now)
       ;; x = 1.0, hue = 240 (blue)
       
-      (println "\n--- SET-HUE TEST ---")
-      (println "Left (x=-1, hue=0/red):    r=" (point-r p0) " g=" (point-g p0) " b=" (point-b p0))
-      (println "Center (x=0, hue=120/green): r=" (point-r p1) " g=" (point-g p1) " b=" (point-b p1))
-      (println "Right (x=1, hue=240/blue):  r=" (point-r p2) " g=" (point-g p2) " b=" (point-b p2))
-      
       ;; Left should be reddish (hue 0)
       (is (> (point-r p0) 0.5) "Left point should have high red")
       ;; Center should be greenish (hue 120)
@@ -182,17 +177,10 @@
 
 (deftest simple-position-modulator-trace-test
   (testing "trace what happens with pos-x modulator on red channel"
-    (println "\n=== POSITION MODULATOR TRACE TEST ===")
     
     ;; Step 1: Create two points - one at x=-1, one at x=+1
     (let [point-left (t/make-point -1.0 0.0 1.0 1.0 1.0)   ;; white point on left
           point-right (t/make-point 1.0 0.0 1.0 1.0 1.0)]  ;; white point on right
-      
-      (println "\n--- INPUT POINTS ---")
-      (println "Left point:  x=" (point-x point-left) " y=" (point-y point-left)
-               " r=" (point-r point-left) " g=" (point-g point-left) " b=" (point-b point-left))
-      (println "Right point: x=" (point-x point-right) " y=" (point-y point-right)
-               " r=" (point-r point-right) " g=" (point-g point-right) " b=" (point-b point-right))
       
       ;; Step 2: Create a frame with these two points
       (let [frame (t/make-frame [point-left point-right])
@@ -205,37 +193,14 @@
         ;; Step 3: Create effect with pos-x modulator on red
         ;; min=0.0, max=1.0 means: at x=-1 -> red=0.0, at x=+1 -> red=1.0 
         
-        
-        (println "\n--- EFFECT CONFIG ---")
-        (println "Effect: set-color")
-        (println "Params: {:red {:type :pos-x :min 0.0 :max 1.0} :green 0.0 :blue 0.0}")
-        (println "Expected: left point (x=-1) gets red=0.0, right point (x=+1) gets red=1.0")
-        
-        ;; Step 4: Check if params require per-point
-        (let [params (:params (first (:effects effect-chain)))]
-          (println "\n--- PER-POINT DETECTION ---")
-          (println "any-param-requires-per-point?:" (mod/any-param-requires-per-point? params))
-          (println "Red param is modulator?:" (mod/modulator-config? (:red params)))
-          (println "Red param config-requires-per-point?:" (mod/config-requires-per-point? (:red params))))
-        
         ;; Step 5: Apply the effect (frame IS the points now)
         (let [result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
               result-left (first result-frame)
               result-right (second result-frame)]
           
-          (println "\n--- OUTPUT POINTS ---")
-          (println "Left result:  x=" (point-x result-left) " y=" (point-y result-left)
-                   " r=" (point-r result-left) " g=" (point-g result-left) " b=" (point-b result-left))
-          (println "Right result: x=" (point-x result-right) " y=" (point-y result-right)
-                   " r=" (point-r result-right) " g=" (point-g result-right) " b=" (point-b result-right))
-          
           ;; Expected behavior:
           ;; Left point (x=-1): pos-x normalizes -1 to t=0.0, so red = 0.0 + 0*(1.0-0.0) = 0.0
           ;; Right point (x=+1): pos-x normalizes +1 to t=1.0, so red = 0.0 + 1*(1.0-0.0) = 1.0
-          
-          (println "\n--- ASSERTIONS ---")
-          (println "Left red expected: ~0.0, actual:" (point-r result-left))
-          (println "Right red expected: ~1.0, actual:" (point-r result-right))
           
           ;; The actual test assertions
           (is (< (point-r result-left) 0.1)
@@ -247,25 +212,17 @@
 
 (deftest trace-modulator-evaluation-test
   (testing "trace raw modulator evaluation with x values"
-    (println "\n=== RAW MODULATOR EVALUATION TEST ===")
     
     (let [modulator {:type :pos-x :min 0.0 :max 1.0}]
-      (println "Modulator config:" modulator)
       
       ;; Test at x=-1
       (let [context-left (mod/make-context {:time-ms 0 :bpm 120 :x -1.0 :y 0.0 :point-index 0 :point-count 2})]
-        (println "\n--- Context at x=-1 ---")
-        (println "Context:" (select-keys context-left [:x :y :point-index :point-count]))
         (let [result (mod/evaluate-modulator modulator context-left)]
-          (println "Modulator result:" result)
           (is (< result 0.01) (str "At x=-1, modulator should return ~0.0, got " result))))
       
       ;; Test at x=+1
       (let [context-right (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0 :point-index 1 :point-count 2})]
-        (println "\n--- Context at x=+1 ---")
-        (println "Context:" (select-keys context-right [:x :y :point-index :point-count]))
         (let [result (mod/evaluate-modulator modulator context-right)]
-          (println "Modulator result:" result)
           (is (> result 0.99) (str "At x=+1, modulator should return ~1.0, got " result)))))))
 
 ;; Comprehensive tests for ALL position-based modulators
@@ -316,10 +273,6 @@
                                      :enabled? true
                                      :params {:red 0.0 :green {:type :pos-y :min 0.0 :max 1.0} :blue 0.0}}]}
             result (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})]
-        (println "\n--- pos-y test ---")
-        (println "Bottom (y=-1):" (point-g (first result)))
-        (println "Center (y=0):" (point-g (second result)))
-        (println "Top (y=+1):" (point-g (nth result 2)))
         (is (< (point-g (first result)) 0.1) "Bottom point should have low green")
         (is (> (point-g (nth result 2)) 0.9) "Top point should have high green"))
       
@@ -328,9 +281,6 @@
                                      :enabled? true
                                      :params {:red 0.0 :green 0.0 :blue {:type :radial :min 0.0 :max 1.0}}}]}
             result (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})]
-        (println "\n--- radial test ---")
-        (println "Center:" (point-b (second result)))
-        (println "Corner:" (point-b (nth result 2)))
         (is (< (point-b (second result)) 0.1) "Center point should have low blue (near origin)")
         (is (> (point-b (nth result 2)) 0.9) "Corner point should have high blue (far from origin)")))))
 
