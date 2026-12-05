@@ -38,11 +38,14 @@
     (empty? armed) "Arm a track to record (Record ▸ Add performance tracks)"
     :else "Record the armed tracks (F9)"))
 
-(defn- capture-tooltip [status armed]
+(defn- capture-tooltip
+  "Capture's tooltip. It keeps the pads you played, not the look or the
+   faders: the always-on log holds neither (02 §17)."
+  [status armed]
   (cond
     status "Capture keeps what you played without Record: stop recording first"
     (empty? armed) "Arm a track to capture into (Record ▸ Add performance tracks)"
-    :else "Capture: keep what you just played on the armed tracks"))
+    :else "Capture: keep the pads you just played on the armed tracks (the look and the faders only Record takes)"))
 
 (defn- hint
   "control in a label that shows tip, with the label's id: a disabled
