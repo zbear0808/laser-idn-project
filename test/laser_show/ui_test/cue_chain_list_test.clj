@@ -104,7 +104,7 @@
     (ui/wait-for! #(= 2 (count (get-in (state/get-raw-state)
                                         [:list-ui [:cue-chain 0 0] :selected-ids]))))
     (ui/click! robot "#list-editor-cue-chain-0-0 #chain-group-selection")
-    (is (ui/enabled? "#list-editor-cue-chain-0-0 #chain-delete-selection"))))
+    (is (ui/wait-for! #(ui/enabled? "#list-editor-cue-chain-0-0 #chain-delete-selection")))))
 
 (defn- in-list [selector] (str "#list-editor-cue-chain-0-0 " selector))
 
