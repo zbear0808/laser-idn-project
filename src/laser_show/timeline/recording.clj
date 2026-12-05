@@ -23,7 +23,13 @@
    press played (a deep copy of the cue at its resolved target), a press
    item for each press and vibe change, a :blackout item for the dark, an
    FX item for each effect cell of the look (timeline.replay/fx-items), on
-   the tracks whose input takes their role (docs/RECORDED_SHOWS.md)."
+   the tracks whose input takes their role (docs/RECORDED_SHOWS.md).
+
+   While a pass records, the editor draws those items as they grow
+   (draw-passes, pass-view-spans), from a fold that gives what pass-takes
+   gives (recording-spans-test checks that they agree), kept from tick to
+   tick and fed only the entries the clock stamped since: a tick costs what
+   is new and what is in view."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -1249,6 +1255,306 @@
       (cond-> (update state :recording assoc :session nil :log [] :written #{} :capture-live nil)
         (and count-in? (= (:run sess) (get-in state [:playback :active-cues (:key sess) :run])))
         (update :playback cue-timing/deactivate-cue (:key sess))))))
+
+(def ^:private span-lag
+  "How far before the stamp of an entry logged earlier a pass's stamp can
+   lie, in beats: an entry is dated at most max-age-ms back (02a §3), here
+   at 600 BPM. The look's changes are put in beat order this far behind the
+   newest stamp, and the spans are searched this far around the view."
+  (* max-age-ms (/ 600.0 60000.0)))
+
+(def ^:private span-long
+  "A span longer than this many beats (a bed, a long hold or dark) is kept
+   apart from the rest, which are then found by where they end."
+  8.0)
+
+(defn- sp-voice
+  "An open voice as pass-takes keeps it, with what its clip is named."
+  [entry start offset]
+  {:entry entry :role (:role entry) :voice (:voice entry) :start (double start) :offset (double offset)
+   :clip? (copyable? (:cue entry))
+   :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name (:cue entry) (:cell entry)))})
+
+(defn- sp-look-info
+  "A look cell's FX item as replay/fx-items makes it: its name and point
+   effects (none: no item)."
+  [cell {:keys [chain vibe-name]}]
+  (let [n (or (not-empty (:name chain)) (str "Cell " (inc (long (first cell))) "." (inc (long (second cell)))))]
+    {:name (if (not-empty vibe-name) (str vibe-name " · " n) n)
+     :effects (replay/look-effects (:items chain))}))
+
+(defn- sp-add
+  "acc with a closed span: kept apart when long."
+  [acc span]
+  (if (> (double (:timeline/duration span)) span-long)
+    (update acc :long conj span)
+    (update acc :short conj span)))
+
+(defn- sp-close-voice [acc run end]
+  (if-let [{:keys [start voice] :as v} (get-in acc [:voices run])]
+    (-> (cond-> acc
+          (and (:clip? v) (> (double end) (double start)))
+          (sp-add (model/with-offset {:type :group :role (:role v) :name (:name v)
+                                      :timeline/start start :timeline/duration (- (double end) (double start))}
+                                     (:offset v))))
+        (update :voices dissoc run)
+        (assoc-in [:ended voice] (max (double start) (double end))))
+    acc))
+
+(defn- sp-close-press [acc role end]
+  (if-let [{:keys [start]} (get-in acc [:presses role])]
+    (-> (sp-add acc {:type :press :role role :timeline/start start
+                     :timeline/duration (max model/min-clip-length (- (double end) (double start)))})
+        (update :presses dissoc role))
+    acc))
+
+(defn- sp-close-cell [acc cell end]
+  (if-let [{:keys [start name effects]} (get-in acc [:fx cell])]
+    (cond-> (update acc :fx dissoc cell)
+      (and effects (> (double end) (double start)))
+      (sp-add {:type :fx :role :fx :name name :effects effects
+               :timeline/start start :timeline/duration (- (double end) (double start))}))
+    acc))
+
+(defn- sp-look-change
+  "acc with a look change applied in beat order, as replay/fx-items does:
+   the cells it switches off or on again closed at its beat, then those it
+   switches on opened there."
+  [acc {:keys [beat on off]}]
+  (let [acc (reduce #(sp-close-cell %1 %2 beat) acc (concat off (keys on)))]
+    (reduce-kv (fn [acc cell info] (assoc-in acc [:fx cell] (assoc info :start (double beat)))) acc on)))
+
+(defn- sp-commit-looks
+  "acc with its look changes up to beat limit applied, in beat order: a
+   later entry's stamp can't lie before limit."
+  [acc limit]
+  (let [pending (:pending acc)]
+    (if (empty? pending)
+      acc
+      (let [[due later] (split-with #(<= (double (:beat %)) (double limit)) (sort-by :beat pending))]
+        (if (empty? due)
+          acc
+          (-> (reduce sp-look-change acc due) (assoc :pending (vec later))))))))
+
+(defn- sp-start
+  "The spans of a pass opening at s, nothing yet: what carry ({:open :press
+   :dark? :look}, carry-of's) holds open, from s, voices with their
+   offsets."
+  [carry s offsets]
+  (let [s (double s)]
+    {:max s
+     :voices (into {} (map (fn [[run e]] [run (sp-voice e s (get offsets run 0.0))])) (:open carry))
+     :presses (into {} (map (fn [[role p]] [role (assoc (select-keys p [:src :vibe]) :start s)])) (:press carry))
+     :dark (when (:dark? carry) s)
+     :ended {}
+     :look (or (:look carry) {})
+     :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info cell e) :start s)])) (:look carry))
+     :pending []
+     :short []
+     :long []}))
+
+(defn- sp-step
+  "acc with one entry of its pass folded in, at its stamp b, as pass-takes
+   folds it (stamps: the pass's, for an entry's cause)."
+  [acc stamps {:keys [kind role run on? cell] :as entry} b]
+  (let [b (double b)
+        at-cause (double (or (get stamps (:cause entry)) b))
+        acc (case kind
+              :press (-> (sp-close-press acc role b)
+                         (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
+              :release (sp-close-press acc role b)
+              :voice-start (if (contains? (:voices acc) run)
+                             acc
+                             (let [floor (get-in acc [:ended (:voice entry)])]
+                               (assoc-in acc [:voices run]
+                                         (sp-voice (dissoc entry :seq :t)
+                                                   (if (and floor (< at-cause (double floor))) floor at-cause)
+                                                   0.0))))
+              :voice-end (sp-close-voice acc run b)
+              :vibe-change (sp-add acc {:type :press :role :vibe :timeline/start b
+                                        :timeline/duration (max model/min-clip-length (- (+ b vibe-change-length) b))})
+              :blackout (if on?
+                          (cond-> acc (nil? (:dark acc)) (assoc :dark b))
+                          (if-let [d (:dark acc)]
+                            (cond-> (assoc acc :dark nil)
+                              (> b (double d)) (sp-add {:type :blackout :role :blackout :timeline/start d
+                                                        :timeline/duration (- b (double d))}))
+                            acc))
+              :fx-on (-> acc
+                         (update :pending conj {:beat at-cause :on {cell (sp-look-info cell entry)}})
+                         (assoc-in [:look cell] (select-keys entry [:by :chain :vibe :vibe-name])))
+              :fx-off (-> acc
+                          (update :pending conj {:beat at-cause :off #{cell}})
+                          (update :look dissoc cell))
+              acc)
+        top (max (double (:max acc)) b)]
+    (sp-commit-looks (assoc acc :max top) (- top span-lag))))
+
+(defn- sp-carry
+  "What acc's pass carries open into the next: pass-takes' carry, in
+   carry-of's shape."
+  [acc]
+  {:open (update-vals (:voices acc) :entry)
+   :press (update-vals (:presses acc) #(select-keys % [:src :vibe]))
+   :dark? (some? (:dark acc))
+   :look (:look acc)})
+
+(defn- sp-cut
+  "The spans acc's pass would add, its open look changes applied and what
+   is still open cut at end, each of those :open?."
+  [acc end]
+  (let [end (double end)
+        looked (reduce sp-look-change (assoc acc :short [] :long [] :pending []) (sort-by :beat (:pending acc)))
+        cut (as-> (assoc looked :short [] :long []) a
+              (reduce #(sp-close-voice %1 %2 end) a (keys (:voices a)))
+              (reduce #(sp-close-press %1 %2 end) a (keys (:presses a)))
+              (if-let [d (:dark a)]
+                (cond-> a (> end (double d)) (sp-add {:type :blackout :role :blackout :timeline/start d
+                                                      :timeline/duration (- end (double d))}))
+                a)
+              (reduce #(sp-close-cell %1 %2 end) a (keys (:fx a))))]
+    (-> (into (:short looked) (:long looked))
+        (into (map #(assoc % :open? true)) (:short cut))
+        (into (map #(assoc % :open? true)) (:long cut)))))
+
+(defn- sp-end ^double [span]
+  (+ (double (:timeline/start span)) (double (:timeline/duration span))))
+
+(defn- sp-first-ending-after
+  "The first index of spans (in the order they closed) whose end is x or
+   after, as a search on ends that nearly rise finds it: every span before
+   it ends before x plus the lag."
+  ^long [spans ^double x]
+  (loop [lo 0 hi (count spans)]
+    (if (< lo hi)
+      (let [mid (quot (+ lo hi) 2)]
+        (if (< (sp-end (nth spans mid)) x) (recur (inc mid) hi) (recur lo mid)))
+      lo)))
+
+(defn pass-view-spans
+  "The spans of a pass (draw-passes' :acc) in [b0 b1] beats, those still
+   open cut at end and :open?: item-like maps {:type :group|:press|:blackout|:fx
+   :role :timeline/start :timeline/duration}, a clip's :name and
+   :timeline/offset, an FX item's :name and :effects, as the pass's write
+   will make them (pass-takes). It looks only at the spans that end near
+   the view and the few long ones, so it costs what is in view, whatever
+   the pass's length."
+  [acc b0 b1 end]
+  (let [b0 (double b0) b1 (double b1)
+        margin (* 2.0 span-lag)
+        in? (fn [span] (and (< (double (:timeline/start span)) b1) (> (sp-end span) b0)))
+        short (:short acc)
+        long (:long acc)
+        n (count short)
+        stop (+ b1 span-long margin)
+        out (loop [i (sp-first-ending-after short (- b0 margin)) out (transient [])]
+              (if (< i n)
+                (let [span (nth short i)]
+                  (if (> (sp-end span) stop)
+                    out
+                    (recur (inc i) (cond-> out (in? span) (conj! span)))))
+                out))
+        out (loop [i (sp-first-ending-after long (- b0 margin)) out out]
+              (if (< i (count long))
+                (let [span (nth long i)]
+                  (recur (inc i) (cond-> out (in? span) (conj! span))))
+                out))]
+    (persistent! (reduce (fn [out span] (cond-> out (in? span) (conj! span))) out (sp-cut acc end)))))
+
+(defn- sp-log-after
+  "The first index of log whose :seq is above sq (seqs rise along it)."
+  ^long [log ^long sq]
+  (loop [lo 0 hi (count log)]
+    (if (< lo hi)
+      (let [mid (quot (+ lo hi) 2)]
+        (if (<= (long (:seq (nth log mid))) sq) (recur (inc mid) hi) (recur lo mid)))
+      lo)))
+
+(defn- sp-fold
+  "A pass's spans folded from the start: carry with the pass's entries
+   stamped before it (nil) applied, then those of log up to seq limit in
+   seq order, as pass-takes takes them."
+  [carry {:keys [start stamps offsets]} log limit]
+  (let [es (filterv #(and (<= (long (:seq %)) (long limit)) (contains? stamps (:seq %))) log)
+        acc (sp-start (reduce apply-pre carry (filter #(nil? (get stamps (:seq %))) es)) start offsets)]
+    {:carry carry :start (double start) :offsets offsets :upto (long limit)
+     :acc (reduce (fn [acc e] (if-let [b (get stamps (:seq e))] (sp-step acc stamps e b) acc)) acc es)}))
+
+(defn- sp-advance
+  "c (a pass's fold) with log's entries of its pass above its :upto, up to
+   limit, folded in; nil when one of them was stamped before the pass
+   opened (it changes what the pass carries: fold it again)."
+  [{:keys [upto] :as c} stamps log limit]
+  (if (>= (long upto) (long limit))
+    c
+    (loop [i (sp-log-after log upto) acc (:acc c)]
+      (let [e (when (< i (count log)) (nth log i))]
+        (cond
+          (or (nil? e) (> (long (:seq e)) (long limit))) (assoc c :acc acc :upto (long limit))
+          (not (contains? stamps (:seq e))) (recur (inc i) acc)
+          (nil? (get stamps (:seq e))) nil
+          :else (recur (inc i) (sp-step acc stamps e (get stamps (:seq e)))))))))
+
+(defn pass-spans
+  "Every span of a pass (report's, as pass-takes gets it, with the
+   session's carry and log), cut at its end: the items its write lays, by
+   pass-view-spans' shape."
+  [sess log report]
+  (let [[s e] (:span report)
+        {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
+                               log Long/MAX_VALUE)]
+    (pass-view-spans acc ##-Inf ##Inf e)))
+
+(defn draw-passes
+  "What the timeline editor draws of a session's passes while they record
+   (02 §4's overlay): [cache' passes], passes each {:pass :start :end
+   :open? :acc} in pass order, pass-view-spans reading :acc. They are the
+   passes the show clock's recording runtime rec (the tick's) has that
+   app (app state's {:session :log :written}) hasn't written, and one the
+   clock has let go of that app hasn't shown written yet; the open one ends
+   at playhead, the show's beat at the tick. Each pass is folded entry by
+   entry as the clock stamps the log, from the session's carry or what the
+   pass before it leaves open, so a tick costs what came new; cache is the
+   last call's (nil at first)."
+  [cache {:keys [session log written]} rec playhead]
+  (let [sid (:id session)]
+    (if (nil? sid)
+      [nil []]
+      (let [cache (when (= sid (:session cache)) cache)
+            rec (when (= sid (:session rec)) rec)
+            next-pass (long (:next-pass session 1))
+            unwritten? (fn [n] (and (number? n) (>= (long n) next-pass) (not (contains? written [sid n]))))
+            listed (as-> (sorted-map) m
+                     (reduce-kv (fn [m n {[s e] :span :as r}]
+                                  (cond-> m (unwritten? n) (assoc n {:start (double s) :end e :stamps (:stamps r) :offsets (:offsets r)})))
+                                m (:reports rec))
+                     (reduce-kv (fn [m n p]
+                                  (let [open? (= n (:current rec))]
+                                    (cond-> m (unwritten? n) (assoc n {:start (double (:start p)) :end (when-not open? (:end p)) :open? open?
+                                                                       :stamps (:stamps p) :offsets (:offsets p)}))))
+                                m (:passes rec))
+                     (reduce-kv (fn [m n c]
+                                  (cond-> m (and (unwritten? n) (not (contains? m n))) (assoc n (assoc (:info c) :open? false :end (:end c)))))
+                                m (:passes cache)))
+            limit (min (long (or (:stamped-to rec) (:limit cache) 0)) (long (or (:seq (peek log)) 0)))]
+        (loop [[[n info] & more] (seq listed) prev nil folds {} out []]
+          (if (nil? n)
+            [{:session sid :limit limit :passes folds} out]
+            (let [carry (if (and prev (= (dec (long n)) (:pass prev)) (> (long n) next-pass))
+                          (sp-carry (:acc prev))
+                          (carry-of session))
+                  c (get-in cache [:passes n])
+                  c (or (when (and c (= carry (:carry c)) (== (double (:start info)) (double (:start c)))
+                                   (identical? (:offsets info) (:offsets c)))
+                          (sp-advance c (:stamps info) log limit))
+                        (sp-fold carry info log limit))
+                  acc (:acc c)
+                  end (cond
+                        (:open? info) (max (double (or playhead (:start info))) (double (:max acc)))
+                        (number? (:end info)) (double (:end info))
+                        :else (double (:max acc)))
+                  p {:pass n :start (:start info) :end end :open? (boolean (:open? info)) :acc acc}]
+              (recur more p (assoc folds n (assoc c :info (dissoc info :open?) :end end)) (conj out p)))))))))
 
 
 

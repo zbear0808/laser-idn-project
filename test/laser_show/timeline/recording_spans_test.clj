@@ -1,0 +1,472 @@
+(ns laser-show.timeline.recording-spans-test
+  "What the timeline editor's overlay draws of a pass while it records
+   (laser-show.timeline.recording's pass-spans, pass-view-spans and
+   draw-passes; 02-record.md §4 Views, 02a §7): the items the pass's write
+   gives, at the same starts and lengths, on the same tracks; only what is
+   in view; each entry folded once as the log grows, never the whole log
+   on every tick; and each pass drawn until app state has written it.
+
+   The random passes come from (walk/seeds \"RECORD_SPANS_FUZZ\" …):
+   RECORD_SPANS_FUZZ_SEED=<seed> for one, RECORD_SPANS_FUZZ_SEEDS=<n> for 1
+   to n. A failure prints the seed and its events, shrunk."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.events.core :as events]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.templates :as templates]
+            [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.recording :as recording])
+  (:import [java.util SplittableRandom]))
+
+(def ^:private sp-s1 #uuid "00000000-0000-4000-8000-0000000005e1")
+(def ^:private sp-hit #uuid "00000000-0000-4000-8000-0000000000a1")
+(def ^:private sp-vibe #uuid "00000000-0000-4000-8000-0000000000a2")
+(def ^:private sp-look #uuid "00000000-0000-4000-8000-0000000000a3")
+(def ^:private sp-rec #uuid "00000000-0000-4000-8000-0000000000e1")
+
+(def ^:private sp-shape-cue
+  {:items [{:type :preset :preset-id :circle :enabled? true}]})
+
+(def ^:private sp-show
+  {:name "S1" :editor-type :timeline
+   :tracks [{:id #uuid "00000000-0000-4000-8000-0000000000f0" :type :track :name "Intro"}
+            {:id #uuid "00000000-0000-4000-8000-0000000000f9" :type :group :name "Performance"
+             :items [{:id sp-hit :type :track :name "HIT" :record {:input #{:hit :flash}}}
+                     {:id sp-vibe :type :track :name "VIBE" :record {:input #{:vibe :blackout}}}
+                     {:id sp-look :type :track :name "LOOK" :record {:input #{:fx}}}]}]
+   :items [{:id #uuid "00000000-0000-4000-8000-000000000a00" :type :preset :preset-id :circle :enabled? true
+            :track-id #uuid "00000000-0000-4000-8000-0000000000f0" :timeline/start 0.0 :timeline/duration 32.0}]})
+
+(defn- sp-run
+  "state after event through the pipeline and what it dispatches inline."
+  [state event t]
+  (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
+        s (or (:state effects) state)]
+    (if-let [d (:dispatch effects)]
+      (sp-run s d t)
+      s)))
+
+(defn- sp-world
+  "The starter cues and vibes, beds [0 1] (Shapes) and [1 1] (Lines),
+   Lines' look the Scale in [0 3], show s1 open with HIT (and FLASH), VIBE
+   (and BLACKOUT) and LOOK armed, Shapes current."
+  []
+  (-> (domains/build-initial-state)
+      (templates/apply-starter-cue-chains)
+      (templates/apply-starter-vibes)
+      (assoc-in [:timing :bpm] 120.0)
+      (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
+      (assoc-in [:chains :cue-chains [0 1]] (assoc sp-shape-cue :name "Pad"))
+      (assoc-in [:chains :cue-chains [1 1]] (assoc sp-shape-cue :name "Wash"))
+      (assoc-in [:chains :cue-chains [2 0] :target] :zone/a)
+      (assoc-in [:grid :column-targets 0] :zone/b)
+      (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
+      (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
+      (assoc-in [:chains :effect-chains [0 3]] {:name "Grow" :items [{:id :grow :effect-id :scale :enabled? true :params {}}] :active? false})
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
+      (assoc-in [:chains :shows sp-s1] (model/normalize-timeline-cue sp-show))
+      (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id sp-s1})
+      (assoc-in [:recording :armed sp-s1] #{sp-hit sp-vibe sp-look})
+      (sp-run {:event/type :vibe/select :vibe :vibe-1} 99000)))
+
+(defn- sp-entry [seq t m] (merge {:seq seq :t t} m))
+
+(defn- sp-section-7-2
+  "02 §7.2's session and log, by hand: v1's bed r0 open at the start, a
+   HIT tap at 8.5 decaying to 9.536, the change to v2 at 10.2 (its look's
+   [0 3] on), BLACKOUT at 12.0 and its release at 14.0, Stop at 16.0."
+  []
+  (let [w (sp-world)
+        bed0 (recording/voice-entry w :bed {:cell [0 1] :run :r0})
+        hit (-> (recording/voice-entry w :hit {:cell [2 0] :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
+        bed2 (assoc (recording/voice-entry w :bed {:cell [1 1] :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
+        bed3 (assoc bed2 :run :r3)
+        chain (get-in w [:chains :effect-chains [0 3]])
+        sess {:id sp-rec :show-id sp-s1 :key [:show sp-s1] :mode :replace
+              :routes {:hit #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}}
+              :open {:r0 (assoc bed0 :vibe :vibe-1 :vibe-name "Shapes")} :open-press {} :dark? false :look {} :next-pass 1}
+        log [(sp-entry 1 100550 {:kind :press :role :hit :src :input :vibe :vibe-1})
+             (sp-entry 2 100550 (assoc hit :kind :voice-start :cause 1))
+             (sp-entry 3 100610 {:kind :release :role :hit})
+             (sp-entry 4 101068 {:kind :voice-end :run :r1})
+             (sp-entry 5 101400 {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad})
+             (sp-entry 6 101400 {:kind :voice-end :run :r0})
+             (sp-entry 7 101400 (assoc bed2 :kind :voice-start :cause 5))
+             (sp-entry 8 101400 {:kind :fx-on :cell [0 3] :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 5})
+             (sp-entry 9 102300 {:kind :blackout :on? true})
+             (sp-entry 10 102300 {:kind :voice-end :run :r2})
+             (sp-entry 11 102300 {:kind :fx-off :cell [0 3] :vibe :vibe-2 :vibe-name "Lines" :cause 9})
+             (sp-entry 12 103300 {:kind :blackout :on? false})
+             (sp-entry 13 103300 (assoc bed3 :kind :voice-start :cause 12))
+             (sp-entry 14 103300 {:kind :fx-on :cell [0 3] :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 12})]
+        report {:event/type :recording/pass-ended :session sp-rec :show-id sp-s1 :pass 1
+                :span [8.0 16.0] :loop? false :ended :stop :last? true
+                :stamps {1 8.5 2 8.5 3 8.62 4 9.536 5 10.2 6 10.2 7 10.2 8 10.2 9 12.0 10 12.0 11 12.0 12 14.0 13 14.0 14 14.0}
+                :offsets {:r0 37.25} :beat-offset 56.0 :samples {}}]
+    {:world (-> w (assoc-in [:recording :session] sess) (assoc-in [:recording :log] log))
+     :sess sess :log log :report report}))
+
+(defn- sp-shape
+  "What the lanes draw of an item: its type, start, length, name, offset
+   and how many effects it holds."
+  [x]
+  [(:type x) (:timeline/start x) (:timeline/duration x) (:name x) (:timeline/offset x) (some-> (:effects x) count)])
+
+(defn- sp-shapes [xs] (sort-by pr-str (map sp-shape xs)))
+
+(defn- sp-by-role
+  "{role shapes} of spans (or pass-takes' :by-role), but the faders'."
+  [by-role]
+  (into {} (keep (fn [[role xs]] (when-not (#{:fader-1 :fader-2} role) [role (sp-shapes xs)]))) by-role))
+
+(defn- sp-on-tracks
+  "{track-id shapes}: spans on the tracks routes sends their roles to,
+   those of leaves only, as the pass's write lays them."
+  [spans routes leaves]
+  (reduce (fn [m sp]
+            (reduce #(update %1 %2 (fnil conj []) (sp-shape sp)) m (filter leaves (get routes (:role sp)))))
+          {}
+          spans))
+
+(defn- sp-written
+  "{track-id shapes}: what the main lanes of show got from pass n of
+   session sid (its copies)."
+  [show sid n]
+  (reduce (fn [m it]
+            (if (and (:take/source it) (= sid (get-in it [:recorded :session])) (= n (get-in it [:recorded :pass])))
+              (update m (:track-id it) (fnil conj []) (sp-shape it))
+              m))
+          {}
+          (:items show)))
+
+(defn- sp-sorted-vals [m] (into {} (map (fn [[k v]] [k (sort-by pr-str v)])) m))
+
+(defn- sp-leaves [show]
+  (into #{} (comp (filter model/leaf-track?) (map :id))
+        (tree-seq model/track-group? #(:items % []) {:type :group :items (:tracks show)})))
+
+
+;; A pass's spans are its items
+
+(deftest spans-are-the-items-the-pass-writes-test
+  (let [{:keys [world sess log report]} (sp-section-7-2)
+        spans (recording/pass-spans sess log report)]
+    (testing "the same items, role by role, as pass-takes gives"
+      (is (= (sp-by-role (:by-role (recording/pass-takes sess log report)))
+             (sp-by-role (group-by :role spans)))))
+    (testing "in beats, as stamped: the HIT's clip from its press to its decay's end, the press a tick at 8.5"
+      (let [hit (sort-by (juxt :timeline/start :type) (filter #(= :hit (:role %)) spans))]
+        (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · Cue 3.1"] [:press 8.5 (- 8.62 8.5) nil]]
+               (mapv (juxt :type :timeline/start :timeline/duration :name) hit)))))
+    (testing "each on the tracks the write lays its role on, at the same start and length"
+      (let [state (:state (recording/write-pass world report))
+            show (get-in state [:chains :shows sp-s1])]
+        (is (= (sp-sorted-vals (sp-written show sp-rec 1))
+               (sp-sorted-vals (sp-on-tracks spans (:routes sess) (sp-leaves show)))))
+        (is (= #{sp-hit sp-vibe sp-look} (set (keys (sp-written show sp-rec 1)))))))))
+
+
+;; Random passes: pass-spans and pass-takes agree
+
+(defn- sp-pick [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
+
+(defn- sp-chance? [^SplittableRandom rng p] (< (.nextDouble rng) (double p)))
+
+(def ^:private sp-chains
+  [{:name "Grow" :items [{:id :grow :effect-id :scale :enabled? true :params {}}]}
+   {:name "" :items [{:id :hue :effect-id :hue-shift :enabled? true :params {}}
+                     {:id :dim :effect-id :intensity :enabled? true :params {}}]}
+   {:name "Empty" :items []}])
+
+(def ^:private sp-cues
+  [(assoc sp-shape-cue :name "Hit")
+   (assoc sp-shape-cue :name "")
+   (assoc sp-shape-cue :name "Zoned" :zone-patterns [{:effect-id :zone-chase :enabled? true}])])
+
+(defn- sp-voice [rng voice run]
+  {:kind :voice-start :voice voice :role (if (= :bed voice) :vibe voice) :run run
+   :cell [(.nextInt ^SplittableRandom rng 4) (.nextInt ^SplittableRandom rng 3)]
+   :cue (sp-pick rng sp-cues) :vibe :vibe-1 :vibe-name (sp-pick rng ["Shapes" nil]) :target :all})
+
+(defn- sp-random-events
+  "n random events, each [stamp entries]: entries pass-takes takes (presses,
+   releases, voices starting and ending, vibe changes, BLACKOUT, the look's
+   cells), numbered from 1, every entry of an event at its stamp. The
+   stamps rise from 8.0, now and then one dated back by less than two
+   beats (an input late by up to 250 ms is less than 2.5 at 600 BPM); the
+   first few, and now and then a later one, are logged before the pass
+   opened (nil)."
+  [^SplittableRandom rng n]
+  (loop [i 0 sq 1 beat 8.0 top 8.0 runs [] dark? false looks #{} out []]
+    (if (= i n)
+      out
+      (let [early? (or (< i (.nextInt rng 3)) (sp-chance? rng 0.03))
+            b (cond early? nil
+                    (sp-chance? rng 0.1) (max 8.0 (- top (* 1.9 (.nextDouble rng))))
+                    :else (+ beat (* 0.4 (.nextDouble rng))))
+            run-of (fn [k] (keyword (str "r" k)))
+            pick-run (fn [] (when (seq runs) (first (sp-pick rng runs))))
+            role (sp-pick rng [:hit :accent :flash])
+            es (case (.nextInt rng 8)
+                 0 (cond-> [{:kind :press :role role :src :input :vibe :vibe-1}]
+                     (sp-chance? rng 0.7) (conj (assoc (sp-voice rng role (run-of sq)) :cause sq))
+                     (sp-chance? rng 0.3) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
+                 1 (cond-> [{:kind :release :role role}]
+                     (sp-chance? rng 0.2) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
+                 2 [{:kind :voice-end :run (or (when-not (sp-chance? rng 0.05) (pick-run)) :nobody)}]
+                 3 (cond-> [{:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad}]
+                     true (into (keep (fn [[r v]] (when (= v :bed) {:kind :voice-end :run r})) runs))
+                     true (conj (assoc (sp-voice rng :bed (run-of sq)) :cause sq))
+                     (seq looks) (conj {:kind :fx-off :cell (first looks) :vibe :vibe-2 :vibe-name "Lines" :cause sq})
+                     (sp-chance? rng 0.8) (conj {:kind :fx-on :cell [(.nextInt rng 3) 3] :by :set :chain (sp-pick rng sp-chains)
+                                                 :vibe :vibe-2 :vibe-name (sp-pick rng ["Lines" nil]) :cause sq}))
+                 4 (cond-> [{:kind :blackout :on? (not dark?)}]
+                     (sp-chance? rng 0.5) (into (map (fn [[r]] {:kind :voice-end :run r}) runs)))
+                 5 [(if (and (seq looks) (sp-chance? rng 0.5))
+                      {:kind :fx-off :cell (first looks) :vibe :vibe-1 :vibe-name "Shapes"}
+                      {:kind :fx-on :cell [(.nextInt rng 3) 3] :by (sp-pick rng [:set :flash]) :chain (sp-pick rng sp-chains)
+                       :vibe :vibe-1 :vibe-name "Shapes"})]
+                 6 [(if-let [r (pick-run)] (assoc (sp-voice rng :hit r) :cause sq) {:kind :release :role role})]
+                 7 [{:kind :blackout :on? (sp-chance? rng 0.5)}])
+            es (into [] (map-indexed (fn [k e] (cond-> (assoc e :seq (+ sq k) :t (* 10 i))
+                                                  (and (#{:fx-on :fx-off} (:kind e)) (not (:cause e))) (assoc :cause (+ sq k)))))
+                     es)
+            runs (reduce (fn [rs e] (case (:kind e)
+                                      :voice-start (if (some #(= (:run e) (first %)) rs) rs (conj rs [(:run e) (:voice e)]))
+                                      :voice-end (filterv #(not= (:run e) (first %)) rs)
+                                      rs))
+                         runs es)
+            dark? (reduce (fn [d e] (if (= :blackout (:kind e)) (:on? e) d)) dark? es)
+            looks (reduce (fn [ls e] (case (:kind e) :fx-on (conj ls (:cell e)) :fx-off (disj ls (:cell e)) ls)) looks es)]
+        (recur (inc i) (+ sq (count es)) (if b (max beat b) beat) (if b (max top b) top) runs dark? looks
+               (conj out [b es]))))))
+
+(defn- sp-random-carry
+  "What a random session carries open into its pass: voices, holds, the
+   dark and look cells."
+  [^SplittableRandom rng]
+  {:open (into {} (keep (fn [k] (when (sp-chance? rng 0.5)
+                                  [(keyword (str "c" k)) (dissoc (sp-voice rng (sp-pick rng [:hit :bed]) (keyword (str "c" k))) :kind)])))
+               (range 2))
+   :open-press (into {} (keep (fn [r] (when (sp-chance? rng 0.3) [r {:src :input :vibe :vibe-1}]))) [:hit :flash])
+   :dark? (sp-chance? rng 0.3)
+   :look (into {} (keep (fn [k] (when (sp-chance? rng 0.4)
+                                  [[k 3] {:by :set :chain (sp-pick rng sp-chains) :vibe :vibe-1 :vibe-name "Shapes"}])))
+               (range 2))})
+
+(defn- sp-pass-of
+  "{:sess :log :report} of a carry and events."
+  [carry events]
+  (let [log (into [] (mapcat second) events)
+        stamps (into {} (mapcat (fn [[b es]] (map (fn [e] [(:seq e) b]) es))) events)
+        top (reduce max 8.0 (keep first events))]
+    {:sess (merge {:id sp-rec :show-id sp-s1 :mode :replace :next-pass 1
+                   :routes {:hit #{sp-hit} :accent #{sp-hit} :flash #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}}}
+                  carry)
+     :log log
+     :report {:session sp-rec :pass 1 :span [8.0 (+ top 0.75)] :stamps stamps
+              :offsets (into {} (map (fn [r] [r 3.25])) (keys (:open carry))) :beat-offset 0.0 :samples {}}}))
+
+(defn- sp-disagreement
+  "Where pass-spans and pass-takes disagree on carry and events, or nil."
+  [carry events]
+  (let [{:keys [sess log report]} (sp-pass-of carry events)
+        want (sp-by-role (:by-role (recording/pass-takes sess log report)))
+        got (sp-by-role (group-by :role (recording/pass-spans sess log report)))]
+    (when (not= want got)
+      {:pass-takes want :pass-spans got})))
+
+(deftest spans-agree-with-pass-takes-test
+  (doseq [seed (walk/seeds "RECORD_SPANS_FUZZ" [20261204 7 4242])]
+    (let [rng (SplittableRandom. (long seed))]
+      (dotimes [trial 40]
+        (let [carry (sp-random-carry rng)
+              events (sp-random-events rng (+ 5 (.nextInt rng 60)))]
+          (when-let [failure (sp-disagreement carry events)]
+            (let [{:keys [steps]} (walk/shrink events #(sp-disagreement carry %))]
+              (is false (str "seed " seed ", trial " trial ": pass-spans and pass-takes disagree\n"
+                             "carry " (pr-str carry) "\nevents, shrunk " (pr-str steps)
+                             "\n" (pr-str (sp-disagreement carry steps)) "\nfirst " (pr-str failure))))))))))
+
+
+;; Only what is in view
+
+(defn- sp-long-pass
+  "A ten-minute pass at 120 BPM, a HIT tapped every half beat: about
+   10,000 entries."
+  [n]
+  (let [cue (assoc sp-shape-cue :name "Hit")
+        events (mapv (fn [i]
+                       (let [q (inc (* 4 i)) b (+ 8.0 (* 0.5 i)) r (keyword (str "h" i))]
+                         [[b [{:seq q :t i :kind :press :role :hit :src :input :vibe :vibe-1}
+                              {:seq (+ q 1) :t i :kind :voice-start :voice :hit :role :hit :run r :cell [2 0] :cue cue
+                               :vibe :vibe-1 :vibe-name "Shapes" :target :all :cause q}]]
+                          [(+ b 0.1) [{:seq (+ q 2) :t i :kind :release :role :hit}]]
+                          [(+ b 0.45) [{:seq (+ q 3) :t i :kind :voice-end :run r}]]]))
+                     (range n))]
+    (sp-pass-of {:open {} :open-press {} :dark? false :look {}} (into [] cat events))))
+
+(deftest view-spans-are-the-spans-in-view-test
+  (let [{:keys [sess log report]} (sp-long-pass 600)
+        {[s e] :span} report
+        [_ passes] (recording/draw-passes nil {:session sess :log log :written #{}}
+                                          {:session sp-rec :current nil :stamped-to (:seq (peek log))
+                                           :reports {1 report}}
+                                          nil)
+        {:keys [acc end]} (first passes)
+        all (recording/pass-view-spans acc ##-Inf ##Inf end)
+        rng (SplittableRandom. 20261204)]
+    (is (= e end))
+    (is (= (sp-shapes (recording/pass-spans sess log report)) (sp-shapes all)))
+    (dotimes [_ 200]
+      (let [b0 (+ (- s 4.0) (* (.nextDouble rng) (+ 8.0 (- e s))))
+            b1 (+ b0 (* 40.0 (.nextDouble rng)))
+            seen (recording/pass-view-spans acc b0 b1 end)]
+        (is (= (sp-shapes (filter #(and (< (:timeline/start %) b1) (> (+ (:timeline/start %) (:timeline/duration %)) b0)) all))
+               (sp-shapes seen))
+            (str "view " [b0 b1]))))))
+
+
+;; Folded once, entry by entry
+
+(deftest a-long-pass-folds-each-entry-once-test
+  (let [{:keys [sess log report]} (sp-long-pass 2500)
+        rec {:session sp-rec :current 1 :stamped-to (:seq (peek log))
+             :passes {1 {:start 8.0 :start-ms 0.0 :stamps (:stamps report) :offsets {}}}}
+        app {:session sess :log log :written #{}}
+        [cache [p]] (recording/draw-passes nil app rec 1258.0)
+        [cache2 [p2]] (recording/draw-passes cache app rec 1258.1)]
+    (is (= 10000 (count log)))
+    (is (identical? (:acc p) (:acc p2)) "a tick with nothing new folds nothing")
+    (is (= 1258.1 (:end p2)) "the open pass ends at the playhead")
+    (is (= 64 (count (recording/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1)))
+        "the 32 HITs near the view, a clip and a press each, not the pass's 5,000 spans")
+    (testing "a new entry is folded on its own"
+      (let [e {:seq 10001 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
+            [_ [p3]] (recording/draw-passes cache2 (assoc app :log (conj log e))
+                                            (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] 1258.2))
+                                            1258.3)
+            open (filter :open? (recording/pass-view-spans (:acc p3) 1250.0 1260.0 1258.3))]
+        (is (= [[:press 1258.2]] (mapv (juxt :type :timeline/start) open)) "the press, held, ticks at its stamp")
+        (is (= (recording/pass-view-spans (:acc p3) ##-Inf ##Inf 1258.3)
+               (recording/pass-view-spans (:acc (first (second (recording/draw-passes nil (assoc app :log (conj log e))
+                                                                                      (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] 1258.2))
+                                                                                      1258.3))))
+                                          ##-Inf ##Inf 1258.3))
+            "the same as folding the whole log at once")))
+    (testing "an entry logged before the pass opened (nil) folds the pass again, with it carried"
+      (let [e {:seq 10001 :t 0 :kind :blackout :on? true}
+            [_ [p3]] (recording/draw-passes cache2 (assoc app :log (conj log e))
+                                            (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] nil))
+                                            1258.3)]
+        (is (some #(and (= :blackout (:type %)) (= 8.0 (:timeline/start %)) (:open? %))
+                  (recording/pass-view-spans (:acc p3) 0.0 20.0 1258.3)))))))
+
+
+;; On the clock: drawn until written
+
+(def ^:private sp-o-ms 1.0e6)
+
+(def ^:private sp-tick-ms (/ 1000.0 60))
+
+(defn- sp-handle
+  "[state passes-written] after the recording's reports, as their handlers
+   write them."
+  [state reports]
+  (reduce (fn [[s ws] r]
+            (case (:event/type r)
+              :recording/pass-ended (if-let [res (recording/write-pass s r)] [(:state res) (conj ws (:pass r))] [s ws])
+              :recording/session-ended [(recording/end-session s r) ws]
+              [s ws]))
+          [state #{}]
+          reports))
+
+(defn- sp-app [state]
+  {:session (get-in state [:recording :session]) :log (get-in state [:recording :log])
+   :written (get-in state [:recording :written])})
+
+(defn- sp-tick
+  "The world one tick on: show time stepped, what the overlay draws of the
+   tick (before the tick's reports are handled, as the editor draws a tick
+   while the event thread writes it), then the reports written. Each tick
+   keeps {:drawn {pass spans} :listed #{pass} :ends {pass end} :playhead
+   :written #{pass} :state}."
+  [{:keys [state rt now cache] :as w}]
+  (let [now (+ (double now) sp-tick-ms)
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now sp-o-ms)} now)
+        rec (:recording runtime)
+        playhead (get (show-time/positions runtime) [:show sp-s1])
+        [cache passes] (recording/draw-passes cache (sp-app state) rec playhead)
+        sid (get-in state [:recording :session :id])
+        done (get-in state [:recording :written] #{})
+        listed (into #{} (filter #(and (number? %) (not (contains? done [sid %]))))
+                     (concat (keys (:passes rec)) (keys (:reports rec))))
+        [state' written] (sp-handle state (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports))]
+    (-> w
+        (assoc :state state' :rt runtime :now now :cache cache)
+        (update :ticks conj {:drawn (into {} (map (fn [{:keys [pass acc end]}] [pass (recording/pass-view-spans acc ##-Inf ##Inf end)])) passes)
+                             :ends (into {} (map (juxt :pass :end)) passes)
+                             :open (some #(when (:open? %) (:pass %)) passes)
+                             :listed listed :playhead playhead :written written :session sid :state state'}))))
+
+(defn- sp-for [w ms] (nth (iterate sp-tick w) (long (Math/round (/ (double ms) sp-tick-ms)))))
+
+(defn- sp-event [w event] (update w :state sp-run event (+ (:now w) sp-o-ms)))
+
+(defn- sp-recording
+  "A clock world recording s1 from the cursor at cursor, the loop [16 24)
+   on, in mode, from a stopped clock (at once)."
+  [mode cursor]
+  (let [state (-> (sp-world)
+                  (assoc-in [:chains :shows sp-s1 :loop] {:enabled? true :start 16.0 :duration 8.0})
+                  (assoc-in [:recording :settings :overdub?] (= :overdub mode))
+                  (assoc-in [:ui :timeline-editor sp-s1 :cursor-beat] cursor))
+        w (sp-tick {:state state :rt show-time/initial-runtime :now 0.0 :ticks []})]
+    (assoc w :state (:state (recording/start-plan (:state w) sp-s1 {:beats 0.0 :running? false :now-ms (+ (:now w) sp-o-ms)}
+                                                  {:input-time (+ (:now w) sp-o-ms)})))))
+
+(defn- sp-tap [w role] (-> w (sp-event {:event/type :vibe/press :role role}) (sp-for 100) (sp-event {:event/type :vibe/release :role role})))
+
+(defn- sp-stop [w] (update w :state recording/stop-session {} (+ (:now w) sp-o-ms)))
+
+(defn- sp-performance
+  "A pass from the loop's start, 16, at 120 BPM: a HIT at 17, a vibe change
+   at 18.4 (the bed and its look), BLACKOUT on at 23 and off at 17 after
+   the wrap, a FLASH held from 18.4 to 19.6, a seek to 4 at 20.6 (a jump),
+   a HIT at 5.2, then Stop at 6.8."
+  [mode]
+  (-> (sp-recording mode 16.0)
+      (sp-for 500) (sp-tap :hit)
+      (sp-for 600) (sp-tap :vibe)
+      (sp-for 2200) (sp-event {:event/type :vibe/press :role :blackout})
+      (sp-for 1000) (sp-event {:event/type :vibe/press :role :blackout})
+      (sp-for 700) (sp-event {:event/type :vibe/press :role :flash}) (sp-for 600) (sp-event {:event/type :vibe/release :role :flash})
+      (sp-for 500) (sp-event {:event/type :timeline/seek :show-id sp-s1 :beat 4.0})
+      (sp-for 600) (sp-tap :hit)
+      (sp-for 700) sp-stop
+      (sp-for 600)))
+
+(deftest a-pass-is-drawn-until-it-is-written-test
+  (doseq [mode [:replace :overdub]]
+    (testing (name mode)
+      (let [{:keys [ticks]} (sp-performance mode)
+            leaves (sp-leaves (get-in (:state (first ticks)) [:chains :shows sp-s1]))
+            routes (some #(get-in (:state %) [:recording :session :routes]) ticks)
+            writes (filter (comp seq :written) ticks)]
+        (is (= #{1 2 3} (into #{} (mapcat :written) ticks)) "a wrap, a jump and the Stop: three passes written")
+        (testing "every pass the clock has that app state hasn't written is drawn"
+          (doseq [{:keys [drawn listed]} ticks]
+            (is (= listed (set (keys drawn))))))
+        (testing "the open pass ends at the playhead"
+          (doseq [{:keys [open ends playhead]} ticks :when open]
+            (is (<= playhead (ends open) (+ playhead 1e-6)))))
+        (testing "at its write a pass's items are its last spans: the same starts and lengths, on the same tracks"
+          (doseq [{:keys [drawn written state session]} writes
+                  n written]
+            (is (= (sp-sorted-vals (sp-written (get-in state [:chains :shows sp-s1]) session n))
+                   (sp-sorted-vals (sp-on-tracks (get drawn n) routes leaves)))
+                (str "pass " n))))
+        (testing "something was recorded on every track"
+          (is (every? (fn [t] (some (fn [{:keys [drawn]}] (some #(contains? (get routes (:role %)) t) (mapcat val drawn))) ticks))
+                      [sp-hit sp-vibe sp-look])))))))
