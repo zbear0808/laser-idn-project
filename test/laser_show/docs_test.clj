@@ -21,8 +21,9 @@
   #{"v2/" "v3/" "cljfx/coerce.clj"})
 
 (def ^:private generated
-  "Folders the app, the profiler, kondo or agents make, which git ignores."
-  #"^(debug-output|profiling-results|test-output|target|\.clj-kondo/\.cache)(/|$)")
+  "Folders the app, the profiler, kondo, the tests or agents make, which git
+   ignores."
+  #"^(debug-output|profiling-results|test-output|test-results|target|\.clj-kondo/\.cache)(/|$)")
 
 (def ^:private placeholder
   "An all-caps word standing for a value: OUT/, DATE-review, YYYY-MM-DD-topic."
