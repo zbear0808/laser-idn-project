@@ -232,7 +232,7 @@
                         :vibe :vibe-1 :vibe-name "Shapes"})]
                   6 [(if-let [r (pick-run)] (assoc (sp-voice rng :hit r) :cause sq) {:kind :release :role role})]
                   7 [{:kind :blackout :on? (sp-chance? rng 0.5)}]
-                 8 [{:kind :grid-click :cell [(.nextInt rng 4) (.nextInt rng 4)] :role role}])
+                  8 [{:kind :no-such-kind :cell [(.nextInt rng 4) (.nextInt rng 4)] :role role}])
              es (into [] (map-indexed (fn [k e] (cond-> (assoc e :seq (+ sq k) :t (* 10 i))
                                                    (and (#{:fx-on :fx-off} (:kind e)) (not (:cause e))) (assoc :cause (+ sq k)))))
                       es)
@@ -329,8 +329,8 @@
 
 (deftest an-entry-kind-neither-knows-is-ignored-alike-test
   (let [{:keys [sess log report]} (sp-section-7-2)
-        odd [{:seq 15 :t 0 :kind :grid-click :cell [0 0] :role :hit}
-             {:seq 16 :t 0 :kind :grid-click :cell [1 0] :role :vibe}]
+        odd [{:seq 15 :t 0 :kind :no-such-kind :cell [0 0] :role :hit}
+             {:seq 16 :t 0 :kind :no-such-kind :cell [1 0] :role :vibe}]
         log' (into log odd)
         report' (update report :stamps assoc 15 11.0 16 nil)]
     (is (= (sp-by-role (:by-role (recording/pass-takes sess log report)))
