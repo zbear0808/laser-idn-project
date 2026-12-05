@@ -13,6 +13,7 @@
    (-main)   - Main entry point"
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.tools.logging :as log]
             [taoensso.timbre :as timbre]
             [laser-show.state.core :as state]
@@ -21,7 +22,6 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.state.templates :as templates]
             [laser-show.events.core :as events]
             [laser-show.views.root :as root]
             [laser-show.animation.registries :as registries]
@@ -172,15 +172,26 @@
   (events/dispatch! (registries/published-event)))
 
 (defn- starter-state
-  "A fresh starter document: the starter cues, vibes and the Master, with
-   an identity of its own (persistent/begin-document)."
+  "A fresh document: the default show (persistent/default-show-state, read
+   from resources/default-show/ in a checkout and from the jar alike), with
+   an identity of its own (persistent/begin-document). An empty show when
+   the default show couldn't be read (default-show-notice says so)."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
-      (templates/apply-starter-effects)
-      (history/mark-clean)
+      (persistent/default-show-state)
       (persistent/begin-document)))
+
+(defn- default-show-notice
+  "What start has to say about the default show: nil, or that it couldn't
+   be read."
+  []
+  (when (nil? @persistent/default-show)
+    persistent/default-show-unreadable-text))
+
+(defn- join-notices
+  "The startup notices that aren't nil, as one notice's text, or nil."
+  [& texts]
+  (some->> (seq (remove nil? texts)) (str/join " ")))
 
 (defn- load-rig
   "state on this machine's rig, the file at path (plans/2026-11-19-zones/09):
@@ -240,7 +251,8 @@
     (log/info "Dev mode: Window close will not exit JVM"))
 
   ;; A fresh starter document on this machine's rig
-  (let [rig (load-rig (starter-state) (persistent/default-rig-file))
+  (let [rig (-> (load-rig (starter-state) (persistent/default-rig-file))
+                (update :notice join-notices (default-show-notice)))
         ;; The add-on jars' drivers, registered before the output runtime opens
         loaded-addons (load-addons {})]
     (state/init-state! (:state rig))

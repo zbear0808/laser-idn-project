@@ -558,7 +558,7 @@
   {:effect-chains {:default {}
                    :doc "Map of [col row] -> {:items [...] :active? bool}"}
    :cue-chains {:default {}
-                :doc "Map of [col row] -> {:items [...]}. Starter content is applied via laser-show.state.templates/apply-starter-cue-chains"}
+                :doc "Map of [col row] -> {:items [...]}. A new show starts with the default show's (state.persistent/default-show)"}
    :projector-effects {:default {}
                        :doc "Map of projector-id -> {:items [...]} - RGB curves and corner-pin for calibration"}
    :shows {:default {}

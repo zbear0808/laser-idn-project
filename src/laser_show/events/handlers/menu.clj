@@ -176,7 +176,9 @@
   (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
 
 (defn- handle-file-new-project
-  "Replace the document with a fresh starter project.
+  "Replace the document with the default show (persistent/new-project-state),
+   read once at start, so no file is read here; an empty show, and a notice
+   that says so, when it couldn't be read.
    Backend/runtime state (streaming, Link, MIDI/OSC) is left untouched; the
    CDJ network follows the new show's switch (:djlink/sync).
    Asks first when the project has unsaved changes."
@@ -187,8 +189,11 @@
     :else
     (do
       (log/info "File > New Project")
-      {:state (persistent/new-project-state state)
-       :dispatch {:event/type :djlink/sync}})))
+      (let [fresh (persistent/new-project-state state)]
+        (assoc (if @persistent/default-show
+                 {:state fresh}
+                 (h/show-notice fresh persistent/default-show-unreadable-text :error))
+               :dispatch {:event/type :djlink/sync})))))
 
 (defn- handle-file-open
   "Open a project from disk using file chooser dialog.

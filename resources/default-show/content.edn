@@ -1,0 +1,119 @@
+;; The default show: what start and File > New open (state.persistent/default-show).
+;; Written by (laser-show.default-show/export!) from a show made in the app.
+;; laser-show.state.persistent-test/default-show-round-trips-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {[0 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "f7dd548c-2b79-46d1-93c7-bf18492d9c3d",
+      :preset-id :circle,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
+      :effects [],
+      :enabled? true}]},
+   [1 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "10ad9a30-7ee9-4f99-bd0d-2d5012165922",
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 16},
+      :effects [],
+      :enabled? true}]},
+   [2 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "09981185-5825-433f-953d-6bc3f2155f8f",
+      :preset-id :triangle,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 21},
+      :effects [],
+      :enabled? true}]},
+   [3 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "401369d0-eff4-4714-9b7e-8c8d9472bf5f",
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 5,
+       :outer-radius 0.5,
+       :inner-radius 0.25,
+       :num-points 8},
+      :effects [],
+      :enabled? true}]},
+   [4 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "b67d0e15-e975-4a11-9d88-854fdb78907b",
+      :preset-id :spiral,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.5,
+       :num-points 128},
+      :effects [],
+      :enabled? true}]},
+   [5 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "715719b9-5d8d-44cd-b14b-d30ba5830dfe",
+      :preset-id :wave,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :amplitude 0.3,
+       :frequency 2,
+       :num-points 64},
+      :effects [],
+      :enabled? true}]},
+   [6 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "88b1dcb0-10dd-4a91-8c4f-8fb7a9951911",
+      :preset-id :beam-fan,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :num-points 8,
+       :repeats-per-beam 1},
+      :effects [],
+      :enabled? true}]},
+   [7 0]
+   {:items
+    [{:type :preset,
+      :id #uuid "a9de06bf-28d4-4c88-93ab-05989f502b56",
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :length 1.0, :num-points 64},
+      :effects [],
+      :enabled? true}]}},
+  :shows {},
+  :effect-chains
+  {[0 3]
+   {:name "Master",
+    :active? true,
+    :items
+    [{:effect-id :intensity,
+      :enabled? true,
+      :params
+      {:amount
+       {:type :macro,
+        :active? true,
+        :slot :slider-1,
+        :min 0.0,
+        :max 1.0,
+        :default 1.0}},
+      :id #uuid "912aeb30-2477-445d-8bee-d11b05d88383"}]}},
+  :projector-effects {}},
+ :zone-maps {},
+ :zones {:labels {}}}

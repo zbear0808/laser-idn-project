@@ -19,6 +19,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
+            [laser-show.test-support.starter :as starter]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.input Clipboard ClipboardContent DataFormat]
            [org.testfx.util WaitForAsyncUtils]))
@@ -231,8 +232,9 @@
     v))
 
 (defn with-app
-  "Each fixture: mounts the app with app/start-test! (starter state, no
-   hardware or network services) and unmounts it after the test. The
+  "Each fixture: mounts the app with app/start-test! on the test starter
+   (test-support.starter/starter-state, not the default show, so its content
+   can change without moving the UI tests; no hardware or network services) and unmounts it after the test. The
    starter state, a test's own (app/start-test!) too, has its main window
    inside the headless screen (headless-window, fitted). No real Carabiner
    connection can be made meanwhile (no-real-carabiner), and the rig file
@@ -248,7 +250,7 @@
    up and tear down around it (skip-unmounted): nothing is thrown out of
    this fixture, which would end the whole run."
   [tests]
-  (let [starter @#'app/starter-state
+  (let [starter starter/starter-state
         report t/report
         tested (atom nil)]
     (isolation/isolated

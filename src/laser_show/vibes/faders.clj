@@ -10,7 +10,7 @@
    keeps a copy, so a slot never outlives its binding (05 §11).
 
    Here too: the cells that wire them in one click, the Master (an
-   effects-grid cell, at [0 3] in a new project, state.templates) and the
+   effects-grid cell, at [0 3] in the default show, resources/default-show/) and the
    Morphs (in a vibe's FX set), each neutral until its fader first moves;
    where they go, the first empty effect cell, as a tap reaction's
    (vibes.reactions); and whether a vibe wires a fader, for the meters."

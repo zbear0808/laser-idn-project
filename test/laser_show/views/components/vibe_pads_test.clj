@@ -6,7 +6,7 @@
    views.harness."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.harness :as h])
   (:import [javafx.scene.control Label]))
@@ -15,8 +15,8 @@
 
 (deftest a-pad-renders-when-its-cues-label-changes-test
   (let [state (-> (domains/build-initial-state)
-                  (templates/apply-starter-cue-chains)
-                  (templates/apply-starter-vibes)
+                  (starter/apply-starter-cue-chains)
+                  (starter/apply-starter-vibes)
                   ;; HIT plays the circle at A1, which the grid has selected
                   (assoc-in [:playback :active-cues [0 0]] {:run run-id})
                   (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run run-id})
