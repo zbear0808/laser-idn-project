@@ -46,18 +46,29 @@
 
 (def ^:private count-in-class (PseudoClass/getPseudoClass "count-in"))
 
+(defn counting-in?
+  "Does the recording session session-id count in, by the show clock's
+   tick (snapshot): while its :recording names the session, while that
+   says :count-in; before a tick names it (Record was just pressed, or no
+   clock runs), while the session waits for its count-in's beat
+   count-in-at (subs/recording-status's). App state alone can't say: the
+   session keeps that beat after its count-in. The ● and the Perform tab's
+   ● REC both read it."
+  [snapshot session-id count-in-at]
+  (let [rec (:recording snapshot)]
+    (if (and (some? session-id) (= session-id (:session rec)))
+      (= :count-in (:state rec))
+      (some? count-in-at))))
+
 (defn- redraw-record!
-  "The ● from the show clock's tick: :count-in while the tick's session
-   counts in (or, before its first tick, while the session waits for its
-   count-in's beat), blinking with the tick's global beats, dark on each
-   beat's second half; steady with no fresh tick. The session's count-in
-   beat stays in app state after the count-in, so only the tick tells it
-   is over."
-  [^Node node snapshot {:keys [session-id counting?]}]
+  "The ● from the show clock's tick: :count-in while the session counts in
+   (counting-in?), blinking with the tick's global beats, dark on each
+   beat's second half; steady with no fresh tick."
+  [^Node node snapshot {:keys [session-id count-in-at]}]
   (let [rec (:recording snapshot)
-        mine? (and (some? session-id) (= session-id (:session rec)))
-        count-in? (if mine? (= :count-in (:state rec)) (boolean counting?))
-        beats (when (and mine? count-in? (clock-view/fresh-tick snapshot)) (:global-beats rec))]
+        count-in? (counting-in? snapshot session-id count-in-at)
+        beats (when (and count-in? (= session-id (:session rec)) (clock-view/fresh-tick snapshot))
+                (:global-beats rec))]
     (.pseudoClassStateChanged node count-in-class count-in?)
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
@@ -65,7 +76,6 @@
   "The ● Record button and the Record ▸ menu for show show-id."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
-        session-id (fx/sub-val context get-in [:recording :session :id])
         armed (fx/sub-ctx context subs/armed-tracks show-id)
         {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
         bound? (fx/sub-ctx context subs/record-bound?)
@@ -81,12 +91,12 @@
        :desc {:fx/type :button
               :id "timeline-record"
               :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
-                             (#{:recording :count-in} (:state status)) (conj "tl-record-on"))
+                             (= :recording (:state status)) (conj "tl-record-on"))
               :focus-traversable false
               :text "●"
               :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
               :tooltip {:fx/type :tooltip :text (record-tooltip status armed show-id)}
-              :user-data {:session-id session-id :counting? (= :count-in (:state status))}
+              :user-data (select-keys status [:session-id :count-in-at])
               :on-action {:event/type :recording/toggle :show-id show-id}}}
       {:fx/type :button
        :id "timeline-record-capture"
