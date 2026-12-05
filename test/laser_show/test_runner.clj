@@ -80,6 +80,12 @@
 
 (def ^:private kept-logs 20)
 
+(def ^:private print-starts?
+  "On CI, each test's >>> line goes to the console too: a job that hangs
+   until its timeout-minutes is cancelled, and its log file may not get
+   uploaded, so the console's last >>> line is what names the hung test."
+  (some? (System/getenv "CI")))
+
 (defn- namespaces-in [dirs]
   (into (sorted-set) (mapcat #(find/find-namespaces-in-dir (io/file %))) dirs))
 
@@ -241,29 +247,56 @@
         (dissoc :open))
     times))
 
+(defn- start-timing
+  "times with test's time starting now, the open one's ended."
+  [times test now]
+  (assoc (close-timing times now) :open {:test test :started now}))
+
 (defn- quiet-report
   "clojure.test's report, bound around the run: the one hook for the test
    boundaries, which stop here rather than going on to report (the UI
    fixtures' wrappers of it pass them down to this). No Testing <ns> line;
-   each test's start is logged as >>> ns/test instead, and starts its time
-   in times (an atom of {:rows [[test seconds] …]}); a test that failed or
-   errored gets what buffer (warnings-buffer, may be nil) holds from its
-   start printed under it; an error's trace is trimmed (trim-harness!)."
+   each test's start is logged as >>> ns/test instead (and printed, on CI:
+   print-starts?), and starts its time in times (an atom of
+   {:rows [[test seconds] …]}); a test that failed or errored gets what
+   buffer (warnings-buffer, may be nil) holds from its start printed under
+   it; an error's trace is trimmed (trim-harness!).
+
+   A failure or error with no test open (ui-test.fixtures/skip-unmounted
+   throws at :begin-test-var before passing it on, and
+   report-unmount-errors! reports after :end-test-var) gets what was logged
+   since the last test ended printed under it, and, when it names a test of
+   its own in *testing-vars*, starts that test's time."
   [report ^CyclicBufferAppender buffer times]
-  (let [failed? (volatile! false)]
+  (let [failed? (volatile! false)
+        in-test? (volatile! false)
+        warnings! (fn []
+                    (when buffer
+                      (print-warnings buffer)
+                      (.reset buffer)))
+        problem! (fn [m]
+                   (if @in-test?
+                     (do (vreset! failed? true) (report m))
+                     (let [v (first test/*testing-vars*)
+                           test (some-> v symbol)]
+                       (when (and test (not= test (:test (:open @times))))
+                         (swap! times start-timing test (System/nanoTime)))
+                       (report m)
+                       (warnings!))))]
     (fn [m]
       (case (:type m)
         (:begin-test-ns :end-test-ns) (swap! times close-timing (System/nanoTime))
-        :begin-test-var (let [now (System/nanoTime)
-                              test (symbol (:var m))]
-                          (swap! times #(assoc (close-timing % now) :open {:test test :started now}))
+        :begin-test-var (let [test (symbol (:var m))]
+                          (swap! times start-timing test (System/nanoTime))
                           (log/info ">>>" test)
+                          (when print-starts? (test/with-test-out (println ">>>" test)))
                           (vreset! failed? false)
+                          (vreset! in-test? true)
                           (when buffer (.reset buffer)))
-        :end-test-var (when (and buffer @failed?) (print-warnings buffer))
-        :fail (do (vreset! failed? true) (report m))
-        :error (do (vreset! failed? true)
-                   (report (cond-> m (instance? Throwable (:actual m)) (update :actual trim-harness!))))
+        :end-test-var (do (vreset! in-test? false)
+                          (if @failed? (warnings!) (when buffer (.reset buffer))))
+        :fail (problem! m)
+        :error (problem! (cond-> m (instance? Throwable (:actual m)) (update :actual trim-harness!)))
         (report m)))))
 
 (defn- write-times!
