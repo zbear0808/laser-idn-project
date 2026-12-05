@@ -2,11 +2,12 @@
   "How the timeline editor draws a lane's items on a canvas: a clip (its
    body, comp regions, name, effect count, an automation item's curve and a
    recorded clip's audience corner), a mark (a press), a recorded BLACKOUT,
-   the hatch where a row's clips overlap, and the outline of a selected or
-   hovered item. The lane canvas (timeline-editor's draw-clips!) and the
-   record overlay (timeline.recording, a pass's items as it records) both
-   draw with these, so a recorded item looks the same before its pass is
-   written and after."
+   the hatch where a row's clips overlap, the outline of a selected or
+   hovered item, and a folder's summary bars. The lane canvas
+   (timeline-editor's draw-clips!) and the record overlay (the editor's
+   visual-editors.timeline.recording/recording-overlay, a pass's items as
+   it records) both draw with these, so a recorded item looks the same
+   before its pass is written and after."
   (:require [laser-show.animation.presets :as presets]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.layout :as layout]
