@@ -16,7 +16,8 @@
             [laser-show.state.templates :as templates]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.recording :as recording])
+            [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.replay :as replay])
   (:import [java.util SplittableRandom]))
 
 (def ^:private sp-s1 #uuid "00000000-0000-4000-8000-0000000005e1")
@@ -470,3 +471,98 @@
         (testing "something was recorded on every track"
           (is (every? (fn [t] (some (fn [{:keys [drawn]}] (some #(contains? (get routes (:role %)) t) (mapcat val drawn))) ticks))
                       [sp-hit sp-vibe sp-look])))))))
+
+
+;; A fader as it records (P2): its curve from the pass's samples
+
+(defn- sp-curve-shape
+  "What the lanes draw of an :automation item: its type, slot, name, start,
+   length and points."
+  [x]
+  ((juxt :type :slot :name :timeline/start :timeline/duration :points) x))
+
+(deftest fader-spans-are-the-curves-the-pass-writes-test
+  (let [samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}
+        both {:fader-1 #{sp-hit} :fader-2 #{sp-vibe}}
+        written (replay/automation-items samples {:span [8.0 16.0] :session sp-rec :pass 1})
+        [span :as spans] (recording/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
+    (is (= (mapv sp-curve-shape written) (mapv sp-curve-shape spans))
+        "fader 1's curve as automation-items writes it; fader 2 never moved, so none")
+    (is (= :fader-1 (:role span)) "under the role that routes it to its tracks")
+    (is (empty? (recording/fader-spans samples {:fader-2 #{sp-vibe}} 8.0 16.0 ##-Inf ##Inf 50.0))
+        "only a slot a route takes")
+    (is (empty? (recording/fader-spans samples {:hit #{sp-hit}} 8.0 16.0 ##-Inf ##Inf 50.0)))
+    (is (empty? (recording/fader-spans {:slider-1 [[8.0 0.4] [12.0 0.4]]} both 8.0 16.0 ##-Inf ##Inf 50.0))
+        "a fader that never moved makes no item")
+    (is (= [8.0 4.5] ((juxt :timeline/start :timeline/duration) (first (recording/fader-spans {:slider-1 [[8.0 1.0] [9.0 0.5]]} both 8.0 12.5 ##-Inf ##Inf 50.0))))
+        "open, it reaches the pass's end so far, the playhead")
+    (is (= [[0.0 1.0] [1.0 0.0]] (:points (first (recording/fader-spans {:slider-1 [[8.0 1.4] [9.0 -0.2] [9.5 ##NaN]]} both 8.0 12.0 ##-Inf ##Inf 50.0))))
+        "values clamped to 0..1, a sample that isn't finite left out, as automation-items has them")
+    (let [line {:slider-1 [[8.0 0.0] [9.0 0.5] [10.0 1.0] [11.0 0.2]]}]
+      (is (= [[0.0 0.0] [2.0 1.0] [3.0 0.2]]
+             (:points (first (replay/automation-items line {:span [8.0 12.0] :session sp-rec :pass 1})))
+             (:points (first (recording/fader-spans line both 8.0 12.0 ##-Inf ##Inf 50.0))))
+          "thinned as the write thins it: a sample on the line between its neighbours goes"))))
+
+(def ^:private sp-thin-epsilon
+  "The write's thinning tolerance (replay/automation-items')."
+  0.004)
+
+(defn- sp-line-at
+  "points' polyline (beats from s) at beat, flat past its ends, as the
+   lanes draw an :automation item's curve."
+  ^double [points s beat]
+  (let [b (- (double beat) (double s))
+        [b0 v0] (first points)
+        [bn vn] (peek points)]
+    (cond
+      (<= b (double b0)) (double v0)
+      (>= b (double bn)) (double vn)
+      :else (let [i (loop [lo 0 hi (dec (count points))]
+                      (if (< (inc lo) hi)
+                        (let [mid (quot (+ lo hi) 2)]
+                          (if (<= (double (first (points mid))) b) (recur mid hi) (recur lo mid)))
+                        lo))
+                  [x1 y1] (points i)
+                  [x2 y2] (points (inc i))]
+              (if (== (double x1) (double x2))
+                (double y2)
+                (+ (double y1) (* (- (double y2) (double y1)) (/ (- b (double x1)) (- (double x2) (double x1))))))))))
+
+(deftest fader-spans-keep-to-what-is-in-view-test
+  (let [rng (SplittableRandom. 20261205)
+        ;; Ten minutes at 120 BPM, a sample a tick (60 a second), the fader wandering
+        raw (loop [i 0 v 0.5 out (transient [])]
+              (if (= i 36000)
+                (persistent! out)
+                (let [v (-> (+ v (* 0.04 (- (.nextDouble rng) 0.5))) (max 0.0) (min 1.0))]
+                  (recur (inc i) v (conj! out [(+ 8.0 (/ i 30.0)) v])))))
+        samples {:slider-1 raw}
+        routes {:fader-1 #{sp-hit}}
+        s 8.0
+        e 1208.0]
+    (is (= (:points (first (replay/automation-items samples {:span [s e] :session sp-rec :pass 1})))
+           (:points (first (recording/fader-spans samples routes s e ##-Inf ##Inf 50.0))))
+        "the whole pass: the curve the write makes")
+    (dotimes [_ 100]
+      (let [zoom (nth [2.0 7.5 50.0 400.0] (.nextInt rng 4))
+            b0 (+ s (* (.nextDouble rng) (- e s)))
+            b1 (+ b0 (/ 1000.0 zoom))
+            [{:keys [points]}] (recording/fader-spans samples routes s e b0 b1 zoom)
+            beats (mapv #(+ s (double (first %))) points)
+            column #(long (Math/floor (* (- (double %) b0) zoom)))
+            reach (fn [c]
+                    (let [l (+ b0 (/ c zoom)) r (+ b0 (/ (inc c) zoom))
+                          vs (into [(sp-line-at points s l) (sp-line-at points s r)]
+                                   (keep (fn [[b v]] (when (and (>= (+ s (double b)) l) (< (+ s (double b)) r)) (double v))))
+                                   points)]
+                      [(reduce min vs) (reduce max vs)]))]
+        (is (<= (count points) (+ 2 (* 4 (inc (long (Math/ceil (* (- b1 b0) zoom))))))) "at most four a pixel column")
+        (is (every? (fn [[b v]]
+                      (let [[lo hi] (reach (column b))]
+                        (<= (- lo sp-thin-epsilon 1e-9) (double v) (+ hi sp-thin-epsilon 1e-9))))
+                    (filter #(and (>= (double (first %)) b0) (< (double (first %)) b1)) raw))
+            (str "every sample in view within the write's tolerance of the line in its pixel column, at zoom " zoom))
+        (is (<= (first beats) b0) "the line runs on past the view's left edge")
+        (is (>= (peek beats) (min b1 (double (first (peek raw))))) "and past its right")
+        (is (apply <= beats) "in beat order")))))

@@ -222,9 +222,11 @@
   "The overlay: for each pass in order, its quieted rows shaded in replace
    mode, the red band over the open one's rows to the playhead, then its
    spans in view, as the lanes draw them, so a closed pass lies under the
-   open one's shade and band as its written copies will. What it drew is
-   kept on the canvas (::shown)."
-  [^Canvas canvas {:keys [view targets mode]} passes]
+   open one's shade and band as its written copies will: the fold's, and
+   the curves of the faders it records from its samples ({pass {slot
+   [[beat value] …]}}, the clock's). What it drew is kept on the canvas
+   (::shown)."
+  [^Canvas canvas {:keys [view targets mode session]} passes samples]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
         height (.getHeight canvas)
@@ -246,30 +248,48 @@
                           (.setFill gc cc/tl-record-band)
                           (doseq [r rows] (fill-span! gc view r start end width)))
                         (let [spans (sort-by :timeline/start
-                                             (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end))]
+                                             (into (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
+                                                   (map #(assoc % :open? open?))
+                                                   (recording/fader-spans (get samples pass) (:routes session) start end
+                                                                          b0 b1 (:zoom view))))]
                           (doseq [t targets] (draw-target! gc view t spans height))
                           {:pass pass :spans spans}))
                       passes)]
       (.restore gc)
       (.put (.getProperties canvas) ::shown shown))))
 
+(defn- pass-samples
+  "{pass samples} of passes: each one's fader samples in rec (the tick's
+   recording runtime, as it has the pass open, closing or reported), else
+   as known has them (the last redraw's), for a pass the clock has let go
+   of before app state shows it written."
+  [rec passes known]
+  (into {}
+        (map (fn [{:keys [pass]}]
+               [pass (or (get-in rec [:passes pass :samples]) (get-in rec [:reports pass :samples]) (get known pass))]))
+        passes))
+
 (defn- redraw-pass!
   "The overlay from the show clock's tick: the session's passes, folded
    from the cache kept on the canvas with what the clock stamped since,
-   drawn when the tick's recording, the playhead or the props changed."
+   with their faders' samples, drawn when the tick's recording, the
+   playhead or the props changed."
   [^Canvas canvas snapshot {:keys [show-id session] :as data}]
   (let [rec (:recording snapshot)
         playhead (show-time/cue-beats snapshot (shows/play-key show-id))
         props (.getProperties canvas)
-        drawn [playhead (:session rec) (:stamped-to rec) (:current rec) (count (:passes rec)) (count (:reports rec)) data]]
+        drawn [playhead (:session rec) (:stamped-to rec) (:current rec) (count (:passes rec)) (count (:reports rec))
+               (get-in rec [:passes (:current rec) :samples]) data]]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (let [[cache passes] (if session
                              (recording/draw-passes (.get props ::cache) data rec playhead)
-                             [nil []])]
+                             [nil []])
+            samples (pass-samples (when (= (:id session) (:session rec)) rec) passes (.get props ::samples))]
         (.put props ::cache cache)
+        (.put props ::samples samples)
         (if (seq passes)
-          (draw-passes! canvas data passes)
+          (draw-passes! canvas data passes samples)
           (do (.clearRect (.getGraphicsContext2D canvas) 0 0 (.getWidth canvas) (.getHeight canvas))
               (.put props ::shown [])))))))
 
