@@ -267,7 +267,9 @@
 
 (defn- handle-file-project-loaded
   "Replace the show with the loaded project contents (prepare-open), then
-   bring the CDJ network in line with its switch (:djlink/sync). When
+   bring the CDJ network in line with its switch (:djlink/sync), and put
+   file-path first in recent.edn (h/remember-recent), which the next start
+   reopens. When
    they can't be opened, nothing is replaced: :file/project-load-failed
    says so, and the show, its selection and its history stay. When the
    chooser's :authorized no longer covers the show open now (may-discard?:
@@ -293,8 +295,9 @@
                         nil))]
       (do (log/info "Project loaded:" file-path)
           ;; The CDJ network follows the show's switch ([:config :djlink])
-          {:state opened
-           :dispatch {:event/type :djlink/sync}})
+          (h/remember-recent {:state opened
+                              :dispatch {:event/type :djlink/sync}}
+                             state file-path))
       {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
 
 (defn- handle-file-project-load-failed

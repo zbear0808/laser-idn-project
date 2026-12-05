@@ -1,7 +1,8 @@
 (ns laser-show.test-support.isolation
   "Keeps tests and probes off the user's own files: the rig file
    (state.persistent/default-rig-file, the laser-show.rig-file JVM property)
-   and the add-ons folder (output.addons/addons-dir, laser-show.addons-dir)
+   the add-ons folder (output.addons/addons-dir, laser-show.addons-dir) and
+   the recent shows (state.recent-file/default-path, laser-show.recent-file)
    go to fresh temp folders, each unless its property is set already, by a
    -J-D flag or an earlier call. The test runner's -main and laser-show.probe
    isolate their JVM for good (isolate!). ui-test.fixtures/with-app isolates
@@ -40,14 +41,28 @@
       (System/setProperty "laser-show.addons-dir" path)
       path)))
 
+(defn isolate-recent-file!
+  "Point the JVM property laser-show.recent-file (recent-file/default-path)
+   at a fresh temp folder unless it is set, so no test can reach the user's
+   own list of shows (~/LaserShowProjects/recent.edn). The path it set, or
+   nil when the property was set already."
+  []
+  (when (str/blank? (System/getProperty "laser-show.recent-file"))
+    (let [path (str (io/file (temp-dir "laser-show-test-recent") "recent.edn"))]
+      (System/setProperty "laser-show.recent-file" path)
+      path)))
+
 (defn isolate!
-  "isolate-rig-file! and isolate-addons-dir!: {property path} of those it set."
+  "isolate-rig-file!, isolate-addons-dir! and isolate-recent-file!:
+   {property path} of those it set."
   []
   (let [rig (isolate-rig-file!)
-        addons (isolate-addons-dir!)]
+        addons (isolate-addons-dir!)
+        recent (isolate-recent-file!)]
     (cond-> {}
       rig (assoc "laser-show.rig-file" rig)
-      addons (assoc "laser-show.addons-dir" addons))))
+      addons (assoc "laser-show.addons-dir" addons)
+      recent (assoc "laser-show.recent-file" recent))))
 
 (defn isolated
   "(f) with the rig file and the add-ons folder isolated (isolate!), then

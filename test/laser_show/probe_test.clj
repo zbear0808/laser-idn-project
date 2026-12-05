@@ -28,7 +28,7 @@
     (spit f code)
     (str f)))
 
-(def ^:private f-isolation-props ["laser-show.rig-file" "laser-show.addons-dir"])
+(def ^:private f-isolation-props ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.recent-file"])
 
 (defn- f-unisolated
   "(f) with this JVM's rig file and add-ons properties cleared, as in one

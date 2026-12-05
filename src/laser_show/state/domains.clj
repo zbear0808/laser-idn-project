@@ -665,6 +665,14 @@
                 :doc "This window's copy of the definitions of the groups its lasers are in (rig-file/group-copy): kept to the rig and the show's groups after every event that changes them (handlers/rig_autosave.clj), Undo and Redo (history/restore-snapshot) and Open, whether or not the file can be written; what the next write of the file holds. Not a written file's acknowledgement"}})
 
 
+(defstate recent
+  "The shows opened or saved last (state.recent-file), which start reopens:
+   where that file is. Runtime: not a document root, never saved with a
+   show, never reset by New or Open."
+  {:path {:default nil
+          :doc "recent.edn (recent-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}})
+
+
 ;; State Builder
 
 
