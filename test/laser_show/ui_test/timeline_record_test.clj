@@ -156,7 +156,7 @@
        (fn [_]
          (events/dispatch! {:event/type :recording/toggle :show-id show-id})
          (ui/wait-for! 8000 #(some? (:current (:recording (show-time/latest)))))
-         (doseq [v [0.5 0.75 0.4]]
+         (doseq [v [0.9 0.1 0.6]]
            (Thread/sleep 250)
            (store/set-continuous-value! [:midi 0 7] v))
          (Thread/sleep 250)
@@ -170,7 +170,8 @@
         (is (= [:slider-1] (mapv :slot (filter :take-id curves))))
         (is (= 1 (count (filter :take/source curves))))
         (is (= "Take 1" (:name (some #(when (= (:take-id lane) (:id %)) %) (:takes (tr-track show-id track-name))))))
-        (is (some #(< 0.45 (double (second %)) 0.55) (:points lane)) "the fader's 0.5 on its way")))))
+        (is (some #(< 0.85 (double (second %)) 0.95) (:points lane)) "the fader's peak, 0.9, which thinning keeps")
+        (is (some #(< 0.05 (double (second %)) 0.15) (:points lane)) "and its trough, 0.1")))))
 
 (defn- tr-pseudo?
   "Has the node at selector the pseudo-class named pseudo?"
