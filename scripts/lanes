@@ -1,6 +1,6 @@
 #!/bin/bash
 # Where every branch's and worktree's work is: merged into origin/master,
-# dirty, pushed, last activity, JVMs, its base and its plans.
+# dirty, pushed, last activity, processes in it, its base and its plans.
 # Read-only, except --prune --yes, which runs only git's non-forcing deletes.
 # Written for bash 3.2 (macOS /bin/bash): no associative arrays, no mapfile.
 set -u
@@ -11,16 +11,19 @@ usage: scripts/lanes [--fetch] [--prune [--yes]] [FILTER]
   FILTER    only branches, worktrees and remote branches whose name or path contains it
   --fetch   git fetch --prune origin first (otherwise origin/* is as of the last fetch)
   --prune   list what would be deleted, and why each merged worktree is kept
-  --yes     with --prune, delete it: git worktree remove, git worktree prune,
-            git branch -d, git push origin --delete (merged remote branches)
+  --yes     with --prune, delete it: git worktree remove, git branch -d,
+            git push origin --delete (merged remote branches)
 
 STATE is measured against origin/master: merged (an ancestor), empty (no commit
 since its base), ahead:N (N commits not in origin/master; squash merges show here
 and are never pruned). BASE is the branch's first reflog entry, +N its own commits.
 A merged worktree is kept if it is the main checkout or your cwd, is locked, has
 any change or untracked file, holds an ignored file that isn't build cache
-(debug-output/ counts), has a JVM in it, or was active in the last
-LANES_QUIET_MIN minutes (default 30).
+(debug-output/ counts), is any process's cwd, or was active in the last
+LANES_QUIET_MIN minutes (default 30). A remote branch with no commits of its own
+(its tip is on origin/master's first-parent line) is kept, as an empty branch is.
+A worktree whose folder is gone is removed only with its merged branch; any
+other is only reported, since its HEAD may be the only ref to its commits.
 EOF
 }
 
@@ -59,35 +62,43 @@ age() { local s=$(( NOW - $1 )); [ $s -lt 0 ] && s=0
 newest() { perl -e '$m=0; while(<STDIN>){chomp; next unless length; @s=stat($_); $m=$s[9] if @s && $s[9]>$m} print $m'; }
 in_dir() { [ "$1" = "$2" ] || [ "${1#"$2"/}" != "$1" ]; }   # is path $1 inside dir $2
 
-# Worktrees, one per line: index, path, branch (or "(detached)"), locked, prunable, real path.
+# Worktrees, one per line: index, path, branch (or "(detached)"), locked, folder gone, real path, HEAD.
 $G worktree list --porcelain | awk -v OFS='\t' '
-  function out() { if (p != "") print n++, p, b, l, x }
-  /^worktree / { out(); p=substr($0,10); b="(detached)"; l=0; x=0; next }
+  function out() { if (p != "") print n++, p, b, l, x, h }
+  /^worktree / { out(); p=substr($0,10); b="(detached)"; l=0; x=0; h=""; next }
+  /^HEAD / { h=substr($0,6); next }
   /^branch / { b=substr($0,8); sub(/^refs\/heads\//,"",b); next }
   /^locked/ { l=1 } /^prunable/ { x=1 }
   END { out() }' > "$TMP/wt0"
-while IFS=$'\t' read -r i p b l x; do
+while IFS=$'\t' read -r i p b l x h; do
   r=$(cd "$p" 2>/dev/null && pwd -P) || r=$p
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$i" "$p" "$b" "$l" "$x" "$r"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$i" "$p" "$b" "$l" "$x" "$r" "$h"
 done < "$TMP/wt0" > "$TMP/wt"
 wt_col() { awk -F'\t' -v p="$1" -v c="$2" '$2==p {print $c; exit}' "$TMP/wt"; }
 
 # git status costs ~0.2 s a worktree here, so take them all at once.
-while IFS=$'\t' read -r i p _ _ x _; do
-  [ "$x" = 1 ] || { $G -C "$p" status --porcelain --ignored > "$TMP/st.$i" 2>/dev/null & }
+# -unormal overrides a status.showUntrackedFiles=no that would hide untracked work;
+# -uall would also list every file inside ignored folders such as .cpcache/.
+while IFS=$'\t' read -r i p _ _ x _ _; do
+  [ "$x" = 1 ] || { $G -C "$p" status --porcelain --ignored --untracked-files=normal > "$TMP/st.$i" 2>/dev/null & }
 done < "$TMP/wt"
 wait
 
-JVM_CWDS=
-pids=$(pgrep -x java 2>/dev/null | paste -sd, -)
-[ -n "$pids" ] && JVM_CWDS=$(lsof -a -d cwd -p "$pids" -Fn 2>/dev/null | sed -n 's/^n//p')
+# Every process's cwd, as "command<TAB>dir": an idle shell, editor or agent in a
+# worktree is as much a user of it as a JVM.
+PROC_CWDS=
+if command -v lsof >/dev/null; then
+  PROC_CWDS=$(lsof -a -d cwd -Fcn 2>/dev/null | awk '/^c/ { c = substr($0, 2) } /^n/ { print c "\t" substr($0, 2) }')
+elif [ -d /proc/self ]; then
+  PROC_CWDS=$(for d in /proc/[0-9]*; do c=$(readlink "$d/cwd" 2>/dev/null) && printf '%s\t%s\n' "$(cat "$d/comm" 2>/dev/null)" "$c"; done)
+fi
 # opencode's last update per directory is the only activity signal from an idle agent.
 # It is optional: a missing DB or a changed schema just leaves it out.
 OC=
 [ -r "$DB" ] && command -v sqlite3 >/dev/null && \
   OC=$(sqlite3 "file:$DB?mode=ro" "select directory||'|'||(max(time_updated)/1000) from session_v2 group by directory" 2>/dev/null)
 
-# Facts about worktree $1 (path) into DIRTY, ACT (max with $2), JVMS, JUNK.
+# Facts about worktree $1 (path) into DIRTY, ACT (max with $2), PROCS and PNAMES, JUNK.
 wt_facts() { local p=$1 i r st files o
   i=$(wt_col "$p" 1); r=$(wt_col "$p" 6); st="$TMP/st.$i"; ACT=$2
   DIRTY=$(grep -vc '^!! ' "$st" 2>/dev/null); DIRTY=${DIRTY:-0}
@@ -97,8 +108,11 @@ wt_facts() { local p=$1 i r st files o
   [ "${files:-0}" -gt "$ACT" ] && ACT=$files
   o=$(printf '%s\n' "$OC" | awk -F'|' -v a="$p" -v b="$r" '$1==a || $1==b {print $2}' | sort -n | tail -1)
   [ -n "$o" ] && [ "$o" -gt "$ACT" ] && ACT=$o
-  JVMS=0
-  while IFS= read -r c; do [ -n "$c" ] && in_dir "$c" "$r" && JVMS=$((JVMS+1)); done <<<"$JVM_CWDS"
+  PROCS=0 PNAMES=
+  while IFS=$'\t' read -r cmd c; do
+    [ -n "$c" ] && in_dir "$c" "$r" && { PROCS=$((PROCS+1)); PNAMES="$PNAMES $cmd"; }
+  done <<<"$PROC_CWDS"
+  PNAMES=$(printf '%s\n' $PNAMES | sort -u | paste -sd, -)
 }
 
 # Plans on branch $1: plans/<date>-<slug> (slug = the branch name before "/"),
@@ -124,8 +138,8 @@ s=$($G stash list | wc -l | tr -d ' '); [ "$s" != 0 ] && echo "stashes: $s"
 echo
 
 REFS=$($G for-each-ref --format="%(refname:lstrip=2):%(ahead-behind:$BASE):%(objectname):%(committerdate:unix):%(worktreepath)" refs/heads)
-printf 'R\tBRANCH\tSTATE\tDIRTY\tPUSHED\tACTIVE\tJVMS\tBASE+OWN\tWORKTREE\n' > "$TMP/rows"
-P_WT=() P_BR=() NOTES=()
+printf 'R\tBRANCH\tSTATE\tDIRTY\tPUSHED\tACTIVE\tPROCS\tBASE+OWN\tWORKTREE\n' > "$TMP/rows"
+P_WT=() P_GONE=() P_BR=() NOTES=()
 while IFS=: read -r b ab sha ct wt; do
   case $b in master|main|HEAD) continue ;; esac
   [ -n "$FILTER" ] && [[ "$b $wt" != *"$FILTER"* ]] && continue
@@ -145,22 +159,23 @@ while IFS=: read -r b ab sha ct wt; do
     read -r ul ur <<<"$($G rev-list --left-right --count "refs/heads/$b...refs/remotes/origin/$b")"
     if [ "$ul$ur" = 00 ]; then up=yes; else up="+$ul-$ur"; fi
   fi
-  DIRTY=- ACT=$ct JVMS=0 JUNK=
-  # A worktree whose folder is gone holds nothing: git worktree prune clears it, then branch -d.
-  [ -n "$wt" ] && [ "$(wt_col "$wt" 5)" = 1 ] && { DIRTY=gone; wt=; }
+  DIRTY=- ACT=$ct PROCS=0 PNAMES='' JUNK='' gone=''
+  # A worktree whose folder is gone holds no files; it goes with its branch, if that goes.
+  [ -n "$wt" ] && [ "$(wt_col "$wt" 5)" = 1 ] && { DIRTY=gone; gone=$wt; wt=; }
   [ -n "$wt" ] && wt_facts "$wt" "$ct"
-  printf 'R\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$st" "$DIRTY" "$up" "$(age "$ACT")" "$JVMS" "$bshow+$own" "${wt:--}" >> "$TMP/rows"
+  printf 'R\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$st" "$DIRTY" "$up" "$(age "$ACT")" "$PROCS" "$bshow+$own" "${wt:-${gone:--}}" >> "$TMP/rows"
   if [ "$st" != merged ]; then
     plans_of "$b" | while IFS= read -r pl; do printf 'P\t    plan %s\n' "${wt:-$b:}${wt:+/}$pl"; done >> "$TMP/rows"
     continue
   fi
+  if [ -n "$gone" ]; then P_GONE+=("$gone"); P_BR+=("$b"); continue; fi
   if [ -z "$wt" ]; then P_BR+=("$b"); continue; fi
   r=$(wt_col "$wt" 6)
   if [ "$wt" = "$MAIN" ]; then NOTES+=("$b: the main checkout")
   elif in_dir "$CALLER" "$r"; then NOTES+=("$b: your cwd is in $wt")
   elif [ "$(wt_col "$wt" 4)" = 1 ]; then NOTES+=("$b: $wt is locked")
   elif [ "$DIRTY" != 0 ]; then NOTES+=("$b: $DIRTY changed or untracked in $wt")
-  elif [ "$JVMS" != 0 ]; then NOTES+=("$b: $JVMS JVMs running in $wt")
+  elif [ "$PROCS" != 0 ]; then NOTES+=("$b: $PROCS processes in $wt ($PNAMES)")
   elif [ "$ACT" -gt $(( NOW - QUIET_MIN*60 )) ]; then NOTES+=("$b: active $(age "$ACT") ago (quiet needs ${QUIET_MIN}m)")
   elif [ -n "$JUNK" ]; then NOTES+=("$b: ignored files that may be results in $wt: $JUNK")
   else P_WT+=("$wt"); P_BR+=("$b"); fi
@@ -180,17 +195,28 @@ if [ -n "$DET" ]; then
     echo "  $p at ${h:0:8}: $m, $(grep -vc '^!! ' "$TMP/st.$i") changed or untracked"
   done <<<"$DET"
 fi
-MISSING=$(awk -F'\t' '$5==1 {print $2}' "$TMP/wt")
-[ -n "$MISSING" ] && { echo; echo "worktrees whose folder is gone (git worktree prune clears them):"; printf '  %s\n' $MISSING; }
+MISSING=$(awk -F'\t' '$5==1' "$TMP/wt")
+if [ -n "$MISSING" ]; then
+  echo; echo "worktrees whose folder is gone (removed only with a merged branch; HEAD may be the only ref to its commits):"
+  while IFS=$'\t' read -r _ p b _ _ _ h; do
+    [ -n "$FILTER" ] && [[ "$b $p" != *"$FILTER"* ]] && continue
+    $G merge-base --is-ancestor "$h" $BASE 2>/dev/null && m=merged || m="ahead:$($G rev-list --count "$BASE..$h" 2>/dev/null)"
+    echo "  $p at ${h:0:8}: $m, branch $b"
+  done <<<"$MISSING"
+fi
 
 # A merged remote branch goes only if its local namesake is gone or goes too.
-P_RM=() P_RMSHA=() UNMERGED=
+P_RM=() P_RMSHA=() UNMERGED='' FIRST_PARENT=''
 for r in $($G for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin); do
   case $r in HEAD|master|main) continue ;; esac
   [ -n "$FILTER" ] && [[ "$r" != *"$FILTER"* ]] && continue
   rs=$($G rev-parse "refs/remotes/origin/$r")
   if $G merge-base --is-ancestor "$rs" $BASE; then
-    if $G rev-parse -q --verify "refs/heads/$r" >/dev/null && [[ " ${P_BR[*]+${P_BR[*]}} " != *" $r "* ]]; then
+    [ -n "$FIRST_PARENT" ] || FIRST_PARENT=$($G rev-list --first-parent $BASE)
+    # Pushed but never committed on, like a local "empty" branch: a lane about to start.
+    if printf '%s\n' "$FIRST_PARENT" | grep -Fqx "$rs"; then
+      NOTES+=("origin/$r: no commits of its own (its tip is on $BASE's first-parent line)")
+    elif $G rev-parse -q --verify "refs/heads/$r" >/dev/null && [[ " ${P_BR[*]+${P_BR[*]}} " != *" $r "* ]]; then
       NOTES+=("origin/$r: its local branch is kept")
     else P_RM+=("$r"); P_RMSHA+=("$rs"); fi
   else
@@ -199,15 +225,16 @@ for r in $($G for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin); 
 done
 [ -n "$UNMERGED" ] && { echo; echo "remote branches not in $BASE (only reported):"; printf '%s' "$UNMERGED"; }
 
-n=$(( ${#P_WT[@]} + ${#P_BR[@]} + ${#P_RM[@]} ))
+n=$(( ${#P_WT[@]} + ${#P_GONE[@]} + ${#P_BR[@]} + ${#P_RM[@]} ))
 if [ $PRUNE = 0 ]; then
   [ $n != 0 ] && { echo; echo "$n things are prunable: scripts/lanes --prune lists them"; }
   exit 0
 fi
 
 echo
-echo "prune (merged into $BASE; worktrees clean, quiet ${QUIET_MIN}m, no JVM):"
+echo "prune (merged into $BASE; worktrees clean, quiet ${QUIET_MIN}m, no process in them):"
 for w in "${P_WT[@]+"${P_WT[@]}"}"; do echo "  git worktree remove $w"; done
+for w in "${P_GONE[@]+"${P_GONE[@]}"}"; do echo "  git worktree remove $w  (its folder is gone)"; done
 for b in "${P_BR[@]+"${P_BR[@]}"}"; do echo "  git branch -d $b"; done
 for r in "${P_RM[@]+"${P_RM[@]}"}"; do echo "  git push origin --delete $r"; done
 [ $n = 0 ] && echo "  (nothing)"
@@ -216,17 +243,17 @@ for x in "${NOTES[@]+"${NOTES[@]}"}"; do echo "  kept: $x"; done
 
 # Each step is re-checked by git when it runs, so work done since the listing makes it refuse:
 # worktree remove refuses changed or untracked files, and branch -d an unmerged branch.
+# The -c makes git's own check see untracked files that a config would hide.
 echo
-REFUSED=0 GONE=() PASEO=()
-for w in "${P_WT[@]+"${P_WT[@]}"}"; do
-  if git worktree remove "$w"; then
+REFUSED=0 KEPT=() PASEO=()
+for w in "${P_WT[@]+"${P_WT[@]}"}" "${P_GONE[@]+"${P_GONE[@]}"}"; do
+  if git -c status.showUntrackedFiles=normal worktree remove "$w"; then
     echo "removed $w"
     case $w in "$HOME/.paseo/"*) PASEO+=("$w") ;; esac
-  else REFUSED=1; GONE+=("$(wt_col "$w" 3)"); fi
+  else REFUSED=1; KEPT+=("$(wt_col "$w" 3)"); fi
 done
-git worktree prune
 for b in "${P_BR[@]+"${P_BR[@]}"}"; do
-  [[ " ${GONE[*]+${GONE[*]}} " == *" $b "* ]] && continue
+  [[ " ${KEPT[*]+${KEPT[*]}} " == *" $b "* ]] && continue
   # branch -d also accepts "merged into its upstream", which may be the lane's own pushed branch.
   if ! git merge-base --is-ancestor "refs/heads/$b" $BASE; then echo "kept $b: it has commits not in $BASE since the listing"; REFUSED=1; continue; fi
   git branch -d "$b" || REFUSED=1
