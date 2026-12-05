@@ -20,7 +20,8 @@
             [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.ui-test.testfx :as ui])
-  (:import [org.testfx.util WaitForAsyncUtils]))
+  (:import [javafx.scene.input Clipboard ClipboardContent DataFormat]
+           [org.testfx.util WaitForAsyncUtils]))
 
 (defn- take-uncaught!
   "What TestFX caught uncaught, on the FX thread or another thread, and
@@ -57,16 +58,57 @@
   (doseq [^Throwable e errors]
     (log/error e "Uncaught on the FX thread or another thread" when "(no test's, so logged instead)")))
 
+(defn- os-clipboard
+  "Everything on the OS clipboard, each of its formats with its content."
+  []
+  (ui/on-fx-thread
+   #(let [clipboard (Clipboard/getSystemClipboard)]
+      (into {} (for [^DataFormat format (.getContentTypes clipboard)
+                     :let [content (.getContent clipboard format)]
+                     :when (some? content)]
+                 [format content])))))
+
+(defn- restore-os-clipboard!
+  "Put back what os-clipboard took, or empty the clipboard if it was empty."
+  [contents]
+  (ui/on-fx-thread
+   #(let [clipboard (Clipboard/getSystemClipboard)]
+      (if (seq contents)
+        (.setContent clipboard (doto (ClipboardContent.) (.putAll ^java.util.Map contents)))
+        (.clear clipboard)))))
+
+(defn- keeping-os-clipboard
+  "(f), then the OS clipboard as it was before, images and files included,
+   on a native platform only: there the copy tests write the user's real
+   clipboard (a visible run). Headless, the clipboard is JavaFX's own, in
+   memory. A clipboard that can't be read or put back is logged, not
+   thrown: from the once fixture that would end the whole run."
+  [f]
+  (if (ui/headless?)
+    (f)
+    (let [before (try (os-clipboard)
+                      (catch Throwable e
+                        (log/warn e "Could not read the OS clipboard, so it won't be put back")
+                        ::unread))]
+      (try
+        (f)
+        (finally
+          (when-not (= ::unread before)
+            (try (restore-os-clipboard! before)
+                 (catch Throwable e
+                   (log/warn e "Could not put back the OS clipboard")))))))))
+
 (defn with-toolkit
   "Once fixture: registers TestFX's primary stage, closes the stages after.
    What was uncaught on the FX thread or another thread outside the
    namespace's tests is logged rather than thrown out of this fixture, which
-   would end the whole run."
+   would end the whole run. In a visible run the OS clipboard is put back as
+   it was before the namespace (keeping-os-clipboard)."
   [tests]
   (log-uncaught! (take-uncaught!) "before the namespace's first test")
   (ui/init-toolkit!)
   (try
-    (tests)
+    (keeping-os-clipboard tests)
     (finally
       (try
         (log-uncaught! (drain-uncaught!) "after the namespace's last test")
