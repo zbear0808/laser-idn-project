@@ -45,9 +45,11 @@
 ;; Words
 
 (def roles
-  "The roles a track records, in the order Records ▸ lists them: R1's five
-   and the look (:fx, PR-P P1)."
-  [:hit :accent :flash :vibe :blackout :fx])
+  "The roles a track records, in the order Records ▸ lists them: R1's five,
+   the look (:fx, PR-P P1) and the two faders (:fader-1 and :fader-2, P2;
+   the clock samples them, fader-slots). Records ▸ alone reads it: Add
+   performance tracks makes its own five, and the presses are pulse-roles."
+  [:hit :accent :flash :vibe :blackout :fx :fader-1 :fader-2])
 
 (def role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :fx "Look"
