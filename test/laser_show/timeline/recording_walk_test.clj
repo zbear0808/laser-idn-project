@@ -5,11 +5,11 @@
    Overdub and Punch), the transport's Stop and Play, a {:type :blackout}
    binding, seeks, pauses and resumes, the loop on and off under the
    playhead, arm and disarm, tempo taps (TAP, and HIT with :hit-taps-tempo?
-   on), Undo and Redo, the show lock on and off, an armed track deleted, and
-   New and Open (both refused while recording), with the show clock stepped
-   by hand (show-time/step, the wall clock 10⁶ ms ahead, ±1 ms of jitter)
-   and its reports delivered 1-3 ticks late, some twice. Every event goes
-   through the real pipeline.
+   on), Undo and Redo, the show lock on and off, an armed track deleted and
+   put back, and New and Open (both refused while recording), with the
+   show clock stepped by hand (show-time/step, the wall clock 10⁶ ms
+   ahead, ±1 ms of jitter) and its reports delivered 1-3 ticks late, some
+   twice. Every event goes through the real pipeline.
    After every step: wrap-capture wrote only [:recording] (the same event
    without it leaves the rest of the state the same: invariant 8); a
    report handled again changes nothing, and one pass is at most one undo
@@ -44,7 +44,7 @@
 
 (def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
 
-(def ^:private steps-per-seed 300)
+(def ^:private steps-per-seed 500)
 
 (def ^:private o-ms 1.0e6)
 
@@ -201,12 +201,13 @@
       (< r 82) [:undo]
       (< r 83) [:redo]
       (< r 85) [:lock]
-      (< r 86) [:delete-track]
+      (< r 86) [:delete-track (inc (.nextInt rnd 30))]
       (< r 87) [:new]
       (< r 89) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
       (< r 92) [:capture]
       (< r 93) [:pause]
       (< r 94) [:open]
+      (< r 96) [:blackout-release]
       :else [:tick (inc (.nextInt rnd 5))])))
 
 (defn- step-event [[kind a b latency] t]
@@ -502,6 +503,9 @@
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
       ;; BLACKOUT on, n ticks in the dark, and its release
       :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout]])
+      ;; A lone [:blackout] leaves the world dark until another: this lets
+      ;; it go sooner, so presses mostly play
+      :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :arm (let [sid (show-of (:state w))
                  armed? (contains? (get-in (:state w) [:recording :armed sid]) n)
@@ -513,17 +517,34 @@
              (let [[s p] (w-run (:state w) {:event/type :file/new-project :force? true} t (:rt w))]
                (assoc w :state s :problem (or p (when-not (recording/session s) {:invariant :new-waits}))))
              w)
+      ;; HIT's track deleted, n ticks, and put back as it was armed: the
+      ;; plan's "deleted and undone mid-pass", kept short so the walk's
+      ;; HITs mostly have their track
       :delete-track (let [[s p] (w-run (:state w) {:event/type :timeline/apply-op :show-id s1 :op {:op :delete-tracks :track-ids [t-hit]}} t (:rt w))
-                          sid (:id (recording/session (:state w)))]
-                      (cond-> (assoc w :state s :problem p) sid (update :tainted (fnil conj #{}) sid)))
+                          sid (:id (recording/session (:state w)))
+                          w (cond-> (assoc w :state s :problem p) sid (update :tainted (fnil conj #{}) sid))
+                          w (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
+                          back (fn [w op]
+                                 (if (:problem w)
+                                   w
+                                   (let [[s p] (w-run (:state w) {:event/type :timeline/apply-op :show-id s1 :op op} (+ (double (:now w)) o-ms) (:rt w))]
+                                     (assoc w :state s :problem p))))
+                          sid' (:id (recording/session (:state w)))]
+                      (cond-> (if (model/find-track (get-in (:state w) [:chains :shows s1 :tracks]) t-hit)
+                                w
+                                (-> w
+                                    (back {:op :add-track :track-id t-hit})
+                                    (back {:op :set-track-input :track-id t-hit :roles #{:hit :accent :flash}})))
+                        sid' (update :tainted (fnil conj #{}) sid')))
       ;; Open only while a session exists, where it must be refused, the
       ;; chooser's :file/open and the read's :file/project-loaded alike: one
       ;; that went through would end the walk's shows
       :open (if (recording/session (:state w))
               (let [[s p] (w-run (:state w) {:event/type :file/open} t (:rt w))
                     [s p'] (w-run s {:event/type :file/project-loaded :file-path "walk.zip" :contents walk-project-files} t (:rt w))]
-                (assoc w :state s :problem (or p p' (when-not (and (recording/session s) (= (:chains (:state w)) (:chains s)))
-                                                      {:invariant :open-waits}))))
+                (-> (assoc w :state s :problem (or p p' (when-not (and (recording/session s) (= (:chains (:state w)) (:chains s)))
+                                                          {:invariant :open-waits})))
+                    (update :opens (fnil inc 0))))
               w)
       (let [state (:state w)
             event (cond-> (step-event step t)
@@ -553,7 +574,10 @@
                     {:invariant 13 :why "a HIT press tapped the tempo while recording"})
                   (when (= :capture kind) (capture-step-problem state s)))
             w (cond-> w
-                (and (= :capture kind) (not= (:chains state) (:chains s))) (update :captured (fnil inc 0)))]
+                (and (= :capture kind) (not= (:chains state) (:chains s))) (update :captured (fnil inc 0))
+                (and (= :pause kind) sid (nil? (:stop (recording/session state)))
+                     (= :paused (get-in s [:recording :session :stop :why])))
+                (update :paused (fnil inc 0)))]
         (assoc w :state s :problem p)))))
 
 (defn- run-walk
@@ -573,7 +597,8 @@
                           w (run-step w [:tick 40])]
                       (if (:problem w)
                         {:failure (assoc (:problem w) :step i)}
-                        {:passes (:written w 0) :verified (:verified w 0) :captured (:captured w 0) :same-beat (:same-beat w 0)}))
+                        {:passes (:written w 0) :verified (:verified w 0) :captured (:captured w 0) :same-beat (:same-beat w 0)
+                         :paused (:paused w 0) :opens (:opens w 0)}))
         :else (let [w (try (run-step w step)
                            (catch Throwable e (assoc w :problem {:threw (str e) :at step})))
                     w (if (:problem w) w (if-let [p (check-doc (:state w))] (assoc w :problem p) w))]
@@ -582,23 +607,27 @@
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
 
 (deftest recording-walk-test
-  (let [written (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0)]
+  (let [written (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0) paused (atom 0) opens (atom 0)]
   (doseq [seed seeds]
     (let [rnd (SplittableRandom. (long seed))
           steps (vec (repeatedly steps-per-seed #(gen-step rnd)))
-          {:keys [failure passes] n :verified c :captured b :same-beat} (run-walk seed steps)]
+          {:keys [failure passes] n :verified c :captured b :same-beat pz :paused o :opens} (run-walk seed steps)]
       (swap! written + (long (or passes 0)))
       (swap! captured + (long (or c 0)))
       (swap! verified + (long (or n 0)))
       (swap! same-beat + (long (or b 0)))
+      (swap! paused + (long (or pz 0)))
+      (swap! opens + (long (or o 0)))
       (when failure
         (let [{:keys [steps failure]} (walk/shrink steps #(replay seed %) {:budget 6000})]
           (is false (str "RECORD_FUZZ_SEED=" seed ": " (pr-str failure) "\nsteps: " (pr-str steps)))))
       (is (nil? failure))))
   (println "RECORD_FUZZ:" @written "passes written," @verified "presses checked against the ledger," @same-beat "clips checked on their cause's beat,"
-           @captured "captures written, over" (count seeds) "seeds")
+           @captured "captures written," @paused "sessions a pause ended," @opens "Opens refused, over" (count seeds) "seeds")
   (is (<= (* 3 (count seeds)) @written) "the walk records: three passes a seed on average")
   (is (<= (count seeds) @captured) "and captures: one a seed on average")
   (is (<= (quot (count seeds) 2) @verified) "and a press every two seeds checked against the walk's own beats (about one a seed in a 200-seed sweep)")
   (is (<= (quot (count seeds) 3) @same-beat)
-      "and a clip every three seeds checked on its press's or vibe change's beat (125 in the first 200-seed sweep)")))
+      "and a clip every three seeds checked on its press's or vibe change's beat (125 in the first 200-seed sweep)")
+  (is (<= (quot (count seeds) 2) @paused) "and a session a pause ended every two seeds")
+  (is (<= (quot (count seeds) 2) @opens) "and an Open refused while recording every two seeds")))
