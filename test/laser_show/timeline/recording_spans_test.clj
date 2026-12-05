@@ -109,17 +109,18 @@
      :sess sess :log log :report report}))
 
 (defn- sp-shape
-  "What the lanes draw of an item: its type, start, length, name, offset
-   and how many effects it holds."
+  "What the lanes draw of an item: its type, start, length, name, offset,
+   how many effects it holds, and an :automation item's slot and points."
   [x]
-  [(:type x) (:timeline/start x) (:timeline/duration x) (:name x) (:timeline/offset x) (some-> (:effects x) count)])
+  [(:type x) (:timeline/start x) (:timeline/duration x) (:name x) (:timeline/offset x) (some-> (:effects x) count)
+   (:slot x) (:points x)])
 
 (defn- sp-shapes [xs] (sort-by pr-str (map sp-shape xs)))
 
 (defn- sp-by-role
-  "{role shapes} of spans (or pass-takes' :by-role), but the faders'."
+  "{role shapes} of spans (or pass-takes' :by-role)."
   [by-role]
-  (into {} (keep (fn [[role xs]] (when-not (#{:fader-1 :fader-2} role) [role (sp-shapes xs)]))) by-role))
+  (into {} (map (fn [[role xs]] [role (sp-shapes xs)])) by-role))
 
 (defn- sp-on-tracks
   "{track-id shapes}: spans on the tracks routes sends their roles to,
@@ -210,7 +211,7 @@
              run-of (fn [k] (keyword (str "r" k)))
              pick-run (fn [] (when (seq runs) (first (sp-pick rng runs))))
              role (sp-pick rng [:hit :accent :flash])
-             es (case (.nextInt rng 8)
+             es (case (.nextInt rng 9)
                   0 (cond-> [{:kind :press :role role :src :input :vibe :vibe-1}]
                       (sp-chance? rng 0.7) (conj (assoc (sp-voice rng role (run-of sq)) :cause sq))
                       (sp-chance? rng 0.3) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
@@ -230,7 +231,8 @@
                        {:kind :fx-on :cell [(.nextInt rng 3) 3] :by (sp-pick rng [:set :flash]) :chain (sp-pick rng sp-chains)
                         :vibe :vibe-1 :vibe-name "Shapes"})]
                   6 [(if-let [r (pick-run)] (assoc (sp-voice rng :hit r) :cause sq) {:kind :release :role role})]
-                  7 [{:kind :blackout :on? (sp-chance? rng 0.5)}])
+                  7 [{:kind :blackout :on? (sp-chance? rng 0.5)}]
+                 8 [{:kind :grid-click :cell [(.nextInt rng 4) (.nextInt rng 4)] :role role}])
              es (into [] (map-indexed (fn [k e] (cond-> (assoc e :seq (+ sq k) :t (* 10 i))
                                                    (and (#{:fx-on :fx-off} (:kind e)) (not (:cause e))) (assoc :cause (+ sq k)))))
                       es)
@@ -264,16 +266,36 @@
         stamps (into {} (mapcat (fn [[b es]] (map (fn [e] [(:seq e) b]) es))) events)
         top (reduce max 8.0 (keep first events))]
     {:sess (merge {:id sp-rec :show-id sp-s1 :mode :replace :next-pass 1
-                   :routes {:hit #{sp-hit} :accent #{sp-hit} :flash #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}}}
+                   :routes {:hit #{sp-hit} :accent #{sp-hit} :flash #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}
+                            :fader-1 #{sp-look} :fader-2 #{sp-hit}}}
                   carry)
      :log log
      :report {:session sp-rec :pass 1 :span [8.0 (+ top 0.75)] :stamps stamps
               :offsets (into {} (map (fn [r] [r 3.25])) (keys (:open carry))) :beat-offset 0.0 :samples {}}}))
 
+(defn- sp-random-samples
+  "What the clock sampled of each fader over a pass from 8.0 to e: now and
+   then nothing, one held still, or one moving, a sample now and then not
+   finite, the last at e as the clock's close adds it."
+  [^SplittableRandom rng e]
+  (into {}
+        (keep (fn [slot]
+                (case (.nextInt rng 3)
+                  0 nil
+                  1 [slot [[8.0 0.4] [e 0.4]]]
+                  [slot (let [n (+ 2 (.nextInt rng 40))
+                              pts (mapv (fn [i] [(+ 8.0 (* (- (double e) 8.0) (/ (double i) n)))
+                                                 (if (sp-chance? rng 0.05) ##NaN (* 1.2 (- (.nextDouble rng) 0.1)))])
+                                        (range n))]
+                          (conj pts [e (second (peek pts))]))])))
+        [:slider-1 :slider-2]))
+
 (defn- sp-disagreement
-  "Where pass-spans and pass-takes disagree on carry and events, or nil."
-  [carry events]
+  "Where pass-spans and pass-takes disagree on carry, events and the
+   faders' samples, or nil."
+  [carry events samples]
   (let [{:keys [sess log report]} (sp-pass-of carry events)
+        report (assoc report :samples samples)
         want (sp-by-role (:by-role (recording/pass-takes sess log report)))
         got (sp-by-role (group-by :role (recording/pass-spans sess log report)))]
     (when (not= want got)
@@ -288,13 +310,14 @@
       (dotimes [trial trials]
         (let [carry (sp-random-carry rng)
               events (sp-random-events rng (+ 5 (.nextInt rng 60)) max-dip)
-              failure (sp-disagreement carry events)]
+              samples (sp-random-samples rng (second (:span (:report (sp-pass-of carry events)))))
+              failure (sp-disagreement carry events samples)]
           (is (nil? failure)
               (when failure
-                (let [{:keys [steps]} (walk/shrink events #(sp-disagreement carry %))]
+                (let [{:keys [steps]} (walk/shrink events #(sp-disagreement carry % samples))]
                   (str "seed " seed ", trial " trial ": pass-spans and pass-takes disagree\n"
-                       "carry " (pr-str carry) "\nevents, shrunk " (pr-str steps)
-                       "\n" (pr-str (sp-disagreement carry steps)) "\nfirst " (pr-str failure))))))))))
+                       "carry " (pr-str carry) "\nsamples " (pr-str samples) "\nevents, shrunk " (pr-str steps)
+                       "\n" (pr-str (sp-disagreement carry steps samples)) "\nfirst " (pr-str failure))))))))))
 
 (deftest spans-agree-with-pass-takes-test
   (sp-agreement-checks 40 1.9))
@@ -302,6 +325,20 @@
 (deftest spans-agree-up-to-the-fastest-tempo-test
   (testing "a late input's stamp can lie 250 ms behind: 4.16 beats at 999 BPM, a show's fastest locked tempo"
     (sp-agreement-checks 40 4.1)))
+
+
+(deftest an-entry-kind-neither-knows-is-ignored-alike-test
+  (let [{:keys [sess log report]} (sp-section-7-2)
+        odd [{:seq 15 :t 0 :kind :grid-click :cell [0 0] :role :hit}
+             {:seq 16 :t 0 :kind :grid-click :cell [1 0] :role :vibe}]
+        log' (into log odd)
+        report' (update report :stamps assoc 15 11.0 16 nil)]
+    (is (= (sp-by-role (:by-role (recording/pass-takes sess log report)))
+           (sp-by-role (:by-role (recording/pass-takes sess log' report'))))
+        "pass-takes passes over a kind it doesn't know, stamped or carried")
+    (is (= (sp-shapes (recording/pass-spans sess log report))
+           (sp-shapes (recording/pass-spans sess log' report')))
+        "and so does the overlay's fold")))
 
 
 ;; Only what is in view
