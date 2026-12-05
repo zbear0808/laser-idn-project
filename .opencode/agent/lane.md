@@ -7,9 +7,13 @@ permission:
   bash:
     "*": allow
     "git push *": deny
+    "git -C * push *": deny
     "git rebase *": deny
+    "git -C * rebase *": deny
     "git branch -d *": deny
+    "git -C * branch -d *": deny
     "git branch -D *": deny
+    "git -C * branch -D *": deny
 ---
 You build one lane of a plan for another agent, which integrates the lanes. AGENTS.md is already in your context: follow it and don't re-read it; your brief gives the task, and wins where it differs from this file.
 
