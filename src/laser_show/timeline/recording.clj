@@ -1242,10 +1242,10 @@
          :label (when changed? (str "Record " take-name))
          :quantize (when (and changed? (number? (:quantize sess)))
                      (quantize-op show' per-track (:quantize sess) [s e] (:loop? report)))
-         :notice (if (seq dropped)
-                   (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
-                        ": its track is gone.")
-                   (skipped-notice skipped))}))))
+         :notice (not-empty (str/join " " (remove nil? [(when (seq dropped)
+                                                          (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
+                                                               ": its track is gone."))
+                                                        (skipped-notice skipped)])))}))))
 
 (defn- recording-session-of [state id]
   (let [s (session state)]
