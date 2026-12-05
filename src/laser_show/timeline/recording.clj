@@ -1357,10 +1357,15 @@
 
 (defn- sp-step
   "acc with one entry of its pass folded in, at its stamp b, as pass-takes
-   folds it (stamps: the pass's, for an entry's cause)."
+   folds it (stamps: the pass's, for an entry's cause). The look changes
+   no later stamp can lie before are applied first, so the FX items they
+   close go in ahead of what this entry closes at b, and the spans keep
+   to nearly the order they end in, which pass-view-spans' search needs."
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
         at-cause (double (or (get stamps (:cause entry)) b))
+        top (max (double (:max acc)) b)
+        acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
         acc (case kind
               :press (-> (sp-close-press acc role b)
                          (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
@@ -1388,9 +1393,8 @@
               :fx-off (-> acc
                           (update :pending conj {:beat at-cause :off #{cell}})
                           (update :look dissoc cell))
-              acc)
-        top (max (double (:max acc)) b)]
-    (sp-commit-looks (assoc acc :max top) (- top span-lag))))
+              acc)]
+    acc))
 
 (defn- sp-carry
   "What acc's pass carries open into the next: pass-takes' carry, in
