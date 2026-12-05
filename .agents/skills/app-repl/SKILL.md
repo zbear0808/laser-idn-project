@@ -1,6 +1,6 @@
 ---
 name: app-repl
-description: Evaluate Clojure in the running laser show app through its nREPL. Use to start your own REPL (or use one the owner names), start or stop the app in test mode, reload changed code, read app state, watch what a projector is sent, or run live-app work before driving the UI with plorer. Without a REPL of your own, as when agents share a worktree, run a one-shot headless probe of the app instead.
+description: Evaluate Clojure in the running laser show app through its nREPL. Use to start your own REPL (or use one the owner names), start or stop the app in test mode, reload changed code, read app state, watch what a projector is sent, or run live-app work before driving the UI with plorer, and read a library's source from its jar. Without a REPL of your own, as when agents share a worktree, run a one-shot headless probe of the app instead.
 ---
 
 # Evaluating in the app's REPL
@@ -196,6 +196,10 @@ Only the event pipeline writes app state. Dispatch an event, then wait until it 
 ```
 
 Call `flush!` from the REPL thread: it returns false on timeout or immediately on the event or FX thread. For a worker result or a rendered control, wait for that specific result using `plorer`'s `wait-for`. For REPL or fixture setup, `(events/write-state! assoc-in [:timing :bpm] 128.0)` writes on the event thread and waits; it bypasses normal undo, dirty, output-sync and rig-autosave handling. Exercise an actual edit with its event or control.
+
+## Read a library's source
+
+A library's source is in its jar under `~/.m2`: `unzip -p ~/.m2/repository/cljfx/cljfx/<v>/cljfx-<v>.jar cljfx/api.clj` prints a file, and `unzip -l` lists the jar (`<v>` from `deps.edn`). The `-jdk11` jar holds only `cljfx.jdk.platform`, and `cljfx.dev` is in `~/.m2/repository/io/github/cljfx/dev/`.
 
 ## UI work
 

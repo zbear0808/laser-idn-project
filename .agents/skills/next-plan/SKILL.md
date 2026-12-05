@@ -60,7 +60,7 @@ Hardware-only items never win unless the user says hardware is available; list t
 
 ## 4. Report
 
-**Nothing left.** If no Ready or Soft-blocked item survives the focus, say so in one line and, without asking, run the `review-plan` skill with the focus as its lens (the one exception to Read-only: it writes only its own review folder). Report its overview instead of an empty ranking.
+**Nothing left.** If no Ready or Soft-blocked item survives the focus, say so in one line and, without asking, run the `review-plan` skill with the focus as its lens (the one exception to Read-only: it writes only its own review folder, on its own branch). Report its overview instead of an empty ranking.
 
 Otherwise keep it short. Use this shape:
 
