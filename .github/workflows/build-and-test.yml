@@ -94,6 +94,12 @@ jobs:
           exit 1
         fi
 
+    # scripts/lanes --prune deletes branches and worktrees; its sandbox test
+    # pins that it never deletes unmerged, dirty or in-use work.
+    - name: lanes prune sandbox test
+      if: ${{ !cancelled() }}
+      run: bash scripts/lanes_test.sh
+
   # The headless UI suite on macOS, Windows and Linux, so platform-specific
   # input (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
   # Each OS runs it as 4 jobs at once, each with a quarter of the tests
