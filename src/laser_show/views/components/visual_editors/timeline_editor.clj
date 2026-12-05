@@ -33,7 +33,7 @@
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
             [laser-show.views.components.visual-editors.timeline.device-chain :as device-chain]
-            [laser-show.views.components.visual-editors.timeline.draw :refer [crisp draw-blackout! draw-clip! draw-mark! draw-overlaps! draw-summary-bar! summary-color]]
+            [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
             [laser-show.views.components.visual-editors.timeline.header :as header]
@@ -108,7 +108,7 @@
     (doseq [{:keys [x kind]} ticks
             :when (and (<= 0 x width) (or (not= kind :sub) sub-wide?))]
       (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
-      (.strokeLine gc (crisp x) ruler-h (crisp x) height))))
+      (.strokeLine gc (draw/crisp x) ruler-h (draw/crisp x) height))))
 
 (defn- range-row?
   "Is sel ({:track-id :take-id :start :end}, a range) on row r: a track
@@ -130,8 +130,8 @@
     (.fillRect gc x0 y (- x1 x0) (:h r))
     (.setStroke gc cc/tl-marquee-stroke)
     (.setLineWidth gc 1.0)
-    (.strokeLine gc (crisp x0) y (crisp x0) (+ y (:h r)))
-    (.strokeLine gc (crisp x1) y (crisp x1) (+ y (:h r)))))
+    (.strokeLine gc (draw/crisp x0) y (draw/crisp x0) (+ y (:h r)))
+    (.strokeLine gc (draw/crisp x1) y (draw/crisp x1) (+ y (:h r)))))
 
 (defonce ^:private comp-regions-cache
   ;; [items track-ids regions]: the last show drawn, so a redraw that
@@ -167,7 +167,7 @@
       (if (= :folder (:kind r))
         ;; Summary bars: every descendant clip in its track's colour
         (doseq [c (:summary-clips r) :when (visible? c)]
-          (draw-summary-bar! gc view r c (summary-color (get colors (:track-id c)))))
+          (draw/draw-summary-bar! gc view r c (draw/summary-color (get colors (:track-id c)))))
         (let [lane? (= :take (:kind r))
               track-id (if lane? (:track-id r) (:id r))
               auditioned (get audition track-id)
@@ -184,10 +184,10 @@
                               :audience? (contains? audience-ids (:id c))
                               :regions lane-regions}]]
             (case (:type c)
-              :press (draw-mark! gc view r c opts)
-              :blackout (draw-blackout! gc view r c opts)
-              (draw-clip! gc view r c opts)))
-          (draw-overlaps! gc view r (filter visible? (:clips r)))
+              :press (draw/draw-mark! gc view r c opts)
+              :blackout (draw/draw-blackout! gc view r c opts)
+              (draw/draw-clip! gc view r c opts)))
+          (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
           (when (range-row? sel-range r)
             (draw-range! gc view r sel-range)))))
     (.restore gc)))
@@ -201,7 +201,7 @@
     (doseq [{:keys [x kind label]} ticks :when (<= -40 x width)]
       (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
       (let [tick (case kind :bar (- ruler-h 4) :beat 8 4)]
-        (.strokeLine gc (crisp x) (- band-y tick) (crisp x) band-y))
+        (.strokeLine gc (draw/crisp x) (- band-y tick) (draw/crisp x) band-y))
       (when label
         (.setTextAlign gc TextAlignment/LEFT)
         (if (= kind :bar)
@@ -231,9 +231,9 @@
         (when (>= x 0)
           (.setStroke gc cc/tl-end-marker)
           (.setLineWidth gc 1.0)
-          (.strokeLine gc (crisp x) 0 (crisp x) height)
+          (.strokeLine gc (draw/crisp x) 0 (draw/crisp x) height)
           (.setFill gc cc/tl-end-marker)
-          (.fillRect gc (- (crisp x) 3) 4 6 14))))))
+          (.fillRect gc (- (draw/crisp x) 3) 4 6 14))))))
 
 (defn- draw-empty-state! [^GraphicsContext gc {:keys [rows view cue cursor-beat]} width height]
   (.setFont gc cc/tl-font-hint)
@@ -273,7 +273,7 @@
           (.setLineWidth gc 2.0)
           (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2))))
       (when-let [{:keys [row-id start length]} (:ghost preview)]
-        (let [x (crisp (layout/beat->x view start))]
+        (let [x (draw/crisp (layout/beat->x view start))]
           (.setStroke gc cc/tl-snap-guide)
           (.setLineWidth gc 1.0)
           (.strokeLine gc x ruler-h x height)
@@ -284,7 +284,7 @@
               (.fillRect gc cx cy cw ch)
               (.setStroke gc (cc/color hex))
               (.setLineDashes gc (double-array [4.0 3.0]))
-              (.strokeRect gc (crisp cx) (crisp cy) (dec cw) (dec ch))))))
+              (.strokeRect gc (draw/crisp cx) (draw/crisp cy) (dec cw) (dec ch))))))
       (.restore gc))))
 
 (defn- render-lanes!
@@ -305,7 +305,7 @@
     (draw-empty-state! gc value width height)
     (draw-ruler! gc value ticks width)
     (when-let [b (:scrub-beat value)]
-      (let [x (crisp (layout/beat->x (:view value) b))]
+      (let [x (draw/crisp (layout/beat->x (:view value) b))]
         (.setStroke gc cc/tl-cursor)
         (.setLineWidth gc 1.0)
         (.strokeLine gc x 0 x height)))
@@ -314,7 +314,7 @@
       (.fillRect gc x y w h)
       (.setStroke gc cc/tl-marquee-stroke)
       (.setLineWidth gc 1.0)
-      (.strokeRect gc (crisp x) (crisp y) w h))))
+      (.strokeRect gc (draw/crisp x) (draw/crisp y) w h))))
 
 
 ;; ============================================================
@@ -595,7 +595,7 @@
         height (.getHeight canvas)
         ruler-h (:ruler-h m)]
     (.clearRect gc 0 0 width height)
-    (let [x (crisp (layout/beat->x view (or cursor-beat 0.0)))]
+    (let [x (draw/crisp (layout/beat->x view (or cursor-beat 0.0)))]
       (when (<= 0 x width)
         (.save gc)
         (.setStroke gc cc/tl-cursor)
