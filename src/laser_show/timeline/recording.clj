@@ -621,17 +621,27 @@
 
 (defn stamp
   "{:beat :pass} of an entry at wall time t in rec (02a §3), with o the
-   wall clock less the clock's now-ms; beat nil outside every pass."
+   wall clock less the clock's now-ms; beat nil outside every pass. The
+   log is in the order the engine played the events, so no entry goes
+   before one logged ahead of it (rec's :pass-floor, the latest pass an
+   entry went into; RECORD_FUZZ seed 34): a closing pass takes one dated
+   back into it (rule 4) only while no earlier entry went into a later
+   pass, and one dated back before the open pass began goes to its start
+   once an earlier entry is in it, not to the carry before it; else a
+   voice's end could land before its start."
   [rec t o now-ms]
   (let [m (entry-ms t o now-ms)
+        floor (long (:pass-floor rec 0))
         open (get-in rec [:passes (:current rec)])
-        closing (filter #(and (:closing? (val %)) (<= (double (:start-ms (val %))) m) (< m (double (:end-ms (val %)))))
+        closing (filter #(and (:closing? (val %)) (>= (long (key %)) floor)
+                              (<= (double (:start-ms (val %))) m) (< m (double (:end-ms (val %)))))
                         (:passes rec))]
     (cond
       (seq closing) (let [[n p] (first closing)]
                       {:beat (min (double (:end p)) (max (double (:start p)) (anchor-beat p m))) :pass n})
       (and open (>= m (double (:start-ms open)))) {:beat (max (double (:start open)) (anchor-beat open m)) :pass (:current rec)}
-      (and open (some (fn [[a b]] (and (<= (double a) m) (< m (double b)))) (:closed-ms rec)))
+      (and open (or (>= floor (long (:current rec)))
+                    (some (fn [[a b]] (and (<= (double a) m) (< m (double b)))) (:closed-ms rec))))
       {:beat (double (:start open)) :pass (:current rec)}
       :else {:beat nil :pass nil})))
 
@@ -865,7 +875,8 @@
                     ;; opened, stamped at the tick that opened it) is that
                     ;; pass's carry, as nil; with none open, the next one's
                     (-> (cond
-                          (some? beat) (assoc-in rec [:passes pass :stamps seq] beat)
+                          (some? beat) (-> (assoc-in rec [:passes pass :stamps seq] beat)
+                                           (update :pass-floor (fnil max 0) pass))
                           (:current rec) (assoc-in rec [:passes (:current rec) :stamps seq] nil)
                           :else (assoc-in rec [:nil-stamps seq] nil))
                         (assoc :stamped-to seq))))

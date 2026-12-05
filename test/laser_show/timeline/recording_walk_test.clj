@@ -393,13 +393,25 @@
           {:session (:id sess) :role role :beat nil :maybe true :unknown true}
 
           (and before-open (pos? (double before-open)))
-          (if (and (:at-loop-start? open) (= :wrap (:ended closed)) (>= m (double (:start-ms closed))))
+          (cond
+            ;; An entry logged before it is in the open pass already: stamp's
+            ;; :pass-floor puts it at the open pass's start (seed 34)
+            (>= (long (:pass-floor rec 0)) (long (:current rec)))
+            {:session (:id sess) :role role :pass (:current rec) :beat (double (:start open))
+             :maybe (>= (long latency) 250)}
+
+            ;; Entries logged since the last tick may go there first
+            (> (long (or (:seq (peek (get-in before [:recording :log]))) 0)) (long (:stamped-to rec 0)))
+            {:session (:id sess) :role role :beat nil :maybe true :unknown true}
+
+            (and (:at-loop-start? open) (= :wrap (:ended closed)) (>= m (double (:start-ms closed))))
             ;; At the loop's end on the closed pass's timeline, where the
             ;; dated-back beat lies before the loop's start on the open one
             {:session (:id sess) :role role :pass (dec (long (:current rec)))
              :beat (+ beat (- (double (:end closed)) (double (:start open))))
              :maybe (>= (long latency) 250)}
-            {:session (:id sess) :role role :beat nil :maybe true :unknown true})
+
+            :else {:session (:id sess) :role role :beat nil :maybe true :unknown true})
 
           :else
           {:session (:id sess) :role role :pass (:current rec) :pending true
