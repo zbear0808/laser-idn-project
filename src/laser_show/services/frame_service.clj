@@ -689,7 +689,7 @@
                                            m
                                            (key-reaches routing k)))
                                  {}
-                                 (sort-by compose/key-order (keys zone-frames)))]
+                                 (compose/in-key-order identity (keys zone-frames)))]
               (reduce-kv (fn [acc ref frames]
                            (let [frame (concatenate-frames frames)]
                              (update acc ref #(if % (concatenate-frames [% frame]) frame))))
@@ -698,30 +698,57 @@
           {}
           cues))
 
+(defn laser-frame
+  "What laser pid draws of the tick's cues before its calibration: its
+   composition (routing.compose/projector-frame) through the fit guard
+   (animation.fit-guard, with the routing's scan rate and fit for pid), as
+   {:frame :fit :regions :no-room?}: the guard's frame and record, and
+   compose's halves drawn and :no-room? (when true). Nil when nothing
+   reaches pid. It reads the cues and the routing only, never the engine
+   inputs, so the engines and the preview can share it (laser-frames)."
+  [cues routing pid]
+  (when-let [{:keys [frame regions no-room?]} (compose/projector-frame cues routing pid)]
+    (let [{:keys [scan-rate fit]} (get-in routing [:outputs pid])]
+      (cond-> (assoc (fit-guard/guard frame scan-rate fit) :regions regions)
+        no-room? (assoc :no-room? true)))))
+
+(defn laser-frames
+  "{pid (delay (laser-frame cues routing pid))} for each laser of routing,
+   {} with no cues: the tick's :composed. Each laser's engine
+   (multi-engine's show-frame) and the preview's laser cell (preview-data's
+   :projector-frames) read the same delay, so a laser composes once a tick,
+   on whichever thread asks first, and a keepalive resend composes nothing.
+   A delay keeps what its body throws and throws it again to every reader:
+   a throw while the FX thread forces it (a StackOverflowError or an
+   OutOfMemoryError among them) darkens that laser's engine for the tick
+   too, as it would have thrown there."
+  [cues routing]
+  (if (seq cues)
+    (into {} (map (fn [pid] [pid (delay (laser-frame cues routing pid))])) (keys (:outputs routing)))
+    {}))
+
 (defn preview-data
   "What the preview shows for one tick, from its rendered cues
-   [{:cell :zone-frames} …] in order (show-time's snapshot :cues) and its
-   routing (nil: no laser cells):
+   [{:cell :zone-frames} …] in order (show-time's snapshot :cues), its
+   routing (nil: no laser cells) and the tick's laser-frames (:composed,
+   made here when not given):
    - :points: every cue's zones joined, blanked between them (the master view);
    - :ref-frames: {ref frame}, what is sent to each ref the tick's keys name,
      a group's zones' too, through the routing's map (a group cell; a zone's
      cell, what is drawn into it);
-   - :projector-frames: {projector-id (delay {:frame :fit})}, for each laser
-     of the routing, what it draws before its calibration: the composition
-     and fit guard its engine runs (routing.compose, animation.fit-guard),
-     worked out only when a cell shows it (a laser's cell);
+   - :projector-frames: {projector-id (delay {:frame :fit …})}, for each
+     laser of the routing, what it draws before its calibration: the
+     tick's laser-frames, the very delays its engine reads, worked out only
+     when a cell shows it (a laser's cell) or the engine sends it;
    - :cue-destinations: {cell #{zone-id}} for each cue that rendered something.
    Nil when nothing rendered."
   ([cues] (preview-data cues nil))
-  ([cues routing]
-   (when-let [points (concatenate-frames (u/keepv #(concatenate-frames (vec (vals (:zone-frames %)))) cues))]
+  ([cues routing] (preview-data cues routing (laser-frames cues routing)))
+  ([cues routing composed]
+   (when-let [points (concatenate-frames (into [] (mapcat #(vals (:zone-frames %))) cues))]
      {:points points
       :ref-frames (ref-frames cues routing)
-      :projector-frames (into {}
-                              (map (fn [[pid {:keys [scan-rate fit]}]]
-                                     [pid (delay (when-let [{:keys [frame]} (compose/projector-frame cues routing pid)]
-                                                   (fit-guard/guard frame scan-rate fit)))]))
-                              (:outputs routing))
+      :projector-frames composed
       :cue-destinations (into {}
                               (keep (fn [{:keys [cell zone-frames]}]
                                       (when (seq zone-frames)

@@ -1,6 +1,6 @@
 # The encoder's garbage
 
-**Status:** In progress (built on `frame-copying/p4-encode`, 2026-12-04: `3ae3895f`–`fd7e00ba`; reviewed and integrated on `frame-copying/integration` with frame-copying phases 2 and 3, review fixes `181584df`; next is its merge into master)   **Last verified against:** `309ba9f1` (`frame-copying/investigate`, master merged in)
+**Status:** Done (built on `frame-copying/p4-encode`, 2026-12-04: `3ae3895f`–`fd7e00ba`; reviewed and integrated on `frame-copying/integration` with frame-copying phases 2 and 3, review fixes `181584df`; merged into master as `6cc63379`, 2026-12-04)   **Last verified against:** `6cc63379` (master)
 **Depends on:** none   **Supersedes:** none   **Related findings:** agent practices review 16 §5 (`plans/2026-12-01-agent-practices-review/16-perf-scorecards.md@40257272`) and follow-up #7; `plans/2026-12-01-agent-practices-review/as-built/d4.md@40257272`'s findings; frame-copying phase 4 and its follow-up 1 (`plans/2026-12-04-frame-copying/00-overview.md` §4.3)
 
 Tier 1: no state, events, effects or wire bytes change. Written against `af7e3825`; re-checked on `309ba9f1` (2026-12-04), after the IDN conformance work (`plans/2026-12-02-idn-conformance/00-overview.md@40257272`) changed `idn/fragmentation.clj`, `idn/hello.clj`, `idn/stream.clj`'s parser and the IDN driver: the sources and their bytes are as written (the probe counts the same to the byte), and the lines cited are `309ba9f1`'s. This brief changes none of those files. The encode runs on each projector's streaming thread, at the engine's frame rate (sanitize at `backend/streaming_engine.clj:586`, encode in `idn/driver.clj:150` and send at `:201`).
@@ -36,7 +36,7 @@ The rest: `into` putting the dark point in front (`idn/frame_rules.clj:27`, 5.7 
 
 ## As built
 
-**Status:** built on `frame-copying/p4-encode` from `309ba9f1`, 2026-12-04, as phase 4 of `plans/2026-12-04-frame-copying/00-overview.md`, with that plan's follow-up 1 for `output/sample_format.clj`'s `clamp`. Not merged: the integrator merges it with phases 2 and 3 and runs the full suites once.
+**Status:** built on `frame-copying/p4-encode` from `309ba9f1`, 2026-12-04, as phase 4 of `plans/2026-12-04-frame-copying/00-overview.md`, with that plan's follow-up 1 for `output/sample_format.clj`'s `clamp`. Integrated with phases 2 and 3, the full suites run once on that tree (the frame-copying plan's As built, "Phases 2–4"), and merged into master as `6cc63379` (2026-12-04).
 
 | Commit | What |
 |---|---|
