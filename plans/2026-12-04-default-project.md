@@ -1,6 +1,6 @@
 # A default show, and reopening the last show at start
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** d525081a
+**Status:** In progress (plan d28905e0)   **Last verified against:** d525081a
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (no plan in `plans/` covers a default show, recent files or reopening at start)
 
 Tier 2: it adds two saved files, the default show (read on every start and every New) and `recent.edn`, and it changes what start and File > New load.
@@ -9,9 +9,9 @@ Tier 2: it adds two saved files, the default show (read on every start and every
 
 ## Start here
 
-Nothing is built. Next is the owner's answers to §11, then phase 1.
+The owner answered all ★ on 2026-12-04, and added: **no starter in the app's code**, the app reads the default show's EDN and nothing else, from a checkout and from the jar alike. Next is phase 1.
 
-- **Phase 1:** the default show is a file shipped in the jar. Today's starter is exported into it unchanged, so nothing on screen changes. Start and File > New open it.
+- **Phase 1:** the default show is EDN shipped in `resources/` (so in the jar). Today's starter is exported into it unchanged, so nothing on screen changes. Start and File > New open it. `state/templates.clj` leaves `src/`: it becomes the test fixture `laser-show.test-support.starter`.
 - **Phase 2:** the app remembers the last show opened or saved (`recent.edn`), and start! reopens it. When it can't, the app starts on the default show and a notice says why.
 - **Phase 3 (Q1):** richer content for the default show, made in the app and reviewed by the owner before it ships.
 
@@ -45,7 +45,8 @@ Read first: `state/persistent.clj` (all of it), `app.clj:174-300`, `events/handl
 | The `[:rig-file :path]` pattern (`domains.clj:646-651`) | nil means no file is read or written. `start!` sets the path, and `start-test!` (`app.clj:407`) leaves it nil, so no test and no test-mode REPL reaches the user's file. |
 | `test-support.isolation/isolate-rig-file!` (`test/laser_show/test_support/isolation.clj:20`) | The same for `laser-show.recent-file`. |
 | `dev/jar_smoke.clj` | Also checks that the default show reads from inside the jar. |
-| `templates.clj` | Kept. It is what `start-test!` starts on, it is used if the default show can't be read, and phase 1 exports it as the first default show. |
+| `templates.clj` | Phase 1 exports it as the first default show, then moves it to `test/laser_show/test_support/starter.clj` (ns `laser-show.test-support.starter`): the fixture the unit tests and the UI fixture (`test/laser_show/ui_test/fixtures.clj:251-256`, which already redefines `app/starter-state`) start on, so the default show's content can change without moving 40 test namespaces. Nothing in `src/` requires it. |
+| `io/resource` and the classpath | `resources/` is on `:paths` (`deps.edn:1`) and the jar copies it (`build.clj:83`), so one lookup by name serves a checkout and the jar. A jar's folder can't be listed, so each member is looked up by its name from `zip-filenames` (`persistent.clj:45`). |
 
 Every NEW name is justified in §4.
 
@@ -56,13 +57,15 @@ Every NEW name is justified in §4.
 - `laser-show.state.serialization` (existing): `read-one-edn` (`:303`) becomes public as `read-edn-member`. The callers inside this namespace are renamed to match.
 - `laser-show.state.persistent` (existing):
   - NEW `default-show-resource` = `"default-show/"`.
-  - NEW `read-default-show []` → `{filename data}` from the classpath, checked (`checked-project-files`). nil plus a logged error when a member is missing or doesn't read.
-  - NEW `default-show-state [state]`: if `read-default-show` returns contents, `apply-loaded-project` with path nil, the rig's groups merged in, then `history/mark-clean`. If it returns nil, today's templates path.
+  - NEW `read-default-show ([] [resource-fn])` → `{filename data}`, each member looked up with `resource-fn` (default `io/resource`) under `default-show-resource`, read with `ser/read-edn-member`, then checked (`checked-project-files`). A member that isn't there is left out, as a zip's would be. nil plus a logged error when content.edn is missing or a member doesn't read. `resource-fn` lets a test read from a jar it builds.
+  - NEW `default-show-state [state]`: `apply-loaded-project` with the default show and path nil, the rig's groups merged in, then `history/mark-clean`. When `read-default-show` is nil (a broken build: the tests make that impossible to ship), an empty show (the persisted paths at their defaults) with `[:ui :notice]` saying "The default show couldn't be read: starting with an empty show." There is no starter in code to fall back on.
   - `new-project-state` (`:412`) becomes `default-show-state`. Its docstring is updated.
   - NEW `default-show-files [state]`: the show-owned subset of `project-files`, without `hardware.edn` and without the rig-owned `[:chains :projector-effects]`. Export and the pin test use it.
-- `laser-show.app` (existing): `start!` (`:243`) loads the rig onto `(persistent/default-show-state (domains/build-initial-state))` instead of `starter-state`. `starter-state` (`:174`) stays for `start-test!` (`:434`, `:439`).
+- `laser-show.app` (existing): `starter-state` (`:174`) becomes `(persistent/default-show-state (domains/build-initial-state))` plus `begin-document`, for `start!` (`:243`) and `start-test!` (`:434`, `:439`). The `templates` require (`:24`) goes.
+- `laser-show.state.templates` (existing, `state/templates.clj`) **moves** to `test/laser_show/test_support/starter.clj` as `laser-show.test-support.starter`, unchanged; its test (`test/laser_show/state/templates_test.clj`) becomes `laser-show.test-support.starter-test`. Every test require is renamed (one `sed`). `persistent.clj:23` and `app.clj:24` drop the require; the docstrings that name it (`domains.clj:561`, `vibes/faders.clj:13`) name the default show.
+- `test/laser_show/ui_test/fixtures.clj` (existing, `:251-256`): its redefined `app/starter-state` builds from `test-support.starter`, so UI tests start where they do today.
 - `dev/laser_show/default_show.clj` (NEW, dev only, ns `laser-show.default-show`): `export! []` writes `default-show-files` of the running app's state into `resources/default-show/`. It's how the owner, or an agent, ships a show they made in the app. It refuses while `[:project :dirty?]` is true.
-- `dev/jar_smoke.clj` (existing): adds a check that `persistent/read-default-show` is non-nil from the jar.
+- `dev/jar_smoke.clj` (existing): adds a check that `persistent/read-default-show` is non-nil from the jar, with its URL a `jar:` one, and that `start-test!` with no state mounts on the default show (its cue at `[0 0]`).
 
 **Phase 2: remember and reopen**
 - `laser-show.state.recent-file` (NEW: one small file format with its own reader and writer, the way `rig_store` is for the rig):
@@ -145,8 +148,9 @@ Invariants:
 ## 8. Tests
 
 **Phase 1**
-- `laser-show.state.persistent-test` NEW `default-show-reads-from-the-classpath-test`, NEW `default-show-round-trips-test` (invariant 6), NEW `default-show-has-no-file-and-is-clean-test` (invariants 2, 3), NEW `new-keeps-the-rig-and-its-groups-test` (the old `new-project-state` behaviour).
-- `laser-show.state.templates-test` NEW `default-show-is-the-starter-test`: phase 1 only. It is deleted in phase 3.
+- `laser-show.state.persistent-test` NEW `default-show-reads-from-the-classpath-test` (a checkout: the `file:` URL), NEW `default-show-reads-from-a-jar-test` (a jar built in a temp folder from `resources/default-show/`, read through a `URLClassLoader`'s `getResource`), NEW `unreadable-default-show-starts-empty-test`, NEW `default-show-round-trips-test` (invariant 6), NEW `default-show-has-no-file-and-is-clean-test` (invariants 2, 3), NEW `new-keeps-the-rig-and-its-groups-test` (the old `new-project-state` behaviour).
+- `laser-show.test-support.starter-test` NEW `default-show-is-the-starter-test`: the default show equals the fixture, ids aside. It is run red before the export and green after (rule 12 b), and deleted in phase 3.
+- Nothing in `src/` can require the fixture: `test/` isn't on the jar build's classpath (`build.clj:83` copies `src` and `resources`), so the jar build and `jar_smoke` fail if it does.
 - `laser-show.events.menu-file-handlers-test`: the existing New tests stay green.
 - `laser-show.services.open-sweep-test`: the default show joins its fixtures, so its numbers are swept as bad values.
 - UI: NEW `laser-show.ui-test.dialogs-test/new-opens-the-default-show-test` (File > New, then wait for the row 0 shapes and the "Shapes" vibe).
@@ -170,13 +174,17 @@ Invariants:
 - **`java.util.prefs`:** rejected. On Windows it lives in the registry, it can't be reset by deleting `~/LaserShowProjects`, and tests can't point it at a temp folder.
 - **Reopen through events after mounting** (dispatch `:file/open-result`): rejected. The default show would flash first, and the startup dispatches (`:djlink/sync`, Carabiner) would act on the default show's switches before the real show arrived.
 - **The default show as a zip in `resources/`:** rejected. A binary diff can't be reviewed, and `ser/load-from-zip` reads files, not classpath entries.
-- **Replace or refactor (rule 12):** refactor. `new-project-state` keeps its callers and name and changes its body. `templates.clj` stays as the test starter and the fallback.
+- **Replace or refactor (rule 12):** `new-project-state` is refactored: it keeps its callers and name and changes its body. The code starter is **replaced** in `src/` (the owner's call): its callers are `app.clj:179-181` and `persistent.clj:423-425`, its golden is the exported EDN, and `default-show-is-the-starter-test` passes against it before the require goes. It lives on in `test/` as a fixture.
+- **A code starter as the fallback:** rejected by the owner. A build whose default show doesn't read can't pass its tests, and a broken install starts empty, with a notice.
 
 ## 10. Lanes and merge order
 
 One agent, in order: phases 1 → 2 → 3, one branch each (`default-project/p1`, `/p2`, `/p3`). Phase 2 touches `app.clj` and the handlers phase 1 also touches, and phase 3 is only content plus owner review. Parallel lanes would save little and conflict in `app.clj`.
 
 ## 11. Questions for the owner
+
+**Answered 2026-12-04: all ★** (Q1 b, Q2 a, Q3 a, Q4 a, Q5 a), with no starter in the app's code (§4).
+
 
 - **Q1. What the default show contains** (blocks phase 3; phases 1 and 2 don't need it).
   - (a) Today's starter only (8 shapes, 2 vibes, the Master). Cost: none; phase 3 is dropped.
