@@ -173,57 +173,36 @@
       (is (< (point-r p2) 0.1)
           (str "Point at x=1.0 should have low red (cyan), got r=" (point-r p2))))))
 
-;; Detailed Debug Test - Let's trace EXACTLY what happens
+;; pos-x on the red channel: min 0.0, max 1.0, so x=-1 gets red 0.0 and
+;; x=+1 gets red 1.0
 
 (deftest simple-position-modulator-trace-test
-  (testing "trace what happens with pos-x modulator on red channel"
-    
-    ;; Step 1: Create two points - one at x=-1, one at x=+1
-    (let [point-left (t/make-point -1.0 0.0 1.0 1.0 1.0)   ;; white point on left
-          point-right (t/make-point 1.0 0.0 1.0 1.0 1.0)]  ;; white point on right
-      
-      ;; Step 2: Create a frame with these two points
-      (let [frame (t/make-frame [point-left point-right])
-            effect-chain {:effects [{:effect-id :set-color
-                                     :enabled? true
-                                     :params {:red {:type :pos-x :min 0.0 :max 1.0}
-                                              :green 0.0
-                                              :blue 0.0}}]}]
-        
-        ;; Step 3: Create effect with pos-x modulator on red
-        ;; min=0.0, max=1.0 means: at x=-1 -> red=0.0, at x=+1 -> red=1.0 
-        
-        ;; Step 5: Apply the effect (frame IS the points now)
-        (let [result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
-              result-left (first result-frame)
-              result-right (second result-frame)]
-          
-          ;; Expected behavior:
-          ;; Left point (x=-1): pos-x normalizes -1 to t=0.0, so red = 0.0 + 0*(1.0-0.0) = 0.0
-          ;; Right point (x=+1): pos-x normalizes +1 to t=1.0, so red = 0.0 + 1*(1.0-0.0) = 1.0
-          
-          ;; The actual test assertions
-          (is (< (point-r result-left) 0.1)
-              (str "Left point (x=-1) should have red ~0, got " (point-r result-left)))
-          (is (> (point-r result-right) 0.9)
-              (str "Right point (x=+1) should have red ~1.0, got " (point-r result-right)))
-          (is (not= (point-r result-left) (point-r result-right))
-              "Left and right points should have different red values"))))))
+  (testing "pos-x modulator on the red channel"
+    (let [point-left (t/make-point -1.0 0.0 1.0 1.0 1.0)
+          point-right (t/make-point 1.0 0.0 1.0 1.0 1.0)
+          frame (t/make-frame [point-left point-right])
+          effect-chain {:effects [{:effect-id :set-color
+                                   :enabled? true
+                                   :params {:red {:type :pos-x :min 0.0 :max 1.0}
+                                            :green 0.0
+                                            :blue 0.0}}]}
+          result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
+          result-left (first result-frame)
+          result-right (second result-frame)]
+      (is (< (point-r result-left) 0.1)
+          (str "Left point (x=-1) should have red ~0, got " (point-r result-left)))
+      (is (> (point-r result-right) 0.9)
+          (str "Right point (x=+1) should have red ~1.0, got " (point-r result-right)))
+      (is (not= (point-r result-left) (point-r result-right))
+          "Left and right points should have different red values"))))
 
 (deftest trace-modulator-evaluation-test
-  (testing "trace raw modulator evaluation with x values"
-    
-    (let [modulator {:type :pos-x :min 0.0 :max 1.0}]
-      
-      ;; Test at x=-1
-      (let [context-left (mod/make-context {:time-ms 0 :bpm 120 :x -1.0 :y 0.0 :point-index 0 :point-count 2})]
-        (let [result (mod/evaluate-modulator modulator context-left)]
-          (is (< result 0.01) (str "At x=-1, modulator should return ~0.0, got " result))))
-      
-      ;; Test at x=+1
-      (let [context-right (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0 :point-index 1 :point-count 2})]
-        (let [result (mod/evaluate-modulator modulator context-right)]
-          (is (> result 0.99) (str "At x=+1, modulator should return ~1.0, got " result)))))))
+  (testing "raw modulator evaluation with x values"
+    (let [modulator {:type :pos-x :min 0.0 :max 1.0}
+          left (mod/evaluate-modulator modulator (mod/make-context {:time-ms 0 :bpm 120 :x -1.0 :y 0.0 :point-index 0 :point-count 2}))
+          right (mod/evaluate-modulator modulator (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0 :point-index 1 :point-count 2}))]
+      (is (< left 0.01) (str "At x=-1, modulator should return ~0.0, got " left))
+      (is (> right 0.99) (str "At x=+1, modulator should return ~1.0, got " right)))))
 
 ;; Comprehensive tests for ALL position-based modulators
 
