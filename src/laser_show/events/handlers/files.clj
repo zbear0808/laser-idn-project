@@ -24,8 +24,11 @@
                       (-> state
                           history/mark-clean
                           (assoc-in [:project :last-saved] now)))}
-      then (assoc :dispatch then)
-      file-path (h/remember-recent state file-path))))
+      ;; Before :dispatch, which runs inline: Exit's then would end the
+      ;; app first, and a parked Open's own remember would come before
+      ;; this one, putting the saved show first
+      file-path (h/remember-recent state file-path)
+      then (assoc :dispatch then))))
 
 
 ;; Public API

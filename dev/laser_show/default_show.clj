@@ -23,14 +23,18 @@
 
 (defn export!
   "Write state's show (default: the running app's) to dir as the default
-   show (persistent/default-show-files: on an empty rig), each member
-   pretty printed. Refuses a show with unsaved changes, so what ships is a
+   show (persistent/default-show-files: on an empty rig, without this
+   machine's devices and learned controls), each member pretty printed.
+   Logs the custom groups it ships: the rig's own may have been joined into
+   the show at start. Refuses a show with unsaved changes, so what ships is a
    show someone saved and can open again. Returns the paths written."
   ([] (export! (state/get-raw-state) dir))
   ([state to]
    (when (get-in state [:project :dirty?])
      (throw (ex-info "Save the show first: it has unsaved changes" {})))
-   (let [files (persistent/default-show-files state)]
+   (let [files (persistent/default-show-files state)
+         groups (keys (get-in files ["hardware.edn" :zone-groups]))]
+     (log/warn "The default show defines the groups" (vec (sort groups)) "- remove any that are this rig's own")
      (.mkdirs (io/file to))
      (vec (for [[member data] (sort-by key files)
                 :let [f (io/file to member)]]

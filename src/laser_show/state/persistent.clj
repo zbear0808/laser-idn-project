@@ -290,8 +290,8 @@
 
 (defn begin-document
   "state with a new document identity: a fresh random UUID at
-   [:project :document-id] (see state.domains). The starter show gets one at
-   start, and every New and Open (reset-session), so work that comes back
+   [:project :document-id] (see state.domains). The show start opens gets
+   one, and every New and Open (reset-session), so work that comes back
    for the show that went (events.helpers/same-document?) can tell."
   [state]
   (assoc-in state [:project :document-id] (random-uuid)))
@@ -472,14 +472,24 @@
   [state]
   (default-show-state state))
 
+(def ^:private machine-config-keys
+  "[:config] entries that are the machine's or the performer's, not a show
+   anyone else should start with: the window, the devices (IDN host, OSC,
+   MIDI, CDJs) and the controls learned (:input)."
+  [:window :idn :osc :midi :djlink :input])
+
 (defn default-show-files
   "What laser-show.default-show/export! writes as the default show: the
    project files of state (project-files) on an empty rig, so the show
    carries no laser (no set-up question, no pin to rename), and its
    hardware.edn still has a :rig, so it is never read as a show from before
-   zones Z2 (migration/old-hardware?)."
+   zones Z2 (migration/old-hardware?). machine-config-keys are at their
+   defaults, so the exporting machine's devices and controls don't ship."
   [state]
-  (project-files (replace-document state (domains/build-initial-state) {} #{:rig})))
+  (let [initial (domains/build-initial-state)]
+    (project-files (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
+                           (replace-document state initial {} #{:rig})
+                           machine-config-keys))))
 
 
 ;; I/O Functions

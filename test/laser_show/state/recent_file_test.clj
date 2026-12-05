@@ -2,7 +2,7 @@
   "recent.edn: the shows opened or saved last, newest first, which start
    reopens (plans/2026-12-04-default-project.md phase 2)."
   (:require [clojure.java.io :as io]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :refer [deftest is]]
             [laser-show.output.jar-builder :as jar]
             [laser-show.state.recent-file :as recent-file])
   (:import [java.io File]))
@@ -54,11 +54,11 @@
 (deftest failed-write-keeps-the-file-test
   (with-dir
     (fn [^File dir]
+      ;; A folder with a file in it where recent.edn goes: the move can't
+      ;; replace it
       (let [path (str (io/file dir "recent.edn"))]
-        (recent-file/remember! path "/a.zip")
-        (let [before (slurp path)]
-          ;; A folder where the temp file goes: the write can't start
-          (.mkdirs (io/file (str path ".tmp") "x"))
-          (testing "the write fails"
-            (is (:error (recent-file/remember! path "/b.zip"))))
-          (is (= before (slurp path)) "the file is as it was"))))))
+        (.mkdirs (io/file path))
+        (spit (io/file path "kept") "x")
+        (is (:error (recent-file/remember! path "/b.zip")))
+        (is (= "x" (slurp (io/file path "kept"))) "what was there is as it was")
+        (is (= ["recent.edn"] (vec (.list dir))) "no .tmp left behind")))))

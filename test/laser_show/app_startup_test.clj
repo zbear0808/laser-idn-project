@@ -54,7 +54,10 @@
           (is (= show (get-in state [:project :current-file])) "the newest: Save writes it again")
           (is (= 97.0 (get-in state [:timing :bpm])))
           (is (= (get-in saved [:chains :cue-chains]) (get-in state [:chains :cue-chains])))
-          (is (= recent (get-in state [:recent :path]))))))))
+          (is (= recent (get-in state [:recent :path])))
+          (testing "the rig report, as Open sets it up"
+            (is (= "club set.zip" (get-in state [:ui :dialogs :rig-report :file])))
+            (is (map? (get-in state [:ui :dialogs :rig-report :hardware])))))))))
 
 (deftest reopened-show-is-clean-test
   (with-dir
