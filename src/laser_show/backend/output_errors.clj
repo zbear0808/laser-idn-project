@@ -14,7 +14,8 @@
    cell], [:run cell] (a cue the show clock couldn't step, or a follower it
    couldn't chase, reported while its source runs: :show-clock/run-failed;
    forgotten when the clock starts), [:routing] (the show clock's resolver, routing.rig),
-   [:show-clock].
+   [:show-clock-status] (its status step), [:vibe-step] (auto-advance and
+   the stuck-key watchdog), [:show-clock].
 
    Only the next success of what a key names clears it, so the keys of an
    effect or a cue whose code stops running, [:effect id], [:effect-params

@@ -14,6 +14,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.migration :as migration]
@@ -360,6 +361,15 @@
           {}
           zip-filenames))
 
+(defn- opened-bpm
+  "A saved tempo as the show opens with it: domains/default-bpm unless it is
+   a finite positive number. The show clock reads it as a double every
+   tick, so text there stopped every laser, and ##NaN its status and
+   stuck-key watchdog (laser-show.services.open-sweep-test)."
+  [bpm]
+  (let [b (cue-timing/finite bpm)]
+    (if (and b (pos? (double b))) b domains/default-bpm)))
+
 (defn apply-loaded-project
   "Return state with the show replaced by the loaded zip contents. This
    machine's rig (projectors, virtual projectors, [:rig], calibration) stays
@@ -376,8 +386,9 @@
    An old show is converted (state.migration: Z2's rows, its groups judged by
    its own hardware, then Z4's, its routing as :target, then retired-keys,
    which drops what nothing reads) before the saved baseline is taken, so it
-   isn't \"unsaved\" right after loading. The show opened has a new identity
-   (reset-session)."
+   isn't \"unsaved\" right after loading. A tempo that isn't a finite
+   positive number opens as the default (opened-bpm). The show opened has a
+   new identity (reset-session)."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
@@ -389,6 +400,7 @@
         ;; Before mark-clean, so an old project isn't "unsaved" right after loading
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
+        (update-in [:timing :bpm] opened-bpm)
         (migration/zones-z2-show hardware)
         (migration/zones-z4)
         (migration/retired-keys)
