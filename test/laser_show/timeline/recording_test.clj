@@ -831,6 +831,32 @@
       (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the next one's start")
       (is (< 9.7 (:timeline/start p) 10.0) (str "at its beat, just before the seek at about 10: " (:timeline/start p))))))
 
+(deftest a-late-input-before-a-wrap-lands-in-the-pass-it-was-played-in-test
+  (testing "02a §3 rule 4 at a loop's wrap (RECORD_FUZZ seed 106): a FLASH dated 18 ms back, handled just after the wrap, lands at the end of the pass it was played in"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 4.0})
+                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :flash})))
+                (c-record 0.0) c-tick)
+          run (get-in w [:state :playback :active-cues [:show s1] :run])
+          pos #(get-in % [:rt :runs run :accumulated-beats])
+          wrapped (first (filter #(< (double (pos (c-tick %))) (double (pos %))) (iterate c-tick w)))
+          w (c-tick wrapped)
+          after-wrap (double (pos w))
+          played (- (+ (:now w) o-ms) 18.0)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :flash :input-time played} (+ (:now w) o-ms))
+                (c-for 500)
+                (update :state a-run {:event/type :vibe/release :role :flash :input-time (+ (:now w) o-ms 500.0)} (+ (:now w) o-ms 500.0))
+                (c-for 500) c-stop (c-for 400))
+          flash (filter #(and (= :press (:type %)) (= :flash (:role %)) (:take-id %)) (get-in w [:state :chains :shows s1 :items]))
+          [p :as presses] (remove #(get-in % [:press :continued?]) flash)
+          [held] (filter #(get-in % [:press :continued?]) flash)]
+      (is (< after-wrap (* 0.002 18.0)) "the wrap came less than 18 ms before the tick")
+      (is (= 1 (count presses)) (pr-str (passes w)))
+      (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the one the wrap opened")
+      (is (< 3.96 (:timeline/start p) 4.0) (str "at its beat, just before the loop's end: " (:timeline/start p)))
+      (is (= [2 0.0] [(get-in held [:recorded :pass]) (:timeline/start held)]) "held over the wrap, it goes on from pass 2's start"))))
+
 (deftest a-voice-never-starts-before-its-last-ended-test
   (testing "RECORD_FUZZ seed 4: a solo flash's release from a late input, dated before the pad's press that ducked the bed"
     (let [{:keys [sess log report]} (section-7-2)

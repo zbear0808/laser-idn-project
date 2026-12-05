@@ -354,7 +354,11 @@
    nothing (in the dark). Its beat is the show's position at the last tick
    run back by the latency, at most 250 ms (the code's dating, 02a §3);
    :maybe while a pass boundary may lie between the two (latency at the
-   cap, or the next tick opens another pass)."
+   cap, or the next tick opens another pass). Dated back before the open
+   pass began, it lands in the pass that closed there (02a §3 rule 4): a
+   loop's wrap puts it before the loop's end, on that pass's timeline;
+   after a jump, or within the wall clock's jitter of the boundary, it is
+   :maybe, at a beat the walk doesn't work out."
   [w before after role latency]
   (let [sess (recording/session before)
         rec (:recording (:rt w))
@@ -377,12 +381,32 @@
         {:session (:id sess) :role role :beat nil :maybe true :unknown true}
       (let [now (double (:now w))
             m (max (- now (double latency)) (- (+ now tick) 250.0))
-            r (/ (double (or (get-in before [:timing :bpm]) 120.0)) 60000.0)]
-        {:session (:id sess) :role role :pass (:current rec) :pending true
-         :beat (- (double pos) (* (- now m) r))
-         ;; No pass open yet (a count-in, a pre-roll, the tick before a
-         ;; pass that opens back-dated to Record): it may or may not be in one
-         :maybe (or (>= (long latency) 250) (not= (:id sess) (:session rec)) (nil? (:current rec)))})))))
+            r (/ (double (or (get-in before [:timing :bpm]) 120.0)) 60000.0)
+            beat (- (double pos) (* (- now m) r))
+            open (get-in rec [:passes (:current rec)])
+            closed (get-in rec [:passes (dec (long (or (:current rec) 0)))])
+            ;; RECORD_FUZZ seed 106: a FLASH 18 ms back, just after a wrap,
+            ;; is the closed pass's; the stamp tick's wall clock is ±1 ms
+            before-open (when (and open (= (:id sess) (:session rec))) (- (double (:start-ms open)) m))]
+        (cond
+          (and before-open (<= (Math/abs (double before-open)) 1.001))
+          {:session (:id sess) :role role :beat nil :maybe true :unknown true}
+
+          (and before-open (pos? (double before-open)))
+          (if (and (:at-loop-start? open) (= :wrap (:ended closed)) (>= m (double (:start-ms closed))))
+            ;; At the loop's end on the closed pass's timeline, where the
+            ;; dated-back beat lies before the loop's start on the open one
+            {:session (:id sess) :role role :pass (dec (long (:current rec)))
+             :beat (+ beat (- (double (:end closed)) (double (:start open))))
+             :maybe (>= (long latency) 250)}
+            {:session (:id sess) :role role :beat nil :maybe true :unknown true})
+
+          :else
+          {:session (:id sess) :role role :pass (:current rec) :pending true
+           :beat beat
+           ;; No pass open yet (a count-in, a pre-roll, the tick before a
+           ;; pass that opens back-dated to Record): it may or may not be in one
+           :maybe (or (>= (long latency) 250) (not= (:id sess) (:session rec)) (nil? (:current rec)))}))))))
 
 (defn- settle-ledger
   "Ledger presses waiting for the tick after them: :maybe when that tick
