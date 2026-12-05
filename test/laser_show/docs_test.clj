@@ -17,8 +17,8 @@
 
 (def ^:private allowed-paths
   "Backticked paths that aren't in the repo on purpose: the planning guide's
-   forbidden copies and cljfx's own source."
-  #{"v2/" "v3/" "cljfx/coerce.clj"})
+   forbidden copies."
+  #{"v2/" "v3/"})
 
 (def ^:private generated
   "Folders the app, the profiler, kondo, the tests or agents make, which git
