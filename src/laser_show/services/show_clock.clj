@@ -84,20 +84,20 @@
 (defn- render-cue
   "One cue's {:cell :run :zone-frames}: its frames by target, its timing and
    render contexts as frame-service/cue-render gives them for the tick's
-   render context ({} if the render throws, reported under [:render key]),
-   and a show's fader curves there (cue-render's :automation) as
-   :automation when it has any."
+   render context, and a show's fader curves there (cue-render's
+   :automation) as :automation when it has any. A throw in either, such as
+   a saved loop or clip offset that isn't a number, is reported under
+   [:render key] and costs only this cue: its :zone-frames are {}."
   [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
-  (let [{:keys [ctx render-ctx automation]} (frame-service/cue-render entry render-ctx bpm)
-        zone-frames (try
-                      (let [zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
-                        (output-errors/ok! [:render cell])
-                        zone-frames)
-                      (catch Throwable e
-                        (output-errors/report! [:render cell] e)
-                        {}))]
-    (cond-> {:cell cell :run run :zone-frames zone-frames}
-      automation (assoc :automation automation))))
+  (try
+    (let [{:keys [ctx render-ctx automation]} (frame-service/cue-render entry render-ctx bpm)
+          zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
+      (output-errors/ok! [:render cell])
+      (cond-> {:cell cell :run run :zone-frames zone-frames}
+        automation (assoc :automation automation)))
+    (catch Throwable e
+      (output-errors/report! [:render cell] e)
+      {:cell cell :run run :zone-frames {}})))
 
 (defn- show-automation
   "The snapshot's :automation {slot v}, for the meters: each slot's value
