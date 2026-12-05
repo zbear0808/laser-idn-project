@@ -422,18 +422,32 @@
         (str what " look the same once written: " (count over) " pixels differ by more, by up to "
              (reduce max 0 (map peek over)) ", first [x y gap] " (pr-str (take 3 over))))))
 
-(deftest ^:os-specific a-written-pass-looks-as-it-was-drawn-test
+(defn- tr-hit-pass-looks-as-drawn
+  "A HIT tap's closed pass drawn by the overlay, then written, in
+   show-id's HIT row (muted first with muted?), checked by
+   tr-same-once-written."
+  [muted? what]
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
+        hit (:id (tr-track show-id "HIT"))
         _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
+        _ (when muted?
+            (events/write-state! update-in (shows/show-path show-id) model/apply-op {:op :set-track-muted :track-id hit :muted? true}))
         _ (events/write-state! assoc-in [:recording :log] (tr-hit-log true))
         sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
         report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
                 :loop? false :ended :stop :last? true :stamps {1 0.5 2 0.5 3 0.62 4 1.536}
                 :offsets {} :beat-offset 0.0 :samples {}}
         pixels (tr-drawn-then-written show-id sid report 2)
-        label (tr-label-rect (tr-written-rect (:lanes pixels) (:id (tr-track show-id "HIT")) :group))]
-    (tr-same-once-written pixels {:drawn label :loose [label]} "the HIT row and its folder's summary bars")))
+        label (tr-label-rect (tr-written-rect (:lanes pixels) hit :group))]
+    (tr-same-once-written pixels {:drawn label :loose [label]} what)))
+
+(deftest ^:os-specific a-written-pass-looks-as-it-was-drawn-test
+  (tr-hit-pass-looks-as-drawn false "the HIT row and its folder's summary bars"))
+
+(deftest ^:os-specific a-muted-tracks-pass-looks-as-it-was-drawn-test
+  (testing "the overlay dims a muted track's items, as the lanes do"
+    (tr-hit-pass-looks-as-drawn true "the muted HIT row and its folder's summary bars")))
 
 (defn- tr-fader-track!
   "Add performance tracks' HIT made to record fader 1 alone: its id."
