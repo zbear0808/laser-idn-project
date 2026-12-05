@@ -281,6 +281,24 @@
         "zones by index, then single refs by namespace and name, then vector keys ref by ref (a key that starts another first)")
     (is (= (sort-by compose/key-order ks) (sort-by compose/key-order (reverse ks))))))
 
+(deftest compare-keys-is-key-order-test
+  (let [rng (java.util.Random. 5)
+        refs [:zone/a :zone/b :zone/z :zone/aa :zone/zz :zone/abc :all :graphics :auto/left :auto/right
+              :auto.laser/p1 :auto.laser/p10 :zone :zone/A1 :other/a "str" 7]
+        pick #(nth refs (.nextInt rng (count refs)))
+        k (fn [] (case (.nextInt rng 3)
+                   0 (pick)
+                   1 (vec (repeatedly (.nextInt rng 4) pick))
+                   (vec (repeatedly (inc (.nextInt rng 2)) pick))))
+        ks (vec (repeatedly 400 k))]
+    (doseq [a (take 200 ks) b ks]
+      (is (= (Integer/signum (int (compare (compose/key-order a) (compose/key-order b))))
+             (Integer/signum (int (compose/compare-keys a b))))
+          (pr-str a b)))
+    (is (= (sort-by compose/key-order ks) (compose/in-key-order identity ks)))
+    (is (= [:all] (compose/in-key-order identity [:all])))
+    (is (nil? (compose/in-key-order identity nil)))))
+
 (deftest fit-region-test
   (is (= [[0.5 0.75 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [-0.25 0.0 1.0 1.0 1.0]]
          (compose/fit-region [[1.0 1.0 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] [-0.25 0.0 0.75]))

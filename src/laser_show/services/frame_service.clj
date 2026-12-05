@@ -689,7 +689,7 @@
                                            m
                                            (key-reaches routing k)))
                                  {}
-                                 (sort-by compose/key-order (keys zone-frames)))]
+                                 (compose/in-key-order identity (keys zone-frames)))]
               (reduce-kv (fn [acc ref frames]
                            (let [frame (concatenate-frames frames)]
                              (update acc ref #(if % (concatenate-frames [% frame]) frame))))
