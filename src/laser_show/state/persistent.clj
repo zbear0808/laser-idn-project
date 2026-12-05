@@ -364,8 +364,8 @@
 (defn- opened-bpm
   "A saved tempo as the show opens with it: domains/default-bpm unless it is
    a finite positive number. The show clock reads it as a double every
-   tick, so text there stopped every laser, and ##NaN its status and
-   stuck-key watchdog (laser-show.services.open-sweep-test)."
+   tick: text there would throw in show time's step and stop every laser,
+   and ##NaN or ##Inf in its status step (laser-show.services.open-sweep-test)."
   [bpm]
   (let [b (cue-timing/finite bpm)]
     (if (and b (pos? (double b))) b domains/default-bpm)))
