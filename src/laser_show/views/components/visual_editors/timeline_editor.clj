@@ -695,22 +695,25 @@
 
 (defn- count-in-text
   "Record's count-in as negative bars (recording/count-in-label), from the
-   tick's beats, while the tick's recording session counts in for show-id;
-   else nil."
-  [snapshot show-id]
-  (let [{:keys [state count-in-at key global-beats]} (:recording snapshot)]
-    (when (and (= :count-in state) (number? count-in-at) (number? global-beats) (= key (shows/play-key show-id)))
-      (recording/count-in-label (- (double count-in-at) (double global-beats))))))
+   tick's beats, while the tick names app state's session (session-id) and
+   it counts in for show-id (recording/counting-in?, as the ● and ● REC
+   read it); else nil."
+  [snapshot show-id session-id count-in-at]
+  (let [{:keys [session key global-beats] :as rec} (:recording snapshot)
+        at (:count-in-at rec)]
+    (when (and (some? session-id) (= session-id session) (= key (shows/play-key show-id))
+               (recording/counting-in? snapshot session-id count-in-at) (number? at) (number? global-beats))
+      (recording/count-in-label (- (double at) (double global-beats))))))
 
 (defn- redraw-readout!
   "The readout's labels from the show clock's tick (clock-view): the
    playhead's position while the tick has one for the cue, else the
    cursor's, which is also what cljfx renders; Record's count-in as
    negative bars while it counts in."
-  [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm]}]
+  [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm session-id count-in-at]}]
   (let [pos (or (show-time/cue-beats snapshot (shows/play-key show-id)) cursor-beat 0.0)
         [bbs timecode] (readout-texts cue pos global-bpm)
-        bbs (or (count-in-text snapshot show-id) bbs)
+        bbs (or (count-in-text snapshot show-id session-id count-in-at) bbs)
         children (.getChildren box)
         ^Label bbs-label (.get children 0)
         ^Label tc-label (.get children 1)]
@@ -721,17 +724,20 @@
 
 (defn- readout
   "Position readout: bar.beat.sub and show timecode, from the playhead while
-   playing, else the cursor. It follows the show clock's newest tick itself,
-   so playback changes two labels, not the toolbar."
-  [{:keys [show-id cue cursor-beat global-bpm]}]
+   playing, else the cursor, and Record's count-in while the session counts
+   in. It follows the show clock's newest tick itself, so playback changes
+   two labels, not the toolbar."
+  [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue (or cursor-beat 0.0) global-bpm)
-        approx? (nil? (:timeline/tempo-bpm cue))]
+        approx? (nil? (:timeline/tempo-bpm cue))
+        {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-readout!
      :desc {:fx/type :h-box
             :alignment :center-left
             :spacing 6
-            :user-data {:show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
+            :user-data {:show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm
+                        :session-id session-id :count-in-at count-in-at}
             :children [{:fx/type :label
                         :id "timeline-readout"
                         :style-class "tl-readout"

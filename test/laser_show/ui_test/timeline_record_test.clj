@@ -267,6 +267,27 @@
       (is (not (tr-pseudo? "#timeline-record" "blink")))
       (ui/wait-for! #(= "0xfd3636ff" (tr-text-fill "#timeline-record"))))))
 
+(deftest readout-counts-in-only-for-app-states-session-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        sid (tr-session! show-id {:start {:mode :stopped :at-global-beat 68.0}})
+        counting (fn [session at] (tr-tick! show-id nil {:session session :key (shows/play-key show-id) :state :count-in
+                                                          :count-in-at at :global-beats 64.5}))
+        counts-in? #(str/starts-with? (str (ui/node-text "#timeline-readout")) "-")]
+    (counting sid 68.0)
+    (ui/wait-for! #(= "-0.4" (ui/node-text "#timeline-readout")))
+    (testing "a stale tick names a session app state has dropped: the position, as the ● and ● REC show"
+      (events/write-state! assoc-in [:recording :session] nil)
+      (counting sid 68.0)
+      (ui/wait-for! #(not (counts-in?)))
+      (is (not (tr-pseudo? "#timeline-record" "count-in"))))
+    (testing "or one app state has since replaced"
+      (let [sid2 (tr-session! show-id {:start {:mode :stopped :at-global-beat 72.0}})]
+        (counting sid2 72.0)
+        (ui/wait-for! #(= "-1.4" (ui/node-text "#timeline-readout")))
+        (counting sid 68.0)
+        (ui/wait-for! #(not (counts-in?)))))))
+
 (defn- tr-shown
   "What the record overlay drew at its last redraw: [{:pass :spans}]."
   []
