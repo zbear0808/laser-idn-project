@@ -164,7 +164,7 @@ That is 02 §7.2's pass. §2's examples are its entries: the first seven, then B
 
 R1's review moved this to a 250 ms hold (§3 rule 4). Writing soon, rather than after a longer grace, matters for overdub: a loop's next pass replays the last one's items within a tick or two of the wrap (§3's rule 4 handles the stragglers).
 
-**Published:** the snapshot (`show_time.clj:534-547`) gains `:recording`, the runtime map above plus `:count-in-at` (G) and `:state` (`:count-in`, `:recording`, `:waiting`), or nil. It is the same value from tick to tick until something changes, so publishing it allocates nothing. The editor's overlay draws from it (02 §4, views).
+**Published:** the snapshot (`show_time.clj:534-547`) gains `:recording`, the runtime map above plus `:count-in-at` (G) and `:state` (`:count-in`, `:recording`, `:waiting`), or nil. Publishing it is a reference, which allocates nothing. While the show moves it is a new map each tick, but only by `:last`, the tick's look at the show: on a tick with no boundary, no new entry and no new sample every other key keeps its value, and an unwritten report and the list of them stay the same objects (`recording-test/a-quiet-tick-keeps-the-recording-runtime-test`; as built after the audit, §8). The editor's overlay draws from it (02 §4, views).
 
 ## 5. From a pass to items (the pass handler)
 
@@ -204,8 +204,24 @@ After the write the session carries forward what is still open at the pass's end
 
 ## 7. Cost (R-7), and the log's growth
 
-**The clock thread, 60 Hz.** With no session, `clock-step` does one `get-in` of `[:recording :session]` and returns its inputs unchanged. That should allocate nothing (*unverified*): the scorecard's `:tick` metric (`test/laser_show/perf/scorecard_test.clj`, baseline 10 352 381 bytes per call in `scorecard.edn`) must stay within its band. While a pass records, a tick with no new entry allocates only for an anchor when its show leaves the anchor's line (every tick for a chased show), and for a fader sample when a recorded fader moved. A resent report costs one lookup (§4, review probe 1). Stamping runs once per new entry, found by index. A **NEW** `:tick-recording` metric measures a tick with a session open, one HIT voice playing, one armed track quieted, an unwritten report of 1 000 stamps and fader 1 recorded and moving. Its baseline is recorded in R1's clock step. The render's `:pass` (02 §4) adds one set lookup per item for one show per tick.
+**The clock thread, 60 Hz.** With no session and no recording runtime, show time doesn't call `clock-step` (`animation/show_time.clj`, `step`), so a tick without one pays nothing for it; the scorecard's `:tick` metric (`test/laser_show/perf/scorecard_test.clj`, its baseline in `scorecard.edn`) must stay within its band. While a pass records, a tick with no new entry allocates for its look at the show (`:last`, one small map, and the runtime map's path to it: 504 bytes a call for `clock-step` alone, §8), for an anchor when its show leaves the anchor's line (every tick for a chased show), and for a fader sample when a recorded fader moved. A resent report costs one lookup (§4, review probe 1). Stamping runs once per new entry, found by index. A **NEW** `:tick-recording` metric measures a tick with a session open, one HIT voice playing, one armed track quieted, an unwritten report of 1 000 stamps and fader 1 recorded and moving. Its baseline is recorded in R1's clock step. The render's `:pass` (02 §4) adds one set lookup per item for one show per tick.
 
 **The event thread.** `wrap-capture`'s cost per event is §2's. The pass write runs once per pass: `add-take` per track and one normalize.
 
 **The log's growth.** A HIT press makes about four entries (press, voice start, release, voice end). At four presses a second, a ten-minute pass without a loop holds about 10 000 entries, a few MB of small maps and references, until it is written; a loop pass's go at each cycle's write. The session's end clears the log. The overlay draws only what is in view: inside a pass the stamps rise with seq to within the 250 ms an input may be dated back, so a binary search finds where the view starts, and the voices still open (a handful) are drawn from their start.
+
+## 8. As built after the audit (2026-12-05)
+
+On `performance-recording/gaps` (base `69c04589`), macOS arm64, other agents' JVMs on the machine; three read-only completeness audits found these gaps against §4 and §7.
+
+| Commit | What |
+|---|---|
+| `c9c0ecc8` | §4's "Punch with the loop off" row now happens: `start-plan` takes the brace from the loop's `:start` and `:duration` (through `cue-timing/finite`, a positive length) whenever Punch is on, loop on or off. Before, it read the brace only with the loop on, and the punch-out needs the loop off, so Punch did nothing in the case it was designed for. `pass-boundaries-test` gains 02 §7.3's rows: red first, no pass in 10 s with the loop off |
+| `d4aa7d9e` | §4's "Published" and §7's quiet tick: `clock-step` rebuilt its runtime every tick (anchors through two `filterv`, the reports map, the report list, `:now-ms`, an empty lazy seq of new entries, `get-in` paths, a closure). Each helper now gives back what it was given when nothing changes, the reports are filtered only when `[:recording :written]` changes, and their list is kept beside the map it was made from. Red first: `a-quiet-tick-keeps-the-recording-runtime-test` (`:now-ms`, `:passes` and `:reports` changed, the list was rebuilt) |
+
+**Measured** (bytes per call, escape analysis off, counts not timings): `clj -M:mac-arm:test scorecard`, `:tick-recording` 793,183 before and 784,517 after (baseline 792,592 lowered to 784,517; `:tick` 2,953,427 and 2,953,425, unchanged). A probe of `clock-step` alone, not committed (02 §7.2's world, a pass open and the show moving, nothing new, 3,000 calls to warm and 500 counted): 7,496 bytes a call before, 504 after, of which an estimated 50 are the probe's own loop; with fader 1 routed and still, 8,144 and 624. The rest is the new `:last` and the runtime map's path to it, so §7's sentence now names it.
+
+**Names.** §5's `:open-look` (02 §5's too) is `:look` in the session the code keeps, and the plan's `:punch?` is `:punch`, the brace; `state/domains.clj` now documents both.
+
+**Tests**, focused: `recording-test`, `recording-spans-test`, `recording-walk-test` at its default seeds (12 passes, 4 presses on the ledger, the same before and after the tick's change), `recording-handlers-test`, `show-time-test`, `show-clock-test`, `show-clock-replay-test`, `recording-property-test`: green. The 200-seed sweeps and the full suites are the integrator's.
+

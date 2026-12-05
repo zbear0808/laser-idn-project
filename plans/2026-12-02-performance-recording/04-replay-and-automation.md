@@ -15,11 +15,11 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 3. **Faders replay as automation items** (P2): a thinned curve per pass and per fader. In the show's own render, `[:macro slot]` reads the curve. Fader 1's curve also dims the show's frames *before* the live grid, so the live Master still dims after it, and S-3 holds by construction. Moving a fader hands its curve back until Re-Enable. Quantize never moves a curve.
 4. **A recorded BLACKOUT** (PR-R's `:blackout` item) darkens its own show's frames while it plays, and nothing else (§7.5).
 
-**Nothing in 00 fails.** §11's items 1–11 are in 00 §4 and §5: the press `:role :vibe` for a vibe change; `:cue` pulses taken from recorded clips' origins; the final `:fx` shape; a third new type, `:automation`; S-3 rewritten as a rule about structure (today the Master isn't the last effect of the grid's chain: map order, probe v24); and what the capture path must record (§12). Items 12–15, the review's, aren't yet.
+**Nothing in 00 fails.** §11's items 1–11 are in 00 §4 and §5: the press `:role :vibe` for a vibe change; `:cue` pulses taken from recorded clips' origins; the final `:fx` shape; a third new type, `:automation`; S-3 rewritten as a rule about structure (today the Master isn't the last effect of the grid's chain: map order, probe v24); and what the capture path must record (§12). Items 12–15, the review's, are folded into 00, 02 and 02a and built (§16).
 
 **Next is** P3 (Future): it needs the owner's yes on Q-P3 (zone patterns and Map cycles at replay, and a replay-time audience check). P1's as built is §14, P2's §15.
 
-**Reviewed 2026-12-03:** checked against `426648c2`, with probe `probes/review-pr-p_tables.clj` (§7.3, §7.4 and §7.6's tables hold; before a wrap a show's view equals `pulses/stamp` + `pulses/view` of the same presses, 200 seeds). A vibe change's pulse is recorded as `:pulse? false`, since `:from nil` also pulses live; the FX set's zone patterns stay off a show's frames too, but never a Master; the dimmer runs without a look; `thin` measures in value; lane FX groups compare their takes, so an overdub copy can't join; per-show fader refs; the replay stage after R1's; presses before a loop drop out once it wraps; citations, fixture F and tests fixed. Open across plans: §11.12–§11.15; a concern on Q-P1 in §13.
+**Reviewed 2026-12-03:** checked against `426648c2`, with probe `probes/review-pr-p_tables.clj` (§7.3, §7.4 and §7.6's tables hold; before a wrap a show's view equals `pulses/stamp` + `pulses/view` of the same presses, 200 seeds). A vibe change's pulse is recorded as `:pulse? false`, since `:from nil` also pulses live; the FX set's zone patterns stay off a show's frames too, but never a Master (reversed by the P1 review's S-1: they stay on, §14); the dimmer runs without a look; `thin` measures in value; lane FX groups compare their takes, so an overdub copy can't join; per-show fader refs; the replay stage after R1's; presses before a loop drop out once it wraps; citations, fixture F and tests fixed. §11.12–§11.15 were then open across plans; they are folded in and built (§16). A concern on Q-P1 is in §13.
 
 **Read first:** §1, §7.1 (the item shapes), §7.9 (invariants), §11.
 
@@ -206,14 +206,20 @@ The only keys an item needs are `:type` and the timing `normalize-item` already 
 ### 7.2 The replay index (runtime, rebuilt when the show changes)
 
 ```clojure
-{:presses {:hit {:starts [1.0 3.0] :ends [1.25 3.5]}  ; per source, by start (double arrays in the code)
-           :flash {:starts [2.0] :ends [4.0]} :vibe {:starts [8.0] :ends [8.0625]}   ; no :pulse? false press
-           :cue {:starts [1.0 3.0] :ends [1.0 3.0]}}   ; recorded clips' origins (start − offset)
- :holds {:flash {:starts [8.0] :ends [9.0]}}           ; continued holds whose press doesn't play (§7.3's second show)
- :looks [{:start 0.0 :end 8.0 :cell [0 1] :offset 3.0 :effects [...]} ...]  ; by start, then show order
- :automation {:slider-1 [{:start 0.0 :end 16.0 :offset 0.0 :points [...]}]} ; P2
+;; as built (replay/index); :starts, :ends, :wrap-ends, :xs and :vs are double arrays
+{:presses {:hit {:starts [1.0 3.0] :ends [1.25 3.5] :wrap-ends [NaN NaN] :holds []}  ; per source, by start
+           :flash {:starts [2.0] :ends [4.0] :wrap-ends [NaN]
+                   :holds [{:start 8.0 :end 9.0}]}      ; a continued hold whose press doesn't play (§7.3's second show)
+           :vibe {:starts [8.0] :ends [8.0625] :wrap-ends [NaN] :holds []}   ; no :pulse? false press
+           :cue {:starts [1.0 3.0] :ends [1.0 3.0] :wrap-ends [NaN NaN] :holds []}}  ; recorded clips' origins (start − offset)
+ ;; :wrap-ends: a press that ends at the loop's end, carried on by a hold at its start once wrapped
+ ;; (that hold then :unwrapped? true); NaN for the others
+ :looks [{:start 0.0 :end 8.0 :cell [0 1] :offset 3.0 :effects [...] :order 4} ...]  ; by start, then show order (:order)
+ :automation {:slider-1 [{:start 0.0 :end 16.0 :offset 0.0 :xs [...] :vs [...] :order 9}]} ; P2: own beats, values clamped to 0..1
  :blackouts [[5.0 6.0]]                                ; playing :blackout items' windows, by start (§7.5)
  :look? true :bed? true :slots #{:slider-1}}           ; for the whole show: an FX item plays; a bed clip plays (§11.9); the slots its curves automate
+;; show time keeps one a playing show under :replay: {:cue :playing :owner :pass-n :index}, :pass-n the open
+;; pass's number while one records the show's look or bed (index-replays)
 ```
 
 ### 7.3 A show's presses at a beat (`pulses-at`)
@@ -576,7 +582,7 @@ Fixture F is `test-resources/recorded-shows/replay-show.edn`, read by path: the 
 - **Looking back across a loop seam always**, which shows a phantom tail the first time round, or **never**, which cuts every decay at the seam: chosen is after the first wrap.
 - **Running FX items on the global clock at replay:** their LFOs would land at a different phase in every session. The show's clock plus `:fx/beat-offset` lands them as recorded.
 - **Inferring a vibe change's pulse from `:from nil`** (the contract before the review): the session's first VIBE tap or select pulses from no vibe, `reconcile`'s change after a removed vibe doesn't, and a select in the dark would need a search of the show's `:blackout` items, which a mute or a comp can separate from it. The capture sees the pulse, so it writes `:pulse? false` (§11.12).
-- **Leaving the FX set's zone patterns on a show that plays its look:** the live vibe's zone reactions would move a show whose look wins (R-8), and its recorded look can't hold them (Q-P3). They go with the point effects.
+- **Taking the FX set's zone patterns off a show that plays its look**, with its point effects (this plan until the P1 review): not taken, for S-1 (§14, the integrator's call). A show recorded under a Zone hop replayed on all its zones at once, so a replayed show reached more places than live. They stay on its frames, as on every cue's; replaying recorded ones waits for P3 (Q-P3).
 - **FX groups on take lanes by the items alone** (the rule before the review): an overdub take's copies keep their pass and would join the originals. **By each item against its own take** (an item whose pass isn't its take's joins nothing): a reused take holds later passes' items, which would all lose their groups.
 - **Out of scope:** zone patterns and Map cycles in a look (P3, Q-P3); replaying zone-map and pattern pads (Q-P4); a show's presses on live voices during a pass (they see the live view; written into the show, they get its presses).
 
@@ -610,7 +616,7 @@ Fixture F is `test-resources/recorded-shows/replay-show.edn`, read by path: the 
 
 ## 11. Contract changes proposed (against 00 §4 and §5)
 
-Items 1–11 are folded into 00 (2026-12-03). Items 12–15 are the review's (2026-12-03) and wait on the plans they name.
+Items 1–11 are folded into 00 (2026-12-03). Items 12–15 are the review's (2026-12-03), folded into 00, 02 and 02a since and built (§16).
 
 1. **C-2, presses.** `:role` is the pulse source a press item replays: `:hit`, `:accent`, `:flash` (held for its duration) or **`:vibe`, a vibe change** (a VIBE tap, a select or an auto-advance), with the minimum length. A `:cue` pulse comes from a recorded clip's origin, when it lies inside the clip (§7.1, §7.3); it isn't an item. *For PR-R:* write `:vibe` items at changes, not at VIBE pad presses. Keep `:recorded` on main-lane copies.
 2. **C-2, `:fx`:** the shape in §7.1. FX items move, cut and quantize like clips, and join the group of the press that switched them on (§7.8). A cut keeps `:fx/cell` and `:fx/beat-offset`.
@@ -746,3 +752,20 @@ On `performance-recording/p2`, on top of P1's merge (`4e820dc7`), 2026-12-04, ma
 **Shared files with R2:** `timeline/recording.clj` (P2.1: `slot-roles`, three lines in `pass-takes` and its docstring), `animation/show_time.clj` (stage 8 and `index-replays`' refs), `services/show_clock.clj` (`render-cue`, `show-automation`, the snapshot's `:automation`). The recording handlers are untouched.
 
 **Left:** P3 (Q-P3). Nothing of P2.
+
+## 16. After the audit (2026-12-05)
+
+A read-only completeness audit of P1 and P2 against this plan (7 gaps, 1 user-visible), fixed on `performance-recording/gaps` (base `69c04589`), macOS arm64, other agents' JVMs on the machine:
+
+| Gap | Commit | What |
+|---|---|---|
+| P #1, Back to show isn't lit | `649ef673` | `css/vibes.clj` styles `.button.vibe-back-to-show` as the header's AUTO and SHOW LOCK, from theme colours, and `.vibe-back-to-show-lit` orange: §4's "lit while handed back" had been only enabled. `perform-test/re-enable-automation-button-test` checks the lit background differs from the unlit one and is the unlit one again after the click; red first (it timed out waiting for the fills to change); looked at headless |
+| P #2, the BLACKOUT test checks less | `69dda4a0` | `auto-advance-and-blackout-dont-hand-the-look-back-test` also hands F's look back with a FLASH, then checks `{k1 #{:look}}` survives BLACKOUT and its release and reaches the status copy (§7.7). Tried: BLACKOUT's stop letting go of F's intent fails the new checks; the old half stays green on it |
+| P #3, §7.8's End row | `0da4eeb5` | `an-fx-item-moves-with-its-press-test` quantizes `#{:c1 :f1}` with End on: `:f1` ends on 8.0, `:c1` and `:f4` start there. Tried: `quantize-item` not trimming an `:fx` item's end fails it |
+| P #4-#6, stale text | the docs commit | Start here, the review's summary and §11's intro say §11.12-§11.15 are folded in and built; §9's bullet is the alternative not taken since S-1 (taking the zone patterns off); §7.2's index is the built one (`:wrap-ends`, each source's `:holds`, `:order`, `:xs`/`:vs`, show time's `:pass-n`) |
+| P #7, docstrings | `1faba1a8` | the snapshot's `:automation` (`show_time.clj`), Back to show's fader curves (`events/handlers/timing.clj`), `[:show-look cells]` in `backend/output_errors.clj` |
+
+**The bad-values sweep** (`b953c3d5`, AGENTS.md "a new saved field goes into its fixture"): `open-sweep-test` folded every item of a show into one shape, so of F's press, FX, BLACKOUT and automation items only the last one's numbers were made bad. Each element with a `:type` now keeps it and its lane in the shape, and the sweep also opens T1's `recorded-show.edn` (takes and spans, lane items, copies, offsets). 93 leaves become 153, each made `##NaN`, `##Inf`, text and nil: no tick throws, so no code changed.
+
+**Tests**, focused: `show-clock-replay-test` (27), `model-test` (63), headless `ui-test.perform-test` (26), `open-sweep-test`, the docs test: green. Kondo clean at warning level. Nothing on the safety list was touched. Left: the integrator's full suites and sweeps; P3 waits for Q-P3 as before.
+
