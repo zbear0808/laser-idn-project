@@ -714,7 +714,7 @@
    Nil when nothing rendered."
   ([cues] (preview-data cues nil))
   ([cues routing]
-   (when-let [points (concatenate-frames (u/keepv #(concatenate-frames (vec (vals (:zone-frames %)))) cues))]
+   (when-let [points (concatenate-frames (into [] (mapcat #(vals (:zone-frames %))) cues))]
      {:points points
       :ref-frames (ref-frames cues routing)
       :projector-frames (into {}
