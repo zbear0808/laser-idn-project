@@ -39,6 +39,7 @@
   (let [dir (.toFile (Files/createTempDirectory "laser-show-jar-smoke" (make-array FileAttribute 0)))]
     (System/setProperty "laser-show.rig-file" (str (io/file dir "rig.edn")))
     (System/setProperty "laser-show.addons-dir" (str (io/file dir "addons")))
+    (System/setProperty "laser-show.recent-file" (str (io/file dir "recent.edn")))
     dir))
 
 (defn- on-fx-thread

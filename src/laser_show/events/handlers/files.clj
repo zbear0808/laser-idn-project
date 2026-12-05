@@ -13,7 +13,8 @@
   "Mark project as saved: the current document becomes the saved baseline.
    With :file-path, the file a save has just written and checked (the
    :project/save effect dispatches this only then), which becomes the
-   project's file (persistent/mark-saved). Then :then, when given: the event
+   project's file (persistent/mark-saved) and goes first in recent.edn
+   (h/remember-recent). Then :then, when given: the event
    that waited for the save (the unsaved-changes dialog's New, Open or
    Exit)."
   [{:keys [state file-path then] :as event}]
@@ -23,7 +24,8 @@
                       (-> state
                           history/mark-clean
                           (assoc-in [:project :last-saved] now)))}
-      then (assoc :dispatch then))))
+      then (assoc :dispatch then)
+      file-path (h/remember-recent state file-path))))
 
 
 ;; Public API

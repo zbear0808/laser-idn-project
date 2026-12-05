@@ -20,9 +20,11 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.show-time :as show-time]
@@ -219,6 +221,36 @@
      :notice notice
      :recovered? (and (= :recovered status) (not read-only?))}))
 
+(defn startup-show
+  "The show start opens on state (the default show on this machine's rig):
+   the first show in recent.edn at recent-path, opened as File > Open opens
+   it (menu/prepare-open: this rig stays, its rig report as Open gives it),
+   else state as it is. [:recent :path] is set either way, so what is
+   opened or saved next is remembered. {:state :reopened? :notice}: the
+   notice, when the show recent.edn names couldn't be opened, says so; the
+   file keeps it, so a drive not plugged in this time works next time."
+  [state recent-path]
+  (let [state (assoc-in state [:recent :path] recent-path)
+        file-path (first (:projects (recent-file/read-file recent-path)))]
+    (if-not file-path
+      {:state state :reopened? false}
+      (let [there? (.exists (io/file file-path))
+            opened (when-let [contents (when there? (persistent/read-project file-path))]
+                     (try
+                       (menu/prepare-open state contents file-path)
+                       (catch Exception e
+                         (log/error "Can't reopen" file-path "-" (ex-message e))
+                         nil)))
+            show-name (.getName (io/file file-path))]
+        (if opened
+          (do (log/info "Reopened" file-path)
+              {:state opened :reopened? true})
+          {:state state
+           :reopened? false
+           :notice (if there?
+                     (str "Couldn't reopen " show-name ". Started on the default show.")
+                     (str "Couldn't reopen " show-name ": it isn't there. Started on the default show."))})))))
+
 (defn- after-rig-loaded!
   "Once the window is up: the rig read's notice, and a recovered rig written
    back to rig.edn (else the next start would find no file and start empty)."
@@ -232,6 +264,8 @@
   "Start the laser show application.
    
    Initializes state on this machine's rig (its file, ~/LaserShowProjects/rig.edn),
+   on the show last opened or saved (~/LaserShowProjects/recent.edn,
+   startup-show), else the default show,
    loads the add-on jars (~/LaserShowProjects/addons) before the output
    runtime opens, creates renderer, and mounts the UI.
    Auto-scans for IDN devices on startup, matched against the loaded rig.
@@ -250,9 +284,14 @@
     (Platform/setImplicitExit false)
     (log/info "Dev mode: Window close will not exit JVM"))
 
-  ;; A fresh starter document on this machine's rig
-  (let [rig (-> (load-rig (starter-state) (persistent/default-rig-file))
-                (update :notice join-notices (default-show-notice)))
+  ;; The show last opened or saved, else the default show, on this
+  ;; machine's rig: in place before the window mounts, so the startup
+  ;; dispatches below read its switches
+  (let [rig (load-rig (starter-state) (persistent/default-rig-file))
+        {:keys [reopened? notice] show :state} (startup-show (:state rig) (recent-file/default-path))
+        rig (assoc rig
+                   :state show
+                   :notice (join-notices (:notice rig) notice (when-not reopened? (default-show-notice))))
         ;; The add-on jars' drivers, registered before the output runtime opens
         loaded-addons (load-addons {})]
     (state/init-state! (:state rig))

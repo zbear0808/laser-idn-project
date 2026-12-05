@@ -1,12 +1,14 @@
 (ns ^:os-specific laser-show.ui-test.menu-bar-test
   "Menu bar in the title bar."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.event Event]
@@ -43,6 +45,18 @@
     (is (= shipped (cues)) "the shipped show, its ids too")
     (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "Save will ask where")
     (is (false? (get-in (state/get-raw-state) [:project :dirty?])))))
+
+(deftest test-app-touches-no-recent-file-test
+  (let [show (str (java.io.File/createTempFile "menu-bar-test" ".zip"))
+        recent (io/file (recent-file/default-path))]
+    (try
+      (is (nil? (get-in (state/get-raw-state) [:recent :path])) "start-test! sets no recent.edn")
+      (events/write-state! assoc-in [:project :current-file] show)
+      (events/dispatch! {:event/type :file/save})
+      (ui/wait-for! #(= show (get-in (state/get-raw-state) [:project :current-file])))
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:project :last-saved])))
+      (is (not (.exists recent)) "a save in a test app remembers nothing")
+      (finally (io/delete-file show true)))))
 
 (defn- transport-items
   "The texts of the Transport menu's items that show."

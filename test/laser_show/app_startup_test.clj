@@ -1,0 +1,95 @@
+(ns laser-show.app-startup-test
+  "What start opens (app/startup-show): the show recent.edn names first, as
+   File > Open opens it, else the default show, with a notice when the
+   remembered show couldn't be opened (plans/2026-12-04-default-project.md
+   phase 2). No app is mounted."
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.app :as app]
+            [laser-show.output.jar-builder :as jar]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file])
+  (:import [java.io File]))
+
+(defn- default-show []
+  (persistent/default-show-state (domains/build-initial-state)))
+
+(defn- saved-show
+  "A show with a tempo of its own, written to path."
+  [path]
+  (let [s (-> (domains/build-initial-state)
+              (assoc-in [:timing :bpm] 97.0)
+              (assoc-in [:chains :cue-chains [5 5]] {:items [{:type :preset :id (random-uuid) :preset-id :star}]}))]
+    (is (persistent/write-project! path (persistent/project-files s)))
+    s))
+
+(defn- with-dir [f]
+  (let [dir (jar/temp-dir! "app-startup-test")]
+    (try (f dir) (finally (jar/delete-tree! dir)))))
+
+(deftest no-recent-file-starts-on-default-test
+  (with-dir
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            {:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
+        (is (false? reopened?))
+        (is (nil? notice))
+        (is (= recent (get-in state [:recent :path])) "what is opened or saved next is remembered")
+        (is (nil? (get-in state [:project :current-file])))
+        (is (= (get-in (default-show) [:chains :cue-chains]) (get-in state [:chains :cue-chains])))))))
+
+(deftest reopens-the-last-show-test
+  (with-dir
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            show (str (io/file dir "club set.zip"))
+            other (str (io/file dir "older.zip"))
+            saved (saved-show show)]
+        (saved-show other)
+        (recent-file/write! recent [show other])
+        (let [{:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
+          (is (true? reopened?))
+          (is (nil? notice))
+          (is (= show (get-in state [:project :current-file])) "the newest: Save writes it again")
+          (is (= 97.0 (get-in state [:timing :bpm])))
+          (is (= (get-in saved [:chains :cue-chains]) (get-in state [:chains :cue-chains])))
+          (is (= recent (get-in state [:recent :path]))))))))
+
+(deftest reopened-show-is-clean-test
+  (with-dir
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            show (str (io/file dir "show.zip"))]
+        (saved-show show)
+        (recent-file/write! recent [show])
+        (let [{:keys [state]} (app/startup-show (default-show) recent)]
+          (is (false? (get-in state [:project :dirty?])))
+          (is (= [] (get-in state [:history :undo-stack])))
+          (is (uuid? (get-in state [:project :document-id])) "a document of its own"))))))
+
+(deftest missing-show-starts-on-default-with-notice-test
+  (with-dir
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            gone (str (io/file dir "usb" "festival.zip"))]
+        (recent-file/write! recent [gone])
+        (let [{:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
+          (is (false? reopened?))
+          (is (= "Couldn't reopen festival.zip: it isn't there. Started on the default show." notice))
+          (is (nil? (get-in state [:project :current-file])))
+          (is (= [gone] (:projects (recent-file/read-file recent)))
+              "kept: the drive may be back next time"))))))
+
+(deftest unreadable-show-starts-on-default-test
+  (with-dir
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            broken (str (io/file dir "broken.zip"))]
+        (spit broken "not a zip")
+        (recent-file/write! recent [broken])
+        (let [{:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
+          (is (false? reopened?))
+          (is (= "Couldn't reopen broken.zip. Started on the default show." notice))
+          (testing "the default show, as it was"
+            (is (= (get-in (default-show) [:chains :cue-chains]) (get-in state [:chains :cue-chains])))))))))
