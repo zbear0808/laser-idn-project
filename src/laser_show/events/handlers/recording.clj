@@ -112,19 +112,24 @@
       (not (identical? state state')) (assoc :history/description "Set Track Input"))))
 
 (def ^:private performance-tracks
-  [[:hit "HIT"] [:accent "ACCENT"] [:flash "FLASH"] [:vibe "VIBE"] [:blackout "BLACKOUT"]])
+  "Add performance tracks' five: each role's name and its own palette
+   colour (02 §0's HIT orange, §7.2's VIBE green), whatever tracks the show
+   holds already."
+  [[:hit "HIT" 1] [:accent "ACCENT" 2] [:flash "FLASH" 4] [:vibe "VIBE" 3] [:blackout "BLACKOUT" 5]])
 
 (defn- handle-add-performance-tracks
   "Record ▸ Add performance tracks: a folder \"Performance\" holding a
-   track for each role, its input that role, all armed. One undo step."
+   track for each role, its input that role, in the role's colour, all
+   armed. One undo step."
   [{:keys [state show-id]}]
   (if (or (nil? (get-in state (shows/show-path show-id))) (recording-show? state show-id))
     {:state state}
     (let [folder (random-uuid)
           ids (mapv (fn [_] (random-uuid)) performance-tracks)
           ops (into [{:op :add-folder :track-id folder :name "Performance"}]
-                    (mapcat (fn [id [role label]]
+                    (mapcat (fn [id [role label palette-index]]
                               [{:op :add-track :track-id id :parent-id folder :name label}
+                               {:op :set-track-color :track-id id :color (model/palette-color palette-index)}
                                {:op :set-track-input :track-id id :roles #{role}}])
                             ids performance-tracks))
           state' (reduce #(apply-op %1 show-id %2) state ops)]

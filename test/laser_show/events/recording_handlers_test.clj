@@ -252,7 +252,9 @@
     (is (= [["HIT" #{:hit}] ["ACCENT" #{:accent}] ["FLASH" #{:flash}] ["VIBE" #{:vibe}] ["BLACKOUT" #{:blackout}]]
            (mapv (juxt :name (comp :input :record)) (:items folder))))
     (is (= (set (map :id (:items folder))) (get-in s [:recording :armed s1])) "all armed")
-    (is (= ["Add Performance Tracks"] (undo-labels s)) "one undo step")))
+    (is (= ["Add Performance Tracks"] (undo-labels s)) "one undo step")
+    (is (= ["#E67E22" "#9B59B6" "#D9B84A" "#2EAD8F" "#D9577A"] (mapv :color (:items folder)))
+        "each role its own palette colour (02 §0's HIT orange), not the next ones after the show's two tracks")))
 
 (deftest clear-record-control-test
   (let [bound (-> (rh-world) (assoc-in [:config :input :trigger-map {:source :osc :id :record}] {:type :record}) history/mark-clean)
