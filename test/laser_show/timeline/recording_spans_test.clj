@@ -754,12 +754,14 @@
             [{:keys [points]}] (recording/fader-spans samples routes s e b0 b1 zoom)
             beats (mapv #(+ s (double (first %))) points)
             column #(long (Math/floor (* (- (double %) b0) zoom)))
-            reach (fn [c]
-                    (let [l (+ b0 (/ c zoom)) r (+ b0 (/ (inc c) zoom))
-                          vs (into [(sp-line-at points s l) (sp-line-at points s r)]
-                                   (keep (fn [[b v]] (when (and (>= (+ s (double b)) l) (< (+ s (double b)) r)) (double v))))
-                                   points)]
-                      [(reduce min vs) (reduce max vs)]))]
+            ;; Once a column: the view's samples share them
+            reach (memoize
+                   (fn [c]
+                     (let [l (+ b0 (/ c zoom)) r (+ b0 (/ (inc c) zoom))
+                           vs (into [(sp-line-at points s l) (sp-line-at points s r)]
+                                    (keep (fn [[b v]] (when (and (>= (+ s (double b)) l) (< (+ s (double b)) r)) (double v))))
+                                    points)]
+                       [(reduce min vs) (reduce max vs)])))]
         (is (<= (count points) (+ 2 (* 4 (inc (long (Math/ceil (* (- b1 b0) zoom))))))) "at most four a pixel column")
         (is (every? (fn [[b v]]
                       (let [[lo hi] (reach (column b))]
