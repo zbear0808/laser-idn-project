@@ -17,12 +17,13 @@
 
 (def ^:private allowed-paths
   "Backticked paths that aren't in the repo on purpose: the planning guide's
-   forbidden copies and cljfx's own source."
-  #{"v2/" "v3/" "cljfx/coerce.clj"})
+   forbidden copies."
+  #{"v2/" "v3/"})
 
 (def ^:private generated
-  "Folders the app, the profiler or agents make, which git ignores."
-  #"^(debug-output|profiling-results|test-output|target)(/|$)")
+  "Folders the app, the profiler, kondo, the tests or agents make, which git
+   ignores."
+  #"^(debug-output|profiling-results|test-output|test-results|target|\.clj-kondo/\.cache)(/|$)")
 
 (def ^:private placeholder
   "An all-caps word standing for a value: OUT/, DATE-review, YYYY-MM-DD-topic."
@@ -51,6 +52,7 @@
   (->> (concat ["AGENTS.md" ".github/copilot-instructions.md" "README.md" "QUICKSTART.md" "CONTRIBUTING.md"]
                (files-under ".agents" #"\.md$")
                (files-under ".opencode/commands" #"\.md$")
+               (files-under ".opencode/agent" #"\.md$")
                (files-under "docs" #"\.md$"))
        (filter #(.isFile (io/file %)))
        distinct))

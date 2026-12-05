@@ -42,8 +42,6 @@ The helpers file also requires plorer as `p`.
 (wait-for main-window 10000)
 ```
 
-Loading the helpers or the app prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
-
 Ask the owner before running `(start)`, which starts the real app: it scans the network for projectors and starts MIDI, OSC and Link.
 
 ## The loop: look, act, wait, check
