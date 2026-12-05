@@ -491,6 +491,18 @@
     (is (= "Recorded nothing for HIT: its track is gone." notice))
     (is (seq (:takes (model/find-track (:tracks cue) t-vibe))) "VIBE still records")))
 
+(deftest a-pass-notice-names-the-gone-track-and-the-skipped-cues-test
+  (testing "02 §9 and 02a §5: a pass that drops a role and skips a cue says both"
+    (let [{:keys [world report]} (section-7-2)
+          world (-> world
+                    (update-in [:chains :shows s1] model/apply-op {:op :delete-tracks :track-ids [t-hit]})
+                    ;; Drive · Wash, the bed the change to v2 started (seq 7)
+                    (assoc-in [:recording :log 6 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}])))
+          {:keys [notice]} (recording/write-pass world report)]
+      (is (= (str "Recorded nothing for HIT: its track is gone. "
+                  "1 cue couldn't be copied (a zone pattern or a timeline); its presses are kept.")
+             notice)))))
+
 (deftest voice-clip-moves-nested-windows-test
   (let [c #uuid "00000000-0000-4000-8000-0000000000cc"
         cue {:items [{:type :group :id #uuid "00000000-0000-4000-8000-0000000000cb" :items [{:type :preset :preset-id :circle :id c
