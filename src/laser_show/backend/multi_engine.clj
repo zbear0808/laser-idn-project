@@ -12,13 +12,14 @@
      (show-time/latest)
    - Each engine wakes on the tick (show-time/frame-signal) and its frame
      provider, on the engine's own thread:
-     1. Composes the projector's frame from the snapshot's cues and routing
-        (routing/compose.clj): each key and each picture once, Left and Right
-        fitted into its halves
-     2. Below the projector's minimum fps, the fit guard draws fewer points,
-        then dims if it may (animation/fit_guard.clj)
-     3. Applies projector calibration effects (color curves + corner-pin)
-     4. Clips it to the projector's safety zone
+     1. Takes the projector's frame composed from the snapshot's cues and
+        routing (routing/compose.clj: each key and each picture once, Left
+        and Right fitted into its halves) and, below its minimum fps, fit
+        guarded (animation/fit_guard.clj: fewer points, then dimmed if it
+        may): the snapshot's :composed (frame-service/laser-frames), which
+        the preview's laser cell reads too, so whichever asks first pays
+     2. Applies projector calibration effects (color curves + corner-pin)
+     3. Clips it to the projector's safety zone
    
    No engine reads app state: each tick brings the routing and everything
    else a frame takes (engine-inputs: each laser's calibration and safety
@@ -44,8 +45,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.output.driver :as driver]
-            [laser-show.output.scan-rate :as scan-rate]
-            [laser-show.routing.compose :as compose]))
+            [laser-show.output.scan-rate :as scan-rate]))
 
 
 ;; Routing Debug Logging
@@ -215,8 +215,11 @@
   "What the projector draws of the show: its frame composed from the tick's
    cues and routing (routing.compose/projector-frame), then the fit guard
    (animation.fit-guard, with the routing's scan rate and fit settings for
-   it), then its projector effects and its safety zone, both the tick's
-   (inputs). The frame carries the guard's record, with how many halves it
+   it), both the tick's :composed delay for it (frame-service/laser-frames,
+   shared with the preview; worked out here when a snapshot has no
+   :composed, such as a hand-made one), then its projector effects and its
+   safety zone, both the tick's (inputs). The delay is forced before the
+   safety stage, so a throw in it is the provider's, as compose's was. The frame carries the guard's record, with how many halves it
    drew, as :fit. When the projector effects change the point count
    (Decimate), the record counts what they left (fit-guard/recount): what
    reaches the safety stage, before the crossing points it may add. A laser
@@ -226,18 +229,22 @@
    reach it."
   [inputs projector-id snapshot]
   (let [routing (:routing snapshot)
-        {:keys [frame regions no-room?]} (compose/projector-frame (:cues snapshot) routing projector-id)
+        ;; Only a snapshot with no :composed works it out here: a laser
+        ;; missing from a tick's :composed is one nothing reaches
+        {guarded :frame record :fit :keys [regions no-room?]}
+        (if-some [composed (:composed snapshot)]
+          (some-> (get composed projector-id) deref)
+          (frame-service/laser-frame (:cues snapshot) routing projector-id))
         log-count (swap! routing-log-counter inc)]
     (when (and (dev-config/idn-stream-logging?)
                (zero? (mod log-count ROUTING_LOG_INTERVAL)))
-      (log/debug (format "Zone routing [%s]: active-cues=%d, composed-points=%s, regions=%s"
+      (log/debug (format "Zone routing [%s]: active-cues=%d, guarded-points=%s, regions=%s"
                          projector-id
                          (count (:cues snapshot))
-                         (if frame (count frame) "nil")
+                         (if guarded (count guarded) "nil")
                          regions)))
-    (when frame
-      (let [{:keys [scan-rate fit decimate-budget]} (get-in routing [:outputs projector-id])
-            {guarded :frame record :fit} (fit-guard/guard frame scan-rate fit)
+    (when guarded
+      (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
             items (chain-of inputs projector-id)
             out (guard-safety inputs projector-id snapshot
@@ -257,7 +264,8 @@
    than show-time/STALE_MS on the engine's clock. Otherwise its frame
    (projector-frame) comes from the tick alone:
    1. Composes what this projector draws from the tick's cues and routing
-   2. Draws fewer points, then dims, below its minimum fps (the fit guard)
+   2. Draws fewer points, then dims, below its minimum fps (the fit guard):
+      1 and 2 are the tick's :composed delay, shared with the preview
    3. Applies the tick's projector calibration effects (color curves + corner-pin)
    4. Clips it to the tick's safety zone
    So a keepalive resend of the same tick sends the same frame.
