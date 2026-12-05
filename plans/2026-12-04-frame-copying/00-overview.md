@@ -1,6 +1,6 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
-**Status:** Future (phase 1 merged, `b3a22dc8`; phases 2–4 merged, `6cc63379`; phase 5 built on `frame-copying/5`, 2026-12-04; 6–8 Future, waiting on §11's Q7–Q9)   **Last verified against:** `a6896d87` (`frame-copying/5`)
+**Status:** Future (phase 1 merged, `b3a22dc8`; phases 2–4 merged, `6cc63379`; phase 5 merged, `a3c8a8c8`, 2026-12-04; 6–8 Future, waiting on §11's Q7–Q9)   **Last verified against:** `a3c8a8c8` (master)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (primitive points, then frames), phase 7 (a GC probe) and phase 8 (the preview's drawing) are Future.
@@ -21,9 +21,9 @@ Phase 1 merged into master (`b3a22dc8`, 2026-12-04). On real data (§4.2: the se
 
 Phases 2–4 were built, reviewed and integrated on `frame-copying/integration`, the full suites passed on that tree, and it was merged into master as `6cc63379` (As built, "Phases 2–4"). On the scorecard the tick allocates 64 % less, a frame a clipping limit cuts 93 % less, a blocked area's 98 % less, and the encoder 95 % less; every frame, packet and contact sheet is as before. Nothing has measured the running app since (Q5, phase 6).
 
-Phase 5 was built on `frame-copying/5` (As built, "Phase 5"): a lone picture uncopied, the master view one join, the keys sorted with a comparator that builds no tuples (not the plan's metadata, which a later `assoc` could leave stale), and each laser composed once a tick for its engine and its preview cell (the snapshot's `:composed`, its design reviewed first). Every frame and contact sheet is as before.
+Phase 5 was built on `frame-copying/5` and merged into master as `a3c8a8c8` (As built, "Phase 5"): a lone picture uncopied, the master view one join, the keys sorted with a comparator that builds no tuples (not the plan's metadata, which a later `assoc` could leave stale), and each laser composed once a tick for its engine and its preview cell (the snapshot's `:composed`, its design reviewed first). Every frame and contact sheet is as before.
 
-**Next:** the owner's answers to §11's Q7–Q9 decide phases 6–8 and the app's GC flags; Q7's precondition (phases 2–4 landed) holds, and Q9's (phase 5) once phase 5 is on master. Phase 6 also waits for the running app to be measured (Q5).
+**Next:** the owner's answers to §11's Q7–Q9 decide phases 6–8 and the app's GC flags; Q7's precondition (phases 2–4 landed) holds, and so does Q9's (phase 5). Phase 6 also waits for the running app to be measured (Q5).
 
 Read first: §1's table (the stages before phases 2–4; As built has them after), then §4.2 and §4.3.
 
@@ -473,7 +473,7 @@ Refactor in place, not replace: every change keeps its function's contract and i
 | 2 | effects without boxing; first, follow-up 1 | 1 | `frame-copying/p2-effects` | Built, `05022745`; merged into master, `6cc63379` (2026-12-04) |
 | 3 | the safety stage's clip, a refactor | 1, safety list | `frame-copying/p3-safety` | Built, `f2e3b74d`, the pin first and `Safety-reviewed:` on every commit; merged, `6cc63379` |
 | 4 | the encode-garbage plan | 1 (its own) | `frame-copying/p4-encode` | Built, `60736979`; merged, `6cc63379` |
-| 5 | once per tick; first, follow-up 2 | 1 | `frame-copying/5` | Built, `a6896d87` (item 4's design reviewed first, `research/phase5-item4-review.md`) |
+| 5 | once per tick; first, follow-up 2 | 1 | `frame-copying/5` | Built, `a6896d87` (item 4's design reviewed first, `research/phase5-item4-review.md`); merged, `a3c8a8c8` |
 | 6 | points of five doubles, then frames: a design spike | Future | none | the running app measured after phases 1–4 (Q5; not done); step 1 re-measured on master; Q8 |
 | 7 | the GC choice: a probe | Future | none | Q7 (its precondition, phases 2–4 landed, holds); the harness (§4.3) |
 | 8 | the preview's drawing: a probe | Future | none | Q9; phase 5; a real-display launch with a per-thread allocation counter (§4.3) |
@@ -505,7 +505,7 @@ Phase 5 is one lane: `routing/compose.clj`, `services/frame_service.clj`, and fo
 
 ## As built
 
-**Status:** phase 5 built on `frame-copying/5` (the last section below). Phase 1 (P1–P4) merged into master as `b3a22dc8` (2026-12-04), after the integrator's two read-only reviews, their findings fixed and the full suites run once on the final tree ("Review fixes" below), and measured on real data after the merge (the last section below). The owner's answers to §11 Q1–Q6 are recorded above. Phases 2–4 built, integrated and merged into master as `6cc63379` ("Phases 2–4" below); 6–8 Future.
+**Status:** phase 5 merged into master as `a3c8a8c8` (the last section below). Phase 1 (P1–P4) merged into master as `b3a22dc8` (2026-12-04), after the integrator's two read-only reviews, their findings fixed and the full suites run once on the final tree ("Review fixes" below), and measured on real data after the merge (the last section below). The owner's answers to §11 Q1–Q6 are recorded above. Phases 2–4 built, integrated and merged into master as `6cc63379` ("Phases 2–4" below); 6–8 Future.
 
 Prototypes on `frame-copying/investigate` (each its own commit, its numbers in its message):
 
@@ -618,3 +618,4 @@ The scorecard: `projector-frame` 12,570 → 10,466, the other three `projector-f
 
 **Checks on the branch:** kondo on `src` and `test` as CI runs it, 0 errors and 0 warnings; the reflection check passes; frame-service, show-clock, multi-engine, preview, compose, legacy-shows, zone-shows, zone-remap and the scorecard, 0 failures; the headless `ui-test.preview-test`, 11 tests, 0 failures. `OUTPUT_WALK_SEEDS=200` not run: item 4 leaves the provider and the engine's calls to it as they were, and the walk publishes hand-made ticks, which take the fallback (§8.6's condition doesn't hold).
 
+CI ran the whole workflow on the branch (`4742a826`, run 47471494311): 14 jobs green. `ZONES_FUZZ_SEEDS=200` on `scale-test` and `zone-maps-test`: 0 failures. Master hadn't moved; the branch was merged into master as `a3c8a8c8` (2026-12-04).
