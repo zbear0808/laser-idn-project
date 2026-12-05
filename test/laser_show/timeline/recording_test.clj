@@ -594,6 +594,25 @@
       (is (= [:jump :wrap false false] [ended1 ended2 lp2 lp3]) (pr-str (passes w)))
       (is (< (Math/abs (- 30.0 e1)) 0.05))
       (is (< 22.0 s2 22.1) "the clock wrapped it into the loop: 22.03")))
+  (testing "02 §7.3: no loop, Punch on, brace [16 24); Record from 8.0: [16 24] :punch-out, then nothing until Stop ends the session"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0})
+                             (assoc-in [:recording :settings :punch?] true)))
+                (c-record 8.0) (c-for 10000))]
+      (is (spans-close? [[1 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))
+      (is (some? (get-in w [:state :recording :session])) "the session waits for Stop")
+      (let [w (-> w c-stop (c-for 400))]
+        (is (= 1 (count (passes w))) "no pass after the punch-out")
+        (is (= [false] (map :count-in? (filter #(= :recording/session-ended (:event/type %)) (:reports w))))
+            "Stop ends the session")
+        (is (nil? (get-in w [:state :recording :session]))))))
+  (testing "the loop [16 24) on, Punch on, cursor at 18: each cycle a :wrap pass from the brace's start"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0})
+                             (assoc-in [:recording :settings :punch?] true)))
+                (c-record 18.0) (c-for 9500) c-stop (c-for 400))]
+      (is (spans-close? [[1 [16.0 24.0] :wrap true] [2 [16.0 24.0] :wrap true] [3 [16.0 19.0] :stop false]] (passes w))
+          (pr-str (passes w)))))
   (testing "Stop before the pass opens (a count-in): no pass, the session ends"
     (let [w (-> (c-world (a-world))
                 (update :state assoc-in [:recording :settings :count-in] 1)

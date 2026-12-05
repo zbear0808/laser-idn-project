@@ -430,8 +430,10 @@
    written as 02 §7.1 has it, or {:refusal text}. A stopped show starts at
    the cursor's bar on the next bar line of the beat squares, after the
    count-in; a playing one records from now; a paused one resumes; a
-   chased one waits for its deck. In the dark the show counts in and runs
-   undrawn: Record never lights the output."
+   chased one waits for its deck. With Punch on, the pass opens at the
+   loop's brace, on or off, and with the loop off punches out at its end
+   (02 §7.3). In the dark the show counts in and runs undrawn: Record
+   never lights the output."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
   (let [show (get-in state (shows/show-path show-id))
         rts (when show (routes show (armed state show-id)))]
@@ -443,9 +445,14 @@
             intent (get-in state [:playback :active-cues k])
             playing? (true? (get-in state [:playback :playing?]))
             dark? (and (true? (get-in state [:vibe-runtime :blackout?])) (not playing?))
-            {:keys [enabled? start duration] :as lp} (:loop show)
+            {:keys [enabled? start duration]} (:loop show)
             loop-on? (and enabled? (number? start) (number? duration))
-            punch (when (and (:punch? settings) loop-on?) [(double start) (+ (double start) (double duration))])
+            ;; Punch reads the brace with the loop off too: a switched-off
+            ;; loop keeps it (02 §7.3)
+            brace-start (cue-timing/finite start)
+            brace-length (cue-timing/finite duration)
+            punch (when (and (:punch? settings) brace-start brace-length (pos? (double brace-length)))
+                    [(double brace-start) (+ (double brace-start) (double brace-length))])
             cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
             cursor (if (and loop-on? (or (< cursor (double start)) (>= cursor (+ (double start) (double duration)))))
                      (double start)
