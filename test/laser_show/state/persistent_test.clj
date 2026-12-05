@@ -232,7 +232,7 @@
 
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
   ;; The show clock reads [:timing :bpm] every tick as a double: text there
-  ;; stopped it, and ##NaN stopped its status and stuck-key watchdog
+  ;; would throw in show time's step, and ##NaN in its status step
   ;; (laser-show.services.open-sweep-test)
   (let [files (persistent/project-files (test-state))
         opened (fn [bpm] (get-in (persistent/apply-loaded-project
