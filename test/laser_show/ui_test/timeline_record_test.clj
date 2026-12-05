@@ -331,6 +331,34 @@
     (ui/wait-for! #(and (ui/visible? "#vibe-rec") (str/includes? (str (ui/node-text "#vibe-rec")) "REC")))
     (is (str/includes? (ui/node-text "#vibe-rec") (shows/title (get-in (tr-state) (shows/show-path show-id)))))))
 
+(deftest perform-tab-counts-in-then-records-test
+  (let [show-id (tr-open!)
+        ;; The main window's: ui/query looks in the newest window, the editor's
+        rec-text #(let [labels (ui/query-all "#vibe-rec")]
+                    (ui/on-fx-thread (fn [] (str (some-> ^Labeled (first labels) .getText)))))]
+    (tr-add-tracks! show-id)
+    (events/dispatch! {:event/type :recording/set-option :key :count-in :value 1})
+    (events/dispatch! {:event/type :ui/set-active-tab :tab-id :perform})
+    (ui/wait-for! #(ui/visible? "#vibe-header"))
+    (show-time/set-clock-running! true)
+    (try
+      (fixtures/with-clock
+       (fn [_]
+         (events/dispatch! {:event/type :recording/toggle :show-id show-id})
+         (testing "from a stop, with the clock running: ● COUNT-IN on the Perform tab while the tick counts in, the ● orange"
+           (ui/wait-for! #(= :count-in (:state (:recording (show-time/latest)))))
+           (ui/wait-for! #(str/starts-with? (rec-text) "● COUNT-IN · "))
+           (ui/wait-for! #(tr-pseudo? "#timeline-record" "count-in")))
+         (testing "then ● REC once the tick's pass records, and the ● red, though the session keeps its count-in's beat"
+           (ui/wait-for! 10000 #(= :recording (:state (:recording (show-time/latest)))))
+           (is (some? (get-in (tr-state) [:recording :session :start :at-global-beat])))
+           (ui/wait-for! #(str/starts-with? (rec-text) "● REC · "))
+           (ui/wait-for! #(not (tr-pseudo? "#timeline-record" "count-in")))
+           (is (str/includes? (rec-text) (shows/title (get-in (tr-state) (shows/show-path show-id))))))
+         (events/dispatch! {:event/type :recording/toggle :show-id show-id})
+         (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))))
+      (finally (show-time/set-clock-running! false)))))
+
 (deftest learn-record-control-test
   (let [show-id (tr-open!)]
     (is (some? show-id))
