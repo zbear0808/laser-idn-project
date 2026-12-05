@@ -1,6 +1,6 @@
 # A default show, and reopening the last show at start
 
-**Status:** In progress (plan d28905e0)   **Last verified against:** d525081a
+**Status:** In progress (p1 3d24ccef, p2 d5d273e3)   **Last verified against:** d525081a
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (no plan in `plans/` covers a default show, recent files or reopening at start)
 
 Tier 2: it adds two saved files, the default show (read on every start and every New) and `recent.edn`, and it changes what start and File > New load.
@@ -9,7 +9,11 @@ Tier 2: it adds two saved files, the default show (read on every start and every
 
 ## Start here
 
-The owner answered all ★ on 2026-12-04, and added: **no starter in the app's code**, the app reads the default show's EDN and nothing else, from a checkout and from the jar alike. Next is phase 1.
+The owner answered all ★ on 2026-12-04, and added: **no starter in the app's code**, the app reads the default show's EDN and nothing else, from a checkout and from the jar alike.
+
+- **Phase 1: built** (`3d24ccef`). Seen red: the six `default-show-*` tests with `resources/default-show` moved aside (6 failures, 2 errors). The jar: `dev/jar_smoke.clj` on a local uberjar read the show from `jar:…standalone.jar!/default-show/content.edn`.
+- **Phase 2: built** (`d5d273e3`). Not checked live with `start!` (it scans the network and opens devices); `app-startup-test` covers `startup-show`, which is all `start!` adds.
+- Next is the integration gate for phases 1 and 2 (`default-project/integration`), then phase 3, which waits for the owner's review of the new content.
 
 - **Phase 1:** the default show is EDN shipped in `resources/` (so in the jar). Today's starter is exported into it unchanged, so nothing on screen changes. Start and File > New open it. `state/templates.clj` leaves `src/`: it becomes the test fixture `laser-show.test-support.starter`.
 - **Phase 2:** the app remembers the last show opened or saved (`recent.edn`), and start! reopens it. When it can't, the app starts on the default show and a notice says why.
