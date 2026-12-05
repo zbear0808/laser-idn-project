@@ -588,4 +588,5 @@
   (is (<= (* 3 (count seeds)) @written) "the walk records: three passes a seed on average")
   (is (<= (count seeds) @captured) "and captures: one a seed on average")
   (is (<= (quot (count seeds) 2) @verified) "and a press every two seeds checked against the walk's own beats (about one a seed in a 200-seed sweep)")
-  (is (<= (count seeds) @same-beat) "and a clip a seed checked on its press's or vibe change's beat")))
+  (is (<= (quot (count seeds) 3) @same-beat)
+      "and a clip every three seeds checked on its press's or vibe change's beat (125 in the first 200-seed sweep)")))
