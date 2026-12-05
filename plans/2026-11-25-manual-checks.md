@@ -17,6 +17,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
 | P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
+| P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -141,6 +142,21 @@ On a macOS desktop, start the app with `clj -M:mac-arm:laser-show` (`:mac` on an
 3. Press ⌘Q again and click **Don't Save**. The app quits.
 
 **If not:** the main window's `:on-close-request` in `views/root.clj`, and `:file/exit` in `events/handlers/menu.clj`.
+
+## H13 · Performance recording on a controller and lasers (P2)
+
+**Why:** performance recording (`plans/2026-12-02-performance-recording/`, merged as `31ba1f0d`, R1's views on `performance-recording/r1-ui`) was tested headless, on a clock ticked by hand and against the loopback fake DAC. Nobody has played a pass on a real controller, judged the overlay and the count-in on a display, or watched a replayed show on lasers. The rules it follows are that folder's `00-overview.md` §7.
+
+On a desktop, with the show clock running, a pad controller learned to HIT, VIBE, FLASH and BLACKOUT, fader 1 learned to a knob, and the projectors at low brightness. In the timeline editor, give one track Records ▸ HIT, one VIBE and Look, one BLACKOUT and one Fader 1, and arm them:
+
+1. **Record:** choose Record ▸ Count in 1 bar and press ● (or F9). The ● blinks orange on the count-in's beats and the Perform tab reads ● COUNT-IN, then ● REC once the pass starts. Play the pads in time and move fader 1: each clip and press grows under the playhead, and when the pass is written nothing jumps; only the rows below a recorded track move down a lane as its take lanes show. With the loop on, each pass becomes a take.
+2. **Timing:** a HIT played on a beat is a press item on that beat (within about 1/32 of a beat at 120 BPM), from the pads and from MIDI alike. Note the input latency setting that makes this true.
+3. **BLACKOUT in a pass:** press BLACKOUT mid-pass. The lasers go dark at once, the pass keeps recording, and the dark is a blackout item on its track.
+4. **Comp and quantize:** show a track's take lanes, drag a range on a take and press Enter, then try ⌘↓ and ⌘↑; click a take's clip to comp it into the range; ⌘E splits at the cursor. ⌘U quantizes and ⇧⌘U opens its settings; with Record Quantization at 1/16, the next pass is quantized as its own undo step.
+5. **Capture:** with the tracks armed and the loop off, play a phrase without pressing Record, then press Capture. A take named "Capture" starts at the bar line before your first press.
+6. **Replay on lasers:** play the show back. Its HITs punch, its look plays (the live FX set's point effects stay off its frames; a live Zone hop still narrows it to one laser at a time), a recorded BLACKOUT goes dark, and fader 1's curve dims it. With the live Master at 30 %, nothing gets brighter than 30 %. A VIBE or FLASH press, or a vibe pad, hands the look back and lights Back to show; HIT, ACCENT and a click on an effect cell don't (#30, #31). Back to show gives the show its look again.
+
+**If not:** `views/components/visual_editors/timeline/recording.clj` (the overlay, the ●), `timeline/recording.clj` (stamps, passes, Capture), `events/handlers/recording.clj`, `timeline/replay.clj` and `cue-render` in `services/frame_service.clj` (replay), `animation/show_time.clj` (the recording and replay steps).
 
 ## H6 · GPU memory after start/stop (P3)
 
