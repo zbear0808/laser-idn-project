@@ -9,6 +9,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.css.theme :as theme]
             [laser-show.events.core :as events]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
@@ -22,10 +23,10 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.css PseudoClass]
-           [javafx.scene Node SnapshotParameters]
+           [javafx.scene Node]
            [javafx.scene.control Labeled MenuButton MenuItem]
-           [javafx.scene.image PixelFormat]
-           [javafx.scene.input KeyCode]))
+           [javafx.scene.input KeyCode]
+           [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -185,6 +186,11 @@
   [selector]
   (ui/on-fx-thread #(str (.getTextFill ^Labeled (ui/query selector)))))
 
+(defn- tr-theme-fill
+  "The theme's base colour k as tr-text-fill gives a text fill of it."
+  [k]
+  (str (Color/web (get theme/base-colors k))))
+
 (deftest count-in-readout-test
   (let [robot (ui/robot)
         show-id (tr-open!)]
@@ -239,8 +245,8 @@
                    ([global-beats at-ns]
                     (tr-tick! show-id nil {:session sid :key k :state :count-in :count-in-at 68.0
                                            :global-beats global-beats} at-ns)))
-        lit "0xff9800ff"
-        unlit "0x808080ff"]
+        lit (tr-theme-fill :orange)
+        unlit (tr-theme-fill :text-muted)]
     (ui/wait-for! #(ui/has-style-class? "#timeline-record" "tl-record-on"))
     (testing "before the clock's first tick of the session: steady orange"
       (ui/wait-for! #(tr-pseudo? "#timeline-record" "count-in"))
@@ -265,7 +271,7 @@
                               :passes {1 {:start 16.0 :start-ms 0.0 :stamps {} :offsets {}}}})
       (ui/wait-for! #(not (tr-pseudo? "#timeline-record" "count-in")))
       (is (not (tr-pseudo? "#timeline-record" "blink")))
-      (ui/wait-for! #(= "0xfd3636ff" (tr-text-fill "#timeline-record"))))))
+      (ui/wait-for! #(= (tr-theme-fill :red) (tr-text-fill "#timeline-record"))))))
 
 (deftest readout-counts-in-only-for-app-states-session-test
   (let [show-id (tr-open!)
@@ -328,17 +334,11 @@
       (ui/wait-for! #(empty? (spans))))))
 
 (defn- tr-pixels
-  "[width pixels] of the node at selector, from a snapshot: ARGB ints, row
-   by row."
+  "[width pixels] of the node at selector (ui/node-pixels: ARGB ints, row
+   by row)."
   [selector]
-  (ui/on-fx-thread
-   #(let [^Node node (ui/query selector)
-          image (.snapshot node (SnapshotParameters.) nil)
-          w (int (.getWidth image))
-          h (int (.getHeight image))
-          argb (int-array (* w h))]
-      (.getPixels (.getPixelReader image) 0 0 w h (PixelFormat/getIntArgbInstance) argb 0 w)
-      [w (vec argb)])))
+  (let [px (ui/node-pixels selector)]
+    [(:width (meta px)) px]))
 
 (defn- tr-rows-px
   "The pixels of rows y0 to y1 of a [width pixels] snapshot."

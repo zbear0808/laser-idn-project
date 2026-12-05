@@ -760,7 +760,8 @@
 
 (defn node-pixels
   "The pixels of the first node matching selector, from a snapshot on the FX
-   thread: a vector of ARGB ints, row by row."
+   thread: a vector of ARGB ints, row by row, the snapshot's :width and
+   :height in its metadata."
   [selector]
   (let [^Node node (query selector)]
     (run-on-fx-thread!
@@ -770,7 +771,7 @@
              h (int (.getHeight image))
              argb (int-array (* w h))]
          (.getPixels (.getPixelReader image) 0 0 w h (PixelFormat/getIntArgbInstance) argb 0 w)
-         (vec argb))))))
+         (with-meta (vec argb) {:width w :height h}))))))
 
 (defn on-fx-thread
   "(f) on the FX thread, waiting for its value."
