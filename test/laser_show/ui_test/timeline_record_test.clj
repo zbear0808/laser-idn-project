@@ -10,6 +10,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
+            [laser-show.input.store :as store]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
             [laser-show.timeline.layout :as layout]
@@ -118,6 +119,58 @@
     (ui/on-fx-thread #(.fire ^MenuItem (find-item)))
     (ui/wait-for! #(= #{:hit :accent} (get-in (tr-track show-id "HIT") [:record :input])))
     (is (= "Set Track Input" (:description (peek (get-in (tr-state) [:history :undo-stack])))))))
+
+(defn- tr-records-item
+  "Row idx's Records ▸ item for role, from its header's menu, or nil."
+  [idx role]
+  (let [^javafx.scene.control.Labeled header (ui/query (str "#timeline-track-header-" idx))
+        item-id (str "timeline-track-records-" idx "-" (name role))]
+    (ui/on-fx-thread
+     (fn [] (some (fn [^MenuItem i] (when (= item-id (.getId i)) i))
+                  (mapcat (fn [^MenuItem m] (when (instance? javafx.scene.control.Menu m) (.getItems ^javafx.scene.control.Menu m)))
+                          (some-> header .getContextMenu .getItems)))))))
+
+(deftest records-fader-1-records-its-curve-test
+  (let [robot (ui/robot)
+        show-id (tr-open!)
+        {track-id :id track-name :name} (first (filter model/leaf-track?
+                                                       (tree-seq #(= :group (:type %)) :items
+                                                                 {:type :group :items (get-in (tr-state) (conj (shows/show-path show-id) :tracks))})))
+        idx (tr-row-index show-id track-name)
+        arm (str "#timeline-track-arm-" idx)]
+    (testing "Records ▸ lists Fader 1 and Fader 2 after Look"
+      (ui/wait-for! #(some? (tr-records-item idx :fader-1)))
+      (is (some? (tr-records-item idx :fader-2))))
+    (ui/on-fx-thread #(.fire ^MenuItem (tr-records-item idx :fader-1)))
+    (ui/wait-for! #(= #{:fader-1} (get-in (tr-track show-id track-name) [:record :input])))
+    (testing "Arm is enabled with only a fader as the track's input"
+      (ui/wait-for! #(ui/enabled? arm))
+      (ui/click! robot arm)
+      (ui/wait-for! #(contains? (get-in (tr-state) [:recording :armed show-id]) track-id)))
+    (events/dispatch! {:event/type :recording/set-option :key :count-in :value 0})
+    (store/clear-continuous-values!)
+    (events/write-state! assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})
+    (store/set-continuous-value! [:midi 0 7] 0.25)
+    (try
+      (fixtures/with-clock
+       (fn [_]
+         (events/dispatch! {:event/type :recording/toggle :show-id show-id})
+         (ui/wait-for! 8000 #(some? (:current (:recording (show-time/latest)))))
+         (doseq [v [0.5 0.75 0.4]]
+           (Thread/sleep 250)
+           (store/set-continuous-value! [:midi 0 7] v))
+         (Thread/sleep 250)
+         (events/dispatch! {:event/type :recording/toggle :show-id show-id})
+         (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))))
+      (finally (store/clear-continuous-values!)))
+    (testing "the pass wrote fader 1's curve: an :automation item of slot :slider-1 in the track's take, its copy on the main lane"
+      (let [items (get-in (tr-state) (conj (shows/show-path show-id) :items))
+            curves (filter #(and (= track-id (:track-id %)) (= :automation (:type %))) items)
+            [lane] (filter :take-id curves)]
+        (is (= [:slider-1] (mapv :slot (filter :take-id curves))))
+        (is (= 1 (count (filter :take/source curves))))
+        (is (= "Take 1" (:name (some #(when (= (:take-id lane) (:id %)) %) (:takes (tr-track show-id track-name))))))
+        (is (some #(< 0.45 (double (second %)) 0.55) (:points lane)) "the fader's 0.5 on its way")))))
 
 (defn- tr-pseudo?
   "Has the node at selector the pseudo-class named pseudo?"
