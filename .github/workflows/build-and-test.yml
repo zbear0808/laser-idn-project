@@ -227,8 +227,11 @@ jobs:
       if: *dev-mode
       run: clojure -M:dev:linux:test-ui:test-ui-headless -n laser-show.ui-test.settings-test --times-file test-results/test-times-dev-settings.tsv
 
+    # Also when cancelled, as a job is at its timeout-minutes: the log's last
+    # >>> line names a hung test (laser-show.test-runner, which on CI prints
+    # them to the console too, in case a timed-out job runs no more steps).
     - name: Upload UI test results and screenshots
-      if: failure()
+      if: ${{ failure() || cancelled() }}
       uses: actions/upload-artifact@v7
       with:
         name: ui-test-results-${{ matrix.platform }}-${{ matrix.shard }}
@@ -334,8 +337,9 @@ jobs:
 
     # What a failing unit test wrote, such as a golden's pictures (agent
     # practices 06 §5.2), as the UI jobs do.
+    # Also when cancelled, as the UI jobs' upload is.
     - name: Upload unit test results
-      if: failure()
+      if: ${{ failure() || cancelled() }}
       uses: actions/upload-artifact@v7
       with:
         name: unit-test-results
