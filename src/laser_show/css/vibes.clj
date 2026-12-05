@@ -127,6 +127,24 @@
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
+       ;; Back to show (performance recording 04 §7.7): lit, so it is seen
+       ;; mid-set, while live input has a show's look, bed or curve
+       ".button.vibe-back-to-show"
+       {:-fx-background-color bg-interactive
+        :-fx-background-radius 6
+        :-fx-border-color border-default
+        :-fx-border-radius 6
+        :-fx-border-width 2
+        :-fx-text-fill text-primary
+        :-fx-font-size 16
+        :-fx-font-weight "bold"
+        :-fx-padding "2 10"
+        :-fx-cursor "hand"}
+
+       ".button.vibe-back-to-show.vibe-back-to-show-lit"
+       {:-fx-background-color orange
+        :-fx-border-color text-primary}
+
        ".vibe-pad-audience"
        {:-fx-text-fill orange
         :-fx-font-size 12
