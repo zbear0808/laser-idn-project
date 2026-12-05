@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The test aliases' logging (deps.edn, -Dlogback.configurationFile): every
+     record goes to a file of its own per run and none to the console, so a
+     run prints only clojure.test's report. The test runner prints the file's
+     path (the laser-show.test-log property), logs ">>> ns/test" where each
+     test starts, and prints what a failing test logged at WARN or ERROR from
+     the WARNINGS buffer. Not on the classpath, so :dev keeps logback.xml. -->
+<configuration>
+  <timestamp key="run" datePattern="yyyyMMdd-HHmmss-SSS"/>
+  <property scope="system" name="laser-show.test-log" value="test-results/logs/${run}.log"/>
+
+  <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+    <file>${laser-show.test-log}</file>
+    <append>false</append>
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="WARNINGS" class="ch.qos.logback.core.read.CyclicBufferAppender">
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+      <level>WARN</level>
+    </filter>
+    <maxSize>20</maxSize>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="FILE"/>
+    <appender-ref ref="WARNINGS"/>
+  </root>
+
+  <logger name="laser_show" level="DEBUG"/>
+  <logger name="laser-show" level="DEBUG"/>
+  <logger name="org.eclipse.jetty" level="WARN"/>
+  <logger name="io.netty" level="WARN"/>
+  <!-- beat-carabiner logs DEBUG messages for read timeouts (normal behaviour) -->
+  <logger name="beat-carabiner.core" level="WARN"/>
+</configuration>
