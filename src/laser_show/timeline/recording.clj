@@ -1261,9 +1261,11 @@
 (def ^:private span-lag
   "How far before the stamp of an entry logged earlier a pass's stamp can
    lie, in beats: an entry is dated at most max-age-ms back (02a §3), here
-   at 600 BPM. The look's changes are put in beat order this far behind the
-   newest stamp, and the spans are searched this far around the view."
-  (* max-age-ms (/ 600.0 60000.0)))
+   at 999 BPM, a show's fastest locked tempo (model/clamp-tempo); only a
+   global BPM above it, from Link or the toolbar, could go further. The
+   look's changes are put in beat order this far behind the newest stamp,
+   and pass-view-spans searches twice this far around the view."
+  (* max-age-ms (/ 999.0 60000.0)))
 
 (def ^:private span-long
   "A span longer than this many beats (a bed, a long hold or dark) is kept
