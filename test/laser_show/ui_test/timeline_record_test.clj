@@ -340,32 +340,40 @@
   (let [px (ui/node-pixels selector)]
     [(:width (meta px)) px]))
 
-(defn- tr-rows-px
-  "The pixels of rows y0 to y1 of a [width pixels] snapshot."
-  [[w px] y0 y1]
-  (subvec px (* (long w) (long y0)) (* (long w) (long y1))))
-
 (defn- tr-channel-gap
   "The most two ARGB pixels differ in one channel."
   ^long [^long a ^long b]
   (reduce max 0 (map (fn [shift] (Math/abs (- (bit-and (bit-shift-right a shift) 0xff) (bit-and (bit-shift-right b shift) 0xff))))
                      [0 8 16 24])))
 
+(defn- tr-gaps
+  "[x y gap] for each pixel of rows top to bottom: how much snapshots a and
+   b ([width pixels] each) differ there, most in one channel."
+  [[w pa] [_ pb] top bottom]
+  (for [y (range top bottom) x (range w)
+        :let [i (+ (* (long y) (long w)) (long x))]]
+    [x y (tr-channel-gap (pa i) (pb i))]))
+
+(defn- tr-in?
+  "Is pixel x y inside rect [rx ry rw rh]?"
+  [[rx ry rw rh] x y]
+  (and (<= (double rx) (double x)) (< (double x) (+ (double rx) (double rw)))
+       (<= (double ry) (double y)) (< (double y) (+ (double ry) (double rh)))))
+
 (defn- tr-drawn-then-written
   "The folder row through HIT's row of show-id, as pixels: blank (a tick of
    the show at 2.0, no pass), before (the overlay drawing report's closed
    pass of session sid, once it shows n spans) and after (the lanes, once
    write-pass has written it and the overlay is gone): {:blank :before
-   :after :top :bottom}."
+   :after :top :bottom :lanes}, lanes what the lane canvas last drew from."
   [show-id sid report n]
   (let [show (get-in (tr-state) (shows/show-path show-id))
         rows (layout/rows (:tracks show) (:items show))
         hit (:id (tr-track show-id "HIT"))
         top (+ (:ruler-h layout/metrics) (long (:y (some #(when (= :folder (:kind %)) %) rows))))
         bottom (let [r (some #(when (= hit (:id %)) %) rows)] (+ (:ruler-h layout/metrics) (long (:y r)) (long (:h r))))
-        lanes-items #(get-in (ui/on-fx-thread (fn [] (.get (.getProperties ^Node (ui/query "#timeline-canvas"))
-                                                           :laser-show.views.components.visual-editors.canvas-interaction/props)))
-                             [:value :cue :items])]
+        lanes #(:value (ui/on-fx-thread (fn [] (.get (.getProperties ^Node (ui/query "#timeline-canvas"))
+                                                    :laser-show.views.components.visual-editors.canvas-interaction/props))))]
     (tr-tick! show-id 2.0 nil)
     (ui/sync-fx!)
     (let [blank (tr-pixels "#timeline-lanes")
@@ -376,27 +384,45 @@
           before (tr-pixels "#timeline-lanes")]
       (events/write-state! (fn [s] (:state (recording/write-pass s report))))
       (tr-tick! show-id 2.0 nil)
-      (ui/wait-for! #(some :take/source (lanes-items)))
+      (ui/wait-for! #(some :take/source (get-in (lanes) [:cue :items])))
       (ui/wait-for! #(not (ui/visible? "#timeline-record-overlay")))
       (ui/sync-fx!)
-      {:blank blank :before before :after (tr-pixels "#timeline-lanes") :top top :bottom bottom})))
+      {:blank blank :before before :after (tr-pixels "#timeline-lanes") :top top :bottom bottom :lanes (lanes)})))
+
+(defn- tr-written-rect
+  "[x y w h]: where the lanes draw the written item of type on track-id's
+   row (lanes, tr-drawn-then-written's)."
+  [{:keys [view rows cue]} track-id type]
+  (layout/clip-rect view
+                    (some #(when (and (= :track (:kind %)) (= track-id (:id %))) %) rows)
+                    (some #(when (and (= track-id (:track-id %)) (= type (:type %)) (:take/source %)) %) (:items cue))))
+
+(defn- tr-label-rect
+  "Where draw/draw-clip! clips a clip's label to, of its rect."
+  [[x y w h]]
+  [(+ (double x) 4.0) y (- (double w) 8.0) h])
 
 (defn- tr-same-once-written
-  "The checks on tr-drawn-then-written's pixels: the overlay drew there,
-   and the lanes' written pass differs from it by at most tolerance in a
-   channel: what is drawn on the overlay's own canvas and composited
-   rounds once more than what the lanes' canvas draws."
-  [{:keys [blank before after top bottom]} tolerance what]
-  (let [gaps (map tr-channel-gap (tr-rows-px before top bottom) (tr-rows-px after top bottom))]
+  "The checks on tr-drawn-then-written's pixels: the overlay drew in rect
+   drawn (blank and before differ there: keep it off the playhead's line,
+   which can come between them), and the lanes' written pass differs from
+   what it drew by at most 1 in a channel, or 2 in the rects loose. A body
+   at 75 % drawn on the overlay's own canvas and composited rounds once
+   more than on the lanes' canvas (1); text or a curve's antialiased edge
+   over it rounds again, by the coverage each OS's font engine and
+   rasterizer give (2)."
+  [{:keys [blank before after top bottom]} {:keys [drawn loose]} what]
+  (let [bound (fn [x y] (if (some #(tr-in? % x y) loose) 2 1))
+        over (filterv (fn [[x y gap]] (> (long gap) (long (bound x y)))) (tr-gaps before after top bottom))]
     (is (< top bottom))
-    (is (some pos? (map tr-channel-gap (tr-rows-px blank top bottom) (tr-rows-px before top bottom)))
-        "the overlay draws the closed pass, not yet written")
+    (is (some (fn [[x y gap]] (and (pos? (long gap)) (tr-in? drawn x y))) (tr-gaps blank before top bottom))
+        "the overlay draws the closed pass, not yet written, where its write lays it")
     (is (= (first before) (first after)))
-    (is (every? #(<= (long %) (long tolerance)) gaps)
-        (str what " look the same once written: "
-             (count (filter #(> (long %) (long tolerance)) gaps)) " pixels differ, by up to " (reduce max 0 gaps)))))
+    (is (empty? over)
+        (str what " look the same once written: " (count over) " pixels differ by more, by up to "
+             (reduce max 0 (map peek over)) ", first [x y gap] " (pr-str (take 3 over))))))
 
-(deftest a-written-pass-looks-as-it-was-drawn-test
+(deftest ^:os-specific a-written-pass-looks-as-it-was-drawn-test
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
         _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
@@ -404,9 +430,10 @@
         sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
         report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
                 :loop? false :ended :stop :last? true :stamps {1 0.5 2 0.5 3 0.62 4 1.536}
-                :offsets {} :beat-offset 0.0 :samples {}}]
-    ;; 1: a body at 75 %
-    (tr-same-once-written (tr-drawn-then-written show-id sid report 2) 1 "the HIT row and its folder's summary bars")))
+                :offsets {} :beat-offset 0.0 :samples {}}
+        pixels (tr-drawn-then-written show-id sid report 2)
+        label (tr-label-rect (tr-written-rect (:lanes pixels) (:id (tr-track show-id "HIT")) :group))]
+    (tr-same-once-written pixels {:drawn label :loose [label]} "the HIT row and its folder's summary bars")))
 
 (defn- tr-fader-track!
   "Add performance tracks' HIT made to record fader 1 alone: its id."
@@ -435,18 +462,20 @@
       (tr-tick! show-id 3.5 (rec {:slider-1 [[0.5 0.4]]}))
       (ui/wait-for! #(nil? (curve))))))
 
-(deftest a-written-fader-looks-as-it-was-drawn-test
+(deftest ^:os-specific a-written-fader-looks-as-it-was-drawn-test
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
         _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
-        _ (tr-fader-track! show-id)
+        hit (tr-fader-track! show-id)
         sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
         ;; The clock's last sample is at the pass's end; thinning keeps every one of these
         report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
                 :loop? false :ended :stop :last? true :stamps {} :offsets {} :beat-offset 0.0
-                :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}]
-    ;; 2: the curve's antialiased edge over the body, rounded twice
-    (tr-same-once-written (tr-drawn-then-written show-id sid report 1) 2 "HIT's fader 1 curve and its folder's summary bar")))
+                :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}
+        pixels (tr-drawn-then-written show-id sid report 1)
+        item (tr-written-rect (:lanes pixels) hit :automation)]
+    ;; The curve crosses the whole item, its label the left of it
+    (tr-same-once-written pixels {:drawn (tr-label-rect item) :loose [item]} "HIT's fader 1 curve and its folder's summary bar")))
 
 (defn- tr-saved-states
   "How many states the GraphicsContext of canvas has saved and not yet
