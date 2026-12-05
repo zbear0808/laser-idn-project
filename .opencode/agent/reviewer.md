@@ -7,20 +7,59 @@ permission:
   bash:
     "*": allow
     "git commit *": deny
+    "git -C * commit *": deny
     "git push *": deny
+    "git -C * push *": deny
     "git merge *": deny
+    "git -C * merge *": deny
     "git rebase *": deny
+    "git -C * rebase *": deny
     "git reset *": deny
+    "git -C * reset *": deny
     "git checkout *": deny
+    "git -C * checkout *": deny
     "git switch *": deny
-    "git stash *": deny
+    "git -C * switch *": deny
+    "git restore *": deny
+    "git -C * restore *": deny
+    "git clean *": deny
+    "git -C * clean *": deny
+    "git apply *": deny
+    "git -C * apply *": deny
+    "git am *": deny
+    "git -C * am *": deny
+    "git revert *": deny
+    "git -C * revert *": deny
+    "git pull *": deny
+    "git -C * pull *": deny
+    "git tag *": deny
+    "git -C * tag *": deny
+    "git update-ref *": deny
+    "git -C * update-ref *": deny
     "git cherry-pick *": deny
+    "git -C * cherry-pick *": deny
+    "git stash *": deny
+    "git -C * stash *": deny
     "git worktree add *": deny
+    "git -C * worktree add *": deny
     "git worktree remove *": deny
+    "git -C * worktree remove *": deny
     "git branch -d *": deny
+    "git -C * branch -d *": deny
     "git branch -D *": deny
+    "git -C * branch -D *": deny
     "git branch -m *": deny
+    "git -C * branch -m *": deny
     "git branch -f *": deny
+    "git -C * branch -f *": deny
+    "git stash list *": allow
+    "git -C * stash list *": allow
+    "git stash show *": allow
+    "git -C * stash show *": allow
+    "git tag -l *": allow
+    "git -C * tag -l *": allow
+    "git tag --list *": allow
+    "git -C * tag --list *": allow
 ---
 You review, audit, research or plan for another agent in this repo. AGENTS.md is already in your context: follow it and don't re-read it; your brief gives the task, and wins where it differs from this file.
 
