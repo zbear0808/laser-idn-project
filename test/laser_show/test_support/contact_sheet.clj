@@ -301,12 +301,14 @@
         routing (rig/routing (rig/routing-inputs state map-id))
         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
         {:keys [cues] :as rendered} (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx
-                                             (:recording runtime))]
+                                             (:recording runtime))
+        composed (frame-service/laser-frames cues routing)]
     (assoc rendered
            :routing routing
            :playing? (boolean (get-in state [:playback :playing?]))
            :engine-inputs (multi-engine/engine-inputs state now-ms)
-           :preview (delay (frame-service/preview-data cues routing)))))
+           :composed composed
+           :preview (delay (frame-service/preview-data cues routing composed)))))
 
 (defn- cue-key [k]
   (if (uuid? k) (shows/play-key k) k))
@@ -316,7 +318,9 @@
    its top as the show clock plays it, at each of beats (the cue's beats,
    at its tempo): {beat snapshot}, what show-clock/tick! publishes for the
    preview and the engines to draw from: the rendered cues (:cues), the
-   routing, frame-service/preview-data as a delay (:preview), and what the
+   routing, each laser's frame-service/laser-frames (:composed), which
+   the engines and the preview share, frame-service/preview-data as a
+   delay (:preview), and what the
    engines read (:playing?, :projector-ctx, :engine-inputs), so
    multi-engine's projector-frame makes each laser's frame from it as from
    the clock's. Show time is stepped as the clock steps it
@@ -363,7 +367,8 @@
    through its calibration and then its safety zone); :calibrated, that
    frame with the laser's safety zone left out of the tick, which
    safety/apply-safety's default zone leaves as it is: what its safety
-   stage is given."
+   stage is given. :calibrated keeps the tick's :composed, as
+   frame-service/laser-frame reads no engine inputs."
   [tick pid stage]
   (case stage
     :render (some-> (:preview tick) deref (get-in [:projector-frames pid]) deref :frame)
