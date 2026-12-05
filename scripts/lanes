@@ -132,7 +132,7 @@ while IFS=: read -r b ab sha ct wt; do
   ah=${ab% *}
   first=$($G reflog show --format='%H %gs' "refs/heads/$b" 2>/dev/null | tail -1)
   bsha=${first%% *}; bname=$(printf '%s' "$first" | sed -n 's/^[0-9a-f]* branch: Created from //p'); bname=${bname#refs/heads/}
-  own=?; bshow=?
+  own='?'; bshow='?'
   if [ -n "$bsha" ] && $G cat-file -e "$bsha^{commit}" 2>/dev/null; then
     own=$($G rev-list --count "$bsha..refs/heads/$b")
     bshow=$($G rev-parse --short "$bsha")

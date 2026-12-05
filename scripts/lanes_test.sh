@@ -120,6 +120,7 @@ check "status: remote-unmerged reported" eval 'printf "%s\n" "$STATUS" | grep -q
 check "status: the main checkout's change" eval 'printf "%s\n" "$STATUS" | grep -q "^main checkout $SB/main \[master\]: 1 changed"'
 
 echo "== a fresh merge is active for 30 minutes"
+# shellcheck disable=SC2034 # read by the check's eval
 DRY30=$(cd "$SB/main" && "$LANES" --prune)
 check "quiet 30m keeps merged-clean" eval 'printf "%s\n" "$DRY30" | grep -q "kept: merged-clean: active"'
 
