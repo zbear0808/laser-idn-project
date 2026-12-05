@@ -38,8 +38,6 @@ On macOS, from the repo root:
 
    ```sh
    mkdir -p debug-output
-   export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
-   export PATH="$JAVA_HOME/bin:$PATH"
    export LASER_SHOW_TMP="$(mktemp -d)"
    mkdir -p "$LASER_SHOW_TMP/addons"
    echo "$LASER_SHOW_TMP" > debug-output/repl.tmp
@@ -54,7 +52,7 @@ On macOS, from the repo root:
 
 3. Start the app in test mode (see "Run the app").
 
-- Java 25 or newer must be the `java` on `PATH` and in `JAVA_HOME`. Agent shells don't load `~/.zshrc`, so set both yourself. The paths above are the Homebrew JDK on this Mac.
+- Java 25 or newer must be the `java` on `PATH` (`java -version`). On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
 - Starting the REPL doesn't start the app. `(laser-show.app/start-test!)` does.
 - Stop only the REPL you started: `kill "$(cat debug-output/repl.pid)"`. Never `pkill` by name, which can also kill the owner's REPL. Then delete `.nrepl-port` if it remains, so a stale port file isn't mistaken for a live REPL, and the temporary folder: `rm -rf "$(cat debug-output/repl.tmp)"`.
 - The first run downloads dependencies and may print `Downloading:` lines.
@@ -74,11 +72,9 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
    (probe/shot! "after-a1")                                     ; prints the PNG's path
    ```
 
-2. Run it from the repo root. As for a REPL, Java 25 or newer must be the `java` on `PATH` and in `JAVA_HOME`, which agent shells don't set for you. On macOS, with the Homebrew JDK:
+2. Run it from the repo root, with Java as for a REPL:
 
    ```sh
-   export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
-   export PATH="$JAVA_HOME/bin:$PATH"
    clj -M:mac-arm:dev:test-ui-headless:probe debug-output/probe-zone-labels.clj
    ```
 
@@ -141,8 +137,6 @@ Run it in test mode:
 Without the show clock nothing renders, so streaming engines send empty frames. Start it with `(laser-show.services.show-clock/start!)`; `(laser-show.services.show-clock/running?)` says whether it runs. `stop!` stops it, and so does `start-test!`, which calls `stop!` first. `(laser-show.services.show-clock/stop!)` stops the clock alone.
 
 `start-test!` replaces the app state with the starter state, so unsaved work in the running app is lost.
-
-Loading `laser-show.app` prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
 
 `(start)` from `dev/user.clj` calls `laser-show.app/start!`. That scans the network for IDN laser projectors, connects to the Link (Carabiner) service, and starts MIDI, OSC and gamepad input. Use it only when the task needs real hardware or network behavior, and ask the owner first.
 
