@@ -328,6 +328,32 @@
       (is (= {:index 1 :scan-rate 25000} (select-keys (get-in s [:routing :outputs :p2]) [:index :scan-rate])))
       (is (= :map/left-right (get-in s [:routing :map])) "the map in use: a new show's"))))
 
+(deftest engines-and-preview-compose-each-laser-once-a-tick-test
+  (init! {[0 0] (cue :circle)})
+  (two-lasers!)
+  (trigger! 0 0)
+  (let [calls (atom [])
+        projector-frame compose/projector-frame]
+    (with-redefs [compose/projector-frame (fn [cues routing pid] (swap! calls conj pid) (projector-frame cues routing pid))]
+      (let [s (show-clock/tick! 16666667)
+            cells (into {} (for [pid [:p1 :p2]] [pid (get-in @(:preview s) [:projector-frames pid])]))]
+        (is (= [] @calls) "nothing composed until asked")
+        (is (seq (:frame @(:p1 cells))) "the preview's cell for Laser L")
+        (dotimes [_ 2]
+          (doseq [pid [:p1 :p2]]
+            (is (seq (#'me/projector-frame pid s)) (str pid "'s engine, sending and resending the tick"))))
+        (is (= @(:p2 cells) @(get-in s [:composed :p2])))
+        (is (= [:p1 :p2] @calls) "each laser composed once: the preview and both engines share the tick's :composed")
+        (testing "a snapshot without :composed works it out, every time"
+          (reset! calls [])
+          (#'me/projector-frame :p1 (dissoc s :composed))
+          (#'me/projector-frame :p1 (dissoc s :composed))
+          (is (= [:p1 :p1] @calls)))
+        (testing "a laser the tick's :composed doesn't have draws nothing, and nothing is composed"
+          (reset! calls [])
+          (is (nil? (#'me/projector-frame :p1 (update s :composed dissoc :p1))))
+          (is (= [] @calls)))))))
+
 (deftest snapshot-carries-engine-inputs-test
   (testing "what the engines take from app state (state integrity 01): the tick's own maps and its wall clock"
     (init! {[0 0] (cue :circle)})

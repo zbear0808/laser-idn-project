@@ -523,8 +523,13 @@
         frame (get projector-frames :p1)]
     (is (= #{:p1} (set (keys projector-frames))) "each laser the routing has: not one that is off")
     (is (not (realized? frame)) "composed only when a cell shows it")
-    (is (= (fit-guard/guard (:frame (compose/projector-frame cues routing :p1)) 25000 fit-guard/defaults) @frame)
+    (is (= (assoc (fit-guard/guard (:frame (compose/projector-frame cues routing :p1)) 25000 fit-guard/defaults) :regions 2)
+           @frame)
         "the engine's composition and fit guard: its halves, fitted, then thinned")
+    (is (= @frame (frame-service/laser-frame cues routing :p1)) "laser-frame, which the engines read")
+    (testing "given the tick's laser-frames, the preview shows those very delays"
+      (let [composed (frame-service/laser-frames cues routing)]
+        (is (identical? composed (:projector-frames (frame-service/preview-data cues routing composed))))))
     (is (= 1804 (count (:frame @frame))) "4 + 2 + 3,000 points, cut to 60%")
     (testing "a laser nothing reaches: nil"
       (is (nil? @(get (:projector-frames (frame-service/preview-data [{:cell [0 0] :zone-frames {:graphics a}}] routing))
