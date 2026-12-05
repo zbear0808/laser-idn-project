@@ -240,23 +240,26 @@
     (.beginPath gc)
     (.rect gc 0 ruler-h width (- height ruler-h))
     (.clip gc)
-    (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
-                        (when (= :replace mode)
-                          (.setFill gc cc/tl-record-quiet)
-                          (doseq [r rows] (fill-span! gc view r start end width)))
-                        (when open?
-                          (.setFill gc cc/tl-record-band)
-                          (doseq [r rows] (fill-span! gc view r start end width)))
-                        (let [spans (sort-by :timeline/start
-                                             (into (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
-                                                   (map #(assoc % :open? open?))
-                                                   (recording/fader-spans (get samples pass) (:routes session) start end
-                                                                          b0 b1 (:zoom view))))]
-                          (doseq [t targets] (draw-target! gc view t spans height))
-                          {:pass pass :spans spans}))
-                      passes)]
-      (.restore gc)
-      (.put (.getProperties canvas) ::shown shown))))
+    ;; A draw that throws (a track colour Color/web refuses) would leave the
+    ;; clip open, and the state stack would grow by one every tick
+    (try
+     (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
+                         (when (= :replace mode)
+                           (.setFill gc cc/tl-record-quiet)
+                           (doseq [r rows] (fill-span! gc view r start end width)))
+                         (when open?
+                           (.setFill gc cc/tl-record-band)
+                           (doseq [r rows] (fill-span! gc view r start end width)))
+                         (let [spans (sort-by :timeline/start
+                                              (into (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
+                                                    (map #(assoc % :open? open?))
+                                                    (recording/fader-spans (get samples pass) (:routes session) start end
+                                                                           b0 b1 (:zoom view))))]
+                           (doseq [t targets] (draw-target! gc view t spans height))
+                           {:pass pass :spans spans}))
+                       passes)]
+       (.put (.getProperties canvas) ::shown shown))
+     (finally (.restore gc)))))
 
 (defn- pass-samples
   "{pass samples} of passes: each one's fader samples in rec (the tick's

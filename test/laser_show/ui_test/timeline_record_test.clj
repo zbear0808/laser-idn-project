@@ -19,7 +19,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node SnapshotParameters]
            [javafx.scene.control Labeled MenuButton MenuItem]
@@ -425,6 +426,36 @@
                 :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}]
     ;; 2: the curve's antialiased edge over the body, rounded twice
     (tr-same-once-written (tr-drawn-then-written show-id sid report 1) 2 "HIT's fader 1 curve and its folder's summary bar")))
+
+(defn- tr-saved-states
+  "How many states the GraphicsContext of canvas has saved and not yet
+   restored: JavaFX keeps them in its private stateStack."
+  [^javafx.scene.canvas.Canvas canvas]
+  (ui/on-fx-thread
+   #(let [field (doto (.getDeclaredField javafx.scene.canvas.GraphicsContext "stateStack") (.setAccessible true))]
+      (.size ^java.util.Collection (.get field (.getGraphicsContext2D canvas))))))
+
+(deftest overlay-restores-its-clip-when-a-draw-throws-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        _ (events/write-state! assoc-in [:recording :log] (tr-hit-log true))
+        sid (tr-session! show-id {})
+        session (get-in (tr-state) [:recording :session])
+        rec {:session sid :key (shows/play-key show-id) :current 1 :state :recording :stamped-to 4
+             :passes {1 {:start 0.5 :start-ms 0.0 :stamps {1 0.5 2 0.5 3 0.62 4 1.536} :offsets {}}}}
+        [_ passes] (recording/draw-passes nil {:session session :log (get-in (tr-state) [:recording :log]) :written #{}} rec 2.0)
+        hit (:id (tr-track show-id "HIT"))
+        row {:id hit :kind :track :y 0 :h 36}
+        data {:session session :mode :replace :view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 400.0 :height 200.0}
+              ;; A saved colour Color/web refuses throws in the draw
+              :targets [{:row row :roles #{:hit} :opts {:color "not a colour" :dimmed? false}}]}
+        canvas (ui/on-fx-thread #(javafx.scene.canvas.Canvas. 400.0 200.0))
+        draw! #(ui/on-fx-thread
+                (fn [] (try (#'rec-view/draw-passes! canvas data passes {})
+                            :drew
+                            (catch IllegalArgumentException _ :threw))))]
+    (is (= [:threw :threw :threw] (repeatedly 3 draw!)))
+    (is (zero? (long (tr-saved-states canvas))) "each throw still restored the clip it opened")))
 
 (deftest perform-tab-shows-rec-test
   (let [robot (ui/robot)
