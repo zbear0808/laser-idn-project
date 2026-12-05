@@ -1001,7 +1001,8 @@
    each pass that closed, and every report app state hasn't written yet
    (the same objects, tick after tick, in the same list). A tick with no
    boundary, no new entry and no new sample changes only :last, its look
-   at the show. nil and no reports once no session exists."
+   at the show, and in the count-in :global-beats, the beats it counts. nil
+   and no reports once no session exists."
   [rec0 state rt {:keys [wall-ms now-ms bpm faders]}]
   ;; Keyword lookups, not get-in, which allocates a seq of its path each tick
   (let [sess (-> state :recording :session)]
