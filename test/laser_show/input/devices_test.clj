@@ -230,7 +230,7 @@
          closed (atom [])]
      (with-redefs [osc/open-server! (fn [port _handler]
                                       (when (contains? refused port)
-                                        (throw (BindException. "Address already in use")))
+                                        (throw (BindException. "Address already in use (a test's fake)")))
                                       (swap! opened conj port)
                                       {::server port})
                    osc/close-server! (fn [server] (swap! closed conj (::server server)) server)]
