@@ -149,26 +149,39 @@
 
 ;; The overlay
 
+(defn- track-color ^Color [hex]
+  (if hex (cc/color hex) cc/tl-text-muted))
+
 (defn- row-targets
   "Where the overlay draws each role's spans: for a routed track's row
-   {:row :roles :color :dimmed?} (muted, or a take of it auditioned, as
-   the lanes dim its main lane), and for each folder row above a routed
-   track {:row :bars {role [hex …]}}, its summary bars in each such track's
-   colour (a collapsed folder's tracks show only there)."
+   {:row :roles :dimmed? :paint}, its paints those the lanes give its main
+   lane's items (dimmed when it is muted or a take of it auditioned), and
+   for each folder row above a routed track {:row :bars {role [Color …]}},
+   its summary bars in each such track's colour (a collapsed folder's
+   tracks show only there)."
   [rows routes tracks audition]
   (let [track-roles (reduce-kv (fn [m role ids] (reduce #(update %1 %2 (fnil conj #{}) role) m ids)) {} routes)
         colors (layout/track-colors tracks)
-        auditioned (takes/audible (model/takes-by-track tracks) audition)]
+        auditioned (takes/audible (model/takes-by-track tracks) audition)
+        paint (fn [hex dimmed?]
+                (let [base (track-color hex)
+                      body (cc/with-alpha base (if dimmed? 0.30 0.75))]
+                  {:body body
+                   :top (if dimmed? (cc/with-alpha base 0.45) base)
+                   :label (cond dimmed? cc/tl-text-muted
+                                (< (cc/luminance body) 0.5) cc/tl-text-light
+                                :else cc/tl-text-dark)
+                   :mark (cc/with-alpha base (if dimmed? 0.45 1.0))}))]
     (into []
           (keep (fn [r]
                   (case (:kind r)
                     :track (when-let [roles (get track-roles (:id r))]
-                             {:row r :roles roles :color (:color r)
-                              :dimmed? (boolean (or (:muted? r) (contains? auditioned (:id r))))})
+                             (let [dimmed? (boolean (or (:muted? r) (contains? auditioned (:id r))))]
+                               {:row r :roles roles :dimmed? dimmed? :paint (paint (:color r) dimmed?)}))
                     :folder (let [inside (into #{} (map :id) (tree-seq model/track-group? #(:items % []) (:track r)))
                                   bars (reduce-kv (fn [m t roles]
                                                     (if (contains? inside t)
-                                                      (reduce #(update %1 %2 (fnil conj []) (get colors t)) m roles)
+                                                      (reduce #(update %1 %2 (fnil conj []) (cc/with-alpha (track-color (get colors t)) 0.45)) m roles)
                                                       m))
                                                   {} track-roles)]
                               (when (seq bars) {:row r :bars bars}))
@@ -185,9 +198,6 @@
 ;; which this ns can't call (timeline-editor requires it); a written pass
 ;; must look as it was drawn (a-written-pass-looks-as-it-was-drawn-test).
 ;; 02-record.md §16 asks for one ns that both draw from.
-
-(defn- track-color ^Color [hex]
-  (if hex (cc/color hex) cc/tl-text-muted))
 
 (defn- fill-span!
   "A band over row r from beat a to b, the row's height."
@@ -214,15 +224,12 @@
     (.restore gc)))
 
 (defn- draw-clip!
-  "A clip as the lanes draw a new one: its body in its track's colour, the
+  "A clip as the lanes draw a new one, in its row's paint: its body, the
    part before its origin (a negative offset) hollow, its top edge, its
    name and how many effects it holds."
-  [^GraphicsContext gc view r clip hex dimmed?]
+  [^GraphicsContext gc view r clip {:keys [body top label]}]
   (let [[x y w h] (layout/clip-rect view r clip)
         x (double x) y (double y) w (double w) h (double h)
-        base (track-color hex)
-        body (cc/with-alpha base (if dimmed? 0.30 0.75))
-        top (if dimmed? (cc/with-alpha base 0.45) base)
         offset (double (or (:timeline/offset clip) 0.0))
         hollow-w (if (neg? offset) (min w (* (- offset) (double (:zoom view)))) 0.0)]
     (.setFill gc body)
@@ -242,10 +249,7 @@
       (.clip gc)
       (.setFont gc cc/tl-font-clip)
       (.setTextAlign gc TextAlignment/LEFT)
-      (.setFill gc (cond
-                     dimmed? cc/tl-text-muted
-                     (< (cc/luminance body) 0.5) cc/tl-text-light
-                     :else cc/tl-text-dark))
+      (.setFill gc label)
       (.fillText gc (str (:name clip "")) (+ x 6.0) (+ y (/ h 2.0) 4.0))
       (when-let [n (not-empty (:effects clip))]
         (.setFont gc cc/tl-font-small)
@@ -254,11 +258,11 @@
       (.restore gc))))
 
 (defn- draw-mark!
-  "A press as the lanes draw one: a tick at its start."
-  [^GraphicsContext gc view r item hex dimmed?]
+  "A press as the lanes draw one, in its row's paint: a tick at its start."
+  [^GraphicsContext gc view r item {:keys [mark]}]
   (let [[x y w h] (layout/mark-rect view r item)
         x (double x) y (double y) w (double w) h (double h)]
-    (.setFill gc (cc/with-alpha (track-color hex) (if dimmed? 0.45 1.0)))
+    (.setFill gc mark)
     (.fillRect gc x y w h)
     (.setFill gc cc/tl-mark)
     (.fillRect gc (+ x (/ w 2.0) -0.5) y 1.0 h)))
@@ -295,21 +299,21 @@
 
 (defn- draw-target!
   "spans (a pass's, in view, by start) on one target of row-targets."
-  [^GraphicsContext gc view {:keys [row roles color dimmed? bars]} spans height]
+  [^GraphicsContext gc view {:keys [row roles paint bars]} spans height]
   (let [y (double (layout/row-y view row))]
     (when (and (< y (double height)) (> (+ y (double (:h row))) (double (:ruler-h layout/metrics))))
       (if bars
         (doseq [span spans
-                hex (get bars (:role span))
+                ^Color bar (get bars (:role span))
                 :let [[x cy w h] (layout/clip-rect view row span)]]
-          (.setFill gc (cc/with-alpha (track-color hex) 0.45))
+          (.setFill gc bar)
           (.fillRect gc (double x) (double cy) (double w) (double h)))
         (let [mine (filterv #(contains? roles (:role %)) spans)]
           (doseq [span mine]
             (case (:type span)
-              :press (draw-mark! gc view row span color dimmed?)
+              :press (draw-mark! gc view row span paint)
               :blackout (draw-blackout! gc view row span)
-              (draw-clip! gc view row span color dimmed?)))
+              (draw-clip! gc view row span paint)))
           (draw-overlaps! gc view row mine))))))
 
 (defn- draw-passes!
