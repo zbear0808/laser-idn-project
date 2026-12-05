@@ -628,6 +628,8 @@
     (fixtures/with-clock
       (fn [_]
         (ui/wait-for! #(ui/enabled? "#timeline-record-capture"))
+        (is (str/includes? (str (tr-tooltip "#timeline-record-capture")) "the look and the faders only Record takes")
+            "it keeps the pads, not the look or the faders: the always-on log holds neither")
         (events/dispatch! {:event/type :vibe/press :role :hit :src :pad})
         (Thread/sleep 200)
         (events/dispatch! {:event/type :vibe/release :role :hit :src :pad})
