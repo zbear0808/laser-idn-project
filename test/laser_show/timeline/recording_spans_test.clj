@@ -194,54 +194,55 @@
   "n random events, each [stamp entries]: entries pass-takes takes (presses,
    releases, voices starting and ending, vibe changes, BLACKOUT, the look's
    cells), numbered from 1, every entry of an event at its stamp. The
-   stamps rise from 8.0, now and then one dated back by less than two
-   beats (an input late by up to 250 ms is less than 2.5 at 600 BPM); the
-   first few, and now and then a later one, are logged before the pass
-   opened (nil)."
-  [^SplittableRandom rng n]
-  (loop [i 0 sq 1 beat 8.0 top 8.0 runs [] dark? false looks #{} out []]
-    (if (= i n)
-      out
-      (let [early? (or (< i (.nextInt rng 3)) (sp-chance? rng 0.03))
-            b (cond early? nil
-                    (sp-chance? rng 0.1) (max 8.0 (- top (* 1.9 (.nextDouble rng))))
-                    :else (+ beat (* 0.4 (.nextDouble rng))))
-            run-of (fn [k] (keyword (str "r" k)))
-            pick-run (fn [] (when (seq runs) (first (sp-pick rng runs))))
-            role (sp-pick rng [:hit :accent :flash])
-            es (case (.nextInt rng 8)
-                 0 (cond-> [{:kind :press :role role :src :input :vibe :vibe-1}]
-                     (sp-chance? rng 0.7) (conj (assoc (sp-voice rng role (run-of sq)) :cause sq))
-                     (sp-chance? rng 0.3) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
-                 1 (cond-> [{:kind :release :role role}]
-                     (sp-chance? rng 0.2) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
-                 2 [{:kind :voice-end :run (or (when-not (sp-chance? rng 0.05) (pick-run)) :nobody)}]
-                 3 (cond-> [{:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad}]
-                     true (into (keep (fn [[r v]] (when (= v :bed) {:kind :voice-end :run r})) runs))
-                     true (conj (assoc (sp-voice rng :bed (run-of sq)) :cause sq))
-                     (seq looks) (conj {:kind :fx-off :cell (first looks) :vibe :vibe-2 :vibe-name "Lines" :cause sq})
-                     (sp-chance? rng 0.8) (conj {:kind :fx-on :cell [(.nextInt rng 3) 3] :by :set :chain (sp-pick rng sp-chains)
-                                                 :vibe :vibe-2 :vibe-name (sp-pick rng ["Lines" nil]) :cause sq}))
-                 4 (cond-> [{:kind :blackout :on? (not dark?)}]
-                     (sp-chance? rng 0.5) (into (map (fn [[r]] {:kind :voice-end :run r}) runs)))
-                 5 [(if (and (seq looks) (sp-chance? rng 0.5))
-                      {:kind :fx-off :cell (first looks) :vibe :vibe-1 :vibe-name "Shapes"}
-                      {:kind :fx-on :cell [(.nextInt rng 3) 3] :by (sp-pick rng [:set :flash]) :chain (sp-pick rng sp-chains)
-                       :vibe :vibe-1 :vibe-name "Shapes"})]
-                 6 [(if-let [r (pick-run)] (assoc (sp-voice rng :hit r) :cause sq) {:kind :release :role role})]
-                 7 [{:kind :blackout :on? (sp-chance? rng 0.5)}])
-            es (into [] (map-indexed (fn [k e] (cond-> (assoc e :seq (+ sq k) :t (* 10 i))
-                                                  (and (#{:fx-on :fx-off} (:kind e)) (not (:cause e))) (assoc :cause (+ sq k)))))
-                     es)
-            runs (reduce (fn [rs e] (case (:kind e)
-                                      :voice-start (if (some #(= (:run e) (first %)) rs) rs (conj rs [(:run e) (:voice e)]))
-                                      :voice-end (filterv #(not= (:run e) (first %)) rs)
-                                      rs))
-                         runs es)
-            dark? (reduce (fn [d e] (if (= :blackout (:kind e)) (:on? e) d)) dark? es)
-            looks (reduce (fn [ls e] (case (:kind e) :fx-on (conj ls (:cell e)) :fx-off (disj ls (:cell e)) ls)) looks es)]
-        (recur (inc i) (+ sq (count es)) (if b (max beat b) beat) (if b (max top b) top) runs dark? looks
-               (conj out [b es]))))))
+   stamps rise from 8.0, now and then one dated back, lying less than
+   max-dip beats before the latest (1.9 by default: an input late by up to
+   250 ms is less than 2.5 beats behind at 600 BPM); the first few, and now
+   and then a later one, are logged before the pass opened (nil)."
+  ([rng n] (sp-random-events rng n 1.9))
+  ([^SplittableRandom rng n max-dip]
+   (loop [i 0 sq 1 beat 8.0 top 8.0 runs [] dark? false looks #{} out []]
+     (if (= i n)
+       out
+       (let [early? (or (< i (.nextInt rng 3)) (sp-chance? rng 0.03))
+             b (cond early? nil
+                     (sp-chance? rng 0.1) (max 8.0 (- top (* (double max-dip) (.nextDouble rng))))
+                     :else (+ beat (* 0.4 (.nextDouble rng))))
+             run-of (fn [k] (keyword (str "r" k)))
+             pick-run (fn [] (when (seq runs) (first (sp-pick rng runs))))
+             role (sp-pick rng [:hit :accent :flash])
+             es (case (.nextInt rng 8)
+                  0 (cond-> [{:kind :press :role role :src :input :vibe :vibe-1}]
+                      (sp-chance? rng 0.7) (conj (assoc (sp-voice rng role (run-of sq)) :cause sq))
+                      (sp-chance? rng 0.3) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
+                  1 (cond-> [{:kind :release :role role}]
+                      (sp-chance? rng 0.2) (into (keep (fn [[r v]] (when (= v role) {:kind :voice-end :run r})) runs)))
+                  2 [{:kind :voice-end :run (or (when-not (sp-chance? rng 0.05) (pick-run)) :nobody)}]
+                  3 (cond-> [{:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad}]
+                      true (into (keep (fn [[r v]] (when (= v :bed) {:kind :voice-end :run r})) runs))
+                      true (conj (assoc (sp-voice rng :bed (run-of sq)) :cause sq))
+                      (seq looks) (conj {:kind :fx-off :cell (first looks) :vibe :vibe-2 :vibe-name "Lines" :cause sq})
+                      (sp-chance? rng 0.8) (conj {:kind :fx-on :cell [(.nextInt rng 3) 3] :by :set :chain (sp-pick rng sp-chains)
+                                                  :vibe :vibe-2 :vibe-name (sp-pick rng ["Lines" nil]) :cause sq}))
+                  4 (cond-> [{:kind :blackout :on? (not dark?)}]
+                      (sp-chance? rng 0.5) (into (map (fn [[r]] {:kind :voice-end :run r}) runs)))
+                  5 [(if (and (seq looks) (sp-chance? rng 0.5))
+                       {:kind :fx-off :cell (first looks) :vibe :vibe-1 :vibe-name "Shapes"}
+                       {:kind :fx-on :cell [(.nextInt rng 3) 3] :by (sp-pick rng [:set :flash]) :chain (sp-pick rng sp-chains)
+                        :vibe :vibe-1 :vibe-name "Shapes"})]
+                  6 [(if-let [r (pick-run)] (assoc (sp-voice rng :hit r) :cause sq) {:kind :release :role role})]
+                  7 [{:kind :blackout :on? (sp-chance? rng 0.5)}])
+             es (into [] (map-indexed (fn [k e] (cond-> (assoc e :seq (+ sq k) :t (* 10 i))
+                                                   (and (#{:fx-on :fx-off} (:kind e)) (not (:cause e))) (assoc :cause (+ sq k)))))
+                      es)
+             runs (reduce (fn [rs e] (case (:kind e)
+                                       :voice-start (if (some #(= (:run e) (first %)) rs) rs (conj rs [(:run e) (:voice e)]))
+                                       :voice-end (filterv #(not= (:run e) (first %)) rs)
+                                       rs))
+                          runs es)
+             dark? (reduce (fn [d e] (if (= :blackout (:kind e)) (:on? e) d)) dark? es)
+             looks (reduce (fn [ls e] (case (:kind e) :fx-on (conj ls (:cell e)) :fx-off (disj ls (:cell e)) ls)) looks es)]
+         (recur (inc i) (+ sq (count es)) (if b (max beat b) beat) (if b (max top b) top) runs dark? looks
+                (conj out [b es])))))))
 
 (defn- sp-random-carry
   "What a random session carries open into its pass: voices, holds, the
@@ -278,17 +279,29 @@
     (when (not= want got)
       {:pass-takes want :pass-spans got})))
 
-(deftest spans-agree-with-pass-takes-test
+(defn- sp-agreement-checks
+  "trials random passes a seed, their late stamps up to max-dip beats
+   behind, each pass-spans against pass-takes; a failure shrunk."
+  [trials max-dip]
   (doseq [seed (walk/seeds "RECORD_SPANS_FUZZ" [20261204 7 4242])]
     (let [rng (SplittableRandom. (long seed))]
-      (dotimes [trial 40]
+      (dotimes [trial trials]
         (let [carry (sp-random-carry rng)
-              events (sp-random-events rng (+ 5 (.nextInt rng 60)))]
-          (when-let [failure (sp-disagreement carry events)]
-            (let [{:keys [steps]} (walk/shrink events #(sp-disagreement carry %))]
-              (is false (str "seed " seed ", trial " trial ": pass-spans and pass-takes disagree\n"
-                             "carry " (pr-str carry) "\nevents, shrunk " (pr-str steps)
-                             "\n" (pr-str (sp-disagreement carry steps)) "\nfirst " (pr-str failure))))))))))
+              events (sp-random-events rng (+ 5 (.nextInt rng 60)) max-dip)
+              failure (sp-disagreement carry events)]
+          (is (nil? failure)
+              (when failure
+                (let [{:keys [steps]} (walk/shrink events #(sp-disagreement carry %))]
+                  (str "seed " seed ", trial " trial ": pass-spans and pass-takes disagree\n"
+                       "carry " (pr-str carry) "\nevents, shrunk " (pr-str steps)
+                       "\n" (pr-str (sp-disagreement carry steps)) "\nfirst " (pr-str failure))))))))))
+
+(deftest spans-agree-with-pass-takes-test
+  (sp-agreement-checks 40 1.9))
+
+(deftest spans-agree-up-to-the-fastest-tempo-test
+  (testing "a late input's stamp can lie 250 ms behind: 4.16 beats at 999 BPM, a show's fastest locked tempo"
+    (sp-agreement-checks 40 4.1)))
 
 
 ;; Only what is in view
