@@ -59,8 +59,8 @@ All numbers come from `~/.local/share/opencode/opencode.db` (2026-11-11 to 2026-
 |---|---|---|
 | 1 | credential endpoint (owner) | Rotate early, as in §5.1. Check: `poll_expiry.py` across an expiry shows the new `Expiration` at least 10 min before the old one. |
 | 2 | `~/bin/aws-cred-wait` (NEW, copy of `proto/cred-resume/wrapper/aws-cred-wait`) | The waiting wrapper. |
-| 3 | `~/.aws/config` (existing) | `credential_process = /Users/zubair/bin/aws-cred-wait 'curl -s "https://get-by-db-profile-…?profile=default&key=…"'` (the current command moves into the argument). Then restart the opencode service and paseo daemon, so their SDKs re-read the profile. |
-| 4 | check | A day after step 3: `python3 -I proto/cred-resume/phase.py` shows no new `provider.auth` failures (today about 10 a day), and `wrapper/drive.log`-style timing shows waits only near the expiry minute. |
+| 3 | `~/.aws/config` (existing) | `credential_process = /Users/zubair/bin/aws-cred-wait 'curl -s "https://get-by-db-profile-…?profile=default&key=…"'` (the current command moves into the argument). Then, while no agent is running, restart the opencode service (`opencode service restart`) and Claude Code sessions, so their SDKs pick up the new command. A restart kills running turns, so it waits for a quiet moment. |
+| 4 | check | A day after step 3: `python3 -I proto/cred-resume/phase.py` shows no new `provider.auth` failures (55 on 12-03, 14 on 12-04 before the fix). |
 | 5 | if step 4 fails | Remove the line from step 3 (one-line revert). |
 
 Repo changes: **none.** No AGENTS.md or skill lines are added or deleted. The FINDINGS ideas "never end a turn with a pending background run" and "lanes write findings to a file as they go" are not needed for this topic: the first is handled by opencode 2.3's wake-up (§1), and the second guards against an unresumed stop, which steps 1-3 remove. If T4 wants the second line in its brief templates for other reasons, that's its call.
