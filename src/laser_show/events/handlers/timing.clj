@@ -484,7 +484,8 @@
     :show-clock/status (handle-show-clock-status event)
 
     ;; Back to show (Re-Enable Automation, 04 §7.7): every playing show's
-    ;; recorded look and bed take over from the live vibe again
+    ;; recorded look, bed and fader curves take over from live input again
+    ;; (the show clock clears its overrides and takes each fader's ref anew)
     :automation/re-enable {:state (counted-request (:state event) :re-enable (h/current-time-ms event))}
     :show-clock/zone-map-due (handle-show-clock-zone-map-due event)
     :show-clock/pattern-due (handle-show-clock-pattern-due event)

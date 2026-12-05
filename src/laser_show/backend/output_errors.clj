@@ -9,7 +9,9 @@
    Keys: [:engine id], [:provider projector-id], [:projector-effects
    projector-id], [:calibration projector-id] (a calibration effect was
    skipped: the message names it), [:item-effects item-id],
-   [:global-effects], [:effect instance-id], [:effect-params instance-id]
+   [:global-effects], [:show-look cells] (a playing show's recorded look
+   chain on its frames, named by its effect cells: the frames stay as they
+   were), [:effect instance-id], [:effect-params instance-id]
    (a parameter is NaN: the effect runs, its points go dark), [:render
    cell], [:run cell] (a cue the show clock couldn't step, or a follower it
    couldn't chase, reported while its source runs: :show-clock/run-failed;
@@ -19,9 +21,10 @@
 
    Only the next success of what a key names clears it, so the keys of an
    effect or a cue whose code stops running, [:effect id], [:effect-params
-   id], [:item-effects id] and [:render cell] (an effect switched off or
-   deleted, its cue stopped), stay failing until the app restarts: failing?
-   stays true, and the log never says they recovered."
+   id], [:item-effects id], [:show-look cells] and [:render cell] (an
+   effect switched off or deleted, its cue or show stopped), stay failing
+   until the app restarts: failing? stays true, and the log never says
+   they recovered."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]))
 

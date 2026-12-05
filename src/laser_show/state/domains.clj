@@ -122,7 +122,7 @@
    :armed {:default {}
            :doc "{show-id #{track-id}}: the armed tracks of each show. Session state, so a reopened show can't record by accident"}
    :session {:default nil
-             :doc "The recording session, or nil: {:id :show-id :key :run :chased? :mode :replace|:overdub :count-in :punch :quantize :routes {role #{track-id}} :start {:t :mode :at-global-beat :start-beat :punch-in} :live {run cell} :open {run voice-start entry} :open-press {role {:src :vibe}} :dark? :master-cell :next-pass :seq0 :stop {:t :why}}"}
+             :doc "The recording session, or nil: {:id :show-id :key :run :chased? :mode :replace|:overdub :count-in :punch [brace-start brace-end] (Punch on: the loop's brace, on or off) :quantize :routes {role #{track-id}} :start {:t :mode :at-global-beat :start-beat :punch-in} :live {run cell} :open {run voice-start entry} :open-press {role {:src :vibe}} :dark? :look {cell {:by :chain :vibe :vibe-name}} (the look set it carries open: 02 §5's :open-look) :master-cell :next-pass :seq0 :stop {:t :why}}"}
    :log {:default []
          :doc "What was played, oldest first (02a §2): entries {:seq :t :kind …}. While a session exists, the session's: each pass's write drops those its report names, and its end clears it. With none, Capture's always-on log (R2, 02a §6), cut back to the last capture-window-ms"}
    :next-seq {:default 1
