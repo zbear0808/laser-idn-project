@@ -328,6 +328,56 @@
                (sp-shapes seen))
             (str "view " [b0 b1]))))))
 
+(defn- sp-with-gaps
+  "events with a gap of 10 to 40 beats, in which nothing is logged, before
+   now and then one of them: its stamp and every later one moved on by it
+   (a nil stamp stays nil), so stamps still lie at most as far before an
+   earlier one as they did."
+  [^SplittableRandom rng events]
+  (first (reduce (fn [[out off] [b es]]
+                   (let [off (if (sp-chance? rng 0.15) (+ (double off) 10.0 (* 30.0 (.nextDouble rng))) off)]
+                     [(conj out [(when b (+ (double b) (double off))) es]) off]))
+                 [[] 0.0]
+                 events)))
+
+(defn- sp-acc-of
+  "The fold of the pass of carry and events, closed, and its end."
+  [carry events]
+  (let [{:keys [sess log report]} (sp-pass-of carry events)
+        [_ [{:keys [acc end]}]] (recording/draw-passes nil {:session sess :log log :written #{}}
+                                                       {:session sp-rec :current nil :stamped-to (:seq (peek log) 0)
+                                                        :reports {1 report}}
+                                                       nil)]
+    [acc end (:span report)]))
+
+(defn- sp-view-miss
+  "How pass-view-spans of the pass of carry and events, in view [b0 b1],
+   differs from the pass's spans that lie there, or nil."
+  [carry events [b0 b1]]
+  (let [[acc end] (sp-acc-of carry events)
+        all (recording/pass-view-spans acc ##-Inf ##Inf end)
+        want (sp-shapes (filter #(and (< (:timeline/start %) b1) (> (+ (:timeline/start %) (:timeline/duration %)) b0)) all))
+        got (sp-shapes (recording/pass-view-spans acc b0 b1 end))]
+    (when (not= want got)
+      {:view [b0 b1] :missing (remove (set got) want) :extra (remove (set want) got)})))
+
+(deftest view-spans-of-random-passes-with-gaps-test
+  (doseq [seed (walk/seeds "RECORD_SPANS_FUZZ" [20261204 7 4242])]
+    (let [rng (SplittableRandom. (long seed))]
+      (dotimes [trial 30]
+        (let [carry (sp-random-carry rng)
+              events (sp-with-gaps rng (sp-random-events rng (+ 5 (.nextInt rng 60))))
+              [_ _ [s e]] (sp-acc-of carry events)
+              views (repeatedly 100 #(let [b0 (+ (- (double s) 4.0) (* (.nextDouble rng) (+ 8.0 (- (double e) (double s)))))]
+                                       [b0 (+ b0 (* 40.0 (.nextDouble rng)))]))
+              misses (keep #(sp-view-miss carry events %) views)]
+          (is (empty? misses)
+              (when-let [{:keys [view]} (first misses)]
+                (let [{:keys [steps]} (walk/shrink events #(sp-view-miss carry % view))]
+                  (str "seed " seed ", trial " trial ": " (count misses) " of 100 views wrong; view " (pr-str view)
+                       "\ncarry " (pr-str carry) "\nevents, shrunk " (pr-str steps)
+                       "\n" (pr-str (sp-view-miss carry steps view)))))))))))
+
 
 ;; Folded once, entry by entry
 
