@@ -1,6 +1,6 @@
 # A default show, and reopening the last show at start
 
-**Status:** In progress (p1 3d24ccef, p2 d5d273e3)   **Last verified against:** d525081a
+**Status:** In progress (p1 3d24ccef, p2 d5d273e3, review fixes 0c6398ac; phases 1–2 on master)   **Last verified against:** d525081a
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (no plan in `plans/` covers a default show, recent files or reopening at start)
 
 Tier 2: it adds two saved files, the default show (read on every start and every New) and `recent.edn`, and it changes what start and File > New load.
@@ -13,7 +13,9 @@ The owner answered all ★ on 2026-12-04, and added: **no starter in the app's c
 
 - **Phase 1: built** (`3d24ccef`). Seen red: the six `default-show-*` tests with `resources/default-show` moved aside (6 failures, 2 errors). The jar: `dev/jar_smoke.clj` on a local uberjar read the show from `jar:…standalone.jar!/default-show/content.edn`.
 - **Phase 2: built** (`d5d273e3`). Not checked live with `start!` (it scans the network and opens devices); `app-startup-test` covers `startup-show`, which is all `start!` adds.
-- Next is the integration gate for phases 1 and 2 (`default-project/integration`), then phase 3, which waits for the owner's review of the new content.
+- **Review** (a reviewer on the whole diff): Save's `:dispatch then` ran before `:recent/remember`, so Exit after Save quit before remembering, and a parked Open was put behind the saved show. Fixed in `0c6398ac`, seen red first. `default-show-files` also leaves the machine's `[:config]` (devices, learned controls) at its defaults now.
+- **Gate:** CI green on `e4df566d` (run 47474501880, 14 jobs). The run before, on `0c6398ac`, was red only in `rig-card-test/thumbnail-sampler-stops-with-its-node-test` (macOS 3/4), which passed 5 of 5 times locally and on the merged tree's CI. It's in code this plan doesn't touch.
+- Next is phase 3: an agent builds the richer show in a test-mode app, exports it with `export!`, and shows the owner a screenshot and a contact sheet before it lands.
 
 - **Phase 1:** the default show is EDN shipped in `resources/` (so in the jar). Today's starter is exported into it unchanged, so nothing on screen changes. Start and File > New open it. `state/templates.clj` leaves `src/`: it becomes the test fixture `laser-show.test-support.starter`.
 - **Phase 2:** the app remembers the last show opened or saved (`recent.edn`), and start! reopens it. When it can't, the app starts on the default show and a notice says why.
