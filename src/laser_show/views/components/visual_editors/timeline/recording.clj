@@ -28,8 +28,7 @@
             [laser-show.views.components.visual-editors.timeline.draw :as draw])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.paint Color]))
+           [javafx.scene.canvas Canvas GraphicsContext]))
 
 (defn- record-tooltip [status armed show-id]
   (cond
@@ -146,16 +145,14 @@
 
 ;; The overlay
 
-(defn- track-color ^Color [hex]
-  (if hex (cc/color hex) cc/tl-text-muted))
-
 (defn- row-targets
   "Where the overlay draws each role's spans: for a routed track's row
    {:row :roles :opts}, opts what the lane canvas gives its main lane's
    items to draw with ({:color :dimmed?}: dimmed when the track is muted or
    a take of it auditioned), and for each folder row above a routed track
    {:row :bars {role [Color …]}}, its summary bars in each such track's
-   colour (a collapsed folder's tracks show only there)."
+   colour (draw/summary-color: a collapsed folder's tracks show only
+   there)."
   [rows routes tracks audition]
   (let [track-roles (reduce-kv (fn [m role ids] (reduce #(update %1 %2 (fnil conj #{}) role) m ids)) {} routes)
         colors (layout/track-colors tracks)
@@ -170,7 +167,7 @@
                     :folder (let [inside (into #{} (map :id) (tree-seq model/track-group? #(:items % []) (:track r)))
                                   bars (reduce-kv (fn [m t roles]
                                                     (if (contains? inside t)
-                                                      (reduce #(update %1 %2 (fnil conj []) (cc/with-alpha (track-color (get colors t)) 0.45)) m roles)
+                                                      (reduce #(update %1 %2 (fnil conj []) (draw/summary-color (get colors t))) m roles)
                                                       m))
                                                   {} track-roles)]
                               (when (seq bars) {:row r :bars bars}))
@@ -192,10 +189,8 @@
     (when (and (< y (double height)) (> (+ y (double (:h row))) (double (:ruler-h layout/metrics))))
       (if bars
         (doseq [span spans
-                ^Color bar (get bars (:role span))
-                :let [[x cy w h] (layout/clip-rect view row span)]]
-          (.setFill gc bar)
-          (.fillRect gc (double x) (double cy) (double w) (double h)))
+                bar (get bars (:role span))]
+          (draw/draw-summary-bar! gc view row span bar))
         (let [mine (filterv #(contains? roles (:role %)) spans)]
           (doseq [span mine]
             (case (:type span)

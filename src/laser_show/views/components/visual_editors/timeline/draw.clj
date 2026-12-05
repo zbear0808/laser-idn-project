@@ -113,6 +113,24 @@
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
     (draw-outline! gc x y w h opts)))
 
+(def ^:private summary-muted
+  "A summary bar's fill for a track with no colour of its own."
+  (cc/with-alpha cc/tl-text-muted 0.45))
+
+(defn summary-color
+  "The fill of a folder's summary bar for an item on a track coloured hex
+   (layout/track-colors'; nil: none): the track's colour at 45 %."
+  ^Color [hex]
+  (if hex (cc/color hex 0.45) summary-muted))
+
+(defn draw-summary-bar!
+  "item's bar on folder row r (its summary of the items inside), in fill
+   (summary-color's)."
+  [^GraphicsContext gc view r item ^Color fill]
+  (let [[x y w h] (layout/clip-rect view r item)]
+    (.setFill gc fill)
+    (.fillRect gc (double x) (double y) (double w) (double h))))
+
 (defn draw-mark!
   "A press: a tick at its start."
   [^GraphicsContext gc view r item {:keys [dimmed? color] :as opts}]

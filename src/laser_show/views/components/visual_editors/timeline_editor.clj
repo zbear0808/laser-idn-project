@@ -33,7 +33,7 @@
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
             [laser-show.views.components.visual-editors.timeline.device-chain :as device-chain]
-            [laser-show.views.components.visual-editors.timeline.draw :refer [crisp draw-blackout! draw-clip! draw-mark! draw-overlaps!]]
+            [laser-show.views.components.visual-editors.timeline.draw :refer [crisp draw-blackout! draw-clip! draw-mark! draw-overlaps! draw-summary-bar! summary-color]]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
             [laser-show.views.components.visual-editors.timeline.header :as header]
@@ -166,10 +166,8 @@
             :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
       (if (= :folder (:kind r))
         ;; Summary bars: every descendant clip in its track's colour
-        (doseq [c (:summary-clips r) :when (visible? c)
-                :let [[x cy w h] (layout/clip-rect view r c)]]
-          (.setFill gc (cc/color (get colors (:track-id c) "#808080") 0.45))
-          (.fillRect gc x cy w h))
+        (doseq [c (:summary-clips r) :when (visible? c)]
+          (draw-summary-bar! gc view r c (summary-color (get colors (:track-id c)))))
         (let [lane? (= :take (:kind r))
               track-id (if lane? (:track-id r) (:id r))
               auditioned (get audition track-id)
