@@ -37,7 +37,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
@@ -867,9 +867,9 @@
    ticks' own events left out."
   [macro-map f]
   (state/init-state! (-> (domains/build-initial-state)
-                         (templates/apply-starter-cue-chains)
-                         (templates/apply-starter-vibes)
-                         (templates/apply-starter-effects)
+                         (starter/apply-starter-cue-chains)
+                         (starter/apply-starter-vibes)
+                         (starter/apply-starter-effects)
                          (assoc-in [:timing :bpm] 120.0)
                          (assoc-in [:config :input :macro-map] macro-map)
                          (persistent/begin-document)
@@ -1016,8 +1016,8 @@
   (testing "a key held past :max-hold-secs (1 s here) on the show clock: a tick sends its release with
             auto-advance's reports, on their memory, at most every 250 ms"
     (state/init-state! (-> (domains/build-initial-state)
-                           (templates/apply-starter-cue-chains)
-                           (templates/apply-starter-vibes)
+                           (starter/apply-starter-cue-chains)
+                           (starter/apply-starter-vibes)
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                            (assoc-in [:config :vibes :settings :max-hold-secs] 1)))
@@ -1465,8 +1465,8 @@
   (let [show-id #uuid "00000000-0000-4000-8000-0000000005e1"
         track #uuid "00000000-0000-4000-8000-0000000000a1"]
     (state/init-state! (-> (domains/build-initial-state)
-                           (templates/apply-starter-cue-chains)
-                           (templates/apply-starter-vibes)
+                           (starter/apply-starter-cue-chains)
+                           (starter/apply-starter-vibes)
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc :projectors {:p {:name "P" :host "10.0.0.5" :enabled? true :zone-groups [:all]}})
                            (assoc-in [:chains :shows show-id]

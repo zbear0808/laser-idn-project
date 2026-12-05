@@ -25,7 +25,7 @@
    [laser-show.routing.targets :as targets]
    [laser-show.routing.zone-maps :as zone-maps]
    [laser-show.routing.zone-patterns :as zone-patterns]
-   [laser-show.state.templates :as templates]
+   [laser-show.test-support.starter :as starter]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.engine :as engine]
    [laser-show.vibes.faders :as faders]
@@ -204,7 +204,7 @@
     (is (false? (fx/sub-ctx (context (assoc-in base-state [:chains :effect-chains [0 0] :active?] false))
                             subs/effects-grid-empty?))))
   (testing "the Master alone doesn't count: a new project's grid is still a fresh one (05 §11)"
-    (let [mastered (templates/apply-starter-effects (domains/build-initial-state))
+    (let [mastered (starter/apply-starter-effects (domains/build-initial-state))
           empty? #(fx/sub-ctx (context %) subs/effects-grid-empty?)]
       (is (true? (empty? mastered)))
       (is (true? (empty? (assoc-in mastered [:chains :effect-chains [0 3] :active?] false))) "switched off")
@@ -247,7 +247,7 @@
                      #'subs/zone-patterns-in-use? (counted :patterns? #'subs/zone-patterns-in-use?)
                      #'subs/map-cycles? (counted :cycles? #'subs/map-cycles?)
                      #'chains/stored-effect-content (fn [items] (swap! walks inc) (stored-effect-content items))}
-      #(let [s (-> (templates/apply-starter-effects (domains/build-initial-state))
+      #(let [s (-> (starter/apply-starter-effects (domains/build-initial-state))
                    (assoc-in [:chains :effect-chains [1 0]] {:active? true :items [{:id :sc :effect-id :scale :enabled? true
                                                                                     :params {:x-scale 1.0}}]})
                    (assoc-in [:chains :effect-chains [2 0]] {:active? false :items [(assoc (zone-patterns/cycle-instance) :id :cy)]})
@@ -438,8 +438,8 @@
   "The starter cues and vibes, with a MIDI note learned for HIT."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :input :trigger-map] {hit-key {:type :vibe :role :hit}})))
 
@@ -812,7 +812,7 @@
 
 (deftest fader-subs-test
   (let [ctx (context (-> (vibe-state)
-                         (templates/apply-starter-effects)
+                         (starter/apply-starter-effects)
                          (assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})))]
     (testing "the Controls panel's fader rows"
       (is (= {:slot :slider-1 :label "INTENSITY" :bindings [[:midi 0 7]] :learning? false}
@@ -1885,7 +1885,7 @@
 
 (deftest vibe-audience-groups-follow-the-order-test
   (let [s (-> base-state
-              (templates/apply-starter-vibes)
+              (starter/apply-starter-vibes)
               (assoc-in [:chains :cue-chains] {[0 0] {:items [{:type :preset :preset-id :circle}]
                                                       :target :auto/left}
                                                [1 0] {:items [{:type :preset :preset-id :square}]
@@ -2390,7 +2390,7 @@
    zone pattern, an effects cell's (off, in a disabled group, a keyframe's
    step), a column's default and the show's; groups beside them."
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
+      (starter/apply-starter-cue-chains)
       (assoc-in [:chains :cue-chains [2 0] :target] :zone/a)
       (assoc-in [:chains :cue-chains [3 0] :target] [:zone/b :graphics])
       (assoc-in [:chains :cue-chains [4 0] :items 0 :target] :zone/c)
@@ -2458,7 +2458,7 @@
 (deftest map-cycle-selectors-read-only-the-cells-with-cycles-test
   (let [cycle (fn [maps] (assoc-in (zone-patterns/cycle-instance) [:params :maps] maps))
         s (-> (domains/build-initial-state)
-              (templates/apply-starter-effects)
+              (starter/apply-starter-effects)
               (assoc-in [:chains :effect-chains [2 0]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]})
               (assoc-in [:chains :effect-chains [3 0]] {:active? true :items [(cycle [:map/left-right :map/odd-even])]}))]
     (testing "the same as the whole-grid rule"
@@ -2490,9 +2490,9 @@
 (deftest vibe-meters-read-the-cues-of-the-vibe-that-plays-test
   (let [fader {:type :macro :active? true :slot :slider-2 :min 0.0 :max 1.0 :default 0.5}
         s (-> (domains/build-initial-state)
-              (templates/apply-starter-cue-chains)
-              (templates/apply-starter-vibes)
-              (templates/apply-starter-effects))]
+              (starter/apply-starter-cue-chains)
+              (starter/apply-starter-vibes)
+              (starter/apply-starter-effects))]
     (testing "the same as faders/slot-wired? on the whole show"
       (doseq [v [s
                  (assoc-in s [:chains :cue-chains [1 0] :effects] [{:effect-id :scale :enabled? true :params {:x-scale fader}}])
@@ -2518,7 +2518,7 @@
 
 (deftest a-projectors-chain-reads-only-that-chain-test
   (let [s (-> (domains/build-initial-state)
-              (templates/apply-starter-cue-chains)
+              (starter/apply-starter-cue-chains)
               (assoc-in [:chains :projector-effects :p1 :items] [{:id :c :type :effect :effect-id :axis-transform :enabled? true :params {}}]))]
     (is (= [{} {} {:projector-effect-chain 1}]
            (runs-per-edit {#'subs/projector-effect-chain :projector-effect-chain}
@@ -2653,8 +2653,8 @@
 
 (deftest vibe-pick-fx-blocks-audience-cells-test
   (let [s (-> (domains/build-initial-state)
-              (templates/apply-starter-cue-chains)
-              (templates/apply-starter-vibes)
+              (starter/apply-starter-cue-chains)
+              (starter/apply-starter-vibes)
               (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups [] :enabled? true}
                                   :p5 {:name "P5" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning} :enabled? true}})
               (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})
@@ -2677,8 +2677,8 @@
 (deftest vibe-tap-hints-sub-test
   (testing "vibe Phase 8b (plans/2026-11-19-zones/11 §12.4): why the Tap reactions menus grey a zone reaction"
     (let [s (-> (domains/build-initial-state)
-                (templates/apply-starter-cue-chains)
-                (templates/apply-starter-vibes))
+                (starter/apply-starter-cue-chains)
+                (starter/apply-starter-vibes))
           laser (fn [n & {:as more}] (merge {:name (str "P" n) :host (str "10.0.0." n) :zone-groups [] :enabled? true} more))
           hints (fn [projectors] (fx/sub-ctx (context (assoc s :projectors projectors)) subs/vibe-tap-hints))
           no-laser "needs a laser that's on and in All (Projectors tab)"

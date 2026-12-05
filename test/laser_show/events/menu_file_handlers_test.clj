@@ -9,12 +9,14 @@
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.app :as app]
    [laser-show.events.core :as events]
+   [laser-show.events.handlers.files :as files]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.output.jar-builder :as jar]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
+   [laser-show.state.recent-file :as recent-file]
    [laser-show.state.serialization :as ser])
   (:import [java.io File]
            [java.nio.file AtomicMoveNotSupportedException Files]
@@ -1027,3 +1029,89 @@
       (finally
         (events/set-exit-fn! nil)
         (jar/delete-tree! dir)))))
+
+
+;; Remembering the show start reopens (plans/2026-12-04-default-project.md phase 2)
+
+(def ^:private recent-path "test-output/menu-file-handlers-recent.edn")
+
+(deftest open-remembers-the-file-test
+  (let [result (menu/handle {:event/type :file/project-loaded
+                             :file-path test-file
+                             :contents (zip-contents-of document-state)
+                             :state (assoc-in document-state [:recent :path] recent-path)})]
+    (is (= {:path recent-path :file-path test-file} (:recent/remember result)))
+    (is (= {:event/type :djlink/sync} (:dispatch result)) "Open's own effects stay")))
+
+(deftest failed-open-remembers-nothing-test
+  (let [s (assoc-in document-state [:recent :path] recent-path)]
+    (is (not (contains? (menu/handle {:event/type :file/project-loaded :file-path test-file
+                                      :contents {"content.edn" 42} :state s})
+                        :recent/remember))
+        "contents that can't be opened")
+    (is (not (contains? (menu/handle {:event/type :file/project-load-failed :file-path test-file :state s})
+                        :recent/remember)))))
+
+(deftest save-remembers-the-file-test
+  (let [s (assoc-in document-state [:recent :path] recent-path)]
+    (is (= {:path recent-path :file-path test-file}
+           (:recent/remember (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))
+    (is (not (contains? (files/handle {:event/type :project/mark-clean :state s :time 1}) :recent/remember))
+        "marked clean without a file written")))
+
+(deftest save-remembers-before-what-waited-for-it-test
+  (testing "the effects run in the map's order after :state (events.core/state-first), and :dispatch runs inline"
+    (let [s (assoc-in document-state [:recent :path] recent-path)
+          result (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
+                                :then {:event/type :file/exit :force? true}})]
+      (is (= [:state :recent/remember :dispatch] (vec (keys result)))
+          "Exit's then would end the app before the show was remembered"))))
+
+(deftest save-then-open-remembers-the-opened-show-first-test
+  (io/delete-file recent-path true)
+  (let [other "test-output/menu-file-handlers-parked.zip"
+        abs #(str (.normalize (.toAbsolutePath (.toPath (io/file %)))))]
+    (try
+      (persistent/write-project! other (zip-contents-of document-state))
+      (state/reset-state! (-> document-state
+                              (assoc-in [:recent :path] recent-path)
+                              (assoc-in [:project :current-file] test-file)))
+      ;; The unsaved-changes dialog's Save, with the Open it parked
+      (events/event-handler {:event/type :file/save :then {:event/type :file/open-result :file-path other}})
+      (is (= other (get-in (state/get-raw-state) [:project :current-file])) "the parked Open ran")
+      (is (= [(abs other) (abs test-file)] (:projects (recent-file/read-file recent-path)))
+          "the show open now is the one start reopens")
+      (finally
+        (io/delete-file other true)
+        (io/delete-file recent-path true)))))
+
+(deftest no-recent-path-remembers-nothing-test
+  (is (nil? (get-in document-state [:recent :path])) "start-test! and unit tests: no recent.edn")
+  (is (not (contains? (menu/handle {:event/type :file/project-loaded :file-path test-file
+                                    :contents (zip-contents-of document-state) :state document-state})
+                      :recent/remember)))
+  (is (not (contains? (files/handle {:event/type :project/mark-clean :file-path test-file
+                                     :state document-state :time 1})
+                      :recent/remember))))
+
+(deftest save-and-open-write-recent-edn-test
+  (io/delete-file recent-path true)
+  (try
+    (let [other "test-output/menu-file-handlers-other.zip"
+          abs #(str (.normalize (.toAbsolutePath (.toPath (io/file %)))))]
+      (try
+        (testing "Save writes the show, then puts it first"
+          (state/reset-state! (-> document-state
+                                  (assoc-in [:recent :path] recent-path)
+                                  (assoc-in [:project :current-file] test-file)))
+          (events/event-handler {:event/type :file/save})
+          (is (= [(abs test-file)] (:projects (recent-file/read-file recent-path)))))
+        (testing "Open puts the opened show first"
+          (persistent/write-project! other (zip-contents-of document-state))
+          (events/event-handler {:event/type :file/open-result :file-path other})
+          (is (= [(abs other) (abs test-file)] (:projects (recent-file/read-file recent-path)))))
+        (testing "an Open that fails changes nothing"
+          (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
+          (is (= [(abs other) (abs test-file)] (:projects (recent-file/read-file recent-path)))))
+        (finally (io/delete-file other true))))
+    (finally (io/delete-file recent-path true))))

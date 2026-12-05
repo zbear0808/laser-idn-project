@@ -6,7 +6,7 @@
             [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input-events]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.engine :as engine]))
 
 (def ^:private P {:type :preset :preset-id :circle})
@@ -200,8 +200,8 @@
 
 (defn- starter-vibes []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)))
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)))
 
 (defn- vibe [state id & ks] (get-in state (into [:config :vibes :library id] ks)))
 
@@ -246,7 +246,7 @@
 
 (deftest cue-start-pulses-test
   (testing "every cue start pulses :cue for the tap reactions that follow it (plans/2026-11-18-vibe-mode/04@f4139d43)"
-    (let [s0 (-> (domains/build-initial-state) (templates/apply-starter-cue-chains))
+    (let [s0 (-> (domains/build-initial-state) (starter/apply-starter-cue-chains))
           cue-pulse #(get-in % [:playback :pulses :cue])
           run (fn [s event] (:state (grid-handlers/handle (assoc event :state s))))]
       (testing "a click that starts a cue, and one that stops it"
@@ -270,7 +270,7 @@
                                       (run {:event/type :grid/activate-cell :col 1 :row 0})
                                       (run {:event/type :grid/activate-cell :col 2 :row 0}))))))
       (testing "a vibe's pick"
-        (is (= {:id 1} (cue-pulse (:state (engine/press (templates/apply-starter-vibes s0) {:role :hit :time 1000}))))))
+        (is (= {:id 1} (cue-pulse (:state (engine/press (starter/apply-starter-vibes s0) {:role :hit :time 1000}))))))
       (testing "a timeline that follows MIDI timecode isn't started, so no pulse"
         (let [s (assoc-in s0 [:chains :cue-chains [0 1]] {:editor-type :timeline :timeline/chase :mtc
                                                           :items [{:type :preset :preset-id :circle}]})]

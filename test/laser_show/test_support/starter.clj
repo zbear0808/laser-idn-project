@@ -1,14 +1,14 @@
-(ns laser-show.state.templates
-  "Project templates for initializing state with starter content.
-   
-   These functions generate fresh UUIDs each time they're called,
-   avoiding the hard-coded UUID anti-pattern.
-   
-   Use these when:
-   - Creating a new project
-   - Resetting to a 'starter' state
-   - Providing demo content for new users"
+(ns laser-show.test-support.starter
+  "The starter show as code: the fixture unit tests and the UI fixture
+   (ui-test.fixtures) start on. The app has no starter in code: it opens
+   the default show (resources/default-show/, state.persistent/default-show),
+   which was exported from this (plans/2026-12-04-default-project.md phase
+   1). Tests keep this one so the default show's content can change without
+   moving them. Each call makes fresh UUIDs."
   (:require [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
+            [laser-show.state.persistent :as persistent]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]))
 
@@ -109,3 +109,16 @@
   (if (empty? (get-in state [:chains :effect-chains]))
     (assoc-in state [:chains :effect-chains] (create-starter-effects))
     state))
+
+
+(defn starter-state
+  "A fresh starter document on an empty rig: the starter cues, vibes and the
+   Master, clean, with an identity of its own (persistent/begin-document),
+   as app/starter-state builds the default show."
+  []
+  (-> (domains/build-initial-state)
+      (apply-starter-cue-chains)
+      (apply-starter-vibes)
+      (apply-starter-effects)
+      (history/mark-clean)
+      (persistent/begin-document)))

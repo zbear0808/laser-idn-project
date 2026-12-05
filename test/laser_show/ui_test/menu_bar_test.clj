@@ -1,11 +1,14 @@
 (ns ^:os-specific laser-show.ui-test.menu-bar-test
   "Menu bar in the title bar."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.event Event]
@@ -31,6 +34,31 @@
     (events/write-state! assoc-in [:project :current-file] "test-output/shows/friday.zip")
     (ui/sync-fx!)
     (is (false? (ui/on-fx-thread #(.isDisable (file-item "Save As...")))))))
+
+(deftest new-project-opens-the-default-show-test
+  (let [shipped (get-in @persistent/default-show ["content.edn" :chains :cue-chains])
+        cues #(get-in (state/get-raw-state) [:chains :cue-chains])]
+    (is (seq shipped))
+    (is (not= shipped (cues)) "UI tests start on the test starter, whose ids are its own")
+    (ui/on-fx-thread #(.fire (file-item "New Project")))
+    (ui/wait-for! #(= shipped (cues)))
+    (is (= shipped (cues)) "the shipped show, its ids too")
+    (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "Save will ask where")
+    (is (false? (get-in (state/get-raw-state) [:project :dirty?])))))
+
+(deftest test-app-touches-no-recent-file-test
+  (let [show (str (java.io.File/createTempFile "menu-bar-test" ".zip"))
+        recent (io/file (recent-file/default-path))]
+    (try
+      (is (nil? (get-in (state/get-raw-state) [:recent :path])) "start-test! sets no recent.edn")
+      (events/write-state! assoc-in [:project :current-file] show)
+      (events/dispatch! {:event/type :file/save})
+      (ui/wait-for! #(= show (get-in (state/get-raw-state) [:project :current-file])))
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:project :last-saved])))
+      ;; The save's turn has run all its effects, a remember too
+      (events/flush!)
+      (is (not (.exists recent)) "a save in a test app remembers nothing")
+      (finally (io/delete-file show true)))))
 
 (defn- transport-items
   "The texts of the Transport menu's items that show."

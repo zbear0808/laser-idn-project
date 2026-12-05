@@ -19,7 +19,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.faders :as faders]))
 
 (defn- input [type & {:as m}]
@@ -79,8 +79,8 @@
     (let [hit-key {:source :midi :channel 0 :note 36}
           app-state #(state/get-raw-state)]
       (state/init-state! (-> (domains/build-initial-state)
-                             (templates/apply-starter-cue-chains)
-                             (templates/apply-starter-vibes)
+                             (starter/apply-starter-cue-chains)
+                             (starter/apply-starter-vibes)
                              (persistent/begin-document)
                              (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                              (assoc-in [:config :input :trigger-map] {hit-key {:type :vibe :role :hit}})))
@@ -226,8 +226,8 @@
    pad holds ACCENT, every event run through the real handlers."
   [f]
   (state/init-state! (-> (domains/build-initial-state)
-                         (templates/apply-starter-cue-chains)
-                         (templates/apply-starter-vibes)
+                         (starter/apply-starter-cue-chains)
+                         (starter/apply-starter-vibes)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                          (assoc-in [:config :input :trigger-map] {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}})))
   (store/clear-continuous-values!)
@@ -279,8 +279,8 @@
    run through the real handlers. HIT plays D1 only, never A1."
   [f]
   (state/init-state! (-> (domains/build-initial-state)
-                         (templates/apply-starter-cue-chains)
-                         (templates/apply-starter-vibes)
+                         (starter/apply-starter-cue-chains)
+                         (starter/apply-starter-vibes)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                          (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
                          (assoc-in [:config :input :trigger-map]
