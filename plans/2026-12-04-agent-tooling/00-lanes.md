@@ -11,7 +11,7 @@ This file is the shared brief for every lane. Read it, AGENTS.md, and your lane'
 - **CI on the integration branch** (integrate Q1): the gate's unit, UI and dev-mode suites run in CI on the integration branch via `gh workflow run --ref`. The 200-seed sweeps, timing tests and contact sheets stay local. **Yes.**
 - **Headless locally** (quick-wins Q1): `:test` and `:test-integration` get CI's headless flags. **Yes.**
 - **Clipboard fixture** (quick-wins Q2): **build it**, because UI tests can be watched in real windows.
-- **cljfx 1.10.6 → 1.10.366** (test-output): **yes**. The integrator does it on the integration branch and runs the full UI suite.
+- **cljfx 1.10.6 → 1.10.366** (test-output): **yes, tried and reverted.** CI's dev-mode inspector step failed on it: cljfx.dev's `inspector-component-view` throws "Unable to convert: class cljfx.lifecycle.DynamicComponent to Object[]" (run 47457576252, Linux 1/4). `io.github.cljfx/dev` 1.10.6.44, its newest release, fails the same way locally. Retry once a cljfx.dev release supports cljfx 1.10.36x; until then the coerce.clj reflection warning stays and so do the skills' notes about it.
 - **Bad BPM** (bug-classes Q1): fix it **when a show is opened**, in `persistent.clj`'s load path.
 - **Finite helpers** (bug-classes Q2): **don't consolidate.** No finding came from two helpers disagreeing, and the safety-stage helpers stay untouched.
 - **The sweep** (bug-classes Q3): it tries **every bad value** (about 4.2 s).
