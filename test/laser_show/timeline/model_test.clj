@@ -552,7 +552,7 @@
         take-ids (for [t (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks cue)}) k (:takes t)] [(:id t) (:id k)])
         [tk-track tk-id] (or (pick take-ids) [(pick track-ids) :k])
         fresh #(java.util.UUID. 9 (.nextLong rnd))]
-    (case (.nextInt rnd 23)
+    (case (.nextInt rnd 24)
       0 {:op :move-clips :clip-ids (set (take 2 (seeded-shuffle clip-ids))) :delta (beats) :to-track (pick track-ids)}
       1 {:op :trim-start :clip-id (pick clip-ids) :to (beats)}
       2 {:op :trim-end :clip-id (pick clip-ids) :to (beats)}
@@ -581,7 +581,8 @@
       19 {:op :insert-take :track-id (pick track-ids) :take-id (when (.nextBoolean rnd) tk-id)}
       20 {:op :move-take :track-id tk-track :take-id tk-id :to (.nextInt rnd 4)}
       21 {:op :show-takes :track-id tk-track :shown? (.nextBoolean rnd)}
-      22 {:op :move-clips :clip-ids #{(pick clip-ids)} :delta 0.0 :to-track tk-track :to-take tk-id})))
+      22 {:op :move-clips :clip-ids #{(pick clip-ids)} :delta 0.0 :to-track tk-track :to-take tk-id}
+      23 {:op :rename-take :track-id tk-track :take-id tk-id :name (pick ["Verse" "" nil])})))
 
 (deftest apply-op-output-is-normalized-test
   (let [rnd (java.util.Random. 1234)]
