@@ -97,14 +97,11 @@
                      (range 4))}))
 
 (defn- redraw-rec!
-  "● REC's text from the show clock's tick: COUNT-IN while the session
-   counts in (recording/counting-in?), else REC; FINISHING while its last
-   take is written. Its user data: subs/recording-status's."
-  [^Labeled label snapshot {:keys [state name session-id count-in-at]}]
-  (let [text (case state
-               :stopping (str "● FINISHING · " name)
-               :recording (str (if (recording/counting-in? snapshot session-id count-in-at) "● COUNT-IN · " "● REC · ") name)
-               "")]
+  "● REC's text from the show clock's tick: its :count-in-text while the
+   session counts in (recording/counting-in?), else its :text. rec-label
+   makes both when it renders, so a tick builds no string."
+  [^Labeled label snapshot {:keys [session-id count-in-at text count-in-text]}]
+  (let [text (if (and count-in-text (recording/counting-in? snapshot session-id count-in-at)) count-in-text text)]
     (when (not= text (.getText label))
       (.setText label text))))
 
@@ -112,15 +109,20 @@
   "● REC and the show a recording session records (COUNT-IN while it
    counts in, FINISHING while its last take is written); nothing without
    one (performance recording PR-R). Only the show clock's tick says when
-   a count-in is over, so the label draws its text from it."
+   a count-in is over, so the label picks its text by it."
   [{:keys [fx/context]}]
-  (let [status (fx/sub-ctx context subs/recording-status)]
+  (let [{:keys [state name] :as status} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-rec!
      :desc {:fx/type :label
             :id "vibe-rec"
             :style-class "vibe-rec"
-            :user-data status
+            :user-data (assoc (select-keys status [:session-id :count-in-at])
+                              :text (case state
+                                      :stopping (str "● FINISHING · " name)
+                                      :recording (str "● REC · " name)
+                                      "")
+                              :count-in-text (when (= :recording state) (str "● COUNT-IN · " name)))
             :visible (some? status)
             :managed (some? status)}}))
 
