@@ -9,6 +9,7 @@
            [java.io File]))
 
 (defn- quick-sample "A var for quiet-report to be told about." [])
+(defn- quick-sample-2 "Another." [])
 
 (deftest tests-run-with-strict-events-test
   (is (Boolean/getBoolean strict/property)
@@ -131,3 +132,35 @@
         machine (str/index-of out "Machine: ")]
     (is (= 0 exit) out)
     (is (and machine (< machine (str/index-of out "Ran 1 test"))) out)))
+
+(deftest an-error-outside-a-test-prints-its-warnings-test
+  ;; ui-test.fixtures/skip-unmounted throws at :begin-test-var before it
+  ;; reaches quiet-report, then reports the mount's error with no test open
+  (let [buffer (doto (CyclicBufferAppender.) (.setMaxSize 20) (.start))
+        logger (.getLogger (LoggerContext.) "laser-show.sample")
+        warn! (fn [msg] (.doAppend buffer (LoggingEvent. "x" logger Level/WARN msg nil nil)))
+        times (atom {:rows []})
+        report (#'runner/quiet-report (fn [_]) buffer times)
+        out (with-out-str
+              (binding [t/*test-out* *out*]
+                (report {:type :begin-test-var :var #'quick-sample})
+                (warn! "the passing test's warning")
+                (report {:type :end-test-var :var #'quick-sample})
+                (warn! "the mount's warning")
+                (binding [t/*testing-vars* (list #'quick-sample-2)]
+                  (report {:type :error :actual (Exception. "didn't mount")}))
+                (report {:type :end-test-ns})))]
+    (is (str/includes? out "WARN laser-show.sample - the mount's warning") out)
+    (is (not (str/includes? out "the passing test's warning")) out)
+    (is (= '[laser-show.test-runner-test/quick-sample laser-show.test-runner-test/quick-sample-2]
+           (mapv first (:rows @times)))
+        "the unmounted test's time is its own, not the test's before it")))
+
+(deftest on-ci-each-test-start-is-printed-test
+  (with-redefs-fn {#'runner/print-starts? true}
+    (fn []
+      (let [report (#'runner/quiet-report (fn [_]) nil (atom {:rows []}))
+            out (with-out-str
+                  (binding [t/*test-out* *out*]
+                    (report {:type :begin-test-var :var #'quick-sample})))]
+        (is (= ">>> laser-show.test-runner-test/quick-sample\n" out))))))
