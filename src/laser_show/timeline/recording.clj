@@ -1558,6 +1558,91 @@
                   p {:pass n :start (:start info) :end end :open? (boolean (:open? info)) :acc acc}]
               (recur more p (assoc folds n (assoc c :info (dissoc info :open?) :end end)) (conj out p)))))))))
 
+(defn- finite-sample? [[b v]]
+  (and (number? b) (number? v) (Double/isFinite (double b)) (Double/isFinite (double v))))
+
+(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
+
+(defn- first-sample-at
+  "The first index of samples (by beat, rising, as the clock takes them)
+   whose beat is b or after."
+  ^long [samples ^double b]
+  (loop [lo 0 hi (count samples)]
+    (if (< lo hi)
+      (let [mid (quot (+ lo hi) 2)]
+        (if (< (double (nth (nth samples mid) 0)) b) (recur (inc mid) hi) (recur lo mid)))
+      lo)))
+
+(def ^:private curve-epsilon
+  "How far a thinned curve may leave its samples: the write's
+   (replay/automation-items' thin-epsilon, about half a 7-bit MIDI step),
+   so the curve drawn as it records is the one written."
+  0.004)
+
+(defn- samples-in-view
+  "The finite samples about [b0 b1], beats: those in it, at most the
+   first, lowest, highest and last of each px-wide column at zoom px a beat
+   (so the line's reach in each column stays), and one each side, so the
+   line runs on past the view's edges; all of them without a finite view."
+  [samples b0 b1 zoom]
+  (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
+    (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
+      (filterv finite-sample? samples)
+      (let [to (min (count samples) (inc (first-sample-at samples b1)))]
+        ;; A column's first goes out when it opens; its lowest, highest and
+        ;; last after it, in their order, when it closes. c0 -1: none open
+        (loop [i (max 0 (dec (first-sample-at samples b0))) col 0 c0 -1 lo -1 lov 0.0 hi -1 hiv 0.0 c1 -1
+               out (transient [])]
+          (let [end? (>= i to)
+                sample (when-not end? (nth samples i))
+                ok? (boolean (and sample (finite-sample? sample)))
+                b (if ok? (double (nth sample 0)) 0.0)
+                v (if ok? (double (nth sample 1)) 0.0)
+                inside? (and ok? (>= b b0) (< b b1))
+                c (if inside? (long (Math/floor (* (- b b0) zoom))) -1)
+                joins? (and inside? (>= c0 0) (== c col))
+                out (if (and (>= c0 0) (not joins?) (or end? ok?))
+                      (let [x (min lo hi) z (max lo hi)]
+                        (cond-> out
+                          (> x c0) (conj! (nth samples x))
+                          (> z x) (conj! (nth samples z))
+                          (> c1 z) (conj! (nth samples c1))))
+                      out)]
+            (cond
+              end? (persistent! out)
+              (not ok?) (recur (inc i) col c0 lo lov hi hiv c1 out)
+              (not inside?) (recur (inc i) 0 -1 -1 0.0 -1 0.0 -1 (conj! out sample))
+              joins? (recur (inc i) col c0 (if (< v lov) i lo) (min v lov) (if (> v hiv) i hi) (max v hiv) i out)
+              :else (recur (inc i) c i i v i v i (conj! out sample)))))))))
+
+(defn fader-spans
+  "The :automation items a pass's fader samples ({slot [[beat value] …]},
+   the clock's, by beat) will make on its write (replay/automation-items),
+   as the editor's overlay draws them while the pass records: for each
+   slot whose role routes takes and whose fader moved, {:type :automation
+   :role :slot :name :timeline/start s :timeline/duration (- end s)
+   :points}, its points thinned as the write thins them (replay/thin), of
+   the samples about [b0 b1] only (samples-in-view, at zoom px a beat), so
+   a redraw costs what is in view: those of the whole pass with an
+   infinite view. end: the pass's end, or the playhead while it is open."
+  [samples routes s end b0 b1 zoom]
+  (let [s (double s)
+        len (- (double end) s)]
+    (if-not (and (seq samples) (some #(contains? routes %) (keys fader-slots)))
+      []
+      (into []
+            (keep (fn [slot]
+                    (let [role (slot-roles slot)
+                          raw (get samples slot)
+                          v0 (when (contains? routes role) (some #(when (finite-sample? %) (double (nth % 1))) raw))]
+                      (when (and v0 (pos? len)
+                                 (some #(and (finite-sample? %) (> (Math/abs (- (double (nth % 1)) (double v0))) 1e-6)) raw))
+                        {:type :automation :role role :slot slot :name (replay/fader-slots slot)
+                         :timeline/start s :timeline/duration len
+                         :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
+                                       (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon))}))))
+            (sort (keys replay/fader-slots))))))
+
 
 
 ;; Capture (R2, 02 §15): what was played without Record, as a take
