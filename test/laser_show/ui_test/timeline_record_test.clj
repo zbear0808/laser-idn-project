@@ -1,22 +1,26 @@
 (ns laser-show.ui-test.timeline-record-test
   "Record in the timeline editor (performance recording PR-R, 02-record.md
-   §8 R1.5): Add performance tracks, Arm, Record and its count-in, a pass
-   written as a take, ● REC on the Perform tab, learning Record's control,
-   the mark on a recorded clip that now reaches the audience, F9, and
-   Capture (R2): its button and learning its control."
+   §8 R1.5): Add performance tracks, Arm, Record and its count-in (the ●
+   blinking with the count-in's beats), a pass written as a take, ● REC
+   on the Perform tab, learning Record's control, the mark on a recorded
+   clip that now reaches the audience, F9, and Capture (R2): its button
+   and learning its control."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is use-fixtures]]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.control MenuButton MenuItem]
+  (:import [javafx.css PseudoClass]
+           [javafx.scene Node]
+           [javafx.scene.control Labeled MenuButton MenuItem]
            [javafx.scene.input KeyCode]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -113,6 +117,17 @@
     (ui/wait-for! #(= #{:hit :accent} (get-in (tr-track show-id "HIT") [:record :input])))
     (is (= "Set Track Input" (:description (peek (get-in (tr-state) [:history :undo-stack])))))))
 
+(defn- tr-pseudo?
+  "Has the node at selector the pseudo-class named pseudo?"
+  [selector pseudo]
+  (ui/on-fx-thread #(boolean (some-> ^Node (ui/query selector) .getPseudoClassStates
+                                     (.contains (PseudoClass/getPseudoClass pseudo))))))
+
+(defn- tr-text-fill
+  "The text fill CSS gives the Labeled at selector, as Color prints it."
+  [selector]
+  (ui/on-fx-thread #(str (.getTextFill ^Labeled (ui/query selector)))))
+
 (deftest count-in-readout-test
   (let [robot (ui/robot)
         show-id (tr-open!)]
@@ -126,11 +141,74 @@
         (ui/click! robot "#timeline-record")
         (ui/wait-for! #(= :count-in (:state (:recording (show-time/latest)))))
         (ui/wait-for! #(str/starts-with? (str (ui/node-text "#timeline-readout")) "-"))
-        (is (ui/has-style-class? "#timeline-record" "tl-record-count-in"))
+        (ui/wait-for! #(tr-pseudo? "#timeline-record" "count-in"))
         (ui/click! robot "#timeline-record")
         (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))
         (is (nil? (get-in (tr-state) [:playback :active-cues (shows/play-key show-id)])) "cancelled: nothing starts at G")))
      (finally (show-time/set-clock-running! false)))))
+
+(defn- tr-session!
+  "A recording session of show-id written by hand, as Record starts one,
+   its routes the armed tracks', with extra merged in: its id."
+  [show-id extra]
+  (let [state (tr-state)
+        sid (random-uuid)]
+    (events/write-state! assoc-in [:recording :session]
+                         (merge {:id sid :show-id show-id :key (shows/play-key show-id) :mode :replace
+                                 :routes (recording/routes (get-in state (shows/show-path show-id))
+                                                           (get-in state [:recording :armed show-id]))
+                                 :open {} :open-press {} :dark? false :look {} :live {} :next-pass 1
+                                 :start {:mode :stopped}}
+                                extra))
+    sid))
+
+(defn- tr-tick!
+  "A show clock tick published by hand, at-ns its time: by default 10 s
+   from now, so it stays fresh (not stale) while the test reads what it
+   drew. The show at beat (none: nil) and the recording runtime rec."
+  ([show-id beat rec] (tr-tick! show-id beat rec (+ (System/nanoTime) 10000000000)))
+  ([show-id beat rec at-ns]
+   (show-time/publish! (cond-> {:at-ns at-ns :playing? true :cues []
+                                :positions (if beat {(shows/play-key show-id) beat} {})}
+                         rec (assoc :recording rec)))))
+
+(deftest record-button-blinks-in-the-count-in-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        sid (tr-session! show-id {:start {:mode :stopped :at-global-beat 68.0}})
+        k (shows/play-key show-id)
+        counting (fn counting
+                   ([global-beats] (counting global-beats (+ (System/nanoTime) 10000000000)))
+                   ([global-beats at-ns]
+                    (tr-tick! show-id nil {:session sid :key k :state :count-in :count-in-at 68.0
+                                           :global-beats global-beats} at-ns)))
+        lit "0xff9800ff"
+        unlit "0x808080ff"]
+    (ui/wait-for! #(ui/has-style-class? "#timeline-record" "tl-record-on"))
+    (testing "before the clock's first tick of the session: steady orange"
+      (ui/wait-for! #(tr-pseudo? "#timeline-record" "count-in"))
+      (is (not (tr-pseudo? "#timeline-record" "blink")))
+      (ui/wait-for! #(= lit (tr-text-fill "#timeline-record"))))
+    (testing "in the count-in, lit on each beat's first half, from the tick's beats"
+      (counting 63.7)
+      (ui/wait-for! #(tr-pseudo? "#timeline-record" "blink"))
+      (ui/wait-for! #(= unlit (tr-text-fill "#timeline-record")))
+      (counting 64.1)
+      (ui/wait-for! #(not (tr-pseudo? "#timeline-record" "blink")))
+      (ui/wait-for! #(= lit (tr-text-fill "#timeline-record")))
+      (counting 64.6)
+      (ui/wait-for! #(tr-pseudo? "#timeline-record" "blink")))
+    (testing "with no fresh tick: steady orange"
+      (counting 64.6 (- (System/nanoTime) 1000000000))
+      (ui/wait-for! #(not (tr-pseudo? "#timeline-record" "blink")))
+      (is (tr-pseudo? "#timeline-record" "count-in"))
+      (ui/wait-for! #(= lit (tr-text-fill "#timeline-record"))))
+    (testing "once the pass records: red, though the session still names its count-in's beat"
+      (tr-tick! show-id 16.1 {:session sid :key k :state :recording :count-in-at 68.0 :current 1
+                              :passes {1 {:start 16.0 :start-ms 0.0 :stamps {} :offsets {}}}})
+      (ui/wait-for! #(not (tr-pseudo? "#timeline-record" "count-in")))
+      (is (not (tr-pseudo? "#timeline-record" "blink")))
+      (ui/wait-for! #(= "0xfd3636ff" (tr-text-fill "#timeline-record"))))))
 
 (deftest perform-tab-shows-rec-test
   (let [robot (ui/robot)

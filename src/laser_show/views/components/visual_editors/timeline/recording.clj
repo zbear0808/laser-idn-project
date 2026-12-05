@@ -8,7 +8,9 @@
    the lanes that draws the open pass from the show clock's newest tick
    (show-time's snapshot :recording): a red band over the recorded rows to
    the playhead, the quieted rows shaded in replace mode, each press and
-   voice start as a mark, and the dark of BLACKOUT as a black band."
+   voice start as a mark, and the dark of BLACKOUT as a black band. The ●
+   is red while a session records and orange while the tick's session
+   counts in, lit on each beat's first half."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.show-time :as show-time]
@@ -18,7 +20,9 @@
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.clock-view :as clock-view])
-  (:import [javafx.scene.canvas Canvas GraphicsContext]))
+  (:import [javafx.css PseudoClass]
+           [javafx.scene Node]
+           [javafx.scene.canvas Canvas GraphicsContext]))
 
 (defn- record-tooltip [status armed show-id]
   (cond
@@ -34,10 +38,28 @@
     (empty? armed) "Arm a track to capture into (Record ▸ Add performance tracks)"
     :else "Capture: keep what you just played on the armed tracks"))
 
+(def ^:private count-in-class (PseudoClass/getPseudoClass "count-in"))
+
+(defn- redraw-record!
+  "The ● from the show clock's tick: :count-in while the tick's session
+   counts in (or, before its first tick, while the session waits for its
+   count-in's beat), blinking with the tick's global beats, dark on each
+   beat's second half; steady with no fresh tick. The session's count-in
+   beat stays in app state after the count-in, so only the tick tells it
+   is over."
+  [^Node node snapshot {:keys [session-id counting?]}]
+  (let [rec (:recording snapshot)
+        mine? (and (some? session-id) (= session-id (:session rec)))
+        count-in? (if mine? (= :count-in (:state rec)) (boolean counting?))
+        beats (when (and mine? count-in? (clock-view/fresh-tick snapshot)) (:global-beats rec))]
+    (.pseudoClassStateChanged node count-in-class count-in?)
+    (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
+
 (defn record-controls
   "The ● Record button and the Record ▸ menu for show show-id."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
+        session-id (fx/sub-val context get-in [:recording :session :id])
         armed (fx/sub-ctx context subs/armed-tracks show-id)
         {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
         bound? (fx/sub-ctx context subs/record-bound?)
@@ -48,16 +70,18 @@
      :alignment :center-left
      :spacing 2
      :children
-     [{:fx/type :button
-       :id "timeline-record"
-       :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
-                      (= :recording (:state status)) (conj "tl-record-on")
-                      (= :count-in (:state status)) (conj "tl-record-count-in"))
-       :focus-traversable false
-       :text "●"
-       :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
-       :tooltip {:fx/type :tooltip :text (record-tooltip status armed show-id)}
-       :on-action {:event/type :recording/toggle :show-id show-id}}
+     [{:fx/type clock-view/ext-clock-redraw
+       :redraw! #'redraw-record!
+       :desc {:fx/type :button
+              :id "timeline-record"
+              :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
+                             (#{:recording :count-in} (:state status)) (conj "tl-record-on"))
+              :focus-traversable false
+              :text "●"
+              :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
+              :tooltip {:fx/type :tooltip :text (record-tooltip status armed show-id)}
+              :user-data {:session-id session-id :counting? (= :count-in (:state status))}
+              :on-action {:event/type :recording/toggle :show-id show-id}}}
       {:fx/type :button
        :id "timeline-record-capture"
        :style-class ["button" "tl-icon-button"]
