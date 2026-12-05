@@ -936,6 +936,48 @@
       (is (< 3.96 (:timeline/start p) 4.0) (str "at its beat, just before the loop's end: " (:timeline/start p)))
       (is (= [2 0.0] [(get-in held [:recorded :pass]) (:timeline/start held)]) "held over the wrap, it goes on from pass 2's start"))))
 
+(deftest a-late-input-never-goes-to-a-pass-before-one-logged-ahead-of-it-test
+  (testing "RECORD_FUZZ seed 34: after a wrap a pad's ACCENT goes into pass 2, then, in the same tick, an input's ACCENT dated back across the wrap; by rule 4 alone it went into pass 1, which then held two ACCENT voices at once"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 4.0})
+                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :accent})))
+                (c-record 0.0) c-tick)
+          run (get-in w [:state :playback :active-cues [:show s1] :run])
+          pos #(get-in % [:rt :runs run :accumulated-beats])
+          w (-> w (c-for 1000) (c-event {:event/type :vibe/press :role :accent :src :pad}))
+          wrapped (first (filter #(< (double (pos (c-tick %))) (double (pos %))) (iterate c-tick w)))
+          w (-> (c-tick wrapped) c-tick c-tick)
+          now (+ (:now w) o-ms)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :accent :src :pad} now)
+                (update :state a-run {:event/type :vibe/press :role :accent :input-time (- now 120.0)} now)
+                (c-for 600) c-stop (c-for 400))
+          clips (filter #(and (= :accent (get-in % [:recorded :voice])) (:take-id %)) (get-in w [:state :chains :shows s1 :items]))]
+      (doseq [[n cs] (group-by #(get-in % [:recorded :pass]) clips)
+              :let [sorted (sort-by :timeline/start cs)]
+              [a b] (map vector sorted (rest sorted))]
+        (is (<= (+ (:timeline/start a) (:timeline/duration a)) (+ (:timeline/start b) 1e-9))
+            (str "pass " n ": " (pr-str (mapv (juxt :timeline/start :timeline/duration) sorted)))))
+      (is (= 1 (count (filter #(= 1 (get-in % [:recorded :pass])) clips))) "pass 1: the first ACCENT only, to the loop's end")
+      (is (seq (filter #(= 2 (get-in % [:recorded :pass])) clips)) "the later two in pass 2")))
+  (testing "seed 34 again: Record while playing, a pad's ACCENT in the pass, then an input's ACCENT dated back before the pass began; as the pass's carry it went before the first, which never ended"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :accent})
+                             (assoc-in [:ui :timeline-editor s1 :cursor-beat] 8.0)))
+                (c-event {:event/type :timeline/play :show-id s1}) (c-for 1000)
+                (c-record-now false))
+          now (+ (:now w) o-ms)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :accent :src :pad} now)
+                (update :state a-run {:event/type :vibe/press :role :accent :input-time (- now 300.0)} now)
+                (c-for 600) c-stop (c-for 400))
+          clips (sort-by :timeline/start (filter #(and (= :accent (get-in % [:recorded :voice])) (:take-id %))
+                                                 (get-in w [:state :chains :shows s1 :items])))]
+      (is (seq clips))
+      (doseq [[a b] (map vector clips (rest clips))]
+        (is (<= (+ (:timeline/start a) (:timeline/duration a)) (+ (:timeline/start b) 1e-9))
+            (pr-str (mapv (juxt :timeline/start :timeline/duration) clips)))))))
+
 (deftest a-voice-never-starts-before-its-last-ended-test
   (testing "RECORD_FUZZ seed 4: a solo flash's release from a late input, dated before the pad's press that ducked the bed"
     (let [{:keys [sess log report]} (section-7-2)
