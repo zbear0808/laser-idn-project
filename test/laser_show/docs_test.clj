@@ -51,6 +51,7 @@
   (->> (concat ["AGENTS.md" ".github/copilot-instructions.md" "README.md" "QUICKSTART.md" "CONTRIBUTING.md"]
                (files-under ".agents" #"\.md$")
                (files-under ".opencode/commands" #"\.md$")
+               (files-under ".opencode/agent" #"\.md$")
                (files-under "docs" #"\.md$"))
        (filter #(.isFile (io/file %)))
        distinct))
