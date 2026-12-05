@@ -32,6 +32,7 @@
            [javafx.scene Node]
            [javafx.scene.control ProgressBar]
            [javafx.scene.input MouseButton MouseEvent TouchEvent TouchPoint TouchPoint$State]
+           [javafx.scene.layout BackgroundFill Region]
            [javafx.stage Stage]))
 
 (defn- with-input-mapper
@@ -709,6 +710,13 @@
       (events/write-state! update-in [:chains :effect-chains] dissoc [1 1])
       (ui/wait-for! #(not (ui/visible? "#pattern-row"))))))
 
+(defn- back-to-show-fills
+  "Back to show's background fills with its CSS applied, as text."
+  []
+  (let [^Region button (ui/query "#re-enable-automation")]
+    (ui/on-fx-thread #(do (.applyCss button)
+                          (mapv (fn [^BackgroundFill f] (str (.getFill f))) (some-> button .getBackground .getFills))))))
+
 (deftest re-enable-automation-button-test
   (testing "performance recording 04 §7.7: a FLASH press while a show plays its recorded look lights Back to show; a click puts the show's look back"
     (let [robot (ui/robot)
@@ -723,13 +731,17 @@
       (dotimes [_ 3] (tick!))
       (ui/assert-text! "#re-enable-automation" "Back to show")
       (is (not (ui/enabled? "#re-enable-automation")) "nothing handed back yet")
-      (ui/press-node! robot "#vibe-pad-flash")
-      (ui/release-node! robot "#vibe-pad-flash")
-      (ui/wait-for! #(do (tick!) (overridden?)))
-      (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
-      (ui/click! robot "#re-enable-automation")
-      (ui/wait-for! #(do (tick!) (not (overridden?))))
-      (ui/wait-for! #(not (ui/enabled? "#re-enable-automation"))))))
+      (let [unlit (back-to-show-fills)]
+        (ui/press-node! robot "#vibe-pad-flash")
+        (ui/release-node! robot "#vibe-pad-flash")
+        (ui/wait-for! #(do (tick!) (overridden?)))
+        (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
+        ;; 04 §4: lit while a look is handed back, not merely enabled
+        (ui/wait-for! #(not= unlit (back-to-show-fills)))
+        (ui/click! robot "#re-enable-automation")
+        (ui/wait-for! #(do (tick!) (not (overridden?))))
+        (ui/wait-for! #(not (ui/enabled? "#re-enable-automation")))
+        (ui/wait-for! #(= unlit (back-to-show-fills)))))))
 
 (deftest meter-says-the-show-value-test
   (testing "performance recording 04 §7.6: while a playing show's curve drives fader 1, its meter says the show's value; a fader move hands it back"
