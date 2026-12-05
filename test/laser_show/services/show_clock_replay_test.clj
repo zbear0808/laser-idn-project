@@ -412,12 +412,22 @@
     (fire! {:event/type :vibe/release :role :flash :src :pad})
     (quiet #(ticks! 2 2))
     (is (= {k1 #{:look}} (overridden)) "a FLASH hands F's look back")
-    (fire! {:event/type :vibe/press :role :blackout})
-    (quiet #(ticks! 4 2))
-    (is (= {k1 #{:look}} (overridden)) "BLACKOUT")
-    (fire! {:event/type :vibe/press :role :blackout})
-    (quiet #(ticks! 6 2))
-    (is (= {k1 #{:look}} (overridden)) "its release")
+    (let [vr #(get-in (state/get-raw-state) [:vibe-runtime %])
+          look (vr :fx-on)
+          bed (:cell (:bed (vr :voices)))]
+      (is (= [[0 1]] look) "the vibe's FX set, which F's frames now take")
+      (fire! {:event/type :vibe/press :role :blackout})
+      (quiet #(ticks! 4 2))
+      (is (= {k1 #{:look}} (overridden)) "BLACKOUT")
+      (is (empty? (vr :fx-on)) "the look off in the dark")
+      (fire! {:event/type :vibe/press :role :blackout})
+      (let [s (quiet #(ticks! 6 2))]
+        (is (= {k1 #{:look}} (overridden)) "its release")
+        (testing "04 §8: after the release, what was there before is there again"
+          (is (= look (vr :fx-on)))
+          (is (every? #(true? (get-in (state/get-raw-state) [:chains :effect-chains % :active?])) look))
+          (is (= bed (:cell (:bed (vr :voices)))) "the bed's cell")
+          (is (seq (frames s k1)) "and F draws"))))
     (ticks! 8 20)
     (is (= {k1 #{:look}} (get-in (state/get-raw-state) [:playback :automation])) "the status copy, for the button")))
 
