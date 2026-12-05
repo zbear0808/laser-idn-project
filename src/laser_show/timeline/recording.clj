@@ -25,11 +25,12 @@
    FX item for each effect cell of the look (timeline.replay/fx-items), on
    the tracks whose input takes their role (docs/RECORDED_SHOWS.md).
 
-   While a pass records, the editor draws those items as they grow
-   (draw-passes, pass-view-spans), from a fold that gives what pass-takes
-   gives (recording-spans-test checks that they agree), kept from tick to
-   tick and fed only the entries the clock stamped since: a tick costs what
-   is new and what is in view."
+   While a pass records, the editor draws those items as they grow: the
+   log's from a fold that gives what pass-takes gives (draw-passes,
+   pass-view-spans), kept from tick to tick and fed only the entries the
+   clock stamped since, and the faders' curves from the pass's samples
+   (fader-spans), so a tick costs what is new and what is in view.
+   recording-spans-test checks the two against pass-takes."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -1030,7 +1031,9 @@
    :cause's stamp, R-2) to the one that switched it off, or the pass's end,
    at the pass's :beat-offset. The faders' samples become :automation
    items (timeline.replay/automation-items), one per fader that moved, under
-   its role (:fader-1, :fader-2)."
+   its role (:fader-1, :fader-2). The overlay folds the same entries
+   (sp-step) and samples (fader-spans) as the pass records: change them
+   with this, as spans-agree-with-pass-takes-test compares the two."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
@@ -1359,10 +1362,12 @@
 
 (defn- sp-step
   "acc with one entry of its pass folded in, at its stamp b, as pass-takes
-   folds it (stamps: the pass's, for an entry's cause). The look changes
-   no later stamp can lie before are applied first, so the FX items they
-   close go in ahead of what this entry closes at b, and the spans keep
-   to nearly the order they end in, which pass-view-spans' search needs."
+   folds it (stamps: the pass's, for an entry's cause): change the two
+   together, as spans-agree-with-pass-takes-test compares them. The look
+   changes no later stamp can lie before are applied first, so the FX
+   items they close go in ahead of what this entry closes at b, and the
+   spans keep to nearly the order they end in, which pass-view-spans'
+   search needs."
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
         at-cause (double (or (get stamps (:cause entry)) b))
@@ -1446,9 +1451,10 @@
    open cut at end and :open?: item-like maps {:type :group|:press|:blackout|:fx
    :role :timeline/start :timeline/duration}, a clip's :name and
    :timeline/offset, an FX item's :name and :effects, as the pass's write
-   will make them (pass-takes). It looks only at the spans that end near
-   the view and the few long ones, so it costs what is in view, whatever
-   the pass's length."
+   will make them (pass-takes); the faders' curves aren't in the fold, as
+   fader-spans gives them from the pass's samples. It looks only at the
+   spans that end near the view and the few long ones, so it costs what is
+   in view, whatever the pass's length."
   [acc b0 b1 end]
   (let [b0 (double b0) b1 (double b1)
         margin (* 2.0 span-lag)
@@ -1504,16 +1510,6 @@
           (not (contains? stamps (:seq e))) (recur (inc i) acc)
           (nil? (get stamps (:seq e))) nil
           :else (recur (inc i) (sp-step acc stamps e (get stamps (:seq e)))))))))
-
-(defn pass-spans
-  "Every span of a pass (report's, as pass-takes gets it, with the
-   session's carry and log), cut at its end: the items its write lays, by
-   pass-view-spans' shape."
-  [sess log report]
-  (let [[s e] (:span report)
-        {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
-                               log Long/MAX_VALUE)]
-    (pass-view-spans acc ##-Inf ##Inf e)))
 
 (defn draw-passes
   "What the timeline editor draws of a session's passes while they record
@@ -1650,6 +1646,18 @@
                          :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
                                        (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon))}))))
             (sort (keys replay/fader-slots))))))
+
+(defn pass-spans
+  "Every span of a pass (report's, as pass-takes gets it, with the
+   session's carry and log), cut at its end: the items its write lays, by
+   pass-view-spans' shape, the faders' curves among them (fader-spans, from
+   the report's samples)."
+  [sess log report]
+  (let [[s e] (:span report)
+        {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
+                               log Long/MAX_VALUE)]
+    (into (pass-view-spans acc ##-Inf ##Inf e)
+          (fader-spans (:samples report) (:routes sess) s e ##-Inf ##Inf 1.0))))
 
 
 
