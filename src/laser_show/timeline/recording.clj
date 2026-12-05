@@ -712,10 +712,35 @@
   [wall-ms now-ms]
   (when (number? wall-ms) (- (double wall-ms) (double now-ms))))
 
+(defn- punch-opens
+  "rec with a pass opened as Punch lets one open, only inside the brace
+   (02 §7.3; the integrator's ruling, 2026-12-05): with dated?, the show
+   having played to within 100 ms past the brace's start, at that start,
+   dated back to when the show was there; otherwise where the show is
+   (a jump, or a seek before the run started, put it inside). rec itself
+   while the show is outside the brace: before it, the pass waits for it;
+   past it, for a seek back."
+  [rec rt sess show bpm now-ms pos r dated?]
+  (let [[bs be] (:punch sess)
+        now (double now-ms)
+        pos (double pos)
+        r (double r)]
+    (cond
+      (or (< (+ pos 1e-9) (double bs)) (>= pos (double be))) rec
+
+      (and dated? (<= (- pos (double bs)) (* r 100.0)))
+      (let [m (- now (/ (max 0.0 (- pos (double bs))) r))
+            lp (loop-of show)]
+        (open-pass rec (:next rec 1) bs m r
+                   (assoc (opening rt sess bpm now-ms m bs) :at-loop-start? (boolean (and lp (== (double bs) (first lp)))))))
+
+      :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))))
+
 (defn- boundary
   "rec with this tick's boundary found: its open pass closed (a wrap, a
    jump, a punch-out, a pause, the session's stop) and the next one opened,
-   or the first one opened (02a §4); rec itself on a tick with none."
+   or the first one opened (02a §4); rec itself on a tick with none. With
+   Punch, a pass opens only inside the brace (punch-opens)."
   [rec state rt sess obs show bpm now-ms wall-ms]
   (let [now (double now-ms)
         r (rate show bpm)
@@ -730,8 +755,6 @@
 
       stop (assoc rec :stopped? true)
 
-      (:punched? rec) rec
-
       ;; An open pass, and the show
       open
       (let [pos (:pos obs)]
@@ -742,8 +765,10 @@
           (or (and (:run last) (not= (:run obs) (:run last)))
               (and (contains? last :seek-id) (not= (:seek-id obs) (:seek-id last)))
               (restart-moved? state last))
-          (-> (close-pass rec (:pos last) now :jump now-ms)
-              (open-pass (:next rec) pos now r (opening rt sess bpm now-ms now pos)))
+          (let [closed (close-pass rec (:pos last) now :jump now-ms)]
+            (if (:punch sess)
+              (punch-opens closed rt sess show bpm now-ms pos r false)
+              (open-pass closed (:next rec) pos now r (opening rt sess bpm now-ms now pos))))
 
           (< (double pos) (double (:pos last)))
           (let [lp (loop-of show)]
@@ -752,8 +777,10 @@
                     m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
                 (-> (close-pass rec e m :wrap now-ms)
                     (open-pass (:next rec) s m r (assoc (opening rt sess bpm now-ms m s) :at-loop-start? true))))
-              (-> (close-pass rec (:pos last) now :jump now-ms)
-                  (open-pass (:next rec) pos now r (opening rt sess bpm now-ms now pos)))))
+              (let [closed (close-pass rec (:pos last) now :jump now-ms)]
+                (if (:punch sess)
+                  (punch-opens closed rt sess show bpm now-ms pos r false)
+                  (open-pass closed (:next rec) pos now r (opening rt sess bpm now-ms now pos))))))
 
           (and (:chased? sess)
                (> (Math/abs (- (double pos) (anchor-beat open now))) chase-jump-beats)
@@ -764,7 +791,7 @@
           (and (:punch sess) (nil? (loop-of show)) (>= (double pos) (double (second (:punch sess)))))
           (let [e (double (second (:punch sess)))
                 m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) r))]
-            (assoc (close-pass rec e (min now m) :punch-out now-ms) :punched? true))
+            (close-pass rec e (min now m) :punch-out now-ms))
 
           :else rec))
 
@@ -776,14 +803,13 @@
             punch-in (-> sess :start :punch-in)
             first? (empty? (:closed-ms rec))]
         (cond
+          (:punch sess) (punch-opens rec rt sess show bpm now-ms pos r true)
+
           ;; A seek before the run started can put it far past the
           ;; punch-in: then the pass opens where the show is, as after a
-          ;; jump, unless that is past the brace's end
+          ;; jump
           (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
-          (cond
-            (and (:punch sess) (or (< pos (double (first (:punch sess)))) (>= pos (double (second (:punch sess))))))
-            (cond-> rec (>= pos (double (second (:punch sess)))) (assoc :punched? true))
-            :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))
+          (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos))
 
           (and first? (number? punch-in))
           (if (>= (+ pos 1e-9) (double punch-in))

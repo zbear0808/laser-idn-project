@@ -709,6 +709,14 @@
                   (c-event {:event/type :timeline/toggle-loop :show-id s1}) (c-for 7000) c-stop (c-for 400))]
         (is (spans-close? [[1 [16.0 24.0] :wrap false] [2 [16.0 24.0] :wrap true] [3 [16.0 18.0] :stop false]] (passes w))
             (pr-str (passes w)))))
+    (testing "a seek in a Punch session (the reviewer's A3): the pass after the jump opens at the brace, never at the seek's 10"
+      (let [w (-> (punch-world 16.0) (c-record 16.0) (c-for 2000)
+                  (c-event {:event/type :timeline/seek :show-id s1 :beat 10.0}) (c-for 8000))]
+        (is (spans-close? [[1 [16.0 20.0] :jump false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "a seek back after the punch-out arms it again: the next pass opens at the brace"
+      (let [w (-> (punch-world 8.0) (c-record 8.0) (c-for 9000)
+                  (c-event {:event/type :timeline/seek :show-id s1 :beat 12.0}) (c-for 7000))]
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
     (testing "a brace behind the cursor, a zero-length one, or none: Record refuses (start-plan, recording-handlers-test)"
       (doseq [[cursor brace] [[30.0 {:enabled? false :start 16.0 :duration 8.0}]
                               [8.0 {:enabled? false :start 16.0 :duration 0.0}]
