@@ -307,9 +307,8 @@
    :count-in-at}, or nil. :count-in-at is G, the global beat a session
    Record started from a stop starts its show on (nil without one), which
    it keeps after its count-in: whether it counts in now only the show
-   clock's tick can say (show-time's snapshot :recording :state; the
-   recording view's counting-in? reads it), as it does the session's
-   :waiting."
+   clock's tick can say (show-time's snapshot :recording :state;
+   recording/counting-in? reads it), as it does the session's :waiting."
   [context]
   (when-let [{:keys [id show-id stop start]} (fx/sub-val context get-in [:recording :session])]
     {:state (if stop :stopping :recording)
