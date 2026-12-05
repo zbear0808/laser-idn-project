@@ -10,7 +10,7 @@
  ;; NOTE: JavaFX is platform-specific. Add the appropriate platform alias when running:
  ;; Example: clj -M:dev:laser-show:mac-arm
  :deps {org.clojure/clojure {:mvn/version "1.12.4"}
-        cljfx/cljfx {:mvn/version "1.10.6"}
+        cljfx/cljfx {:mvn/version "1.10.366"}
         cljfx/css {:mvn/version "1.1.0"}
         ;; Required for cljfx contexts (memoized subscriptions)
         org.clojure/core.cache {:mvn/version "1.1.234"}
