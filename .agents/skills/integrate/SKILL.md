@@ -9,7 +9,13 @@ AGENTS.md (Merging, Standing approval) says what an integrator does and that it 
 
 ## Where
 
-An integration worktree on `<slug>/integration` (`../laser-idn-worktrees/<slug>-integration`), never the main checkout: it may hold the owner's uncommitted work. Start the lanes from a top-level session, so paseo's finish notifications reach you.
+An integration worktree on `<slug>/integration` (`../laser-idn-worktrees/<slug>-integration`), never the main checkout: it may hold the owner's uncommitted work.
+
+## Start the lanes
+
+Each lane starts in its own worktree, `../laser-idn-worktrees/<slug>-<lane>` on `<slug>/<lane>`; don't brief it to `cd`, and don't move it from outside.
+- **With paseo,** from a top-level session (paseo tells only that one when a lane finishes): `create_workspace` with `isolation: worktree`, `mode: branch-off`, `baseBranch` and `branchName` `<slug>/<lane>` (or `isolation: local` and the `path` of a worktree you made with `git worktree add -b`), then `create_agent` with its `workspaceId` and `settings.modeId: "lane"`.
+- **As an opencode subagent,** make the worktree with `git worktree add -b`, then start a `lane` agent whose brief names it: its first call moves it there (`session_move`).
 
 ## Per lane
 
@@ -61,6 +67,6 @@ In zsh write `${var}:`, never `$var:`: `:r`, `:h` and `:t` are modifiers, even i
 
 ## After
 
-1. `scripts/ci-failures ${land} --watch`. A red run on master gets fixed there before anything else lands.
+1. `scripts/ci-failures ${land} --watch`. A docs-only land (every file under `paths-ignore`) starts no run, so there is none to check: skip this step. A red run on master gets fixed there before anything else lands.
 2. `scripts/lanes --prune <slug>`, read the dry run, then `scripts/lanes --prune --yes <slug>`. It removes merged, clean worktrees and branches (and remote branches merged into `origin/master`) and keeps the rest with a reason. Archive the paseo workspaces it names.
 3. End with AGENTS.md's Where it is line.

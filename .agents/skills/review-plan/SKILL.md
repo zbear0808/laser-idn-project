@@ -14,8 +14,9 @@ Optional focus from the user (or from next-plan): areas, an extra focus, or a le
 
 ## Setup
 
-1. Let `DATE` be today's date (YYYY-MM-DD) and `OUT` be `plans/DATE-improvement-review/` at the repo root (`plans/DATE-<lens>-review/` for a lens).
-2. Skim `plans/` for earlier `*-improvement-review/00-overview.md` files. If one exists, tell each agent its path so it can mark earlier findings as fixed, still open, or regressed, instead of rediscovering them.
+1. Let `DATE` be today's date (YYYY-MM-DD), `SLUG` be `improvement-review` (`<lens>-review` for a lens), and `OUT` be `plans/DATE-SLUG/`.
+2. A review's files live on a branch, never untracked on master (AGENTS.md). Make its worktree from `origin/master`: `git worktree add -b SLUG/review ../laser-idn-worktrees/SLUG origin/master`. The branch is named as the planning guide names phase branches, so `scripts/lanes` finds the plan from it. `OUT` is in that worktree, and every agent below reads the code there.
+3. Skim `plans/` for earlier `*-improvement-review/00-overview.md` files. If one exists, tell each agent its path so it can mark earlier findings as fixed, still open, or regressed, instead of rediscovering them.
 
 ## Launch agents
 
@@ -30,7 +31,7 @@ Launch one `reviewer` agent (`.opencode/agent/reviewer.md`) per area **in a sing
 | 05 | Input / triggers | `05-input-triggers.md` | `src/laser_show/input/**`, `src/laser_show/triggers/**`, `src/laser_show/vibes/**`, `src/laser_show/djlink/**`, `src/laser_show/rekordbox/**` and their tests. MIDI/OSC/keyboard/gamepad handling, CDJ sync and the rekordbox import, trigger and vibe semantics, threading, latency, integration with events/state. |
 | 06 | Testing / build / tooling | `06-testing-build-tooling.md` | `test/**`, `deps.edn`, `build.clj`, `.github/**`, `dev/**`, `src/laser_show/dev/**`, `dev_config.clj`, `experiments/**`, `.clj-kondo`, install scripts, docs for running things. Coverage gaps, test quality, CI, packaging, lint, dead code, DX. |
 
-The reviewer agent already carries the read-only rules and the report shape. Each brief holds its area (or perspective), its scope, its output path (`OUT/<file>`), any prior overview path, any extra focus from the user, and these shared instructions:
+The reviewer agent already carries the read-only rules and the report shape: it writes only its own file in `OUT` and never commits. Each brief holds its area (or perspective), its scope, its output path (`OUT/<file>`), any prior overview path, any extra focus from the user, and these shared instructions:
 
 > Produce an IMPROVEMENT PLAN for your assigned area only; your plan file is your report. Read docs/ for your area. For cljfx, use [Reactive state in this app](../../../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app): trace the view's subscription, the intent it sends, and the state or runtime resource that owns the result. Check plans/ for existing plans and audits in your area; reference them rather than duplicating them, and flag stale ones.
 > Read the code in your area thoroughly. Look for bugs and correctness risks, performance issues (real-time output, so watch allocation and latency in hot paths), duplication and missing abstractions, unclear naming and structure, error-handling gaps, missing tests, and violations of the project's own conventions.
@@ -43,11 +44,11 @@ When all agents have finished, give the High findings to fresh `reviewer` agents
 
 ## Overview
 
-Write `OUT/00-overview.md`. Under its title, put the header `.agents/skills/next-plan/plans_check.clj` reads: `**Status:** Review (DATE)   **Last verified against:** <HEAD's short hash>`. Then:
+Commit the area files as the agents finish. Write `OUT/00-overview.md`. Under its title, put the header `.agents/skills/next-plan/plans_check.clj` reads: `**Status:** Review (DATE)   **Last verified against:** <HEAD's short hash>`. Then:
 - A table of area plans with finding counts, and how many High findings were confirmed or refuted.
 - **Cross-cutting themes**: issues reported by two or more areas, with one central fix each.
 - **Ranked priorities** grouped into phases: Phase 0 safety net (tests/CI), Phase 1 quick correctness wins, Phase 2 structural fixes, Phase 3 performance and polish. Tag each item with the area numbers. Refuted findings don't rank.
 - Dependency notes and open decisions for the user, written as the planning guide's rule 13 says.
 - If a prior overview existed: a short "Since last review" section (fixed / still open / new).
 
-Then give the user a concise summary of the top themes and phases, and offer to write one plan per phase or finding cluster with parallel planners (`reviewer` agents following the planning guide), or to start a phase.
+Commit it on `SLUG/review` and push the branch. Then give the user a concise summary of the top themes and phases, and offer to write one plan per phase or finding cluster with parallel planners on the same branch: `reviewer` agents that each write one plan file, which you commit, or `lane` agents that commit their own. Or offer to start a phase.
