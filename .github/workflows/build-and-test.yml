@@ -16,7 +16,10 @@ on:
     branches: [ master ]
     paths-ignore: *docs-only
   # The whole UI suite on macOS: a push runs only its :os-specific tests
-  # there (ui-tests, below). Nightly at 09:00 UTC, and from the Actions tab.
+  # there (ui-tests, below). Nightly at 09:00 UTC, and on demand: from the
+  # Actions tab, or on any branch with `gh workflow run build-and-test.yml
+  # --ref <branch>`, which the integrator's gate uses to run the unit, UI
+  # and dev-mode suites on a branch before it merges.
   schedule:
     - cron: '0 9 * * *'
   workflow_dispatch:
@@ -193,7 +196,7 @@ jobs:
     # quoting works in bash and pwsh (clojure.exe on Windows).
     - name: Run add-on loader tests
       if: ${{ !cancelled() && matrix.shard == 1 && matrix.platform != 'linux' }}
-      run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test
+      run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test --times-file test-results/test-times-addons.tsv
 
     # Dev mode (the :dev alias: -Dlaser-show.dev=true, dev/ and cljfx.dev)
     # checks every render against cljfx.dev's specs and dev/'s corrections
@@ -204,18 +207,19 @@ jobs:
     # docs test's clj-async-profiler calls (docs/PROFILING.md), which it
     # skips without :dev. Once, in Linux's first shard (whose cache key says
     # -dev, above), each step in its own JVM. They run even when the UI
-    # tests failed.
+    # tests failed. Each runner writes its times to a file of its own, so
+    # the UI tests' test-times.tsv isn't overwritten.
     - name: Run dev-mode unit tests
       if: &dev-mode ${{ !cancelled() && matrix.shard == 1 && matrix.platform == 'linux' }}
-      run: clojure -M:dev:linux:test:test-ui-headless -n laser-show.renderer-wiring-test -n laser-show.output-watch-test -n laser-show.probe-test -n laser-show.docs-test
+      run: clojure -M:dev:linux:test:test-ui-headless -n laser-show.renderer-wiring-test -n laser-show.output-watch-test -n laser-show.probe-test -n laser-show.docs-test --times-file test-results/test-times-dev-unit.tsv
 
     - name: Run dev-mode inspector test
       if: *dev-mode
-      run: clojure -M:dev:linux:test-ui:test-ui-headless -v laser-show.ui-test.menu-bar-test/renderer-inspector-is-dev-only-test
+      run: clojure -M:dev:linux:test-ui:test-ui-headless -v laser-show.ui-test.menu-bar-test/renderer-inspector-is-dev-only-test --times-file test-results/test-times-dev-inspector.tsv
 
     - name: Run dev-mode Settings tests
       if: *dev-mode
-      run: clojure -M:dev:linux:test-ui:test-ui-headless -n laser-show.ui-test.settings-test
+      run: clojure -M:dev:linux:test-ui:test-ui-headless -n laser-show.ui-test.settings-test --times-file test-results/test-times-dev-settings.tsv
 
     - name: Upload UI test results and screenshots
       if: failure()
@@ -223,6 +227,17 @@ jobs:
       with:
         name: ui-test-results-${{ matrix.platform }}-${{ matrix.shard }}
         path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14
+
+    # Each test's time (laser-show.test-runner), on every run, red or green:
+    # gh run download <run> -p 'test-times-*' gets every OS and shard.
+    - name: Upload test times
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-times-${{ matrix.platform }}-${{ matrix.shard }}
+        path: test-results/test-times*.tsv
         if-no-files-found: ignore
         retention-days: 14
 
@@ -275,7 +290,17 @@ jobs:
       run: clojure -M:linux:test:test-ui-headless
     
     - name: Run integration tests
-      run: clojure -M:linux:test-integration:test-ui-headless
+      run: clojure -M:linux:test-integration:test-ui-headless --times-file test-results/test-times-integration.tsv
+
+    # Each test's time, as the UI jobs upload theirs
+    - name: Upload test times
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-times-unit
+        path: test-results/test-times*.tsv
+        if-no-files-found: ignore
+        retention-days: 14
 
     # Build application (platform-specific JAR). AOT-compiling laser-show.app
     # loads JavaFX classes, so run under Xvfb like the release workflow does.
