@@ -187,10 +187,13 @@
    a half with no fit is left out. A fit moves every point, and the dark
    points of a jump with the points they are at, so fitting each frame and
    joining them makes the points that joining and then fitting does, and
-   the frames of all of a laser's cues can be joined at once."
+   the frames of all of a laser's cues can be joined at once. A plan with
+   nothing on either half gives its :whole itself, uncopied."
   [plan fits]
-  (let [half (fn [k] (when-let [fit (get fits k)] (mapv #(fit-region % fit) (get plan k))))]
-    (into (or (half :L) []) cat [(:whole plan) (half :R)])))
+  (if (and (empty? (:L plan)) (empty? (:R plan)))
+    (:whole plan)
+    (let [half (fn [k] (when-let [fit (get fits k)] (mapv #(fit-region % fit) (get plan k))))]
+      (into (or (half :L) []) cat [(:whole plan) (half :R)]))))
 
 (defn build
   "plan's frame: each bucket joined, :L and :R fitted into fits' halves
@@ -216,7 +219,10 @@
         (let [regions (:regions out)
               split? (boolean (and regions (tagged-apart? (into [] cat per-cue))))
               plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)]
-          (cond-> {:frame (or (frames/concatenate-frames (into [] (mapcat #(pieces % regions)) plans)) [])
+          (cond-> {:frame (or (frames/concatenate-frames (if (== 1 (count plans))
+                                                           (pieces (nth plans 0) regions)
+                                                           (into [] (mapcat #(pieces % regions)) plans)))
+                              [])
                    :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
             (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true)))))))
 

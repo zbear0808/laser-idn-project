@@ -308,6 +308,19 @@
     (is (= [(join (fit A L1) B) 1] (draws [(cue [0 0] {:auto/left A}) (cue [1 0] {:all B})] r :p1))
         "each cue built, then joined")))
 
+(deftest lone-whole-picture-is-not-copied-test
+  (let [pieces #'compose/pieces
+        whole [A B]]
+    (doseq [[label fits] [["a laser with halves" (get-in (routing (rig-state 1)) [:outputs :p1 :regions])]
+                          ["a laser without" nil]]]
+      (testing label
+        (is (identical? whole (pieces {:L [] :whole whole :R []} fits)) "no halves in the plan: its :whole itself")
+        (is (= [(fit A L1) A B] (pieces {:L [A] :whole whole :R []} (get-in (routing (rig-state 1)) [:outputs :p1 :regions])))
+            "a half in the plan: the fitted half, then the whole")))
+    (let [r (routing (rig-state 1))]
+      (is (identical? A (:frame (compose/projector-frame [(cue {:all A})] r :p1)))
+          "one cue, one whole picture: the laser's frame is that frame"))))
+
 (deftest nothing-reaches-the-laser-is-nil-test
   (let [state (rig-state 2 :groups {1 [:graphics]})
         r (routing state)]
