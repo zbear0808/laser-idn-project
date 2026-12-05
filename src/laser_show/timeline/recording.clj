@@ -421,49 +421,103 @@
         (- (double beats) (/ (* (double bpm) age) 60000.0)))
       (double beats))))
 
+(defn- loop-brace
+  "The loop's brace of show, [start end], read whether the loop is on or
+   off: its :start and :duration finite numbers, the duration positive
+   (AGENTS.md, Bad values); nil without one."
+  [show]
+  (let [{:keys [start duration]} (:loop show)
+        s (cue-timing/finite start)
+        d (cue-timing/finite duration)]
+    (when (and s d (pos? (double d)))
+      [(double s) (+ (double s) (double d))])))
+
+(defn- record-mode
+  "How Record finds show at key k in state: :waiting (the clock chases it),
+   :paused, :playing, or :stopped (a show held by the transport's Stop
+   counts as stopped, in the dark too)."
+  [state show k]
+  (let [intent (get-in state [:playback :active-cues k])
+        playing? (true? (get-in state [:playback :playing?]))
+        dark? (and (true? (get-in state [:vibe-runtime :blackout?])) (not playing?))
+        held? (and intent (not playing?) (not (:paused? intent)) (not dark?))]
+    (cond
+      (playback/chases? show) :waiting
+      (and intent (:paused? intent)) :paused
+      (and intent (some? (:run intent)) (not held?)) :playing
+      :else :stopped)))
+
+(defn record-reads-position?
+  "Does Record of show-id in state need where the show is from the clock,
+   the runs a capture read gives (:show-clock/read :capture?): Punch on,
+   the loop off and the show playing or paused, so that start-plan can
+   refuse when it is past the brace (punch-refusal)."
+  [state show-id]
+  (let [show (get-in state (shows/show-path show-id))]
+    (boolean (and show (get-in state [:recording :settings :punch?])
+                  (not (:enabled? (:loop show)))
+                  (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
+
+(defn- ruler-label
+  "beat as the ruler labels the beat it is in: 7 for a bar's first beat,
+   6.3 for its third."
+  [beat]
+  (let [b (long (Math/floor (+ (double beat) 1e-9)))
+        in-bar (inc (mod b 4))]
+    (if (= 1 in-bar) (str (inc (quot b 4))) (str (inc (quot b 4)) "." in-bar))))
+
+(defn- punch-refusal
+  "Why Record with Punch on can record nothing, or nil (the integrator's
+   ruling on 02 §7.3, 2026-12-05): the show has no usable brace, or the
+   loop is off and playback is at or past the brace's end (position: the
+   cursor, or a playing show's beat)."
+  [brace loop-on? position]
+  (cond
+    (nil? brace) "Punch records only inside the loop brace, and this show has none: set the loop, or turn Punch off."
+    (and (not loop-on?) (number? position) (>= (double position) (double (second brace))))
+    (str "Punch records only inside the loop brace, and playback is past it: move the cursor before bar "
+         (ruler-label (second brace)) ", or turn Punch off.")))
+
 (defn start-plan
   "Record for show-id in state, at clock ({:beats :running? :now-ms}, the
-   global clock's from :show-clock/read), with opts {:input-time (the
-   press's, which dates the count-in's bar line back) :t (when Record was
-   pressed, on the wall clock; default the input's) :session-id :run
-   :quantize :master-cell}: {:state} with the session made and the show's intent
+   global clock's from :show-clock/read; a capture read's, with its :runs,
+   when record-reads-position?), with opts {:input-time (the press's,
+   which dates the count-in's bar line back) :t (when Record was pressed,
+   on the wall clock; default the input's) :session-id :run :quantize
+   :master-cell}: {:state} with the session made and the show's intent
    written as 02 §7.1 has it, or {:refusal text}. A stopped show starts at
    the cursor's bar on the next bar line of the beat squares, after the
    count-in; a playing one records from now; a paused one resumes; a
-   chased one waits for its deck. With Punch on, the pass opens at the
-   loop's brace, on or off, and with the loop off punches out at its end
-   (02 §7.3). In the dark the show counts in and runs undrawn: Record
-   never lights the output."
+   chased one waits for its deck. With Punch on, passes lie inside the
+   loop's brace, loop on or off, and with the loop off a pass punches out
+   at its end (02 §7.3); Record refuses Punch that can record nothing
+   (punch-refusal); a chased show ignores Punch, its deck deciding. In the
+   dark the show counts in and runs undrawn: Record never lights the
+   output."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
   (let [show (get-in state (shows/show-path show-id))
-        rts (when show (routes show (armed state show-id)))]
-    (if-let [why (refusal state show show-id rts)]
+        rts (when show (routes show (armed state show-id)))
+        k (shows/play-key show-id)
+        settings (merge default-settings (get-in state [:recording :settings]))
+        intent (get-in state [:playback :active-cues k])
+        mode (when show (record-mode state show k))
+        chased? (= :waiting mode)
+        brace (when show (loop-brace show))
+        loop-on? (boolean (and brace (:enabled? (:loop show))))
+        raw-cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
+        position (case mode
+                   :stopped raw-cursor
+                   (:playing :paused) (cue-timing/finite (get-in clock [:runs (:run intent) :accumulated-beats]))
+                   nil)]
+    (if-let [why (or (refusal state show show-id rts)
+                     (when (and (:punch? settings) (not chased?)) (punch-refusal brace loop-on? position)))]
       {:refusal why}
-      (let [k (shows/play-key show-id)
-            settings (merge default-settings (get-in state [:recording :settings]))
-            bpm (double (or (get-in state [:timing :bpm]) 120.0))
-            intent (get-in state [:playback :active-cues k])
+      (let [bpm (double (or (get-in state [:timing :bpm]) 120.0))
             playing? (true? (get-in state [:playback :playing?]))
-            dark? (and (true? (get-in state [:vibe-runtime :blackout?])) (not playing?))
-            {:keys [enabled? start duration]} (:loop show)
-            loop-on? (and enabled? (number? start) (number? duration))
-            ;; Punch reads the brace with the loop off too: a switched-off
-            ;; loop keeps it (02 §7.3)
-            brace-start (cue-timing/finite start)
-            brace-length (cue-timing/finite duration)
-            punch (when (and (:punch? settings) brace-start brace-length (pos? (double brace-length)))
-                    [(double brace-start) (+ (double brace-start) (double brace-length))])
-            cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
-            cursor (if (and loop-on? (or (< cursor (double start)) (>= cursor (+ (double start) (double duration)))))
-                     (double start)
-                     cursor)
-            chased? (playback/chases? show)
-            held? (and intent (not playing?) (not (:paused? intent)) (not dark?))
-            mode (cond
-                   chased? :waiting
-                   (and intent (:paused? intent)) :paused
-                   (and intent (some? (:run intent)) (not held?)) :playing
-                   :else :stopped)
+            punch (when (and (:punch? settings) (not chased?)) brace)
+            cursor (if (and loop-on? (or (< raw-cursor (first brace)) (>= raw-cursor (second brace))))
+                     (first brace)
+                     raw-cursor)
             g (zone-maps-press-beats clock input-time bpm)
             G (when (= :stopped mode) (count-in-beat g bpm (:running? clock) (:count-in settings)))
             run (or run (random-uuid))
@@ -646,10 +700,11 @@
   (let [restart (-> state :playback :requests :restart)]
     (and (some? last) (not= (:id restart) (:restart-id last)) (not= :all (:keep restart)))))
 
-(defn- loop-of [show]
-  (let [{:keys [enabled? start duration]} (:loop show)]
-    (when (and enabled? (number? start) (number? duration) (pos? (double duration)))
-      [(double start) (+ (double start) (double duration))])))
+(defn- loop-of
+  "show's loop [start end] while it is on, or nil (loop-brace)."
+  [show]
+  (when (:enabled? (:loop show))
+    (loop-brace show)))
 
 (defn- wall-offset
   "o, the wall clock less the clock's now-ms (02a §3), or nil without a
