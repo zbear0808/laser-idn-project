@@ -55,6 +55,8 @@
       (events/dispatch! {:event/type :file/save})
       (ui/wait-for! #(= show (get-in (state/get-raw-state) [:project :current-file])))
       (ui/wait-for! #(some? (get-in (state/get-raw-state) [:project :last-saved])))
+      ;; The save's turn has run all its effects, a remember too
+      (events/flush!)
       (is (not (.exists recent)) "a save in a test app remembers nothing")
       (finally (io/delete-file show true)))))
 

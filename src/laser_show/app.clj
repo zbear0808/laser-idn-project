@@ -478,7 +478,7 @@
    says which folder Settings → Add-ons shows and installs into: that one,
    else output.addons/addons-dir (a temp folder in tests, test_runner.clj).
    :registries/published puts the effects and modulators in app state, as
-   app/start! does. initial-state nil is the starter state.
+   app/start! does. initial-state nil is the default show (starter-state).
 
    Once the app is mounted, test-mode? is true, until start! or stop!."
   ([]

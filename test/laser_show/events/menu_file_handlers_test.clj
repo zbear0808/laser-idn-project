@@ -1059,6 +1059,32 @@
     (is (not (contains? (files/handle {:event/type :project/mark-clean :state s :time 1}) :recent/remember))
         "marked clean without a file written")))
 
+(deftest save-remembers-before-what-waited-for-it-test
+  (testing "the effects run in the map's order after :state (events.core/state-first), and :dispatch runs inline"
+    (let [s (assoc-in document-state [:recent :path] recent-path)
+          result (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
+                                :then {:event/type :file/exit :force? true}})]
+      (is (= [:state :recent/remember :dispatch] (vec (keys result)))
+          "Exit's then would end the app before the show was remembered"))))
+
+(deftest save-then-open-remembers-the-opened-show-first-test
+  (io/delete-file recent-path true)
+  (let [other "test-output/menu-file-handlers-parked.zip"
+        abs #(str (.normalize (.toAbsolutePath (.toPath (io/file %)))))]
+    (try
+      (persistent/write-project! other (zip-contents-of document-state))
+      (state/reset-state! (-> document-state
+                              (assoc-in [:recent :path] recent-path)
+                              (assoc-in [:project :current-file] test-file)))
+      ;; The unsaved-changes dialog's Save, with the Open it parked
+      (events/event-handler {:event/type :file/save :then {:event/type :file/open-result :file-path other}})
+      (is (= other (get-in (state/get-raw-state) [:project :current-file])) "the parked Open ran")
+      (is (= [(abs other) (abs test-file)] (:projects (recent-file/read-file recent-path)))
+          "the show open now is the one start reopens")
+      (finally
+        (io/delete-file other true)
+        (io/delete-file recent-path true)))))
+
 (deftest no-recent-path-remembers-nothing-test
   (is (nil? (get-in document-state [:recent :path])) "start-test! and unit tests: no recent.edn")
   (is (not (contains? (menu/handle {:event/type :file/project-loaded :file-path test-file
