@@ -65,10 +65,13 @@
                   ;; (719,640 -> 626,485: its effects and generators box less)
                   :tick-capture 626485
                   ;; One laser's frame of a tick (04 #14): counted on macOS
-                  ;; arm64 (Homebrew 25.0.5) only, 2026-12-03
-                  :projector-frame 11946
-                  :projector-frame-blocked 42450
-                  :projector-frame-pin 151210
+                  ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
+                  ;; lowered on macOS arm64 alone at frame-copying phase 5,
+                  ;; 2026-12-04 (a laser's lone picture uncopied: 12,570 ->
+                  ;; 10,466, the other three 2,104 B each)
+                  :projector-frame 10466
+                  :projector-frame-blocked 40346
+                  :projector-frame-pin 149106
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
-                  :projector-frame-limit 102914}}
+                  :projector-frame-limit 100810}}

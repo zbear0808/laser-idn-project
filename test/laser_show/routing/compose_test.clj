@@ -281,6 +281,24 @@
         "zones by index, then single refs by namespace and name, then vector keys ref by ref (a key that starts another first)")
     (is (= (sort-by compose/key-order ks) (sort-by compose/key-order (reverse ks))))))
 
+(deftest compare-keys-is-key-order-test
+  (let [rng (java.util.Random. 5)
+        refs [:zone/a :zone/b :zone/z :zone/aa :zone/zz :zone/abc :all :graphics :auto/left :auto/right
+              :auto.laser/p1 :auto.laser/p10 :zone :zone/A1 :other/a "str" 7]
+        pick #(nth refs (.nextInt rng (count refs)))
+        k (fn [] (case (.nextInt rng 3)
+                   0 (pick)
+                   1 (vec (repeatedly (.nextInt rng 4) pick))
+                   (vec (repeatedly (inc (.nextInt rng 2)) pick))))
+        ks (vec (repeatedly 400 k))]
+    (doseq [a (take 200 ks) b ks]
+      (is (= (Integer/signum (int (compare (compose/key-order a) (compose/key-order b))))
+             (Integer/signum (int (compose/compare-keys a b))))
+          (pr-str a b)))
+    (is (= (sort-by compose/key-order ks) (compose/in-key-order identity ks)))
+    (is (= [:all] (compose/in-key-order identity [:all])))
+    (is (nil? (compose/in-key-order identity nil)))))
+
 (deftest fit-region-test
   (is (= [[0.5 0.75 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [-0.25 0.0 1.0 1.0 1.0]]
          (compose/fit-region [[1.0 1.0 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] [-0.25 0.0 0.75]))
@@ -307,6 +325,19 @@
     (is (= [(join B A) 0] (draws [(cue [1 0] {:all B}) (cue [0 0] {:all A})] r :p1)))
     (is (= [(join (fit A L1) B) 1] (draws [(cue [0 0] {:auto/left A}) (cue [1 0] {:all B})] r :p1))
         "each cue built, then joined")))
+
+(deftest lone-whole-picture-is-not-copied-test
+  (let [pieces #'compose/pieces
+        whole [A B]]
+    (doseq [[label fits] [["a laser with halves" (get-in (routing (rig-state 1)) [:outputs :p1 :regions])]
+                          ["a laser without" nil]]]
+      (testing label
+        (is (identical? whole (pieces {:L [] :whole whole :R []} fits)) "no halves in the plan: its :whole itself")
+        (is (= [(fit A L1) A B] (pieces {:L [A] :whole whole :R []} (get-in (routing (rig-state 1)) [:outputs :p1 :regions])))
+            "a half in the plan: the fitted half, then the whole")))
+    (let [r (routing (rig-state 1))]
+      (is (identical? A (:frame (compose/projector-frame [(cue {:all A})] r :p1)))
+          "one cue, one whole picture: the laser's frame is that frame"))))
 
 (deftest nothing-reaches-the-laser-is-nil-test
   (let [state (rig-state 2 :groups {1 [:graphics]})

@@ -837,7 +837,9 @@
                  engines compose from) :engine-inputs (multi-engine/engine-inputs: each
                  laser's calibration and safety zone, the test pattern, Identify, BLACKOUT
                  and the tick's wall clock, all from the tick's read of app state)
-                 :projector-ctx :preview (delay …) :render-us
+                 :projector-ctx :composed {pid (delay …)} (frame-service/laser-frames:
+                 each laser's composed and fit-guarded frame, which its engine and
+                 its preview cell share) :preview (delay …) :render-us
                  :recording (the runtime's :recording: a session's passes and
                  stamps, its :state :count-in, :waiting or :recording and
                  :count-in-at, for the editor's overlay and readout; nil without one)}."}

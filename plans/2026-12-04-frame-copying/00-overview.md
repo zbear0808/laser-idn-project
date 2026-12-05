@@ -1,6 +1,6 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
-**Status:** In progress (phase 1 merged, `b3a22dc8`; phases 2–4 built and integrated on `frame-copying/integration`, 2026-12-04; phase 5 next, 6–8 Future)   **Last verified against:** `31ba1f0d` (master)
+**Status:** Future (phase 1 merged, `b3a22dc8`; phases 2–4 merged, `6cc63379`; phase 5 merged, `a3c8a8c8`, 2026-12-04; 6–8 Future, waiting on §11's Q7–Q9)   **Last verified against:** `a3c8a8c8` (master)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (primitive points, then frames), phase 7 (a GC probe) and phase 8 (the preview's drawing) are Future.
@@ -19,11 +19,13 @@ The owner answered §11 on 2026-12-04: "go with your recommendations" (§11 has 
 
 Phase 1 merged into master (`b3a22dc8`, 2026-12-04). On real data (§4.2: the seven fixture shows, a busy 12-laser show built from the app's presets, the running app) it changes no frame. With all of a fixture show's cues playing, the engines run 6–17 % faster under G1. The busy show's tick allocates 20–24 % less and runs 9 % faster (the median of 5 rounds). The running app shows no change in time beyond noise, at a light load where phase 1's stages have little to do. Four research reports designed phases 2, 3, 6 and 7 and prototyped 2 and 3 (§4.3, `research/`). They found two small faults in phase 1 (§4.3, "Phase 1 follow-ups"), and that §1.3's slow ZGC came from the probe, not from ZGC.
 
-Phases 2–4 are built, reviewed and integrated on `frame-copying/integration` with master `31ba1f0d`, and the full suites passed on that tree (As built, "Phases 2–4"). On the scorecard the tick allocates 64 % less, a frame a clipping limit cuts 93 % less, a blocked area's 98 % less, and the encoder 95 % less; every frame, packet and contact sheet is as before.
+Phases 2–4 were built, reviewed and integrated on `frame-copying/integration`, the full suites passed on that tree, and it was merged into master as `6cc63379` (As built, "Phases 2–4"). On the scorecard the tick allocates 64 % less, a frame a clipping limit cuts 93 % less, a blocked area's 98 % less, and the encoder 95 % less; every frame, packet and contact sheet is as before. Nothing has measured the running app since (Q5, phase 6).
 
-**Next is** the owner's merge of `frame-copying/integration` into master, then phase 5, its first commit follow-up 2 (§10). The owner's answers to §11's new questions (Q7–Q9) decide phases 6–8 and the app's GC flags.
+Phase 5 was built on `frame-copying/5` and merged into master as `a3c8a8c8` (As built, "Phase 5"): a lone picture uncopied, the master view one join, the keys sorted with a comparator that builds no tuples (not the plan's metadata, which a later `assoc` could leave stale), and each laser composed once a tick for its engine and its preview cell (the snapshot's `:composed`, its design reviewed first). Every frame and contact sheet is as before.
 
-Read first: §1's table, then §4.2 and §4.3.
+**Next:** the owner's answers to §11's Q7–Q9 decide phases 6–8 and the app's GC flags; Q7's precondition (phases 2–4 landed) holds, and so does Q9's (phase 5). Phase 6 also waits for the running app to be measured (Q5).
+
+Read first: §1's table (the stages before phases 2–4; As built has them after), then §4.2 and §4.3.
 
 ## 1. Current behaviour: every copy of a frame (file:line at `b3a22dc8`)
 
@@ -220,7 +222,10 @@ Four research agents (2026-12-04), each in a worktree of `b3a22dc8`, designed ph
 #### Phase 1 follow-ups (found on real data, §4.2)
 
 1. **`t/unit` (`types.clj:131`) boxes.** `cond`'s last clause expands to `(if :else v nil)`, an Object, so a `^double` fn that ends in `:else v` boxes v on its way out. `update-point-rgb` (`:139`) allocates 224 B a call, not 152 (`research/phase2-effects/rgb_boxing.clj`; `p2_cond.clj` times `unit` alone). With escape analysis off, Hue Shift, Saturation and Set Hue are 1–8 % heavier than before phase 1 and Blackout 45 %; with the app's flags C2 removes it. Nested `if`s fix it, and make `unit`'s and `update-point-rgb`'s docstrings true. Phase 2's first commit. The same `cond` is in `output/sample_format.clj:49` (phase 4) and `modulator_evaluators.clj:624` (phase 2).
-2. **`compose/pieces` (`compose.clj:184`) copies a laser's one picture.** It copies `(:whole plan)` into a new vector, and `projector-frame` (`:219`) copies every plan's pieces into another: +624 B a laser frame (the scorecard's projector-frame 11,946 → 12,570 and projector-frame-blocked +624, both trees re-run), +2–3 % of the engines' bytes on single-cue shows. The fix: `pieces` gives `(:whole plan)` itself when `fits` has neither half, and `projector-frame` takes a lone plan's pieces as they are. Expected: the 624 B, unverified. Phase 5's first commit.
+2. **`compose/pieces` (`compose.clj:184`) copies a laser's one picture.** It copies `(:whole plan)` into a new vector (`:193`, `(into (or (half :L) []) cat [(:whole plan) (half :R)])`), and `projector-frame` (`:202`) copies every plan's pieces into another (`:219`, `(into [] (mapcat #(pieces % regions)) plans)`): +624 B a laser frame (the scorecard measured projector-frame 11,946 → 12,570 and projector-frame-blocked +624, both trees re-run), +2–3 % of the engines' bytes on single-cue shows. `scorecard.edn:69` still holds 11,946: 12,570 passes only because the check allows 115 %.
+   - **The fix:** `pieces` gives `(:whole plan)` itself when the *plan's* `:L` and `:R` are both empty, and `projector-frame` hands a lone plan's pieces to `concatenate-frames`, which already returns a lone frame as it is (`frames.clj:15`).
+   - **Not "when `fits` has neither half",** as this plan first said (corrected 2026-12-04): `fits` is the laser's `:regions`, and every laser with room for halves has them (`rig.clj:504`, `:regions (halves p w)`), the scorecard's bench laser among them, so that test would almost never hold and the 624 B would stay.
+   - Expected: projector-frame back to about 11,946, at its baseline, so `scorecard.edn` needs no edit unless it falls below 85 % of it; unverified. 5–8 lines; `compose_test.clj`'s `cues-join-in-their-order-test` (`:304`), `plan-points-equal-the-built-frame-test` (`:325`) and `composition-invariants-test` (`:407`) cover `pieces` through `build` and `plan-points`. Phase 5's first commit.
 
 #### Phase 2: effects without boxing
 
@@ -283,12 +288,16 @@ The scorecard, re-run: `:projector-frame-blocked` 2,737,969 → 107,553 (42,481 
 #### Phases 4 and 5
 
 - **Phase 4: `plans/2026-12-02-encode-garbage.md` as it stands.** This plan measured its stage at 784 KB a realistic tick (escape analysis off) and 398 MB at stress. Its change 2 is in `idn/frame_rules.clj` (on the safety list, a refactor the list leaves free; `Safety-reviewed:` all the same). `output/sample_format.clj:49`'s `clamp` ends in `cond`'s `:else` and boxes, as `unit` did (follow-up 1): one more item for its list.
-- **Phase 5, `laser-show.services.frame-service`, `laser-show.routing.compose`** (existing): what every laser recomputes once per tick.
-  - Each cue's keys in key order (`compose.clj:43`): sort them once at the render, into the zone frames' metadata, instead of in `contributions` for every laser.
-  - The preview's laser cells compose again on the UI thread (`frame_service.clj:579`): take the engine's frame instead.
-  - The preview's master view joins each cue, then the cues (`frame_service.clj:576`): one join instead, as P2 does for a laser.
-  - Expected: small. `key-order` and `ref-order` were 5.8 % of a cue-warnings run and 1 % of compose (the handoff's profile); the master view's joins are 7 KB a realistic tick and 761 KB at stress.
-  - Its first commit is follow-up 2.
+- **Phase 5, `laser-show.services.frame-service`, `laser-show.routing.compose`, `laser-show.services.show-clock`, `laser-show.backend.multi-engine`** (existing): what every laser recomputes once per tick. Re-checked on `6cc63379`: `compose.clj` and `multi_engine.clj`'s compose path are as phase 1 left them; `frame_service.clj` only moved down the file (the replay and recording merges). In commit order:
+  1. **Follow-up 2** (above).
+  2. **The master view joins each cue, then the cues** (`preview-data`, `frame_service.clj:701`; the join at `:717`, `(concatenate-frames (u/keepv #(concatenate-frames (vec (vals (:zone-frames %)))) cues))`): one join over every cue's zone frames, as P2 does for a laser. A join of joins is the join of their frames (§7), so the points are the same. 1–3 lines; `frame_service_test.clj` covers it.
+  3. **Each cue's keys sorted for every laser:** `contributions` (`compose.clj:73`) sorts by `key-order` (`:43`) at `:88`, once a cue and laser in `projector-frame`, `split-sides?` (`:119`), `cue-points` (`:223`) and `cue-warnings` (`:274`, called from `show_clock.clj:197`), and again in the preview. `ref-frames` (`frame_service.clj:680`) sorts the same keys at `:692`. Sort them once at the render, into the zone frames' metadata, which `render-frames` (`frame_service.clj:598`) already builds at `:660`. But that metadata is attached only when `:item-points` or `:zone-steps` is there, and the dark path returns `{}` (`:595`), so every reader keeps a fallback: sort when the order is missing. 15–25 lines; low to medium risk, as a later rebuild of the map could drop the metadata and the fallback would hide it (a test checks the order is there on the render's output).
+  4. **The preview's laser cells compose again:** `preview-data`'s `:projector-frames` (`frame_service.clj:722`) are delays running `compose/projector-frame` and `fit-guard/guard`, made for the tick at `show_clock.clj:355` and forced on the FX thread through `cell-points` (`views/components/preview.clj:160`), only while a laser's cell is shown.
+     - **The engine's frame can't be taken as it is,** as this plan first said: `show-frame` (`multi_engine.clj:214`) calibrates and clips it (`:233`–`:245`) and the preview shows it before calibration; and an engine composes nothing when the laser has no engine (streaming off, no host), when nothing is playing, or in test-pattern mode (`projector-frame`, `:187`, `:210`–`:212`), where the preview still shows its frame. Engines also call their provider again for a keepalive resend of the same tick.
+     - **The design:** NEW `:composed` in the tick's snapshot, `{pid (delay {:frame :regions :no-room? :fit})}`, built in `tick!` beside `:preview` (`show_clock.clj:355`); `show-frame` and `preview-data` both read it, and whichever thread asks first pays (a `delay` runs its body once, under its lock). 30–50 lines in `show_clock.clj`, `multi_engine.clj` and `frame_service.clj`; medium risk, because the engines and the preview then share one value.
+     - Tests that change: `frame_service_test.clj:508` (`preview-projector-frames-are-what-the-engine-composes-test`, which checks the delay isn't forced), `preview_test.clj:13` (`cell-points-test`), `contact_sheet.clj:369`, and the scorecard's `b-projector-frame` (`scorecard_test.clj:434`), whose hand-made tick needs the new key.
+     - **Built otherwise** (2026-12-04, As built "Phase 5"): metadata on the zone frames survives an `assoc`, so a later change to the map would leave its order stale and drop a key from a laser with no error. A comparator, `compose/compare-keys`, that compares two keys as `key-order` does without building its tuples got about 80 % of what no sort at all saves, with nothing new in the data.
+  - Expected: small. `key-order` and `ref-order` were 5.8 % of a cue-warnings run and 1 % of compose (the handoff's profile); the master view's joins are 7 KB a realistic tick and 761 KB at stress; item 4 saves a laser's compose and guard on the FX thread while its cell is shown. All unverified until counted.
 
 #### Phase 6, Future: points of five doubles, then frames (a design spike, Q5, Q8)
 
@@ -302,10 +311,12 @@ The research (`research/phase6-points/`) measured seven representations (§9.1 h
 
 1. **First, the deftype point,** about 150 lines, implementing `IPersistentVector`, `IFn`, `ILookup`, `IHashEq` and `java.util.List`.
    - **It behaves as a vector:** it passed every check of `fc_behaviour.clj`: `=` and hashes against vector literals, `nth`, `get`, destructuring, `subvec`, `peek`, `vector?`, transients and compose's joins, the safety stage, and byte-identical IDN packets.
-   - **Makers change at once,** because a read site that sees two point types boxes (60 B a point with two types, 90 with four). That covers `types.clj`'s four makers (35 calls: `make-point` 9, `blanked-point` 9, `update-point-xy` 7, `update-point-rgb` 10) and the 14 point literals (`safety.clj` 3, `test_pattern.clj` 6, one each in `frame_rules.clj`, `frames.clj`, `compose.clj`, `fit_guard.clj` and `calibration.clj`).
-   - **Readers:** an accessor at the 34 `nth` and `get` reads (`fit_guard.clj` 16, `frame_rules.clj` 7, `output/sample_format.clj` 5, `compose.clj` 5, `preview.clj` 1). The 110 `(p t/X)` reads in 9 files stay.
+   - **Makers change at once,** because a read site that sees two point types boxes (60 B a point with two types, 90 with four). Recounted on `6cc63379`, the same as at `b3a22dc8`: `types.clj`'s four makers (35 calls: `make-point` 9, 8 of them in `generators.clj`; `blanked-point` 9, all in `generators.clj`; `update-point-xy` 7, 6 in `shape.clj` and 1 in `calibration.clj`; `update-point-rgb` 10, 6 in `color.clj` and 4 in `intensity.clj`), `t/clamp-point-xy` passed as a fn 3 times (`effects.clj:443`, `:478`, `frame_service.clj:659`), and about 14 point literals (`safety.clj` 3: `:265`, `:270`, `:290`; `test_pattern.clj` 3 literals and 3 `(into [x y] colour)` at `:45`, `:59`, `:72`; one each at `frame_rules.clj:33`, `frames.clj:13`, `compose.clj:180`, `fit_guard.clj:216` and `calibration.clj:58`).
+   - **Readers:** an accessor at the 35 `nth` and `get` reads (`fit_guard.clj` 17, `frame_rules.clj` 7, `output/sample_format.clj:185`–`:189` 5, `compose.clj:177`–`:180` 5, `preview.clj:57` 1), and in `effects/at` (`effects.clj:591`), which reads `(pt t/X)` inside every effect phase 2 migrated. The `(p t/X)` reads stay: 84 in 9 files and 10 in `types.clj` (110 before phase 2; `safety.clj` 22, `color.clj` 15, `shape.clj` 14, `intensity.clj` 9, `calibration.clj` 7, `effects.clj`, `idn/stream.clj` and `idn/output_config.clj` 5 each, `frames.clj` 2).
    - **Measured** with only the makers swapped, before phase 2 (`fc_spike_probe.clj`): chain-1fx 208,315 → 112,314 (−46 %), chain-4fx −6 %, calibration and projector-frame-pin −13 %. With escape analysis on (one JVM each, indicative): chain-4fx −50 %, and the tick 6.03 → 3.67 MB (−39 %).
-   - The point is a vector, so C-1 (`docs/OUTPUT_DRIVERS.md:140`) holds. Needs phase 2's inline `make-point`, and Q8.
+   - **Phase 2 took much of that gain:** chain-1fx is 115,394 on master without a new point type, and `make-point`'s +120 B of boxed arguments is gone (its `:inline`, `types.clj:114`; the effects and generators call the makers with primitive doubles). What step 1 still saves is a point's 200 B → 56 B where one is made; **not measured against phase 2:** re-run `fc_spike_probe.clj` on master before Q8 is asked in earnest.
+   - **What phase 2 changes for it:** a deftype with `^double` fields boxes nothing behind the makers' primitive arguments; the swap is in both `make-point`'s `:inline` expansion and its body, so code compiled before it keeps the old maker (a fresh JVM, not a REPL redefinition); `t/unit-box`'s shared 0.0 and 1.0 have no use once the fields are primitive, and go; `effects-pin-test`'s copies of the old makers still hold, as the new point is `=` to a vector.
+   - The point is a vector, so C-1 (`docs/OUTPUT_DRIVERS.md:140`) holds. Needs Q8, and a measurement in the running app after phases 2–4 (Q5: none yet). Size: the deftype (about 150 lines), about 50 maker sites, 35 reads moved to an accessor and `effects/at`, a pin for the two safety-list files: about 15 files and 300–500 changed lines.
 2. **Second, frames as `double[5n]`,** on one engine stage chain behind a conversion, built on step 1's accessors, with each stage measured first (§1.4's lesson). It is 6.7× faster on a static effect, but a read through `nth` costs 144 B a point, compose's joins break on `transient`, and about 20 files change.
 
 #### Phase 7, Future: the GC choice (a probe, Q6, Q7)
@@ -321,6 +332,7 @@ The research (`research/phase7-gc/`) timed fresh frames, as the engines get them
 
 - **Pauses** (at 15–20× the app's allocation rate): ZGC under 1 ms; G1 up to 5.0–5.6 ms (47–54 at stress), Parallel 3.8–5.5 (75), Serial 6–10 (122–131).
 - **Where ZGC's extra time goes:** the allocating stages. The guard, sanitize and encode run 13–26 % slower than under G1 at the same pointer width. Its load barrier adds two instructions on aarch64, and barrier slow paths were 0.2–0.8 % of the CPU profiles. ZGC has no compressed pointers, so references are 8 bytes and a point is 232 B.
+- **The flags on `6cc63379`:** `deps.edn` `:laser-show` sets `-XX:+UseZGC` (`:42`), `-XX:NewRatio=1` (`:43`) and `-XX:CompileThresholdScaling=0.1` (`:45`); `:dev` sets no collector (`:88` is its `CompileThresholdScaling`), so `clj -M:dev:laser-show` runs `:laser-show`'s. The release's jpackage list (`release.yml:198`–`:204`) is `-Xmx2048m`, ZGC, `NewRatio=1` and `CompileThresholdScaling=0.1`: a 2 GB cap but no `-Xms`, so its heap still grows.
 - **`-XX:NewRatio=1`** (`deps.edn:43`, `release.yml:203`) is read by no ZGC code; under G1 it would fix the young generation's size and practically stop pause-time control.
 - **Compact object headers** (`-XX:+UseCompactObjectHeaders`, a product flag in 25, [JEP 519](https://openjdk.org/jeps/519)) take 19 % off a realistic tick's bytes (a point 200 → 152 B), but made the realistic tick 3–6 % slower under G1 and Serial and 16 % under ZGC as shipped (`research/phase7-gc/results/summary.txt`).
 - **The probe** (`research/phase7-gc/phase7_probe_design.md`):
@@ -328,21 +340,24 @@ The research (`research/phase7-gc/`) timed fresh frames, as the engines get them
   - loads: the realistic one and an 8–12-laser busy show; 20 s warm-up, 120 s measured;
   - flags: ZGC as shipped against ZGC with a fixed heap and G1 with `MaxGCPauseMillis=5`; compact headers on the winner; `CompileThresholdScaling` 0.1 against 1.0;
   - judged on tick p99, ticks over 16.7 ms, and pauses. Its verdict sets both flag lists (Q7).
+- **What exists for it:** `show-clock/start!` (`show_clock.clj:403`) and `tick!` (`:293`), `multi-engine/create-engine-for-projector` (`multi_engine.clj:297`), `app/start-test!`, and the fake DAC, the idn-mock-receiver library's `idn-mock.receiver` on `:dev` and the test aliases (`engine_wire_test.clj`, `output_lifecycle_test.clj`; the in-repo fake DAC was deleted in `70b87435`). `output-watch/watch!` (`dev/laser_show/output_watch.clj`) streams one projector for a set time and reports what arrived: no several lasers, no timings. `research/phase7-gc/gc_probe.clj` and its `run_*.sh` are the one-thread matrix above, not this harness; the loads are in `probes/scenarios.clj` and `bench/busy-show/scenarios.clj`.
+- **What must be built** (NEW, in `probes/` like the others): the harness that runs the clock and an engine per laser to `idn-mock.receiver` in test mode, loads the two shows, adds the preview consumer and hiccup threads, records stage times into preallocated arrays and the receiver's arrival times, and a launcher that starts a fresh JVM per configuration with its GC log, interleaved, 20 s warm-up and 120 s measured. It is most of phase 7's work.
 
 #### Phase 8, Future: the preview's drawing (a probe, Q9)
 
-- **Seen:** in the running app's probe, the FX thread allocated 78–96 % of all the app's bytes (469–917 MB/s, 40–82 % of a core; §4.2), with the headless software renderer (`-Dprism.order=sw`, `deps.edn:276`).
-- **What it draws:** the preview draws a segment or a dot at a time (`draw-lines!` and `draw-dots!`, `views/components/preview.clj:82`, `:108`), making a `Color` at each colour change. `redraw-cell!` (`:163`) and `redraw-thumbnail!` (`:269`) redraw each cell.
+- **Seen:** in the running app's probe, the FX thread allocated 78–96 % of all the app's bytes (469–917 MB/s, 40–82 % of a core; §4.2), with the headless software renderer (`-Dprism.order=sw`, in `:test-ui-headless` at `deps.edn:295`, which the probe ran under; `:reflection` sets it too, `:255`).
+- **What it draws:** the preview draws a segment or a dot at a time (`draw-lines!` and `draw-dots!`, `views/components/preview.clj:82`, `:108`). It makes a `Color` only when the colour differs from the last one set (`:103`, `:120`). `redraw-cell!` (`:163`) skips a cell whose `[points message w h]` is unchanged, and `redraw-thumbnail!` (`:269`) one whose frame is `identical?`.
 - **Not known:** how much is the renderer and how much the preview. A real display renders on the GPU.
-- **The probe:** the frame profiler and the FX thread's allocation on a real display, before and after phase 5, which stops the preview's laser cells composing again on the UI thread (`frame_service.clj:579`).
+- **The probe:** the frame profiler and the FX thread's allocation on a real display (`:dev:laser-show` in test mode, no `:test-ui-headless`), before and after phase 5, whose item 4 stops the preview's laser cells composing again on the FX thread (`frame_service.clj:722`, forced through `preview.clj:160`). No tool records one thread's allocation in the running app on a real display yet: the one-shot probe (`deps.edn:113` `:probe`) runs headless, so its per-thread counter (ThreadMXBean, as `bench/live-app/probe-framegen.clj` reads it) needs a launch path of its own.
 
 ## 5. State placement
 
 | Key / path | Lives in | Written by | Undo/dirty? |
 |---|---|---|---|
 | `:by-laser` in the routing (`rig.clj:495`) | the show clock's runtime: the cached routing (`show_clock.clj:223`), in each tick's snapshot | `rig/routing`, when one of `routing-keys` (`rig.clj:381`: `:rig`, `:projectors`, `:zone-groups`, `:zone-maps`, `:projector-effects`, `:drivers`, `:map`) isn't `identical?` to the cached one | no |
+| NEW `:composed` in the tick's snapshot, `{pid (delay {:frame :regions :no-room? :fit})}` (phase 5, item 4) | the show clock's runtime: the snapshot `tick!` publishes (`show_clock.clj:355`, beside `:preview`), one per tick | the show clock thread makes the delays; whichever of a laser's engine thread (`show-frame`, `multi_engine.clj:214`) and the FX thread (`cell-points`, `preview.clj:160`, through `preview-data`) forces one first runs it | no |
 
-Nothing else: every other change is inside a pure function.
+Nothing else: every other change is inside a pure function. Phase 5 item 3's key order rides in the zone frames' metadata (`render-frames`, `frame_service.clj:660`), not in state.
 
 ## 6. Events and effects
 
@@ -359,7 +374,9 @@ None. No handler, effect key or dispatcher changes.
 | `[[] f [] g]` | f, `[fx fy 0 0 0]` at f's last point, `[gx gy 0 0 0]` at g's first, g |
 | `[a b c]` | the same as `[(concatenate-frames [a b]) c]`: a join of joins is the join of their frames |
 
-`compose/pieces`, a plan on a laser with halves `{:L [-0.5 0 0.5] :R [0.5 0 0.5]}`: `{:L [a] :whole [w1 w2] :R [a]}` → `[(fit-region a L) w1 w2 (fit-region a R)]`; with no halves (`fits` nil) → `[w1 w2]`.
+`compose/pieces`, a plan on a laser with halves `{:L [-0.5 0 0.5] :R [0.5 0 0.5]}`: `{:L [a] :whole [w1 w2] :R [a]}` → `[(fit-region a L) w1 w2 (fit-region a R)]`; with no halves (`fits` nil) → `[w1 w2]`. After phase 5's follow-up 2: `{:L [] :whole [w1 w2] :R []}` with those halves, or with none → the plan's `:whole` itself (`identical?`), and `projector-frame` with that one plan → `concatenate-frames [w1 w2]`, the same points as before.
+
+`preview-data`'s master view after phase 5 (item 2): cues with zone frames `{:a [p q]}` and `{:b [s] :c [t]}` → `(concatenate-frames [[p q] [s] [t]])`, the same frame as joining each cue's and then the cues'.
 
 `rig/resolve-ref-for`: for Laser 2, the split middle of three, `:auto/left` → `[[:p2 :L nil]]`; `:zone/a` under Left / Right → the same; `:zone/c` under Left / Right (past the lanes) → `[]`; an unknown ref → `[]`.
 
@@ -370,7 +387,8 @@ Invariants:
 2. A join never copies a frame that is joined alone.
 3. `resolve-ref-for` = `resolve-ref` filtered by laser, in order, for every ref, zone and laser.
 4. `thin` = the old `thin` on any frame and cut.
-5. No stage on the safety list changes in phases 1, 2, 4 and 5.
+5. No stage on the safety list changes in phases 1, 2 and 5. Phase 4's change 2 refactored `idn/frame_rules.clj`'s check, leaving its assertions alone, with its own pin and `Safety-reviewed:` (the encode-garbage plan).
+8. Phase 5 changes no frame: each laser's composed frame, the preview's master view, ref frames and laser cells are `=` to before, and the contact sheets and their digests are byte-identical to phase 1's `-review` set.
 6. Phase 2 gives every effect's frame the same bits as before on the pin's cases (§8.5), and a point whose x or y isn't a number passes a colour effect with static parameters as it does today.
 7. Phase 3 keeps every outcome of `apply-safety`, `intervals` and `inside?` (the pin, §8.5):
    - a nil or false point ends the frame (`clip-frame`'s `if-let`, `safety.clj:198`);
@@ -409,6 +427,13 @@ The full unit and UI suites once on the merged tree (AGENTS.md "Merging"); `OUTP
   - On each later commit: `safety_test.clj` as it is, legacy-shows, zone-shows, multi-engine and the contact sheets, and the scorecard with `:projector-frame-blocked` lowered and NEW `:projector-frame-limit`.
   - Before merging, run `SAFETY_PIN_SEEDS=200` by hand.
 
+### 8.6 For phase 5
+- **Follow-up 2:** `laser-show.routing.compose-test`'s `cues-join-in-their-order-test` (`compose_test.clj:304`), `plan-points-equal-the-built-frame-test` (`:325`) and `composition-invariants-test` (`:407`), unchanged; NEW `…/lone-whole-picture-is-not-copied-test` checks a plan with empty halves gives its `:whole` `identical?` on a laser with halves and without; the scorecard's `:projector-frame` and `:projector-frame-blocked`.
+- **The master view's join:** `laser-show.services.frame-service-test`, unchanged.
+- **The keys' order:** NEW `laser-show.services.frame-service-test/render-carries-key-order-test` (the order is in the render's metadata, on the dark path too) and NEW `laser-show.routing.compose-test/order-without-metadata-test` (the fallback sorts as before); legacy-shows and zone-shows unchanged.
+- **The preview's laser cells:** `frame-service-test/preview-projector-frames-are-what-the-engine-composes-test` (`frame_service_test.clj:508`) changes to check the preview and the engine get one value; `laser-show.views.components.preview-test/cell-points-test` (`preview_test.clj:13`); `contact_sheet.clj:369`; `multi-engine-test` and `show-clock-test` unchanged. The scorecard's `b-projector-frame` keeps a tick with no `:composed`, so it measures compose and the guard on every call rather than a cached delay (the design review's finding 1).
+- On every commit: the contact sheets (`probes/sheets.clj`, a `phase5` tag) byte-identical to phase 1's `-review` set (§7 invariant 8). Before merging: the headless UI suite once, and `OUTPUT_WALK_SEEDS=200` on `laser-show.backend.output-runtime-walk-test` if item 4 changes how an engine reads its provider (AGENTS.md "Output lifecycle").
+
 ## 9. Out of scope / alternatives considered
 
 Refactor in place, not replace: every change keeps its function's contract and its callers.
@@ -437,7 +462,7 @@ Refactor in place, not replace: every change keeps its function's contract and i
 - **Thinning before joining** (the counts are known: `plan-points`): the guard's shares are spread over the lit runs of the whole joined frame, so thinning each piece alone gives other points. A fused join-and-thin would save one transient pass when a laser is over budget, about a tenth of the guard's time after P1 (estimate, unverified), at the cost of a second thinning path.
 - **A Java vector builder** (bulk-copying 32-wide leaves): `PersistentVector`'s constructor and `Node` arrays are package-private; not without a Java class in `java/` and an internal API.
 - **Frames as `double[]`** (phase 6's second step): §1.4 measured 7–9× on static effects, the research 6.7×; it ripples through every effect, the guard, compose, safety, the encoder, the preview and many tests, and `transient` doesn't work on it.
-- **The encoder's two packet copies** (encode-garbage plan, out of scope there too).
+- **The encoder's two packet copies** (encode-garbage plan, out of scope there too): with the dark point's `into` and `doseq`'s chunks they are the 24,554 B the scorecard's `encode` still counts (that plan's As built, "Left").
 - **Found, not this plan's:** Hue Shift, Saturation and the Oklab effects throw on a NaN colour channel, before and after phase 1 (48 of phase 2's 2,352 cases). `apply-effect-chain`'s fallback (`effects.clj:458`) then skips that effect for the frame and reports it.
 
 ## 10. Phases and lanes
@@ -445,20 +470,17 @@ Refactor in place, not replace: every change keeps its function's contract and i
 | Phase | What | Tier | Branch | Needs |
 |---|---|---|---|---|
 | 1 | P1–P4 and the review's fixes | 1 | `frame-copying/investigate` | Merged into master, `b3a22dc8` (2026-12-04) |
-| 2 | effects without boxing; first, follow-up 1 | 1 | `frame-copying/p2-effects` | Built, `05022745`; integrated (As built) |
-| 3 | the safety stage's clip, a refactor | 1, safety list | `frame-copying/p3-safety` | Built, `f2e3b74d`, the pin first and `Safety-reviewed:` on every commit; integrated |
-| 4 | the encode-garbage plan | 1 (its own) | `frame-copying/p4-encode` | Built, `60736979`; integrated |
-| 5 | once per tick; first, follow-up 2 | 1 | `frame-copying/5` | none |
-| 6 | points of five doubles, then frames: a design spike | Future | none | phases 1–4 measured in the app (Q5); phase 2; Q8 |
-| 7 | the GC choice: a probe | Future | none | Q7 |
-| 8 | the preview's drawing: a probe | Future | none | Q9; phase 5 |
+| 2 | effects without boxing; first, follow-up 1 | 1 | `frame-copying/p2-effects` | Built, `05022745`; merged into master, `6cc63379` (2026-12-04) |
+| 3 | the safety stage's clip, a refactor | 1, safety list | `frame-copying/p3-safety` | Built, `f2e3b74d`, the pin first and `Safety-reviewed:` on every commit; merged, `6cc63379` |
+| 4 | the encode-garbage plan | 1 (its own) | `frame-copying/p4-encode` | Built, `60736979`; merged, `6cc63379` |
+| 5 | once per tick; first, follow-up 2 | 1 | `frame-copying/5` | Built, `a6896d87` (item 4's design reviewed first, `research/phase5-item4-review.md`); merged, `a3c8a8c8` |
+| 6 | points of five doubles, then frames: a design spike | Future | none | the running app measured after phases 1–4 (Q5; not done); step 1 re-measured on master; Q8 |
+| 7 | the GC choice: a probe | Future | none | Q7 (its precondition, phases 2–4 landed, holds); the harness (§4.3) |
+| 8 | the preview's drawing: a probe | Future | none | Q9; phase 5; a real-display launch with a per-thread allocation counter (§4.3) |
 
-Phases 2, 3 and 4 own different files and can run as lanes:
-- phase 2: `animation/effects.clj`, `animation/effects/`, `types.clj`, `colors.clj`, `modulation.clj`, `modulator_evaluators.clj`, `interpolation.clj` and `generators.clj`;
-- phase 3: `animation/safety.clj`;
-- phase 4: `idn/` and `output/sample_format.clj`.
+Phases 2, 3 and 4 ran as lanes, each owning its files (phase 2: `animation/effects.clj`, `animation/effects/`, `types.clj`, `colors.clj`, `modulation.clj`, `modulator_evaluators.clj`, `interpolation.clj` and `generators.clj`; phase 3: `animation/safety.clj`; phase 4: `idn/` and `output/sample_format.clj`), and one owner merged them (As built).
 
-Phase 5 (`routing/compose.clj`, `services/frame_service.clj`) can run beside them. Phases 2, 3 and 5 each lower baselines in `test/laser_show/perf/scorecard.edn`, on different lines. One owner merges the lanes, counts the merged tree once to set the baselines, and runs the suites once.
+Phase 5 is one lane: `routing/compose.clj`, `services/frame_service.clj`, and for item 4 `services/show_clock.clj` and `backend/multi_engine.clj`'s `show-frame`. Its focused tests on each commit: compose, frame-service, preview, multi-engine, show-clock, legacy-shows, zone-shows, the contact sheets and the scorecard. The headless UI suite once before merging, since the preview reads its frames (AGENTS.md "Testing"). Item 4 changes where `show-frame` (`multi_engine.clj:214`) gets its composed frame. `show-frame` is called from multi-engine's `projector-frame` (`:187`), which AGENTS.md's safety list names, but the change leaves the guard, the projector effects and `guard-safety` after it as they are: a refactor the list leaves free. Its commit carries `Safety-reviewed:` all the same, as phase 4's did. Phase 7's harness can be built beside it, but its runs wait until no lane is running (AGENTS.md "Parallel agents").
 
 ## 11. Questions for the owner (Q1–Q6 answered 2026-12-04: "go with your recommendations"; Q7–Q9 open)
 
@@ -475,15 +497,15 @@ Phase 5 (`routing/compose.clj`, `services/frame_service.clj`) can run beside the
 6. The app runs ZGC. On a 21,000-point frame the guard was 2–3× slower under ZGC than under G1 or SerialGC; on 2,000 points they matched (§1.3). Worth probing the whole engine path under each before the stress load becomes a target, or leave the GC alone?
    **Answer: a Future item** (phase 7): a probe of the whole engine path under ZGC, G1 and SerialGC, to run before any stress load becomes a target. (Later the same day the 2–3× turned out to come from the probe, §1.3; phase 7's research and the probe's design are in §4.3.)
 7. **The app's GC flags** (§1.3, phase 7). ZGC as the app ships it spends about 0.16 ms of a realistic tick growing its heap, and `-XX:NewRatio=1` does nothing under ZGC. When should phase 7's probe run and set the flags (`deps.edn:42`–`:45`, `release.yml:198`–`:204`)?
-   **Recommended:** after phases 2–4 land, since they change how much the GC has to do. Then one commit sets both flag lists by the probe's verdict, and drops `NewRatio=1`.
-8. **Phase 6 and the safety list** (not needed until phase 6 starts). Its first step hands the safety stage and the sanitizer a new point type: a vector of the same five doubles, so the same values reach the same checks. In `safety.clj` that means 23 reads, `vector?`, `subvec`, `peek` and 3 makers; in `frame_rules.clj`, 7 `get`s and a maker. Yes on Q1's terms (a pin first, the safety tests' expected values untouched, `Safety-reviewed:`), or keep those files on today's points behind a conversion?
+   **Recommended:** after phases 2–4 land, since they change how much the GC has to do. Then one commit sets both flag lists by the probe's verdict, and drops `NewRatio=1`. (They landed in `6cc63379`; the probe can run once its harness is built, §4.3.)
+8. **Phase 6 and the safety list** (not needed until phase 6 starts). Its first step hands the safety stage and the sanitizer a new point type: a vector of the same five doubles, so the same values reach the same checks. In `safety.clj` (as phase 3 left it, `6cc63379`) that means 22 reads, `vector?` (`:258`) and 3 makers (`:265`, `:270`, `:290`); phase 3 took out its `subvec` and `peek`. In `frame_rules.clj`, 7 `get`s and a maker (`:33`). Yes on Q1's terms (a pin first, the safety tests' expected values untouched, `Safety-reviewed:`), or keep those files on today's points behind a conversion?
    **Recommended:** yes, on Q1's terms. A conversion in front of the safety stage would copy every frame, which is what phase 6 exists to stop.
 9. **Phase 8, the preview's drawing.** In the headless probe the FX thread made 78–96 % of the app's garbage (§4.2). Add phase 8 (Future): a probe on a real display, after phase 5?
    **Recommended:** yes.
 
 ## As built
 
-**Status:** phase 1 (P1–P4) merged into master as `b3a22dc8` (2026-12-04), after the integrator's two read-only reviews, their findings fixed and the full suites run once on the final tree ("Review fixes" below), and measured on real data after the merge (the last section below). The owner's answers to §11 Q1–Q6 are recorded above. Phases 2–4 built and integrated (the last section below); phase 5 not started; 6–8 Future.
+**Status:** phase 5 merged into master as `a3c8a8c8` (the last section below). Phase 1 (P1–P4) merged into master as `b3a22dc8` (2026-12-04), after the integrator's two read-only reviews, their findings fixed and the full suites run once on the final tree ("Review fixes" below), and measured on real data after the merge (the last section below). The owner's answers to §11 Q1–Q6 are recorded above. Phases 2–4 built, integrated and merged into master as `6cc63379` ("Phases 2–4" below); 6–8 Future.
 
 Prototypes on `frame-copying/investigate` (each its own commit, its numbers in its message):
 
@@ -562,3 +584,38 @@ Three lanes, each from `309ba9f1`; phase 2 by this plan's author, phase 4 by its
 - The seven contact sheets (`probes/sheets.clj`, tags `phase2`, `phase3`, `phase3b` on the lanes and `integrated` on this tree) are byte-identical PNGs and digests to phase 1's `-review` set.
 
 **The full checks, once, on the integrated tree** (master `31ba1f0d` merged in, the performance recording; 2026-12-04, Apple M1, load 3.3–4.4, each run alone): kondo as CI runs it, 0 errors and 0 warnings; the reflection check passes at each file's count; the unit suite, 2,899 tests, 673,800 assertions, 0 failures, with the scorecard at its baselines; the headless UI suite, 531 tests, 3,586 assertions, 0 failures; the seven contact sheets (tag `integrated2`) byte-identical to phase 1's `-review` set. Master's merge lowered its five new tick metrics, which this tree's effects and generators beat (tick-show 1,999,053 -> 743,211, tick-recording 1,140,028 -> 792,592, the other three 12-13 %). Before master moved, a unit run beside the UI suite had failed a wall-clock test of master's (`streaming-engine-test/engine-sends-again-before-the-longest-gap-test`, gaps of 182 ms against a floor of 185); it passed alone twice on that tree and twice on master, and the runs above were alone.
+
+`frame-copying/integration` was then merged into master as `6cc63379` (2026-12-04). The plan was re-checked against it the same day (three read-only surveys of phases 5–8): §4.3's phase 5, 6, 7 and 8 sections, §10 and §11's Q7 and Q8 now cite `6cc63379`'s lines, follow-up 2's condition is corrected, and phase 5's item 4 has a design in place of "take the engine's frame".
+
+### Phase 5 (2026-12-04)
+
+One lane, `frame-copying/5` from master `d525081a`, by this plan's author: `74189d70` the plan's re-check (it was uncommitted on master's checkout), then:
+
+| Commit | What |
+|---|---|
+| `605e79f7` | follow-up 2: `pieces` gives a plan with nothing on either half its `:whole` itself, and `projector-frame` hands a lone plan's pieces straight to the join. NEW `lone-whole-picture-is-not-copied-test` |
+| `1acf5cd5` | the master view: one join over every cue's zones. NEW `probes/phase5_probe.clj`; a NEW case in `test-frame-data-contains-combined-points` |
+| `f0e75ade` | the keys' order: NEW `compose/compare-keys` and `in-key-order`, used by `contributions` and `ref-frames`; `key-order` stays, the spec the comparator is pinned to (NEW `compare-keys-is-key-order-test`, 80,000 seeded pairs; red first, reversing the prefix rule, the zone order or the namespace compare fails it 3,254–5,423 times) |
+| `a6896d87` | the preview's laser cells: NEW `frame-service/laser-frame` and `laser-frames`, the snapshot's `:composed`, read by `show-frame` and as `preview-data`'s `:projector-frames`; the contact sheet's ticks carry it. NEW `show-clock-test/engines-and-preview-compose-each-laser-once-a-tick-test` (red first: 3 failures with `show-frame` ignoring `:composed`). `Safety-reviewed:` |
+
+Item 4's design was reviewed read-only before it was built (`research/phase5-item4-review.md`): build, with three changes, all in: the scorecard keeps measuring compose (its tick has no `:composed`), `show-frame` works the frame out only when a snapshot has no `:composed` (a laser missing from one draws nothing, so a wrongly keyed map can't hide), and one builder for the tick, the fallback, the preview and the contact sheet. Its nits 4–7 are in too (no delays without cues; a cached throw darkens that laser for the tick, said in `laser-frames`' docstring; the delay forced before the safety stage; the contact sheet's `:calibrated` reuse written down).
+
+**Counts** (`probes/phase5_probe.clj`, escape analysis off, SerialGC, Apple M1, bytes a call; master `d525081a` against `a6896d87`'s parents as each item landed):
+
+| | master | after |
+|---|---|---|
+| master view's join, realistic (it includes `ref-frames` without routing) | 13,400 | 11,008 (item 2) |
+| master view's join, stress | 592,081 | 484,185 |
+| every laser's compose, realistic (4 lasers) | 147,872 | 131,336 (items 1, 3; no sort at all: 130,560) |
+| cue-warnings, realistic | 58,008 | 53,568 (item 3; no sort: 52,792) |
+| ref-frames, realistic | 7,776 | 7,392 |
+| every laser's compose, stress (100 lasers) | 21,655,217 | 19,091,137 |
+| cue-warnings, stress | 10,615,554 | 9,566,354 |
+
+The scorecard: `projector-frame` 12,570 → 10,466, the other three `projector-frame*` 2,104 B each lower (baselines lowered in `605e79f7`). Item 4 adds a delay a laser to each tick: the tick metrics read +623 to +656 B (+0.1 %; `tick` 2,953,426, against 2,952,770 on master, whose baseline 2,950,143 was already 2,627 B under it). Item 4's saving is one composition and guard a shown laser cell a tick, by construction (forcing the 4 realistic cells is 149,784 B); the running app wasn't measured (Q5, phase 6).
+
+**Frames:** the seven contact sheets (tags `phase5a`–`phase5d`, one after each commit) are byte-identical PNGs and digests to phase 1's `-review` set; from `a6896d87` on, the sheets' `:render` and `:sent` stages read the shared delays.
+
+**Checks on the branch:** kondo on `src` and `test` as CI runs it, 0 errors and 0 warnings; the reflection check passes; frame-service, show-clock, multi-engine, preview, compose, legacy-shows, zone-shows, zone-remap and the scorecard, 0 failures; the headless `ui-test.preview-test`, 11 tests, 0 failures. `OUTPUT_WALK_SEEDS=200` not run: item 4 leaves the provider and the engine's calls to it as they were, and the walk publishes hand-made ticks, which take the fallback (§8.6's condition doesn't hold).
+
+CI ran the whole workflow on the branch (`4742a826`, run 47471494311): 14 jobs green. `ZONES_FUZZ_SEEDS=200` on `scale-test` and `zone-maps-test`: 0 failures. Master hadn't moved; the branch was merged into master as `a3c8a8c8` (2026-12-04).

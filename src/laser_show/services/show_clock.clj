@@ -353,6 +353,7 @@
         {:keys [cues] :as rendered} (render state input-values (:global runtime)
                                             (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
                                             (:recording runtime))
+        composed (frame-service/laser-frames cues routing)
         snapshot (show-time/publish! (assoc rendered
                                             :at-ns (System/nanoTime)
                                             :playing? playing?
@@ -365,7 +366,8 @@
                                             :routing (cond-> routing cycle (assoc :cycle cycle))
                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
                                             :engine-inputs (multi-engine/engine-inputs state (System/currentTimeMillis))
-                                            :preview (delay (frame-service/preview-data cues routing))))
+                                            :composed composed
+                                            :preview (delay (frame-service/preview-data cues routing composed))))
         ;; After publish!, so the engines never wait for them
         [runtime status] (status-step runtime state snapshot mtc-pos now-ms)
         [runtime vibe-reports] (vibe-step runtime state pulses now-ms)]
