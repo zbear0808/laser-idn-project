@@ -138,6 +138,8 @@ Without the show clock nothing renders, so streaming engines send empty frames. 
 
 `start-test!` replaces the app state with the starter state, so unsaved work in the running app is lost.
 
+Loading `laser-show.app` prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
+
 `(start)` from `dev/user.clj` calls `laser-show.app/start!`. That scans the network for IDN laser projectors, connects to the Link (Carabiner) service, and starts MIDI, OSC and gamepad input. Use it only when the task needs real hardware or network behavior, and ask the owner first.
 
 Traps:
