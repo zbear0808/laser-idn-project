@@ -254,3 +254,12 @@
       (gone? (:virtual-projectors state) active-virtual-projector) (assoc-in [:projector-ui :active-virtual-projector] nil)
       (gone? projectors calibrating-projector-id) (assoc-in [:projector-ui :calibrating-projector-id] nil)
       (< (count kept) (count identify)) (assoc-in [:projector-ui :identify] kept))))
+
+(defn remember-recent
+  "effects with :recent/remember for file-path, a show just opened or saved,
+   when state has a recent.edn ([:recent :path], app/start! sets it); else
+   effects as they are (start-test!, unit tests)."
+  [effects state file-path]
+  (if-let [path (get-in state [:recent :path])]
+    (assoc effects :recent/remember {:path path :file-path file-path})
+    effects))

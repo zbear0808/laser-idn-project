@@ -7,7 +7,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
@@ -19,8 +19,8 @@
    effect cells, both off ([0 3], [1 3])."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :cue-chains [0 1]] shape)
       (assoc-in [:chains :cue-chains [1 1]] shape)

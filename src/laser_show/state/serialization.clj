@@ -296,11 +296,11 @@
       (throw (ex-info "it isn't UTF-8 text" {})))))
 
 (def ^:private end-of-text
-  "What read-one-edn's reads return at the end of the text. Only this
+  "What read-edn-member's reads return at the end of the text. Only this
    object is it: no form in a file can be."
   (Object.))
 
-(defn- read-one-edn
+(defn read-edn-member
   "The EDN form that the member entry-name's bytes are: UTF-8 text with
    exactly one form, then nothing but whitespace and comments. The standard
    tags (#inst, #uuid) read; any other tag, an empty member, a form cut short
@@ -354,7 +354,7 @@
               (map (fn [^ZipEntry e]
                      (let [entry-name (.getName e)]
                        (try
-                         [entry-name (read-one-edn entry-name (entry-bytes zip e))]
+                         [entry-name (read-edn-member entry-name (entry-bytes zip e))]
                          (catch Exception t
                            (throw (ex-info (if (= entry-name (:entry (ex-data t)))
                                              (cause-text t)
@@ -380,7 +380,7 @@
    - :strict? - Read a project file (state.persistent/read-project): the zip
      by its central directory, and each member named in :filenames read to
      its end, with the size and CRC-32 the zip records, as exactly one EDN
-     form (read-one-edn). A member that isn't, a name the zip holds twice,
+     form (read-edn-member). A member that isn't, a name the zip holds twice,
      or a file that isn't a whole zip throws ex-info: its :zip-path, and its
      :entry when one member is the reason. Never a partial map, and nothing
      in place of a member that can't be read. Other members (folders, a

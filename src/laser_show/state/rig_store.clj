@@ -135,7 +135,7 @@
 
 ;; Writing
 
-(defn- force-write!
+(defn force-write!
   "Write text to file and force it to disk."
   [^File file ^String text]
   (with-open [channel (FileChannel/open (.toPath file)
@@ -147,7 +147,7 @@
         (.write channel buffer))
       (.force channel true))))
 
-(defn- move-into-place!
+(defn move-into-place!
   "Move from onto to in one step; where the file system has no atomic move,
    a plain replacing one."
   [^File from ^File to]
