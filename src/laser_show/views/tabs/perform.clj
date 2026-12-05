@@ -14,12 +14,12 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
+            [laser-show.timeline.recording :as recording]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.components.vibe-rotation :as vibe-rotation]
             [laser-show.views.components.vibe-strip :as vibe-strip]
-            [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
             [laser-show.views.components.zone-map-pads :as zone-map-pads]
             [laser-show.views.components.pattern-pads :as pattern-pads])
   (:import [javafx.scene.control Labeled]))
@@ -98,12 +98,12 @@
 
 (defn- redraw-rec!
   "● REC's text from the show clock's tick: COUNT-IN while the session
-   counts in (rec-view/counting-in?), else REC; FINISHING while its last
+   counts in (recording/counting-in?), else REC; FINISHING while its last
    take is written. Its user data: subs/recording-status's."
   [^Labeled label snapshot {:keys [state name session-id count-in-at]}]
   (let [text (case state
                :stopping (str "● FINISHING · " name)
-               :recording (str (if (rec-view/counting-in? snapshot session-id count-in-at) "● COUNT-IN · " "● REC · ") name)
+               :recording (str (if (recording/counting-in? snapshot session-id count-in-at) "● COUNT-IN · " "● REC · ") name)
                "")]
     (when (not= text (.getText label))
       (.setText label text))))

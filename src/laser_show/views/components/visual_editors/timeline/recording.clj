@@ -47,27 +47,13 @@
 
 (def ^:private count-in-class (PseudoClass/getPseudoClass "count-in"))
 
-(defn counting-in?
-  "Does the recording session session-id count in, by the show clock's
-   tick (snapshot): while its :recording names the session, while that
-   says :count-in; before a tick names it (Record was just pressed, or no
-   clock runs), while the session waits for its count-in's beat
-   count-in-at (subs/recording-status's). App state alone can't say: the
-   session keeps that beat after its count-in. The ● and the Perform tab's
-   ● REC both read it."
-  [snapshot session-id count-in-at]
-  (let [rec (:recording snapshot)]
-    (if (and (some? session-id) (= session-id (:session rec)))
-      (= :count-in (:state rec))
-      (some? count-in-at))))
-
 (defn- redraw-record!
   "The ● from the show clock's tick: :count-in while the session counts in
-   (counting-in?), blinking with the tick's global beats, dark on each
-   beat's second half; steady with no fresh tick."
+   (recording/counting-in?), blinking with the tick's global beats, dark on
+   each beat's second half; steady with no fresh tick."
   [^Node node snapshot {:keys [session-id count-in-at]}]
   (let [rec (:recording snapshot)
-        count-in? (counting-in? snapshot session-id count-in-at)
+        count-in? (recording/counting-in? snapshot session-id count-in-at)
         beats (when (and count-in? (= session-id (:session rec)) (clock-view/fresh-tick snapshot))
                 (:global-beats rec))]
     (.pseudoClassStateChanged node count-in-class count-in?)

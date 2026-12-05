@@ -68,6 +68,20 @@
 
 (def count-in-choices [0 1 2 4])
 
+(defn counting-in?
+  "Does the recording session session-id count in, by the show clock's
+   tick (snapshot, show-time's): while the tick's :recording names the
+   session, while that says :count-in; before a tick names it (Record was
+   just pressed, or no clock runs), while the session waits for its
+   count-in's beat count-in-at (its [:start :at-global-beat]). App state
+   alone can't say: the session keeps that beat after its count-in. The
+   ●, the Perform tab's ● REC and the editor's readout all read it."
+  [snapshot session-id count-in-at]
+  (let [rec (:recording snapshot)]
+    (if (and (some? session-id) (= session-id (:session rec)))
+      (= :count-in (:state rec))
+      (some? count-in-at))))
+
 (def ^:private max-age-ms
   "How far back an entry is dated at most (02a §3, as zone-maps/press-beats)."
   250.0)
