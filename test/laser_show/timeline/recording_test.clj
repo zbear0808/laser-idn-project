@@ -764,6 +764,13 @@
       (is (some? (:current rec2)) "a pass open")
       (is (not= (:last rec1) (:last rec2)) "the show moved")
       (is (= #{:last} (set (remove #(identical? (get rec1 %) (get rec2 %)) (keys rec2)))))))
+  (testing "the same with fader 1 recorded and still: its one sample, then nothing new"
+    (let [[w1 w2] (rest (iterate c-tick (-> (c-world (assoc-in (a-world) [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :fader-1}))
+                                            (c-record 8.0) (c-for 1000))))
+          rec1 (:recording (:rt w1))
+          rec2 (:recording (:rt w2))]
+      (is (= 1 (count (get-in rec2 [:passes (:current rec2) :samples :slider-1]))))
+      (is (= #{:last} (set (remove #(identical? (get rec1 %) (get rec2 %)) (keys rec2)))))))
   (testing "an unwritten report and the list of them are the same objects from tick to tick"
     (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))
           state (:state w)
