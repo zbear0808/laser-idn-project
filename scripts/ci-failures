@@ -9,7 +9,9 @@ usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--log-file FILE]
   latest    the newest Build and Test run on master (the default)
   SHA       any commit git can resolve (HEAD, a branch, a short sha): its newest
             run, waiting up to 60 s for it to appear after a push
-  --watch   wait for the run to finish first
+  --watch   wait for the run to finish first, for at most CI_FAILURES_WATCH_MIN
+            minutes (default 60; a queued run can wait for a runner for hours),
+            then summarise it as it is
   --log-file FILE   summarise a saved `gh run view --log-failed` instead of fetching one
 
 Prints each failed job and step, and each clojure.test FAIL or ERROR block (its
@@ -52,7 +54,20 @@ case $arg in
 esac
 [ -n "$run" ] || { echo "ci-failures: no run found" >&2; exit 2; }
 
-if [ $watch = 1 ]; then gh run watch "$run" --interval 20 >/dev/null 2>&1; fi
+WATCH_MIN=${CI_FAILURES_WATCH_MIN:-60}
+case $WATCH_MIN in ''|*[!0-9]*) echo "ci-failures: CI_FAILURES_WATCH_MIN must be whole minutes" >&2; exit 2 ;; esac
+if [ $watch = 1 ]; then
+  # gh run watch has no time limit of its own, and macOS has no timeout(1).
+  gh run watch "$run" --interval 20 >/dev/null 2>&1 &
+  wp=$!
+  end=$((SECONDS + WATCH_MIN * 60))
+  while kill -0 $wp 2>/dev/null && [ $SECONDS -lt $end ]; do sleep 5; done
+  if kill -0 $wp 2>/dev/null; then
+    kill $wp 2>/dev/null
+    echo "ci-failures: stopped waiting after $WATCH_MIN min" >&2
+  fi
+  wait $wp 2>/dev/null
+fi
 
 top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 OUT="$top/test-results/ci/$run"
@@ -64,7 +79,8 @@ jq -r '"run \(.databaseId) \(.event) \(.headBranch) \(.headSha[0:8]) \(.conclusi
 status=$(jq -r .status "$OUT/run.json"); conclusion=$(jq -r '.conclusion // ""' "$OUT/run.json")
 failed=$(jq -r '.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name' "$OUT/run.json")
 if [ "$status" != completed ]; then
-  echo "still running; failed so far: ${failed:-none}. Add --watch to wait for it."
+  if [ $watch = 1 ]; then hint="Still not done after $WATCH_MIN min of --watch."; else hint="Add --watch to wait for it."; fi
+  echo "still running; failed so far: ${failed:-none}. $hint"
   return 2
 fi
 if [ "$conclusion" = success ]; then echo "green"; return 0; fi
