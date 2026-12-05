@@ -129,7 +129,14 @@
           {:keys [points]} (frame-service/preview-data cues)
           [a b] (map #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
       (is (vector? points))
-      (is (= (frame-service/concatenate-frames [a b]) points)))))
+      (is (= (frame-service/concatenate-frames [a b]) points))))
+  (testing "one join over every cue's zones is each cue's join, joined: a cue of two zones, one empty, one of nothing"
+    (let [[c1 c2] (two-cues)
+          cues [(update c1 :zone-frames assoc :auto/left (get-in c2 [:zone-frames :left]) :auto/right [])
+                {:cell [7 0] :zone-frames {}}
+                c2]
+          per-cue (keep #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
+      (is (= (frame-service/concatenate-frames (vec per-cue)) (:points (frame-service/preview-data cues)))))))
 
 
 ;; Zone-frames: zone-id -> points across all cues, so a preview cell for a
