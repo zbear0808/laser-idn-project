@@ -1366,7 +1366,9 @@
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
         at-cause (double (or (get stamps (:cause entry)) b))
-        top (max (double (:max acc)) b)
+        ;; A stamp that isn't finite would hold :max, and so the open
+        ;; pass's end, at NaN for the rest of the pass
+        top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
         acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
         acc (case kind
               :press (-> (sp-close-press acc role b)
