@@ -44,6 +44,18 @@
     (empty? armed) "Arm a track to capture into (Record ▸ Add performance tracks)"
     :else "Capture: keep what you just played on the armed tracks"))
 
+(defn- hint
+  "control in a label that shows tip, with the label's id: a disabled
+   control shows no tooltip, so the label says why (as Arm's,
+   timeline.header's arm-button)."
+  [id tip control]
+  {:fx/type :label
+   :id id
+   :content-display :graphic-only
+   :padding 0
+   :tooltip {:fx/type :tooltip :text tip}
+   :graphic control})
+
 (def ^:private count-in-class (PseudoClass/getPseudoClass "count-in"))
 
 (defn- redraw-record!
@@ -59,7 +71,9 @@
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
 (defn record-controls
-  "The ● Record button and the Record ▸ menu for show show-id."
+  "The ● Record button, Capture and the Record ▸ menu for show show-id; the
+   two buttons in labels that say why they are disabled
+   (timeline-record-hint, timeline-record-capture-hint)."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
@@ -67,31 +81,35 @@
         bound? (fx/sub-ctx context subs/record-bound?)
         capture-bound? (fx/sub-ctx context subs/capture-bound?)
         document-id (fx/sub-val context get-in [:project :document-id])
-        recording-here? (= show-id (:show-id status))]
+        recording-here? (= show-id (:show-id status))
+        record-tip (record-tooltip status armed show-id)
+        capture-tip (capture-tooltip status armed)]
     {:fx/type :h-box
      :alignment :center-left
      :spacing 2
      :children
-     [{:fx/type clock-view/ext-clock-redraw
-       :redraw! #'redraw-record!
-       :desc {:fx/type :button
-              :id "timeline-record"
-              :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
-                             (= :recording (:state status)) (conj "tl-record-on"))
-              :focus-traversable false
-              :text "●"
-              :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
-              :tooltip {:fx/type :tooltip :text (record-tooltip status armed show-id)}
-              :user-data (select-keys status [:session-id :count-in-at])
-              :on-action {:event/type :recording/toggle :show-id show-id}}}
-      {:fx/type :button
-       :id "timeline-record-capture"
-       :style-class ["button" "tl-icon-button"]
-       :focus-traversable false
-       :graphic {:fx/type fa/icon :name :history :size 11}
-       :disable (or (some? status) (empty? armed))
-       :tooltip {:fx/type :tooltip :text (capture-tooltip status armed)}
-       :on-action {:event/type :recording/capture :show-id show-id}}
+     [(hint "timeline-record-hint" record-tip
+            {:fx/type clock-view/ext-clock-redraw
+             :redraw! #'redraw-record!
+             :desc {:fx/type :button
+                    :id "timeline-record"
+                    :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
+                                   (= :recording (:state status)) (conj "tl-record-on"))
+                    :focus-traversable false
+                    :text "●"
+                    :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
+                    :tooltip {:fx/type :tooltip :text record-tip}
+                    :user-data (select-keys status [:session-id :count-in-at])
+                    :on-action {:event/type :recording/toggle :show-id show-id}}})
+      (hint "timeline-record-capture-hint" capture-tip
+            {:fx/type :button
+             :id "timeline-record-capture"
+             :style-class ["button" "tl-icon-button"]
+             :focus-traversable false
+             :graphic {:fx/type fa/icon :name :history :size 11}
+             :disable (or (some? status) (empty? armed))
+             :tooltip {:fx/type :tooltip :text capture-tip}
+             :on-action {:event/type :recording/capture :show-id show-id}})
       {:fx/type :menu-button
        :id "timeline-record-menu"
        :style-class ["menu-button" "tl-icon-button"]

@@ -24,7 +24,7 @@
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control Labeled MenuButton MenuItem]
+           [javafx.scene.control Control Labeled MenuButton MenuItem]
            [javafx.scene.input KeyCode]
            [javafx.scene.paint Color]))
 
@@ -234,6 +234,27 @@
    (show-time/publish! (cond-> {:at-ns at-ns :playing? true :cues []
                                 :positions (if beat {(shows/play-key show-id) beat} {})}
                          rec (assoc :recording rec)))))
+
+(defn- tr-tooltip
+  "The tooltip text of the Control at selector, or nil."
+  [selector]
+  (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
+
+(deftest disabled-record-and-capture-say-why-test
+  (let [show-id (tr-open!)]
+    (testing "nothing armed: a disabled control shows no tooltip, so their wrappers say why"
+      (ui/wait-for! #(not (ui/enabled? "#timeline-record")))
+      (is (not (ui/enabled? "#timeline-record-capture")))
+      (is (= "Arm a track to record (Record ▸ Add performance tracks)" (tr-tooltip "#timeline-record-hint")))
+      (is (= "Arm a track to capture into (Record ▸ Add performance tracks)" (tr-tooltip "#timeline-record-capture-hint"))))
+    (testing "while the last take is written"
+      (tr-add-tracks! show-id)
+      (tr-session! show-id {:stop {:t 0 :why :stop}})
+      (ui/wait-for! #(= "Finishing the last take" (tr-tooltip "#timeline-record-hint")))
+      (is (not (ui/enabled? "#timeline-record")))
+      (is (not (ui/enabled? "#timeline-record-capture")))
+      (is (= "Capture keeps what you played without Record: stop recording first"
+             (tr-tooltip "#timeline-record-capture-hint"))))))
 
 (deftest record-button-blinks-in-the-count-in-test
   (let [show-id (tr-open!)
