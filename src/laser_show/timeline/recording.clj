@@ -531,23 +531,30 @@
   (/ (double (playback/cue-bpm show bpm)) 60000.0))
 
 (defn- observe
-  "Where the session's show is in runtime rt: {:pos :run :seek-id} or nil
-   (no run yet, or its chase stopped)."
-  [state rt {:keys [key chased?]}]
-  (if chased?
-    (when-let [timing (get-in rt [:chase key])]
-      (when-not (:stopped? timing)
-        {:pos (double (:accumulated-beats timing 0.0)) :chase-id (:chase-id timing)}))
-    (let [intent (get-in state [:playback :active-cues key])]
-      (when-let [run (get-in rt [:runs (:run intent)])]
-        {:pos (double (:accumulated-beats run 0.0)) :run (:run intent) :seek-id (:seek-id run)
-         :paused? (:paused? run)}))))
+  "Where the session's show is in runtime rt at this tick, now-ms, with the
+   restart request's id then: {:pos :run :seek-id :paused? :ms :restart-id}
+   ({:pos :chase-id :ms :restart-id} for a chased show), or nil (no run
+   yet, or its chase stopped). The next tick reads it as :last."
+  [state rt {:keys [key chased?]} now-ms]
+  (let [restart-id (-> state :playback :requests :restart :id)]
+    (if chased?
+      (when-let [timing (get (:chase rt) key)]
+        (when-not (:stopped? timing)
+          {:pos (double (:accumulated-beats timing 0.0)) :chase-id (:chase-id timing) :ms now-ms :restart-id restart-id}))
+      (let [intent (-> state :playback :active-cues (get key))]
+        (when-let [run (get (:runs rt) (:run intent))]
+          {:pos (double (:accumulated-beats run 0.0)) :run (:run intent) :seek-id (:seek-id run)
+           :paused? (:paused? run) :ms now-ms :restart-id restart-id})))))
 
 (defn- anchor-beat
   "The beat at m on pass's anchors: the latest one at or before m (the
    first for an earlier m)."
   ^double [{:keys [anchors]} ^double m]
-  (let [[am ap ar] (or (last (filter #(<= (double (first %)) m) anchors)) (first anchors))]
+  (let [[am ap ar] (loop [i (dec (count anchors))]
+                     (cond
+                       (neg? i) (nth anchors 0 nil)
+                       (<= (double (nth (nth anchors i) 0)) m) (nth anchors i)
+                       :else (recur (dec i))))]
     (+ (double ap) (* (- m (double am)) (double ar)))))
 
 (defn- entry-ms
@@ -574,11 +581,17 @@
       {:beat (double (:start open)) :pass (:current rec)}
       :else {:beat nil :pass nil})))
 
-(defn- trim-anchors [anchors now-ms]
-  (let [cut (- (double now-ms) max-age-ms)
-        older (filterv #(< (double (first %)) cut) anchors)
-        newer (filterv #(>= (double (first %)) cut) anchors)]
-    (if (seq older) (into [(peek older)] newer) newer)))
+(defn- trim-anchors
+  "anchors less those older than the latest one from before max-age-ms ago,
+   which an entry can still be dated back to (02a §3); anchors itself when
+   none goes, as on most ticks."
+  [anchors now-ms]
+  (let [cut (- (double now-ms) max-age-ms)]
+    (if (or (< (count anchors) 2) (>= (double (nth (nth anchors 1) 0)) cut))
+      anchors
+      (let [older (filterv #(< (double (first %)) cut) anchors)
+            newer (filterv #(>= (double (first %)) cut) anchors)]
+        (if (seq older) (into [(peek older)] newer) newer)))))
 
 (defn- open-pass
   "rec with pass n open at beat start, moment start-ms."
@@ -591,15 +604,15 @@
       (assoc :current n :next (inc (long n)) :nil-stamps {})))
 
 (defn- close-pass
-  "rec with its open pass closed at beat end, moment end-ms, as ended. It
-   stays :closing? (stamps can still land in it) until report-closed
-   reports it."
-  [rec end end-ms ended]
+  "rec with its open pass closed at beat end, moment end-ms, as ended, at
+   the tick now-ms. It stays :closing? (stamps can still land in it) until
+   report-closed reports it."
+  [rec end end-ms ended now-ms]
   (let [n (:current rec)
         p (get-in rec [:passes n])]
     (-> rec
         (update-in [:passes n] assoc :end (max (double (:start p)) (double end)) :end-ms (max (double (:start-ms p)) (double end-ms))
-                   :ended ended :closing? true :closed-at (:now-ms rec))
+                   :ended ended :closing? true :closed-at now-ms)
         (update :closed-ms (fnil conj []) [(:start-ms p) (max (double (:start-ms p)) (double end-ms))])
         (assoc :current nil))))
 
@@ -630,31 +643,35 @@
   "Did a restart that resets the clocks come since the tick before: a new
    :restart id whose :keep isn't :all (BLACKOUT's while recording)."
   [state last]
-  (let [{:keys [id keep]} (get-in state [:playback :requests :restart])]
-    (and (some? last) (not= id (:restart-id last)) (not= :all keep))))
+  (let [restart (-> state :playback :requests :restart)]
+    (and (some? last) (not= (:id restart) (:restart-id last)) (not= :all (:keep restart)))))
 
 (defn- loop-of [show]
   (let [{:keys [enabled? start duration]} (:loop show)]
     (when (and enabled? (number? start) (number? duration) (pos? (double duration)))
       [(double start) (+ (double start) (double duration))])))
 
+(defn- wall-offset
+  "o, the wall clock less the clock's now-ms (02a §3), or nil without a
+   wall clock."
+  [wall-ms now-ms]
+  (when (number? wall-ms) (- (double wall-ms) (double now-ms))))
+
 (defn- boundary
   "rec with this tick's boundary found: its open pass closed (a wrap, a
    jump, a punch-out, a pause, the session's stop) and the next one opened,
-   or the first one opened (02a §4)."
-  [rec state rt sess obs show bpm now-ms o]
+   or the first one opened (02a §4); rec itself on a tick with none."
+  [rec state rt sess obs show bpm now-ms wall-ms]
   (let [now (double now-ms)
         r (rate show bpm)
         last (:last rec)
         stop (:stop sess)
-        open (get-in rec [:passes (:current rec)])
-        lp (loop-of show)
-        opening* #(opening rt sess bpm now-ms %1 %2)]
+        open (get (:passes rec) (:current rec))]
     (cond
       ;; The session's stop ends the open pass at the stop's beat
       (and open stop)
-      (let [m (entry-ms (:t stop) o now)]
-        (assoc (close-pass rec (max (double (:start open)) (anchor-beat open m)) m :stop) :stopped? true))
+      (let [m (entry-ms (:t stop) (wall-offset wall-ms now) now)]
+        (assoc (close-pass rec (max (double (:start open)) (anchor-beat open m)) m :stop now-ms) :stopped? true))
 
       stop (assoc rec :stopped? true)
 
@@ -665,33 +682,34 @@
       (let [pos (:pos obs)]
         (cond
           (nil? obs)
-          (close-pass rec (:pos last (:start open)) (:ms last now) :paused)
+          (close-pass rec (:pos last (:start open)) (:ms last now) :paused now-ms)
 
           (or (and (:run last) (not= (:run obs) (:run last)))
               (and (contains? last :seek-id) (not= (:seek-id obs) (:seek-id last)))
               (restart-moved? state last))
-          (-> (close-pass rec (:pos last) now :jump)
-              (open-pass (:next rec) pos now r (opening* now pos)))
+          (-> (close-pass rec (:pos last) now :jump now-ms)
+              (open-pass (:next rec) pos now r (opening rt sess bpm now-ms now pos)))
 
           (< (double pos) (double (:pos last)))
-          (if (and lp (>= (double (:pos last)) (first lp)) (< (double (:pos last)) (second lp)))
-            (let [[s e] lp
-                  m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
-              (-> (close-pass rec e m :wrap)
-                  (open-pass (:next rec) s m r (assoc (opening* m s) :at-loop-start? true))))
-            (-> (close-pass rec (:pos last) now :jump)
-                (open-pass (:next rec) pos now r (opening* now pos))))
+          (let [lp (loop-of show)]
+            (if (and lp (>= (double (:pos last)) (first lp)) (< (double (:pos last)) (second lp)))
+              (let [[s e] lp
+                    m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
+                (-> (close-pass rec e m :wrap now-ms)
+                    (open-pass (:next rec) s m r (assoc (opening rt sess bpm now-ms m s) :at-loop-start? true))))
+              (-> (close-pass rec (:pos last) now :jump now-ms)
+                  (open-pass (:next rec) pos now r (opening rt sess bpm now-ms now pos)))))
 
           (and (:chased? sess)
                (> (Math/abs (- (double pos) (anchor-beat open now))) chase-jump-beats)
                (> (Math/abs (- (double pos) (+ (double (:pos last)) (* (- now (double (:ms last))) r)))) chase-jump-beats))
-          (-> (close-pass rec (:pos last) (:ms last) :jump)
-              (open-pass (:next rec) pos now r (opening* now pos)))
+          (-> (close-pass rec (:pos last) (:ms last) :jump now-ms)
+              (open-pass (:next rec) pos now r (opening rt sess bpm now-ms now pos)))
 
-          (and (:punch sess) (nil? lp) (>= (double pos) (double (second (:punch sess)))))
+          (and (:punch sess) (nil? (loop-of show)) (>= (double pos) (double (second (:punch sess)))))
           (let [e (double (second (:punch sess)))
                 m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) r))]
-            (assoc (close-pass rec e (min now m) :punch-out) :punched? true))
+            (assoc (close-pass rec e (min now m) :punch-out now-ms) :punched? true))
 
           :else rec))
 
@@ -700,7 +718,7 @@
 
       :else
       (let [pos (double (:pos obs))
-            punch-in (get-in sess [:start :punch-in])
+            punch-in (-> sess :start :punch-in)
             first? (empty? (:closed-ms rec))]
         (cond
           ;; A seek before the run started can put it far past the
@@ -710,37 +728,41 @@
           (cond
             (and (:punch sess) (or (< pos (double (first (:punch sess)))) (>= pos (double (second (:punch sess))))))
             (cond-> rec (>= pos (double (second (:punch sess)))) (assoc :punched? true))
-            :else (open-pass rec (:next rec 1) pos now r (opening* now pos)))
+            :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))
 
           (and first? (number? punch-in))
           (if (>= (+ pos 1e-9) (double punch-in))
-            (let [m (- now (/ (- pos (double punch-in)) r))]
+            (let [m (- now (/ (- pos (double punch-in)) r))
+                  lp (loop-of show)]
               (open-pass rec (:next rec 1) punch-in m r
-                         (assoc (opening* m punch-in) :at-loop-start? (boolean (and lp (== (double punch-in) (first lp)))))))
+                         (assoc (opening rt sess bpm now-ms m punch-in) :at-loop-start? (boolean (and lp (== (double punch-in) (first lp)))))))
             rec)
 
           (and first? (not (:chased? sess)))
-          (let [m (entry-ms (get-in sess [:start :t]) o now)
+          (let [m (entry-ms (-> sess :start :t) (wall-offset wall-ms now) now)
                 b (max 0.0 (- pos (* (- now m) r)))]
-            (open-pass rec (:next rec 1) b m r (opening* m b)))
+            (open-pass rec (:next rec 1) b m r (opening rt sess bpm now-ms m b)))
 
-          :else (open-pass rec (:next rec 1) pos now r (opening* now pos)))))))
+          :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))))))
 
 (defn- re-anchor
   "The open pass's anchors kept on the show's line: a new one, at the tick
    before, when the show left it (a tempo change, a stall, a chase source
-   setting the position)."
+   setting the position); rec itself when they stay as they are."
   [rec obs show bpm now-ms]
   (let [n (:current rec)
-        p (get-in rec [:passes n])
+        p (get (:passes rec) n)
         last (:last rec)]
-    (if (or (nil? p) (nil? obs) (nil? last) (> (double (:start-ms p)) (double (:ms last))))
-      (cond-> rec p (update-in [:passes n :anchors] trim-anchors now-ms))
-      (let [pos (double (:pos obs))
-            r (rate show bpm)]
-        (if (> (Math/abs (- pos (anchor-beat p now-ms))) anchor-tolerance)
-          (update-in rec [:passes n :anchors] #(trim-anchors (conj % [(double (:ms last)) (double (:pos last)) r]) now-ms))
-          (update-in rec [:passes n :anchors] trim-anchors now-ms))))))
+    (if (nil? p)
+      rec
+      (let [anchors (:anchors p)
+            anchors' (if (or (nil? obs) (nil? last) (> (double (:start-ms p)) (double (:ms last)))
+                             (not (> (Math/abs (- (double (:pos obs)) (anchor-beat p now-ms))) anchor-tolerance)))
+                       (trim-anchors anchors now-ms)
+                       (trim-anchors (conj anchors [(double (:ms last)) (double (:pos last)) (rate show bpm)]) now-ms))]
+        (if (identical? anchors anchors')
+          rec
+          (assoc rec :passes (assoc (:passes rec) n (assoc p :anchors anchors'))))))))
 
 (defn- new-entries
   "The log's entries above rec's :stamped-to, oldest first."
@@ -749,60 +771,80 @@
     (reverse (take-while #(> (long (:seq %)) st) (rseq (or (not-empty log) []))))))
 
 (defn- stamp-new
-  "rec with every new entry of log stamped into its pass (or as nil)."
-  [rec log o now-ms]
-  (let [entries (new-entries log (:stamped-to rec 0))]
-    (if (empty? entries)
+  "rec with every new entry of log stamped into its pass (or as nil); rec
+   itself when the log has nothing past :stamped-to."
+  [rec log wall-ms now-ms]
+  (let [last-seq (:seq (peek log))]
+    (if (or (nil? last-seq) (<= (long last-seq) (long (:stamped-to rec 0))))
       rec
-      (reduce (fn [rec {:keys [seq t]}]
-                (let [{:keys [beat pass]} (stamp rec t o now-ms)]
-                  ;; One before the open pass's start (logged before it
-                  ;; opened, stamped at the tick that opened it) is that
-                  ;; pass's carry, as nil; with none open, the next one's
-                  (-> (cond
-                        (some? beat) (assoc-in rec [:passes pass :stamps seq] beat)
-                        (:current rec) (assoc-in rec [:passes (:current rec) :stamps seq] nil)
-                        :else (assoc-in rec [:nil-stamps seq] nil))
-                      (assoc :stamped-to seq))))
-              rec
-              entries))))
+      (let [o (wall-offset wall-ms now-ms)]
+        (reduce (fn [rec {:keys [seq t]}]
+                  (let [{:keys [beat pass]} (stamp rec t o now-ms)]
+                    ;; One before the open pass's start (logged before it
+                    ;; opened, stamped at the tick that opened it) is that
+                    ;; pass's carry, as nil; with none open, the next one's
+                    (-> (cond
+                          (some? beat) (assoc-in rec [:passes pass :stamps seq] beat)
+                          (:current rec) (assoc-in rec [:passes (:current rec) :stamps seq] nil)
+                          :else (assoc-in rec [:nil-stamps seq] nil))
+                        (assoc :stamped-to seq))))
+                rec
+                (new-entries log (:stamped-to rec 0)))))))
 
 (defn- fader-value [state sess faders slot]
   (let [v (double (or (get faders slot) 0.0))]
-    (if (and (= :slider-1 slot) (not (true? (get-in state [:chains :effect-chains (:master-cell sess) :active?]))))
+    (if (and (= :slider-1 slot) (not (true? (-> state :chains :effect-chains (get (:master-cell sess)) :active?))))
       1.0
       v)))
 
+(defn- add-sample
+  "samples with slot at value v at beat, unless that is within 1e-6 of its
+   last value (02a §4: a still fader keeps its first and last only)."
+  [samples slot beat v]
+  (let [pts (get samples slot [])
+        last-pt (peek pts)]
+    (if (and last-pt (< (Math/abs (- (double (nth last-pt 1)) (double v))) 1e-6))
+      samples
+      (assoc samples slot (conj pts [(double beat) (double v)])))))
+
+(defn- close-samples
+  "samples with each of slots' last value again at end, the pass's end,
+   unless it was sampled there already."
+  [samples slots end]
+  (reduce (fn [s slot]
+            (let [pts (get s slot [])
+                  last-pt (peek pts)]
+              (if (and last-pt (< (double (nth last-pt 0)) (double end)))
+                (assoc s slot (conj pts [(double end) (double (nth last-pt 1))]))
+                s)))
+          samples
+          slots))
+
 (defn- sample-faders
   "rec with the recorded faders sampled at this tick's beat in the open
-   pass (and the last sample of a pass closing now at its end)."
+   pass (and the last sample of a pass closing now at its end); rec itself
+   when no route takes a fader, or no sample is new."
   [rec state sess obs faders]
-  (let [slots (keep (fn [[role slot]] (when (contains? (:routes sess) role) slot)) fader-slots)]
+  (let [routes (:routes sess)
+        slots (cond-> []
+                (contains? routes :fader-1) (conj (fader-slots :fader-1))
+                (contains? routes :fader-2) (conj (fader-slots :fader-2)))]
     (if (empty? slots)
       rec
-      (let [add (fn [samples slot beat v]
-                  (let [pts (get samples slot [])
-                        [_ lv] (peek pts)]
-                    (if (and (seq pts) (< (Math/abs (- (double lv) (double v))) 1e-6))
-                      samples
-                      (assoc samples slot (conj pts [(double beat) (double v)])))))
-            rec (reduce (fn [rec [n p]]
-                          (if (:closing? p)
-                            (update-in rec [:passes n :samples]
-                                       (fn [samples]
-                                         (reduce (fn [s slot]
-                                                   (let [pts (get s slot [])
-                                                         [lb lv] (peek pts)]
-                                                     (if (and (seq pts) (< (double lb) (double (:end p))))
-                                                       (assoc s slot (conj pts [(double (:end p)) (double lv)]))
-                                                       s)))
-                                                 samples slots)))
-                            rec))
-                        rec (:passes rec))]
-        (if-let [n (when obs (:current rec))]
-          (update-in rec [:passes n :samples]
-                     (fn [samples]
-                       (reduce #(add %1 %2 (:pos obs) (fader-value state sess faders %2)) samples slots)))
+      (let [rec (reduce-kv (fn [rec n p]
+                             (let [samples (:samples p)
+                                   samples' (if (:closing? p) (close-samples samples slots (:end p)) samples)]
+                               (if (identical? samples samples') rec (assoc-in rec [:passes n :samples] samples'))))
+                           rec
+                           (:passes rec))
+            n (when obs (:current rec))
+            p (when n (get (:passes rec) n))]
+        (if p
+          (let [samples (:samples p)
+                samples' (reduce #(add-sample %1 %2 (:pos obs) (fader-value state sess faders %2)) samples slots)]
+            (if (identical? samples samples')
+              rec
+              (assoc rec :passes (assoc (:passes rec) n (assoc p :samples samples')))))
           rec)))))
 
 (defn- pass-report [sess n p]
@@ -818,14 +860,30 @@
    logged after it still lands in the pass it was played in. Each report
    is kept in :reports, and its pass forgotten but its span."
   [rec sess now-ms]
-  (reduce (fn [rec [n p]]
-            (if (and (:closing? p) (>= (- (double now-ms) (double (:closed-at p now-ms))) max-age-ms))
-              (-> rec
-                  (assoc-in [:reports n] (pass-report sess n p))
-                  (update :passes dissoc n))
-              rec))
-          rec
-          (:passes rec)))
+  (reduce-kv (fn [rec n p]
+               (if (and (:closing? p) (>= (- (double now-ms) (double (:closed-at p now-ms))) max-age-ms))
+                 (-> rec
+                     (assoc-in [:reports n] (pass-report sess n p))
+                     (update :passes dissoc n))
+                 rec))
+             rec
+             (:passes rec)))
+
+(defn- drop-written
+  "reports less those of passes app state has written (written holds
+   [session pass]); reports itself when it has none."
+  [reports written session-id]
+  (let [written? (fn [n] (and (number? n) (contains? written [session-id n])))]
+    (if (reduce-kv (fn [_ n _] (if (written? n) (reduced true) false)) false reports)
+      (into {} (remove (fn [[n _]] (written? n))) reports)
+      reports)))
+
+(defn- report-list
+  "reports to send, the passes' in pass order, then the session's end."
+  [reports]
+  (into (mapv val (sort-by key (filter (comp number? key) reports)))
+        (keep (fn [[k r]] (when-not (number? k) r)))
+        reports))
 
 (defn count-in-label
   "The count-in readout, \"-bar.beat\", left beats before Record's
@@ -839,7 +897,7 @@
   [rec sess obs]
   (cond
     (:current rec) :recording
-    (and (empty? (:closed-ms rec)) (nil? obs) (get-in sess [:start :at-global-beat])) :count-in
+    (and (empty? (:closed-ms rec)) (nil? obs) (-> sess :start :at-global-beat)) :count-in
     :else :waiting))
 
 (defn clock-step
@@ -849,24 +907,24 @@
    {:wall-ms :now-ms :bpm :faders}. In order: the tick's boundary, then the
    stamps of the entries logged since, then the samples, then a report for
    each pass that closed, and every report app state hasn't written yet
-   (the same objects, tick after tick). nil and no reports once no session
-   exists."
-  [rec state rt {:keys [wall-ms now-ms bpm faders]}]
-  (let [sess (session state)]
+   (the same objects, tick after tick, in the same list). A tick with no
+   boundary, no new entry and no new sample changes only :last, its look
+   at the show. nil and no reports once no session exists."
+  [rec0 state rt {:keys [wall-ms now-ms bpm faders]}]
+  ;; Keyword lookups, not get-in, which allocates a seq of its path each tick
+  (let [sess (-> state :recording :session)]
     (if (nil? sess)
       [nil []]
-      (let [rec (if (= (:id sess) (:session rec))
-                  rec
+      (let [rec (if (= (:id sess) (:session rec0))
+                  rec0
                   {:session (:id sess) :key (:key sess) :passes {} :current nil :next 1
                    :stamped-to (dec (long (:seq0 sess 1))) :reports {} :nil-stamps {}})
-            show (get-in state (shows/show-path (:show-id sess)))
-            bpm (double (or bpm 120.0))
-            o (when (number? wall-ms) (- (double wall-ms) (double now-ms)))
-            obs (when show (observe state rt sess))
-            rec (assoc rec :now-ms (double now-ms))
-            rec (if show (boundary rec state rt sess obs show bpm now-ms o) (cond-> rec (:stop sess) (assoc :stopped? true)))
+            show (-> state :chains :shows (get (:show-id sess)))
+            bpm (or bpm 120.0)
+            obs (when show (observe state rt sess now-ms))
+            rec (if show (boundary rec state rt sess obs show bpm now-ms wall-ms) (cond-> rec (:stop sess) (assoc :stopped? true)))
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
-            rec (stamp-new rec (get-in state [:recording :log]) o now-ms)
+            rec (stamp-new rec (-> state :recording :log) wall-ms now-ms)
             rec (sample-faders rec state sess obs faders)
             rec (report-closed rec sess now-ms)
             rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
@@ -875,19 +933,25 @@
                   (assoc-in rec [:reports :ended] {:event/type :recording/session-ended :session (:id sess)
                                                    :count-in? (and (empty? (:closed-ms rec)) (nil? obs))})
                   rec)
-            written (get-in state [:recording :written] #{})
-            rec (update rec :reports #(into {} (remove (fn [[n _]] (and (number? n) (contains? written [(:id sess) n])))) %))
-            rec (assoc rec
-                       :last (when obs (assoc obs :ms (double now-ms)
-                                              :restart-id (get-in state [:playback :requests :restart :id])))
-                       :state (live-state rec sess obs)
-                       :count-in-at (get-in sess [:start :at-global-beat]))
-            rec (if (= :count-in (:state rec))
-                  (assoc rec :global-beats (double (get-in rt [:global :effective-beats] 0.0)))
-                  (dissoc rec :global-beats))]
-        [rec (into (mapv val (sort-by key (filter (comp number? key) (:reports rec))))
-                   (keep (fn [[k r]] (when-not (number? k) r)))
-                   (:reports rec))]))))
+            ;; Only a write changes [:recording :written], and a report is
+            ;; made before its pass can be written
+            written (-> state :recording :written)
+            rec (if (identical? written (:written-seen rec))
+                  rec
+                  (-> rec
+                      (assoc :reports (drop-written (:reports rec) (or written #{}) (:id sess)))
+                      (assoc :written-seen written)))
+            st (live-state rec sess obs)
+            count-in-at (-> sess :start :at-global-beat)
+            rec (cond-> (assoc rec :last obs)
+                  (not (identical? st (:state rec))) (assoc :state st)
+                  (not (identical? count-in-at (:count-in-at rec))) (assoc :count-in-at count-in-at))
+            rec (if (identical? :count-in st)
+                  (assoc rec :global-beats (double (-> rt :global (:effective-beats 0.0))))
+                  (dissoc rec :global-beats))
+            reports (:reports rec)
+            listed (if (identical? reports (:report-list-of rec)) (:report-list rec) (report-list reports))]
+        [(if (identical? listed (:report-list rec)) rec (assoc rec :report-list listed :report-list-of reports)) listed]))))
 
 (defn open-pass-quiet
   "The :pass the render gives the recorded show while rec has a pass open,

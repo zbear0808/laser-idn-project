@@ -706,6 +706,28 @@
         "a session gone: no runtime, no reports")
     (is (some? (reports-at (:rt w) (:now w))))))
 
+(deftest a-quiet-tick-keeps-the-recording-runtime-test
+  (testing "02a §4 and §7: a tick with no boundary, no new entry and no sample changes the recording runtime only by its observation of the show (:last)"
+    (let [[w1 w2] (rest (iterate c-tick (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))))
+          rec1 (:recording (:rt w1))
+          rec2 (:recording (:rt w2))]
+      (is (some? (:current rec2)) "a pass open")
+      (is (not= (:last rec1) (:last rec2)) "the show moved")
+      (is (= #{:last} (set (remove #(identical? (get rec1 %) (get rec2 %)) (keys rec2)))))))
+  (testing "an unwritten report and the list of them are the same objects from tick to tick"
+    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))
+          state (:state w)
+          run (get-in state [:playback :active-cues [:show s1] :run])
+          report {:event/type :recording/pass-ended :session (get-in state [:recording :session :id]) :pass 7 :stamps {}}
+          at (fn [rec i]
+               (recording/clock-step rec state (update-in (:rt w) [:runs run :accumulated-beats] + (* 0.002 tick-ms i))
+                                     {:wall-ms (+ (:now w) (* tick-ms i) o-ms) :now-ms (+ (:now w) (* tick-ms i)) :bpm 120.0}))
+          [rec1 reports1] (at (assoc-in (:recording (:rt w)) [:reports 7] report) 1)
+          [rec2 reports2] (at rec1 2)]
+      (is (= [report] reports1))
+      (is (identical? reports1 reports2))
+      (is (identical? (:reports rec1) (:reports rec2))))))
+
 (deftest chase-episode-change-is-no-boundary-test
   (let [K [:show s1]
         state (-> (a-world)
