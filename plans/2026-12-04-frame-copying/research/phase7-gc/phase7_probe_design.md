@@ -8,8 +8,10 @@ Answer it at the realistic load; the stress load stays a probe (Q3).
   routing, render, zone stage, global effects, publish).
 - One streaming engine per laser (`multi-engine/create-engine-for-projector`,
   paced by `show-time/frame-signal`): compose, fit guard, projector effects,
-  safety, sanitize, encode, fragment, send, over IDN to `idn.fake-dac` on
-  127.0.0.1 (test/), so the UDP send is in the path.
+  safety, sanitize, encode, fragment, send, over IDN to the fake DAC on
+  127.0.0.1, so the UDP send is in the path: `idn-mock.receiver`, from the
+  idn-mock-receiver library on `:dev` (the in-repo `idn.fake-dac` this said
+  was deleted in `70b87435`).
 - A preview consumer thread forcing `:preview` each tick (the FX thread's share).
 - A hiccup thread (park 1 ms, record the overshoot; jHiccup / clojure-goes-fast
   jvm-hiccup-meter style) for JVM-wide stalls the app's timers miss.

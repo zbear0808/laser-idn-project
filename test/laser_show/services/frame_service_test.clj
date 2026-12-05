@@ -129,7 +129,14 @@
           {:keys [points]} (frame-service/preview-data cues)
           [a b] (map #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
       (is (vector? points))
-      (is (= (frame-service/concatenate-frames [a b]) points)))))
+      (is (= (frame-service/concatenate-frames [a b]) points))))
+  (testing "one join over every cue's zones is each cue's join, joined: a cue of two zones, one empty, one of nothing"
+    (let [[c1 c2] (two-cues)
+          cues [(update c1 :zone-frames assoc :auto/left (get-in c2 [:zone-frames :left]) :auto/right [])
+                {:cell [7 0] :zone-frames {}}
+                c2]
+          per-cue (keep #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
+      (is (= (frame-service/concatenate-frames (vec per-cue)) (:points (frame-service/preview-data cues)))))))
 
 
 ;; Zone-frames: zone-id -> points across all cues, so a preview cell for a
@@ -516,8 +523,13 @@
         frame (get projector-frames :p1)]
     (is (= #{:p1} (set (keys projector-frames))) "each laser the routing has: not one that is off")
     (is (not (realized? frame)) "composed only when a cell shows it")
-    (is (= (fit-guard/guard (:frame (compose/projector-frame cues routing :p1)) 25000 fit-guard/defaults) @frame)
+    (is (= (assoc (fit-guard/guard (:frame (compose/projector-frame cues routing :p1)) 25000 fit-guard/defaults) :regions 2)
+           @frame)
         "the engine's composition and fit guard: its halves, fitted, then thinned")
+    (is (= @frame (frame-service/laser-frame cues routing :p1)) "laser-frame, which the engines read")
+    (testing "given the tick's laser-frames, the preview shows those very delays"
+      (let [composed (frame-service/laser-frames cues routing)]
+        (is (identical? composed (:projector-frames (frame-service/preview-data cues routing composed))))))
     (is (= 1804 (count (:frame @frame))) "4 + 2 + 3,000 points, cut to 60%")
     (testing "a laser nothing reaches: nil"
       (is (nil? @(get (:projector-frames (frame-service/preview-data [{:cell [0 0] :zone-frames {:graphics a}}] routing))
