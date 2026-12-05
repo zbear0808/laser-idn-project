@@ -7,8 +7,8 @@
    and what that probe printed before Step 4a.
 
    The OS clipboard here is the headless platform's. Each test starts from a
-   text it sets, and the fixture puts back whatever text was there before,
-   so a visible run leaves the Mac's pasteboard as it found it."
+   text it sets; in a visible run fixtures/with-toolkit puts back all that
+   was on the Mac's pasteboard before, images included."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
@@ -18,6 +18,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.application Platform]
+           [javafx.scene.image WritableImage]
            [javafx.scene.input Clipboard ClipboardContent KeyCode]))
 
 (defn- os-text [] (ui/on-fx-thread #(.getString (Clipboard/getSystemClipboard))))
@@ -25,19 +26,8 @@
 (defn- set-os-text! [^String s]
   (ui/on-fx-thread #(.setContent (Clipboard/getSystemClipboard) (doto (ClipboardContent.) (.putString s)))))
 
-(defn- keep-os-clipboard
-  "Each fixture: the OS clipboard's text put back after the test."
-  [tests]
-  (let [before (os-text)]
-    (try
-      (tests)
-      (finally
-        (if before
-          (set-os-text! before)
-          (ui/on-fx-thread #(.clear (Clipboard/getSystemClipboard))))))))
-
 (use-fixtures :once fixtures/with-toolkit)
-(use-fixtures :each fixtures/with-app keep-os-clipboard)
+(use-fixtures :each fixtures/with-app)
 
 (defn- raw [] (state/get-raw-state))
 (defn- slot [] (get-in (raw) [:ui :clipboard]))
@@ -578,3 +568,26 @@
     (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
     (ui/wait-for! #(not (disabled? "#step-grid-paste")))
     (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own")))
+
+
+;; What with-toolkit puts back after a visible run (quick-wins step 5)
+
+(deftest the-toolkit-fixture-puts-back-all-of-the-clipboard-test
+  (let [take-all #'fixtures/os-clipboard
+        put-back! #'fixtures/restore-os-clipboard!
+        image (WritableImage. 2 2)]
+    (testing "text, HTML and an image"
+      (ui/on-fx-thread #(.setContent (Clipboard/getSystemClipboard)
+                                     (doto (ClipboardContent.) (.putString "the owner's") (.putHtml "<b>the owner's</b>") (.putImage image))))
+      (let [before (take-all)]
+        (set-os-text! "a test's clip")
+        (put-back! before)
+        (is (= "the owner's" (os-text)))
+        (is (= "<b>the owner's</b>" (ui/on-fx-thread #(.getHtml (Clipboard/getSystemClipboard)))))
+        (is (some? (ui/on-fx-thread #(.getImage (Clipboard/getSystemClipboard)))) "the image too")))
+    (testing "an empty clipboard stays empty"
+      (ui/on-fx-thread #(.clear (Clipboard/getSystemClipboard)))
+      (let [before (take-all)]
+        (set-os-text! "a test's clip")
+        (put-back! before)
+        (is (empty? (ui/on-fx-thread #(.getContentTypes (Clipboard/getSystemClipboard)))))))))

@@ -14,8 +14,8 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.test-support.rigs :as rigs])
-  (:import [java.lang.management ManagementFactory]))
+            [laser-show.test-support.machine :as machine]
+            [laser-show.test-support.rigs :as rigs]))
 
 (defn- frame
   "n lit points on a circle, a frame of its own."
@@ -43,12 +43,6 @@
     {:median (/ (nth ns (quot runs 2)) 1e3)
      :mean (/ (reduce + ns) (* 1e3 runs))}))
 
-(defn- machine []
-  (let [os (ManagementFactory/getOperatingSystemMXBean)]
-    (format "%s %s, %d cores, load average %.2f, Java %s"
-            (System/getProperty "os.name") (System/getProperty "os.arch")
-            (.availableProcessors (Runtime/getRuntime)) (.getSystemLoadAverage os) (System/getProperty "java.version"))))
-
 (defn- probe!
   "Time state's routing under map-id with the cues zone-of makes; print it."
   [label state map-id zone-of]
@@ -59,7 +53,7 @@
         tick (micros #(doseq [p pids] (compose/projector-frame cs r p)) 20 100)
         warnings (micros #(compose/cue-warnings cs r) 20 100)
         routing (micros #(rig/routing inputs) 20 100)]
-    (println (format "scale probe, %s: %d lasers, 10 cues of 3 keys at 1,000 points (%s)" label (count pids) (machine)))
+    (println (format "scale probe, %s: %d lasers, 10 cues of 3 keys at 1,000 points (%s)" label (count pids) (machine/describe)))
     (println (format "  every laser's projector-frame, one tick: median %.0f µs, mean %.0f µs (%.1f µs a laser)"
                      (:median tick) (:mean tick) (/ (:median tick) (count pids))))
     (println (format "  one cue-warnings: median %.0f µs, mean %.0f µs" (:median warnings) (:mean warnings)))

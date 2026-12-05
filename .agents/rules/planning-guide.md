@@ -23,7 +23,7 @@ The paths a change touches set the tier, not how small the change feels.
   4. the driver and engine lifecycle: open, send, close, stop, config resend;
   5. safety: safety zones, BLACKOUT, the show lock, audience gating. Here a mistake harms someone instead of costing rework.
 
-  A tier-2 plan opens with one question to the owner: "Must files, add-ons or bridges made before this change still work?" Its frozen contract has three parts: a contract doc with EDN or byte examples; a pin committed before the change (a byte test, a golden recorded first, an old-file fixture with an idempotent migration test, or a round trip); and a version that goes up on a breaking change (`api-version`, the LSPS version byte).
+  A tier-2 plan opens with one question to the owner: "Must files, add-ons or bridges made before this change still work?" ★ No for saved shows and settings (the owner's answer on 2026-11-25, 2026-12-03 and 2026-12-04); ask for add-ons and bridges, which live in other repos. Its frozen contract has three parts: a contract doc with EDN or byte examples; a pin committed before the change (a byte test, a golden recorded first, an old-file fixture with an idempotent migration test, or a round trip); and a version that goes up on a breaking change (`api-version`, the LSPS version byte).
 
 ## Rules
 
@@ -44,6 +44,7 @@ The paths a change touches set the tier, not how small the change feels.
 10. **Name the acceptance tests.** List them as test vars (`ns/test-name`) with their fixtures, not "verify it works". MIDI/OSC fixtures must match what the libraries actually emit.
 11. **One copy, kept current.** No `v2/` or `v3/` copies. Edit in place and keep the status header accurate. When the work is done, mark it done and delete the plan; git history keeps it. Before deleting it, pin the code's links to it: `clj -M .agents/skills/next-plan/plan_links.clj <folder>` rewrites them in `src/`, `test/` and `dev/` as `<path>@<sha>`. Or move the section the code cites into `docs/`. To read a deleted plan: `git log --diff-filter=D --format=%h -1 -- <path>`, then `git show <hash>^:<path>`. A pinned link reads with `git show <sha>:<path>`.
 12. **Replace or refactor.** If the abstraction is the problem, say which you'll do and why. Replace (write the new one, delete the old in the same phase) only if: (a) the module has a narrow seam and its callers are listed with `file:line`; (b) named tests, plus golden data for output or saved files, pass on the *old* code first; (c) `persistent_test`, `migration_test`, `legacy_shows_test` and the add-on tests stay green, or the plan names the migration. Otherwise refactor in place. Registries and view namespaces are refactored, never regenerated.
+13. **Questions for the owner.** Give each open decision an id, one sentence of context in the owner's terms (what changes on stage, in the UI or in a saved show; define any word the owner didn't use), 2–4 options with what each costs, a ★ on the one you recommend and why, and what it blocks. End the list with "reply all ★, or name the ids you'd change".
 
 ## Working through a plan
 
@@ -84,4 +85,4 @@ Replace or refactor (rule 12): which, and why.
 
 - **Status** starts with one of next-plan's states: Proposed, Ready, In progress, Blocked, Hardware-only, Done, Superseded, Design only, Future, Review (a read-only review's report). Prose about it goes in Start here.
 - **Depends on** names what this plan needs, by folder (with or without its date) and phase or item id. Store that direction only, and don't copy the target's status: `clj -M .agents/skills/next-plan/plans_check.clj` shows each target's state, and the reverse edges. A newer plan names the one it **supersedes**; the older one's Status becomes Superseded.
-- **Lanes**, when agents build a plan in parallel: split them by the files and interfaces each owns, once the plan's decisions are answered. One owner merges them and runs the full suites once on the merged tree.
+- **Lanes**, when agents build a plan in parallel: split them by the files and interfaces each owns, once the plan's decisions are answered. One owner merges them and runs the gate once on the merged tree (the `integrate` skill).

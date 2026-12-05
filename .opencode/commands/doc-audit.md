@@ -21,7 +21,7 @@ The docs test (`test/laser_show/docs_test.clj`) lists each problem as `file:line
 ## 2. Check what the scripts can't
 
 1. **Directories.** Compare the Key Directories table in `AGENTS.md` with `ls src/laser_show`: rows for folders that are gone, folders with no row, and descriptions that no longer fit (read the folder's namespace docstrings).
-2. **Contradictions.** Read `AGENTS.md`, `.github/copilot-instructions.md`, `.agents/rules/planning-guide.md`, every `SKILL.md` under `.agents/skills/`, the commands in `.opencode/commands/` and the prompts in `prompts/`. List each place where two of them tell an agent different things (how to start a REPL, which tests run before a merge, who writes app state, where a plan's live copy lives), with both `file:line`s and which one the code agrees with.
+2. **Contradictions.** Read `AGENTS.md`, `.github/copilot-instructions.md`, `.agents/rules/planning-guide.md`, every `SKILL.md` under `.agents/skills/`, the commands in `.opencode/commands/`, the agents in `.opencode/agent/` and the prompts in `prompts/`. List each place where two of them tell an agent different things (how to start a REPL, which tests run before a merge, who writes app state, where a plan's live copy lives), with both `file:line`s and which one the code agrees with.
 3. **Status headers.** For each doc plans_check flags, and each entry doc: does its Status word match what git and its own Start here say? Is a plan done but not deleted (rule 11 of the planning guide)? Is a superseded doc marked Superseded?
 4. **Names in prose.** Check five claims in `AGENTS.md` and the skills that name a function, event key or file outside a code block, against the code.
 

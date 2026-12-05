@@ -1,6 +1,6 @@
 ---
 name: app-repl
-description: Evaluate Clojure in the running laser show app through its nREPL. Use to start your own REPL (or use one the owner names), start or stop the app in test mode, reload changed code, read app state, watch what a projector is sent, or run live-app work before driving the UI with plorer. Without a REPL of your own, as when agents share a worktree, run a one-shot headless probe of the app instead.
+description: Evaluate Clojure in the running laser show app through its nREPL. Use to start your own REPL (or use one the owner names), start or stop the app in test mode, reload changed code, read app state, watch what a projector is sent, or run live-app work before driving the UI with plorer, and read a library's source from its jar. Without a REPL of your own, as when agents share a worktree, run a one-shot headless probe of the app instead.
 ---
 
 # Evaluating in the app's REPL
@@ -38,8 +38,6 @@ On macOS, from the repo root:
 
    ```sh
    mkdir -p debug-output
-   export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
-   export PATH="$JAVA_HOME/bin:$PATH"
    export LASER_SHOW_TMP="$(mktemp -d)"
    mkdir -p "$LASER_SHOW_TMP/addons"
    echo "$LASER_SHOW_TMP" > debug-output/repl.tmp
@@ -54,7 +52,7 @@ On macOS, from the repo root:
 
 3. Start the app in test mode (see "Run the app").
 
-- Java 25 or newer must be the `java` on `PATH` and in `JAVA_HOME`. Agent shells don't load `~/.zshrc`, so set both yourself. The paths above are the Homebrew JDK on this Mac.
+- Java 25 or newer must be the `java` on `PATH` (`java -version`). On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
 - Starting the REPL doesn't start the app. `(laser-show.app/start-test!)` does.
 - Stop only the REPL you started: `kill "$(cat debug-output/repl.pid)"`. Never `pkill` by name, which can also kill the owner's REPL. Then delete `.nrepl-port` if it remains, so a stale port file isn't mistaken for a live REPL, and the temporary folder: `rm -rf "$(cat debug-output/repl.tmp)"`.
 - The first run downloads dependencies and may print `Downloading:` lines.
@@ -74,11 +72,9 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
    (probe/shot! "after-a1")                                     ; prints the PNG's path
    ```
 
-2. Run it from the repo root. As for a REPL, Java 25 or newer must be the `java` on `PATH` and in `JAVA_HOME`, which agent shells don't set for you. On macOS, with the Homebrew JDK:
+2. Run it from the repo root, with Java as for a REPL:
 
    ```sh
-   export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
-   export PATH="$JAVA_HOME/bin:$PATH"
    clj -M:mac-arm:dev:test-ui-headless:probe debug-output/probe-zone-labels.clj
    ```
 
@@ -200,6 +196,10 @@ Only the event pipeline writes app state. Dispatch an event, then wait until it 
 ```
 
 Call `flush!` from the REPL thread: it returns false on timeout or immediately on the event or FX thread. For a worker result or a rendered control, wait for that specific result using `plorer`'s `wait-for`. For REPL or fixture setup, `(events/write-state! assoc-in [:timing :bpm] 128.0)` writes on the event thread and waits; it bypasses normal undo, dirty, output-sync and rig-autosave handling. Exercise an actual edit with its event or control.
+
+## Read a library's source
+
+A library's source is in its jar under `~/.m2`: `unzip -p ~/.m2/repository/cljfx/cljfx/<v>/cljfx-<v>.jar cljfx/api.clj` prints a file, and `unzip -l` lists the jar (`<v>` from `deps.edn`). The `-jdk11` jar holds only `cljfx.jdk.platform`, and `cljfx.dev` is in `~/.m2/repository/io/github/cljfx/dev/`.
 
 ## UI work
 

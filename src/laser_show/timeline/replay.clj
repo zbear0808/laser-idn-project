@@ -17,6 +17,7 @@
 
    The saved shapes are docs/RECORDED_SHOWS.md's C-2."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
             [laser-show.timeline.model :as model]
@@ -51,6 +52,13 @@
                   :else item)))
         items))
 
+(defn- saved-offset
+  "A clip's saved offset in beats, 0.0 unless it is a finite number: a
+   hand-edited or foreign file can hold text or ##NaN there, and the index is
+   built in show time's step, where a throw stops every show."
+  [x]
+  (or (cue-timing/finite x) 0.0))
+
 (defn- start-of ^double [item] (double (or (model/clip-start item) 0.0)))
 
 (defn- end-of ^double [item]
@@ -68,7 +76,7 @@
   (when (and (some? (get-in item [:recorded :role]))
              (not (contains? takes/no-light-types (:type item))))
     (let [s (start-of item)
-          o (double (or (:timeline/offset item) 0.0))
+          o (double (saved-offset (:timeline/offset item)))
           origin (- s o)]
       (when (and (<= o 0.0) (< origin (end-of item)))
         origin))))
@@ -156,7 +164,7 @@
                      (let [pts (sort-by first (filter finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
-                          :offset (max 0.0 (double (or (:timeline/offset item) 0.0)))
+                          :offset (max 0.0 (double (saved-offset (:timeline/offset item))))
                           :xs (double-array (map first pts))
                           :vs (double-array (map #(clamp01 (second %)) pts))}))))
                  playing)]
@@ -182,7 +190,7 @@
         fx (keep-indexed (fn [i item]
                            (when (= :fx (:type item))
                              {:start (start-of item) :end (end-of item) :cell (:fx/cell item)
-                              :offset (double (or (:fx/beat-offset item) 0.0))
+                              :offset (double (saved-offset (:fx/beat-offset item)))
                               :effects (strip-masters (effects/point-effects (vec (:effects item []))))
                               :order i}))
                          playing)
