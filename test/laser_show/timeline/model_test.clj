@@ -1634,7 +1634,12 @@
             at (fn [id] (some #(when (= id (:id %)) (:timeline/start %)) (:items q)))]
         (is (= [4.25 4.25 4.25] (mapv at [:p3 :v9 :f3])))
         (is (= 0.1 (at :a1)))
-        (is (= 4.2 (at :f3k)) "the lane's original stays")))))
+        (is (= 4.2 (at :f3k)) "the lane's original stays")))
+    (testing "§7.8's #{:c1} row: given #{:c1 :f1} with End on, f1's end lands on 8.0 too"
+      (let [q (model/apply-op cue {:op :quantize :clip-ids #{:c1 :f1} :grid 0.25 :amount 1.0 :starts? true :ends? true})
+            span (fn [id] (some #(when (= id (:id %)) [(:timeline/start %) (+ (:timeline/start %) (:timeline/duration %))]) (:items q)))]
+        (is (= [0.0 8.0] (span :f1)) "its start on the grid already, its end 8.1 to 8.0")
+        (is (= [8.0 8.0] [(first (span :c1)) (first (span :f4))]) "the vibe change and the cell it switched on")))))
 
 (deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
   (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
