@@ -745,4 +745,6 @@ On `performance-recording/p2`, on top of P1's merge (`4e820dc7`), 2026-12-04, ma
 
 **Shared files with R2:** `timeline/recording.clj` (P2.1: `slot-roles`, three lines in `pass-takes` and its docstring), `animation/show_time.clj` (stage 8 and `index-replays`' refs), `services/show_clock.clj` (`render-cue`, `show-automation`, the snapshot's `:automation`). The recording handlers are untouched.
 
+**Records ▸ Fader 1 and Fader 2** (§11 item 8, Q-P5) landed with R1's views on `performance-recording/r1-ui` (`a8fa33d7`, 2026-12-05): "Records ▸ Fader 1 and Fader 2, after Look: `recording/roles` gains `:fader-1` and `:fader-2`, which only Records ▸ reads"; P2 had left them out, so no fader could be recorded from the editor. The overlay draws a fader's curve as it records (`c1f3ac95`, 02 §16).
+
 **Left:** P3 (Q-P3). Nothing of P2.
