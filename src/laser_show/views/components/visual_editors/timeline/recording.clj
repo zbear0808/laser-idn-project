@@ -9,8 +9,9 @@
    (show-time's snapshot :recording), each until app state has written it:
    in replace mode the quieted rows shaded, a red band over the open
    pass's rows to the playhead, and every item the pass will write drawn
-   as the lanes will draw it once written, on the same rows, the open ones
-   growing to the playhead (recording/draw-passes, pass-view-spans). The ●
+   with the lanes' own drawing (timeline.draw), on the rows the lanes will
+   draw it on once written, the open ones growing to the playhead
+   (recording/draw-passes, pass-view-spans). The ●
    is red while a session records and orange while the tick's session
    counts in, lit on each beat's first half."
   (:require [cljfx.api :as fx]
@@ -23,12 +24,12 @@
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.views.components.clock-view :as clock-view])
+            [laser-show.views.components.clock-view :as clock-view]
+            [laser-show.views.components.visual-editors.timeline.draw :as draw])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.paint Color]
-           [javafx.scene.text TextAlignment]))
+           [javafx.scene.paint Color]))
 
 (defn- record-tooltip [status armed show-id]
   (cond
@@ -164,30 +165,22 @@
 
 (defn- row-targets
   "Where the overlay draws each role's spans: for a routed track's row
-   {:row :roles :dimmed? :paint}, its paints those the lanes give its main
-   lane's items (dimmed when it is muted or a take of it auditioned), and
-   for each folder row above a routed track {:row :bars {role [Color …]}},
-   its summary bars in each such track's colour (a collapsed folder's
-   tracks show only there)."
+   {:row :roles :opts}, opts what the lane canvas gives its main lane's
+   items to draw with ({:color :dimmed?}: dimmed when the track is muted or
+   a take of it auditioned), and for each folder row above a routed track
+   {:row :bars {role [Color …]}}, its summary bars in each such track's
+   colour (a collapsed folder's tracks show only there)."
   [rows routes tracks audition]
   (let [track-roles (reduce-kv (fn [m role ids] (reduce #(update %1 %2 (fnil conj #{}) role) m ids)) {} routes)
         colors (layout/track-colors tracks)
-        auditioned (takes/audible (model/takes-by-track tracks) audition)
-        paint (fn [hex dimmed?]
-                (let [base (track-color hex)
-                      body (cc/with-alpha base (if dimmed? 0.30 0.75))]
-                  {:body body
-                   :top (if dimmed? (cc/with-alpha base 0.45) base)
-                   :label (cond dimmed? cc/tl-text-muted
-                                (< (cc/luminance body) 0.5) cc/tl-text-light
-                                :else cc/tl-text-dark)
-                   :mark (cc/with-alpha base (if dimmed? 0.45 1.0))}))]
+        auditioned (takes/audible (model/takes-by-track tracks) audition)]
     (into []
           (keep (fn [r]
                   (case (:kind r)
                     :track (when-let [roles (get track-roles (:id r))]
-                             (let [dimmed? (boolean (or (:muted? r) (contains? auditioned (:id r))))]
-                               {:row r :roles roles :dimmed? dimmed? :paint (paint (:color r) dimmed?)}))
+                             {:row r :roles roles
+                              :opts {:color (:color r)
+                                     :dimmed? (boolean (or (:muted? r) (contains? auditioned (:id r))))}})
                     :folder (let [inside (into #{} (map :id) (tree-seq model/track-group? #(:items % []) (:track r)))
                                   bars (reduce-kv (fn [m t roles]
                                                     (if (contains? inside t)
@@ -198,17 +191,6 @@
                     nil)))
           rows)))
 
-(defn- crisp
-  "Pixel-snap a coordinate so 1 px lines are sharp."
-  ^double [x]
-  (+ (Math/floor (double x)) 0.5))
-
-;; draw-clip!, draw-mark!, draw-blackout!, draw-overlaps! and draw-hatch!
-;; draw a new item as timeline-editor's private ones of the same names do,
-;; which this ns can't call (timeline-editor requires it); a written pass
-;; must look as it was drawn (a-written-pass-looks-as-it-was-drawn-test).
-;; 02-record.md §16 asks for one ns that both draw from.
-
 (defn- fill-span!
   "A band over row r from beat a to b, the row's height."
   [^GraphicsContext gc view r a b width]
@@ -217,99 +199,9 @@
     (when (< x0 x1)
       (.fillRect gc x0 (layout/row-y view r) (- x1 x0) (double (:h r))))))
 
-(defn- draw-hatch!
-  "45° hatch over [x y w h]: clips on one row that play at once."
-  [^GraphicsContext gc x y w h]
-  (let [x (double x) y (double y) w (double w) h (double h)]
-    (.save gc)
-    (.beginPath gc)
-    (.rect gc x y w h)
-    (.clip gc)
-    (.setStroke gc cc/tl-hatch)
-    (.setLineWidth gc 1.0)
-    (loop [i (- x h)]
-      (when (< i (+ x w))
-        (.strokeLine gc i (+ y h) (+ i h) y)
-        (recur (+ i 6.0))))
-    (.restore gc)))
-
-(defn- draw-clip!
-  "A clip as the lanes draw a new one, in its row's paint: its body, the
-   part before its origin (a negative offset) hollow, its top edge, its
-   name and how many effects it holds."
-  [^GraphicsContext gc view r clip {:keys [body top label]}]
-  (let [[x y w h] (layout/clip-rect view r clip)
-        x (double x) y (double y) w (double w) h (double h)
-        offset (double (or (:timeline/offset clip) 0.0))
-        hollow-w (if (neg? offset) (min w (* (- offset) (double (:zoom view)))) 0.0)]
-    (.setFill gc body)
-    (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)
-    (when (pos? hollow-w)
-      (.setStroke gc top)
-      (.setLineWidth gc 1.0)
-      (.setLineDashes gc (double-array [3.0 3.0]))
-      (.strokeRect gc (crisp x) (crisp y) (dec hollow-w) (dec h))
-      (.setLineDashes gc (double-array 0)))
-    (.setFill gc top)
-    (.fillRect gc x y w 2.0)
-    (when (> w 24.0)
-      (.save gc)
-      (.beginPath gc)
-      (.rect gc (+ x 4.0) y (- w 8.0) h)
-      (.clip gc)
-      (.setFont gc cc/tl-font-clip)
-      (.setTextAlign gc TextAlignment/LEFT)
-      (.setFill gc label)
-      (.fillText gc (str (:name clip "")) (+ x 6.0) (+ y (/ h 2.0) 4.0))
-      (when-let [n (not-empty (:effects clip))]
-        (.setFont gc cc/tl-font-small)
-        (.setTextAlign gc TextAlignment/RIGHT)
-        (.fillText gc (str "fx " (count n)) (+ x w -6.0) (+ y (/ h 2.0) 4.0)))
-      (.restore gc))))
-
-(defn- draw-mark!
-  "A press as the lanes draw one, in its row's paint: a tick at its start."
-  [^GraphicsContext gc view r item {:keys [mark]}]
-  (let [[x y w h] (layout/mark-rect view r item)
-        x (double x) y (double y) w (double w) h (double h)]
-    (.setFill gc mark)
-    (.fillRect gc x y w h)
-    (.setFill gc cc/tl-mark)
-    (.fillRect gc (+ x (/ w 2.0) -0.5) y 1.0 h)))
-
-(defn- draw-blackout!
-  "The dark as the lanes draw a :blackout item: a dark band over its
-   window."
-  [^GraphicsContext gc view r item]
-  (let [[x y w h] (layout/clip-rect view r item)
-        x (double x) y (double y) w (double w) h (double h)]
-    (.setFill gc cc/tl-blackout)
-    (.fillRect gc x y w h)
-    (.setStroke gc cc/tl-mark)
-    (.setLineWidth gc 1.0)
-    (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))))
-
-(defn- draw-overlaps!
-  "Hatch where spans on row r overlap, as the lanes hatch a row's clips;
-   presses and the dark aren't clips that play at once."
-  [^GraphicsContext gc view r spans]
-  (let [clips (into [] (remove #(contains? takes/no-own-light-types (:type %))) spans)
-        bounds (vec (sort-by first (map (fn [c] [(double (:timeline/start c)) (+ (double (:timeline/start c)) (double (:timeline/duration c)))])
-                                        clips)))
-        n (count bounds)]
-    (when (> n 1)
-      (let [[_ y _ h] (layout/clip-rect view r (first clips))]
-        (doseq [i (range n)
-                j (range (inc i) n)
-                :let [[s1 e1] (bounds i) [s2 e2] (bounds j)
-                      s (max (double s1) (double s2)) e (min (double e1) (double e2))]
-                :when (< s e)]
-          (let [x0 (double (layout/beat->x view s))]
-            (draw-hatch! gc x0 y (- (double (layout/beat->x view e)) x0) h)))))))
-
 (defn- draw-target!
   "spans (a pass's, in view, by start) on one target of row-targets."
-  [^GraphicsContext gc view {:keys [row roles paint bars]} spans height]
+  [^GraphicsContext gc view {:keys [row roles opts bars]} spans height]
   (let [y (double (layout/row-y view row))]
     (when (and (< y (double height)) (> (+ y (double (:h row))) (double (:ruler-h layout/metrics))))
       (if bars
@@ -321,10 +213,10 @@
         (let [mine (filterv #(contains? roles (:role %)) spans)]
           (doseq [span mine]
             (case (:type span)
-              :press (draw-mark! gc view row span paint)
-              :blackout (draw-blackout! gc view row span)
-              (draw-clip! gc view row span paint)))
-          (draw-overlaps! gc view row mine))))))
+              :press (draw/draw-mark! gc view row span opts)
+              :blackout (draw/draw-blackout! gc view row span opts)
+              (draw/draw-clip! gc view row span opts)))
+          (draw/draw-overlaps! gc view row mine))))))
 
 (defn- draw-passes!
   "The overlay: for each pass in order, its quieted rows shaded in replace
