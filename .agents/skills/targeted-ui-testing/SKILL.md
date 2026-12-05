@@ -1,6 +1,6 @@
 ---
 name: targeted-ui-testing
-description: Use targeted TestFX UI tests while working; the complete UI and unit suites run once locally on the merged tree before it goes into master, and on CI after the push. Also how to show a change to frames with contact sheets.
+description: Use targeted TestFX UI tests while working; the complete UI and unit suites run once on the merged tree, in CI on the integration branch, before it goes into master, and on CI after the push. Also how to read a red CI run, and how to show a change to frames with contact sheets.
 ---
 
 # Targeted UI testing workflow
@@ -31,12 +31,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
    clj -M:win:test <part-of-test-name>
    ```
 
-6. While you work, run focused tests locally (steps 3–5). Whoever integrates runs the full suites once on the merged tree before it goes into master, and CI runs the UI and unit matrix after the push (on macOS only the `:os-specific` UI tests; all of them nightly); a red run gets looked at, not re-run:
-
-   ```powershell
-   clj -M:test-ui:win:test-ui-headless
-   clj -M:win:test
-   ```
+6. While you work, run focused tests locally (steps 3–5); a lane never runs the full suites. Whoever integrates runs them once on the merged tree, in CI on the integration branch (the `integrate` skill), and CI runs the UI and unit matrix again after the push (on macOS only the `:os-specific` UI tests on a push; all of them nightly and on a branch run). A red run gets looked at, not re-run (Red CI, below).
 
 Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); without one the tests run against a different JavaFX version than the app ships. Keep `:test-ui-headless` on for UI runs: it uses JavaFX's built-in headless platform, so tests run in the background with no display, no Xvfb and no mouse movement on Windows, macOS and Linux. Drop it only to watch a test in real windows (on macOS that needs Accessibility permission for the terminal/IDE).
 
@@ -45,7 +40,7 @@ Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); withou
 - Prefer a single test var over a namespace when debugging one workflow.
 - Prefer a namespace when several tests cover the same feature area.
 - Do not run the complete TestFX suite after every edit unless the change is cross-cutting or the focused test cannot isolate the affected behavior.
-- A focused pass isn't the whole check: the full suites still run on the merged tree before the merge (step 6).
+- A focused pass isn't the whole check: the full suites still run on the merged tree, in CI, before the merge (step 6).
 
 ## Test design guidance
 
@@ -84,6 +79,19 @@ The sheet plays the cue as if no laser showed the test pattern or Identify. The 
 
 `LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
 
+## Red CI
+
+- `scripts/ci-failures <run|latest|sha>` (`--watch` waits for the run first) prints each failed job's step, every `FAIL in` and `ERROR in` block with its decisive frames, the `Ran` lines, the screenshot paths and the artifact names, and keeps the full logs in `test-results/ci/<run>/`. Exit 0 is green, 1 red, 2 still running. Read it instead of piping `gh run view --log-failed` through grep.
+- A failed job's `test-results/` artifact holds its screenshots and its app log (`test-results/logs/<run>.log`), which no longer reaches the job log: `gh run download <run> -n ui-test-results-<platform>-<shard>`, or `-n unit-test-results`.
+- `--shard K/4` on the same platform replays a CI shard's test order locally.
+- A `WaitForAsyncUtils` "Delayed Exception" usually comes from the test before the one it's reported against.
+- Every test's time on every OS and shard: `gh run download <run> -p 'test-times-*'`.
+- A Linux x86-64 repro is for results that depend on the architecture (floating point, native libs), not for timing: emulation changes timing rather than reproducing it. It uses the `laser-ci:amd64` image (eclipse-temurin:25, the Clojure CLI, the GTK libs) and the `laser-m2` and `laser-gitlibs` volumes on this Mac. Run it on a `git archive <rev>` copy, never the checkout, and alone on the machine, since an emulated JVM takes several cores:
+
+  ```sh
+  docker run --rm --platform linux/amd64 -v <copy>:/w -w /w -v laser-m2:/root/.m2 -v laser-gitlibs:/root/.gitlibs laser-ci:amd64 clojure -M:linux:test:test-ui-headless -n <ns>
+  ```
+
 ## Completion evidence
 
-When reporting validation, name the focused namespaces or test vars you ran and their results. Whoever integrates also reports the one local run of the full suites on the merged tree, and the CI run on master after the push once it finishes. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.
+When reporting validation, name the focused namespaces or test vars you ran and their results. Whoever integrates also reports the gate's CI run on the integration branch, the local sweeps it ran, and the CI run on master after the push once it finishes. If the full suites haven't run yet, say so, instead of presenting focused results as complete validation. For a change to frames, name the two contact sheets.

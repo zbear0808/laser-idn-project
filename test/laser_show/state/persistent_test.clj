@@ -230,6 +230,21 @@
       (is (= original-projector (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
           "and the zip's copy of the projector, as it was"))))
 
+(deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
+  ;; The show clock reads [:timing :bpm] every tick as a double: text there
+  ;; would throw in show time's step, and ##NaN in its status step
+  ;; (laser-show.services.open-sweep-test)
+  (let [files (persistent/project-files (test-state))
+        opened (fn [bpm] (get-in (persistent/apply-loaded-project
+                                  (domains/build-initial-state)
+                                  (assoc-in files ["project-metadata.edn" :timing :bpm] bpm)
+                                  test-project-file)
+                                 [:timing :bpm]))]
+    (doseq [bad [##NaN ##Inf ##-Inf "140" nil 0.0 -90.0]]
+      (is (= domains/default-bpm (opened bad)) (pr-str bad)))
+    (is (= 140.0 (opened 140.0)))
+    (is (= 128.0 (opened 128)) "a whole number opens as a double")))
+
 (deftest rig-is-saved-with-the-hardware-test
   (let [rig {:order [:p2 :p1] :middle :both :split-width 0.6}
         here {:order [:p9] :middle :none :split-width 0.9}

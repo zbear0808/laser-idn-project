@@ -84,20 +84,20 @@
 (defn- render-cue
   "One cue's {:cell :run :zone-frames}: its frames by target, its timing and
    render contexts as frame-service/cue-render gives them for the tick's
-   render context ({} if the render throws, reported under [:render key]),
-   and a show's fader curves there (cue-render's :automation) as
-   :automation when it has any."
+   render context, and a show's fader curves there (cue-render's
+   :automation) as :automation when it has any. A throw in either, such as
+   a saved loop or clip offset that isn't a number, is reported under
+   [:render key] and costs only this cue: its :zone-frames are {}."
   [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
-  (let [{:keys [ctx render-ctx automation]} (frame-service/cue-render entry render-ctx bpm)
-        zone-frames (try
-                      (let [zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
-                        (output-errors/ok! [:render cell])
-                        zone-frames)
-                      (catch Throwable e
-                        (output-errors/report! [:render cell] e)
-                        {}))]
-    (cond-> {:cell cell :run run :zone-frames zone-frames}
-      automation (assoc :automation automation))))
+  (try
+    (let [{:keys [ctx render-ctx automation]} (frame-service/cue-render entry render-ctx bpm)
+          zone-frames (frame-service/generate-frames-by-zone cue-chain ctx render-ctx)]
+      (output-errors/ok! [:render cell])
+      (cond-> {:cell cell :run run :zone-frames zone-frames}
+        automation (assoc :automation automation)))
+    (catch Throwable e
+      (output-errors/report! [:render cell] e)
+      {:cell cell :run run :zone-frames {}})))
 
 (defn- show-automation
   "The snapshot's :automation {slot v}, for the meters: each slot's value
@@ -212,26 +212,33 @@
    runtime's overrides), all on the step's now-ms. It goes when
    app state doesn't hold it, and again at most every report-interval-ms
    while app state still differs. The first tick after a reset starts from
-   what app state holds."
+   what app state holds. One that throws is reported under
+   [:show-clock-status], and the runtime goes on as it was, so vibe-step
+   still runs."
   [runtime state snapshot mtc-pos now-ms]
-  (let [now-ms (double now-ms)
-        held (show-time/app-status state)
-        {:keys [value stats-at-ms sent sent-at-ms]} (or (:status runtime) {:value held})
-        stats-due? (or (nil? stats-at-ms) (>= (- now-ms (double stats-at-ms)) stats-interval-ms))
-        value' {:beat-index (int (mod (show-time/global-beats runtime) 4.0))
-                :frame-stats (or (when stats-due? (frame-stats)) (:frame-stats value))
-                :mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
-                :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
-                :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
-        send? (and (not= value' held)
-                   (or (not= value' sent)
-                       (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
-    [(assoc runtime :status {:value value'
-                             :stats-at-ms (if stats-due? now-ms stats-at-ms)
-                             :sent (if send? value' sent)
-                             :sent-at-ms (if send? now-ms sent-at-ms)})
-     (when send?
-       {:event/type :show-clock/status :status value'})]))
+  (try
+    (let [now-ms (double now-ms)
+          held (show-time/app-status state)
+          {:keys [value stats-at-ms sent sent-at-ms]} (or (:status runtime) {:value held})
+          stats-due? (or (nil? stats-at-ms) (>= (- now-ms (double stats-at-ms)) stats-interval-ms))
+          value' {:beat-index (int (mod (show-time/global-beats runtime) 4.0))
+                  :frame-stats (or (when stats-due? (frame-stats)) (:frame-stats value))
+                  :mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
+                  :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
+                  :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
+          send? (and (not= value' held)
+                     (or (not= value' sent)
+                         (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
+      (output-errors/ok! [:show-clock-status])
+      [(assoc runtime :status {:value value'
+                               :stats-at-ms (if stats-due? now-ms stats-at-ms)
+                               :sent (if send? value' sent)
+                               :sent-at-ms (if send? now-ms sent-at-ms)})
+       (when send?
+         {:event/type :show-clock/status :status value'})])
+    (catch Throwable e
+      (output-errors/report! [:show-clock-status] e)
+      [runtime nil])))
 
 
 ;; A tick
@@ -260,13 +267,19 @@
    on app state's time base, the wall clock) and the stuck-key guard's
    (vibes.watchdog/due: HIT, ACCENT and FLASH by their presses' ages in the
    tick's pulse view, VIBE by the wall clock), each at most every
-   report-interval-ms by the runtime's :vibe-sent."
+   report-interval-ms by the runtime's :vibe-sent. One that throws is
+   reported under [:vibe-step] and sends nothing."
   [runtime state pulses now-ms]
-  (let [wall-ms (System/currentTimeMillis)
-        report (rotation/due state wall-ms (double (or (ex/bpm state) 120.0)))
-        stuck (watchdog/due state wall-ms pulses)
-        [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) report (conj report)) now-ms)]
-    [(assoc runtime :vibe-sent vibe-sent) reports]))
+  (try
+    (let [wall-ms (System/currentTimeMillis)
+          report (rotation/due state wall-ms (double (or (ex/bpm state) 120.0)))
+          stuck (watchdog/due state wall-ms pulses)
+          [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) report (conj report)) now-ms)]
+      (output-errors/ok! [:vibe-step])
+      [(assoc runtime :vibe-sent vibe-sent) reports])
+    (catch Throwable e
+      (output-errors/report! [:vibe-step] e)
+      [runtime []])))
 
 (defn- cycle-step
   "What the Map cycle that runs (zones plan Z5, 07 §8.6: the last in

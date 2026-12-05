@@ -1,11 +1,11 @@
 ---
 name: next-plan
-description: Survey every plan in plans/, check each against git and the code, and recommend the next best plan, phase or step to work on, with what it needs first. Use when the user asks "what's next", "what should I work on", "which plan next", or wants the open plans ranked.
+description: Survey every plan in plans/, check each against git and the code, and recommend the next best plan, phase or step to work on, with what it needs first. Use when the user asks "what's next", "what should I work on", "which plan next", or wants the open plans ranked. When nothing is left that needs no hardware, it runs the review-plan skill instead.
 ---
 
 # Pick the next plan
 
-Read-only. Don't edit plans, code or git state. If you find a plan header that is wrong or stale, report it; fix it only if the user asks.
+Read-only (but see "Nothing left" in step 4). Don't edit plans, code or git state. If you find a plan header that is wrong or stale, report it; fix it only if the user asks.
 
 An optional focus from the user (an area, a time budget like "half a day", "no hardware", "UX only") narrows the candidates and shifts the weights below. Say how you applied it.
 
@@ -33,7 +33,7 @@ Record one row per **work item** (a phase or step, not a whole folder):
 
 ## 2. Classify, and check against reality
 
-Classify each item: **Done**, **In progress**, **Ready**, **Soft-blocked** (open questions, all with ★), **Blocked** (questions with no default, or an unfinished dependency), **Hardware-only** (needs a real DAC or projector, e.g. "still owed: the check on a real projector"), **Design only** (research or options, no plan yet; before work it needs a plan only if it's tier 2 in the planning guide's "How much plan", while tier 0 and 1 work starts from a test or a brief), **Future / not scheduled**, **Superseded**, **Review** (a read-only review's report: mine its open findings as in step 1.4; the report itself isn't a work item). A header's **Proposed** becomes Ready, Soft-blocked or Blocked here, by its open questions. Drop Done, Superseded, Future and Review unless the user asks about them.
+Classify each item: **Done**, **In progress**, **Ready**, **Soft-blocked** (open questions, all with ★), **Blocked** (questions with no default, or an unfinished dependency), **Hardware-only** (needs a real DAC, projector, CDJ, rekordbox stick or a real display, e.g. "still owed: the check on a real projector", a windowed-only UI test), **Design only** (research or options, no plan yet; before work it needs a plan only if it's tier 2 in the planning guide's "How much plan", while tier 0 and 1 work starts from a test or a brief), **Future / not scheduled**, **Superseded**, **Review** (a read-only review's report: mine its open findings as in step 1.4; the report itself isn't a work item). A header's **Proposed** becomes Ready, Soft-blocked or Blocked here, by its open questions. Drop Done, Superseded, Future and Review unless the user asks about them.
 
 Don't trust headers alone. `plans_check.clj` has already counted the commits since each Last verified against, found the unmerged branches named after each plan, and resolved each Depends on. For the candidates, check cheaply:
 
@@ -56,11 +56,13 @@ Rank Ready and Soft-blocked items first; mention Blocked ones only for what woul
 5. **Size and freshness.** Prefer the smaller item, and one whose citations are still current, when the above are close. Respect the user's time budget.
 6. **No collisions.** Rank down items that overlap in-flight branches or uncommitted work.
 
-Hardware-only items never win unless the user says hardware is available; list them in one line.
+Hardware-only items never win unless the user says hardware is available; list them in one line. Without a focus, the default focus is "no hardware" (AGENTS.md, No hardware here).
 
 ## 4. Report
 
-Keep it short. Use this shape:
+**Nothing left.** If no Ready or Soft-blocked item survives the focus, say so in one line and, without asking, run the `review-plan` skill with the focus as its lens (the one exception to Read-only: it writes only its own review folder, on its own branch). Report its overview instead of an empty ranking.
+
+Otherwise keep it short. Use this shape:
 
 ```markdown
 ## Next: <plan path> — <item> (<size>)

@@ -1,0 +1,144 @@
+#!/bin/bash
+# What failed in a Build and Test run, in one call. Read-only on GitHub (gh).
+set -u -o pipefail
+
+usage() {
+  cat <<'EOF'
+usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--log-file FILE]
+  RUN       a run id (digits)
+  latest    the newest Build and Test run on master (the default)
+  SHA       any commit git can resolve (HEAD, a branch, a short sha): its newest
+            run, waiting up to 60 s for it to appear after a push
+  --watch   wait for the run to finish first, for at most CI_FAILURES_WATCH_MIN
+            minutes (default 60; a queued run can wait for a runner for hours),
+            then summarise it as it is
+  --log-file FILE   summarise a saved `gh run view --log-failed` instead of fetching one
+
+Prints each failed job and step, and each clojure.test FAIL or ERROR block (its
+test, file:line, message, expected and actual, and the decisive stack frames),
+each job's "Ran" line, screenshot paths and artifact names. The run's JSON, the
+failed log, one log per failed job and this summary go to test-results/ci/<run>/.
+Exit: 0 green, 1 red (or cancelled), 2 still running without --watch, or an error.
+EOF
+}
+
+WORKFLOW=build-and-test.yml
+arg=latest watch=0 logfile=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --watch) watch=1 ;;
+    --log-file) [ $# -ge 2 ] || { usage >&2; exit 2; }; logfile=$2; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "ci-failures: unknown option $1" >&2; usage >&2; exit 2 ;;
+    *) arg=$1 ;;
+  esac
+  shift
+done
+command -v gh >/dev/null && command -v jq >/dev/null || { echo "ci-failures: needs gh and jq" >&2; exit 2; }
+[ -z "$logfile" ] || [ -r "$logfile" ] || { echo "ci-failures: can't read $logfile" >&2; exit 2; }
+
+case $arg in
+  latest)
+    run=$(gh run list --workflow "$WORKFLOW" --branch master -L 1 --json databaseId -q '.[0].databaseId') || exit 2 ;;
+  *[!0-9]*|'')
+    sha=$(git rev-parse -q --verify "$arg^{commit}") || { echo "ci-failures: not a run id or a commit: $arg" >&2; exit 2; }
+    # gh run list --commit matches only a full sha, and a run appears some seconds after its push.
+    end=$((SECONDS + 60))
+    while :; do
+      run=$(gh run list --workflow "$WORKFLOW" --commit "$sha" -L 1 --json databaseId -q '.[0].databaseId') || exit 2
+      [ -n "$run" ] || [ $SECONDS -ge $end ] && break
+      sleep 5
+    done
+    [ -n "$run" ] || { echo "ci-failures: no $WORKFLOW run for ${sha:0:8} after 60 s (was it pushed?)" >&2; exit 2; } ;;
+  *) run=$arg ;;
+esac
+[ -n "$run" ] || { echo "ci-failures: no run found" >&2; exit 2; }
+
+WATCH_MIN=${CI_FAILURES_WATCH_MIN:-60}
+case $WATCH_MIN in ''|*[!0-9]*) echo "ci-failures: CI_FAILURES_WATCH_MIN must be whole minutes" >&2; exit 2 ;; esac
+if [ $watch = 1 ]; then
+  # gh run watch has no time limit of its own, and macOS has no timeout(1).
+  gh run watch "$run" --interval 20 >/dev/null 2>&1 &
+  wp=$!
+  end=$((SECONDS + WATCH_MIN * 60))
+  while kill -0 $wp 2>/dev/null && [ $SECONDS -lt $end ]; do sleep 5; done
+  if kill -0 $wp 2>/dev/null; then
+    kill $wp 2>/dev/null
+    echo "ci-failures: stopped waiting after $WATCH_MIN min" >&2
+  fi
+  wait $wp 2>/dev/null
+fi
+
+top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+OUT="$top/test-results/ci/$run"
+mkdir -p "$OUT" || exit 2
+gh run view "$run" --json databaseId,status,conclusion,event,headSha,headBranch,displayTitle,createdAt,updatedAt,jobs,url > "$OUT/run.json" || exit 2
+
+summary() {
+jq -r '"run \(.databaseId) \(.event) \(.headBranch) \(.headSha[0:8]) \(.conclusion // "" | if . == "" then "running" else . end): \(.displayTitle[0:70])\n  \(.url)\n  \(((.updatedAt|fromdate)-(.createdAt|fromdate))/60|floor) min; jobs: \([.jobs[]|if (.conclusion // "") == "" then .status else .conclusion end]|group_by(.)|map("\(length) \(.[0])")|join(", "))"' "$OUT/run.json"
+status=$(jq -r .status "$OUT/run.json"); conclusion=$(jq -r '.conclusion // ""' "$OUT/run.json")
+failed=$(jq -r '.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name' "$OUT/run.json")
+if [ "$status" != completed ]; then
+  if [ $watch = 1 ]; then hint="Still not done after $WATCH_MIN min of --watch."; else hint="Add --watch to wait for it."; fi
+  echo "still running; failed so far: ${failed:-none}. $hint"
+  return 2
+fi
+if [ "$conclusion" = success ]; then echo "green"; return 0; fi
+[ -n "$failed" ] || { echo "no failed job (conclusion: $conclusion)"; return 1; }
+
+if [ -n "$logfile" ]; then cp "$logfile" "$OUT/failed.log"; else gh run view "$run" --log-failed > "$OUT/failed.log" 2>/dev/null; fi
+while IFS= read -r job; do
+  # The steps come from the JSON: the log's step column often says UNKNOWN STEP.
+  steps=$(jq -r --arg j "$job" '.jobs[] | select(.name==$j) | [.steps[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name] | join(", ")' "$OUT/run.json")
+  concl=$(jq -r --arg j "$job" '[.jobs[] | select(.name==$j) | .conclusion][0]' "$OUT/run.json")
+  f="$OUT/$(printf %s "$job" | tr -c 'A-Za-z0-9' _).log"
+  # --log-failed prefixes each line with job, step and a timestamp; colours come as ESC or a literal ^[.
+  awk -F'\t' -v j="$job" '$1==j' "$OUT/failed.log" | cut -f3- \
+    | sed -E 's/^.?[0-9]{4}-[0-9-]+T[0-9:.]+Z ?//; s/'$'\033''\[[0-9;]*m//g; s/\^\[\[[0-9;]*m//g' > "$f"
+  echo
+  echo "== $job: $concl${steps:+ in $steps}"
+  awk '
+    function flush() { if (n) { for (i = 1; i <= n; i++) print "  " buf[i]; if (cut) print "    ... (" cut " more lines in the full log)"; print "" }
+                       n = 0; inb = 0; fail = 0; frames = 0; el = 0; cut = 0 }
+    function keep(s, lim) { if (n >= 40) { cut++; return }
+                            buf[++n] = length(s) > lim ? substr(s, 1, lim) " ... (" length(s) " chars)" : s }
+    # A logback line, from a test or a thread, is never part of a block.
+    /^[ \t]*[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+ \[/ { next }
+    /^UI screenshot: / { shot[++ns] = $0; next }
+    /^Testing [a-z]/ { flush(); tns = $2; next }
+    /^(FAIL|ERROR) in / { flush(); inb = 1; fail = ($1 == "FAIL"); nb++; keep($0 (tns != "" ? "  [" tns "]" : ""), 300); next }
+    /^Ran [0-9]+ tests/ { flush(); ran[++nr] = $0; next }
+    /^[0-9]+ failures, [0-9]+ errors/ { ran[nr] = ran[nr] " " $0; next }
+    inb {
+      if ($0 ~ /^$/) { flush(); next }
+      # A FAIL block ends with its one-line actual; what follows is other output.
+      if (fail && $0 ~ /^  actual: /) { keep($0, 600); flush(); next }
+      # An exception logged after the block: logback prints its frames after a tab.
+      if ($0 ~ /^\t/ || $0 ~ /^[a-z][A-Za-z0-9_$.]*\.[A-Z][A-Za-z0-9_$]*(Exception|Error|Info)(:|$)/) next
+      if ($0 ~ /^[ \t]+(at )?[A-Za-z_$][A-Za-z0-9_$.\/]*[.(]/) {
+        fr = $0; sub(/^[ \t]+(at )?/, "", fr); frames++
+        if ((frames > 2 && fr ~ /^(java\.|jdk\.|sun\.|clojure\.(lang|core|test|main)|cognitect\.|org\.testfx\.)/) || frames > 14) {
+          if (!el) keep("    ...", 300); el = 1; next }
+        el = 0
+      } else { frames = 0; el = 0 }
+      keep($0, /^ *(expected|actual): / ? 600 : 300)
+    }
+    END { flush(); for (i = 1; i <= nr; i++) print "  " ran[i]; for (i = 1; i <= ns; i++) print "  " shot[i]; if (!nb) exit 3 }
+  ' "$f" || {
+    echo "  (no FAIL or ERROR block; the lines before the first error:)"
+    l=$(grep -n -m1 '##\[error\]' "$f" | cut -d: -f1); [ -n "$l" ] || l=$(wc -l < "$f" | tr -d ' ')
+    s=$(( l > 25 ? l - 25 : 1 ))
+    sed -n "${s},${l}p" "$f" | grep -v -E '^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+ \[' | cut -c1-240 | sed 's/^/  /'
+  }
+  echo "  full log: $f"
+done <<< "$failed"
+arts=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" -q '.artifacts[] | select(.name | test("test-results|test-times")) | .name' 2>/dev/null)
+if [ -n "$arts" ]; then
+  echo
+  echo "artifacts: gh run download $run -n <name> -D $OUT/artifacts"
+  printf '%s\n' "$arts" | sed 's/^/  /'
+fi
+return 1
+}
+
+summary | tee "$OUT/summary.txt"

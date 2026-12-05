@@ -217,7 +217,7 @@
             (se/stop! engine)))
         (testing "start! resets it with the other stats"
           (is (= record (:fit (se/get-stats engine))) "kept after a stop")
-          (with-redefs-fn {#'se/streaming-loop (fn [_])}
+          (with-redefs-fn {#'se/streaming-loop (fn [_ _ _])}
             (fn []
               (se/start! engine)
               (is (nil? (:fit (se/get-stats engine))))
