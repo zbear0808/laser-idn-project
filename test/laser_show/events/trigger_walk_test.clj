@@ -69,7 +69,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.rotation :as rotation]
@@ -165,8 +165,8 @@
 (defn- c-world-state []
   (let [fx (fn [effect-id id] {:items [{:type :effect :effect-id effect-id :id id :enabled? true}]})]
     (-> (domains/build-initial-state)
-        (templates/apply-starter-cue-chains)
-        (templates/apply-starter-vibes)
+        (starter/apply-starter-cue-chains)
+        (starter/apply-starter-vibes)
         (assoc-in [:timing :bpm] 120.0)
         (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000c0de")
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)

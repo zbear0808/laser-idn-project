@@ -6,6 +6,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.event Event]
@@ -31,6 +32,17 @@
     (events/write-state! assoc-in [:project :current-file] "test-output/shows/friday.zip")
     (ui/sync-fx!)
     (is (false? (ui/on-fx-thread #(.isDisable (file-item "Save As...")))))))
+
+(deftest new-project-opens-the-default-show-test
+  (let [shipped (get-in @persistent/default-show ["content.edn" :chains :cue-chains])
+        cues #(get-in (state/get-raw-state) [:chains :cue-chains])]
+    (is (seq shipped))
+    (is (not= shipped (cues)) "UI tests start on the test starter, whose ids are its own")
+    (ui/on-fx-thread #(.fire (file-item "New Project")))
+    (ui/wait-for! #(= shipped (cues)))
+    (is (= shipped (cues)) "the shipped show, its ids too")
+    (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "Save will ask where")
+    (is (false? (get-in (state/get-raw-state) [:project :dirty?])))))
 
 (defn- transport-items
   "The texts of the Transport menu's items that show."

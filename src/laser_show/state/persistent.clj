@@ -20,7 +20,6 @@
             [laser-show.state.migration :as migration]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
-            [laser-show.state.templates :as templates]
             [laser-show.timeline.model :as model])
   (:import [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
@@ -409,22 +408,78 @@
         history/mark-clean
         (assoc-in [:project :current-file] zip-path))))
 
+(def default-show-resource
+  "The classpath folder of the default show's members (zip-filenames):
+   resources/default-show/ in a checkout, default-show/ in the jar."
+  "default-show/")
+
+(defn read-default-show
+  "The default show as read-project gives a zip: {filename data}, each
+   member looked up by its name under default-show-resource with
+   resource-fn (default io/resource, which finds a checkout's file: URL and
+   the jar's jar: one alike; a jar's folder can't be listed, so the names
+   are zip-filenames'), read strictly (serialization/read-edn-member) and
+   then checked (checked-project-files). A member that isn't there is left
+   out, as a zip's would be. nil when the show isn't there or doesn't read;
+   the reason is logged."
+  ([] (read-default-show io/resource))
+  ([resource-fn]
+   (try
+     (checked-project-files
+      (into {}
+            (keep (fn [member]
+                    (when-let [^java.net.URL url (resource-fn (str default-show-resource member))]
+                      [member (ser/read-edn-member member (with-open [in (.openStream url)]
+                                                            (.readAllBytes in)))])))
+            (sort member-names)))
+     (catch Exception e
+       (log/error "Could not read the default show from" default-show-resource "-" (ex-message e))
+       nil))))
+
+(def default-show
+  "The default show's contents (read-default-show), read once: the jar
+   doesn't change while the app runs. app/starter-state forces it at start,
+   before any handler reads it, so File > New reads no file. nil when it
+   couldn't be read."
+  (delay (read-default-show)))
+
+(def default-show-unreadable-text
+  "The notice when the default show couldn't be read (a broken install)."
+  "The default show couldn't be read: starting with an empty show.")
+
+(defn default-show-state
+  "state with the show replaced by contents (default-show's by default), on
+   the same rig: as Open opens a show (apply-loaded-project), with no file,
+   so Save asks where, and the groups the rig's lasers are in brought into
+   the show (rig-file/group-copy), clean. With no contents, an empty show
+   (every show path at its default). The new show has a new identity
+   (reset-session). Runtime/backend state is kept."
+  ([state] (default-show-state state @default-show))
+  ([state contents]
+   (let [initial (domains/build-initial-state)
+         rig-groups (rig-file/group-copy state)]
+     (-> (if contents
+           (apply-loaded-project state contents nil)
+           (-> state
+               (replace-document initial {} #{:show})
+               (reset-session initial)))
+         (update :zone-groups merge rig-groups)
+         history/mark-clean))))
+
 (defn new-project-state
-  "Return state with a fresh starter show on the same rig: the rig stays as
-   it is, and the groups its lasers are in come into the new show
-   (rig-file/group-copy). The new show has a new identity (reset-session).
-   Runtime/backend state is kept."
+  "File > New: state with the default show on the same rig
+   (default-show-state)."
   [state]
-  (let [initial (domains/build-initial-state)
-        rig-groups (rig-file/group-copy state)]
-    (-> state
-        (replace-document initial {} #{:show})
-        (update :zone-groups merge rig-groups)
-        (templates/apply-starter-cue-chains)
-        (templates/apply-starter-vibes)
-        (templates/apply-starter-effects)
-        (reset-session initial)
-        history/mark-clean)))
+  (default-show-state state))
+
+(defn default-show-files
+  "What laser-show.default-show/export! writes as the default show: the
+   project files of state (project-files) on an empty rig, so the show
+   carries no laser (no set-up question, no pin to rename), and its
+   hardware.edn still has a :rig, so it is never read as a show from before
+   zones Z2 (migration/old-hardware?)."
+  [state]
+  (project-files (replace-document state (domains/build-initial-state) {} #{:rig})))
 
 
 ;; I/O Functions

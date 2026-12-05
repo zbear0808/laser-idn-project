@@ -4,7 +4,7 @@
    beat is 500 ms), three vibes, auto on; vibe-1 entered at 0."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.rotation :as rotation])
   (:import [com.sun.management ThreadMXBean]
            [java.lang.management ManagementFactory]))
@@ -15,8 +15,8 @@
   ([] (world {}))
   ([rt]
    (let [s (-> (domains/build-initial-state)
-               (templates/apply-starter-cue-chains)
-               (templates/apply-starter-vibes)
+               (starter/apply-starter-cue-chains)
+               (starter/apply-starter-vibes)
                (assoc-in [:timing :bpm] 120.0))]
      (-> s
          (assoc-in [:config :vibes :library :vibe-3]
