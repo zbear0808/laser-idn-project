@@ -302,8 +302,8 @@
   (boolean (some seq (vals (fx/sub-val context get-in [:playback :automation])))))
 
 (defn recording-status
-  "The recording session for the Record button, ● REC and the track
-   headers: {:state :recording|:stopping :session-id :show-id :name
+  "The recording session for the Record button, ● REC, the readout and
+   the track headers: {:state :recording|:stopping :session-id :show-id :name
    :count-in-at}, or nil. :count-in-at is G, the global beat a session
    Record started from a stop starts its show on (nil without one), which
    it keeps after its count-in: whether it counts in now only the show
