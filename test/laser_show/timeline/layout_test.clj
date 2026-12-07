@@ -271,7 +271,7 @@
     (is (< (Math/abs (- 1.0 (value (peek pts)))) 1e-9) "and ends at its own beat 8")
     (is (= [] (layout/automation-points v0 row (dissoc item :points))))
     (testing "a point that isn't two finite numbers is no point"
-      (doseq [bad [[8.0 ##NaN] [##NaN 1.0] [8.0 ##Inf] [##Inf 1.0]]]
+      (doseq [bad [[8.0 ##NaN] [##NaN 1.0] [8.0 ##Inf] [##Inf 1.0] 8.0 {:beat 8.0} "8"]]
         (let [pts (layout/automation-points v0 row (assoc-in item [:points 1] bad))]
           (is (seq pts))
           (is (every? (fn [[x y]] (and (Double/isFinite x) (Double/isFinite y))) pts) (pr-str bad)))))))
