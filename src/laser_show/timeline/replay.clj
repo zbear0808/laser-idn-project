@@ -140,14 +140,6 @@
 
 (defn- clamp01 ^double [v] (Math/clamp (double v) 0.0 1.0))
 
-(defn finite-point?
-  "Is p a [beat value] of two finite numbers? A ##NaN would skip the dimmer
-   (NaN < 1.0 is false) and reach the show's content."
-  [p]
-  (and (sequential? p)
-       (let [[b v] p]
-         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
-
 (defn moved?
   "Did the fader move over pts, [beat value] pairs of finite numbers in the
    order it played them: is a value more than 1e-6 from the first one's?"
@@ -172,7 +164,7 @@
   (let [entries (keep-indexed
                  (fn [i item]
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
-                     (let [pts (sort-by first (filter finite-point? (:points item)))]
+                     (let [pts (sort-by first (filter model/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
                           :offset (max 0.0 (double (saved-offset (:timeline/offset item))))
@@ -475,7 +467,7 @@
         s (double s) len (- (double e) s)]
     (into []
           (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter finite-point? (get samples slot))))]
+                  (let [pts (vec (sort-by first (filter model/finite-point? (get samples slot))))]
                     (when (and (pos? len) (moved? pts))
                       {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
                        :points (curve-points (thin pts thin-epsilon) s len)

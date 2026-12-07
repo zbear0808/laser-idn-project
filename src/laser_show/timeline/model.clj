@@ -729,6 +729,15 @@
   [cue]
   (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
 
+(defn finite-point?
+  "Is p a [beat value] point of an :automation item's :points (or a
+   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
+   (NaN < 1.0 is false) and reach the show's content."
+  [p]
+  (and (sequential? p)
+       (let [[b v] p]
+         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
+
 (defn effective-length
   "Where the timeline ends: :timeline/length when set, else the last clip end."
   [cue]

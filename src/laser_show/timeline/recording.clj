@@ -1765,7 +1765,7 @@
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
     (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
-      (filterv replay/finite-point? samples)
+      (filterv model/finite-point? samples)
       (let [to (min (count samples) (inc (first-sample-at samples b1)))]
         ;; A column's first goes out when it opens; its lowest, highest and
         ;; last after it, in their order, when it closes. c0 -1: none open
@@ -1773,7 +1773,7 @@
                out (transient [])]
           (let [end? (>= i to)
                 sample (when-not end? (nth samples i))
-                ok? (boolean (and sample (replay/finite-point? sample)))
+                ok? (boolean (and sample (model/finite-point? sample)))
                 b (if ok? (double (nth sample 0)) 0.0)
                 v (if ok? (double (nth sample 1)) 0.0)
                 inside? (and ok? (>= b b0) (< b b1))
@@ -1813,7 +1813,7 @@
                     (let [role (slot-roles slot)
                           raw (get samples slot)]
                       (when (and (contains? routes role) (pos? len)
-                                 (replay/moved? (filter replay/finite-point? raw)))
+                                 (replay/moved? (filter model/finite-point? raw)))
                         {:type :automation :role role :slot slot :name (replay/fader-slots slot)
                          :timeline/start s :timeline/duration len
                          :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
