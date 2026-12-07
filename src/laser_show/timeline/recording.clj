@@ -31,10 +31,12 @@
    clock stamped since, and the faders' curves from the pass's samples
    (fader-spans), so a tick costs what is new and what is in view.
    recording-spans-test checks the two against pass-takes."
-  (:require [clojure.string :as str]
+  (:require [clojure.set :as set]
+            [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
@@ -61,7 +63,7 @@
   "The fader roles (P2) and the slot each samples."
   {:fader-1 :slider-1 :fader-2 :slider-2})
 
-(def ^:private slot-roles (into {} (map (fn [[r s]] [s r])) fader-slots))
+(def ^:private slot-roles (set/map-invert fader-slots))
 
 (def default-settings
   "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch."
@@ -261,12 +263,12 @@
                         (for [[cell by] la :when (not (contains? lb cell))]
                           {:kind :fx-on :cell cell :by by :chain (get-in after [:chains :effect-chains cell])
                            :vibe current :vibe-name (vibe-name after current)})]))]
-    (vec (concat presses change releases blackout ends starts offs ons))))
+    (u/concatv presses change releases blackout ends starts offs ons)))
 
 (defn- stop-why
   "Why the session ends at this event, or nil (02a §2's last rows)."
   [before after event {:keys [show-id key run chased?]}]
-  (let [show (get-in after (shows/show-path show-id))
+  (let [show (shows/show-at after show-id)
         intent-before (get-in before [:playback :active-cues key])
         intent (get-in after [:playback :active-cues key])]
     (cond
@@ -428,7 +430,7 @@
    it, then 4 × n bars; nil without a running clock (at once)."
   [g bpm running? n]
   (when (and running? (number? g))
-    (let [line (or (when (and (number? bpm) (pos? (double bpm)))
+    (let [line (or (when-let [bpm (cue-timing/tempo bpm)]
                      (let [t (/ (double g) 4.0)
                            window (/ (* 0.05 (double bpm)) 60.0 4.0)
                            fraction (- t (Math/floor t))]
@@ -467,7 +469,7 @@
    the loop off and the show playing or paused, so that start-plan can
    refuse when it is past the brace (punch-refusal)."
   [state show-id]
-  (let [show (get-in state (shows/show-path show-id))]
+  (let [show (shows/show-at state show-id)]
     (boolean (and show (get-in state [:recording :settings :punch?])
                   (nil? (model/loop-of show))
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
@@ -509,7 +511,7 @@
    dark the show counts in and runs undrawn: Record never lights the
    output."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
-  (let [show (get-in state (shows/show-path show-id))
+  (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))
         k (shows/play-key show-id)
         settings (merge default-settings (get-in state [:recording :settings]))
@@ -1216,7 +1218,7 @@
         carry (reduce apply-pre (carry-of sess) (filter #(nil? (get stamps (:seq %))) es))
         in (filter #(some? (get stamps (:seq %))) es)
         acc0 {:voices (into {} (map (fn [[run entry]] [run {:entry entry :start s :offset (double (get offsets run 0.0))}])) (:open carry))
-              :presses (into {} (map (fn [[role p]] [role (assoc p :start s :continued? true)])) (:press carry))
+              :presses (update-vals (:press carry) #(assoc % :start s :continued? true))
               :dark (when (:dark? carry) s)
               :look (:look carry)
               :changes (mapv (fn [[cell e]] (look-change s (assoc e :cell cell))) (:look carry))
@@ -1293,12 +1295,13 @@
         fx (replay/fx-items (sort-by :beat (:changes acc))
                             {:span [s e] :beat-offset (:beat-offset report) :session (:session report) :pass pass})
         curves (replay/automation-items (:samples report) {:span [s e] :session (:session report) :pass pass})
-        acc (update acc :items into (concat (map #(vector :fx %) fx)
-                                            (map #(vector (slot-roles (:slot %)) %) curves)))]
-    {:by-role (reduce (fn [m [role item]] (update m role (fnil conj []) item)) {} (:items acc))
+        acc (update acc :items #(-> %
+                                    (into (map (fn [item] [:fx item])) fx)
+                                    (into (map (fn [curve] [(slot-roles (:slot curve)) curve])) curves)))]
+    {:by-role (update-vals (group-by first (:items acc)) #(mapv second %))
      :skipped (:skipped acc)
-     :carry {:open (into {} (map (fn [[run {:keys [entry]}]] [run entry])) open-voices)
-             :open-press (into {} (map (fn [[role p]] [role (select-keys p [:src :vibe])])) open-presses)
+     :carry {:open (update-vals open-voices :entry)
+             :open-press (update-vals open-presses #(select-keys % [:src :vibe]))
              :dark? (some? (:dark acc))
              :look (:look acc)}}))
 
@@ -1312,9 +1315,9 @@
    has one and all came from one earlier pass; else new ones named one
    more than the highest take number on those tracks."
   [show track-ids start]
-  (let [by-id (into {} (map (juxt :id identity)) (leaf-tracks (:tracks show)))
+  (let [by-id (u/map-into :id (leaf-tracks (:tracks show)))
         items (:items show [])
-        reusable (into {} (map (fn [t] [t (takes/reusable-take (:takes (by-id t)) items t start)])) track-ids)
+        reusable (u/map-into identity #(takes/reusable-take (:takes (by-id %)) items % start) track-ids)
         origins (into #{} (map #(select-keys (:recorded %) [:session :pass])) (vals reusable))]
     (if (and (seq track-ids) (every? :recorded (vals reusable)) (= 1 (count origins)))
       (into {} (map (fn [[t take]] [t {:id (:id take) :name (:name take)}])) reusable)
@@ -1404,7 +1407,7 @@
             stamped (set (keys (:stamps report)))
             rec' (-> (:recording state)
                      (update :written (fnil conj #{}) [(:id sess) n])
-                     (update :log (fn [log] (filterv #(not (contains? stamped (:seq %))) log))))
+                     (update :log (fn [log] (u/removev #(contains? stamped (:seq %)) log))))
             rec' (if (:last? report)
                    (assoc rec' :session nil :log [] :written #{} :capture-live nil)
                    (update rec' :session merge carry {:next-pass (inc (long n))}))
@@ -1526,7 +1529,7 @@
   (let [s (double s)]
     {:max s
      :voices (into {} (map (fn [[run e]] [run (sp-voice e s (get offsets run 0.0))])) (:open carry))
-     :presses (into {} (map (fn [[role p]] [role (assoc (select-keys p [:src :vibe]) :start s)])) (:press carry))
+     :presses (update-vals (:press carry) #(assoc (select-keys % [:src :vibe]) :start s))
      :dark (when (:dark? carry) s)
      :ended {}
      :look (or (:look carry) {})
@@ -1738,11 +1741,6 @@
                   p {:pass n :start (:start info) :end end :open? (boolean (:open? info)) :acc acc}]
               (recur more p (assoc folds n (assoc c :info (dissoc info :open?) :end end)) (conj out p)))))))))
 
-(defn- finite-sample? [[b v]]
-  (boolean (and (cue-timing/finite b) (cue-timing/finite v))))
-
-(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
-
 (defn- first-sample-at
   "The first index of samples (by beat, rising, as the clock takes them)
    whose beat is b or after."
@@ -1767,7 +1765,7 @@
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
     (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
-      (filterv finite-sample? samples)
+      (filterv model/finite-point? samples)
       (let [to (min (count samples) (inc (first-sample-at samples b1)))]
         ;; A column's first goes out when it opens; its lowest, highest and
         ;; last after it, in their order, when it closes. c0 -1: none open
@@ -1775,7 +1773,7 @@
                out (transient [])]
           (let [end? (>= i to)
                 sample (when-not end? (nth samples i))
-                ok? (boolean (and sample (finite-sample? sample)))
+                ok? (boolean (and sample (model/finite-point? sample)))
                 b (if ok? (double (nth sample 0)) 0.0)
                 v (if ok? (double (nth sample 1)) 0.0)
                 inside? (and ok? (>= b b0) (< b b1))
@@ -1813,14 +1811,12 @@
       (into []
             (keep (fn [slot]
                     (let [role (slot-roles slot)
-                          raw (get samples slot)
-                          v0 (when (contains? routes role) (some #(when (finite-sample? %) (double (nth % 1))) raw))]
-                      (when (and v0 (pos? len)
-                                 (some #(and (finite-sample? %) (> (Math/abs (- (double (nth % 1)) (double v0))) 1e-6)) raw))
+                          raw (get samples slot)]
+                      (when (and (contains? routes role) (pos? len)
+                                 (replay/moved? (filter model/finite-point? raw)))
                         {:type :automation :role role :slot slot :name (replay/fader-slots slot)
                          :timeline/start s :timeline/duration len
-                         :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
-                                       (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon))}))))
+                         :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
             (sort (keys replay/fader-slots))))))
 
 (defn pass-spans
@@ -1895,7 +1891,7 @@
    Capture's mark doesn't count), else 0."
   [state]
   (or (some (fn [{:keys [id show-id seq]}]
-              (let [show (get-in state (shows/show-path show-id))]
+              (let [show (shows/show-at state show-id)]
                 (when (some #(= id (get-in % [:recorded :session])) (mapcat :takes (leaf-tracks (:tracks show))))
                   seq)))
             (rseq (vec (get-in state [:recording :captures]))))
@@ -1916,7 +1912,7 @@
    BPM and the transport never change. :quantize is Record Quantization's
    op when it is on. opts {:id} names the take's :recorded :session."
   [state show-id {:keys [stamps stamped-to tick-beats runs]} {:keys [t id]}]
-  (let [show (get-in state (shows/show-path show-id))
+  (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))]
     (if-let [why (capture-refusal state show rts)]
       {:refusal why}
@@ -1962,7 +1958,7 @@
                 ;; start is on another count
                 logged (into #{} (keep #(when (= :voice-start (:kind %)) (:run %))) log)
                 open (into {} (remove (fn [[r _]] (contains? logged r))) (live-voices state))
-                first-dark (some #(when (= :blackout (:kind %)) %) es)
+                first-dark (u/seek #(= :blackout (:kind %)) es)
                 offsets (into {} (map (fn [r]
                                         [r (if-let [rt-run (get runs r)]
                                              (- (+ (double (:accumulated-beats rt-run 0.0)) (double (:phase-offset rt-run 0.0)))

@@ -12,6 +12,7 @@
   (:require
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.animation.pulses :as pulses]
    [laser-show.common.util :as u])
   (:import
@@ -141,7 +142,7 @@
   (let [duration (double (or duration 1.0))
         elapsed (time/elapsed context time-unit)
         p (if (pos? duration)
-            (clojure.core/min 1.0 (clojure.core/max 0.0 (/ elapsed duration)))
+            (Math/clamp (/ elapsed duration) 0.0 1.0)
             1.0)
         start-v (double max)
         end-v (double min)]
@@ -353,31 +354,6 @@
                  (clojure.core/min 1.0 (/ dist max-dist)))
        0.0))))
 
-(defn- find-surrounding-keyframes-clamped
-  "Find the keyframes before and after the given position, clamped to edges."
-  [sorted-keyframes ^double position]
-  (let [n (count sorted-keyframes)]
-    (cond
-      (= n 1)
-      [(first sorted-keyframes) (first sorted-keyframes)]
-
-      (<= position (double (:position (first sorted-keyframes))))
-      [(first sorted-keyframes) (first sorted-keyframes)]
-
-      (>= position (double (:position (last sorted-keyframes))))
-      [(last sorted-keyframes) (last sorted-keyframes)]
-
-      :else
-      (let [after-idx (->> sorted-keyframes
-                           (map-indexed vector)
-                           (filter (fn [[_ kf]] (> (double (:position kf)) position)))
-                           first
-                           first)]
-        (if after-idx
-          [(nth sorted-keyframes (dec (long after-idx)))
-           (nth sorted-keyframes after-idx)]
-          [(last sorted-keyframes) (last sorted-keyframes)])))))
-
 (defn- calculate-interp-factor
   "Calculate interpolation factor between two keyframes."
   ^double [before after ^double position]
@@ -408,8 +384,8 @@
                       (long (or point-index 0))
                       (long (or point-count 1))
                       normalize?)
-            sorted-keyframes (sort-by :position keyframes)
-            [before after] (find-surrounding-keyframes-clamped sorted-keyframes position)
+            sorted-keyframes (vec (sort-by :position keyframes))
+            [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (calculate-interp-factor before after position)
             interpolation (or (:interpolation before) :linear)
             curved-t (interp/apply-interpolation t interpolation)
@@ -565,6 +541,20 @@
         (+ min-v (* t range-v))))))
 
 
+(defn- index-after
+  "The index of the first of positions past position, or -1 when none is:
+   only for a NaN position, as the compiled keyframe's edge tests catch
+   every other. A long, so nothing per point is boxed (a loop in a let
+   binding would be compiled as a fn returning an Object)."
+  ^long [^doubles positions ^double position]
+  (let [n (alength positions)]
+    (loop [i 0]
+      (if (>= i n)
+        -1
+        (if (> (aget positions i) position)
+          i
+          (recur (inc i)))))))
+
 (defn compile-unified-keyframe-param
   "Compile unified keyframe param modulator to optimized per-point function.
    Pre-sorts keyframes, pre-computes position functions, and creates a fast lookup.
@@ -639,17 +629,13 @@
                 (aget param-values (dec n))
 
                 ;; Find surrounding keyframes
-                (let [after-idx (loop [i (int 0)]
-                                  (if (>= i n)
-                                    nil
-                                    (if (> (aget positions i) position)
-                                      i
-                                      (recur (inc i)))))
-                      before-idx (long (if after-idx (dec (long after-idx)) (dec n)))
+                (let [found (index-after positions position)
+                      before-idx (if (neg? found) (dec n) (dec found))
+                      after-idx (if (neg? found) 0 found)
 
                       ;; Calculate interpolation factor
                       p1 (aget positions before-idx)
-                      p2 (aget positions (long (or after-idx 0)))
+                      p2 (aget positions after-idx)
                       range-val (- p2 p1)
                       t (if (zero? range-val) 0.0 (/ (- position p1) range-val))
 
@@ -658,7 +644,7 @@
 
                       ;; Get values
                       v1 (aget param-values before-idx)
-                      v2 (aget param-values (long (or after-idx 0)))]
+                      v2 (aget param-values after-idx)]
 
                   (interp/interpolate-value v1 v2 curved-t)))))))
 

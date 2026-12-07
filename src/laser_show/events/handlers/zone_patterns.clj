@@ -19,6 +19,7 @@
    source ([:playback :pulses :zone-step]), which the clock stamps at its
    next tick."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.vibes :as vibes]
             [laser-show.events.helpers :as h]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -136,7 +137,7 @@
   "The keys learned for pad (a pattern pad, or :step) go."
   [{:keys [pad state]}]
   {:state (update-in state [:config :input :trigger-map]
-                     #(into {} (remove (fn [[_ action]] (pad-binding? pad action))) %))})
+                     (fnil u/remove-vals {}) #(pad-binding? pad %))})
 
 
 ;; Public API

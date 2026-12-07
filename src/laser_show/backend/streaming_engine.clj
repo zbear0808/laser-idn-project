@@ -33,6 +33,7 @@
             [clojure.tools.logging :as log]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
+            [laser-show.common.worker :as worker]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as idn-stream]
@@ -137,8 +138,8 @@
    wake-up and the next frame's build."
   ^long [^long interval-ns]
   (min (* KEEPALIVE_INTERVALS interval-ns)
-       (+ interval-ns (* KEEPALIVE_SLACK_MS 1000000))
-       (* MAX_GAP_MS 1000000)))
+       (+ interval-ns (timing/ms->nanos KEEPALIVE_SLACK_MS))
+       (timing/ms->nanos MAX_GAP_MS)))
 
 (defn create-driver-engine
   "Create a streaming engine that sends through driver (a driver map, 01 §1).
@@ -546,7 +547,7 @@
         interval-ns (timing/fps->interval-nanos fps)
         min-gap-ns (quot interval-ns 2)
         keepalive-ns (max-gap-ns interval-ns)
-        target-us (quot interval-ns 1000)
+        target-us (timing/nanos->micros interval-ns)
         keep-running? (fn [] @running?)
         clock-paced? (fn [] (boolean (and frame-signal ((:running? frame-signal)))))
         deadline (volatile! (System/nanoTime))
@@ -668,14 +669,13 @@
   [engine session]
   (let [{:keys [driver]} engine
         close (:close! driver)
-        thread (Thread. ^Runnable (fn []
-                                    (try
-                                      (driver/with-loader driver #(close session))
-                                      (catch Throwable e
-                                        (log/error e "Output driver" (:driver-id engine)
-                                                   "failed to close" (:id engine)))))
-                        ^String (str "output-close-" (id-name engine)))]
-    (.setDaemon thread true)
+        thread (worker/daemon-thread (str "output-close-" (id-name engine))
+                                     (fn []
+                                       (try
+                                         (driver/with-loader driver #(close session))
+                                         (catch Throwable e
+                                           (log/error e "Output driver" (:driver-id engine)
+                                                      "failed to close" (:id engine))))))]
     (.start thread)
     (join-within thread CLOSE_MS)
     (when (.isAlive thread)
@@ -701,7 +701,7 @@
         keep-running? (fn [] @running?)
         ctx {:id (:id engine) :scan-rate (:scan-rate engine) :fps (:fps engine)
              :cancelled? (fn [] (not @running?))}]
-    (timing/park-until (+ (System/nanoTime) (* (long wait-ms) 1000000)) keep-running?)
+    (timing/park-until (+ (System/nanoTime) (timing/ms->nanos wait-ms)) keep-running?)
     (loop []
       (when @running?
         (swap! stats assoc :opening-since-ns (System/nanoTime))
@@ -716,7 +716,7 @@
               now (System/nanoTime)]
           (swap! stats assoc :opening-since-ns nil)
           (if (= ::failed session)
-            (do (timing/park-until (+ now (* REOPEN_MS 1000000)) keep-running?)
+            (do (timing/park-until (+ now (timing/ms->nanos REOPEN_MS)) keep-running?)
                 (recur))
             (do (reset! (:session engine) session)
                 (swap! stats assoc :last-attempt-ns now)
@@ -774,8 +774,7 @@
   (let [run (claim-run! engine)]
     (reset! (:running? engine) true)
     (try
-      (let [thread (Thread. #(run-engine engine run) (thread-name engine))]
-        (.setDaemon thread true)
+      (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run))]
         (reset! (:thread engine) thread)
         (.start thread))
       (catch Throwable t
@@ -816,11 +815,11 @@
    stopped."
   [engines]
   (let [stopping (filterv #(compare-and-set! (:running? %) true false) engines)
-        deadline (+ (System/nanoTime) (* STOP_JOIN_MS 1000000))]
+        deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))]
     (run! revoke-run! stopping)
     (doseq [engine stopping]
       (when-let [^Thread thread @(:thread engine)]
-        (join-within thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
+        (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime))))))
       (close! engine))
     stopping))
 

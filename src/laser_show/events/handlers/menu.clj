@@ -7,6 +7,7 @@
    - View menu: Show Preview, Fullscreen
    - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
   (:require [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.state.persistent :as persistent]
@@ -503,7 +504,7 @@
   (let [active-tab (get-in state [:ui :active-tab])
         selected-cell (case active-tab
                         :grid (or (get-in state [:grid :selected-cell])
-                                  (first (filter shows/grid-cell? (keys (get-in state [:playback :active-cues])))))
+                                  (u/seek shows/grid-cell? (keys (get-in state [:playback :active-cues]))))
                         :effects (get-in state [:effects :selected-cell])
                         nil)]
     (if selected-cell

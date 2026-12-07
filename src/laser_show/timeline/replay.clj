@@ -20,6 +20,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
+            [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]))
@@ -99,7 +100,7 @@
                    (-> acc
                        (update :presses conj {:start s :end e})
                        (update :seen conj {:item item :end e :root [:press (count presses)]}))
-                   (if-let [pred (some #(when (and (same-lane? (:item %) item) (near? (double (:end %)) s)) %) (rseq seen))]
+                   (if-let [pred (u/seek #(and (same-lane? (:item %) item) (near? (double (:end %)) s)) (rseq seen))]
                      (let [[kind i] (:root pred)
                            path (if (= :press kind) [:presses i :end] [:holds i :end])]
                        (-> acc
@@ -114,11 +115,10 @@
         [presses holds] (if-let [[ls le] loop-span]
                           (reduce (fn [[ps hs] [hi h]]
                                     (if-let [pred (when (near? (double (:start h)) (double ls))
-                                                    (some #(when (and (same-lane? (:item %) (:item h))
-                                                                      (near? (double (:end %)) (double le))
-                                                                      (= :press (first (:root %))))
-                                                             %)
-                                                          seen))]
+                                                    (u/seek #(and (same-lane? (:item %) (:item h))
+                                                                  (near? (double (:end %)) (double le))
+                                                                  (= :press (first (:root %))))
+                                                            seen))]
                                       [(assoc-in ps [(second (:root pred)) :wrap-end] (:end h))
                                        (assoc-in hs [hi :unwrapped?] true)]
                                       [ps hs]))
@@ -138,15 +138,23 @@
   "The slots an :automation item can automate, and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
 
-(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
+(defn- clamp01 ^double [v] (Math/clamp (double v) 0.0 1.0))
 
-(defn- finite-point?
-  "Is p a [beat value] of two finite numbers? A ##NaN would skip the dimmer
-   (NaN < 1.0 is false) and reach the show's content."
-  [p]
-  (and (sequential? p)
-       (let [[b v] p]
-         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
+(defn moved?
+  "Did the fader move over pts, [beat value] pairs of finite numbers in the
+   order it played them: is a value more than 1e-6 from the first one's?"
+  [pts]
+  (when-let [[_ v0] (first pts)]
+    (let [v0 (double v0)]
+      (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts))))
+
+(defn curve-points
+  "pts, [show-beat value] pairs, as an :automation item's :points from show
+   beat s, len beats long: each beat less s, kept in 0..len, each value in
+   0..1."
+  [pts s len]
+  (let [s (double s) len (double len)]
+    (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)]) pts)))
 
 (defn- automation-index
   "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
@@ -156,16 +164,14 @@
   (let [entries (keep-indexed
                  (fn [i item]
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
-                     (let [pts (sort-by first (filter finite-point? (:points item)))]
+                     (let [pts (sort-by first (filter model/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
                           :offset (max 0.0 (double (saved-offset (:timeline/offset item))))
                           :xs (double-array (map first pts))
                           :vs (double-array (map #(clamp01 (second %)) pts))}))))
                  playing)]
-    (into {}
-          (map (fn [[slot es]] [slot (vec (sort-by (juxt :start :order) es))]))
-          (group-by :slot entries))))
+    (update-vals (group-by :slot entries) #(vec (sort-by (juxt :start :order) %)))))
 
 (defn index
   "The replay index of cue (04 §7.2) from playing, the items of it that play
@@ -180,7 +186,7 @@
   (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
         origins (keep cue-origin playing)
-        presses (cond-> (into {} (map (fn [[role items]] [role (role-index items lp)])) by-role)
+        presses (cond-> (update-vals by-role #(role-index % lp))
                   (seq origins) (assoc :cue (cue-index origins)))
         fx (keep-indexed (fn [i item]
                            (when (= :fx (:type item))
@@ -461,13 +467,10 @@
         s (double s) len (- (double e) s)]
     (into []
           (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter finite-point? (get samples slot))))]
-                    (when (and (pos? len) (seq pts)
-                               (let [v0 (double (second (first pts)))]
-                                 (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts)))
+                  (let [pts (vec (sort-by first (filter model/finite-point? (get samples slot))))]
+                    (when (and (pos? len) (moved? pts))
                       {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
-                       :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
-                                     (thin pts thin-epsilon))
+                       :points (curve-points (thin pts thin-epsilon) s len)
                        :timeline/start s :timeline/duration len
                        :recorded {:session session :pass pass}}))))
           (sort (keys fader-slots)))))

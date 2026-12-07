@@ -10,7 +10,8 @@
    NOTE: All curve points use NORMALIZED values (0.0-1.0)."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -22,16 +23,37 @@
    (review 03 #2). v outside [0, 1] is its end; the value stays in [0, 1].
    NaN stays NaN, so the frame sanitiser drops the point instead of the
    curve lighting it."
-  ^double [lut ^double v]
+  ^double [^doubles lut ^double v]
   (if (Double/isNaN v)
     v
-    (let [p (* 255.0 (Math/min 1.0 (Math/max 0.0 v)))
+    (let [p (* 255.0 (Math/clamp v 0.0 1.0))
           i (long p)]
       (if (>= i 255)
-        (double (nth lut 255))
-        (let [a (double (nth lut i))
-              b (double (nth lut (inc i)))]
-          (Math/min 1.0 (Math/max 0.0 (+ a (* (- p (double i)) (- b a))))))))))
+        (aget lut 255)
+        (let [a (aget lut i)
+              b (aget lut (inc i))]
+          (Math/clamp (+ a (* (- p (double i)) (- b a))) 0.0 1.0))))))
+
+(def ^:private ^:const lut-cache-size 16)
+
+(def ^{:private true
+       :doc "[[[r g b] luts] …], newest first: the control points of the
+             last curves RGB Curves drew with, compared with =, and their
+             LUTs (channel-luts). Every laser's engine thread shares it; a
+             race only builds LUTs again. A def, not a defonce, so a reload
+             of curves.clj starts it empty rather than keep the old LUTs."}
+  !lut-cache
+  (atom []))
+
+(defn- channel-luts
+  "[r g b]'s LUTs (curves/generate-curve-lut) as double arrays, built once
+   for each of the last lut-cache-size curves asked for, not every frame."
+  [curves]
+  (if-let [[_ luts] (u/seek #(= curves (first %)) @!lut-cache)]
+    luts
+    (let [luts (mapv #(double-array (curves/generate-curve-lut %)) curves)]
+      (swap! !lut-cache #(into [[curves luts]] (take (dec lut-cache-size)) %))
+      luts)))
 
 (defn- rgb-curves-xf
   "Each channel through its curve's LUT (curve-value); when all three
@@ -45,10 +67,7 @@
         b-points (or (:b-curve-points resolved) [[0.0 0.0] [1.0 1.0]])]
     (if (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       identity
-      (let [;; Generate LUTs (returns 256-entry vector of normalized values)
-            r-lut (curves/generate-curve-lut r-points)
-            g-lut (curves/generate-curve-lut g-points)
-            b-lut (curves/generate-curve-lut b-points)]
+      (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
         (map (fn [pt]
                ;; Blanked points stay dark, even when a curve's low end is raised
                (if (t/blanked? pt)
@@ -86,7 +105,7 @@
 
 
 (defn- axis-transform-xf [time-ms bpm params ctx]
- (let [clamp? (:clamp-after? ctx true)
+ (let [clamp? (effects/clamp-after? ctx)
        resolved (effects/resolve-params-global params time-ms bpm ctx)
        mirror-x? (:mirror-x? resolved)
        mirror-y? (:mirror-y? resolved)

@@ -47,25 +47,13 @@
    Params should already be config maps - this just ensures they're serializable."
   [params]
   (when params
-    (into {}
-          (map (fn [[k v]]
-                 (cond
-                   ;; Modulator config map - pass through as-is
-                   (mod/modulator-config? v)
-                   [k v]
-
-                   ;; Any function - use default (shouldn't happen with config-only approach)
-                   (fn? v)
-                   [k 1.0]
-
-                   ;; Atom or other derefable - deref it
-                   (instance? clojure.lang.IDeref v)
-                   [k @v]
-
-                   ;; Regular serializable value
-                   :else
-                   [k v]))
-               params))))
+    (update-vals params
+                 (fn [v]
+                   (cond
+                     (mod/modulator-config? v) v
+                     (fn? v) 1.0
+                     (instance? clojure.lang.IDeref v) @v
+                     :else v)))))
 
 (defn- serialize-effect-chain
   "Serialize an effect chain for clipboard.

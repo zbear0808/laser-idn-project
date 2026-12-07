@@ -4,7 +4,6 @@
    Points are 5-element vectors [x y r g b]. Access via t/X, t/Y, t/R, t/G, t/B.
    Use t/update-point-rgb for color updates."
   (:require [laser-show.animation.effects :as effects]
-            [laser-show.animation.effects.common :as common]
             [laser-show.animation.colors :as colors]
             [laser-show.animation.types :as t]))
 
@@ -56,7 +55,7 @@
                r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
                h (colors/hsv-hue r g b)
                v (colors/hsv-value r g b)
-               new-s (common/clamp-normalized (* (colors/hsv-saturation r g b) amount))]
+               new-s (t/clamp-unit (* (colors/hsv-saturation r g b) amount))]
            (t/update-point-rgb pt
                                (colors/hsv-channel h new-s v 0)
                                (colors/hsv-channel h new-s v 1)
@@ -87,10 +86,7 @@
              r-mult (effects/at get-r-mult pt idx)
              g-mult (effects/at get-g-mult pt idx)
              b-mult (effects/at get-b-mult pt idx)]
-         (t/update-point-rgb pt
-                             (common/clamp-normalized (* r r-mult))
-                             (common/clamp-normalized (* g g-mult))
-                             (common/clamp-normalized (* b b-mult))))))))
+         (t/update-point-rgb pt (* r r-mult) (* g g-mult) (* b b-mult)))))))
 
 (effects/register-effect!
  {:id :color-filter

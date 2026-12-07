@@ -98,7 +98,7 @@
       ;; keep it available to modulators under [:osc path].
       (when (and (= :osc (:source event)) (:path event) (number? (:value event)))
         (update-input-value! [:osc (:path event)]
-                             (max 0.0 (min 1.0 (double (:value event))))))
+                             (Math/clamp (double (:value event)) 0.0 1.0)))
       ;; A learn's press (the router's mark, keyboard plan K-15) mustn't
       ;; also fire the key's old binding. A release still goes through, so
       ;; a key held when the learn started lets go of what it holds.

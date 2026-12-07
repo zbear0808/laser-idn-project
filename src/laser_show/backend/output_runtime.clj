@@ -22,9 +22,11 @@
      opens on the first submit, so tests without an app can stream."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as engine]
+            [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
             [laser-show.state.core :as state])
@@ -232,11 +234,7 @@
   (let [{:keys [opening-since-ns last-attempt-ns]} (engine/get-stats e)
         since (or opening-since-ns last-attempt-ns)]
     (boolean (and since thread (.isAlive thread) (engine/running? e)
-                  (> (- (System/nanoTime) (long since)) (* STUCK_MS 1000000))))))
-
-(defn- whole [x] (when (number? x) (Math/round (double x))))
-
-(defn- tens [x] (when (number? x) (* 10 (Math/round (/ (double x) 10.0)))))
+                  (> (- (System/nanoTime) (long since)) (timing/ms->nanos STUCK_MS))))))
 
 (defn- load-of
   "What a card shows of a laser's fit-guard record (smoothed by its
@@ -246,17 +244,17 @@
    leaves its budget, which holds still, so the meter reads 833 / 1,250 =
    67% as Q-D-1 B has it, not 830's 66%."
   [fit]
-  (cond-> {:points-in (tens (:points-in fit))
-           :points (tens (:points fit))
-           :budget (tens (:budget fit))
-           :min-fps (whole (:min-fps fit))
+  (cond-> {:points-in (fit-guard/tens (:points-in fit))
+           :points (fit-guard/tens (:points fit))
+           :budget (fit-guard/tens (:budget fit))
+           :min-fps (fit-guard/whole (:min-fps fit))
            :scan-rate (:scan-rate fit)
-           :est-fps (whole (:est-fps fit))
-           :guard-fps (whole (:guard-fps fit))
-           :reduced-pct (whole (:reduced-pct fit))
-           :dim-pct (whole (:dim-pct fit))
+           :est-fps (fit-guard/whole (:est-fps fit))
+           :guard-fps (fit-guard/whole (:guard-fps fit))
+           :reduced-pct (fit-guard/whole (:reduced-pct fit))
+           :dim-pct (fit-guard/whole (:dim-pct fit))
            :regions (or (:regions fit) 0)}
-    (:effect-points fit) (assoc :effect-points (whole (:effect-points fit)))
+    (:effect-points fit) (assoc :effect-points (fit-guard/whole (:effect-points fit)))
     (:no-room? fit) (assoc :no-room? true)))
 
 (defn- engine-status [e errors id]

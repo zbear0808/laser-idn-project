@@ -19,6 +19,7 @@
   (:require [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.modulators]
+            [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
@@ -89,7 +90,7 @@
      {:kind :energy-size :role :any :menu "Energy: size" :name "Energy size"
       :effects [{:effect-id :scale :params (scale energy energy)}]}]))
 
-(def ^:private by-kind (into {} (map (juxt :kind identity)) templates))
+(def ^:private by-kind (u/map-into :kind templates))
 
 (defn template
   "The template of kind, or nil."

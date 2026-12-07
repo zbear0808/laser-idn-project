@@ -9,7 +9,9 @@
    - beats map to canvas x through the viewport:
        view = {:zoom px-per-beat :scroll-beat b :scroll-y px :width px :height px}
      where :width/:height are the lane canvas size (ruler included)."
-  (:require [laser-show.routing.targets :as targets]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
+            [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
@@ -250,13 +252,11 @@
   120.0)
 
 (defn clamp-detail-height
-  "h kept inside detail-height-bounds. Anything that isn't a number (or is
-   NaN) gives default-detail-height."
+  "h kept inside detail-height-bounds. Anything that isn't a finite number
+   gives default-detail-height."
   ^double [h]
   (let [[lo hi] detail-height-bounds]
-    (if (and (number? h) (not (Double/isNaN (double h))))
-      (clamp h lo hi)
-      default-detail-height)))
+    (cue-timing/finite-in h (double lo) (double hi) default-detail-height)))
 
 (defn detail-drag-height
   "Detail panel height while its top edge is dragged: the height at the press
@@ -306,7 +306,7 @@
   (let [bpm (double bpm)
         tc-start (double (or tc-start 0.0))
         px-per-s (* (double (:zoom view)) (/ bpm 60.0))
-        major (or (some #(when (>= (* px-per-s %) 70.0) %) time-steps) (peek time-steps))
+        major (or (u/seek #(>= (* px-per-s %) 70.0) time-steps) (peek time-steps))
         minor (cond
                 (>= px-per-s 400.0) (/ 1.0 (double (or fps 30)))
                 (>= (* px-per-s major) 280.0) (/ major 10.0)
@@ -419,8 +419,8 @@
         s (double (or (model/clip-start item) 0.0))
         e (double (or (model/clip-end item) s))
         origin (- s (double (or (:timeline/offset item) 0.0)))
-        pts (vec (keep (fn [[b v]] (when (and (number? b) (number? v)) [(+ origin (double b)) (double v)]))
-                       (:points item)))
+        pts (into [] (comp (filter model/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
+                  (:points item))
         value-at (fn [beat]
                    (let [beat (double beat)]
                      (cond

@@ -18,6 +18,7 @@
    that id, plain data, and changes the status only while it answers the
    latest request: an earlier one's, coming late, changes nothing."
   (:require [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -401,7 +402,7 @@
    CYCLE\"), \"pattern pad Chase\", or its type (\"tap tempo\", \"zone
    step\")."
   [state {:keys [type target role]}]
-  (let [cell (fn [[col row]] (str (char (+ 65 row)) (inc col)))]
+  (let [cell (fn [[col row]] (u/cell-label col row))]
     (cond
       (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
@@ -442,7 +443,7 @@
   (if (= (:source attempt) (:source input-event))
     {:state (assoc-in (over state) [:ui :input-learn :settings (:source attempt)]
                       {:status :captured
-                       :input-event (into {} (filter (comp some? val)) (select-keys input-event shown-fields))})}
+                       :input-event (u/filter-vals (select-keys input-event shown-fields) some?)})}
     (ended state attempt :failed)))
 
 (defn- press-captured
@@ -465,7 +466,7 @@
         role (when (= :vibe (:type target-action)) (:role target-action))
         one-key? (contains? one-key-types (:type target))
         {:keys [queue done] :as wizard} (:wizard attempt)
-        taken (when lookup-key (some #(when (library/binds-role? replaced %) %) done))]
+        taken (when lookup-key (u/seek #(library/binds-role? replaced %) done))]
     (cond
       (or (nil? lookup-key) (not= :press (:capture attempt)))
       (ended state attempt :failed)
@@ -479,7 +480,7 @@
       (let [queue (vec (rest queue))
             bound (-> state
                       (update-in [:config :input :trigger-map]
-                                 #(cond->> % one-key? (into {} (remove (fn [[_ action]] (= target (learn-attempt/learn-target action)))))))
+                                 #(cond-> % one-key? (u/remove-vals (fn [action] (= target (learn-attempt/learn-target action))))))
                       (assoc-in [:config :input :trigger-map lookup-key] target-action)
                       (engine/release-unbound (get-in state [:config :input :trigger-map]) (h/current-time-ms event)))]
         {:state (if (and wizard (seq queue) fresh-learn-id)
@@ -504,7 +505,7 @@
         slot (get-in attempt [:target-action :slot])]
     (if (and k slot (= :continuous (:capture attempt)))
       {:state (-> state
-                  (update-in [:config :input :macro-map] #(into {} (remove (fn [[_ s]] (= slot s))) %))
+                  (update-in [:config :input :macro-map] u/remove-vals #(= slot %))
                   (assoc-in [:config :input :macro-map k] slot)
                   (over))
        :history/description "Learn Fader"}
@@ -589,12 +590,8 @@
   [{:keys [state target-action]}]
   (let [{:keys [type target]} target-action]
     {:state (update-in state [:config :input :trigger-map]
-                       (fn [m]
-                         (into {}
-                               (remove (fn [[_ v]]
-                                         (and (= (:type v) type)
-                                              (= (:target v) target))))
-                               m)))}))
+                       (fnil u/remove-vals {})
+                       (fn [v] (and (= (:type v) type) (= (:target v) target))))}))
 
 (defn- with-behavior
   "Trigger map m with behavior on each binding of target that has another."
