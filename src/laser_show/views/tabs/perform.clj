@@ -14,13 +14,15 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
+            [laser-show.timeline.recording :as recording]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.components.vibe-rotation :as vibe-rotation]
             [laser-show.views.components.vibe-strip :as vibe-strip]
             [laser-show.views.components.zone-map-pads :as zone-map-pads]
-            [laser-show.views.components.pattern-pads :as pattern-pads]))
+            [laser-show.views.components.pattern-pads :as pattern-pads])
+  (:import [javafx.scene.control Labeled]))
 
 (defn- banner
   "BLACKOUT, full width, and whether a cue lights the room anyway."
@@ -94,22 +96,35 @@
                                             (zero? i) (conj "beat-downbeat"))}))
                      (range 4))}))
 
+(defn- redraw-rec!
+  "● REC's text from the show clock's tick: its :count-in-text while the
+   session counts in (recording/counting-in?), else its :text. rec-label
+   makes both when it renders, so a tick builds no string."
+  [^Labeled label snapshot {:keys [session-id count-in-at text count-in-text]}]
+  (let [text (if (and count-in-text (recording/counting-in? snapshot session-id count-in-at)) count-in-text text)]
+    (when (not= text (.getText label))
+      (.setText label text))))
+
 (defn- rec-label
   "● REC and the show a recording session records (COUNT-IN while it
    counts in, FINISHING while its last take is written); nothing without
-   one (performance recording PR-R)."
+   one (performance recording PR-R). Only the show clock's tick says when
+   a count-in is over, so the label picks its text by it."
   [{:keys [fx/context]}]
-  (let [{:keys [state name]} (fx/sub-ctx context subs/recording-status)]
-    {:fx/type :label
-     :id "vibe-rec"
-     :style-class "vibe-rec"
-     :text (case state
-             :count-in (str "● COUNT-IN · " name)
-             :stopping (str "● FINISHING · " name)
-             :recording (str "● REC · " name)
-             "")
-     :visible (some? state)
-     :managed (some? state)}))
+  (let [{:keys [state name] :as status} (fx/sub-ctx context subs/recording-status)]
+    {:fx/type clock-view/ext-clock-redraw
+     :redraw! #'redraw-rec!
+     :desc {:fx/type :label
+            :id "vibe-rec"
+            :style-class "vibe-rec"
+            :user-data (assoc (select-keys status [:session-id :count-in-at])
+                              :text (case state
+                                      :stopping (str "● FINISHING · " name)
+                                      :recording (str "● REC · " name)
+                                      "")
+                              :count-in-text (when (= :recording state) (str "● COUNT-IN · " name)))
+            :visible (some? status)
+            :managed (some? status)}}))
 
 (defn- back-to-show
   "Back to show (Re-Enable Automation, performance recording 04 §7.7):

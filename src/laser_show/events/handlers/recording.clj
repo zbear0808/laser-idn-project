@@ -51,16 +51,20 @@
 (defn- handle-toggle
   "Record: with no session, start one for the event's show; with one,
    stop it, whichever show the editor shows; while one is being written,
-   the notice. Through :show-clock/read, for the global beats."
+   the notice. Through :show-clock/read, for the global beats, or for the
+   runs (:capture?) when Punch needs to know where a playing show is
+   (recording/record-reads-position?)."
   [{:keys [state input-time] :as event}]
   (let [sess (recording/session state)
-        t (or input-time (h/current-time-ms event))]
+        t (or input-time (h/current-time-ms event))
+        show-id (event-show event)]
     (cond
       (and sess (:stop sess)) (h/show-notice state "Finishing the last take." :info)
       sess {:show-clock/read {:on-read {:event/type :recording/stop :input-time t}}}
-      (nil? (event-show event)) (h/show-notice state "Open a show in the timeline editor to record." :warning)
-      :else {:show-clock/read {:on-read (cond-> {:event/type :recording/start :show-id (event-show event) :t t}
-                                          input-time (assoc :input-time input-time))}})))
+      (nil? show-id) (h/show-notice state "Open a show in the timeline editor to record." :warning)
+      :else {:show-clock/read (cond-> {:on-read (cond-> {:event/type :recording/start :show-id show-id :t t}
+                                                  input-time (assoc :input-time input-time))}
+                                (recording/record-reads-position? state show-id) (assoc :capture? true))})))
 
 (defn- handle-start
   "Record starts (02 §7.1, recording/start-plan) at the clock's beats, or
@@ -112,19 +116,24 @@
       (not (identical? state state')) (assoc :history/description "Set Track Input"))))
 
 (def ^:private performance-tracks
-  [[:hit "HIT"] [:accent "ACCENT"] [:flash "FLASH"] [:vibe "VIBE"] [:blackout "BLACKOUT"]])
+  "Add performance tracks' five: each role's name and its own palette
+   colour (02 §0's HIT orange, §7.2's VIBE green), whatever tracks the show
+   holds already."
+  [[:hit "HIT" 1] [:accent "ACCENT" 2] [:flash "FLASH" 4] [:vibe "VIBE" 3] [:blackout "BLACKOUT" 5]])
 
 (defn- handle-add-performance-tracks
   "Record ▸ Add performance tracks: a folder \"Performance\" holding a
-   track for each role, its input that role, all armed. One undo step."
+   track for each role, its input that role, in the role's colour, all
+   armed. One undo step."
   [{:keys [state show-id]}]
   (if (or (nil? (get-in state (shows/show-path show-id))) (recording-show? state show-id))
     {:state state}
     (let [folder (random-uuid)
           ids (mapv (fn [_] (random-uuid)) performance-tracks)
           ops (into [{:op :add-folder :track-id folder :name "Performance"}]
-                    (mapcat (fn [id [role label]]
+                    (mapcat (fn [id [role label palette-index]]
                               [{:op :add-track :track-id id :parent-id folder :name label}
+                               {:op :set-track-color :track-id id :color (model/palette-color palette-index)}
                                {:op :set-track-input :track-id id :roles #{role}}])
                             ids performance-tracks))
           state' (reduce #(apply-op %1 show-id %2) state ops)]
