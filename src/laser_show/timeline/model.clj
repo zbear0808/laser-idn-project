@@ -300,14 +300,15 @@
 
 (defn loop-brace
   "The loop's brace of show, [start end], read whether the loop is on or
-   off: its :start and :duration finite numbers, the duration positive
-   (AGENTS.md, Bad values); nil without one."
+   off: its :start and :duration finite numbers, the duration positive and
+   the end finite too (AGENTS.md, Bad values); nil without one."
   [show]
   (let [{:keys [start duration]} (:loop show)
         s (cue-timing/finite start)
         d (cue-timing/finite duration)]
     (when (and s d (pos? (double d)))
-      [(double s) (+ (double s) (double d))])))
+      (let [e (+ (double s) (double d))]
+        (when (Double/isFinite e) [(double s) e])))))
 
 (defn loop-of
   "show's loop [start end] while it is on, or nil (loop-brace)."
