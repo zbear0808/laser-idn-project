@@ -221,10 +221,6 @@
   [midi-state]
   (assoc midi-state :enabled? false))
 
-(defn enabled?
-  "Returns true if MIDI input is enabled."
-  [midi-state]
-  (:enabled? midi-state true))
 
 
 ;; Initialization (pure functions)

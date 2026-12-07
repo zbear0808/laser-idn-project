@@ -10,6 +10,7 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
+            [laser-show.input.status :as status]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -24,8 +25,8 @@
 (deftest midi-enable-disable-test
   (let [disabled (run (initial-state) :input/midi-disable)
         enabled (run disabled :input/midi-enable)]
-    (is (false? (midi/enabled? (get-in disabled [:backend :input :midi]))))
-    (is (true? (midi/enabled? (get-in enabled [:backend :input :midi]))))
+    (is (false? (status/midi-enabled? (get-in disabled [:backend :input :midi]))))
+    (is (true? (status/midi-enabled? (get-in enabled [:backend :input :midi]))))
     (is (not (contains? (get-in enabled [:backend :input :midi]) :enabled)))))
 
 (deftest osc-enable-disable-test
