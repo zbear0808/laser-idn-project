@@ -7,7 +7,8 @@
             [laser-show.djlink.decks :as decks]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.djlink-fixtures :as fx])
-  (:import [java.net BindException]))
+  (:import [java.net BindException]
+           [java.util.concurrent CountDownLatch]))
 
 (use-fixtures :each
   (fn [t]
@@ -123,6 +124,62 @@
         (is (djlink/submit! {:op :stop :session :s2} dispatch))
         (is (eventually? #(some #{:s2} (map :session (statuses sent)))))
         (is (= 1 (stops)) "a stop with nothing running stops nothing")))))
+
+(defn- input-clock-on-interrupted-thread
+  "Call f on a new thread whose interrupt flag is set first: what it
+   returned or threw, and whether the flag was still set after it (cleared
+   then, so the thread ends clean)."
+  [f]
+  (let [done (promise)]
+    (doto (Thread. ^Runnable
+                   (fn []
+                     (.interrupt (Thread/currentThread))
+                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
+                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
+      (.start))
+    (deref done 5000 ::timed-out)))
+
+(deftest release-on-an-interrupted-thread-still-shuts-down-test
+  (let [calls (atom [])
+        [sent dispatch] (recorder)
+        seen-interrupt (atom [])]
+    (with-fake-beat-link calls
+      (with-redefs [djlink/remove-listeners! (fn [_]
+                                               (swap! seen-interrupt conj (.isInterrupted (Thread/currentThread)))
+                                               (swap! calls conj :remove-listeners))]
+        (djlink/submit! {:op :start :session :s1} dispatch)
+        (is (eventually? #(online? sent :s1)))
+        (djlink/put-position! 1 (fx/position :ms 100))
+        (let [r (input-clock-on-interrupted-thread #(djlink/release! 2000))]
+          (is (not= ::timed-out r))
+          (is (nil? (:thrown r)) "release! doesn't throw")
+          (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
+        (is (= [true] @seen-interrupt) "the listeners are removed with the flag set")
+        (is (= 1 (count (filter #{:stop} @calls))) "the finders are stopped")
+        (is (not (djlink/active?)))
+        (is (= {} (djlink/positions)) "what was heard is forgotten")))))
+
+(deftest interrupted-start-leaves-the-interrupt-set-test
+  (testing "a start that release! interrupts while it waits for devices undoes
+            itself with its worker thread's interrupt still set"
+    (let [calls (atom [])
+          [_ dispatch] (recorder)
+          entered (promise)
+          seen-interrupt (promise)]
+      (with-fake-beat-link calls
+        (with-redefs [djlink/device-count (fn []
+                                            (deliver entered true)
+                                            (.await (CountDownLatch. 1))
+                                            0)
+                      djlink/remove-listeners! (fn [_]
+                                                 (deliver seen-interrupt (.isInterrupted (Thread/currentThread)))
+                                                 (swap! calls conj :remove-listeners))]
+          (djlink/submit! {:op :start :session :s1} dispatch)
+          (is (deref entered 2000 false))
+          (djlink/release! 50)
+          (is (true? (deref seen-interrupt 2000 ::none)))
+          (is (eventually? #(some #{:stop} @calls)) "what started is undone")
+          (is (not (djlink/active?))))))))
 
 (deftest stop-request-stops-once-test
   (let [calls (atom [])
