@@ -2,15 +2,17 @@
   "sample-format's private clamp as it was at 309ba9f1, a cond whose :else
    boxed the double it gave back (frame-copying phase 4: the cond in
    plans/2026-12-04-frame-copying/00-overview.md's follow-up 1), kept here,
-   against today's: the same double, bit for bit, on seeded values and
-   bounds. Every value scale-xy, scale-color and encode-points! encode goes
-   through it, so they give what they gave. The test counts the cases it
+   against what sample-format clamps with today, t/clamp-coord for x and y
+   and t/clamp-unit for a colour (helper-reuse review 02 B1): the same
+   double, bit for bit, on seeded values at the encoder's two bounds. Every
+   value scale-xy, scale-color and encode-points! encode goes through one
+   of them, so they give what they gave. The test counts the cases it
    reached below, above and between the bounds, NaN and the signed zeros
    against a floor. A failure prints the seed and its input. One seed:
    SAMPLE_FORMAT_FUZZ_SEED=<n>; seeds 1 to n: SAMPLE_FORMAT_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
-            [laser-show.output.sample-format]
+            [laser-show.animation.types :as t]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom]))
 
@@ -37,15 +39,14 @@
     (- (* 4.0 (.nextDouble rng)) 2.0)))
 
 (defn- p4-bounds
-  "The encoder's two, -1 to 1 and 0 to 1, or others: ordered, equal, a
-   signed zero for one, or the wrong way round."
+  "The encoder's two, -1 to 1 and 0 to 1."
   [^SplittableRandom rng]
-  (case (.nextInt rng 10)
-    (0 1 2) [-1.0 1.0]
-    (3 4 5) [0.0 1.0]
-    6 (p4-pick rng [[-0.0 1.0] [0.0 -0.0] [-0.0 0.0] [-1.0 -0.0] [0.5 0.5] [-0.0 -0.0]])
-    7 (let [a (- (* 3.0 (.nextDouble rng)) 1.5) b (- (* 3.0 (.nextDouble rng)) 1.5)] [(max a b) (min a b)])
-    (let [a (- (* 3.0 (.nextDouble rng)) 1.5) b (- (* 3.0 (.nextDouble rng)) 1.5)] [(min a b) (max a b)])))
+  (if (.nextBoolean rng) [-1.0 1.0] [0.0 1.0]))
+
+(defn- p4-clamp-now
+  "What sample-format clamps v with between lo (-1 or 0) and 1."
+  ^double [^double v ^double lo]
+  (if (== lo -1.0) (t/clamp-coord v) (t/clamp-unit v)))
 
 (defn- p4-paths [^double v ^double lo ^double hi]
   (cond-> #{}
@@ -53,8 +54,7 @@
     (< v lo) (conj :below)
     (> v hi) (conj :above)
     (<= lo v hi) (conj :between)
-    (and (zero? v) (or (zero? lo) (zero? hi))) (conj :signed-zero-at-a-bound)
-    (> lo hi) (conj :bounds-reversed)))
+    (and (zero? v) (or (zero? lo) (zero? hi))) (conj :signed-zero-at-a-bound)))
 
 (deftest clamp-as-before-test
   (doseq [seed p4-seeds]
@@ -65,7 +65,7 @@
         (let [[lo hi] (p4-bounds rng)
               v (p4-double rng lo hi)
               old (p4-clamp-as-before v lo hi)
-              new (#'laser-show.output.sample-format/clamp v lo hi)]
+              new (p4-clamp-now v lo)]
           (doseq [path (p4-paths v lo hi)] (vswap! seen update path (fnil inc 0)))
           (when-not (== (Double/doubleToRawLongBits old) (Double/doubleToRawLongBits (double new)))
             (vswap! problems conj (pr-str {:v v :lo lo :hi hi :old old :new new})))))
@@ -73,6 +73,6 @@
         (println (str "SAMPLE FORMAT PIN FAILURE, seed " seed " (SAMPLE_FORMAT_FUZZ_SEED=" seed "):\n"
                       (str/join "\n" (take 10 @problems)))))
       (is (empty? @problems) (str "seed " seed ": " (first @problems)))
-      (let [floors {:nan 400 :below 8000 :above 7000 :between 9000 :signed-zero-at-a-bound 1350 :bounds-reversed 2400}
+      (let [floors {:nan 400 :below 8000 :above 7000 :between 9000 :signed-zero-at-a-bound 1350}
             short (for [[path floor] floors :when (< (get @seen path 0) floor)] [path (get @seen path 0) floor])]
         (is (empty? short) (str "seed " seed ": the cases reached " (pr-str @seen)))))))
