@@ -751,7 +751,7 @@
                      (neg? i) (if (pos? step) visible (rseq visible))
                      (pos? step) (subvec visible (inc i))
                      :else (rseq (subvec visible 0 i)))]
-    (first (filter #(by-hand? state %) candidates))))
+    (u/seek #(by-hand? state %) candidates)))
 
 (defn- handle-step
   "⏭ (step 1) and ⏮ (step -1): play the neighbouring show (neighbour)."

@@ -191,7 +191,7 @@
    the lower player number."
   [decks mixer?]
   (let [candidates (filter can-drive? (vals decks))]
-    (if-let [master (first (filter :master? candidates))]
+    (if-let [master (u/seek :master? candidates)]
       (:player master)
       (some->> candidates
                (filter #(or (not mixer?) (:on-air? %)))
