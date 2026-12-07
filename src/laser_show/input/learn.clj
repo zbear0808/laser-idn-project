@@ -29,7 +29,7 @@
 (def ^:private fader-travel
   0.08)
 
-(defonce ^{:private true :doc "The :learn-id of each attempt whose waiter still waits."}
+(defonce ^{:private true}
   !waiting
   (atom #{}))
 

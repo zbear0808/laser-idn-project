@@ -672,26 +672,7 @@
 
 (defonce ^:private monitor (Object.))
 
-(defonce ^{:private true
-           :doc "The newest tick's snapshot, nil before the first: {:tick :at-ns :playing? :cues
-                 [{:cell :run :zone-frames}] :positions {key beats} :chase-sources {key
-                 :mtc|:djlink} (chase-sources: what drives each chased key that draws)
-                 :djlink-player (djlink-player: the CDJ whose track drives one, or nil)
-                 :pulses (pulse-view)
-                 :faders {slot value} (vibes.faders/fader-values) :routing (routing.rig/routing:
-                 every ref's lasers and each laser's halves, scan rate and fit, which the
-                 engines compose from) :engine-inputs (multi-engine/engine-inputs: each
-                 laser's calibration and safety zone, the test pattern, Identify, BLACKOUT
-                 and the tick's wall clock, all from the tick's read of app state)
-                 :projector-ctx :composed {pid (delay …)} (frame-service/laser-frames:
-                 each laser's composed and fit-guarded frame, which its engine and
-                 its preview cell share) :preview (delay …) :render-us
-                 :automation {slot value} (show-clock/show-automation: the value of each
-                 fader slot a playing show's curve drives and no fader move handed back,
-                 for the meters' \"· show\"; nil when none drives one)
-                 :recording (the runtime's :recording: a session's passes and
-                 stamps, its :state :count-in, :waiting or :recording and
-                 :count-in-at, for the editor's overlay and readout; nil without one)}."}
+(defonce ^{:private true}
   !snapshot
   (atom nil))
 

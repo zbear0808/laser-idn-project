@@ -36,7 +36,6 @@
           depth-indent 18]
       
       {
-
        ".chain-sidebar"
        {:-fx-background-color bg-primary
         :-fx-padding 8
@@ -287,5 +286,4 @@
         
         ".chain-item-name-disabled"
         {:-fx-text-fill text-muted}}
-
        })))

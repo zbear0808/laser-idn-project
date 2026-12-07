@@ -120,7 +120,6 @@
           {:keys [accent-success-hover accent-danger-hover]} computed-colors]
       
       {
-
        ::bg-primary bg-primary
        ::bg-surface bg-surface
        ::bg-elevated bg-elevated
@@ -178,5 +177,4 @@
         
         " > .viewport"
         {:-fx-background-color "transparent"}}
-       
        })))

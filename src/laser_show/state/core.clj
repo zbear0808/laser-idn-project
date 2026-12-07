@@ -39,18 +39,15 @@
   (:import [java.time LocalDateTime]
            [java.time.format DateTimeFormatter]))
 
-(defonce ^{:private true
-           :doc "The single cljfx context atom. Initialized by init-state!"}
+(defonce ^{:private true}
   *context
   (atom nil))
 
-(defonce ^{:private true
-           :doc "How many contexts init-state! made: the newest one's ::epoch."}
+(defonce ^{:private true}
   !epochs
   (atom 0))
 
-(defonce ^{:private true
-           :doc "Registry of all defined state domains."}
+(defonce ^{:private true}
   *domain-registry
   (atom {}))
 
@@ -117,9 +114,7 @@
   []
   (get-raw-state))
 
-(defonce ^{:private true
-           :doc "nil, or {:allowed? (fn []) :strict? bool}: set by
-                 guard-writes! while an app runs."}
+(defonce ^{:private true}
   !write-guard
   (atom nil))
 

@@ -130,11 +130,11 @@
   []
   (System/currentTimeMillis))
 
-(defonce ^{:private true :doc "How many app instances were made: the newest one's :id."}
+(defonce ^{:private true}
   !instances
   (atom 0))
 
-(defonce ^{:private true :doc "The live app instance (new-instance!), or nil."}
+(defonce ^{:private true}
   !live-instance
   (atom nil))
 
@@ -269,13 +269,11 @@
           (swap-app-state! assoc-in [:ui :notice] (get-in s [:ui :notice]))
           (effect-dispatch-later later dispatch))))))
 
-(defonce ^{:private true
-           :doc "The armed wake-up: {:gesture-id :token :cancel}, or nil."}
+(defonce ^{:private true}
   !gesture-alarm
   (atom nil))
 
-(defonce ^{:private true
-           :doc "The one daemon thread the wake-ups wait on."}
+(defonce ^{:private true}
   gesture-alarm-executor
   (delay (Executors/newSingleThreadScheduledExecutor
           (reify ThreadFactory
@@ -470,8 +468,7 @@
           :file-path file-path
           :error (or (ex-message t) (.getName (class t)))})))))
 
-(defonce ^{:private true
-           :doc "The function that ends the application (see set-exit-fn!)."}
+(defonce ^{:private true}
   !exit-fn
   (atom nil))
 
@@ -510,8 +507,7 @@
    :xdg-open xdg-open!
    :os #(:os (addons/current-platform))})
 
-(defonce ^{:private true
-           :doc "Stand-ins for folder-opener's calls (see set-folder-opener!)."}
+(defonce ^{:private true}
   !folder-opener
   (atom nil))
 
@@ -990,8 +986,7 @@
   "The name of the one thread every app instance's events run on."
   "laser-show-events")
 
-(defonce ^{:private true
-           :doc "The thread event-executor runs on (set when it starts)."}
+(defonce ^{:private true}
   !event-thread
   (atom nil))
 

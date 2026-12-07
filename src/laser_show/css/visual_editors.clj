@@ -21,7 +21,6 @@
                   selection-bg]} theme/semantic-colors]
       
       {
-
        ".visual-editor"
        {:-fx-background-color bg-primary
         :-fx-background-radius 4}

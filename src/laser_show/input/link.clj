@@ -152,26 +152,15 @@
        (boolean (ex/link-sync-enabled? state))
        (not (false? (get-in state [:backend :link :beat-sync?])))))
 
-(defonce ^{:private true
-           :doc "The connection connect! made, or nil: {:token :listener (its
-   status listener) :on-closed (its disconnection listener), both
-   registered with beat-carabiner, :checks (its beat checks, a task on the
-   Link thread) :soon (an atom: the check asked for after a tempo change,
-   until it has run)}."}
+(defonce ^{:private true}
   !connection
   (atom nil))
 
-(defonce ^{:private true
-           :doc "The query connection to Carabiner (beat alignment), or nil:
-   {:token (that of the connection it belongs to) :socket :reader :writer}.
-   Only the Link thread opens and uses it; whoever takes it out closes it."}
+(defonce ^{:private true}
   !query
   (atom nil))
 
-(defonce ^{:private true
-           :doc "{:state :idle|:open|:closed :generation n :executor}: n counts
-   the release!s, so a connect asked for before one can't keep what it
-   connects."}
+(defonce ^{:private true}
   !runtime
   (atom worker/idle))
 

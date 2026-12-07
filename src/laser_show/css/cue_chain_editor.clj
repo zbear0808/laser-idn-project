@@ -23,7 +23,6 @@
           {:keys [drop-target-bg drop-target-border accent-danger-hover]} theme/computed-colors]
       
       {
-
        ".dialog-content"
        {:-fx-background-color bg-primary
         :-fx-spacing 0}
