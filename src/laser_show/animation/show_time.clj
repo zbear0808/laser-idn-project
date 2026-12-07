@@ -256,7 +256,7 @@
    their position, the rest go. Cues driven by timecode are the chase's."
   [runtime state now-ms]
   (let [{:keys [runs global]} runtime
-        g (global-now global (double (or (ex/bpm state) 120.0)) now-ms)]
+        g (global-now global (ex/bpm state) now-ms)]
     (assoc runtime :runs
            (reduce-kv (fn [acc k intent]
                         (if (or (nil? (:run intent)) (chased? intent (shows/cue-at state k)) (waits? runs intent g))
@@ -265,8 +265,6 @@
                       {}
                       (or (get-in state [:playback :active-cues]) {})))))
 
-(def ^:private no-loop {:enabled? false :start 0.0 :duration 4.0})
-
 (defn- recorded-key
   "The key of the show a recording session records in state, while that
    show doesn't loop: it plays on past its end until the session's last
@@ -274,7 +272,7 @@
    into at all."
   [state]
   (when-let [{:keys [key show-id]} (recording/session state)]
-    (when-not (get-in state [:chains :shows show-id :loop :enabled?])
+    (when-not (model/loop-of (get-in state [:chains :shows show-id]))
       key)))
 
 (defn- advance-run
@@ -283,7 +281,7 @@
   [run state bpm resync-rate now-ms past-end]
   (let [chain (shows/cue-at state (:cell run))]
     (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
-                                  (get chain :loop no-loop)
+                                  (get chain :loop model/empty-loop)
                                   (when (and (:timeline? run) chain)
                                     (if (= past-end (:cell run))
                                       {:length nil}
@@ -679,7 +677,7 @@
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
   [runtime state inputs now-ms]
-  (let [bpm (double (or (ex/bpm state) 120.0))
+  (let [bpm (ex/bpm state)
         rt (-> runtime
                (apply-requests (get-in state [:playback :requests]))
                (reconcile-runs state now-ms)

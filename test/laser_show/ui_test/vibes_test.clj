@@ -10,10 +10,10 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as input-router]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
@@ -45,7 +45,7 @@
 (defn- edited [] (get-in (app-state) [:ui :vibes :selected]))
 (defn- undo-stack [] (get-in (app-state) [:history :undo-stack]))
 (defn- undo-label [] (:description (peek (undo-stack))))
-(defn- learning-target [] (input/learning-target (app-state)))
+(defn- learning-target [] (learn-attempt/learning-target (app-state)))
 (defn- fx-on? [cell] (true? (get-in (app-state) [:chains :effect-chains cell :active?])))
 
 (defn- open-vibes! [robot]
@@ -205,7 +205,7 @@
                      (is (events/flush!)))]
     (open-vibes! robot)
     (learn-all!)
-    (is (nil? (input/active-learn (app-state))) "invariant 8: it ends, nothing left learning")
+    (is (nil? (learn-attempt/active-learn (app-state))) "invariant 8: it ends, nothing left learning")
     (is (nil? (input-router/learn-listener-id)) "and no listener")
     (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))
     (ui/assert-text! "#vibe-control-hit-keys" "MIDI Ch 1 Note 36")
@@ -228,7 +228,7 @@
         resume (promise)
         deliveries (atom 0)
         deliver-capture learn/deliver-capture!
-        attempt #(input/active-learn (app-state))
+        attempt #(learn-attempt/active-learn (app-state))
         status #(ui/node-text "#vibe-wizard-status")
         press! (fn [n]
                  (input-router/dispatch! (note :note-on n))

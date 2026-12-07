@@ -171,20 +171,20 @@
 
 (deftest djlink-beat-test
   (testing "00 §7, every row: bpm 128, anchor 120 ms, length 512"
-    (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0)) "{:ms 60120 :playing? true}, latency 0")
+    (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0 120.0)) "{:ms 60120 :playing? true}, latency 0")
     (let [entry {:ms 60120 :at-ns t-ns :pitch 1.06 :playing? true}
           inputs (djlink entry (+ t-ns 100000000) 0)]
       (is (near? 60226.0 (playback/djlink-position inputs)) "100 ms after t at +6 %: 106 ms on")
-      (is (near? 128.226 (playback/djlink-beat cdj-show (playback/djlink-position inputs) 0)))
+      (is (near? 128.226 (playback/djlink-beat cdj-show (playback/djlink-position inputs) 0 120.0)))
       (is (near? 128.226 (show-beats (dj-chase {} inputs) s1)) "the chase sets it there"))
-    (is (near? 128.085 (playback/djlink-beat cdj-show 60120 40)) "latency 40 ms plays ahead")
-    (is (near? -0.149 (playback/djlink-beat cdj-show 50 0)) "before beat 0")
+    (is (near? 128.085 (playback/djlink-beat cdj-show 60120 40 120.0)) "latency 40 ms plays ahead")
+    (is (near? -0.149 (playback/djlink-beat cdj-show 50 0 120.0)) "before beat 0")
     (is (nil? (playback/djlink-position (djlink {:ms 90000 :at-ns t-ns :playing? false}))) "paused: no position"))
   (testing "no locked tempo: the global BPM, as any cue"
     (is (near? 120.0 (playback/djlink-beat (dissoc cdj-show :timeline/tempo-bpm) 60120 0 120.0))))
   (testing "no anchor: beat 0 at the track's start"
-    (is (near? 128.0 (playback/djlink-beat (dissoc cdj-show :show/anchor-ms) 60000 0))))
-  (is (nil? (playback/djlink-beat cdj-show nil 0)) "no position, no beat"))
+    (is (near? 128.0 (playback/djlink-beat (dissoc cdj-show :show/anchor-ms) 60000 0 120.0))))
+  (is (nil? (playback/djlink-beat cdj-show nil 0 120.0)) "no position, no beat"))
 
 (deftest djlink-before-beat-zero-inactive-test
   (is (nil? (show-beats (dj-chase {} (djlink {:ms 50 :at-ns t-ns :playing? true})) s1)) "beat −0.149")
@@ -240,3 +240,25 @@
     (is (= 3 (playback/source-version {:chains {:shows {s1 cdj-show}}
                                        :playback {:chase-sources {:cells {[:show s1] 3}}}}
                                       [:show s1])))))
+
+(deftest start-cue-test
+  (let [r (random-uuid)
+        preset {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]}
+        timeline {:editor-type :timeline :items []}
+        state {:chains {:cue-chains {[0 0] preset [1 0] timeline [2 0] chasing-cue}}
+               :playback {:pulses {:cue {:id 4}}}}]
+    (testing "a cue starts as a new run, with a :cue pulse"
+      (let [s (playback/start-cue state 0 0 {:run r :decay-beats 2 :hold? true})]
+        (is (= {[0 0] {:run r :decay-beats 2.0 :hold? true}} (get-in s [:playback :active-cues])))
+        (is (true? (get-in s [:playback :playing?])))
+        (is (= [0 0] (get-in s [:playback :active-cell])))
+        (is (= 5 (get-in s [:playback :pulses :cue :id])))))
+    (testing "a timeline starts from the top"
+      (is (= {:run r :timeline? true :start-beat 0.0}
+             (get-in (playback/start-cue state 1 0 {:run r}) [:playback :active-cues [1 0]]))))
+    (testing "without a :run, a new random one; the first pulse is 1"
+      (let [s (playback/start-cue (dissoc state :playback) 0 0)]
+        (is (uuid? (get-in s [:playback :active-cues [0 0] :run])))
+        (is (= 1 (get-in s [:playback :pulses :cue :id])))))
+    (testing "a cue that follows timecode isn't started: the timecode drives it"
+      (is (= state (playback/start-cue state 2 0 {:run r}))))))

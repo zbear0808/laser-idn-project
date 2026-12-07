@@ -4,6 +4,12 @@
 
 (def ^:private no-loop {:enabled? false :start 0.0 :duration 4.0})
 
+(deftest tempo-is-a-finite-positive-bpm-or-nil-test
+  (is (= 128.0 (ct/tempo 128.0)))
+  (is (= 90.0 (ct/tempo 90)) "a long, as a double")
+  (doseq [bad [nil ##NaN ##Inf ##-Inf "128" 0.0 -40.0]]
+    (is (nil? (ct/tempo bad)) (pr-str bad))))
+
 (defn- timeline-at [beats]
   {:timeline? true :accumulated-beats beats :accumulated-ms 0.0
    :phase-offset 0.0 :phase-offset-target 0.0 :last-frame-time 0})

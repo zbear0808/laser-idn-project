@@ -149,7 +149,7 @@
   [state input-values global-clock runs pulses zone-ctx rec]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
-    (let [bpm (double (or (ex/bpm state) 120.0))
+    (let [bpm (ex/bpm state)
           t0 (System/nanoTime)
           render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
           edited (edited-cells state)
@@ -273,7 +273,7 @@
   [runtime state pulses now-ms]
   (try
     (let [wall-ms (System/currentTimeMillis)
-          report (rotation/due state wall-ms (double (or (ex/bpm state) 120.0)))
+          report (rotation/due state wall-ms (ex/bpm state))
           stuck (watchdog/due state wall-ms pulses)
           [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) report (conj report)) now-ms)]
       (output-errors/ok! [:vibe-step])
@@ -293,7 +293,7 @@
   [state global-clock input-values pulses beats]
   (when-let [{:keys [cell effect]} (zone-patterns/active-cycle state)]
     (try
-      (let [ctx (assoc (cue-timing/get-global-timing-context global-clock (double (or (ex/bpm state) 120.0)))
+      (let [ctx (assoc (cue-timing/get-global-timing-context global-clock (ex/bpm state))
                        :input-values input-values
                        :pulses pulses)
             pick (zone-patterns/cycle-pick (effects/resolve-effect-params effect ctx) pulses beats

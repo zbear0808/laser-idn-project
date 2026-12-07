@@ -5,13 +5,13 @@
    These handlers follow the re-frame pattern: pure functions that receive
    state as part of the event map and return effect maps with :state key."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects.intensity] ; :intensity's :amount is a :float
             [laser-show.animation.effects.points] ; :decimate's :kpps is an :int
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.events.handlers.keyframe :as keyframe]
-            [laser-show.events.handlers.chain :as chain]
             [laser-show.common.util :as u])
   (:import [javafx.event ActionEvent]))
 
@@ -51,7 +51,7 @@
 
 (def sample-config
   "Chain config for effect-chains at [0 0]."
-  (chain/chain-config :effect-chains [0 0]))
+  (chain-paths/chain-config :effect-chains [0 0]))
 
 
 ;; Helper function tests

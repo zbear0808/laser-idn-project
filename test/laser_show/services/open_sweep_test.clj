@@ -146,7 +146,13 @@
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
-        (is (empty? failures) (str/join "\n" (map pr-str failures))))
+        (is (empty? failures) (str/join "\n" (map pr-str failures)))
+        (is (empty? (for [b bad-values
+                          :let [r (trouble (play (assoc-in (persistent/apply-loaded-project base files "/tmp/x.zip")
+                                                           [:timing :bpm] b)))]
+                          :when r]
+                      [b r]))
+            "a bad BPM in app state, past the one Open reads (persistent/opened-bpm)"))
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))

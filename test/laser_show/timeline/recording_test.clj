@@ -1128,6 +1128,26 @@
       (is (= "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to capture."
              (:refusal (cp-capture [(assoc-in state [:chains :shows s1 :timeline/tempo-bpm] 128.0) cap] 102000)))))))
 
+(deftest a-bad-locked-tempo-is-no-lock-test
+  (let [[state cap] (cp-play (a-fresh-world) cp-steps)]
+    (doseq [bad [##Inf 0.0 "128"]]
+      (let [st (assoc-in state [:chains :shows s1 :timeline/tempo-bpm] bad)]
+        (is (not (re-find #"tempo is locked" (str (:refusal (cp-capture [st cap] 102000))))) (pr-str bad))
+        (is (not (re-find #"tempo is locked" (str (:refusal (recording/start-plan st s1 {:beats 0.0 :running? false :now-ms 0.0} {})))))
+            (pr-str bad))))))
+
+(deftest a-bad-bpm-reads-as-the-default-test
+  (let [[state cap] (cp-play (a-fresh-world) cp-steps)
+        locked (assoc-in state [:chains :shows s1 :timeline/tempo-bpm] 128.0)]
+    (doseq [bad [##NaN ##Inf "128" nil]]
+      (let [st (assoc-in locked [:timing :bpm] bad)]
+        (is (= "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to capture."
+               (:refusal (cp-capture [st cap] 102000)))
+            (pr-str bad))
+        (is (= "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to record."
+               (:refusal (recording/start-plan st s1 {:beats 0.0 :running? false :now-ms 0.0} {})))
+            (pr-str bad))))))
+
 (deftest capture-the-windows-end-test
   (let [;; a press every second, for 150 s: one phrase longer than the window
         ts (range 100000 250000 1000)

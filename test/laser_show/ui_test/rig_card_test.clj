@@ -239,6 +239,13 @@
           (is (= tick (:tick (show-time/latest))) "the tick never moved")
           (is (= frozen (get-in (state/get-raw-state) [:backend :streaming :status])) "nor the status"))))))
 
+(defn- card-thumbnail-in-a-shown-window?
+  "Whether the node at selector is in a showing window. A clock widget's
+   timer starts with its node but skips pulses until then, so a test's one
+   pulse sent before it would be lost."
+  [selector]
+  (boolean (some-> ^Node (ui/query selector) .getScene .getWindow .isShowing)))
+
 (deftest thumbnail-sampler-stops-with-its-node-test
   (let [robot (ui/robot)
         l1 [-1.0 -1.0 0.0 1.0]
@@ -319,6 +326,7 @@
           (let [base (clock-view/running-timers)]
             (events/write-state! assoc :projectors {:a (laser)})
             (ui/wait-for! #(= (inc base) (clock-view/running-timers)))
+            (ui/wait-for! #(card-thumbnail-in-a-shown-window? "#rig-card-output-a"))
             (pulse! 2000)
             (ui/assert-text! "#rig-card-return-a" "Driver frame")
             (is (identical? left-line (peek (peek @paints))))
@@ -329,7 +337,7 @@
               (is (= n (count (filter #{:a} @reads))) "no card, no reads"))
             (observe! :a (assoc (returned right-line 0) :run-token 5 :session-token 6))
             (ui/click! robot "#projectors-tab")
-            (ui/wait-for! #(some? (ui/query "#rig-card-return-a")))
+            (ui/wait-for! #(card-thumbnail-in-a-shown-window? "#rig-card-output-a"))
             (pulse! 2101)
             (is (= :a (peek @reads)))
             (is (identical? right-line (peek (peek @paints))) "the owner it has now")

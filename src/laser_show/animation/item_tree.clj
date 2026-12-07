@@ -1,4 +1,4 @@
-(ns laser-show.events.handlers.list.helpers
+(ns laser-show.animation.item-tree
   "Pure helper functions for ID-based tree manipulation.
 
    All functions operate on item trees (nested vectors of maps with :id fields)
@@ -10,9 +10,6 @@
    - Group: {:id #uuid \"...\" :type :group :name \"...\" :items [child1 child2 ...]}
    - Tree: a vector of items and groups, with groups nesting recursively"
   (:require [laser-show.animation.chains :as chains]))
-
-
-;; Core: Collect items matching a predicate in document order
 
 
 (defn- collect-items-in-order
@@ -71,21 +68,20 @@
      selected-ids)))
 
 
-;; Selection Calculation
-
-
 (defn calculate-selection
   "Pure calculation of new selection state given current selection state,
    items tree or pre-flattened ordered IDs vector, clicked item ID,
    and selection mode (:single, :ctrl, :shift, :ctrl-shift).
-   Returns updated selection map {:selected-ids #{...} :last-selected-id <id>}."
+   Returns updated selection map {:selected-ids #{...} :last-selected-id <id>}.
+   A list whose state has no :selected-ids yet (a drag or a rename made it)
+   has none selected."
   ([current-selection params]
    (let [{:keys [items all-ids item-id mode]} params
          ids (or all-ids items)]
      (calculate-selection current-selection ids item-id mode)))
   ([current-selection items-or-ids item-id mode]
-   (let [{:keys [selected-ids last-selected-id]
-          :or {selected-ids #{}}} current-selection]
+   (let [{:keys [last-selected-id]} current-selection
+         selected-ids (set (:selected-ids current-selection))]
      (case mode
        :ctrl
        {:selected-ids (if (contains? selected-ids item-id)
@@ -98,8 +94,8 @@
                        (vec items-or-ids)
                        (chains/collect-all-ids items-or-ids))
              anchor-id (or last-selected-id item-id)
-             anchor-idx (.indexOf all-ids anchor-id)
-             target-idx (.indexOf all-ids item-id)
+             anchor-idx (.indexOf ^java.util.List all-ids anchor-id)
+             target-idx (.indexOf ^java.util.List all-ids item-id)
              valid-anchor? (>= anchor-idx 0)
              valid-target? (>= target-idx 0)
              range-ids (if (and valid-anchor? valid-target?)
@@ -114,9 +110,6 @@
        ;; Default to :single
        {:selected-ids #{item-id}
         :last-selected-id item-id}))))
-
-
-;; ID-Based Removal
 
 
 (defn remove-by-ids
@@ -140,9 +133,6 @@
                  item))))
      []
      items)))
-
-
-;; ID-Based Update
 
 
 (defn update-by-id
@@ -180,9 +170,6 @@
    Returns: Updated tree"
   [items id k v]
   (update-by-id items id #(assoc % k v)))
-
-
-;; ID-Based Insertion
 
 
 (defn- insert-relative-to-id
@@ -254,9 +241,6 @@
   (update-by-id items group-id
                 (fn [group]
                   (update group :items #(into (vec (or % [])) new-items)))))
-
-
-;; Compound Operations
 
 
 (defn- descendant-of-any?

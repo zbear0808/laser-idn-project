@@ -15,12 +15,12 @@
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.dev :as dev]
-            [laser-show.events.handlers.input :as input]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
             [laser-show.input.devices :as devices]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.learn :as learn]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
@@ -351,7 +351,7 @@
   (events/dispatch! {:event/type :input/start-learn :target-action target
                      :document-id (h/document-id (state/get-raw-state))}))
 
-(defn- attempt [] (input/active-learn (state/get-raw-state)))
+(defn- attempt [] (learn-attempt/active-learn (state/get-raw-state)))
 
 (defn- note-on [n]
   {:type :note-on :source :midi :channel 0 :note n :velocity 1.0 :timestamp (System/currentTimeMillis)})

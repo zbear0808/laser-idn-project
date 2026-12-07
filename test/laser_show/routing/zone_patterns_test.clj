@@ -265,10 +265,14 @@
       (is (= {:style nil :pending nil} (:pattern-pads (zp/schedule-style waiting nil false (clock 16.6)))) "As set is nil"))
     (testing "one already due lands first"
       (is (= {:style :chase :pending nil} (:pattern-pads (zp/schedule-style waiting :chase false (clock 17.2)))))))
-  (testing "no clock, the transport stopped, no tempo: at once"
+  (testing "no clock, the transport stopped: at once"
     (is (= :chase (get-in (zp/schedule-style (pads-state) :chase false (clock 16.5 :running? false)) [:pattern-pads :style])))
-    (is (= :chase (get-in (zp/schedule-style (pads-state :playback {:playing? false}) :chase false (clock 16.5)) [:pattern-pads :style])))
-    (is (= :chase (get-in (zp/schedule-style (pads-state :timing {:bpm 0.0}) :chase false (clock 16.5)) [:pattern-pads :style]))))
+    (is (= :chase (get-in (zp/schedule-style (pads-state :playback {:playing? false}) :chase false (clock 16.5)) [:pattern-pads :style]))))
+  (testing "a tempo of 0 or ##NaN reads as domains/default-bpm (ex/bpm): the next beat"
+    (doseq [bad [0.0 ##NaN]]
+      (is (= {:id :p1 :style :chase :at-beat 17.0 :bar? false}
+             (get-in (zp/schedule-style (pads-state :timing {:bpm bad}) :chase false (clock 16.5)) [:pattern-pads :pending]))
+          (pr-str bad))))
   (testing "a pad's id is its style; As set's is nil"
     (is (= [:as-set :off :alternate :chase :ping-pong :random :shift :swap] zp/pad-ids))
     (is (= [nil :off :chase] (mapv zp/pad-style [:as-set :off :chase])))

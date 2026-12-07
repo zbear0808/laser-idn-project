@@ -927,8 +927,10 @@
       (fn []
         (init-with-projectors! {:flaky (driver-projector :test/flaky {})})
         (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (dac/wait-for! #(= :error (:state (status))) 1000) (pr-str (status)))
-        (is (re-find #"test: open \d failed" (str (:error (status)))) "the status says why")
+        ;; One snapshot: a second (status) can land after the retry cleared the error.
+        (let [seen (atom nil)]
+          (is (dac/wait-for! #(= :error (:state (reset! seen (status)))) 1000) (pr-str @seen))
+          (is (re-find #"test: open \d failed" (str (:error @seen))) "the status says why"))
         (is (zero? (sends-of rec)) "nothing is sent without a session")
         (is (dac/wait-for! #(= :streaming (:state (status))) 4000) "it streams once an open works")
         (let [opens (filterv #(= :open (first %)) @(:calls rec))]

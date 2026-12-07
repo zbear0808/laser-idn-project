@@ -20,28 +20,21 @@
   (:require [clojure.string :as str]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
+            [laser-show.input.status :as status]
             [laser-show.input.events :as input-events]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
-
-;; MIDI State Path Helper
-
-(defn- midi-path [& keys]
-  (into [:backend :input :midi] keys))
-
-(defn- osc-path [& keys]
-  (into [:backend :input :osc] keys))
-
 (defn- get-midi-state [state]
-  (get-in state (midi-path)))
+  (get-in state (status/midi-path)))
 
 (defn- get-osc-state [state]
-  (get-in state (osc-path)))
+  (get-in state (status/osc-path)))
 
 
 ;; Requests to the device worker
@@ -81,14 +74,14 @@
 (defn- handle-midi-enable
   "Enable MIDI input processing."
   [{:keys [state]}]
-  {:state (update-in state (midi-path) midi/enable)})
+  {:state (update-in state (status/midi-path) midi/enable)})
 
 (defn- handle-midi-disable
   "Disable MIDI input processing. The inputs' note-offs can't come in any
    more, so what their keys hold lets go (:trigger/retire, handlers/
    triggers.clj)."
   [{:keys [state]}]
-  {:state (update-in state (midi-path) midi/disable)
+  {:state (update-in state (status/midi-path) midi/disable)
    :dispatch {:event/type :trigger/retire :source :midi}})
 
 (defn- handle-midi-refresh-devices
@@ -105,7 +98,7 @@
   (if (latest? state :midi :list event)
     {:state (-> state
                 (answered :midi :list)
-                (assoc-in (midi-path :available-devices) (vec available-devices)))}
+                (assoc-in (status/midi-path :available-devices) (vec available-devices)))}
     {}))
 
 (defn- handle-midi-connect-device
@@ -131,7 +124,7 @@
   (if (latest? state :midi :connections event)
     (-> state
         (answered :midi :connections)
-        (assoc-in (midi-path :connected-devices) (set connected-devices))
+        (assoc-in (status/midi-path :connected-devices) (set connected-devices))
         (with-error error))
     {}))
 
@@ -160,7 +153,7 @@
   (if (latest? state :midi :connections event)
     {:state (-> state
                 (answered :midi :connections)
-                (assoc-in (midi-path :connected-devices) (set connected-devices)))
+                (assoc-in (status/midi-path :connected-devices) (set connected-devices)))
      :dispatch {:event/type :trigger/retire :source :midi}}
     {}))
 
@@ -170,7 +163,7 @@
   [{:keys [state channels]}]
   (let [midi-state (get-midi-state state)
         updated-midi (midi/set-channel-filter midi-state channels)]
-    {:state (assoc-in state (midi-path) updated-midi)}))
+    {:state (assoc-in state (status/midi-path) updated-midi)}))
 
 
 ;; OSC Event Handlers
@@ -179,13 +172,13 @@
 (defn- handle-osc-enable
   "Enable OSC input processing."
   [{:keys [state]}]
-  {:state (update-in state (osc-path) osc/enable)})
+  {:state (update-in state (status/osc-path) osc/enable)})
 
 (defn- handle-osc-disable
   "Disable OSC input processing. No release comes in any more, so what OSC
    keys hold lets go (:trigger/retire, handlers/triggers.clj)."
   [{:keys [state]}]
-  {:state (update-in state (osc-path) osc/disable)
+  {:state (update-in state (status/osc-path) osc/disable)
    :dispatch {:event/type :trigger/retire :source :osc}})
 
 (defn- handle-osc-start-server
@@ -195,7 +188,7 @@
   [{:keys [state]}]
   (let [[state id] (request state :osc :server)]
     {:state state
-     :input/osc-start {:request-id id :port (get-in state (osc-path :port) 9000)}}))
+     :input/osc-start {:request-id id :port (get-in state (status/osc-path :port) 9000)}}))
 
 (defn- handle-osc-started
   "The latest Start's result. Listening, the server lets its messages in:
@@ -212,10 +205,10 @@
           {:keys [listening-port] listening? :server-running?} (get-osc-state state)
           moved? (and listening? (some? listening-port) (not= listening-port port))]
       (if server-running?
-        (cond-> {:state (update-in state (osc-path) assoc
+        (cond-> {:state (update-in state (status/osc-path) assoc
                                    :server-running? true :listening-port port :enabled? true)}
           moved? (assoc :dispatch {:event/type :trigger/retire :source :osc}))
-        (assoc (h/show-notice (update-in state (osc-path) assoc
+        (assoc (h/show-notice (update-in state (status/osc-path) assoc
                                          :server-running? false :listening-port nil :enabled? false)
                               (or error (str "Could not listen for OSC on port " port))
                               :error)
@@ -228,7 +221,7 @@
    comes in, so what OSC keys hold lets go now (:trigger/retire)."
   [{:keys [state]}]
   (let [[state id] (request state :osc :server)]
-    {:state (assoc-in state (osc-path :enabled?) false)
+    {:state (assoc-in state (status/osc-path :enabled?) false)
      :input/osc-stop {:request-id id}
      :dispatch {:event/type :trigger/retire :source :osc}}))
 
@@ -238,7 +231,7 @@
   (if (latest? state :osc :server event)
     {:state (-> state
                 (answered :osc :server)
-                (update-in (osc-path) assoc :server-running? false :listening-port nil))}
+                (update-in (status/osc-path) assoc :server-running? false :listening-port nil))}
     {}))
 
 (defn- handle-osc-set-port
@@ -251,7 +244,7 @@
    (:listening-port, the device worker's answer)."
   [{:keys [state port]}]
   (if (and (int? port) (<= 1 port 65535))
-    {:state (assoc-in state (osc-path :port) port)}
+    {:state (assoc-in state (status/osc-path :port) port)}
     {}))
 
 (defn- handle-osc-remove-address-mapping
@@ -259,14 +252,14 @@
   [{:keys [state address]}]
   (let [osc-state (get-osc-state state)
         updated-osc (osc/remove-address-mapping osc-state address)]
-    {:state (assoc-in state (osc-path) updated-osc)}))
+    {:state (assoc-in state (status/osc-path) updated-osc)}))
 
 (defn- handle-osc-load-default-mappings
   "Load the default OSC address mappings."
   [{:keys [state]}]
   (let [osc-state (get-osc-state state)
         updated-osc (osc/load-default-mappings osc-state)]
-    {:state (assoc-in state (osc-path) updated-osc)}))
+    {:state (assoc-in state (status/osc-path) updated-osc)}))
 
 
 ;; Session input switches
@@ -295,100 +288,15 @@
 ;; editor, Settings, its source), and has the router's learn slot follow
 ;; the active attempt (:input/sync-learn, laser-show.input.learn).
 
-(def ^:private binding-owners
-  "The owners of an attempt that binds a control into the show."
-  #{:binding :trigger-editor :learn-all})
-
-(defn active-learn
-  "The learn attempt waiting for an input, or nil."
-  [state]
-  (get-in state [:ui :input-learn :active]))
-
-(defn- binds?
-  "Does attempt bind a control into the show (not Settings' identify)?"
-  [attempt]
-  (contains? binding-owners (:owner attempt)))
-
-(defn learn-target
-  "What a learn is for: the target action's :type and :target (a cell),
-   :role (a vibe role) or :slot (a fader). The binding it learns is the
-   whole action, its :behavior included."
-  [target-action]
-  (select-keys target-action [:type :target :role :slot]))
-
-(defn learning-target
-  "The target of the attempt waiting to bind a control (learn-target), or
-   nil."
-  [state]
-  (let [attempt (active-learn state)]
-    (when (binds? attempt)
-      (learn-target (:target-action attempt)))))
-
-(defn binding-attempt
-  "The attempt waiting to bind a control, as a view shows and cancels it:
-   {:target (learn-target) :learn-id :document-id}, or nil."
-  [state]
-  (let [attempt (active-learn state)]
-    (when (binds? attempt)
-      {:target (learn-target (:target-action attempt))
-       :learn-id (:learn-id attempt)
-       :document-id (:document-id attempt)})))
-
-(defn source-available?
-  "Can Settings identify an input of source (:midi, :osc) now, by the
-   status the device worker reports (reactivity plan 25): MIDI on with an
-   input connected, OSC on with its server listening?"
-  [state source]
-  (case source
-    :midi (let [m (get-midi-state state)]
-            (and (midi/enabled? m) (boolean (seq (:connected-devices m)))))
-    :osc (let [o (get-osc-state state)]
-           (and (true? (:enabled? o)) (true? (:server-running? o))))
-    false))
-
-(defn identify-id
-  "The :learn-id of Settings' identify of source while it waits, or nil."
-  [state source]
-  (let [attempt (active-learn state)]
-    (when (and (= :settings (:owner attempt)) (= source (:source attempt)))
-      (:learn-id attempt))))
-
-(defn- editor-cell
-  "The cell the trigger editor is open on, as a target ({:type
-   :trigger-cue|:trigger-effect :target [col row]}), or nil."
-  [state]
-  (let [{:keys [open? col row cell-mode]} (get-in state [:ui :dialogs :trigger-editor])]
-    (when (and open? (some? col) (some? row))
-      {:type (if (= :effects cell-mode) :trigger-effect :trigger-cue) :target [col row]})))
-
-(defn cell-behavior
-  "The behaviour the trigger editor shows for the cell target, which a
-   learn it starts binds with: the one of the learn waiting for that cell
-   (the last choice made while it waits), else the one of the cell's first
-   binding, else the editor's choice. :momentary or :follow: a
-   :retrigger, :toggle, :quantized-decay or :one-shot binding from an older
-   project follows the cue's mode, so it is :follow."
-  [state target]
-  (let [attempt (active-learn state)
-        pending (when (and (binds? attempt) (= target (learn-target (:target-action attempt))))
-                  (:target-action attempt))
-        bound (some (fn [[_ action]] (when (= target (learn-target action)) action))
-                    (get-in state [:config :input :trigger-map]))
-        behavior (cond
-                   pending (:behavior pending)
-                   bound (:behavior bound)
-                   :else (get-in state [:ui :dialogs :trigger-editor :behavior]))]
-    (if (= :momentary behavior) :momentary :follow)))
-
 (defn- current?
   "Does event name the active attempt: its non-nil :learn-id, and for one
    that binds into the show, the :document-id of that attempt, which is the
    show open now?"
   [state {:keys [learn-id document-id]}]
-  (let [attempt (active-learn state)]
+  (let [attempt (learn-attempt/active-learn state)]
     (and (some? learn-id)
          (= learn-id (:learn-id attempt))
-         (or (not (binds? attempt))
+         (or (not (learn-attempt/binds? attempt))
              (and (some? document-id)
                   (= document-id (:document-id attempt))
                   (= document-id (h/document-id state)))))))
@@ -438,9 +346,9 @@
   "Settings' Identify MIDI input / Identify OSC input: wait for the next
    input of source, to say on its card what it was. It binds nothing and
    lets every input go where it goes. Only for a source that can send one
-   now (source-available?); else {}, superseding nothing."
+   now (learn-attempt/source-available?); else {}, superseding nothing."
   [{:keys [state fresh-learn-id]} source]
-  (if (and (some? fresh-learn-id) (source-available? state source))
+  (if (and (some? fresh-learn-id) (learn-attempt/source-available? state source))
     {:state (begin-learn state {:owner :settings :capture :observe :source source} fresh-learn-id)}
     {}))
 
@@ -448,7 +356,7 @@
   "Cancel of Settings' identify of source, with the :learn-id its card
    showed: the card is ready again. {} for another attempt's."
   [{:keys [state learn-id]} source]
-  (if (and (some? learn-id) (= learn-id (identify-id state source)))
+  (if (and (some? learn-id) (= learn-id (learn-attempt/identify-id state source)))
     {:state (over state)}
     {}))
 
@@ -457,18 +365,19 @@
    with :capture :continuous, as a fader's learn ({:type :macro :slot})
    always is, a control that moves. The trigger editor's (:owner
    :trigger-editor, the cell as :target-action) is for the cell it is open
-   on, with the behaviour it shows then (cell-behavior); a choice made
-   while it waits goes into the attempt (:input/update-cell-trigger-action).
+   on, with the behaviour it shows then (learn-attempt/cell-behavior); a
+   choice made while it waits goes into the attempt
+   (:input/update-cell-trigger-action).
    A Start supersedes any other attempt, Learn all's for the same role too."
   [{:keys [state target-action capture owner] :as event}]
-  (let [target (learn-target target-action)]
+  (let [target (learn-attempt/learn-target target-action)]
     (cond
       (empty? target) {}
 
       (= :trigger-editor owner)
-      (if (= target (editor-cell state))
+      (if (= target (learn-attempt/editor-cell state))
         (start event {:owner :trigger-editor :capture :press
-                      :target-action (assoc target :behavior (cell-behavior state target))})
+                      :target-action (assoc target :behavior (learn-attempt/cell-behavior state target))})
         {})
 
       :else
@@ -550,7 +459,7 @@
    (:refused). Input that isn't a press ends the attempt as failed."
   [{:keys [state input-event fresh-learn-id] :as event} attempt]
   (let [target-action (:target-action attempt)
-        target (learn-target target-action)
+        target (learn-attempt/learn-target target-action)
         lookup-key (learn-lookup-key input-event)
         replaced (get-in state [:config :input :trigger-map lookup-key])
         role (when (= :vibe (:type target-action)) (:role target-action))
@@ -570,7 +479,7 @@
       (let [queue (vec (rest queue))
             bound (-> state
                       (update-in [:config :input :trigger-map]
-                                 #(cond->> % one-key? (into {} (remove (fn [[_ action]] (= target (learn-target action)))))))
+                                 #(cond->> % one-key? (into {} (remove (fn [[_ action]] (= target (learn-attempt/learn-target action)))))))
                       (assoc-in [:config :input :trigger-map lookup-key] target-action)
                       (engine/release-unbound (get-in state [:config :input :trigger-map]) (h/current-time-ms event)))]
         {:state (if (and wizard (seq queue) fresh-learn-id)
@@ -579,7 +488,7 @@
                                       :wizard {:queue queue :done (conj (vec done) role)}}
                                fresh-learn-id)
                   (over bound))
-         :history/description (if (and replaced (not= (learn-target replaced) target))
+         :history/description (if (and replaced (not= (learn-attempt/learn-target replaced) target))
                                 (str "Learn Trigger (replaces " (action-name state replaced) ")")
                                 "Learn Trigger")}))))
 
@@ -608,7 +517,7 @@
    event. {} for anything else: another attempt's, the same target's
    before it, one without an id, one for a show that isn't open any more."
   [{:keys [state] :as event}]
-  (let [attempt (active-learn state)]
+  (let [attempt (learn-attempt/active-learn state)]
     (cond
       (not (current? state event)) {}
       (= :settings (:owner attempt)) (identified state attempt (:input-event event))
@@ -621,7 +530,7 @@
    other attempt's."
   [{:keys [state reason] :as event}]
   (if (current? state event)
-    (ended state (active-learn state) (if (= :timeout reason) :timeout :failed))
+    (ended state (learn-attempt/active-learn state) (if (= :timeout reason) :timeout :failed))
     {}))
 
 (defn- invalidated?
@@ -633,9 +542,9 @@
   (case (:owner attempt)
     :settings (or (and (= :settings (get-in before [:ui :active-tab]))
                        (not= :settings (get-in after [:ui :active-tab])))
-                  (not (source-available? after (:source attempt))))
+                  (not (learn-attempt/source-available? after (:source attempt))))
     :trigger-editor (or (not= (:document-id attempt) (h/document-id after))
-                        (not= (learn-target (:target-action attempt)) (editor-cell after)))
+                        (not= (learn-attempt/learn-target (:target-action attempt)) (learn-attempt/editor-cell after)))
     (not= (:document-id attempt) (h/document-id after))))
 
 (defn wrap-learn-lifetime
@@ -654,11 +563,11 @@
           after (:state effects)]
       (if (nil? after)
         effects
-        (let [attempt (active-learn after)
+        (let [attempt (learn-attempt/active-learn after)
               after (cond-> after
                       (and attempt (invalidated? before after attempt)) over)
-              was (:learn-id (active-learn before))
-              now (active-learn after)]
+              was (:learn-id (learn-attempt/active-learn before))
+              now (learn-attempt/active-learn after)]
           (cond-> (assoc effects :state after)
             (not= was (:learn-id now))
             (assoc :input/sync-learn {:retire was
@@ -691,7 +600,7 @@
   "Trigger map m with behavior on each binding of target that has another."
   [m target behavior]
   (reduce-kv (fn [acc k action]
-               (if (and (= target (learn-target action)) (not= behavior (:behavior action)))
+               (if (and (= target (learn-attempt/learn-target action)) (not= behavior (:behavior action)))
                  (assoc acc k (assoc action :behavior behavior))
                  acc))
              m
@@ -711,16 +620,16 @@
                    (keyword? selected) selected
                    (map? selected) (or (:behavior selected) (:id selected))
                    :else nil)
-        target (learn-target target-action)
-        attempt (active-learn state)]
+        target (learn-attempt/learn-target target-action)
+        attempt (learn-attempt/active-learn state)]
     (if (and (#{:follow :momentary} behavior)
              (some? document-id)
              (= document-id (h/document-id state))
-             (= target (editor-cell state)))
+             (= target (learn-attempt/editor-cell state)))
       {:state (cond-> (-> state
                           (update-in [:config :input :trigger-map] with-behavior target behavior)
                           (assoc-in [:ui :dialogs :trigger-editor :behavior] behavior))
-                (and (binds? attempt) (= target (learn-target (:target-action attempt))))
+                (and (learn-attempt/binds? attempt) (= target (learn-attempt/learn-target (:target-action attempt))))
                 (assoc-in [:ui :input-learn :active :target-action :behavior] behavior))}
       {})))
 

@@ -659,6 +659,15 @@
     (is (= [:zone/a :zone/b :zone/c :zone/d] (mapv zone [0.0 1.0 2.0 3.0])) "a zone a beat")
     (is (= [:zone/a :zone/b :zone/c] (mapv zone [4.0 5.0 6.0])) "the loop starts it again with the cue")))
 
+(deftest a-loop-that-doesnt-play-doesnt-wrap-the-windows-test
+  (let [cue (fn [lp] (assoc (timeline-cue {}) :loop lp))]
+    (is (seq (render-at (cue {:enabled? true :start 0.0 :duration 4.0}) 5.0))
+        "a loop of 0-4: beat 5 sees the clip at its beat 1")
+    (doseq [lp [{:enabled? true :start "0" :duration 4.0} {:enabled? true :duration 4.0}
+                {:enabled? true :start 0.0 :duration ##NaN}]]
+      (is (= {} (render-at (cue lp) 5.0))
+          (str (pr-str lp) ": no loop (model/loop-of), as the playhead (cue-timing) has none: beat 5 is past the clip")))))
+
 (deftest cue-and-global-clock-test
   (let [P (the-circle)
         on (fn [clock] (render-with (circle-cue (pattern-fx :p :alternate :cue :clock clock)) 1.0 6.0))]

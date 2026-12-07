@@ -4,7 +4,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as input-router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
@@ -601,7 +601,7 @@
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
   (let [robot (ui/robot)
-        learning #(input/learning-target (state/get-raw-state))
+        learning #(learn-attempt/learning-target (state/get-raw-state))
         bound (fn [id] (some-> (get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id id}])
                                (select-keys [:type :target])))
         waiting {:learn? true :trigger? false :menu ["Cancel Learning Trigger"]}
@@ -650,7 +650,7 @@
         ;; Release a learn still waiting, when a step failed
         (when (learning)
           (events/dispatch! (merge {:event/type :input/cancel-learn}
-                                   (select-keys (input/active-learn (state/get-raw-state)) [:learn-id :document-id])))
+                                   (select-keys (learn-attempt/active-learn (state/get-raw-state)) [:learn-id :document-id])))
           (events/flush!))))))
 
 

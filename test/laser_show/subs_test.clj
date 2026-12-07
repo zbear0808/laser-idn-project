@@ -3249,6 +3249,13 @@
                   (assoc-in [:timing :bpm] 128.0))]
         (is (= {:bpm 128.0 :approx? true :title "Untitled" :loop? true}
                (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx? :title :loop?])))))
+    (testing "a locked tempo of ##Inf or 0 is no lock: the global BPM, approximate"
+      (doseq [bad [##Inf 0.0]]
+        (let [s (-> (np-state np-u {ku {:run r}} true)
+                    (assoc-in [:chains :shows np-u :timeline/tempo-bpm] bad)
+                    (assoc-in [:timing :bpm] 128.0))]
+          (is (= {:bpm 128.0 :approx? true} (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx?]))
+              (pr-str bad)))))
     (testing ":manual names a show that's gone: nil"
       (is (nil? (np #uuid "00000000-0000-0000-0000-0000000005ff" {})))))
   (testing "a position change inside the intent leaves it identical"

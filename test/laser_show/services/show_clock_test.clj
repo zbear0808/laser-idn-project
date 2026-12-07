@@ -16,13 +16,13 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.input-mapper :as mapper]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.input.events :as ie]
             [laser-show.input.learn :as learn]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.router :as router]
             [laser-show.input.store :as input-store]
@@ -966,7 +966,7 @@
 
 (defn- learn! [slot control]
   (start-fader-learn! slot)
-  (let [{:keys [learn-id document-id]} (input-handlers/active-learn (state/get-raw-state))]
+  (let [{:keys [learn-id document-id]} (learn-attempt/active-learn (state/get-raw-state))]
     (events/event-handler {:event/type :input/learn-captured :learn-id learn-id :document-id document-id
                            :input-event (assoc (ie/control-change :midi 0 control 0.5) :store-key [:midi 0 control])})))
 
@@ -1015,7 +1015,7 @@
                   (= {[:midi 0 11] :slider-1} (macro-map)) true
                   (< n 200) (do (Thread/sleep 10) (recur (inc n)))
                   :else false)))
-          (is (nil? (input-handlers/active-learn (state/get-raw-state))))
+          (is (nil? (learn-attempt/active-learn (state/get-raw-state))))
           (is (close? (* 0.25 full) (first (tick-faders))) "no move needed after the learn"))))))
 
 (deftest undone-learn-leaves-the-master-full-test

@@ -20,7 +20,8 @@
    as an event. Every switch lands through commit."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.state.extractors :as ex]))
 
 
 ;; The maps
@@ -130,7 +131,9 @@
   "The global beat a press at beats lands on, or nil for at once: within
    window-s after a beat (or a bar, bar?) it is that one, now; otherwise the
    next one. With no clock (clock? false: the clock thread off, or the
-   transport stopped) or no tempo (bpm not positive), at once."
+   transport stopped) or no tempo (bpm not positive), at once. The pads'
+   callers pass ex/bpm, which is always positive, so no tempo comes only
+   from a caller that passes its own bpm."
   [{:keys [beats bpm bar? clock?]}]
   (when (and clock? (number? bpm) (pos? (double bpm)) (number? beats))
     (let [unit (double (if bar? beats-per-bar 1))
@@ -200,8 +203,8 @@
    global beats) :running? (the clock thread's) :playing? (the transport's)
    :bpm :now-ms :input-time :id}. A waiting switch already due lands first;
    then pressing the value in use cancels a waiting one; otherwise the press
-   lands at once (switch-at nil: no clock, no tempo; or a beat already
-   reached) or waits, replacing any other, named by :id (a new uuid
+   lands at once (switch-at nil: no clock, or no tempo from a caller that
+   passes its own :bpm; or a beat already reached) or waits, replacing any other, named by :id (a new uuid
    without). nil is a value like any other. Returns {:active :pending
    :landed [v …]}: the slot after the press, and what landed, in order."
   [{:keys [active pending key]} value bar? clock]
@@ -222,7 +225,7 @@
 (defn schedule
   "A press of map-id (Shift or the pad's setting: bar?), from clock ({:beats
    the global beats :running? the clock thread's :now-ms :input-time :id}):
-   schedule-slot on [:zone-map], with the tempo [:timing :bpm] and the
+   schedule-slot on [:zone-map], with the tempo (ex/bpm) and the
    transport [:playback :playing?]. While a Map cycle picks the map, the
    value in use is :cycle (zones plan Z5): a map pad then switches and
    pauses it, even the active map's, and CYCLE cancels a waiting switch;
@@ -239,7 +242,7 @@
                                                    :key :map}
                                                   map-id bar?
                                                   (assoc clock
-                                                         :bpm (get-in state [:timing :bpm])
+                                                         :bpm (ex/bpm state)
                                                          :playing? (boolean (get-in state [:playback :playing?]))))]
       (assoc-in (reduce commit state landed) [:zone-map :pending] pending))))
 

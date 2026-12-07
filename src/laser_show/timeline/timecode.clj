@@ -3,7 +3,8 @@
    SMPTE timecode (24, 25, 29.97 drop-frame, 30 fps). Pure.
    
    Used by the editor ruler and readout, the inspector, and (Phase 5) the MTC
-   chase.")
+   chase."
+  (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 
 (def frame-rates
@@ -90,11 +91,12 @@
 
 (defn show-seconds
   "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's
-   tempo. Without a locked tempo (:timeline/tempo-bpm) it's an estimate at
-   the current global BPM, so :approx? is true."
+   tempo, a fallback chain: its locked tempo (:timeline/tempo-bpm) when
+   usable (cue-timing/tempo), else global-bpm, an estimate, so :approx? is
+   true."
   [cue beats global-bpm]
-  (let [locked (:timeline/tempo-bpm cue)
-        bpm (or locked global-bpm 120.0)]
+  (let [locked (cue-timing/tempo (:timeline/tempo-bpm cue))
+        bpm (or locked global-bpm)]
     {:seconds (+ (double (or (:timeline/tc-start cue) 0.0)) (beats->seconds beats bpm))
      :approx? (nil? locked)}))
 
