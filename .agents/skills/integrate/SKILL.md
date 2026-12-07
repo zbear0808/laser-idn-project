@@ -23,7 +23,7 @@ Each lane starts in its own worktree, `../laser-idn-worktrees/<slug>-<lane>` on 
 2. `clj -M:kondo --lint src test --parallel --fail-level warning`: the whole tree, at warning level, never piped through `grep error`. Two lanes' same-named helpers show up only as kondo's `:redefined-var`.
 3. The focused tests of that lane's area.
 
-Then review the whole diff against master (`reviewer` agents, by area) and fix what the review finds, yourself or in a fix round to the lane (a `lane` agent).
+Then review the whole diff against master and fix what the review finds, yourself or in a fix round to the lane (a `lane` agent). Use `reviewer` agents by area for correctness, plus one `reviewer` across all areas with the `quality-review` skill, since copies span areas. A branch with no lanes gets the `deslop` skill first.
 
 ## The gate
 
