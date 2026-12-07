@@ -148,10 +148,7 @@
   [{:keys [param-def current-value on-change-event on-text-event]}]
   (let [{:keys [key label min max default type]} param-def
         is-int? (= :int type)
-        ;; Handle invalid values defensively - only use current-value if it's a number
-        value (if (number? current-value)
-                current-value
-                (or default 0.0))
+        value (or (cue-timing/finite current-value) default 0.0)
         ;; Always ensure text event has the text field marker
         base-text-event (or on-text-event on-change-event)
         text-event (assoc base-text-event :mod-text-field? true)]

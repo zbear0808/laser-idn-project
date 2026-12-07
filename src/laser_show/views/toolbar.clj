@@ -2,6 +2,7 @@
   "Toolbar component with transport controls, BPM, beat indicator, and connection status."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
@@ -109,9 +110,7 @@
 (defn- parse-bpm
   "The BPM typed into the field: a number above 0, or nil."
   [text]
-  (when-let [bpm (parse-double (str/trim text))]
-    (when (and (pos? bpm) (Double/isFinite bpm))
-      bpm)))
+  (cue-timing/tempo (parse-double (str/trim text))))
 
 (defn bpm-display
   "BPM display with editable value. It sets the BPM on Enter or when it
