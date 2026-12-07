@@ -60,7 +60,7 @@
           regions (or regions 0)]
       (str/join " · " (cond-> []
                         low? (conj (str "min " min-fps " fps"))
-                        (pos? regions) (conj (str "split · " regions (if (= 1 regions) " region" " regions")))
+                        (pos? regions) (conj (str "split · " (text/count-text regions "region" "regions")))
                         no-room? (conj "Safe area too small to split")
                         (pos? (or reduced-pct 0)) (conj (str "−" reduced-pct "% pts"))
                         (pos? (or dim-pct 0)) (conj (str "−" dim-pct "% bright")))))))

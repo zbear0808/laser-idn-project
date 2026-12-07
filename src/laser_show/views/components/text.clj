@@ -16,6 +16,11 @@
     (str/replace (str (when-let [space (namespace ref)] (str space "-")) (name ref)) "." "-")
     (str ref)))
 
+(defn count-text
+  "\"1 cue\", \"4 cues\": n and the noun one or many, as n takes."
+  [n one many]
+  (str n " " (if (= 1 n) one many)))
+
 (defn whole-long
   "x as a long when it is a whole number a long holds, else nil: NaN, the
    infinities, a fraction and |x| past 2^63 (a bad saved value, review 04

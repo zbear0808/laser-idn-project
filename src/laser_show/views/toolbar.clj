@@ -8,7 +8,8 @@
             [laser-show.views.components.load-warning :as load-warning]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
-            [laser-show.common.util :as u]))
+            [laser-show.common.util :as u]
+            [laser-show.views.components.text :as text]))
 
 
 ;; Transport Controls
@@ -38,7 +39,7 @@
 (defn- cues-text
   "\"1 cue\", \"4 cues\"."
   [n]
-  (str n (if (= 1 n) " cue" " cues")))
+  (text/count-text n "cue" "cues"))
 
 (defn transport-controls
   "Play/Stop/Retrigger controls. Stop is the blackout: it holds the cues in

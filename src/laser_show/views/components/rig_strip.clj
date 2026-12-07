@@ -93,7 +93,7 @@
     (cond
       (zero? n) "No lasers yet: Scan finds them, or add one with Add Manual..."
       (zero? on) "Tick On on a card to send it output."
-      :else (str n (if (= 1 n) " output" " outputs") " · " on " on"))))
+      :else (str (text/count-text n "output" "outputs") " · " on " on"))))
 
 (defn rig-header
   "Scan, Add Manual... and what the cards hold; at the right, the

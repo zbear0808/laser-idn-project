@@ -337,7 +337,7 @@
                      {:fx/type :label
                       :id "zone-pattern-grid-text"
                       :text (if (pos? n)
-                              (str n (if (= 1 n) " step" " steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
+                              (str (text/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
                               "No steps yet")
                       :style-class ["label" "label-hint" "zone-pattern-hint"]}]}
          {:fx/type :button

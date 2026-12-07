@@ -77,9 +77,7 @@
     :else ""))
 
 (defn- keys-text [bindings]
-  (if (seq bindings)
-    (str/join " · " (map trigger-bank/binding-label bindings))
-    "Right-click to learn a control"))
+  (trigger-bank/bindings-text bindings "Right-click to learn a control"))
 
 (defn- chip-tooltip [{:keys [name active? pending bar? bindings]}]
   (str (cond

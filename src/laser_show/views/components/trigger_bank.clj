@@ -47,6 +47,14 @@
     :keyboard (str "Key " (keyboard/label (:id trigger-key)))
     (str trigger-key)))
 
+(defn bindings-text
+  "A pad's controls, \"MIDI Ch 1 Note 36 · Key Space\", or empty-hint
+   while it has none."
+  [bindings empty-hint]
+  (if (seq bindings)
+    (str/join " · " (map binding-label bindings))
+    empty-hint))
+
 (defn- binding-row [{:keys [source id] :as trigger-key}]
   (let [shortcut (when (= :keyboard source) (keyboard/builtin-shortcut id))]
     {:fx/type :h-box

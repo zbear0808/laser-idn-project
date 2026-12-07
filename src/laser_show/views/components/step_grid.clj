@@ -390,7 +390,7 @@
   [style len]
   (if (= :all-on style)
     "Lights every row on every step"
-    (str "Replaces the grid with the first " len (if (= 1 len) " step" " steps") " of " (start-names style) " over these rows")))
+    (str "Replaces the grid with the first " (text/count-text len "step" "steps") " of " (start-names style) " over these rows")))
 
 (defn- small-button [id text tooltip on-action & {:keys [selected? disable]}]
   (cond-> {:fx/type :button
