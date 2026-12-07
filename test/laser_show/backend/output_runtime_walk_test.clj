@@ -15,8 +15,9 @@
    throw (plainly, {:reopen? true} or {:busy? true}) or block (then return,
    or throw one of those: an error that comes late when the engine was
    stopped meanwhile); block the next close; drain! (giving the command
-   running 0 ms to 2 s) and open! again with streaming off, as an app
-   restart does; pause the clock's ticks for 50-230 ms, under
+   running 0 ms to 2 s, on a thread interrupted before it or 10 ms into
+   it, or not, as a stop or the shutdown hook can be) and open! again with
+   streaming off, as an app restart does; pause the clock's ticks for 50-230 ms, under
    show-time/STALE_MS, so the engines it paces send the newest frame again;
    stop the clock if it runs, or start it, so the engines go from one pace
    to the other mid-stream
@@ -50,7 +51,9 @@
    7. after a send that threw an error without :reopen?, the session's next
       send is [] (C-2), unless the session ended first.
    At every step too: no engine starts while another of its projector runs
-   (Phase 4 invariant 1), and drain! leaves the registry empty. At the end,
+   (Phase 4 invariant 1), and drain! leaves the registry empty and nothing
+   wanted, never throws, and leaves its thread's interrupt flag set when it
+   was interrupted. At the end,
    what reached the fake DACs, lit frames too, keeps the IDN stream rules
    (idn-mock.wire/check), among them the configuration at most 250 ms from
    the last (Stream §2.2), at every frame rate. Invariant 6, how long Stop and
@@ -392,7 +395,7 @@
       (< r 61) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
       (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
       (< r 74) {:step :block-close :id (rec-id) :ms (ms)}
-      (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000])}
+      (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000]) :interrupt (pick [nil :before :during])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
       ;; It draws nothing more from the seed: a seed's other steps don't depend on it
@@ -402,15 +405,44 @@
 (defn- dispatch! [event]
   (events/event-handler event))
 
+(defn- drain-on-a-thread!
+  "drain! timeout-ms on a thread of its own, so the walk's thread keeps its
+   interrupt flag: interrupted :before it calls drain! (by itself), or
+   :during, 10 ms into it (by the walk), or not (nil). Returns {:threw
+   throwable-or-nil :flag? whether its flag was set when drain! returned},
+   read only once any interrupt was sent."
+  [timeout-ms interrupt]
+  (let [entered? (atom false)
+        sent? (atom (not= :during interrupt))
+        result (atom nil)
+        t (Thread. ^Runnable
+                   (fn []
+                     (when (= :before interrupt) (.interrupt (Thread/currentThread)))
+                     (reset! entered? true)
+                     (let [threw (try (output-runtime/drain! timeout-ms) nil
+                                      (catch Throwable e e))]
+                       (while (not @sent?) (Thread/onSpinWait))
+                       (reset! result {:threw threw :flag? (Thread/interrupted)})))
+                   "walk-drain")]
+    (.start t)
+    (when (= :during interrupt)
+      (while (not @entered?) (Thread/onSpinWait))
+      (Thread/sleep 10)
+      (.interrupt t)
+      (reset! sent? true))
+    (.join t 15000)
+    @result))
+
 (defn- run-step!
   "Take step: an event through the pipeline, a fault left for the next
    call it names, drain! and open! again, a pause in the clock's ticks
    (nothing without a clock), the clock started if it is stopped and stopped
    if it runs, the IDN projector's colour depth set to 12 if it is 8 and to
-   8 if it is 12, or nothing (a wait). Notes drain! leaving an engine in the
-   registry, or (with :timing?) taking longer than its timeout plus
-   STOP_JOIN_MS, CLOSE_MS for each projector, and 300 ms."
-  [world {:keys [step id kind ms timeout-ms] :as s}]
+   8 if it is 12, or nothing (a wait). Notes drain! throwing, losing an
+   interrupt, leaving an engine in the registry or a projector wanted, or
+   (with :timing?) taking longer than its timeout plus STOP_JOIN_MS,
+   CLOSE_MS for each projector, and 300 ms."
+  [world {:keys [step id kind ms timeout-ms interrupt] :as s}]
   (case step
     :stream (dispatch! {:event/type :idn/start-multi-streaming})
     :stop (dispatch! {:event/type :idn/stop-multi-streaming})
@@ -429,14 +461,21 @@
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
     :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
-    :drain (let [t0 (System/nanoTime)]
-             (output-runtime/drain! timeout-ms)
+    :drain (let [t0 (System/nanoTime)
+                 {:keys [threw flag?] :as result} (drain-on-a-thread! timeout-ms interrupt)]
              (let [took (/ (- (System/nanoTime) t0) 1e6)
                    limit (+ timeout-ms se/STOP_JOIN_MS (* 3 se/CLOSE_MS) 300)]
                (when (and (:timing? world) (> took limit))
                  (problem! world (str "inv 6: drain! " timeout-ms " took " (long took) " ms"))))
+             (cond
+               (nil? result) (problem! world "drain! did not return within 15 s")
+               threw (problem! world (str "drain! threw " threw))
+               (and interrupt (not flag?)) (problem! world (str "drain! interrupted " (name interrupt) " lost the interrupt")))
              (when (seq (output-runtime/registry))
                (problem! world (str "drain! left " (vec (keys (output-runtime/registry))) " in the registry")))
+             (when-let [wanted (:wanted (output-runtime/status))]
+               (when (pos? wanted)
+                 (problem! world (str "drain! left " wanted " projector(s) wanted"))))
              (output-runtime/open!)
              (state/assoc-in-state! [:backend :streaming :running?] false))
     :pause-ticks (reset! (:paused-until world) (+ (System/nanoTime) (* (long ms) 1000000)))
