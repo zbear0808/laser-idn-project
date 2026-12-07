@@ -405,7 +405,11 @@ A pass can change vibes, so each change names its own vibe (04 §7.8). It gives 
 | loop on; Record while playing at 21.5 | wrap; BLACKOUT at 17.0, released at 19.0; Stop at 20.0 | `[21.5 24]` `:wrap`, then `[16 20]` `:stop` holding a `:blackout` item `[17 19)`; the show counted on in the dark, so the release found it at 19.0 (S-2) |
 | loop `[16 24)` on, recording | BLACKOUT at 22.0, released at 18.0 in the next cycle | `[16 24]` `:wrap` holding `:blackout` `[22 24)`, then `[16 …]` holding `:blackout` `[16 18)`: the dark is cut at the wrap and goes on, as a voice does |
 | no loop, recording | BLACKOUT at 12.0, then Stop at 13.0 while still dark | `[s 13]` `:stop` holding `:blackout` `[12 13)`; the Stop ends the session, as does a `{:type :blackout}` binding, which is a plain Stop (`events/handlers/triggers.clj:173`) |
-| no loop, Punch on, brace `[16 24)`; Record from 8.0 | the show plays through | `[16 24]` `:punch-out`; then nothing until Stop ends the session |
+| no loop, Punch on, brace `[16 24)`; Record from 8.0 | the show plays through | `[16 24]` `:punch-out`; then nothing until Stop ends the session, or a seek back before or into the brace arms it again |
+| same, Stop lands at 24.01, before the tick that sees the show past 24 | | `[16 24]` `:punch-out`, as that tick would have closed it, and the session ends |
+| same, Record from 16, a seek to 10 at 20 | a jump | `[16 20]` `:jump`, then `[16 24]` `:punch-out`: after a jump, a Punch pass opens only inside the brace, at its start when the show plays to it |
+| no loop, Punch on, the cursor (or a playing show) at or past 24; or a brace with no finite, positive length | | Record refuses with a notice and starts no session (the integrator's ruling, 2026-12-05) |
+| a CDJ show, Punch on | | Punch is ignored: the deck decides, as 02a §4's chased row |
 | a seek to 4 at 12 | a jump | `[s 12]` `:jump`, then `[4 …]` |
 | no loop, recording at 30.0, then the loop `[16 24)` switched on | the show goes to 22.03 (review probe 3) | `[s 30.0]` `:jump`, then `[22.03 24]` `:wrap` (`:loop? false`), then `[16 24]` (`:loop? true`) … |
 | CDJ show; the deck plays 32 to 48, jumps back to 40, pauses at 44 | | `[32 48]` `:jump`, `[40 44]` `:paused`; the session waits for the deck. Writing `[32 48]` gives the show a new chase episode at the same beat, which is no boundary (02a §4) |
@@ -428,6 +432,7 @@ A pass can change vibes, so each change names its own vibe (04 §7.8). It gives 
 12. Every stamp lies in its pass's span, and a report is resent as the same object until it is written (02a §3, §4).
 13. While a session exists, no HIT press dispatches `:timing/tap-tempo`: the BPM moves only by the toolbar's TAP, a tap-tempo key or Link (00 R-1, §7 #29).
 14. One pass's takes, reused or new, share one name, and a reused set came from one earlier pass (04 §11.14).
+15. With Punch, every pass of the session starts in the brace and ends at or before its end, the loop on or off.
 
 ## 8. Tests (named test vars and their fixtures)
 
@@ -477,7 +482,7 @@ A pass can change vibes, so each change names its own vibe (04 §7.8). It gives 
 **R1.6 (the walk), `test/laser_show/timeline/recording_walk_test.clj` (NEW).**
 - **The world:** §7.2's show, plus a looping one `[8 16)`, the starter vibes and a CDJ show. The clock is stepped by hand (`show-time/step` with `{:wall-ms}`, the wall clock 10⁶ ms ahead, ±1 ms of jitter). Events go through the pipeline, with input latencies of 0–20 ms and sometimes 300 ms. Reports come late by 1–3 ticks, and some twice. `counting-uuids` keeps ids the same on every run.
 - **The steps:** presses and releases of every role from either source, BLACKOUT and its release (across wraps too), Record, Stop and the toolbar's Play during BLACKOUT, a `{:type :blackout}` binding, VIBE taps and holds, `:vibe/select`, Record, Stop, pause, seek, loop on and off (under the playhead too), Overdub, Punch, count-in, arm and disarm, tempo taps (the toolbar's TAP, a tap-tempo key, and HIT presses with `:hit-taps-tempo?` on), 1–30 ticks, the deck playing, jumping or pausing while takes are written, undo and redo, the show lock on and off mid-pass, an armed track deleted and undone mid-pass, and New and Open (refused while recording).
-- **The checks:** after every step, §7.4's invariants 1–9 and 12–14 (13: no HIT press in a session reaches `:timing/tap-tempo`, and the BPM is the walk's own model of the taps it made). Invariant 7 counts what each tick draws. Invariant 8 is checked against a twin world run without `wrap-capture`. For invariant 5, the walk's own model of each show's beat is the reference.
+- **The checks:** after every step, §7.4's invariants 1–9 and 12–15 (13: no HIT press in a session reaches `:timing/tap-tempo`, and the BPM is the walk's own model of the taps it made). Invariant 7 counts what each tick draws. Invariant 8 is checked against a twin world run without `wrap-capture`. For invariant 5, the walk's own model of each show's beat is the reference.
 - Seeds come from `(walk/seeds "RECORD_FUZZ" [20261202 7 4242])`, `walk/shrink` cuts a failure down, and a 200-seed hand sweep runs before merging.
 
 ## 9. Out of scope / alternatives considered
