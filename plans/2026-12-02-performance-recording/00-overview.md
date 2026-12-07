@@ -1,6 +1,6 @@
 # Performance recording: record the vibe pads into a show, with takes, comping and quantize
 
-**Status:** Done for Q1–Q4, T1–T2, R1–R2 and P1–P2 (built and merged on `performance-recording/build` (2026-12-04)); T3, R3 and P3 are Future (P3 needs the owner's yes)   **Last verified against:** `8f45affe`
+**Status:** Future (Q1–Q4, T1–T2, R1–R2 and P1–P2 are done: merged as `31ba1f0d`, 2026-12-04, with R1's growing clips, count-in blink and Records ▸ Fader 1 and Fader 2 on `performance-recording/r1-ui`, 2026-12-05); T3, R3 and P3 wait for the owner's yes   **Last verified against:** `8f45affe`
 **Depends on:** none   **Supersedes:** none   **Related findings:** research r08 #15 "record and re-time loops", r07 #9 gesture record and #10 layered looping (`plans/2026-11-21-live-performance-ux/research/`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Ids in the EDN examples are uuids in the app; here they are written as short names (`t-hit`, `k1`).
@@ -25,7 +25,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 | `04-replay-and-automation.md` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 672 |
 | `probes/` | | the four planners' probes, run once at `426648c2` | |
 
-**Next:** T3, R3 and P3 are Future (§6). The as-built notes are in each plan: 01 (Q1–Q4), 02 §16–§17 (R1, R2), 03 §16–§17 (T1, T2), 04 §14–§15 (P1, P2). Still owed: a live check with a pad controller and real lasers.
+**Next:** T3, R3 and P3 (§6), each after the owner's yes: T3 is comping polish, R3 needs its own S-1 decision (02 Q-R8), and P3 a replay-time audience check (04 Q-P3). The as-built notes are in each plan: 01 (Q1–Q4), 02 §16–§17 (R1 and its views, R2), 03 §16–§17 (T1, T2), 04 §14–§15 (P1, P2). Owed on hardware: H13 in `plans/2026-11-25-manual-checks.md`.
 
 **How this was made.** Four planners wrote one plan each against the first version of this overview (`d22c700a`), then the plans were cross-checked. §4 and §5 are the result: each change from `d22c700a` names the plan that asked for it. **Reviewed 2026-12-03** by four fresh reviewers, one per plan, against the code at `426648c2` (each plan's Start here says what changed). Among the fixes: Quantize kept durations exact; the capture path finds a pass's boundary before it stamps; resent reports stay one object; BLACKOUT while recording resets no clock; a copy is backed only while it matches its source; an overdub doesn't copy what a pass quieted; a cell holding the Master is never left off a show's frames; negative offsets, so a left edge dragged before the content keeps it in place (#3); HIT doesn't tap the tempo while recording (#29).
 
@@ -296,6 +296,7 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 | 28 | Mixed grids (1/8 + 1/8T) and swing? | Later | ★ | later | PR-Q Q-5 |
 | 29 | HIT's tempo taps while recording? | **Integrator's call (the plan review, 2026-12-03), yours to overrule:** while a session exists, HIT doesn't tap the tempo. Every HIT press is a tap, so busking would keep moving the BPM, and the beat squares, off the show's bars, against #12. The toolbar's tap and Link still can | review | R1 | PR-R §14 |
 | 30 | Should HIT and ACCENT presses hand a replayed show's look back too? | **No (answered 2026-12-04, "go with your recommendations").** Only the presses that change a look live hand it back: VIBE taps, vibe pads and FLASH. A HIT or ACCENT press plays its pulse over the show and leaves the show's look and bed, so playing along to a replayed show keeps its look. This narrows #21 for these two presses only | answered | P1 | PR-P §13 |
+| 31 | Should hand edits to the live look (an effects-grid cell, a vibe's FX toggle) hand a replayed show's look back too? | **No (answered 2026-12-05).** Only a VIBE press, a vibe pad or select, and FLASH hand it back (#30). A grid click while a show plays its look changes the live FX set, which that show's frames don't show until one of those, Back to show, or the show stopping | answered | P1 | PR-P §13 |
 
 ## 8. Side findings (outside this work)
 

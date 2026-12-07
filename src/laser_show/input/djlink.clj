@@ -40,9 +40,10 @@
    stop-finders!), which tests stub with with-redefs."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.worker :as worker]
             [laser-show.djlink.decks :as decks])
   (:import [java.net BindException NetworkInterface]
-           [java.util.concurrent Executors ScheduledExecutorService ScheduledFuture ThreadFactory TimeUnit]
+           [java.util.concurrent Executors ScheduledExecutorService ScheduledFuture TimeUnit]
            [org.deepsymmetry.beatlink Beat BeatFinder BeatListener CdjStatus DeviceAnnouncement
             DeviceAnnouncementListener DeviceFinder DeviceUpdateListener LifecycleListener
             MixerStatus PrecisePosition PrecisePositionListener VirtualCdj]
@@ -122,7 +123,7 @@
            :doc "{:state :idle|:open|:closed :generation n :executor}: n counts the
    release!s, so a request made before one can't keep what it starts."}
   !runtime
-  (atom {:state :idle :generation 0}))
+  (atom worker/idle))
 
 (defonce ^{:private true
            :doc "The connection while beat-link runs: {:session :dispatch :listeners
@@ -428,16 +429,9 @@
 
 ;; Requests (worker thread)
 
-(defn- current?
-  "Is the runtime open, with no release! since a request of generation was
-   made?"
-  [generation]
-  (let [{:keys [state] g :generation} @!runtime]
-    (and (not= :closed state) (= generation g))))
-
 (defn- wanted?
   [session generation]
-  (and (current? generation) (= session @!wanted)))
+  (and (worker/current? !runtime generation) (= session @!wanted)))
 
 (defn- status-event
   [session m]
@@ -542,17 +536,11 @@
 
 (defn- run-request!
   [request dispatch generation executor]
-  (when (current? generation)
+  (when (worker/current? !runtime generation)
     (try
       (perform request dispatch generation executor)
       (catch Throwable t
         (log/error t "CDJ network request failed:" (:op request))))))
-
-(defn- daemon-factory [thread-name]
-  (reify ThreadFactory
-    (newThread [_ r]
-      (doto (Thread. ^Runnable r ^String thread-name)
-        (.setDaemon true)))))
 
 (defn submit!
   "Queue request for the djlink thread: {:op :start|:stop :session s}.
@@ -562,7 +550,7 @@
   [{:keys [op session] :as request} dispatch]
   (locking lock
     (cond
-      (= :closed (:state @!runtime))
+      (worker/closed? !runtime)
       (do (log/warn "CDJ network is released (the app stopped); dropping" op)
           false)
 
@@ -576,13 +564,9 @@
           :start (reset! !wanted session)
           :stop (reset! !wanted nil)
           nil)
-        (when (= :idle (:state @!runtime))
-          (swap! !runtime assoc
-                 :state :open
-                 :executor (Executors/newSingleThreadScheduledExecutor (daemon-factory "djlink"))))
-        (let [{:keys [generation ^ScheduledExecutorService executor]} @!runtime]
-          (.execute executor ^Runnable (bound-fn* #(run-request! request dispatch generation executor)))
-          true)))))
+        (worker/execute! !runtime
+                         #(Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "djlink"))
+                         (fn [generation executor] (run-request! request dispatch generation executor)))))))
 
 
 ;; Open / release
@@ -592,8 +576,7 @@
    starts with the next one."
   []
   (locking lock
-    (when (= :closed (:state @!runtime))
-      (swap! !runtime assoc :state :idle))))
+    (worker/open! !runtime)))
 
 (defn release!
   "Stop beat-link, once, on this thread, whatever app state says
@@ -601,16 +584,12 @@
    up to timeout-ms to finish (a start it makes then undoes itself), and
    later requests are dropped until open!. Sends nothing. Idempotent; nil."
   [timeout-ms]
-  (let [{:keys [^ScheduledExecutorService executor]}
+  (let [{:keys [executor]}
         (locking lock
-          (let [old @!runtime]
-            (reset! !runtime {:state :closed :generation (inc (:generation old))})
+          (let [old (worker/close! !runtime)]
             (reset! !wanted nil)
             old))]
-    (when executor
-      (.shutdown executor)
-      (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
-        (log/warn "CDJ network: the running request did not finish within" timeout-ms "ms")
-        (.shutdownNow executor)))
+    (worker/stop! executor timeout-ms
+                  #(log/warn "CDJ network: the running request did not finish within" timeout-ms "ms"))
     (some-> (take-active!) shut-down!)
     nil))

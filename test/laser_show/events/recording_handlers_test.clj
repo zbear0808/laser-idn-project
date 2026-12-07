@@ -72,6 +72,12 @@
                         (assoc-in [:ui :timeline-editor s1 :cursor-beat] 30.0)
                         (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0})))]
       (is (= [16.0 72.0] ((juxt :start-beat :at-global-beat) (intent s))))))
+  (testing "a loop that is on with :start ##Inf is no loop (AGENTS.md, Bad values): from the cursor's bar"
+    (let [s (record (-> (rh-world) (assoc-in [:recording :settings :count-in] 0)
+                        (assoc-in [:ui :timeline-editor s1 :cursor-beat] 9.5)
+                        (assoc-in [:chains :shows s1 :loop] {:enabled? true :start ##Inf :duration 8.0})))]
+      (is (= 8.0 (:start-beat (intent s))))
+      (is (= 9.5 (get-in s [:recording :session :start :punch-in])))))
   (testing "no clock: at once"
     (is (not (contains? (intent (record (rh-world) {:beats 0.0 :running? false})) :at-global-beat))))
   (testing "held by the transport's Stop: a new run takes its place"
@@ -114,6 +120,61 @@
         (is (= (get-in state [:recording :session]) (get-in s [:recording :session]))))))
   (testing "a locked tempo within 0.05 BPM records"
     (is (some? (get-in (record (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 120.04)) [:recording :session])))))
+
+(defn- rh-punch
+  "rh-world with Punch on and the show's loop brace (a map, or nil for no
+   loop), the cursor at cursor."
+  [loop cursor]
+  (cond-> (-> (rh-world)
+              (assoc-in [:recording :settings :punch?] true)
+              (assoc-in [:recording :settings :count-in] 0)
+              (assoc-in [:ui :timeline-editor s1 :cursor-beat] cursor))
+    loop (assoc-in [:chains :shows s1 :loop] loop)))
+
+(def ^:private past-brace
+  "Punch records only inside the loop brace, and playback is past it: move the cursor before bar 7, or turn Punch off.")
+
+(def ^:private no-brace
+  "Punch records only inside the loop brace, and this show has none: set the loop, or turn Punch off.")
+
+(deftest punch-that-could-record-nothing-is-refused-test
+  (doseq [[why state text] [["the loop off, the cursor past the brace" (rh-punch {:enabled? false :start 16.0 :duration 8.0} 30.0) past-brace]
+                            ["the loop off, the cursor at the brace's end" (rh-punch {:enabled? false :start 16.0 :duration 8.0} 24.0) past-brace]
+                            ["no loop at all" (rh-punch nil 8.0) no-brace]
+                            ["a zero-length brace" (rh-punch {:enabled? false :start 16.0 :duration 0.0} 8.0) no-brace]
+                            ["a brace that isn't finite" (rh-punch {:enabled? false :start ##Inf :duration 8.0} 8.0) no-brace]
+                            ["a loop that is on at ##Inf" (rh-punch {:enabled? true :start ##Inf :duration 8.0} 8.0) no-brace]]]
+    (testing why
+      (let [s (record state)]
+        (is (= text (notice s)))
+        (is (nil? (get-in s [:recording :session])) "no session")
+        (is (= (intent state) (intent s)) "and the show not started"))))
+  (testing "a playing show past the brace: Record reads its beat from the clock's runs, and refuses"
+    (let [playing (rh-run (rh-punch {:enabled? false :start 16.0 :duration 8.0} 8.0) {:event/type :timeline/play :show-id s1})
+          run (:run (intent playing))
+          effects (events/handle-event-pipeline {:event/type :recording/toggle :state playing :time 100000})
+          s (record playing (assoc stopped-clock :runs {run {:accumulated-beats 30.0}}))]
+      (is (true? (get-in effects [:show-clock/read :capture?])) "the capture read, which has the runs")
+      (is (= past-brace (notice s)))
+      (is (nil? (get-in s [:recording :session])))
+      (testing "before the brace it records, waiting for the brace"
+        (let [s (record playing (assoc stopped-clock :runs {run {:accumulated-beats 12.0}}))]
+          (is (= [16.0 24.0] (get-in s [:recording :session :punch])))
+          (is (= 16.0 (get-in s [:recording :session :start :punch-in])))))))
+  (testing "the cursor before the brace: Record starts, and the pass waits for the brace (02 §7.3)"
+    (let [s (record (rh-punch {:enabled? false :start 16.0 :duration 8.0} 8.0))]
+      (is (nil? (notice s)))
+      (is (= [16.0 24.0] (get-in s [:recording :session :punch])))
+      (is (= {:start-beat 8.0 :punch-in 16.0} (select-keys (get-in s [:recording :session :start]) [:start-beat :punch-in])))
+      (is (= 8.0 (:start-beat (intent s))) "the show starts at the cursor's bar")))
+  (testing "Punch off records from the cursor, whatever the brace"
+    (is (some? (get-in (record (assoc-in (rh-punch {:enabled? false :start 16.0 :duration 8.0} 30.0) [:recording :settings :punch?] false))
+                       [:recording :session]))))
+  (testing "a show the CDJs drive ignores Punch, as before"
+    (let [s (record (-> (rh-punch {:enabled? false :start 16.0 :duration 8.0} 30.0)
+                        (assoc-in [:chains :shows s1 :timeline/chase] :djlink)))]
+      (is (true? (get-in s [:recording :session :chased?])))
+      (is (nil? (get-in s [:recording :session :punch]))))))
 
 (deftest toggle-in-count-in-cancels-test
   (let [s (record (rh-world))
@@ -252,7 +313,9 @@
     (is (= [["HIT" #{:hit}] ["ACCENT" #{:accent}] ["FLASH" #{:flash}] ["VIBE" #{:vibe}] ["BLACKOUT" #{:blackout}]]
            (mapv (juxt :name (comp :input :record)) (:items folder))))
     (is (= (set (map :id (:items folder))) (get-in s [:recording :armed s1])) "all armed")
-    (is (= ["Add Performance Tracks"] (undo-labels s)) "one undo step")))
+    (is (= ["Add Performance Tracks"] (undo-labels s)) "one undo step")
+    (is (= ["#E67E22" "#9B59B6" "#D9B84A" "#2EAD8F" "#D9577A"] (mapv :color (:items folder)))
+        "each role its own palette colour (02 §0's HIT orange), not the next ones after the show's two tracks")))
 
 (deftest clear-record-control-test
   (let [bound (-> (rh-world) (assoc-in [:config :input :trigger-map {:source :osc :id :record}] {:type :record}) history/mark-clean)
