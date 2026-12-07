@@ -8,7 +8,6 @@
 {"laser_show/app.clj" 2
  "laser_show/events/core.clj" 1
  "laser_show/events/handlers/keyframe.clj" 2
- "laser_show/events/handlers/list/helpers.clj" 2
  "laser_show/events/handlers/menu.clj" 3
  "laser_show/experiments/dnd_repro.clj" 2
  "laser_show/input/link.clj" 1
