@@ -8,7 +8,7 @@
    [laser-show.animation.effects :as registry]
    [laser-show.animation.effects.shape]
    [laser-show.events.handlers.effects :as effects]
-   [laser-show.events.handlers.chain :as chain]
+   [laser-show.events.handlers.chain.core :as chain]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 

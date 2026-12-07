@@ -45,7 +45,7 @@
    Moves, Follows, their modulators) are the pattern window's, :chain/* and
    :modulator/* events: they send the target too, and the pipeline finds
    the pattern for them (wrap-step-grid-control-target)."
-  (:require [laser-show.events.handlers.chain.helpers :as chain-helpers]
+  (:require [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.events.helpers :as h]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.routing.rig :as rig]
@@ -70,12 +70,12 @@
 
 (defn locate
   "target's zone pattern where it is now, among its cell's
-   (chain-helpers/zone-pattern-items-path, routing.step-grid/locate-pattern):
+   (chain-paths/zone-pattern-items-path, routing.step-grid/locate-pattern):
    {:effect-path (among them) :path (in app state) :instance}, or nil when
    they hold no zone pattern with its id. A path is good for the event that
    found it only."
   [state {:keys [domain entity-key effect-instance-id]}]
-  (when-let [items-path (chain-helpers/zone-pattern-items-path domain entity-key)]
+  (when-let [items-path (chain-paths/zone-pattern-items-path domain entity-key)]
     (when-let [found (step-grid/locate-pattern (get-in state items-path) effect-instance-id)]
       (assoc found :path (into items-path (:effect-path found))))))
 
@@ -212,7 +212,7 @@
    naming that item; nil unless target names a cue only (no
    :effect-instance-id) and the cue is there, unlocked, with no pattern."
   [state {:keys [domain entity-key effect-instance-id]}]
-  (let [items-path (chain-helpers/zone-pattern-items-path domain entity-key)]
+  (let [items-path (chain-paths/zone-pattern-items-path domain entity-key)]
     (when (and (= :cue-zone-patterns domain)
                items-path
                (nil? effect-instance-id)

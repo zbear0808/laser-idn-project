@@ -15,7 +15,6 @@
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as multi-engine]
-            [laser-show.events.handlers.grid :as grid]
             [laser-show.input.store :as input-store]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-maps :as zone-maps]
@@ -217,7 +216,7 @@
 (defn- played-alone
   "state with nothing playing but the cue at playback key k, started from
    its top as a new run: a grid cell's as a press starts it
-   (grid/start-cue, with the :cue press tap reactions follow), a show's as
+   (playback/start-cue, with the :cue press tap reactions follow), a show's as
    the Shows tab's Play does. One that follows timecode or the CDJs is
    started as if it didn't: no timecode or deck plays here. No laser shows
    the test pattern or Identify, which would replace the cue on it."
@@ -228,7 +227,7 @@
                   (update :projector-ui dissoc :calibrating-projector-id :identify))
         run (random-uuid)]
     (if (shows/grid-cell? k)
-      (grid/start-cue state (nth k 0) (nth k 1) {:run run})
+      (playback/start-cue state (nth k 0) (nth k 1) {:run run})
       (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat 0.0}))))
 
 (defn- tick-beats

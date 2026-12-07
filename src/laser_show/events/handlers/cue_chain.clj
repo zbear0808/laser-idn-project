@@ -24,10 +24,10 @@
    for cue-chain item operations and effect parameter editing."
   (:require [clojure.tools.logging :as log]
             [laser-show.events.helpers :as h]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.effects :as effects]
-            [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.routing.targets :as targets]))
 
@@ -138,7 +138,7 @@
    (chains/find-path-by-id), as {:state}. {} once the item is gone (or is
    no preset), or when the edit changes nothing."
   [{:keys [col row item-id state]} f]
-  (let [config (chain-helpers/chain-config :cue-chains [col row])
+  (let [config (chain-paths/chain-config :cue-chains [col row])
         items (get-in state (:items-path config))
         path (when (and (some? item-id) (sequential? items))
                (chains/find-path-by-id (vec items) item-id))

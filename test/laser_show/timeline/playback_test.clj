@@ -240,3 +240,25 @@
     (is (= 3 (playback/source-version {:chains {:shows {s1 cdj-show}}
                                        :playback {:chase-sources {:cells {[:show s1] 3}}}}
                                       [:show s1])))))
+
+(deftest start-cue-test
+  (let [r (random-uuid)
+        preset {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]}
+        timeline {:editor-type :timeline :items []}
+        state {:chains {:cue-chains {[0 0] preset [1 0] timeline [2 0] chasing-cue}}
+               :playback {:pulses {:cue {:id 4}}}}]
+    (testing "a cue starts as a new run, with a :cue pulse"
+      (let [s (playback/start-cue state 0 0 {:run r :decay-beats 2 :hold? true})]
+        (is (= {[0 0] {:run r :decay-beats 2.0 :hold? true}} (get-in s [:playback :active-cues])))
+        (is (true? (get-in s [:playback :playing?])))
+        (is (= [0 0] (get-in s [:playback :active-cell])))
+        (is (= 5 (get-in s [:playback :pulses :cue :id])))))
+    (testing "a timeline starts from the top"
+      (is (= {:run r :timeline? true :start-beat 0.0}
+             (get-in (playback/start-cue state 1 0 {:run r}) [:playback :active-cues [1 0]]))))
+    (testing "without a :run, a new random one; the first pulse is 1"
+      (let [s (playback/start-cue (dissoc state :playback) 0 0)]
+        (is (uuid? (get-in s [:playback :active-cues [0 0] :run])))
+        (is (= 1 (get-in s [:playback :pulses :cue :id])))))
+    (testing "a cue that follows timecode isn't started: the timecode drives it"
+      (is (= state (playback/start-cue state 2 0 {:run r}))))))

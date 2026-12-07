@@ -4,7 +4,7 @@
    App state counts presses at [:playback :pulses] {source {:id n :held?}}:
    each HIT, ACCENT and FLASH press, held until its release (the vibe
    engine), each vibe change (:vibe), each cue start (:cue,
-   grid/start-cue) and each press of the Zone step key (:zone-step, zones
+   timeline.playback/start-cue) and each press of the Zone step key (:zone-step, zones
    plan Z5, :pattern-pads/step). The show clock stamps them (stamp) on a clock of its own,
    the pulse clock, which Stop, Retrigger, a tap's beat alignment and a Link
    shift never move (show-time), and every cue's and the effects grid's

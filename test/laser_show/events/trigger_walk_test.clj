@@ -72,6 +72,7 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.vibes.watchdog :as watchdog])
   (:import [java.util SplittableRandom]))
@@ -374,7 +375,7 @@
       (or owner (false? (get-in state [:backend :input :keyboard :enabled?])) (= :continuous learning)) world
       (= :press learning) (do (router/dispatch! (assoc event :learn-only? true))
                               (assoc-in world [:kb-held id] :learn))
-      (triggers/bound? state event) (do (router/dispatch! event)
+      (bindings/bound? state event) (do (router/dispatch! event)
                                         (assoc-in world [:kb-held id] :binding))
       :else world)))
 

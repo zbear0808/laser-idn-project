@@ -9,8 +9,8 @@
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects.intensity] ; :intensity's :amount is a :float
    [laser-show.animation.effects.points] ; :decimate's :kpps and :fps are :int
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.events.core :as events]
-   [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.events.helpers :as h]
@@ -18,7 +18,7 @@
    [laser-show.state.history :as history])
   (:import [javafx.event ActionEvent]))
 
-(def config (chain-helpers/chain-config :effect-chains [0 0]))
+(def config (chain-paths/chain-config :effect-chains [0 0]))
 
 (def state
   {:chains {:effect-chains {[0 0] {:items [{:effect-id :test
@@ -91,7 +91,7 @@
                (merge {:domain domain :entity-key [0 0] :effect-instance-id a :effect-path [0] :color [0.0 0.5 1.0]}
                       more))
         commit (fn [state event]
-                 (params/handle-update-color-param state (chain-helpers/chain-config (:domain event) [0 0]) event))
+                 (params/handle-update-color-param state (chain-paths/chain-config (:domain event) [0 0]) event))
         colour-of #(select-keys (get-in %1 (conj %2 :params)) [:red :green :blue])
         lands-on (fn [state event leaf]
                    (let [after (commit state event)]
@@ -144,7 +144,7 @@
       (let [cue (assoc-in {} [:chains :cue-chains [0 0] :items]
                           [{:id #uuid "eeeeeeee-0000-0000-0000-0000000000e3" :type :preset :preset-id :star
                             :params {:spikes 5 :outer-radius 0.5}}])
-            cue-config (chain-helpers/chain-config :cue-chains [0 0])
+            cue-config (chain-paths/chain-config :cue-chains [0 0])
             edited #(params/handle-update-param cue cue-config {:effect-path [0] :param-key %1 :fx/event %2})]
         (is (= 7 (get-in (edited :spikes 6.7) [:chains :cue-chains [0 0] :items 0 :params :spikes])))
         (is (= 0.45 (get-in (edited :outer-radius 0.45) [:chains :cue-chains [0 0] :items 0 :params :outer-radius]))
@@ -178,7 +178,7 @@
     (is (false? (get-in result [:state :chains :effect-chains [0 0] :items 0
                                 :keyframe-modulator :normalize?])))))
 
-(def ^:private projector-config (chain-helpers/chain-config :projector-effects :p1))
+(def ^:private projector-config (chain-paths/chain-config :projector-effects :p1))
 
 (def ^:private projector-state
   {:chains {:projector-effects {:p1 {:items [{:effect-id :rgb-curves :params {}}
