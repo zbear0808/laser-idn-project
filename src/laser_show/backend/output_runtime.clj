@@ -26,6 +26,7 @@
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as engine]
+            [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
             [laser-show.state.core :as state])
@@ -233,7 +234,7 @@
   (let [{:keys [opening-since-ns last-attempt-ns]} (engine/get-stats e)
         since (or opening-since-ns last-attempt-ns)]
     (boolean (and since thread (.isAlive thread) (engine/running? e)
-                  (> (- (System/nanoTime) (long since)) (* STUCK_MS 1000000))))))
+                  (> (- (System/nanoTime) (long since)) (timing/ms->nanos STUCK_MS))))))
 
 (defn- load-of
   "What a card shows of a laser's fit-guard record (smoothed by its
