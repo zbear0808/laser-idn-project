@@ -104,7 +104,7 @@
 
 
 (defn- axis-transform-xf [time-ms bpm params ctx]
- (let [clamp? (:clamp-after? ctx true)
+ (let [clamp? (effects/clamp-after? ctx)
        resolved (effects/resolve-params-global params time-ms bpm ctx)
        mirror-x? (:mirror-x? resolved)
        mirror-y? (:mirror-y? resolved)
