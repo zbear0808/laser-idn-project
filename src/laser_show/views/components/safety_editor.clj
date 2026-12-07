@@ -345,12 +345,13 @@
                 :base [:limit] :id-prefix "safety-limit" :editable? editable? :asking? asking?}
                {:fx/type :v-box
                 :spacing 4
-                :children (vec (for [[i rect] (map-indexed vector (:blocked zone))]
-                                 {:fx/type rect-row :fx/key [:blocked i]
-                                  :projector-id projector-id :rect rect
-                                  :label (str "Blocked " (inc i))
-                                  :base [:blocked i] :row-version rows :id-prefix (str "safety-blocked-" i)
-                                  :editable? editable? :asking? asking? :removable-index i}))}
+                :children (u/mapv-indexed (fn [i rect]
+                                            {:fx/type rect-row :fx/key [:blocked i]
+                                             :projector-id projector-id :rect rect
+                                             :label (str "Blocked " (inc i))
+                                             :base [:blocked i] :row-version rows :id-prefix (str "safety-blocked-" i)
+                                             :editable? editable? :asking? asking? :removable-index i})
+                                          (:blocked zone))}
                {:fx/type :h-box
                 :spacing 6
                 :alignment :center-left
