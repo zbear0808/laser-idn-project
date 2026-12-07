@@ -1285,3 +1285,13 @@
       (is (nil? (mod-reg/get-defaults :no-such-type)))
       (finally
         (mod-reg/register-modulator! sine)))))
+
+(deftest compiled-spatial-keyframes-at-a-nan-position-test
+  (let [cfg {:param-key :a :keyframe-mod {:driver :pos-x
+                                          :keyframes [{:position 0.0 :params {:a 0.0}}
+                                                      {:position 0.5 :params {:a 1.0}}
+                                                      {:position 1.0 :params {:a 0.5}}]}}
+        f (mod-eval/compile-unified-keyframe-param cfg 10)]
+    (is (== 1.0 (f 0.0 0.0 0)) "x 0 is position 0.5")
+    (is (== 0.75 (f 0.5 0.0 0)) "between the last two")
+    (is (Double/isNaN (f ##NaN 0.0 0)) "a NaN position reads between the last keyframe and the first, and stays NaN")))
