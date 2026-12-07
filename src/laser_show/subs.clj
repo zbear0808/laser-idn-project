@@ -859,10 +859,10 @@
                                      (when (:folder? p) (walk (:children p) (inc depth)))))
                        nodes))
         histories (:histories library)]
-    (vec (concat (walk (:playlists library) 0)
-                 (when (seq histories)
-                   (cons {:id ::history :name "History" :depth 0 :folder? true :heading? true}
-                         (map #(entry [:history (:id %)] % 1) histories)))))))
+    (u/concatv (walk (:playlists library) 0)
+               (when (seq histories)
+                 (cons {:id ::history :name "History" :depth 0 :folder? true :heading? true}
+                       (map #(entry [:history (:id %)] % 1) histories))))))
 
 (defn rekordbox-import-preview
   "What Apply would do now (rekordbox.apply/preview): the resolved rows,
