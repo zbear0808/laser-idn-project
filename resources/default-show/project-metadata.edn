@@ -1,0 +1,69 @@
+;; The default show: what start and File > New open (state.persistent/default-show).
+;; Written by (laser-show.default-show/export!) from a show made in the app.
+;; laser-show.state.persistent-test/default-show-round-trips-test fails when
+;; it differs from what this build writes: export it again then.
+{:config
+ {:default-target nil,
+  :djlink {:enabled? false, :latency-ms 0},
+  :zone-map-pads {},
+  :grid {:cols 8, :rows 4},
+  :osc {:enabled? false, :port 8000},
+  :window {:width 1200, :height 800},
+  :preview
+  {:grid-layout [2 2],
+   :grid-cells
+   [{:target nil}
+    {:target :auto/left}
+    {:target :auto/right}
+    {:target :auto/center}],
+   :show-labels? true},
+  :pattern-pads {},
+  :cue {:trigger-mode :default},
+  :vibes
+  {:order [:vibe-1 :vibe-2],
+   :next-id 3,
+   :library
+   {:vibe-1
+    {:color "#4A90D9",
+     :hit
+     {:cells [[0 0] [1 0] [2 0] [3 0]],
+      :select :shuffle,
+      :mode :decay,
+      :beats 1.0},
+     :allow-audience? false,
+     :name "Shapes",
+     :flash {:cue [6 0], :fx [], :solo? true},
+     :energy 2,
+     :id :vibe-1,
+     :bed nil,
+     :fx [],
+     :accent
+     {:cells [[4 0]], :select :shuffle, :mode :decay, :beats 2.0}},
+    :vibe-2
+    {:color "#9B59B6",
+     :hit
+     {:cells [[5 0] [7 0]],
+      :select :shuffle,
+      :mode :decay,
+      :beats 1.0},
+     :allow-audience? false,
+     :name "Lines",
+     :flash {:cue [4 0], :fx [], :solo? true},
+     :energy 3,
+     :id :vibe-2,
+     :bed nil,
+     :fx [],
+     :accent
+     {:cells [[6 0]], :select :shuffle, :mode :decay, :beats 2.0}}},
+   :settings
+   {:quick-tap-ms 150,
+    :lock-hold-ms 600,
+    :hit-taps-tempo? true,
+    :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
+    :max-hold-secs 60}},
+  :input {:trigger-map {}, :macro-map {}},
+  :midi {:enabled? false, :device nil},
+  :idn {:host nil, :port 7255}},
+ :timing {:bpm 120.0},
+ :grid {:size [8 4], :column-targets {}},
+ :zone-map {:active :map/left-right}}

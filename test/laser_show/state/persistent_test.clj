@@ -6,6 +6,7 @@
    - Files are organized correctly
    - Load/save round-trips work"
   (:require [clojure.edn]
+            [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
@@ -16,7 +17,7 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [clojure.java.io :as io])
@@ -496,8 +497,8 @@
 
 (defn- with-starter-vibes []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)))
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)))
 
 (deftest vibes-survive-save-and-load-test
   (let [saved (-> (with-starter-vibes)
@@ -521,7 +522,7 @@
 (deftest new-project-has-starter-vibes-test
   (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
-    (is (= (templates/create-starter-vibes) (get-in fresh [:config :vibes])))
+    (is (= (starter/create-starter-vibes) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest session-reset-clears-vibe-runtime-test
@@ -570,7 +571,7 @@
 (deftest macro-map-survives-save-and-load-test
   (let [m {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
         saved (-> (with-starter-vibes)
-                  (templates/apply-starter-effects)
+                  (starter/apply-starter-effects)
                   (assoc-in [:config :input :macro-map] m))]
     (is (persistent/write-project! test-project-file (persistent/project-files saved)))
     (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
@@ -862,7 +863,7 @@
         cycle {:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :zone-map-cycle :enabled? true
                :params {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock}}
         show (-> (domains/build-initial-state)
-                 (templates/apply-starter-cue-chains)
+                 (starter/apply-starter-cue-chains)
                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cycle]})
                  (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
@@ -1131,3 +1132,69 @@
           (is (= #{"A.zip"} (names-in dir)))))
       (finally
         (jar/delete-tree! dir)))))
+
+
+;; The default show (plans/2026-12-04-default-project.md)
+
+(deftest default-show-reads-from-the-classpath-test
+  (is (= "file" (.getProtocol ^java.net.URL (io/resource (str persistent/default-show-resource "content.edn"))))
+      "a checkout: resources/ is on the classpath (deps.edn :paths)")
+  (let [show (persistent/read-default-show)]
+    (is (= #{"content.edn" "project-metadata.edn" "hardware.edn"} (set (keys show))))
+    (is (= show @persistent/default-show))))
+
+(deftest default-show-reads-from-a-jar-test
+  (let [dir (jar/temp-dir! "default-show-jar")]
+    (try
+      (let [members (for [m (keys @persistent/default-show)
+                          :let [entry (str persistent/default-show-resource m)]]
+                      [entry (slurp (io/resource entry))])
+            file (jar/write-jar! (io/file dir "app.jar") (into {} members))]
+        ;; No parent: only the jar's entries can be found, not the checkout's
+        (with-open [loader (java.net.URLClassLoader. (into-array java.net.URL [(.toURL (.toURI file))]) nil)]
+          (let [url (.getResource loader (str persistent/default-show-resource "content.edn"))]
+            (is (= "jar" (.getProtocol url)) "found inside the jar")
+            (is (= @persistent/default-show
+                   (persistent/read-default-show #(.getResource loader ^String %)))
+                "the jar's show is the checkout's"))))
+      (finally (jar/delete-tree! dir)))))
+
+(deftest default-show-round-trips-test
+  (is (= @persistent/default-show
+         (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state))))
+      "resources/default-show/ isn't what this build writes for it: run (laser-show.default-show/export!) on it (dev/laser_show/default_show.clj)"))
+
+(deftest default-show-has-no-file-and-is-clean-test
+  (let [s (persistent/default-show-state (-> (domains/build-initial-state)
+                                             (assoc-in [:project :current-file] "/old.zip")))]
+    (is (nil? (get-in s [:project :current-file])) "Save asks where: the jar is never written")
+    (is (false? (get-in s [:project :dirty?])))
+    (is (empty? (get-in s [:history :undo-stack])))
+    (is (seq (get-in s [:chains :cue-chains])))))
+
+(deftest default-show-is-the-starter-test
+  (let [no-ids #(clojure.walk/postwalk (fn [x] (if (and (map? x) (uuid? (:id x))) (dissoc x :id) x)) %)
+        show (persistent/default-show-state (domains/build-initial-state))
+        fixture (starter/starter-state)]
+    (doseq [path [[:chains :cue-chains] [:chains :effect-chains] [:config :vibes] [:zone-groups]]]
+      (is (= (no-ids (get-in fixture path)) (no-ids (get-in show path))) (str path)))))
+
+(deftest unreadable-default-show-starts-empty-test
+  (is (nil? (persistent/read-default-show (constantly nil))) "no content.edn: nothing to open")
+  (is (nil? (persistent/read-default-show
+             #(when (= % (str persistent/default-show-resource "content.edn"))
+                (.toURL (.toURI (doto (File/createTempFile "content" ".edn") (spit "{:chains")))))))
+      "a member cut short")
+  (let [s (persistent/default-show-state (-> (domains/build-initial-state)
+                                             (assoc-in [:chains :cue-chains [0 0]] {:items []}))
+                                         nil)]
+    (is (= {} (get-in s [:chains :cue-chains])) "an empty show")
+    (is (false? (get-in s [:project :dirty?])))))
+
+(deftest new-keeps-the-rig-and-its-groups-test
+  (let [rigged (-> (domains/build-initial-state)
+                   (assoc-in [:projectors :p1] {:name "Left" :zone-groups [:mine]})
+                   (assoc-in [:zone-groups :mine] {:id :mine :name "Mine"}))
+        fresh (persistent/new-project-state rigged)]
+    (is (= (:projectors rigged) (:projectors fresh)) "the rig stays")
+    (is (= {:id :mine :name "Mine"} (get-in fresh [:zone-groups :mine])) "its lasers' groups come into the new show")))

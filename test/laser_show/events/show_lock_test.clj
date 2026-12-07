@@ -15,15 +15,15 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]))
+            [laser-show.test-support.starter :as starter]))
 
 (defn- starter
   "A new project, saved (clean), streaming off."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
-      (templates/apply-starter-effects)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
+      (starter/apply-starter-effects)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :port 7255 :enabled? true :zone-groups []}

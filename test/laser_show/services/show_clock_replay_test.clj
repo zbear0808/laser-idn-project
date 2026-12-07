@@ -22,7 +22,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
@@ -337,8 +337,8 @@
   ([show]
    (init! {s1 show} {})
    (state/swap-state! #(-> %
-                           (templates/apply-starter-cue-chains)
-                           (templates/apply-starter-vibes)
+                           (starter/apply-starter-cue-chains)
+                           (starter/apply-starter-vibes)
                            (assoc-in [:chains :cue-chains [0 0]] (grid-cue))
                            (assoc-in [:chains :effect-chains [0 1]] (assoc (get fx-set [0 1]) :active? false))
                            (assoc-in [:chains :cue-chains [3 3]] (grid-cue))
@@ -424,8 +424,8 @@
 (deftest a-pass-recording-the-look-leaves-it-on-test
   (testing "a pass that records F's look: a FLASH and a VIBE tap during it hand back only F's bed, which it doesn't record; its end clears :look"
     (state/init-state! (-> (domains/build-initial-state)
-                           (templates/apply-starter-cue-chains)
-                           (templates/apply-starter-vibes)
+                           (starter/apply-starter-cue-chains)
+                           (starter/apply-starter-vibes)
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:chains :shows s1] (fixture))
                            (assoc-in [:chains :effect-chains] (select-keys fx-set [[0 1]]))

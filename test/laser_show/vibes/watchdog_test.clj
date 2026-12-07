@@ -7,7 +7,7 @@
    the wall clock."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.watchdog :as watchdog])
   (:import [com.sun.management ThreadMXBean]
@@ -15,8 +15,8 @@
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
 

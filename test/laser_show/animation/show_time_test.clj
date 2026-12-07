@@ -13,7 +13,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
 
@@ -474,8 +474,8 @@
   "The starter cue chains and vibes, HIT not tapping the tempo."
   []
   (state/init-state! (-> (domains/build-initial-state)
-                         (templates/apply-starter-cue-chains)
-                         (templates/apply-starter-vibes)
+                         (starter/apply-starter-cue-chains)
+                         (starter/apply-starter-vibes)
                          (assoc-in [:timing :bpm] 120.0)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
   (show-time/reset-runtime!))
