@@ -463,6 +463,11 @@
                    (run {:event/type :shows/edit-draft :show-id v :column :tc-start :text "01:00:00:15"})
                    (run {:event/type :shows/commit-edit :show-id v :column :tc-start}))]
         (is (= "00:00:00:00" (:draft (editing s1))))
+        (doseq [bad [##NaN ##Inf "3600"]]
+          (is (= "" (:draft (editing (-> s0
+                                         (assoc-in [:chains :shows v :timeline/tc-start] bad)
+                                         (run {:event/type :shows/start-edit :show-id v :column :tc-start})))))
+              (str "a start that isn't a finite number starts an empty edit: " (pr-str bad))))
         (is (= 3600.5 (get-in s2 [:chains :shows v :timeline/tc-start])) "30 fps")
         (is (= "Set Timecode" (history/undo-label (:history s2))))
         (is (:invalid? (editing (-> s1

@@ -279,7 +279,9 @@
   (if-let [b (cue-timing/tempo bpm)] (format "%.1f" b) ""))
 
 (defn- tc-start-text [show]
-  (tc/format-tc (tc/seconds->tc (or (:timeline/tc-start show) 0.0) (tc/cue-fps show))))
+  (if-let [start (shows/tc-start show)]
+    (tc/format-tc (tc/seconds->tc start (tc/cue-fps show)))
+    ""))
 
 (defn- cell-text
   "What column of show reads in its edit field when the edit starts."
