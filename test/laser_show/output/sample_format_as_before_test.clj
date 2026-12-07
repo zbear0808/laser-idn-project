@@ -3,8 +3,9 @@
    boxed the double it gave back (frame-copying phase 4: the cond in
    plans/2026-12-04-frame-copying/00-overview.md's follow-up 1), kept here,
    against the clamps sample-format's xy-code and colour-code call today,
-   t/clamp-coord for x and y and t/clamp-unit for a colour (helper-reuse
-   review 02 B1): the same double, bit for bit, on seeded values at the
+   t/clamp-coord for x and y and t/clamp-unit for a colour
+   (plans/2026-12-07-helper-reuse/review-02-timeline-vibes-backend.md@df3eb79c
+   B1): the same double, bit for bit, on seeded values at the
    encoder's two bounds. It pins those two t/ fns, not which fn the encoder
    calls: an encoder that moved to another clamp would need its own pin. The test counts the cases it
    reached below, above and between the bounds, NaN and the signed zeros

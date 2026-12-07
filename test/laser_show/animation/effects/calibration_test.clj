@@ -83,7 +83,8 @@
 
 (defn- hr-a-curve-as-before
   "The value at v of the curve through points, as RGB Curves read its LUT
-   before the LUTs were cached as double arrays (helper-reuse 01 A3)."
+   before the LUTs were cached as double arrays
+   (plans/2026-12-07-helper-reuse/review-01-animation-routing.md@df3eb79c A3)."
   [points v]
   (let [lut (curves/generate-curve-lut points)
         v (double v)]
