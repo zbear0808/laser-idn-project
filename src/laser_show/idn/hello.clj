@@ -132,44 +132,6 @@
    (let [header (create-packet-header CMD_SERVICE_MAP_REQUEST client-group sequence)]
      (send-packet socket header host IDN_HELLO_PORT))))
 
-(defn send-rt-channel-message
-  "Sends a realtime channel message to an IDN-Hello server.
-   This is the basic streaming command for sending IDN-Stream messages.
-   - socket: UDP socket to use
-   - host: Target host address
-   - sequence: Sequence number (must increment monotonically for streaming)
-   - client-group: Client group (0-15, default 0)
-   - message-data: IDN-Stream channel message bytes (optional, can be empty for keepalive)"
-  ([socket host sequence]
-   (send-rt-channel-message socket host sequence 0 nil))
-  ([socket host sequence client-group]
-   (send-rt-channel-message socket host sequence client-group nil))
-  ([socket host sequence client-group message-data]
-   (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group sequence)
-         data (if message-data
-                (byte-array (concat header message-data))
-                header)]
-     (send-packet socket data host IDN_HELLO_PORT))))
-
-(defn send-rt-channel-message-with-ack
-  "Sends a realtime channel message with acknowledgement request.
-   Server will respond with an acknowledgement packet containing status information.
-   - socket: UDP socket to use
-   - host: Target host address
-   - sequence: Sequence number (must increment monotonically for streaming)
-   - client-group: Client group (0-15, default 0)
-   - message-data: IDN-Stream channel message bytes (optional)"
-  ([socket host sequence]
-   (send-rt-channel-message-with-ack socket host sequence 0 nil))
-  ([socket host sequence client-group]
-   (send-rt-channel-message-with-ack socket host sequence client-group nil))
-  ([socket host sequence client-group message-data]
-   (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE_ACK client-group sequence)
-         data (if message-data
-                (byte-array (concat header message-data))
-                header)]
-     (send-packet socket data host IDN_HELLO_PORT))))
-
 (defn send-rt-close
   "Sends a graceful close command for the realtime connection.
    The server will finish processing, close channels gracefully, and close the session.
@@ -790,16 +752,6 @@
   
   (comment
     (ping-device "192.168.1.100"))
-  
-  (comment
-    (let [socket (create-udp-socket)]
-      (try
-        (dotimes [i 10]
-          (send-rt-channel-message socket "192.168.1.100" i 0 nil))
-        
-        (send-rt-close socket "192.168.1.100" 10 0)
-        (finally
-          (.close socket)))))
   
   (println "\nTo use this library, call the functions from your REPL or code:")
   (println "  (discover-devices \"192.168.1.255\")")
