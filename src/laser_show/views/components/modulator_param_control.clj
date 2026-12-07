@@ -96,9 +96,6 @@
   (str "modulator-" (some-> (:param-key on-change-event) name) "-" (name key)))
 
 (defn- int-text
-  "What an :int param's field shows for v: its whole part (2.5 shows 2), or
-   v as a double when a long can't hold it (NaN, an infinity, |v| past 2^63:
-   a bad saved value), which has no whole part to show."
   [v]
   (let [d (double v)]
     (if (and (<= (double Long/MIN_VALUE) d) (< d (double Long/MAX_VALUE)))

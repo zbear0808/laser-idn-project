@@ -201,7 +201,8 @@
    {:reason :bad-start} when its :timeline/tc-start is set but isn't a
    finite number (tc-start), {:reason :empty} when its length is 0,
    {:reason :overlap :with id2 :range (tc-range id2's show)} for the first
-   it overlaps; nil when it can (or there is no show id). Whether id itself follows doesn't matter.
+   it overlaps; nil when it can (or there is no show id). Whether id itself
+   follows doesn't matter.
    TS-6 (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.4)."
   [shows id]
   (when-let [show (get shows id)]
@@ -276,8 +277,8 @@
 (defn invariant-violations
   "Every breach of TS-6 among the shows that follow MTC, as [[id problem] …]
    (problem as timecode-problem's): no locked tempo, a start that can't be
-   read, empty, or overlapping
-   an earlier-starting one; then every show following the CDJs that can't
+   read, empty, or overlapping an earlier-starting one; then every show
+   following the CDJs that can't
    (djlink-problem: no track, no locked tempo, empty), in (str id) order.
    CDJ shows take no part in the overlap rule. [] when they all hold. For
    tests."
