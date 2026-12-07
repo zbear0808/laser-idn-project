@@ -80,7 +80,7 @@
   [state group-id]
   (let [strip (fn [outputs]
                 (reduce-kv (fn [m id output]
-                             (assoc m id (update output :zone-groups #(vec (remove #{group-id} %)))))
+                             (assoc m id (update output :zone-groups #(u/removev #{group-id} %))))
                            {}
                            outputs))]
     (-> state

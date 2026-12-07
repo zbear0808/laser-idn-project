@@ -6,10 +6,10 @@
    - Parameter update handlers (update-param, update-param-from-text, update-color-param)
    - UI mode operations (set-ui-mode)"
   (:require
-   [laser-show.common.util :as u]
    [clojure.tools.logging :as log]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.presets :as presets]
+   [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.effect-params :as effect-params]))

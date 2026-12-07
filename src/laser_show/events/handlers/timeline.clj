@@ -23,8 +23,8 @@
    - Item timing: [:chains :shows show-id :items ... :timeline/start :timeline/duration]
    - Playback: [:playback :active-cues [:show show-id]] (shows/play-key)"
   (:require [clojure.string :as str]
-            [laser-show.common.util :as u]
             [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]

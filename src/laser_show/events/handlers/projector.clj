@@ -619,7 +619,7 @@
   [groups group-id]
   (let [groups (or groups [])]
     (if (some #{group-id} groups)
-      (vec (remove #{group-id} groups))
+      (u/removev #{group-id} groups)
       (conj (vec groups) group-id))))
 
 (defn- handle-projectors-toggle-zone-group
@@ -734,7 +734,7 @@
                       (update-in [:ui :projector-effect-ui-state] dissoc projector-id)
                       (update :list-ui dissoc [:projector-effects projector-id])
                       (update :virtual-projectors (fnil u/remove-vals {}) #(= projector-id (:parent-projector-id %)))
-                      (update-in [:rig :order] #(filterv (complement #{projector-id}) %))
+                      (update-in [:rig :order] #(u/removev #{projector-id} %))
                       (h/prune-projector-ui)
                       (update-in [:projector-ui :discovered-devices] drop-discovered-output p))]
       (if owners

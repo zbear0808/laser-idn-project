@@ -2567,8 +2567,7 @@
       (reactions/reactions (with-modulators context
                              {:config {:vibes {:library {id vibe}}}
                               :chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
-                                       :cue-chains (slot-chains context (into [] (mapcat #(library/slot-cells vibe %))
-                                                                              library/cue-slots))}})
+                                       :cue-chains (slot-chains context (u/mapcatv #(library/slot-cells vibe %) library/cue-slots))}})
                            id)
       {})))
 
@@ -2980,7 +2979,7 @@
   [context slot]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         id (fx/sub-ctx context vibe-current-id)
-        pool-cells (into [] (mapcat #(library/slot-cells (get library id) %)) library/cue-slots)
+        pool-cells (u/mapcatv #(library/slot-cells (get library id) %) library/cue-slots)
         state {:chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
                         :cue-chains (slot-chains context pool-cells)}
                :config {:vibes {:library library}}}]
