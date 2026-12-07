@@ -47,6 +47,7 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.pulses :as pulses]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.state.extractors :as ex]
@@ -883,7 +884,7 @@
 (defn stale?
   "Was snapshot published more than STALE_MS before now-ns?"
   [snapshot now-ns]
-  (> (- (long now-ns) (long (:at-ns snapshot))) (* STALE_MS 1000000)))
+  (> (- (long now-ns) (long (:at-ns snapshot))) (timing/ms->nanos STALE_MS)))
 
 (defn global-beats-at
   "Where the global clock of runtime (one read of !runtime) is at now-ns
