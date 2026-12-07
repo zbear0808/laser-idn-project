@@ -53,7 +53,9 @@
                   :effects-time-us effects-time-us
                   :total-time-us (+ base-time-us effects-time-us)
                   :effect-count effect-count}]
-      (swap! !samples (fn [q] (let [q (conj q sample)] (if (> (count q) max-samples) (pop q) q)))))))
+      (swap! !samples (fn [q]
+                        (let [q (conj (if (instance? PersistentQueue q) q (into PersistentQueue/EMPTY q)) sample)]
+                          (if (> (count q) max-samples) (pop q) q)))))))
 
 (defn record-idn-streaming!
   "Record timing for IDN streaming operation (frame retrieval + packet creation + network send).
