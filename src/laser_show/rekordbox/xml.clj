@@ -23,7 +23,8 @@
    Read with StAX, so a 20 000-track collection isn't held as a DOM. A
    DOCTYPE is refused outright: rekordbox never writes one, and refusing it
    rules out external entities and entity expansion."
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing])
   (:import [java.io File FileInputStream InputStream]
            [java.net URLDecoder]
            [java.nio.charset StandardCharsets]
@@ -37,9 +38,10 @@
   (when-not (str/blank? s) s))
 
 (defn- parse-num
-  "A number attribute as a double, or nil. Accepts a decimal comma."
+  "A number attribute as a finite double, or nil (\"NaN\" and \"Infinity\"
+   parse, so they are refused here). Accepts a decimal comma."
   [s]
-  (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double))
+  (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double cue-timing/finite))
 
 (defn- parse-int [s]
   (some-> (parse-num s) long))

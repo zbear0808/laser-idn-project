@@ -30,6 +30,7 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
@@ -90,7 +91,7 @@
 (defn- clamp-position
   "Clamp a position to valid range [0.0, 1.0]."
   ^double [^double pos]
-  (max 0.0 (min 1.0 pos)))
+  (Math/clamp pos 0.0 1.0))
 
 (defn- keyframe-index?
   "Is idx one of keyframe-mod's keyframes: an integer in range (not nil, a
@@ -110,21 +111,13 @@
   "Extract static values from any modulator configs in params.
    Keyframes should only contain static numeric values."
   [params]
-  (into {}
-        (map (fn [[k v]]
-               [k (normalize-param-value v 0.0)]))
-        params))
+  (update-vals params #(normalize-param-value % 0.0)))
 
 (defn- deactivate-all-modulators
   "Set :active? false on all modulator configs in params.
    This preserves the modulator settings but prevents them from running."
   [params]
-  (into {}
-        (map (fn [[k v]]
-               (if (reg/modulated? v)
-                 [k (assoc v :active? false)]
-                 [k v])))
-        params))
+  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
 
 (defn- get-effect-path-for-params
   "Get the full path to effect params."
@@ -245,7 +238,7 @@
                         (get-effect-params state config effect-path)))
         new-keyframe {:position clamped-pos :params kf-params :interpolation (:interpolation nearest-kf :linear)}
         new-keyframes (sort-keyframes (conj keyframes new-keyframe))
-        new-idx (.indexOf new-keyframes new-keyframe)]
+        new-idx (.indexOf ^java.util.List new-keyframes new-keyframe)]
     (-> state
         (update-keyframe-modulator config effect-path
                                    assoc
@@ -272,7 +265,7 @@
             updated-keyframes (sort-keyframes
                                (assoc keyframes keyframe-idx updated-keyframe))
             ;; Find new index after sorting
-            new-idx (.indexOf updated-keyframes updated-keyframe)]
+            new-idx (.indexOf ^java.util.List updated-keyframes updated-keyframe)]
         (-> state
             (update-keyframe-modulator config effect-path
                                        assoc
@@ -297,8 +290,7 @@
     (if (and (> (count keyframes) 1)
              (>= keyframe-idx 0)
              (< keyframe-idx (count keyframes)))
-      (let [new-keyframes (vec (concat (subvec keyframes 0 keyframe-idx)
-                                       (subvec keyframes (inc keyframe-idx))))
+      (let [new-keyframes (u/remove-at keyframes keyframe-idx)
             ;; Adjust selected index if needed
             selected (:selected-keyframe keyframe-mod 0)
             new-selected (cond

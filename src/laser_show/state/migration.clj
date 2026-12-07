@@ -36,7 +36,7 @@
         all? (boolean (some #{:all} groups))]
     (cond-> output
       (not (contains? output :exclude-from-all?)) (assoc :exclude-from-all? (not all?))
-      all? (assoc :zone-groups (into [] (remove #{:all}) groups)))))
+      all? (assoc :zone-groups (u/removev #{:all} groups)))))
 
 (defn- with-stable-ids
   "Each projector without :stable-id gets one; two with one unit id are
@@ -196,7 +196,7 @@
    same vector when there is none."
   [effects]
   (if (and (vector? effects) (some #(or (zone-selector? %) (chains/group? %)) effects))
-    (let [kept (into [] (remove zone-selector?) effects)
+    (let [kept (u/removev zone-selector? effects)
           kept (u/mapv-same #(if (chains/group? %) (u/update-same % :items effects-z4) %) kept)]
       (if (and (= (count kept) (count effects)) (every? true? (map identical? kept effects)))
         effects
@@ -208,7 +208,7 @@
    its own effects (not inside an effect group), and its :target-zone, as
    routing read it (zone_effects.clj); nil when it has none."
   [effects]
-  (when-let [fx (first (filter #(and (zone-selector? %) (chains/item-enabled? %)) effects))]
+  (when-let [fx (u/seek #(and (zone-selector? %) (chains/item-enabled? %)) effects)]
     (get-in fx [:params :target-zone])))
 
 (defn- node-z4
