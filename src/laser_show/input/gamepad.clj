@@ -161,9 +161,27 @@
 
 (defonce ^:private !instance (atom nil))
 
+(defn- join-within
+  "Wait up to ms for thread to end, whatever this thread's interrupt
+   status: an interrupt before or during the wait doesn't cut it short, as
+   SDL may only be shut down once the poll thread is gone, and is set again
+   after it."
+  [^Thread thread ms]
+  (let [deadline (+ (System/nanoTime) (* 1000000 (long ms)))]
+    (loop [interrupted? (Thread/interrupted)]
+      (let [left-ms (quot (- deadline (System/nanoTime)) 1000000)]
+        (if (and (pos? left-ms) (.isAlive thread))
+          (recur (boolean (or (try (.join thread (long left-ms)) false
+                                   (catch InterruptedException _ true))
+                              interrupted?)))
+          (when interrupted?
+            (.interrupt (Thread/currentThread))))))))
+
 (defn stop!
-  "Stops the polling thread, waits for it to finish, then shuts down SDL.
-   With no argument, stops the instance started by start!. Idempotent."
+  "Stops the polling thread, waits (up to 1 s) for it to finish, then shuts
+   down SDL, even on an interrupted thread, whose flag is set again when it
+   returns. With no argument, stops the instance started by start!.
+   Idempotent."
   ([]
    (when-let [instance (first (reset-vals! !instance nil))]
      (stop! instance)))
@@ -172,7 +190,7 @@
      (reset! running false))
    (let [stopped? (if thread
                     (do (.interrupt thread)
-                        (.join thread 1000)
+                        (join-within thread 1000)
                         (not (.isAlive thread)))
                     true)]
      (if (and manager stopped?)
