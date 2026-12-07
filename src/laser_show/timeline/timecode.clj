@@ -93,9 +93,9 @@
   "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's
    tempo, a fallback chain: its locked tempo (:timeline/tempo-bpm) when
    usable (cue-timing/tempo), else global-bpm, an estimate, so :approx? is
-   true. A start that is missing or isn't a finite number counts from 0.
-   It reads the start itself, as shows/tc-start would but for nil, because
-   timeline.shows requires this namespace."
+   true. A start that is missing or isn't a finite number counts from 0:
+   this reads it itself because timeline.shows, whose tc-start is the
+   reader, requires this namespace."
   [cue beats global-bpm]
   (let [locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         bpm (or locked global-bpm)]
