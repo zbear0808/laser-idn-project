@@ -31,12 +31,14 @@
   "Timecode stops at 23:59:59. This show would run past it.")
 (def needs-bpm "Needs a BPM.")
 (def empty-show "The show is empty.")
+(def bad-start "Its timecode start can't be read.")
 
 (defn length-s
   "The show's length in seconds at its locked tempo (the span of
-   shows/tc-range), or nil without a :timeline/tempo-bpm or with no length."
+   shows/tc-range, whatever its own start: the import gives it a new one),
+   or nil without a :timeline/tempo-bpm or with no length."
   [show]
-  (when-let [{:keys [start end]} (shows/tc-range show)]
+  (when-let [{:keys [start end]} (shows/tc-range (dissoc show :timeline/tc-start))]
     (- (double end) (double start))))
 
 (defn- ceil-minute [s]
@@ -50,7 +52,7 @@
 
 (defn- own-problem
   [show]
-  (case (:reason (shows/timecode-problem {::self show} ::self))
+  (case (:reason (shows/timecode-problem {::self (dissoc show :timeline/tc-start)} ::self))
     :no-bpm needs-bpm
     :empty empty-show
     nil))

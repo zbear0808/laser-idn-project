@@ -412,4 +412,9 @@
       (is (empty? (ui/query-all (warn tc-c)))))
     (testing "locking the tempo takes the reason away"
       (events/write-state! assoc-in [:chains :shows genesis :timeline/tempo-bpm] 120.0)
-      (ui/wait-for! #(= "empty" (tooltip-text (warn genesis)))))))
+      (ui/wait-for! #(= "empty" (tooltip-text (warn genesis)))))
+    (testing "a start that can't be read, on a show that could follow and on one that follows"
+      (events/write-state! assoc-in [:chains :shows tc-c :timeline/tc-start] "10:00")
+      (ui/wait-for! #(= "its timecode start can't be read" (tooltip-text (warn tc-c))))
+      (events/write-state! update-in [:chains :shows tc-a] assoc :timeline/tc-start ##NaN)
+      (ui/wait-for! #(= "its timecode start can't be read" (tooltip-text (warn tc-a)))))))

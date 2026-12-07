@@ -150,3 +150,13 @@
     (is (= "01:00:00;03  Strobe — deadmau5" (rtc/offset-list [(first rows)] {:a 3600.12} 29.97))
         "drop-frame")
     (is (= "" (rtc/offset-list rows {} 30)))))
+
+(deftest a-start-that-cant-be-read-is-given-a-new-one-test
+  (doseq [bad ["1:00" ##NaN ##Inf]]
+    (is (= {:assignments {:a 3600.0} :refused []}
+           (rtc/assign [(row 0 :a)] {:a (show 60 :timeline/tc-start bad)} {:scheme :hour-per-track}))
+        (pr-str bad))
+    (is (= 60.0 (rtc/length-s (show 60 :timeline/tc-start bad))) (pr-str bad)))
+  (is (= [{:index 0 :reason "The show is empty."}]
+         (:refused (rtc/assign [(row 0 :a)] {:a (show 0 :timeline/tc-start "1:00")} {:scheme :hour-per-track})))
+      "an empty one is still empty"))

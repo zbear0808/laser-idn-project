@@ -6,7 +6,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.pulses :as pulses]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zp]))
+            [laser-show.routing.zone-patterns :as zp]
+            [laser-show.routing.zone-remap :as zone-remap]))
 
 (def ^:private abcd [:zone/a :zone/b :zone/c :zone/d])
 
@@ -71,6 +72,17 @@
              (:params (zp/cycle-instance))))
       (is (= :zone-map-cycle (:effect-id (zp/cycle-instance)))))))
 
+(deftest the-tables-defaults-are-the-stages-test
+  (testing "a pattern runs with the defaults a new one is given (resolve-effect-params fills a missing one from the table)"
+    (is (= (set (keys zone-remap/pattern-defaults)) (set (map :key zp/pattern-parameters))))
+    (doseq [{k :key d :default} zp/pattern-parameters]
+      (is (= (get zone-remap/pattern-defaults k) d) (str k))))
+  (testing "a Map cycle's, where the stage has one"
+    (is (= zone-remap/cycle-default-rate (:default (first (filter #(= :rate (:key %)) zp/cycle-parameters)))))
+    (doseq [{k :key d :default} zp/cycle-parameters
+            :when (and (not= :rate k) (contains? zone-remap/pattern-defaults k))]
+      (is (= (get zone-remap/pattern-defaults k) d) (str k)))))
+
 (deftest describe-test
   (is (= "Alternate · Beams ⇄ B · 1 a beat" (zp/describe {:style :alternate :zones [:zone/a :zone/b] :rate 1.0} names))
       "zone A by its name, B by its letters (zones revisions ZV3)")
@@ -118,7 +130,21 @@
       (is (= [:map/left-right :map/odd-even :map/left-right]
              (mapv #(zp/cycle-pick (assoc two-maps :step-on :hit :rate 1.0) (when (pos? %) (view %)) 99.0 known-maps) [0 1 2])))))
   (testing "a bad rate or offset (a modulator not resolved) counts as the default"
-    (is (= :map/left-right (zp/cycle-pick (assoc two-maps :rate {:type :sine} :offset nil) nil 2.0 known-maps)))))
+    (is (= :map/left-right (zp/cycle-pick (assoc two-maps :rate {:type :sine} :offset nil) nil 2.0 known-maps))))
+  (testing "a rate or offset that isn't a finite number counts as the default"
+    (doseq [bad [##NaN ##Inf ##-Inf]
+            beats [0.0 3.99 4.0 9.0]]
+      (is (= (zp/cycle-pick two-maps nil beats known-maps)
+             (zp/cycle-pick (assoc two-maps :rate bad :offset bad) nil beats known-maps))
+          (str (pr-str bad) " at beat " beats)))))
+
+(deftest describe-a-rate-that-isnt-a-finite-number-as-the-default-test
+  (doseq [bad [##NaN ##Inf ##-Inf]]
+    (is (= "Chase · every laser · 1 a beat" (zp/describe {:style :chase :zones [:lane/lasers] :rate bad} names))
+        (pr-str bad))
+    (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
+           (zp/describe-cycle {:maps [:map/left-right :map/odd-even] :rate bad} {}))
+        (pr-str bad))))
 
 (defn- fx-cell [active? & effects]
   {:active? active? :items (vec effects)})

@@ -1169,3 +1169,30 @@
       (let [{:keys [take-id item-id]} (:take/source item)]
         (is (some #(= take-id (:id %)) (get takes (:track-id item))))
         (is (some #(and (= item-id (:id %)) (= take-id (:take-id %))) (:items copy)) "its source, copied too")))))
+
+(deftest turning-on-a-show-whose-start-cant-be-read-is-refused-saying-why-test
+  (testing "one, then two"
+    (let [s0 (tc-state {sc (tc-show "C" cc "1:00" 8.0)})
+          s1 (:state (set-tc s0 #{sc} true))]
+      (is (nil? (chase-of s1 sc)))
+      (is (= "'C' has a timecode start that can't be read" (get-in s1 [:ui :notice :text]))))
+    (let [s0 (tc-state {sb (tc-show "B" cb ##NaN 8.0)
+                        sc (dissoc (tc-show "C" cc 0.0 8.0) :timeline/tempo-bpm)})]
+      (is (= "2 shows not enabled: 'B' (its timecode start can't be read), 'C' (needs a BPM)"
+             (get-in (set-tc s0 #{sb sc} true) [:state :ui :notice :text]))))))
+
+(deftest a-follower-whose-start-cant-be-read-is-turned-off-saying-why-test
+  (testing "a follower from a file: the next edit turns it off"
+    (let [s0 (tc-state {sa (on (tc-show "A" ca "1:00" 600.0))
+                        sb (on (tc-show "B" cb ##Inf 600.0))
+                        sc (on (tc-show "C" cc 1200.0 8.0))})
+          one (:state (pipeline {:event/type :timeline/set-name :show-id sa :name "A1" :state s0}))
+          both (fn [{:keys [state]}]
+                 {:state (-> state
+                             (assoc-in [:chains :shows sa :name] "A2")
+                             (assoc-in [:chains :shows sb :name] "B2"))})
+          two (:state ((timeline-handlers/wrap-normalize-timelines both) {:event/type :test/edit :state s0}))]
+      (is (= "Timecode off for 'A1': its timecode start can't be read" (get-in one [:ui :notice :text])))
+      (is (= [nil :mtc] [(chase-of one sa) (chase-of one sb)]))
+      (is (= "Timecode off for 2 shows: 'A2' (its timecode start can't be read), 'B2' (its timecode start can't be read)"
+             (get-in two [:ui :notice :text]))))))

@@ -575,7 +575,8 @@
         (is (events/flush!))
         (is (= "Shapes" (ui/node-text "#vibe-name-field")) "and leaving the field sends nothing")
         (is (= "Shapes" (:name (shapes))))
-        (is (= before (notice-id)))
+        (is (contains? #{before nil} (notice-id))
+            "no new notice: the one before may have timed out on a slow runner (CI 47924087681)")
         (is (= depth (count (undo-stack))))))))
 
 (deftest applied-boxes-go-with-their-node-test
