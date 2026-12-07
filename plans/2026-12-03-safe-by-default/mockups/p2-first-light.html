@@ -1,0 +1,82 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../2026-11-21-live-performance-ux/mockups/kit.css">
+<style>
+.hdr { display:flex; align-items:baseline; gap:12px; padding:10px 16px 4px; }
+.hdr .t { font-size:15px; font-weight:700; }
+.rigbar { display:flex; align-items:center; gap:8px; padding:6px 16px; }
+.rigbar > * { flex-shrink:0; }
+.cards { display:flex; gap:10px; padding:6px 16px 0 136px; }
+.rc { width:196px; background:var(--raised); border:1px solid #3a3a3a; border-radius:6px; padding:6px 8px; font-size:11px; }
+.rc.sel { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset; }
+.rc .top { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; }
+.rc .top .n { color:#A0A0A0; }
+.rc .top .on { margin-left:auto; font-weight:400; display:flex; align-items:center; gap:4px; }
+.rc .addr { color:var(--text2); margin-top:2px; }
+.badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; }
+.bd { height:17px; padding:0 6px; border-radius:3px; display:inline-flex; align-items:center; font-size:10.5px; font-weight:600; background:#333; color:#cfcfcf; border:1px solid #4a4a4a; }
+.bd.warn { background:#3d2a00; color:#ffc966; border-color:var(--orange); }
+.th { width:44px; height:44px; background:#000; border:1px solid #333; margin-top:5px; }
+.insp { margin:14px 16px 0; border-top:2px solid #2c2c2c; padding-top:8px; display:grid; grid-template-columns:420px 300px 1fr; gap:24px; }
+.insp h4 { font-size:11px; color:#808080; letter-spacing:.04em; margin-bottom:6px; }
+.kv { display:grid; grid-template-columns:70px 180px; gap:4px 8px; font-size:12px; align-items:center; }
+.kv .f { height:20px; background:var(--interactive); border-radius:3px; padding:0 6px; display:flex; align-items:center; }
+.never { color:var(--orange); font-size:12px; margin:0 0 8px; display:flex; align-items:center; gap:10px; }
+.canvas { width:190px; height:190px; background:#1a2a1a; border:2px solid #3d8b40; position:relative; }
+.dim { position:absolute; left:0; right:0; top:34px; bottom:0; background:rgba(0,0,0,.35); z-index:30; }
+.dlg { position:absolute; z-index:40; left:200px; top:630px; width:500px; background:#1e1e1e; border:1px solid #555; border-radius:8px; padding:20px; box-shadow:0 12px 40px rgba(0,0,0,.7); }
+.dlg h2 { font-size:17px; margin-bottom:10px; }
+.dlg p { margin:0 0 16px; color:#cfcfcf; line-height:1.45; font-size:13px; }
+.dlg .btns { display:flex; justify-content:flex-end; gap:8px; }
+.btn.off { opacity:.45; }
+</style></head><body>
+<div class="page">
+  <div class="caption-bar"><b>safe-by-default · first light asks</b><span class="tag">P2</span><span class="tag">a scanned laser, its zone never set: On was clicked</span></div>
+  <div class="menubar"><span class="logo"></span><span>File</span><span>Edit</span><span>Transport</span><span>View</span><span>Help</span><span class="title">Laser Show</span></div>
+  <div class="toolbar">
+    <span class="tb-btn green">■</span><span class="tb-btn">⟳</span><span class="tb-label">Trigger:</span><span class="tb-field">Default ▾</span>
+    <span class="tb-sep"></span><span class="tb-label">BPM:</span><span class="tb-field mono">120.0</span><span class="tb-btn">TAP</span>
+    <span style="margin-left:auto" class="row center gap8"><span class="dot"></span><span class="tb-label">Not streaming</span><span class="tb-btn">Stream</span></span>
+  </div>
+  <div class="tabbar"><div class="tab">Grid</div><div class="tab">Vibes</div><div class="tab">Perform</div><div class="tab">Shows</div><div class="tab">Effects</div><div class="tab active">Projectors</div><div class="tab">Zone Groups</div><div class="tab">Settings</div></div>
+  <div class="hdr"><span class="t">Projectors</span><span class="hint">Put your lasers in order, left to right. The groups follow the order.</span></div>
+  <div class="rigbar"><span class="btn sm green">Scan</span><span class="btn sm">Add Manual...</span><span class="btn sm">Check rig</span><span class="hint">1 output · 0 on</span></div>
+  <div class="cards">
+    <div class="rc sel">
+      <div class="top"><span class="n">–</span>192.168.1.50<span class="on"><span class="check"></span>On</span></div>
+      <div class="addr">192.168.1.50</div>
+      <div class="badges"><span class="bd warn">Zone: never set</span></div>
+      <div class="th"></div>
+    </div>
+  </div>
+  <div class="insp">
+    <div>
+      <h4>CONFIGURE: 192.168.1.50</h4>
+      <div class="kv"><span class="text2">Name:</span><span class="f">192.168.1.50</span><span class="text2">Type:</span><b>IDN (ILDA Digital Network)</b><span class="text2">Host:</span><span class="f">192.168.1.50</span></div>
+    </div>
+    <div>
+      <h4>TEST PATTERN</h4>
+      <div class="row gap8"><span class="btn sm green off">Show test pattern</span><span class="btn sm off">Identify</span></div>
+      <div class="hint small" style="margin-top:6px">Turn on Stream to see it on the laser</div>
+    </div>
+    <div>
+      <h4>SAFETY ZONE</h4>
+      <div class="never">Never set: it can draw anywhere it can reach. <span class="btn sm">Keep the whole range</span></div>
+      <div class="row gap12"><div class="canvas"></div>
+        <div class="col gap6 small text2"><span>Limit x -1.00 to 1.00</span><span>y -1.00 to 1.00</span><span class="btn sm" style="margin-top:6px">+ Add blocked area</span><span class="row gap6"><span class="btn sm off">Copy to...</span><span class="btn sm off">Mirror to...</span></span><span class="hint small">Set this laser's zone first</span></div></div>
+    </div>
+  </div>
+
+  <div class="dim"></div>
+  <div class="dlg">
+    <h2>Turn on 192.168.1.50?</h2>
+    <p>Its safety zone was never set, so it can draw anywhere it can reach. Turning it on keeps the whole range as its zone. To draw a smaller one first, choose Cancel and use SAFETY ZONE.</p>
+    <div class="btns"><span class="btn">Cancel</span><span class="btn blue">Turn on</span></div>
+  </div>
+
+  <span class="callout" style="left:182px;top:620px;z-index:60">1</span>
+  <div class="notes" style="right:24px;top:640px;width:420px;z-index:60">
+    <b>1 The first-On question (P2, decision 5)</b> asks once per laser, streaming or not. <b>Turn on</b> records the whole range as its zone, so it never asks again and the badge goes; <b>Cancel</b> leaves it off and selected, with SAFETY ZONE in view. Add Manual…, Import and Set up rig now add lasers Off, so every first light passes here. A laser whose zone is set turns on at once, as today.
+  </div>
+  <div class="status"><span>Nothing playing</span></div>
+</div>
+</body></html>
