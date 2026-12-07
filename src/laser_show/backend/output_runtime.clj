@@ -421,6 +421,33 @@
     (when (closed?)
       (reset! !runtime {:state :idle}))))
 
+(defn- await-termination
+  "Wait up to ms for executor to end: :done, :timeout or :interrupted. The
+   interrupt is caught, so the flag is clear afterwards (drain! sets it
+   again once its engines are closed)."
+  [^ExecutorService executor ms]
+  (try
+    (if (.awaitTermination executor (long ms) TimeUnit/MILLISECONDS) :done :timeout)
+    (catch InterruptedException _
+      :interrupted)))
+
+(defn- stop-lifecycle!
+  "Shut the lifecycle executor down: the running command gets up to
+   timeout-ms to finish; past that, or at an interrupt of the calling
+   thread, it is interrupted and gets up to CLOSE_MS to close the engines it
+   was stopping. True if the calling thread was interrupted, before or
+   during either wait."
+  [^ExecutorService executor timeout-ms]
+  (.shutdown executor)
+  (let [first-wait (await-termination executor timeout-ms)]
+    (when (= :timeout first-wait)
+      (log/warn "Output: the running command did not finish within" timeout-ms "ms"))
+    (if (= :done first-wait)
+      false
+      (do (.shutdownNow executor)
+          (or (= :interrupted (await-termination executor engine/CLOSE_MS))
+              (= :interrupted first-wait))))))
+
 (defn drain!
   "Close the runtime and stop every engine, on the calling thread: queued
    commands are dropped, the running one gets up to timeout-ms to finish, then
@@ -430,7 +457,13 @@
    A running command that takes longer is interrupted: it waits for nothing
    more but still closes the engines it was stopping
    (streaming-engine/stop-all!), and gets up to CLOSE_MS for that, so they
-   are out of the registry when this returns."
+   are out of the registry when this returns.
+
+   An interrupt of the calling thread (before or during drain!) ends the
+   wait for the running command at once, as if timeout-ms had passed, but
+   never the closing: the flag is cleared while every engine is stopped,
+   with stop-all!'s usual joins and CLOSE_MS per close, and the intent is
+   reset; drain! then returns, without throwing, with the flag set again."
   [timeout-ms]
   (let [{:keys [^ExecutorService executor ^ScheduledExecutorService ticker]}
         (locking lock
@@ -440,15 +473,15 @@
             old))]
     (when ticker
       (.shutdownNow ticker))
-    (when executor
-      (.shutdown executor)
-      (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
-        (log/warn "Output: the running command did not finish within" timeout-ms "ms")
-        (.shutdownNow executor)
-        (.awaitTermination executor engine/CLOSE_MS TimeUnit/MILLISECONDS)))
-    (stop-engines! (keys @!registry))
-    (reset! !intent {:wanted nil :failed {} :busy? false})
-    nil))
+    (let [interrupted-waiting? (and executor (stop-lifecycle! executor timeout-ms))
+          interrupted? (or (Thread/interrupted) interrupted-waiting?)]
+      (try
+        (stop-engines! (keys @!registry))
+        (reset! !intent {:wanted nil :failed {} :busy? false})
+        nil
+        (finally
+          (when interrupted?
+            (.interrupt (Thread/currentThread))))))))
 
 (defn install-shutdown-hook!
   "Register (once) a JVM shutdown hook that drains the runtime, so a kill or a
