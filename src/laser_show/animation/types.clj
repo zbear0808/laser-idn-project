@@ -76,11 +76,11 @@
   ^double [^double v]
   (if (< v -1.0) -1.0 (if (> v 1.0) 1.0 v)))
 
-(defn- unit
+(defn clamp-unit
   "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
    itself (NaN and -0.0 too), without boxing it on the way. Nested ifs, not
    cond: cond's last clause is (if :else v nil), an Object, which boxes v
-   in a ^double fn."
+   in a ^double fn. Math/clamp differs only on -0.0, which it makes 0.0."
   ^double [^double v]
   (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
 
@@ -88,13 +88,13 @@
 (def ^:private one (Double/valueOf 1.0))
 
 (defn unit-box
-  "v in 0-1 (unit) as a Double: a dark or a full channel, exactly 0.0 or
+  "v in 0-1 (clamp-unit) as a Double: a dark or a full channel, exactly 0.0 or
    1.0, as one shared Double each (-0.0 and NaN as they are), any other
    value boxed. A point's colour channels are compared by value only, so
    which Double holds 0.0 doesn't matter. Public because make-point's
    inline expansion calls it."
   [^double v]
-  (let [c (unit v)]
+  (let [c (clamp-unit v)]
     (if (== c 1.0) one (if (== (Double/doubleToRawLongBits c) 0) zero c))))
 
 (defn make-point

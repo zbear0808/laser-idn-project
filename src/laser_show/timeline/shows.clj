@@ -46,6 +46,12 @@
   [id]
   [:chains :shows id])
 
+(defn show-at
+  "Show id in state, or nil (for a nil id too)."
+  [state id]
+  (when (some? id)
+    (get-in state (show-path id))))
+
 (defn cue-path
   "Where the cue a playback key plays lives: a show's under [:chains
    :shows], anything else under [:chains :cue-chains] (the grid)."

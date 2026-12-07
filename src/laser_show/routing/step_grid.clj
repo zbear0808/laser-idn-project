@@ -45,6 +45,15 @@
   [params]
   (count (zone-remap/grid-steps params)))
 
+(defn fit-cursor
+  "The cursor [row step] moved inside the grid params is, as longs; a nil
+   row or step is 0."
+  [params [r s]]
+  (let [last-row (max 0 (dec (count (rows params))))
+        last-step (max 0 (dec (long (length params))))]
+    [(max 0 (min last-row (long (or r 0))))
+     (max 0 (min last-step (long (or s 0))))]))
+
 (defn grid?
   "Is params a step grid with steps (a pattern of style Steps that has some)?"
   [params]

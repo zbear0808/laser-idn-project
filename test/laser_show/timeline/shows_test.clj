@@ -548,3 +548,10 @@
         "a closed editor")
     (is (nil? (shows/audition-at (assoc-in state [:ui :timeline-editor u1 :audition] {}) (shows/play-key u1))) "no audition")
     (is (nil? (shows/audition-at state [0 0])) "a grid cell")))
+
+(deftest show-at-reads-a-show-by-id-test
+  (let [id (random-uuid)
+        state (assoc-in {} (shows/show-path id) {:name "Friday"})]
+    (is (= {:name "Friday"} (shows/show-at state id)))
+    (is (nil? (shows/show-at state (random-uuid))))
+    (is (nil? (shows/show-at state nil)))))
