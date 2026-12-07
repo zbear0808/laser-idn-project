@@ -49,6 +49,7 @@
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
@@ -185,10 +186,6 @@
              :avg-effects-us (:avg-effects-us recent)}
       (:avg-idn-us recent) (merge (select-keys recent [:avg-idn-us :p95-idn-us :max-idn-us])))))
 
-(defn- whole [x] (Math/round (double x)))
-
-(defn- tens [x] (* 10 (Math/round (/ (double x) 10.0))))
-
 (defn- cue-warnings
   "The tick's cue warnings (routing.compose/cue-warnings on the snapshot's
    cues and routing), rounded so they change only with the load: whole fps,
@@ -197,10 +194,10 @@
   (not-empty
    (update-vals (compose/cue-warnings (:cues snapshot) (:routing snapshot))
                 (fn [w] (cond-> (-> w
-                                    (update :points tens)
-                                    (update :fps whole)
-                                    (update :min-fps whole))
-                          (:item w) (update-in [:item :points] tens))))))
+                                    (update :points fit-guard/tens)
+                                    (update :fps fit-guard/whole)
+                                    (update :min-fps fit-guard/whole))
+                          (:item w) (update-in [:item :points] fit-guard/tens))))))
 
 (defn- status-step
   "[runtime event]: the runtime's :status one tick on, and the
