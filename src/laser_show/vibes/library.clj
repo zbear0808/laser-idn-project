@@ -293,9 +293,6 @@
                          (iterate inc (max 1 (or (:next-id vibes) 1)))))]
     [(keyword (str "vibe-" n)) n (assoc vibes :next-id (inc n))]))
 
-(defn- index-of [xs x]
-  (u/index-where #(= x %) xs))
-
 (defn- append-id [vibes id]
   (update vibes :order #(conj (vec %) id)))
 
@@ -316,14 +313,14 @@
           order (vec (:order vibes))]
       (-> vibes
           (assoc-in [:library copy] (assoc vibe :id copy :name (str (:name vibe) " copy")))
-          (assoc :order (u/insert-at order (inc (or (index-of order id) (dec (count order)))) copy))))
+          (assoc :order (u/insert-at order (inc (or (u/index-where #(= id %) order) (dec (count order)))) copy))))
     vibes))
 
 (defn remove-vibe
   "vibes without the vibe with id, in the library and :order. :next-id
    stays."
   [vibes id]
-  (if (or (get-in vibes [:library id]) (index-of (:order vibes) id))
+  (if (or (get-in vibes [:library id]) (u/index-where #(= id %) (:order vibes)))
     (-> vibes
         (update :library dissoc id)
         (update :order #(u/removev #{id} %)))
@@ -333,9 +330,8 @@
   "vibes with the vibe with id moved to index to of :order (clamped)."
   [vibes id to]
   (let [order (vec (:order vibes))]
-    (if (and (index-of order id) (integer? to))
-      (let [others (u/removev #(= id %) order)]
-        (assoc vibes :order (u/insert-at others (max 0 (min to (count others))) id)))
+    (if (and (u/index-where #(= id %) order) (integer? to))
+      (assoc vibes :order (u/insert-at (u/removev #(= id %) order) to id))
       vibes)))
 
 (defn- edit-vibe
