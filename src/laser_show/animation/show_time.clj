@@ -713,9 +713,9 @@
   "{key beats} of every run and chased cue in runtime, but an episode a
    press stopped (:stopped?, chase)."
   [runtime]
-  (into {}
-        (concat (map (fn [run] [(:cell run) (:accumulated-beats run)]) (vals (:runs runtime)))
-                (keep (fn [[k timing]] (when-not (:stopped? timing) [k (:accumulated-beats timing)])) (:chase runtime)))))
+  (-> {}
+      (into (map (fn [run] [(:cell run) (:accumulated-beats run)])) (vals (:runs runtime)))
+      (into (keep (fn [[k timing]] (when-not (:stopped? timing) [k (:accumulated-beats timing)]))) (:chase runtime))))
 
 (defn chase-sources
   "{key source} of every chased cue in runtime but an episode a press

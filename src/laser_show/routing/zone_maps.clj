@@ -21,6 +21,7 @@
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]))
 
@@ -41,7 +42,7 @@
    {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}
    {:id :map/each-laser :name "Each laser" :lanes [] :each-laser? true :overrides {} :built-in? true}])
 
-(def ^:private built-in-by-id (into {} (map (juxt :id identity)) built-ins))
+(def ^:private built-in-by-id (u/map-into :id built-ins))
 
 (defn built-in?
   "Is id a built-in map's?"
@@ -154,7 +155,7 @@
   [{:keys [beats now-ms input-time]} bpm]
   (let [beats (double (or beats 0.0))]
     (if (and (number? input-time) (number? now-ms) (number? bpm))
-      (let [age (max 0.0 (min max-input-age-ms (- (double now-ms) (double input-time))))]
+      (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 (double max-input-age-ms))]
         (- beats (/ (* (double bpm) age) 60000.0)))
       beats)))
 
