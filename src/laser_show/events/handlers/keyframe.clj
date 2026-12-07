@@ -30,6 +30,7 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
@@ -297,8 +298,7 @@
     (if (and (> (count keyframes) 1)
              (>= keyframe-idx 0)
              (< keyframe-idx (count keyframes)))
-      (let [new-keyframes (vec (concat (subvec keyframes 0 keyframe-idx)
-                                       (subvec keyframes (inc keyframe-idx))))
+      (let [new-keyframes (u/remove-at keyframes keyframe-idx)
             ;; Adjust selected index if needed
             selected (:selected-keyframe keyframe-mod 0)
             new-selected (cond

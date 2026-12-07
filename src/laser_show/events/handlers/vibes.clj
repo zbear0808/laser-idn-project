@@ -26,6 +26,7 @@
    and :vibe/release with :reason :watchdog the show clock's report of a
    stuck key (vibes.watchdog)."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.input :as input]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
@@ -145,7 +146,7 @@
   "Delete a vibe. When it was the one edited, its neighbour is next."
   [{:keys [state vibe] :as event}]
   (let [order (vec (get-in state [:config :vibes :order]))
-        i (first (keep-indexed #(when (= vibe %2) %1) order))
+        i (u/index-where #(= vibe %) order)
         state' (edit event library/remove-vibe vibe)]
     {:state (cond-> state'
               (and i (= vibe (library/edited-id state)))
