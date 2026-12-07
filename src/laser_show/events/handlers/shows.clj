@@ -124,7 +124,7 @@
    default, so the show draws where the cue did; a cue with no name is
    \"Untitled\"."
   [state col row cue]
-  (let [names (into {} (map (juxt :id identity)) (rig/target-groups state))
+  (let [names (u/map-into :id (rig/target-groups state))
         column-target (get-in state [:grid :column-targets col])
         show (-> (chains/fresh-ids cue)
                  (dissoc :id :trigger-mode :timeline/chase)

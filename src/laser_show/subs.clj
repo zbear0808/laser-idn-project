@@ -936,7 +936,7 @@
   (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)
         library (or (fx/sub-val context get-in [:chains :shows]) {})
         preview (fx/sub-ctx context rekordbox-import-preview)
-        prows (into {} (map (juxt :index identity)) (:rows preview))]
+        prows (u/map-into :index (:rows preview))]
     (mapv (fn [{:keys [index track choice] :as row}]
             (let [options (import-options row rows library)
                   k (when (map? choice) (:show-id choice))]
@@ -1365,7 +1365,7 @@
   (let [entries (rig/ref-entries (rig/rig-inputs {:projectors (fx/sub-val context :projectors)
                                                   :rig (fx/sub-val context :rig)
                                                   :zone-groups (fx/sub-val context :zone-groups)}))]
-    (into {} (map (fn [[ref es]] [ref (count (distinct (map first es)))])) entries)))
+    (update-vals entries #(count (distinct (map first %))))))
 
 (defn zone-group-usage
   "Usage info for a zone group: the projectors and VPs in it, and the cues
@@ -1402,7 +1402,7 @@
 (defn target-groups-by-id
   "target-groups as {id group}."
   [context]
-  (into {} (map (juxt :id identity)) (fx/sub-ctx context target-groups)))
+  (u/map-into :id (fx/sub-ctx context target-groups)))
 
 
 ;; Level 2: Zones, zone maps and targets (zones plan Z4)
@@ -1755,9 +1755,9 @@
    nor what else a projector or a map holds."
   [context]
   (let [map-id (fx/sub-val context fold-map-id)]
-    {:projectors (into {} (map (fn [[id p]] [id (select-keys p fold-projector-keys)])) (fx/sub-val context :projectors))
+    {:projectors (update-vals (fx/sub-val context :projectors) #(select-keys % fold-projector-keys))
      :rig (select-keys (fx/sub-val context :rig) [:order :middle])
-     :zone-groups (into {} (map (fn [[id g]] [id (select-keys g [:name])])) (fx/sub-val context :zone-groups))
+     :zone-groups (update-vals (fx/sub-val context :zone-groups) #(select-keys % [:name]))
      :zone-maps (if (zone-maps/built-in? map-id)
                   {}
                   {map-id (select-keys (fx/sub-ctx context zone-map map-id) [:name :lanes :overrides :past-lanes])})

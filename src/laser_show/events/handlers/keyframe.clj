@@ -111,21 +111,13 @@
   "Extract static values from any modulator configs in params.
    Keyframes should only contain static numeric values."
   [params]
-  (into {}
-        (map (fn [[k v]]
-               [k (normalize-param-value v 0.0)]))
-        params))
+  (update-vals params #(normalize-param-value % 0.0)))
 
 (defn- deactivate-all-modulators
   "Set :active? false on all modulator configs in params.
    This preserves the modulator settings but prevents them from running."
   [params]
-  (into {}
-        (map (fn [[k v]]
-               (if (reg/modulated? v)
-                 [k (assoc v :active? false)]
-                 [k v])))
-        params))
+  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
 
 (defn- get-effect-path-for-params
   "Get the full path to effect params."
