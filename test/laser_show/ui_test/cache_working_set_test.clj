@@ -20,14 +20,10 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- capacity
-  "How many entries a cache the app's factory makes keeps."
   []
   (count (seq (reduce #(cache/miss %1 %2 %2) (state/cache-factory {}) (range 65536)))))
 
 (defn- working-set
-  "How many entries the app's last render looked up: those its context's
-   cache tags with that context's generation (cljfx 1.10.6's private keys,
-   the deps.edn pin)."
   []
   (let [ctx @(state/get-context-atom)
         generation (:cljfx.context/generation ctx)]
@@ -44,8 +40,6 @@
                                                    (swap! ran conj desc)
                                                    (call-context-fn context desc))}
       (fn []
-        ;; Mounted again, so each function component's key in the cache has
-        ;; the counting fn
         (app/start-test!)
         (ui/sync-fx!)
         (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
@@ -57,7 +51,6 @@
                         (ui/sync-fx!)
                         @ran)
               unrelated! #(count (render! assoc ::unrelated %))]
-          ;; The windows' first layouts can still size a view anew
           (loop [n 0]
             (when (and (< n 10) (pos? (unrelated! n)))
               (recur (inc n))))

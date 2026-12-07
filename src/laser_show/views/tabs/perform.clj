@@ -25,7 +25,6 @@
   (:import [javafx.scene.control Labeled]))
 
 (defn- banner
-  "BLACKOUT, full width, and whether a cue lights the room anyway."
   [{:keys [fx/context]}]
   (let [{:keys [banner]} (fx/sub-ctx context subs/vibe-header)]
     {:fx/type :label
@@ -38,8 +37,6 @@
      :managed (some? banner)}))
 
 (defn- output-banner
-  "NO OUTPUT, full width, once vibe mode has played and while nothing goes
-   to the lasers (the toolbar's status): why a press shows nothing."
   [{:keys [fx/context]}]
   (let [text (fx/sub-ctx context subs/vibe-output-banner)]
     {:fx/type :label
@@ -52,7 +49,6 @@
      :managed (some? text)}))
 
 (defn- show-lock-controls
-  "The show lock switch (:vibe/set-show-lock), and what it refused last."
   [{:keys [fx/context]}]
   (let [{:keys [locked? notice]} (fx/sub-ctx context subs/vibe-show-lock)]
     {:fx/type :h-box
@@ -73,7 +69,6 @@
                  :on-action {:event/type :vibe/set-show-lock :locked? (not locked?)}}]}))
 
 (defn- tempo
-  "The tempo and the beat in the bar (subs/beat-index changes on each beat)."
   [{:keys [fx/context]}]
   (let [bpm (fx/sub-ctx context subs/bpm)
         beat (fx/sub-ctx context subs/beat-index)]
@@ -97,19 +92,12 @@
                      (range 4))}))
 
 (defn- redraw-rec!
-  "● REC's text from the show clock's tick: its :count-in-text while the
-   session counts in (recording/counting-in?), else its :text. rec-label
-   makes both when it renders, so a tick builds no string."
   [^Labeled label snapshot {:keys [session-id count-in-at text count-in-text]}]
   (let [text (if (and count-in-text (recording/counting-in? snapshot session-id count-in-at)) count-in-text text)]
     (when (not= text (.getText label))
       (.setText label text))))
 
 (defn- rec-label
-  "● REC and the show a recording session records (COUNT-IN while it
-   counts in, FINISHING while its last take is written); nothing without
-   one (performance recording PR-R). Only the show clock's tick says when
-   a count-in is over, so the label picks its text by it."
   [{:keys [fx/context]}]
   (let [{:keys [state name] :as status} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
@@ -127,10 +115,6 @@
             :managed (some? status)}}))
 
 (defn- back-to-show
-  "Back to show (Re-Enable Automation, performance recording 04 §7.7):
-   enabled while an operator's input has handed a playing show's recorded
-   look and bed back to the live vibe, or a fader move its curve back to
-   the live fader."
   [{:keys [fx/context]}]
   (let [overridden? (fx/sub-ctx context subs/automation-overridden?)]
     {:fx/type :button
@@ -144,10 +128,6 @@
      :on-action {:event/type :automation/re-enable}}))
 
 (defn- header
-  "The current vibe in its colour, its energy, the lock, whether it may
-   reach the audience, a recording session, Back to show, the tempo, what a
-   learn waits for, auto-advance (its AUTO switch and countdown) and the
-   show lock; a flash over it on each vibe change."
   [{:keys [fx/context]}]
   (let [{vibe-name :name :keys [color energy rotation learning]} (fx/sub-ctx context subs/vibe-header)
         locked? (= :locked rotation)
@@ -210,9 +190,6 @@
               :style-class "vibe-header-flash"}}]}))
 
 (defn- status-line
-  "Whether the output streams and which MIDI controllers are connected; and
-   an effect cell the vibe left off because it can reach the crowd (zones
-   plan Z5)."
   [{:keys [fx/context]}]
   (let [{:keys [status-text]} (fx/sub-ctx context subs/connection-status)
         devices (fx/sub-ctx context subs/midi-connected-devices)

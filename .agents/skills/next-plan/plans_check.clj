@@ -1,23 +1,3 @@
-;; Checks each plan's header against git, so next-plan can read one table
-;; before it reads any plan's prose. Run it from the repo root:
-;;
-;;   clj -M .agents/skills/next-plan/plans_check.clj
-;;
-;; For each doc in plans/ with a **Status:** line, and each entry doc or
-;; top-level plan file without one, it prints:
-;; - the status word, with ✗ when the line starts with a word not in
-;;   status-words;
-;; - how many commits HEAD is past its **Last verified against:** commit;
-;; - each **Depends on:** target (<folder-slug>/<id> or a plans/ path):
-;;   present, with the target's own status; deleted, which means done
-;;   (git show <sha>^:<path> reads it); or missing;
-;; - Superseded-by and needed-by, worked out from the one direction a header
-;;   stores (Supersedes, Depends on).
-;; Then, per plan, the unmerged branches named after it (its slug: the folder
-;; name without the date) and its untracked or changed files, and a list of
-;; warnings: missing targets, a Supersedes whose target isn't marked
-;; Superseded, unknown commits, untracked plan files.
-;; It only warns: the exit status is 0 unless git fails.
 (require '[clojure.java.io :as io]
          '[clojure.java.shell :as shell]
          '[clojure.string :as str])
@@ -46,16 +26,11 @@
 (defn- quote-re [s]
   (java.util.regex.Pattern/quote s))
 
-;; ---------------------------------------------------------------------------
-;; Headers
-
 (def ^:private field-re #"\*\*([A-Z][A-Za-z /-]{1,40}):\*\*")
 
 (def ^:private sha-re #"\b[0-9a-f]{7,40}\b")
 
 (defn- fields-in-line
-  "[label {:value :line}] for each **Label:** in line. A value runs to the
-   next label on the same line."
   [^String line n]
   (let [m (re-matcher field-re line)
         found (loop [acc []]
@@ -68,8 +43,6 @@
                  found)))
 
 (defn- header
-  "{label {:value :line}} from a doc's header: the lines before its first
-   ## heading, at most the first 12."
   [lines]
   (->> lines
        (take 12)
@@ -82,7 +55,6 @@
   (str/replace s #"^[\s*_`]+" ""))
 
 (defn- status-word
-  "The status word value starts with, or nil when it starts with another word."
   [value]
   (let [v (strip-marks value)]
     (some #(when (re-find (re-pattern (str "(?i)^" (quote-re %) "(?![A-Za-z-])")) v) %)
@@ -90,9 +62,6 @@
 
 (defn- first-word [value]
   (first (str/split (strip-marks value) #"[\s.,;:(*`]+")))
-
-;; ---------------------------------------------------------------------------
-;; Plans in the tree and in git
 
 (defn- rel [path]
   (str/replace (str path) "\\" "/"))
@@ -104,7 +73,6 @@
        sort))
 
 (defn- top-entry
-  "plans/<folder> or plans/<file>.md: the plan a path under plans/ belongs to."
   [path]
   (second (re-find #"^(plans/[^/]+)" path)))
 
@@ -115,7 +83,6 @@
       (str/replace #"^\d{4}-\d{2}-\d{2}-" "")))
 
 (defn- deletions
-  "[commit file] for every file git deleted under plans/, newest first."
   []
   (loop [[line & more] (str/split-lines (git "log" "--no-renames" "--diff-filter=D" "--name-only"
                                              "--format=@%h" "--" "plans"))
@@ -128,8 +95,6 @@
       :else (recur more commit (conj acc [commit line])))))
 
 (defn- names-doc?
-  "Whether file is the doc a short link names: plans/x/04 names
-   plans/x/04-name.md."
   [path file]
   (let [i (str/last-index-of path "/")]
     (boolean
@@ -140,8 +105,6 @@
             (or (str/starts-with? f (str n "-")) (str/starts-with? f (str n "."))))))))
 
 (defn- deleted-in
-  "The newest commit that deleted path, a file under it or the doc a short
-   link names, when path is gone."
   [deleted path]
   (when-not (.exists (io/file path))
     (some (fn [[commit file]]
@@ -150,8 +113,6 @@
           deleted)))
 
 (defn- entry-doc
-  "The doc that opens a plan: plans/<file>.md itself, or a folder's
-   00-*.md or README.md."
   [entry]
   (if (str/ends-with? entry ".md")
     entry
@@ -164,15 +125,11 @@
                (str entry "/")))))
 
 (defn- read-docs
-  "{:path :header} for each doc with a Status line, and each entry doc."
   []
   (vec (for [path (md-files "plans")
              :let [h (header (str/split-lines (slurp path)))]
              :when (or (contains? h "Status") (= path (entry-doc (top-entry path))))]
          {:path path :header h})))
-
-;; ---------------------------------------------------------------------------
-;; Depends on and Supersedes
 
 (def ^:private target-re
   #"(?<![A-Za-z0-9_./-])(plans/[A-Za-z0-9_./-]+|\d{4}-\d{2}-\d{2}-[a-z0-9-]+(?:\.md)?(?:/[A-Za-z0-9_.-]+)?|[a-z][a-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)")
@@ -186,8 +143,6 @@
      :explicit? (boolean (or (str/starts-with? token "plans/") (re-find #"^\d{4}-" token)))}))
 
 (defn- find-entry
-  "plans/<name> for a folder or top-level file, present or deleted, by its
-   name or slug. The newest wins when two share a slug."
   [entries name]
   (or (some #{(str "plans/" name) (str "plans/" name ".md")} entries)
       (->> entries (filter #(= name (slug %))) sort last)))
@@ -196,9 +151,6 @@
   (subs path (inc (str/last-index-of path "/"))))
 
 (defn- doc-for-id
-  "The doc in a present folder an id names: a doc number or file name (04,
-   04-phase4.md), a doc whose file name holds the id (z3 in
-   05-phase-z3-routing-core.md), or the first doc whose text has it."
   [entry id]
   (let [docs (md-files entry)
         in-name (re-pattern (str "(?i)(?:^|[-.])" (quote-re id) "(?:[-.]|$)"))
@@ -209,9 +161,6 @@
         (some #(when (re-find in-text (slurp %)) %) docs))))
 
 (defn- resolve-target
-  "A Depends on target with its :state (:present, :deleted, :no-id or
-   :missing), or nil for a token that names no plan and needn't (strict?
-   is false: the line is prose, not the template's list)."
   [{:keys [entries deleted]} strict? {:keys [folder id explicit?] :as t}]
   (let [entry (find-entry entries folder)]
     (cond
@@ -226,10 +175,6 @@
               (assoc t :state :no-id :entry entry)))))
 
 (defn- depends-on
-  "{doc :none or [target …]} for each doc with a Depends on line. A line in
-   the template's form (a comma-separated list of ids) is read strictly:
-   every id must name a plan. In a prose line only plans/ paths, dated
-   folder names and known slugs count."
   [{:keys [docs] :as ctx}]
   (into {}
         (for [{:keys [path header]} docs
@@ -255,9 +200,6 @@
       :else {:path p :state :missing})))
 
 (defn- supersession
-  "{:from doc :path :state :by?} for each plans/ path in a Supersedes field,
-   or in a Superseded status. :by? is the other direction: from is the old
-   doc."
   [{:keys [docs] :as ctx}]
   (concat
    (for [{:keys [path header]} docs
@@ -276,18 +218,13 @@
      (assoc (path-state ctx p) :from path :line line :by? true))))
 
 (defn- reverse-edges
-  "{doc [from …]}: the docs whose edges reach doc."
   [edges]
   (reduce (fn [m {:keys [from doc]}] (update m doc (fnil conj []) from)) {} edges))
-
-;; ---------------------------------------------------------------------------
-;; Commits, branches and local files
 
 (defn- verified-sha [{:keys [header]}]
   (some->> (get-in header ["Last verified against" :value]) (re-find sha-re)))
 
 (defn- drift
-  "{sha {:behind n :ancestor? b}, or {:unknown? true} when git doesn't know it}."
   [docs]
   (into {}
         (for [sha (distinct (keep verified-sha docs))]
@@ -297,8 +234,6 @@
                  {:unknown? true})])))
 
 (defn- unmerged-branches
-  "{branch [plan …]}: each branch not merged into base, with the plans whose
-   slug its name holds as whole words (the longest slug wins)."
   [present base]
   (into (sorted-map)
         (for [b (git-lines "branch" "--no-merged" base "--format=%(refname:short)")
@@ -308,14 +243,10 @@
           [b (filterv #(= longest (count (slug %))) hits)])))
 
 (defn- local-files
-  "{:path :untracked? :plan} for each untracked or changed file under plans/."
   []
   (for [l (git-lines "status" "--porcelain=v1" "--untracked-files=all" "--" "plans")
         :let [p (str/replace (subs l 3) #"^\"|\"$" "")]]
     {:path p :untracked? (= "??" (subs l 0 2)) :plan (top-entry p)}))
-
-;; ---------------------------------------------------------------------------
-;; Report
 
 (defn- short-doc [path]
   (str/replace path #"^plans/" ""))

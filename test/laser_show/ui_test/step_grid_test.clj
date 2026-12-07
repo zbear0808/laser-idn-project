@@ -43,8 +43,6 @@
 (def ^:private cue-title "Step Grid — Cue A1 \"Beams\" · Zone pattern")
 
 (defn- grid-on-a1!
-  "The cue at A1, \"Beams\", with a new grid (8 steps at 2 a beat over A
-   and B, Alternate), extra merged into its params."
   ([] (grid-on-a1! {}))
   ([extra]
    (events/write-state! #(-> %
@@ -68,7 +66,6 @@
   (ui/on-fx-thread #(str/trim (str/replace (str (.getText i)) #"^✓ " ""))))
 
 (defn- fire-menu-item!
-  "Fire the item whose text (without its tick) is text, among items."
   [items text]
   (let [item (some #(when (= text (item-text %)) %) items)]
     (is (some? item) (str "an item " (pr-str text) " in " (mapv item-text items)))
@@ -77,7 +74,6 @@
       (ui/sync-fx!))))
 
 (defn- context-items
-  "The context menu items of the control at selector."
   [selector]
   (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^Control (ui/query selector))))))
 
@@ -92,8 +88,6 @@
 (defn- body ^Node [] (ui/query "#step-grid-body"))
 
 (defn- text-anywhere
-  "The text of the first Labeled at selector in any window (query looks in
-   the topmost only)."
   [selector]
   (let [nodes (ui/query-all selector)]
     (ui/on-fx-thread #(some (fn [n] (when (instance? Labeled n) (.getText ^Labeled n))) nodes))))
@@ -104,8 +98,6 @@
 (defn- lit-cell? [row step] (contains? (cell-classes row step) "step-cell-on"))
 
 (defn- fire-grid!
-  "One primary-button mouse event at the grid body's local (x, y), as a real
-   mouse sends it (headless, a robot drag loses its button)."
   [event-type x y]
   (let [^Node node (body)]
     (ui/on-fx-thread
@@ -119,14 +111,10 @@
     (ui/sync-fx!)))
 
 (defn- cell-centre
-  "The local centre of cell [row step] in the grid body."
   [row step]
   [(* (+ step 0.5) step-grid/cell-w) (* (+ row 0.5) step-grid/cell-h)])
 
 (defn- key!
-  "A key pressed while the grid has the focus, with :shift? or :shortcut? (⌘
-   on macOS, Ctrl elsewhere): fired at the body, as the headless robot can't
-   hold a modifier."
   [code & {:keys [shift? shortcut?]}]
   (let [meta? (and shortcut? (= KeyCode/COMMAND (ui/shortcut-key-code)))
         ctrl? (and shortcut? (not meta?))]
@@ -134,9 +122,6 @@
     (ui/sync-fx!)))
 
 (defn- cursor [] (get-in (app-state) [:ui :dialogs :step-grid-editor :cursor]))
-
-
-;; Opening it (Z6-Q5 A: its own window)
 
 (deftest opens-from-a-cue-pattern-test
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
@@ -194,13 +179,7 @@
       (fire-grid! MouseEvent/MOUSE_RELEASED x y))
     (ui/wait-for! #(= [A B] (first (:steps (cell-params)))))))
 
-
-;; The pattern it opened on (reactivity plan 05): the window follows the
-;; pattern's id, never the place it had in its cell
-
 (defn- chip
-  "The chip button that says text (an editor's Visual | Numeric), in any
-   window."
   ^ButtonBase [text]
   (let [nodes (ui/query-all ".chip")]
     (ui/on-fx-thread #(some (fn [n] (when (and (instance? ButtonBase n) (= text (.getText ^Labeled n))) n)) nodes))))
@@ -261,9 +240,6 @@
       (fire! "#step-grid-close")
       (ui/wait-for! #(not (window-open? title))))))
 
-
-;; The mouse
-
 (deftest click-toggles-a-cell-test
   (grid-on-a1!)
   (open-grid! cue-target)
@@ -285,7 +261,6 @@
   (open-grid! cue-target)
   (testing "a press on an unlit cell lights every cell the drag crosses (Z6-Q3 A)"
     (let [depth (count (get-in (app-state) [:history :undo-stack]))]
-      ;; 3 rows of 9 steps: the body's centre is row B, step 5 (index 4)
       (ui/fire-drag! (body) (* 3 step-grid/cell-w) 0)
       (ui/wait-for! #(= [[] [] [] [] [B] [B] [B] [B] []] (steps)))
       (is (= (inc depth) (count (get-in (app-state) [:history :undo-stack]))) "one drag, one undo step")
@@ -316,12 +291,7 @@
     (testing "and ⇧⌘Z redoes it"
       (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [A] []] (steps))))))
 
-
-;; A press is one gesture (reactivity plan 16)
-
 (defn- record-dispatches!
-  "(f) with every event the views send through events/dispatch! recorded
-   in sent too (the grid body's are), still dispatched."
   [sent f]
   (let [dispatch events/dispatch!]
     (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
@@ -332,15 +302,11 @@
 (defn- open-press [] (get-in (app-state) [:history :transaction :gesture-id]))
 
 (defn- grid-stage
-  "The step grid's window, while it shows."
   ^Stage []
   (ui/on-fx-thread #(some (fn [^Window w] (when (and (instance? Stage w) (.isShowing w) (= cue-title (.getTitle ^Stage w))) w))
                           (vec (Window/getWindows)))))
 
 (defn- lose-window-focus!
-  "What the OS does when another window takes the focus: stage's focused
-   goes false. Headless, every stage keeps it, so this is the platform's
-   own setter (com.sun.javafx.stage.WindowHelper)."
   [^Stage stage]
   (ui/on-fx-thread
    #(let [setter (.getMethod (Class/forName "com.sun.javafx.stage.WindowHelper") "setFocused"
@@ -382,7 +348,6 @@
   (let [sent (atom [])
         ends #(filterv (fn [e] (= :step-grid/paint-end (:event/type e))) @sent)
         held! (fn [row step]
-                ;; Pressed on [row step] and dragged onto the next cell; no release
                 (let [[x y] (cell-centre row step)]
                   (fire-grid! MouseEvent/MOUSE_PRESSED x y)
                   (fire-grid! MouseEvent/MOUSE_DRAGGED (first (cell-centre row (inc step))) y)
@@ -442,9 +407,6 @@
         "six presses, six steps")
     (is (= [[A B C] [A B C] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
 
-
-;; The keys
-
 (deftest ^:os-specific keyboard-moves-and-toggles-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! cue-target)
@@ -482,9 +444,6 @@
     (key! KeyCode/LEFT)
     (key! KeyCode/UP)
     (ui/wait-for! #(= [0 0] (cursor)))))
-
-
-;; The toolbar
 
 (deftest length-buttons-test
   (grid-on-a1!)
@@ -570,9 +529,6 @@
     (key! KeyCode/V :shortcut? true)
     (ui/wait-for! #(= (vec (take 8 (cycle [[A] [B]]))) (:steps (cell-params))))))
 
-
-;; The rows (08 §7)
-
 (deftest rows-say-where-they-go-test
   (grid-on-a1! {:zones [A B C]})
   (open-grid! cue-target)
@@ -621,14 +577,9 @@
       (is (= #{[:zone/a :zone/b :zone/c] [:lane/lasers]} (set @lanes)) "the grid's rows, and the pattern's lane: never params")
       (is (every? vector? @lanes)))))
 
-
-;; The playhead and the pattern window's small grid (08 §7)
-
 (def ^:private grid-id #uuid "00000000-0000-0000-0000-00000000a6a1")
 
 (defn- playhead-columns
-  "The columns the playhead canvas lights: those whose middle isn't the
-   snapshot's white."
   []
   (let [w (long (ui/on-fx-thread #(.getWidth ^javafx.scene.canvas.Canvas (ui/query "#step-grid-playhead"))))
         px (ui/node-pixels "#step-grid-playhead")
@@ -657,7 +608,6 @@
             (ui/wait-for! #(= (str "Step " (inc (mod s0 8)) " of 8") (ui/node-text "#step-grid-now")))
             (ui/wait-for! #(= [(mod s0 8)] (playhead-columns)))))
         (testing "and follows the clock"
-          ;; 0.75 s on (the clock skips a jump of more than 1 s): 1.5 beats
           (reset! at-ms 750)
           (ui/wait-for! #(and (step) (pos? (mod (step) 8))))
           (let [s1 (step)]
@@ -687,8 +637,6 @@
   (ui/wait-for! #(lit-cell? 2 2)))
 
 (deftest ^:os-specific keys-reach-the-grid-through-its-window-test
-  ;; Keyboard plan 03: real key presses, through the window's scene, with the
-  ;; focus on the grid body (key! above fires them at the body)
   (let [robot (ui/robot)
         push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array KeyCode codes)) (ui/sync-fx!))
         playing? #(true? (get-in (app-state) [:playback :playing?]))]

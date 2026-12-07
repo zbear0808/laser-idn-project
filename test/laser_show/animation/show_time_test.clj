@@ -30,15 +30,11 @@
          extra))
 
 (def ^:private tl
-  "The show the timeline cases play: a timeline is a library show, played by
-   :timeline/* events under its key TL (plans/2026-11-25-timeline-shows@f4086ea1 05
-   §8.1)."
   #uuid "00000000-0000-0000-0000-0000000000a0")
 
 (def ^:private TL (shows/play-key tl))
 
 (def ^:private doc-id
-  "The show open in init!'s state (reactivity plan 20's [:project :document-id])."
   #uuid "00000000-0000-0000-0000-00000000d0c1")
 
 (defn- init!
@@ -58,12 +54,10 @@
   (state/get-raw-state))
 
 (defn- step
-  "One step at now-ms with app state as it is now: {:runtime :reports}."
   ([runtime now-ms] (step runtime now-ms nil))
   ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) {:mtc mtc-pos} now-ms)))
 
 (defn- run-at
-  "The runtime after stepping at each of now-mss in turn."
   [runtime & now-mss]
   (reduce #(:runtime (step %1 %2)) runtime now-mss))
 
@@ -82,7 +76,6 @@
 (def ^:private tick-ms (/ 1000.0 60))
 
 (def ^:private start (show-time/step show-time/initial-runtime {} nil 0.0))
-
 
 (deftest new-run-starts-at-its-start-beat-test
   (init! {[0 0] circle} {tl (timeline {})})
@@ -145,7 +138,6 @@
       (is (close? 3.0 (beats (run-at rt 1000.0) TL)) "resumed from where it paused"))))
 
 (deftest a-paused-show-made-shorter-moves-to-its-new-end-test
-  ;; However it gets shorter, the next tick reads its new length
   (init! {} {tl (timeline {})})
   (handle! {:event/type :timeline/play :show-id tl :from 10.0})
   (handle! {:event/type :timeline/pause :show-id tl})
@@ -190,7 +182,6 @@
       (is (close? (+ 9.0 (/ 2.0 30)) (beats rt2 TL)) "the same intent again: a seek applies once"))))
 
 (defn- with-runs
-  "The runtime with each triggered cell's run set to timing (merged)."
   [runtime cell->timing]
   (reduce-kv (fn [rt cell timing] (update-in rt [:runs (run-id cell)] merge timing))
              runtime cell->timing))
@@ -335,23 +326,15 @@
       (is (= vibe-sent (:vibe-sent rt1) (:vibe-sent rt2)))))
   (is (= [{} {}] ((juxt :sent :vibe-sent) show-time/initial-runtime)) "a reset runtime has both, empty"))
 
-
-;; An end names the position that ended, and Stop stays in force
-;; (plans/2026-11-23-cljfx-reactivity/03@385b6bac §7, §8)
-
 (def ^:private short-timeline
-  "A timeline 0.25 beats long: 125 ms at 120 BPM."
   (timeline {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                       :timeline/start 0.0 :timeline/duration 0.25}]}))
 
 (defn- ended
-  "The end the show clock reports of run at cell, at the position the
-   restart and seek request ids name."
   [cell run restart seek]
   {:event/type :show-clock/cue-ended :cell cell :run run :position-ids {:restart restart :seek seek}})
 
 (defn- transport
-  "App state's transport now, as plan 03 §7 writes it: [playing? {cell run} active-cell]."
   []
   (let [{:keys [playing? active-cues active-cell]} (:playback (state/get-raw-state))]
     [playing? (update-vals active-cues :run) active-cell]))
@@ -467,11 +450,7 @@
       (run! handle! reports)
       (is (= [false {} nil] (transport))))))
 
-
-;; Vibe mode's decay (plans/2026-11-18-vibe-mode/01@f4139d43 §7 "The clock's side")
-
 (defn- init-vibes!
-  "The starter cue chains and vibes, HIT not tapping the tempo."
   []
   (state/init-state! (-> (domains/build-initial-state)
                          (starter/apply-starter-cue-chains)
@@ -484,7 +463,6 @@
   (get-in (state/get-raw-state) [:vibe-runtime :voices :hit]))
 
 (defn- ticks
-  "The runtime after ticks 0 to n at 1/60 s, and the last tick's reports."
   [n]
   (let [rt (apply run-at (:runtime start) (map #(* % tick-ms) (range n)))]
     (step rt (* n tick-ms))))
@@ -526,35 +504,23 @@
         (is (true? (:ended? (get-in rt'' [:runs run]))) "it ends at its beat")
         (is (= [{:event/type :show-clock/cue-ended :cell cell :run run :position-ids {:restart nil :seek nil}}] reports))))))
 
-;; Following timecode (plans/2026-11-23-cljfx-reactivity/15@385b6bac §7, §8): an
-;; episode belongs to one show and one version of its cue, and a report
-;; applies only while the owner it found is still there
-
 (def ^:private C [2 0])
 (def ^:private B [1 0])
 
 (def ^:private cs #uuid "00000000-0000-0000-0000-0000000000c0")
 
 (def ^:private CS
-  "C as a show: where a case edits or plays C with :timeline/* events, which
-   address only shows. C itself is a grid cell, as an older file's timeline
-   cell still is, for the cases the grid's own events reach."
   (shows/play-key cs))
 
 (def ^:private follower
-  "15 §7's cue: beat 0 at 3,600 s, locked at 120 BPM, 64 beats."
   (timeline {:timeline/chase :mtc :timeline/tc-start 3600.0 :timeline/tempo-bpm 120.0 :timeline/length 64.0}))
 
 (def ^:private ms 1000000)
 
 (def ^:private qf-decoder
-  "01:00:05:12 at 25 fps, as 8 quarter-frames 10 ms apart from 0 ms: anchored
-   at 3,605.55 s (the value and the forward 1.75 frames) when the last
-   arrives, at 70 ms."
   (mtc-test/feed mtc/initial-decoder [0x0c 0x10 0x25 0x30 0x40 0x50 0x61 0x72] 25 0))
 
 (defn- mtc-at
-  "Where decoder (qf-decoder) has timecode t ms after its first quarter-frame."
   ([t] (mtc-at qf-decoder t))
   ([decoder t] (mtc/position decoder (long (* t ms)) nil)))
 
@@ -573,8 +539,6 @@
 (defn- marker [k] {:chasing? true :timeline? true :chase-id k})
 
 (defn- on-report
-  "The On the clock sends for episode k at cell: the cue's version, the owner
-   it found there and the episode's start authority."
   [cell version owner k start]
   {:event/type :show-clock/chase :cell cell :active? true :document-id doc-id
    :source-version version :expected-owner owner :chase-id k :start start})
@@ -584,22 +548,17 @@
    :source-version version :expected-owner owner})
 
 (defn- deliver!
-  "App state after the show clock's reports, handled while the clock is at
-   runtime rt (what :show-clock/read reads)."
   [rt reports]
   (with-redefs [show-time/!runtime (atom rt)]
     (run! events/event-handler reports))
   (state/get-raw-state))
 
 (defn- follow!
-  "Follow Timecode switched on or off for the show playing at k, as the
-   inspector does."
   [k on?]
   (handle! {:event/type :timeline/apply-op :show-id (shows/key-show-id k)
             :op {:op :set-chase :source (when on? :mtc)}}))
 
 (defn- drawn
-  "How often each cell is drawn at rt with app state as it is now."
   [rt]
   (frequencies (map :cell (show-time/active-runs (state/get-raw-state) rt))))
 
@@ -668,9 +627,6 @@
       (is (close? 2.0 (beats rt [0 0])) (str (pr-str bad) ": 1 s at domains/default-bpm, 120"))
       (is (close? 2.0 (get-in rt [:global :accumulated-beats])) (pr-str bad)))))
 
-
-;; Moved from frame_service_test (they called update-timing-accumulators!)
-
 (deftest timeline-cue-stops-at-end-test
   (init! {} {tl (timeline {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
                                     :effects [] :timeline/start 0.0 :timeline/duration 4.0}]})})
@@ -693,8 +649,6 @@
       "1 s at the locked 60 BPM = 1 beat, not 3"))
 
 (deftest a-malformed-cue-stops-only-itself-test
-  ;; A hand-edited or foreign file can hold any value, and the step does
-  ;; arithmetic on a cue's every tick
   (let [odd #uuid "00000000-0000-0000-0000-0000000000a9"
         ODD (shows/play-key odd)
         play-both! (fn [odd-show]
@@ -783,7 +737,6 @@
     (is (empty? (:chase rt)))))
 
 (deftest chase-takes-over-a-playing-cue-test
-  ;; Locked at the global 120 BPM: a show needs one to follow timecode (TS-6)
   (testing "a cue playing when Follow is switched on stops when no timecode runs"
     (init! {} {tl (timeline {:timeline/length 64.0 :timeline/tempo-bpm 120.0})})
     (handle! {:event/type :timeline/play :show-id tl :from 2.0})
@@ -821,7 +774,6 @@
 (deftest active-runs-keep-the-intents-order-test
   (init! {[0 0] circle [1 0] circle [2 0] circle})
   (doseq [col [1 0 2]] (handle! {:event/type :grid/trigger-cell :col col :row 0}))
-  ;; [2 0]'s chain loses its items while it plays
   (state/swap-state! assoc-in [:chains :cue-chains [2 0] :items] [])
   (let [state (state/get-raw-state)
         rt (run-at (:runtime start) 0.0)]
@@ -837,9 +789,6 @@
       (handle! {:event/type :grid/trigger-cell :col 3 :row 0})
       (is (some? (run-id [3 0])))
       (is (not-any? #{[3 0]} (map :cell (show-time/active-runs (state/get-raw-state) rt)))))))
-
-
-;; Tap reactions: the pulse clock and its stamps (plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 
 (deftest step-stamps-pulses-test
   (init-vibes!)
@@ -886,14 +835,7 @@
       (handle! {:event/type :transport/retrigger})
       (is (= stamps (:pulses (run-at rt1 1250.0 1500.0)))))))
 
-
-;; Following timecode, continued: what an edit, Stop and a later report do
-;; (plans/2026-11-23-cljfx-reactivity/15@385b6bac §7 examples 2-5, §8)
-
 (defn- b-and-c-playing!
-  "B's circle triggered, then C's follower taken by timecode at 3,605.55 s
-   (example 2's C:k1, B:b): the runtime of that tick. c is where the
-   follower is: the grid cell C, or a show's key (CS)."
   ([] (b-and-c-playing! C))
   ([c]
    (if (shows/play-key? c)
@@ -905,8 +847,6 @@
      rt)))
 
 (deftest follow-off-and-replace-prune-chase-test
-  ;; The follower as a show: these cases edit and play it with :timeline/*
-  ;; events
   (let [rt1 (b-and-c-playing! CS)
         k1 (chase-id rt1 CS)
         b (run-id B)
@@ -973,8 +913,6 @@
             (is (nil? (version CS)))))))))
 
 (deftest clear-paste-and-move-prune-chase-test
-  ;; The follower as a grid cell (an older file's timeline cell): these
-  ;; cases change it with the grid's own events
   (let [rt1 (b-and-c-playing!)
         k1 (chase-id rt1 C)
         b (run-id B)
@@ -1036,7 +974,6 @@
 
 (deftest stale-chase-off-cannot-retire-a-restart-test
   (init! {} {cs (timeline {:timeline/length 64.0 :timeline/tempo-bpm 120.0})})
-  ;; As the start-timeline trigger does (handlers/triggers.clj)
   (handle! {:event/type :timeline/play :show-id cs})
   (let [r1 (run-id CS)
         rt0 (run-at (:runtime start) 0.0)
@@ -1187,9 +1124,6 @@
               (is (= playback (:playback (state/get-raw-state)))))))))))
 
 (deftest a-press-stops-a-chased-cue-until-timecode-enters-again-test
-  ;; Follow-up B7, decided as "stop until timecode re-enters". Before, a
-  ;; press on a cue following running timecode took its marker out, and the
-  ;; clock's next On put it back: it couldn't be turned off
   (let [rt1 (b-and-c-playing!)
         k1 (chase-id rt1 C)
         b (run-id B)
@@ -1256,24 +1190,16 @@
           (handle! event)
           (is (= {} (stopped-for)) label))))))
 
-
-;; Shows play under [:show id] beside the grid's cells
-;; (plans/2026-11-25-timeline-shows/03@f4086ea1 §8, §10): the same runs, ends, chase
-;; and reports, the cue from [:chains :shows id]
-
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
 (def ^:private S1 [:show u1])
 (def ^:private S2 [:show u2])
 
 (defn- start-show!
-  "Show key k started as run r, as cue-timing/activate-cue writes it."
   [k r opts]
   (state/swap-state! update :playback cue-timing/activate-cue k r opts))
 
 (defn- installed!
-  "Show u1, following timecode, taken by it at 3,605.55 s and installed:
-   [runtime k1]."
   []
   (init! {} {u1 follower})
   (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
@@ -1391,8 +1317,6 @@
         (is (= [false {} nil] (transport)))))))
 
 (deftest a-stopped-show-stays-stopped-until-timecode-enters-again-test
-  ;; As a grid press stops a chased cue (events.handlers.grid stop-chase):
-  ;; [:playback :chase-stopped] is keyed by the playback key, a show's too
   (let [[rt1 k1] (installed!)
         stopped-for #(get-in (state/get-raw-state) [:playback :chase-stopped])]
     (state/swap-state! #(-> %
@@ -1421,12 +1345,7 @@
           (is (= {} (stopped-for)) "the show's stop is over")
           (is (= {S1 1} (drawn rt3))))))))
 
-
-;; Timecode on and off (plans/2026-11-25-timeline-shows/07@f4086ea1 §8, S4)
-
 (deftest turned-off-show-stops-next-tick-test
-  ;; Trace 1: u1 plays [3600, 3632) under timecode, u2 follows at [3632,
-  ;; 3664); an edit that makes u1 overlap u2 turns u1's timecode off
   (init! {} {u1 follower u2 (assoc follower :timeline/tc-start 3632.0)})
   (let [{rt1 :runtime reports1 :reports} (step (:runtime start) 70.0 (mtc-at 70))
         k1 (chase-id rt1 S1)]
@@ -1448,8 +1367,6 @@
         (is (= [] reports2))))))
 
 (deftest looping-show-chases-without-looping-test
-  ;; 16 beats at 120 BPM from 0 s, looping over its first 4 beats: the chase
-  ;; plays it straight through [0, 16) beats, [0, 8) s
   (init! {} {u1 (timeline {:timeline/chase :mtc :timeline/tc-start 0.0 :timeline/tempo-bpm 120.0
                            :loop {:enabled? true :start 0.0 :duration 4.0}})})
   (let [rt6 (:runtime (step (:runtime start) 0.0 (running 6.0)))]
@@ -1460,8 +1377,6 @@
       (is (empty? (drawn rt8))))))
 
 (deftest global-beats-at-runs-the-last-tick-on-test
-  ;; What beat alignment with Link reads (input.link): the clock's beats at
-  ;; an instant on its own time base, System/nanoTime
   (let [t0 1000000000
         at-ms #(+ t0 (long (* % 1e6)))
         runtime (-> show-time/initial-runtime
@@ -1476,14 +1391,10 @@
     (is (nil? (show-time/global-beats-at runtime 120.0 (at-ms 4300.0))) "its last tick too old: the clock isn't running")
     (is (nil? (show-time/global-beats-at show-time/initial-runtime 120.0 (at-ms 0.0))) "before its first tick")))
 
-
-;; Following the CDJs (rekordbox plan R5)
-
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 (def ^:private opus {:title "Opus" :artist "Eric Prydz" :duration-ms 543000})
 
 (defn- cdj-show
-  "00 §7's show: bpm 128, anchor 120 ms, 512 beats, following the CDJs, for track."
   [track]
   (timeline {:timeline/chase :djlink :timeline/tempo-bpm 128.0 :show/anchor-ms 120
              :show/track track :timeline/length 512.0}))
@@ -1507,8 +1418,6 @@
 (defn- playing-at [ms] {:ms ms :at-ns t-ns :pitch 1.0 :playing? true})
 
 (defn- cdj-inputs
-  "The tick's inputs as the show clock reads them (show-time/djlink-inputs)
-   from app state, with positions read at t-ns."
   ([positions] (cdj-inputs positions nil))
   ([positions mtc-pos]
    {:mtc mtc-pos :djlink (show-time/djlink-inputs (state/get-raw-state) positions t-ns)}))
@@ -1587,7 +1496,6 @@
     (is (= {} (:chase (:runtime (step-cdj (:runtime start) 70.0 {:mtc (running 3700.0) :djlink nil})))))))
 
 (deftest driving-deck-switch-test
-  ;; Q-1: the master moves from deck 1 to deck 2, through the real handler
   (init! {} {da (cdj-show strobe) db (cdj-show opus)})
   (let [sid (random-uuid)
         decks-event (fn [ds] (handle! {:event/type :djlink/decks :session sid :mixer? false :decks ds}))
@@ -1612,9 +1520,6 @@
         (is (= [{DB nil} DB] ((juxt #(update-vals (:active-cues %) :run) :active-cell) (:playback (state/get-raw-state)))))))))
 
 (deftest a-malformed-follower-stops-only-itself-test
-  ;; A follower from a hand-typed or foreign file can hold text where the
-  ;; chase does arithmetic every tick: its timecode start, its length, its
-  ;; anchor in the track
   (let [failures (fn [reports] (filterv #(= :show-clock/run-failed (:event/type %)) reports))]
     (testing "review 03 #4, the chase: a timecode start typed as text goes dark and is reported by its key; the good follower beside it chases timecode"
       (init! {} {u1 follower u2 (assoc follower :timeline/tc-start "01:00:00:00")})
@@ -1668,14 +1573,9 @@
         (is (= [S1 S2] (map :cell (failures reports))))
         (is (= #{S1 S2} (set (keys (:failed rt)))))))))
 
-
-;; Recording (performance recording PR-R, 02-record.md §8 R1.3)
-
 (def ^:private b-show #uuid "00000000-0000-0000-0000-0000000000b1")
 
 (defn- b-state
-  "A pure state: show b-show (16 beats unless extra says), 120 BPM, intents
-   as given."
   [extra intents]
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 120.0)
@@ -1684,7 +1584,6 @@
       (assoc-in [:playback :playing?] true)))
 
 (defn- b-ticks
-  "runtime after ticks of 1000/60 ms from from-ms to to-ms on state."
   [runtime state from-ms to-ms]
   (reduce (fn [rt t] (:runtime (show-time/step rt state nil t)))
           runtime

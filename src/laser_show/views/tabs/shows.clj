@@ -18,15 +18,7 @@
            [javafx.scene.control TextField]
            [javafx.scene.input KeyCode KeyEvent]))
 
-
-;; The search field (06 §4.5, probe g)
-
-
 (defn- apply-query-text!
-  "The search field's text from the query, unless the user is typing in it
-   (its own text is newer than a render that lags the event queue: a bound
-   :text garbled typing in the probe, 06 P4), except an empty query
-   (Escape, ✕, Clear search), which always applies."
   [^TextField f text]
   (when (and (not= text (.getText f))
              (or (= "" text) (not (identical? f (some-> f .getScene .getFocusOwner)))))
@@ -38,8 +30,6 @@
    {:query-text (prop/make (mutator/setter apply-query-text!) lifecycle/scalar)}))
 
 (defn- search-key-filter
-  "Escape in a search field with text clears it, and goes no further; in an
-   empty one it goes on to Transport's Stop, as in any field."
   [e]
   (when (and (instance? KeyEvent e)
              (= KeyEvent/KEY_PRESSED (.getEventType ^KeyEvent e))
@@ -57,7 +47,6 @@
 (defn- scope-change [scope] {:event/type :shows/set-scope :scope scope})
 
 (defn- count-text
-  "\"12 shows\", \"3 of 12 shows · 2 on TC · 2 selected\"."
   [{:keys [total visible on-tc selected-visible]}]
   (str (if (= total visible) total (str visible " of " total))
        (if (= 1 total) " show" " shows")
@@ -65,9 +54,6 @@
        (when (pos? selected-visible) (str " · " selected-visible " selected"))))
 
 (defn- mtc-chip
-  "Incoming MIDI timecode: green while it runs, amber while it freewheels,
-   grey when there is none. It subscribes itself, so only it redraws as
-   timecode runs."
   [{:keys [fx/context]}]
   (let [{:keys [state text]} (fx/sub-ctx context subs/mtc-status)
         state (or state :stopped)]
@@ -82,7 +68,6 @@
                        "No MIDI timecode coming in")}}))
 
 (defn- header
-  "+ New Show, the search and its scope, the count and the MTC chip."
   [{:keys [fx/context]}]
   (let [{:keys [query scope]} (fx/sub-ctx context subs/show-table-ui)
         status (fx/sub-ctx context subs/show-table-status)]
@@ -134,7 +119,6 @@
                 {:fx/type mtc-chip}]}))
 
 (defn- tab-key-filter
-  "⌘F anywhere on the tab: the search field, all of its text selected."
   [e]
   (when (and (instance? KeyEvent e)
              (= KeyEvent/KEY_PRESSED (.getEventType ^KeyEvent e))

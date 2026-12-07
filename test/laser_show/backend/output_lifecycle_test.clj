@@ -34,8 +34,6 @@
 (def ^:dynamic *started* nil)
 
 (defn- with-fake-dac
-  "Each test streams to its own fake DAC; afterwards everything that arrived
-   is checked against the stream rules (idn-mock.wire/check)."
   [f]
   (let [fake (dac/start!)]
     (try
@@ -46,10 +44,6 @@
         (dac/stop! fake)))))
 
 (defn- stopping-every-engine
-  "Record every engine started during the test, and afterwards drain the
-   output runtime and stop every recorded engine, so a failing test can't
-   leave a sender running. The runtime is opened again for the next test,
-   and show time is reset."
   [f]
   (let [started (atom [])
         start! se/start!]
@@ -66,8 +60,6 @@
         (run! se/stop! @started)
         (output-runtime/open!)
         (output-errors/clear!)
-        ;; A test that ran the clock leaves its last tick behind, which the
-        ;; providers would call stale
         (show-time/reset-runtime!)))))
 
 (use-fixtures :each with-fake-dac stopping-every-engine)
@@ -92,7 +84,6 @@
   (dac/wait-for! #(= n (count (senders-lately))) 3000))
 
 (defn- settled?
-  "True once the output thread has nothing queued or running."
   []
   (not (:pending? (output-runtime/status))))
 
@@ -100,7 +91,6 @@
   (dac/wait-for! settled? 3000))
 
 (defn- closed-ports
-  "Source ports whose last two messages are a channel close and an RT close."
   ([] (closed-ports *dac*))
   ([fake]
    (->> (dac/messages fake)
@@ -114,19 +104,16 @@
         set)))
 
 (defn- every-sender-closed?
-  "True when every engine that sent a frame has sent its close pair."
   []
   (= (dac/senders *dac*) (closed-ports)))
 
 (defn- stop-streaming!
-  "Stop, and wait until the registry is empty and every sender has closed."
   []
   (dispatch! {:event/type :idn/stop-multi-streaming})
   (and (dac/wait-for! #(empty? (output-runtime/registry)) 3000)
        (dac/wait-for! every-sender-closed? 1000)))
 
 (defn- live-objects
-  "Threads, sockets and engines anywhere in app state (invariant 4)."
   []
   (filter #(or (instance? Thread %)
                (instance? DatagramSocket %)
@@ -134,17 +121,12 @@
           (tree-seq coll? seq (state/get-raw-state))))
 
 (defn- slowed-start!
-  "se/start! (the fixture's recording one) after a delay of ms, delivering
-   entered when the first call begins."
   [ms entered]
   (let [start! se/start!]
     (fn [engine]
       (deliver entered true)
       (Thread/sleep (long ms))
       (start! engine))))
-
-
-;; Start and stop
 
 (deftest start-streams-every-enabled-projector-test
   (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 false)})
@@ -176,9 +158,6 @@
       (is (every? #(= (:channel-id %) (:service-id %)) configs)
           "the config names the projector's service on its channel")))
   (is (stop-streaming!)))
-
-
-;; The races of probes p4-p7
 
 (deftest double-start-gives-one-sender-per-projector-test
   (init-with-projectors! {:a (projector 1 true)})
@@ -252,8 +231,6 @@
                                   (deliver snapshot-taken true)
                                   (Thread/sleep 300)
                                   (handle event))]
-      ;; An event that took its state snapshot before Stream was handled, and
-      ;; writes it back after the engines started
       (let [other (future (dispatch! {:event/type :timing/set-bpm :bpm 128.0}))]
         (is (deref snapshot-taken 3000 false))
         (dispatch! {:event/type :idn/start-multi-streaming})
@@ -263,9 +240,6 @@
   (is (empty? (live-objects)) "app state never holds a thread, socket or engine")
   (is (stop-streaming!) "Stop still reaches it")
   (is (dac/quiet? *dac* 300)))
-
-
-;; Projector edits while streaming
 
 (deftest host-edit-restarts-the-engine-test
   (let [other (dac/start!)]
@@ -321,11 +295,7 @@
     (is (= ports (senders-lately))))
   (is (stop-streaming!)))
 
-
-;; Failures
-
 (defn- unresolvable
-  "A target-address! that fails for host as a DNS lookup would."
   [host]
   (let [resolve! @#'idn-driver/target-address!]
     (fn [engine]
@@ -445,8 +415,6 @@
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
           heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
-          ;; As multi-engine/show-frame makes them: the guard, then the laser's
-          ;; projector effects, and the record counted again when they changed the count
           decimated (effects/apply-effect-chain thinned {:effects [{:id (random-uuid) :effect-id :decimate :enabled? true
                                                                      :params {:kpps 25 :fps 30}}]})
           frames {:a (with-meta decimated {:fit (assoc (fit-guard/recount record (count decimated)) :regions 0)})
@@ -464,7 +432,6 @@
           (is (not (contains? (:load (status :b)) :effect-points)))
           (is (= 240 (lw/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before (Q-Z3-4 A)")
           (is (stop-streaming!)))))))
-
 
 (deftest safety-error-shows-in-status-test
   (init-with-projectors! {:a (projector 1 true)})
@@ -503,9 +470,6 @@
           (is (stop-streaming!))))
       (finally
         (output-errors/ok! [:calibration :a])))))
-
-
-;; Each engine on its own thread (invariant 6); stop signals all first (invariant 7)
 
 (deftest slow-projector-does-not-delay-others-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
@@ -611,10 +575,6 @@
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
     (state/swap-state! assoc-in [:chains :cue-chains [0 0]]
-                       ;; Turning at constant speed, 0.75° a tick for 8 s: every tick's
-                       ;; frame differs, so a frame's samples name its tick. A sine
-                       ;; wouldn't do: it is symmetric about its peak and trough, so two
-                       ;; ticks half a beat apart can send the same frame
                        {:destination-zone {:zone-group-id :all}
                         :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
                                  :effects [{:id (random-uuid) :effect-id :rotation :enabled? true
@@ -648,9 +608,6 @@
       (se/stop-all! engines)
       (is (< (/ (- (System/nanoTime) t0) 1e6) 450) "one after another takes about 600 ms"))
     (is (dac/wait-for! every-sender-closed? 1000))))
-
-
-;; Drain, exit and shutdown
 
 (deftest drain-closes-every-engine-test
   (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
@@ -695,11 +652,6 @@
   (is (dac/quiet? *dac* 300)))
 
 (defn- interrupted-drain!
-  "drain! timeout-ms on a thread of its own, interrupted :before it calls
-   drain! (by itself) or :during, 50 ms into it (by this thread). Returns
-   {:threw throwable-or-nil :flag? whether its interrupt flag was set once
-   drain! returned}. The flag is read only after the interrupt was sent, so
-   an interrupt that lands after drain! returned still counts."
   [timeout-ms moment]
   (let [entered? (atom false)
         sent? (atom (= :before moment))
@@ -765,11 +717,7 @@
     (is (dac/quiet? *dac* 300))
     (is (empty? (output-runtime/registry)))))
 
-
-;; Drivers (plans/2026-11-19-output-drivers/01@639000ae §1.4, §5.5; 02 D1)
-
 (defn- with-driver
-  "Run f with rec's driver registered."
   [rec f]
   (driver/register! (:driver rec))
   (try
@@ -841,7 +789,6 @@
           create me/create-engine-for-projector]
       (with-driver rec
         (fn []
-          ;; The sync tries them in this order: the three bad ones before B
           (init-with-projectors! (array-map :a (assoc-in (projector 1 true) [:output-config :color-bit-depth] 12)
                                             :c (driver-projector :test/odd-config "port=1")
                                             :d (projector 3 true)
@@ -927,7 +874,6 @@
       (fn []
         (init-with-projectors! {:flaky (driver-projector :test/flaky {})})
         (dispatch! {:event/type :idn/start-multi-streaming})
-        ;; One snapshot: a second (status) can land after the retry cleared the error.
         (let [seen (atom nil)]
           (is (dac/wait-for! #(= :error (:state (reset! seen (status)))) 1000) (pr-str @seen))
           (is (re-find #"test: open \d failed" (str (:error @seen))) "the status says why"))
@@ -973,14 +919,10 @@
         (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "it streams once the open returns")
         (is (stop-streaming!))))))
 
-
-;; Contract additions from the first third-party add-on (01 §1, §1.4; 02 § 1D)
-
 (defn- calls-of [kind rec]
   (filterv #(= kind (first %)) @(:calls rec)))
 
 (defn- with-registered
-  "Run f with driver d registered."
   [d f]
   (driver/register! d)
   (try
@@ -1160,9 +1102,6 @@
               (pr-str (status)))
           (is (stop-streaming!)))))))
 
-
-;; The tests deferred until D1 had merged (02 § D2)
-
 (deftest lsps-projector-streams-test
   (let [receiver (rx/start!)
         lit [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 0.0 0.0]]
@@ -1194,9 +1133,6 @@
                             1000))))
       (finally
         (rx/stop! receiver)))))
-
-
-;; drain! during a Stop that outlasts its wait (plans/2026-12-01-agent-practices-review/09@40257272 §5)
 
 (deftest drain-during-a-slow-stop-closes-every-session-test
   (testing "four engines whose sends block 1.5 s and whose :close! blocks 600 ms: their Stop takes

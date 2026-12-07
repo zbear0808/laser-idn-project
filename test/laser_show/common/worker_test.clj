@@ -6,14 +6,10 @@
 (def ^:private ^:dynamic *worker-dedupe-binding* :root)
 
 (defn- worker-dedupe-executor
-  "A single-thread executor named thread-name, as the input owners make."
   [thread-name]
   #(Executors/newSingleThreadExecutor (worker/daemon-factory thread-name)))
 
 (defn- worker-dedupe-run!
-  "Run (f generation executor) on the worker under lock, refused as the
-   owners refuse a closed runtime: f's result (from a promise), or
-   ::refused."
   [!runtime lock make-executor f]
   (let [p (promise)]
     (if (locking lock
@@ -119,10 +115,6 @@
     (is (true? (deref interrupted 5000 false)))))
 
 (defn- worker-interrupt-on-thread
-  "(f) on a new thread, so interrupting it leaves the runner's thread alone:
-   {:value (f) or :thrown, and :interrupted? whether its interrupt flag was
-   set when f returned}, or ::timed-out. before runs first on that thread,
-   handed the thread."
   [before f]
   (let [p (promise)
         t (Thread. ^Runnable
@@ -134,8 +126,6 @@
     {:thread t :result p}))
 
 (defn- worker-interrupt-blocked-task!
-  "Start a task on a new worker that waits until interrupted: the
-   executor, and a promise delivered true when the task is interrupted."
   []
   (let [!runtime (atom worker/idle)
         started (CountDownLatch. 1)

@@ -48,8 +48,6 @@
 (defn- cue-list-rows [] (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))
 
 (defn- selected-rows
-  "Which of the cue list's rows show as selected (chain-item-selected),
-   queried again now: their indices."
   []
   (let [rows (cue-list-rows)]
     (set (keep-indexed (fn [i ^javafx.scene.Node row]
@@ -57,10 +55,6 @@
                        rows))))
 
 (defn- right-click-row!
-  "A secondary-button click fired at row, the node its click handler is on.
-   Headless, the robot's right-click opens the row's context menu on the
-   press and the menu's window gets the release, so the row never gets a
-   click."
   [^Node row]
   (ui/on-fx-thread
    #(let [bounds (.getBoundsInLocal row)
@@ -145,14 +139,10 @@
       (ui/click-node! robot (first (ui/query-all (in-list ".group-collapse-btn"))))
       (ui/wait-for! #(= "Expand" (tooltip-of ".group-collapse-btn"))))))
 
-;; Keys reach the list while the focus is anywhere inside it (keyboard plan
-;; 03, D5 A), and never while it is in a text field inside it
-
 (defn- cue-items [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items]))
 (defn- selected-ids [] (get-in (state/get-raw-state) [:list-ui [:cue-chain 0 0] :selected-ids]))
 
 (defn- focus-owner
-  "The focus owner of the window the node at selector is in."
   [selector]
   (let [^javafx.scene.Node n (ui/query selector)]
     (ui/on-fx-thread #(some-> n .getScene .getFocusOwner))))
@@ -162,7 +152,6 @@
   (ui/sync-fx!))
 
 (defn- three-items-second-selected!
-  "The editor on [0 0] with three items, the second one clicked."
   [robot]
   (open-cue-chain-editor!)
   (add-cue-chain-items! [:square :triangle])
@@ -202,8 +191,6 @@
     (testing "a click on a row's On box turns the item off"
       (ui/click-node! robot (first (ui/query-all (in-list ".chain-item .check-box"))))
       (ui/wait-for! #(= [false true true] (enabled))))
-    ;; The click's bubbling can leave the focus on the list itself; Tab, or a
-    ;; click the row doesn't see, leaves it on the box
     (ui/on-fx-thread #(.requestFocus ^javafx.scene.Node (first (ui/query-all (in-list ".chain-item .check-box")))))
     (ui/wait-for! #(instance? javafx.scene.control.CheckBox (focus-owner ".chain-item")))
     (push! robot KeyCode/SHORTCUT KeyCode/A)
@@ -233,20 +220,15 @@
         (is (= selection (selected-ids)))))))
 
 (defn- row-menu-showing?
-  "Whether the context menu of row (on the label hosting it) is showing."
   [^Node row]
   (ui/on-fx-thread #(boolean (some-> ^Control (.getParent row) .getContextMenu .isShowing))))
 
 (defn- close-menu!
-  "Escape, which the open menu takes: row's menu closes."
   [robot row]
   (.push ^org.testfx.api.FxRobot robot (into-array KeyCode [KeyCode/ESCAPE]))
   (ui/wait-for! #(not (row-menu-showing? row))))
 
 (defn- fire-at-row!
-  "Fire steps at the centre of row, each on its own, as a mouse button's
-   press, release and click (button, with Control held for ctrl?) and the
-   context menu asked for (:menu) come on a real display."
   [^Node row button ctrl? steps]
   (doseq [step steps]
     (ui/on-fx-thread
@@ -271,12 +253,6 @@
     (ui/sync-fx!)))
 
 (deftest ^:os-specific a-right-click-selects-its-row-before-the-menu-test
-  ;; Follow-up B1: only the row's click selected an unselected row, but the
-  ;; menu opens on the press (headless, macOS, Linux) and its window can
-  ;; take the release, so the row got no click: the editor kept showing,
-  ;; and Delete after the menu deleted, the old selection. The robot's
-  ;; right-click here is that sequence: press, menu asked for and shown,
-  ;; release in the menu's window
   (let [robot (ui/robot)
         component-id [:cue-chain 0 0]
         selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])
@@ -312,11 +288,6 @@
         (is (= [d] (ids)))))))
 
 (deftest ^:os-specific a-right-click-selects-its-row-in-each-platforms-order-test
-  ;; Follow-up B1, the orders a real display sends: the menu on the press
-  ;; (macOS, Linux), or after the click (Windows), or macOS's Control-click,
-  ;; a primary press that asks for the menu. Each selects the row it was on,
-  ;; or keeps a selection that has it; a click after the menu opened adds
-  ;; nothing (Control-click doesn't toggle the row back off)
   (let [robot (ui/robot)
         component-id [:cue-chain 0 0]
         selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])]
@@ -346,15 +317,9 @@
               (is (= #{b c} (selection)))
               (close-menu! robot row))))))))
 
-;; A list's keys, clicks and drops go to the list it shows when they come
-;; (reactivity plan 04). The Effects editor shows another cell in the same
-;; list; the item effects list shows another preset's effects, or the same
-;; preset's once it has moved, in the same nodes.
-
 (defn- effect [effect-id] {:id (random-uuid) :effect-id effect-id :enabled? true :params {}})
 
 (defn- effect-cells!
-  "Effects cells: [col row] -> its items."
   [cells]
   (events/write-state! (fn [s] (reduce-kv #(assoc-in %1 [:chains :effect-chains %2] {:items %3}) s cells))))
 
@@ -365,23 +330,18 @@
 (defn- effects-list [col row] (str "#list-editor-effect-chain-" col "-" row))
 
 (defn- show-effects-cell!
-  "The Effects editor on [col row]: it opens, or the open one shows that
-   cell. Returns its list's node."
   [col row]
   (events/dispatch! {:event/type :effect-chain/open-editor :col col :row row})
   (ui/wait-for! #(some? (ui/query (effects-list col row))))
   (ui/query (effects-list col row)))
 
 (deftest delete-acts-on-the-cell-the-editor-shows-test
-  ;; The audit's reproduction: with B's list focused, Delete deleted A's
-  ;; item, the counts [A B] going [1 1] -> [0 1]
   (let [robot (ui/robot)
         counts #(mapv (fn [col] (count (cell-effects col 0))) [0 1])]
     (effect-cells! {[0 0] [(effect :scale)] [1 0] [(effect :scale)]})
     (let [a (show-effects-cell! 0 0)
           b (show-effects-cell! 1 0)]
       (is (identical? a b) "the window shows B in the list that showed A")
-      ;; Each opened with its one item selected (:list/auto-select-single-item)
       (ui/wait-for! #(seq (list-selection [:effect-chain 1 0])))
       (is (seq (list-selection [:effect-chain 0 0])))
       (ui/focus! robot (effects-list 1 0))
@@ -390,15 +350,10 @@
       (is (= [1 0] (counts)) "B's item went, A's stayed"))))
 
 (def ^:private caches
-  "The app's cache, which keeps a Grid render and an editor's (reactivity
-   plan 36), and one that keeps every render."
   [["the app's cache" state/cache-factory]
    ["a cache that keeps every render" cache/basic-cache-factory]])
 
 (deftest list-keys-work-after-the-editor-reopens-test
-  ;; Closing the window took the list's props, which only the list's render
-  ;; put back, and reopening it on the same cell can reuse that render from
-  ;; the cache: its keys did nothing. Both caches keep that render now
   (doseq [[label factory] caches]
     (testing label
       (with-redefs [state/cache-factory factory]
@@ -443,7 +398,6 @@
 (defn- item-effect-rows [] (ui/query-all (str item-effects-list " .chain-item")))
 
 (defn- preset-effects
-  "The ids of the effects of the preset at index idx in [0 0]."
   [idx]
   (mapv :id (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items idx :effects])))
 
@@ -452,8 +406,6 @@
                      :item-id (:id item) :mode :single}))
 
 (defn- start-effect-drag!
-  "Start a list drag of effect, of the preset at index idx, as a row's
-   drag-detected does (the headless platform can't start a native one)."
   [effect idx]
   (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0]
                      :item-id (:id effect)
@@ -463,11 +415,6 @@
 (defn- drag-content [component-id item] (list-dnd/drag-content component-id (:id item)))
 
 (deftest ^:os-specific item-effects-background-drop-lands-in-the-selected-preset-test
-  ;; Selecting another preset keeps the item effects list's nodes, and its
-  ;; background drop kept the first preset's path: dropping the second
-  ;; preset's effect on empty space did nothing. The list starts on a preset
-  ;; with no effects, so its background is the new node that replaced the
-  ;; empty text, which took no drops at all
   (let [[f1 f2] [(effect :scale) (effect :intensity)]
         [g1 g2 g3] [(effect :rotation) (effect :translate) (effect :hue-shift)]
         p0 (cue-chains/create-preset-instance :star)
@@ -490,9 +437,6 @@
       (is (= (mapv :id [f1 f2]) (preset-effects 1)) "the first preset's are as they were"))))
 
 (deftest ^:os-specific item-effect-rows-follow-their-preset-when-it-moves-test
-  ;; Moving the selected preset keeps its effects' rows, which kept its old
-  ;; place in the cue: a drop on one changed the preset now there, which
-  ;; doesn't have the dragged effect, so nothing moved
   (let [[f1 f2 f3] [(effect :scale) (effect :intensity) (effect :rotation)]
         p1 (cue-chains/create-preset-instance :circle {:effects [f1 f2 f3]})
         p2 (cue-chains/create-preset-instance :square {:effects [(effect :translate)]})
@@ -512,21 +456,13 @@
       (ui/wait-for! #(= (mapv :id [f2 f3 f1]) (preset-effects 1)))
       (is (= 1 (count (preset-effects 0))) "the other preset's are as they were"))))
 
-;; Rows are keyed by their item's id and get only what they show
-;; (reactivity plan 34): a reorder or an insert moves rows instead of making
-;; them again, each row's click, drag, rename and box act on its own item,
-;; and an edit to another cell renders nothing in an open editor
-
 (defn- effect-rows
-  "{name node}: the rows of the Effects editor's list on [0 0], by the name
-   they show."
   []
   (into {} (map (fn [^Node n]
                   [(ui/on-fx-thread #(some-> ^Labeled (.lookup n ".chain-item-name") .getText)) n]))
         (ui/query-all (str (effects-list 0 0) " .chain-item"))))
 
 (defn- shown-names
-  "The names the Effects editor's list on [0 0] shows, in order."
   []
   (mapv #(ui/on-fx-thread (fn [] (some-> ^Labeled (.lookup ^Node % ".chain-item-name") .getText)))
         (ui/query-all (str (effects-list 0 0) " .chain-item"))))
@@ -574,18 +510,11 @@
         (ui/wait-for! #(= [false true true] (mapv (fn [i] (:enabled? i true)) (cell-effects 0 0))))))))
 
 (defn- e-start-list-drag!
-  "A drag detected on row, the platform's part of its start
-   (drag-drop-cell's private open-dragboard!) answered by a test dragboard:
-   the row's own handler starts the list's drag."
   [^Node row]
   (with-redefs-fn {#'drag-drop-cell/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
     #(ui/fire-drag-detected! row)))
 
 (deftest ^:os-specific a-list-drag-whose-content-is-hidden-drops-in-its-own-list-test
-  ;; A list reads from a drag's payload which list it started in
-  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #7), so it
-  ;; must read it where a platform hides the content until the drop too:
-  ;; from the row that started the drag (drag-drop-cell/start-drag!)
   (let [[a b c] [(effect :scale) (effect :intensity) (effect :rotation)]
         hidden (doto (ClipboardContent.)
                  (.put (key (first (list-dnd/drag-content [:effect-chain 0 0] (:id c)))) nil))]
@@ -615,12 +544,6 @@
         (is (nil? (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))))))
 
 (deftest a-reopened-list-keeps-its-rows-and-deletes-in-its-cell-test
-  ;; Plans 04, 33 and 34 together (overview: "04/33/34 list -> 36 cache"):
-  ;; Delete after the Effects editor showed another cell and reopened, with
-  ;; the app's cache and with one that keeps every render, then an edit to
-  ;; another cell while it stays open. Its commands still act on the cell it
-  ;; shows, and it renders nothing for the other cell's edit: no body of the
-  ;; editor or its list runs, and its rows keep their nodes (no remount)
   (doseq [[label factory] caches]
     (testing label
       (let [ran (atom [])

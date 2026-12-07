@@ -63,8 +63,6 @@
 (defn- cell [column id] (str "#shows-cell-" (name column) "-" id))
 
 (defn- recording
-  "pipeline, recording each :shows/* event the app handles into sent, then
-   handling it as before."
   [pipeline sent]
   (fn [event]
     (when (= "shows" (some-> (:event/type event) namespace))
@@ -72,7 +70,6 @@
     (pipeline event)))
 
 (defn- menu-item!
-  "Fire the showing context menu's item with text."
   [text]
   (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [w] (and (instance? ContextMenu w) (.isShowing ^Window w)))
                                                (Window/getWindows)))))
@@ -255,7 +252,7 @@
     (is (true? (get-in (st) [:playback :playing?])) "Escape didn't stop the transport")
     (is (= "shows-table" (focus-owner-id)))))
 
-(deftest ^:os-specific keys-in-table-test ; also 07 §8's space-in-table-toggles-show-not-transport-test
+(deftest ^:os-specific keys-in-table-test
   (let [robot (ui/robot)
         grid-before (get-in (st) [:chains :cue-chains])]
     (with-four-shows! robot)
@@ -329,8 +326,6 @@
 (def ^:private tc-c #uuid "00000000-0000-0000-0000-0000000000c3")
 
 (defn- tc-show
-  "Show title, 120 BPM locked (2 beats a second), 25 fps, one clip of beats
-   beats, beat 0 at tc-start seconds."
   [title tc-start beats]
   (let [track (random-uuid)]
     {:name title
@@ -352,7 +347,6 @@
         tc-seg #(str "#shows-sync-tc-" %)
         off-seg #(str "#shows-sync-off-" %)]
     (open-shows! robot)
-    ;; A on over [0, 300); B would be [299, 600); C [600, 900)
     (events/write-state! assoc-in [:chains :shows] {tc-a (assoc (tc-show "A" 0.0 600.0) :timeline/chase :mtc)
                                                      tc-b (tc-show "B" 299.0 602.0)
                                                      tc-c (tc-show "C" 600.0 600.0)})

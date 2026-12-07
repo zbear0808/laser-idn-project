@@ -44,14 +44,9 @@
 (def ^:private disabled-poll-interval-ms 100)
 
 (defn- normalize-axis [axis-kw value]
-  ;; Triggers are 0.0 to 1.0, sticks are -1.0 to 1.0
   (if (or (= axis-kw :trigger-left) (= axis-kw :trigger-right))
     value
     (/ (+ value 1.0) 2.0)))
-
-
-;; Pure state diffing
-
 
 (defn diff-controller-states
   "Returns the input events needed to go from prev to next.
@@ -88,14 +83,6 @@
         (button-event ctrl-id btn-kw false))))))
 
 (defn- next-poll-baseline
-  "What the next sample is compared with (diff-controller-states' prev),
-   once sample's events, emitted, are sent: each controller still in
-   sample, with its sampled buttons and, for its axes still in it, the
-   value each was last sent at: emitted's control changes, else prev's.
-   An axis not past the threshold keeps its last sent value, so a slow
-   sweep is sent once it has moved that far in all, and jitter round a
-   value isn't. A controller gone from sample is forgotten: back, it
-   starts afresh."
   [prev sample emitted]
   (reduce (fn [baseline {:keys [channel control value] :as event}]
             (if (events/control-change? event)
@@ -107,10 +94,6 @@
                      {}
                      sample)
           emitted))
-
-
-;; Polling
-
 
 (defn- read-controllers [^ControllerManager manager]
   (.update manager)
@@ -126,12 +109,6 @@
    (range (.getNumControllers manager))))
 
 (defn- poll-loop
-  "Every poll-interval-ms (disabled-poll-interval-ms, reading no
-   controllers, while enabled-fn says no) sends dispatch-fn the events
-   from the baseline to the sample (diff-controller-states), then moves the
-   baseline on by them (next-poll-baseline), until running is false or the
-   thread is interrupted. After an error it waits a second and goes on from
-   the baseline it had."
   [manager dispatch-fn enabled-fn running]
   (loop [baseline {}]
     (when @running
@@ -155,10 +132,6 @@
                     ::stop))))]
         (when-not (= ::stop next-baseline)
           (recur next-baseline))))))
-
-
-;; Lifecycle
-
 
 (defonce ^:private !instance (atom nil))
 

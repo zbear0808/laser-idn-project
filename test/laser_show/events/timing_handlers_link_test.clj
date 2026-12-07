@@ -3,10 +3,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.timing :as timing]))
 
-
-;; Test State Fixtures
-
-
 (def base-state
   "Base state with Carabiner connected and Link enabled."
   {:backend {:link {:carabiner-connected? true
@@ -17,10 +13,6 @@
    :timing {:bpm 120.0}
    :playback {:accumulated-beats 4.5
               :phase-offset-target 0.0}})
-
-
-;; Link Sync Toggle Tests (BPM sync to app)
-
 
 (deftest test-toggle-link-sync-enable
   (testing "Toggle Link sync from disabled to enabled"
@@ -38,10 +30,6 @@
           result (timing/handle event)
           new-state (:state result)]
       (is (false? (get-in new-state [:backend :link :sync-enabled?]))))))
-
-
-;; Carabiner Connection Status Tests
-
 
 (deftest test-carabiner-connected
   (testing "Update Carabiner connection status to connected"
@@ -89,8 +77,6 @@
         "Auto-connect off: nothing connects")))
 
 (deftest carabiner-connect-connects-whatever-auto-connect-says-test
-  ;; The Connect button (Settings' Link card, the toolbar's Link button
-  ;; while Carabiner isn't connected), after a drop or at any time
   (let [disconnected (assoc-in base-state [:backend :link :carabiner-connected?] false)]
     (doseq [auto [true false nil]]
       (let [result (timing/handle {:event/type :timing/carabiner-connect
@@ -111,10 +97,6 @@
     (is (nil? (get-in (handled :auto false) [:state :ui :notice])) "start-up's, failed: no notice, as before")
     (is (nil? (get-in (handled nil false) [:state :ui :notice])) "a close (no connect asked): no notice")))
 
-
-;; Link Enabled Status Tests
-
-
 (deftest test-link-enabled
   (testing "Update Link enabled status to true"
     (let [state (assoc-in base-state [:backend :link :link-enabled?] false)
@@ -134,10 +116,6 @@
           new-state (:state result)]
       (is (false? (get-in new-state [:backend :link :link-enabled?]))))))
 
-
-;; Link BPM Changed Tests
-
-
 (deftest test-link-bpm-changed
   (testing "Update Link BPM value"
     (let [event {:state base-state
@@ -147,10 +125,6 @@
           new-state (:state result)]
       (is (= 128.5 (get-in new-state [:backend :link :link-bpm]))))))
 
-
-;; Link Peers Changed Tests
-
-
 (deftest test-link-peers-changed
   (testing "Update Link peers count"
     (let [event {:state base-state
@@ -159,10 +133,6 @@
           result (timing/handle event)
           new-state (:state result)]
       (is (= 3 (get-in new-state [:backend :link :link-peers]))))))
-
-
-;; Phase Offset Target Tests
-
 
 (deftest test-set-phase-offset-target
   (testing "Asks the show clock to shift the phase targets by the offset (its numbers: show-time-test)"
@@ -184,10 +154,6 @@
           result (timing/handle event)]
       (is (= -0.15 (get-in result [:state :playback :requests :shift :offset]))))))
 
-
-;; Beat Alignment Tests
-
-
 (deftest align-to-link-beat-moves-the-phase-targets-while-aligning-test
   (let [aligning (update-in base-state [:backend :link] assoc :sync-enabled? true :beat-sync? true)
         align #(timing/handle {:state % :event/type :timing/align-to-link-beat :offset 0.3})
@@ -202,10 +168,6 @@
                            ["Carabiner not connected" (assoc-in aligning [:backend :link :carabiner-connected?] false)]]]
         (is (= {} (align state)) why)))
     (is (= {} (timing/handle {:state aligning :event/type :timing/align-to-link-beat})) "no offset: nothing")))
-
-
-;; Integration Tests
-
 
 (defn- handle [state event] (:state (timing/handle (assoc event :state state))))
 
@@ -228,19 +190,16 @@
 
 (deftest test-link-settings-workflow
   (testing "Link settings configuration"
-    (let [;; 1. Set auto-connect
-          auto-connect-event {:state base-state
+    (let [auto-connect-event {:state base-state
                               :event/type :timing/link-set-auto-connect
                               :fx/event true}
           state-1 (:state (timing/handle auto-connect-event))
           
-          ;; 2. Set latency compensation
           latency-event {:state state-1
                          :event/type :timing/link-set-latency
                          :fx/event 15}
           state-2 (:state (timing/handle latency-event))
           
-          ;; 3. Set beat sync
           beat-sync-event {:state state-2
                            :event/type :timing/link-set-beat-sync
                            :fx/event true}

@@ -18,9 +18,6 @@
 (def ^:private r1 #uuid "00000000-0000-0000-0000-0000000000a1")
 
 (defn- presses
-  "An ordinary press of [col row] as each source sends it: a click on the
-   cell, the old name of a click with either flag for what the cell showed
-   (ignored now), and a bound key's press as the trigger router sends it."
   [[col row]]
   {:click {:event/type :grid/trigger-cell :col col :row row}
    :old-click-shown-empty {:event/type :grid/cell-clicked :col col :row row :has-content? false}
@@ -34,8 +31,6 @@
 (defn- pressed [state press] (:state (grid-handlers/handle (assoc press :state state))))
 
 (defn- show
-  "Cue cells cues, [0 0] selected, nothing in play, and the show's trigger
-   mode :default (each cue's own, :toggle when it sets none)."
   [cues]
   {:chains {:cue-chains cues}
    :config {:cue {:trigger-mode :default}}
@@ -196,7 +191,6 @@
                                         :state initial-state})
           st (:state res)]
       (is (nil? (get-in st [:config :input :trigger-map trigger-key]))))))
-
 
 (defn- starter-vibes []
   (-> (domains/build-initial-state)

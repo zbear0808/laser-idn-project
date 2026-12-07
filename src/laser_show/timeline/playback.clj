@@ -20,7 +20,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
-
 (defn cue-bpm
   "Tempo a cue plays at, a fallback chain: a timeline's locked tempo when it
    is usable (cue-timing/tempo), else global-bpm, so a hand-edited or
@@ -67,10 +66,6 @@
                :accumulated-ms ms
                :time-ms ms
                :bpm bpm))))
-
-
-;; Chasing MIDI timecode and the CDJs
-
 
 (defn chases-mtc?
   "Does this cue follow incoming MIDI timecode?"
@@ -140,8 +135,6 @@
                      (cue-bpm cue global-bpm)))
 
 (defn- chase-at
-  "pb with the chased cue k active at beat (started there when it isn't
-   yet), set rather than integrated."
   [pb k beat bpm now-ms]
   (-> (if (some? (get-in pb [:active-cues k]))
         pb
@@ -157,7 +150,6 @@
                               :last-frame-time now-ms))))))
 
 (defn- inside?
-  "Is beat inside the cue's window, [0, length)?"
   [cue beat]
   (and (some? beat) (>= (double beat) 0.0) (< (double beat) (double (model/effective-length cue)))))
 
@@ -185,10 +177,6 @@
            :else pb))))
    chase
    (or cues {})))
-
-
-;; Following the CDJs (rekordbox plan R5)
-
 
 (defn djlink-beat
   "Timeline beat for a deck's track position pos-ms (decks/position-at, at

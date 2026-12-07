@@ -13,23 +13,17 @@
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))
 
-
-
 (def cue-chain-editor
   "Cue chain editor styles."
   (css/register ::cue-chain-editor
-    (let [;; Use semantic colors from theme
-          {:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover bg-active
+    (let [{:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover bg-active
                   text-primary text-muted text-secondary
                   selection-bg border-subtle accent-success accent-danger]} theme/semantic-colors
           {:keys [blue]} theme/base-colors
           {:keys [drop-target-bg drop-target-border accent-danger-hover]} theme/computed-colors]
       
       {
-       
-       ;; Main Dialog Layout
-       
-       
+
        ".dialog-content"
        {:-fx-background-color bg-primary
         :-fx-spacing 0}
@@ -41,7 +35,6 @@
         :-fx-border-color border-subtle
         :-fx-border-width ["1px" "0px" "0px" "0px"]}
        
-       ;; Above the footer while the cue is too heavy for a laser (zones plan Z3)
        ".dialog-warning-line"
        {:-fx-background-color bg-primary
         :-fx-text-fill (:orange theme/base-colors)
@@ -76,11 +69,7 @@
        {:-fx-pref-width 280
         :-fx-max-width 280
         :-fx-spacing 0}
-       
-       
-       ;; Zone Picker Section
-       
-       
+
        ".zone-picker"
        {:-fx-background-color bg-elevated
         :-fx-padding 8
@@ -102,22 +91,13 @@
        ".group-properties-label"
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}
-       
-       
-       
-       ;; Sidebar Enhancements (extends effect-chain-sidebar)
-       
+
        ".cue-chain-hint"
        {:-fx-text-fill text-muted
         :-fx-font-size 8
         :-fx-font-style "italic"
         :-fx-wrap-text true}
-       
-       
-       
-       ;; Preset Item Styling (overrides chain-item for presets)
-       
-       
+
        ".preset-item"
        {:-fx-spacing 6
         :-fx-alignment "CENTER_LEFT"
@@ -158,12 +138,7 @@
        {:-fx-text-fill text-muted
         :-fx-font-size 10
         :-fx-font-style "italic"}
-       
-       
-       
-       ;; Preset Bank
-       
-       
+
        ".preset-bank"
        {:-fx-background-color bg-elevated
         :-fx-background-radius 4
@@ -218,7 +193,6 @@
         ":hover"
         {:-fx-background-color bg-hover}}
        
-       ;; Category-specific button colors
        ".preset-bank-btn-geometric"
        {:-fx-border-color (:geometric theme/category-colors)
         :-fx-border-width "2px"
@@ -238,12 +212,7 @@
        {:-fx-border-color (:abstract theme/category-colors)
         :-fx-border-width "2px"
         :-fx-border-radius 4}
-       
-       
-       
-       ;; Preset Parameter Editor
-       
-       
+
        ".preset-param-editor"
        {:-fx-background-color bg-elevated
         :-fx-background-radius 4
@@ -292,12 +261,7 @@
        {:-fx-text-fill text-muted
         :-fx-font-style "italic"
         :-fx-font-size 11}
-       
-       
-       
-       ;; Per-Preset Effects Section
-       
-       
+
        ".preset-effects-section"
        {:-fx-background-color bg-elevated
         :-fx-background-radius 4
@@ -339,12 +303,7 @@
         ":hover"
         {:-fx-text-fill accent-danger-hover
          :-fx-background-color bg-interactive}}
-       
-       
-       
-       ;; Effect Bank (Mini version for per-preset effects)
-       
-       
+
        ".mini-effect-bank"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 4
@@ -366,10 +325,7 @@
         
         ":hover"
         {:-fx-background-color bg-active}}
-       
-       ;; Section Separators
-       
-       
+
        ".cue-chain-separator"
        {:-fx-border-color border-subtle
         :-fx-border-width ["1px" "0px" "0px" "0px"]

@@ -5,13 +5,8 @@
    :zone-group-id readers that were here went with it."
   (:require [clojure.tools.logging :as log]))
 
-
-;; Debug Logging (one-shot per playback session to avoid per-frame spam)
-;;
-;; Each log point has its own key, so multiple log points can each fire once.
-
 (def ^:private debug-enabled? (atom false))
-(def ^:private !debug-logged-keys (atom #{}))  ;; Set of keys that have already logged
+(def ^:private !debug-logged-keys (atom #{}))
 
 (defn enable-routing-debug! [] (reset! debug-enabled? true))
 (defn disable-routing-debug! [] (reset! debug-enabled? false))

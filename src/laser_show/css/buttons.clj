@@ -16,20 +16,16 @@
 (def buttons
   "Button styles for the application."
   (css/register ::buttons
-    (let [;; Use semantic colors from theme
-          {:keys [bg-primary bg-interactive bg-hover bg-active
+    (let [{:keys [bg-primary bg-interactive bg-hover bg-active
                   text-primary text-muted border-default
                   accent-success accent-info accent-warning accent-danger]} theme/semantic-colors
           {:keys [accent-success-hover accent-danger-hover]} theme/computed-colors
           {:keys [border]} theme/base-colors
           
-          ;; Button border radius constants
-          radius-standard 2  ; Standard buttons (primary, secondary, transport)
-          radius-small 1]    ; Small buttons (bank items, icon buttons)
+          radius-standard 2
+          radius-small 1]
      
      {
-      ;; Base Button - common properties for all buttons
-      ;; Other button classes can inherit from this pattern
       ".btn"
       {:-fx-cursor "hand"
        :-fx-background-color bg-interactive
@@ -43,7 +39,6 @@
        {:-fx-opacity 0.5
         :-fx-cursor "default"}}
       
-      ;; Small button variant (used in toolbar)
        ".btn-sm"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary
@@ -54,11 +49,7 @@
         
         ":hover"
         {:-fx-background-color bg-hover}}
-       
-       
-       ;; Transport Buttons (for toolbar)
-       
-       
+
        ".transport-btn"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary
@@ -72,7 +63,6 @@
         ":hover"
         {:-fx-background-color bg-hover}}
        
-       ;; Active transport button (e.g., playing state)
        ".transport-btn-active"
        {:-fx-background-color accent-success
         :-fx-text-fill text-primary
@@ -85,18 +75,13 @@
         
         ":hover"
         {:-fx-background-color accent-success-hover}}
-      
-      
-      ;; Tab Buttons (VS Code style - flush tabs with right/bottom border)
-       
-       
+
        ".tab-btn"
        {:-fx-background-color bg-primary
         :-fx-text-fill text-muted
         :-fx-background-radius 0
         :-fx-padding ["8px" "16px"]
         :-fx-cursor "hand"
-        ;; Grey border on right and bottom, transparent top border to match active tab height
         :-fx-border-color ["transparent" border border "transparent"]
         :-fx-border-width [2 1 1 0]
         
@@ -110,14 +95,9 @@
         :-fx-background-radius 0
         :-fx-padding ["8px" "16px"]
         :-fx-cursor "default"
-        ;; Active tab has blue top border, grey right border, no bottom border
         :-fx-border-color [accent-info border "transparent" "transparent"]
         :-fx-border-width [2 1 0 0]}
-       
-       
-       ;; Bank Item Buttons (for effect banks and preset banks)
-       
-       
+
        ".bank-item-btn"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary
@@ -131,11 +111,7 @@
         
         ":pressed"
         {:-fx-background-color bg-active}}
-       
-       
-       ;; Retrigger Button (for modulator controls)
-       
-       
+
        ".retrigger-button"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary
@@ -150,11 +126,7 @@
         
         ":pressed"
         {:-fx-background-color accent-success-hover}}
-       
-       
-       ;; Modulator Toggle Button
-       
-       
+
        ".modulator-toggle"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary
@@ -167,7 +139,6 @@
         ":hover"
         {:-fx-background-color bg-hover}}
        
-       ;; Modulator toggle when active (modulated)
        ".modulator-toggle-active"
        {:-fx-background-color accent-success
         :-fx-text-fill text-primary
@@ -179,13 +150,7 @@
         
         ":hover"
         {:-fx-background-color accent-success-hover}}
-       
-       
-       
-       ;; Action Buttons (Primary, Secondary, Danger)
-       
-       
-       ;; Primary action button (green, for main actions like Save, Add)
+
        ".button-primary"
        {:-fx-background-color accent-success
         :-fx-text-fill text-primary
@@ -201,7 +166,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ;; Small primary button (green, compact version)
        ".button-primary-sm"
        {:-fx-background-color accent-success
         :-fx-text-fill text-primary
@@ -218,7 +182,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ;; Secondary action button (gray, for secondary actions)
        ".button-secondary"
        {:-fx-background-color border
         :-fx-text-fill text-primary
@@ -234,7 +197,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ;; Danger button (red, for destructive actions like Delete)
        ".button-danger"
        {:-fx-background-color "#663333"
         :-fx-text-fill text-primary
@@ -250,8 +212,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ;; Warning button (dark orange, for stopping or leaving something:
-       ;; Stop Server, Disconnect, Cancel Learn, Disable Link)
        ".button-warning"
        {:-fx-background-color (colors/darken accent-warning 0.5)
         :-fx-text-fill text-primary
@@ -267,7 +227,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ;; Info/Scan button (blue, for informational actions)
        ".button-info"
        {:-fx-background-color accent-info
         :-fx-text-fill text-primary
@@ -282,13 +241,7 @@
         {:-fx-background-color "#404040"
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
-       
-       
-       
-       ;; Icon Buttons
-       
-       
-       ;; Icon-only button (transparent background, for inline actions)
+
        ".button-icon"
        {:-fx-background-color "transparent"
         :-fx-text-fill text-muted
@@ -301,7 +254,6 @@
         {:-fx-text-fill text-primary
          :-fx-background-color bg-hover}}
        
-       ;; Add/Plus button (compact gray button)
        ".button-add"
        {:-fx-background-color border
         :-fx-text-fill text-primary
@@ -313,7 +265,6 @@
         ":hover"
         {:-fx-background-color bg-hover}}
        
-       ;; Close/Remove button (small X button)
        ".button-close"
        {:-fx-background-color "transparent"
         :-fx-text-fill text-muted

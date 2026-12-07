@@ -56,9 +56,6 @@
 
 (def ^:private tick-ms (/ 1000.0 60))
 
-
-;; The world
-
 (defn- timeline [extra]
   (merge {:editor-type :timeline
           :tracks [{:id :t :type :track}]
@@ -77,15 +74,11 @@
 (def ^:private all-shows [short-show long-show mtc-show cdj-show])
 
 (def ^:private d-foreign-show
-  "A show from a hand-edited or foreign file, which the malform step breaks
-   and plays; no other step edits it."
   #uuid "00000000-0000-0000-0000-0000000000a5")
 
 (def ^:private session #uuid "00000000-0000-0000-0000-000000000d11")
 
 (def ^:private grid-cells
-  "[0 0] toggles, [1 0] retriggers, [2 0] is a timeline following
-   timecode (an older file's)."
   [[0 0] [1 0] [2 0]])
 
 (defn- world-state []
@@ -96,10 +89,6 @@
                                        [1 0] {:items [{:type :preset :preset-id :circle :enabled? true}] :trigger-mode :retrigger}
                                        [2 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3604.0
                                                         :timeline/tempo-bpm 120.0 :timeline/length 8.0})})
-      ;; A show of 2 beats (1 s at 120 BPM), one of 32 beats looping over
-      ;; beats 4-8, one following timecode over [3600, 3608) s, one
-      ;; following the CDJ that plays Strobe: 64 beats at 128 BPM from 120 ms,
-      ;; and the foreign file's, 16 beats looping over beats 0-4 until it breaks
       (assoc-in [:chains :shows] {short-show (timeline {:name "Short" :timeline/tempo-bpm 120.0 :timeline/length 2.0})
                                   long-show (timeline {:name "Long" :timeline/length 32.0
                                                        :loop {:enabled? true :start 4.0 :duration 4.0}})
@@ -112,17 +101,7 @@
       (assoc-in [:backend :djlink :session] session)
       (history/mark-clean)))
 
-
-;; Running events and the clock
-
 (defn- run
-  "state after event through the real pipeline and each event it
-   dispatches inline, as the agent runs them; with the clock's runtime,
-   :show-clock/read of its chase at a key too (as engine-fuzz-test runs
-   them). Each effect an event returns must be one events/effects
-   registers: in the app cljfx's wrap-effects throws for any other, and so
-   does this, so the walk fails on it with its steps (improvement review
-   2026-12-03, 02 Q3)."
   ([state event t] (run state event t nil))
   ([state event t runtime]
    (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
@@ -137,8 +116,6 @@
        :else s))))
 
 (deftest every-effect-key-is-registered-test
-  ;; run checks it for every event of every step of the walk below; here,
-  ;; that it does
   (let [handle timing/handle]
     (with-redefs [timing/handle (fn [event]
                                   (cond-> (handle event)
@@ -149,7 +126,6 @@
       "the registered ones pass"))
 
 (defn- deck-event
-  "The CDJ network's decks now: player 1 with track, playing or not."
   [track playing?]
   {:event/type :djlink/decks :session session :mixer? false
    :decks {1 {:player 1 :loaded? true :track track :playing? playing? :on-air? true :master? true
@@ -158,19 +134,11 @@
 (defn- now-ns [now] (long (* (double now) 1e6)))
 
 (defn- inputs
-  "What the clock reads at now besides app state: the timecode, and the
-   CDJ's position (input.djlink/positions) where the walk left it."
   [{:keys [state mtc deck]} now]
   {:mtc mtc
    :djlink (show-time/djlink-inputs state (if deck {1 deck} {}) (now-ns now))})
 
-
-;; What a report was decided on (so whether it is old), and the checks
-
 (defn- sig
-  "What a report about key k was decided on that can change since: for an
-   end, the run there, its seek, the transport's restart and the cue's
-   version; for a chase report, the owner there and the cue's version."
   [state {:keys [event/type cell]}]
   (let [pb (:playback state)
         intent (get-in pb [:active-cues cell])]
@@ -184,14 +152,11 @@
 (defn- intents [state] (get-in state [:playback :active-cues]))
 
 (def ^:private openers
-  "The events that may open a stopped transport: Play and the presses."
   #{:transport/play :grid/trigger-cell :grid/activate-cell :timeline/play :timeline/toggle-play})
 
 (defn- episode-tick [{:keys [chase-id]}] (nth chase-id 4 nil))
 
 (defn- report-problems
-  "Problems of report r (decided on sig0), handled on before giving after,
-   and after again giving again."
   [world {:keys [report sig0]} before after again]
   (let [{:keys [event/type cell active?]} report
         old? (not= sig0 (sig before report))
@@ -222,8 +187,6 @@
          [(str "a chase On for " cell " opened the transport while " (vec (keys (intents before))) " was held")])))))
 
 (defn- deliver-report
-  "[world problems] after the held report delivered (and, twice?, again)
-   at t, with the clock at runtime."
   [world held t runtime twice?]
   (let [before (:state world)
         after (run before (:report held) t runtime)
@@ -231,8 +194,6 @@
     [(assoc world :state again) (report-problems world held before after again)]))
 
 (defn- playhead-problems
-  "Every playhead in runtime inside [0, length] of its timeline, a paused
-   one too."
   [state runtime]
   (for [{:keys [cell accumulated-beats]} (concat (vals (:runs runtime))
                                                 (map (fn [[k t]] (assoc t :cell k))
@@ -246,9 +207,6 @@
     (str "the playhead of " cell " is at " beats (when length (str ", outside [0, " length "]")))))
 
 (defn- loop-problems
-  "Every show's switched-on loop inside [0, length] of it: loop edits stop
-   at the show's end, Loop on fits the loop in, and an edit that shortens a
-   show trims its loop."
   [state]
   (for [id all-shows
         :let [show (get-in state (shows/show-path id))
@@ -258,10 +216,6 @@
     (str "the loop of " id " runs to " (+ (double start) (double duration)) ", past the show's end at " length)))
 
 (defn- d-stalled-problems
-  "Every run a tick stepped from (before) and to (after), playing (not
-   paused now, not ended before) with no restart applied at that tick, its
-   milliseconds on: all but the foreign show's, which the malform step
-   breaks (review 03 #4)."
   [before after]
   (when (= (get-in before [:applied :restart]) (get-in after [:applied :restart]))
     (for [[id run] (:runs after)
@@ -274,9 +228,6 @@
       (str "the run at " (:cell run) " stopped moving at " (:accumulated-ms run) " ms"))))
 
 (defn- d-dark-problems
-  "No follower is chased while the malform step has its timecode start or
-   its CDJ anchor as text: its chase throws, so it goes dark, and the
-   others go on (review 03 #4)."
   [state runtime]
   (for [k (keys (:chase runtime))
         :let [show (shows/cue-at state k)
@@ -287,10 +238,6 @@
     (str k " is chased, its " text " text")))
 
 (defn- tick
-  "[world problems] after n ticks of the show clock: each reads app state,
-   the timecode (running on as the ticks go) and the CDJ, and its reports
-   are handled at once, most once, some twice, some held back for a later
-   :late step (rng: the step's own seed)."
   [world n ^SplittableRandom rng]
   (reduce
    (fn [[{:keys [state rt now mtc] :as w} problems] _]
@@ -319,14 +266,9 @@
    [world []]
    (range n)))
 
-
-;; The steps
-
 (defn- one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- length-event
-  "A show played by hand made shorter or longer, as its end handle does
-   (:set-length), now and then back to its clips' end (64 beats)."
   [^SplittableRandom rng]
   (let [id (one-of rng manual-shows)]
     {:event/type :timeline/apply-op :show-id id
@@ -336,9 +278,6 @@
                                      (* 0.5 (inc (.nextInt rng 8)))))}}))
 
 (defn- loop-event
-  "A show played by hand with its loop switched on or off (the Loop
-   button), dragged, or its end trimmed (the loop band), some of these past
-   the show's end."
   [^SplittableRandom rng]
   (let [id (one-of rng manual-shows)]
     (case (.nextInt rng 3)
@@ -347,16 +286,6 @@
       {:event/type :timeline/apply-op :show-id id :op {:op :trim-loop-end :to (* 0.5 (.nextInt rng 81))}})))
 
 (defn- random-step
-  "A random step: {:kind :event :event e}, {:kind :tick :n :seed},
-   {:kind :mtc :mtc}, {:kind :deck :track :playing? :ms}, {:kind :late
-   :back i :of type} (the ith report from the newest the clock made, of
-   that type if given), {:kind :malform :what} (the foreign show's tempo
-   made text, or its loop's start taken away, then the show played; or the
-   timecode show's start, or the CDJ show's anchor, made text), or
-   {:kind
-   :quiet}: everything played by hand stopped, so the transport is free
-   again. Events include a show's length set (length-event) and its loop
-   edited (loop-event)."
   [^SplittableRandom rng]
   (let [event (fn [e] {:kind :event :event e})
         show #(one-of rng (if (zero? (.nextInt rng 4)) all-shows manual-shows))
@@ -391,8 +320,6 @@
       :else (event {:event/type (one-of rng [:edit/undo :edit/redo])}))))
 
 (defn- quiet-events
-  "Events that stop what plays by hand in state: each show's Stop, each
-   grid cue's release."
   [state]
   (for [k (sort-by str (keys (intents state)))]
     (if (shows/grid-cell? k)
@@ -400,7 +327,6 @@
       {:event/type :timeline/stop :show-id (shows/key-show-id k)})))
 
 (defn- step!
-  "[world' problems] after one step."
   [world {:keys [kind event] :as step}]
   (let [t (long (+ (:now world) 1.0))
         world (update world :now + 1.0)]
@@ -459,8 +385,6 @@
       [world [(str "exception: " (.getName (class e)) ": " (.getMessage e))]])))
 
 (defn- replay
-  "nil, or {:step :problems} for the first of steps that breaks an
-   invariant or throws, on a new world."
   [steps]
   (with-redefs [random-uuid (walk/counting-uuids)]
     (loop [world (new-world) i 0 steps (seq steps)]
@@ -471,7 +395,6 @@
             (recur world' (inc i) (next steps))))))))
 
 (defn- walk
-  "nil, or {:seed :step :problems :steps} for the first step that fails."
   [seed]
   (let [rng (SplittableRandom. (long seed))]
     (with-redefs [random-uuid (walk/counting-uuids)]
@@ -485,14 +408,10 @@
               (recur world' (inc i) taken))))))))
 
 (defn- kind
-  "A problem's kind, to keep a shrink on the same failure: its words, the
-   numbers in it as N, up to the data it shows."
   [problem]
   (first (str/split (str/replace (str problem) #"[0-9.]+" "N") #"[{\[#]")))
 
 (deftest a-paused-show-seeked-past-its-end-stays-in-range-test
-  ;; The timeline editor's ruler can seek past the end, and the show clock
-  ;; ends a timeline only while it runs, so the seek stops at the end
   (let [k (shows/play-key short-show)
         s (reduce (fn [s [e t]] (run s e t))
                   (world-state)

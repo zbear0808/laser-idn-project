@@ -5,7 +5,6 @@
   (:require [clj-font-awesome.core :as fa]
             [clj-font-awesome.fonts :as fa-fonts]))
 
-
 (defn locked?
   "Is a target group (subs/target-groups) built in: All, an automatic group
    or a laser's own? Those can't be renamed, deleted or ticked."
@@ -41,7 +40,6 @@
    your group, × excluded from All, – off, · not in an automatic group."
   [mark]
   (get mark-glyphs mark ""))
-
 
 (defn zone-options
   "The zone groups a zone picker offers (the Zone Selector, its keyframes):

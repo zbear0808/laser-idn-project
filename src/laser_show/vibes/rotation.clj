@@ -32,7 +32,6 @@
       (boolean switch))))
 
 (defn- setting
-  "A number from the saved rotation settings, or its default."
   ^double [rotation-settings k]
   (let [v (get rotation-settings k)]
     (if (number? v) (double v) (double (get defaults k)))))
@@ -53,8 +52,6 @@
                  (-> pulses :flash :held?)))))
 
 (defn- turning?
-  "Can the vibe that plays change by itself: auto on, not locked, no
-   blackout, a vibe entered and another to go to."
   [state]
   (let [{:keys [current entered-at rotation blackout?]} (:vibe-runtime state)
         vibes (-> state :config :vibes)]

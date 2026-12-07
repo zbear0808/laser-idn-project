@@ -57,9 +57,6 @@
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
 
-
-;; Runtime
-
 (def initial-runtime
   "The runtime after a reset: no runs, the global clock and the pulse clock
    at 0, no press stamped, no report sent, waiting for the first tick (which
@@ -127,16 +124,9 @@
               (+ (double (or (:accumulated-beats clock) 0.0))
                  (double (or (:phase-offset clock) 0.0))))))
 
-
-;; Requests: restart, align and shift, each applied once per id
-
-;; Re-Enable after a touch: in one tick, Back to show wins
 (def ^:private request-kinds [:restart :align :shift :look-touch :re-enable])
 
 (defn- hands-back?
-  "Does a show's replay index play a recorded look or bed that an
-   operator's input hands back (04 §7.7)? Layers a pass records are quiet
-   in it, so a touch never takes them."
   [index]
   (boolean (or (:look? index) (:bed? index))))
 
@@ -152,18 +142,6 @@
   (assoc timing :phase-offset-target (+ (double (or (:phase-offset timing) 0.0)) offset)))
 
 (defn- apply-request
-  "Transport Stop and Retrigger restart every clock; a tap aligns the beat
-   phase to the nearest whole beat; Link shifts the phase targets. Timelines
-   keep their position through align and shift. None of them touches the
-   pulse clock, so a press keeps its age. A restart with :keep :all
-   (BLACKOUT's stop while a recording session exists, 02-record.md §11
-   S-2) resets nothing: every run and the global clock count on undrawn;
-   its id still counts as applied, and refuses in app state what was
-   decided before it. Re-Enable gives every playing show its recorded look
-   and fader curves back (each fader's ref taken again, fader-overrides);
-   an operator's input (:look-touch) hands it to the live vibe, on
-   the shows the last tick's :replay holds (a show that starts in this tick
-   started after the touch)."
   [runtime kind request]
   (case kind
     :restart (if (= :all (:keep request))
@@ -198,17 +176,11 @@
           runtime
           request-kinds))
 
-
-;; Runs: one per intent, keyed by run id
-
 (defn- chased?
-  "Is the key's cue driven by a chase source (timecode or the CDJs) rather
-   than its own run?"
   [intent cue]
   (or (:chasing? intent) (playback/chases? cue)))
 
 (defn- global-now
-  "The global clock's effective beats run on to now-ms at bpm."
   ^double [global bpm now-ms]
   (let [last-ms (:last-frame-time global)]
     (+ (effective-beats global)
@@ -217,19 +189,12 @@
          0.0))))
 
 (defn- waits?
-  "Does the intent wait for its global beat (:at-global-beat G, Record's
-   count-in, 02-record.md §7.1) at global beats g, with no run yet?"
   [runs intent g]
   (and (number? (:at-global-beat intent))
        (nil? (get runs (:run intent)))
        (< (double g) (double (:at-global-beat intent)))))
 
 (defn- run-for
-  "The run the intent names (started now if the runtime doesn't have it yet),
-   at the intent's key, with its pause, decay and seek applied. One that
-   waits for a global beat G starts once the global clock, run on to now,
-   has reached it, at :start-beat plus how far the clock is past G, so its
-   beats sit on the global grid."
   [runs global k intent now-ms g]
   (let [G (:at-global-beat intent)
         run (or (get runs (:run intent))
@@ -252,8 +217,6 @@
       run)))
 
 (defn- reconcile-runs
-  "Runs for exactly the intents in app state: new ones start, moved ones keep
-   their position, the rest go. Cues driven by timecode are the chase's."
   [runtime state now-ms]
   (let [{:keys [runs global]} runtime
         g (global-now global (ex/bpm state) now-ms)]
@@ -266,18 +229,12 @@
                       (or (get-in state [:playback :active-cues]) {})))))
 
 (defn- recorded-key
-  "The key of the show a recording session records in state, while that
-   show doesn't loop: it plays on past its end until the session's last
-   pass is written (02-record.md §4), as an empty show must to be recorded
-   into at all."
   [state]
   (when-let [{:keys [key show-id]} (recording/session state)]
     (when-not (model/loop-of (get-in state [:chains :shows show-id]))
       key)))
 
 (defn- advance-run
-  "run one tick on to now-ms, at its cue's tempo, loop and timeline length
-   (none for the show a session records, recorded-key)."
   [run state bpm resync-rate now-ms past-end]
   (let [chain (shows/cue-at state (:cell run))]
     (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
@@ -288,13 +245,6 @@
                                       (playback/timeline-cfg chain))))))
 
 (defn- advance
-  "Every clock to now-ms: the global clock and the pulse clock at the global
-   BPM, each run at its cue's tempo, loop and timeline length. A run that
-   throws, at a value in its cue the coercions don't take (cue-timing/finite,
-   playback/cue-bpm), stays where it is, its clock at now-ms so that it goes
-   on from there once it can, and the others advance as ever: :failed is
-   {key message} of the runs that threw at this tick, absent when none did
-   (chase adds its followers'; review 03 #4)."
   [runtime state bpm now-ms]
   (let [resync-rate (ex/resync-rate state)
         failed (volatile! nil)
@@ -315,21 +265,15 @@
       (dissoc rt :failed))))
 
 (defn- document-id
-  "The show open in state ([:project :document-id], state.domains)."
   [state]
   (get-in state [:project :document-id]))
 
 (defn- free-to-start?
-  "May timecode start the transport of state: it plays, or nothing is held
-   in it (Stop holds the intents it stopped)."
   [state]
   (or (true? (get-in state [:playback :playing?]))
       (empty? (get-in state [:playback :active-cues]))))
 
 (defn- current-episode?
-  "Is the chase of timing at key k still the cue k plays in state: the same
-   show, and the cue's current version (playback/source-version, nil once
-   it doesn't follow)?"
   [state k timing]
   (let [[doc at version] (:chase-id timing)]
     (and (some? version)
@@ -338,32 +282,15 @@
          (= version (playback/source-version state k)))))
 
 (defn- djlink-deck
-  "The deck a CDJ episode belongs to, from the tick's CDJ inputs: [driving
-   player, its track identity]. Another deck driving, or another track on
-   it, is another episode; a seek or a loop on the same deck isn't."
   [djlink]
   [(:driving djlink) (:track djlink)])
 
 (defn- same-source?
-  "Is the episode timing still of its source as the tick's inputs give it:
-   always for timecode, for the CDJs only while the same deck (djlink-deck)
-   drives."
   [timing djlink]
   (or (not= :djlink (:source timing))
       (= (:deck timing) (djlink-deck djlink))))
 
 (defn- chase-each
-  "pb, the chase's {:active-cues …}, with each cue of cues that follows
-   (follows?) chased by chase-cues on its own, given a map of that cue
-   alone: one that throws, at a value in it no coercion takes (a
-   :timeline/tc-start typed as text, a length or an anchor that isn't a
-   number), goes dark, its key in failed with why, and the others are
-   chased as ever (review 03 #4). It is reported while its source runs:
-   with timecode stopped, its deck paused or another deck driving,
-   chase-cues reads no beat from it (playback/apply-chase,
-   apply-djlink-chase), so nothing throws. Its report then says it goes on
-   again, the log says it recovered, and its source's next start logs it
-   afresh, with its stack."
   [pb cues follows? chase-cues failed]
   (reduce-kv (fn [pb k cue]
                (if-not (follows? cue)
@@ -377,26 +304,6 @@
              (or cues {})))
 
 (defn- chase
-  "The chased cues one tick on (playback/apply-chase for the timelines
-   following timecode, playback/apply-djlink-chase for those following the
-   CDJs): from the episodes still of their cue (current-episode?: none of
-   another show's, of a cue replaced or no longer following) and of their
-   source (same-source?: a CDJ episode only while the same deck, with the
-   same track, drives), every following timeline inside its window at its
-   source's beat: a show's or, until the grid holds no timelines, a grid
-   cell's (shows/playable-shows). An episode keeps its timing and
-   :chase-id while timecode runs, freewheels or locates inside the window,
-   or its deck plays, seeks or loops inside it; a cue entering it, again or
-   for the first time, starts a new one at the source's beat, with
-   :chase-id [document-id key version origin-ns tick] (the clock's :t0-ns
-   and this tick's number), :source (:mtc or :djlink; a CDJ one also with
-   :player, the driving deck, and :deck, djlink-deck) and :start, what may
-   start the transport for it, as it was then: {:restart (the restart
-   request's id) :allowed? (free-to-start?)}. One a press stopped
-   ([:playback :chase-stopped], follow-up B7) goes on as the same episode,
-   :stopped? true: it is neither drawn, positioned nor reported. A
-   follower whose chase throws goes dark, its key added to :failed
-   (chase-each)."
   [runtime state {:keys [mtc djlink]} bpm now-ms]
   (let [seed (into {} (filter (fn [[k timing]] (and (current-episode? state k timing)
                                                     (same-source? timing djlink))))
@@ -425,23 +332,7 @@
                               chased))
       @failed (update :failed merge @failed))))
 
-
-;; Reports back to app state
-
 (defn- chase-reports
-  "One decision for each key timecode or app state says timecode is at:
-   every chased key, every chase marker (one whose cue went too) and every
-   run at a cue that follows timecode, in shows/key-order. On (:active?
-   true) when an episode's marker isn't in app state yet: the marker to
-   install, :chase-id, in place of the owner there, :expected-owner
-   (playback/intent-owner); with the episode's :start authority. Off
-   (:active? false) when no episode is there and app state still has a
-   marker, or a run the following cue takes over. None for an ordinary
-   cue's run or a key with no cue, nor for an episode a press stopped
-   (:stopped?). Each names the
-   show (:document-id) and the cue's version (:source-version, nil when it
-   doesn't follow) it was decided for, never a beat or a time, so a retry
-   is the same report and a changed owner a new one."
   [runtime state]
   (let [intents (or (get-in state [:playback :active-cues]) {})
         chase (:chase runtime)
@@ -466,27 +357,12 @@
           ks)))
 
 (defn- run-reports
-  "A :show-clock/run-failed for each key whose run or chase threw at this
-   tick (failed, the step's :failed: advance's and chase's), with why, and
-   one with :message nil for each key of was (the tick before's) that
-   doesn't now: it goes on again or went, or a follower's source stopped
-   (chase-each). In shows/key-order."
   [failed was]
   (when (or (seq failed) (seq was))
     (for [k (sort shows/key-order (distinct (concat (keys failed) (keys was))))]
       {:event/type :show-clock/run-failed :cell k :message (get failed k)})))
 
 (defn- pending-reports
-  "What app state needs to hear now: runs that ended (a timeline at its end,
-   a decay after its beats) while their intent is still there, each with the
-   ids of the restart and seek that put it where it ended
-   (cue-timing/position-ids of state, the snapshot this step applied),
-   where timecode takes a key over or lets go of it (chase-reports), a
-   zone map switch whose beat the global clock has reached (zones plan Z4:
-   the tick routes by it already, and the report lands it in app state),
-   a pattern pads' switch likewise (zones plan Z5), and the runs and
-   followers that threw, or did at the tick before, failed-before
-   (run-reports)."
   [runtime state failed-before]
   (let [intents (or (get-in state [:playback :active-cues]) {})
         pending (get-in state [:zone-map :pending])
@@ -519,12 +395,7 @@
           [{} []]
           pending))
 
-
-;; The step
-
 (defn- show-owners
-  "{show-key owner} of the shows that play in runtime: a run's id, or a
-   chase episode's :chase-id (one a press stopped plays nothing)."
   [runtime]
   (as-> {} m
     (reduce-kv (fn [m run-id run] (cond-> m (shows/play-key? (:cell run)) (assoc (:cell run) run-id)))
@@ -533,13 +404,6 @@
                m (:chase runtime))))
 
 (defn- index-replays
-  "Stage 7: each playing show's replay index (timeline.replay/index of the
-   items that play: model/playing-items with its audition and, for the show
-   a pass records, the pass's quiet layers), rebuilt only when its cue map
-   or what plays of it changes (model/playing-key). A show that stops is
-   dropped with its overrides; a new run or chase episode at its key clears
-   them; a pass that recorded its look or bed clears :look when it ends, so
-   the take plays back as recorded."
   [runtime state]
   (let [rec (:recording runtime)
         pass (recording/open-pass-quiet state rec)
@@ -585,18 +449,9 @@
       (not= refs refs') (assoc-in [:automation :refs] refs'))))
 
 (def ^:private ^:const override-delta
-  "How far a fader moves from its ref before it hands a show's curve back
-   (04 §7.7)."
   0.02)
 
 (defn- fader-overrides
-  "Stage 8 (P2, 04 §7.7): a playing show's fader curve handed back to the
-   live fader once the fader (faders {slot v}, the tick's) moves more than
-   override-delta from its ref: where it was when the show began, or at
-   the last Re-Enable (refs per show; a slot with no value then takes its
-   first one). A slot an open pass records on the show is never
-   overridden, and its ref is taken again once the pass ends, so playing
-   the take back plays the curve just recorded."
   [runtime state faders]
   (let [rec (:recording runtime)
         recorded (when (:current rec) (:slots (recording/open-pass-quiet state rec)))
@@ -631,7 +486,6 @@
       (not (identical? overridden overridden')) (assoc-in [:automation :overridden] overridden'))))
 
 (defn- stamp-pulses
-  "The presses in app state stamped on the pulse clock, as it is now."
   [runtime state]
   (update runtime :pulses pulses/stamp (get-in state [:playback :pulses]) (:pulse-clock runtime)))
 
@@ -699,9 +553,6 @@
                                     now-ms)]
     {:runtime (assoc rt :sent sent)
      :reports reports}))
-
-
-;; Readers
 
 (defn pulse-view
   "What tap reactions see of the presses in runtime (pulses/view): their
@@ -814,9 +665,6 @@
   ([k] (chase-id @!runtime k))
   ([runtime k] (get-in runtime [:chase k :chase-id])))
 
-
-;; The newest tick, and the signal the engines wait on
-
 (def ^:const STALE_MS
   "After this long without a tick, engines send empty frames and report
    \"Show clock stalled\" (decision S3)."
@@ -914,13 +762,9 @@
   (long (or (:tick @!snapshot) 0)))
 
 (def ^:private ^:const max-wait-ns
-  "Longest single wait, so a waiting engine notices it is stopping."
   5000000)
 
 (defn- await-tick
-  "Wait until a tick newer than seen exists, deadline-ns passes, the clock
-   stops or (keep-waiting?) is false. The check and the wait are under the
-   monitor publish! notifies, so a tick can't slip in between."
   [seen deadline-ns keep-waiting?]
   (let [seen (long seen)
         deadline-ns (long deadline-ns)

@@ -20,10 +20,6 @@
            [javafx.application Platform]
            [javafx.scene Node Parent]))
 
-
-;; The FX thread, cljfx's options
-
-
 (defn on-fx
   "(f) on the FX thread: its value, or what it threw, thrown here."
   [f]
@@ -102,15 +98,10 @@
   [state]
   (update state ::unrelated (fnil inc 0)))
 
-
-;; What a context's cache holds
-
-
 (defn- context? [x]
   (and (map? x) (contains? x :cljfx.context/*cache)))
 
 (defn- closed-over
-  "What function f closes over."
   [f]
   (for [^Field field (.getDeclaredFields (class f))
         :when (not (Modifier/isStatic (.getModifiers field)))]
@@ -139,8 +130,6 @@
        @found))))
 
 (def ^:private cljfx-call-context-fn
-  "What cljfx subscribes a function component with: the component's cache
-   key is [call-context-fn the-description-it-got] (mount! wraps it)."
   @#'lifecycle/call-context-fn)
 
 (defn- component-key? [k]
@@ -216,10 +205,6 @@
   "Every map in desc's tree."
   [desc]
   (filter map? (tree-seq coll? seq desc)))
-
-
-;; Nodes
-
 
 (defn nodes
   "node and every node under it (a control's skin's too)."

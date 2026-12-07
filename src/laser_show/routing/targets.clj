@@ -20,9 +20,6 @@
   (:require [clojure.string :as str]
             [laser-show.timeline.takes :as takes]))
 
-
-;; The normal form (spec 01 §1)
-
 (defn normalize-target
   "A target in normal form: nil stays nil and a keyword stays itself; a
    collection becomes its distinct keywords sorted by namespace and name (the
@@ -50,9 +47,6 @@
   "The refs target t names, in normal form's order: [] for nil."
   [t]
   (key-refs (normalize-target t)))
-
-
-;; Zones
 
 (defn zone-index
   "A zone ref's index: :zone/a 0 … :zone/z 25, :zone/aa 26 …; nil for any
@@ -142,9 +136,6 @@
   [m t]
   (normalize-target (keep #(if (zone-ref? %) (zone-lane m %) %) (target-refs t))))
 
-
-;; Inheriting (spec §2)
-
 (def ^:private default-resolution
   {:target :all :from :default})
 
@@ -188,13 +179,7 @@
     {:target (:target res) :from :group :via group-id}
     res))
 
-
-;; Tracks
-
 (defn- index-tracks
-  "{:id->track :id->parent} of a tracks tree: every track and folder by id,
-   and each one's folder: the one it is nested in (:items), or in old data
-   its :parent-id or the last of its :path."
   [tracks]
   (letfn [(walk [index parent-id ts]
             (reduce (fn [index t]
@@ -211,8 +196,6 @@
     (walk {:id->track {} :id->parent {}} nil tracks)))
 
 (defn- track-target
-  "{:target :via} for track id: its own :target, else the nearest folder's
-   above it; nil when none has one. A loop of folders stops."
   [{:keys [id->track id->parent]} id]
   (loop [curr id
          seen #{}]
@@ -231,9 +214,6 @@
 (def ^:private track-cache-size 8)
 
 (defonce ^:private !track-cache
-  ;; [[tracks result] …], newest first: the tracks trees seen last, by
-  ;; identity. The show clock's thread and the UI's share it; a race only
-  ;; works one out again.
   (atom []))
 
 (defn track-targets
@@ -251,11 +231,7 @@
         (swap! !track-cache #(into [[tracks result]] (take (dec track-cache-size)) %))
         result))))
 
-
-;; What every level of a cue resolves to
-
 (defn- track-names
-  "{id {:name :folder?}} of every track and folder of tracks."
   [tracks]
   (into {}
         (keep (fn [t] (when (and (map? t) (some? (:id t)))
@@ -264,8 +240,6 @@
         (tree-seq #(seq (:items %)) :items {:items tracks})))
 
 (defn- named
-  "res with :via-name (and :via-folder? for a track), the name of the group,
-   track or folder in :via."
   [res group-names tracks-by-id]
   (case (:from res)
     :group (assoc res :via-name (get group-names (:via res)))
@@ -315,7 +289,6 @@
       :items (update-vals items #(named % group-names tracks-by-id))
       :item-inherits (update-vals inherits #(named % group-names tracks-by-id))
       :tracks (into {} (map (fn [id] [id (track-res id (get by-track id))])) (keys tracks-by-id))
-      ;; A track without its own target takes the nearest folder's above it
       :track-inherits (into {}
                             (map (fn [id] [id (track-res id (track-target index (get-in index [:id->parent id])))]))
                             (keys tracks-by-id))})))
@@ -341,9 +314,6 @@
                               (key-refs (:target res))))))
                       nodes))]
       (set (refs nil (:items cue))))))
-
-
-;; Names (§7)
 
 (defn names
   "What the text functions read: {:groups {ref group} (Z2's target-groups,
@@ -396,8 +366,6 @@
     "nothing ⚠"))
 
 (defn- text-order
-  "The order a target's refs are said in: its zones by index, then the
-   rest, as routing.compose orders frame keys."
   [refs]
   (sort-by (fn [r] (if-let [i (zone-index r)] [0 i ""] [1 0 (str r)])) refs))
 
@@ -429,9 +397,6 @@
     :track (str "from " (if via-folder? "folder " "track ") (or via-name "…"))
     nil))
 
-
-;; Grid badges (§8.5)
-
 (def ^:private auto-short
   {:auto/left "L" :auto/right "R" :auto/center "Ctr" :auto/odd "Odd" :auto/even "Even"})
 
@@ -455,9 +420,6 @@
   (not (str/blank? (get-in names [:labels zone]))))
 
 (defn- zone-runs
-  "A badge's words for sorted zone indices: three or more unnamed zones in a
-   row as \"A–C\", the rest one by one, a named one by its short-name (zones
-   revisions ZV3): \"A Fans C\"."
   [names indices]
   (->> indices
        (reduce (fn [runs i]
@@ -472,9 +434,6 @@
                    (map #(short-name names (zone-ref %)) run))))))
 
 (defn- grouped
-  "targets (in normal form, without :all and nil) as [zone-singles (sorted
-   indices) zone-unions (vectors naming a zone) pinned (the rest)], each
-   sorted."
   [targets]
   (let [ts (sort-by (juxt (comp boolean vector?) str) (disj (set (map normalize-target targets)) nil :all))]
     [(sort (keep zone-index (remove vector? ts)))
@@ -539,7 +498,6 @@
        (vec (walk nil (:items cue)))))))
 
 (def ^:private from-outside
-  "Where a resolution comes from when nothing in the cue sets it."
   #{:column :show :default})
 
 (defn cell-badge

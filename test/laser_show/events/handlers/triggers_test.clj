@@ -42,11 +42,11 @@
                                              :enabled? false :action {:type :stop-all}}}}
                :config {:input {:trigger-map {{:source :keyboard :id :b} {:type :tap-tempo}
                                               {:source :keyboard :id :c} {:type :tap-tempo}}}}}]
-    (doseq [[id expected] [[:a :transport/stop]   ; definition alone
-                           [:b :transport/stop]   ; definition wins over the map
-                           [:c :timing/tap-tempo] ; map wins over a disabled definition
-                           [:d nil]               ; disabled definition alone
-                           [:e nil]]]             ; unbound
+    (doseq [[id expected] [[:a :transport/stop]
+                           [:b :transport/stop]
+                           [:c :timing/tap-tempo]
+                           [:d nil]
+                           [:e nil]]]
       (testing (str id)
         (let [event (input-events/trigger :keyboard id :pressed)]
           (is (= (some? expected) (bindings/bound? state event)))
@@ -81,8 +81,6 @@
                     :time 1}))
 
 (defn- routed
-  "state after the router takes input-event, then the handlers take the
-   event it dispatches, if any."
   [state input-event]
   (let [{s :state dispatch :dispatch} (triggers/handle {:event/type :trigger/input :state state
                                                         :input-event input-event :time 1})]
@@ -95,8 +93,6 @@
   ([type n] {:type type :source :midi :channel 0 :note n :timestamp 1}))
 
 (defn- grid-outcome
-  "What the grid and playback show of state, without the input bookkeeping;
-   each run (a random uuid) as :run."
   [state]
   {:selected (get-in state [:grid :selected-cell])
    :intents (update-vals (get-in state [:playback :active-cues] {}) #(cond-> % (uuid? (:run %)) (assoc :run :run)))
@@ -199,8 +195,6 @@
         (is (= :grid/activate-cell (get-in (input draft :note-on) [:dispatch :event/type])))
         (is (= (grid-outcome draft) (grid-outcome (routed draft (note :note-on)))))))
     (testing "held twice, emptied, let go twice: a release ends the intent that is there (plan 10 §7.5)"
-      ;; Two keys on the cell: a held key's own repeat plays nothing (plan 26),
-      ;; so the second momentary press comes from another key
       (let [run #(get-in % [:playback :active-cues [0 0] :run])
             two-keys (-> state
                          (assoc-in [:chains :cue-chains [0 0] :trigger-mode] :toggle)
@@ -319,9 +313,6 @@
         (is (nil? (dispatched (input (bound {:type :toggle-show :target target}) :note-on))))
         (is (nil? (dispatched (input (bound {:type :toggle-show :target target :behavior :momentary}) :note-on))))))))
 
-
-;; Vibe mode's role bindings
-
 (def ^:private pad-key {:source :midi :channel 0 :note 36})
 
 (defn- pad-state [action]
@@ -380,8 +371,6 @@
       (is (nil? (:dispatch (pad (:state pressed) :note-off 1090)))))))
 
 (defn- bookkeeping
-  "The trigger runtime but the keys' activations: the held inputs, active
-   triggers and the last input time."
   [state]
   (dissoc (:trigger-runtime state) :activations))
 
@@ -460,19 +449,12 @@
     (testing "the CYCLE pad's key presses CYCLE"
       (is (= :cycle (get-in (pad (pad-state {:type :zone-map :target :cycle}) :note-on 1000) [:dispatch :map]))))))
 
-
-;; A key's release ends what its press played, whatever its source and
-;; whatever it is bound to by then (reactivity plan 26)
-
 (def ^:private a1 {:type :trigger-cue :target [0 0] :behavior :momentary})
 (def ^:private b1 {:type :trigger-cue :target [1 0] :behavior :momentary})
 (def ^:private note-60 {:source :midi :channel 0 :note 60})
 (def ^:private push {:source :osc :id "/1/push1"})
 
 (defn- world
-  "The starter show (cues A1-H1, the vibes; HIT taps no tempo and plays D1
-   only, so a role never plays a cell a binding below does) with effect
-   cells at B4 and C4, and bindings."
   [bindings]
   (let [fx-cell (fn [effect-id] {:items [{:type :effect :effect-id effect-id :id (random-uuid) :enabled? true}]})]
     (-> (domains/build-initial-state)
@@ -485,9 +467,6 @@
         (assoc-in [:config :input :trigger-map] bindings))))
 
 (defn- played
-  "App state after events, in turn, through the wired pipeline, each with
-   what it continues with (events/event-handler). The device worker is
-   stood in for: nothing opens or closes."
   [state & events]
   (state/init-state! state)
   (with-redefs [devices/submit! (constantly true)]
@@ -495,24 +474,18 @@
   (state/get-raw-state))
 
 (defn- key-event
-  "What the input mapper sends the app for a router event: :trigger/input."
   [input-event]
   {:event/type :trigger/input :input-event input-event :time (:timestamp input-event)})
 
 (defn- midi-note
-  "MIDI note n on channel 1 (0 inside) at velocity, as the device delivers
-   it (midi-clj's message through midi/midi-msg->event): velocity 0 is a
-   note-off."
   [n velocity]
   (key-event (midi/midi-msg->event (fixtures/note-on 0 n velocity))))
 
 (defn- osc-button
-  "An OSC button at address at v (1.0 down, 0.0 up), as the server delivers it."
   [address v]
   (key-event (first (osc/osc-msg->events (fixtures/osc-msg address (float v)) {}))))
 
 (defn- pad-button
-  "Gamepad 0's button going down or up, as the poll thread sends it."
   [button down?]
   (key-event (first (gamepad/diff-controller-states {0 {:buttons {button (not down?)} :axes {}}}
                                                     {0 {:buttons {button down?} :axes {}}}))))
@@ -604,7 +577,6 @@
         pulse #(get-in % [:playback :pulses :hit :id])
         pressed (played (world {k {:type :vibe :role :hit}}) (note-on t0))
         again (played pressed (note-on (+ t0 1000)))
-        ;; Its note-off was lost: the tick after 61 s finds HIT stuck
         reports (watchdog/due pressed (+ t0 61000) {:hit {:held? true :ms 61000.0}})
         let-go (apply played pressed (map #(assoc % :input-time (+ t0 61000)) reports))
         after (played let-go (note-on (+ t0 62000)))]
@@ -684,9 +656,6 @@
         (is (empty? (activations s)))))))
 
 (defn- disconnected
-  "state after the device worker said the MIDI inputs it was asked to
-   disconnect are: the answer to its latest request, else (stale? true) to
-   an earlier one (input.devices)."
   [state stale?]
   (let [latest (random-uuid)]
     (played (assoc-in state [:backend :input :midi :requests :connections] latest)
@@ -697,12 +666,12 @@
         toggle-key {:source :midi :channel 0 :note 62}
         h {:source :keyboard :id :h}
         j {:source :keyboard :id :j}
-        held (played (world {note-60 a1                                   ; MIDI: A1 while held
-                             hit-key {:type :vibe :role :hit}             ; MIDI: HIT
-                             toggle-key {:type :trigger-cue :target [2 0]} ; MIDI: C1 toggled on
-                             push {:type :trigger-effect :target [1 3] :behavior :momentary} ; OSC: B4 while held
-                             h b1                                         ; keyboard: B1 while held
-                             j {:type :vibe :role :accent}})              ; keyboard: ACCENT
+        held (played (world {note-60 a1
+                             hit-key {:type :vibe :role :hit}
+                             toggle-key {:type :trigger-cue :target [2 0]}
+                             push {:type :trigger-effect :target [1 3] :behavior :momentary}
+                             h b1
+                             j {:type :vibe :role :accent}})
                      (midi-note 60 100) (midi-note 36 100) (midi-note 62 100) (osc-button "/1/push1" 1.0)
                      (keyboard :h :pressed) (keyboard :j :pressed))
         midi-gone? (fn [s]
@@ -745,25 +714,20 @@
         (is (= {} (events/handle-event-pipeline {:event/type :trigger/retire :source :osc :state none :time 0})))))))
 
 (defn- osc-start
-  "state after the port is set to port and Start Server is pressed: the
-   device worker asked (nothing opens here), and its request's id."
   [state port]
   (let [asked (played state {:event/type :input/osc-set-port :port port} {:event/type :input/osc-start-server})]
     [asked (get-in asked [:backend :input :osc :requests :server])]))
 
 (defn- osc-started
-  "state after the device worker's answer to request id: it listens on port."
   [state id port]
   (played state {:event/type :input/osc-started :request-id id :server-running? true :port port}))
 
 (defn- osc-listening
-  "state after Start Server on port, and the device worker's answer."
   [state port]
   (let [[asked id] (osc-start state port)]
     (osc-started asked id port)))
 
 (deftest an-osc-server-moved-to-another-port-retires-its-holds-test
-  ;; Reactivity follow-up B5: its controls send to the port it left
   (let [b4 {:type :trigger-effect :target [1 3] :behavior :momentary}
         listening (osc-listening (world {push b4 note-60 a1}) 9000)
         held (played listening (osc-button "/1/push1" 1.0) (midi-note 60 100))
@@ -819,35 +783,21 @@
             (is (effect-on? s [2 3]) "C4 stays on")))))))
 
 (def ^:private c-performer-events
-  "Every event a binding's press, its release or its retire may send: what
-   a performer plays (the trigger table's pin,
-   plans/2026-12-03-improvement-review/02 #2, Q2). A row of the table that
-   sends anything else fails trigger-actions-send-only-performer-events-test."
   #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :zone-map/press :pattern-pads/press :pattern-pads/step
     :transport/stop :timing/tap-tempo
-    ;; Record's and Capture's learned controls (performance recording PR-R)
     :recording/toggle :recording/capture
-    ;; The legacy {:type :apply-preset}'s, which nothing routes
-    ;; (plans/2026-12-03-improvement-review/02 #7): what becomes of it is
-    ;; decision 17 of that review's 00 §6. The routing contract test lists
-    ;; it the same way
     :preset/apply})
 
 (defn- c-forbidden?
-  "Is type an event no key may send: a dialog's or the UI's, a file's, a
-   :dev/ or :history/ event, an edit of projectors, zone groups or the rig,
-   a safety edit, or the show lock?"
   [type]
   (or (contains? #{"ui" "file" "dev" "history" "projectors" "zone-groups" "rig"} (namespace type))
       (contains? show-lock/safety-edits type)
       (= :vibe/set-show-lock type)))
 
 (defn- c-source-event-types
-  "Each :event/type in the trigger handler's source: a keyword, the two of
-   an (if test a b), else the form itself."
   []
   (let [forms (with-open [r (java.io.PushbackReader. (io/reader (io/resource "laser_show/events/handlers/triggers.clj")))]
                 (binding [*read-eval* false]
@@ -859,8 +809,6 @@
       t)))
 
 (defn- c-actions
-  "A saved action of every :type the table knows (and one it doesn't), with
-   every :behavior a project may hold and targets of every kind."
   []
   (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
     (concat

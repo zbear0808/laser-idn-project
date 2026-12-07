@@ -45,7 +45,6 @@
 (def pipeline events/handle-event-pipeline)
 
 (defn- run
-  "Run an event through the pipeline, then any :dispatch it returns (like the agent would)."
   [state event]
   (let [effects (pipeline (assoc event :state state))
         s (or (:state effects) state)]
@@ -61,9 +60,6 @@
   (let [found (volatile! #{})]
     (walk/postwalk #(do (when (uuid? %) (vswap! found conj %)) %) x)
     @found))
-
-
-;; Library
 
 (deftest create-test
   (let [result (handle (base) {:event/type :shows/create :title "  One More Time "})
@@ -177,11 +173,7 @@
     (testing "a plain cue loops over its clips, as the conversion makes it"
       (is (= {:enabled? true :start 0.0 :duration 16.0} (:loop (show-of s 3 1)))))))
 
-
-;; Playing
-
 (defn- grid-state
-  "A timeline at grid cell [0 0] toggled as a cue, beside the same show u."
   [cue]
   (-> (base)
       (assoc-in [:config :cue :trigger-mode] :default)
@@ -191,8 +183,6 @@
       (assoc-in [:playback :playing?] false)))
 
 (defn- outcome
-  "The playback a key k shows: its intent (the run as :run), its chase stop
-   and the pulse."
   [state k]
   {:intent (some-> (intent state k) (update :run #(when (uuid? %) :run)))
    :chase-stopped (get-in state [:playback :chase-stopped k] ::none)
@@ -332,17 +322,12 @@
   (testing "an unknown shows event does nothing"
     (is (= {} (shows-handlers/handle {:event/type :shows/nope :state (base)})))))
 
-
-;; The table (S3, plans/2026-11-25-timeline-shows@f4086ea1 06 §6-§8)
-
 (def w #uuid "00000000-0000-0000-0000-0000000000a3")
 (def x #uuid "00000000-0000-0000-0000-0000000000a4")
 
 (defn- named [title & {:as more}] (merge a-show {:name title} more))
 
 (defn- table-state
-  "Four shows: u One More Time (Daft Punk), v Strobe (deadmau5), w Around
-   the World (Daft Punk, follows timecode), x Genesis (Justice)."
   []
   (with-shows (base) {u (named "One More Time" :show/info {:artist "Daft Punk"})
                       v (named "Strobe" :show/info {:artist "deadmau5"})
@@ -577,7 +562,6 @@
                 :shows/set-query :shows/set-scope :shows/set-sort :shows/select]]
     (let [s (base)]
       (is (contains? (handlers/handle-event {:event/type type :state s}) :state) (str type)))))
-;; Timecode (plans/2026-11-25-timeline-shows@f4086ea1 01 §4, 07 §4.2, §4.5, §8)
 
 (def sa #uuid "00000000-0000-0000-0000-0000000000d1")
 (def sb #uuid "00000000-0000-0000-0000-0000000000d2")
@@ -587,8 +571,6 @@
 (def cc #uuid "00000000-0000-0000-0000-0000000000e3")
 
 (defn- tc-show
-  "Show title: one clip clip-id of beats beats, locked at 120 BPM (2 beats
-   a second), 25 fps, beat 0 at tc-start seconds."
   [title clip-id tc-start beats & {:as extra}]
   (merge {:name title
           :editor-type :timeline
@@ -603,7 +585,6 @@
 (defn- on [show] (assoc show :timeline/chase :mtc))
 
 (defn- tc-state
-  "base with library, saved, nothing playing."
   [library]
   (-> (base)
       (with-shows library)
@@ -697,7 +678,6 @@
       (is (number? (get-in s1 [:playback :chase-sources :cells (shows/play-key sb)]))))))
 
 (defn- trace-1-state
-  "07 §7.1 Trace 1: A on [0, 300) and chased, B on [300, 600), saved."
   []
   (-> (tc-state {sa (on (tc-show "A" ca 0.0 600.0)) sb (on (tc-show "B" cb 300.0 600.0))})
       (assoc-in [:playback :playing?] true)
@@ -783,8 +763,6 @@
         (is (nil? (get-in result [:state :ui :notice])))))))
 
 (deftest open-never-turns-timecode-off-test
-  ;; A file whose enabled shows overlap (written by hand, or by an older
-  ;; build): Open leaves them as they are, and the file saved
   (let [loaded (-> (domains/build-initial-state)
                    (with-shows {sa (on (tc-show "A" ca 0.0 604.0)) sb (on (tc-show "B" cb 300.0 600.0))}))
         s1 (run (base) {:event/type :file/project-loaded
@@ -799,9 +777,6 @@
         (is (nil? (chase-of s2 sa)))))))
 
 (deftest undo-never-turns-timecode-off-test
-  ;; Undo and redo restore a step as it was. Here the step before the edit
-  ;; broke TS-6 (as an opened file can, open-never-turns-timecode-off-test):
-  ;; undo brings it back as it was, timecode on, with no notice
   (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 604.0)) sb (on (tc-show "B" cb 300.0 600.0))})
         s1 (run s0 {:event/type :timeline/set-name :show-id sa :name "A2"})
         s2 (run (assoc-in s1 [:ui :notice] nil) {:event/type :edit/undo})
@@ -812,8 +787,6 @@
     (is (= ["A2" nil] [(get-in s3 [:chains :shows sa :name]) (chase-of s3 sa)]) "redo: the step as it was made")))
 
 (deftest invariant-holds-after-random-edits-test
-  ;; 07 §8: no test.check, so seeds 0-199 on java.util.Random, 30 events each
-  ;; on 5 shows; TS-6 holds after every one
   (let [ids [sa sb sc u v]
         clip-of (zipmap ids [ca cb cc c1 #uuid "00000000-0000-0000-0000-0000000000e5"])
         s0 (tc-state (into {} (map-indexed (fn [i id] [id (tc-show (str "S" i) (clip-of id) (* 60.0 i) 64.0)])) ids))
@@ -845,17 +818,11 @@
                       (range 200))]
     (is (nil? failure) (pr-str failure))))
 
-
-
-;; Transport (S5): plans/2026-11-25-timeline-shows@f4086ea1 01 §5, 07 §4.5, §8
-
 (def show-a #uuid "00000000-0000-0000-0000-0000000005a3")
 (def show-b #uuid "00000000-0000-0000-0000-0000000005a1")
 (def show-c #uuid "00000000-0000-0000-0000-0000000005a2")
 
 (defn- abc-state
-  "Shows A, B and C (ids not in title order), the table sorted by title:
-   visible [show-a show-b show-c]. Nothing plays."
   []
   (-> (play-state)
       (with-shows {show-a (assoc a-show :name "A") show-b (assoc a-show :name "B") show-c (assoc a-show :name "C")})))
@@ -1051,13 +1018,9 @@
         (is (= #{} (on-ids {:state s2})))
         (is (= "Disable Timecode" (history/undo-label (:history s2))))))))
 
-
-;; Sync: Off, Timecode or CDJ (rekordbox plan R5)
-
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 
 (defn- cdj-show
-  "tc-show with a track identity: ready to follow the CDJs."
   [title clip-id tc-start beats & {:as extra}]
   (merge (tc-show title clip-id tc-start beats) {:show/track strobe} extra))
 
@@ -1186,7 +1149,6 @@
         (is (= "Sync off for 2 shows: 'B' (needs a BPM), 'A' (needs a BPM)" (get-in s1 [:ui :notice :text])))))))
 
 (deftest duplicate-keeps-takes-consistent-test
-  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-1
   (let [recorded (clojure.edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
         [id show] (first recorded)
         s0 (assoc-in (with-shows (base) recorded) [:ui :shows :selected] #{id})

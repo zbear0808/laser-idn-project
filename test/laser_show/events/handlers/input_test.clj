@@ -51,14 +51,10 @@
     (is (= 1 (count @sent)))))
 
 (defn- answer
-  "What the device worker sends back for the request effects carries under
-   effect-key: an event of type with its :request-id and status."
   [effects effect-key type & {:as status}]
   (merge {:event/type type :request-id (get-in effects [effect-key :request-id])} status))
 
 (deftest osc-server-is-the-one-switch-test
-  ;; The device worker (input.devices) opens the socket: these tests answer
-  ;; for it
   (let [osc-of #(get-in % [:backend :input :osc])
         handle (fn [state event] (input/handle (assoc event :state state)))
         set-port (:state (handle (initial-state) {:event/type :input/osc-set-port :port 9100}))
@@ -104,8 +100,6 @@
       (is (= {} (handle bad)) (str (pr-str bad) ": no port, so nothing changes (no commit)")))))
 
 (deftest a-port-set-while-listening-is-the-next-starts-test
-  ;; Reactivity follow-up B13: the port set and the port listened on are
-  ;; two things; only the device worker's answer moves the second
   (let [osc-of #(select-keys (get-in % [:backend :input :osc]) [:port :listening-port :server-running?])
         handle (fn [state event] (input/handle (assoc event :state state)))
         start (handle (initial-state) {:event/type :input/osc-start-server})
@@ -182,35 +176,21 @@
       (is (true? (get-in (handle (:state connected) {:event/type :input/midi-disconnect-all})
                          [:input/midi-disconnect :all?]))))))
 
-
-;; Learning an input (reactivity plan 24): one attempt at a time, each with
-;; an id of its own. Its events go through the real pipeline, which gives
-;; a Start its id (events/new-learn-id) and asks the router's learn slot
-;; to follow (:input/sync-learn); a test that needs the slot puts the
-;; listener there as that effect does (armed).
-
 (defn- shown
-  "state as a show the app has open: an identity of its own
-   (persistent/begin-document), saved (clean)."
   ([] (shown (initial-state)))
   ([state] (-> state persistent/begin-document history/mark-clean)))
 
 (defn- pipe
-  "The pipeline's effects for event on state."
   [state event]
   (events/handle-event-pipeline (merge {:time 0} event {:state state})))
 
 (defn- piped
-  "state after event through the pipeline, then each event it dispatches
-   (:dispatch, :dispatch-n), as the agent runs them."
   [state event]
   (let [effects (pipe state event)
         s (or (:state effects) state)]
     (reduce piped s (cond-> [] (:dispatch effects) (conj (:dispatch effects)) (:dispatch-n effects) (into (:dispatch-n effects))))))
 
 (defn- with-learn-ids
-  "(f) with the pipeline giving new learn attempts ids, in order
-   (events/new-learn-id): fixture ids a test can name."
   [ids f]
   (let [left (atom ids)]
     (with-redefs [events/new-learn-id (fn [] (let [[[id]] (swap-vals! left rest)] id))]
@@ -221,40 +201,28 @@
 (defn- wizard [state] (:wizard (active state)))
 
 (defn- start-learn
-  "The Start of a learn for target-action, as a view of the show open in
-   state sends it (its :document-id)."
   [state target-action & {:as opts}]
   (merge {:event/type :input/start-learn :target-action target-action :document-id (h/document-id state)} opts))
 
 (defn- learning
-  "state after a Start of a learn for target (opts: :capture ...)."
   [state target & opts]
   (piped state (apply start-learn state target opts)))
 
 (defn- caught
-  "What the waiter of the attempt active in state sends once its listener
-   takes input-event (laser-show.input.learn): the capture, with the
-   attempt's identity."
   [state input-event]
   (let [{:keys [learn-id document-id]} (active state)]
     (cond-> {:event/type :input/learn-captured :learn-id learn-id :input-event input-event}
       document-id (assoc :document-id document-id))))
 
 (defn- captured
-  "state after the attempt waiting in state caught input."
   [state input]
   (piped state (caught state input)))
 
 (defn- cancelled
-  "The Cancel of the attempt active in state, as its view names it."
   [state]
   (merge {:event/type :input/cancel-learn} (select-keys (active state) [:learn-id :document-id])))
 
 (defn- armed
-  "[state sent]: event through the pipeline, its learn listener put in the
-   router's slot as the :input/sync-learn effect does (the slot emptied
-   first, as a new app's is); sent gets the first event the attempt's
-   waiter dispatches."
   [state event]
   (learn/retire!)
   (let [effects (pipe state event)
@@ -263,12 +231,10 @@
     [(:state effects) sent]))
 
 (defn- sent
-  "The event the waiter dispatched (within 2 s), or nil."
   [p]
   (deref p 2000 nil))
 
 (defn- nothing-sent?
-  "Has the waiter dispatched nothing yet (in 150 ms)?"
   [p]
   (nil? (deref p 150 nil)))
 
@@ -278,19 +244,11 @@
 (defn- trigger-map [state] (get-in state [:config :input :trigger-map]))
 
 (defn- stop-learning!
-  "Retire the attempt in the router's learn slot (its waiter exits), and
-   the test's handlers."
   []
   (learn/retire!)
   (router/clear-handlers!))
 
-
-;; Settings' identify (reactivity plan 24 §2): it waits for one input of its
-;; source, says what it was on its card, and binds nothing
-
 (defn- devices-up
-  "state with a MIDI input connected and the OSC server listening, as the
-   device worker reports them, on the Settings tab."
   [state]
   (-> state
       (assoc-in [:backend :input :midi :connected-devices] #{"Pad"})
@@ -394,9 +352,6 @@
       (is (false? (get-in s [:project :dirty?])))
       (is (empty? (get-in s [:history :undo-stack]))))))
 
-
-;; Learning a vibe role (Phase 2)
-
 (deftest relearning-a-role-moves-its-binding-test
   (try
     (let [hit {:type :vibe :role :hit}
@@ -441,16 +396,11 @@
     (finally
       (stop-learning!))))
 
-
-;; Learn all (Phase 3): one attempt a step, its queue in the attempt
-
 (defn- learn-all
-  "Learn all, as the Vibes tab sends it from the show open in state."
   [state]
   {:event/type :vibe/learn-all :document-id (h/document-id state)})
 
 (defn- press-key
-  "state after the attempt waiting now caught note n."
   [state n]
   (captured state (note n)))
 
@@ -541,26 +491,19 @@
     (finally
       (stop-learning!))))
 
-
-;; Learning a fader (Phase 5): {:type :macro :slot} with :capture :continuous
-
 (def ^:private slider-1 {:type :macro :slot :slider-1})
 (def ^:private slider-2 {:type :macro :slot :slider-2})
 
 (defn- start-fader-learn
-  "[state sent]: the learn for a fader slot started on state, its listener
-   in the router's slot (armed)."
   [state target]
   (armed state (start-learn state target :capture :continuous)))
 
 (defn- move!
-  "MIDI CC control on channel moved through values, through the router."
   [channel control & values]
   (doseq [v values]
     (router/dispatch! (input-events/control-change :midi channel control v))))
 
 (defn- taken
-  "The input the attempt's listener took, as its waiter sent it."
   [p]
   (:input-event (sent p)))
 
@@ -583,8 +526,6 @@
       (stop-learning!))))
 
 (defn- fader-learned
-  "state after the learn for target caught a move of MIDI CC control on
-   channel 0 from a to b, as its waiter sends it."
   [state target control a b]
   (let [[s p] (start-fader-learn state target)]
     (move! 0 control a b)
@@ -706,7 +647,6 @@
     (finally
       (stop-learning!))))
 
-
 (deftest relearning-a-map-pad-moves-its-key-test
   (try
     (let [odd-even {:type :zone-map :target :map/odd-even}
@@ -773,9 +713,6 @@
     (finally
       (stop-learning!))))
 
-;; What a key holds lets go when the key can't let go itself
-;; (plans/2026-11-18-vibe-mode/07@f4139d43)
-
 (defn- vibe-world []
   (-> (shown)
       (starter/apply-starter-cue-chains)
@@ -836,12 +773,7 @@
     (finally
       (stop-learning!))))
 
-
-;; One attempt, one owner (reactivity plan 24 §7)
-
 (deftest a-capture-after-new-or-open-binds-nothing-test
-  ;; Before (reactivity plan 20): the old learn's input bound in the new
-  ;; show, which became unsaved and got a "Learn Trigger" undo step
   (try
     (let [show (shown)
           cell {:type :trigger-cue :target [0 0]}]
@@ -872,13 +804,10 @@
 (def ^:private l4 #uuid "00000000-0000-0000-0000-0000000024b4")
 
 (defn- registered
-  "Run the registered :input/sync-learn effect (events/core.clj) on the
-   change effects asks for, its waiter sending through dispatch."
   [effects dispatch]
   ((get events/effects :input/sync-learn) (:input/sync-learn effects) dispatch))
 
 (defn- settles?
-  "Is (f) true within 2 s?"
   [f]
   (loop [n 0]
     (cond
@@ -887,8 +816,6 @@
       :else false)))
 
 (deftest same-target-restart-refuses-retired-results-test
-  ;; Case 3: before, the target was the attempt: a Cancel and a Start for
-  ;; the same cell let the first attempt's capture bind
   (try
     (with-learn-ids [l1 l2 l3 l4]
       (fn []
@@ -974,8 +901,6 @@
         (stop-learning!)))))
 
 (deftest old-document-capture-cannot-bind-or-cancel-a-fresh-fader-test
-  ;; Case 5: before, a capture coming back after New or Open bound in the
-  ;; new show: a binding, an undo step and an unsaved show
   (try
     (let [path "show-24.zip"
           d1-show (-> (shown) (assoc-in [:project :current-file] path) history/mark-clean)

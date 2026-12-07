@@ -15,8 +15,6 @@
   {:items [{:type :preset :preset-id :circle}] :destination-zone {:zone-group-id :all}})
 
 (defn- starter
-  "The starter cues and vibes, two more cues for beds ([0 1], [1 1]) and two
-   effect cells, both off ([0 3], [1 3])."
   []
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
@@ -28,7 +26,6 @@
       (assoc-in [:chains :effect-chains [1 3]] {:items [{:effect-id :hue-shift}] :active? false})))
 
 (defn- with-vibe
-  "state with vibe id's keys merged with m."
   [state id m]
   (update-in state [:config :vibes :library id] merge m))
 
@@ -52,9 +49,6 @@
           at (fn [t] (rt (:state (engine/advance armed {:reason :gap :from :vibe-1 :input-time t})) :current))]
       (is (= :vibe-1 (at 10900)) (pr-str bad))
       (is (= :vibe-2 (at 11000)) (str (pr-str bad) ": two beats at domains/default-bpm, 1 s")))))
-
-
-;; The table, rows 1-12
 
 (deftest hit-press-starts-a-pool-cue-test
   (let [{:keys [state dispatch]} (engine/press (starter) {:role :hit :time 1000})
@@ -120,7 +114,6 @@
     (is (nil? dispatch) "only HIT taps the tempo")))
 
 (defn- sustained-hit
-  "vibe-1 with HIT [0 0] on :sustain: the hit playing at 1000, the accent [4 0] decaying from 1100."
   []
   (-> (starter)
       (with-vibe :vibe-1 {:hit {:cells [[0 0]] :select :shuffle :mode :sustain}})
@@ -174,7 +167,6 @@
         (is (not (fx-on? (release s1 :flash 1300) [0 3])))))))
 
 (defn- two-looks
-  "vibe-1: HIT [0 0] :sustain, bed [0 1], FX set [0 3]; vibe-2: bed [1 1], FX set [1 3]."
   []
   (-> (starter)
       (with-vibe :vibe-1 {:hit {:cells [[0 0]] :select :shuffle :mode :sustain} :bed [0 1] :fx [[0 3]]})
@@ -274,9 +266,6 @@
         (is (= {:why :no-vibes} (rt (press none :hit 1000) :problem)))
         (is (empty? (playing (press none :hit 1000))))))))
 
-
-;; Modes, and the beyond-vibe tests
-
 (deftest gate-mode-stops-on-any-release-test
   (let [s1 (-> (starter)
                (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :shuffle :mode :gate}})
@@ -336,7 +325,6 @@
 (deftest never-stops-someone-elses-cue-test
   (let [s1 (-> (starter) (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :sequence :mode :decay :beats 1.0}})
                (press :hit 1000))
-        ;; the grid starts [0 0] again: a new run, not the voice's
         theirs (update s1 :playback cue-timing/activate-cue [0 0] :their-run {})]
     (testing "the release finds the voice's run gone"
       (let [s (release theirs :hit 1400)]
@@ -406,9 +394,6 @@
             s' (press s :hit 1100)]
         (is (= {:fx [[0 3]] :fx-on [[0 3]] :solo? false} (rt s' :voices :flash)))
         (is (not (fx-on? (release s' :flash 1200) [0 3])))))))
-
-
-;; Beyond the table
 
 (deftest hit-during-a-solo-flash-waits-for-its-release-test
   (let [s0 (-> (starter)
@@ -513,13 +498,7 @@
             (is (= {:held? true :src :pad} (pulse-src s')))
             (is (= {:held? false} (pulse-src (release s' :hit 4000))) "until the pad's release")))))))
 
-
-;; Edits to the vibe that plays (Phase 3): the Vibes tab's edits take effect
-;; at once, so the lasers show what the editor says
-
 (defn- edited
-  "state after (f vibes & args) on [:config :vibes] at time t, as the edit
-   events run it (events/handlers/vibes.clj)."
   [state t f & args]
   (let [was (get-in state [:config :vibes])]
     (engine/reconcile (assoc-in state [:config :vibes] (apply f was args)) was t)))
@@ -646,9 +625,6 @@
       (is (= :vibe-1 (rt s1 :current)) "but not as the vibe that played")
       (is (not (fx-on? s1 [1 3]))))))
 
-
-;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04@f4139d43 §7, "What a press writes")
-
 (defn- pulse [state source] (get-in state [:playback :pulses source]))
 (defn- pulse-of [state source] (select-keys (pulse state source) [:id :held?]))
 
@@ -733,9 +709,6 @@
       (is (= {:id 1 :held? false} (pulse (release state :hit 1100) :hit)))
       (is (= {:id 1 :held? false} (pulse (release (press none :accent 1000) :accent 1100) :accent))))))
 
-
-;; One tap tempo (plans/2026-11-18-vibe-mode/06@f4139d43, V3 A)
-
 (deftest hit-skips-the-tap-while-link-sync-is-on-test
   (let [linked (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)
         {:keys [state dispatch]} (engine/press linked {:role :hit :time 1000})
@@ -761,12 +734,7 @@
     (is (= {:event/type :timing/tap-tempo :input-time 1000} (:dispatch (engine/press (starter) {:role :hit :time 1000})))
         "on, the default, it taps")))
 
-
-;; Zone patterns that can reach the crowd (zones plan Z5, 07 §4.7, V10 A)
-
 (defn- crowd-rig
-  "starter with p1, and p5 scanning the crowd, out of All (so the cues,
-   drawn to All, can't reach it); [2 3] a Chase over P1 and P5, off."
   []
   (-> (starter)
       (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups [] :enabled? true}
@@ -830,7 +798,6 @@
   (let [s (-> (crowd-rig) (with-vibe :vibe-1 {:fx [[2 3]]}) (tap :hit 1000))
         on (:state (handlers/handle-event {:event/type :effects/toggle-cell :col 2 :row 3 :state s}))]
     (is (fx-on? on [2 3]) "a click on the Effects grid is a decision: it isn't blocked")))
-
 
 (deftest hit-doesnt-tap-the-tempo-while-recording-test
   (let [s (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] true)]

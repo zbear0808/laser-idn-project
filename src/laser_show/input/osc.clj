@@ -12,15 +12,10 @@
             [overtone.osc :as o]
             [laser-show.input.events :as events]))
 
-
-;; Default Address Mappings
-
-
 (def default-mappings
   "Default OSC address mappings for common controllers like TouchOSC.
    Maps OSC addresses to event configurations."
-  {;; Faders (control changes)
-   "/fader1" {:type :control-change :control 1}
+  {"/fader1" {:type :control-change :control 1}
    "/fader2" {:type :control-change :control 2}
    "/fader3" {:type :control-change :control 3}
    "/fader4" {:type :control-change :control 4}
@@ -28,15 +23,12 @@
    "/fader6" {:type :control-change :control 6}
    "/fader7" {:type :control-change :control 7}
    "/fader8" {:type :control-change :control 8}
-   ;; Alternative fader paths
    "/1/fader1" {:type :control-change :control 1}
    "/1/fader2" {:type :control-change :control 2}
    "/1/fader3" {:type :control-change :control 3}
    "/1/fader4" {:type :control-change :control 4}
-   ;; XY Pads
    "/xy/1" {:type :control-change :control 20 :second-control 21}
    "/1/xy" {:type :control-change :control 20 :second-control 21}
-   ;; Grid buttons (notes)
    "/grid/1/1" {:type :note :note 0}
    "/grid/1/2" {:type :note :note 1}
    "/grid/1/3" {:type :note :note 2}
@@ -53,7 +45,6 @@
    "/grid/2/6" {:type :note :note 13}
    "/grid/2/7" {:type :note :note 14}
    "/grid/2/8" {:type :note :note 15}
-   ;; Transport controls (triggers)
    "/play" {:type :trigger :id :play}
    "/stop" {:type :trigger :id :stop}
    "/pause" {:type :trigger :id :pause}
@@ -61,12 +52,7 @@
    "/1/play" {:type :trigger :id :play}
    "/1/stop" {:type :trigger :id :stop}})
 
-
-;; OSC Message Conversion (pure functions)
-
-
 (defn- parse-osc-value
-  "Parses OSC argument value, normalizing to 0.0-1.0 range if numeric."
   [arg]
   (cond
     (float? arg) (double arg)
@@ -75,12 +61,6 @@
     :else 1.0))
 
 (defn- tap
-  "evts, a press, with its release after it at the same timestamp: a
-   message without arguments, a bang (QLab's default, and Companion's
-   action without arguments), is a tap, as no release follows it
-   (plans/2026-12-03-improvement-review/05 QW1). The release carries no
-   :value: a bang has none to give. A press with an argument that no
-   release follows (Companion's /x 1) still holds until a release comes."
   [[press :as evts]]
   (cond
     (events/note-on? press) (conj evts (assoc press :type :note-off :velocity 0.0))
@@ -88,7 +68,6 @@
     :else evts))
 
 (defn- message-events
-  "The events of an OSC message, by the address mappings."
   [msg address-mappings]
   (let [address (:path msg)
         args (:args msg)
@@ -100,7 +79,6 @@
           :control-change
           (let [evts [(assoc (events/control-change :osc channel (:control mapping) value)
                              :path address)]]
-            ;; Handle XY pads with second control
             (if (and (:second-control mapping) (second args))
               (conj evts (assoc (events/control-change :osc channel 
                                                        (:second-control mapping) 
@@ -119,10 +97,6 @@
                   :path address)]
           
           []))
-      ;; Unmapped address: always a trigger keyed by the address, so any
-      ;; button can be learned.
-      ;; The numeric value rides along so the input mapper can store it under
-      ;; [:osc address] for modulators; no shared CC number is invented.
       (let [first-arg (first args)
             value (if (seq args) (parse-osc-value first-arg) 1.0)]
         [(assoc (events/trigger :osc address (if (pos? value) :pressed :released))
@@ -140,10 +114,6 @@
   (cond-> (message-events msg address-mappings)
     (empty? (:args msg)) tap))
 
-
-;; OSC Handler Creation
-
-
 (defn create-osc-handler
   "Creates a handler function for incoming OSC messages.
    
@@ -160,12 +130,7 @@
           (doseq [event evts]
             (dispatch-fn event)))))))
 
-
-;; Server Management (side effects: the device worker's, input.devices)
-
-
 (def ^:private listener-key
-  "The key of the server's listener (create-osc-handler's)."
   :laser-show-handler)
 
 (defn close-server!
@@ -208,10 +173,6 @@
   [osc-state]
   (:port osc-state 9000))
 
-
-;; Address Mapping (pure functions)
-
-
 (defn set-address-mapping
   "Sets the mapping for a specific OSC address.
    - address: OSC address string (e.g., '/fader1')
@@ -243,10 +204,6 @@
   [osc-state]
   (:address-mappings osc-state {}))
 
-
-;; Enable/Disable (pure functions)
-
-
 (defn enable
   "Enables OSC input processing.
    Returns updated state."
@@ -264,10 +221,6 @@
   [osc-state]
   (:enabled? osc-state true))
 
-
-;; Initialization (pure functions)
-
-
 (def initial-state
   "Default OSC state structure: plain data (the server is the device
    worker's, input.devices). Settings' identify of an input is a learn
@@ -277,10 +230,6 @@
    :port 9000
    :requests {}
    :address-mappings {}})
-
-
-;; Utility Functions
-
 
 (defn format-address-mapping
   "Formats an address mapping for display."

@@ -36,8 +36,6 @@
 (defn- fixture [] (model/normalize-timeline-cue (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn"))))
 
 (defn- punch-scale
-  "A Scale whose x follows source's presses: 1.0 at rest, 1.5 at a press,
-   back over two beats."
   [source]
   {:id (random-uuid) :effect-id :scale :enabled? true
    :params {:x-scale {:type :envelope :active? true :source source :min 1.0 :max 1.5 :attack 0.0 :release 2.0
@@ -49,7 +47,6 @@
    :items [{:id :g :type :preset :preset-id :square :enabled? true :params {:num-points 8} :effects [(punch-scale :hit)]}]})
 
 (defn- init!
-  "A fresh state at 120 BPM with shows {id show} and grid cues {cell cue}."
   [shows cues]
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:timing :bpm] 120.0)
@@ -68,7 +65,6 @@
                              (output-errors/clear!)))))
 
 (defn- play!
-  "Play show id from beat."
   [id beat]
   (state/swap-state! update :playback cue-timing/activate-cue (shows/play-key id) (random-uuid)
                      {:timeline? true :start-beat (double beat)}))
@@ -79,7 +75,6 @@
 (def ^:private tick-ns 16666667)
 
 (defn- ticks!
-  "n ticks one interval apart from tick i (a fake clock); the last snapshot."
   [i n]
   (last (for [j (range i (+ i n))] (show-clock/tick! (* j tick-ns)))))
 
@@ -95,9 +90,6 @@
   (update show :items (fn [items] (mapv #(cond-> % (= :h1 (:id %)) (assoc :effects [(punch-scale :hit)])) items))))
 
 (defn- quiet [f] (with-redefs [events/dispatch! (fn [_])] (f)))
-
-
-;; P1.3: presses
 
 (deftest show-presses-reach-only-the-show-test
   (testing "invariant 4: F's HIT at 1.0 punches F's own clip, not a grid cue beside it, which has a HIT punch too"
@@ -163,20 +155,14 @@
       (is (< 0.45 (get-in wrapped [:positions k1]) 0.55))
       (is (not= (frames once k1) (frames wrapped k1)) "wrapped, 3.0's HIT still decays across the seam"))))
 
-
-;; P1.4: the look, and a recorded BLACKOUT
-
 (defn- static-cell [effect-id params]
   {:active? true :items [{:id (random-uuid) :effect-id effect-id :enabled? true :params params}]})
 
 (defn- master-at
-  "A Master cell whose fader 1 hasn't moved: at level until it does."
   [level]
   (assoc-in (assoc (faders/master-cell) :active? true) [:items 0 :params :amount :default] level))
 
 (defn- run-f
-  "F (or show) played from beat for n ticks beside grid cue [0 0], with the
-   effects grid chains and the vibe runtime vr; the last snapshot."
   [show beat n & {:keys [chains vr extra-shows]}]
   (init! (merge {s1 show} extra-shows) {[0 0] (grid-cue)})
   (state/swap-state! #(cond-> (assoc-in % [:chains :effect-chains] (or chains {}))
@@ -187,7 +173,6 @@
   (quiet #(ticks! 0 n)))
 
 (def ^:private fx-set
-  "The vibe's FX set, as §7.5 has it: a Scale at [0 1] and a Zone hop at [5 5]."
   {[0 1] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})
    [5 5] (assoc (reactions/reaction-cell :zone-hop nil) :active? true)})
 
@@ -253,8 +238,6 @@
 
 (deftest live-master-caps-a-replayed-show-test
   (testing "invariant 10 (S-3): with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
-    ;; Without F's curves: a1 dims it to 0.75 at 2.0 (P2), which
-    ;; live-master-caps-fader-automation-test covers
     (let [hot (update (without (fixture) :a1 :a2 :a3) :items conj
                       {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
                        :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
@@ -322,17 +305,11 @@
       (is (<= (count @writes) 14) (str (count @writes) " writes"))
       (is (not-any? true? @writes) "nothing but the status"))))
 
-
-;; P1.5: the operator's hand-back (04 §7.7, the owner's #21 and #30)
-
 (defn- fire! [event] (events/event-handler event))
 
 (defn- overridden [] (get-in @show-time/!runtime [:automation :overridden]))
 
 (defn- look-world!
-  "show (default F) playing from beat 2.0 beside grid cue [0 0], with the
-   starter cues and vibes, vibe-1 current, its bed [3 3] playing and its
-   FX set a Scale at [0 1], which the vibe engine switched on."
   ([] (look-world! (fixture)))
   ([show]
    (init! {s1 show} {})
@@ -480,21 +457,14 @@
     (is (true? (get-in @show-time/!runtime [:replay k1 :index :look?])) "F plays its recorded look")
     (is (= {} (get-in (state/get-raw-state) [:playback :automation])))))
 
-
-;; P2: faders (04 §7.6, §7.7)
-
 (def ^:private fader-keys {:slider-1 [:midi 0 7] :slider-2 [:midi 0 8]})
 
 (defn- faders!
-  "The live faders at levels {slot v}, learned to MIDI CC 7 and 8."
   [levels]
   (state/swap-state! assoc-in [:config :input :macro-map] (into {} (map (fn [[s k]] [k s])) fader-keys))
   (doseq [[slot v] levels] (input-store/set-continuous-value! (fader-keys slot) v)))
 
 (defn- run-faders
-  "show played from beat for n ticks beside grid cue [0 0], with effects
-   grid chains, the vibe runtime vr, the live faders at levels and, before the ticks, the
-   runtime's overrides for F set to overridden; the last snapshot."
   [show beat n levels & {:keys [chains overridden vr]}]
   (init! {s1 show} {[0 0] (grid-cue)})
   (state/swap-state! #(cond-> (assoc-in % [:chains :effect-chains] (or chains {}))
@@ -507,7 +477,6 @@
   (quiet #(ticks! 1 n)))
 
 (defn- curves-only
-  "F with only its hand-made circle h1 and its curves a1 to a3."
   []
   (without (fixture) :p1 :p2 :p3 :m1 :c0 :c1 :f1 :f2 :f3 :f4 :b1 :v1 :v2 :v3 :bd))
 
@@ -536,7 +505,6 @@
       (is (nil? (get-in none [:automation :slider-1])) "a2 still plays there, on slot 2"))))
 
 (defn- morph-size
-  "An FX item for cell [3 1] whose Size follows fader 2 (a Morph)."
   []
   {:id :m1 :type :fx :name "Morph: Size" :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
    :effects (:items (faders/morph-cell :size nil))

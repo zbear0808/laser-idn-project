@@ -43,9 +43,8 @@
   (cond
     (= :released phase) (if held? {:consume? true :emit :released :cancel-learn? false} pass)
     (not= :pressed phase) pass
-    held? {:consume? true :emit nil :cancel-learn? false} ; auto-repeat
+    held? {:consume? true :emit nil :cancel-learn? false}
 
-    ;; Escape remains a UI command, even when it cancels a learn.
     (= :escape key-id) (if (and learning (empty? modifiers)) (assoc pass :cancel-learn? true) pass)
 
     (or (not enabled?) text-target? reserved? (nil? key-id) (non-trigger-keys key-id)

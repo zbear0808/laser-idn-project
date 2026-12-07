@@ -86,20 +86,9 @@
 (def ^:private ^:const measured 500)
 
 (def ^:private counting-jvm-opts
-  ;; Escape analysis off. With it on, how much C2 removes depends on what it
-  ;; inlined, which differs between JVMs and with what ran before: the same
-  ;; code counted 184 or 248 KB for chain-1fx and 5.5 to 7.8 MB for the tick
-  ;; from one JVM to the next, and encode 80 KB in a JVM of its own but
-  ;; 249 KB after the chains. Off, every run counts the same bytes. A 1 GB
-  ;; heap keeps references compressed, as in the test JVM; the serial
-  ;; collector adds no threads. JavaFX loads headless, with the :test alias's
-  ;; options
   ["-XX:-DoEscapeAnalysis" "-XX:+UseSerialGC" "-Xmx1g"
    "-Djavafx.enablePreview=true" "-Djavafx.suppressPreviewWarning=true" "--enable-native-access=ALL-UNNAMED"
    "-Dglass.platform=headless" "-Dprism.order=sw" "-Djava.awt.headless=true"])
-
-
-;; Counting
 
 (defn- allocated-bytes ^long []
   (.getCurrentThreadAllocatedBytes ^ThreadMXBean (ManagementFactory/getThreadMXBean)))
@@ -109,28 +98,19 @@
     (and (instance? ThreadMXBean mx) (.isThreadAllocatedMemorySupported ^ThreadMXBean mx))))
 
 (defn- bytes-per-call
-  "Bytes this thread allocates per call of (f i), i the call's number from
-   0: the mean of the 500 calls after 3,000 to warm up."
   ^double [f]
   (dotimes [i warm-up] (f i))
   (let [before (allocated-bytes)]
     (dotimes [i measured] (f (+ warm-up i)))
     (/ (- (allocated-bytes) before) (double measured))))
 
-
-;; The inputs
-
 (defn- circle-frame
-  "n lit points on a circle: probe v17's frame."
   [n]
   (vec (for [i (range n)]
          (let [a (* 2.0 Math/PI (/ i (double n)))]
            [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) 1.0 0.6 0.2]))))
 
 (defn- drive
-  "A parameter that follows CC 7 from lo to hi: v17's stand-in for the
-   pulse modulators, which cost the same (vibe Phase 4a's as-built cost
-   table, f3ef771)."
   [lo hi]
   {:type :midi :channel 1 :cc 7 :min lo :max hi})
 
@@ -146,13 +126,8 @@
    (effect 4 :hue-shift {:degrees (drive 0.0 40.0)})])
 
 (defn- points-floor
-  "The bytes n points need: five doubles each."
   [n]
   {:bytes (* 40 n) :what (format "%,d points × 5 doubles" n)})
-
-
-;; The metrics: each {:bytes per call, :floor {:bytes :what}} and what the
-;; test checks of its inputs
 
 (defn- chain [fx]
   (output-errors/clear!)
@@ -168,8 +143,6 @@
 (defn- encode []
   (let [frame (circle-frame 1000)
         buf (stream/create-packet-buffer)
-        ;; What a projector added in the app sends (8-bit colour, 16-bit XY),
-        ;; 1,001 samples at 25,000 a second
         encode (fn [_]
                  (let [points (frame-rules/sanitize-frame frame)
                        packet (stream/frame->packet buf points 0 1000 40040 :output-config output-config/standard-config)]
@@ -178,8 +151,6 @@
      :floor {:bytes (alength ^bytes (encode 0)) :what "the packet"}}))
 
 (defn- cue
-  "A 1,000-point circle (999 and its dark first point) of radius 0.5,
-   turning once a beat as show-clock-test's cues do."
   [n]
   {:items [{:id (java.util.UUID. 1 n) :type :preset :preset-id :circle :enabled? true
             :params {:num-points 999}
@@ -188,12 +159,6 @@
 (def ^:private ^:const tick-ns 16666667)
 
 (defn- tick
-  "Four cues playing, under an FX set of four-effects: the effects grid cell
-   a vibe's FX set switches on. The tick's events are left out: without the
-   app, events/dispatch! would handle each on this thread, which the app
-   does on the event thread (show-clock-test leaves them out to count a
-   tick's reads too). Fresh app state, show time, input store and output
-   errors before and after."
   []
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:chains :cue-chains] (into {} (for [col (range 4)] [[col 0] (cue col)])))
@@ -223,9 +188,6 @@
 (def ^:private plain-show-id #uuid "00000000-0000-4000-8000-0000000005c0")
 
 (defn- plain-show
-  "A show of four tracks and 200 one-beat clips, 50 a track end to end,
-   looped over its 50 beats, with no takes: four 100-point circles play at
-   any beat, each turning on a sine of its own clock."
   []
   (let [track-ids (mapv #(java.util.UUID. 2 %) (range 4))]
     {:name "Plain" :editor-type :timeline
@@ -239,8 +201,6 @@
                     :effects [(effect (+ 1000 n) :rotation {:angle {:type :sine :min 0.0 :max 360.0 :period 1.0}})]}))}))
 
 (defn- takes-show
-  "plain-show with three takes a track, each holding a copy of its track's
-   50 clips: 800 items, of which the main lanes' 200 play."
   []
   (let [show (plain-show)
         take-ids (fn [t] (mapv #(java.util.UUID. 4 (+ (* 10 t) %)) (range 3)))]
@@ -255,9 +215,6 @@
                               (assoc item :id (java.util.UUID. 5 (+ (* 3 n) j)) :take-id k))))))
 
 (defn- tick-show
-  "One show (show) playing, nothing else: the show clock's tick of a
-   timeline, its clips' windows, own clocks, length and loop. Fresh app
-   state, show time and output errors before and after."
   [show]
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:chains :shows plain-show-id] show)
@@ -279,11 +236,6 @@
       (state/init-state! (domains/build-initial-state)))))
 
 (defn- replay-show
-  "A recorded show replaying (04 §7.10): one 1,000-point circle over [0
-   64), looped, 64 HIT presses a beat apart, two FX items (a Scale that
-   punches on HIT and a Hue Shift) for cells [1 1] and [2 1], and both
-   faders automated (P2): fader 1 a 256-point curve between 0.25 and 0.75,
-   so its dimmer runs every tick, fader 2 a ramp."
   []
   (let [track (java.util.UUID. 7 1)
         rec {:session (java.util.UUID. 7 2) :pass 1}]
@@ -310,9 +262,6 @@
                      :timeline/start (double i) :timeline/duration 0.25 :recorded rec}))}))
 
 (defn- tick-replay
-  "tick-show's tick of replay-show, under the FX set cell [0 3]
-   (four-effects), which the vibe switched on, so the show's frames take
-   the grid without it."
   []
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:chains :shows plain-show-id] (replay-show))
@@ -338,10 +287,6 @@
       (state/init-state! (domains/build-initial-state)))))
 
 (defn- tick-recording
-  "tick-show's tick of plain-show while a session records it: track 0
-   armed for HIT and Fader 1 in replace mode (quieted), a HIT voice playing
-   at [0 0], the Master's cell on (so fader 1 samples its value), an unwritten report of 1,000 stamps in the recording runtime,
-   and fader 1 (CC 1) moving each call."
   []
   (let [show (assoc-in (plain-show) [:tracks 0 :record :input] #{:hit :fader-1})
         track (get-in show [:tracks 0 :id])
@@ -391,10 +336,6 @@
         (state/init-state! (domains/build-initial-state))))))
 
 (defn- tick-capture
-  "tick-show's tick of plain-show with no session and the always-on log
-   holding 2,000 entries (performance recording R2), which the first tick
-   passes (they are older than any stamp can reach back): what each tick
-   between two presses costs Capture."
   []
   (let [log (mapv (fn [i] {:seq (inc i) :t 0 :kind :press :role :hit :src :input}) (range 2000))]
     (state/init-state! (-> (domains/build-initial-state)
@@ -420,24 +361,15 @@
         (state/init-state! (domains/build-initial-state))))))
 
 (def ^:private b-blocked-zone
-  "A limit the circle is inside, and a blocked area its bottom crosses."
   {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.3 -1.0 0.3 -0.5]]})
 
 (def ^:private b-limit-zone
-  "A limit alone, inside the circle: it clips every side of it."
   {:limit [-0.7 -0.7 0.7 0.7] :blocked []})
 
 (def ^:private b-corner-pin
-  "A keystone: the top edge pulled in."
   (effect 5 :corner-pin {:tl-x -0.8 :tl-y 0.9 :tr-x 0.8 :tr-y 0.9 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0}))
 
 (defn- b-projector-frame
-  "One laser's frame of a tick (multi-engine's projector-frame), as its
-   engine makes it each frame: the tick's one cue, 1,000 lit points to All,
-   composed for it, through its fit guard, its calibration chain (chain)
-   and its safety zone (zone, nil for none). The tick is built as the show
-   clock builds it (rig/routing, multi-engine/engine-inputs), from a state
-   of its own: the app's isn't touched."
   [zone chain]
   (output-errors/clear!)
   (let [frame (circle-frame 1000)
@@ -480,23 +412,13 @@
   [file]
   (spit file (pr-str (count-metrics))))
 
-
-;; The counting JVM
-
 (defn- tail [s n]
   (str/join "\n" (take-last n (str/split-lines s))))
 
 (defn- count-in-own-jvm
-  "Run write-counts! in a JVM started with counting-jvm-opts, on this one's
-   JDK and classpath: {:results [[metric counts] …]}, or {:failure what went
-   wrong, with the end of its output}."
   []
   (let [results (File/createTempFile "scorecard" ".edn")
         output (File/createTempFile "scorecard" ".log")
-        ;; The test runner's temporary rig file and add-ons folder, so nothing
-        ;; it loads can reach the user's own, and its strict events, so a
-        ;; throw in the setup's events fails the scorecard instead of
-        ;; becoming a notice
         props (for [p ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.strict-events"]
                     :let [v (System/getProperty p)]
                     :when v]
@@ -509,7 +431,6 @@
                                                       (into ["-cp" (System/getProperty "java.class.path") "clojure.main" "-e" form])))
              (.redirectErrorStream true)
              (.redirectOutput output))]
-    ;; Options from the environment would change the counting JVM
     (doto ^Map (.environment pb)
       (.remove "JAVA_TOOL_OPTIONS")
       (.remove "JDK_JAVA_OPTIONS")
@@ -530,13 +451,9 @@
         (.delete results)
         (.delete output)))))
 
-
-;; The check
-
 (defn- jdk [] (.feature (Runtime/version)))
 
 (defn- check
-  "Is bytes within 15 % of baseline? The failure says what to do."
   [metric bytes baseline]
   (let [n (Math/round (double bytes))]
     (is (<= bytes (* 1.15 baseline))

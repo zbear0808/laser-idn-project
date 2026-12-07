@@ -31,8 +31,6 @@
     (is (= "" (preview/frame-stats-label {})))))
 
 (deftest thumbnail-freshness-boundary-test
-  ;; A rig card's thumbnail of an observation (output-runtime/
-  ;; thumbnail-observation) at a time on its clock: [caption points]
   (let [a [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
         dark [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]]
         returned (fn [frame at-ns & {:keys [source] :or {source :normal}}]

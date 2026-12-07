@@ -49,16 +49,12 @@
       (ui/wait-for! #(= preview? (ui/visible? "#preview-panel")))
       (is (= preview? (ui/visible? "#preview-panel"))))))
 
-
-;; Closing the window
-
 (def ^:private saved-project "test-output/main-window-test.zip")
 
 (defn- main-stage ^Stage []
   (some-> (first (ui/query-all "#main-layout")) .getScene .getWindow))
 
 (defn- close-main-window!
-  "Send the window's close request, as the OS close button does."
   []
   (.interact (ui/robot)
              (reify Runnable
@@ -75,8 +71,6 @@
   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:project :dirty?]))))
 
 (defn- with-exit-counter
-  "Run f with the exit function replaced by a counter, so asking the app to exit
-   doesn't end the test JVM."
   [f]
   (let [exits (atom 0)]
     (events/set-exit-fn! #(swap! exits inc))
@@ -132,7 +126,6 @@
     (try
       (with-exit-counter
         (fn [exits]
-          ;; a project that already has a file, so no native chooser is needed
           (events/write-state! assoc-in [:project :current-file] saved-project)
           (make-project-dirty!)
           (close-main-window!)
@@ -145,8 +138,6 @@
         (when (.exists file) (.delete file))))))
 
 (deftest ^:os-specific open-asks-again-when-the-show-changed-while-choosing-test
-  ;; Reactivity plan 20: File > Open's chooser opened on a clean show, and an
-  ;; edit landed before the file was picked
   (let [path "test-output/main-window-open-test.zip"
         file (io/file path)]
     (io/make-parents file)
@@ -168,11 +159,7 @@
       (finally
         (when (.exists file) (.delete file))))))
 
-
-;; Dialogs that fit and match
-
 (defn- stage-titled
-  "The showing stage whose title starts with prefix, or nil."
   ^Stage [prefix]
   (ui/on-fx-thread
    #(some (fn [^Window w]
@@ -185,7 +172,6 @@
   (ui/on-fx-thread #(.getRoot (.getScene stage))))
 
 (defn- all-nodes
-  "node and every node under it, skins' included."
   [^Node node]
   (ui/on-fx-thread
    #(vec (tree-seq (fn [n] (instance? Parent n))
@@ -241,12 +227,10 @@
       (is (contains? by-text "Close")))))
 
 (defn- labeled-with-text
-  "The first label or button under root whose text is text."
   [root text]
   (some #(when (and (instance? Labeled %) (= text (text-of %))) %) (all-nodes root)))
 
 (defn- inside?
-  "Are bounds b inside bounds a?"
   [[ax0 ay0 ax1 ay1] [bx0 by0 bx1 by1]]
   (and (<= ax0 bx0) (<= bx1 ax1) (<= ay0 by0) (<= by1 ay1)))
 
@@ -273,7 +257,6 @@
             (is (inside? (ui/scene-bounds viewport) (ui/scene-bounds row)) (text-of row))))))))
 
 (defn- fill-hex
-  "A region's background colour as #RRGGBB, with its CSS applied."
   [^Region region]
   (ui/on-fx-thread
    #(do (.applyCss region)
@@ -282,15 +265,12 @@
             (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c))))))))
 
 (defn- dialog-look
-  "A setup dialog's background and its name field's."
   [^Stage stage name-field]
   (let [root (scene-root stage)]
     {:background (fill-hex root)
      :field (fill-hex (ui/on-fx-thread #(.lookup root name-field)))}))
 
 (defn- inline-colours
-  "The nodes under root that set a colour in their inline style, but plain
-   regions: the colour swatches, whose colour is the zone group's."
   [root]
   (filterv (fn [^Node n]
              (and (not= Region (class n))
@@ -318,8 +298,6 @@
                zone-group-look))))))
 
 (deftest confirm-dialog-uses-theme-classes-test
-  ;; Only the handler that asks opens the confirm (events/handlers/ui.clj
-  ;; handler-owned): a question with every part, written as one would
   (events/write-state! assoc-in [:ui :dialogs :confirm]
                        {:open? true
                         :title "Delete \"Balcony\"?"
@@ -349,4 +327,3 @@
         (events/dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
         (ui/wait-for! #(some? (stage-titled "Add Projector")))
         (is (= (fill-hex (scene-root (stage-titled "Add Projector"))) background))))))
-

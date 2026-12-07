@@ -51,7 +51,6 @@
             SignatureFinder SignatureListener SignatureUpdate TimeFinder TrackMetadata TrackMetadataListener
             TrackMetadataUpdate TrackPositionListener TrackPositionUpdate WaveformFinder]))
 
-
 (def device-wait-ms
   "How long :start waits for a device on the network before it gives up."
   5000)
@@ -63,9 +62,6 @@
 (def players
   "The player numbers whose positions are followed."
   (range 1 7))
-
-
-;; Sentences
 
 (def port-in-use
   "Another DJ app (rekordbox?) is using the CDJ network port on this computer.")
@@ -98,9 +94,6 @@
   (when (> (count interface-names) 1)
     (str "More than one network interface sees the CDJs (" (str/join ", " interface-names)
          "). Use only one: with several, positions and tracks can be unreliable.")))
-
-
-;; Runtime
 
 (defonce ^{:private true
            :doc "{player {:ms :at-ns :pitch :playing? :reverse? :precise?}}: each
@@ -191,9 +184,6 @@
   []
   @!simulated)
 
-
-;; The beat-link seam: every call into beat-link. Tests stub these.
-
 (defn start-device-finder!
   "Start beat-link's DeviceFinder (binds UDP 50000: a BindException when
    rekordbox runs here)."
@@ -280,13 +270,9 @@
   (doseq [listener (vals positions)]
     (.removeTrackPositionListener (TimeFinder/getInstance) listener)))
 
-
-;; What the listeners hear, as plain data
-
 (defn- now-ms [] (System/currentTimeMillis))
 
 (defn- status->map
-  "A CdjStatus as decks/step-status takes it."
   [^CdjStatus s]
   {:player (.getDeviceNumber s)
    :model (.getDeviceName s)
@@ -300,8 +286,6 @@
   (some-> item .-label))
 
 (defn- metadata->map
-  "TrackMetadata as decks/step-metadata takes it. Its duration is whole
-   seconds, its tempo BPM × 100."
   [^TrackMetadata md]
   (cond-> {:title (.getTitle md)
            :artist (label (.getArtist md))
@@ -309,7 +293,6 @@
     (pos? (.getTempo md)) (assoc :bpm (/ (.getTempo md) 100.0))))
 
 (defn- position->map
-  "A TrackPositionUpdate as an !positions entry."
   [^TrackPositionUpdate u]
   {:ms (.-milliseconds u)
    :at-ns (.-timestamp u)
@@ -319,13 +302,10 @@
    :precise? (.-precise u)})
 
 (defn- heard-status!
-  "A player's status (decks/step-status's map), now."
   [status]
   (swap! !snapshot decks/step-status status (now-ms)))
 
 (defn- heard-flag!
-  "player sends beats (step decks/step-beat) or precise positions: noted
-   once, as they come many times a second."
   [player k step]
   (when-not (get-in @!snapshot [:players player k])
     (swap! !snapshot step player)))
@@ -350,9 +330,6 @@
 (declare submit!)
 
 (defn- make-listeners
-  "The beat-link listeners for session's connection. Each only folds what
-   it hears into the snapshot or !positions; the VirtualCdj stopping by
-   itself (the network went away) queues a :lost for the worker."
   [session dispatch]
   {:device (reify DeviceAnnouncementListener
              (deviceFound [_ a]
@@ -392,9 +369,6 @@
                                          (remove-position! player))))]))
                     players)})
 
-
-;; The coalescer
-
 (defn changes
   "[events now]: the events to send, given what was sent last (sent,
    {:decks :mixer? :devices} or nil) and the snapshot and positions now:
@@ -414,7 +388,6 @@
      now]))
 
 (defn- tick!
-  "Send what changed since the last tick, while session's connection runs."
   [session]
   (try
     (let [{:keys [dispatch] :as active} @!active]
@@ -425,9 +398,6 @@
             (dispatch (assoc e :session session))))))
     (catch Throwable t
       (log/error t "CDJ network: sending the decks failed"))))
-
-
-;; Requests (worker thread)
 
 (defn- wanted?
   [session generation]
@@ -443,8 +413,6 @@
   (reset! !sent nil))
 
 (defn- await-devices!
-  "Wait until DeviceFinder sees a device: :found, :none after
-   device-wait-ms, or :cancelled when session isn't wanted any more."
   [session generation]
   (let [deadline (+ (System/nanoTime) (* device-wait-ms 1000000))]
     (loop []
@@ -455,9 +423,6 @@
         :else (do (Thread/sleep 100) (recur))))))
 
 (defn- go-online!
-  "Start beat-link with listeners: {:player-number :warning}, {:error
-   sentence} or {:cancelled? true}. Interrupted (release! past its wait),
-   it is cancelled, the interrupt set again for its caller."
   [session listeners generation]
   (try
     (add-listeners! listeners)
@@ -480,8 +445,6 @@
         {:error sentence}))))
 
 (defn- shut-down!
-  "Take the connection active down: its coalescer, its listeners, the
-   finders, and what was heard."
   [{:keys [^ScheduledFuture coalescer listeners]}]
   (some-> coalescer (.cancel false))
   (try (remove-listeners! listeners)
@@ -491,13 +454,10 @@
   (log/info "CDJ network: stopped"))
 
 (defn- take-active!
-  "The connection, taken out (the caller shuts it down), or nil."
   []
   (first (reset-vals! !active nil)))
 
 (defn- start-session!
-  "The :start request: beat-link up for session, its status sent through
-   dispatch. A start that release! or a :stop overtook undoes itself."
   [{:keys [session]} dispatch generation executor]
   (some-> (take-active!) shut-down!)
   (forget-heard!)
@@ -515,7 +475,6 @@
         (log/info (cond-> (str "CDJ network: online as player " player-number) warning (str " - " warning)))
         (dispatch (status-event session {:connection :online :error nil :warning warning :player-number player-number})))
       (do
-        ;; Failed, or overtaken by a :stop or release! (cancelled): undone
         (locking lock
           (when (= session @!wanted) (reset! !wanted nil)))
         (shut-down! {:listeners listeners})
@@ -523,7 +482,6 @@
           (dispatch (status-event session {:connection :error :error error})))))))
 
 (defn- perform
-  "Do request on the worker thread."
   [{:keys [op session] :as request} dispatch generation executor]
   (case op
     :start (start-session! request dispatch generation executor)
@@ -569,9 +527,6 @@
         (worker/execute! !runtime
                          #(Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "djlink"))
                          (fn [generation executor] (run-request! request dispatch generation executor)))))))
-
-
-;; Open / release
 
 (defn open!
   "Take requests again after release! (app/start!, start-test!): the worker

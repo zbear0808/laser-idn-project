@@ -21,10 +21,6 @@
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [clj-font-awesome.core :as fa]))
 
-
-;; Re-export commonly used functions from parameter-controls
-
-
 (def params-vector->map
   "Convert effect parameters from vector format (registry) to map format (UI).
    See parameter-controls/params-vector->map for full docs."
@@ -35,15 +31,7 @@
    See modulator-param-control/modulatable-param-controls-list for full docs."
   mod-param/modulatable-param-controls-list)
 
-
-;; Custom Parameter Renderer with Visual Editors
-
-
 (defn- effect-address
-  "The effect a visual editor's events edit, from spatial-event-keys: its
-   :domain, :entity-key and :effect-path, and its instance
-   (:effect-instance-id, and :owner-id for an owned effect), by which each
-   event finds it where it is when it's handled (follow-up N14)."
   [spatial-event-keys]
   (select-keys spatial-event-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id]))
 
@@ -83,9 +71,7 @@
            spatial-event-template spatial-event-keys
            on-change-event on-text-event on-mode-change-event modulator-event-base
            enable-modulators? on-color-change-event]}]
-  (let [;; Build canvas fx/key that includes keyframe index when in keyframe mode
-        ;; This ensures the canvas is recreated when switching keyframes
-        effect-path (get spatial-event-keys :effect-path)
+  (let [effect-path (get spatial-event-keys :effect-path)
         keyframe-idx (get spatial-event-keys :keyframe-idx)
         canvas-fx-key (if keyframe-idx
                         [effect-path :kf keyframe-idx]
@@ -94,29 +80,17 @@
 
         ui-hints (:ui-hints effect-def)
         renderer-type (:renderer ui-hints)
-        ;; Check if any params have ACTIVE modulators
         has-modulators? (boolean (some (fn [[_k v]] (reg/active-modulator? v)) current-params))
-        ;; Single-param visual editors handle their own modulator UI, so they can
-        ;; display in either mode even when modulators are active
-        ;; (a zone pattern's and a Map cycle's rows have their own ∿, zones plan Z5)
         single-param-visual-editor? (contains? #{:rotation-dial :hue-slider :hue-shift-strip
                                                  :oklab-hue-shift-strip :zone-pattern :map-cycle}
                                                renderer-type)
-        ;; Determine actual mode: respect user's choice for single-param visual editors,
-        ;; force numeric mode for other editors with modulators
         actual-mode (cond
-                      ;; For single-param visual editors, always respect the user's requested mode
-                      ;; (they support modulators in both visual and numeric modes)
                       single-param-visual-editor? (or ui-mode (:default-mode ui-hints :visual))
-                      ;; Other effects with modulators must use numeric mode
                       has-modulators? :numeric
-                      ;; No modulators - use requested mode or default
                       :else (or ui-mode (:default-mode ui-hints :visual)))
-        ;; Select the appropriate param controls list based on modulator support
         param-list-type (if enable-modulators?
                           mod-param/modulatable-param-controls-list
                           param-controls/param-controls-list)]
-    ;; RGB Curves is visual-only, no mode toggle
     (cond
       (= renderer-type :rgb-curves)
       {:fx/type custom-renderers/rgb-curves-visual-editor
@@ -124,20 +98,16 @@
        :event-template (assoc address :event/type :chain/update-curve-point)
        :dialog-data dialog-data}
 
-      ;; Zone Selector is visual-only - the timeline UI doesn't translate to numeric sliders
-      ;; and :zone-group-id params hold keywords (zone names), not numbers
       (= renderer-type :zone-selector)
       {:fx/type custom-renderers/zone-selector-visual-editor
        :fx/key canvas-fx-key
        :current-params current-params
        :event-template address}
 
-      ;; Other custom renderers have mode toggle
       :else
       {:fx/type :v-box
        :spacing 8
-       :children [;; Mode toggle buttons
-                  {:fx/type :h-box
+       :children [{:fx/type :h-box
                    :spacing 6
                    :alignment :center-left
                    :padding {:bottom 8}
@@ -146,9 +116,6 @@
                                         :text "Edit Mode:"
                                         :style-class ["label-hint"]
                                         :style "-fx-font-size: 10; -fx-font-style: normal;"}
-                                       ;; Visual mode button
-                                       ;; Single-param visual editors support modulators in both modes, so never disable visual
-                                       ;; Other editors with modulators must stay in numeric mode
                                        (let [disable-visual? (and has-modulators? (not single-param-visual-editor?))]
                                          (cond-> {:fx/type :button
                                                   :text "Visual"
@@ -160,10 +127,8 @@
                                                                   :else "chip")]
                                                   :style (str "-fx-font-size: 9; -fx-padding: 3 10;"
                                                               (when disable-visual? " -fx-cursor: not-allowed;"))}
-                                           ;; Add :on-action when we have a valid event and visual mode isn't blocked
                                            (and (not disable-visual?) on-mode-change-event)
                                            (assoc :on-action (assoc on-mode-change-event :mode :visual))))
-                                       ;; Numeric mode button - conditionally add :on-action only when valid
                                        (cond-> {:fx/type :button
                                                 :text "Numeric"
                                                 :graphic {:fx/type fa/icon :name :sliders :size 9}
@@ -171,19 +136,13 @@
                                                 :style "-fx-font-size: 9; -fx-padding: 3 10;"}
                                          on-mode-change-event
                                          (assoc :on-action (assoc on-mode-change-event :mode :numeric)))
-                                       ;; Show tooltip when modulators are blocking visual mode
-                                       ;; (but not for single-param visual editors that handle it internally)
                                        (when (and has-modulators? (not single-param-visual-editor?))
                                          {:fx/type :label
                                           :text "(modulators active)"
                                           :style-class ["label-hint"]
                                           :style "-fx-font-size: 9;"})])}
 
-                  ;; Render based on mode
                   (if (= actual-mode :visual)
-                    ;; Custom visual renderer
-                    ;; Note: We use BOTH :fx/key (for cljfx component identity) and :fx-key (passed to inner canvas)
-                    ;; The :fx/key on the outer component forces cljfx to recreate the whole tree when keyframe changes
                     (case renderer-type
                       :spatial-2d {:fx/type custom-renderers/translate-visual-editor
                                    :fx/key canvas-fx-key
@@ -206,7 +165,6 @@
                                       :event-template on-change-event
                                       :reset-event (assoc address :event/type :chain/reset-params)
                                       :fx-key canvas-fx-key
-                                      ;; Modulator support for single-param visual editor
                                       :enable-modulator? enable-modulators?
                                       :param-spec (get params-map :angle)
                                       :modulator-event-base modulator-event-base}
@@ -224,7 +182,6 @@
                                    :current-params current-params
                                    :event-template on-change-event
                                    :fx-key canvas-fx-key
-                                   ;; Modulator support for single-param visual editor
                                    :enable-modulator? enable-modulators?
                                    :param-spec (get params-map :hue)
                                    :modulator-event-base modulator-event-base}
@@ -257,7 +214,6 @@
                                          :event-template on-color-change-event
                                          :fx-key canvas-fx-key}
 
-                      ;; Zone pattern and Map cycle: the rows their style uses (zones plan Z5)
                       (:zone-pattern :map-cycle) {:fx/type (if (= :zone-pattern renderer-type)
                                                              zone-pattern-editor/pattern-visual
                                                              zone-pattern-editor/map-cycle-visual)
@@ -268,7 +224,6 @@
                                                   :modulator-event-base (when enable-modulators? modulator-event-base)
                                                   :effect-keys spatial-event-keys}
 
-                      ;; Fallback to standard params (with optional modulator support)
                       {:fx/type param-list-type
                        :params-map params-map
                        :current-params current-params
@@ -276,7 +231,6 @@
                        :on-text-event on-text-event
                        :modulator-event-base modulator-event-base})
 
-                    ;; Numeric mode - sliders (with optional modulator support)
                     {:fx/type param-list-type
                      :params-map params-map
                      :current-params current-params

@@ -32,26 +32,12 @@
             [laser-show.vibes.refs :as refs]))
 
 (defn- settle
-  "state with its open transaction, whichever press it is, sealed against
-   its document as it is (history/commit-transaction)."
   [state]
   (if (get-in state [:history :transaction])
     (assoc state :history (history/commit-transaction (:history state) state))
     state))
 
 (defn- restore
-  "state with snapshot restored (history/restore-snapshot: its document, and
-   the rig's copy of the definitions its membership needs): the restore of
-   Undo, Redo and a press's abort. The effect cells the vibe engine
-   switched on stay its own where the restore takes their on/off
-   (history/effect-cell-sources, on the state before it; refs/restore-fx),
-   so the next vibe and Save still switch them off, and so do the vibe's
-   refusal and what a held key switched on; a cell a move had replaced
-   goes back to what owned it then (history/replaced-effect-cells, the
-   snapshot's :effect-owners). The projector UI lets go
-   of a projector or virtual projector the restore took away
-   (h/prune-projector-ui), and selects nothing: Redo of an Add brings the
-   projector back unselected (reactivity plans 22, 23, 14; follow-up B8)."
   [state snapshot]
   (let [document (:document-state snapshot)]
     (-> state
@@ -122,10 +108,6 @@
    :selected-cell (get-in state [:grid :selected-cell])})
 
 (defn- prune-active-cues
-  "Stop the cues whose key has no cue now (the restore took its grid cell's
-   cue or its show away, timeline.shows/cue-at), as any cue stops
-   (cue-timing/deactivate-cue): the last one stops the transport, others
-   leave it as it is."
   [state]
   (let [active (get-in state [:playback :active-cues])
         gone (when (map? active) (remove #(some? (shows/cue-at state %)) (keys active)))]
@@ -134,7 +116,6 @@
       state)))
 
 (defn- apply-restore
-  "Restore a popped snapshot and build the effects map."
   [state {:keys [history snapshot]} verb]
   (let [restored-state (-> state
                            (restore snapshot)
@@ -144,15 +125,6 @@
     {:state restored-state}))
 
 (defn- ask-first-if-it-grows
-  "result (an Undo or Redo's restore), unless it would give a projector whose
-   light is going out a larger safety zone (zones plan Z1, D-28): then the
-   shared confirm asks first, in a question of its own (guard/ask-review),
-   and nothing changes. Its Allow comes back with :review-id (and
-   :confirmed? true, which alone is no permission): it restores only while
-   the larger areas are the ones it asked about (the same projectors, from
-   the same zones to the same zones), and closes the question whatever
-   happens; after any change to them nothing is restored, and a notice says
-   to review it again (follow-up B3)."
   [state {:keys [review-id] :as event} result verb]
   (if (some? review-id)
     (if-let [{:keys [closed stale? zones]} (guard/review-answer state event)]
@@ -173,9 +145,6 @@
                                                :zones (guard/growth state (:state result))})}))))
 
 (defn- nothing-to-restore
-  "{:state state} when there is no step to undo or redo; when event is the
-   Allow of its own open question (an earlier Undo's or Redo's), with that
-   question closed and the notice that the step it asked about is gone."
   [state event]
   (if-let [{:keys [closed]} (guard/review-answer state event)]
     (h/show-notice closed guard/zone-changed-text :warning)
@@ -321,7 +290,6 @@
    :zone-patterns/new-cell "New Zone Pattern"
    :pattern-pads/set-pad-bar "Change Pad Timing"
    :pattern-pads/clear-control "Clear Control"
-   ;; A step grid (zones plan Z6): one click, key or drag is one step
    :step-grid/open "Edit Step Grid"
    :step-grid/toggle "Edit Step Grid"
    :step-grid/paint-start "Edit Step Grid"
@@ -365,9 +333,6 @@
           (str/capitalize))))
 
 (defn- seal-due
-  "event, its :state's open transaction sealed against the document as it
-   is when the press is due at now (its deadline reached, a missed mouse-up):
-   before this event, which can't extend it any more."
   [{:keys [state] :as event} now]
   (let [h (get state :history {})]
     (if (history/stale-transaction? h now)
@@ -376,15 +341,12 @@
       event)))
 
 (defn- apply-backfill
-  "Fold a non-user change into every stored snapshot (see state.history Backfill)."
   [new-state backfill]
   (if backfill
     (update new-state :history #(history/backfill-history (or % {}) backfill))
     new-state))
 
 (defn- push-step
-  "history-state with state's snapshot pushed as type's undo step (its
-   description, coalescing), taken at now."
   [history-state state type description coalesce-key now]
   (history/push-undo-snapshot (or history-state {})
                               (history/make-snapshot {:state state
@@ -395,18 +357,12 @@
                               {:coalesce-key coalesce-key :now now}))
 
 (defn- publish
-  "effects, with state as their :state when they have none and state isn't
-   given (the due press sealed on the way in): a seal is a real change, even
-   for a handler that returned {} or only a :dispatch."
   [effects given state]
   (if (and (nil? (:state effects)) (not (identical? given state)))
     (assoc effects :state state)
     effects))
 
 (defn- with-gesture-alarm
-  "effects, with the wake-up their change of press needs
-   (:history/gesture-alarm, events/core.clj): a cancel for the press whose
-   transaction ended, an arm, at its deadline, for the one that began."
   [effects given now]
   (let [after (:history (or (:state effects) given))
         before-id (history/gesture-id (:history given))
@@ -420,10 +376,6 @@
                                       :delay-ms (max 0 (- (history/transaction-deadline after) now))}))))))
 
 (defn- record
-  "effects (the handler's for event, on state) with the undo history the
-   change asks for. Only an undoable change counts; a press's own one
-   extends its transaction, and any other ends the open press's step before
-   it and is a step of its own (unless it is skipped)."
   [event state effects now]
   (let [type (:event/type event)
         id (:history/gesture-id event)
@@ -448,13 +400,9 @@
                                           (history/extract-document-state new-state))))
       effects
 
-      ;; The open press's own change, or the press that just began: it
-      ;; extends that press's transaction
       (and (some? id) (= id (history/gesture-id (:history new-state))))
       (assoc effects :state (update new-state :history history/touch-transaction id now))
 
-      ;; Any other undoable change while a press is open: that press's step
-      ;; is sealed against the document before this change
       (get-in state [:history :transaction])
       (let [sealed (history/commit-transaction (:history state) state)]
         (assoc effects :state (assoc new-state :history (if skip?
@@ -499,16 +447,12 @@
           (with-gesture-alarm given now)))))
 
 (defn- transaction-closed?
-  "Did the press whose transaction was open end, or another take its place?"
   [state new-state]
   (let [tx (get-in state [:history :transaction])
         new-tx (get-in new-state [:history :transaction])]
     (boolean (and tx (or (nil? new-tx) (not= (:gesture-id tx) (:gesture-id new-tx)))))))
 
 (defn- full-dirty-recompute?
-  "Events whose result can move the document back to (or re-define) the saved
-   baseline: undo/redo/abort, a drag transaction closing, and anything that
-   changed [:project] (save, load, save-failed, mark-clean)."
   [type state new-state]
   (or (= "history" (namespace type))
       (#{:edit/undo :edit/redo} type)
@@ -516,12 +460,6 @@
       (not (identical? (:project state) (:project new-state)))))
 
 (defn- next-dirty
-  "The :dirty? flag after this event. Exact (compared with the saved baseline)
-   whenever the answer could change, but cheap on the hot path:
-   - events that don't change persisted data keep the flag (only the entries
-     this event touched are compared, so trigger/live events stay cheap);
-   - during an open drag transaction a dirty project stays dirty until the
-     transaction closes, which recomputes."
   [type state new-state]
   (let [was-dirty? (boolean (get-in state [:project :dirty?]))]
     (cond
@@ -538,7 +476,6 @@
                                        (history/extract-document-state new-state)))
       was-dirty?
 
-      ;; Already dirty: this edit might restore the saved version
       was-dirty?
       (history/derive-dirty state new-state)
 
@@ -560,7 +497,6 @@
         effects
         (let [new-state (cond-> new-state backfill (history/backfill-baseline backfill))
               dirty? (if backfill
-                       ;; Backfilled content is never an unsaved change
                        (if (get-in new-state [:project :saved-document])
                          (history/derive-dirty state new-state)
                          (boolean (get-in state [:project :dirty?])))

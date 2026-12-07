@@ -85,8 +85,6 @@
        (seq info) (assoc :show/info info)))))
 
 (defn- same-recording?
-  "The row's matcher found this show by identity, so the stored identity
-   can keep fields this source lacks (an XML has no signature)."
   [row k]
   (and (= :matched (get-in row [:match :status])) (= k (get-in row [:match :show-id]))))
 
@@ -173,9 +171,6 @@
                 (sort-by :index rows))))
 
 (defn- sync-result
-  "What the sync choice does to the resolved rows' shows: rtc/assign for a
-   timecode scheme, follow-djlink for :djlink ({:assignments {} :refused
-   :followers}), nothing for :none."
   [rows shows {:keys [scheme] :as timecode}]
   (if (= :djlink scheme)
     (assoc (follow-djlink rows shows) :assignments {})

@@ -44,15 +44,10 @@
 (defn- format-start [s fps] (tc/format-tc (tc/seconds->tc s fps)))
 
 (defn- overlap-reason
-  "Names the other range at its own fps (an external show's), else fps, as
-   the Shows tab's notices write a range (shows/tc-range-text: its end the
-   first frame at or after it)."
   [{:keys [what] :as other} fps]
   (str "Overlaps " what " (" (shows/tc-range-text (assoc other :fps (or (:fps other) fps))) ")"))
 
 (defn- own-problem
-  "Why show can't follow timecode at all, on its own (shows/timecode-problem
-   against no other show): needs-bpm or empty-show; nil when it can."
   [show]
   (case (:reason (shows/timecode-problem {::self show} ::self))
     :no-bpm needs-bpm
@@ -62,8 +57,6 @@
 (defn- chosen-key [row] (get-in row [:choice :show-id]))
 
 (defn- candidates
-  "One entry per row that chose a show in shows, in row order. A second
-   row with the same show is refused."
   [rows shows]
   (:out (reduce (fn [{:keys [seen] :as acc} row]
                   (let [k (chosen-key row)]
@@ -80,7 +73,6 @@
                 (sort-by :index rows))))
 
 (defn- external-ranges
-  "Ranges of the enabled (:timeline/chase :mtc) shows no row moves."
   [shows moved]
   (vec (for [[k show] (sort-by (comp str key) shows)
              :when (and (= :mtc (:timeline/chase show)) (not (contains? moved k)))
@@ -89,7 +81,6 @@
          (assoc r :what (str "'" (shows/title show) "'")))))
 
 (defn- place
-  "The candidate at slot: its range, or a refusal."
   [{:keys [anchor-s length] :as c} slot past-24h]
   (let [start (+ (double slot) anchor-s)
         end (+ start length)]
@@ -99,8 +90,6 @@
       :else (assoc c :start start :end end :what (str "track " (inc (long (:index c))))))))
 
 (defn- check-overlaps
-  "Refuse each placed candidate that overlaps a kept range. Visited in
-   order; kept starts as the external ranges and grows with each pass."
   [placed external fps]
   (:out (reduce (fn [{:keys [kept] :as acc} c]
                   (if (:reason c)
@@ -140,8 +129,6 @@
                    (hour-per-track sized)
                    (back-to-back sized (double gap-s)))
           moved (into #{} (keep :key) cands)
-          ;; Hour per track checks later rows first, so a show too long for
-          ;; its hour is the one refused, not the track after it (§7)
           checked (if (= :hour-per-track scheme)
                     (reverse (check-overlaps (reverse placed) (external-ranges shows moved) fps))
                     (check-overlaps placed (external-ranges shows moved) fps))

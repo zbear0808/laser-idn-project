@@ -71,17 +71,11 @@
   [action role]
   (and (= :vibe (:type action)) (= role (:role action))))
 
-
-;; Who a cue reaches (V6)
-
 (defn- crowd?
-  "Does an output scan the audience (tagged :crowd-scanning)?"
   [output]
   (boolean (some #{:crowd-scanning} (:tags output))))
 
 (defn- crowd-virtual-projectors
-  "The virtual projectors that scan the audience: tagged, or whose projector
-   is."
   [state]
   (let [projectors (:projectors state)]
     (filter #(or (crowd? %) (crowd? (get projectors (:parent-projector-id %))))
@@ -100,9 +94,6 @@
       (into (mapcat rig/stored-refs) (crowd-virtual-projectors state))))
 
 (defn- rig-maps
-  "Every map of state's show (zone-maps/all-maps), each with the lanes it
-   has on this rig (rig/rig-map: Each laser's are worked out once a rig,
-   not once a zone)."
   [state]
   (map #(rig/rig-map state %) (zone-maps/all-maps state)))
 
@@ -118,21 +109,14 @@
     (contains? groups ref)))
 
 (defn- cue-refs
-  "Every ref the content of cue, at cell, draws to (routing.targets/cue-refs):
-   its column's default and the show's included."
   [state [col] cue]
   (targets/cue-refs cue (get-in state [:grid :column-targets col]) (get-in state [:config :default-target])))
 
 (defn- cue-patterns
-  "The cue's zone patterns that are on (zones plan Z5)."
   [cue]
   (remove #(false? (:enabled? %)) (:zone-patterns cue)))
 
 (defn- pattern-reaches?
-  "Can a zone pattern (params) send pictures to the audience: does a ref of
-   its whole lane, over the rig as it is, pass audience-ref? (07 §8.8: a
-   pad can switch any pattern to a style that moves; :from is where a
-   picture comes from, so it doesn't count)."
   [state groups params]
   (boolean (some #(audience-ref? state groups %) (zone-patterns/reach state params))))
 
@@ -150,18 +134,11 @@
   ([state cell groups]
    (audience-cue? state cell (get-in state [:chains :cue-chains cell]) groups)))
 
-;; Effect cells that can reach the audience (zones plan Z5, 07 §8.8, V10 A)
-
 (defn- stage-effects
-  "The zone patterns and Map cycles that are on among a chain's items, in
-   order (chains/flatten-chain leaves out the ones that are off)."
   [items]
   (filterv #(contains? zone-patterns/zone-stage-ids (:effect-id %)) (chains/flatten-chain items)))
 
 (defn- cycle-audience
-  "[map ref] of the first of a Map cycle's maps (params) with a lane (on
-   this rig: rig/rig-map), an override or a Past the lanes that is one of
-   groups; nil for none."
   [state groups params]
   (some (fn [id]
           (when-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
@@ -171,8 +148,6 @@
         (:maps params)))
 
 (defn- stage-reaches?
-  "Can a zone-stage effect send pictures to the audience: a pattern's lane
-   (pattern-reaches?), a Map cycle's maps (one has an audience lane)?"
   [state groups {:keys [effect-id params]}]
   (case effect-id
     :zone-pattern (pattern-reaches? state groups params)
@@ -222,9 +197,6 @@
                 (filter #(nil? (unplayable state % (get chains %) groups))))
           cells)))
 
-
-;; The Vibes tab's slots: what a click on its picker fills
-
 (def cue-slots
   "The roles that name cue cells, as the Vibes tab's picker fills them: the
    HIT and ACCENT pools, and the FLASH cue and the BED, one cell each."
@@ -265,10 +237,6 @@
   (let [selected (get-in state [:ui :vibes :selected])]
     (if (vibe state selected) selected (first (get-in state [:config :vibes :order])))))
 
-
-;; Edits (the Vibes tab). Each takes the vibes and returns them, as they
-;; were when there is nothing to do: an unknown vibe, a bad value.
-
 (def palette
   "The colours new vibes take in turn; the default show's vibes have the first two."
   ["#4A90D9" "#9B59B6" "#E67E22" "#1ABC9C" "#D94A4A" "#F1C40F" "#E91E63" "#4AD94A"])
@@ -284,9 +252,6 @@
    :bed nil :fx []})
 
 (defn- take-id
-  "[id n vibes]: the first free id vibe-<n> from :next-id on, and vibes with
-   :next-id past it. :next-id only grows, so the id of a vibe that went is
-   never handed out again (an undo puts it back with the rest)."
   [vibes]
   (let [n (first (remove #(contains? (:library vibes) (keyword (str "vibe-" %)))
                          (iterate inc (max 1 (or (:next-id vibes) 1)))))]
@@ -341,7 +306,6 @@
       vibes)))
 
 (defn- edit-vibe
-  "vibes with (f vibe & args) for the vibe with id, if there is one."
   [vibes id f & args]
   (if (get-in vibes [:library id])
     (apply update-in vibes [:library id] f args)
@@ -371,7 +335,6 @@
     vibes))
 
 (defn- toggled
-  "cells without cell if it is there, else with it at the end."
   [cells cell]
   (if (some #{cell} cells)
     (filterv #(not= cell %) cells)
@@ -405,7 +368,6 @@
     vibes))
 
 (def ^:private options
-  "role -> option -> the values it takes (nil: the vibe's own options)."
   (let [pool {:mode #{:decay :gate :sustain}
               :select #{:shuffle :sequence}
               :beats #(and (number? %) (<= 0.25 % 64))}]
@@ -441,9 +403,6 @@
           vibes
           (range (or rows 0))))
 
-
-;; Who names a cell (the Vibes tab's picker)
-
 (defn cell-index
   "Who names each cell, and as what: {cell [{:vibe :color :role :pos}]}, on
    the cue grid (grid :cue; roles :hit :accent :flash-cue :bed) or the
@@ -465,30 +424,20 @@
    {}
    (filter #(get-in vibes [:library %]) (distinct (:order vibes)))))
 
-
-;; Lint and the checklist (the Vibes tab). Lint never blocks saving,
-;; editing or playing: the engine plays what it can.
-
 (defn- cell-name
-  "A cell as the grid's row letters and column numbers name it: \"A1\"."
   [[col row]]
   (str (char (+ 65 row)) (inc col)))
 
 (defn- heard-roles
-  "The controls a key is bound to."
   [state]
   (let [actions (vals (get-in state [:config :input :trigger-map]))]
     (into #{} (filter (fn [role] (some #(binds-role? % role) actions))) roles)))
 
 (defn- learned
-  "How many of the five controls have a binding."
   [state]
   (count (heard-roles state)))
 
 (defn- scanner-through
-  "The name of the scanner that group reaches: the first projector tagged
-   :crowd-scanning, in rig order, that group reaches (routing.rig/reaching),
-   else the first such virtual projector; nil for none."
   [state group]
   (let [projectors (:projectors state)]
     (or (some (fn [id]
@@ -498,17 +447,10 @@
         (some #(when (some #{group} (rig/stored-refs %)) (:name %)) (crowd-virtual-projectors state)))))
 
 (defn- fx-names
-  "What the lint's rows read to name refs (routing.targets/names): a zone
-   by its name (zones revisions ZV3)."
   [state]
   (targets/names (rig/target-groups state) (get-in state [:zones :labels])))
 
 (defn- place-audience
-  "[ref place] for the first place of a pattern's lane (params) that sends
-   pictures to the audience: ref the audience group (a zone's, the lane a
-   map sends it to; Every laser's, the scanner's own group), place what to
-   take out of the lane (\"Fans\", \"B\", \"Every laser\", a group's name);
-   nil for none."
   [state groups params]
   (let [inputs (rig/rig-inputs state)
         lasers (filterv #(not (contains? (:excluded inputs) %)) (:order inputs))]
@@ -526,19 +468,12 @@
           (filter keyword? (:zones params)))))
 
 (defn- audience-text
-  "Why vibe-name never plays the cue at cell: the audience group it reaches,
-   named as the pickers name it (\"All\", \"Left\", a laser, a group), and the
-   projector that scans the crowd there (not for :crowd, nor for a laser's
-   own group, which names it); or the zone, and the map that sends it there
-   (zones plan Z4): \"through Zone B (the Crowd sweep map sends it to Crowd
-   Scanning)\". A group before a zone."
   [state vibe-name cell cue groups]
   (let [hits (filter #(audience-ref? state groups %) (cue-refs state cell cue))
         ref (if (some #{:crowd} hits)
               :crowd
               (first (sort-by (fn [r] [(boolean (targets/zone-ref? r)) (or (targets/zone-index r) 0) r]) hits)))
         through (cond
-                  ;; only through its zone pattern (zones plan Z5)
                   (nil? ref)
                   (let [[audience] (some #(place-audience state groups (:params %)) (cue-patterns cue))]
                     (str "its zone pattern" (when audience (str " (" (rig/ref-name state audience) ")"))))
@@ -554,8 +489,6 @@
          ", so this vibe never plays it. Allow audience cells, or take it out")))
 
 (defn- zone-words
-  "\"Zone C, which goes\", \"Zones C and D, which go\", \"Zones C, D and
-   E, which go\", a zone by its name."
   [names zones]
   (let [said (mapv #(targets/zone-name names %) zones)]
     (case (count said)
@@ -564,10 +497,6 @@
       (str "Zones " (str/join ", " (pop said)) " and " (peek said) ", which go"))))
 
 (defn- nowhere-rows
-  "A lint row for the zones the cue at cell draws into (cue-refs) that go
-   nowhere under the manual map ([:zone-map :active], Left / Right for one
-   that is gone; zones revisions ZV2, Q-ZV3 A): \"Groove: A1 draws into
-   Zone C, which goes nowhere under Left / Right\"."
   [state vibe-name label cell cue]
   (let [m (rig/rig-map state (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
                                  (zone-maps/map-by-id state zone-maps/default-map-id)))
@@ -577,9 +506,6 @@
                                 " nowhere under " (:name m))}])))
 
 (defn- cell-problems
-  "Lint rows for the cell a vibe names, label saying as what (\"FLASH cue
-   \"): why it can't be played, or the zones it draws into that go
-   nowhere (nowhere-rows)."
   [state vibe-name label cell groups]
   (let [cue (get-in state [:chains :cue-chains cell])]
     (case (unplayable state cell cue groups)
@@ -589,10 +515,6 @@
       (nowhere-rows state vibe-name label cell cue))))
 
 (defn- stage-rows
-  "Lint rows for a zone pattern or Map cycle (fx) in a vibe's effect cell
-   (zones plan Z5, 07 §8.8): it can send pictures to the crowd in a vibe
-   that doesn't allow it (groups; nil when the vibe does), then a pattern's
-   own warnings (zone-patterns/warnings), named by its cell."
   [state vibe-name cell {:keys [effect-id params] :as fx} groups names]
   (let [cycle? (= :zone-map-cycle effect-id)
         subject (str vibe-name ": " (cell-name cell) (if cycle? " (Map cycle)" " (Zone pattern)"))
@@ -610,9 +532,6 @@
        (zone-patterns/warnings state params names subject)))))
 
 (defn- fx-problems
-  "Lint rows for the zone patterns and Map cycles of a vibe's effect cells
-   (its FX set and flash FX): each one's stage-rows, then two Map cycles or
-   more, of which the last in reading order picks the map."
   [state vibe-name cells groups]
   (let [cells (distinct cells)
         stage (into [] (keep (fn [cell] (when-let [fxs (seq (stage-effects (get-in state [:chains :effect-chains cell :items])))]
@@ -632,8 +551,6 @@
                     (str/join ", " (map cell-name cycles)) "): " (cell-name (last cycles)) " wins")}]))))
 
 (defn- moves-only
-  "The info row for a role (role-name, \"HIT\") whose press plays no cue but
-   moves effects, its reactions (moves); none without any."
   [vibe-name role-name moves]
   (when-let [names (seq (distinct (map :name moves)))]
     [{:level :info :text (str vibe-name ": " role-name " moves effects only (" (str/join ", " names) ")")}]))
@@ -642,10 +559,6 @@
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
 
 (defn- unheard
-  "Warn rows for the reactions of a vibe (moves, by role) that follow a
-   control no key is bound to (heard: those a key is): one that follows
-   HIT, ACCENT or FLASH only when none of them has one. None while no key
-   is bound at all: the controls' own row says so."
   [state vibe-name moves heard]
   (when (seq heard)
     (for [{:keys [grid cell] reaction :name} (distinct (mapcat val moves))
@@ -657,11 +570,6 @@
                   (if (= :any source) ", none of which has a key yet" ", which has no key yet"))})))
 
 (defn- vibe-problems
-  "Lint rows for one vibe; groups: the audience groups, nil if it allows
-   them; heard: the controls a key is bound to. Its tap reactions are its
-   own cells' (vibes.reactions/reactions :own?), not an effect cell's that
-   was switched on by hand: that one is no vibe's, and can go off at any
-   time."
   [state vibe groups heard]
   (let [vibe-name (or (not-empty (:name vibe)) (name (:id vibe)))
         hit (vec (distinct (get-in vibe [:hit :cells])))

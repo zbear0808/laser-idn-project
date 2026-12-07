@@ -12,16 +12,12 @@
   (:require [laser-show.animation.safety :refer [default-safety edge-dwell normalize]]
             [laser-show.animation.types :as t]))
 
-
 (def ^:private ^:const eps 1e-12)
 
 (def ^:private ^:const min-allowed
-  "Allowed parts of a move shorter than this (in t, 0..1) are dropped."
   1e-6)
 
 (def ^:private ^:const min-blocked
-  "Blocked parts of a move shorter than this (in t) are ignored: a touch at a
-   corner. Smaller than min-allowed, so a near miss stays cut."
   1e-9)
 
 (defn- finite-number? [v]
@@ -39,8 +35,6 @@
        (not-any? #(in-rect? % x y) blocked)))
 
 (defn- clip
-  "Liang–Barsky: the part [t0 t1] of p + t·d, t in 0..1, inside the closed
-   rectangle, or nil."
   [[x0 y0 x1 y1] px py dx dy]
   (let [px (double px) py (double py) dx (double dx) dy (double dy)]
     (loop [edges [[(- dx) (- px (double x0))]
@@ -58,7 +52,6 @@
         (when (<= t0 t1) [t0 t1])))))
 
 (defn- subtract
-  "The parts of parts (sorted [a b] intervals) outside [b0 b1]."
   [parts b0 b1]
   (into []
         (mapcat (fn [[a b :as part]]
@@ -91,10 +84,6 @@
              (filterv (fn [[a b]] (>= (- (double b) (double a)) min-allowed))))
         []))))
 
-
-;; apply-safety
-
-
 (defn- finite-point? [pt]
   (and (vector? pt) (<= 5 (count pt))
        (finite-number? (pt t/X)) (finite-number? (pt t/Y))
@@ -125,8 +114,6 @@
        (let [[a b] (first parts)] (and (== 0.0 (double a)) (== 1.0 (double b))))))
 
 (defn- clip-frame
-  "Steps 1-3 of 03 §4: drop non-finite points, move dark points into the
-   limit, and cut every lit move to its allowed parts."
   [{:keys [limit] :as s} frame]
   (loop [points (seq frame)
          p nil
@@ -168,9 +155,6 @@
   (full? (intervals s a b)))
 
 (defn- hold-stretch
-  "A dark stretch (stretch, after the lit point before it, or nil at the
-   frame's start), held edge-dwell samples at both ends when one of its moves
-   isn't allowed. The jumps into and out of the frame count as not allowed."
   [s before stretch boundary?]
   (let [moves (partition 2 1 (cond->> stretch before (cons before)))
         held? (or boundary? (some (fn [[a b]] (not (allowed-move? s a b))) moves))]
@@ -181,14 +165,12 @@
       stretch)))
 
 (defn- hold-dark-jumps
-  "Step 4 of 03 §4, for zones with blocked areas: the light switches only
-   where the beam stands still."
   [s points]
   (if-not (some #(not (t/blanked? %)) points)
     points
     (loop [pts (seq points)
-           before nil     ; the last lit point, nil before the first
-           stretch []     ; the dark points since it
+           before nil
+           stretch []
            out (transient [])]
       (if-let [pt (first pts)]
         (if (t/blanked? pt)

@@ -19,7 +19,6 @@
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]))
 
-
 (defn- op-event [show-id op]
   {:event/type :timeline/apply-op :show-id show-id :op op})
 
@@ -30,15 +29,9 @@
 (defn- field-label [text] {:fx/type :label :text text :style-class "tl-field-label"})
 
 (def ^:private field-classes
-  "A TextField's own style classes, which commit-field's default would
-   replace, and the padding with them."
   ["text-input" "text-field"])
 
 (defn- beats-field
-  "A commit-field showing value in beats: Enter, or leaving the field,
-   applies what was typed as the event (event-for beats), read as a finite
-   number no lower than floor (h/parse-number-text). Text that isn't one,
-   or the value it shows already, puts the value back."
   [{:keys [id value floor event-for]}]
   (let [value (double (or value 0.0))]
     {:fx/type commit-field/commit-field
@@ -95,8 +88,6 @@
     "Timeline"))
 
 (defn- take-text
-  "\"On Take 2\" for a lane item, \"From Take 2\" for a main-lane copy of
-   a take still on its track, else nil."
   [track clip]
   (let [ts (:takes track)]
     (if-let [k (:take-id clip)]
@@ -145,7 +136,6 @@
       :on-value-changed (fn [t]
                           (when (and t (not= (:id t) (:track-id clip)))
                             (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-     ;; An :fx item draws nothing of its own: its effects change the look
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field
@@ -158,7 +148,6 @@
       :tooltip "Where this clip goes"})]))
 
 (defn- timing-grid
-  "Start and Length fields for item (rows of field-label and beats-field)."
   [show-id item length-label]
   {:fx/type :grid-pane
    :hgap 8 :vgap 6
@@ -182,8 +171,6 @@
                      :grid-pane/row 1 :grid-pane/column 1)]})
 
 (defn- no-light-section
-  "A press (its role, start and held length), a curve (its name and
-   slot) or a blackout (start and length): no target, no effects."
   [{:keys [show-id tracks]} kind item]
   (let [take-label (take-text (model/find-track tracks (:track-id item)) item)]
     (cond-> [(title (case kind :press "PRESS" :automation "AUTOMATION" "BLACKOUT"))]
@@ -239,9 +226,6 @@
 (defn- fps-name [f] (if (tc/drop-frame? f) "29.97 DF" (str f)))
 
 (defn- mtc-rate-warning
-  "Warns when incoming MTC runs at a different rate than the timeline is set
-   to. Subscribes to the MTC status itself, so the rest of the inspector
-   doesn't re-render as timecode runs."
   [{:keys [fx/context fps]}]
   (let [incoming (:fps (fx/sub-ctx context subs/mtc-status))
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
@@ -262,9 +246,6 @@
                 "Beat 0 sits at the track time under Alignment. Needs a track and a locked tempo.")})
 
 (defn- chase-toggle
-  "Off, MTC and CDJ: :shows/set-sync for the show (it may refuse one), each
-   showing what applies, so a refused choice unselects itself (07 §4.11).
-   A click on the one already selected is no edit."
   [show-id chase]
   (show-sync/sync-segments {:show-id show-id
                             :sync chase
@@ -273,8 +254,6 @@
                             :tooltips chase-tooltips}))
 
 (defn- cdj-problem-hint
-  "#timeline-cdj-problem: why a CDJ show can't follow the CDJs
-   (subs/show-cdj-problem), hidden when it can or isn't one."
   [{:keys [fx/context show-id]}]
   (let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
     {:fx/type :label
@@ -289,8 +268,6 @@
              "")}))
 
 (defn- alignment-section
-  "Alignment: the track time of beat 0 (:show/anchor-ms) and the track the
-   show is bound to, with the nudges (subs/show-alignment)."
   [{:keys [fx/context show-id]}]
   (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context subs/show-alignment show-id)]
     {:fx/type :v-box
@@ -322,8 +299,6 @@
                  :text "Lock the tempo to nudge by a beat."}]}))
 
 (defn- tc-problem-text
-  "Why the show can't follow timecode, as the inspector says it, with-title
-   the title of the show it would overlap."
   [{:keys [reason range]} with-title]
   (case reason
     :no-bpm "Lock the tempo to follow timecode."
@@ -331,9 +306,6 @@
     :overlap (str "Overlaps '" with-title "' (" (shows/tc-range-text range) ").")))
 
 (defn- tc-problem-hint
-  "#timeline-tc-problem: why the show can't follow timecode yet
-   (subs/show-timecode-problem), hidden when it can or does, and for a CDJ
-   show (cdj-problem-hint)."
   [{:keys [fx/context show-id]}]
   (let [problem (when-not (= :djlink (fx/sub-ctx context subs/show-sync show-id))
                   (fx/sub-ctx context subs/show-timecode-problem show-id))

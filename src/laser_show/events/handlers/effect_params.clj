@@ -10,10 +10,6 @@
    :params map. This allows the same logic to be reused across different
    domains without duplication.")
 
-
-;; Curve Point Operations
-
-
 (defn add-curve-point
   "Add a new point to a curve, maintaining sorted order by X coordinate.
    
@@ -52,11 +48,10 @@
         curve-path (conj params-path param-key)
         current-points (get-in state curve-path [[0.0 0.0] [1.0 1.0]])
         num-points (count current-points)
-        ;; Corner points (first and last) can only move in Y
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))
         current-point (nth current-points point-idx [0.0 0.0])
         updated-point (if is-corner?
-                        [(first current-point) (double y)]  ; Keep original X for corners
+                        [(first current-point) (double y)]
                         [(double x) (double y)])
         updated-points (assoc current-points point-idx updated-point)
         sorted-points (->> updated-points
@@ -80,17 +75,12 @@
         curve-path (conj params-path param-key)
         current-points (get-in state curve-path [[0.0 0.0] [1.0 1.0]])
         num-points (count current-points)
-        ;; Cannot remove corner points (first and last)
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))]
     (if is-corner?
-      state  ; No change for corner points
+      state
       (let [updated-points (vec (concat (subvec current-points 0 point-idx)
                                         (subvec current-points (inc point-idx))))]
         (assoc-in state curve-path updated-points)))))
-
-
-;; Spatial Parameter Operations
-
 
 (defn update-spatial-params
   "Update x/y parameters from spatial drag operation.
@@ -116,10 +106,6 @@
             (assoc-in (conj params-path y-key) y)))
       state)))
 
-
-;; Scale Parameter Operations
-
-
 (defn update-scale-params
   "Update x-scale and y-scale parameters from scale drag operation.
    
@@ -134,7 +120,6 @@
   (-> state
       (assoc-in (conj params-path :x-scale) x-scale)
       (assoc-in (conj params-path :y-scale) y-scale)))
-
 
 (defn reset-params
   "Reset effect parameters to their default values.
@@ -153,10 +138,6 @@
           state
           defaults-map))
 
-
-;; UI State Operations
-
-
 (defn set-active-curve-channel
   "Set which curve channel (R/G/B) is currently active in the UI.
    This is UI state, not effect state, so it uses a different path.
@@ -169,5 +150,3 @@
    Returns: Updated state with active channel set"
   [state ui-path channel]
   (assoc-in state (conj ui-path :active-curve-channel) channel))
-
-

@@ -28,8 +28,6 @@
        history/mark-clean)))
 
 (defn- run
-  "Run event through the pipeline, then any :dispatch it returns. Returns the
-   final effects map (with :state)."
   [state event]
   (let [effects (pipeline (assoc event :state state))]
     (if-let [next-event (:dispatch effects)]
@@ -149,9 +147,6 @@
         (is (= (:history s) (:history after)) "no undo entry")
         (is (= (:project s) (:project after)) "not dirty")
         (is (false? (get-in after [:project :dirty?])))))))
-
-;; Projectors with another output driver (plans/2026-11-19-output-drivers@639000ae
-;; 01 §5.5)
 
 (def ^:private bridge
   {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}

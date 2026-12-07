@@ -18,38 +18,24 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 
-
-;; Coordinate Transformations
-
-
 (defn- world-to-canvas
-  "Convert world coordinates to canvas pixel coordinates.
-   World space: [x-min, x-max] x [y-min, y-max] with Y increasing upward
-   Canvas space: [0, width] x [0, height] with Y increasing downward"
   [x y width height {:keys [x-min x-max y-min y-max]}]
   (let [canvas-x (* (/ (- x x-min) (- x-max x-min)) width)
         canvas-y (* (/ (- y-max y) (- y-max y-min)) height)]
     [canvas-x canvas-y]))
 
 (defn- canvas-to-world
-  "Convert canvas pixel coordinates to world coordinates."
   [canvas-x canvas-y width height {:keys [x-min x-max y-min y-max]}]
   (let [x (+ x-min (* (/ canvas-x width) (- x-max x-min)))
         y (- y-max (* (/ canvas-y height) (- y-max y-min)))]
     [x y]))
 
 (defn- clamp-to-bounds
-  "Clamp world coordinates to bounds."
   [x y {:keys [x-min x-max y-min y-max]}]
   [(u/clamp x x-min x-max)
    (u/clamp y y-min y-max)])
 
-
-;; Drawing Functions
-
-
 (defn- draw-grid
-  "Draw grid lines on the canvas."
   [^GraphicsContext gc width height bounds]
   (.setStroke gc (Color/web "#303030"))
   (.setLineWidth gc 0.5)
@@ -63,7 +49,6 @@
         (.strokeLine gc 0 cy width cy)))))
 
 (defn- draw-axes
-  "Draw X and Y axes at origin."
   [^GraphicsContext gc width height bounds]
   (let [[origin-x origin-y] (world-to-canvas 0 0 width height bounds)]
     (.setStroke gc (Color/web "#505050"))
@@ -74,7 +59,6 @@
     (.fillOval gc (- origin-x 3) (- origin-y 3) 6 6)))
 
 (defn- draw-coordinate-labels
-  "Draw coordinate labels at the edges."
   [^GraphicsContext gc width height bounds]
   (let [{:keys [x-min x-max y-min y-max]} bounds]
     (.setFill gc (Color/web "#808080"))
@@ -85,7 +69,6 @@
     (.fillText gc (format "%.1f" y-min) 5 (- height 20))))
 
 (defn- draw-line
-  "Draw a line between two points."
   [^GraphicsContext gc width height bounds {:keys [from to color line-width]} points-map]
   (when-let [from-point (get points-map from)]
     (when-let [to-point (get points-map to)]
@@ -96,7 +79,6 @@
         (.strokeLine gc x1 y1 x2 y2)))))
 
 (defn- draw-polygon
-  "Draw a filled polygon connecting points."
   [^GraphicsContext gc width height bounds {:keys [points color]} points-map]
   (when (seq points)
     (let [coords (for [point-id points
@@ -110,7 +92,6 @@
           (.fillPolygon gc xs ys (count coords)))))))
 
 (defn- draw-point
-  "Draw a draggable point with label."
   [^GraphicsContext gc x y radius color label hover? keyboard-selected?]
   (let [actual-radius (if hover? (+ radius 2) radius)]
     (when (or hover? keyboard-selected?)
@@ -134,12 +115,7 @@
       (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
       (.fillText gc label (+ x actual-radius 5) (- y actual-radius)))))
 
-
-;; Hit Testing
-
-
 (defn- find-closest-point
-  "Find the closest point to mouse coordinates within threshold."
   [mx my points width height bounds threshold]
   (when (seq points)
     (->> points
@@ -154,7 +130,6 @@
          :id)))
 
 (defn- point-in-polygon?
-  "Check if a point (px, py) is inside a polygon using ray casting algorithm."
   [px py polygon-points]
   (when (>= (count polygon-points) 3)
     (let [n (count polygon-points)]
@@ -171,7 +146,6 @@
           inside?)))))
 
 (defn- check-polygon-hit
-  "Check if mouse coordinates are inside the polygon."
   [mx my polygon points-map width height bounds]
   (when (and polygon (seq (:points polygon)))
     (let [polygon-point-ids (:points polygon)
@@ -182,11 +156,7 @@
       (when (>= (count polygon-coords) 3)
         (point-in-polygon? mx my polygon-coords)))))
 
-
-;; Local Preview Helpers
-
 (defn- update-point-in-list
-  "Update a single point's coordinates in the points list."
   [points point-id x y]
   (mapv (fn [p]
           (if (= (:id p) point-id)
@@ -195,18 +165,12 @@
         points))
 
 (defn- update-points-in-list
-  "Update multiple points in the points list.
-   updates-map: {point-id {:x ... :y ...}}"
   [points updates-map]
   (mapv (fn [p]
           (if-let [updates (get updates-map (:id p))]
             (merge p updates)
             p))
         points))
-
-
-;; Main Canvas Component
-
 
 (defn spatial-canvas
   "2D spatial canvas for visual parameter editing.
@@ -265,10 +229,8 @@
             hit-point-id (find-closest-point mx my (vals points-map) width height bounds 10)
             [wx wy] (canvas-to-world mx my width height bounds)]
         (if (= button MouseButton/SECONDARY)
-          ;; Right-click: dispatch reset
           (when on-reset {:dispatch on-reset})
 
-          ;; Left-click: drag logic
           (cond
             hit-point-id
             {:drag-start true
@@ -300,7 +262,6 @@
                                 :point-id point-id
                                 :x (double clamped-x)
                                 :y (double clamped-y))
-               ;; RETURN PREVIEW VALUE
                :preview-value (update-point-in-list points point-id clamped-x clamped-y)}))
 
           :polygon
@@ -310,7 +271,6 @@
                 initial-points (:initial-points drag-info)
                 polygon-point-ids (:points polygon)
 
-                ;; Calculate new positions for all points in polygon
                 updates-map (into {}
                                   (for [point-id polygon-point-ids
                                         :let [initial-point (get initial-points point-id)]
@@ -327,7 +287,6 @@
                                 :y (double y)))]
             (when (seq events)
               {:dispatch (vec events)
-               ;; RETURN PREVIEW VALUE
                :preview-value (update-points-in-list points updates-map)}))
 
           nil)))
@@ -354,7 +313,6 @@
             points-map (u/map-into :id points)]
 
         (cond
-          ;; TAB: Cycle selection
           (= code KeyCode/TAB)
           (let [point-ids (mapv :id points)
                 current-idx (.indexOf point-ids selected-id)
@@ -365,7 +323,6 @@
             {:consumed? true
              :drag-updates {:keyboard-selected-id next-id}})
 
-          ;; ARROWS: Move selected point
           (and selected-id (#{KeyCode/LEFT KeyCode/RIGHT KeyCode/UP KeyCode/DOWN} code))
           (let [[dx dy] (condp = code
                           KeyCode/LEFT [(- step) 0.0]
@@ -382,5 +339,4 @@
                                     :x (double clamped-x)
                                     :y (double clamped-y))
                    :consumed? true
-                   ;; RETURN PREVIEW VALUE
                    :preview-value (update-point-in-list points selected-id clamped-x clamped-y)})))))))}))

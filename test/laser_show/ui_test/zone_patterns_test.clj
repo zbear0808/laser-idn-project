@@ -49,8 +49,6 @@
   (mapv item-text (chip-items selector)))
 
 (defn- fire-item!
-  "Fire the item of the menu button at selector whose text, without its
-   tick, is text, as a click on it does."
   [selector text]
   (let [item (some #(when (= text (item-text %)) %) (chip-items selector))]
     (is (some? item) (str "an item " (pr-str text) " in " (item-texts selector)))
@@ -73,9 +71,6 @@
 (def ^:private window-title "Zone Pattern — Cue A1 \"Beams\"")
 
 (defn- window-open? [] (boolean (some #{window-title} (ui/window-titles))))
-
-
-;; A cue's pattern (07 §7.1)
 
 (deftest footer-chip-adds-a-pattern-test
   (open-editor! 0 0)
@@ -193,12 +188,7 @@
       (ui/wait-for! #(some #{"0 Alternate · 1 Chase · 2 Ping-pong · 3 Random · 4 Shift · 5 Swap · 6 Steps"}
                            (texts "#zone-pattern-row-style .label"))))))
 
-
-;; The effects grid (07 §7.2)
-
 (defn- cell-holder
-  "The label around the effects cell at [col row]: it holds its menu and
-   tooltip."
   ^Labeled [col row]
   (ui/on-fx-thread #(.getParent ^Node (ui/query (format "#effects-cell-%d-%d" col row)))))
 
@@ -250,13 +240,9 @@
     (ui/wait-for! #(seq (ui/query-all "#timeline-browser-effects #shape-tab")))
     (is (empty? (ui/query-all "#zone-tab")))))
 
-
-;; The pattern pads (07 §7.3)
-
 (def ^:private pattern-id #uuid "00000000-0000-0000-0000-0000000000c1")
 
 (defn- uses-a-pattern!
-  "The cue at A1 alternates A ⇄ B; extra merges into its params."
   ([] (uses-a-pattern! {}))
   ([extra]
    (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
@@ -278,8 +264,6 @@
   (ui/wait-for! #(ui/visible? "#vibe-pad-row")))
 
 (defn- with-input-mapper
-  "(f) with the input mapper running (zones-test's): a learned note reaches
-   the app only through it."
   [f]
   (input-mapper/set-dispatch-fn! events/dispatch!)
   (input-mapper/start-mapper!)
@@ -409,9 +393,6 @@
        (ui/wait-for! #(= 2 (step)))
        (ui/wait-for! #(= "2" (ui/node-text "#pattern-pad-step-count")))))))
 
-
-;; The Map cycle on the map pads (07 §7.4)
-
 (def ^:private cycle-cell [1 2])
 
 (defn- cycle-on! []
@@ -462,8 +443,6 @@
                               [["left-right" "↻ LEFT / RIGHT"] ["odd-even" "↻ ODD / EVEN"]])))))))
 
 (deftest ^:os-specific undo-shortcut-in-the-pattern-window-test
-  ;; Keyboard plan 03: ⌘Z (Ctrl+Z) pressed in the pattern window reaches its
-  ;; scene's undo, with the focus on one of its buttons
   (let [robot (ui/robot)
         push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode codes)) (ui/sync-fx!))
         zones #(get-in (cue-pattern) [:params :zones])]
@@ -486,14 +465,9 @@
       (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (zones))))
     (is (window-open?))))
 
-
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the controls show
-;; what applies
-
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
 
 (defn- attempt!
-  "(act!), then wait for the show lock's new refusal of an event of type."
   [type act!]
   (let [before (notice-id)]
     (act!)
@@ -501,8 +475,6 @@
                         (= type (get-in (app-state) [:ui :show-lock-notice :event]))))))
 
 (defn- ticked
-  "Whether the check box or radio button selector finds is ticked, on the
-   FX thread; nil when there is none."
   [selector]
   (when-let [node (ui/query selector)]
     (ui/on-fx-thread #(if (instance? CheckBox node)
@@ -510,8 +482,6 @@
                         (.isSelected ^ToggleButton node)))))
 
 (defn- bar-item-ticked
-  "Whether pad's Switch on the bar item (its own CheckMenuItem, not the
-   popup's) is ticked; nil when it has none."
   [^Control pad]
   (let [id (str (ui/on-fx-thread #(.getId pad)) "-bar")]
     (ui/on-fx-thread #(when-let [^CheckMenuItem item (some (fn [^MenuItem i] (when (= id (.getId i)) i))
@@ -587,8 +557,6 @@
       (ui/wait-for! #(= :chase (pads-style))))))
 
 (defn- value-of
-  "The value the combo box, slider or spinner selector finds shows, on the
-   FX thread; nil when there is none."
   [selector]
   (when-let [node (ui/query selector)]
     (ui/on-fx-thread #(condp instance? node
@@ -597,10 +565,6 @@
                         Spinner (.getValue ^Spinner node)))))
 
 (defn- click-track!
-  "A primary click, its press and its release, on the slider selector
-   finds, at fraction of its track, as a real mouse sends it (headless, a
-   robot drag loses its button): a press of its own, whose value
-   gesture/slider sends."
   [selector fraction]
   (let [^Slider slider (ui/query selector)]
     (ui/on-fx-thread
@@ -622,9 +586,6 @@
   (ui/wait-for! #(= locked? (true? (get-in (app-state) [:ui :show-lock?])))))
 
 (defn- open-numeric!
-  "The cue at A1, \"Beams\", with pattern (its id pattern-id), in its
-   pattern window in Numeric mode (all its parameters), once selector
-   shows."
   [pattern selector]
   (lasers! 3)
   (events/write-state! #(-> %
@@ -632,14 +593,11 @@
                             (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc pattern :id pattern-id)])))
   (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
   (ui/wait-for! window-open?)
-  ;; What its Numeric button sends: the pattern by its id (follow-up N15)
   (events/dispatch! {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
                      :effect-instance-id pattern-id :mode :numeric})
   (ui/wait-for! #(some? (ui/query selector))))
 
 (deftest locked-numeric-controls-show-applied-values-test
-  ;; Reactivity plan 13b: the shared parameter controls, in the pattern
-  ;; window's Numeric mode, show what applies after the lock refuses them
   (let [robot (ui/robot)
         param #(get-in (cue-pattern) [:params %])
         undo-depth #(count (get-in (app-state) [:history :undo-stack]))
@@ -702,10 +660,6 @@
         (is (= (+ depth 6) (undo-depth)))))))
 
 (deftest locked-keyframe-settings-show-applied-values-test
-  ;; Reactivity plan 13b: with the pattern's keyframes on, its keyframe
-  ;; settings, the selected keyframe's Interp and its values in the Numeric
-  ;; list. (A pattern's first parameter, Style, isn't a number: it has no
-  ;; Value spinner; Period is this panel's spinner.)
   (let [robot (ui/robot)
         pattern (zone-patterns/preset-instance :alternate :cue)
         kf #(get-in (cue-pattern) [:keyframe-modulator %])
@@ -763,9 +717,6 @@
         (once! #(ui/click! robot "#keyframe-enabled")
                #(and (false? (kf :enabled?)) (false? (ticked "#keyframe-enabled"))))
         (is (= (+ depth 5) (undo-depth)))))))
-
-;; Stored, not playing: a disabled pattern or Map cycle still shows its pads
-;; (plans/2026-11-23-cljfx-reactivity/11@385b6bac §7)
 
 (deftest stored-pattern-and-cycle-show-pads-without-running-test
   (let [nested {:active? true

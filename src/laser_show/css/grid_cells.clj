@@ -25,80 +25,48 @@
           {:keys [cell-content cell-content-hover]} theme/computed-colors
           {:keys [blue orange]} theme/base-colors]
       
-      {;; Base Grid Cell
-       ;; Structural styles that apply to all cells
-       ".grid-cell"
+      {".grid-cell"
        {:-fx-background-radius 4
         :-fx-border-radius 4
         :-fx-border-color border-default
         :-fx-border-width 1
         :-fx-cursor "hand"}
-       
-       
-       ;; State-Based Background Colors
-       ;; This map is a hash map, so cljfx.css writes the rules in hash order,
-       ;; not in the order they are written here, and of two rules with the
-       ;; same specificity the one written later wins. So the empty colour has
-       ;; its own class instead of being .grid-cell's, and a state that comes
-       ;; on top of another (a playing or held cell has content; any cell can
-       ;; be hovered) has a rule with more classes than the one it overrides:
-       ;; empty, content 1; playing, hovered 2; content hovered, held 3;
-       ;; playing hovered 4.
-       
-       ;; Empty cell (a cell has either this class or grid-cell-content)
+
        ".grid-cell-empty"
        {:-fx-background-color bg-interactive}
        
-       ;; Selected cell (accent border)
        ".grid-cell-selected"
        {:-fx-border-color blue
         :-fx-border-width 2}
 
-       ;; Actively learning cell (orange border & glow)
        ".grid-cell-learning"
        {:-fx-border-color orange
         :-fx-border-width 2
         :-fx-effect (str "dropshadow(gaussian, " orange ", 8, 0.4, 0, 0)")}
        
-       ;; Cell with content (a cue, or effects), off
        ".grid-cell-content"
        {:-fx-background-color cell-content}
        
-       ;; Playing cue, or an effects cell that is on (blue)
        ".grid-cell-content.grid-cell-active"
        {:-fx-background-color selection-bg
         :-fx-effect (str "dropshadow(gaussian, " blue ", 10, 0.5, 0, 0)")}
 
-       ;; Held cue: in play, but Stop blacked the output out (a dashed blue
-       ;; outline and no blue fill; dashed, so it isn't the selected cell's)
        ".grid-cell.grid-cell-content.grid-cell-held"
        {:-fx-border-color blue
         :-fx-border-width 2
         :-fx-border-style "dashed"}
-       
-       
-       ;; Hover States
-       
-       
+
        ".grid-cell:hover"
        {:-fx-background-color bg-hover
         :-fx-border-color text-muted}
        
-       ;; Playing and on cells stay blue on hover, just reduce opacity slightly
        ".grid-cell.grid-cell-content.grid-cell-active:hover"
        {:-fx-background-color selection-bg
         :-fx-opacity 0.9}
        
-       ;; Content cells get lighter on hover
        ".grid-cell.grid-cell-content:hover"
        {:-fx-background-color cell-content-hover}
-       
-       
-       ;; Grid Cell Labels & Indicators
-       
-       
-       ;; 12 px; the grid gives the label up to 16 px as the cell grows
-       ;; (views/components/grid_tab.clj label-size)
+
        ".grid-cell-label"
        {:-fx-text-fill text-primary
         :-fx-font-size 12
@@ -114,7 +82,6 @@
        {:-fx-text-fill blue
         :-fx-font-size 9}
 
-       ;; A playing cue too heavy for a laser (zones plan Z3)
        ".grid-cell-warning-indicator"
        {:-fx-text-fill orange
         :-fx-font-size 9

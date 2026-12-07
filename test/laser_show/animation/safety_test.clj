@@ -9,12 +9,7 @@
 (defn- w [x y] [x y 1.0 1.0 1.0])
 
 (def ^:private zone
-  "The zone of 03 §8: a limit and one blocked area across the bottom middle."
   {:limit [-0.9 -0.8 0.9 0.95] :blocked [[-0.2 -1.0 0.2 -0.4]]})
-
-
-;; normalize
-
 
 (deftest normalize-test
   (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (safety/normalize nil)))
@@ -40,10 +35,6 @@
                {:blocked [[0 0 ##Inf 1]]}
                [:not-a-map]]]
     (is (thrown? clojure.lang.ExceptionInfo (safety/normalize bad)) (pr-str bad))))
-
-
-;; intervals
-
 
 (deftest intervals-test
   (let [limit-only {:limit [-0.5 -0.5 0.5 0.5] :blocked []}
@@ -75,10 +66,6 @@
       (is (= [] (safety/intervals zone (w 0.0 -0.6) (w 0.0 -0.6))))
       (is (= [] (safety/intervals zone (w 0.95 0.0) (w 0.95 0.0)))))))
 
-
-;; apply-safety
-
-
 (deftest apply-safety-example-test
   (is (= [(d -0.5 -0.7) (d -0.5 -0.7)
           (w -0.2 -0.7) (d -0.2 -0.7)
@@ -99,10 +86,6 @@
   (let [out (safety/apply-safety {:limit [-0.5 -0.5 0.5 0.5]}
                                  [(d 0.0 0.0) [##NaN 0.0 1.0 1.0 1.0] (w 0.2 0.0) [0.3 nil 1.0 1.0 1.0] (w 0.3 0.0)])]
     (is (= [(d 0.0 0.0) (w 0.2 0.0) (w 0.3 0.0)] out))))
-
-
-;; The invariants, on seeded random frames and zones
-
 
 (defn- random-rect [^java.util.Random rng]
   (let [v #(- (* 2.0 (.nextDouble rng)) 1.0)
@@ -133,15 +116,12 @@
   (and (< (+ x0 tol) x (- x1 tol)) (< (+ y0 tol) y (- y1 tol))))
 
 (defn- samples
-  "Points along a→b, ends included."
   [[ax ay] [bx by]]
   (for [i (range 33)]
     (let [f (/ i 32.0)]
       [(+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))])))
 
 (defn- lit-moves
-  "[from to] for every move of out lit by colours, where colour-of gives the
-   colour each point shows."
   [out colour-of]
   (for [k (range 1 (count out))
         :let [c (colour-of k)]
@@ -152,14 +132,9 @@
   (when (< -1 k (count out)) (subvec (out k) 2 5)))
 
 (def ^:private d-safety-seeds
-  "The seeds check-zones! runs: SAFETY_FUZZ_SEED=<seed> for one,
-   SAFETY_FUZZ_SEEDS=<n> for 1 to n, else the one it has always run
-   (changing it, or the count, needs the owner's yes: AGENTS.md, Safety
-   Stage)."
   (walk/seeds "SAFETY_FUZZ" [20261119]))
 
 (defn- d-fails?
-  "Run f, its assertions reported as ever, and say whether one failed."
   [f]
   (let [failed? (volatile! false)
         report clojure.test/report]
@@ -170,8 +145,6 @@
     @failed?))
 
 (defn- d-first-failure
-  "The first report of an assertion of check that fails on zone and frame,
-   caught rather than reported, or nil: the shrinker's replay."
   [check zone frame]
   (let [failure (volatile! nil)]
     (binding [clojure.test/report (fn [m]
@@ -184,20 +157,15 @@
     @failure))
 
 (defn- d-case-steps
-  "A case as the steps walk/shrink cuts: its zone's blocked areas, then its
-   frame's points."
   [zone frame]
   (into (mapv #(vector :blocked %) (:blocked zone)) (map #(vector :point %)) frame))
 
 (defn- d-case
-  "[zone frame] of the steps left, the zone on limit."
   [limit steps]
   [(safety/normalize {:limit limit :blocked (into [] (keep (fn [[kind v]] (when (= :blocked kind) v))) steps)})
    (into [] (keep (fn [[kind v]] (when (= :point kind) v))) steps)])
 
 (defn- d-print-shrunk!
-  "Print the case that failed, shrunk to the fewest blocked areas and
-   points that still fail the same assertion, with its seed and number."
   [check seed i zone frame]
   (let [first-failure (d-first-failure check zone frame)
         replay (fn [steps] (let [[z f] (d-case (:limit zone) steps)] (d-first-failure check z f)))
@@ -213,10 +181,6 @@
                   ":\n" (pr-str {:zone z :frame f})))))
 
 (defn- check-zones!
-  "check, a fn of [zone frame out] that makes its own assertions, on 2,000
-   seeded random zones and frames and what apply-safety makes of them, for
-   each of d-safety-seeds. The first case of a seed that fails is printed
-   shrunk (d-print-shrunk!), with the seed that runs it again."
   [check]
   (doseq [seed d-safety-seeds]
     (let [rng (java.util.Random. (long seed))
@@ -301,10 +265,6 @@
                (and (= 1 (count out)) (= [(first out) (first out)] sanitized)))
            (pr-str {:zone s :frame frame :out out}))))))
 
-
-;; widens?
-
-
 (deftest widens-test
   (doseq [[old new expected]
           [[{:limit [-0.9 -0.9 0.9 0.9]} {:limit [-1 -0.9 0.9 0.9]} true]
@@ -328,17 +288,12 @@
       (let [old (random-zone rng)
             new (if (.nextBoolean rng)
                   (random-zone rng)
-                  ;; a small change of old, so "no" answers are common
                   (update old :limit (fn [[x0 y0 x1 y1]] [(+ x0 0.05) y0 x1 (- y1 0.05)])))]
         (when-not (safety/widens? old new)
           (dotimes [_ 40]
             (let [p [(- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0)]]
               (is (or (not (allowed? new p)) (allowed? old p))
                   (pr-str {:old old :new new :point p})))))))))
-
-
-;; mirror-x
-
 
 (deftest mirror-x-test
   (is (= {:limit [-0.8 -0.9 0.7 0.95] :blocked [[0.5 -1.0 0.9 -0.4]]}

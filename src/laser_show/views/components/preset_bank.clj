@@ -8,29 +8,17 @@
   (:require [laser-show.animation.presets :as presets]
             [laser-show.views.components.tabbed-bank :as tabbed-bank]))
 
-
-;; Preset Categories
-
-
 (def preset-bank-tab-definitions
   "Tab definitions for the preset bank categories."
   [{:id :geometric :label "Geometric"}
    {:id :wave :label "Wave"}
    {:id :beam :label "Beam"}])
 
-
-;; Pre-computed items by category (computed once at load time)
-
-
 (def ^:private presets-by-category
-  "Map of category -> presets vector, pre-computed for stable identity."
   (reduce (fn [acc preset-def]
             (update acc (:category preset-def) (fnil conj []) preset-def))
           {}
           presets/all-presets))
-
-
-
 
 (defn preset-bank
   "Tabbed preset bank showing available presets by category.
@@ -55,9 +43,7 @@
      :tab-definitions preset-bank-tab-definitions
      :active-tab (or active-tab :geometric)
      :on-tab-change (or on-tab-change {:event/type :cue-chain/set-preset-tab})
-     ;; Data-driven: pass items map instead of function
      :items-by-category presets-by-category
-     ;; Data-driven event template - the handler receives :item-id alone
      :item-event-template event-template
      :item-name-key :name
      :item-id-key :id

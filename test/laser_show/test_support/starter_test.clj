@@ -35,10 +35,6 @@
                          (assoc-in (domains/build-initial-state) [:config :vibes :settings :quick-tap-ms] 99))
                         [:config :vibes :settings :quick-tap-ms]))))))
 
-
-;; The faders' cells (plans/2026-11-18-vibe-mode/05@f4139d43 §7): neutral until a
-;; fader moves
-
 (def ^:private master-fader
   {:type :macro :active? true :slot :slider-1 :min 0.0 :max 1.0 :default 1.0})
 
@@ -56,18 +52,13 @@
         (is (identical? mine (starter/apply-starter-effects mine)))))))
 
 (def ^:private cues
-  "The starter cues, in a colour (white would hide a hue shift)."
   (update-vals (starter/create-starter-cue-chains)
                (fn [cue] (update cue :items (partial mapv #(update % :params merge {:red 1.0 :green 0.4 :blue 0.1}))))))
 
 (def ^:private ctx
-  "A cue 4 beats into its run, at 120 BPM, nothing pressed."
   {:accumulated-beats 4.0 :effective-beats 4.0 :phase-offset 0.0 :accumulated-ms 2000.0 :time-ms 2000.0 :bpm 120.0})
 
 (defn- render
-  "The starter cues' frames by zone, through the effects of cell as the
-   effects grid's active chain (none without), with input-values the input
-   store's values."
   [cell input-values]
   (let [c (assoc ctx :input-values input-values)]
     (into {}
@@ -76,7 +67,6 @@
                                                     :global-ctx c})]))))
 
 (defn- max-diff
-  "The largest difference between two renders, point by point, over x y r g b."
   [a b]
   (apply max 0.0 (for [[pos zones] a
                        [zone frame] zones
@@ -85,8 +75,6 @@
                    (Math/abs (- (double (p i)) (double (q i)))))))
 
 (defn- scaled
-  "A render with every point's colour times k (rgb?), or its x and y times k
-   (kept within -1..1, as the effects keep them)."
   [r k & {:keys [rgb?]}]
   (let [clamp #(max -1.0 (min 1.0 (double %)))]
     (update-vals r (fn [zones]

@@ -9,10 +9,6 @@
    [laser-show.views.components.grid-tab :as grid-tab]
    [laser-show.views.components.grid-cell :as cell]))
 
-
-;; Effects Tab
-
-
 (defn effects-tab
   "Complete effects tab with grid.
    Uses generic-grid-tab with effects cells. While no cell has an effect

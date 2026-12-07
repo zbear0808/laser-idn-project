@@ -99,7 +99,6 @@
       (transient m)
       m))))
 
-
 (defn filter-vals
   "Takes a map `m` and returns a new map containing only the key-value pairs
   for which `f` returns logical true for the value."
@@ -124,7 +123,6 @@
   [m f]
   (filter-vals (complement f) m))
 
-
 (defn map-into
   "Returns a new collection consisting of `init` with a pair `[(kf x) (vf x)]`
   added for each element `x` in `xs`. If `init` is unspecified, it will default
@@ -133,14 +131,11 @@
   ([key-fn val-fn coll] (map-into {} key-fn val-fn coll))
   ([init key-fn val-fn coll] (into init (map (juxt key-fn val-fn)) coll)))
 
-
-(defmacro ->map [& symbols]
+(defmacro ->map
   "ex > (->map a b c)
    => {:a a, :b b, :c c}"
-  (map-into keyword symbols)
-  #_(zipmap (map keyword symbols) symbols))
-
-
+  [& symbols]
+  (map-into keyword symbols))
 
 (defmacro ->map&
   "ex > (->map& a b :c 42 :d d-value)
@@ -152,8 +147,6 @@
                  (mapcat (fn [s] [(keyword s) s]) syms)
                  kvs)]
     (apply hash-map entries)))
-
-
 
 (defn assoc-some
   "Associates one or more key-value pairs to the given map as long as
@@ -186,7 +179,6 @@
           (recur (unchecked-inc idx)))
         -1))))
 
-
 (defn seek
   "Equivalent to `(first (filter pred coll))` but eager and faster"
   [pred coll]
@@ -205,7 +197,6 @@
             x
             (recur (next coll))))))))
 
-
 (defn exception->map 
   [^Throwable e]
   {:message (.getMessage e)
@@ -213,7 +204,6 @@
    :cause (when-let [cause (.getCause e)]
             (exception->map cause))
    :stacktrace (mapv str (.getStackTrace e))})
-
 
 (defn sliding
   "Transducer that returns a sliding window of size n with step.
@@ -234,7 +224,6 @@
               (dotimes [_ step] (.removeFirst a))
               (rf result v))
             result)))))))
-
 
 (defn cell-label
   "A grid cell's name, as the grid's row letters and column numbers read:

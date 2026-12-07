@@ -7,7 +7,6 @@
             [laser-show.input.djlink-fixtures :as fx]))
 
 (defn- deck
-  "A deck that can drive unless overridden: identified, with :player n."
   [n & {:as kvs}]
   (merge {:player n :loaded? true :playing? false :on-air? false :master? false
           :caps {:precise? true :metadata? true :beats? true}}

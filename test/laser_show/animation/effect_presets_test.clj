@@ -18,7 +18,6 @@
             [laser-show.animation.modulators]
             [laser-show.animation.types :as t]))
 
-
 (defn- preset-files []
   (->> (file-seq (io/file (io/resource "effect-presets")))
        (filter #(str/ends-with? (.getName ^java.io.File %) ".edn"))
@@ -28,7 +27,6 @@
   (edn/read-string (slurp f)))
 
 (def ^:private modulator-meta-keys
-  "Keys a modulator config may carry besides its registered :params."
   #{:type :active? :value})
 
 (defn- modulator-config? [v]
@@ -73,7 +71,6 @@
     (t/make-point 0.5 -0.3 0.0 0.4 0.9)
     (t/make-point -0.2 -0.6 0.7 0.7 0.1)]))
 
-
 (deftest presets-exist-test
   (is (>= (count (preset-files)) 8)))
 
@@ -91,7 +88,6 @@
     (doseq [f (preset-files)]
       (testing (.getName ^java.io.File f)
         (let [chain {:effects (:effects (load-preset f))}
-              ;; 37ms steps avoid aliasing with beat-fraction periods (e.g. strobe)
               outputs (for [ms (range 0 2000 37)]
                         (effects/apply-effect-chain test-frame chain
                                                     {:time-ms ms :bpm 120.0

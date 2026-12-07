@@ -11,7 +11,6 @@
   (:import [java.net URL URLClassLoader]))
 
 (defn- test-driver
-  "A valid driver that does nothing, shaped like LSPS (01 §3)."
   ([] (test-driver {}))
   ([overrides]
    (merge {:id :test/stream
@@ -216,9 +215,6 @@
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Driver id :idn is already taken"
                         (driver/register! (assoc idn-driver/driver :name "Another IDN")))
       "nothing can replace it"))
-
-
-;; Fields, the summary line, the scan rate (D2: 01 §5.4)
 
 (def ^:private port-spec {:key :port :label "Port" :type :int :min 1 :max 65535 :default 7266 :summary? true})
 (def ^:private host-spec {:key :host :label "Host" :type :host :required? true :summary? true})

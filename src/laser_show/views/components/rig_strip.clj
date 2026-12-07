@@ -31,23 +31,16 @@
            [javafx.scene.input DragEvent KeyCode KeyEvent MouseButton MouseEvent TransferMode]
            [javafx.scene.layout GridPane Region]))
 
-
 (def card-width
   "Every card's width, so the group rows under the cards line up with them."
   136)
 
 (def ^:private thumbnail-size
-  "A card's thumbnail is this square, beside its caption and meter."
   44)
 
 (defn- id-text
-  "A projector id as part of a node id."
   [id]
   (if (keyword? id) (name id) (str id)))
-
-
-;; Status (the dot and the line)
-
 
 (defn status-indicator
   "Colored circle indicating device/connection status."
@@ -98,10 +91,6 @@
       text {:text text :tooltip (or detail text)}
       (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan"})))
 
-
-;; The header
-
-
 (defn header-text
   "What the strip's header says of its cards: \"4 outputs · 3 on\", or what
    to do when none is on or there are none."
@@ -142,10 +131,6 @@
                       {:fx/type group-matrix/rig-settings
                        :settings (fx/sub-ctx context subs/rig-settings)}])}))
 
-
-;; A card's sections
-
-
 (defn- card-title [{:keys [id position excluded?] card-name :name}]
   {:fx/type :h-box
    :spacing 6
@@ -161,16 +146,10 @@
                :id (str "rig-card-name-" (id-text id))
                :text card-name
                :max-width (- card-width 40)
-               ;; the card cuts a long name off: all of it here
                :tooltip {:fx/type :tooltip :text (str card-name)}
                :style-class ["label-bold"]}]})
 
 (defn- card-host
-  "The address (driver/summary-parts: \"10.0.0.7 #1\"; for another driver
-   its name, \"LSPS\", with its settings, \"127.0.0.1:7266\", on a line of
-   their own under it, the card's full width), and the On box at the right,
-   which shows whether the output is on, after a refused click too
-   (applied-value)."
   [{:keys [id host-label address-lines enabled?]}]
   (let [[line detail] address-lines]
     {:fx/type :v-box
@@ -203,16 +182,9 @@
                                :style-class ["text-small" "label-secondary"]}))}))
 
 (def ^:private three-lines
-  "The most a card's status or driver line takes (10 px text): longer is
-   cut off with \"…\", its tooltip has all of it."
   43)
 
 (defn- card-status
-  "The dot and the status line (card-status-text): the output's while it
-   streams (bold amber while the laser is below its minimum fps; amber while
-   its device is in use by another program), \"Not found in the last scan\"
-   (amber) when a scan this session didn't find it. It wraps to the card's
-   width, up to three lines."
   [{:keys [fx/context card]}]
   (let [id (:id card)
         {:keys [state warning low? busy?] :as status} (fx/sub-ctx context subs/projector-output-status id)
@@ -222,7 +194,6 @@
      :spacing 6
      :alignment :top-left
      :children (cond-> [{:fx/type :stack-pane
-                         ;; one line's height, so the dot stays beside the first line
                          :min-height 14 :pref-height 14 :max-height 14
                          :children [{:fx/type status-indicator
                                      :id (str "projector-dot-" (id-text id))
@@ -247,9 +218,6 @@
                               (assoc :style (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")))))}))
 
 (defn- load-meter
-  "The points the laser is asked for over the points that still reach its
-   minimum (load-warning/load-percent): green, amber from 80%, red past
-   100%, where the guard acts. Its tooltip says the numbers."
   [{:keys [id load pct]}]
   (let [track 46
         level (load-warning/meter-level pct)]
@@ -280,12 +248,6 @@
                            :style-class ["text-small" "label-secondary"]}]}}))
 
 (defn- card-load
-  "The laser's thumbnail row (preview/output-thumbnail): the frame its
-   driver was passed in its last call that returned normally, after
-   calibration and safety, with a caption saying what that is, and under
-   the caption its load meter, which the thumbnail hides while the output
-   is off (Q-Z3-2 A); and under the row what the fit guard did
-   (load-warning/load-note-text)."
   [{:keys [fx/context id limit]}]
   (let [{:keys [load] :as l} (fx/sub-ctx context subs/projector-load id)
         pct (when load (load-warning/load-percent load))
@@ -297,8 +259,6 @@
                  :limit limit
                  :size thumbnail-size
                  :meter (when pct {:fx/type load-meter :id id :load load :pct pct})}
-                ;; One line under the thumbnail, there even when empty so the card
-                ;; keeps its height; the tooltip has all of it
                 (cond-> {:fx/type :label
                          :id (str "rig-card-load-note-" (id-text id))
                          :text (or note "")
@@ -310,9 +270,6 @@
                   (seq note) (assoc :tooltip {:fx/type :tooltip :text note}))]}))
 
 (defn- card-driver-info
-  "What the output driver says of itself (its :status :info, output
-   drivers 1D), as one compact line (subs/projector-driver-info), e.g. the
-   scan rate it really runs at; nothing when it says nothing."
   [{:keys [fx/context id]}]
   (let [text (fx/sub-ctx context subs/projector-driver-info id)]
     (if text
@@ -328,7 +285,6 @@
       {:fx/type :region :max-height 0 :managed false})))
 
 (defn- card-sections
-  "A card, top to bottom: its sections (nil ones are left out)."
   [card]
   [(card-title card)
    (card-host card)
@@ -336,17 +292,7 @@
    {:fx/type card-driver-info :id (:id card)}
    {:fx/type card-load :id (:id card) :limit (:limit card)}])
 
-
-;; A card's menu
-
-
 (defn- card-menu-items
-  "Identify (Z1's event; off while the laser isn't outputting, as its button
-   is; not there for one that can't be reached, an IDN laser with no host),
-   on a device with more outputs, turning them all on (an IDN device's by
-   its host, another driver's by its device key: :projectors/enable-device),
-   and on a card that is off, Forget this laser… (zones plan ZR: New
-   Project keeps the rig, so a laser that's gone is forgotten here)."
   [{:keys [id host driver device-key enabled? multi-output? identifiable?]} outputting?]
   (cond-> []
     identifiable? (conj {:fx/type :menu-item
@@ -366,21 +312,15 @@
                           :text "Forget this laser…"
                           :on-action {:event/type :rig/request-forget :projector-id id}})))
 
-
-;; Dragging a card
-
-
 (defn- drag-payload? [payload]
   (keyword? (:projector-id payload)))
 
 (defn- side-of
-  "Which half of the card under a drag the mouse is on."
   [^DragEvent e]
   (let [^Node card (.getSource e)]
     (if (< (.getX e) (/ (.getWidth (.getLayoutBounds card)) 2)) :before :after)))
 
 (defn- focus-strip!
-  "Give the strip the keyboard focus, so ← → and Alt+← / Alt+→ reach it."
   [^Node node]
   (loop [^Node n node]
     (when n
@@ -389,8 +329,6 @@
         (recur (.getParent n))))))
 
 (defn- rig-card
-  "One card, with a bar on the side a dragged card would land on, and its
-   menu; amber (.rig-card-low) while its laser is below its minimum fps."
   [{:keys [fx/context card drop-mark outputting?]}]
   (let [{:keys [id selected? enabled?]} card
         low? (:low? (fx/sub-ctx context subs/projector-load id))
@@ -403,8 +341,6 @@
     {:fx/type :label
      :content-display :graphic-only
      :padding 0
-     ;; Not for text (it has none): so the grid asks for the card's height at
-     ;; its width, and a status line that wraps gets its lines
      :wrap-text true
      :context-menu {:fx/type :context-menu
                     :items (card-menu-items card outputting?)}
@@ -420,7 +356,6 @@
                            :spacing 2
                            :padding 6
                            :opacity (if enabled? 1.0 0.55)
-                           ;; while low, the border is .rig-card-low's
                            :style (str "-fx-background-color: #2D2D2D; -fx-background-radius: 6; -fx-border-radius: 6; -fx-cursor: hand; "
                                        (cond
                                          low? ""
@@ -453,10 +388,6 @@
                            :children (filterv some? (card-sections card))}
                           (bar :after)]}}))
 
-
-;; The keys
-
-
 (defn neighbour
   "The card next to selected, delta (-1 or 1) away in ids, or nil at an end;
    with nothing selected, the first card (→) or the last (←)."
@@ -468,10 +399,6 @@
       :else (get ids (+ i (if (neg? delta) -1 1))))))
 
 (defn- key-filter
-  "← → move the selection; Alt+← / Alt+→ move the selected card. A filter,
-   so they work with the focus anywhere on the strip: a card's On box or a
-   ◀ ▶ button would take them to move the focus (keyboard plan 03, D5 A).
-   Not while typing (keys/typing-target?)."
   [ids selected]
   (fn [^javafx.event.Event e]
     (let [code (when (= KeyEvent/KEY_PRESSED (.getEventType e)) (.getCode ^KeyEvent e))]
@@ -483,10 +410,6 @@
             (when-let [next-id (neighbour ids selected delta)]
               (events/dispatch! {:event/type :projectors/select-projector :projector-id next-id}))))
         (.consume e)))))
-
-
-;; The strip
-
 
 (defn- move-button [{:keys [id text tooltip disable selected delta column]}]
   {:fx/type :button
@@ -501,28 +424,14 @@
    :on-action {:event/type :rig/nudge-projector :projector-id selected :delta delta}})
 
 (defn- cards-height
-  "About the height of the cards' row, n cards with their thumbnails (the
-   status row a line high, 6 px more than its dot, so the dot stays beside
-   the status's first line), a line more when a card has its driver's
-   settings under its address, and room for the horizontal scroll bar
-   (8 px, hovered) under more than 6 of them, about what fits at 1200 px:
-   the strip is never shorter, so the divider above the inspector can't
-   cut a card."
   [n detail-line?]
   (+ 72 6 (+ thumbnail-size 2) 14 (if detail-line? 14 0) (if (> n 6) 8 0)))
 
 (defn- strip-height
-  "About the height the cards and rows need (the cards' row, a row each,
-   + Group): the strip is never taller, so the divider stops below + Group."
   [rows n detail-line?]
   (+ (cards-height n detail-line?) (* 17 rows) 38))
 
 (defn- fit-to-cards!
-  "Once pane's grid is laid out, its min height is what its cards' row
-   really takes, and its max what all its rows do (cards-height and
-   strip-height are only the first guess): a status or driver line that
-   wraps (up to three lines) makes a card taller than the guess, and the
-   divider above the inspector must not cut it."
   [^ScrollPane pane]
   (let [fit! (fn []
                (when-let [^GridPane grid (.getContent pane)]
@@ -539,7 +448,6 @@
                    (when (or (not= lo (.getMinHeight pane)) (not= hi (.getMaxHeight pane)))
                      (.setMinHeight pane lo)
                      (.setMaxHeight pane hi)))))
-        ;; after the layout pass, which the split pane above takes the sizes in
         on-layout (reify ChangeListener (changed [_ _ _ _] (Platform/runLater fit!)))]
     (when-let [^Region grid (.getContent pane)]
       (.addListener (.layoutBoundsProperty grid) on-layout))

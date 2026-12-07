@@ -26,10 +26,6 @@
            [java.nio.file AtomicMoveNotSupportedException Files]
            [javafx.event ActionEvent]))
 
-
-;; Test Fixtures
-
-
 (def test-project-file "test-output/test-project.zip")
 
 (defn cleanup-test-files [f]
@@ -46,16 +42,10 @@
 
 (use-fixtures :each cleanup-test-files)
 
-
-;; Helper Functions
-
-
 (defn test-state []
   (-> (domains/build-initial-state)
-      ;; Add some test data
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:grid :size] [8 4])
-      ;; Add a test cue chain
       (assoc-in [:chains :cue-chains [0 0] :items]
                 [{:type :preset
                   :id #uuid "11111111-1111-1111-1111-111111111111"
@@ -63,15 +53,12 @@
                   :params {:size 1.0}
                   :effects []
                   :enabled? true}])
-      ;; Add a test effect chain
       (assoc-in [:chains :effect-chains [0 0] :items]
                 [{:type :effect
                   :id #uuid "22222222-2222-2222-2222-222222222222"
                   :effect-id :test-effect
                   :params {:amount 0.5}
                   :enabled? true}])
-      ;; Add a test projector (with zone-groups directly assigned)
-      ;; After flattening: :projectors IS the map of projector-id -> config
       (assoc-in [:projectors :test-proj]
                 {:name "Test Projector"
                  :host "192.168.1.100"
@@ -81,21 +68,14 @@
                  :exclude-from-all? false})))
 
 (defn- save!
-  "What File > Save does: write the project zip, then mark state saved."
   [state zip-path]
   (when (persistent/write-project! zip-path (persistent/project-files state))
     (persistent/mark-saved state zip-path (System/currentTimeMillis))))
 
 (defn- open
-  "What File > Open does: read the zip, then apply it over state.
-   nil if the zip can't be read."
   [state zip-path]
   (when-let [contents (persistent/read-project zip-path)]
     (persistent/apply-loaded-project state contents zip-path)))
-
-
-;; Tests
-
 
 (deftest test-file-structure
   (testing "Zip file structure uses 3 internal files"
@@ -116,7 +96,6 @@
       
       (testing "hardware includes projectors, virtual-projectors, and zone-groups"
         (let [paths (get-in mapping [:hardware :paths])]
-          ;; After flattening: :projectors and :virtual-projectors are separate top-level domains
           (is (some #(= (:path %) [:projectors]) paths))
           (is (some #(= (:path %) [:virtual-projectors]) paths))
           (is (some #(= (:path %) [:zone-groups]) paths))))
@@ -154,7 +133,6 @@
       (let [zip-contents (ser/load-from-zip test-project-file)
             data (get zip-contents "hardware.edn")]
         (is (contains? data :projectors))
-        ;; After flattening: :projectors IS the map directly (no :items wrapper)
         (is (contains? (:projectors data) :test-proj))
         (is (= [] (get-in data [:projectors :test-proj :zone-groups])))))
     
@@ -171,16 +149,12 @@
   (testing "Load project restores the show from zip; this machine's rig stays as it is"
     (save! (test-state) test-project-file)
     
-    ;; Reset state to initial
     (let [initial (domains/build-initial-state)]
       
-      ;; Verify state is reset (BPM back to default, cue chains back to initial defaults)
       (is (= 120.0 (get-in initial [:timing :bpm])))
       (let [initial-cue (get-in initial [:chains :cue-chains [0 0]])]
-        ;; Initial state has default cues, verify it's not our test data
         (is (not= :test-preset (get-in initial-cue [:items 0 :preset-id]))))
       
-      ;; Load project
       (let [loaded (open initial test-project-file)]
         (is loaded)
         
@@ -212,18 +186,14 @@
 (deftest test-round-trip
   (testing "Save and load preserves the show with zip format, and leaves the rig"
     (let [state (test-state)
-          ;; Capture original state
-          ;; After flattening: :projectors IS the map directly (no :items wrapper)
           original-bpm (get-in state [:timing :bpm])
           original-cues (get-in state [:chains :cue-chains [0 0] :items])
           original-effects (get-in state [:chains :effect-chains [0 0] :items])
           original-projector (get-in state [:projectors :test-proj])
           
-          ;; Save and reload
           _ (save! state test-project-file)
           loaded (open (domains/build-initial-state) test-project-file)]
       
-      ;; Verify everything matches
       (is (= original-bpm (get-in loaded [:timing :bpm])))
       (is (= original-cues (get-in loaded [:chains :cue-chains [0 0] :items])))
       (is (= original-effects (get-in loaded [:chains :effect-chains [0 0] :items])))
@@ -232,9 +202,6 @@
           "and the zip's copy of the projector, as it was"))))
 
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
-  ;; The show clock reads [:timing :bpm] every tick as a double: text there
-  ;; would throw in show time's step, and ##NaN in its status step
-  ;; (laser-show.services.open-sweep-test)
   (let [files (persistent/project-files (test-state))
         opened (fn [bpm] (get-in (persistent/apply-loaded-project
                                   (domains/build-initial-state)
@@ -264,9 +231,6 @@
       (is (identical? (:rig saved) (:rig (persistent/new-project-state saved)))))))
 
 (defn- pre-z2-show-files
-  "A show's files as a build from before zones Z2 saved them: hardware with
-   no :rig, the six built-in groups, a projector listing All and Left, a cue
-   and preview cells routed by :zone-group-id."
   []
   (let [old-groups {:all {:id :all :name "All" :color "#808080"} :left {:id :left :name "Left" :color "#4A90D9"}
                     :right {:id :right :name "Right" :color "#D94A4A"} :center {:id :center :name "Center" :color "#4AD94A"}
@@ -321,8 +285,6 @@
       (is (not (contains? domains :cue-lists)))
       (is (not (contains? domains :effect-registry))))))
 
-;; Timeline show ids (plans/2026-11-25-timeline-shows@f4086ea1)
-
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
 (def ^:private track-1 #uuid "00000000-0000-0000-0000-0000000000f1")
@@ -360,11 +322,7 @@
           (is (false? (get-in loaded [:project :dirty?])) "normalized before the saved baseline")
           (is (empty? (get-in loaded [:history :undo-stack]))))))))
 
-;; Timeline shows (plans/2026-11-25-timeline-shows/04@f4086ea1 §4.2, §8)
-
 (def ^:private library
-  "Two shows as the library holds them: normalized, with :show/info, and a
-   muted track."
   {u1 {:name "One More Time" :editor-type :timeline
        :show/info {:artist "Daft Punk" :album "Discovery" :key "F#m" :genre "House"}
        :timeline/tempo-bpm 122.7 :timeline/tc-start 3600.0 :timeline/tc-fps 25 :timeline/chase :mtc
@@ -400,8 +358,6 @@
         (is (false? (get-in loaded [:project :dirty?])))))))
 
 (def ^:private recorded-show-file
-  "Every saved key of the performance recording plans' contract
-   (docs/RECORDED_SHOWS.md): one library show, {show-id show}."
   "test-resources/recorded-shows/recorded-show.edn")
 
 (deftest recorded-show-round-trips-test
@@ -557,9 +513,6 @@
                                                                      (persistent/read-project test-project-file)
                                                                      test-project-file)))))))
 
-
-;; The faders (plans/2026-11-18-vibe-mode/05@f4139d43)
-
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
                                                 (assoc-in [:chains :effect-chains [4 1]] {:items [{:effect-id :scale}]})))]
@@ -641,14 +594,9 @@
       (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (get-in loaded [:projectors :p :safety]))
           "and Open never puts it back over this machine's (D-30)"))))
 
-
-;; The rig in its own file (zones plan ZR): Open and New are the show's
-
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 
 (defn- on-a-rig
-  "A saved show on this machine's rig: Laser L (unit L, at .57 here) in
-   Beams, a virtual projector, an order and Laser L's calibration."
   []
   (-> (with-starter-vibes)
       (assoc :projectors {:projector-10-0-0-57-1 {:name "Laser L" :host "10.0.0.57" :port 7255 :service-id 1
@@ -662,8 +610,6 @@
       (history/mark-clean)))
 
 (defn- friday
-  "friday.zip, made on another rig: Laser L is the same unit, at .5 there,
-   with its own safety zone, calibration and order."
   []
   (-> (domains/build-initial-state)
       (assoc :projectors {:projector-10-0-0-5-1 {:name "Laser L (Friday)" :host "10.0.0.5" :port 7255 :service-id 1
@@ -747,7 +693,6 @@
                        (assoc-in ["hardware.edn" :projectors] {:p {:name "L" :host "10.0.0.5" :zone-groups listing}})
                        (assoc-in ["content.edn" :chains :cue-chains] {[0 0] {:items [] :destination-zone {:zone-group-id :left}}
                                                                       [1 0] {:items [] :destination-zone {:zone-group-id :right}}})))
-        ;; This rig's laser is in a Right of its own, from an earlier show
         here (-> (on-a-rig)
                  (assoc-in [:projectors :projector-10-0-0-57-1 :zone-groups] [:right]))
         loaded (persistent/apply-loaded-project here (old-show [:all :left]) "old.zip")]
@@ -756,9 +701,6 @@
     (is (not (contains? (:zone-groups loaded) :right)) "nothing of its own was in Right, though a laser here is (S-ZR-7)")
     (is (= :auto/right (get-in loaded [:chains :cue-chains [1 0] :target])))
     (is (= [:right] (get-in loaded [:projectors :projector-10-0-0-57-1 :zone-groups])) "and the rig is left alone")))
-
-
-;; A projector whose output driver isn't installed (output drivers OD-10)
 
 (def ^:private nova-laser
   {:name "Nova 00123" :driver :acme/nova :driver-config {:serial "NV-00123" :output 0 :lead-ms 40}
@@ -852,10 +794,6 @@
         "Open: the pending beat belongs to the old show")
     (is (nil? (get-in (persistent/new-project-state busy) [:zone-map :pending])) "New")))
 
-
-;; Zones plan Z5: a cue's patterns are show content; the pads' style and the
-;; cycle's pause are the session's (Z5-Q3 A)
-
 (deftest cue-patterns-survive-save-and-load-test
   (let [pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
                  :params {:style :alternate :zones [:zone/a :zone/b] :source :auto :from :all :rate 1.0 :offset 0.0
@@ -875,9 +813,6 @@
     (is (false? (get-in loaded [:project :dirty?])))))
 
 (defn- pinned-patterns
-  "plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.1's pattern fields, every pin
-   to pin: a cue's step grid (a rest first and last), an effect cell's
-   pattern in a group, a base source and two sparse keyframes."
   [pin]
   {:cue [{:id #uuid "00000000-0000-0000-0000-0000000000b1" :effect-id :zone-pattern :enabled? false
           :params {:style :steps :from pin :zones [:zone/c pin] :steps [[] [:zone/c pin] [pin] []]}}]
@@ -955,16 +890,10 @@
         (is (false? (get-in s [:zone-map :cycle-paused?])))
         (is (nil? (get-in s [:playback :pulses :zone-step])) "the Zone step key's count starts again")))))
 
-
-;; Only a readable show opens, and a save replaces the file only once what it
-;; wrote reads back (plans/2026-11-23-cljfx-reactivity/02@385b6bac)
-
 (def ^:private empty-grids
-  "content.edn of a show with both grids empty."
   {:chains {:cue-chains {} :effect-chains {}}})
 
 (def ^:private png-bytes
-  "A thumbnail's first bytes: binary, and not UTF-8."
   (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
 
 (defn- names-in [^File dir]
@@ -1133,9 +1062,6 @@
       (finally
         (jar/delete-tree! dir)))))
 
-
-;; The default show (plans/2026-12-04-default-project.md)
-
 (deftest default-show-reads-from-the-classpath-test
   (is (= "file" (.getProtocol ^java.net.URL (io/resource (str persistent/default-show-resource "content.edn"))))
       "a checkout: resources/ is on the classpath (deps.edn :paths)")
@@ -1150,7 +1076,6 @@
                           :let [entry (str persistent/default-show-resource m)]]
                       [entry (slurp (io/resource entry))])
             file (jar/write-jar! (io/file dir "app.jar") (into {} members))]
-        ;; No parent: only the jar's entries can be found, not the checkout's
         (with-open [loader (java.net.URLClassLoader. (into-array java.net.URL [(.toURL (.toURI file))]) nil)]
           (let [url (.getResource loader (str persistent/default-show-resource "content.edn"))]
             (is (= "jar" (.getProtocol url)) "found inside the jar")

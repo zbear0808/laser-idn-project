@@ -4,8 +4,6 @@
    require it.")
 
 (defn- answers
-  "A :ready answer as a fn of no args: a fn as it is, a sequence of booleans
-   one per call (true once it runs out)."
   [ready]
   (if (fn? ready)
     ready
@@ -15,16 +13,11 @@
           (if old (boolean (first old)) true))))))
 
 (defn- fail!
-  "Throw for call kind i when (fail? i) is truthy: an ex-info whose ex-data
-   is what fail? returned when that is a map (e.g. {:reopen? true}), else
-   {}."
   [fail? kind i]
   (when-let [failed (and fail? (fail? i))]
     (throw (ex-info (str "test: " kind " " i " failed") (if (map? failed) failed {})))))
 
 (defn- conj-kept
-  "v with x added, cut to its last n items (all of them when n is nil). The
-   cut is a copy, so the frames it drops can be collected."
   [v n x]
   (let [v (conj v x)
         c (count v)]
@@ -33,7 +26,6 @@
       v)))
 
 (defn- of-session
-  "call, numbered with session's number (its metadata's :session)."
   [session call]
   (with-meta call {:session (:session (meta session))}))
 

@@ -37,10 +37,6 @@
 (def ^:private ^:const min-blocked 0.01)
 (def ^:private ^:const grab-px 7.0)
 
-
-;; Coordinates: model x, y in -1..1 (Y up) ↔ canvas px
-
-
 (defn- span ^double [] (- (double canvas-size) (* 2.0 margin)))
 (defn- ->px ^double [x] (+ margin (* (/ (+ (double x) 1.0) 2.0) (span))))
 (defn- ->py ^double [y] (+ margin (* (/ (- 1.0 (double y)) 2.0) (span))))
@@ -48,13 +44,7 @@
 (defn- <-py ^double [py] (- 1.0 (* 2.0 (/ (- (double py) margin) (span)))))
 (defn- clamp1 ^double [v] (max -1.0 (min 1.0 (double v))))
 
-
-;; Hit testing and dragging (pure)
-
-
 (defn- near-edges
-  "The edges of rect [x0 y0 x1 y1] within grab-px of canvas point (px, py):
-   a subset of #{:x0 :x1 :y0 :y1}, only where the point is beside the edge."
   [[x0 y0 x1 y1] px py]
   (let [l (->px x0) r (->px x1) t (->py y1) b (->py y0)
         within-y? (<= (- t grab-px) py (+ b grab-px))
@@ -82,7 +72,6 @@
           (when (seq edges) [:limit edges])))))
 
 (defn- move-edges
-  "rect with each grabbed edge at (x, y), kept min-size wide and high."
   [[x0 y0 x1 y1] edges x y min-size]
   (let [x (clamp1 x) y (clamp1 y)]
     [(if (:x0 edges) (min x (- x1 min-size)) x0)
@@ -91,7 +80,6 @@
      (if (:y1 edges) (max y (+ y0 min-size)) y1)]))
 
 (defn- move-rect
-  "rect moved by (dx, dy), kept inside -1..1."
   [[x0 y0 x1 y1] dx dy]
   (let [dx (max (- -1.0 x0) (min (- 1.0 x1) dx))
         dy (max (- -1.0 y0) (min (- 1.0 y1) dy))]
@@ -114,12 +102,6 @@
 (def ^:private edge-index {:x0 0 :y0 1 :x1 2 :y1 3})
 
 (defn- drag-intent
-  "What a drag of grabbed that left its rectangle as in moved (dragged's)
-   sends: :projectors/drag-safety with the numbers of that rectangle it
-   moves (the grabbed edges, or all four for a blocked area's :move),
-   clamped to -1..1, and a blocked area's row-version, the layout it was
-   grabbed in. Never the zone: the handler sets them in the zone stored
-   then."
   [projector-id grabbed moved row-version]
   (let [[what a b] grabbed
         [path edges] (if (= :limit what) [[:limit] a] [[:blocked a] b])
@@ -130,10 +112,6 @@
              :path path
              :coordinates (into {} (map (fn [k] [k (clamp1 (nth rect k))])) ks)}
       (= :blocked what) (assoc :row-version row-version))))
-
-
-;; Drawing
-
 
 (defn- stroke-rect! [^GraphicsContext gc [x0 y0 x1 y1]]
   (.strokeRect gc (->px x0) (->py y1) (- (->px x1) (->px x0)) (- (->py y0) (->py y1))))
@@ -158,14 +136,12 @@
         widening? (:widening? drag)]
     (.setFill gc (Color/web "#141414"))
     (.fillRect gc 0 0 size size)
-    ;; the -1..1 frame and its middle
     (.setStroke gc (Color/web "#333333"))
     (.setLineWidth gc 1.0)
     (.setLineDashes gc nil)
     (stroke-rect! gc [-1 -1 1 1])
     (.strokeLine gc (->px 0) (->py -1) (->px 0) (->py 1))
     (.strokeLine gc (->px -1) (->py 0) (->px 1) (->py 0))
-    ;; the limit
     (.setFill gc (Color/web "#4CAF5022"))
     (fill-rect! gc limit)
     (.setStroke gc (Color/web "#4CAF50"))
@@ -173,7 +149,6 @@
     (when widening? (.setLineDashes gc (double-array [6.0 4.0])))
     (stroke-rect! gc limit)
     (.setLineDashes gc nil)
-    ;; blocked areas
     (doseq [[i r] (map-indexed vector blocked)]
       (.setFill gc (Color/web "#E5393533"))
       (fill-rect! gc r)
@@ -187,15 +162,10 @@
       (.setLineDashes gc nil)
       (.setFill gc (Color/web "#E57373"))
       (.fillText gc (str (inc i)) (+ (->px (r 0)) 3.0) (- (->py (r 1)) 3.0)))
-    ;; while a widening waits for its question, the stored zone, faintly
     (when widening?
       (.setStroke gc (Color/web "#9E9E9E"))
       (.setLineWidth gc 1.0)
       (stroke-rect! gc (:limit stored)))))
-
-
-;; The section
-
 
 (defn- fmt [v] (format "%.2f" (double v)))
 
@@ -205,10 +175,6 @@
        (catch NumberFormatException _ nil)))
 
 (defn- coord-field
-  "A number field for one coordinate of projector-id's zone: path [:limit k]
-   or [:blocked i k], showing value. Its commit sends that coordinate only,
-   with a blocked area's row-version (the layout its row is in), never the
-   zone it was rendered with."
   [{:keys [projector-id path value row-version id disable]}]
   {:fx/type commit-field/commit-field
    :id id
@@ -225,13 +191,7 @@
 
 (defn- rect-row
   [{:keys [projector-id rect label base row-version editable? asking? id-prefix removable-index]}]
-  (let [;; The key changes with the field's own number, its row's layout,
-        ;; whether it can be edited and the confirm dialog, so a field whose
-        ;; text was refused or is waiting for a question is made again with
-        ;; the stored value (cljfx keeps a field whose description didn't
-        ;; change); an edit of another number leaves it as it is, with what
-        ;; is typed in it
-        field (fn [k idx]
+  (let [field (fn [k idx]
                 (let [path (conj base idx)
                       value (nth rect idx)]
                   {:fx/type coord-field :fx/key [path row-version value editable? asking?]
@@ -326,15 +286,12 @@
                 :on-drag (fn [x y value {:keys [grabbed start from rows]}]
                            (let [moved (dragged from grabbed start [(<-px x) (<-py y)])
                                  intent (drag-intent projector-id grabbed moved rows)
-                                 ;; what the handler makes of it: the zone shown
-                                 ;; now with the numbers the drag moves
                                  new (or (guard/zone-with-coordinates value (:path intent) (:coordinates intent)) moved)
                                  widening? (and live? (safety/widens? value new))]
                              {:preview-value new
                               :drag-updates {:widening? widening? :last intent}
                               :dispatch (when-not widening? intent)}))
                 :on-release (fn [_ {:keys [widening? last]}]
-                              ;; A widening was only previewed: send it once, and it asks
                               (when (and widening? last)
                                 {:dispatch last}))
                 :on-key (fn [^KeyCode key-code _ _ drag]
@@ -374,7 +331,6 @@
                                      :tooltip {:fx/type :tooltip :text "The whole range, nothing blocked"}
                                      :on-action {:event/type :projectors/reset-safety
                                                  :projector-id projector-id}}])}
-               ;; Only with somewhere to copy to, and a zone that can be read
                (when (and stored (seq others))
                  {:fx/type :h-box
                   :spacing 6

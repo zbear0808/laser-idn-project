@@ -33,7 +33,6 @@
 (defn- slot [] (get-in (raw) [:ui :clipboard]))
 
 (defn- flush!
-  "Wait until every event dispatched so far was handled (events run in order)."
   []
   (ui/sync-fx!)
   (let [marker (+ 60.25 (rand-int 100))]
@@ -59,7 +58,6 @@
   (ui/wait-for! #(= (+ 1 (count ids)) (count (ui/query-all ".chain-item")))))
 
 (defn- select-cue-item!
-  "Click the nth row of the cue list, so the list has focus and a selection."
   [robot n]
   (ui/click-node! robot (nth (ui/query-all ".chain-item") n))
   (ui/wait-for! #(= #{(:id (nth (cue-items) n))} (selected))))
@@ -74,9 +72,6 @@
    :on-change-event :chain/set-items
    :on-change-params {:domain :cue-chains :entity-key [0 0]}})
 
-
-;; The slot and the OS clipboard
-
 (deftest copy-puts-edn-on-the-system-clipboard-test
   (let [robot (ui/robot)]
     (set-os-text! "")
@@ -87,12 +82,7 @@
     (is (= (slot) (clipboard/<-system-text (os-text))) "the OS text reads back as the slot's clip")
     (is (not (str/includes? (os-text) "\n")) "one line of EDN")))
 
-
-;; The event agent never waits for the FX thread (p10)
-
 (defn- ms-until-marker!
-  "Dispatch evs, then a BPM marker: ms until the marker is in state, i.e.
-   until the agent has run everything queued before it."
   [evs]
   (let [marker (+ 61.5 (rand-int 100))
         t0 (System/nanoTime)]
@@ -106,13 +96,9 @@
 (def ^:private fx-busy-ms 1000)
 
 (def ^:private not-held-up-ms
-  "Under this, the agent didn't wait for the busy FX thread: half of
-   fx-busy-ms, ample for a slow machine to run a few events (a few ms here)."
   (quot fx-busy-ms 2))
 
 (defn- behind-a-busy-fx-thread
-  "ms until a BPM change queued behind evs lands, with the FX thread busy
-   for fx-busy-ms meanwhile."
   [evs]
   (Platform/runLater #(Thread/sleep (long fx-busy-ms)))
   (let [ms (ms-until-marker! evs)]
@@ -120,8 +106,6 @@
     ms))
 
 (deftest copy-and-paste-do-not-hold-up-other-events-test
-  ;; p10: before Step 4a, behind an FX thread busy for 500 ms, 502–535 ms
-  ;; behind a list copy and 502–579 ms behind a list paste: the whole wait
   (set-os-text! "")
   (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                      :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
@@ -138,11 +122,7 @@
       (is (< (behind-a-busy-fx-thread [paste-event]) not-held-up-ms))
       (ui/wait-for! #(= (inc n) (count (cue-items)))))))
 
-
-;; Cut (p16)
-
 (deftest cut-with-a-failing-os-write-keeps-the-items-test
-  ;; p16: before Step 4a, ⌘X deleted (3 → 2) and ⌘V then pasted nothing (2 → 2)
   (let [robot (ui/robot)]
     (set-os-text! "")
     (open-cue-editor!)
@@ -156,9 +136,6 @@
       (shortcut! robot KeyCode/V)
       (ui/wait-for! #(= [:circle :square :triangle] (mapv :preset-id (cue-items)))))
     (is (= "" (os-text)) "the OS write failed, and nothing else was lost")))
-
-
-;; Copy, quit, start, paste (D8 A)
 
 (deftest fresh-app-pastes-from-the-system-clipboard-test
   (let [robot (ui/robot)]
@@ -182,9 +159,6 @@
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
     (is (= [:square] (mapv :preset-id (:items (slot)))) "the slot holds the clip it read")))
 
-
-;; Paste buttons and menu items follow the clipboard (p11, p12; D13 B)
-
 (defn- node ^javafx.scene.Node [selector] (first (ui/query-all selector)))
 
 (defn- disabled? [selector]
@@ -196,9 +170,6 @@
 (def ^:private chain-paste "#chain-paste-items")
 
 (defn- two-projectors!
-  "Fake 1 and Fake 2, added as the Add Projector dialog adds them; Fake 1's
-   chain an RGB curves and an Axis Transform, the Axis Transform selected,
-   Fake 1 selected. Returns their ids."
   []
   (events/dispatch! {:event/type :projectors/add-manual :name "Fake 1" :host "127.0.0.1"})
   (flush!)
@@ -208,8 +179,6 @@
   (let [id-of (fn [n] (some (fn [[id p]] (when (= n (:name p)) id)) (:projectors (raw))))
         a (id-of "Fake 1")
         b (id-of "Fake 2")]
-    ;; A new projector comes with a calibration chain of its own: set both
-    ;; as the chain list sets them
     (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key a
                        :items [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
                                 :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]
@@ -229,13 +198,9 @@
 (defn- chain-of [id] (mapv :effect-id (get-in (raw) [:chains :projector-effects id :items])))
 
 (def ^:private os-readers
-  "The functions that read the OS clipboard: the :clipboard/read effect's.
-   Before Step 4a's last commit this also counted the old helper,
-   state.clipboard/read-from-system-clipboard, which the views called."
   [#'events/system-clipboard-text])
 
 (defn- count-os-reads
-  "(f) with every OS clipboard read counted; the count."
   [f]
   (let [reads (atom 0)]
     (with-redefs-fn (into {} (map (fn [v] (let [orig @v] [v (fn [& args] (swap! reads inc) (apply orig args))])))
@@ -244,8 +209,6 @@
     @reads))
 
 (deftest nothing-reads-the-system-clipboard-while-rendering-test
-  ;; p11: before Step 4a the projector panel read the OS clipboard on every
-  ;; render, and the effects grid's chain editor did too
   (let [robot (ui/robot)
         [a _] (two-projectors!)
         reads (count-os-reads
@@ -265,8 +228,6 @@
     (is (zero? reads) "no OS read while rendering: the slot held a clip, so no paste read either")))
 
 (deftest copy-lights-the-same-chains-paste-test
-  ;; p11: before Step 4a, after Copy the same chain's Paste stayed off until
-  ;; something else re-rendered the panel
   (let [robot (ui/robot)
         [a b] (two-projectors!)]
     (events/dispatch! {:event/type :grid/copy-cell :col 0 :row 0})
@@ -285,8 +246,6 @@
     (is (= [:rgb-curves :axis-transform] (chain-of a)))))
 
 (defn- items-change-on-paste?
-  "Does ⌘V in the list whose rows are row-selector change (items)? The
-   first row is clicked first, so the list has focus."
   [robot row-selector items]
   (let [before (items)]
     (ui/click-node! robot (node row-selector))
@@ -296,8 +255,6 @@
     (not= before (items))))
 
 (deftest paste-button-and-shortcut-agree-test
-  ;; p12: before Step 4a, with effects on the clipboard the effects grid's
-  ;; chain editor lit Paste, and Paste then pasted nothing (1 → 1)
   (let [robot (ui/robot)
         [a _] (two-projectors!)
         fx-items #(get-in (raw) [:chains :effect-chains [0 3] :items])
@@ -346,7 +303,6 @@
 (defn- edit-paste-disabled? [] (ui/on-fx-thread #(.isDisable (edit-paste-item))))
 
 (defn- cell-paste-disabled?
-  "Is the Paste item of the right-click menu of the cell at selector disabled?"
   [selector]
   (let [cell (node selector)]
     (ui/on-fx-thread
@@ -356,8 +312,6 @@
                      (.getItems (.getContextMenu holder))))))))
 
 (defn- shortcut-in-main-window!
-  "⌘V (Ctrl+V elsewhere) as the main window's scene gets it with nothing
-   focused taking it: the Edit menu's accelerator."
   [^KeyCode code]
   (let [meta? (= KeyCode/COMMAND (ui/shortcut-key-code))]
     (ui/on-fx-thread #(javafx.event.Event/fireEvent
@@ -367,8 +321,6 @@
     (ui/sync-fx!)))
 
 (deftest paste-is-a-maybe-before-the-first-copy-test
-  ;; D13 B: with nothing copied in this app, every Paste is on, and a paste
-  ;; that finds nothing on the OS clipboard says so
   (let [robot (ui/robot)
         [a _] (two-projectors!)]
     (set-os-text! "hello from another app")
@@ -397,8 +349,6 @@
     (is (= [:rgb-curves :axis-transform] (chain-of a)))))
 
 (deftest menu-paste-agrees-with-the-clipboard-test
-  ;; Invariant 5: Edit > Paste, the cells' Paste and ⌘V agree. Before Step
-  ;; 4a Edit > Paste was on for any clip and the cells' Paste always on
   (let [robot (ui/robot)
         cell #(get-in (raw) [:chains :cue-chains %])]
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
@@ -432,16 +382,11 @@
       (is (true? (cell-paste-disabled? "#effects-cell-0-0")))
       (ui/wait-for! #(true? (edit-paste-disabled?))))))
 
-
-;; Each list copies and pastes its own kind, from its id (Step 4b; p7, p13)
-
 (def ^:private item-fx-path (conj cue-items-path 0 :effects))
 (defn- item-fx [] (get-in (raw) item-fx-path))
 (def ^:private item-fx-row "#list-editor-item-effects-0-0 .chain-item")
 
 (deftest lists-refuse-each-others-items-test
-  ;; p7, p13: before Step 4b a cue's preset landed in an effect chain and in
-  ;; an item's effects, and an item's effect among a cue's presets
   (let [robot (ui/robot)
         fx-items #(get-in (raw) [:chains :effect-chains [0 3] :items])
         fx-paste "#list-editor-effect-chain-0-3 #chain-paste-items"]
@@ -479,9 +424,7 @@
         (ui/wait-for! #(= (inc n) (count (fx-items))))
         (is (= :scale (:effect-id (last (fx-items)))))))))
 
-
 (deftest cell-copy-pastes-into-a-list-test
-  ;; p6: before Step 4b a list's ⌘V of a copied grid cell pasted nothing (1 → 1)
   (let [robot (ui/robot)
         cell-presets (mapv :preset-id (get-in (raw) [:chains :cue-chains [1 0] :items]))
         fx-cell (mapv :effect-id (get-in (raw) [:chains :effect-chains [0 3] :items]))]
@@ -507,13 +450,9 @@
       (ui/click! robot item-fx-paste)
       (ui/wait-for! #(= fx-cell (mapv :effect-id (item-fx)))))))
 
-
-;; Cut is one step, with a Cut button (Step 4c; p16)
-
 (defn- undo-labels [] (mapv :description (get-in (raw) [:history :undo-stack])))
 
 (deftest cut-then-paste-restores-the-items-test
-  ;; Step 4c: the Cut button, then Paste, puts the items back
   (let [robot (ui/robot)
         cut "#list-editor-cue-chain-0-0 #chain-cut-selection"]
     (set-os-text! "")
@@ -528,7 +467,6 @@
     (ui/click! robot cut)
     (ui/wait-for! #(= [:circle :triangle] (mapv :preset-id (cue-items))))
     (is (= [:square] (mapv :preset-id (:items (slot)))))
-    ;; and on the OS clipboard, and the selection went with the items
     (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
     (ui/wait-for! #(disabled? cut))
     (select-cue-item! robot 0)
@@ -536,7 +474,6 @@
     (ui/wait-for! #(= [:circle :square :triangle] (mapv :preset-id (cue-items))))))
 
 (deftest cut-is-one-undo-step-test
-  ;; p16: before Step 4c ⌘X was a copy and a delete, labelled "Delete Item(s)"
   (let [robot (ui/robot)]
     (set-os-text! "")
     (open-cue-editor!)
@@ -552,20 +489,13 @@
       (is (= before (undo-labels)) "one undo brings the item back")
       (is (= [:square] (mapv :preset-id (:items (slot)))) "and the clip stays"))))
 
-
-;; The step grid copies and pastes through the one clipboard (p18)
-
 (deftest step-grid-paste-follows-the-one-clipboard-test
-  ;; p18: before Step 4a the step grid kept a clipboard of its own: its Copy
-  ;; reached neither [:ui :clipboard] nor the OS clipboard, and its Paste
-  ;; ignored what the lists copied
   (let [target {:domain :cue-zone-patterns :entity-key [0 0]}]
     (set-os-text! "")
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                        :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
     (events/dispatch! (copy-event))
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    ;; A1 has no pattern: its first, as the Pattern chip asks for it
     (events/dispatch! {:event/type :step-grid/open :target target :create-first? true})
     (ui/wait-for! #(some? (node "#step-grid-paste")))
     (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
@@ -575,9 +505,6 @@
     (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
     (ui/wait-for! #(not (disabled? "#step-grid-paste")))
     (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own")))
-
-
-;; What with-toolkit puts back after a visible run (quick-wins step 5)
 
 (deftest the-toolkit-fixture-puts-back-all-of-the-clipboard-test
   (let [take-all #'fixtures/os-clipboard

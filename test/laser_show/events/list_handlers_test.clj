@@ -11,10 +11,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]))
 
-
-;; Selection Tests
-
-
 (deftest select-item-single-test
   (testing "Single click replaces selection"
     (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
@@ -27,7 +23,6 @@
           result (list-handlers/handle event)]
       (is (= #{:c} (get-in result [:state :list-ui :test-list :selected-ids])))
       (is (= :c (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
 
 (deftest select-item-ctrl-toggle-on-test
   (testing "Ctrl+click adds to selection"
@@ -42,7 +37,6 @@
       (is (= #{:a :b} (get-in result [:state :list-ui :test-list :selected-ids])))
       (is (= :b (get-in result [:state :list-ui :test-list :last-selected-id]))))))
 
-
 (deftest select-item-ctrl-toggle-off-test
   (testing "Ctrl+click removes from selection"
     (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
@@ -55,7 +49,6 @@
           result (list-handlers/handle event)]
       (is (= #{:a} (get-in result [:state :list-ui :test-list :selected-ids])))
       (is (= :b (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
 
 (deftest select-item-shift-range-test
   (testing "Shift+click uses pre-computed range"
@@ -70,9 +63,7 @@
                  :state state}
           result (list-handlers/handle event)]
       (is (= #{:a :b :c :d} (get-in result [:state :list-ui :test-list :selected-ids])))
-      ;; Shift preserves last-selected-id from override
       (is (= :a (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
 
 (deftest select-item-ctrl-shift-range-test
   (testing "Ctrl+Shift+click applies unioned range and preserves anchor"
@@ -88,7 +79,6 @@
           result (list-handlers/handle event)]
       (is (= #{:z :a :b :c :d} (get-in result [:state :list-ui :test-list :selected-ids])))
       (is (= :a (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
 
 (deftest select-item-shift-state-items-range-test
   (let [items [{:id :item-1} {:id :item-2} {:id :item-3} {:id :item-4}
@@ -107,7 +97,6 @@
             result (list-handlers/handle event)]
         (is (= #{:item-2 :item-3 :item-4 :item-5 :item-6 :item-7 :item-8 :item-9 :item-10}
                (get-in result [:state :list-ui [:cue-chain 0 0] :selected-ids])))
-        ;; Anchor remains :item-10
         (is (= :item-10 (get-in result [:state :list-ui [:cue-chain 0 0] :last-selected-id])))))
 
     (testing "Shift+click top-to-bottom resolves range from state items"
@@ -140,10 +129,7 @@
                (get-in result [:state :list-ui [:cue-chain 0 0] :selected-ids])))
         (is (= :item-10 (get-in result [:state :list-ui [:cue-chain 0 0] :last-selected-id])))))))
 
-
 (deftest select-item-shift-range-ignores-rendered-ids-test
-  ;; The range is the list's items in the state. IDs an event brings, which
-  ;; a render read, can be another list's (reactivity plan 04)
   (let [items-path [:chains :effect-chains [1 0] :items]
         state {:chains {:effect-chains {[1 0] {:items [{:id :id-1} {:id :id-2} {:id :id-3}
                                                         {:id :id-4} {:id :id-5}]}}}
@@ -165,7 +151,6 @@
       (is (= {:selected-ids #{:id-1 :id-2} :last-selected-id :id-2}
              (shift-click :id-1))))))
 
-
 (deftest select-item-shift-fallback-to-component-id-test
   (let [items [{:id :cue-1} {:id :cue-2} {:id :cue-3} {:id :cue-4} {:id :cue-5}]
         base-state {:chains {:cue-chains {[1 2] {:items items}}}
@@ -182,7 +167,6 @@
                (get-in result [:state :list-ui [:cue-chain 1 2] :selected-ids])))
         (is (= :cue-5 (get-in result [:state :list-ui [:cue-chain 1 2] :last-selected-id])))))))
 
-
 (deftest select-item-cue-chain-clears-item-effects-test
   (testing "Selecting in cue-chain clears item-effects selection"
     (let [state {:list-ui {[:cue-chain 0 0] {:selected-ids #{:preset-1}
@@ -195,17 +179,11 @@
                  :mode :single
                  :state state}
           result (list-handlers/handle event)]
-      ;; Cue chain selection updated
       (is (= #{:preset-2} (get-in result [:state :list-ui [:cue-chain 0 0] :selected-ids])))
-      ;; Item effects selection cleared
       (is (= #{} (get-in result [:state :list-ui [:item-effects 0 0] :selected-ids])))
       (is (nil? (get-in result [:state :list-ui [:item-effects 0 0] :last-selected-id]))))))
 
-
 (deftest select-item-for-a-menu-test
-  ;; Follow-up B1: a right-click, or a row's menu asked for (:context),
-  ;; keeps a selection that has the item and selects another item alone, by
-  ;; the selection when the event is handled
   (let [state {:list-ui {[:cue-chain 0 0] {:selected-ids #{:a :b} :last-selected-id :b}
                          [:item-effects 0 0] {:selected-ids #{:e} :last-selected-id :e}}}
         for-menu (fn [state item-id]
@@ -227,7 +205,6 @@
                                                  :item-id :c :mode :ctrl :state state}))]
         (is (= #{:a :b :c} (get-in (for-menu added :c) [:list-ui [:cue-chain 0 0] :selected-ids])))))))
 
-
 (deftest select-all-test
   (testing "Select all selects the list's items in the state, not IDs the event brings"
     (let [state {:chains {:effect-chains {[1 0] {:items [{:id :x} {:id :y}]}}}
@@ -241,7 +218,6 @@
       (is (= #{:x :y} (get-in result [:state :list-ui [:effect-chain 1 0] :selected-ids])))
       (is (= :x (get-in result [:state :list-ui [:effect-chain 1 0] :last-selected-id]))))))
 
-
 (deftest select-all-state-items-test
   (testing "Select all resolves IDs from items-path in state"
     (let [state {:chains {:cue-chains {[0 0] {:items [{:id :x} {:id :y} {:id :z}]}}}
@@ -253,7 +229,6 @@
           result (list-handlers/handle event)]
       (is (= #{:x :y :z} (get-in result [:state :list-ui [:cue-chain 0 0] :selected-ids])))
       (is (= :x (get-in result [:state :list-ui [:cue-chain 0 0] :last-selected-id]))))))
-
 
 (deftest clear-selection-test
   (testing "Clear selection empties selection and cancels rename"
@@ -268,10 +243,6 @@
       (is (nil? (get-in result [:state :list-ui :test-list :last-selected-id])))
       (is (nil? (get-in result [:state :list-ui :test-list :renaming-id]))))))
 
-
-;; Drag-Drop Tests
-
-
 (deftest start-drag-selected-item-test
   (testing "Dragging selected item drags all selected"
     (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
@@ -283,7 +254,6 @@
           result (list-handlers/handle event)]
       (is (= #{:a :b} (get-in result [:state :list-ui :test-list :dragging-ids])))
       (is (= #{:a :b} (get-in result [:state :list-ui :test-list :selected-ids]))))))
-
 
 (deftest start-drag-unselected-item-test
   (testing "Dragging unselected item selects and drags only that item"
@@ -298,7 +268,6 @@
       (is (= #{:c} (get-in result [:state :list-ui :test-list :selected-ids])))
       (is (= :c (get-in result [:state :list-ui :test-list :last-selected-id]))))))
 
-
 (deftest update-drop-target-test
   (testing "Update drop target sets target and position"
     (let [state {:list-ui {:test-list {}}}
@@ -310,7 +279,6 @@
           result (list-handlers/handle event)]
       (is (= :b (get-in result [:state :list-ui :test-list :drop-target-id])))
       (is (= :before (get-in result [:state :list-ui :test-list :drop-position]))))))
-
 
 (deftest clear-drag-test
   (testing "Clear drag resets drag state"
@@ -324,7 +292,6 @@
       (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))
       (is (nil? (get-in result [:state :list-ui :test-list :drop-target-id])))
       (is (nil? (get-in result [:state :list-ui :test-list :drop-position]))))))
-
 
 (deftest perform-drop-no-items-test
   (testing "Perform drop with no items just clears drag state"
@@ -342,11 +309,8 @@
                  :items-key :items
                  :state state}
           result (list-handlers/handle event)]
-      ;; Drag state cleared
       (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))
-      ;; No dispatch since no items
       (is (nil? (:dispatch result))))))
-
 
 (deftest perform-drop-valid-items-test
   (testing "Perform drop with valid items dispatches change event"
@@ -370,21 +334,13 @@
                  :items-key :items
                  :state state}
           result (list-handlers/handle event)]
-      ;; Drag state cleared
       (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))
-      ;; Dispatch event generated
       (is (= :chain/set-items (get-in result [:dispatch :event/type])))
       (is (= :effect-chains (get-in result [:dispatch :domain])))
       (is (= [0 0] (get-in result [:dispatch :entity-key])))
-      ;; Items reordered - item-a moved before item-c
       (let [new-items (get-in result [:dispatch :items])]
         (is (= 3 (count new-items)))
-        ;; Order should be: b, a, c (a moved from position 0 to before c)
         (is (= [id-b id-a id-c] (mapv :id new-items)))))))
-
-
-;; Rename Tests
-
 
 (deftest start-rename-test
   (testing "Start rename sets renaming-id"
@@ -396,7 +352,6 @@
           result (list-handlers/handle event)]
       (is (= :a (get-in result [:state :list-ui :test-list :renaming-id]))))))
 
-
 (deftest cancel-rename-test
   (testing "Cancel rename clears renaming-id"
     (let [state {:list-ui {:test-list {:renaming-id :a}}}
@@ -405,10 +360,6 @@
                  :state state}
           result (list-handlers/handle event)]
       (is (nil? (get-in result [:state :list-ui :test-list :renaming-id]))))))
-
-
-;; Edge Cases
-
 
 (deftest empty-component-state-test
   (testing "Handlers work with missing component state"
@@ -420,7 +371,6 @@
                  :state state}
           result (list-handlers/handle event)]
       (is (= #{:a} (get-in result [:state :list-ui :new-list :selected-ids]))))))
-
 
 (deftest perform-drop-with-explicit-items-path-test
   (testing "Perform drop uses explicit items-path when provided"
@@ -441,16 +391,11 @@
                  :items-path [:custom :path :items]
                  :state state}
           result (list-handlers/handle event)]
-      ;; Should dispatch with items from custom path
       (is (= :custom/set-items (get-in result [:dispatch :event/type])))
       (let [new-items (get-in result [:dispatch :items])]
-        ;; item-a moved after item-b, so order is b, a
         (is (= [id-b id-a] (mapv :id new-items)))))))
 
 (deftest a-list-without-a-type-copies-nothing-test
-  ;; 4b: a list's type comes from its component id (clipboard/list-type),
-  ;; and the timeline's track sidebar has none: an event's :clipboard-type
-  ;; is ignored
   (let [u #uuid "00000000-0000-0000-0000-0000000005b1"
         state {:chains {:shows {u {:tracks [{:id :t1 :type :track :name "T1"}]}}}
                :list-ui {[:timeline-tracks u] {:selected-ids #{:t1}}}}
@@ -460,10 +405,6 @@
                                       :clipboard-type :timeline-tracks
                                       :state state})]
     (is (= {:state state} result) "no clip, no OS write")))
-
-
-;; Paste into a list of effects (a projector's calibration chain)
-
 
 (deftest paste-effects-into-an-item-effects-list-test
   (let [state {:chains {:projector-effects {:p1 {:items [{:id #uuid "00000000-0000-0000-0000-000000000001"
@@ -484,16 +425,10 @@
     (testing "a cue's presets never land in a list of effects"
       (is (nil? (:dispatch (paste (clipboard/list-clip :cue-chain-items [{:type :preset :preset-id :circle :id #uuid "00000000-0000-0000-0000-000000000002"}] 1))))))))
 
-
-;; Copy and paste through the one clipboard (keyboard plan Phase 4, Step 4a)
-
-
 (def ^:private id-a #uuid "00000000-0000-0000-0000-0000000000aa")
 (def ^:private id-b #uuid "00000000-0000-0000-0000-0000000000bb")
 
 (defn- cue-state
-  "Cue [0 0] holding a circle (A) and a square (B), A selected; the slot
-   holds clip."
   [clip]
   {:chains {:cue-chains {[0 0] {:items [{:id id-a :type :preset :preset-id :circle :effects []}
                                         {:id id-b :type :preset :preset-id :square :effects []}]}}}
@@ -573,16 +508,9 @@
   (let [state (cue-state {:type :item-effects :copied-at 1 :effects [{:effect-id :scale :params {}}]})]
     (is (= {:state state} (list-handlers/handle (paste-event state))) "no read, no notice, no paste")))
 
-
-;; Each list copies and pastes its own kind, from its id (keyboard plan
-;; Phase 4, Step 4b; probes p7, p13)
-
-
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000ee")
 
 (defn- lists-state
-  "cue-state, with cue [0 0]'s first item holding a :scale effect (selected
-   in its effects list) and effects cell [0 0] a :rotate."
   [clip]
   (-> (cue-state clip)
       (assoc-in [:chains :cue-chains [0 0] :items 0 :effects] [{:id fx-id :effect-id :scale :enabled? true :params {}}])
@@ -593,12 +521,10 @@
 
 (defn- effect-list-paste [component-id items-path on-change]
   (merge {:event/type :list/paste-items :component-id component-id :items-path items-path
-          ;; what every list but a projector's sent before 4b: ignored now
           :clipboard-type :cue-chain-items}
          on-change))
 
 (def ^:private item-fx-paste
-  ;; The item's effects by its id, as the cue chain editor addresses them (follow-up N14)
   (effect-list-paste [:item-effects 0 0] {:domain :cue-chains :entity-key [0 0] :owner-id id-a}
                      {:on-change-event :cue-chain/set-item-effects :on-change-params {:col 0 :row 0 :item-id id-a}}))
 
@@ -618,8 +544,6 @@
       (is (= [:scale] (mapv :effect-id (:effects clip)))))))
 
 (deftest paste-refuses-another-lists-kind-test
-  ;; p7, p13: before 4b a cue's preset landed in effect chain [0 0] and in
-  ;; item 0's effects, and an effect among the cue's items
   (let [cue-items (list-handlers/handle (copy-event (lists-state nil)))
         clip (get-in cue-items [:state :ui :clipboard])]
     (doseq [paste [item-fx-paste fx-chain-paste]]
@@ -644,12 +568,7 @@
     (is (= [:rotate :scale] (mapv :effect-id (get-in result [:dispatch :items])))
         "an item's effect pastes into the effects grid's chain")))
 
-
-;; D9 A: a copied cell pastes into a list (Step 4b; probe p6)
-
-
 (deftest paste-a-copied-cell-into-a-cue-list-test
-  ;; p6: before Step 4b a list's ⌘V of a copied cell pasted nothing (1 → 1)
   (let [cell {:items [{:id #uuid "00000000-0000-0000-0000-0000000000c1" :type :preset :preset-id :triangle :effects []}
                       {:id #uuid "00000000-0000-0000-0000-0000000000c2" :type :group :name "G"
                        :items [{:id #uuid "00000000-0000-0000-0000-0000000000c3" :type :preset :preset-id :star :effects []}]}]
@@ -683,8 +602,6 @@
         (is (= {:state s} (list-handlers/handle (assoc fx-chain-paste :state s))))))))
 
 (deftest pasted-cue-items-lose-timeline-timing-test
-  ;; timeline-shows plan 04 §7.4, row 4: timed items (an older build's
-  ;; timeline clips) never make a plain cue an inferred timeline
   (let [i-id #uuid "00000000-0000-0000-0000-0000000000a3"
         t-id #uuid "00000000-0000-0000-0000-0000000000a4"
         clip {:type :cue-chain-items :copied-at 1
@@ -705,9 +622,7 @@
     (is (not (cue-chains/timeline-cue? cell)) "[0 0] stays a plain cue")
     (is (= clip (get-in s1 [:ui :clipboard])) "the clip keeps its timing")))
 
-
 (deftest paste-regenerates-ids-at-every-depth-test
-  ;; p15: before Step 4b a pasted item's effects kept their ids, in a group too
   (let [e-id #uuid "00000000-0000-0000-0000-0000000000e1"
         g-id #uuid "00000000-0000-0000-0000-0000000000e2"
         p-id #uuid "00000000-0000-0000-0000-0000000000e3"
@@ -720,10 +635,6 @@
     (is (not-any? #{g-id p-id e-id} [(:id pasted) (get-in pasted [:items 0 :id]) (get-in pasted [:items 0 :effects 0 :id])])
         "the group, its preset and the preset's effect all get new ids")))
 
-
-;; Cut is one step (keyboard plan Phase 4, Step 4c)
-
-
 (defn- cut-event [state]
   {:event/type :list/cut-selected :component-id [:cue-chain 0 0]
    :items-path [:chains :cue-chains [0 0] :items]
@@ -732,8 +643,6 @@
    :state state :time 1763650000002})
 
 (deftest cut-selected-is-one-state-update-test
-  ;; p16: before Step 4c ⌘X dispatched a copy, then a delete, and the undo
-  ;; label was "Delete Item(s)"
   (let [state (cue-state triangle-clip)
         result (list-handlers/handle (cut-event state))
         clip (get-in result [:state :ui :clipboard])]
@@ -773,20 +682,11 @@
           "one undo brings the items back")
       (is (= [:circle] (mapv :preset-id (get-in s3 [:ui :clipboard :items]))) "and the clip stays"))))
 
-
-;; An item's effects list names its item by its id, never its place
-;; (follow-up N14): the cue chain editor's, whose item a reorder or a delete
-;; handled before its input can move or remove
-
-
 (def ^:private fx-1 {:id #uuid "00000000-0000-0000-0000-0000000014e1" :effect-id :scale :enabled? true :params {}})
 (def ^:private fx-2 {:id #uuid "00000000-0000-0000-0000-0000000014e2" :effect-id :rotation :enabled? true :params {}})
 (def ^:private fx-3 {:id #uuid "00000000-0000-0000-0000-0000000014e3" :effect-id :intensity :enabled? true :params {}})
 
 (defn- owned-state
-  "Cue [0 0] holding B (effect 3), then A (effects 1 and 2, 1 selected in
-   the item effects list): A was first when its list last rendered. The
-   slot holds clip."
   [clip]
   {:chains {:cue-chains {[0 0] {:items [{:id id-b :type :preset :preset-id :square :effects [fx-3]}
                                         {:id id-a :type :preset :preset-id :circle :effects [fx-1 fx-2]}]}}}
@@ -794,8 +694,6 @@
    :ui {:clipboard clip}})
 
 (defn- a-effects-event
-  "An input in the item effects list while it shows A's effects, with the
-   address the cue chain editor gives it."
   [type state & {:as more}]
   (merge {:event/type type :component-id [:item-effects 0 0]
           :items-path {:domain :cue-chains :entity-key [0 0] :owner-id id-a}
@@ -805,7 +703,6 @@
          more))
 
 (defn- a-change
-  "The change A's effects list sends: A's effects as items, by A's id."
   [items description]
   {:event/type :cue-chain/set-item-effects :col 0 :row 0 :item-id id-a :items items :history/description description})
 

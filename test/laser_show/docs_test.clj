@@ -16,17 +16,12 @@
             [clojure.test :refer [deftest is]]))
 
 (def ^:private allowed-paths
-  "Backticked paths that aren't in the repo on purpose: the planning guide's
-   forbidden copies and cljfx's own source."
   #{"v2/" "v3/" "cljfx/coerce.clj"})
 
 (def ^:private generated
-  "Folders the app, the profiler, kondo, the tests or agents make, which git
-   ignores."
   #"^(debug-output|profiling-results|test-output|test-results|target|\.clj-kondo/\.cache)(/|$)")
 
 (def ^:private placeholder
-  "An all-caps word standing for a value: OUT/, DATE-review, YYYY-MM-DD-topic."
   #"(?:^|/)(?:[A-Z]{2,}-)*[A-Z]{2,}(?:$|/|-[a-z])")
 
 (def ^:private roots
@@ -58,9 +53,6 @@
        distinct))
 
 (defn- numbered-lines
-  "[n line fence] for each line of file; fence is the info string (\"\" when
-   none) of the fenced block the line is in, nil outside one. Fence lines
-   themselves are dropped."
   [file]
   (loop [[l & more] (str/split-lines (slurp file)) n 1 fence nil acc []]
     (cond
@@ -69,7 +61,6 @@
       :else (recur more (inc n) fence (conj acc [n l fence])))))
 
 (def ^:private repo-paths
-  "Every file and folder in the repo, relative to its root."
   (delay (let [skip? #{".git" ".cpcache" "target" "classes" "node_modules"}]
            (->> (tree-seq #(and (.isDirectory ^java.io.File %) (not (skip? (.getName ^java.io.File %))))
                           #(.listFiles ^java.io.File %)
@@ -79,9 +70,6 @@
                 set))))
 
 (defn- path-candidates
-  "{:path :link?} for the paths in a line outside code blocks: a backticked
-   span that looks like a path (file.md:12 counts as file.md), the words of a
-   longer span that start with a repo folder, and relative link targets."
   [line]
   (concat
    (for [[_ span] (re-seq #"`([^`]+)`" line)
@@ -101,9 +89,6 @@
      {:path (str/replace target #"#.*$" "") :link? true})))
 
 (defn- path-exists?
-  "Whether a path names something in the repo: from the root, from the
-   doc's folder, under src/laser_show/ (AGENTS.md writes src paths short),
-   or, for a backticked path, as the end of any repo path."
   [doc {:keys [path link?]}]
   (let [t (str/replace path #"/$" "")
         from-doc (rel (.normalize (.toPath (io/file (or (.getParent (io/file doc)) ".") t))))]
@@ -137,8 +122,6 @@
     (is (zero? (count problems)) (str/join "\n" problems))))
 
 (defn- dev-defines?
-  "Whether dev/ (not on the test classpath) has a source file for ns that
-   defines sym-name."
   [ns sym-name]
   (let [f (io/file "dev" (str (-> ns (str/replace "-" "_") (str/replace "." "/")) ".clj"))]
     (when (.isFile f)
@@ -146,8 +129,6 @@
                         (slurp f))))))
 
 (defn- unresolved
-  "Why ns/sym-name doesn't resolve, or nil when it does or when ns is
-   another project's example that isn't on the classpath."
   [ns sym-name]
   (let [ours? (or (str/starts-with? ns "laser-show.") (= "user" ns))]
     (try
@@ -165,8 +146,6 @@
 (def ^:private require-re #"\[([A-Za-z][\w.-]*)\s+:as\s+([\w.-]+)")
 
 (defn- with-aliases
-  "[n line aliases] for each code line: the aliases its doc required above it
-   (the latest wins), or else further down."
   [code]
   (let [found (fn [line] (into {} (for [[_ ns a] (re-seq require-re line)] [a ns])))
         anywhere (reduce (fn [m [_ line]] (merge (found line) m)) {} code)]
@@ -188,8 +167,6 @@
     (is (zero? (count problems)) (str/join "\n" problems))))
 
 (deftest prose-names-resolve
-  ;; Prose writes a function out in full (`laser-show.output-watch/watch!`),
-  ;; so it needs no alias to check.
   (let [problems (for [doc (instruction-files)
                        [n line fence] (numbered-lines doc)
                        :when (nil? fence)
@@ -208,8 +185,6 @@
                                 (.list dir)))))))
 
 (defn- plan-links
-  "{:line :link :pinned? :broken?} for each plans/ link in text. A link that
-   ends its line with - or / goes on with the next line's first word."
   [text]
   (let [lines (vec (str/split-lines text))]
     (for [[i line] (map-indexed vector lines)

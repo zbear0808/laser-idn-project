@@ -11,10 +11,6 @@
 
 (set! *warn-on-reflection* true)
 
-
-;; Registry State
-
-
 (defonce ^{:doc "Registry atom: map from modulator id (keyword) to modulator info map.
    
    Each modulator info map contains:
@@ -38,10 +34,6 @@
   !compilers
   (atom {}))
 
-
-;; Valid Categories
-
-
 (def valid-categories
   "Set of valid modulator categories.
    
@@ -55,10 +47,6 @@
     :external
     :pulse
     :internal})
-
-
-;; Registration
-
 
 (defn register-modulator!
   "Register a modulator type in the global registry.
@@ -85,7 +73,6 @@
          retrigger? false
          icon-style :solid}
     :as modulator}]
-  ;; Validation assertions
   (assert (keyword? id)
           (str "Modulator :id must be a keyword, got: " (type id)))
   (assert (string? name)
@@ -99,17 +86,12 @@
   (assert (vector? params)
           (str "Modulator :params must be a vector, got: " (type params)))
   
-  ;; Store icon-name and icon-style as data, view layer handles rendering
   (let [full-modulator (cond-> (assoc modulator
                                       :per-point? per-point?
                                       :retrigger? retrigger?)
                          icon-style (assoc :icon-style icon-style))]
     (swap! !modulators assoc id full-modulator)
     full-modulator))
-
-
-;; Accessors
-
 
 (defn get-modulator
   "Get modulator info map by id, or nil if not found."
@@ -123,7 +105,6 @@
   [id]
   (when-let [modulator (get @!modulators id)]
     (:evaluator modulator)))
-
 
 (defn all-ui-modulators
   "Get modulator maps for the modulator type dropdown, sorted by category and
@@ -157,10 +138,6 @@
   [id]
   (contains? @!modulators id))
 
-
-;; Helper Functions (moved from modulator_defs.clj)
-
-
 (defn modulated?
   "Check if a value has modulation (has :modulator key with :type).
    This is a pure data check - no dependency on the registry.
@@ -183,7 +160,6 @@
   [value default]
   (if (modulated? value)
     (let [{:keys [min max value]} value]
-      ;; Check for explicit :value first (set by update-static-value handler)
       (or value
           (when (and min max)
             (/ (+ (double min) (double max)) 2.0))
@@ -199,10 +175,6 @@
   [value]
   (and (modulated? value)
        (get value :active? true)))
-
-
-;; Compiler Registry Functions
-
 
 (defn register-compiler!
   "Register a compiler function for a modulator type.
@@ -230,4 +202,3 @@
   (get @!compilers mod-type))
 
 (set! *warn-on-reflection* false)
-

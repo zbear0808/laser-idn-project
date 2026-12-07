@@ -35,9 +35,6 @@
             [laser-show.vibes.reactions :as reactions])
   (:import [javafx.scene.input MouseButton MouseEvent TouchEvent]))
 
-
-;; The pads
-
 (defn pointer-action
   "What a pad's raw JavaFX event does: :press, :release or nil (nothing).
    One finger is one press and one release: a touch counts through its own
@@ -61,18 +58,12 @@
     nil))
 
 (defn- pad-holds?
-  "Does a pad's press hold role: the engine's hold, or, when the press played
-   nothing (the engine holds nothing), its pulse's?"
   [state role]
   (if-let [held (get-in state [:vibe-runtime :held role])]
     (= :pad (:src held))
     (= :pad (get-in state [:playback :pulses role :src]))))
 
 (defn- handle-pointer
-  "A pad's pointer event (:fx/event): a press is the role's :vibe/press from
-   the pad; a release is its :vibe/release while the pad's press still holds
-   the role, so it never lets go of a key's hold (a key pressed it since, or
-   the press opened the menu)."
   [{:keys [state role] e :fx/event}]
   (case (pointer-action e)
     :press {:dispatch {:event/type :vibe/press :role role :src :pad}}
@@ -82,19 +73,12 @@
     {}))
 
 (defn- handle-window-focus
-  "The main window lost focus: release its pointer pads. Device keys keep
-   their holds; the keyboard filter sends releases for this window's keys."
   [{focused? :fx/event}]
   (if (= false focused?)
     {:dispatch {:event/type :vibe/release-all :only :pad}}
     {}))
 
 (defn- handle-clear-control
-  "Unbind the controls of role, or the control learned for the fader slot
-   (an undoable edit of the trigger map or the macro map; nothing to unbind
-   changes nothing). An input's hold of the role lets go now
-   (engine/release-unbound); its key keeps its activation, so the key's
-   release still ends whatever holds the role by then."
   [{:keys [state role slot] :as event}]
   (if slot
     (let [m (get-in state [:config :input :macro-map])
@@ -107,25 +91,15 @@
                   (engine/release-unbound was (h/current-time-ms event)))})))
 
 (defn- handle-set-show-lock
-  "The Perform tab's show lock switch (events/show_lock.clj), for the
-   session: unlocking also clears the notice of what it refused."
   [{:keys [state locked?]}]
   {:state (cond-> (assoc-in state [:ui :show-lock?] (boolean locked?))
             (not locked?) (assoc-in [:ui :show-lock-notice] nil))})
 
 (defn- handle-add-morph
-  "A Morph of kind for the vibe (vibes.faders/add-morph), switched on at once
-   if the vibe plays, as any edit of its FX set is (engine/reconcile)."
   [{:keys [state vibe kind] :as event}]
   {:state (engine/reconcile (faders/add-morph state vibe kind) (get-in state [:config :vibes]) (h/current-time-ms event))})
 
-
-;; The Vibes tab: edits (undoable; an edit with nothing to do, such as an
-;; unknown vibe, a bad value or no arguments, leaves state as it is)
-
 (defn- edit
-  "state with f applied to the vibes ([:config :vibes]), and what plays
-   following the edit (engine/reconcile)."
   [{:keys [state] :as event} f & args]
   (let [was (get-in state [:config :vibes])
         vibes (apply f was args)]
@@ -134,15 +108,12 @@
       (engine/reconcile (assoc-in state [:config :vibes] vibes) was (h/current-time-ms event)))))
 
 (defn- handle-add
-  "An edit that makes vibes (Add, Duplicate, Make from rows): the first new
-   one is selected."
   [{:keys [state] :as event} f & args]
   (let [state' (apply edit event f args)
         new-id (first (remove (set (get-in state [:config :vibes :order])) (get-in state' [:config :vibes :order])))]
     {:state (cond-> state' new-id (assoc-in [:ui :vibes :selected] new-id))}))
 
 (defn- handle-remove
-  "Delete a vibe. When it was the one edited, its neighbour is next."
   [{:keys [state vibe] :as event}]
   (let [order (vec (get-in state [:config :vibes :order]))
         i (first (keep-indexed #(when (= vibe %2) %1) order))
@@ -152,15 +123,10 @@
               (assoc-in [:ui :vibes :selected] (or (get order (inc i)) (get order (dec i)))))}))
 
 (defn- event-cell
-  "The cell an event names: :cell, or the :col and :row a grid cell's click
-   gives (views/components/grid_cell.clj)."
   [{:keys [cell col row]}]
   (or cell (when (and col row) [col row])))
 
 (defn- occupied?
-  "Does the cell of grid (:cue-chains or :effect-chains) hold something to
-   put in a slot? A cue cell by its items; an effects cell by what it
-   stores, on or off (chains/stored-effect-content)."
   [state grid cell]
   (let [items (get-in state [:chains grid cell :items])]
     (if (= :effect-chains grid)
@@ -168,10 +134,6 @@
       (boolean (seq items)))))
 
 (defn- handle-toggle
-  "A click on the picker: the cell in or out of the vibe's slot (f:
-   library/toggle-cell on the cue grid, toggle-fx on the effects grid). An
-   empty cell isn't put in: it has nothing to play. One in the slot comes
-   out, whatever it holds now."
   [{:keys [state vibe slot] :as event} f grid]
   (let [cell (event-cell event)]
     {:state (if (or (library/in-slot? (get-in state [:config :vibes]) vibe slot cell)
@@ -183,19 +145,12 @@
   {:state (apply edit event f args)})
 
 (defn- handle-add-reaction
-  "A tap reaction made for a vibe (reactions/add-to-vibe; a zone reaction's
-   places keep clear of the audience groups), which what plays follows as it
-   does every edit of the vibes (engine/reconcile): on at once in the FX set
-   of the vibe that plays."
   [{:keys [state vibe kind] :as event}]
   (let [was (get-in state [:config :vibes])
         state' (reactions/add-to-vibe state vibe kind (library/audience-groups state))]
     {:state (if (= was (get-in state' [:config :vibes]))
               state
               (engine/reconcile state' was (h/current-time-ms event)))}))
-
-
-;; The Vibes tab: its selection and Learn all (UI state, never undone)
 
 (defn- handle-select-for-edit [{:keys [state vibe]}]
   {:state (cond-> state (library/vibe state vibe) (assoc-in [:ui :vibes :selected] vibe))})
@@ -204,36 +159,19 @@
   {:state (cond-> state (some #{slot} library/slots) (assoc-in [:ui :vibes :slot] slot))})
 
 (defn- handle-learn-all
-  "Learn the five controls in a row: one learn attempt (input/start, for
-   the show the button was in, :document-id), its first role's now; each
-   key it catches binds that role and begins the next role's attempt in
-   the same state (handlers/input.clj), until the last."
   [event]
   (input/start event {:owner :learn-all :capture :press
                       :target-action {:type :vibe :role (first library/roles)}
                       :wizard {:queue (vec library/roles) :done []}}))
 
 (defn- handle-wizard-cancel
-  "Stop Learn all: its Cancel names the attempt it showed (:learn-id,
-   :document-id). What it bound stays."
   [event]
   (input/cancel event))
 
-
 (def ^:private look-roles
-  "The presses that change a look live, and so hand a playing show's
-   recorded look and bed back to the live vibe (04 §7.7; the owner's #30:
-   HIT and ACCENT play their pulse over the show and hand nothing back).
-   A hand edit to the live look (:effects/toggle-cell, :vibe/toggle-fx)
-   hands nothing back either: the owner's #31 (2026-12-05)."
   #{:flash :vibe})
 
 (defn- touch-look
-  "result (an engine result) with the show clock asked to hand every
-   playing show's recorded look and bed back to the live vibe
-   (:look-touch), when touch? (an operator's input, whether or not a
-   session records: wrap-capture runs only while one does), with a counted
-   id (timing/counted-request) so the handler stays deterministic."
   [touch? event result]
   (if (and touch? (:state result))
     (update result :state timing/counted-request :look-touch (or (:input-time event) (h/current-time-ms event)))
@@ -253,13 +191,10 @@
     :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
 
-    ;; Auto-advance (vibes.rotation): the show clock's reports, the Perform
-    ;; tab's AUTO switch
     :vibe/arm (engine/arm state event)
     :vibe/advance (engine/advance state event)
     :vibe/set-auto (engine/set-auto state event)
 
-    ;; The show lock (events/show_lock.clj): the Perform tab's switch
     :vibe/set-show-lock (handle-set-show-lock event)
 
     :vibe/pointer (handle-pointer event)
@@ -268,7 +203,6 @@
     :vibe/add-master {:state (faders/add-master state)}
     :vibe/add-morph (handle-add-morph event)
 
-    ;; The Vibes tab
     :vibe/add (handle-add event library/add-vibe)
     :vibe/duplicate (handle-add event library/duplicate-vibe vibe)
     :vibe/make-from-rows (handle-add event library/make-from-rows
@@ -286,8 +220,6 @@
     :vibe/learn-all (handle-learn-all event)
     :vibe/wizard-cancel (handle-wizard-cancel event)
 
-    ;; Tap reactions
     :vibe/add-reaction (handle-add-reaction event)
     
-    ;; Unknown event in this domain
     {}))

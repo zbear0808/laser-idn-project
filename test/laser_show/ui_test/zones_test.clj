@@ -27,14 +27,11 @@
 (defn- cue [col row] (get-in (app-state) [:chains :cue-chains [col row]]))
 
 (defn- open-editor!
-  "The cue chain editor on [col row]; a cue with one item opens with it
-   selected, so its Target chip shows."
   [col row]
   (events/dispatch! {:event/type :cue-chain/open-editor :col col :row row})
   (ui/wait-for! #(some? (ui/query "#target-chip-cue"))))
 
 (defn- chip-items
-  "The items of the menu button found by selector."
   [selector]
   (let [^MenuButton chip (ui/query selector)]
     (ui/on-fx-thread #(vec (.getItems chip)))))
@@ -43,8 +40,6 @@
   (ui/on-fx-thread #(mapv (fn [^MenuItem i] (.getText i)) (chip-items selector))))
 
 (defn- fire-item!
-  "Fire the item of the chip at selector whose text, without its tick, is
-   text, as a click on it does."
   [selector text]
   (let [item (some #(when (= text (str/trim (str/replace (str (ui/on-fx-thread (fn [] (.getText ^MenuItem %)))) #"^✓ " ""))) %)
                    (chip-items selector))]
@@ -54,7 +49,6 @@
       (ui/sync-fx!))))
 
 (defn- combine-boxes
-  "{text check-box} of the chip's Combine submenu."
   [selector]
   (let [^Menu combine (some #(when (and (instance? Menu %) (= "Combine" (ui/on-fx-thread (fn [] (.getText ^Menu %))))) %)
                             (chip-items selector))]
@@ -69,7 +63,6 @@
       (ui/sync-fx!))))
 
 (defn- texts
-  "The texts of the labels and buttons found by selector."
   [selector]
   (ui/on-fx-thread #(into [] (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n)))) (ui/query-all selector))))
 
@@ -77,9 +70,6 @@
   (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- item-target [] (get-in (cue 0 0) [:items 0 :target]))
-
-
-;; The Target chip (06 §7.1, §7.2)
 
 (deftest item-chip-sets-a-zone-test
   (let [robot (ui/robot)]
@@ -180,8 +170,6 @@
     (is (= "Change Cue Target" (history/undo-label (:history (app-state)))))))
 
 (defn- row-target-items
-  "The items of the Target submenu of the context menu of the cue list's
-   row whose name starts with name."
   [name]
   (let [^Node card (some #(when (str/starts-with? (str (ui/on-fx-thread (fn [] (some-> ^Labeled (.lookup ^Node % ".chain-item-name") .getText))))
                                                   name)
@@ -192,8 +180,6 @@
             (some-> ^Control (.getParent card) .getContextMenu .getItems)))))
 
 (deftest a-rows-own-target-menu-sets-its-item-test
-  ;; Each row's Target menu is a component of its own (reactivity plan 34):
-  ;; it follows its item when the rows move
   (open-editor! 0 0)
   (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id :square})
   (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
@@ -213,10 +199,6 @@
     (ui/wait-for! #(some #{"Circle [B → Right]"} (texts ".chain-item-name")))))
 
 (deftest a-target-choice-behind-a-reorder-sets-its-own-item-test
-  ;; Follow-up R2: a row's menu sent its item's path, so a choice made
-  ;; before a reorder was handled, and handled after it, set the item now
-  ;; at that place. The drop and the choice here are queued in one FX turn,
-  ;; before the editor renders the reorder
   (open-editor! 0 0)
   (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id :square})
   (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
@@ -234,9 +216,6 @@
     (is (events/flush!))
     (is (= [[(:id square) nil] [(:id circle) :zone/b]] (mapv (juxt :id :target) (:items (cue 0 0))))
         "the circle has it, now second; the square nothing")))
-
-
-;; The timeline (06 §7.2)
 
 (def ^:private timeline-cue
   {:editor-type :timeline
@@ -259,13 +238,11 @@
   (:target (some #(when (= id (:id %)) %) (:items (show)))))
 
 (defn- open-timeline!
-  "The editor on timeline-cue, a show in the library."
   []
   (show-editor/open-show! show-id timeline-cue)
   (ui/wait-for! #(some? (ui/query "#timeline-track-target-2"))))
 
 (defn- header-target-menu
-  "The Target submenu of header row idx's context menu."
   [idx]
   (let [^Control row (ui/query (str "#timeline-track-header-" idx))]
     (ui/on-fx-thread #(some (fn [i] (when (and (instance? Menu i) (= "Target" (.getText ^Menu i))) i))
@@ -312,11 +289,7 @@
     (ui/assert-text! "#target-chip-clip" "Graphics")
     (is (= "Change Clip Target" (history/undo-label (:history (app-state)))))))
 
-
-;; The grid: badges and column targets (06 §7.3)
-
 (defn- cell-tooltip
-  "The tooltip of the cue cell at [col row]: the label around it holds it."
   [col row]
   (ui/on-fx-thread #(let [parent (some-> ^javafx.scene.Node (ui/query (format "#grid-cell-%d-%d" col row)) .getParent)]
                       (when (instance? Control parent)
@@ -373,10 +346,6 @@
     (ui/assert-text! "#grid-column-number-1" "2")
     (ui/wait-for! #(nil? (ui/query "#grid-cell-badge-1-0")))))
 
-
-
-;; Zone map pads (06 §7.4)
-
 (defn- uses-zone-a! []
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a))
 
@@ -391,8 +360,6 @@
   (ui/wait-for! #(ui/visible? "#vibe-pad-row")))
 
 (defn- with-input-mapper
-  "(f) with the input mapper running: start-test! doesn't start it, and a
-   learned note reaches the app only through it (perform-test's fixture)."
   [f]
   (input-mapper/set-dispatch-fn! events/dispatch!)
   (input-mapper/start-mapper!)
@@ -483,9 +450,6 @@
           (ui/click! robot "#zone-map-pad-odd-even-clear")
           (ui/wait-for! #(nil? (get-in (app-state) [:config :input :trigger-map k36])))
           (ui/assert-text! "#zone-map-pad-odd-even-keys" "Right-click to learn a control"))))))
-
-
-;; Zones and maps on the Zone Groups tab (06 §7.5)
 
 (defn- open-zones-tab! []
   (events/dispatch! {:event/type :ui/set-active-tab :tab-id :zones})
@@ -588,14 +552,11 @@
         (is (some? (get-in (app-state) [:zone-maps :map/custom-2])))))))
 
 (defn- manual-badges
-  "The texts of the Manual badges the maps' list shows."
   []
   (ui/on-fx-thread #(into [] (keep (fn [n] (when (and (instance? Labeled n) (.isVisible ^Labeled n)) (.getText ^Labeled n))))
                           (ui/query-all ".zone-map-item-manual"))))
 
 (deftest map-editor-can-take-over-on-the-manual-map-test
-  ;; plans/2026-11-23-cljfx-reactivity/29@385b6bac §7: while a Map cycle runs, the
-  ;; manual map, edited, isn't called in use, and Use now on it takes over
   (let [robot (ui/robot)
         paused? #(true? (get-in (app-state) [:zone-map :cycle-paused?]))]
     (events/write-state! #(-> %
@@ -630,14 +591,9 @@
       (is (= :map/unison (active-map)) "browsing chooses nothing")
       (is (paused?)))))
 
-
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the controls show
-;; the targets that apply
-
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
 
 (defn- attempt!
-  "(act!), then wait for the show lock's new refusal of an event of type."
   [type act!]
   (let [before (notice-id)]
     (act!)
@@ -666,7 +622,6 @@
     (lock! true)
     (let [depth (undo-depth)]
       (testing "Combine, open: a second ref refused isn't left ticked"
-        ;; Found before the menus open: ui/query looks in the topmost window
         (let [^MenuButton chip (ui/query "#target-chip-item")
               ^Menu combine (ui/on-fx-thread #(some (fn [i] (when (and (instance? Menu i) (= "Combine" (.getText ^Menu i))) i))
                                                      (.getItems chip)))
@@ -697,9 +652,6 @@
         (ui/wait-for! #(= :zone/a (combo-value "#zone-map-override-zone-a")))
         (is (nil? (ui/query "#zone-map-override-zone-b")) "no override for B"))
       (is (= depth (undo-depth)) "no undo step"))))
-
-
-;; Zones past a map's lanes (zones revisions ZV2, §6, §7.2)
 
 (deftest map-editor-says-zones-past-the-lanes-go-nowhere-test
   (let [robot (ui/robot)
@@ -758,9 +710,6 @@
     (fire-item! "#zone-map-past-lanes" "Nowhere")
     (ui/wait-for! #(not (contains? (get-in (app-state) [:zone-maps :map/custom-1]) :past-lanes)))
     (ui/assert-text! "#zone-map-past-lanes" "Nowhere")))
-
-
-;; Names in place of letters (zones revisions ZV3, Q-Z6 B, §7.3)
 
 (deftest named-zone-reads-its-name-everywhere-test
   (let [robot (ui/robot)]

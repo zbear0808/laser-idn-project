@@ -21,7 +21,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
 (def sources
   "What a reaction can follow: a role's press (:hit :accent :flash), one of
    the three (:any), a vibe change (:vibe), any cue start (:cue), or a press
@@ -31,15 +30,11 @@
   [:hit :accent :flash :vibe :any :cue :zone-step])
 
 (def ^:private any-of
-  "The roles :any is made of."
   [:hit :accent :flash])
 
 (def max-recent
   "How many presses a stamp keeps the beats of (:recent, for Energy)."
   16)
-
-
-;; The stamps: show time's record of the presses, made once per tick
 
 (defn seed
   "Stamps for the presses already in app-pulses, none of them seen as a
@@ -49,8 +44,6 @@
   (into {} (keep (fn [[source {:keys [id]}]] (when id [source {:id id}]))) app-pulses))
 
 (defn- press-stamp
-  "stamp after n more presses at beat (and ms) of the pulse clock, the newest
-   one held, or let go already when app state says :held? false."
   [stamp {:keys [id held?]} n beat ms]
   {:id id
    :count (+ (long (or (:count stamp) 0)) (long n))
@@ -86,9 +79,6 @@
                    acc))
                {}
                (or app-pulses {}))))
-
-
-;; The view: what every effect of a tick sees
 
 (defn- age [{:keys [count press-beat press-ms held? release-beat recent]} ^double beat ^double ms]
   {:count count
@@ -135,7 +125,6 @@
       (seq roles) (assoc :any (any-pulse roles)))))
 
 (defn- merge-recent
-  "The newest max-recent of two ascending age vectors, ascending."
   [a b]
   (loop [out (transient []) a (seq a) b (seq b) n 0]
     (if (or (= n max-recent) (and (nil? a) (nil? b)))
@@ -167,12 +156,7 @@
                          (dissoc (or live {}) :any)
                          show))))
 
-
-;; Restart on
-
 (def ^:private long-ago
-  "Beats, and ms, a once-mode modulator counts from while its source has no
-   press yet: long enough to be done."
   1.0e9)
 
 (defn rebase
@@ -194,9 +178,6 @@
              :accumulated-beats long-ago :effective-beats long-ago
              :accumulated-ms long-ago :time-ms long-ago
              :phase-offset 0.0 :pulse-count 0))))
-
-
-;; Envelope, Step and Energy: pulse is the source's view, nil before its first press
 
 (defn- clamp01 ^double [^double x]
   (max 0.0 (min 1.0 x)))
@@ -251,8 +232,6 @@
     (max 1 (long (or steps 4)))))
 
 (defn- position
-  "Position i of n: the palette's ith value, or the ith even step from :min to
-   :max (with :wrap?, :max is the same place as :min, so it isn't one)."
   ^double [{:keys [min max wrap? values]} ^long n ^long i]
   (if (seq values)
     (double (nth values i))
@@ -266,8 +245,6 @@
   (* t t (- 3.0 (* 2.0 t))))
 
 (defn- turns
-  "How many whole turns of span lie between from and the copy of to nearest
-   it, the rounded (to - from) / span; 0 without a span."
   ^double [^double from ^double to ^double span]
   (if (pos? span)
     (Math/rint (/ (- to from) span))

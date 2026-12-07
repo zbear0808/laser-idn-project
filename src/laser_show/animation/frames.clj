@@ -6,9 +6,6 @@
   (:require [laser-show.animation.types :as t]))
 
 (defn- blank-at
-  "A blanked point where point is. A jump is two: one where a frame ends,
-   so the laser turns off there, and one where the next starts, so it moves
-   there dark. This keeps visible lines off the travel between shapes."
   [point]
   [(point t/X) (point t/Y) 0.0 0.0 0.0])
 

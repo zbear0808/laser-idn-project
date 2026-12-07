@@ -24,7 +24,6 @@
   (:import [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
-
 (def default-projects-dir
   "Default directory for saving projects."
   (str (System/getProperty "user.home") "/LaserShowProjects"))
@@ -40,14 +39,11 @@
       (str default-projects-dir "/rig.edn")
       property)))
 
-
 (def zip-filenames
   "Filenames used inside the project zip file."
   {:project-metadata "project-metadata.edn"
    :hardware        "hardware.edn"
    :content         "content.edn"})
-
-
 
 (def persistent-state-mapping
   "Defines the mapping between file keys and state paths.
@@ -72,7 +68,6 @@
    {:paths [{:path [:config] :owner :show :merge-defaults? true}
             {:path [:timing] :owner :show :keys [:bpm]}
             {:path [:grid] :owner :show :keys [:size :column-targets]}
-            ;; The map in use: live, but the show reopens on it (zones plan Z4 §5, D-14)
             {:path [:zone-map] :owner :show :keys [:active]}]}
    
    :hardware
@@ -90,11 +85,9 @@
             {:path [:zones] :owner :show :merge-defaults? true}]}})
 
 (def ^:private member-names
-  "The names of a project zip's members (zip-filenames)."
   (set (vals zip-filenames)))
 
 (defn- format-error
-  "The error for a member that isn't what a show's is: problem at path in it."
   [member path problem]
   (ex-info (str member (when (seq path) (str " at " path)) " " problem)
            {:member member :path path}))
@@ -103,8 +96,6 @@
   (and (vector? k) (= 2 (count k)) (every? integer? k)))
 
 (defn- check-grid!
-  "Throw unless the cells at path in content.edn's data are {[col row] cell}
-   with map cells, whose :items, when there are any, are a sequence of maps."
   [member data path]
   (let [cells (get-in data path)]
     (when-not (map? cells)
@@ -123,12 +114,6 @@
   (or (nil? v) (and (sequential? v) (every? map? v))))
 
 (defn- check-shows!
-  "Throw unless the shows in content.edn's data, when there are any, are
-   {uuid show} with map shows whose :editor-type is :timeline, whose :items
-   and :tracks, when there are any, are sequences of maps, and whose
-   :show/info, when there is one, is a map of strings. The generic loop of
-   checked-project-files has already refused a [:chains :shows] that isn't
-   a map. Clip timing, tempo and timecode are normalize-timeline-cue's."
   [member data]
   (let [path [:chains :shows]]
     (doseq [[k show] (get-in data path)
@@ -184,13 +169,6 @@
     (check-shows! content (get files content))
     files))
 
-
-;; Pure Document Functions
-;;
-;; These work on a state map passed in, so event handlers can stay pure and
-;; return the new state from their :state effect.
-
-
 (def ^:private all-path-specs
   (vec (mapcat :paths (vals persistent-state-mapping))))
 
@@ -200,13 +178,6 @@
   (into [] (comp (filter #(= owner (:owner %))) (map :path)) all-path-specs))
 
 (defn- collect-data-for-paths
-  "Collect data from state for multiple paths into a single map.
-   
-   Parameters:
-   - state: Application state map
-   - path-specs: Vector of {:path [:domain :field] :keys nil-or-vector}
-   
-   Returns: Map with data organized by top-level domain keys"
   [state path-specs]
   (reduce
     (fn [acc {:keys [path keys]}]
@@ -221,10 +192,6 @@
     path-specs))
 
 (defn- vibe-switches-off
-  "state with the effect cells vibe mode switched on ([:vibe-runtime :fx-on],
-   and the held flash's) as off. Those switches are the session's: after a
-   load or New the vibe runtime starts empty, and nothing would switch them
-   off again."
   [state]
   (let [{:keys [fx-on voices]} (:vibe-runtime state)]
     (reduce (fn [s cell]
@@ -255,7 +222,6 @@
       (assoc-in [:project :last-saved] now)))
 
 (defn- replace-at-path
-  "Replace the value at one path spec with file data, falling back to defaults."
   [state initial file-data {:keys [path keys merge-defaults?]}]
   (let [loaded (get-in file-data path)
         default (get-in initial path)]
@@ -272,19 +238,12 @@
                   :else loaded)))))
 
 (defn- replace-document
-  "Replace every persisted path of owners (a set of :show and :rig) in state
-   with file-data (a map shaped like state). Paths missing from file-data
-   are reset to their initial value."
   [state initial file-data owners]
   (reduce #(replace-at-path %1 initial file-data %2)
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
 
 (defn- clear-input-holds
-  "trigger-runtime without what any key holds: the old show's actions must
-   not get a key's release in the new show, whatever its source
-   (handlers/triggers.clj: a release with no activation ends nothing), and
-   the new show starts with nothing held."
   [runtime]
   (assoc runtime :activations {} :held-inputs #{} :active-triggers {}))
 
@@ -297,30 +256,11 @@
   (assoc-in state [:project :document-id] (random-uuid)))
 
 (defn- reset-session
-  "Reset state that refers to the previous document (playback, what vibe
-   mode is doing, recording's arm, session and logs (its options and
-   its next seq are kept),
-   what the keys hold, selection, list UI, dialogs, the
-   status bar's notice, the Vibes tab's selection, the Shows tab's
-   selection, edit and banner (its search and sort are kept), the timeline
-   editor's views, a pending zone map
-   switch and the Map cycle's pause, the pattern pads' style, learning an
-   input, undo history, project metadata), and give the new document its
-   own identity (begin-document). Learning starts afresh ([:ui
-   :input-learn]): what a learn binds goes into the show, so its capture,
-   should one still come, finds no attempt and binds nothing into the next
-   show, and the pipeline retires its listener in the same turn
-   (handlers.input/wrap-learn-lifetime). Backend/runtime state (streaming,
-   Link, MIDI/OSC, discovered devices) is kept."
   [state initial]
   (-> state
       (assoc :playback (:playback initial))
       (update :trigger-runtime clear-input-holds)
       (assoc :vibe-runtime (:vibe-runtime initial))
-      ;; Recording's arm, session and logs belong to the show that went;
-      ;; its options are the performer's, as the timeline prefs are, and
-      ;; its seqs keep counting, so the show clock's stamps (keyed by seq)
-      ;; never meet a seq twice
       (assoc :recording (assoc (:recording initial)
                                :settings (get-in state [:recording :settings] (get-in initial [:recording :settings]))
                                :next-seq (get-in state [:recording :next-seq] (get-in initial [:recording :next-seq]))))
@@ -333,20 +273,13 @@
       (assoc-in [:ui :dialogs] (get-in initial [:ui :dialogs]))
       (assoc-in [:ui :notice] (get-in initial [:ui :notice]))
       (assoc-in [:ui :vibes] (get-in initial [:ui :vibes]))
-      ;; The Shows tab's search and sort are how the user browses, so they
-      ;; survive; its selection, edit, manual show and migration banner
-      ;; belong to the show that was open, as do the editor's views
       (assoc-in [:ui :shows] (merge (get-in initial [:ui :shows])
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
       (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
       (assoc-in [:grid :selected-cell] nil)
-      ;; A switch waiting for a beat of the show that was open, the Map
-      ;; cycle's pause and the pattern pads' style (zones plan Z5): a show
-      ;; opens As set
       (assoc-in [:zone-map :pending] nil)
       (assoc-in [:zone-map :cycle-paused?] false)
       (assoc :pattern-pads (:pattern-pads initial))
-      ;; The test pattern and Identify belong to the show that was open
       (update :projector-ui merge (select-keys (:projector-ui initial)
                                                [:active-projector :active-virtual-projector
                                                 :calibrating-projector-id :identify]))
@@ -361,10 +294,6 @@
           zip-filenames))
 
 (defn- opened-bpm
-  "A saved tempo as the show opens with it: cue-timing/default-bpm unless it
-   is a usable one (cue-timing/tempo). The show clock reads it as a double every
-   tick: text there would throw in show time's step and stop every laser,
-   and ##NaN or ##Inf in its status step (laser-show.services.open-sweep-test)."
   [bpm]
   (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
@@ -395,7 +324,6 @@
     (-> state
         (replace-document initial (zip-contents->file-data zip-contents) #{:show})
         (reset-session initial)
-        ;; Before mark-clean, so an old project isn't "unsaved" right after loading
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
@@ -472,9 +400,6 @@
   (default-show-state state))
 
 (def ^:private machine-config-keys
-  "[:config] entries that are the machine's or the performer's, not a show
-   anyone else should start with: the window, the devices (IDN host, OSC,
-   MIDI, CDJs) and the controls learned (:input)."
   [:window :idn :osc :midi :djlink :input])
 
 (defn default-show-files
@@ -489,10 +414,6 @@
     (project-files (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
                            (replace-document state initial {} #{:rig})
                            machine-config-keys))))
-
-
-;; I/O Functions
-
 
 (defn read-project
   "Read a project zip: the {filename data} of its members (zip-filenames),
@@ -510,18 +431,11 @@
       nil)))
 
 (defn- staging-file
-  "A new, empty file beside target, named after it (<name>.<uuid>.tmp):
-   in the same folder, so on the same file system."
   ^Path [^Path target]
   (Files/createFile (.resolveSibling target (str (.getFileName target) "." (random-uuid) ".tmp"))
                     (make-array FileAttribute 0)))
 
 (defn- publish-project!
-  "Move the checked staged file onto target, replacing the file there, in
-   one step: the one moment a save changes what target holds. Where the file
-   system can't replace a file in one step this throws
-   (AtomicMoveNotSupportedException), and target is left as it was: the
-   last good show is never deleted or cut short to make room."
   [^Path staged ^Path target]
   (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 

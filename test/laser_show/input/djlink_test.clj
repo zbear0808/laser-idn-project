@@ -22,7 +22,6 @@
            (fx/reset-positions!)))))
 
 (defn- eventually?
-  "Does (pred) become true within ms (default 3 s)?"
   ([pred] (eventually? pred 3000))
   ([pred ms]
    (let [deadline (+ (System/currentTimeMillis) ms)]
@@ -42,8 +41,6 @@
 (defn- statuses [sent] (of-type sent :djlink/status))
 
 (defmacro ^:private with-fake-beat-link
-  "Run body with the beat-link seam stubbed: one device on the network,
-   player 5 joined, one interface. calls records each stub's name."
   [calls & body]
   `(with-redefs [djlink/start-device-finder! #(swap! ~calls conj :device-finder)
                  djlink/device-count (constantly 1)
@@ -126,9 +123,6 @@
         (is (= 1 (stops)) "a stop with nothing running stops nothing")))))
 
 (defn- input-clock-on-interrupted-thread
-  "Call f on a new thread whose interrupt flag is set first: what it
-   returned or threw, and whether the flag was still set after it (cleared
-   then, so the thread ends clean)."
   [f]
   (let [done (promise)]
     (doto (Thread. ^Runnable

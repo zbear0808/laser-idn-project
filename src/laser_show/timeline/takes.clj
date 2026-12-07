@@ -33,8 +33,6 @@
   #{:press})
 
 (def ^:private origin-tolerance
-  "Origins equal within this many beats are equal: an offset built by two
-   trims differs from one trim's in its last bit (PR-T P-11)."
   1e-9)
 
 (defn- start-of ^double [item]
@@ -52,8 +50,6 @@
   "Do two items' own beat 0 fall at the same beat, within 1e-9?"
   [a b]
   (< (Math/abs (- (origin a) (origin b))) origin-tolerance))
-
-;; Spans
 
 (defn- normal?
   [spans]
@@ -107,10 +103,7 @@
   [spans [a b]]
   (boolean (some (fn [[s e]] (and (< (double s) (double b)) (> (double e) (double a)))) spans)))
 
-;; What plays
-
 (defn- quiet?
-  "Does the recording pass quiet item?"
   [item {:keys [tracks fx? slots bed? blackout?]}]
   (let [type (:type item)]
     (or (contains? tracks (:track-id item))
@@ -143,8 +136,6 @@
     (into {}
           (filter (fn [[t k]] (some #(= k (:id %)) (get takes-by-track t))))
           audition)))
-
-;; Copies and their sources
 
 (defn- lane-item [items track-id take-id item-id]
   (some #(when (and (= item-id (:id %)) (= take-id (:take-id %)) (= track-id (:track-id %))) %) items))
@@ -184,13 +175,10 @@
                  (get-in % [:take/source :take-id])))
         items))
 
-;; Which take
-
 (defn- index-of [takes take-id]
   (first (keep-indexed #(when (= take-id (:id %2)) %1) takes)))
 
 (defn- covered
-  "How much of [a b] regions cover."
   ^double [regions a b]
   (reduce + 0.0 (map (fn [[s e]] (- (double e) (double s))) (intersect regions [a b]))))
 

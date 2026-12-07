@@ -10,11 +10,6 @@
    [laser-show.events.handlers.grid :as grid]
    [laser-show.state.domains :refer [build-initial-state]]))
 
-
-;; Test Fixtures
-;; Start with actual app initial state and only assoc-in the keys relevant to each test
-
-
 (def base-state
   "Base state using actual app initial state structure."
   (build-initial-state))
@@ -42,10 +37,6 @@
       (assoc-in [:playback :active-cell] [0 0])
       (assoc-in [:playback :playing?] true)
       (assoc-in [:playback :trigger-time] 1000)))
-
-
-;; Grid Move Cell Tests
-
 
 (deftest handle-grid-move-cell-basic
   (testing "Moving cell with content to empty location"
@@ -86,7 +77,6 @@
                  :state sample-state-empty}
           result (grid/handle event)]
       (is (nil? (get-in result [:state :chains :cue-chains [6 6]])))
-      ;; State unchanged - no dirty flag
       (is (false? (get-in result [:state :project :dirty?]))))))
 
 (deftest handle-grid-move-cell-overwrite
@@ -102,10 +92,6 @@
       (is (= [{:preset-id :circle}]
              (get-in result [:state :chains :cue-chains [1 1] :items])))
       (is (history/derive-dirty (:state event) (:state result))))))
-
-
-;; Grid Paste Cell Tests
-
 
 (deftest handle-grid-paste-cell-valid
   (testing "Pasting valid cue chain from clipboard"
@@ -152,12 +138,10 @@
       (is (false? (get-in result [:state :project :dirty?]))))))
 
 (defn- can-paste-cue?
-  "Is Paste Cue on in s (subs/can-paste? :cue-chain)?"
   [s]
   (fx/sub-ctx (fx/create-context s state/cache-factory) subs/can-paste? :cue-chain))
 
 (deftest paste-refuses-timeline-clip-test
-  ;; timeline-shows plan 04 §7.4, rows 1-3: the grid never holds a timeline (TS-3)
   (let [notice "Timeline shows live in the Shows tab. Paste it there with New Show from Cue."
         cell [1 1]
         start (assoc-in sample-state-with-content [:chains :cue-chains cell] {:items [{:preset-id :wave}]})
@@ -223,10 +207,6 @@
       (is (= clipboard-data (get-in result [:state :chains :cue-chains [0 0]])))
       (is (history/derive-dirty (:state event) (:state result))))))
 
-
-;; Grid Cell Clicked Tests
-
-
 (deftest handle-grid-cell-clicked-with-content
   (testing "Clicking cell with content triggers playback and selects cell, whatever the click says the cell showed"
     (let [event {:event/type :grid/cell-clicked
@@ -252,7 +232,6 @@
                  :state sample-state-empty}
           result (grid/handle event)]
       (is (= [2 2] (get-in result [:state :grid :selected-cell])))
-      ;; Should not start playback
       (is (false? (get-in result [:state :playback :playing?])))
       (is (nil? (get-in result [:state :playback :active-cell]))))))
 
@@ -289,10 +268,6 @@
           result (grid/handle event)]
       (is (= [1 3] (get-in result [:state :grid :selected-cell]))))))
 
-
-;; Grid Open Cell Editor Tests
-
-
 (deftest handle-grid-open-cell-editor-test
   (testing "Opens the cue chain editor, even for a stray timeline cell (TS-3: timelines open from the Shows tab)"
     (doseq [cell [{:editor-type :timeline :items []}
@@ -324,9 +299,6 @@
       (is (= {:event/type :cue-chain/open-editor :col 3 :row 3}
              (:dispatch result))))))
 
-
-;; A column's default target (zones plan Z4)
-
 (deftest set-column-target-test
   (let [set-target #(grid/handle (merge {:event/type :grid/set-column-target :state sample-state-with-content} %))
         targets #(get-in % [:state :grid :column-targets])]
@@ -339,12 +311,7 @@
     (is (history/derive-dirty sample-state-with-content (:state (set-target {:col 2 :target :zone/a}))))
     (is (= {:state sample-state-with-content} (set-target {})) "no column: nothing")))
 
-
-;; Step 4b: fresh ids, and an empty cell copies nothing
-
-
 (deftest paste-cell-regenerates-ids-test
-  ;; p14: before Step 4b A1 and B2 shared item ids after a copy and paste
   (let [i-id #uuid "00000000-0000-0000-0000-0000000000b1"
         e-id #uuid "00000000-0000-0000-0000-0000000000b2"
         cell {:items [{:id i-id :type :preset :preset-id :circle :effects [{:id e-id :effect-id :scale}]}]}

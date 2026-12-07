@@ -91,14 +91,9 @@
       (history/mark-clean)))
 
 (def ^:private walk-project-files
-  "What Open would read: the walk's world, saved."
   (persistent/project-files (w-world)))
 
-
-;; Running
-
 (def ^:private inside-capture
-  "The pipeline's wrappers inside wrap-capture, for invariant 8."
   (-> handlers/handle-event
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
@@ -106,8 +101,6 @@
       timeline-handlers/wrap-normalize-timelines))
 
 (defn- capture-problem
-  "Invariant 8: wrap-capture, given what the wrappers inside it made of
-   ev, changes nothing but [:recording]."
   [ev]
   (let [inner (inside-capture ev)
         captured ((recording-handlers/wrap-capture (constantly inner)) ev)]
@@ -116,9 +109,6 @@
       {:invariant 8 :event (:event/type ev)})))
 
 (defn- w-run
-  "[state problem]: event through the pipeline at wall t, :show-clock/read
-   answered from rt, :dispatch run inline; problem when wrap-capture
-   changed anything but [:recording]."
   [state event t rt]
   (let [ev (assoc event :state state :time t)
         effects (events/handle-event-pipeline ev)
@@ -145,7 +135,6 @@
   (into {} (for [[sid show] (get-in state [:chains :shows]) i (:items show) :when (:take-id i)] [[sid (:id i)] i])))
 
 (defn- check-doc
-  "Invariants 2, 3, 6 and 14 on state."
   [state]
   (or
    (first (for [[sid show] (get-in state [:chains :shows])
@@ -171,9 +160,6 @@
    (first (for [[[s p] ks] (group-by (comp (juxt :session :pass) :recorded second) (filter (comp :recorded second) (takes-of state)))
                 :when (and s (> (count (distinct (map (comp :name second) ks))) 1))]
             {:invariant 14 :pass [s p] :names (distinct (map (comp :name second) ks))}))))
-
-
-;; The steps
 
 (def ^:private roles [:hit :accent :flash :vibe])
 
@@ -223,7 +209,6 @@
     :select {:event/type :vibe/select :vibe a}
     :seek {:event/type :timeline/seek :beat a}
     :loop {:event/type :timeline/toggle-loop}
-    ;; Not toggle-play: a pause and its resume, never a new run
     :pause {:event/type :timeline/pause}
     :option {:event/type :recording/set-option :key (first a) :value (second a)}
     :tap {:event/type :timing/tap-tempo}
@@ -236,8 +221,6 @@
 (defn- show-of [state] (get-in state [:ui :dialogs :timeline-cue-editor :show-id]))
 
 (defn- report-problem
-  "Invariants 1, 9 and 12 for report, handled on state as s1 and again as
-   s2."
   [state s1 s2 report]
   (let [[a b] (:span report)
         takes-before (into {} (takes-of state))
@@ -260,19 +243,10 @@
                    {:invariant 9 :item-changed k}))))))
 
 (defn- cause-role
-  "The role of a voice's cause: a press's own, :vibe for a vibe change."
   [{:keys [kind role]}]
   (if (= :vibe-change kind) :vibe role))
 
 (defn- press-and-clip-beats
-  "Invariant 4 for report, a pass written as state became after: each voice
-   a press or a vibe change of its role started in the pass shares that
-   cause's stamp, as the same double, and so do the press item and the clip
-   they wrote, on one track and lane; one result a voice and track checked,
-   with :problem when it fails. Left out: a voice the floor may have
-   moved (02 §16: a voice of its kind logged before it lies past that
-   stamp), one too short for a clip (model/clip-to drops a piece under
-   min-clip-length), and a cue no clip can carry."
   [state after {:keys [stamps pass] [_ e] :span :as report}]
   (let [sess (recording/session state)
         show (get-in after [:chains :shows (:show-id report)])]
@@ -320,7 +294,6 @@
 (declare ledger-problem)
 
 (defn- w-deliver
-  "w with the reports due at this tick handled, some twice."
   [w reports t]
   (reduce (fn [{:keys [state] :as w} report]
             (if (:problem w)
@@ -344,28 +317,12 @@
           reports))
 
 (def ^:private beat-tolerance
-  "A press item is the ledger's press when it starts this close to the
-   beat the walk worked out for it: about a tick at 120 BPM, plus the wall
-   clock's jitter."
   0.05)
 
 (defn- ledger-press
-  "The walk's own record of a press of role at latency ms, played at the
-   step whose world is w, or nil when it can't be recorded: no session
-   recording, its role not routed, or the press pulsed
-   nothing (in the dark). Its beat is the show's position at the last tick
-   run back by the latency, at most 250 ms (the code's dating, 02a §3);
-   :maybe while a pass boundary may lie between the two (latency at the
-   cap, or the next tick opens another pass). Dated back before the open
-   pass began, it lands in the pass that closed there (02a §3 rule 4): a
-   loop's wrap puts it before the loop's end, on that pass's timeline;
-   after a jump, or within the wall clock's jitter of the boundary, it is
-   :maybe, at a beat the walk doesn't work out."
   [w before after role latency]
   (let [sess (recording/session before)
         rec (:recording (:rt w))
-        ;; The session's own run (a held run's position is another
-        ;; run's, RECORD_FUZZ seed 84), or its chase
         pos (if (:run sess)
               (get-in (:rt w) [:runs (:run sess) :accumulated-beats])
               (get (show-time/positions (:rt w)) (:key sess)))]
@@ -373,13 +330,9 @@
                (seq (get-in sess [:routes role]))
                (not= (get-in before [:playback :pulses role :id]) (get-in after [:playback :pulses role :id])))
       (if (or (nil? pos)
-              ;; A restart or a seek the clock hasn't applied yet moves the
-              ;; show before the press is stamped (RECORD_FUZZ seed 84)
               (not= (get-in before [:playback :requests :restart :id]) (get-in w [:rt :applied :restart]))
               (let [intent (get-in before [:playback :active-cues (:key sess)])]
                 (and (:seek intent) (not= (get-in intent [:seek :id]) (get-in w [:rt :runs (:run intent) :seek-id])))))
-        ;; The show's run hasn't started yet, or will move: the press may
-        ;; land in a pass that opens back-dated, at a beat the walk can't know
         {:session (:id sess) :role role :beat nil :maybe true :unknown true}
       (let [now (double (:now w))
             m (max (- now (double latency)) (- (+ now tick) 250.0))
@@ -387,8 +340,6 @@
             beat (- (double pos) (* (- now m) r))
             open (get-in rec [:passes (:current rec)])
             closed (get-in rec [:passes (dec (long (or (:current rec) 0)))])
-            ;; RECORD_FUZZ seed 106: a FLASH 18 ms back, just after a wrap,
-            ;; is the closed pass's; the stamp tick's wall clock is ±1 ms
             before-open (when (and open (= (:id sess) (:session rec))) (- (double (:start-ms open)) m))]
         (cond
           (and before-open (<= (Math/abs (double before-open)) 1.001))
@@ -396,19 +347,14 @@
 
           (and before-open (pos? (double before-open)))
           (cond
-            ;; An entry logged before it is in the open pass already: stamp's
-            ;; :pass-floor puts it at the open pass's start (seed 34)
             (>= (long (:pass-floor rec 0)) (long (:current rec)))
             {:session (:id sess) :role role :pass (:current rec) :beat (double (:start open))
              :maybe (>= (long latency) 250)}
 
-            ;; Entries logged since the last tick may go there first
             (> (long (or (:seq (peek (get-in before [:recording :log]))) 0)) (long (:stamped-to rec 0)))
             {:session (:id sess) :role role :beat nil :maybe true :unknown true}
 
             (and (:at-loop-start? open) (= :wrap (:ended closed)) (>= m (double (:start-ms closed))))
-            ;; At the loop's end on the closed pass's timeline, where the
-            ;; dated-back beat lies before the loop's start on the open one
             {:session (:id sess) :role role :pass (dec (long (:current rec)))
              :beat (+ beat (- (double (:end closed)) (double (:start open))))
              :maybe (>= (long latency) 250)}
@@ -419,18 +365,10 @@
           (let [pre-open? (or (not= (:id sess) (:session rec)) (nil? (:current rec)))]
             (cond-> {:session (:id sess) :role role :pass (:current rec) :pending true
                      :beat beat
-                     ;; No pass open yet (a count-in, a pre-roll, the tick before a
-                     ;; pass that opens back-dated to Record): it may or may not be in one
                      :maybe (or (>= (long latency) 250) pre-open?)}
               pre-open? (assoc :m m)))))))))
 
 (defn- first-pass-beat
-  "Where the tick that opened pass p puts a press dated m, logged before
-   that tick: on p's line from its opening, which a seek between Record
-   and the tick moves off the show's line at the press (RECORD_FUZZ seed
-   135); before p opened, at p's start, where stamp's :pass-floor puts it
-   once an entry logged before it is in p (seed 179), else in the carry,
-   no press item."
   [p m]
   (let [[am ab ar] (first (:anchors p))]
     (if (< (double m) (double am))
@@ -438,9 +376,6 @@
       (+ (double ab) (* (- (double m) (double am)) (double ar))))))
 
 (defn- settle-ledger
-  "Ledger presses waiting for the tick after them: :maybe when that tick
-   has another pass open than the press saw; one logged before its
-   session's first pass opened, at that pass's beat for it."
   [w]
   (let [rec (:recording (:rt w))
         cur (:current rec)
@@ -455,10 +390,6 @@
                     l)))))
 
 (defn- ledger-problem
-  "Recordings complete and on the beat, for session sid, ended: each sure
-   ledger press is a :press item of its session and role starting within
-   beat-tolerance of its beat, and each such item is one of the ledger's
-   presses (a :continued? hold aside)."
   [w state sid]
   (when-not (contains? (:tainted w) sid)
     (let [presses (filter #(= sid (:session %)) (:ledger w))
@@ -476,9 +407,6 @@
                     :presses (mapv (juxt :role :beat) presses)}))))))
 
 (defn- punch-pass-problem
-  "Invariant 15 for rec, the recording runtime after a tick on state: with
-   Punch, every pass of the session lies in its brace, the loop on or off
-   (02 §7.3)."
   [state rec]
   (let [sess (recording/session state)
         [a b] (:punch sess)]
@@ -490,8 +418,6 @@
                {:invariant 15 :pass n :span [s e] :punch [a b]})))))
 
 (defn- w-tick
-  "The clock one tick on: show time stepped from the world's state, its
-   reports queued 1-3 ticks late."
   [{:keys [state rt now pending ^SplittableRandom rnd] :as w}]
   (let [now (+ (double now) tick)
         jitter (- (.nextInt rnd 3) 1)
@@ -518,11 +444,6 @@
     (w-deliver w (map second due) (+ now o-ms))))
 
 (defn- capture-step-problem
-  "Capture (R2) on before gave after: it lights nothing and never changes
-   the transport, the vibe engine or the BPM; it is at most one undo step;
-   it removes no take and changes no take's item; while a session exists
-   it changes nothing; every take it adds is named \"Capture\" (or is
-   the Kept take a replace makes of what no take backs)."
   [before after]
   (let [takes-before (into {} (takes-of before))
         takes-after (into {} (takes-of after))
@@ -547,25 +468,17 @@
   (let [t (+ (double (:now w)) o-ms)]
     (case kind
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
-      ;; BLACKOUT on, n ticks in the dark, and its release
       :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout]])
-      ;; A lone [:blackout] leaves the world dark until another: this lets
-      ;; it go sooner, so presses mostly play
       :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :arm (let [sid (show-of (:state w))
                  armed? (contains? (get-in (:state w) [:recording :armed sid]) n)
                  [s p] (w-run (:state w) {:event/type :recording/arm :show-id sid :track-id n :armed? (not armed?)} t (:rt w))]
              (assoc w :state s :problem p))
-      ;; New only while a session exists, where it must be refused: one
-      ;; that went through would end the walk's shows
       :new (if (recording/session (:state w))
              (let [[s p] (w-run (:state w) {:event/type :file/new-project :force? true} t (:rt w))]
                (assoc w :state s :problem (or p (when-not (recording/session s) {:invariant :new-waits}))))
              w)
-      ;; HIT's track deleted, n ticks, and put back as it was armed: the
-      ;; plan's "deleted and undone mid-pass", kept short so the walk's
-      ;; HITs mostly have their track
       :delete-track (let [[s p] (w-run (:state w) {:event/type :timeline/apply-op :show-id s1 :op {:op :delete-tracks :track-ids [t-hit]}} t (:rt w))
                           sid (:id (recording/session (:state w)))
                           w (cond-> (assoc w :state s :problem p) sid (update :tainted (fnil conj #{}) sid))
@@ -582,9 +495,6 @@
                                     (back {:op :add-track :track-id t-hit})
                                     (back {:op :set-track-input :track-id t-hit :roles #{:hit :accent :flash}})))
                         sid' (update :tainted (fnil conj #{}) sid')))
-      ;; Open only while a session exists, where it must be refused, the
-      ;; chooser's :file/open and the read's :file/project-loaded alike: one
-      ;; that went through would end the walk's shows
       :open (if (recording/session (:state w))
               (let [[s p] (w-run (:state w) {:event/type :file/open} t (:rt w))
                     [s p'] (w-run s {:event/type :file/project-loaded :file-path "walk.zip" :contents walk-project-files} t (:rt w))]
@@ -605,8 +515,6 @@
             lp (when (and (= :press kind) (#{:hit :accent :flash} n)) (ledger-press w state s n (if (= :input (nth step 2)) (nth step 3) 0)))
             w (cond-> w
                 lp (update :ledger (fnil conj []) lp)
-                ;; An undo or redo that changed the recorded show can take
-                ;; a take back: the ledger can't tell what it should hold
                 (and sid (#{:undo :redo} kind)
                      (not= (get-in state [:chains :shows (:show-id (recording/session state))])
                            (get-in s [:chains :shows (:show-id (recording/session state))])))
@@ -627,8 +535,6 @@
         (assoc w :state s :problem p)))))
 
 (defn- run-walk
-  "{:failure (the first of steps on a fresh world for seed, or nil) :passes
-   (how many passes changed a show)}."
   [seed steps]
   (with-redefs [random-uuid (walk/counting-uuids)]
     (loop [w {:state (w-world) :rt show-time/initial-runtime :now 0.0 :pending [] :rnd (SplittableRandom. (long seed))}
@@ -637,8 +543,6 @@
       (cond
         (:problem w) {:failure (assoc (:problem w) :step (dec i))}
         (nil? step) (let [sess (recording/session (:state w))
-                          ;; The finale: Record again, so the last session's
-                          ;; passes are written and checked too
                           w (cond-> w (and sess (nil? (:stop sess))) (run-step [:record]))
                           w (run-step w [:tick 40])]
                       (if (:problem w)

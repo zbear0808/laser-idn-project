@@ -28,8 +28,6 @@
          more))
 
 (defn- with-lasers!
-  "Lasers :a and :b, :a selected, its safety zone a limit and one blocked
-   area."
   []
   (events/write-state! #(-> %
                             (assoc :projectors {:a (laser 1 :name "Laser A"
@@ -39,7 +37,6 @@
                             (assoc-in [:projector-ui :active-projector] :a))))
 
 (defn- at-window-size!
-  "The main window at w × h, laid out."
   [w h]
   (ui/set-size! (ui/main-window) w h)
   (ui/wait-for! #(ui/on-fx-thread (fn [] (let [scene (.getScene (ui/main-window))]
@@ -62,20 +59,14 @@
           selector))))
 
 (defn- eventually
-  "Wait up to 2 s for pred, then go on either way: the assertions after it
-   say what failed."
   [pred]
   (try (ui/wait-for! 2000 pred) (catch clojure.lang.ExceptionInfo _ nil)))
 
 (defn- inside?
-  "Is rect [x0 y0 x1 y1] inside area (a pixel and a half of slack, for a
-   control's outer edge)?"
   [[x0 y0 x1 y1] [a0 b0 a1 b1]]
   (and (<= (- a0 1.5) x0) (<= (- b0 1.5) y0) (<= x1 (+ a1 1.5)) (<= y1 (+ b1 1.5))))
 
 (defn- scroll-panes
-  "The scroll panes around node, nearest first: each one's viewport in the
-   scene and whether it is scrolled down."
   [^Node node]
   (ui/on-fx-thread
    #(loop [^Node p (.getParent node) acc []]
@@ -91,9 +82,6 @@
         acc))))
 
 (defn- shown?
-  "Is the node found by selector in view without scrolling: inside the
-   window above the status bar (ui/scene-bounds), inside the viewport of
-   every scroll pane around it, and none of them scrolled?"
   [selector]
   (when-let [node (ui/query selector)]
     (let [width (ui/on-fx-thread #(.getWidth (.getScene (ui/main-window))))
@@ -105,7 +93,6 @@
            (not-any? :scrolled? panes)))))
 
 (def ^:private setting-up
-  "What setting up a laser takes, in the inspector's three columns."
   ["#projector-config-title" "#projector-name-field" "#projector-scan-rate-field" "#projector-tag-graphics"
    "#projector-exclude-from-all" "#projector-fit-guard"
    "#projector-calibration-button" "#projector-identify-button" "#projector-add-effect-menu" "#projector-remove-button"
@@ -144,8 +131,6 @@
             (is (= text (ui/shown-text l)) text)))))))
 
 (defn- with-curves-selected!
-  "Laser :a's chain is RGB Curves, selected: its editor tops the right
-   column, above the safety zone."
   []
   (let [id #uuid "00000000-0000-0000-0000-0000000000c1"]
     (events/write-state! #(-> %
@@ -209,9 +194,6 @@
       (is (near? before (height "#rig-strip-scroll")) "the inspector gets its room back"))))
 
 (deftest ^:os-specific strip-shows-its-rows-while-no-laser-is-selected-test
-  ;; Improvement review 01 #6: with no card selected the inspector is one
-  ;; line, yet the strip kept the room a selected laser's safety zone takes,
-  ;; and at 1000 × 860 its rows stopped at Left
   (let [robot (ui/robot)
         row-selectors #(ui/on-fx-thread
                         (fn [] (into [] (keep (fn [^Node n]
@@ -271,10 +253,6 @@
           (is (near? dragged (height "#rig-strip-scroll"))))))))
 
 (deftest ^:os-specific projector-chain-delete-after-focus-moves-to-its-copy-button-test
-  ;; Keyboard plan 03 §7: in the main window a list button with the focus
-  ;; let Delete fall through to Edit > Clear Cell, which does nothing here,
-  ;; and the list ignored it. The Copy button gets the focus without a click,
-  ;; as Tab gives it, so the test leaves the OS clipboard alone
   (let [robot (ui/robot)
         rgb #uuid "00000000-0000-0000-0000-0000000000a1"
         axis #uuid "00000000-0000-0000-0000-0000000000a2"
@@ -304,9 +282,6 @@
       (is (= cells (grid)) "and no grid cell was cleared"))))
 
 (deftest space-plays-after-leaving-the-projectors-tab-test
-  ;; Keyboard plan 03, D6 A: the rig strip or the chain list had the focus,
-  ;; and went with the tab; the tab button doesn't take it, so where it goes
-  ;; must not eat Space
   (let [robot (ui/robot)
         playing? #(true? (get-in (app-state) [:playback :playing?]))
         owner #(ui/on-fx-thread (fn [] (.getFocusOwner (.getScene (ui/main-window)))))]

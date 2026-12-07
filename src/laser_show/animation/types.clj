@@ -57,17 +57,11 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-;; Point index constants for readability and performance
 (def ^:const X 0)
 (def ^:const Y 1)
 (def ^:const R 2)
 (def ^:const G 3)
 (def ^:const B 4)
-
-
-;; Point Construction Helpers
-
 
 (defn clamp-coord
   "v in -1..1 as u/clamp has a double there: -1.0 below, 1.0 above, else
@@ -77,10 +71,6 @@
   (if (< v -1.0) -1.0 (if (> v 1.0) 1.0 v)))
 
 (defn- unit
-  "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
-   itself (NaN and -0.0 too), without boxing it on the way. Nested ifs, not
-   cond: cond's last clause is (if :else v nil), an Object, which boxes v
-   in a ^double fn."
   ^double [^double v]
   (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
 
@@ -136,10 +126,6 @@
     (not (or (>= (double (point R)) epsilon)
              (>= (double (point G)) epsilon)
              (>= (double (point B)) epsilon)))))
-
-
-;; Point Update Helpers (for effects operating on 5-element vectors)
-
 
 (defn update-point-xy
   "Replace XY without losing the point's colour. Finite coordinates are

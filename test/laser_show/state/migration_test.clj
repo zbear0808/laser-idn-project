@@ -21,7 +21,6 @@
 (def ^:private zeros "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00")
 
 (def ^:private old-zone-groups
-  "The six groups every show had before Z2."
   {:all {:id :all :name "All" :description "All projectors" :color "#808080"}
    :left {:id :left :name "Left" :description "Left side projectors" :color "#4A90D9"}
    :right {:id :right :name "Right" :description "Right side projectors" :color "#D94A4A"}
@@ -30,8 +29,6 @@
    :crowd {:id :crowd :name "Crowd Scanning" :description "Audience scanning projectors" :color "#E67E22"}})
 
 (def ^:private old-hardware
-  "04 §8's hardware.edn: no :rig. Nothing lists :left or :center; Laser R
-   lists :right. Aud doesn't tick All."
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true
                                        :unit-id unit-l :zone-groups [:all :graphics]}
                 :projector-10-0-0-12-1 {:name "Aud" :host "10.0.0.12" :service-id 1 :enabled? true
@@ -51,7 +48,6 @@
                                                                       keyframe-zones)})))
 
 (def ^:private old-cues
-  "One reference to a built-in in each place routing.refs knows."
   {[0 0] {:name "Item" :destination-zone {:zone-group-id :center}
           :items [{:id "i1" :type :preset :preset-id :circle :zone-group-id :left}
                   {:id "i2" :type :preset :preset-id :wave :zone-group-id :right}]}
@@ -70,7 +66,6 @@
    :grid-cells [{:zone-group-id nil} {:zone-group-id :left} {:zone-group-id :right} {:zone-group-id :center}]})
 
 (def ^:private old-state
-  "The state apply-loaded-project hands the migration: the file's document."
   (-> (domains/build-initial-state)
       (merge old-hardware)
       (assoc-in [:chains :cue-chains] old-cues)
@@ -176,7 +171,6 @@
       "nor does converting what it wrote"))
 
 (defn- sub-frame?
-  "Is f a run of consecutive points of frame?"
   [frame f]
   (let [n (count f)]
     (boolean (some #(= f (subvec frame % (+ % n))) (range (inc (- (count frame) n)))))))
@@ -187,7 +181,6 @@
         frame-of (fn [k] [[0.0 0.0 1.0 1.0 1.0] [0.1 0.0 1.0 1.0 1.0] [(double (.indexOf ^java.util.List old-keys k)) 0.0 1.0 1.0 1.0]])
         old-frames (into {} (map (fn [k] [k (frame-of k)])) old-keys)
         new-frames (into {} (map (fn [k] [(get renamed k k) (frame-of k)])) old-keys)
-        ;; Before Z2 an engine drew the frames of the groups its projector listed
         before-draws (fn [ks] (set (keep #(get old-frames %) ks)))
         routing (rig/routing (rig/routing-inputs migrated nil))
         composed #(:frame (compose/projector-frame [{:cell [0 0] :zone-frames new-frames}] routing %))
@@ -208,9 +201,6 @@
     (testing "the one change (S-2): content aimed at the empty Left now reaches the left laser"
       (is (contains? (after-draws :projector-10-0-0-5-1) (frame-of :left)))
       (is (not (contains? (before-draws [:all :graphics]) (frame-of :left)))))))
-
-
-;; Z4's rows (06 §8.3): every way an old show routed becomes a :target
 
 (defn- zone-sel
   ([id zone] (zone-sel id zone true))
@@ -361,9 +351,6 @@
       (is (identical? fresh (migration/retired-keys fresh)) "a new show has none")
       (is (= {} (migration/retired-keys {})))
       (is (= {:config {:preview nil}} (migration/retired-keys {:config {:preview nil}}))))))
-
-
-;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28@385b6bac §4.5)
 
 (deftest mixed-show-converts-only-declared-pattern-refs-test
   (let [cue-pattern {:id "zp" :effect-id :zone-pattern :enabled? true

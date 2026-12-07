@@ -14,25 +14,12 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
 (defn clamp
   "Clamp value to [min-val, max-val] range."
   ^double [^double value ^double min-val ^double max-val]
   (Math/min max-val (Math/max min-val value)))
 
 (defn- catmull-rom-segment
-  "Calculate Catmull-Rom spline segment between p1 and p2.
-   Uses p0 and p3 as control points for tangent calculation.
-   
-   The standard Catmull-Rom formula with tension τ = 0.5:
-   p(t) = 0.5 * [(2*p1) + (-p0+p2)*t + (2*p0-5*p1+4*p2-p3)*t² + (-p0+3*p1-3*p2+p3)*t³]
-   
-   Parameters:
-   - p0, p1, p2, p3: Four points [x y] for the spline segment
-   - t: Parameter in [0, 1] representing position between p1 and p2
-   
-   Returns [x y] interpolated point.
-   Note: Cannot use primitive type hints for >4 args in Clojure."
   [[x0' y0'] [x1' y1'] [x2' y2'] [x3' y3'] t]
   (let [t (double t)
         x0 (double x0') y0 (double y0')
@@ -41,7 +28,6 @@
         x3 (double x3') y3 (double y3')
         t2 (* t t)
         t3 (* t2 t)
-        ;; Catmull-Rom basis functions
         b0 (* 0.5 (+ (- t3) (* 2.0 t2) (- t)))
         b1 (* 0.5 (+ (* 3.0 t3) (* -5.0 t2) 2.0))
         b2 (* 0.5 (+ (* -3.0 t3) (* 4.0 t2) t))
@@ -64,11 +50,9 @@
   ^double [control-points ^double target-x]
   (let [n (long (count control-points))]
     (cond
-      ;; Single point - return its Y value
       (= n 1)
       (double (second (first control-points)))
       
-      ;; Two points - linear interpolation
       (= n 2)
       (let [[x0' y0'] (first control-points)
             [x1' y1'] (second control-points)
@@ -80,12 +64,10 @@
                 t-clamped (clamp t 0.0 1.0)]
             (+ y0 (* t-clamped (- y1 y0))))))
       
-      ;; Three or more points - Catmull-Rom spline
       :else
-      (let [;; Find the segment containing target-x
-            segment-idx (long (loop [i (long 0)]
+      (let [segment-idx (long (loop [i (long 0)]
                                 (if (>= i (dec n))
-                                  (- n 2) ;; Clamp to last segment
+                                  (- n 2)
                                   (let [pt-curr (nth control-points i)
                                         pt-next (nth control-points (inc i))
                                         x-curr (double (nth pt-curr 0))
@@ -93,8 +75,6 @@
                                     (if (and (>= target-x x-curr) (< target-x x-next))
                                       i
                                       (recur (inc i)))))))
-            ;; Get the four points for Catmull-Rom (p0, p1, p2, p3)
-            ;; For boundary segments, duplicate endpoints
             p0-idx (max 0 (dec segment-idx))
             p2-idx (min (dec n) (inc segment-idx))
             p3-idx (min (dec n) (+ segment-idx 2))
@@ -102,17 +82,13 @@
             p1 (nth control-points segment-idx)
             p2 (nth control-points p2-idx)
             p3 (nth control-points p3-idx)
-            ;; Calculate t parameter within segment
             x1 (double (nth p1 0))
             x2 (double (nth p2 0))
             t (if (== x1 x2)
                 0.0
                 (clamp (/ (- target-x x1) (- x2 x1)) 0.0 1.0))
-            ;; Interpolate
             result (catmull-rom-segment p0 p1 p2 p3 t)]
         (double (nth result 1))))))
-
-
 
 (defn generate-curve-lut
   "Generate 256-entry lookup table from NORMALIZED control points.
@@ -127,11 +103,8 @@
    Returns vector of 256 floats in [0.0, 1.0] range."
   [control-points]
   (if (or (nil? control-points) (empty? control-points))
-    ;; Default: identity mapping (normalized)
     (mapv (fn [i] (/ (double i) 255.0)) (range 256))
-    (let [;; Ensure we have valid endpoints
-          sorted-points (vec (sort-by first control-points))]
-      ;; Generate LUT - input is normalized 0.0-1.0, output is normalized
+    (let [sorted-points (vec (sort-by first control-points))]
       (mapv (fn [input]
               (let [normalized-input (/ (double input) 255.0)
                     y (interpolate-y-at-x sorted-points normalized-input)]
@@ -157,8 +130,6 @@
                      (and (at-corner? a 1.0) (at-corner? b 0.0))))
              false))))
 
-
-
 (defn sample-curve-for-display
   "Sample the curve at regular intervals for smooth rendering.
    
@@ -175,7 +146,6 @@
    (sample-curve-for-display control-points 256))
   ([control-points num-samples]
    (if (or (nil? control-points) (empty? control-points))
-     ;; Default: diagonal line (normalized)
      [[0.0 0.0] [1.0 1.0]]
      (let [sorted-points (vec (sort-by first control-points))
            num-samples-long (long num-samples)
@@ -186,4 +156,3 @@
                  [(clamp x 0.0 1.0)
                   (clamp y 0.0 1.0)]))
              (range num-samples-long))))))
-

@@ -20,8 +20,6 @@
 (defn- app-state [] (state/get-raw-state))
 
 (defn- with-rig!
-  "Lasers A, B and C at 10.0.0.1-3, B in Graphics, and a group of your own,
-   Balcony."
   []
   (events/write-state! #(-> %
                             (assoc :projectors
@@ -34,7 +32,6 @@
                                                                      :color "#123456"}))))
 
 (defn- top-to-bottom
-  "The ids of the nodes matching selector, top to bottom, without prefix."
   [selector prefix]
   (->> (ui/query-all selector)
        (map (fn [^Node n] [(second (ui/scene-bounds n)) (str/replace-first (ui/on-fx-thread #(.getId n)) prefix "")]))
@@ -111,7 +108,6 @@
   (let [robot (ui/robot)]
     (with-rig!)
     (ui/click! robot "#projectors-tab")
-    ;; The rows are under the cards: at 1200 × 800 the strip shows the cards
     (ui/scroll-into-view! "#rig-cell-graphics-a")
     (ui/click! robot "#rig-cell-graphics-a")
     (ui/wait-for! #(= [:graphics] (groups :a)))
@@ -123,21 +119,14 @@
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(= "□" (ui/node-text "#rig-cell-graphics-a")))))
 
-
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the boxes show
-;; the rig
-
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
 
 (defn- ticked
-  "Whether the check box selector finds is ticked, on the FX thread; nil
-   when there is none (ui/selected? says false for a missing node too)."
   [selector]
   (when-let [box (ui/query selector)]
     (ui/on-fx-thread #(.isSelected ^CheckBox box))))
 
 (defn- attempt!
-  "(act!), then wait for the show lock's new refusal of an event of type."
   [type act!]
   (let [before (notice-id)]
     (act!)
@@ -184,7 +173,6 @@
         (ui/click! robot "#zone-output-a .check-box")
         (ui/wait-for! #(= [:group-balcony] (groups :a)))
         (ui/wait-for! #(true? (ticked "#zone-output-a .check-box")))
-        ;; past the box's wait, which sends nothing
         (Thread/sleep (+ applied-value/settle-ms 100))
         (is (events/flush!))
         (is (= [:group-balcony] (groups :a)))

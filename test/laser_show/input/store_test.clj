@@ -27,7 +27,6 @@
       (is (= {[:midi 0 1] 0.25
               [:osc "/fader1"] 0.8}
              snapshot))
-      ;; Updating after snapshot doesn't mutate existing snapshot map
       (store/set-continuous-value! [:midi 0 1] 1.0)
       (is (= 0.25 (get snapshot [:midi 0 1])))
       (is (= 1.0 (store/get-continuous-value [:midi 0 1]))))))

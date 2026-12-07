@@ -15,11 +15,7 @@
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))
 
-
-;; The set-up question
-
 (defn- set-up-question
-  "rig-file/set-up-question for the open show's hardware on this rig."
   [context]
   (let [{:keys [hardware]} (fx/sub-ctx context subs/dialog-data :rig-report)]
     (rig-file/set-up-question {:projectors (fx/sub-val context :projectors)} hardware)))
@@ -79,11 +75,7 @@
                             :style-class ["button-primary"]
                             :on-action {:event/type :rig/set-up-from-show}}]}])}))
 
-
-;; The report
-
 (defn- report-inputs
-  "What match-report reads of the state."
   [state]
   {:projectors (:projectors state)
    :virtual-projectors (:virtual-projectors state)
@@ -110,7 +102,6 @@
   (rig-file/warning-count (fx/sub-ctx context report)))
 
 (defn- lasers-in-order
-  "{:id :name} of this rig's lasers, left to right."
   [state]
   (mapv (fn [id] {:id id :name (rig/projector-name state id)})
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
@@ -120,15 +111,12 @@
 (defn- count-text [n one many] (str n " " (if (= 1 n) one many)))
 
 (defn- names-text
-  "\"Beams\", \"Beams and Crowd 2\", \"A, B and C\"."
   [names]
   (if (< (count names) 2)
     (str/join names)
     (str (str/join ", " (butlast names)) " and " (last names))))
 
 (defn- owners-text
-  "\"2 cues\", \"1 effect cell\", \"2 cues, 1 effect cell and 1 show\": a
-   row's owners."
   [cues effect-cells shows]
   (names-text (cond-> []
                 (pos? cues) (conj (count-text cues "cue" "cues"))
@@ -139,7 +127,6 @@
   {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button-secondary"] :on-action event})
 
 (defn- report-row
-  "A ⚠ or ℹ line, and its buttons below it."
   [id mark text buttons]
   {:fx/type :v-box
    :spacing 4
@@ -167,10 +154,6 @@
                                      {:event/type :rig/choose-lasers :group-id group-id}))))))
 
 (defn- pin-row
-  "A laser that isn't here: the cues and shows pinned to it, or, when an effect cell
-   names it too, the cues and effect cells that reference it (a pattern's
-   reference is no cue playing there); Pin them to… and Send them to All
-   re-point every reference."
   [lasers {:keys [ref cues effect-cells shows] laser-name :name}]
   (let [l (id-text (rig/laser-of ref))
         n (+ cues (or effect-cells 0) (or shows 0))
@@ -266,7 +249,6 @@
                                          :default-button true
                                          :style-class ["button-primary"]
                                          :on-action {:event/type :ui/close-dialog :dialog-id :rig-report}}))}]}))
-
 
 (defn rig-report-dialog
   "The set-up question or the report, in its own window. Application-modal,

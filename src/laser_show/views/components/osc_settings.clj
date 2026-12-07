@@ -16,12 +16,7 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]))
 
-
-;; Status Indicator
-
-
 (defn- status-indicator
-  "Colored circle indicating status."
   [{:keys [status size]
     :or {size 8}}]
   (let [color (case status
@@ -32,23 +27,13 @@
      :radius (/ size 2)
      :fill color}))
 
-
-;; The Port field
-
-
 (defn- parse-port
-  "The port typed into the Port field, or nil unless it is 1-65535."
   [text]
   (let [port (parse-long (str/trim text))]
     (when (and port (<= 1 port 65535))
       port)))
 
-
-;; Address Mapping Row
-
-
 (defn- mapping-type-label
-  "Format mapping type for display."
   [mapping]
   (case (:type mapping)
     :control-change (str "CC " (:control mapping)
@@ -59,7 +44,6 @@
     "Unknown"))
 
 (defn- address-mapping-row
-  "Single address mapping row."
   [{:keys [address mapping]}]
   {:fx/type :h-box
    :spacing 8
@@ -87,10 +71,6 @@
                :on-action {:event/type :input/osc-remove-address-mapping
                            :address address}}]})
 
-
-;; OSC Settings Section
-
-
 (defn osc-settings-section
   "OSC configuration section for settings tab. The Port field shows the
    port the next Start listens on; the status, the one the server listens
@@ -112,8 +92,7 @@
                  "-fx-border-radius: 8; "
                  "-fx-border-width: 1;")
      :children
-     [;; Section Header
-      {:fx/type :h-box
+     [{:fx/type :h-box
        :spacing 8
        :alignment :center-left
        :children [{:fx/type :label
@@ -121,7 +100,6 @@
                    :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
                                "-fx-text-fill: " (css/text-primary) ";")}]}
       
-      ;; Server Status and Controls
       {:fx/type :v-box
        :spacing 8
        :children [{:fx/type :label
@@ -137,8 +115,6 @@
                                :id "osc-port-field"
                                :text (str port)
                                :pref-width 80
-                               ;; Listening, the server keeps its port: one
-                               ;; set now would wait for the next Start
                                :disable server-running?
                                :on-commit (fn [typed]
                                             (when-let [new-port (parse-port typed)]
@@ -152,9 +128,6 @@
                                          :text (if server-running?
                                                  "Stop listening for OSC messages"
                                                  "Listen for OSC messages on this port")}
-                               ;; No port: Start listens on the one set when
-                               ;; it is handled, which a click applies first
-                               ;; (the field loses focus)
                                :on-action {:event/type (if server-running?
                                                          :input/osc-stop-server
                                                          :input/osc-start-server)}}
@@ -174,7 +147,6 @@
                                                          "#4CAF50"
                                                          (css/text-muted)) ";")}]}]}]}
       
-      ;; Identify an input: what a control sends, binding nothing
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
@@ -183,7 +155,6 @@
                   {:fx/type identify-input/identify-input
                    :source :osc}]}
       
-      ;; Address Mappings
       {:fx/type :v-box
        :spacing 8
        :children [{:fx/type :h-box
@@ -203,7 +174,6 @@
                                :style "-fx-font-size: 10;"
                                :on-action {:event/type :input/osc-load-default-mappings}}]}
                   
-                  ;; Scrollable mapping list
                   {:fx/type :scroll-pane
                    :fit-to-width true
                    :pref-height 150

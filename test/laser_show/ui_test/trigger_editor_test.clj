@@ -31,13 +31,11 @@
                        (ui/window-titles))))
 
 (defn- behavior-shown
-  "The text the behaviour selector shows (on its button)."
   []
   (let [^ComboBox combo (ui/query "#trigger-behavior-selector")]
     (ui/on-fx-thread #(some-> ^ComboBoxListViewSkin (.getSkin combo) ^Labeled (.getDisplayNode) .getText))))
 
 (defn- behavior-choices
-  "The names of the behaviour selector's choices."
   []
   (let [^ComboBox combo (ui/query "#trigger-behavior-selector")]
     (ui/on-fx-thread #(mapv :name (.getItems combo)))))
@@ -50,7 +48,6 @@
                            :timestamp (System/currentTimeMillis)}))
 
 (deftest cell-trigger-editor-opens-and-closes-modal
-  ;; Open the modal through the same event used by production controls.
   (events/dispatch! {:event/type :ui/open-dialog
                      :dialog-id :trigger-editor
                      :data {:col 0 :row 0 :cell-mode :cue}})
@@ -72,7 +69,6 @@
   (ui/assert-no-node! "#trigger-editor-dialog"))
 
 (defn- fill-hex
-  "A region's background colour as #RRGGBB, with its CSS applied."
   [^Region region]
   (ui/on-fx-thread
    #(do (.applyCss region)
@@ -81,8 +77,6 @@
             (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c))))))))
 
 (defn- height-wanted-and-had
-  "The trigger editor's content: [its preferred height at its scene's width,
-   its scene's height]."
   []
   (let [^Region root (ui/query "#trigger-editor-dialog")]
     (ui/on-fx-thread
@@ -113,12 +107,6 @@
     (is (every? #(<= 11.5 % 12.5) (gaps)) "12 px between them, not touching")
     (is (= "#121212" (fill-hex dialog)) "the dialog's background, as before")
     (testing "its window fits it, whatever the platform's fonts and title bar"
-      ;; The scene is what the window has inside its title bar on every
-      ;; platform (headless has none), so the content must get its
-      ;; preferred height there. A window of a fixed height fits one
-      ;; platform's fonts and title bar, not every one's: in a 434-px
-      ;; window, with one binding, Windows' fonts wanted 408 px at 420
-      ;; wide, more than a title bar leaves.
       (is (fits-window?) (str "with a binding: " (height-wanted-and-had)))
       (events/write-state! update-in [:config :input :trigger-map] assoc
                            {:source :osc :id :r} {:type :trigger-cue :target [0 0] :behavior :follow}
@@ -205,9 +193,6 @@
     (ui/wait-for! #(= while-held (behavior-shown)))
     (is (= while-held (behavior-shown)))))
 
-
-;; One learn attempt, the behaviour shown (reactivity plan 24, case 4)
-
 (defn- app-state [] (state/get-raw-state))
 (defn- attempt [] (learn-attempt/active-learn (app-state)))
 (defn- undo-count [] (count (get-in (app-state) [:history :undo-stack])))
@@ -217,9 +202,6 @@
                            :timestamp (System/currentTimeMillis)}))
 
 (defn- with-held-captures
-  "(f release!): while f runs, a learn attempt's waiter that has caught an
-   input (input.learn/wait-for-capture) holds it, at most 5 s, until
-   release! is called."
   [f]
   (let [gate (promise)
         wait learn/wait-for-capture]

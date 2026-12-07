@@ -40,7 +40,6 @@
    :enabled? true :zone-groups [:all] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- with-unresolvable
-  "Run f with host failing to resolve, as a DNS lookup would."
   [host f]
   (let [resolve! @#'idn-driver/target-address!]
     (with-redefs-fn {#'idn-driver/target-address! (fn [engine]
@@ -79,9 +78,6 @@
         (ui/assert-text! "#streaming-status-label" "Not streaming")))))
 
 (deftest ^:os-specific status-bar-labels-are-never-cut-off-test
-  ;; At 1200 px in dev mode, with two projectors streaming at different rates
-  ;; and three failing, the output summary ("60.4–60.7 fps · 3 errors") took
-  ;; the bar past its width, and every label was cut off ("Ba…", "Effec…")
   (with-redefs [dev-config/dev-mode? (constantly true)]
     (app/start-test!)
     (ui/sync-fx!)
@@ -212,19 +208,6 @@
     (ui/focus! robot "#projector-host-field")
     (ui/wait-for! #(= 25000 (rate)))))
 
-;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml); it failed
-;; there in all 3 runs since 2026-11-23 (21.4, 22.5 and 23.1 fps) and passes
-;; on Windows, Linux and locally. A 1 001-sample frame at 25 000 pts/s scans
-;; for 40 ms and the engine sends up to 60 frames a second, so the card
-;; should say about 25 fps. Those runs took :draw-fps from each frame's
-;; max(send interval, frame duration), smoothed, so a send more than 40 ms
-;; after the one before lowered it. streaming-engine/update-stats now smooths
-;; the two apart and takes the larger (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
-;; Round 2): 25 fps while the sends average under 40 ms apart, which a macOS
-;; CI run would have to show before the tag goes. Sends further apart than
-;; that (at background priority, `taskpolicy -b`, they were) make the sends,
-;; not the scan, the limit, and the card rightly doesn't say "limited by scan
-;; rate".
 (deftest ^:flaky-mac projector-status-says-when-the-scan-rate-limits-the-fps-test
   (let [robot (ui/robot)
         lit (vec (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
@@ -241,11 +224,7 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-a")))))))
 
-
-;; The LOW FPS chip (zones plan Z3, 05 §7)
-
 (defn- circle-cue
-  "One circle of n points (a dark one and n - 1 lit), to target."
   [n target]
   {:destination-zone {:zone-group-id :all}
    :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []

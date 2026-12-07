@@ -12,7 +12,6 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.dialogs.common :as common]))
 
-
 (defn- label
   ([id text classes] (label id text classes nil))
   ([id text classes width]
@@ -23,10 +22,6 @@
 (defn- tip [desc text]
   (cond-> desc
     (seq text) (assoc :tooltip {:fx/type :tooltip :text text})))
-
-
-;; Source
-
 
 (defn- source-text [{:keys [source reading? library]}]
   (let [{:keys [kind path]} source
@@ -66,19 +61,12 @@
        error (conj (assoc (label "rekordbox-import-error" error ["rk-error"])
                           :wrap-text true :min-height :use-pref-size)))}))
 
-
-;; Playlists
-
-
 (defn- playlist-node-id [id]
   (if (vector? id)
     (str "rekordbox-history-" (second id))
     (str "rekordbox-playlist-" id)))
 
 (defn- playlist-entry
-  "A folder's or the History heading's label, or a playlist's button,
-   indented by its depth (on a box around it: the stylesheets' padding
-   would win over the control's own)."
   [{:keys [id name depth folder? heading? count selected?]}]
   {:fx/type :h-box
    :padding {:left (* 14 depth)}
@@ -110,10 +98,6 @@
                            :children (if (seq entries)
                                        (mapv playlist-entry entries)
                                        [(label nil "No library read yet." ["rk-placeholder"])])}}]}))
-
-
-;; Rows
-
 
 (def ^:private columns
   [[:number "#" 28] [:title "Title" 190] [:artist "Artist" 120] [:bpm "BPM" 58] [:length "Length" 52]
@@ -198,15 +182,9 @@
                  :content {:fx/type :v-box
                            :children (into [(header-row)]
                                            (if (seq rows)
-                                             ;; Keyed by playlist: a new playlist's rows are new
-                                             ;; controls, so no combo carries an old row's value
                                              (map #(assoc (import-row %) :fx/key [playlist-id (:index %)]) rows)
                                              [(assoc (label "rekordbox-import-placeholder" placeholder ["rk-placeholder"])
                                                      :padding 8)]))}}]}))
-
-
-;; Sync
-
 
 (def ^:private scheme-texts
   [[:hour-per-track "Timecode: one hour per track"]
@@ -272,10 +250,6 @@
                                 :on-action {:event/type :rekordbox-import/copy-offset-list}}
                                "Each track's TC start and title, to type into your timecode program.")]))}]}))
 
-
-;; The dialog
-
-
 (defn- footer [{:keys [fx/context]}]
   (let [{:keys [text can-apply?]} (fx/sub-ctx context subs/rekordbox-import-summary)]
     {:fx/type :h-box
@@ -307,8 +281,6 @@
               {:fx/type :h-box
                :spacing 10
                :v-box/vgrow :always
-               ;; A component's own :h-box/hgrow isn't its parent's to read:
-               ;; the stack pane grows, and the rows fill it
                :children [{:fx/type playlists-pane}
                           {:fx/type :stack-pane
                            :h-box/hgrow :always

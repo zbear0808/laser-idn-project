@@ -18,13 +18,10 @@
             [laser-show.test-support.rigs :as rigs]))
 
 (defn- frame
-  "n lit points on a circle, a frame of its own."
   [n]
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0])) (range n)))
 
 (defn- cues
-  "10 cues, each with All, zone (zone-of c) and the union of two zones,
-   every frame 1,000 points and an object of its own."
   [zone-of]
   (vec (for [c (range 10)]
          {:cell [c 0]
@@ -33,7 +30,6 @@
                         (targets/normalize-target [(zone-of c) (zone-of (inc c))]) (frame 1000)}})))
 
 (defn- micros
-  "The median and the mean, in µs, of runs of (f) after warm-up runs."
   [f warm-up runs]
   (dotimes [_ warm-up] (f))
   (let [ns (vec (sort (for [_ (range runs)]
@@ -44,7 +40,6 @@
      :mean (/ (reduce + ns) (* 1e3 runs))}))
 
 (defn- probe!
-  "Time state's routing under map-id with the cues zone-of makes; print it."
   [label state map-id zone-of]
   (let [inputs (rig/routing-inputs state map-id)
         r (rig/routing inputs)

@@ -24,8 +24,6 @@
 (defn- learning-target [] (learn-attempt/learning-target (state/get-raw-state)))
 
 (defn- start-learn!
-  "A learn's Start for target-action, from the show open now, as a view
-   sends it."
   [target-action & {:as opts}]
   (events/dispatch! (merge {:event/type :input/start-learn :target-action target-action
                             :document-id (h/document-id (state/get-raw-state))}
@@ -34,9 +32,6 @@
 (def ^:dynamic ^:private *key-edges* nil)
 
 (defn- with-input-mapper [test]
-  ;; start-test! mounts the real UI without hardware or the input mapper.
-  ;; Observe the router alongside the mapper: silence (and exactly one edge)
-  ;; can't always be inferred from an action's final state.
   (let [edges (atom [])]
     (input-mapper/set-dispatch-fn! events/dispatch!)
     (input-mapper/start-mapper!)
@@ -45,7 +40,6 @@
       (binding [*key-edges* edges] (test))
       (finally
         (when (learning-target)
-          ;; End the waiting learn, including when a test failed.
           (events/dispatch! (merge {:event/type :input/cancel-learn}
                                    (select-keys (learn-attempt/active-learn (state/get-raw-state)) [:learn-id :document-id])))
           (events/flush!))
@@ -64,15 +58,12 @@
 (defn- main-robot! [] (ui/focus! (ui/robot) "#main-layout"))
 
 (defn- fire-key!
-  "Fire one edge at the focused node. This can model OS repeat or an Alt
-   flag appearing on key-up, neither of which needs a real OS keyboard."
   [selector event-type code & {:keys [alt?]}]
   (let [node (ui/query selector)]
     (ui/on-fx-thread #(Event/fireEvent node (KeyEvent. event-type "" "" code false false (boolean alt?) false))))
   (ui/sync-fx!))
 
 (defn- while-held!
-  "Run f between the robot's physical key down and key up, even on failure."
   [^FxRobot robot code f]
   (let [codes (into-array KeyCode [code])]
     (.press robot codes)
@@ -127,8 +118,6 @@
     (is (empty? @*key-edges*) "unbound Space reaches Play/Stop without entering the router")))
 
 (deftest bound-space-overrides-play-stop-test
-  ;; A cue would itself start the transport. A map pad lets us see both
-  ;; effects independently: its map changes, but the transport stays stopped.
   (bind! :space {:type :zone-map :target :map/odd-even})
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
   (ui/assert-text! "#zone-map-chip-left-right" "● Left / Right")
@@ -150,7 +139,6 @@
     (is (empty? @*key-edges*))))
 
 (deftest escape-always-stops-test
-  ;; Even a project with a stale Escape binding can't take over the panic key.
   (bind! :escape {:type :trigger-cue :target [0 0]})
   (let [robot (ui/robot)]
     (doseq [selector ["#main-layout" "#bpm-input"]]
@@ -186,8 +174,6 @@
   (events/write-state! assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[1 0]])
   (main-robot!)
   (let [window (ui/main-window)
-        ;; Deliver the native peer's focus notification on the FX thread.
-        ;; Headless Glass has no desktop application to take the focus.
         focus! (fn [gained?]
                  (ui/on-fx-thread #(.changedFocused (WindowHelper/getPeerListener window) gained?
                                                     (if gained? FocusCause/ACTIVATED FocusCause/DEACTIVATED)))
@@ -201,7 +187,6 @@
       (is (false? (ui/on-fx-thread #(.isFocused window))))
       (ui/wait-for! #(and (nil? (cue [0 0])) (nil? (at :vibe-runtime :held :hit))))
       (finally (focus! true)))
-    ;; The OS can still send a late key up after the window regains focus.
     (doseq [code [KeyCode/H KeyCode/J]] (fire-key! "#main-layout" KeyEvent/KEY_RELEASED code))
     (is (= {[:h :pressed] 1 [:j :pressed] 1 [:h :released] 1 [:j :released] 1}
            (frequencies @*key-edges*)))))
@@ -222,7 +207,6 @@
       (while-held! robot KeyCode/J
                    (fn []
                      (ui/wait-for! #(= momentary (binding-for :j)))
-                     ;; Learn has completed but this is still the learning press.
                      (fire-key! "#trigger-editor-dialog" KeyEvent/KEY_PRESSED KeyCode/J)))
       (is (events/flush!))
       (is (= [[:j :pressed]] @*key-edges*) "neither its repeat nor its release belongs to the new binding")
@@ -279,7 +263,6 @@
     (is (empty? @*key-edges*) "Space remained a menu shortcut")))
 
 (deftest bound-key-works-in-the-timeline-window-test
-  ;; A definition is a binding even without an entry in the trigger map.
   (events/write-state! assoc-in [:triggers :definitions :hold-square]
                        {:match {:source :keyboard :id :h} :behavior :momentary
                         :action {:type :trigger-cue :target [1 0]}})
@@ -299,8 +282,6 @@
 
 (deftest timeline-window-keeps-its-own-space-test
   (bind! :space {:type :trigger-cue :target [1 0]})
-  ;; A label has no Space handling of its own: this is the timeline window's
-  ;; fallback Play shortcut. The editor plays its show, not the bound A2.
   (let [id (show-editor/new-show-from-cue! 0 0)
         robot (ui/focus! (ui/robot) "#timeline-readout")]
     (ui/press! robot KeyCode/SPACE)
@@ -311,7 +292,6 @@
 
 (deftest focused-step-grid-keeps-its-space-test
   (bind! :space {:type :trigger-cue :target [1 0]})
-  ;; A1 has no pattern: its first, as the Pattern chip asks for it
   (events/dispatch! {:event/type :step-grid/open
                      :target {:domain :cue-zone-patterns :entity-key [0 0]}
                      :create-first? true})
@@ -336,8 +316,6 @@
                                 [:rig-report {:mode :report :file "friday.zip" :hardware {} :chains {} :pins {}} "#rig-report-title"]
                                 [:about {} "#about-title"]]]
       (testing (name id)
-        ;; The question dialogs open only from the handlers that ask
-        ;; (events/handlers/ui.clj handler-owned): each is written as one would
         (events/write-state! update-in [:ui :dialogs id] merge data {:open? true})
         (ui/focus! robot selector)
         (ui/press! robot KeyCode/J)

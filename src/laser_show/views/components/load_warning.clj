@@ -17,9 +17,6 @@
         groups (reverse (map #(apply str (reverse %)) (partition-all 3 (reverse digits))))]
     (str (when (neg? n) "-") (str/join "," groups))))
 
-
-;; The toolbar's chip
-
 (defn low-fps-text
   "\"LOW FPS · Laser R 14 fps\", the lowest of lows (subs/low-fps-projectors),
    with \" +1\" for each other low laser; nil when none is low."
@@ -36,9 +33,6 @@
                            (str laser ": " fps " fps (minimum " min-fps ")"
                                 (when (pos? (or reduced-pct 0)) (str " · −" reduced-pct "% pts"))))
                          ["Click to see it."])))
-
-
-;; A rig card's load
 
 (defn load-note-text
   "What the guard did, for a card (subs/projector-load: {:load :low?}): the
@@ -57,9 +51,6 @@
                         (pos? (or dim-pct 0)) (conj (str "−" dim-pct "% bright")))))))
 
 (defn- metered
-  "The points the meter counts: what the laser draws when its projector
-   effects changed the count (:effect-points, Decimate in its calibration
-   chain: Q-D-1 B), else what it is asked for (Q-Z3-4 A)."
   [{:keys [points-in effect-points]}]
   (or effect-points points-in))
 
@@ -90,23 +81,12 @@
   (str (grouped (metered load)) " points a frame. " (grouped budget) " fit " min-fps " fps at "
        (grouped scan-rate) " pts/s"))
 
-
-;; A cue too heavy for a laser (subs/cue-warning)
-
 (defn- kpps
-  "25000 as \"25\", 27500 as \"27.5\"."
   [scan-rate]
   (let [k (/ (double scan-rate) 1000.0)]
     (if (== k (Math/rint k)) (str (long k)) (str k))))
 
 (defn- decimate-advice
-  "What the line and the tooltip say when the laser's Decimate keeps the
-   cue's count (Q-D-4 B), from :decimate, the settings to suggest, whole
-   numbers that work (routing.compose/cue-warnings): \"Laser C's Decimate
-   keeps ~830 points: set its scan rate to Laser C's 12 kpps, or lower
-   Laser C's minimum.\"; \"27 kpps\" alone for a 27.5 kpps laser, as 27 isn't
-   its own; \"raise its target fps to 23\" for a target under the minimum;
-   both joined by \"and\"."
   [{:keys [laser points scan-rate decimate]}]
   (let [{:keys [kpps fps]} decimate]
     (str laser "'s Decimate keeps ~" (grouped points) " points: "

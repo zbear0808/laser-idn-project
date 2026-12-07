@@ -19,14 +19,11 @@
   (:require [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]))
 
-
 (def drag-threshold-px
   "Movement below this is a click, not a drag."
   3.0)
 
-
 (defn- row-at
-  "[idx row] at canvas y, or nil."
   [view y]
   (layout/row-at (:rows view) view y))
 
@@ -35,10 +32,7 @@
                   (- (double y) (double (:y origin))))
       drag-threshold-px))
 
-
 (defn- range-start
-  "A range gesture on row's lane (a take row's, or a track row's main
-   lane) from the pressed beat."
   [base hit pointer view]
   (let [row (:row hit)
         lane? (= :take (:kind row))]
@@ -92,8 +86,6 @@
                  (case edge
                    :left {:kind :trim-start :original (model/clip-start item)}
                    :right {:kind :trim-end :original (model/clip-end item)}
-                   ;; Drag the clips selected after this press, always
-                   ;; including the pressed one
                    {:kind :move
                     :clip-ids (if (or selected? shift? shortcut?)
                                 (conj selection id)
@@ -110,20 +102,15 @@
         (:lane :empty)
         (assoc base :kind :marquee :additive? (boolean (or shift? shortcut?)))
 
-        ;; Scrubbing the ruler moves the cursor (and a playing timeline)
         :ruler
         (assoc base :kind :scrub :beat (max 0.0 (double (:beat hit))))
 
-        ;; Dragging the end marker sets an explicit length
         :end
         (assoc base :kind :end :original (:beat hit))
 
         nil))))
 
-
 (defn- marquee-ids
-  "Clips (top-level, on the rows between the two y's) whose span intersects
-   the beats between the two x's."
   [{:keys [origin]} {:keys [x y]} view]
   (let [[b0 b1] (sort [(layout/x->beat view (:x origin)) (layout/x->beat view x)])
         [y0 y1] (sort [(double (:y origin)) (double y)])
@@ -138,7 +125,6 @@
                             (and (< s b1) (> e b0)))))
                 (map :id))
           (range first-row (inc last-row)))))
-
 
 (defn update
   "Follow the pointer. Sets :moved? once past the drag threshold and :op to
@@ -156,8 +142,6 @@
         g
         (case (:kind g)
           :move
-          ;; One clip dropped on another row lands on that row's lane: a
-          ;; track row's main lane, or a take row's take (any track's)
           (let [[row-idx row] (row-at view (:y pointer))
                 land (when (and (= 1 (count (:clip-ids g)))
                                 (some? row-idx)
@@ -181,7 +165,6 @@
                    (assoc g :range {:track-id (:track-id g) :take-id (:take-id g)
                                     :start (min a b) :end (max a b)}))
           g))))))
-
 
 (defn finish
   "End the gesture on release. Returns {:op op} for an edit, {:select {...}}
@@ -223,12 +206,10 @@
 
       :else nil)))
 
-
 (defn cancel
   "Abandon the gesture (Escape). Nothing is committed."
   [_gesture]
   nil)
-
 
 (defn preview
   "The cue as it would be if the gesture were released now, its loop kept
@@ -237,7 +218,6 @@
   (if-let [op (and (:moved? gesture) (:op gesture))]
     (model/loop-inside cue (model/apply-op cue op opts))
     cue))
-
 
 (defn marquee-rect
   "[x y w h] of the marquee being dragged, or nil."

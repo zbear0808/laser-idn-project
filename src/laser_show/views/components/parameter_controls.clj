@@ -41,10 +41,6 @@
            [javafx.scene.control ColorPicker]
            [javafx.scene.paint Color]))
 
-
-;; Parameter Spec Conversion
-
-
 (defn params-vector->map
   "Convert effect/preset parameters from vector format (registry) to map format (UI).
    
@@ -57,10 +53,6 @@
    are (a zone pattern has 13)."
   [params-vector]
   (apply array-map (mapcat (juxt :key identity) params-vector)))
-
-
-;; Basic Parameter Controls
-
 
 (defn number-field
   "The text field beside a numeric parameter's slider, showing text. On
@@ -123,9 +115,6 @@
    - :label-width - Optional label width (default 80)"
   [{:keys [param-key param-spec current-value on-change-event on-text-event label-width]}]
   (let [{:keys [min max label]} param-spec
-        ;; Defensive: extract static value if passed a modulator config map
-        ;; This shouldn't happen in normal operation (keyframes normalize params),
-        ;; but protects against edge cases that would cause ClassCastException
         value (cond
                 (number? current-value) current-value
                 (reg/modulated? current-value) (reg/get-static-value current-value (:default param-spec))
@@ -140,9 +129,6 @@
                  :text display-label
                  :pref-width label-w
                  :style-class ["label-secondary"]}
-                ;; A drag is one press, one undo step (reactivity plan 16):
-                ;; gesture/slider sends its changes; after one the app refused
-                ;; (the show lock), it shows the value that applies (applied-value)
                 {:fx/type applied-value/applied-control
                  :property :value
                  :address [on-change-event param-key]
@@ -205,7 +191,6 @@
                  :property :value
                  :address [on-change-event param-key]
                  :value value
-                 ;; no choice (the items changed under it) is no edit
                  :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
                  :desc {:fx/type :combo-box
                         :id (or id (str "param-" (name param-key) "-choice"))
@@ -263,14 +248,10 @@
       1.0)))
 
 (defn- normalized-color
-  "The colour of red, green and blue, as color-channel shows each."
   ^Color [red green blue]
   (Color/color (color-channel red) (color-channel green) (color-channel blue)))
 
 (defn- send-picked-color!
-  "A colour picker's action, its user's pick (a square of its palette, or
-   Use or Save in its custom colour dialog): event with the picker's colour
-   as plain data, :color [red green blue], read here on the FX thread."
   [event ^ActionEvent e]
   (let [^Color c (.getValue ^ColorPicker (.getSource e))]
     (when c
@@ -322,20 +303,11 @@
                :event on-change-event
                :pref-width 100}]})
 
-
-;; Refs: where a zone pattern moves pictures (zones plan Z5)
-
-
 (defn- send-value!
-  "on-change-event with param-key and the value v. A click's event map would
-   carry :fx/event, which :chain/update-param reads before :value, so a menu
-   item or a × sends it from a function."
   [on-change-event param-key v]
   (events/dispatch! (assoc on-change-event :param-key param-key :value v)))
 
 (defn- ref-menu-items
-  "The Target menu's rows (target-control/menu-model) as menu items, a
-   click calling (on-pick target)."
   [rows on-pick]
   (into []
         (keep (fn [{:keys [kind text checked? target]}]
@@ -498,10 +470,6 @@
                                                     :on-action (fn [_] (send! (if in? (filterv #(not= id %) ids) (conj ids id))))}))
                                                maps)})}]}))
 
-
-;; A step grid's steps (zones plan Z6)
-
-
 (defn step-count-text
   "How many steps a step grid has, as the numeric list says it: \"8
    steps\", \"1 step\", \"No steps yet\"."
@@ -536,10 +504,6 @@
                :style-class ["button-secondary"]
                :on-action {:event/type :step-grid/open
                            :target (select-keys on-change-event [:domain :entity-key :effect-instance-id])}}]})
-
-
-;; Parameter Control Router
-
 
 (defn param-control
   "Render appropriate control based on parameter type.
@@ -587,7 +551,6 @@
                       :param-spec param-spec
                       :current-value (:current-value props)
                       :on-change-event (:on-change-event props)}
-    ;; Default: numeric slider (:float, :int, or unspecified)
     {:fx/type param-slider
      :param-key (:param-key props)
      :param-spec param-spec
@@ -595,10 +558,6 @@
      :on-change-event (:on-change-event props)
      :on-text-event (:on-text-event props)
      :label-width (:label-width props)}))
-
-
-;; Parameter List Component
-
 
 (defn param-controls-list
   "Render a list of parameter controls for all parameters in a params-map.

@@ -39,9 +39,6 @@
 (def ^:private label-w 150.0)
 (def ^:private numbers-h 18.0)
 
-
-;; The keys (08 §7)
-
 (defn key-event
   "The event a key pressed on the grid at target sends, or nil: the arrows
    move the cursor, Shift+← and Shift+→ rotate every row a step earlier or
@@ -72,16 +69,11 @@
               nil))))
 
 (defn- on-key
-  "The grid's key handler: the key's event (key-event), the key consumed so
-   Space presses no button and the arrows move no focus."
   [target]
   (fn [^KeyEvent e]
     (when-let [event (key-event (.getCode e) {:shift? (.isShiftDown e) :shortcut? (.isShortcutDown e)} target)]
       (.consume e)
       (events/dispatch! event))))
-
-
-;; Beats and bars (S-6)
 
 (defn beat-lines
   "The steps a line goes before: {step :beat or :bar}, a beat every rate
@@ -102,9 +94,6 @@
                              (zero? (mod d r)) [k :beat]))))
               (range 1 len)))
       {})))
-
-
-;; The grid body
 
 (defn- cell
   [row step lit? cursor?]
@@ -130,26 +119,15 @@
    :style-class [(if (= :bar kind) "step-grid-bar-line" "step-grid-beat-line")]})
 
 (defn- body-cell
-  "The [row step] of the grid body node under mouse event e, by the body's
-   own coordinates and the rows × length its user data says it shows; nil
-   outside."
   [^Node node ^MouseEvent e]
   (let [{:keys [rows length]} (.getUserData node)]
     (step-grid/cell-at (.getX e) (.getY e) cell-w cell-h rows length)))
 
 (defn- paint-end-event
-  "The end of a captured press (its release, the body's blur or its
-   disposal): its ids and why, no cell."
   [{:keys [gesture-id address]} reason]
   (assoc address :event/type :step-grid/paint-end :history/gesture-id gesture-id :reason reason))
 
 (defn- body-pressed!
-  "A press on the grid body: it takes the focus (consumed: the scroll pane
-   around the grid would take the focus the grid's keys need). A primary
-   press on a cell (a popup trigger too: the body has no menu, and every
-   headless robot press is one) is a new press: its id
-   (gesture/capture!, with the session and target the body shows now) and
-   its start on that cell."
   [^MouseEvent e]
   (let [^Node node (.getSource e)]
     (.requestFocus node)
@@ -164,9 +142,6 @@
                                    :history/gesture-id gesture-id :row row :step step)))))))
 
 (defn- body-dragged!
-  "The captured press dragged onto another cell of the grid: it paints on.
-   Nothing for the cell it last sent, outside the grid, or with no press:
-   moving within a cell sends no event."
   [^MouseEvent e]
   (let [^Node node (.getSource e)]
     (when-let [{:keys [gesture-id address last-cell]} (gesture/capture node)]
@@ -178,7 +153,6 @@
                                      :history/gesture-id gesture-id :row row :step step))))))))
 
 (defn- body-released!
-  "A primary release ends the captured press, wherever the mouse is."
   [^MouseEvent e]
   (when (= MouseButton/PRIMARY (.getButton e))
     (gesture/finish! (.getSource e) nil :release)))
@@ -212,17 +186,11 @@
                       (for [r (range n)
                             k (range length)]
                         (cell r k (contains? (nth lit k) (:ref (nth rows r))) (and (= r cr) (= k cs)))))}
-     ;; The grid has the keys when the window opens
      {:on-created (fn [^Node node]
                     (keys/claim-keys! node #{:left :right :up :down :space :enter :delete :back_space :home :end})
                     (Platform/runLater #(.requestFocus node)))})))
 
-
-;; The playhead (08 §7, invariant 7): from the snapshot only
-
 (defn- playing-step
-  "The step the pattern id is on in the newest tick, while it is fresh;
-   nil while it doesn't play (its cue stopped, its cell off)."
   [snapshot id]
   (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
     (get-in snapshot [:zone-steps id])))
@@ -291,13 +259,7 @@
             :user-data {:id id :length length}
             :style-class ["label" "zone-pattern-now"]}}))
 
-
-;; The rows and the step numbers
-
 (defn- ref-items
-  "The Target menu's :pattern rows (Every laser left out: it can't be a
-   row), a row already in the grid ticked and off, a click on another sending
-   (event ref)."
   [menu-rows rows event]
   (into []
         (keep (fn [{:keys [kind text checked? target]}]
@@ -313,8 +275,6 @@
         menu-rows))
 
 (defn- row-menu
-  "A row's menu (08 §7): Change ▸, Move up, Move down, Fill every step,
-   Every 2nd, Every 4th, Clear row, Remove row."
   [target ref menu-rows rows]
   (let [ev (fn [type & {:as more}] (merge {:event/type type :target target :row ref} more))]
     {:fx/type :context-menu
@@ -384,9 +344,6 @@
                                               {:fx/type :menu-item :text "Light every row"
                                                :on-action {:event/type :step-grid/fill-step :target target :step k}}]}}))}))
 
-
-;; The toolbar
-
 (def ^:private start-names
   {:alternate "Alternate" :chase "Chase" :ping-pong "Ping-pong" :random "Random" :center-out "Center-out" :all-on "All on"})
 
@@ -413,10 +370,6 @@
   {:fx/type :label :text text :min-width :use-pref-size :style-class ["label-secondary"]})
 
 (defn- control-keys
-  "What the window's parameter controls send with each edit: its pattern
-   ({:domain :entity-key :effect-instance-id}) and the window, so the
-   pipeline edits that pattern where it is now, and nothing once the
-   window shows another (events.handlers.step-grid/wrap-step-grid-control-target)."
   [target]
   (assoc (select-keys target [:domain :entity-key :effect-instance-id]) :dialog-id :step-grid-editor))
 
@@ -433,8 +386,6 @@
                :params-map (param-controls/params-vector->map zone-patterns/pattern-parameters)
                :on-change-event (assoc keys :event/type :chain/update-param)
                :on-text-event (assoc keys :event/type :chain/update-param-from-text)
-               ;; The window's pattern: the modulators' field edits name it too
-               ;; (reactivity plan 07)
                :modulator-event-base keys}
         ev (fn [type & {:as more}] (merge {:event/type type :target target} more))]
     {:fx/type :v-box

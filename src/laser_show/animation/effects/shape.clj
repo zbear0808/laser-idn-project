@@ -5,7 +5,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
 (defn- scale-xf [time-ms bpm params ctx]
   (let [clamp? (:clamp-after? ctx true)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
@@ -68,9 +67,6 @@
           [(* 0.5 (+ min-x max-x)) (* 0.5 (+ min-y max-y))])))))
 
 (defn- smart-size-xf
-  "Scale around the frame's content (content-center) instead of the origin.
-   The centre needs the whole frame, so each pass buffers its points and
-   emits them scaled when it completes, as Decimate does."
   [time-ms bpm params ctx]
   (let [clamp? (:clamp-after? ctx true)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
@@ -85,8 +81,6 @@
                  cx (double cx)
                  cy (double cy)]
              (vreset! points (transient []))
-             ;; A loop, not reduce-kv, which boxes each index; stops at a
-             ;; reduced as reduce-kv does
              (rf (let [n (count frame)]
                    (loop [idx 0 acc result]
                      (if (< idx n)
@@ -201,16 +195,7 @@
              :default-mode :visual}
   :apply-transducer rotation-xf})
 
-
 (defn- corner-pin-xf
-  "Maps the unit square [-1,1]x[-1,1] to a quadrilateral defined by four corners.
-   Uses bilinear interpolation for the mapping.
-   
-   Corner positions:
-   - tl (top-left): maps from (-1, 1)
-   - tr (top-right): maps from (1, 1)
-   - bl (bottom-left): maps from (-1, -1)
-   - br (bottom-right): maps from (1, -1)"
   [time-ms bpm params ctx]
   (let [clamp? (:clamp-after? ctx true)
         get-tl-x (effects/make-param-resolver :tl-x params time-ms bpm ctx)
@@ -229,11 +214,8 @@
              tr-x (effects/at get-tr-x x y idx) tr-y (effects/at get-tr-y x y idx)
              bl-x (effects/at get-bl-x x y idx) bl-y (effects/at get-bl-y x y idx)
              br-x (effects/at get-br-x x y idx) br-y (effects/at get-br-y x y idx)
-             ;; Convert from [-1,1] to [0,1] for interpolation
-             u (/ (+ x 1.0) 2.0)  ; 0 at left, 1 at right
-             v (/ (+ y 1.0) 2.0)  ; 0 at bottom, 1 at top
-             ;; Bilinear interpolation
-             ;; P = (1-u)(1-v)*BL + u*(1-v)*BR + (1-u)*v*TL + u*v*TR
+             u (/ (+ x 1.0) 2.0)
+             v (/ (+ y 1.0) 2.0)
              one-minus-u (- 1.0 u)
              one-minus-v (- 1.0 v)
              new-x (+ (* one-minus-u one-minus-v bl-x)
@@ -250,7 +232,7 @@
  {:id :corner-pin
   :transforms-xy? true
   :name "Corner Pin"
-  :category #{:shape :calibration}  ;; Available in both shape effects and projector calibration
+  :category #{:shape :calibration}
   :timing :static
   :parameters [{:key :tl-x
                 :label "Top-Left X"
@@ -307,7 +289,6 @@
                        :br [:br-x :br-y]}
              :default-mode :visual}
   :apply-transducer corner-pin-xf})
-
 
 (defn- lens-distortion-xf [time-ms bpm params ctx]
   (let [clamp? (:clamp-after? ctx true)

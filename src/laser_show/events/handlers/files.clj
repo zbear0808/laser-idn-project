@@ -8,15 +8,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]))
 
-
 (defn- handle-project-mark-clean
-  "Mark project as saved: the current document becomes the saved baseline.
-   With :file-path, the file a save has just written and checked (the
-   :project/save effect dispatches this only then), which becomes the
-   project's file (persistent/mark-saved) and goes first in recent.edn
-   (h/remember-recent). Then :then, when given: the event
-   that waited for the save (the unsaved-changes dialog's New, Open or
-   Exit)."
   [{:keys [state file-path then] :as event}]
   (let [now (h/current-time-ms event)]
     (cond-> {:state (if file-path
@@ -24,15 +16,8 @@
                       (-> state
                           history/mark-clean
                           (assoc-in [:project :last-saved] now)))}
-      ;; Before :dispatch, which runs inline: Exit's then would end the
-      ;; app first, and a parked Open's own remember would come before
-      ;; this one, putting the saved show first
       file-path (h/remember-recent state file-path)
       then (assoc :dispatch then))))
-
-
-;; Public API
-
 
 (defn handle
   "Dispatch project events to their handlers.
@@ -42,5 +27,4 @@
   (case type
     :project/mark-clean (handle-project-mark-clean event)
     
-    ;; Unknown event in this domain
     {}))

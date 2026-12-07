@@ -18,7 +18,6 @@
 (defn- backend [result] (get-in (:state result) [:backend :djlink]))
 
 (defn- enabled
-  "base with the connection switched on: [state session]."
   []
   (let [r (run base {:event/type :djlink/set-enabled :enabled? true})]
     [(:state r) (get-in r [:djlink/start :session])]))
@@ -152,8 +151,6 @@
       (is (some? (:djlink/start result))))))
 
 (deftest deck-track-finds-its-show-test
-  ;; deck-show unstubbed: the rekordbox matcher over the show library
-  ;; ([:chains :shows]), as a deck loading a track meets it
   (let [[on session] (enabled)
         opener (random-uuid)
         radio (random-uuid)
@@ -172,17 +169,12 @@
         (is (nil? (get-in (backend r) [:decks 1 :show-id])))
         (is (nil? (:driving (backend r))))))))
 
-;; Re-matching when the library changes (rekordbox plan R5)
-
 (defn- pipeline-run
-  "Run event through the whole pipeline: [state' effects]."
   [state event]
   (let [effects (events/handle-event-pipeline (assoc event :state state))]
     [(or (:state effects) state) effects]))
 
 (defn- loaded
-  "The connection on with Strobe playing on deck 1 (the master), library
-   shows: [state session]."
   [library]
   (let [[on session] (enabled)
         s (assoc-in on [:chains :shows] library)]
@@ -194,9 +186,7 @@
     (is (nil? (get-in s0 [:backend :djlink :decks 1 :show-id])) "no identity yet: no show")
     (is (nil? (get-in s0 [:backend :djlink :driving])))
     (testing "an edit gives the show Strobe's identity while it is loaded: found at once, and it drives"
-      (let [;; The identity arrives with the import, an edit of [:chains :shows];
-            ;; written here directly, as the import's :state does
-            [s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})
+      (let [[s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})
             [s2] (pipeline-run s1 {:event/type :shows/set-info :show-id id :field :album :value "x"})]
         (is (nil? (get-in s2 [:backend :djlink :decks 1 :show-id])) "a name alone is never a match")
         (let [with-track (fn [{:keys [state]}] {:state (assoc-in state [:chains :shows id :show/track] fx/strobe)})

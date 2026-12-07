@@ -15,7 +15,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap-tempo]))
 
-
 (deftest timing-set-bpm-test
   (testing "Set BPM updates state"
     (let [state {:timing {:bpm 120.0}}
@@ -34,9 +33,7 @@
                     {:link-enabled? false :sync-enabled? true}]]
         (is (= 140.0 (get-in (set-bpm (assoc-in state [:backend :link] link)) [:timing :bpm])) (pr-str link))))))
 
-
 (defn- taps
-  "[:timing :tap] after taps at times (ms), as triggers.tap-tempo keeps them."
   [times]
   (reduce tap-tempo/tap (tap-tempo/make) times))
 
@@ -64,7 +61,7 @@
     (let [state {:timing {:bpm 90.0 :tap (taps [1000 1500])}}
           event {:event/type :timing/tap-tempo
                  :state state
-                 :time 4000}  ;; 2.5 seconds after last tap
+                 :time 4000}
           result (timing/handle event)]
       (is (= [4000] (get-in result [:state :timing :tap :taps])))
       (is (= 90.0 (get-in result [:state :timing :bpm])) "set since the taps by the BPM box, say")))
@@ -73,7 +70,7 @@
     (let [state {:timing {:tap (taps [1000 1500])}}
           event {:event/type :timing/tap-tempo
                  :state state
-                 :time 3001}  ;; 1501 ms after last tap
+                 :time 3001}
           result (timing/handle event)]
       (is (= [3001] (get-in result [:state :timing :tap :taps])))))
   
@@ -81,11 +78,10 @@
     (let [state {:timing {:tap (taps [1000 1500])}}
           event {:event/type :timing/tap-tempo
                  :state state
-                 :time 3000}  ;; 1500 ms after last tap
+                 :time 3000}
           result (timing/handle event)]
       (is (= [1000 1500 3000] (get-in result [:state :timing :tap :taps])))
       (is (= 60.0 (get-in result [:state :timing :bpm])) "intervals 500 and 1500: the median is 1000 ms"))))
-
 
 (defn- tap [state t]
   (:state (timing/handle {:event/type :timing/tap-tempo :state state :time t})))
@@ -137,7 +133,6 @@
           (is (= 120.0 (get-in tapped [:timing :bpm])))
           (is (uuid? (get-in tapped [:playback :requests :align :id]))))))))
 
-
 (deftest transport-play-test
   (testing "Play sets playing? to true"
     (let [state {:playback {:playing? false}}
@@ -145,7 +140,6 @@
                  :state state}
           result (timing/handle event)]
       (is (true? (get-in result [:state :playback :playing?]))))))
-
 
 (deftest transport-stop-test
   (testing "Stop sets playing? false and asks the show clock to restart (its numbers: show-time-test)"
@@ -164,14 +158,12 @@
                                 [:state :playback :requests :restart]))
           "each Stop is a new request"))))
 
-
 (deftest transport-retrigger-test
   (testing "Retrigger asks the show clock to restart, and changes nothing else"
     (let [state {:playback {:playing? true :active-cues {[0 0] {:run (random-uuid)}}}}
           result (timing/handle {:event/type :transport/retrigger :state state})]
       (is (uuid? (get-in result [:state :playback :requests :restart :id])))
       (is (= state (update (:state result) :playback dissoc :requests))))))
-
 
 (deftest end-requires-a-current-run-and-position-test
   (let [a [0 0]
@@ -235,7 +227,6 @@
         (let [result (handle st event)]
           (is (= {:state st} result) why)
           (is (identical? st (:state result)) why))))))
-
 
 (deftest chase-transition-requires-show-version-owner-and-clock-test
   (let [c [2 0]
@@ -322,7 +313,6 @@
                ["an Off with no owner named" (assoc-in state [:playback :active-cues c] marker) (dissoc off :expected-owner)]]]
         (is (= {} (handle st event)) why)))))
 
-
 (deftest show-key-end-and-chase-guards-test
   (let [u #uuid "00000000-0000-0000-0000-0000000000f1"
         sk (shows/play-key u)
@@ -346,10 +336,7 @@
       (let [st (assoc-in state [:chains :cue-chains sk] {:editor-type :timeline :timeline/chase :mtc :items []})]
         (is (= {} (get-in (handle st end) [:state :playback :active-cues])))))))
 
-
 (deftest run-failed-reports-the-output-error-test
-  ;; show-time's run reports: a run the clock couldn't step is an output
-  ;; error under its key, and the handler writes no app state
   (let [sk (shows/play-key #uuid "00000000-0000-0000-0000-0000000000f2")
         message "java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Number"
         failed {:event/type :show-clock/run-failed :cell sk :message message}
@@ -371,7 +358,6 @@
           (is (= before (state/get-raw-state)) "app state as it was"))
         (finally (output-errors/clear!))))))
 
-
 (deftest timing-tap-tempo-phase-alignment-test
   (testing "Tap tempo asks the show clock to align to the nearest beat (its numbers: show-time-test)"
     (let [state {:timing {:tap (tap-tempo/make)} :playback {:active-cues {[0 0] {:run (random-uuid)}}}}
@@ -391,14 +377,10 @@
                          :phase-offset 0.0
                          :phase-offset-target 0.25
                          :last-frame-time 1000}
-          ;; Advance 1 beat (500ms at 120 BPM) with resync-rate 4.0
           frame-1 (cue-timing/update-global-clock initial-clock 1500 120.0 4.0)]
-      ;; Accumulated beats increased by 1 beat
       (is (< (Math/abs (- 11.0 (:accumulated-beats frame-1))) 0.001))
-      ;; Phase offset decayed towards 0.25 smoothly, not 0.0 and not snapped to 0.25 yet
       (is (> (:phase-offset frame-1) 0.0))
       (is (< (:phase-offset frame-1) 0.25))
-      ;; Effective beats is continuous
       (is (= (:effective-beats frame-1)
              (+ (:accumulated-beats frame-1) (:phase-offset frame-1)))))))
 

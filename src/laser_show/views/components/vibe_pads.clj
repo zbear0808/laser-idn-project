@@ -20,11 +20,9 @@
   (:import [javafx.scene Node]))
 
 (def ^:private roles
-  "The pads, left to right."
   [:hit :accent :flash :vibe :blackout])
 
 (def ^:private pulse-beats
-  "How long a press's flash takes to fade, in beats."
   0.5)
 
 (defn redraw-pulse!
@@ -36,9 +34,6 @@
     (.setOpacity node (if beats (max 0.0 (- 1.0 (/ (double beats) pulse-beats))) 0.0))))
 
 (defn- now-text
-  "What the pad says under its role: for a cue, its label
-   (subs/cue-label-data: not whether it is selected, nor its presets'
-   parameters)."
   [context {:keys [role playing problem next on? effects-only?]}]
   (cond
     (= :stuck-key problem) "Stuck key released"

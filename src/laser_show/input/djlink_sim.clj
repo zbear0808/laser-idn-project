@@ -23,7 +23,6 @@
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]))
 
-
 (def default-caps
   "A CDJ-3000's: exact positions, metadata, beats."
   {:precise? true :metadata? true :beats? true})
@@ -46,7 +45,6 @@
   (some? @!sim))
 
 (defn- send!
-  "Send what changed since the last send, as the real coalescer would."
   []
   (let [{:keys [session dispatch snapshot sent]} @!sim
         [evs now] (djlink/changes sent snapshot (djlink/positions))]
@@ -88,8 +86,6 @@
   nil)
 
 (defn- change!
-  "Run (f snapshot) under the lock, the simulation running, then send what
-   changed. Throws when no simulation runs."
   [f]
   (locking lock
     (when-not @!sim
@@ -99,21 +95,16 @@
   nil)
 
 (defn- restatus
-  "snapshot with player's status changed by (f status), now."
   [snapshot player f]
   (decks/step-status snapshot (f (get-in snapshot [:players player :status])) (now-ms)))
 
 (defn- move!
-  "player's position entry, read at now and changed by (f entry): from
-   there on it moves as f leaves it."
   [player f]
   (when-let [entry (get (djlink/positions) player)]
     (let [now (now-ns)]
       (djlink/put-position! player (f (assoc entry :ms (decks/position-at entry now) :at-ns now))))))
 
 (defn- with-track
-  "snapshot with track loaded on player (caps say what it gives), paused
-   at 0 ms."
   [snapshot player {:keys [title signature] :as track} bpm caps n]
   (let [metadata (when (and title (:metadata? caps))
                    (cond-> (select-keys track [:title :artist :duration-ms])
@@ -124,8 +115,6 @@
         (decks/step-signature player (when metadata signature)))))
 
 (defn- place!
-  "player's position entry at 0 ms, paused, if its caps give positions
-   (none without beats or precise packets, as TimeFinder gives none)."
   [player {:keys [precise? beats?]} loaded?]
   (if (and loaded? (or precise? beats?))
     (djlink/put-position! player {:ms 0 :at-ns (now-ns) :pitch 1.0 :playing? false :reverse? false

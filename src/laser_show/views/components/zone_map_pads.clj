@@ -30,17 +30,12 @@
            [javafx.scene Node]
            [javafx.scene.control Labeled]))
 
-
-;; The blink
-
 (def ^:private cycling-class (PseudoClass/getPseudoClass "cycling"))
 
 (def ^:private blink-half-ns
-  "Half a 4 Hz blink."
   125000000)
 
 (defn- set-mark!
-  "A Labeled's text, base, with ↻ before it while mark?."
   [^Labeled l base mark?]
   (when (string? base)
     (let [text (if mark? (str "↻ " base) base)]
@@ -65,11 +60,7 @@
       (when-let [name-label (when name-text (.lookup node ".zone-map-pad-name"))]
         (set-mark! name-label name-text cycling?)))))
 
-
-;; A pad
-
 (defn- state-text
-  "What a pad says under its map's name."
   [{:keys [active? pending bar?]}]
   (cond
     pending (if (= :bar pending) "next bar" "next beat")
@@ -90,9 +81,6 @@
        (when (seq bindings) (str " · " (keys-text bindings)))))
 
 (defn- bar-item
-  "Switch on the bar, for the pad of map-id (:cycle for CYCLE): a check
-   menu item that shows the pad's setting, after a refused click too
-   (applied-value)."
   [node-id map-id bar?]
   {:fx/type applied-value/applied-control
    :property :selected
@@ -104,8 +92,6 @@
           :text "Switch on the bar"}})
 
 (defn- pad-menu
-  "A pad's menu: Switch on the bar, its control, Edit maps…. Learn sends
-   the show it is in (document-id), Cancel the learn it shows (learn)."
   [node-id {:keys [id bar? learning? bindings]} learn document-id]
   {:fx/type :context-menu
    :items [(bar-item node-id id bar?)
@@ -190,11 +176,7 @@
                     :text small-text
                     :tooltip {:fx/type :tooltip :text (chip-tooltip pad)}))}))
 
-
-;; CYCLE (zones plan Z5, 07 §7.4)
-
 (defn- cycle-state-text
-  "What CYCLE says under its name."
   [{:keys [on? running? pending]}]
   (cond
     pending (if (= :bar pending) "next bar" "next beat")
@@ -212,7 +194,6 @@
        (when (seq bindings) (str " · " (keys-text bindings)))))
 
 (defn- cycle-menu
-  "CYCLE's menu: Switch on the bar, its control (as pad-menu's)."
   [node-id {:keys [bar? learning? bindings]} learn document-id]
   {:fx/type :context-menu
    :items [(bar-item node-id :cycle bar?)
@@ -287,9 +268,6 @@
              (assoc common
                     :min-width :use-pref-size
                     :text (cond pending "↻ CYCLE ◌" paused? "↻ CYCLE · paused" :else "↻ CYCLE")))}))
-
-
-;; The strip and the row
 
 (defn map-strip
   "The Grid tab's strip, right of its title: \"Zone map:\", a small pad

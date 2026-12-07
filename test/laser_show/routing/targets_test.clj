@@ -7,7 +7,6 @@
             [laser-show.routing.targets :as targets]))
 
 (def ^:private groups
-  "Z2's target-groups for a rig of two lasers and Graphics."
   [{:id :all :name "All" :kind :all}
    {:id :auto/left :name "Left" :kind :auto}
    {:id :auto/right :name "Right" :kind :auto}
@@ -63,7 +62,6 @@
     (is (= :zone/aa (targets/next-zone (map targets/zone-ref (range 26)))))))
 
 (def ^:private section-8-1-cue
-  "06 §8.1's cue, in column 3."
   {:name "Beams"
    :items [{:type :preset :id :i1 :preset-id :beam-fan}
            {:type :preset :id :i2 :preset-id :wave :target :zone/b}
@@ -72,7 +70,6 @@
            {:type :preset :id :i5 :preset-id :star :target :graphics}]})
 
 (defn- shown
-  "A resolution as the editors say it: its target, then where it came from."
   [res]
   (let [from (targets/from-text res)]
     (str (targets/target-text names left-right (:target res)) (when from (str " · " from)))))
@@ -173,11 +170,9 @@
                          {:id :t2 :type :track :target :graphics}
                          {:id :g :type :group :items [{:id :t3 :type :track}]}]}
                 {:id :t4 :type :track}
-                ;; the old flat form
                 {:id :pf :type :folder :target :auto/right :path []}
                 {:id :pt :type :track :path [:pf]}
                 {:id :pu :type :track :parent-id :pf}
-                ;; a loop of parents
                 {:id :x :type :track :parent-id :y}
                 {:id :y :type :track :parent-id :x}
                 {:id :u :type :track :parent-id :v}
@@ -308,7 +303,6 @@
       (is (= (as-before ref) (targets/zone-index ref)) (pr-str ref)))))
 
 (deftest press-items-draw-nowhere-test
-  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-4
   (let [cue (fn [& items] {:editor-type :timeline :target :zone/b :tracks [{:id :t :type :track}] :items (vec items)})]
     (is (= #{} (targets/cue-refs (cue {:id :p :type :press :role :hit :track-id :t}) nil nil)) "a press alone")
     (is (= #{} (targets/cue-refs (cue {:id :f :type :fx :track-id :t} {:id :a :type :automation :track-id :t}

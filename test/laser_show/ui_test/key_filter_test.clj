@@ -37,8 +37,6 @@
     (ui/wait-for! playing?)))
 
 (deftest disposing-or-replacing-a-scene-removes-its-filter-test
-  ;; Use nodes still reachable by the test after cljfx releases them. A
-  ;; leaked listener would route the final press or release the key twice.
   (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :j}]
                        {:type :trigger-cue :target [0 0] :behavior :momentary})
   (let [heard (atom [])

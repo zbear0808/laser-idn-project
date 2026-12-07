@@ -14,14 +14,12 @@
   (:import [java.io File StringWriter]))
 
 (defn- f-with-probe
-  "(f run-script) where dev/ is on the classpath."
   [f]
   (if (io/resource "laser_show/probe.clj")
     (f (requiring-resolve 'laser-show.probe/run-script))
     (is (not (dev-config/dev-mode?)) "dev mode, but no dev/ on the classpath")))
 
 (defn- f-script!
-  "A temp file holding code, for the probe to load: its path."
   [code]
   (let [f (File/createTempFile "laser-show-probe-test" ".clj")]
     (.deleteOnExit f)
@@ -31,8 +29,6 @@
 (def ^:private f-isolation-props ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.recent-file"])
 
 (defn- f-unisolated
-  "(f) with this JVM's rig file and add-ons properties cleared, as in one
-   nobody has isolated (the test runner did), then put back."
   [f]
   (let [old (mapv #(System/getProperty %) f-isolation-props)]
     (run! #(System/clearProperty %) f-isolation-props)
@@ -43,7 +39,6 @@
           (if v (System/setProperty prop v) (System/clearProperty prop)))))))
 
 (def ^:private f-seen
-  "What a probe's script saw, which the script puts here."
   (atom nil))
 
 (defn- f-in-temp? [path]

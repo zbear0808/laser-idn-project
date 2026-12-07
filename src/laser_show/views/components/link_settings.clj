@@ -20,31 +20,20 @@
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]))
 
-
-;; Status Indicator
-
-
 (defn- status-indicator
-  "Colored circle indicating status."
   [{:keys [status size]
     :or {size 8}}]
   (let [color (case status
-                :connected "#4CAF50"    ;; Green
-                :disconnected "#808080" ;; Gray
-                :partial "#FFA500"      ;; Orange (Carabiner connected but Link not enabled)
-                :syncing "#2196F3"      ;; Blue
+                :connected "#4CAF50"
+                :disconnected "#808080"
+                :partial "#FFA500"
+                :syncing "#2196F3"
                 "#808080")]
     {:fx/type :circle
      :radius (/ size 2)
      :fill color}))
 
-
-;; Connection Status Row
-
-
 (defn- dual-status-row
-  "Displays Carabiner and Link connection status separately, and Connect
-   while Carabiner isn't connected (Connecting… while a connect waits)."
   [{:keys [carabiner-connected? connecting link-enabled? link-bpm link-peers]}]
   {:fx/type :v-box
    :spacing 8
@@ -52,8 +41,7 @@
    :style (str "-fx-background-color: " (css/bg-elevated) "; "
                "-fx-background-radius: 4;")
    :children
-   [;; Carabiner status row
-    {:fx/type :h-box
+   [{:fx/type :h-box
      :spacing 8
      :alignment :center-left
      :children (cond-> [{:fx/type status-indicator
@@ -76,7 +64,6 @@
                          :tooltip {:fx/type :tooltip :text "Connect to the Carabiner daemon (or start the embedded one)"}
                          :on-action {:event/type :timing/carabiner-connect}}]))}
     
-    ;; Link status row
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -106,12 +93,7 @@
                      :style (str "-fx-text-fill: " (css/selection-bg) "; "
                                  "-fx-font-weight: bold;")})])}]})
 
-
-;; Settings Row
-
-
 (defn- setting-row
-  "A row with a checkbox setting and optional description."
   [{:keys [id label description checked? disabled? on-change]}]
   {:fx/type :v-box
    :spacing 2
@@ -130,12 +112,7 @@
                                "-fx-font-size: 10; "
                                "-fx-padding: 0 0 0 24;")})])})
 
-
-;; Latency Input
-
-
 (defn- latency-input
-  "Input for latency compensation in milliseconds."
   [{:keys [latency-ms disabled?]}]
   {:fx/type :h-box
    :spacing 8
@@ -157,10 +134,6 @@
                :text "ms"
                :style (str "-fx-text-fill: " (css/text-muted) ";")}]})
 
-
-;; Link Settings Section
-
-
 (defn link-settings-section
   "Ableton Link configuration section for settings tab."
   [{:keys [fx/context]}]
@@ -176,8 +149,7 @@
                  "-fx-border-radius: 8; "
                  "-fx-border-width: 1;")
      :children
-     [;; Section Header
-      {:fx/type :h-box
+     [{:fx/type :h-box
        :spacing 8
        :alignment :center-left
        :children [{:fx/type :label
@@ -191,7 +163,6 @@
                    :style-class [(if link-enabled? "button-warning" "button-primary")]
                    :on-action {:event/type :timing/link-toggle}}]}
       
-      ;; Connection Status (shows both Carabiner and Link)
       {:fx/type dual-status-row
        :carabiner-connected? carabiner-connected?
        :connecting connecting
@@ -199,7 +170,6 @@
        :link-bpm link-bpm
        :link-peers (or link-peers 0)}
       
-      ;; Sync Settings
       {:fx/type :v-box
        :spacing 8
        :children [{:fx/type :label
@@ -222,7 +192,6 @@
                    :disabled? (or (not link-enabled?) (not sync-enabled?))
                    :on-change {:event/type :timing/link-set-beat-sync}}]}
       
-      ;; Startup Settings
       {:fx/type :v-box
        :spacing 8
        :children [{:fx/type :label
@@ -236,7 +205,6 @@
                    :disabled? false
                    :on-change {:event/type :timing/link-set-auto-connect}}]}
       
-      ;; Advanced Settings
       {:fx/type :v-box
        :spacing 8
        :children [{:fx/type :label

@@ -12,28 +12,20 @@
             [laser-show.routing.targets :as targets]
             [laser-show.common.util :as u]))
 
-
 (defn- handle-zone-groups-select
-  "Select a zone group for viewing/editing."
   [{:keys [group-id state]}]
   {:state (-> state
               (assoc-in [:zone-group-ui :selected-group] group-id)
-              ;; Clear projector/VP selection when zone group is selected
               (assoc-in [:projector-ui :active-projector] nil)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
 (defn- handle-zone-groups-show
-  "Open a group (All, an automatic group, a laser's or yours) in the Zone
-   Groups tab, as a click on a row's name under the cards does. The card
-   stays selected."
   [{:keys [group-id state]}]
   {:state (-> state
               (assoc-in [:zone-group-ui :selected-group] group-id)
               (assoc-in [:ui :active-tab] :zones))})
 
-
 (defn- handle-zone-groups-add
-  "Open dialog to add a new zone group."
   [{:keys [state]}]
   {:state (-> state
               (update-in [:ui :dialogs :zone-group-editor] merge
@@ -62,7 +54,6 @@
          first)))
 
 (defn- handle-zone-groups-create-new
-  "Create a new zone group from dialog data."
   [{:keys [name description color state]
     :or {description "" color "#808080"}}]
   (let [group-id (unique-group-id state name)
@@ -76,7 +67,6 @@
                 (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}))
 
 (defn- strip-membership
-  "Every projector's and virtual projector's :zone-groups without group-id."
   [state group-id]
   (let [strip (fn [outputs]
                 (reduce-kv (fn [m id output]
@@ -127,7 +117,6 @@
    :options (retarget-options state ref)})
 
 (defn- and-list
-  "\"a\", \"a and b\", \"a, b and c\"."
   [parts]
   (if (next parts)
     (str (str/join ", " (butlast parts)) " and " (last parts))
@@ -218,12 +207,6 @@
          (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it.")))))))
 
 (defn- handle-zone-groups-request-remove
-  "Ask before deleting a zone group: which cues, effect cells (their zone
-   patterns), shows, grid columns, the show default, zone maps (zones plan Z4) and
-   projectors use it, and, when anything stores a reference to it, what
-   replaces the references (All by default; Clear references leaves a map's
-   lane empty, 06 SQ-13). The details list the cues only. :all can't be
-   deleted: for :all or an unknown group, state is returned as it is."
   [{:keys [group-id state]}]
   (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
@@ -262,11 +245,6 @@
       :else target)))
 
 (defn- handle-zone-groups-remove
-  "Delete a zone group: it leaves every projector and virtual projector, and
-   every cue, effect cell (its zone patterns) and preview reference to it
-   goes to :retarget-to (see retarget-value), with a notice that says what
-   became of them. One event, so one undo step. :all can't be deleted:
-   for :all or an unknown group, state is returned as it is."
   [{:keys [group-id state] :as event}]
   (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
@@ -285,14 +263,7 @@
                       (when owners (str " · " (replaced-text state owners target))))]
       (h/show-notice new-state notice :info))))
 
-
-
-;; Zone Group Edit Dialog
-
-
 (defn- handle-zone-groups-edit
-  "Open dialog to edit an existing zone group. All and the automatic groups
-   can't be edited: state is returned as it is for them."
   [{:keys [group-id state]}]
   (if (rig/derived-ref? group-id)
     {:state state}
@@ -307,8 +278,6 @@
                               :color (:color group "#808080")}))})))
 
 (defn- handle-zone-groups-save-edit
-  "Save changes to an existing zone group from dialog. All and the automatic
-   groups are never stored: state is returned as it is for them."
   [{:keys [group-id name description color state]}]
   (if (rig/derived-ref? group-id)
     {:state state}
@@ -320,13 +289,8 @@
                 (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}))
 
 (defn- handle-zone-groups-set-editor-color
-  "Set color in the zone group editor dialog (from color swatch click)."
   [{:keys [color state]}]
   {:state (assoc-in state [:ui :dialogs :zone-group-editor :color] color)})
-
-
-;; Public API
-
 
 (defn handle
   "Dispatch zone-group events to their handlers.
@@ -343,5 +307,4 @@
     :zone-groups/edit (handle-zone-groups-edit event)
     :zone-groups/save-edit (handle-zone-groups-save-edit event)
     :zone-groups/set-editor-color (handle-zone-groups-set-editor-color event)
-    ;; Unknown event in this domain
     {}))

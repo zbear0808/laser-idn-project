@@ -13,25 +13,16 @@
             [laser-show.animation.modulation :as mod]
             [laser-show.backend.output-errors :as oe]))
 
-
-;; Frames
-
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
 (defn- dark [x y] [x y 0.0 0.0 0.0])
 
 (defn- lit-circle
-  "n lit points round a circle: one lit run with no corner, so only its two
-   ends are anchors."
   [n]
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] (lit (* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)))))
         (range n)))
 
 (defn- square
-  "A lit square of side 2r round (cx, cy), drawn from its bottom-left corner
-   round and back to it: n points an edge. The beam dwells (three points in
-   one place) at the bottom-left and top-right corners, and turns 90°
-   without dwelling at the other two."
   [cx cy r n]
   (let [corners [[(- cx r) (- cy r)] [(+ cx r) (- cy r)] [(+ cx r) (+ cy r)] [(- cx r) (+ cy r)]]
         dwell [3 1 3 1]
@@ -46,11 +37,6 @@
                  [(apply lit (corners 0))]))))
 
 (def ^:private anchored
-  "Four squares (square), each a lit run reached by a blanked jump: a dark
-   point where the beam was, then one where the square starts. 1,628
-   points, 44 of them anchors: the 8 dark points, 24 dwell points (each
-   run's start among them), 8 corners and the 4 runs' ends. The other 1,584
-   are along the edges."
   (let [squares (mapv (fn [[cx cy]] (square cx cy 0.3 100)) [[-0.5 -0.5] [0.5 -0.5] [0.5 0.5] [-0.5 0.5]])]
     (vec (mapcat (fn [[px py] sq]
                    (let [[x y] (first sq)]
@@ -59,32 +45,22 @@
                  squares))))
 
 (defn- tagged
-  "frame with each point's index after its five values, so the points that
-   come out can be told from equal ones (a dwell's)."
   [frame]
   (into [] (map-indexed (fn [i p] (conj p i))) frame))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
-
-;; Chains
-
 (defn- decimate
-  "An enabled Decimate, with params over its defaults."
   [& {:as params}]
   {:id (random-uuid) :effect-id :decimate :enabled? true :params (or params {})})
 
 (defn- decimated
-  "frame through a chain of one Decimate with params."
   [frame & params]
   (effects/apply-effect-chain frame {:effects [(apply decimate params)]}))
 
 (defn- scale [s] {:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale s :y-scale s}})
 
 (defn- translate [dx] {:id (random-uuid) :effect-id :translate :enabled? true :params {:x dx :y 0.0}})
-
-
-;; The budget
 
 (deftest decimate-reaches-the-target-fps-test
   (let [circle (lit-circle 3000)]
@@ -122,9 +98,6 @@
                             (range 400)))]
     (is (every? true? (fg/keep-mask dashes)) "short dashes: every point dark or a dash's end")
     (is (= dashes (decimated dashes)) "back whole, 1,200 points, though the budget is 833")))
-
-
-;; In a chain
 
 (deftest decimate-in-a-chain-test
   (let [circle (lit-circle 3000)
@@ -179,11 +152,7 @@
     (is (= (subvec circle 0 10) (into [] (comp (take 10) xf) circle))
         "one before it that stops early leaves it 10 points, under the budget")))
 
-
-;; Modulated
-
 (defn- at-beat
-  "A cue's timing context beats in, at 120 BPM."
   [beats]
   {:accumulated-beats beats :accumulated-ms (* 500.0 beats) :phase-offset 0.0 :effective-beats beats
    :time-ms (* 500.0 beats) :bpm 120.0})
@@ -200,9 +169,6 @@
       (is (= 833 (count (effects/apply-effect-chain circle chain (at-beat 0.5))))
           "half a beat on, at its bottom, 30 fps")
       (is (= 2 @evaluations) "and once for the next frame"))))
-
-
-;; Read without running it: a laser's budget for the cue warnings (Q-D-2 B)
 
 (deftest chain-budget-reads-the-params-test
   (is (= 833 (points/chain-budget [(decimate)])) "the defaults: ⌊25,000 / 30⌋")

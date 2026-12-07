@@ -18,8 +18,6 @@
     "this project"))
 
 (defn- action-label
-  "What the parked action does, for the question text. An Open asked about
-   again once its file was picked (the show changed meanwhile) names it."
   [pending]
   (case (:event/type pending)
     :file/new-project "creating a new project"
@@ -28,7 +26,6 @@
     "closing"))
 
 (defn- rig-confirm-content
-  "The rig's question: its last changes couldn't be written."
   [{:keys [error]}]
   {:fx/type :v-box
    :id "unsaved-confirm-dialog"

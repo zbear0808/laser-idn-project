@@ -61,16 +61,6 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.zone]))
 
-
-;; Frame Generation
-
-
-;; NOTE: App state here is a snapshot, read when a frame is due, not a
-;; subscription. The show clock samples it once per tick and passes the
-;; tick's render inputs (render-context-with-inputs); the two-argument
-;; generate-frames-by-zone samples them itself (state/get-raw-state, the
-;; input store, the show clock: render-context).
-
 (defn get-active-global-effects
   "The active point effects of the effects grid in state, as one effect
    chain, or nil if there are none; without the cells in except (a set), if
@@ -132,8 +122,6 @@
   (assoc (zone-remap/routing-ctx routing) :live-style live-style))
 
 (defn- state-zone-ctx
-  "zone-ctx from app state alone, for a render the show clock didn't set
-   up: the rig's routing, the pads' style at beats."
   [state beats]
   (zone-ctx (rig/routing (rig/routing-inputs state nil)) (zone-patterns/live-style state beats)))
 
@@ -190,28 +178,7 @@
    (render-context-with-inputs state (faders/with-faders input-values (get-in state [:config :input :macro-map]))
                                global-clock pulses zone-ctx)))
 
-;; Cue Chain Rendering
-;;
-;; Cue chains render ALL enabled presets simultaneously, not sequentially.
-;; This is achieved by:
-;; 1. Rendering each preset/group recursively
-;; 2. Applying effects at each level (preset effects, then group effects)
-;; 3. Concatenating all point sequences with blanking points between them
-;; 4. The galvo will draw all shapes rapidly, creating persistence of vision
-;;
-;; Timeline Support:
-;; Items and effects may have :timeline/start and :timeline/duration (in beats).
-;; If present, they only render when effective-beats is within [start, start+duration).
-;; If absent, they default to "always on" (backward compatible).
-;;
-;; Effect Pipeline: Preset Effects → Group Effects → Concatenate → Grid Effects
-;;
-;; For IDN output, the combined points are sent as a single frame.
-;; For preview, we display all shapes at once.
-
 (defn- render-preset-instance
-  "Render a single preset instance with its parameters.
-   Generates a frame directly from the preset generator."
   [preset-instance]
   (let [{:keys [preset-id params]} preset-instance]
     (if (seq params)
@@ -219,14 +186,10 @@
       (presets/generate-frame preset-id))))
 
 (defn- window-beats
-  "The beat position clip/effect windows are tested against. Defaults to
-   :effective-beats; generate-frames-by-zone sets :window-beats so a looping
-   cue's windows see the same loop region as its playhead (TL-25)."
   ^double [timing-ctx]
   (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
 
 (defn- wrap-into-loop
-  "Wrap beats into cue's loop [start, end) while it is on (model/loop-of)."
   ^double [beats cue]
   (let [beats (double beats)]
     (if-let [[s e] (model/loop-of cue)]
@@ -235,9 +198,6 @@
       beats)))
 
 (defn- apply-item-effects
-  "Apply an item's (preset, group or track) effect chain to a frame, at
-   timing-ctx. Effects with :timeline/start and :timeline/duration are
-   filtered so only those active at the current beat position are applied."
   [frame item timing-ctx]
   (let [current-beats (window-beats timing-ctx)
         item-effects (->> (:effects item [])
@@ -260,25 +220,12 @@
   frames/concatenate-frames)
 
 (defn- render-item-tree-by-zone
-  "Render a cue chain item (preset or group) partitioned by target (zones
-   plan Z4): {target frame}, the keys targets in normal form. Applies
-   effects at each level (preset effects on presets, group effects on each
-   of a group's targets' frames).
-   
-   Args:
-   - item: A preset or group map
-   - parent: the resolution of the group it is in, as its children see it
-     (routing.targets/inherited), or nil at the top
-   - timing-ctx: The cue's (or the clip's) timing context
-   - by-track: the cue's track targets (routing.targets/track-targets)
-   - fallback: the cue's fallback (routing.targets/cue-fallback)"
   [item parent timing-ctx by-track fallback]
   (let [current-beats (window-beats timing-ctx)]
     (if-not (and (:enabled? item true)
                  (model/active-at? item current-beats))
       {}
       (cond
-        ;; Preset: render and apply preset effects, under its target
         (= :preset (:type item))
         (let [target (:target (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback))]
           (ze/log-once [:resolve-item (:id item)]
@@ -290,8 +237,6 @@
                 {}))
             {}))
 
-        ;; Group: its resolution reaches its children, which are rendered,
-        ;; then the group's effects run on each target's frame
         (chains/group? item)
         (let [res (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback)
               inherited (targets/inherited res (:id item))
@@ -324,8 +269,6 @@
         :else {}))))
 
 (defn- apply-global-effects-to-frame
-  "Apply the effects grid's active chain (global-effects, or nil) to a frame,
-   at global-ctx: the show clock's global clock at the cue's tempo."
   [frame global-effects global-ctx]
   (if global-effects
     (try
@@ -338,9 +281,6 @@
     frame))
 
 (defn- map-frames-once
-  "Apply f once per distinct frame object, so a picture placed under two
-   keys stays one picture, which a laser draws once in each half it is in
-   (routing.compose). Omit empty frames."
   [frames-by-key f]
   (let [done (java.util.IdentityHashMap.)]
     (reduce-kv
@@ -361,7 +301,6 @@
   (map-frames-once frames-by-key #(apply-global-effects-to-frame % global-effects global-ctx)))
 
 (defn- merge-zone-maps
-  "Merge {zone-id frame} maps, concatenating frames that share a zone."
   [zone-maps]
   (reduce
    (fn [acc item-map]
@@ -378,10 +317,6 @@
    zone-maps))
 
 (defn- render-track-tree
-  "Timeline cues whose tracks or folders have effects: merge the clips'
-   zone maps per track, apply each track's effects, then each folder's to the
-   merged result of its tracks. Track effects run at timeline time (the
-   cue's timing-ctx), not clip-local time."
   [tracks clip-maps-by-track timing-ctx]
   (merge-zone-maps
    (mapv (fn [track]
@@ -397,11 +332,6 @@
          tracks)))
 
 (defn- stage-patterns
-  "The zone patterns a cue's render runs (zones plan Z5, 07 §8.7), in
-   order: the cue's own enabled ones (:zone-patterns), their parameters at
-   the cue's timing context, then the effects grid's (zone-effects, reading
-   order), at the global clock with the cue's tempo (global-ctx). Each
-   {:id :key (where an error is reported) :effect :timing}."
   [cue-chain timing-ctx zone-effects global-ctx]
   (into (into []
               (comp (filter chains/item-enabled?)
@@ -412,11 +342,6 @@
         zone-effects))
 
 (defn- run-zone-stage
-  "patterns (stage-patterns) on a cue's frames, in order, at ctx
-   (zone-remap/run-pattern), each with its parameters resolved once
-   (effects/resolve-effect-params): {:frames :steps {id step} :fs [key
-   function …]}. One that throws is reported under its :key and leaves the
-   frames as they were; the next one runs."
   [frames patterns ctx]
   (reduce (fn [acc {:keys [id key effect timing]}]
             (try
@@ -435,10 +360,6 @@
 (defn- no-light? [item] (contains? takes/no-light-types (:type item)))
 
 (defn- show-input-values
-  "A show's input values: the tick's, with each slot its curves automate
-   (curves {slot v}) at the curve's value, so its Faders follow the show.
-   Fader 1's never above the live one (1.0 with none learned): a show's
-   content never reads a brighter Intensity than the live fader gives it."
   [input-values curves]
   (reduce-kv (fn [iv slot v]
                (assoc iv [:macro slot]
@@ -449,11 +370,6 @@
              curves))
 
 (defn- dimmer
-  "A show's dimmer (04 §7.6), fader 1's curve at v: one Intensity, last in
-   :show-look (the last effect of its last look chain, or a chain of its
-   own without a look), before the live grid and its Master (S-3). v is
-   0..1, so it never brightens; none at 1.0. A look chain that throws
-   leaves its frames as they were, undimmed: at the live level."
   [v]
   (when (< (double v) 1.0)
     {:offset 0.0 :cells [:dimmer]
@@ -504,8 +420,6 @@
                 chains (when grid (replay/look-at index window (:live-cells grid)))
                 look (cond
                        (nil? dim) chains
-                       ;; The dimmer is static, so it can ride on the last
-                       ;; look chain's pass over the points (one pass fewer)
                        (seq chains) (update chains (dec (count chains)) update :effects
                                             #(conj (vec %) (first (:effects dim))))
                        :else [dim])
@@ -521,9 +435,6 @@
       {:ctx ctx :render-ctx rc})))
 
 (defn- apply-show-look
-  "A show's look chains (cue-render's :show-look) on its frames, each at
-   timeline.replay/look-ctx of the cue's timing-ctx; one that throws is
-   reported under [:show-look cells] and leaves the frames as they were."
   [frames show-look timing-ctx]
   (reduce (fn [frames {:keys [offset effects cells]}]
             (let [ctx (replay/look-ctx timing-ctx offset)
@@ -608,8 +519,6 @@
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
          items (let [playing (model/playing-items cue-chain {:audition audition :pass pass})]
-                 ;; A show's presses, look and BLACKOUTs would each cost a
-                 ;; render that draws nothing (04 §7.10's :tick-show)
                  (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
                    (filterv (complement no-light?) playing)
                    playing))
@@ -622,8 +531,6 @@
          item-zone-maps (u/keepv
                          (fn [item]
                            (if timeline?
-                             ;; Each clip runs on its own clock; below its
-                             ;; own beat 0 it draws nothing (C-2)
                              (let [ctx (playback/clip-timing-ctx timing-ctx item bpm)]
                                (if (neg? (double (:effective-beats ctx)))
                                  {}
@@ -637,10 +544,8 @@
                                   leaf-ids (model/leaf-track-ids tracks)]
                               (merge-zone-maps
                                (into [(render-track-tree tracks clips-by-track timing-ctx)]
-                                     ;; Clips without a known track: no track effects
                                      (mapcat val (remove #(contains? leaf-ids (key %)) clips-by-track)))))
                             (merge-zone-maps item-zone-maps))
-         ;; The effects grid's effects run at the cue's tempo
          grid-ctx (when (or global-effects (seq zone-effects))
                     (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
          patterns (stage-patterns cue-chain timing-ctx zone-effects grid-ctx)
@@ -668,8 +573,6 @@
                     (seq steps) (assoc :zone-steps steps))))))
 
 (defn- key-reaches
-  "The refs a frame key sends to: each ref it names, and for a zone its lane
-   in routing's map too (zones plan Z4), each once."
   [routing k]
   (let [refs (rig/key-refs k)]
     (if (and routing (some targets/zone-ref? refs))
@@ -677,10 +580,6 @@
       refs)))
 
 (defn- ref-frames
-  "{ref frame} for every ref the tick's keys send to: the frames of each key
-   that names it, or a zone whose lane it is in routing's map, joined in key
-   order (routing.compose/key-order), then across the cues. A key with two
-   refs counts for each, a ref it reaches twice once."
   [cues routing]
   (reduce (fn [acc {:keys [zone-frames]}]
             (let [by-ref (reduce (fn [m k]

@@ -32,20 +32,12 @@
            [java.io File]
            [javax.imageio ImageIO]))
 
-
-;; A frame in a cell: the preview's draw-lines! and draw-dots!
-;; (views/components/preview.clj) on a Graphics2D
-
 (defn- value
-  "Point p's i-th value, or NaN if it isn't a number."
   ^double [p ^long i]
   (let [v (nth p i nil)]
     (if (number? v) (double v) Double/NaN)))
 
 (defn- drawn?
-  "Is point p drawn: its x and y finite, its channels finite and one of
-   them lit? A point whose channels are all below 1e-6 is blanked (as
-   t/blanked?)."
   [p]
   (let [r (value p 2) g (value p 3) b (value p 4)]
     (and (Double/isFinite (value p 0)) (Double/isFinite (value p 1))
@@ -65,9 +57,6 @@
   (* (- 1.0 (value p 1)) 0.5 side))
 
 (defn- draw-frame!
-  "points in the side × side square at g's origin: each segment between
-   two drawn points in the colour of the first, as the laser draws it, then
-   a dot on each drawn point."
   [^Graphics2D g points ^double side]
   (let [width (max 1.5 (/ side 40.0))
         dot (* 1.5 width)]
@@ -81,15 +70,10 @@
       (.setColor g (color-of p))
       (.fill g (Ellipse2D$Double. (- (px-x p side) (/ dot 2.0)) (- (px-y p side) (/ dot 2.0)) dot dot)))))
 
-
-;; The sheet
-
 (def ^:private header-height
-  "The row of column labels, in px."
   18)
 
 (def ^:private gap
-  "The grid line between two cells, in px."
   1)
 
 (def ^:private grid-color (Color. 64 64 64))
@@ -99,11 +83,9 @@
 (def ^:private text-color (Color. 200 200 200))
 
 (def ^:private line-height
-  "A label's lines are this far apart, in px."
   13)
 
 (defn- text
-  "A label as drawn: a number (a beat) as 0, 0.25 or 1.5, nil as nothing."
   ^String [v]
   (cond
     (nil? v) ""
@@ -112,9 +94,6 @@
     :else (str v)))
 
 (defn- label!
-  "v (text) at the top left of the w × h box at x, y, cut off at its edge:
-   a line for each \\n in it, or, in a box too short for them, all on one,
-   joined by a middle dot (\"Laser 1 · sent\")."
   [^Graphics2D g x y w h v]
   (let [s (text v)]
     (when (seq s)
@@ -195,18 +174,10 @@
      (ImageIO/write img "png" ^File (io/file path))
      path)))
 
-
-;; A cue as the show clock plays it: show-clock/tick! worked out again from
-;; its public parts, on a show time of its own, without the clock thread
-
 (def ^:private default-beats
-  "0, ¼ … 4 beats."
   (mapv #(* 0.25 %) (range 17)))
 
 (defn- fresh-runtime
-  "Show time as show-clock/start! starts it for state
-   (show-time/reset-runtime!), as a value rather than in its atom: the
-   requests already in state applied, its presses stamped."
   [state]
   (assoc show-time/initial-runtime
          :t0-ns 0
@@ -214,12 +185,6 @@
          :pulses (pulses/seed (get-in state [:playback :pulses]))))
 
 (defn- played-alone
-  "state with nothing playing but the cue at playback key k, started from
-   its top as a new run: a grid cell's as a press starts it
-   (playback/start-cue, with the :cue press tap reactions follow), a show's as
-   the Shows tab's Play does. One that follows timecode or the CDJs is
-   started as if it didn't: no timecode or deck plays here. No laser shows
-   the test pattern or Identify, which would replace the cue on it."
   [state k]
   (let [state (-> state
                   (assoc-in [:playback :active-cues] {})
@@ -231,20 +196,12 @@
       (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat 0.0}))))
 
 (defn- tick-beats
-  "Where the clock ticks, in the cue's beats, to reach each of beats: every
-   quarter beat, so a beat on a quarter is reached exactly, as
-   legacy-shows-test's play reaches it (finer while a quarter beat lasts
-   more than a second, a gap the clock would skip:
-   cue-timing/update-cue-timing), and at each of beats."
   [beats ms-per-beat]
   (let [step (loop [s 0.25] (if (> (* s (double ms-per-beat)) 1000.0) (recur (/ s 2.0)) s))
         n (long (Math/floor (/ (double (apply max beats)) step)))]
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
 (defn- cycle-map
-  "The map the Map cycle that runs picks at this tick, as show-clock's
-   cycle-step works it out (zone-patterns/cycle-pick at the global clock,
-   with the tick's input values and presses), or nil when none runs."
   [state global input-values pulses beats]
   (when-let [{:keys [effect]} (zone-patterns/active-cycle state)]
     (let [ctx (assoc (cue-timing/get-global-timing-context global (ex/bpm state))
@@ -254,16 +211,6 @@
                                 (mapv :id (zone-maps/all-maps state))))))
 
 (defn- render
-  "show-clock's render of runs: each cue's frames by target
-   (frame-service/generate-frames-by-zone) with what frame-service/
-   cue-render gives it of the tick's one render context (its run's timing
-   and tempo, a grid cell's column's default target, a show's replay), a
-   show the editor shows with its audition
-   (shows/audition-at), the show a recording pass records without what
-   the pass quiets (recording/open-pass-quiet, rec the runtime's
-   :recording); and the context the projector effects run at,
-   the first run's timing at the global tempo with the tick's input values
-   (nil with no run). {:cues [{:cell :run :zone-frames} …] :projector-ctx}"
   [state input-values global runs pulses zone-ctx rec]
   (let [bpm (ex/bpm state)
         render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
@@ -285,13 +232,6 @@
                              :input-values (:input-values render-ctx)))}))
 
 (defn- tick
-  "What show-clock/tick! publishes of runtime's tick at now-ms that the
-   preview and the engines draw from, {:cues :projector-ctx :routing
-   :playing? :engine-inputs :preview}, worked out as tick! does: the zone
-   map in use at the global beats (with the Map cycle's pick), its routing,
-   what the zone stage reads, then every playing cue rendered, and what the
-   engines take from state (multi-engine/engine-inputs, now-ms its wall
-   clock)."
   [state runtime input-values now-ms]
   (let [pulses (show-time/pulse-view runtime)
         beats (show-time/global-beats runtime)
@@ -351,23 +291,12 @@
                                 (contains? wanted b) (assoc b (tick playing runtime input-values now-ms)))))))))
 
 (def ^:private all-stages
-  "The stages of a laser's frame cue-sheet! can draw, in the engine's order."
   [:render :calibrated :sent])
 
 (def ^:private default-stages
-  "The stages cue-sheet! draws unless asked: what a laser's preview cell
-   shows and what it is sent."
   [:render :sent])
 
 (defn- stage-frame
-  "The frame laser pid draws of tick (cue-ticks') at stage: :render, what
-   its preview cell shows (composed and fitted, before its calibration);
-   :sent, the frame its engine sends (multi-engine's projector-frame,
-   through its calibration and then its safety zone); :calibrated, that
-   frame with the laser's safety zone left out of the tick, which
-   safety/apply-safety's default zone leaves as it is: what its safety
-   stage is given. :calibrated keeps the tick's :composed, as
-   frame-service/laser-frame reads no engine inputs."
   [tick pid stage]
   (case stage
     :render (some-> (:preview tick) deref (get-in [:projector-frames pid]) deref :frame)
@@ -376,9 +305,6 @@
     :sent (#'multi-engine/projector-frame pid tick)))
 
 (defn- cue-rows
-  "The rows cue-sheet! draws of ticks (cue-ticks) at beats: the master
-   view's, then for each laser that's on, in the rig's order, a row per
-   stage of stages (stage-frame), labelled with its name and the stage."
   [state ticks beats stages]
   (let [at (mapv #(get ticks (double %)) beats)
         outputs (:outputs (:routing (val (first ticks))))]

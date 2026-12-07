@@ -87,17 +87,9 @@
   (long (* (double beat) 500.0 1e6)))
 
 (def ^:private ticks
-  "Every quarter beat up to the last of beats."
   (mapv #(* 0.25 %) (range (inc (long (* 4 (peek beats)))))))
 
 (def ^:private steps-per-unit
-  "A frame's numbers are hashed in steps of 1/65536: finer than a 16-bit
-   coordinate (2/65535 from -1 to 1) and a 16-bit colour (1/65535), so any
-   change a laser could show changes the hash, but the last bits of a double
-   don't. Those differ from machine to machine: Math/sin and Math/cos are
-   only good to an ulp, and the JVM computes them differently on aarch64
-   and x86-64. A power of two keeps whole fractions such as 0.5 and 0.25 off
-   the rounding edges."
   65536.0)
 
 (defn- step [v]
@@ -113,9 +105,6 @@
      :hash (hash (mapv #(mapv step %) frame))}))
 
 (defn- lasers
-  "{projector-id {:frame :regions}} of what each laser of the tick's
-   routing draws (:regions how many halves), or nil when nothing reaches
-   it."
   [snapshot]
   (into (sorted-map)
         (map (fn [pid]
@@ -124,30 +113,22 @@
         (sort (keys (get-in snapshot [:routing :outputs])))))
 
 (defn- preview-cells
-  "What each of the preview's cells shows of the tick: its points, nil for
-   none."
   [state snapshot]
   (let [p (some-> (:preview snapshot) deref)]
     (mapv #(not-empty (preview/cell-points p %)) (get-in state [:config :preview :grid-cells]))))
 
 (defn- golden-frames
-  "What golden.edn is made of for the tick's snapshot in state: what every
-   laser draws (lasers) and every preview cell shows (preview-cells)."
   [state snapshot]
   {:lasers (lasers snapshot)
    :preview (preview-cells state snapshot)})
 
 (defn- sent-frames
-  "{projector-id frame} of what each laser of the tick's routing is sent,
-   as its engine makes it (multi-engine's projector-frame: through its
-   calibration and its safety zone), nil when nothing reaches it."
   [snapshot]
   (into (sorted-map)
         (map (fn [pid] [pid (#'multi-engine/projector-frame pid snapshot)]))
         (sort (keys (get-in snapshot [:routing :outputs])))))
 
 (defn- golden-and-sent
-  "golden-frames, and what every laser is sent (:sent, sent-frames)."
   [state snapshot]
   (assoc (golden-frames state snapshot) :sent (sent-frames snapshot)))
 
@@ -217,18 +198,10 @@
   (edn/read-string (slurp (io/resource "laser_show/routing/legacy_shows/golden.edn"))))
 
 (defn- sheet-file
-  "Where the contact sheet of show's cue at cell goes when its frames
-   changed."
   [show [col row]]
   (str "test-results/legacy-shows/" show "-" col "-" row ".png"))
 
 (defn- changed-sheet!
-  "Draw what the cue at cell of show draws now (played, play's frames with
-   golden-and-sent): two rows a laser, composed, what the golden compares
-   (compose's frame, before the fit guard, so not cue-sheet!'s render
-   row), and sent, what its engine sends; then a row per preview cell; a
-   column per beat. Says where it went, for the failure; or why there is
-   none, as the mismatch is reported all the same."
   [opened show cell played]
   (try
     (let [bs (vec (keys played))
@@ -288,12 +261,6 @@
 (def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
 
 (defn- beyond-the-fixtures
-  "[what state k] for what no fixture show has: on the starter show, column
-   1's default target zone A, the effects grid scaling every point, and a
-   Map cycle that sends zone A to Left (Left / Right), then from beat 4 to
-   Lasers 1 and 3 (Odd / Even); the timeline fixture's Beat as a show; and
-   the starter's circle on Laser 1 through a calibration that changes with
-   the cue's beats, and on Laser 3 clipped by its safety zone."
   []
   (let [timeline (open-show "timeline")]
     [["starter, zone A in column 1, scaled, on a Map cycle"
@@ -331,9 +298,6 @@
 
 (deftest digest-is-the-same-on-every-platform-test
   (let [digest #'digest
-        ;; destination [0 0]'s sixth point at beat 1.5, as macOS (aarch64)
-        ;; and Linux (x86-64) computed it: their Math/sin and Math/cos differ
-        ;; in the last bits.
         mac [[0.1 0.2 1.0 1.0 1.0] [-0.49899692895349707 -0.0316554086212551 1.0 1.0 1.0]]
         linux [[0.1 0.2 1.0 1.0 1.0] [-0.498996928953497 -0.03165540862125513 1.0 1.0 1.0]]]
     (is (= (digest mac) (digest linux)) "a last-bit difference isn't a different frame")

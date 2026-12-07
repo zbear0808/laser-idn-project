@@ -28,9 +28,6 @@
 (defn- dragging [ids] {:list-ui {component-id {:dragging-ids ids}}})
 
 (defn- e-drag-event
-  "A drag event of type at node, its dragboard holding content (a
-   ClipboardContent) and offering MOVE, from outside the app (no gesture
-   source). FX thread only."
   [type node content]
   (let [store (atom (into {} content))
         db (DragboardHelper/createDragboard
@@ -51,14 +48,9 @@
     (DragEvent. type db 5.0 5.0 5.0 5.0 TransferMode/MOVE nil node nil)))
 
 (def ^:private e-text
-  "Text dragged in from another app."
   (doto (ClipboardContent.) (.putString "a line from a text editor")))
 
 (defn- drop-with-reads
-  "Drop a drag of content on node, on the FX thread, while app state reads
-   give snapshots, one per read (the last again once they run out). The
-   :dragging-ids of each :list/perform-drop it dispatched, and whether it
-   completed."
   [^Pane node content snapshots]
   (let [left (atom snapshots)
         dispatched (atom [])
@@ -73,8 +65,6 @@
      :completed? (.isDropCompleted ^DragEvent @event)}))
 
 (defn- e-over-accepted?
-  "Whether node accepts a drag of content over it, on the FX thread, app
-   state reading snapshot."
   [^Pane node content snapshot]
   (let [event (atom nil)]
     (with-redefs [state/get-raw-state (constantly snapshot)
@@ -103,10 +93,6 @@
            (drop-with-reads background (dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{(random-uuid)})])))))
 
 (deftest a-text-drag-from-another-app-is-refused-test
-  ;; Improvement review 01 #2: a row and the list's background accepted any
-  ;; text with MOVE and completed its drop, which tells the other app its
-  ;; text moved (it may delete it), while the list moved nothing, or the
-  ;; items a list drag had left in its state
   (let [row (doto (Pane.) (dnd/setup-drag-target! (random-uuid) false (constantly address)))
         background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))
         in-flight (dragging #{(random-uuid)})]
@@ -120,10 +106,6 @@
              (drop-with-reads background (dnd/drag-content component-id (random-uuid)) [(dragging nil)]))))))
 
 (deftest a-drag-from-another-list-is-refused-test
-  ;; A list takes only its own drags
-  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #7): the
-  ;; format alone can't tell another list's drag, and its drop would move
-  ;; this list's :dragging-ids if a drag-done never came to clear them
   (let [row (doto (Pane.) (dnd/setup-drag-target! (random-uuid) false (constantly address)))
         background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))
         elsewhere (dnd/drag-content [:effect-chain 0 0] (random-uuid))
@@ -134,7 +116,6 @@
         (is (= {:drops [] :completed? false} (drop-with-reads node elsewhere [left-over]))
             "dropped on it anyway: the left-over items don't move")))
     (testing "a row of a selected group dragged in this list: the group goes, though the ids don't hold the row"
-      ;; :list/start-drag drags a selected group for any row in it
       (let [group (random-uuid)]
         (is (= {:drops [[group]] :completed? true}
                (drop-with-reads row (dnd/drag-content component-id (random-uuid)) [(dragging #{group})])))))))

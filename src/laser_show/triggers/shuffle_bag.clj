@@ -43,8 +43,6 @@
       (vec xs))))
 
 (defn- refill
-  "items in shuffle-fn's order. When that starts with last (the previous
-   pick), its first and last items swap."
   [items shuffle-fn last]
   (let [xs (vec (shuffle-fn items))
         n (count xs)]

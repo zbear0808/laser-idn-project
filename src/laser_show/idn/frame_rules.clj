@@ -17,8 +17,6 @@
        (good-value? (get pt t/B))))
 
 (defn- all-good?
-  "Whether every point of frame is good-point?, by reduce: it reads a
-   vector's arrays without making a seq a point."
   [frame]
   (reduce (fn [_ pt] (if (good-point? pt) true (reduced false))) true frame))
 

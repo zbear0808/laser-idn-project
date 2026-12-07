@@ -145,7 +145,6 @@
     (is (= 300.0 (layout/clamp-detail-height ##NaN)))))
 
 (deftest detail-drag-height-test
-  ;; args: height at the press, pointer y at the press, pointer y now, lanes height at the press
   (testing "follows the pointer: up grows the panel, down shrinks it"
     (is (= 380.0 (layout/detail-drag-height 300.0 500.0 420.0 500.0)))
     (is (= 250.0 (layout/detail-drag-height 300.0 500.0 550.0 500.0))))
@@ -161,7 +160,6 @@
     (is (= 250.0 (layout/detail-drag-height 300.0 500.0 550.0 100.0)))))
 
 (def ^:private with-lanes
-  "clips and lane items of t1 and t3 (PR-T P-8)."
   (conj clips
         {:id :la :track-id :t1 :take-id :k1 :timeline/start 0.0 :timeline/duration 1.0}
         {:id :lc :track-id :t3 :take-id :k3 :timeline/start 8.0 :timeline/duration 1.0}))
@@ -180,10 +178,7 @@
       "a collapsed folder's tracks' clips, as its summary shows them")
   (is (= #{} (layout/visible-item-ids []))))
 
-;; Take lanes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §5, §9 T2)
-
 (def ^:private take-tracks
-  "t1 in folder f with two takes, shown; t3 with one take, hidden."
   [{:id :f :type :group :items [{:id :t1 :type :track :takes-shown? true
                                  :takes [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}
                                          {:id :k2 :name "Take 2" :spans [[0.0 4.0]]}]}

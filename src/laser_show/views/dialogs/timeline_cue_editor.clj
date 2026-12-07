@@ -22,7 +22,6 @@
             [laser-show.routing.targets :as targets])
   (:import [javafx.scene.input KeyCode KeyEvent]))
 
-
 (def ^:private untitled "Untitled")
 
 (def ^:private close-button
@@ -32,12 +31,7 @@
    :on-action {:event/type :ui/close-dialog
                :dialog-id :timeline-cue-editor}})
 
-
-;; Main Content
-
-
 (defn- show-gone
-  "What the dialog shows while its show isn't in the library."
   [_]
   {:fx/type :v-box
    :spacing 0
@@ -62,19 +56,14 @@
                 close-button]}]})
 
 (defn- timeline-cue-editor-content
-  "Main content of the timeline editor.
-   Center: timeline-editor (its toolbar starts with the editable name)
-   Footer: the show's Target and zone pattern, close button"
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
         {:keys [show-id]} dialog-data
 
-        ;; Only this show: edits to other shows don't re-render the dialog
         show (fx/sub-ctx context subs/show-cue show-id)]
     (if (nil? show)
       {:fx/type show-gone}
-      (let [;; Timeline UI state: this show's view, plus editor-wide prefs
-            timeline-ui (fx/sub-ctx context subs/timeline-ui show-id)
+      (let [timeline-ui (fx/sub-ctx context subs/timeline-ui show-id)
             timeline-prefs (fx/sub-ctx context subs/timeline-prefs)
             play-key (shows/play-key show-id)
             editing-name? (:editing-name? dialog-data false)]
@@ -92,7 +81,6 @@
            :cue show
            :timeline-ui timeline-ui
            :timeline-prefs timeline-prefs
-           ;; The show's editable name sits at the left of the toolbar
            :title {:fx/type inline-edit/inline-edit-text
                    :value (:name show)
                    :placeholder untitled
@@ -106,11 +94,9 @@
                                :dialog-id :timeline-cue-editor
                                :editing-name? false}}}
 
-          ;; While the show is too heavy for a laser (zones plan Z3)
           {:fx/type load-warning/cue-load-warning
            :cue-key play-key}
 
-          ;; Footer
           {:fx/type :h-box
            :alignment :center-left
            :spacing 12
@@ -120,11 +106,9 @@
                        :from-id "target-from-cue"
                        :scope :cue
                        :own (:target show)
-                       ;; A show has no column: Inherit is the show default
                        :inherited (targets/cue-fallback nil nil (fx/sub-ctx context subs/default-target))
                        :on-set {:event/type :timeline/set-cue-target :show-id show-id}
                        :tooltip "Where the show's content goes, unless a clip, a group or a track sets its own"}
-                      ;; The show's zone pattern (zones plan Z5)
                       {:fx/type zone-pattern-editor/pattern-field
                        :id "pattern-chip-cue"
                        :cue-key play-key}
@@ -132,15 +116,7 @@
                        :h-box/hgrow :always}
                       close-button]}]}))))
 
-
-;; Dialog Window
-
-
 (defn- handle-transport-key
-  "Space plays and pauses the timeline, F9 toggles Record (performance
-   recording PR-R, as Live's Arrangement Record). They only get here when
-   no control used them (buttons do), and never while you type
-   (keys/typing-target?)."
   [^KeyEvent e]
   (when (and (not (or (.isShortcutDown e) (.isControlDown e)))
              (not (keys/typing-target? e)))
@@ -150,8 +126,6 @@
       nil)))
 
 (defn- window-title
-  "\"Timeline Editor - Intro\", \"Timeline Editor - Untitled\" without a
-   name, \"Timeline Editor - (deleted)\" while the show isn't there."
   [show]
   (str "Timeline Editor - "
        (cond

@@ -16,10 +16,6 @@
   (KeyCodeCombination. KeyCode/Z (into-array KeyCombination$Modifier [KeyCombination/SHORTCUT_DOWN KeyCombination/SHIFT_DOWN])))
 
 (defn- undo-filter
-  "⌘Z / ⇧⌘Z (Ctrl elsewhere) in a field showing what it applied: the app's
-   Undo and Redo (the Edit menu's), so an edit applied with Enter is undone
-   from where it was typed. While something is typed and not applied, the
-   field's own undo."
   ^EventHandler []
   (reify EventHandler
     (handle [_ e]
@@ -34,17 +30,9 @@
           (events/dispatch! {:event/type event}))))))
 
 (def ^:private settle-ms
-  "How long after a commit a field waits for the applied value to come back
-   before it shows what applies again (a refused edit: the show lock)."
   300)
 
 (defn- show-applied-later!
-  "After a dispatched commit of typed: once settle-ms has passed, if the field
-   still shows typed but what applies (its :text, which a render updates)
-   isn't typed, show what applies. An edit that applies renders its own
-   text; one the app refused (the show lock) changes nothing, so the field
-   would go on showing a value that isn't applied, and send it again when it
-   loses focus."
   [^TextField field typed]
   (doto (PauseTransition. (Duration/millis settle-ms))
     (.setOnFinished (reify EventHandler
@@ -74,8 +62,6 @@
                             (show-applied-later! field typed))
                         (.setText field text)))))]
     {:fx/type fx/ext-on-instance-lifecycle
-     ;; The listeners read the commit fn and the text from the field, so they
-     ;; are always this render's
      :on-created (fn [^TextField field]
                    (.addListener (.focusedProperty field)
                                  (reify javafx.beans.value.ChangeListener

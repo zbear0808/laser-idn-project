@@ -113,10 +113,6 @@
                                    :on-action close}]))}]}))
 
 (defn- close-request
-  "The window's own close (its title bar) in session editor-id: consumed at
-   once, so the window stays until the close's state hides it, with the
-   paint its press holds sealed in the same state (handlers.step-grid/
-   close-editor). An event map would be dispatched too late to cancel it."
   [editor-id]
   (fn [^WindowEvent e]
     (.consume e)

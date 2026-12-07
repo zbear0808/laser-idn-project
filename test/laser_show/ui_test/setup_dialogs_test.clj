@@ -23,7 +23,6 @@
   (boolean (some #{title} (ui/window-titles))))
 
 (defn- with-projector!
-  "One projector, :a, selected for editing."
   []
   (events/write-state! #(-> %
                             (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :service-id 1
@@ -52,14 +51,11 @@
            (select-keys (added) [:name :host :port :enabled?])))))
 
 (defn- no-selection-shown?
-  "Does the inspector show its no-selection text?"
   []
   (let [labels (ui/query-all ".label")]
     (ui/on-fx-thread #(boolean (some (fn [^Labeled l] (= "Click a card to set it up" (.getText l))) labels)))))
 
 (deftest undo-of-add-shows-no-projector-test
-  ;; Reactivity plan 14: Undo takes the projector away, and the inspector
-  ;; doesn't keep a phantom of it
   (let [robot (ui/robot)]
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! no-selection-shown?)
@@ -102,8 +98,6 @@
       (ui/assert-disabled! "#add-projector-confirm-button"))))
 
 (deftest add-twice-before-a-render-adds-the-host-typed-last-once-test
-  ;; Reactivity plan 09 (Add): Add sends no values, so a host typed after the
-  ;; button last rendered counts, and a second click finds the dialog closed
   (let [robot (ui/robot)
         hosts #(map :host (vals (:projectors (app-state))))]
     (ui/click! robot "#projectors-tab")
@@ -114,7 +108,6 @@
     (let [before (count (hosts))
           field (ui/query "#add-projector-host-field")
           ^Scene scene (ui/on-fx-thread #(.getScene ^Node field))]
-      ;; no render between the typing and the two clicks
       (ui/on-fx-thread #(let [^Parent root (.getRoot scene)
                               ^Button add (.lookup root "#add-projector-confirm-button")]
                           (.setText ^TextField (.lookup root "#add-projector-host-field") "10.0.0.6")
@@ -193,7 +186,6 @@
   (let [robot (ui/robot)
         groups #(set (get-in (app-state) [:projectors :a :zone-groups]))
         settle! (fn []
-                  ;; Each toggle is an event: wait until the last of them has run
                   (ui/sync-fx!)
                   (is (events/flush!) "the queued events ran"))]
     (with-projector!)
@@ -282,14 +274,11 @@
       (ui/wait-for! #(some? (ui/query "#zone-group-delete-button"))))))
 
 (defn- check-box-labelled
-  "The check box whose text is text, or nil."
   [text]
   (some #(when (= text (ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.Labeled %)))) %)
         (ui/query-all ".check-box")))
 
 (defn- with-calibration-chains!
-  "Projectors :a and :b; :a's chain is RGB curves and an Axis Transform, the
-   Axis Transform selected for editing."
   []
   (with-projector!)
   (events/write-state! #(-> %
@@ -381,17 +370,12 @@
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projectors-subtitle" "Put your lasers in order, left to right. The groups follow the order.")))
 
-
-;; Decimate (zones plan 12)
-
 (defn- menu-texts
-  "The texts of the items of the menu button found by selector."
   [selector]
   (let [^javafx.scene.control.MenuButton menu (ui/query selector)]
     (ui/on-fx-thread #(mapv (fn [^javafx.scene.control.MenuItem item] (.getText item)) (.getItems menu)))))
 
 (defn- window-titled
-  "The showing window whose title starts with title, or nil."
   ^javafx.stage.Stage [title]
   (ui/on-fx-thread #(some (fn [w] (when (and (instance? javafx.stage.Stage w) (.isShowing ^javafx.stage.Stage w)
                                               (some-> (.getTitle ^javafx.stage.Stage w) (.startsWith ^String title)))
@@ -399,7 +383,6 @@
                           (vec (javafx.stage.Window/getWindows)))))
 
 (defn- labeled-in
-  "The first label or button in window whose text is text, or nil."
   [^javafx.stage.Window window text]
   (ui/on-fx-thread
    #(some (fn [n] (when (and (instance? javafx.scene.control.Labeled n)

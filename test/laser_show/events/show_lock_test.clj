@@ -18,7 +18,6 @@
             [laser-show.test-support.starter :as starter]))
 
 (defn- starter
-  "A new project, saved (clean), streaming off."
   []
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
@@ -33,12 +32,10 @@
 (defn- lock [state] (assoc-in state [:ui :show-lock?] true))
 
 (defn- handle
-  "The pipeline's effects for event on state at t."
   ([state event] (handle state event 1000))
   ([state event t] (events/handle-event-pipeline (assoc event :state state :time t))))
 
 (defn- run
-  "state after event and what it dispatches inline, as the agent runs them."
   ([state event] (run state event 1000))
   ([state event t]
    (let [effects (handle state event t)
@@ -48,17 +45,13 @@
        s))))
 
 (defn- without-notices
-  "state with no notice, as the starter state has none."
   [state]
   (update state :ui assoc :notice nil :show-lock-notice nil))
 
 (def ^:private b1-grid
-  "The step grid window's target on the grid of the cue at B1 (zones plan
-   Z6): the pattern by its id (reactivity plan 05)."
   {:domain :cue-zone-patterns :entity-key [1 0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000010b1"})
 
 (defn- with-b1-grid
-  "state with a step grid on the cue at B1, its window open on it."
   [state]
   (-> state
       (assoc-in [:chains :cue-chains [1 0] :zone-patterns]
@@ -66,16 +59,12 @@
       (run {:event/type :step-grid/open :target b1-grid})))
 
 (def ^:private a1-item
-  "The id locked-blocks-structure-edits-test gives the item of the cue at
-   A1: an item's Target names it (follow-up R2)."
   #uuid "00000000-0000-0000-0000-0000000000a1")
 
 (def ^:private timeline-u
-  "The timeline show locked-blocks-structure-edits-test edits."
   #uuid "00000000-0000-0000-0000-0000000005b1")
 
 (def ^:private structure-edits
-  "One real edit of each kind the lock refuses, on starter."
   [{:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
    {:event/type :grid/clear-cell :col 0 :row 0}
    {:event/type :effects/clear-cell :col 0 :row 3}
@@ -83,15 +72,12 @@
    {:event/type :vibe/remove :vibe :vibe-1}
    {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [4 0]}
    {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}
-   ;; FLASH's Solo starts on in Shapes (state/templates.clj): off is refused too
    {:event/type :vibe/set-option :vibe :vibe-1 :role :flash :key :solo? :value false}
    {:event/type :vibe/add}
    {:event/type :vibe/clear-control :role :hit}
    {:event/type :projectors/toggle-enabled :projector-id :p1}
    {:event/type :projectors/remove :projector-id :p1}
    {:event/type :zone-groups/remove :group-id :graphics}
-   ;; The rig's order, its middle laser and split width, and what each laser
-   ;; is in, re-route the engines (zones plan Z2)
    {:event/type :rig/move-projector :projector-id :p2 :target :p1 :side :before}
    {:event/type :rig/nudge-projector :projector-id :p1 :delta 1}
    {:event/type :rig/set-middle :middle :both}
@@ -99,25 +85,17 @@
    {:event/type :projectors/set-enabled :projector-id :p1 :enabled? false}
    {:event/type :projectors/set-exclude-from-all :projector-id :p1 :exclude? true}
    {:event/type :projectors/set-tag :projector-id :p1 :tag :crowd-scanning :on? true}
-   ;; and taking away a tag it has (locked-blocks-structure-edits-test's P1 is
-   ;; tagged Graphics)
    {:event/type :projectors/set-tag :projector-id :p1 :tag :graphics :on? false}
-   ;; A show's rig onto this one (zones plan ZR), from the show s0 opened
    {:event/type :rig/set-up-from-show}
    {:event/type :rig/import-new-lasers}
    {:event/type :rig/use-show-setup :projector-id :p1}
    {:event/type :rig/adopt-group :group-id :crowd :from :graphics}
    {:event/type :rig/repin :from :auto.laser/p9 :to :all}
    {:event/type :rig/forget-projector :projector-id :p2}
-   ;; A column's default target and the show's re-route every cue that
-   ;; inherits them, and can change which reach the audience (zones plan Z4)
    {:event/type :grid/set-column-target :col 2 :target :graphics}
    {:event/type :zones/set-default-target :target :graphics}
-   ;; A zone map pad's setting and its keys, as a vibe's
    {:event/type :zone-map/set-pad-bar :map :map/odd-even :bar? true}
    {:event/type :zone-map/clear-control :map :map/odd-even}
-   ;; The zones and the maps: they re-route every cue that draws into a
-   ;; zone, and a lane can reach the audience (zones plan Z4, 06 §7.5)
    {:event/type :zones/set-label :zone :zone/a :label "Beams"}
    {:event/type :zone-maps/create}
    {:event/type :zone-maps/duplicate :map :map/odd-even}
@@ -128,26 +106,18 @@
    {:event/type :zone-maps/set-override :map :map/custom-1 :zone :zone/c :target nil}
    {:event/type :zone-maps/set-past-lanes :map :map/custom-1 :target :all}
    {:event/type :zone-maps/delete :map :map/custom-1}
-   ;; Where a cue, an item, a track or a clip goes (zones plan Z4): as a
-   ;; column's default, they re-route it, and can make it reach the audience
    {:event/type :cue-chain/set-target :col 0 :row 0 :target :zone/a}
    {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id a1-item :target :zone/b}
    {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :zone/a}
    {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
    {:event/type :timeline/set-cue-target :show-id timeline-u :target :zone/a}
-   ;; A cue's zone pattern and a new pattern cell move pictures between
-   ;; places, as a target does; a pattern pad's setting and its key, as a
-   ;; map pad's (zones plan Z5)
    {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}
    {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :alternate}
    {:event/type :pattern-pads/set-pad-bar :pad :chase :bar? true}
    {:event/type :pattern-pads/clear-control :pad :chase}
-   ;; A step grid's edits are a zone pattern's (zones plan Z6)
    {:event/type :step-grid/toggle :target b1-grid :row :zone/a :step 1}])
 
 (def ^:private opened-show
-  "What Open kept of friday.zip's rig (zones plan ZR): P1 with its own
-   safety zone, and P9, which isn't on this rig."
   {:open? false :mode :report :file "friday.zip" :chains {} :pins nil
    :hardware {:projectors {:p1 {:name "P1 (friday)" :host "10.0.0.1" :port 7255 :enabled? true :zone-groups []
                                 :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []}}
@@ -158,19 +128,13 @@
   (let [s0 (-> (starter)
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 36}] {:type :vibe :role :hit})
                (assoc-in [:ui :dialogs :rig-report] opened-show)
-               ;; a laser in Graphics, tagged Graphics, and a cue pinned to a
-               ;; laser that isn't here
                (assoc-in [:projectors :p1 :zone-groups] [:graphics])
                (assoc-in [:projectors :p1 :tags] #{:graphics})
                (assoc-in [:chains :cue-chains [7 3]] {:items [] :target :auto.laser/p9})
-               ;; the item of the cue at A1, by an id the events name
                (assoc-in [:chains :cue-chains [0 0] :items 0 :id] a1-item)
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-map :target :map/odd-even})
-               ;; a pattern pad's key (zones plan Z5)
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 51}] {:type :pattern-pad :target :chase})
-               ;; a step grid on the cue at B1, in its open window (zones plan Z6)
                (with-b1-grid)
-               ;; a map of yours, and a timeline show (zones plan Z4)
                (assoc-in [:zone-maps :map/custom-1] {:name "Sweep" :lanes [:auto/left :graphics] :overrides {:zone/c :auto/center}})
                (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
                                                       :tracks [{:id :t1 :type :track :name "T"}]
@@ -212,9 +176,6 @@
           "a read that finishes while locked replaces nothing"))))
 
 (deftest locked-paste-asks-nothing-of-the-system-clipboard-test
-  ;; Keyboard plan Phase 4 (Step 4a): with nothing copied in this app, a
-  ;; paste reads the OS clipboard first (:clipboard/read). The lock refuses
-  ;; the paste before its handler runs, so a locked paste reads nothing
   (let [s0 (-> (starter)
                (assoc-in [:ui :clipboard] nil)
                (with-b1-grid)
@@ -237,10 +198,6 @@
         (is (nil? (get-in effects [:state :chains :cue-chains [5 2]])))))))
 
 (deftest locked-paste-back-for-a-replaced-show-says-nothing-test
-  ;; Follow-up B12 (a): a paste waiting for the OS clipboard when New or
-  ;; Open replaced its show does nothing at all once it is back. With the
-  ;; lock on by then, the lock refused it first, and said so, about a show
-  ;; that was gone
   (let [s0 (-> (starter)
                (assoc-in [:project :document-id] (random-uuid))
                (assoc-in [:ui :clipboard] nil)
@@ -270,7 +227,6 @@
 
 (deftest locked-allows-performance-events-test
   (let [s0 (starter)
-        ;; Stop's restart request has a random id
         norm #(update-in % [:playback :requests] (fn [r] (update-vals (or r {}) (fn [q] (dissoc q :id)))))
         same? (fn [event]
                 (let [locked (run (lock s0) event)
@@ -288,11 +244,9 @@
                    {:event/type :effects/toggle-cell :col 0 :row 3}
                    {:event/type :vibe/select-for-edit :vibe :vibe-2}
                    {:event/type :ui/set-active-tab :tab-id :grid}
-                   ;; A zone map switch is a performer's (zones plan Z4)
                    {:event/type :zone-map/press :map :map/odd-even}
                    {:event/type :zone-map/schedule :map :map/unison :clock {:beats 3.0 :running? false :now-ms 0}}
                    {:event/type :zone-maps/use-now :map :map/unison}
-                   ;; The pattern pads, STEP and CYCLE are a performer's (zones plan Z5)
                    {:event/type :pattern-pads/press :pad :chase}
                    {:event/type :pattern-pads/schedule :pad :off :clock {:beats 3.0 :running? false :now-ms 0}}
                    {:event/type :pattern-pads/step :src :pad}
@@ -306,7 +260,6 @@
       (is (true? (get-in (run (lock (run s0 {:event/type :transport/stop})) {:event/type :transport/play}) [:playback :playing?])))
       (let [shown (lock (persistent/begin-document s0))]
         (is (contains? (handle shown {:event/type :input/start-learn :target-action {:type :vibe :role :hit}
-                                      ;; The show the pad's menu was in
                                       :document-id (get-in shown [:project :document-id])})
                        :input/sync-learn))))
     (testing "nothing a performer does leaves a notice"
@@ -335,8 +288,6 @@
 (def ^:private grid-press #uuid "00000000-0000-0000-0000-0000000010d2")
 
 (defn- grid-press-events
-  "Valid step grid press events (with their :state), on B1's grid in its
-   open window: without them they rightly do nothing ({})."
   []
   (let [s (run (with-b1-grid (starter)) {:event/type :step-grid/open :target b1-grid :editor-id grid-session})
         press {:editor-id grid-session :target b1-grid :history/gesture-id grid-press}
@@ -346,11 +297,9 @@
 
 (deftest blocked-events-name-real-events-test
   (let [valid (assoc (grid-press-events)
-                     ;; It does nothing ({}) for an item that isn't there
                      :cue-chain/set-item-target {:state (assoc-in (starter) [:chains :cue-chains [0 0] :items 0 :id] a1-item)
                                                  :col 0 :row 0 :item-id a1-item :target :zone/b})]
     (doseq [type show-lock/blocked-events]
-      ;; A chooser's result without a file is the one that does nothing (cancelled)
       (let [event (get valid type {:state (starter) :file-path "x.zip"})
             result (try (handlers/handle-event (assoc event :event/type type))
                         (catch Throwable _ ::threw))]
@@ -400,8 +349,6 @@
       (is (nil? (get-in released [:ui :show-lock-notice]))))))
 
 (deftest locked-safety-zones-only-get-smaller-test
-  ;; Q-Z1-5 A: the lock never stands between you and a safer show, and no
-  ;; area gets larger while it is on
   (let [small {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.1 -0.1 0.1 0.1]]}
         s0 (-> (starter)
                (assoc-in [:projectors :p1 :safety] small)
@@ -443,10 +390,6 @@
       (is (= [-1.0 -1.0 1.0 1.0] (:limit (zone (run s0 (drag whole)))))))))
 
 (deftest coordinate-and-reset-respect-current-review-test
-  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §6, §7 examples 3-5: a coordinate
-  ;; field's edit or Reset is judged by what it does to the zone stored when
-  ;; it is handled; its question is its own, and its Allow applies only to
-  ;; the zone it asked about
   (let [z {:limit [-0.5 -0.5 0.5 0.5] :blocked []}
         s0 (-> (starter) (assoc-in [:projectors :p1 :safety] z) (history/mark-clean))
         live (assoc-in s0 [:backend :streaming :running?] true)
@@ -580,7 +523,6 @@
             "a projector that isn't there stays so")))
     (testing "an Allow when the zone can't be read any more writes nothing"
       (let [asked (run live (coord [:limit 2] 0.75))
-            ;; as a rig file written by hand might have it
             broken (assoc-in asked [:projectors :p1 :safety] {:limit [0 0]})
             allowed (run broken (allow (review-id asked)))]
         (is (= {:limit [0 0]} (zone allowed)))
@@ -611,9 +553,6 @@
         (is (= changed (get-in allowed-back [:ui :notice :text])))))))
 
 (deftest locked-drags-removals-and-copies-only-make-zones-smaller-test
-  ;; Follow-up B3: a drag on the canvas, a blocked area's removal and a Copy
-  ;; are judged by the change they propose now, outputting or not, and so
-  ;; are their questions' answers
   (let [z {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.1 -0.1 0.1 0.1]]}
         s0 (-> (starter)
                (assoc-in [:projectors :p1 :safety] z)
@@ -647,7 +586,6 @@
           (is (= {:open? false} (question allowed)))
           (is (= (refused (:event/type event)) (get-in allowed [:ui :show-lock-notice]))))))))
 
-
 (deftest driver-config-edit-is-refused-while-locked-test
   (let [s0 (-> (starter)
                (assoc-in [:projectors :b] {:name "Bridge" :driver :lsps :enabled? true :zone-groups []
@@ -663,7 +601,6 @@
              (get-in s [:ui :show-lock-notice]))))))
 
 (deftest add-projectors-submit-is-refused-while-locked-test
-  ;; Reactivity plan 09 (Add): the dialog's Add, as :projectors/add-manual
   (let [s0 (-> (starter)
                (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :host "10.0.0.9"})
                (history/mark-clean))
@@ -677,9 +614,6 @@
              (get-in s [:ui :show-lock-notice]))))))
 
 (deftest refused-rig-setter-is-not-a-no-op-test
-  ;; Reactivity plan 13: a setter the lock refuses changes nothing, not even
-  ;; where the same edit unlocked writes the rig file and refreshes the
-  ;; engines. The effects are only looked at, never run
   (let [rig-path (.getPath (java.io.File. (System/getProperty "java.io.tmpdir") "refused-rig-setter-test/rig.edn"))
         s0 (-> (starter)
                (assoc-in [:backend :streaming :running?] true)
@@ -723,10 +657,6 @@
              (get-in s [:ui :show-lock-notice]))))))
 
 (deftest locked-zone-pattern-edits-are-refused-test
-  ;; Zones plan Z5: a pattern's or a Map cycle's edits are structure, as a
-  ;; target's are (Z4-Q4 A): where the pictures go. The pattern window edits
-  ;; a cue's through the chain events on :cue-zone-patterns, the effects
-  ;; grid's editor a cell's on :effect-chains
   (let [pattern (assoc (zone-patterns/preset-instance :chase :cue) :id :p1)
         s0 (-> (starter)
                (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
@@ -739,7 +669,6 @@
                  {:event/type :chain/update-param :domain :effect-chains :entity-key [5 2] :effect-path [0] :param-key :rate :value 1.0}
                  {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id :p1
                   :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true}
-                 ;; a step grid's steps, edited as any parameter (zones plan Z6)
                  {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :steps
                   :value [[:zone/a] []]}]]
     (doseq [event refused]
@@ -776,8 +705,6 @@
                        (get-in s [:ui :show-lock-notice])))))))))))
 
 (deftest locked-step-grid-opens-and-a-drag-lets-go-test
-  ;; Zones plan Z6: the grid's window, its cursor and Copy are no edits, and
-  ;; a drag held when the lock goes on still lets go, as a held key does
   (let [chase-id #uuid "00000000-0000-0000-0000-0000000010c1"
         chase-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id chase-id}
         grid-target b1-grid
@@ -816,10 +743,6 @@
         (is (= 1 (count (get-in released [:history :undo-stack]))) "what was painted before the lock is one undo step")))))
 
 (deftest lock-classifies-reordered-modulator-target-test
-  ;; Reactivity plan 07: a modulator's field edits name their effect by its
-  ;; instance, so the lock judges the effect they edit where it is now, not
-  ;; what holds the place it had when its editor rendered; and so does its
-  ;; toggle (follow-up B6)
   (let [pattern-id #uuid "0000000a-0000-0000-0000-000000000001"
         point-id #uuid "0000000a-0000-0000-0000-000000000002"
         wave {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
@@ -827,7 +750,6 @@
                     (assoc :id pattern-id)
                     (assoc-in [:params :offset] (assoc wave :min -4.0 :max 4.0)))
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount wave}}
-        ;; Rendered as [point pattern]; swapped since
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
                (history/mark-clean))
@@ -859,17 +781,12 @@
               "on the point effect, where it is now: the pattern is untouched"))))))
 
 (deftest lock-classifies-reordered-colour-target-test
-  ;; Follow-up N2: a colour edit names its effect by its instance, as the
-  ;; modulator's do, so the lock judges the effect it edits where it is now:
-  ;; a Set Color's colour isn't refused because a pattern now holds the
-  ;; place it was rendered at
   (let [colour-id #uuid "0000000a-0000-0000-0000-0000000000c1"
         white {:red 1.0 :green 1.0 :blue 1.0}
         pattern (assoc (zone-patterns/preset-instance :swap :cell) :id #uuid "0000000a-0000-0000-0000-0000000000c2")
         set-color {:id colour-id :effect-id :set-color :enabled? true :params white
                    :keyframe-modulator {:enabled? false :selected-keyframe 1
                                         :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
-        ;; Rendered as [set-color pattern]; swapped since
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern set-color]})
                (history/mark-clean))
@@ -886,17 +803,10 @@
           (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0])) "the pattern is untouched"))))))
 
 (deftest lock-classifies-reordered-parameter-target-test
-  ;; Follow-up N14: the effect parameter editor's edits name their effect by
-  ;; its instance (the pipeline finds it, chain-helpers/
-  ;; wrap-effect-instance-target), so the lock judges the effect they edit
-  ;; where it is now, as it does a modulator's and a colour's: a pattern's
-  ;; edit is refused though a point effect holds the place it was rendered
-  ;; at, and a point effect's goes through though a pattern holds its place
   (let [pattern-id #uuid "0000000a-0000-0000-0000-0000000000e1"
         point-id #uuid "0000000a-0000-0000-0000-0000000000e2"
         pattern (assoc (zone-patterns/preset-instance :swap :cell) :id pattern-id)
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount 1.0}}
-        ;; Rendered as [point pattern]; swapped since
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
                (history/mark-clean))
@@ -939,9 +849,6 @@
         (is (= 0.5 (get-in s [:chains :cue-chains [0 0] :items 0 :effects 0 :params :amount])))))))
 
 (deftest locked-preset-edits-go-through-test
-  ;; Follow-up N10: the preset editor's edits name the item by its id
-  ;; (:cue-chain/update-preset-*). Like the :chain/* edits they replace, they
-  ;; change no structure: the lock lets them through, as unlocked
   (let [circle-id #uuid "0000000a-0000-0000-0000-0000000000d1"
         s0 (-> (starter)
                (assoc-in [:chains :cue-chains [0 0] :items 0 :id] circle-id)
@@ -985,8 +892,6 @@
         (let [s1 (run s event)]
           (is (= show (get-in s1 [:chains :shows id])) (str (:event/type event)))
           (is (not (get-in s1 [:ui :dialogs :confirm :open?])) (str (:event/type event))))))))
-
-;; Timeline shows (plans/2026-11-25-timeline-shows@f4086ea1 00 Show lock, S4)
 
 (deftest locked-refuses-set-timecode-test
   (let [id #uuid "00000000-0000-0000-0000-0000000005c1"

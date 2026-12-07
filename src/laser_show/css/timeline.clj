@@ -12,7 +12,6 @@
       {".tl-root"
        {:-fx-background-color bg-base}
 
-       ;; Toolbar (one 40 px row)
        ".tl-toolbar"
        {:-fx-background-color "#161616"
         :-fx-pref-height 40
@@ -84,7 +83,6 @@
        ".tl-zoom-slider"
        {:-fx-pref-width 120}
 
-       ;; Header column (220 px)
        ".tl-header-column"
        {:-fx-background-color "#141414"
         :-fx-min-width 220 :-fx-pref-width 220 :-fx-max-width 220
@@ -114,7 +112,6 @@
        {:-fx-background-color (str blue "2E")
         :-fx-border-color ["transparent" "transparent" "transparent" blue]
         :-fx-border-width [0 0 0 2]}
-       ;; A browser drag over the row (pseudo-class set by header/bank-drop-target!)
        ".label:drop-target > .tl-header-row"
        {:-fx-background-color (str blue "2E")
         :-fx-border-color blue
@@ -152,7 +149,6 @@
                      :-fx-border-color orange
                      :-fx-text-fill "#121212"}}
 
-       ;; Recording (performance recording PR-R): Arm, and the Record button
        ".tl-arm"
        {":selected" {:-fx-background-color red
                      :-fx-border-color red
@@ -160,10 +156,6 @@
        ".tl-record"
        {:-fx-text-fill text-muted
         :-fx-font-size 14}
-       ;; Compound selectors: the registered map's order is not the
-       ;; stylesheet's, so each state must outrank .tl-record by itself.
-       ;; :count-in and :blink come from the show clock's tick (the
-       ;; recording view's redraw-record!), not from app state
        ".tl-record.tl-record-on"
        {:-fx-text-fill red}
        ".tl-record.tl-record-on:count-in"
@@ -171,7 +163,6 @@
        ".tl-record.tl-record-on:count-in:blink"
        {:-fx-text-fill text-muted}
 
-       ;; Detail panel (bottom): inspector column (300 px) + device chain
        ".tl-detail"
        {:-fx-background-color "#161616"
         :-fx-border-color ["#262626" "transparent" "transparent" "transparent"]}
@@ -196,7 +187,6 @@
         :-fx-spacing 6}
        ".tl-device-off"
        {:-fx-opacity 0.55}
-       ;; Insertion line for a browser drag (device-chain/show-insertion!)
        ".tl-device:drop-before"
        {:-fx-border-color ["#2E2E2E" "#2E2E2E" "#2E2E2E" blue]
         :-fx-border-width [1 1 1 3]}
@@ -213,7 +203,6 @@
         :-fx-font-size 12
         :-fx-font-weight "bold"}
 
-       ;; Browser (right, 280 px): presets + effects
        ".tl-browser"
        {:-fx-background-color "#161616"
         :-fx-min-width 280 :-fx-pref-width 280 :-fx-max-width 280
@@ -248,6 +237,5 @@
        {:-fx-text-fill text-muted
         :-fx-font-size 11}
 
-       ;; Scroll bars right under the lanes
        ".tl-scroll-bar"
        {:-fx-background-color bg-base}})))

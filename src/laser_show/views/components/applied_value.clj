@@ -48,11 +48,9 @@
   300)
 
 (def ^:private ^:dynamic *showing-applied?*
-  "True while a control is set to what applies: that change is no edit."
   false)
 
 (defonce ^:private !attached
-  ;; Controls with a listener and a timer, not detached yet (attached-count)
   (atom 0))
 
 (defn attached-count
@@ -61,27 +59,18 @@
   []
   @!attached)
 
-
-;; The control's instance: a node, or a menu item
-
 (defn- properties ^ObservableMap [owner]
   (if (instance? MenuItem owner) (.getProperties ^MenuItem owner) (.getProperties ^Node owner)))
 
 (defn- binding-of
-  "owner's :user-data: {:address :value :on-change}, its latest render's."
   [owner]
   (if (instance? MenuItem owner) (.getUserData ^MenuItem owner) (.getUserData ^Node owner)))
 
 (defn- instance-of
-  "What applied-control keeps on owner while it is mounted: {:property
-   :listener :timer :attempt}."
   [owner]
   (.get (properties owner) ::instance))
 
 (defn- native-property
-  "owner's JavaFX property that property names: :selected, :value or
-   :text. A spinner's :value is the spinner's own, which follows whichever
-   value factory it has now (set-native! sets that factory's)."
   ^ObservableValue [owner property]
   (case property
     :selected (cond
@@ -99,8 +88,6 @@
     nil))
 
 (defn- set-native!
-  "Set owner's property to value: a spinner's through its value factory, as
-   that factory's kind of number (none for no number)."
   [owner ^ObservableValue property value]
   (if (instance? Spinner owner)
     (when-let [^SpinnerValueFactory factory (.getValueFactory ^Spinner owner)]
@@ -112,28 +99,18 @@
     (.setValue ^WritableValue property value)))
 
 (defn- rendered
-  "value as property shows it."
   [property value]
   (if (= :selected property) (boolean value) value))
 
 (defn- same? [a b]
   (if (and (number? a) (number? b)) (== a b) (= a b)))
 
-
-;; Showing what applies
-
 (defn- pressed?
-  "Is the user still choosing owner's value: a pointer press on it, a
-   gesture's (gesture/capture), or a colour picker's palette or custom
-   colour dialog open, whose colours are previews until its action? Its
-   value is theirs until that ends."
   [owner]
   (or (and (instance? Node owner) (some? (gesture/capture owner)))
       (and (instance? ColorPicker owner) (.isShowing ^ColorPicker owner))))
 
 (defn- show-applied!
-  "Set owner to what applies (its :user-data :value), unless it shows it or
-   a press holds it. No edit: the listener lets it by."
   [owner]
   (when-let [{:keys [^ObservableValue property]} (instance-of owner)]
     (let [{:keys [value]} (binding-of owner)]
@@ -144,11 +121,6 @@
             (.end ^TextInputControl owner)))))))
 
 (defn- changed!
-  "A change of owner's value to v that neither cljfx nor show-applied!
-   made: the event its :on-change makes of v, sent once (a control without
-   :on-change, a gesture/slider, sends its own), and what applies again
-   settle-ms after this newest change. A change that is no edit
-   (:on-change gives nil) shows what applies at once."
   [owner v]
   (let [{:keys [address on-change]} (binding-of owner)
         {:keys [^PauseTransition timer attempt]} (instance-of owner)
@@ -162,9 +134,6 @@
           (show-applied! owner)))))
 
 (defn- settled!
-  "settle-ms after owner's last change: what applies, if owner is still
-   bound to the address it was changed for and still shows that change.
-   While a press still holds it, it waits again."
   [owner]
   (when-let [{:keys [^ObservableValue property ^PauseTransition timer attempt]} (instance-of owner)]
     (if (pressed? owner)
@@ -176,19 +145,13 @@
           (show-applied! owner))))))
 
 (defn- rebound!
-  "A render bound owner to another address: what it showed for the last
-   one goes, and it shows what applies to this one."
   [owner _address]
   (when-let [{:keys [^PauseTransition timer attempt]} (instance-of owner)]
     (.stop timer)
     (vreset! attempt nil)
     (show-applied! owner)))
 
-
-;; The instance's listener and timer
-
 (defn- attach!
-  "Listen to owner's property, with its own settle timer, until detach!."
   [owner property]
   (let [^ObservableValue p (or (native-property owner property)
                                (throw (ex-info "applied-control: the control has no such property"
@@ -196,8 +159,6 @@
         timer (PauseTransition. (Duration/millis settle-ms))
         listener (reify ChangeListener
                    (changed [_ _ _ v]
-                     ;; cljfx renders what applies with *in-progress?* on, as it
-                     ;; does for its own listeners
                      (when-not (or lifecycle/*in-progress?* *showing-applied?*)
                        (changed! owner v))))]
     (.setOnFinished timer (reify EventHandler (handle [_ _] (settled! owner))))
@@ -212,11 +173,8 @@
     (swap! !attached dec)))
 
 (def ^:private ext-with-address
-  "The control with an :address prop, which calls rebound! when a render
-   changes it (after the control's own props)."
   (fx/make-ext-with-props
    {:address (prop/make (mutator/setter rebound!) lifecycle/scalar)}))
-
 
 (defn applied-control
   "The native control desc, showing value and sending what its user
