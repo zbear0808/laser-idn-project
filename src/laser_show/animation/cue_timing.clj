@@ -211,7 +211,7 @@
                wrapped-beats (if (and looping?
                                       (>= new-accumulated-beats (+ loop-start loop-duration)))
                                (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
-                                 (+ loop-start (mod overshoot loop-duration)))
+                                 (+ loop-start (u/mod-double overshoot (double loop-duration))))
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
@@ -298,7 +298,7 @@
    
    Returns: Initial cue timing state map"
   [current-time-ms global-clock-beats]
-  (let [target-phase (mod global-clock-beats 1.0)]
+  (let [target-phase (u/mod-double (double global-clock-beats) 1.0)]
     {:trigger-time current-time-ms
      :accumulated-beats 0.0
      :accumulated-ms 0.0

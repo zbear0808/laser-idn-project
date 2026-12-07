@@ -198,9 +198,6 @@
 
 ;; Envelope, Step and Energy: pulse is the source's view, nil before its first press
 
-(defn- clamp01 ^double [^double x]
-  (max 0.0 (min 1.0 x)))
-
 (defn envelope
   "An Envelope's value: :min at rest; a press ramps it to :max over :attack
    beats, holds it there while the key is down if :hold?, then brings it
@@ -221,7 +218,7 @@
           (< a attack) (+ lo (* (- hi lo) (/ a attack)))
           (and hold? (:held? pulse)) hi
           :else (let [start (if (and hold? since) (clojure.core/max attack (- a (double since))) attack)
-                      p (if (pos? release) (clamp01 (/ (- a start) release)) 1.0)]
+                      p (if (pos? release) (Math/clamp (/ (- a start) release) 0.0 1.0) 1.0)]
                   (+ lo (* (time/decay-curve-factor (or curve :exp) p) (- hi lo)))))))))
 
 (def ^:private ^:const phi 0.6180339887)
@@ -321,7 +318,7 @@
                              ages oldest-first]
                         (if-let [s (seq ages)]
                           (let [a (double (first s))]
-                            (recur (clamp01 (+ (clojure.core/max 0.0 (- e (* fall (- prev a)))) rise)) a (next s)))
+                            (recur (Math/clamp (+ (clojure.core/max 0.0 (- e (* fall (- prev a)))) rise) 0.0 1.0) a (next s)))
                           (clojure.core/max 0.0 (- e (* fall prev))))))]
         (+ lo (* e (- hi lo)))))))
 
