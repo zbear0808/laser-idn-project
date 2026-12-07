@@ -291,27 +291,23 @@
              (or params {})
              pattern-defaults))
 
-(defn- number-or
-  [x default]
-  (if (number? x) (double x) default))
-
 (defn pattern-rate
   "A zone pattern's :rate as a double, (:rate pattern-defaults) when it
-   isn't a number."
+   isn't a finite number."
   [params]
-  (number-or (:rate params) (:rate pattern-defaults)))
+  (or (cue-timing/finite (:rate params)) (:rate pattern-defaults)))
 
 (defn cycle-rate
   "A Map cycle's :rate as a double, cycle-default-rate when it isn't a
-   number."
+   finite number."
   [params]
-  (number-or (:rate params) cycle-default-rate))
+  (or (cue-timing/finite (:rate params)) cycle-default-rate))
 
 (defn offset
   "A zone pattern's or Map cycle's :offset as a double, (:offset
-   pattern-defaults) when it isn't a number."
+   pattern-defaults) when it isn't a finite number."
   [params]
-  (number-or (:offset params) (:offset pattern-defaults)))
+  (or (cue-timing/finite (:offset params)) (:offset pattern-defaults)))
 
 (defn pattern-step
   "The step pattern params is at, at ctx (step-index of pattern-t)."
