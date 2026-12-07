@@ -238,7 +238,7 @@
                         (get-effect-params state config effect-path)))
         new-keyframe {:position clamped-pos :params kf-params :interpolation (:interpolation nearest-kf :linear)}
         new-keyframes (sort-keyframes (conj keyframes new-keyframe))
-        new-idx (.indexOf new-keyframes new-keyframe)]
+        new-idx (.indexOf ^java.util.List new-keyframes new-keyframe)]
     (-> state
         (update-keyframe-modulator config effect-path
                                    assoc
@@ -265,7 +265,7 @@
             updated-keyframes (sort-keyframes
                                (assoc keyframes keyframe-idx updated-keyframe))
             ;; Find new index after sorting
-            new-idx (.indexOf updated-keyframes updated-keyframe)]
+            new-idx (.indexOf ^java.util.List updated-keyframes updated-keyframe)]
         (-> state
             (update-keyframe-modulator config effect-path
                                        assoc
