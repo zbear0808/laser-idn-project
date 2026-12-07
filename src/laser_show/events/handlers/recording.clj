@@ -98,7 +98,7 @@
     {:state (update-in state [:recording :armed show-id] (fnil (if armed? conj disj) #{}) track-id)}))
 
 (defn- apply-op [state show-id op]
-  (if-let [cue (get-in state (shows/show-path show-id))]
+  (if-let [cue (shows/show-at state show-id)]
     (let [cue' (model/apply-op cue op)]
       (if (identical? cue cue')
         state
@@ -126,7 +126,7 @@
    track for each role, its input that role, in the role's colour, all
    armed. One undo step."
   [{:keys [state show-id]}]
-  (if (or (nil? (get-in state (shows/show-path show-id))) (recording-show? state show-id))
+  (if (or (nil? (shows/show-at state show-id)) (recording-show? state show-id))
     {:state state}
     (let [folder (random-uuid)
           ids (mapv (fn [_] (random-uuid)) performance-tracks)
