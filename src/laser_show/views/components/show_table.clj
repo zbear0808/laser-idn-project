@@ -170,7 +170,9 @@
     (case column
       :title (if v [v nil] ["Untitled" "shows-cell-muted"])
       :bpm (if v [(format "%.1f" (double v)) nil] ["—" "shows-cell-muted"])
-      :tc-start [(tc/format-tc (tc/seconds->tc (or (:tc-start-s row) 0.0) (or (:fps row) 30))) "shows-cell-mono"]
+      :tc-start (if-let [s (:tc-start-s row)]
+                  [(tc/format-tc (tc/seconds->tc s (or (:fps row) 30))) "shows-cell-mono"]
+                  ["—" "shows-cell-muted"])
       :tc-end (if-let [e (:tc-end-s row)]
                 [(tc/format-tc (tc/seconds->tc-ceil e (or (:fps row) 30))) "shows-cell-mono"]
                 ["—" "shows-cell-muted"])

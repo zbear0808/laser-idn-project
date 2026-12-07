@@ -12,4 +12,12 @@
     (is (= {} (step-grid/beat-lines {:rate ##NaN} 10)))
     (is (= {} (step-grid/beat-lines {:rate 1.0 :offset 1e19} 10)))
     (is (= {} (step-grid/beat-lines {:rate 1.0 :offset ##Inf} 10)))
-    (is (= {} (step-grid/beat-lines {:rate 1.0 :offset ##NaN} 10)))))
+    (is (= {} (step-grid/beat-lines {:rate 1.0 :offset ##NaN} 10))))
+  (testing "a whole rate or offset a long holds but checked math can't take (merged review D #1): no throw"
+    (is (= {} (step-grid/beat-lines {:rate 3e18} 10)) "4 × rate past the long range: no lines")
+    (is (= {} (step-grid/beat-lines {:rate 5e18 :offset 0} 10)))
+    (is (= {1 :beat 2 :beat 3 :beat 4 :bar 5 :beat 6 :beat 7 :beat 8 :bar 9 :beat}
+           (step-grid/beat-lines {:rate 1.0 :offset -9.223372036854775808E18} 10))
+        "the offset reduced first: the same lines as its remainder, here 0")
+    (is (= (step-grid/beat-lines {:rate 2 :offset 1} 10) (step-grid/beat-lines {:rate 2 :offset 17} 10))
+        "an offset a bar's steps further on draws the same lines")))

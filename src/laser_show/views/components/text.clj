@@ -29,5 +29,6 @@
   (when-let [d (cue-timing/finite x)]
     (let [d (double d)]
       (when (and (== d (Math/rint d))
-                 (<= (double Long/MIN_VALUE) d (double Long/MAX_VALUE)))
+                 (<= (double Long/MIN_VALUE) d)
+                 (< d (double Long/MAX_VALUE)))
         (long d)))))
