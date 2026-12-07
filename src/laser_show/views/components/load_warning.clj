@@ -6,16 +6,25 @@
    (output-runtime/status :load) and the show clock's (:cue-warnings)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.subs :as subs]))
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.subs :as subs]
+            [laser-show.views.components.text :as text]))
+
+(def ^:private unknown
+  "What a text shows for a number the status left out: fit-guard/whole and
+   tens give nil for a nil, NaN or infinite count."
+  "?")
 
 (defn grouped
   "n with a comma between thousands (\"25,000\"), whatever the machine's
-   locale."
+   locale; unknown when n isn't a finite number."
   [n]
-  (let [n (long (Math/round (double n)))
-        digits (str (Math/abs n))
-        groups (reverse (map #(apply str (reverse %)) (partition-all 3 (reverse digits))))]
-    (str (when (neg? n) "-") (str/join "," groups))))
+  (if-let [d (cue-timing/finite n)]
+    (let [n (long (Math/round (double d)))
+          digits (str (Math/abs n))
+          groups (reverse (map #(apply str (reverse %)) (partition-all 3 (reverse digits))))]
+      (str (when (neg? n) "-") (str/join "," groups)))
+    unknown))
 
 
 ;; The toolbar's chip
@@ -51,7 +60,7 @@
           regions (or regions 0)]
       (str/join " · " (cond-> []
                         low? (conj (str "min " min-fps " fps"))
-                        (pos? regions) (conj (str "split · " regions (if (= 1 regions) " region" " regions")))
+                        (pos? regions) (conj (str "split · " (text/count-text regions "region" "regions")))
                         no-room? (conj "Safe area too small to split")
                         (pos? (or reduced-pct 0)) (conj (str "−" reduced-pct "% pts"))
                         (pos? (or dim-pct 0)) (conj (str "−" dim-pct "% bright")))))))
@@ -94,10 +103,13 @@
 ;; A cue too heavy for a laser (subs/cue-warning)
 
 (defn- kpps
-  "25000 as \"25\", 27500 as \"27.5\"."
+  "25000 as \"25\", 27500 as \"27.5\"; unknown when scan-rate isn't a
+   finite number."
   [scan-rate]
-  (let [k (/ (double scan-rate) 1000.0)]
-    (if (== k (Math/rint k)) (str (long k)) (str k))))
+  (if-let [s (cue-timing/finite scan-rate)]
+    (let [k (/ (double s) 1000.0)]
+      (str (or (text/whole-long k) k)))
+    unknown))
 
 (defn- decimate-advice
   "What the line and the tooltip say when the laser's Decimate keeps the
@@ -112,7 +124,7 @@
     (str laser "'s Decimate keeps ~" (grouped points) " points: "
          (str/join " and " (cond-> []
                              kpps (conj (str "set its scan rate to "
-                                             (when (== (* 1000.0 (double kpps)) (double scan-rate)) (str laser "'s "))
+                                             (when (some-> (cue-timing/finite scan-rate) (== (* 1000.0 (double kpps)))) (str laser "'s "))
                                              kpps " kpps"))
                              fps (conj (str "raise its target fps to " fps))))
          ", or lower " laser "'s minimum.")))

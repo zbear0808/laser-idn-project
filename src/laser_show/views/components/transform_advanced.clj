@@ -1,5 +1,6 @@
 (ns laser-show.views.components.transform-advanced
-  "Advanced settings shared by XY transforms in the show and projector editors.")
+  "Advanced settings shared by XY transforms in the show and projector editors."
+  (:require [laser-show.views.components.text :as text]))
 
 (defn control
   "Return the disclosure for this transform, or nil for a non-geometric effect.
@@ -8,7 +9,7 @@
   (when (:transforms-xy? effect-def)
     (let [clamp? (not (false? (:clamp-after? effect)))
           id (:id effect)
-          suffix (if (keyword? id) (name id) (str id))]
+          suffix (text/id-text id)]
       {:fx/type :titled-pane
        :fx/key [:transform-advanced id (:effect-path address)]
        :id (str "transform-advanced-" suffix)

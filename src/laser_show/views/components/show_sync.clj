@@ -5,6 +5,7 @@
    the −1 beat · −10 ms · +10 ms · +1 beat nudges the inspector's
    Alignment row and the now-playing bar share."
   (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.views.components.applied-value :as applied-value])
   (:import [javafx.scene.layout Region]))
 
@@ -65,7 +66,7 @@
 (defn beat-ms
   "One beat in ms at bpm, or nil without one."
   [bpm]
-  (when (and (number? bpm) (pos? bpm)) (/ 60000.0 (double bpm))))
+  (when-let [b (cue-timing/tempo bpm)] (/ 60000.0 (double b))))
 
 (defn nudge-event
   "The edit that moves show-id's beat 0 by ms in its track."

@@ -1,0 +1,33 @@
+(ns laser-show.views.components.text
+  "Text the views share for ids and numbers."
+  (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]))
+
+(defn id-text
+  "An id as part of a node id: a keyword's name, else the id as text."
+  [id]
+  (if (keyword? id) (name id) (str id)))
+
+(defn ref-text
+  "A ref as part of a node id: :all is all, :auto/left auto-left, :graphics
+   graphics, :auto.laser/p1 auto-laser-p1."
+  [ref]
+  (if (keyword? ref)
+    (str/replace (str (when-let [space (namespace ref)] (str space "-")) (name ref)) "." "-")
+    (str ref)))
+
+(defn count-text
+  "\"1 cue\", \"4 cues\": n and the noun one or many, as n takes."
+  [n one many]
+  (str n " " (if (= 1 n) one many)))
+
+(defn whole-long
+  "x as a long when it is a whole number a long holds, else nil: NaN, the
+   infinities, a fraction and |x| past 2^63 (a bad saved value, review 04
+   A1) are not whole, so a caller draws them as a fraction."
+  [x]
+  (when-let [d (cue-timing/finite x)]
+    (let [d (double d)]
+      (when (and (== d (Math/rint d))
+                 (<= (double Long/MIN_VALUE) d (double Long/MAX_VALUE)))
+        (long d)))))

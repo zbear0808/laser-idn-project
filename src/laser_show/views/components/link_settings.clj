@@ -18,25 +18,8 @@
    - Latency compensation setting (how far the aligned beats run ahead)"
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
-            [laser-show.css.core :as css]))
-
-
-;; Status Indicator
-
-
-(defn- status-indicator
-  "Colored circle indicating status."
-  [{:keys [status size]
-    :or {size 8}}]
-  (let [color (case status
-                :connected "#4CAF50"    ;; Green
-                :disconnected "#808080" ;; Gray
-                :partial "#FFA500"      ;; Orange (Carabiner connected but Link not enabled)
-                :syncing "#2196F3"      ;; Blue
-                "#808080")]
-    {:fx/type :circle
-     :radius (/ size 2)
-     :fill color}))
+            [laser-show.css.core :as css]
+            [laser-show.views.components.status-dot :as status-dot]))
 
 
 ;; Connection Status Row
@@ -56,7 +39,7 @@
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
-     :children (cond-> [{:fx/type status-indicator
+     :children (cond-> [{:fx/type status-dot/status-indicator
                          :status (if carabiner-connected? :connected :disconnected)
                          :size 10}
                         {:fx/type :label
@@ -81,7 +64,7 @@
      :spacing 8
      :alignment :center-left
      :children (filterv some?
-                 [{:fx/type status-indicator
+                 [{:fx/type status-dot/status-indicator
                    :status (cond
                              (and carabiner-connected? link-enabled?) :connected
                              carabiner-connected? :partial

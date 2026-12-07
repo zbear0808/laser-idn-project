@@ -40,8 +40,7 @@
   [^Label label _snapshot data]
   (let [now (System/currentTimeMillis)
         text (countdown-text data now)]
-    (when (not= text (.getText label))
-      (.setText label text))
+    (clock-view/set-text! label text)
     (.setOpacity label (if (= :armed (:rotation data)) (armed-opacity now) 1.0))))
 
 (defn rotation-controls

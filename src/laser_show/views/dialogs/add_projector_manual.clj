@@ -6,6 +6,7 @@
    (:projectors/submit-manual-form) adds what the form holds when it runs."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.dialogs.common :as common]))
@@ -26,7 +27,7 @@
 (defn- type-combo
   "The Type combo: every installed driver, by name."
   [types driver]
-  (let [names (into {} (map (juxt :id :name)) types)
+  (let [names (u/map-into :id :name types)
         text #(get names % (str %))]
     {:fx/type :combo-box
      :id "add-projector-driver-combo"
