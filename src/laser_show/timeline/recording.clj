@@ -428,7 +428,7 @@
    it, then 4 × n bars; nil without a running clock (at once)."
   [g bpm running? n]
   (when (and running? (number? g))
-    (let [line (or (when (and (number? bpm) (pos? (double bpm)))
+    (let [line (or (when-let [bpm (cue-timing/tempo bpm)]
                      (let [t (/ (double g) 4.0)
                            window (/ (* 0.05 (double bpm)) 60.0 4.0)
                            fraction (- t (Math/floor t))]
@@ -1738,11 +1738,6 @@
                   p {:pass n :start (:start info) :end end :open? (boolean (:open? info)) :acc acc}]
               (recur more p (assoc folds n (assoc c :info (dissoc info :open?) :end end)) (conj out p)))))))))
 
-(defn- finite-sample? [[b v]]
-  (boolean (and (cue-timing/finite b) (cue-timing/finite v))))
-
-(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
-
 (defn- first-sample-at
   "The first index of samples (by beat, rising, as the clock takes them)
    whose beat is b or after."
@@ -1767,7 +1762,7 @@
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
     (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
-      (filterv finite-sample? samples)
+      (filterv replay/finite-point? samples)
       (let [to (min (count samples) (inc (first-sample-at samples b1)))]
         ;; A column's first goes out when it opens; its lowest, highest and
         ;; last after it, in their order, when it closes. c0 -1: none open
@@ -1775,7 +1770,7 @@
                out (transient [])]
           (let [end? (>= i to)
                 sample (when-not end? (nth samples i))
-                ok? (boolean (and sample (finite-sample? sample)))
+                ok? (boolean (and sample (replay/finite-point? sample)))
                 b (if ok? (double (nth sample 0)) 0.0)
                 v (if ok? (double (nth sample 1)) 0.0)
                 inside? (and ok? (>= b b0) (< b b1))
@@ -1813,14 +1808,12 @@
       (into []
             (keep (fn [slot]
                     (let [role (slot-roles slot)
-                          raw (get samples slot)
-                          v0 (when (contains? routes role) (some #(when (finite-sample? %) (double (nth % 1))) raw))]
-                      (when (and v0 (pos? len)
-                                 (some #(and (finite-sample? %) (> (Math/abs (- (double (nth % 1)) (double v0))) 1e-6)) raw))
+                          raw (get samples slot)]
+                      (when (and (contains? routes role) (pos? len)
+                                 (replay/moved? (filter replay/finite-point? raw)))
                         {:type :automation :role role :slot slot :name (replay/fader-slots slot)
                          :timeline/start s :timeline/duration len
-                         :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
-                                       (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon))}))))
+                         :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
             (sort (keys replay/fader-slots))))))
 
 (defn pass-spans

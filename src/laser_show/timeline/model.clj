@@ -955,7 +955,7 @@
    at amount 1 (Record Quantization)."
   [cue {:keys [clip-ids grid amount starts? ends? pass]}]
   (let [opts (cond-> {:grid grid
-                      :amount (if (number? amount) (-> (double amount) (max 0.0) (min 1.0)) 1.0)
+                      :amount (quantize/clamp-amount amount)
                       :starts? (boolean starts?)
                       :ends? (boolean ends?)}
                pass (assoc :pass pass :amount 1.0 :starts? true :ends? false))]
