@@ -1732,7 +1732,7 @@
               (recur more p (assoc folds n (assoc c :info (dissoc info :open?) :end end)) (conj out p)))))))))
 
 (defn- finite-sample? [[b v]]
-  (and (number? b) (number? v) (Double/isFinite (double b)) (Double/isFinite (double v))))
+  (boolean (and (cue-timing/finite b) (cue-timing/finite v))))
 
 (defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
 
