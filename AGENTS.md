@@ -30,7 +30,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `djlink/` | CDJ decks as plain data. Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
-| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives) |
+| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 | `experiments/` | One-off experiments the app doesn't load |
@@ -152,6 +152,8 @@ Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.ref
 - In a `:dev` REPL, `(help :label)` lists a cljfx type's props, and a library's source is read from its jar (the `app-repl` skill).
 
 ## Skills and Commands
+
+The skills live in `.agents/skills/`; Claude Code reads them through the `.claude/skills` link.
 
 - `app-repl` (`.agents/skills/app-repl/`): start or reuse the app's nREPL, evaluate forms, read state, dispatch events.
 - `plorer`: inspect and drive the live UI: find controls, click, type, wait for results, take screenshots.

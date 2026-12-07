@@ -11,6 +11,7 @@ on:
       - 'prompts/**'
       - '.agents/**'
       - '.opencode/**'
+      - '.claude/**'
       - '**.md'
   pull_request:
     branches: [ master ]

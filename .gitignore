@@ -28,6 +28,7 @@ pom.xml.asc
 .clinerules/
 .roo/
 .agent/
+.claude/settings.local.json
 
 # OS
 .DS_Store
