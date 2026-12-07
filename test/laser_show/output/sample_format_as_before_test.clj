@@ -67,7 +67,7 @@
               old (p4-clamp-as-before v lo hi)
               new (p4-clamp-now v lo)]
           (doseq [path (p4-paths v lo hi)] (vswap! seen update path (fnil inc 0)))
-          (when-not (== (Double/doubleToRawLongBits old) (Double/doubleToRawLongBits (double new)))
+          (when-not (== (Double/doubleToRawLongBits old) (Double/doubleToRawLongBits new))
             (vswap! problems conj (pr-str {:v v :lo lo :hi hi :old old :new new})))))
       (when (seq @problems)
         (println (str "SAMPLE FORMAT PIN FAILURE, seed " seed " (SAMPLE_FORMAT_FUZZ_SEED=" seed "):\n"
