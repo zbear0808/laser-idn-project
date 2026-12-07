@@ -1,6 +1,6 @@
 # Comment cleanup: no `;` comments except spec values, docstrings on public vars only
 
-**Status:** In progress (2026-12-07, every phase built on `comment-cleanup/p0-tool`; the gate is next)   **Last verified against:** a42821f7
+**Status:** Done (2026-12-07, landed from `comment-cleanup/p0-tool`)   **Last verified against:** a42821f7
 **Depends on:** none   **Supersedes:** tech-debt/13 phase 1 (the section-header gate)   **Related findings:** none
 
 ## Start here
