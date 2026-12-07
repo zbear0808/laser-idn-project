@@ -30,7 +30,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `djlink/` | CDJ decks as plain data. Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
-| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives) |
+| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 | `experiments/` | One-off experiments the app doesn't load |
