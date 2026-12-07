@@ -87,17 +87,21 @@
   "The steps a line goes before: {step :beat or :bar}, a beat every rate
    steps and a bar every 4 × rate (Z4's SQ-8), counted from the offset, while
    the grid steps on the beat at a whole number of steps a beat; none
-   otherwise, and none before the first step."
+   otherwise, and none before the first step. A rate whose bar (4 × rate)
+   a long can't hold draws none; the offset counts only as its remainder in
+   a bar, so no step's distance from it overflows."
   [{:keys [rate offset step-on]} len]
   (let [r (text/whole-long rate)
         o (if (number? offset) (text/whole-long offset) 0)]
-    (if (and r o (pos? r) (= :clock (or step-on :clock)))
-      (into {} (keep (fn [k]
-                       (let [d (- k o)]
-                         (cond
-                           (zero? (mod d (* 4 r))) [k :bar]
-                           (zero? (mod d r)) [k :beat]))))
-            (range 1 len))
+    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE 4)) (= :clock (or step-on :clock)))
+      (let [bar (* 4 r)
+            o (mod o bar)]
+        (into {} (keep (fn [k]
+                         (let [d (- k o)]
+                           (cond
+                             (zero? (mod d bar)) [k :bar]
+                             (zero? (mod d r)) [k :beat]))))
+              (range 1 len)))
       {})))
 
 
