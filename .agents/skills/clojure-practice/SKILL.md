@@ -42,7 +42,7 @@ The per-frame path: effects and generators in `animation/`, `routing/`, `service
 
 ## 4. Style drift review
 
-Mechanical checks only: kondo does the rest, and AGENTS.md's comment rule wins over any style guide. Run it alone on a diff or the tree, or as a lens for the `review-plan` skill.
+Mechanical checks only: kondo and `laser-show.comments-test` do the rest. Run it alone on a diff or the tree, or as a lens for the `review-plan` skill.
 
 - **Alias drift:** flag a namespace required under two or more aliases (79 at `ce4d3dda`; `laser-show.input.events` is `events`, `ie`, `input` and `input-events`):
 
