@@ -117,7 +117,7 @@
   - y: Point y coordinate
   - point-index: Index of current point"
   [base-ctx x y point-index]
-  (merge base-ctx (u/->map x y point-index)))
+  (assoc base-ctx :x x :y y :point-index point-index))
 
 
 ;; Per-Point Context Detection

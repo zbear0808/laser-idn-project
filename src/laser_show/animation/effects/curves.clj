@@ -77,7 +77,7 @@
         (if (== x0 x1)
           y0
           (let [t (/ (- target-x x0) (- x1 x0))
-                t-clamped (clamp t 0.0 1.0)]
+                t-clamped (Math/clamp t 0.0 1.0)]
             (+ y0 (* t-clamped (- y1 y0))))))
       
       ;; Three or more points - Catmull-Rom spline
@@ -107,7 +107,7 @@
             x2 (double (nth p2 0))
             t (if (== x1 x2)
                 0.0
-                (clamp (/ (- target-x x1) (- x2 x1)) 0.0 1.0))
+                (Math/clamp (/ (- target-x x1) (- x2 x1)) 0.0 1.0))
             ;; Interpolate
             result (catmull-rom-segment p0 p1 p2 p3 t)]
         (double (nth result 1))))))
@@ -135,7 +135,7 @@
       (mapv (fn [input]
               (let [normalized-input (/ (double input) 255.0)
                     y (interpolate-y-at-x sorted-points normalized-input)]
-                (clamp y 0.0 1.0)))
+                (Math/clamp y 0.0 1.0)))
             (range 256)))))
 
 (defn- at-corner? [point ^double v]
@@ -183,7 +183,7 @@
        (mapv (fn [i]
                (let [x (* (double i) step)
                      y (interpolate-y-at-x sorted-points x)]
-                 [(clamp x 0.0 1.0)
-                  (clamp y 0.0 1.0)]))
+                 [(Math/clamp x 0.0 1.0)
+                  (Math/clamp y 0.0 1.0)]))
              (range num-samples-long))))))
 
