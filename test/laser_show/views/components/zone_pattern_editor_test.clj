@@ -91,3 +91,13 @@
     (is (= "This rig (2 lasers, Left / Right): A is Laser 1; Graphics nothing."
            (zpe/fold-text (state 2 :zone-groups {:graphics {:name "Graphics"}}) (assoc ab :zones [:zone/a :graphics]) names))
         "a place that reaches no laser says so")))
+
+(deftest a-bad-saved-rate-is-drawn-as-not-whole-test
+  (testing "review 04 A1: a :rate of ##Inf or past the long range reads as a number that isn't whole, no throw"
+    (is (= "Infinity steps a beat" (zpe/rate-words {:rate ##Inf})))
+    (is (= "10000000000000000000.0 steps a beat" (zpe/rate-words {:rate 1e19})))
+    (is (= "NaN steps a beat" (zpe/rate-words {:rate ##NaN})))
+    (is (= "2 steps a beat" (zpe/rate-words {:rate 2.0}))))
+  (testing "the Map cycle's Every, at a rate so small its beats pass the long range"
+    (is (= "25000000000000000000.0 bars" (#'zpe/every-text :clock 1e-20)))
+    (is (= "2 bars" (#'zpe/every-text :clock 0.125)))))
