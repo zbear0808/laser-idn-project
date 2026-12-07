@@ -12,7 +12,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]))
+            [laser-show.test-support.starter :as starter]))
 
 (defn- initial-state []
   (domains/build-initial-state))
@@ -776,8 +776,8 @@
 
 (defn- vibe-world []
   (-> (shown)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
 
 (deftest midi-disconnect-releases-input-holds-only-test

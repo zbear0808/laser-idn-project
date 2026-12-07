@@ -11,7 +11,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
 
@@ -33,7 +33,7 @@
 
 (defn- base []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
+      (starter/apply-starter-cue-chains)
       (assoc-in [:timing :bpm] 120.0)))
 
 (defn- with-shows [state m]

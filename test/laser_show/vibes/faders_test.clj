@@ -5,14 +5,14 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.faders :as faders]))
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
-      (templates/apply-starter-effects)))
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
+      (starter/apply-starter-effects)))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
