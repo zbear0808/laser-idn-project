@@ -14,7 +14,6 @@
   (:require
    [laser-show.common.util :as u]
    [laser-show.css.canvas :as cc]
-   [laser-show.css.theme :as theme]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton]
@@ -164,10 +163,13 @@
           (.fillText gc text tx ty))))))
 
 
-(defn- get-zone-color [zone-id zone-groups]
+(defn- zone-fill
+  [zone-id zone-groups selected?]
   (if (= zone-id :all)
-    (:keyframe-zone-all theme/semantic-colors)
-    (or (some #(when (= (:id %) zone-id) (:color %)) zone-groups) (:keyframe-zone-other theme/semantic-colors))))
+    (if selected? cc/kf-zone-all cc/kf-zone-all-dim)
+    (if-let [hex (some #(when (= (:id %) zone-id) (:color %)) zone-groups)]
+      (cc/color hex (if selected? 1.0 0.7))
+      (if selected? cc/kf-zone-other cc/kf-zone-other-dim))))
 
 (defn- draw-step-segments
   "Draw colored block segments for step interpolation (like zones)."
@@ -183,10 +185,9 @@
             x2 (if next-kf (position-to-x (:position next-kf) width) (+ padding-left usable-width))
             seg-width (- x2 x1)
             zone-id (get-in kf [:params param-key] :all)
-            color (get-zone-color zone-id zone-groups)
             selected? (= idx selected-idx)]
         (when (> seg-width 0)
-          (.setFill gc (cc/color color (if selected? 1.0 0.7)))
+          (.setFill gc (zone-fill zone-id zone-groups selected?))
           (.fillRect gc x1 bar-y seg-width bar-height)
           ;; border
           (.setStroke gc (if selected? cc/ve-ink cc/kf-segment-border))

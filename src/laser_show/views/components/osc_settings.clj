@@ -17,11 +17,6 @@
             [laser-show.views.components.status-dot :as status-dot]))
 
 
-;; The Port field
-
-
-
-
 ;; Address Mapping Row
 
 

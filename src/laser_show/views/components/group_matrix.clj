@@ -15,8 +15,6 @@
             [laser-show.views.components.zone-chips :as zone-chips]))
 
 
-
-
 ;; The middle laser and the split width
 
 

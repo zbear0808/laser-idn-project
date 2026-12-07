@@ -118,7 +118,6 @@
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
 
 
-
 (defn- owners-text
   "\"2 cues\", \"1 effect cell\", \"2 cues, 1 effect cell and 1 show\": a
    row's owners."
