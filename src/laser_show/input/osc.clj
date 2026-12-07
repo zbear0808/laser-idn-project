@@ -237,24 +237,3 @@
    :port 9000
    :requests {}
    :address-mappings {}})
-
-(defn format-address-mapping
-  "Formats an address mapping for display."
-  [address mapping]
-  (str address " -> " 
-       (case (:type mapping)
-         :control-change (str "CC " (:control mapping)
-                              (when (:second-control mapping)
-                                (str "/" (:second-control mapping))))
-         :note (str "Note " (:note mapping))
-         :trigger (str "Trigger " (name (:id mapping)))
-         "Unknown")))
-
-(defn mapping-summary
-  "Returns a summary of all mappings."
-  [osc-state]
-  (let [mappings (get-mappings osc-state)]
-    {:total (count mappings)
-     :control-changes (count (filter #(= :control-change (:type (val %))) mappings))
-     :notes (count (filter #(= :note (:type (val %))) mappings))
-     :triggers (count (filter #(= :trigger (:type (val %))) mappings))}))

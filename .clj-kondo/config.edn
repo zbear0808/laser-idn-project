@@ -116,8 +116,6 @@
                                     :discouraged-java-method {java.lang.Thread {sleep {:level :off}}
                                                               javafx.application.Platform {runLater {:level :off}}}}}
   laser-show.app {:linters {:discouraged-var {laser-show.state.core/init-state! {:level :off}}}}
-  ;; The timing primitives: a coarse sleep before the busy wait.
-  laser-show.common.timing {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
   ;; Device threads that poll, never output: the gamepad's poll loop, and the
   ;; CDJ worker waiting for DeviceFinder to see a player (await-devices!).
   laser-show.input.gamepad {:linters {:discouraged-java-method {java.lang.Thread {sleep {:level :off}}}}}
