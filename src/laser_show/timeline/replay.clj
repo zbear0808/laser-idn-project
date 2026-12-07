@@ -31,7 +31,6 @@
 (def ^:private ^:const eps 1e-9)
 
 (def ^:private released
-  "The sources a press is held for (its :timeline/duration)."
   #{:hit :accent :flash})
 
 (def ^:private press-roles #{:hit :accent :flash :vibe})
@@ -39,9 +38,6 @@
 (def sources
   "The sources a show's own view can hold, in the order it is built."
   [:hit :accent :flash :vibe :cue])
-
-
-;; The index
 
 (defn- strip-masters [items]
   (into []
@@ -54,9 +50,6 @@
         items))
 
 (defn- saved-offset
-  "A clip's saved offset in beats, 0.0 unless it is a finite number: a
-   hand-edited or foreign file can hold text or ##NaN there, and the index is
-   built in show time's step, where a throw stops every show."
   [x]
   (or (cue-timing/finite x) 0.0))
 
@@ -71,8 +64,6 @@
        (not (and (= :vibe (:role item)) (false? (get-in item [:press :pulse?]))))))
 
 (defn- cue-origin
-  "A recorded clip's :cue press, its origin start − offset, when that lies
-   inside it (offset ≤ 0, the origin before its end); else nil."
   [item]
   (when (and (some? (get-in item [:recorded :role]))
              (not (contains? takes/no-light-types (:type item))))
@@ -88,12 +79,8 @@
 (defn- near? [^double a ^double b] (< (Math/abs (- a b)) eps))
 
 (defn- role-index
-  "{:starts :ends :wrap-ends} of one role's presses and {:starts :ends
-   :unwrapped} of its holds, from its playing press items, continued holds
-   followed back to the press that began them (04 §7.3)."
   [items loop-span]
   (let [items (vec (sort-by start-of items))
-        ;; roots: [kind i]; entries keep each item's own end and its root
         step (fn [{:keys [presses holds seen] :as acc} item]
                (let [s (start-of item) e (end-of item)]
                  (if-not (get-in item [:press :continued?])
@@ -110,8 +97,6 @@
                          (update :holds conj {:start s :end e :item item})
                          (update :seen conj {:item item :end e :root [:hold (count holds)]}))))))
         {:keys [presses holds seen]} (reduce step {:presses [] :holds [] :seen []} items)
-        ;; A hold at the loop's start continues, once wrapped, a press of
-        ;; its lane that ends at the loop's end
         [presses holds] (if-let [[ls le] loop-span]
                           (reduce (fn [[ps hs] [hi h]]
                                     (if-let [pred (when (near? (double (:start h)) (double ls))
@@ -157,9 +142,6 @@
     (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)]) pts)))
 
 (defn- automation-index
-  "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
-   items, by start, then show order: each one's points as two ascending
-   double arrays, own beats and values clamped to 0..1."
   [playing]
   (let [entries (keep-indexed
                  (fn [i item]
@@ -210,11 +192,7 @@
        :bed? bed?
        :slots (set (keys automation))})))
 
-
-;; A show's presses at a beat
-
 (defn- upper
-  "How many of the ascending xs are ≤ x."
   ^long [^doubles xs ^double x]
   (loop [lo 0 hi (alength xs)]
     (if (< lo hi)
@@ -223,7 +201,6 @@
       lo)))
 
 (defn- lower
-  "How many of the ascending xs are < x."
   ^long [^doubles xs ^double x]
   (loop [lo 0 hi (alength xs)]
     (if (< lo hi)
@@ -243,7 +220,6 @@
                       [0 k 0.0])
         lo (long lo) hi (long hi) len (double len)
         cur-end (min k hi)
-        ;; newest press: this cycle's latest, else the cycle before's
         [ni prior?] (cond
                       (> cur-end lo) [(dec cur-end) false]
                       (and lp (> hi (max k lo))) [(dec hi) true]
@@ -309,9 +285,6 @@
                          presses)]
         (pulses/with-any v)))))
 
-
-;; The look
-
 (defn look?
   "Does the show play its own look: an FX item plays, anywhere in it?"
   [index]
@@ -360,12 +333,7 @@
   (let [beat (double beat)]
     (boolean (some (fn [[s e]] (and (<= (double s) beat) (< beat (double e)))) (:blackouts index)))))
 
-
-;; Faders (P2)
-
 (defn- curve-at
-  "The curve xs/vs at own beat x: a straight line between points, the first
-   value before the first, the last after the last."
   ^double [^doubles xs ^doubles vs ^double x]
   (let [n (alength xs)
         k (upper xs x)]
@@ -399,14 +367,9 @@
                (:automation index))))
 
 (def ^:private ^:const thin-chunk
-  "thin runs on at most this many samples at once (sharing their ends), so
-   its worst case is linear in the samples: about thin-chunk × n steps
-   (RDP's quadratic worst case bounded per chunk; a 10-minute pass at 60
-   samples a second is some 37 million steps, well under a second)."
   1024)
 
 (defn- thin-run
-  "Ramer–Douglas–Peucker on the vertical distance over pts (a vector)."
   [pts epsilon]
   (let [pts (vec pts)
         n (count pts)
@@ -453,7 +416,6 @@
           (if (>= j (dec n)) out (recur j out)))))))
 
 (def ^:private ^:const thin-epsilon
-  "About half a 7-bit MIDI step (04 §7.6)."
   0.004)
 
 (defn automation-items
@@ -474,9 +436,6 @@
                        :timeline/start s :timeline/duration len
                        :recorded {:session session :pass pass}}))))
           (sort (keys fader-slots)))))
-
-
-;; What a pass's look becomes (04 §7.8)
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with

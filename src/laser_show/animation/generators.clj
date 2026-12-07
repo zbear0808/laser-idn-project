@@ -13,7 +13,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
 (def ^:const TWO-PI (* 2 Math/PI))
 
 (defn lerp
@@ -22,9 +21,6 @@
   (+ a (* (- b a) t)))
 
 (defn- into-points
-  "out with (f i) added for each i from 0 below n: what (into out (map f)
-   (range n)) gives, with i a primitive long when f takes one, (fn [^long
-   i] …), so no index is boxed."
   [out ^long n f]
   (loop [i 0 out (transient out)]
     (if (< i n)
@@ -32,9 +28,6 @@
       (persistent! out))))
 
 (defn- points-along-segment-xf
-  "Transducer that generates points along line segments. make-point-fn
-   takes the point's x and y as primitive doubles, (fn [^double x ^double
-   y] …)."
   [num-points make-point-fn]
   (let [num-pts (long num-points)
         num-segments (double (dec num-pts))]
@@ -48,7 +41,6 @@
                                      x (lerp x1' x2' t)
                                      y (lerp y1' y2' t)]
                                  (.invokePrim ^IFn$DDO make-point-fn x y)))))))))
-
 
 (defn generate-circle
   "Generate points for a circle.
@@ -221,33 +213,20 @@
         spikes' (long spikes)
         half-step (/ Math/PI (double spikes'))
         vertex-count (* 2 spikes')
-        ;; First vertex at angle 0 with outer-radius
         first-x (+ cx' outer-radius')]
     (into [(t/blanked-point first-x cy')]
           (comp
-           ;; vertex pairs for star points
            (map (fn [i]
                   (let [idx (mod (long i) vertex-count)
                         angle (* (double idx) half-step)
                         radius (if (even? idx) outer-radius' inner-radius')]
                     [(+ cx' (* radius (Math/cos angle)))
                      (+ cy' (* radius (Math/sin angle)))])))
-           ;; rest of star
            (u/sliding 2 1)
            (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           (range (inc vertex-count)))))
 
-
-
-
-;; Frame Generators
-;; These take a params map and return a LaserFrame.
-;; Shape generators above handle the actual point generation.
-;; These functions serve as the preset entry points.
-
 (defn- shape-generator->frame-generator
-  "Wraps a shape generator (that returns points) into a frame generator (that returns LaserFrame).
-   The returned fn takes a params map and returns a LaserFrame."
   [generator-fn]
   (fn [params]
     (->> (into [] cat params)
@@ -273,7 +252,6 @@
 (def star-frame
   "Generate a star frame. Params: :spikes, :outer-radius, :inner-radius, :red, :green, :blue, :center, :num-points"
   (shape-generator->frame-generator generate-star))
-
 
 (defn horizontal-line-frame
   "Generate a horizontal line spanning the projection area.
@@ -345,5 +323,3 @@
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
-
-

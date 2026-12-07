@@ -10,8 +10,6 @@
            [java.lang.management ManagementFactory]))
 
 (defn- world
-  "The starter vibes and a third, Build, with the vibe runtime merged with
-   rt."
   ([] (world {}))
   ([rt]
    (let [s (-> (domains/build-initial-state)

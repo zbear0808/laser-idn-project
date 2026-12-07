@@ -25,7 +25,7 @@
   (:require
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulator-registry :as reg]
-   [laser-show.animation.modulators] ;; Load modulator registrations
+   [laser-show.animation.modulators]
    [laser-show.animation.pulses :as pulses]
    [laser-show.common.util :as u])
   (:import
@@ -33,7 +33,6 @@
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
-
 
 (defn modulator-config?
   "Check if a value is a modulator config map (pure data representation).
@@ -102,7 +101,6 @@
      :accumulated-ms acc-ms
      :phase-offset phase-off
      :effective-beats (+ acc-beats phase-off)
-     ;; Pre-set per-point fields to nil - will be updated via assoc
      :x nil
      :y nil
      :point-index nil)))
@@ -118,10 +116,6 @@
   - point-index: Index of current point"
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
-
-
-;; Per-Point Context Detection
-
 
 (defn config-requires-per-point?
   "Check if a modulator config requires per-point context.
@@ -167,7 +161,6 @@
       (let [driver (get km :driver :time)]
         (kf/spatial-driver? driver)))))
 
-
 (defn within
   "v kept inside [lo, hi], either nil for no bound on that side: a number
    past an end is that end, as a double; anything else, NaN included, is v."
@@ -191,7 +184,6 @@
   (assoc config ::bounds [lo hi]))
 
 (defn- in-bounds
-  "v kept inside the range config was bound to (bounded), if it was."
   [v config]
   (if-let [[lo hi] (::bounds config)]
     (within v lo hi)
@@ -217,13 +209,8 @@
                   context
                   (pulses/rebase context source (and (not= :decay (:type full-config))
                                                      (not= :once (:loop-mode full-config)))))))
-     ;; Default fallback for unknown types
      (get config :value (get config :min 0.0)))
    config))
-
-
-;; Parameter Resolution
-
 
 (defn resolve-param
   "Resolve a parameter value.
@@ -240,7 +227,6 @@
     (evaluate-modulator param context)
 
     :else
-    ;; Inactive modulator - return :value field or fall back to midpoint
     (let [{:keys [min max value]} param]
       (in-bounds (or value
                      (when (and min max)
@@ -252,12 +238,6 @@
   "Resolve all parameters in a params map."
   [params context]
   (update-vals params #(resolve-param % context)))
-
-
-;; Per-Point Modulator Compilation
-
-
-
 
 (defn compile-per-point-modulator
   "Compile a per-point modulator config into an optimized function.
@@ -296,4 +276,3 @@
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
-

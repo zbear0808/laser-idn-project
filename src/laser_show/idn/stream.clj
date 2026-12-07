@@ -16,7 +16,7 @@
   "Content identifier base for channel messages (0x8000-0xFFFF)"
   0x8000)
 
-;; Chunk Types (Section 2.1)
+;; IDN-Stream §2.1: chunk types
 (def ^:const CHUNK_TYPE_VOID 0x00)
 (def ^:const CHUNK_TYPE_WAVE_SAMPLES 0x01)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES 0x02)
@@ -27,7 +27,7 @@
 (def ^:const CHUNK_TYPE_AUDIO_WAVE 0x20)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES_SEQUEL 0xC0)
 
-;; Service Modes (Section 2.2)
+;; IDN-Stream §2.2: service modes
 (def ^:const SERVICE_MODE_VOID 0x00)
 (def ^:const SERVICE_MODE_GRAPHIC_CONTINUOUS 0x01)
 (def ^:const SERVICE_MODE_GRAPHIC_DISCRETE 0x02)
@@ -37,7 +37,7 @@
 (def ^:const SERVICE_MODE_DMX512_DISCRETE 0x06)
 (def ^:const SERVICE_MODE_AUDIO_CONTINUOUS 0x0C)
 
-;; Configuration Tags (Section 3.4)
+;; IDN-Stream §3.4: configuration tags
 (def ^:const TAG_VOID 0x0000)
 (def ^:const TAG_BREAK 0x1000)
 (def ^:const TAG_NOP 0x4000)
@@ -51,77 +51,66 @@
 (def ^:const TAG_BEAM_BRUSH 0x5C20)
 (def ^:const TAG_WAVELEN_PREFIX 0x5C00)
 
-;; Color wavelength tags (Section 3.4.8)
-;; Tag format: 0x5www where www is 10-bit wavelength
+;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
 (defn color-tag
   "Create a color tag for a specific wavelength in nm.
    Wavelength is encoded in 10 bits (0-1023nm range)."
   [wavelength-nm]
   (bit-or 0x5000 (bit-and wavelength-nm 0x3FF)))
 
-;; Standard ISP-DB25 color wavelengths (Section 3.4.10)
-(def ^:const TAG_COLOR_RED (color-tag 638))      ; 0x527E
-(def ^:const TAG_COLOR_GREEN (color-tag 532))    ; 0x5214
-(def ^:const TAG_COLOR_BLUE (color-tag 460))     ; 0x51CC
-(def ^:const TAG_COLOR_DEEP_BLUE (color-tag 445)); 0x51BD
-(def ^:const TAG_COLOR_YELLOW (color-tag 577))   ; 0x5241
-(def ^:const TAG_COLOR_CYAN (color-tag 488))     ; 0x51E8
+;; IDN-Stream §3.4.10: the ISP-DB25 wavelengths, in nm
+(def ^:const TAG_COLOR_RED (color-tag 638))
+(def ^:const TAG_COLOR_GREEN (color-tag 532))
+(def ^:const TAG_COLOR_BLUE (color-tag 460))
+(def ^:const TAG_COLOR_DEEP_BLUE (color-tag 445))
+(def ^:const TAG_COLOR_YELLOW (color-tag 577))
+(def ^:const TAG_COLOR_CYAN (color-tag 488))
 
-;; Channel Configuration Flags (Section 2.2)
+;; IDN-Stream §2.2: channel configuration flags
 (def ^:const CFL_ROUTING 0x01)
 (def ^:const CFL_CLOSE 0x02)
 
-
-;; Default Configuration
-
-
 (def ^:const DEFAULT_CHANNEL_ID 0)
-;; Per spec Section 2.2: Service ID 0x00 = connect to default service
+;; IDN-Stream §2.2: service ID 0 connects to the default service
 (def ^:const DEFAULT_SERVICE_ID 0)
 
-;; Per spec Section 2.1: Total Size "SHALL be in range 0x0008 to 0xFF00".
-;; The point limit per message depends on the output config, see max-points-per-message.
+;; IDN-Stream §2.1: Total Size SHALL be 0x0008 to 0xFF00
 (def ^:const MAX_MESSAGE_SIZE 0xFF00)
-
-
-;; Tag Configurations for Different Bit Depths
-
 
 (def tags-16bit-xy-8bit-color
   "Standard ISP-DB25: 16-bit XY, 8-bit RGB (8 bytes per sample with NOP padding)"
-  [TAG_X TAG_PRECISION    ; X, 16-bit
-   TAG_Y TAG_PRECISION    ; Y, 16-bit
-   TAG_COLOR_RED          ; Red, 8-bit
-   TAG_COLOR_GREEN        ; Green, 8-bit
-   TAG_COLOR_BLUE         ; Blue, 8-bit
-   TAG_NOP])              ; NOP padding byte for even tag count
+  [TAG_X TAG_PRECISION
+   TAG_Y TAG_PRECISION
+   TAG_COLOR_RED
+   TAG_COLOR_GREEN
+   TAG_COLOR_BLUE
+   TAG_NOP])
 
 (def tags-16bit-xy-16bit-color
   "High precision: 16-bit XY, 16-bit RGB"
-  [TAG_X TAG_PRECISION        ; X, 16-bit
-   TAG_Y TAG_PRECISION        ; Y, 16-bit
-   TAG_COLOR_RED TAG_PRECISION    ; Red, 16-bit
-   TAG_COLOR_GREEN TAG_PRECISION  ; Green, 16-bit
-   TAG_COLOR_BLUE TAG_PRECISION]) ; Blue, 16-bit (10 bytes, no padding needed)
+  [TAG_X TAG_PRECISION
+   TAG_Y TAG_PRECISION
+   TAG_COLOR_RED TAG_PRECISION
+   TAG_COLOR_GREEN TAG_PRECISION
+   TAG_COLOR_BLUE TAG_PRECISION])
 
 (def tags-8bit-xy-8bit-color
   "Compact: 8-bit XY, 8-bit RGB (6 bytes per sample with NOP padding)"
-  [TAG_X                  ; X, 8-bit
-   TAG_Y                  ; Y, 8-bit
-   TAG_COLOR_RED          ; Red, 8-bit
-   TAG_COLOR_GREEN        ; Green, 8-bit
-   TAG_COLOR_BLUE         ; Blue, 8-bit
-   TAG_NOP])              ; NOP padding byte for even tag count
+  [TAG_X
+   TAG_Y
+   TAG_COLOR_RED
+   TAG_COLOR_GREEN
+   TAG_COLOR_BLUE
+   TAG_NOP])
 
 (def tags-8bit-xy-16bit-color
   "High color: 8-bit XY, 16-bit RGB (8 bytes per sample, even tag count)"
-  [TAG_X                          ; X, 8-bit
-   TAG_Y                          ; Y, 8-bit
-   TAG_COLOR_RED TAG_PRECISION    ; Red, 16-bit
-   TAG_COLOR_GREEN TAG_PRECISION  ; Green, 16-bit
-   TAG_COLOR_BLUE TAG_PRECISION]) ; Blue, 16-bit
+  [TAG_X
+   TAG_Y
+   TAG_COLOR_RED TAG_PRECISION
+   TAG_COLOR_GREEN TAG_PRECISION
+   TAG_COLOR_BLUE TAG_PRECISION])
 
-;; Default tags (for backward compatibility)
 (def default-graphic-tags tags-16bit-xy-8bit-color)
 
 (defn get-tags-for-config
@@ -132,11 +121,7 @@
     [16 16] tags-16bit-xy-16bit-color
     [8 8]   tags-8bit-xy-8bit-color
     [8 16]  tags-8bit-xy-16bit-color
-    tags-16bit-xy-8bit-color)) ; default
-
-
-;; SCWC Calculation and Tag Alignment
-
+    tags-16bit-xy-8bit-color))
 
 (defn calculate-scwc
   "Calculate Service Configuration Word Count (SCWC) and ensure 32-bit alignment.
@@ -148,17 +133,11 @@
    - padded-tags: Tag vector padded with TAG_VOID if necessary for alignment"
   [tags]
   (let [tag-count (count tags)
-        ;; Pad to even number of tags for 32-bit boundary alignment
         padded-tags (if (odd? tag-count)
                       (conj (vec tags) TAG_VOID)
                       (vec tags))
-        ;; SCWC = number of 32-bit words = (tag-count / 2) after padding
         scwc (quot (count padded-tags) 2)]
     [scwc padded-tags]))
-
-
-;; Packet Size Calculations
-
 
 (def channel-message-header-size
   "Size of channel message header (without configuration)"
@@ -202,7 +181,6 @@
     (quot (- max-size channel-message-header-size frame-chunk-header-size)
           bytes-per-pt)))
 
-;; Buffer size: the largest message the spec allows (Section 2.1).
 (def ^:const MAX_PACKET_SIZE
   "Maximum IDN message size for buffer pre-allocation (spec limit 0xFF00)."
   MAX_MESSAGE_SIZE)
@@ -226,10 +204,6 @@
   (doto (ByteBuffer/allocate MAX_PACKET_SIZE)
     (.order ByteOrder/BIG_ENDIAN)))
 
-
-;; Binary Writing Helpers
-
-
 (defn write-channel-message-header!
   "Write IDN-Stream channel message header to ByteBuffer.
    
@@ -244,15 +218,13 @@
    - Bit 6: CCLF (config present for first fragment, last fragment flag for sequel)
    - Bits 5-0: Channel ID (0-63)"
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
-  (let [channel-msg-bit 0x80               ; Bit 7 ALWAYS 1 for channel messages
-        cclf-bit (if has-config? 0x40 0x00) ; Bit 6 is CCLF
+  (let [channel-msg-bit 0x80
+        cclf-bit (if has-config? 0x40 0x00)
         cnl-byte (bit-or channel-msg-bit cclf-bit (bit-and channel-id 0x3F))]
-    ;; Total Size is unsigned 16-bit (up to 0xFF00); checked `short` rejects > 32767
     (.putShort buf (unchecked-short total-size))
     (.put buf (unchecked-byte cnl-byte))
     (.put buf (unchecked-byte chunk-type))
-    ;; Timestamp is 32-bit unsigned per IDN-Stream spec Section 2.1
-    ;; Mask to 32 bits and use unchecked-int to handle wrapping
+    ;; IDN-Stream §2.1: the timestamp is 32-bit unsigned
     (.putInt buf (unchecked-int (bit-and timestamp 0xFFFFFFFF)))))
 
 (defn write-channel-config-header!
@@ -304,13 +276,11 @@
         r-out (output-config/normalized->output-color (double (point t/R)) color-bit-depth)
         g-out (output-config/normalized->output-color (double (point t/G)) color-bit-depth)
         b-out (output-config/normalized->output-color (double (point t/B)) color-bit-depth)]
-    ;; Write XY
     (if (= xy-bit-depth 16)
       (do (.putShort buf (short x-out))
           (.putShort buf (short y-out)))
       (do (.put buf (unchecked-byte x-out))
           (.put buf (unchecked-byte y-out))))
-    ;; Write RGB
     (if (= color-bit-depth 16)
       (do (.putShort buf (unchecked-short r-out))
           (.putShort buf (unchecked-short g-out))
@@ -318,7 +288,6 @@
       (do (.put buf (unchecked-byte r-out))
           (.put buf (unchecked-byte g-out))
           (.put buf (unchecked-byte b-out))))
-    ;; Write NOP padding bytes for tag array alignment
     (let [raw-bytes (+ (* 2 (output-config/bytes-per-xy output-config))
                        (* 3 (output-config/bytes-per-color output-config)))
           padded-bytes (output-config/bytes-per-sample output-config)
@@ -326,14 +295,9 @@
       (dotimes [_ padding]
         (.put buf (unchecked-byte 0))))))
 
-
-;; Frame to Packet Conversion
-
-
 (def ^:private last-truncation-warn-ms (atom 0))
 
 (defn- limit-points
-  "Return frame truncated to max-points, warning at most every 5 s."
   [frame max-points]
   (let [point-count (count frame)]
     (if (<= point-count max-points)
@@ -345,7 +309,6 @@
           (log/warn "Frame exceeds IDN message size limit (0xFF00). Truncating from"
                     point-count "to" max-points "points."))
         (subvec (vec frame) 0 max-points)))))
-
 
 (defn frame->packet-with-config
   "Convert a frame (vector of points) to an IDN packet with channel configuration.
@@ -453,10 +416,6 @@
 
     (.array buf)))
 
-
-;; Packet Parsing (for validation and debugging)
-
-
 (defn parse-channel-message-header
   "Parse channel message header from byte array.
    Returns map with header fields.
@@ -477,7 +436,7 @@
             timestamp (.getInt buf)
             sequel? (>= chunk-type CHUNK_TYPE_FRAME_SAMPLES_SEQUEL)]
         (cond-> {:total-size total-size
-                 :is-channel-msg? (bit-test cnl-byte 7)  ; Bit 7: always 1 for channel messages
+                 :is-channel-msg? (bit-test cnl-byte 7)
                  :has-config? (and (not sequel?) (bit-test cnl-byte 6))
                  :channel-id (bit-and cnl-byte 0x3F)
                  :chunk-type chunk-type
@@ -535,18 +494,10 @@
        :error (.getMessage e)
        :exception e})))
 
-
-;; Utilities
-
-
 (defn frame-duration-us
   "Calculate frame duration in microseconds for given FPS"
   [fps]
   (long (/ 1000000 fps)))
-
-
-;; Scan rate
-
 
 (def ^:const DEFAULT_SCAN_RATE
   "Points per second a projector draws unless it is set otherwise."

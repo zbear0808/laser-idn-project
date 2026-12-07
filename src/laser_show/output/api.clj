@@ -25,9 +25,6 @@
   "The output API this app has. A driver's :api must be this."
   1)
 
-
-;; Points
-
 (def ^:const X "Index of x in a point, -1 (left) to 1 (right)." t/X)
 (def ^:const Y "Index of y in a point, -1 (down) to 1 (up)." t/Y)
 (def ^:const R "Index of red in a point, 0 to 1." t/R)
@@ -38,9 +35,6 @@
   "Whether point is dark: every colour below 1e-6 (a NaN counts as dark)."
   [point]
   (t/blanked? point))
-
-
-;; The point encoder
 
 (defn compile-layout
   "Check a sample layout, {:byte-order :big|:little :fields [[source type]
@@ -76,18 +70,12 @@
   ^long [c type]
   (sf/scale-color c type))
 
-
-;; Timing
-
 (defn scan-duration-us
   "How long a frame of n points takes to draw at scan-rate (pts/s), in µs:
    round(10^6 × (n − 1) / scan-rate), the first point untimed, at least 1
    and at most 0xFFFFFF."
   ^long [^long n ^long scan-rate]
   (stream/scan-duration-us n scan-rate))
-
-
-;; Logging
 
 (def ^:private log-levels [:trace :debug :info :warn :error])
 

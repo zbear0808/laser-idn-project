@@ -13,7 +13,6 @@
 (defonce !oklab-gradient (atom nil))
 
 (defn- create-hsv-gradient-image
-  "Pre-render a 1-row HSV hue gradient as a WritableImage."
   ^WritableImage [^long width]
   (let [img (WritableImage. width 1)
         pw (.getPixelWriter img)]
@@ -24,7 +23,6 @@
     img))
 
 (defn- create-oklab-gradient-image
-  "Pre-render a 1-row Oklab hue gradient as a WritableImage."
   ^WritableImage [^long width lightness chroma]
   (let [img (WritableImage. width 1)
         pw (.getPixelWriter img)]

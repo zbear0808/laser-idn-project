@@ -21,7 +21,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- file-item
-  "The File menu's item with this text."
   ^MenuItem [text]
   (let [^MenuButton menu (first (ui/query-all "#file-menu"))]
     (ui/on-fx-thread #(some (fn [^MenuItem item] (when (= text (.getText item)) item))
@@ -55,13 +54,11 @@
       (events/dispatch! {:event/type :file/save})
       (ui/wait-for! #(= show (get-in (state/get-raw-state) [:project :current-file])))
       (ui/wait-for! #(some? (get-in (state/get-raw-state) [:project :last-saved])))
-      ;; The save's turn has run all its effects, a remember too
       (events/flush!)
       (is (not (.exists recent)) "a save in a test app remembers nothing")
       (finally (io/delete-file show true)))))
 
 (defn- transport-items
-  "The texts of the Transport menu's items that show."
   []
   (let [^MenuButton menu (first (ui/query-all "#transport-menu"))]
     (ui/on-fx-thread #(into []
@@ -70,8 +67,6 @@
                             (.getItems menu)))))
 
 (defn- press-in-main-window!
-  "A key press that reaches the main window's scene with no control taking
-   it, as when nothing focused uses the key."
   [^KeyCode code]
   (let [^Node root (first (ui/query-all "#main-layout"))]
     (ui/on-fx-thread #(Event/fireEvent root (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false false false false)))
@@ -99,33 +94,24 @@
       (is (some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])) "the blackout: the cue is held")
       (ui/wait-for! #(= ["Play" "Retrigger"] (transport-items))))))
 
-
-;; The menu stubs (dialog shell plan 02 §9): the View menu works, the
-;; unimplemented items are gone
-
 (defn- menu-items
-  "The texts of the items in the menu with this id (separators left out)."
   [menu-id]
   (let [^MenuButton menu (first (ui/query-all menu-id))]
     (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getText item))) (.getItems menu)))))
 
 (defn- view-item
-  "The View menu's item with this text."
   ^CheckMenuItem [text]
   (let [^MenuButton menu (first (ui/query-all "#view-menu"))]
     (ui/on-fx-thread #(some (fn [^MenuItem item] (when (= text (.getText item)) item))
                             (.getItems menu)))))
 
 (defn- pick-view-item!
-  "Choose the View menu's item, as a click on it does."
   [text]
   (let [item (view-item text)]
     (ui/on-fx-thread #(.fire item))
     (ui/sync-fx!)))
 
 (defn- press-shortcut-in-main-window!
-  "Shortcut+code (Cmd on macOS, Ctrl elsewhere) reaching the main window's
-   scene, where the menus' accelerators are."
   [^KeyCode code]
   (let [^Node root (first (ui/query-all "#main-layout"))
         mac? (= KeyCode/COMMAND (ui/shortcut-key-code))]
@@ -168,16 +154,11 @@
         (pick-view-item! "Show Preview")
         (ui/wait-for! #(some? (ui/query "#preview-panel")))))))
 
-
-;; The renderer's dev tools (reactivity plan 31): run with and without :dev
-
 (defn- inspector
-  "cljfx.dev's inspector popup's root node while it shows, else nil."
   ^Node []
   (first (ui/query-all ".inspector-root")))
 
 (defn- showing-popups
-  "The javafx.stage.Popup windows that show (the inspector is one; menus aren't)."
   []
   (ui/on-fx-thread #(into [] (filter (fn [^Window w] (and (instance? Popup w) (.isShowing w)))) (Window/getWindows))))
 
@@ -217,11 +198,6 @@
         stage-full? #(ui/on-fx-thread (fn [] (.isFullScreen ^Stage (main-stage))))]
     (is (identical? (main-stage) (ui/on-fx-thread events/main-stage)) "the effect finds the app's window, not TestFX's")
     (is (not (stage-full?)))
-    ;; At (0, 0) first. with-app's window is 1000 × 800, but JavaFX centres
-    ;; it at (0, 67). A frame drawn at the fullscreen size (1000 rows) and
-    ;; blitted there runs past the headless screen's last row, so the
-    ;; headless window's blit throws (Linux; CI runs 47019268154 and
-    ;; 47278644205). At (0, 0) a fullscreen frame fits.
     (ui/set-size! (main-stage) 1000 800)
     (ui/wait-for! #(= [0.0 0.0 1000.0 800.0]
                       (ui/on-fx-thread (fn [] (let [^Stage s (main-stage)]
@@ -234,8 +210,6 @@
       (testing "Escape is the blackout here: it stops the show and doesn't leave fullscreen"
         (ui/click! (ui/robot) "#grid-cell-0-0")
         (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
-        ;; A real key press: JavaFX's own Escape-leaves-fullscreen sits
-        ;; below the scene, where a fired KeyEvent doesn't go
         (ui/press! (ui/robot) KeyCode/ESCAPE)
         (ui/wait-for! #(false? (get-in (state/get-raw-state) [:playback :playing?])))
         (events/flush!)

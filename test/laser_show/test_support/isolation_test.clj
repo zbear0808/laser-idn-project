@@ -14,13 +14,11 @@
   (mapv #(System/getProperty %) f-iso-props))
 
 (defn- f-iso-put!
-  "Set each property to its value in values, nil clearing it."
   [values]
   (doseq [[prop v] (map vector f-iso-props values)]
     (if v (System/setProperty prop v) (System/clearProperty prop))))
 
 (defn- f-iso-with
-  "(f) with the properties set to values, then put back as they were."
   [values f]
   (let [old (f-iso-values)]
     (f-iso-put! values)

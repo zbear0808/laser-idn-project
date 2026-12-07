@@ -35,8 +35,6 @@
 (def ^:private stopped-clock {:beats 63.4 :running? true})
 
 (defn- rh-run
-  "state after event through the pipeline at wall time t, :show-clock/read
-   answered with clock (its :now-ms t) and :dispatch run inline."
   ([state event] (rh-run state event 100000 stopped-clock))
   ([state event t clock]
    (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
@@ -122,8 +120,6 @@
     (is (some? (get-in (record (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 120.04)) [:recording :session])))))
 
 (defn- rh-punch
-  "rh-world with Punch on and the show's loop brace (a map, or nil for no
-   loop), the cursor at cursor."
   [loop cursor]
   (cond-> (-> (rh-world)
               (assoc-in [:recording :settings :punch?] true)
@@ -211,7 +207,6 @@
         (is (not (contains? (get-in dark [:playback :requests :restart]) :keep)))))))
 
 (defn- hit-pass
-  "rh-world recording a HIT tap, and the report of its pass [8 12]."
   []
   (let [s (-> (record (rh-world) {:beats 0.0 :running? false})
               (rh-run {:event/type :vibe/press :role :hit :input-time 100500} 100500 stopped-clock)
@@ -381,14 +376,9 @@
     (is (seq hit-lane))
     (is (every? #(= 9.0 (:timeline/start %)) hit-lane) "9.1 on the 1/16 grid")))
 
-
-;; Capture (R2)
-
 (defn- cap-g ^double [t] (/ (- (double t) 80000.0) 500.0))
 
 (defn- cap-play
-  "[state cap]: state after each [t event] through the pipeline, the
-   capture runtime stepped after each, as the clock does within a tick."
   [state steps]
   (reduce (fn [[s cap] [t event]]
             (let [s' (rh-run s (assoc event :input-time t) t stopped-clock)]
@@ -400,8 +390,6 @@
   (mapcat (fn [t] [[t {:event/type :vibe/press :role :hit}] [(+ t 100) {:event/type :vibe/release :role :hit}]]) ts))
 
 (defn- capture!
-  "Capture at wall t through the pipeline, from event (default the
-   editor's button), :show-clock/read answered from cap at t."
   ([sc t] (capture! sc t {:event/type :recording/capture :show-id s1} {}))
   ([[state cap] t event runs]
    (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
@@ -506,7 +494,6 @@
     (is (= ["Clear Capture Control"] (undo-labels s)))))
 
 (defn- rh-with-show
-  "state with rh-world's show, editor, cursor and arm put back (after New)."
   [state]
   (let [w (rh-world)]
     (-> state

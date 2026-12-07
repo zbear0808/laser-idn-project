@@ -30,10 +30,6 @@
    :min-width 7 :min-height 7 :max-width 7 :max-height 7})
 
 (defn- marks
-  "What lies on top of a picker cell (props: :id and the cell's
-   subs/vibe-pick-cell): its place in a pool (top left), a dot for each
-   other vibe it is in (top right, three and +n), and its other roles in
-   the vibe, or why the vibe never plays it (bottom)."
   [{:keys [id pos roles others blocked]}]
   {:fx/type :v-box
    :mouse-transparent true
@@ -63,9 +59,6 @@
                        (str/join " · " (map role-names roles)))}]})
 
 (defn- pick-cell
-  "A picker cell: the grid cell, in (blue) or out of the slot, and its marks.
-   The grid cell has no drag configuration, so it is no drag source or
-   target."
   [{:keys [col row size font-size id kind cell-type label-fn event label pick]}]
   {:fx/type :stack-pane
    :id id
@@ -76,7 +69,6 @@
                                             :font-size font-size
                                             :cell-type cell-type
                                             :display-data (assoc label :active? (:in? pick))
-                                            ;; A double click is two clicks, as everywhere on the picker
                                             :on-click event
                                             :on-right-click event
                                             :label-fn label-fn})
@@ -127,8 +119,6 @@
    :flash-fx "Click effect cells FLASH switches on while it is held."})
 
 (def ^:private cell-size
-  "The picker's cells keep a grid cell's first size: they share the tab with
-   the editor, so they don't grow with the pane as the Grid tab's do."
   [80 60])
 
 (def ^:private label-px 12)

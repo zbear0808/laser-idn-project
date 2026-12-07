@@ -59,12 +59,7 @@
 
 (def ^:private label "Edit Step Grid")
 
-
-;; Where a grid is
-
 (defn- address
-  "A target as the window keeps it, {:domain :entity-key
-   :effect-instance-id}; an event's own keys left out."
   [target]
   (select-keys target [:domain :entity-key :effect-instance-id]))
 
@@ -80,7 +75,6 @@
       (assoc found :path (into items-path (:effect-path found))))))
 
 (defn- pattern-at
-  "target's zone pattern, or nil."
   [state target]
   (:instance (locate state target)))
 
@@ -92,20 +86,16 @@
     (and (true? open?) (map? target) (= shown (address target)))))
 
 (defn- editing?
-  "Is target the open window's, in its session editor-id (its :editor-id)?"
   [state editor-id target]
   (and (some? editor-id)
        (shown? state target)
        (= editor-id (get-in state (conj dialog-path :editor-id)))))
 
 (defn- paint-source
-  "The history source of a paint on target in the session editor-id."
   [editor-id target]
   [:step-grid editor-id (address target)])
 
 (defn- open-paint
-  "The open transaction when it is press id's paint on target in the session
-   editor-id (its :paint {:on? :at}), else nil."
   [state editor-id target id]
   (let [tx (get-in state [:history :transaction])]
     (when (and (some? id)
@@ -114,9 +104,6 @@
       tx)))
 
 (defn- seal-paint
-  "state with an open step grid paint sealed (history/commit-transaction),
-   one undo step, when (owner? its source) says it is the one: what a press
-   painted stays when its window closes or opens on another session."
   [state owner?]
   (let [source (get-in state [:history :transaction :source-id])]
     (if (and (vector? source) (= :step-grid (first source)) (owner? source))
@@ -143,12 +130,8 @@
     (step-grid/as-grid (:params fx) (laser-count state))))
 
 (defn- row-ref
-  "A row by its ref, or by its index (the cursor's)."
   [params row]
   (if (keyword? row) row (when (integer? row) (get (step-grid/rows params) row))))
-
-
-;; The cursor
 
 (defn- set-cursor [state target cell]
   (if (= (address target) (get-in state (conj dialog-path :target)))
@@ -157,14 +140,7 @@
 
 (defn- cursor [state] (get-in state (conj dialog-path :cursor) [0 0]))
 
-
-;; Edits
-
 (defn- edit
-  "state with (f params) as target's params, f given the grid as it shows
-   (a pattern of another style becomes one first): unchanged while its
-   keyframes are on, once its pattern isn't there, and when f changes
-   nothing. The cursor stays inside the grid."
   [state target f]
   (let [{fx :instance :keys [path]} (locate state target)]
     (if (or (nil? fx) (keyframes-on? fx))
@@ -178,29 +154,19 @@
               (set-cursor target (cursor state))))))))
 
 (defn- handle-edit
-  "An event of the open window whose edit is (f params event)."
   [{:keys [target state] :as event} f]
   {:state (if (shown? state target)
             (edit state target #(f % event))
             state)})
 
 (defn- cell
-  "The [ref step] an event names: its :row (a ref or an index) and :step,
-   else the cursor's."
   [state params {:keys [row step]}]
   (if (some? step)
     [(row-ref params row) step]
     (let [[r s] (cursor state)]
       [(row-ref params r) s])))
 
-
-;; Opening the window
-
 (defn- with-first-pattern
-  "{:state :target}: state with a new grid as the first pattern of the cue
-   target names, 8 steps at 2 a beat over A and B (Z6-Q1 A), and the target
-   naming that item; nil unless target names a cue only (no
-   :effect-instance-id) and the cue is there, unlocked, with no pattern."
   [state {:keys [domain entity-key effect-instance-id]}]
   (let [items-path (chain-paths/zone-pattern-items-path domain entity-key)]
     (when (and (= :cue-zone-patterns domain)
@@ -214,16 +180,6 @@
          :target {:domain domain :entity-key entity-key :effect-instance-id (:id fx)}}))))
 
 (defn- handle-open
-  "The step grid window on target's pattern, in a new session (:editor-id,
-   the opener's, else a fresh UUID): made a grid (as-grid, its Every laser
-   as zones, which the window names), unless the show lock is on or its
-   keyframes are; the cursor at the top left, as it was on the same grid. A
-   paint still held from the session before is sealed first, against the
-   document before anything here. With :create-first? (a cue's Pattern
-   chip, while the cue has none) target names the cue only, and the cue
-   gets a new grid first (with-first-pattern). A pattern that isn't there,
-   or a cue that has one by then, opens nothing: no other pattern takes its
-   place."
   [{:keys [target create-first? editor-id state]}]
   (let [settled (seal-paint state (constantly true))
         created (when create-first? (with-first-pattern settled target))
@@ -265,9 +221,6 @@
           (update-in dialog-path dissoc :editor-id)))))
 
 (defn- handle-cursor
-  "The cursor of the open window's grid: to [row step] (a click), by :move
-   [rows steps] (the arrows), or :to :first or :last (Home, End), inside
-   the grid."
   [{:keys [target row step move to state]}]
   (if-let [params (when (shown? state target) (grid-params state target))]
     (let [[r s] (cursor state)
@@ -281,17 +234,7 @@
       {:state (set-cursor state target to-cell)})
     {:state state}))
 
-
-;; The mouse (08 §6): a press's events, from the grid body (reactivity plan 16)
-
 (defn- handle-paint-start
-  "Press id's start on [row step] (row an index) of the open window's grid,
-   in the session editor-id: the press's transaction (one undo step,
-   history/begin-transaction, which seals any other press's first) and the
-   cell painted with the opposite of its state, which the rest of the drag
-   paints with too, in one turn. Nothing ({}) unless the window shows
-   target in that session, its pattern is there with its keyframes off, the
-   cell is in the grid and the press is a new one."
   [{:keys [editor-id target row step state time] id :history/gesture-id}]
   (let [fx (when (and (uuid? id)
                       (not= id (history/gesture-id (:history state)))
@@ -316,10 +259,6 @@
       {})))
 
 (defn- handle-paint
-  "Press id's drag onto [row step]: every cell from the press's last one to
-   it painted with the press's value. Nothing ({}) unless id's paint is the
-   open transaction, on the window's target in the session editor-id, its
-   pattern is there, and the cell is another of its grid's."
   [{:keys [editor-id target row step state] id :history/gesture-id}]
   (let [{{:keys [on? at]} :paint} (open-paint state editor-id target id)
         params (when (and (some? on?) (editing? state editor-id target))
@@ -335,21 +274,12 @@
       {})))
 
 (defn- handle-paint-end
-  "Press id's end (its release, the body's blur, its disposal): its
-   transaction committed, one undo step, even once its pattern is gone or
-   the lock came on. Nothing ({}) for another press, another session, or a
-   press that already ended."
   [{:keys [editor-id target state] id :history/gesture-id}]
   (if (open-paint state editor-id target id)
     {:state (assoc state :history (history/finish-transaction (:history state) state id))}
     {}))
 
-
-;; Copy and paste
-
 (defn- handle-copy
-  "The open window's grid as a :step-grid clip in [:ui :clipboard], and on
-   the OS clipboard (:clipboard/write): UI state, no edit."
   [{:keys [target state] :as event}]
   (if-let [params (when (shown? state target) (grid-params state target))]
     (let [clip (clipboard/grid-clip (step-grid/copy params) (h/current-time-ms event))]
@@ -358,12 +288,6 @@
     {:state state}))
 
 (defn- handle-paste
-  "The clipboard's grid into the open window's grid (routing.step-grid/paste),
-   one edit; a clip of another kind does nothing. The target is checked
-   before the OS clipboard is asked (h/with-clipboard) and again when its
-   read comes back, before the clip is taken: once the window shows another
-   pattern, or its pattern is gone, the paste does nothing, and the clip
-   isn't kept."
   [{:keys [target state] :as event}]
   (if (and (shown? state target) (pattern-at state target))
     (h/with-clipboard event
@@ -372,17 +296,10 @@
           {:state (edit state target #(step-grid/paste % grid))})))
     {:state state}))
 
-
-;; The window's parameter controls
-
 (def ^:private control-namespaces
-  "The events of the parameter controls the window shares with the pattern
-   window."
   #{"chain" "modulator"})
 
 (defn- control-event?
-  "Is event from the window's parameter controls? They say so with
-   :dialog-id :step-grid-editor."
   [{:keys [event/type dialog-id]}]
   (and (= :step-grid-editor dialog-id)
        (keyword? type)
@@ -407,9 +324,6 @@
         (if (and fx (not (keyframes-on? fx)))
           (handler (assoc event :effect-path effect-path))
           {})))))
-
-
-;; Public API
 
 (defn handle
   "Dispatch :step-grid/* events."

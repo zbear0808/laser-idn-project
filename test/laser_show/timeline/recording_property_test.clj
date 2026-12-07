@@ -28,9 +28,6 @@
 (defn- pick [^SplittableRandom rnd xs] (nth xs (.nextInt rnd (count xs))))
 
 (defn- gen-item
-  "A preset or a group; only nested ones are timed: a cue with timed
-   top-level items is a grid timeline (cue-chains/timeline-cue?), which
-   makes no clip."
   [^SplittableRandom rnd depth top?]
   (let [base (cond-> {:id (random-uuid) :enabled? true}
                (pick rnd [false false true]) (assoc :target (pick rnd (remove nil? zone-targets)))
@@ -55,7 +52,6 @@
   (cue-timing/get-cue-timing-context {:accumulated-beats beats :accumulated-ms 0.0 :phase-offset 0.0} 120.0))
 
 (defn- check
-  "nil when the clip draws what the cue drew, else what differs."
   [{:keys [items cue-target column show-default track-target show-target offset start b]}]
   (let [cue (cond-> {:items items} cue-target (assoc :target cue-target))
         entry {:cue cue :cell [0 0] :role :hit :voice :hit :vibe :v :vibe-name "V"

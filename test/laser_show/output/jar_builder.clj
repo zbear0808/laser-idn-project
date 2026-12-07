@@ -39,12 +39,10 @@
   (.delete file))
 
 (defn- entry-name
-  "The jar entry name of file under root: always / separated, whatever the OS."
   [^File root ^File file]
   (str/join "/" (map str (.relativize (.toPath root) (.toPath file)))))
 
 (defn- fixture-files
-  "{entry-name File} of every file in the fixture folder."
   [fixture]
   (let [root (io/file fixtures-dir fixture)]
     (when-not (.isDirectory root)

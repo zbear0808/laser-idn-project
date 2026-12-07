@@ -86,16 +86,12 @@
   (events/event-handler {:event/type :grid/trigger-cell :col col :row row}))
 
 (defn- ticks!
-  "n ticks one interval apart on a fake clock from start-ns; the last snapshot."
   ([n] (ticks! n 0))
   ([n start-ns]
    (last (for [i (range n)] (show-clock/tick! (+ start-ns (* i 16666667)))))))
 
 (defn- position [cell]
   (get (show-time/positions @show-time/!runtime) cell))
-
-
-;; Phase 1: the clock owns show time
 
 (deftest ^:timing ticks-advance-cues-at-60-hz-test
   (init! {[0 0] (cue :circle)})
@@ -123,14 +119,10 @@
       (is (show-clock/running?)))))
 
 (defn- input-clock-thread
-  "The clock's thread while it runs."
   ^Thread []
   (:thread @@#'show-clock/!loop))
 
 (defn- input-clock-on-interrupted-thread
-  "Call f on a new thread whose interrupt flag is set first: what it
-   returned or threw, and whether the flag was still set after it (cleared
-   then, so the thread ends clean)."
   [f]
   (let [done (promise)]
     (doto (Thread. ^Runnable
@@ -180,8 +172,6 @@
               (.join t 2000))))))))
 
 (def ^:private agent-handler
-  "The event wiring app/create-app uses: the ordered pipeline on an agent, on
-   the one event thread."
   (-> events/ordered-pipeline
       (fx/wrap-co-effects (assoc events/co-effects :fx/context (constantly nil)))
       (fx/wrap-effects events/effects)
@@ -266,14 +256,7 @@
       (is (< tick (:tick @show-time/!runtime)) "still ticking")
       (is (< beats (position [0 0])) "and the cue still moves"))))
 
-
-;; Phase 2: render once per tick
-
 (defn- with-engines
-  "n projectors on zone :all streaming to a fake DAC (no clock thread, so they
-   pace themselves) while (f) runs; each merged with idn, and others
-   ({id projector}) besides, on whichever driver they name. Returns the
-   engines."
   ([n f] (with-engines n {} f))
   ([n {:keys [idn others]} f]
    (let [fake (dac/start!)
@@ -365,9 +348,6 @@
       (is (= {[0 0] (:accumulated-beats r)} (:positions s)) "where each cue is, for the screen")
       (is (= (:accumulated-beats r) (show-time/cue-beats s [0 0])))
       (is (nil? (show-time/cue-beats s [1 0])) "not playing"))))
-
-
-;; Zones plan Z3: the routing, worked out once a tick before the render
 
 (defn- two-lasers! []
   (state/swap-state! assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :enabled? true :zone-groups []}
@@ -630,8 +610,6 @@
         (is (contains? (output-errors/snapshot) [:render [1 0]]))))))
 
 (deftest a-start-forgets-the-runs-that-failed-test
-  ;; A start resets show time, the runs and their :failed with it, so no
-  ;; report could ever say they go on again
   (output-errors/report! [:run [:show #uuid "00000000-0000-0000-0000-0000000000f3"]] "test: a run that threw")
   (output-errors/report! [:run [0 0]] "test: a follower that threw")
   (output-errors/report! [:render [1 0]] "test: a render that threw")
@@ -679,15 +657,10 @@
           (is (not-any? #(realized? (:preview %)) [first-tick second-tick]) "nor after: no mirror builds it")
           (is (seq (:points @(:preview second-tick))) "forcing it gives the tick's preview"))))))
 
-
-;; Phase 3: app state only hears what changes a few times a second
-
 (def ^:private status-paths
   [[:timing :beat-index] [:backend :streaming :frame-stats] [:backend :input :mtc] [:backend :streaming :cue-warnings]])
 
 (defn- watch-writes
-  "Run (f) and return its app-state writes: each the set of status paths it
-   changed, with :other when it changed anything else."
   [f]
   (let [writes (atom [])
         k ::writes
@@ -745,8 +718,6 @@
                (map :frame-stats (status-at 1100))))))))
 
 (defn- heavy-cue
-  "A 2,000-point circle (99 + 1 dark × 20) and a square: at 25,000 pts/s,
-   about 12 fps."
   []
   {:destination-zone {:zone-group-id :all}
    :items [{:id :big :type :preset :preset-id :circle :enabled? true :effects [] :params {:num-points 1999}}
@@ -835,9 +806,6 @@
   (is (= {:state :running :fps 25 :text "00:59:59:00"}
          (dissoc (get-in (state/get-raw-state) [:backend :input :mtc]) :at-ms))))
 
-
-;; Phase 4: one timing context down the render
-
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of
             cues, zones and global effects (04 §7, invariant 2)"
@@ -857,8 +825,6 @@
                               (apply f args)))
           get-raw-state state/get-raw-state
           get-all-continuous-values input-store/get-all-continuous-values]
-      ;; Without the app, events/dispatch! runs an event inline, which reads app
-      ;; state itself: the tick's events are left out
       (with-redefs [events/dispatch! (fn [_])]
         (show-clock/tick! 0)
         (with-redefs [state/get-raw-state (counted :app-state get-raw-state)
@@ -867,10 +833,6 @@
             (is (= {:all 2 :left 1} (frequencies (mapcat (comp keys :zone-frames) (:cues s))))
                 "3 cues on 2 zones, each zone frame through the global effects")
             (is (= {:app-state 1 :input-store 1} @reads))))))))
-
-
-;; Tap reactions: every cue's and the effects grid's render sees the presses,
-;; calibration never does (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
 
 (defn- punch [lo hi] {:type :envelope :source :hit :min lo :max hi :attack 0.0 :release 1.0 :curve :linear :hold? false})
 
@@ -917,20 +879,12 @@
         (is (some? (:projector-ctx s)))
         (is (not (contains? (:projector-ctx s) :pulses)))))))
 
-
-;; The faders: what the render sees follows the bindings as they are now,
-;; never a stored copy (plans/2026-11-18-vibe-mode/05@f4139d43 §11)
-
 (defn- brightness [snapshot]
   (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot) [_ frame] zone-frames [_ _ r g b] frame] (+ r g b))))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) (* 1e-9 (max 1.0 (Math/abs (double a))))))
 
 (defn- with-faders
-  "(f) on a new project's state (starter cues, vibes and the Master) with
-   macro-map learned, cue [0 0] triggered, and the input mapper on the
-   router, as in the app; the input store empty before and after, and the
-   ticks' own events left out."
   [macro-map f]
   (state/init-state! (-> (domains/build-initial-state)
                          (starter/apply-starter-cue-chains)
@@ -958,15 +912,12 @@
 (def ^:private !ticks (atom 0))
 
 (defn- tick-faders
-  "The next tick's [brightness faders]."
   []
   ((juxt brightness :faders) (show-clock/tick! (* (swap! !ticks inc) 16666667))))
 
 (defn- cc! [control v] (router/dispatch! (ie/control-change :midi 0 control v)))
 
 (defn- start-fader-learn!
-  "Start the learn for the fader slot, from the show open now, through the
-   pipeline: its listener goes in the router's slot (:input/sync-learn)."
   [slot]
   (events/event-handler {:event/type :input/start-learn :target-action {:type :macro :slot slot} :capture :continuous
                          :document-id (get-in (state/get-raw-state) [:project :document-id])}))
@@ -1016,7 +967,6 @@
           (start-fader-learn! :slider-1)
           (cc! 11 0.1)
           (cc! 11 0.25)
-          ;; The listener's waiter sends the capture through the pipeline
           (is (loop [n 0]
                 (cond
                   (= {[:midi 0 11] :slider-1} (macro-map)) true
@@ -1075,9 +1025,6 @@
       (finally
         (io/delete-file file true)))))
 
-
-;; The stuck-key guard (plans/2026-11-18-vibe-mode/07@f4139d43 §7)
-
 (deftest watchdog-event-is-sent-once-per-interval-test
   (testing "a key held past :max-hold-secs (1 s here) on the show clock: a tick sends its release with
             auto-advance's reports, on their memory, at most every 250 ms"
@@ -1088,7 +1035,6 @@
                            (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                            (assoc-in [:config :vibes :settings :max-hold-secs] 1)))
     (show-time/reset-runtime!)
-    ;; Pressed a minute ago by the wall clock: the press's age is the show clock's
     (events/event-handler {:event/type :vibe/press :role :hit :input-time (- (System/currentTimeMillis) 61000)})
     (let [sent (atom [])
           release {:event/type :vibe/release :role :hit :reason :watchdog :pulse 1}
@@ -1112,13 +1058,7 @@
           (show-clock/tick! 1400000000))
         (is (empty? (vibe-reports)))))))
 
-
-;; Zones plan Z5: the Map cycle's pick before the routing, and the zone
-;; stage's steps in the snapshot (07 §4.4, §8.6)
-
 (defn- ticks-to!
-  "Ticks every 100 ms from from-ns (the fake clock) to beats b at 120 BPM
-   (500 ms a beat), the last one on b; [the last snapshot, its ns]."
   [from-ns b]
   (let [to-ns (long (* b 500000000))]
     (loop [ns (long from-ns)]
@@ -1127,7 +1067,6 @@
         (if (>= ns to-ns) [s to-ns] (recur (+ ns 100000000)))))))
 
 (defn- cycle-cell!
-  "A Map cycle in B2 ([1 1]), on: Left / Right, then Odd / Even, a bar each."
   []
   (state/assoc-in-state! [:chains :effect-chains [1 1]]
                          {:active? true :items [(assoc (zone-patterns/cycle-instance) :id :c1)]}))
@@ -1178,12 +1117,7 @@
     (state/swap-state! assoc-in [:playback :active-cues] {})
     (is (= {} (:zone-steps (show-clock/tick! 0))))))
 
-
-;; Zones plan Z5: the pattern pads' switch from the tick that reaches its
-;; beat, and the Zone step key's presses
-
 (defn- alternate-cue
-  "A cue whose All picture alternates A ⇄ B on the show's beats."
   []
   (assoc (cue :circle) :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cell) :id :p1)]))
 
@@ -1242,9 +1176,6 @@
         (is (= #{:zone/b} (drawn-keys next-tick)))
         (is (= 1 (get-in next-tick [:pulses :zone-step :count])) "the clock stamped it as any source")))))
 
-
-;; Zones plan Z6: a step grid on the clock (08 §8)
-
 (deftest zone-steps-follow-a-grid-test
   (let [g1 #uuid "00000000-0000-0000-0000-0000000006f1"
         grid (-> (zone-patterns/preset-instance :steps :cue)
@@ -1274,10 +1205,6 @@
             (events/event-handler {:event/type :step-grid/open :target target})
             (events/event-handler {:event/type :step-grid/toggle :target target :row :zone/b :step 0}))
           (is (= #{[:zone/a :zone/b]} (drawn-keys (show-clock/tick! (+ n4 16666667))))))))))
-
-
-;; Reactivity plan 15: a timecode report of the show that was open changes
-;; nothing in the next one, which reports its own (§7 example 4, §8)
 
 (deftest new-show-rejects-old-chase-reports-test
   (let [c [2 0]
@@ -1351,21 +1278,13 @@
               (is (true? (get-in (now) [:playback :playing?])))
               (is (= [c] (map :cell (:cues (tick-at! 240 3605.81))))))))))))
 
-
-;; Reactivity plan 27: the Map cycle reads the tick's input values, as its
-;; cues and the meters do, so its Offset can follow a fader (§7 cases 4, 5)
-
 (defn- fader-cue
-  "A circle whose Intensity follows fader 1 over 0..1, full until the fader
-   first moves."
   []
   {:destination-zone {:zone-group-id :all}
    :items [(preset :circle [:intensity {:amount {:type :macro :active? true :slot :slider-1
                                                  :min 0.0 :max 1.0 :default 1.0}}])]})
 
 (defn- still-cycle!
-  "cycle-cell!'s Map cycle at rate 0, its Offset following fader 1 over
-   0..2 steps, at default (0..1) until the fader first moves."
   [default]
   (cycle-cell!)
   (state/swap-state! update-in [:chains :effect-chains [1 1] :items 0 :params] assoc
@@ -1375,11 +1294,6 @@
 (defn- learned! [macro-map] (state/swap-state! assoc-in [:config :input :macro-map] macro-map))
 
 (defn- counted-tick!
-  "show-clock/tick! at at-ns with the input store holding raw (the
-   controls' own keys, as the input mapper writes them): [snapshot calls
-   offset]. calls: how often the tick read app state and the store and
-   looked the faders up (faders/fader-values) on this thread; offset: the
-   Map cycle's Offset as resolved for its pick (nil: no cycle)."
   [at-ns raw]
   (let [me (Thread/currentThread)
         calls (atom {:app-state 0 :input-store 0 :fader-values 0})
@@ -1401,11 +1315,9 @@
     [s @calls (peek @offsets)]))
 
 (def ^:private once
-  "A tick's reads: app state and the input store once each, the faders looked up once."
   {:app-state 1 :input-store 1 :fader-values 1})
 
 (defn- picked
-  "The map the snapshot's Map cycle picked and the map its routing is by."
   [snapshot]
   [(get-in snapshot [:routing :cycle :map]) (get-in snapshot [:routing :map])])
 
@@ -1485,7 +1397,6 @@
               (is (= once calls)))))))))
 
 (deftest audition-reaches-only-the-edited-show-test
-  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md §9 (Q-T5)
   (let [u1 #uuid "00000000-0000-0000-0000-0000000005b1"
         u2 #uuid "00000000-0000-0000-0000-0000000005b2"
         pass (fn [cue k preset-id]

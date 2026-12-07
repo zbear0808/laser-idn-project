@@ -38,12 +38,10 @@
 (defn- cue-name [col row] (get-in (app-state) [:chains :cue-chains [col row] :name]))
 
 (defn- show-name
-  "The name of the show the timeline editor shows."
   []
   (get-in (app-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
 
 (defn- stage-titled
-  "The showing window whose title starts with prefix."
   ^Stage [^String prefix]
   (ui/on-fx-thread
    #(some (fn [^Window w]
@@ -55,19 +53,15 @@
 (defn- title-showing? [title] (boolean (some #{title} (ui/window-titles))))
 
 (defn- waited?
-  "ui/wait-for!, false instead of a throw, so one dialog's failure doesn't
-   hide the next one's."
   [pred]
   (try (ui/wait-for! pred) true
        (catch clojure.lang.ExceptionInfo _ false)))
 
 (defn- in-stage
-  "The first node matching selector in stage's scene."
   ^Node [^Stage stage ^String selector]
   (ui/on-fx-thread #(some-> stage .getScene .getRoot (.lookup selector))))
 
 (defn- button-in
-  "The button in stage whose text is text."
   ^Button [^Stage stage text]
   (ui/on-fx-thread
    #(some (fn [n] (when (and (instance? Button n) (= text (.getText ^Labeled n))) n))
@@ -76,8 +70,6 @@
                     (.getRoot (.getScene stage))))))
 
 (defn- focus-node!
-  "Bring node's window to the front and give the node the focus, as
-   ui/focus! does for a selector, for a node found in a given window."
   [^FxRobot robot ^Node node]
   (.interact robot
              (reify Runnable
@@ -87,12 +79,9 @@
                    (.requestFocus window)
                    (.requestFocus node)))))
   (ui/wait-for! #(ui/on-fx-thread (fn [] (identical? node (some-> node .getScene .getFocusOwner)))))
-  ;; The robot's keys go to the focused window: this one, not the main
-  ;; window, whose Edit menu has ⌘Z too
   (ui/wait-for! #(ui/on-fx-thread (fn [] (.isFocused (.getWindow (.getScene node)))))))
 
 (defn- focus-window!
-  "Bring stage to the front with the focus where JavaFX puts it."
   [^FxRobot robot ^Stage stage]
   (.interact robot
              (reify Runnable
@@ -102,20 +91,16 @@
   (ui/wait-for! #(ui/on-fx-thread (fn [] (.isFocused stage)))))
 
 (defn- push!
-  "Real key presses, together, to the focused window."
   [^FxRobot robot & codes]
   (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode codes))
   (ui/sync-fx!))
 
 (defn- request-close!
-  "The window's close request, as its title bar's close button sends it."
   [^Stage stage]
   (ui/on-fx-thread #(Event/fireEvent stage (WindowEvent. stage WindowEvent/WINDOW_CLOSE_REQUEST)))
   (ui/sync-fx!))
 
 (defn- a1-pattern!
-  "A1 named \"Intro\", with a step grid zone pattern, so the zone pattern
-   and step grid windows have something to show."
   []
   (events/write-state! #(-> %
                             (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
@@ -124,7 +109,6 @@
                                            (assoc :id #uuid "00000000-0000-0000-0000-00000000d1a1"))]))))
 
 (defn- make-dirty!
-  "An undoable edit, so the project has unsaved changes."
   []
   (events/dispatch! {:event/type :cue-chain/set-name :col 2 :row 0 :name "Dirty"})
   (ui/wait-for! #(true? (get-in (app-state) [:project :dirty?]))))
@@ -133,18 +117,9 @@
   {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000d1a1"})
 
 (def ^:private opened-show
-  "What the last Open kept of the show's rig, as :file/project-loaded keeps
-   it: a show with no lasers, so the report has nothing to say."
   {:open? false :mode :report :file "friday.zip" :hardware {} :chains {} :pins {}})
 
-
-;; Titles
-
 (def ^:private dialogs
-  "Each dialog: its id, its open event as the app dispatches it, and the
-   title it opens with. The order is the root's. The shared confirm has no
-   such event: only the handler that asks opens and fills it
-   (events/handlers/ui.clj handler-owned), so it is written here."
   [{:id :effect-chain-editor
     :open {:event/type :effect-chain/open-editor :col 0 :row 0}
     :title "Effects Chain - Cell A1"}
@@ -209,12 +184,7 @@
   (testing "every registered window has been exercised"
     (is (= (set (map :id dialogs)) (set (map first root/dialog-registry))))))
 
-
-;; Undo in the editors
-
 (def ^:private editors
-  "How each non-modal editor opens, where to leave focus, and an undoable
-   rename. A setup form and the trigger editor get undo through the shell too."
   [{:open {:event/type :cue-chain/open-editor :col 0 :row 0}
     :title "Cue Chain Editor"
     :focus "Close"
@@ -238,7 +208,6 @@
    {:open {:event/type :shows/new-from-cue :col 0 :row 0}
     :title "Timeline Editor"
     :focus "Close"
-    ;; The show's id is known once it's open
     :edit #(hash-map :event/type :timeline/set-name :show-id (show-editor/dialog-show))
     :value show-name}
    {:open {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}}
@@ -281,17 +250,12 @@
             (request-close! stage)
             (ui/wait-for! #(nil? (stage-titled title)))))))))
 
-
-;; The timeline's Space
-
 (deftest timeline-space-still-toggles-play-test
   (let [robot (ui/robot)
         id (show-editor/new-show-from-cue! 0 0)
         timing #(get-in (app-state) [:playback :active-cues (shows/play-key id)])]
     (ui/wait-for! #(some? (stage-titled "Timeline Editor")))
     (ui/assert-visible! "#timeline-lanes")
-    ;; The canvas handles Space itself. A plain label leaves it to the
-    ;; dialog's scene, which is the fallback this test protects.
     (ui/focus! robot "#timeline-readout")
     (push! robot KeyCode/SPACE)
     (ui/wait-for! #(and (some? (timing)) (not (:paused? (timing)))))
@@ -312,19 +276,6 @@
           (push! robot KeyCode/ESCAPE)
           (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
 
-
-;; The questions' Enter and Escape
-
-;; ^:flaky-windows ^:flaky-linux: CI's Windows and Linux runners skip this
-;; (build-and-test.yml). It isn't random: it failed there in both runs since
-;; it was added (2026-11-23 and 11-24) and passes on macOS. When a question
-;; opens, the focus is on its first button, Cancel (#confirm-cancel,
-;; #unsaved-cancel), and on Windows and Linux JavaFX gives Enter to the
-;; focused button; only on macOS does the default button always take it
-;; (javafx.scene.control.Button, ButtonBehavior). So there Enter cancels:
-;; the dialog closes, and the rename, or the save, doesn't happen. The app
-;; does the same there, not only the test: on Windows and Linux, Enter in
-;; these questions cancels.
 (deftest ^:flaky-windows ^:flaky-linux question-dialogs-keep-enter-and-escape-test
   (let [robot (ui/robot)
         ask! (fn [id open title]
@@ -333,8 +284,6 @@
                (focus-window! robot (stage-titled title))
                (is (dialog-open? id)))
         closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (title-showing? title)))))
-        ;; Only the handler that asks opens the confirm (events/handlers/ui.clj
-        ;; handler-owned): its question, written as one would
         confirm #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                       {:open? true :title "Rename A1?"
                                        :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Confirmed"}})]
@@ -372,9 +321,6 @@
           (is (waited? #(.exists file)) "saved before the new project")
           (finally (io/delete-file file true)))))))
 
-
-;; Help > About
-
 (deftest help-about-opens-the-about-dialog-test
   (let [robot (ui/robot)]
     (ui/click! robot "#help-menu")
@@ -386,9 +332,6 @@
       (ui/wait-for! #(not (title-showing? "About Laser Show")))
       (is (not (dialog-open? :about))))
     (is (some? (ui/main-window)) "the main window stays")))
-
-
-;; Reload Styles
 
 (defn- stylesheets [^Scene scene] (ui/on-fx-thread #(vec (.getStylesheets scene))))
 
@@ -404,7 +347,6 @@
             scene (ui/on-fx-thread #(.getScene stage))
             main-scene (ui/on-fx-thread #(.getScene (ui/main-window)))]
         (is (not-any? #{marker} (stylesheets scene)))
-        ;; A reload whose sheets changed: the next read of the URLs has one more
         (with-redefs [css/all-stylesheet-urls #(conj (original) marker)]
           (events/dispatch! {:event/type :dev/reloaded :kind :styles})
           (is (waited? #(some #{marker} (stylesheets main-scene))) "the main window takes it")
@@ -414,12 +356,7 @@
       (finally
         (io/delete-file marker-file true)))))
 
-
-;; The registries (reactivity plan 17): what the effect bank offers is what
-;; :registries/published last put in app state
-
 (defn- bank-button
-  "The effect bank's button that says text, in any window."
   [text]
   (let [nodes (ui/query-all ".bank-item-btn")]
     (ui/on-fx-thread #(some (fn [n] (when (and (instance? Labeled n) (= text (.getText ^Labeled n))) n)) nodes))))

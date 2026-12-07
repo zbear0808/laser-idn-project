@@ -10,9 +10,9 @@
    modulator that is off keeps only a number typed into its parameter's
    field, through Save and Open."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.effects.intensity] ; :intensity's :amount is a :float
-            [laser-show.animation.effects.points] ; :decimate's :kpps is an :int
-            [laser-show.animation.effects.zone] ; :zone-pattern's :style is a modulatable :choice
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.points]
+            [laser-show.animation.effects.zone]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.modulator :as modulator]
@@ -22,10 +22,6 @@
             [laser-show.state.serialization :as serialization])
   (:import [java.io File]
            [javafx.event ActionEvent]))
-
-
-;; Test Fixtures
-
 
 (def sample-param-spec
   "A typical numeric parameter spec."
@@ -38,45 +34,30 @@
 (def ^:private effect-id #uuid "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
 (def ^:private field-base
-  "What a field edit names: the effect in cell [0 0] by its instance, and
-   its parameter."
   {:domain :effect-chains :entity-key [0 0] :effect-instance-id effect-id :param-key :test-param})
 
 (defn- with-param
-  "Cell [0 0] whose one effect (effect-id) has value as its :test-param."
   [value]
   {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :test :params {:test-param value}}]}}}})
 
 (defn- stored
-  "Cell [0 0]'s :test-param in state."
   [state]
   (get-in state [:chains :effect-chains [0 0] :items 0 :params :test-param]))
 
 (defn- handled
-  "state after each event in turn through modulator/handle, as the event
-   thread handles them: each given the state the one before left."
   [state events]
   (reduce (fn [s event] (or (:state (modulator/handle (assoc event :state s))) s)) state events))
 
 (defn- field-edit
-  "The field edit of type with more, as its control sends it."
   [type & {:as more}]
   (merge field-base {:event/type type} more))
 
 (defn- edited
-  "What :test-param becomes after event on value, or ::nothing when the
-   handler changes nothing ({})."
   [value event]
   (let [result (modulator/handle (assoc event :state (with-param value)))]
     (if (= {} result) ::nothing (stored (:state result)))))
 
-
-;; Toggle Tests
-
-
 (defn- toggle-effect
-  "effect, the one in cell [0 0], after its ∿ for :test-param is clicked to
-   enabled? (the toggle names it by its instance: effect-id)."
   [effect enabled?]
   (let [state {:chains {:effect-chains {[0 0] {:items [(assoc effect :id effect-id)]}}}}
         result (modulator/handle (assoc field-base :event/type :modulator/toggle :state state
@@ -99,10 +80,6 @@
       (is (= (assoc value :active? true :value expected-static)
              (get-in (toggle-effect off true) [:params :test-param]))))))
 
-
-;; Set Type Tests
-
-
 (deftest test-set-modulator-type-from-keyword
   (testing "Setting type from keyword creates correct modulator"
     (is (= :triangle (:type (edited sample-modulator-config
@@ -122,7 +99,6 @@
     (let [new-value (edited {:type :sine :min 0.2 :max 0.8 :period 1.0}
                             (field-edit :modulator/set-type :param-spec sample-param-spec :fx/event :triangle))]
       (is (= :triangle (:type new-value)))
-      ;; Custom min/max should be preserved
       (is (= 0.2 (:min new-value)))
       (is (= 0.8 (:max new-value))))))
 
@@ -142,17 +118,12 @@
                                                         :domain :projector-effects :entity-key :p1 :state state))
                                [:state :chains :projector-effects :p1 :items 0 :params :test-param :type]))))))
 
-
-;; Update Mod Param Tests
-
-
 (deftest test-update-mod-param
   (testing "Updating modulator sub-parameter"
     (let [new-value (edited sample-modulator-config
                             (field-edit :modulator/update-param :mod-param-key :period :fx/event 2.0))]
       (is (= :sine (:type new-value)))
       (is (= 2.0 (:period new-value)))
-      ;; Other values should be preserved
       (is (= 0.5 (:min new-value)))
       (is (= 1.5 (:max new-value))))))
 
@@ -179,15 +150,10 @@
                                          :fx/event (ActionEvent.))))
         "nor does the ActionEvent of a field that didn't read its text")))
 
-
-;; The fields of what is stored (reactivity plan 07)
-
-
 (deftest field-patches-use-stored-config-test
   (let [triangle {:type :triangle :period 7.0 :min 0.2 :max 0.8}
         state (with-param triangle)
         field (fn [k v] (field-edit :modulator/update-param :mod-param-key k :fx/event v))
-        ;; Min and Max from one render: what each control sends
         min-03 (field :min 0.3)
         max-09 (field :max 0.9)
         square (field-edit :modulator/set-type :param-spec sample-param-spec :mod-type :square)]
@@ -251,7 +217,6 @@
           (is (= {} (modulator/handle (assoc event :state (keyframed value)))) (str (:event/type event))))))))
 
 (defn- intensity
-  "An Intensity whose Amount follows a Triangle from min to 0.8."
   [id min]
   {:id id :effect-id :intensity :enabled? true :params {:amount {:type :triangle :period 7.0 :min min :max 0.8}}})
 
@@ -263,7 +228,6 @@
         show-u #uuid "eeeeeeee-0000-0000-0000-000000000005"
         fx-a (intensity a 0.2)
         fx-b (intensity b 0.1)
-        ;; A's Min, from a render where A was first in its chain (and its owner P first in the cell)
         patch (fn [domain entity-key & {:as more}]
                 (merge {:event/type :modulator/update-param :domain domain :entity-key entity-key
                         :effect-instance-id a :param-key :amount :mod-param-key :min :fx/event 0.3}
@@ -290,8 +254,6 @@
                                            {:id p :type :preset :preset-id :circle :track-id :t1}]]]
         (testing what
           (let [event (patch domain k :owner-id p)
-                ;; rendered P at [0] with [A B]; now P is at [1], with [B A], behind
-                ;; an owner with an effect of A's id (a copy that kept it)
                 moved (assoc-in {} root [{:id other :type :preset :preset-id :circle :effects [(intensity a 0.5)]}
                                          (assoc owner :effects [fx-b fx-a])])
                 after (changes-only moved event (conj root 1 :effects 1))]
@@ -326,10 +288,6 @@
                        (patch :no-such-domain [0 0])
                        (dissoc (patch :effect-chains [0 0]) :domain)]]
           (is (= {} (modulator/handle (assoc event :state state))) (pr-str (select-keys event [:domain :entity-key :effect-instance-id]))))))))
-
-
-;; The static value of a modulator that is off
-
 
 (deftest update-static-value-commits-only-a-number-test
   (let [inactive (assoc sample-modulator-config :active? false :value 0.7)
@@ -372,8 +330,6 @@
         (is (= {} (slid 25.3)) "25, the 25 it has: nothing")))))
 
 (defn- run
-  "Run event through the event pipeline from state, then each :dispatch it
-   returns, inline as the app does; the state after."
   [state event]
   (let [effects (events/handle-event-pipeline (assoc event :state state))
         state (or (:state effects) state)]
@@ -401,7 +357,6 @@
         after (-> before
                   (run (assoc static :text "0.42"))
                   (run (assoc keyframe :text "0.66"))
-                  ;; What the fields sent before their text was read on the FX thread
                   (run (assoc static :fx/event (ActionEvent.)))
                   (run (assoc keyframe :fx/event (ActionEvent.))))
         file (File/createTempFile "typed-numbers" ".zip")
@@ -426,10 +381,6 @@
         (.delete file)))))
 
 (deftest field-patches-save-and-reopen-test
-  ;; Reactivity plan 00's hand-off 01 inputs -> 07 field patches -> 02
-  ;; persistence, with today's reader (02's stricter one checks the same
-  ;; file once it lands): a typed 0.42, Min and Max of an active modulator
-  ;; from one render, Undo and Redo, then Save and Open
   (let [off-id #uuid "77777777-0000-0000-0000-000000000001"
         wave-id #uuid "77777777-0000-0000-0000-000000000002"
         off {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}
@@ -442,7 +393,6 @@
                    history/mark-clean)
         typed {:event/type :modulator/update-static-value :domain :effect-chains :entity-key [0 0]
                :effect-instance-id off-id :param-key :amount :min 0.0 :max 3.0 :is-int? false :text "0.42"}
-        ;; What [1 0]'s Min and Max sliders send, from one render
         field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key [1 0]
                          :effect-instance-id wave-id :param-key :amount :mod-param-key k :fx/event v})
         off-in #(get-in % [:chains :effect-chains [0 0] :items 0 :params :amount])
@@ -473,10 +423,6 @@
       (finally
         (.delete file)))))
 
-
-;; Keyframe Mutual Exclusion Tests
-
-
 (deftest test-toggle-on-disables-active-keyframes
   (let [owner-id #uuid "cccccccc-0000-0000-0000-00000000000c"
         group-id #uuid "dddddddd-0000-0000-0000-00000000000d"]
@@ -489,11 +435,9 @@
                       :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:test-param 0.5}}]}}
               group {:type :group :id group-id :items [effect]}
               items-path [:chains domain entity-key :items]
-              ;; a cue's effects are its items' own
               [items effect-path] (if owned?
                                     [[{:id owner-id :type :preset :preset-id :circle :effects [group]}] [0 :effects 0 :items 0]]
                                     [[group] [0 :items 0]])
-              ;; a calibration chain is its projector's: there is one
               state (cond-> (assoc-in {} items-path items)
                       (= :projector-effects domain) (assoc-in [:projectors entity-key] {:name "Laser L"}))
               result (modulator/handle (cond-> (assoc field-base :event/type :modulator/toggle :state state
@@ -509,16 +453,11 @@
     (is (= effect (toggle-effect effect false)))))
 
 (deftest toggle-follows-instance-or-does-nothing-test
-  ;; Follow-up B6: the ∿ toggle names its effect by its instance, as the
-  ;; modulator's field edits do (reactivity plan 07): queued behind a
-  ;; reorder, it turns on the effect it was clicked for, where that effect
-  ;; is now, or does nothing once it is gone
   (let [a #uuid "aaaaaaaa-0000-0000-0000-0000000000b6"
         b #uuid "bbbbbbbb-0000-0000-0000-0000000000b6"
         p #uuid "cccccccc-0000-0000-0000-0000000000b6"
         other #uuid "dddddddd-0000-0000-0000-0000000000b6"
         fx (fn [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
-        ;; A's ∿, from a render where A was first in its chain (and P first in the cue)
         toggle (fn [domain entity-key & {:as more}]
                  (merge {:event/type :modulator/toggle :domain domain :entity-key entity-key
                          :effect-instance-id a :param-key :amount :param-spec {:min 0.0 :max 3.0} :fx/event true}
@@ -554,19 +493,11 @@
         (is (= {} (modulator/handle (assoc (toggle :effect-chains [0 0] :fx/event false)
                                            :state (assoc-in {} cell [(fx a)])))))))))
 
-
-;; Unknown Event Type Test
-
-
 (deftest test-unknown-event-type
   (testing "Unknown event type returns empty map"
     (let [event {:event/type :modulator/unknown-type}
           result (modulator/handle event)]
       (is (= {} result)))))
-
-
-;; Different Modulator Types Tests
-
 
 (deftest test-build-square-modulator
   (testing "Square modulator has duty-cycle parameter"
@@ -584,9 +515,6 @@
       (is (contains? new-value :period))
       (is (contains? new-value :time-unit)))))
 
-
-;; The Step's palette (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
-
 (deftest number-list-param-parses-the-palette-test
   (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values [1.0]}
         typed (fn [text]
@@ -597,13 +525,7 @@
     (is (= [-12.5 3.0] (typed " -12.5 ,3 ")))
     (is (= [] (typed "")) "empty clears the palette")))
 
-
-;; Whole numbers in an :int field (follow-up B16b)
-
 (deftest int-fields-store-whole-numbers-test
-  ;; An :int field (the Step's Steps, a MIDI CC's channel and number) stores
-  ;; a whole number, from its slider and from what is typed, as an :int
-  ;; parameter does (h/parse-number-text); a :float field keeps its decimals
   (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values []}
         midi {:type :midi :channel 1 :cc 1 :min 0.0 :max 1.0}
         slid (fn [config k v] (edited config (field-edit :modulator/update-param :mod-param-key k :fx/event v)))

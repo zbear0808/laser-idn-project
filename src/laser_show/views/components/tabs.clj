@@ -16,10 +16,6 @@
     :active-tab :color
     :on-tab-change {:event/type :some/event}}")
 
-
-;; Tab Button Component
-
-
 (defn styled-tab-button
   "A single styled tab button.
    
@@ -34,18 +30,11 @@
   {:fx/type :button
    :id (str (name tab-id) "-tab")
    :text label
-   ;; Use CSS classes from buttons.clj
    :style-class (if active? "tab-btn-active" "tab-btn")
-   ;; Mouse-only: a clicked tab doesn't keep the focus, and with it the
-   ;; window's single-key shortcuts (keyboard plan 03, D6 A)
    :focus-traversable false
    :on-action (if (map? on-action)
                 (assoc on-action :tab-id tab-id)
                 on-action)})
-
-
-;; Tab Bar Component
-
 
 (defn styled-tab-bar
   "A horizontal tab bar with consistent styling (VS Code style).
@@ -59,7 +48,6 @@
    Uses CSS class: .tab-header from layout.clj"
   [{:keys [tabs active-tab on-tab-change spacing]}]
   {:fx/type :h-box
-   ;; Use CSS class from layout.clj
    :style-class "tab-header"
    :spacing (or spacing 0)
    :children (vec

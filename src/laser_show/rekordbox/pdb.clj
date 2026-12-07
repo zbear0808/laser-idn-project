@@ -31,19 +31,16 @@
 
 (set! *warn-on-reflection* true)
 
-
 (defn pdb-file
   "The export.pdb of the stick mounted at usb-root."
   ^File [usb-root]
   (io/file usb-root "PIONEER" "rekordbox" "export.pdb"))
 
 (defn- text
-  "A DeviceSQL string as a Clojure string, nil when absent or empty."
   [^RekordboxPdb$DeviceSqlString s]
   (when s
     (let [t (Database/getText s)]
       (when-not (str/blank? t) t))))
-
 
 (def ^:private isrc-pattern #"[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
 
@@ -73,14 +70,11 @@
      :ext (str/replace analyze-path #"(?i)\.DAT$" ".EXT")}))
 
 (defn- row-name
-  "The name of the row with id in a crate-digger index, or nil."
   [^java.util.Map index id name-fn]
   (when-let [row (.get index id)]
     (text (name-fn row))))
 
 (defn- track-map
-  "A library track from a crate-digger track row, or nil for a row with
-   no file path (it has no key)."
   [^Database db ^RekordboxPdb$TrackRow row]
   (when-let [usb-path (text (.filePath row))]
     (let [tempo (.tempo row)]
@@ -98,11 +92,6 @@
        :anlz (anlz-paths (text (.analyzePath row)))})))
 
 (defn- read-rows
-  "Everything read-pdb needs from an open Database, as plain data:
-   {:tracks {track-id track} :tree {parent-id [{:id :name :folder?}]}
-    :playlists {playlist-id [track-id …]} :histories {id [track-id …]}
-    :history-names {name id}}. Lists keep crate-digger's gaps (0 ids, nil
-   tree entries); rows->library drops them."
   [^Database db]
   {:tracks (into {}
                  (keep (fn [[id row]]
@@ -122,11 +111,7 @@
    :histories (into {} (map (fn [[id ids]] [id (vec ids)])) (.historyPlaylistIndex db))
    :history-names (into {} (.historyPlaylistNameIndex db))})
 
-
 (defn- entry-keys
-  "Track keys for a crate-digger entry list. Its list is indexed by the
-   rekordbox entry index, which starts at 1, so slot 0 (and any gap) is a
-   0 id; ids with no readable track are dropped too."
   [track-keys ids]
   (into [] (keep track-keys) ids))
 
@@ -171,7 +156,6 @@
     (with-open [db (Database. f)]
       (rows->library usb-root (read-rows db)))))
 
-
 (defn- anlz-file
   ^File [usb-root path]
   (when path
@@ -179,9 +163,6 @@
       (when (.canRead f) f))))
 
 (defn- read-anlz
-  "A parsed ANLZ file, or nil. Read into memory first, so no file handle
-   stays open on the stick (RekordboxAnlz/fromFile maps the file and
-   leaves closing it to the caller)."
   ^RekordboxAnlz [^File f]
   (when f
     (try
@@ -219,8 +200,6 @@
    throws: a missing or broken file gives nil fields."
   [usb-root track]
   (let [{:keys [dat ext]} (:anlz track)
-        ;; The rekordbox id in a DataReference only names the track for
-        ;; beat-link's caches; none of the values below depend on it.
         ref (DataReference. 0 CdjStatus$TrackSourceSlot/USB_SLOT 0)
         dat-anlz (read-anlz (anlz-file usb-root dat))
         ext-anlz (read-anlz (anlz-file usb-root ext))

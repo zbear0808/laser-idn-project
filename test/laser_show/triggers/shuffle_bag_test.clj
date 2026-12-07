@@ -3,8 +3,6 @@
             [laser-show.triggers.shuffle-bag :as bag]))
 
 (defn- picks
-  "The first n picks from a bag over items, refill k (from 0) shuffled by
-   (shuffle-for k), as the vibe engine does with (bag/seeded (+ seed k))."
   [items n shuffle-for]
   (loop [b (bag/make items) k 0 acc []]
     (if (= n (count acc))

@@ -88,11 +88,7 @@
                                          :shows {u1 follower}}}))
       "until S2 moves them, grid followers chase too"))
 
-
-;; Timecode ranges (07 §4.4, §7.2)
-
 (defn- timed
-  "A show of one clip len beats long, at bpm, starting at tc-start."
   [bpm len tc-start & {:as more}]
   (merge {:editor-type :timeline :timeline/tempo-bpm bpm :timeline/tc-start tc-start
           :items [{:id 1 :track-id 1 :timeline/start 0.0 :timeline/duration len}]}
@@ -114,8 +110,6 @@
       "the loop is ignored"))
 
 (defn- overlap?
-  "Do shows a and b's ranges overlap, checked both ways round (it must be
-   symmetric)?"
   [a b]
   (let [ra (shows/tc-range a)
         rb (shows/tc-range b)
@@ -248,9 +242,6 @@
                                         c (on (timed 120.0 20.0 30.0))}))
         "a range that holds two: each is caught, though B and C don't meet")))
 
-
-;; The table (01 §3, 06 §7)
-
 (def u4 #uuid "00000000-0000-0000-0000-000000000004")
 (def u5 #uuid "00000000-0000-0000-0000-000000000005")
 
@@ -328,7 +319,6 @@
            (shows/duration-s (dissoc (timed 128.0 64.0 0.0) :timeline/tempo-bpm) nil)))))
 
 (defn- r
-  "A row as shows/rows makes it, with only what a test needs."
   [id & {:as more}]
   (merge {:id id :title nil :artist nil :album nil :bpm nil :key nil :genre nil
           :length-beats 0.0 :duration-s 0.0 :approx? false
@@ -476,8 +466,6 @@
       (is (= [u4 u3 u2 u1] (shows/visible-ids (state {:sort {:column :duration-s :dir :asc}} 1200.0))) "Ghosts 12.8 s")
       (is (= [u4] (shows/visible-ids (state {:scope :duration :query "2:08"} 120.0)))))
     (is (= [] (shows/visible-ids {})) "no library, no UI state")))
-
-;; Sync (rekordbox plan R5): Off, Timecode or CDJ
 
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 

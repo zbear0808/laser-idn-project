@@ -28,8 +28,6 @@
 (defn- close! [session] ((:close! lsps/driver) session))
 
 (defmacro ^:private with-session
-  "(with-session [session (open! …)] body…): body with session bound,
-   closed afterwards unless body closed it."
   [[name init] & body]
   `(let [~name ~init]
      (try
@@ -41,7 +39,6 @@
   (mapv #(Integer/parseInt % 16) (re-seq #"[0-9A-F]{2}" s)))
 
 (defn- frame-of
-  "n points: a dark first point, then a ramp across x, lit red."
   [n]
   (vec (for [i (range n)]
          (if (zero? i)
@@ -49,11 +46,9 @@
            [(- (* 2.0 (/ i (max 1 (dec n)))) 1.0) 0.25 1.0 0.0 0.0]))))
 
 (defn- wire-point
-  "point as LSPS puts it on the wire (01 §3's layout)."
   [[x y r g b]]
   [(sf/scale-xy x :s16) (sf/scale-xy y :s16)
    (sf/scale-color r :u16) (sf/scale-color g :u16) (sf/scale-color b :u16)])
-
 
 (deftest lsps-driver-is-registered-test
   (is (= [] (driver/validate lsps/driver)))

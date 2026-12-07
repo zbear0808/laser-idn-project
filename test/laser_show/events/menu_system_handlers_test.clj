@@ -53,10 +53,6 @@
       (events/event-handler {:event/type :file/confirm-discard})
       (is (= 2 @exits)))))
 
-
-;; The rig file at Exit and shutdown (reactivity plan 21)
-
-
 (defn- temp-dir ^File []
   (.toFile (Files/createTempDirectory "menu-system-rig" (make-array FileAttribute 0))))
 
@@ -65,7 +61,6 @@
     (.delete f)))
 
 (defn- rigged
-  "A saved show on a rig of one laser, with this window's rig file at path."
   [path]
   (-> (domains/build-initial-state)
       (assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :port 7255 :enabled? true :zone-groups []
@@ -78,19 +73,16 @@
   (get-in (state/get-raw-state) [:ui :dialogs :unsaved-confirm]))
 
 (defn- rename-cue!
-  "A show edit through the pipeline: cue [2 0] named text."
   [text]
   (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name text}))
 
 (defn- lock-free?
-  "Could another window take path's rig lock now? (It is given back at once.)"
   [path]
   (if-let [k (rig-store/try-lock path)]
     (do (rig-store/release! k) true)
     false))
 
 (defn- eventually
-  "Is (pred) true within 2 s?"
   [pred]
   (loop [n 0]
     (cond (pred) true
@@ -98,8 +90,6 @@
           :else false)))
 
 (defn- gated-write
-  "A stand-in for rig-store/write! that delivers entered once the writer has
-   taken its rig and started, then waits for gate before writing it."
   [entered gate]
   (let [write! rig-store/write!]
     (fn [path doc]
@@ -108,8 +98,6 @@
       (write! path doc))))
 
 (deftest retry-success-after-a-new-edit-asks-again-test
-  ;; Before: once Try again's write was done, its Exit came back forced and
-  ;; quit, with an edit made while the rig was being written
   (let [path "/tmp/never-written/rig.edn"
         failed (update (rigged path) :rig-file assoc :status :write-failed :error "No space left on device")
         asked (:state (menu/handle {:event/type :file/exit :state failed}))
@@ -142,10 +130,6 @@
       (is (not (:open? (confirm-dialog)))))))
 
 (deftest try-again-superseded-by-an-autosave-still-quits-test
-  ;; Follow-up B9: Try again's write waited behind one the writer was busy
-  ;; with, and a rig edit's autosave took its place before the writer took
-  ;; it. Before, the Exit waiting for the write went with it: the newer rig
-  ;; was written, and the app stayed open
   (let [dir (temp-dir)
         path (str (io/file dir "rig.edn"))
         exits (atom 0)
@@ -173,9 +157,6 @@
           (delete-tree! dir))))))
 
 (deftest exit-waits-for-a-rig-write-in-flight-test
-  ;; 00-overview's "19 shutdown → 21 rig writer": a write the writer has
-  ;; taken is held at a gate; Exit is asked for; then the gate opens. Before:
-  ;; Exit quit at once, and shutdown let go of the lock mid-write
   (let [dir (temp-dir)
         path (str (io/file dir "rig.edn"))
         exits (atom [])
@@ -219,8 +200,6 @@
         (delete-tree! dir)))))
 
 (deftest shutdown-lets-go-of-the-rig-lock-after-the-write-test
-  ;; app/stop!'s rig step: before, flush! didn't wait for a write already
-  ;; running, so the lock was let go while the file was still being written
   (let [dir (temp-dir)
         path (str (io/file dir "rig.edn"))
         doc {:rig-file/version 1 :projectors {} :virtual-projectors {} :rig {:order []}
@@ -252,8 +231,6 @@
         (delete-tree! dir)))))
 
 (deftest shutdown-wait-for-the-rig-is-bounded-test
-  ;; A write that outlasts rig-store/flush-ms doesn't hold shutdown up:
-  ;; it warns and lets go of the lock, as before
   (let [dir (temp-dir)
         path (str (io/file dir "rig.edn"))
         entered (promise)
@@ -275,8 +252,6 @@
           (delete-tree! dir))))))
 
 (deftest exit-asks-about-a-rig-write-that-failed-while-it-waited-test
-  ;; The write Exit waited for fails: the usual write-failed path (status
-  ;; line, notice), then Exit's rig question instead of quitting
   (let [dir (temp-dir)
         path (str (io/file dir "rig.edn"))
         entered (promise)
@@ -308,32 +283,20 @@
           (rig-store/flush! 2000)
           (delete-tree! dir))))))
 
-
-;; An Exit asked about again while the dialog asks something else
-;; (follow-up B12b)
-
-
 (defn- asking?
-  "Is the dialog open, asking about pending?"
   [pending]
   (= {:open? true :pending pending} (select-keys (confirm-dialog) [:open? :pending])))
 
 (defn- waiting
-  "What waits behind the dialog's question, as the dialog parks it."
   []
   (mapv #(select-keys % [:event/type :file-path]) (:queued (confirm-dialog))))
 
 (deftest an-exit-asked-again-while-the-dialog-asks-waits-for-the-answer-test
-  ;; Follow-up B12b: an Exit back from its wait for the rig, whose
-  ;; permission no longer covered the show (an edit made meanwhile), was
-  ;; dropped while the dialog asked something else
   (let [dir (temp-dir)
         a-path (str (io/file dir "A.zip"))
         exits (atom 0)
         clean (assoc-in (rigged nil) [:project :current-file] a-path)
         doc (get-in clean [:project :document-id])
-        ;; What Exit's wait for the rig sends back (wait-for-the-rig), Exit
-        ;; pressed on the clean show
         back {:event/type :file/exit :force? true :rig-waited? true :authorized {:document-id doc :dirty? false}}
         asked! (fn [question]
                  (state/reset-state! clean)
@@ -389,7 +352,6 @@
               (is (= [:project/save :dispatch-n] (filterv #{:project/save :dispatch-n} (keys effects)))
                   "the Exit after the save")
               (is (= {:event/type :file/open :force? true} on-saved))
-              ;; The save, as :project/save runs it, up to its continuation (the chooser)
               (state/reset-state! (:state effects))
               (is (empty? (waiting)) "the answer took it")
               (is (true? (persistent/write-project! file-path files)))
@@ -435,14 +397,10 @@
         (delete-tree! dir)))))
 
 (deftest an-exit-back-from-its-rig-wait-asks-the-rig-s-question-after-the-one-open-test
-  ;; Follow-up B12b: the write Exit waited for failed while the dialog asked
-  ;; something else: the rig's question was dropped
   (let [exits (atom 0)
         s0 (-> (rigged nil)
                (update :rig-file assoc :status :write-failed :error "No space left on device"))
         doc (get-in s0 [:project :document-id])
-        ;; Exit's question had been answered Don't Save: its permission
-        ;; covers the edit
         edited (-> s0
                    (assoc-in [:chains :cue-chains [2 0]] {:name "Edited" :items []})
                    (assoc-in [:project :dirty?] true))
@@ -476,8 +434,6 @@
 (deftest reload-styles-pipeline-keeps-trigger-test
   (testing "the reload trigger bumped by the effect survives the event"
     (events/event-handler {:event/type :help/reload-styles})
-    ;; tools.namespace comes in with the test runner; without it the effect
-    ;; only logs, and the trigger stays unset.
     (if (try (requiring-resolve 'clojure.tools.namespace.find/find-namespaces-in-dir)
              (catch Throwable _ nil))
       (is (= 1 (get-in (state/get-raw-state) [:styles :reload-trigger])))

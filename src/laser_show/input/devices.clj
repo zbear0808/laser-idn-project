@@ -40,20 +40,13 @@
             [laser-show.state.core :as state])
   (:import [java.util.concurrent Executors]))
 
-
-;; What is open
-
 (def ^:private nothing-open {:midi {} :osc nil})
 
-(defonce ^{:private true
-           :doc "{:midi {input-name midi-in} :osc {:server :port}}: every port
-   open. A midi-in (midi/open-input!'s) has the :token its handlers check."}
+(defonce ^{:private true}
   !registry
   (atom nothing-open))
 
-(defonce ^{:private true
-           :doc "{:state :idle|:open|:closed :generation n :executor}: n counts
-   the release!s, so a request made before one can't keep what it opens."}
+(defonce ^{:private true}
   !runtime
   (atom worker/idle))
 
@@ -67,9 +60,6 @@
     {:midi (set (keys midi)) :osc (:port osc)}))
 
 (defn- keep!
-  "Put a port just opened into the registry ((f registry)), unless release!
-   came since the request of generation was made. True if it went in; else
-   the caller closes it."
   [generation f]
   (locking lock
     (when (worker/current? !runtime generation)
@@ -77,34 +67,20 @@
       true)))
 
 (defn- take-inputs!
-  "Take the inputs named names (every one, for nil) out of the registry:
-   their midi-ins, the caller's to close."
   [names]
   (let [[old _] (swap-vals! !registry update :midi #(if names (apply dissoc % names) {}))]
     (vals (cond-> (:midi old) names (select-keys names)))))
 
 (defn- take-server!
-  "Take the OSC server out of the registry: {:server :port}, the caller's to
-   close, or nil."
   []
   (let [[old _] (swap-vals! !registry assoc :osc nil)]
     (:osc old)))
 
-
-;; MIDI
-
 (defn- registered?
-  "Is the connection with token the one registered for input-name?"
   [input-name token]
   (identical? token (get-in @!registry [:midi input-name :token])))
 
 (defn- input-handlers
-  "[on-short on-sysex] for input-name's connection with token
-   (midi/create-midi-handler and create-sysex-handler, to the input
-   router): they read the switch and the channel filter in app state as
-   each message comes, and see their input connected only while this
-   connection is the registered one, so a port that outlived its disconnect
-   delivers nothing."
   [input-name token]
   (let [midi-state #(assoc (get-in (state/get-raw-state) (status/midi-path))
                            :connected-devices (if (registered? input-name token) #{input-name} #{}))]
@@ -112,9 +88,6 @@
      (midi/create-sysex-handler input-name midi-state)]))
 
 (defn- connect!
-  "Connect the input request names (:device-name; with :auto?, the first one
-   listed) unless its device is connected already. nil, or what went wrong
-   as a sentence for a notice."
   [{:keys [device-name auto?]} generation]
   (let [sources (midi/list-devices)
         source (if auto? (first sources) (midi/find-device sources device-name))
@@ -129,8 +102,6 @@
       :else
       (let [token (Object.)
             [on-short on-sysex] (input-handlers input-name token)]
-        ;; Another device listed under its name now (plugged in again)
-        ;; replaces the one connected under it
         (run! midi/close-input! (take-inputs! [input-name]))
         (try
           (let [midi-in (midi/open-input! source on-short on-sysex)]
@@ -143,26 +114,16 @@
             (str "Could not connect to MIDI input " input-name)))))))
 
 (defn- disconnect!
-  "Disconnect the input request names (:device-name), or with :all? every
-   one: their ports closed."
   [{:keys [device-name all?]}]
   (doseq [midi-in (take-inputs! (when-not all? [device-name]))]
     (midi/close-input! midi-in)
     (log/info "Disconnected from MIDI input" (:name midi-in))))
 
-
-;; OSC
-
 (defn- osc-state
-  "[:backend :input :osc] in app state now: the switch and the address
-   mappings the server's handler reads as each message comes."
   []
   (get-in (state/get-raw-state) (status/osc-path)))
 
 (defn- start-server!
-  "Listen for OSC on request's :port, unless the server listens there
-   already; a server on another port is stopped first. nil, or what went
-   wrong as a sentence for a notice."
   [{:keys [port]} generation]
   (let [listening (:osc @!registry)]
     (when-not (and listening (= port (:port listening)))
@@ -176,18 +137,12 @@
           (log/error "Could not start the OSC server on port" port ":" (ex-message e))
           (str "Could not listen for OSC on port " port))))))
 
-
-;; Requests (worker thread)
-
 (defn- result
-  "The event answering request: type, its :request-id, status (what is
-   open now), and :error when there is one."
   [type request status error]
   (cond-> (merge {:event/type type :request-id (:request-id request)} status)
     error (assoc :error error)))
 
 (defn- perform
-  "Do request; returns its result."
   [{:keys [op] :as request} generation]
   (case op
     :midi/list (result :input/midi-listed request {:available-devices (midi/list-device-names)} nil)
@@ -204,8 +159,6 @@
                   (result :input/osc-stopped request {:server-running? false} nil))))
 
 (defn- run-request!
-  "Run request unless release! came since it was queued, and send its
-   result through dispatch."
   [request dispatch generation]
   (when (worker/current? !runtime generation)
     (try
@@ -227,9 +180,6 @@
       (worker/execute! !runtime
                        #(Executors/newSingleThreadExecutor (worker/daemon-factory "input-devices"))
                        (fn [generation _] (run-request! request dispatch generation))))))
-
-
-;; Open / release
 
 (defn open!
   "Take requests again after release! (app/start!, start-test!): the worker

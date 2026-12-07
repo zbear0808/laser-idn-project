@@ -24,8 +24,6 @@
     (.isShiftDown e) (conj :shift)))
 
 (defn- release-all!
-  "Forget the keys before emitting their releases. A key used only to learn
-   never played anything, so its release must not act on the new binding."
   [held]
   (let [before @held]
     (vreset! held {})
@@ -42,15 +40,11 @@
         typing? (keys/typing-target? e)
         mods (modifiers e)
         claimed? (or (contains? window-keys id) (keys/claims? (.getFocusOwner scene) id))
-        ;; A learn that binds a control, as it is at key time; Settings'
-        ;; identify leaves the keys as they are
         attempt (get-in s [:ui :input-learn :active])
         learning (when (and attempt (not= :settings (:owner attempt))) (:capture attempt))
         {:keys [consume? emit cancel-learn?]}
         (keyboard/decide {:key-id id :phase phase :enabled? enabled? :modifiers mods
                           :text-target? typing? :claimed? claimed? :held? (some? owner) :learning learning
-                          ;; Don't search user-defined matchers on key-up, repeat,
-                          ;; or while the user is typing into a control.
                           :bound? (and enabled? (= :pressed phase) (nil? owner) (nil? learning)
                                        (not typing?) (not claimed?) (bindings/bound? s event))})]
     (when consume? (.consume e))
@@ -58,8 +52,6 @@
       (events/dispatch! (merge {:event/type :input/cancel-learn} (select-keys attempt [:learn-id :document-id]))))
     (case emit
       :pressed (do (vswap! held assoc id (if (= :press learning) :learn :binding))
-                   ;; A learn handler may finish on the event thread before
-                   ;; the mapper (another router listener) sees this event.
                    (router/dispatch! (cond-> event (= :press learning) (assoc :learn-only? true))))
       :released (do (vswap! held dissoc id)
                     (when (= :binding owner) (router/dispatch! event)))
@@ -69,13 +61,12 @@
   (when-let [cleanup (.remove (.getProperties scene) ::cleanup)] (cleanup)))
 
 (defn- install! [^Scene scene window-keys]
-  (let [held (volatile! {}) ; FX thread only, private to this scene
+  (let [held (volatile! {})
         filter (reify EventHandler (handle [_ e] (handle-key! scene held window-keys e)))
         blur (reify ChangeListener
                (changed [_ _ _ focused?] (when-not focused? (release-all! held))))
         attach (fn [^Window w] (when w (.addListener (.focusedProperty w) ^ChangeListener blur)))
         detach (fn [^Window w] (when w (.removeListener (.focusedProperty w) ^ChangeListener blur)))
-        ;; cljfx creates the Scene before assigning it to a Stage.
         window-change (reify ChangeListener
                         (changed [_ _ old new]
                           (detach old)

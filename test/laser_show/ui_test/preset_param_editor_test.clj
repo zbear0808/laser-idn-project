@@ -28,13 +28,10 @@
 (defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn- node
-  "The first node matching selector in any window."
   ^Node [selector]
   (first (ui/query-all selector)))
 
 (defn- open-on-circle!
-  "The cue at [0 0] with Circle then Square, Circle selected, in the cue
-   chain editor once Circle's parameters show. Returns their ids."
   []
   (let [circle (random-uuid)
         square (random-uuid)]
@@ -50,28 +47,20 @@
     [circle square]))
 
 (defn- set-items!
-  "What the chain list sends for the cue's items: a reorder, or a delete.
-   FX thread, so what follows in the same turn is queued behind it."
   [new-items]
   (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items new-items}))
 
 (defn- type-into!
-  "Type text into field and press Enter (commit-field commits on its
-   action). FX thread."
   [^TextField field text]
   (.setText field text)
   (.fireEvent field (ActionEvent.)))
 
 (defn- pick!
-  "What a click on a square of the picker's palette does: its value, then
-   its action. FX thread."
   [^ColorPicker picker ^Color color]
   (.setValue picker color)
   (.fireEvent picker (ActionEvent.)))
 
 (defn- click-track!
-  "A primary click (press and release) on slider's track at fraction of its
-   width. FX thread."
   [^Slider slider fraction]
   (let [^Node track (.lookup slider ".track")
         b (.getLayoutBounds track)
@@ -118,7 +107,6 @@
         [_ s] (items)
         field (node "#param-radius-field")
         before (undo-depth)]
-    ;; The delete the chain list sends, then Circle's typed Radius, in one turn
     (ui/on-fx-thread #(do (set-items! [s])
                           (type-into! field "0.3")))
     (is (ui/wait-for! #(= [square] (mapv :id (items)))))

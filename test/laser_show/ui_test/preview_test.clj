@@ -14,7 +14,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (deftest picker-offers-the-zones-the-show-uses-test
-  ;; zones plan Z4 (06 §4.5): the zones the show draws into, by name
   (let [robot (ui/robot)]
     (events/write-state! #(-> %
                               (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
@@ -29,9 +28,6 @@
     (ui/assert-text! "#preview-zone-label-0 .label" "Beams")))
 
 (deftest picker-selects-a-zone-named-only-in-a-pattern-test
-  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue, column or show target
-  ;; names a zone; an inactive effect cell's pattern does, in its lane and a
-  ;; sparse keyframe's steps
   (let [robot (ui/robot)]
     (events/write-state! assoc-in [:chains :effect-chains [2 1]]
                          {:active? false
@@ -62,22 +58,13 @@
     (ui/wait-for! #(nil? (get-in (state/get-raw-state)
                                  [:ui :preview-zone-selector-open])))))
 
-
-;; The cells draw the show clock's tick (app/start-test! runs no clock: the
-;; tests tick it from a thread of their own, with-clock)
-
 (def ^:private stretching-square
-  "A square on :all whose width follows a 1-beat sine, which starts at its
-   peak (time/sine-wave-normalized): x-scale 1.0 at beat 0, 0.6 a quarter
-   beat later."
   {:target :all
    :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true
             :effects [{:id (random-uuid) :effect-id :scale :enabled? true
                        :params {:x-scale {:type :sine :min 0.2 :max 1.0 :period 1.0}}}]}]})
 
 (defn- play-square!
-  "The stretching square at [7 3], playing. Written on the event thread
-   (events/write-state!), so no event's write-back can lose it."
   []
   (events/write-state! assoc-in [:chains :cue-chains [7 3]] stretching-square)
   (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
@@ -86,8 +73,6 @@
 (defn- canvas [i] (str "#preview-canvas-" i))
 
 (defn- lit
-  "How many pixels are brighter than the grid lines and the grey message
-   text: the ones the laser lights."
   [pixels]
   (count (filter (fn [argb]
                    (or (> (bit-and (bit-shift-right argb 16) 0xFF) 100)
@@ -98,7 +83,6 @@
 (defn- lit-in [i] (lit (ui/node-pixels (canvas i))))
 
 (defn- message
-  "What the cell says in place of a frame (its accessible text)."
   [i]
   (ui/on-fx-thread #(.getAccessibleText ^Node (ui/query (canvas i)))))
 
@@ -155,17 +139,12 @@
     (ui/wait-for! #(ui/visible? "#preview-panel"))
     (ui/wait-for! #(= with-preview (clock-view/running-timers)))))
 
-
-;; The cells take their size from the pane, not from the config
-
 (defn- canvas-size
-  "[width height] of a cell's canvas."
   [i]
   (let [^Canvas c (ui/query (canvas i))]
     (ui/on-fx-thread #(vector (.getWidth c) (.getHeight c)))))
 
 (defn- inside-the-panel?
-  "Is cell i's canvas inside the preview panel?"
   [i]
   (let [[px0 py0 px1 py1] (ui/scene-bounds (ui/query "#preview-panel"))
         [x0 y0 x1 y1] (ui/scene-bounds (ui/query (canvas i)))]
@@ -175,8 +154,6 @@
   (let [[x0 _ x1 _] (ui/scene-bounds (ui/query "#preview-panel"))] (- x1 x0)))
 
 (defn- square-side
-  "Wait for every canvas of the layout to be square and inside the panel,
-   and return their side."
   [cells]
   (ui/wait-for! #(and (apply = (map canvas-size (range cells)))
                       (let [[w h] (canvas-size 0)] (= w h))
@@ -200,18 +177,12 @@
         (ui/wait-for! #(< two-by-two (first (canvas-size 0))))
         (is (< (* 1.5 two-by-two) (square-side 1)))))))
 
-
-;; A cell names a group or a laser (zones plan Z3, 05 §7)
-
 (defn- ring
-  "A small lit circle (radius r) on target."
   [target r]
   {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
    :params {:radius r :num-points 64} :target target})
 
 (defn- lit-in-band
-  "Lit pixels of cell i's canvas whose column is within lo-hi of its width
-   (0 the left edge, 1 the right)."
   [i lo hi]
   (let [^Node node (ui/query (canvas i))
         width (long (ui/on-fx-thread #(.getWidth (.getLayoutBounds node))))]
@@ -224,7 +195,6 @@
                                       (ui/node-pixels (canvas i)))))))
 
 (defn- play-left-and-right!
-  "One laser, and a cue with a circle on Left and another on Right, playing."
   []
   (events/write-state! #(-> %
                             (assoc :projectors {:p1 {:name "Laser A" :host "10.0.0.1" :enabled? true :zone-groups []}})

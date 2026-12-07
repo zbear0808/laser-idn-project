@@ -36,9 +36,6 @@
    name (RK-14): the deck rule, the follow and Settings read :caps only."
   (:require [laser-show.common.util :as u]))
 
-
-;; Capabilities
-
 (defn caps
   "What a deck can give, from what it has sent: :precise? (absolute position
    packets, a CDJ-3000's, seen; or its latest position entry is precise),
@@ -59,9 +56,6 @@
     precise? :exact
     beats? :beat-estimated
     :else nil))
-
-
-;; Decks
 
 (defn track-identity
   "The identity of a loaded track (RK-3), from its metadata map and
@@ -104,9 +98,6 @@
                   [player (deck-from-status (merge status (select-keys raw [:started-at :beats? :precise?]))
                                             metadata signature (get positions player))])))
         players))
-
-
-;; The snapshot: what the listeners heard, folded in
 
 (def empty-snapshot
   "The snapshot before anything was heard."
@@ -175,11 +166,7 @@
   [snapshot]
   (vec (vals (into (sorted-map) (:devices snapshot)))))
 
-
-;; The deck rule (RK-9, Q-1 A)
-
 (defn- can-drive?
-  "A playing deck with an identified track and a show for it."
   [{:keys [playing? show-id caps]}]
   (and playing? (some? show-id) (:metadata? caps)))
 
@@ -196,14 +183,10 @@
       (some->> candidates
                (filter #(or (not mixer?) (:on-air? %)))
                seq
-               ;; Latest start first, then the lower player
                (sort-by (juxt #(or (:started-at %) Long/MIN_VALUE) #(- (long (:player %))))
                         #(compare %2 %1))
                first
                :player))))
-
-
-;; Position
 
 (defn position-at
   "A deck's track position in ms at now-ns, from its !positions entry
@@ -217,12 +200,7 @@
         (max 0.0 (if reverse? (- (double ms) moved) (+ (double ms) moved))))
       (double ms))))
 
-
-;; Players beat-link doesn't support
-
 (def ^:private unsupported-models
-  "Device names of players known not to work with beat-link 8.0.0
-   (01-research.md §2)."
   #{"XDJ-RX" "XDJ-RX2"})
 
 (defn unsupported-warning

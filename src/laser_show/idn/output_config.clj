@@ -12,24 +12,12 @@
    Use standard-config for ISP-DB25 compatibility (8-bit color, 16-bit XY)."
   (:require [laser-show.animation.types :as t]))
 
-
-;; Bit Depth Constants
-
-
 (def ^:const BIT_DEPTH_8 8)
 (def ^:const BIT_DEPTH_16 16)
 
-
-;; Output Configuration Record
-
-
 (defrecord OutputConfig
-  [color-bit-depth    ; 8 or 16
-   xy-bit-depth])     ; 8 or 16
-
-
-;; Predefined Configurations
-
+  [color-bit-depth
+   xy-bit-depth])
 
 (def default-config
   "Default configuration: 16-bit color, 16-bit XY (maximum precision).
@@ -46,12 +34,6 @@
    Smallest packet size, but reduced position precision."
   (->OutputConfig BIT_DEPTH_8 BIT_DEPTH_8))
 
-
-
-
-;; Configuration Factory Functions
-
-
 (defn make-config
   "Create an OutputConfig with the specified bit depths.
    
@@ -64,10 +46,6 @@
    {:pre [(contains? #{8 16} color-bit-depth)
           (contains? #{8 16} xy-bit-depth)]}
    (->OutputConfig color-bit-depth xy-bit-depth)))
-
-
-;; Packet Size Calculations
-
 
 (defn bytes-per-color
   "Get the number of bytes per color channel for the given config."
@@ -89,11 +67,7 @@
   [{:keys [color-bit-depth xy-bit-depth] :as config}]
   (let [raw (+ (* 2 (bytes-per-xy config))
                (* 3 (bytes-per-color config)))]
-    (if (odd? raw) (inc raw) raw))) ; R + G + B
-
-
-;; Value Conversion Functions
-
+    (if (odd? raw) (inc raw) raw)))
 
 (defn normalized->output-xy
   "Convert normalized coordinate (-1.0 to 1.0) to output format.
@@ -106,9 +80,7 @@
   ^long [^double value bit-depth]
   (let [clamped (t/clamp-coord value)]
     (if (= bit-depth BIT_DEPTH_16)
-      ;; 16-bit signed: -1.0 -> -32767, 0.0 -> 0, 1.0 -> 32767
       (long (* clamped 32767))
-      ;; 8-bit signed: -1.0 -> -127, 0.0 -> 0, 1.0 -> 127
       (long (Math/rint (* clamped 127.0))))))
 
 (defn normalized->output-color
@@ -123,10 +95,6 @@
     (if (= bit-depth BIT_DEPTH_16)
       (long (* clamped 65535))
       (long (* clamped 255)))))
-
-
-;; Point Conversion
-
 
 (defn point->output-values
   "Convert a normalized LaserPoint vector to output values based on config.
@@ -145,11 +113,7 @@
    :g (normalized->output-color (point t/G) color-bit-depth)
    :b (normalized->output-color (point t/B) color-bit-depth)})
 
-
-;; Configuration Queries
-
 (defn config-name
   "Get a human-readable name for the configuration."
   [{:keys [color-bit-depth xy-bit-depth]}]
   (str xy-bit-depth "-bit XY, " color-bit-depth "-bit color"))
-

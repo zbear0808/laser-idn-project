@@ -40,8 +40,6 @@
            [javafx.stage Stage]))
 
 (defn- with-input-mapper
-  "start-test! doesn't start the input mapper (app.clj:252), and a learned
-   note reaches the app only through it."
   [tests]
   (input-mapper/set-dispatch-fn! events/dispatch!)
   (input-mapper/start-mapper!)
@@ -55,7 +53,6 @@
 (use-fixtures :each fixtures/with-app with-input-mapper)
 
 (def ^:private starter-names
-  "What the HIT pad says for each of the starter vibe's HIT cells."
   {[0 0] "circle" [1 0] "square" [2 0] "triangle" [3 0] "star"})
 
 (defn- app-state [] (state/get-raw-state))
@@ -80,15 +77,12 @@
   (events/write-state! assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note n}] {:type :vibe :role role}))
 
 (defn- fire!
-  "Fire events at the node found by selector, in order, on the FX thread."
   [selector & evs]
   (let [^Node node (ui/query selector)]
     (ui/on-fx-thread #(doseq [e evs] (Event/fireEvent node e))))
   (ui/sync-fx!))
 
 (defn- mouse
-  "A mouse event of type at a pad: :synthesized? as JavaFX makes them from a
-   touch, :button for another button than the primary."
   [type & {:keys [button synthesized?] :or {button MouseButton/PRIMARY}}]
   (MouseEvent. type 60.0 60.0 60.0 60.0 button 1 false false false false
                (and (= MouseEvent/MOUSE_PRESSED type) (= MouseButton/PRIMARY button)) false
@@ -103,10 +97,6 @@
   (some-> (first (ui/query-all "#main-layout")) .getScene .getWindow))
 
 (defn- notify-focus!
-  "Tell the main window it gained or lost the focus the way the OS does: the
-   glass window's notifyFocus, from where JavaFX's own path sets the Stage's
-   focused property. Headless glass has no other window to take the focus
-   (requestFocus only ever gains it)."
   [gained?]
   (ui/on-fx-thread
    #(let [glass (.getPlatformWindow ^WindowStage (WindowHelper/getPeer (main-stage)))
@@ -116,7 +106,6 @@
                                                   com.sun.glass.events.WindowEvent/FOCUS_GAINED
                                                   com.sun.glass.events.WindowEvent/FOCUS_LOST))]))))
   (ui/sync-fx!))
-
 
 (deftest perform-tab-shows-five-pads-test
   (let [robot (ui/robot)]
@@ -155,7 +144,6 @@
 
 (deftest hit-pad-quick-click-leaves-a-decay-test
   (let [robot (ui/robot)]
-    ;; A busy machine can't stretch the click into a hold
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (open-perform! robot)
     (ui/mouse-click! robot "#vibe-pad-hit")
@@ -185,15 +173,9 @@
 (defn- vibe-setting [k] (k (library/settings (app-state))))
 
 (defn- taps-stay-taps!
-  "A VIBE press held :lock-hold-ms (600 ms) or more locks instead of
-   switching, and a busy machine can stretch a click's press and release
-   that far apart (the macOS CI runner did): raise it out of reach."
   []
   (events/write-state! assoc-in [:config :vibes :settings :lock-hold-ms] 60000))
 
-;; The tap is ui/mouse-click!, whose release comes after two ui/sync-fx!:
-;; 140-310 ms on an M1, over 600 ms on the macOS CI runner and 1.8-2.0 s
-;; at background priority (`taskpolicy -b`), hence taps-stay-taps!.
 (deftest vibe-pad-tap-switches-and-long-press-locks-test
   (let [robot (ui/robot)
         lock-ms (vibe-setting :lock-hold-ms)]
@@ -206,9 +188,6 @@
     (ui/assert-text! "#vibe-pad-vibe-now" "→ Shapes")
     (is (not= :locked (rt :rotation)))
     (testing "a long press locks the rotation and keeps the vibe"
-      ;; The app's own threshold again; the press counts from when its event
-      ;; is handled (seen below as :held), so the sleep is a lower bound on
-      ;; the hold however slow the machine
       (events/write-state! assoc-in [:config :vibes :settings :lock-hold-ms] lock-ms)
       (ui/press-node! robot "#vibe-pad-vibe")
       (ui/wait-for! #(some? (rt :held :vibe)))
@@ -313,9 +292,6 @@
     (input-router/dispatch! (note :note-off 37))
     (ui/wait-for! #(empty? (rt :held)))))
 
-
-;; Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43 §4)
-
 (defn- vibe-runtime! [m]
   (events/write-state! update :vibe-runtime merge m))
 
@@ -334,8 +310,6 @@
     (ui/assert-visible! "#vibe-countdown")
     (ui/assert-text! "#vibe-countdown" "ACTIVE 0:00 / 0:45")
     (testing "it counts the vibe's time"
-      ;; drawn at the wall clock's now when it renders, which a slow machine
-      ;; can do seconds later: 31 s, or as many more as have gone by
       (let [entered-at (- (System/currentTimeMillis) 31500)
             shown-secs #(some->> (ui/node-text "#vibe-countdown") (re-matches #"ACTIVE 0:(\d\d) / 0:45") second parse-long)]
         (vibe-runtime! {:current :vibe-1 :entered-at entered-at})
@@ -378,9 +352,6 @@
       (ui/wait-for! #(= "ACTIVE 0:00 / 0:45" (ui/node-text "#vibe-countdown")))
       (is (not (ui/has-style-class? "#vibe-countdown" "vibe-countdown-armed")))
       (is (= 1.0 (countdown-opacity))))))
-
-
-;; Tap reactions (plans/2026-11-18-vibe-mode/04@f4139d43 §4)
 
 (defn- opacity [selector]
   (let [^Node n (first (ui/query-all selector))]
@@ -451,16 +422,11 @@
       (ui/mouse-click! robot "#vibe-pad-hit")
       (ui/assert-text! "#vibe-pad-hit-now" "Nothing to play"))))
 
-
-;; The faders' meters (plans/2026-11-18-vibe-mode/05@f4139d43)
-
 (defn- progress [selector]
   (let [^ProgressBar bar (first (ui/query-all selector))]
     (ui/on-fx-thread #(.getProgress bar))))
 
 (defn- meter-ticks
-  "A tick! fn on a fake clock: the meters draw the newest tick (no clock runs
-   in these tests)."
   []
   (let [t0 (System/nanoTime)
         n (atom 0)]
@@ -527,14 +493,10 @@
       (finally
         (store/clear-continuous-values!)))))
 
-
-;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43)
-
 (deftest show-lock-switch-blocks-a-cell-move-test
   (let [robot (ui/robot)
         move {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
         cue-at #(get-in (app-state) [:chains :cue-chains %])]
-    ;; A busy machine can't stretch the pad's click into a hold
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (open-perform! robot)
     (is (not (ui/selected? "#vibe-show-lock")) "unlocked in a new project")
@@ -597,9 +559,6 @@
       (is (not (ui/visible? "#vibe-pad-hit-audience"))))))
 
 (deftest audience-indicators-follow-the-checkbox-test
-  ;; plans/2026-11-23-cljfx-reactivity/12@385b6bac §7 on Shapes: its one HIT cue
-  ;; reaches the crowd only through :balcony, a custom group its zone pattern
-  ;; names and only the scanner is in
   (let [robot (ui/robot)
         allowed? #(get-in (app-state) [:config :vibes :library :vibe-1 :allow-audience?])
         with-ids (fn [items] (mapv #(assoc % :id (random-uuid)) items))
@@ -647,14 +606,11 @@
 
 (deftest stuck-pad-shows-its-problem-test
   (let [robot (ui/robot)]
-    ;; Half a second is a stuck key here
     (events/write-state! assoc-in [:config :vibes :settings :max-hold-secs] 0.5)
     (open-perform! robot)
     (ui/press-node! robot "#vibe-pad-hit")
     (ui/wait-for! #(= :pad (rt :held :hit :src)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held"))
-    ;; The show clock sees the press, then sees it 600 ms old: a stuck key's
-    ;; age is the show clock's (vibes.watchdog)
     (show-clock/tick! (System/nanoTime))
     (Thread/sleep 600)
     (show-clock/tick! (System/nanoTime))
@@ -672,9 +628,6 @@
       (ui/wait-for! #(nil? (rt :problem)))
       (ui/wait-for! #(not= "Stuck key released" (ui/node-text "#vibe-pad-hit-now"))))))
 
-
-;; The ZONE MAP row (zones plan Z4, 06 §7.4, Z4-Q1 A)
-
 (defn- scene-y [selector]
   (let [^Node n (ui/query selector)]
     (ui/on-fx-thread #(.getMinY (.localToScene n (.getBoundsInLocal n))))))
@@ -687,7 +640,7 @@
     (testing "a cue draws into a zone: the row, one pad per map"
       (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
       (ui/wait-for! #(ui/visible? "#zone-map-row"))
-      (ui/assert-count! "#zone-map-row .zone-map-pad" 5) ; the four built-ins (Each laser: zones revisions ZV4) and CYCLE (zones plan Z5)
+      (ui/assert-count! "#zone-map-row .zone-map-pad" 5)
       (is (< (scene-y "#vibe-meter-row") (scene-y "#zone-map-row") (scene-y "#vibe-status"))
           "under the faders' meters, over the status line"))
     (testing "a column's default counts too"
@@ -698,9 +651,6 @@
     (testing "no zone again: gone"
       (events/write-state! assoc-in [:grid :column-targets] {})
       (ui/wait-for! #(not (ui/visible? "#zone-map-row"))))))
-
-
-;; The ZONE PATTERN row (zones plan Z5, 07 §7.3)
 
 (deftest pattern-row-shows-when-patterns-are-used-test
   (let [robot (ui/robot)]
@@ -723,14 +673,12 @@
       (ui/wait-for! #(not (ui/visible? "#pattern-row"))))))
 
 (defn- back-to-show-fills
-  "Back to show's background fills with its CSS applied, as text."
   []
   (let [^Region button (ui/query "#re-enable-automation")]
     (ui/on-fx-thread #(do (.applyCss button)
                           (mapv (fn [^BackgroundFill f] (str (.getFill f))) (some-> button .getBackground .getFills))))))
 
 (defn- back-to-show-text-fill
-  "Back to show's text colour with its CSS applied, as text."
   []
   (let [^Labeled button (ui/query "#re-enable-automation")]
     (ui/on-fx-thread #(do (.applyCss button) (str (.getTextFill button))))))
@@ -754,7 +702,6 @@
         (ui/release-node! robot "#vibe-pad-flash")
         (ui/wait-for! #(do (tick!) (overridden?)))
         (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
-        ;; 04 §4: lit while a look is handed back, not merely enabled
         (ui/wait-for! #(not= unlit (back-to-show-fills)))
         (is (= (str (Color/web (:bg-base theme/base-colors))) (back-to-show-text-fill))
             "its text dark on the orange, readable from two metres, as an armed track's on red")

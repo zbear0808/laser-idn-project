@@ -22,7 +22,6 @@
 (def ^:private v #uuid "00000000-0000-0000-0000-0000000005d2")
 
 (def ^:private a-show
-  "64 beats at a locked 120 BPM: 32 s."
   {:name "One More Time" :editor-type :timeline :show/info {:artist "Daft Punk"}
    :timeline/tempo-bpm 120.0 :timeline/length 64.0 :tracks [] :items []})
 
@@ -35,7 +34,6 @@
   (ui/assert-visible! "#now-playing"))
 
 (defn- ticker
-  "tick! at ms after now on a fake clock."
   []
   (let [t0 (System/nanoTime)]
     (fn [ms] (show-clock/tick! (+ t0 (* (long ms) 1000000))))))
@@ -44,7 +42,6 @@
 (defn- slider-value [] (ui/on-fx-thread #(.getValue (slider))))
 
 (defn- play-u!
-  "⏯ with nothing played yet plays the first show the table shows: u."
   [robot]
   (ui/assert-text! "#now-playing-empty" "Nothing playing")
   (ui/click! robot "#now-playing-toggle")

@@ -14,7 +14,6 @@
 (def ^:private f-smoke-file "dev/jar_smoke.clj")
 
 (defn- f-top-level-forms
-  "The top-level forms of file, read without being evaluated."
   [file]
   (with-open [r (LineNumberingPushbackReader. (io/reader file))]
     (binding [*read-eval* false]

@@ -4,8 +4,8 @@
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
-            [laser-show.animation.effects.color]      ;; Load color effects
-            [laser-show.animation.effects.intensity]  ;; Load intensity effects
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.modulation :as mod]
@@ -22,7 +22,6 @@
 (def sample-effect-2
   {:effect-id :rotate :params {:angle 45} :enabled? true})
 
-
 (def sample-group
   {:type :group
    :id "group-1"
@@ -30,7 +29,6 @@
    :collapsed? false
    :enabled? true
    :items [sample-effect-1 sample-effect-2]})
-
 
 (deftest effect?-test
   (testing "identifies effects correctly"
@@ -41,9 +39,6 @@
   (testing "returns false for groups"
     (is (not (effects/effect? sample-group)))
     (is (not (effects/effect? {:type :group :items []})))))
-
-
-;; Position-Based Modulator Tests
 
 (defn make-test-frame
   "Create a test frame with points at specified x positions.
@@ -76,11 +71,8 @@
 
 (deftest set-color-with-position-modulator-test
   (testing "set-color with pos-x modulator produces different colors"
-    (let [;; Create a frame with points at different x positions
-          frame (make-test-frame [-1.0 0.0 1.0])
+    (let [frame (make-test-frame [-1.0 0.0 1.0])
           
-          ;; Apply set-color effect with red modulated by x position
-          ;; Using normalized 0.0-1.0 range for color values
           effect-chain {:effects [{:effect-id :set-color
                                    :enabled? true
                                    :params {:red {:type :pos-x :min 0.0 :max 1.0}
@@ -88,17 +80,9 @@
                                             :blue 0.0}}]}
           
           result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
-          p0 (first result-frame)    ;; x = -1.0
-          p1 (second result-frame)   ;; x = 0.0
+          p0 (first result-frame)
+          p1 (second result-frame)
           p2 (nth result-frame 2)]
-      
-      ;; Get the resulting points (frame IS the points now)
-      ;; x = 1.0
-      
-      ;; Points should have different red values based on x position
-      ;; x=-1.0 -> t=0.0 -> red=0.0
-      ;; x=0.0  -> t=0.5 -> red=0.5
-      ;; x=1.0  -> t=1.0 -> red=1.0
       
       (is (< (point-r p0) 0.1)
           (str "Point at x=-1.0 should have low red, got " (point-r p0)))
@@ -107,40 +91,28 @@
       (is (> (point-r p2) 0.9)
           (str "Point at x=1.0 should have high red, got " (point-r p2)))
       
-      ;; All points should have zero green and blue
       (is (< (point-g p0) 0.01))
       (is (< (point-b p0) 0.01)))))
 
 (deftest set-hue-with-position-modulator-test
   (testing "set-hue with pos-x modulator produces different hues"
-    ;; NOTE: set-hue only works on points with saturation > 0
-    ;; White points (r=g=b=1) have saturation=0, so we need colored points
-    ;; Let's use red points instead (h=0, s=1, v=1)
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)   ;; red point left
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)    ;; red point center
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])  ;; red point right
+    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
+                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
+                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
           
-          ;; Apply set-hue effect with pos-x modulator (simpler than rainbow-hue)
           effect-chain {:effects [{:effect-id :set-hue
                                    :enabled? true
-                                   :params {:hue {:type :pos-x :min 0 :max 240}}}]}  ;; red to blue gradient
+                                   :params {:hue {:type :pos-x :min 0 :max 240}}}]}
           
           result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
-          p0 (first result-frame)    ;; x = -1.0, hue = 0 (red)
-          p1 (second result-frame)   ;; x = 0.0, hue = 120 (green)
+          p0 (first result-frame)
+          p1 (second result-frame)
           p2 (nth result-frame 2)]
       
-      ;; Get the resulting points (frame IS the points now)
-      ;; x = 1.0, hue = 240 (blue)
-      
-      ;; Left should be reddish (hue 0)
       (is (> (point-r p0) 0.5) "Left point should have high red")
-      ;; Center should be greenish (hue 120)
       (is (> (point-g p1) 0.5) "Center point should have high green")
-      ;; Right should be blueish (hue 240)
       (is (> (point-b p2) 0.5) "Right point should have high blue")
       
-      ;; Points should have different colors
       (is (not (and (= (point-r p0) (point-r p1) (point-r p2))
                     (= (point-g p0) (point-g p1) (point-g p2))
                     (= (point-b p0) (point-b p1) (point-b p2))))
@@ -148,34 +120,23 @@
 
 (deftest hue-shift-with-position-modulator-test
   (testing "hue-shift with pos-x modulator shifts hues differently"
-    (let [;; Create a frame with red points at different x positions
-          frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
+    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
                                (t/make-point 0.0 0.0 1.0 0.0 0.0)
                                (t/make-point 1.0 0.0 1.0 0.0 0.0)])
           
-          ;; Apply hue-shift effect with degrees modulated by x position
           effect-chain {:effects [{:effect-id :hue-shift
                                    :enabled? true
                                    :params {:degrees {:type :pos-x :min 0 :max 180}}}]}
           
           result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
-          p0 (first result-frame)    ;; x = -1.0, shift=0° -> still red
+          p0 (first result-frame)
           p2 (nth result-frame 2)]
       
-      ;; Get the resulting points (frame IS the points now)
-      ;; x = 1.0, shift=180° -> cyan
-      
-      ;; First point (x=-1.0) should stay mostly red (hue shift 0°)
       (is (> (point-r p0) 0.9)
           (str "Point at x=-1.0 should still be red, got r=" (point-r p0)))
       
-      ;; Last point (x=1.0) should be cyan (hue shift 180°)
-      ;; Cyan has high green and blue, low red
       (is (< (point-r p2) 0.1)
           (str "Point at x=1.0 should have low red (cyan), got r=" (point-r p2))))))
-
-;; pos-x on the red channel: min 0.0, max 1.0, so x=-1 gets red 0.0 and
-;; x=+1 gets red 1.0
 
 (deftest simple-position-modulator-trace-test
   (testing "pos-x modulator on the red channel"
@@ -205,20 +166,15 @@
       (is (< left 0.01) (str "At x=-1, modulator should return ~0.0, got " left))
       (is (> right 0.99) (str "At x=+1, modulator should return ~1.0, got " right)))))
 
-;; Comprehensive tests for ALL position-based modulators
-
 (deftest pos-y-modulator-test
   (testing ":pos-y modulator varies with y coordinate"
     (let [modulator {:type :pos-y :min 0 :max 100}]
-      ;; At y=-1, t=0, result = 0
       (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y -1.0})]
         (is (< (mod/evaluate-modulator modulator ctx) 1)
             "pos-y at y=-1 should return ~0"))
-      ;; At y=0, t=0.5, result = 50
       (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 0.0})]
         (is (< 45 (mod/evaluate-modulator modulator ctx) 55)
             "pos-y at y=0 should return ~50"))
-      ;; At y=+1, t=1, result = 100
       (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 1.0})]
         (is (> (mod/evaluate-modulator modulator ctx) 99)
             "pos-y at y=+1 should return ~100")))))
@@ -226,15 +182,12 @@
 (deftest radial-modulator-test
   (testing ":radial modulator varies with distance from center"
     (let [modulator {:type :radial :min 0 :max 100 :normalize? true}]
-      ;; At center (0,0), distance=0, result = 0
       (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 0.0})]
         (is (< (mod/evaluate-modulator modulator ctx) 1)
             "radial at center should return ~0"))
-      ;; At corner (1,1), distance=sqrt(2), normalized t=1, result = 100
       (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 1.0})]
         (is (> (mod/evaluate-modulator modulator ctx) 99)
             "radial at corner (1,1) should return ~100"))
-      ;; At edge (1,0), distance=1, normalized t=1/sqrt(2)≈0.71, result ≈ 71
       (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0})
             result (mod/evaluate-modulator modulator ctx)]
         (is (< 65 result 80)
@@ -242,13 +195,11 @@
 
 (deftest all-position-modulators-integration-test
   (testing "all position modulators work with set-color effect"
-    (let [;; Create points at different positions
-          points [(t/make-point -1.0 -1.0 1.0 1.0 1.0)   ;; bottom-left
-                  (t/make-point 0.0 0.0 1.0 1.0 1.0)     ;; center
-                  (t/make-point 1.0 1.0 1.0 1.0 1.0)]    ;; top-right
+    (let [points [(t/make-point -1.0 -1.0 1.0 1.0 1.0)
+                  (t/make-point 0.0 0.0 1.0 1.0 1.0)
+                  (t/make-point 1.0 1.0 1.0 1.0 1.0)]
           frame (t/make-frame points)]
       
-      ;; Test pos-y (now using normalized 0.0-1.0 range)
       (let [effect-chain {:effects [{:effect-id :set-color
                                      :enabled? true
                                      :params {:red 0.0 :green {:type :pos-y :min 0.0 :max 1.0} :blue 0.0}}]}
@@ -256,7 +207,6 @@
         (is (< (point-g (first result)) 0.1) "Bottom point should have low green")
         (is (> (point-g (nth result 2)) 0.9) "Top point should have high green"))
       
-      ;; Test radial (now using normalized 0.0-1.0 range)
       (let [effect-chain {:effects [{:effect-id :set-color
                                      :enabled? true
                                      :params {:red 0.0 :green 0.0 :blue {:type :radial :min 0.0 :max 1.0}}}]}
@@ -277,9 +227,6 @@
                     frame {:effects [{:effect-id :blackout :enabled? true :params {}}]})]
         (is (= frame result))))))
 
-
-;; Effect errors (output runtime Phase 2, O2): a failing effect skips only itself
-
 (def ^:private test-effects
   [{:id :test-shift-x :name "Test: shift x" :category :shape :timing :static :parameters []
     :apply-transducer (fn [_ _ _ _] (map (fn [pt] (t/update-point-xy pt (+ (pt t/X) 0.25) (pt t/Y)))))}
@@ -291,8 +238,6 @@
     :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
 
 (defn- call-with-test-effects
-  "Call f with test-effects registered, then leave the registry as it was, so
-   tests that walk every registered effect never see them."
   [f]
   (run! effects/register-effect! test-effects)
   (oe/clear!)
@@ -312,7 +257,6 @@
   [[-0.5 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0] [0.5 0.5 0.8 0.2 0.4]])
 
 (def ^:private a-then-c
-  "error-frame with :test-shift-x then :test-halve-red applied"
   [[-0.25 0.0 0.0 0.0 0.0] [0.25 0.0 0.5 1.0 1.0] [0.75 0.5 0.4 0.2 0.4]])
 
 (defn- error-log-entries []
@@ -395,9 +339,6 @@
         (is (= 1 (count (error-log-entries))) "logged once, not every frame")))))
 
 (deftest a-nan-parameter-is-reported-once-per-effect-test
-  ;; Only a hand-edited file holds ##NaN. It darkens the effect's points
-  ;; (within and u/clamp keep NaN, and the sanitizer drops them), so the
-  ;; effect still runs, and it is reported as a throw is, under its own key
   (oe/clear!)
   (try
     (log-test/with-log
@@ -449,14 +390,9 @@
         (is (= composed (one-by-one frame chain frame-ctx))
             "applying the effects one at a time gives the same frame")))))
 
-
-;; One timing context down the chain (plans/2026-11-17-show-clock/04@779b0cf8)
-
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 
 (def ^:private half-a-beat-in
-  "A cue's timing context (cue-timing/get-cue-timing-context) half a beat in,
-   at 120 BPM."
   {:accumulated-beats 0.5 :accumulated-ms 250.0 :phase-offset 0.0 :effective-beats 0.5
    :time-ms 250.0 :bpm 120.0})
 
@@ -466,7 +402,6 @@
               :params {:r-mult (sine 0.2 1.0 1.0) :g-mult (sine 0.5 1.0 4.0) :b-mult 1.0}}]})
 
 (defn- contexts-built
-  "{:make-context n :make-base-context n}: the modulation contexts (f) builds."
   [f]
   (let [calls (atom {:make-context 0 :make-base-context 0})
         make-context mod/make-context
@@ -502,9 +437,6 @@
                 half-a-beat-in)))))))
 
 (defn- each-param-its-own-context
-  "frame through chain's effects, each run by its own transducer with a frame
-   context that carries no shared modulation context, so every parameter's
-   resolver builds its own from the bare timing context (the chain before 04)."
   [frame chain timing-ctx]
   (reduce (fn [frame {:keys [effect-id params]}]
             (into [] ((:apply-transducer (effects/get-effect effect-id))
@@ -534,11 +466,6 @@
         (is (= (each-param-its-own-context frame shift nil)
                (effects/apply-effect-chain frame shift)))
         (is (not= frame (effects/apply-effect-chain frame shift)))))))
-
-
-;; A zone-stage effect's parameters (zones plan Z5, 07 §4.3): resolved once
-;; per tick, keyframes or params, the defaults under them, and a choice may
-;; follow a modulator by index
 
 (deftest resolve-effect-params-keyframes-then-params-test
   (let [pattern {:effect-id :zone-pattern :enabled? true
@@ -591,19 +518,12 @@
   (testing "a static choice is its own value"
     (is (= :swap (:style (effects/resolve-effect-params {:effect-id :zone-pattern :params {:style :swap}} half-a-beat-in))))))
 
-
-;; A modulated parameter stays in its declared range: Scale's X Scale runs
-;; -5 to 5
-
 (def ^:private cc-7-up
-  "A timing context with MIDI CC 7 on channel 1 (the store's 0) all the way up."
   {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
 
 (defn- cc-7 [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
 
 (defn- scaled-x
-  "Where a Scale whose X Scale is x-scale (a number or a modulator), or
-   follows keyframes, puts a point at x 0.1, through the chain."
   [x-scale & {:keys [keyframes]}]
   (ffirst (effects/apply-effect-chain [[0.1 0.0 1.0 1.0 1.0]]
                                       {:effects [(cond-> {:id :s :effect-id :scale :enabled? true
@@ -638,8 +558,6 @@
     (is (= 8.0 (:rate (effects/resolve-effect-params {:effect-id :zone-pattern :params {:rate (cc-7 0.0 20.0)}} cc-7-up))))))
 
 (deftest a-step-gliding-round-stays-inside-its-parameter-test
-  ;; A Step's glide round carries on from the other end of its circle, so the
-  ;; parameter it drives isn't held at its declared end
   (let [at (fn [effect-id k step pulse]
              (k (effects/resolve-effect-params {:effect-id effect-id :params {k step}} (assoc cc-7-up :pulses {:hit pulse}))))]
     (is (close-to? 135.0 (at :hue-shift :degrees
@@ -651,15 +569,10 @@
                                {:count 3 :beats 0.75}))
         "Rotation from 315 up to 45: past 360 it goes on from 0, not held at 360")))
 
-
 (def ^:private d-trace-params
-  "Trace Fade in seconds and in reverse, as its editor writes it."
   {:time-unit :seconds :direction :reverse :wave-shape :smooth :period 2.0 :tail-length 0.3 :min-brightness 0.0})
 
 (defn- d-trace-frames
-  "A row of ten white points through Trace Fade with params, under the
-   point-index keyframes given (none: nil), at each of the times (ms, at
-   120 BPM)."
   [params keyframes times]
   (let [frame (mapv (fn [i] [(- (* i 0.2) 0.9) 0.0 1.0 1.0 1.0]) (range 10))]
     (oe/clear!)
@@ -759,7 +672,6 @@
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
     (is (not (effects/zone-stage-effect? (effects/get-effect :zone-selector))) "the hidden selector routes nothing")
     (is (not (effects/zone-stage-effect? nil)))))
-
 
 (deftest at-reads-every-resolver-as-it-gives-test
   (let [pt [0.25 -0.5 1.0 1.0 1.0]

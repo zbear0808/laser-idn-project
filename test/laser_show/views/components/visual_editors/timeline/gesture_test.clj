@@ -4,10 +4,6 @@
             [laser-show.timeline.model :as model]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]))
 
-;; Zoom 50 px/beat, no scroll. Ruler 36 px. Row 0 = folder :f (canvas y
-;; 36-62), row 1 = :t1 (63-99) holding clip :a at beat 2 for 4 beats (x 101-299),
-;; row 2 = :t2 (100-136).
-
 (def ^:private clip-a
   {:id :a :type :preset :preset-id :circle :track-id :t1 :timeline/start 2.0 :timeline/duration 4.0})
 
@@ -31,7 +27,6 @@
 (defn- hit [v x y] (layout/hit-test rows cue v x y (:selection v)))
 
 (defn- drag-in
-  "Press at (x0, y0) in viewport v, move through the points, return the gesture."
   [v [x0 y0] & points]
   (reduce (fn [g [x y & {:as mods}]]
             (gesture/update g (merge {:x x :y y} mods) cue v))
@@ -126,16 +121,10 @@
       (is (= {:op :set-length :beats 8.0 :snap? true} (:op (gesture/finish g)))))))
 
 (deftest end-marker-drawn-into-the-loop-previews-it-trimmed-test
-  ;; As the commit trims it
   (let [cue (assoc cue :timeline/length 8.0 :loop {:enabled? true :start 4.0 :duration 4.0})
         g (gesture/update (gesture/start {:type :end :beat 8.0} {:x 400 :y 10} cue view) {:x 300 :y 10} cue view)]
     (is (= {:op :set-length :beats 6.0 :snap? true} (:op (gesture/finish g))))
     (is (= {:enabled? true :start 4.0 :duration 2.0} (:loop (gesture/preview cue g snap))))))
-
-;; Take lanes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §8.10).
-;; Rows on the canvas: folder :f 36-62, :t1 63-99, lane [:t1 :k1] 100-130,
-;; lane [:t1 :k2] 131-161, :t2 162-198, lane [:t2 :k3] 199-229. Clip :a on
-;; :t1 at beat 2 (x 101-299); lane item :l1 on :k1 at beat 6 (x 301-399).
 
 (def ^:private lane-cue
   {:editor-type :timeline

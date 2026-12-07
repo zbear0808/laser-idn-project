@@ -23,10 +23,6 @@
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
 
-
-;; Drawing Functions
-
-
 (defn hsv-hue->rgb
   "HSV color function: hue-degrees -> [r g b] at full saturation/value."
   [hue-degrees]
@@ -42,10 +38,6 @@
      (u/clamp b 0.0 1.0)]))
 
 (defn- draw-hue-shift-strips!
-  "Draw two hue strips showing input→output transformation using cached gradients.
-   Top strip: Static hue gradient (input) with label on right
-   Bottom strip: Shifted hue gradient (output) with label on right
-   gradient-key: :hsv or :oklab, determines which cached gradient to use"
   [^Canvas canvas width height shift-degrees gradient-key]
   (let [gc (.getGraphicsContext2D canvas)
         w (double width)
@@ -62,7 +54,6 @@
                    :oklab (grad/get-oklab-gradient! (int strip-width)))]
     (.clearRect gc 0 0 w h)
 
-    ;; Input gradient (cached)
     (grad/draw-gradient-strip! gc gradient 0 input-top strip-width strip-height)
 
     (.setStroke gc cc/ve-outline)
@@ -73,7 +64,6 @@
     (.setFont gc (Font. "System" 10))
     (.fillText gc "INPUT" (+ strip-width 6) (+ input-top (/ strip-height 2) 4))
 
-    ;; Output gradient (shifted, cached)
     (grad/draw-shifted-gradient-strip! gc gradient 0 output-top strip-width strip-height shift-degrees)
 
     (.setStroke gc cc/ve-outline)
@@ -83,7 +73,6 @@
     (.setFill gc cc/ve-label)
     (.fillText gc "OUTPUT" (+ strip-width 6) (+ output-top (/ strip-height 2) 4))
 
-    ;; Shift amount label
     (.setFill gc cc/ve-ink)
     (.setFont gc (Font. "Monospace" 11))
     (let [display-degrees (let [normalized (mod (+ shift-degrees 180.0 36000.0) 360.0)]
@@ -92,10 +81,6 @@
           text-width (* (count label-text) 7)]
       (.fillText gc label-text (- (/ strip-width 2) (/ text-width 2)) label-y))))
 
-
-;; Main Canvas Component
-
-;; Hardcoded dimensions for hue shift strips
 (def ^:const hue-shift-strip-width 420)
 (def ^:const hue-shift-strip-height 100)
 

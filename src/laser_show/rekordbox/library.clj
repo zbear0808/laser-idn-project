@@ -36,7 +36,6 @@
    library: it is read per playlist (laser-show.rekordbox.pdb/track-analysis),
    as {:first-beat-ms :beats [{:beat-in-bar :ms :bpm}] :signature}.")
 
-
 (defn track-key
   "Library key of the track at usb-path (\"/Contents/…\")."
   [usb-path]
@@ -49,10 +48,7 @@
   [beats]
   (some (fn [{:keys [beat-in-bar ms]}] (when (= 1 beat-in-bar) ms)) beats))
 
-
 (def ^:private onelibrary-fields
-  "Track fields OneLibrary has right where export.pdb doesn't: export.pdb
-   has no master ID, and crate-digger doesn't decode its ISRC reliably."
   [:isrc :master-id])
 
 (defn- merge-track

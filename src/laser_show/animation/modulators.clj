@@ -13,11 +13,6 @@
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.modulator-evaluators :as eval]))
 
-
-;; Parameter Definitions
-;; These are copied from modulator-defs to avoid circular dependency
-
-
 (def source-labels
   "How the editor names what a reaction follows (a :choice param's :labels);
    a zone pattern's Step on and Restart on take the same words (zones plan
@@ -39,13 +34,11 @@
    :choices [:own :hit :accent :flash :vibe :any :cue :zone-step] :labels source-labels :default :own})
 
 (defn- source-param
-  "The source a pulse modulator follows."
   [default]
   {:key :source :label "Follows" :type :choice
    :choices [:hit :accent :flash :vibe :any :cue :zone-step] :labels source-labels :default default})
 
 (def ^:private wave-params
-  "Common wave modulator parameters."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :period :label "Period" :type :float :min 0.0625 :max 16.0 :default 1.0}
@@ -56,7 +49,6 @@
    restart-on-param])
 
 (def ^:private square-params
-  "Square wave parameters (has duty cycle)."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :period :label "Period" :type :float :min 0.0625 :max 16.0 :default 1.0}
@@ -68,7 +60,6 @@
    restart-on-param])
 
 (def ^:private random-params
-  "Random modulator parameters."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :period :label "Period" :type :float :min 0.0625 :max 16.0 :default 1.0}
@@ -78,7 +69,6 @@
    restart-on-param])
 
 (def ^:private decay-params
-  "Decay modulator parameters."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :duration :label "Duration" :type :float :min 0.0625 :max 16.0 :default 1.0}
@@ -87,7 +77,6 @@
    restart-on-param])
 
 (def ^:private envelope-params
-  "Envelope: :min at rest, :max at its peak (it may be below :min, a dip)."
   [(source-param :hit)
    {:key :min :label "Rest" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Peak" :type :float :min -10.0 :max 10.0 :default 1.0}
@@ -97,7 +86,6 @@
    {:key :hold? :label "Hold while down" :type :boolean :default true}])
 
 (def ^:private step-params
-  "Step: even steps from :min to :max, or the palette's values when it has any."
   [(source-param :hit)
    {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
@@ -108,7 +96,6 @@
    {:key :values :label "Palette" :type :number-list :default []}])
 
 (def ^:private energy-params
-  "Energy: :min at rest, :max when the taps come fast enough."
   [(source-param :any)
    {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
@@ -116,27 +103,21 @@
    {:key :fall :label "Fall per beat" :type :float :min 0.01 :max 2.0 :default 0.25}])
 
 (def ^:private min-max-params
-  "Simple min/max parameters for position-based modulators."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}])
 
 (def ^:private midi-params
-  "MIDI CC modulator parameters."
   [{:key :channel :label "Channel" :type :int :min 1 :max 16 :default 1}
    {:key :cc :label "CC #" :type :int :min 0 :max 127 :default 1}
    {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}])
 
 (def ^:private osc-params
-  "OSC modulator parameters."
   [{:key :path :label "Path" :type :text :default "/control"}
    {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}])
 
 (def ^:private macro-params
-  "Fader (:macro) parameters: the fader it follows, whichever control is
-   learned for it (plans/2026-11-18-vibe-mode/05@f4139d43), the range its 0..1 maps
-   to, and where it is taken to be (0..1) until it first moves."
   [{:key :slot :label "Fader" :type :choice :choices [:slider-1 :slider-2]
     :labels {:slider-1 "1: Intensity" :slider-2 "2: Morph"} :default :slider-1}
    {:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
@@ -144,20 +125,14 @@
    {:key :default :label "Until moved" :type :float :min 0.0 :max 1.0 :default 0.0}])
 
 (def ^:private point-index-params
-  "Point index modulator parameters."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :wrap? :label "Wrap" :type :boolean :default false}])
 
 (def ^:private radial-params
-  "Radial distance modulator parameters."
   [{:key :min :label "Min" :type :float :min -10.0 :max 10.0 :default 0.0}
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :normalize? :label "Normalize" :type :boolean :default true}])
-
-
-;; Wave Modulators
-
 
 (reg/register-modulator!
  {:id          :sine
@@ -192,7 +167,6 @@
 (reg/register-modulator!
  {:id          :square
   :name        "Square"
-  ;; :icon        "▭"
   :icon-name   :wave-square
   :category    :wave
   :evaluator   (get eval/modulator-evaluators :square)
@@ -203,7 +177,6 @@
 (reg/register-modulator!
  {:id          :random
   :name        "Random"
-  ;; :icon        "⚡"
   :icon-name   :shuffle
   :category    :wave
   :evaluator   (get eval/modulator-evaluators :random)
@@ -220,10 +193,6 @@
   :params      decay-params
   :per-point?  false
   :retrigger?  true})
-
-
-;; Pulse Modulators: they follow a press (plans/2026-11-18-vibe-mode/04@f4139d43)
-
 
 (reg/register-modulator!
  {:id          :envelope
@@ -257,10 +226,6 @@
   :per-point?  false
   :retrigger?  false
   :description "On press: rises as you tap, falls when you stop"})
-
-
-;; Per-Point Modulators
-
 
 (reg/register-modulator!
  {:id          :pos-x
@@ -317,10 +282,6 @@
   :retrigger?  false})
 (reg/register-compiler! :angle (get eval/modulator-compilers :angle))
 
-
-;; External Input Modulators
-
-
 (reg/register-modulator!
  {:id          :midi
   :name        "MIDI CC"
@@ -354,18 +315,13 @@
   :retrigger?  false
   :description "Fader 1 (Intensity) or 2 (Morph): whichever control is learned for it"})
 
-
-;; Unified Keyframe Param Modulator
-;; Used internally to wrap spatial keyframe-modulator params as per-point modulators
-
-
 (reg/register-modulator!
  {:id          :unified-keyframe-param
   :name        "Unified Keyframe Param"
   :icon        "⬡"
   :category    :internal
   :evaluator   (get eval/modulator-evaluators :unified-keyframe-param)
-  :params      []  ;; No user-facing params - config is passed directly
+  :params      []
   :per-point?  true
   :retrigger?  false
   :description "Internal modulator for per-point keyframe param evaluation"})

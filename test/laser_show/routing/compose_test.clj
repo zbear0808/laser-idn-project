@@ -12,19 +12,15 @@
 (defn- pid [k] (keyword (str "p" k)))
 
 (defn- circle
-  "n lit points on a circle (blue)."
   [n]
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 0.0 0.0 1.0]))
         (range n)))
 
-(def ^:private A "Circle A: 33 points." (circle 33))
+(def ^:private A (circle 33))
 
-(def ^:private B "Wave B: 64 points."
-  (mapv (fn [i] [(- (/ i 32.0) 1.0) (* 0.5 (Math/sin (* i 0.3))) 1.0 0.0 0.0]) (range 64)))
+(def ^:private B (mapv (fn [i] [(- (/ i 32.0) 1.0) (* 0.5 (Math/sin (* i 0.3))) 1.0 0.0 0.0]) (range 64)))
 
 (defn- rig-state
-  "n lasers :p1 … :pn at 10.0.0.1 … (so in that order), on, with opts:
-   :middle, :groups {k [group …]}, :limits {k limit}, :excluded #{k}."
   [n & {:keys [middle groups limits excluded]}]
   {:projectors (into {} (for [k (range 1 (inc n))]
                           [(pid k) (cond-> {:name (str "Laser " k) :host (str "10.0.0." k) :service-id 1
@@ -41,23 +37,18 @@
   ([cell zone-frames] {:cell cell :zone-frames zone-frames}))
 
 (defn- draws
-  "What laser p draws of cues: [frame regions], or nil."
   [cues r p]
   (when-let [{:keys [frame regions]} (compose/projector-frame cues r p)]
     [frame regions]))
 
-(def ^:private L1 "One laser's left half, the whole range at 75%." [-0.25 0.0 0.75])
+(def ^:private L1 [-0.25 0.0 0.75])
 (def ^:private R1 [0.25 0.0 0.75])
 
 (defn- fit [frame region] (compose/fit-region frame region))
 
 (defn- join [& fs] (frames/concatenate-frames (vec fs)))
 
-
-;; The spec's examples (01 §6.2) in their Z3 form (05 §8)
-
 (defn- routing-on
-  "The routing of state under zone map map-id (zones plan Z4)."
   [state map-id]
   (rig/routing (rig/routing-inputs state map-id)))
 
@@ -120,9 +111,6 @@
     (is (= [A 0] (draws cues r :p1)))
     (is (= [A 0] (draws cues r :p2)) "only Left is lit: whole")
     (is (nil? (draws cues r :p3)))))
-
-
-;; The rules
 
 (deftest both-middle-splits-across-two-cues-test
   (testing "one cue on Left, another on Right: the middle laser splits (S-1, Q-Z3-1 A)"
@@ -235,9 +223,6 @@
       (is (= 33 (compose/cue-points {[:zone/a :zone/b] A} r :p1)) "counted once"))))
 
 (def ^:private two-halves-table
-  "§7.1's table, at 25 kpps and a 20 fps minimum (a budget of 1,250): [the
-   picture's points P, its points drawn in each half (2P + 2), the cue's ⚠,
-   the points after the fit guard, LOW FPS]."
   [[500 1002 false 1002 false]
    [625 1252 true 1250 false]
    [800 1602 true 1250 false]
@@ -368,12 +353,7 @@
     (is (= 99 (compose/plan-points {:L [A] :whole [] :R [B]})) "every frame's points and 2 per join")
     (is (zero? (compose/plan-points nil)))))
 
-
-;; Invariant 7: an old show draws the same points
-
 (defn- old-frame
-  "What an engine drew before Z3: the frames of the refs that reach p, in
-   their join order (routing.rig/refs-for), each cue's joined, then the cues."
   [state cues p]
   (frames/concatenate-frames
    (into [] (keep (fn [{:keys [zone-frames]}]
@@ -397,14 +377,9 @@
                (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) new))))
         (is (= (count old) (count new)))))))
 
-
-;; Seeded properties
-
 (defn- pick [^java.util.Random rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- random-frame
-  "A frame of 1-20 points, some dark, colours from a small palette so they
-   repeat."
   [^java.util.Random rng]
   (vec (repeatedly (inc (.nextInt rng 20))
                    #(let [lit? (< (.nextDouble rng) 0.8)
@@ -429,7 +404,6 @@
     (cue cell (into {} (repeatedly (inc (.nextInt rng 5)) #(vector (k) (pick rng pool)))))))
 
 (defn- reordered
-  "The cue with its keys in another order in the map."
   [^java.util.Random rng c]
   (let [entries (java.util.ArrayList. ^java.util.Collection (vec (:zone-frames c)))]
     (java.util.Collections/shuffle entries rng)
@@ -447,8 +421,6 @@
           (let [result (compose/projector-frame cues r p)
                 regions (get-in r [:outputs p :regions])
                 pictures (mapv #(compose/merge-pictures (compose/contributions (:zone-frames %) r p)) cues)
-                ;; Each picture once in each region it is in (Q-Z2 B): a
-                ;; both-halves one twice on a laser with halves, else once
                 drawn (into [] (comp cat (mapcat (fn [{:keys [region] :as pic}]
                                                    (cond (nil? region) [pic]
                                                          (= :both region) (if regions [pic pic] [pic])
@@ -480,9 +452,6 @@
                     "no colour changed")
                 (is (= result (compose/projector-frame (mapv #(reordered rng %) cues) r p))
                     "the same frame whatever the order of each cue's keys")))))))))
-
-
-;; Cue warnings (spec §8): a playing cue too heavy for a laser
 
 (deftest cue-warnings-name-the-worst-laser-test
   (let [heavy (circle 2000)
@@ -589,9 +558,6 @@
         (is (not (contains? (warning 12000 [] 2000) :decimate)) "none")))))
 
 (defn- decimated-warning
-  "The warning of a cue with zone-frames on one laser, :p1 with laser merged
-   into its settings and Decimate at kpps and fps in its calibration chain;
-   nil for none."
   [laser kpps fps zone-frames]
   (get (compose/cue-warnings [(cue zone-frames)]
                              (routing (-> (rig-state 1)
@@ -635,19 +601,11 @@
       (is (< 50 (count kept)) "enough cases where Decimate keeps the count and the laser is too slow")
       (is (empty? bad) (pr-str (take 3 bad))))))
 
-;; Zones plan Z5: what a zone pattern's frames draw on each rig (07 §8.4,
-;; §8.5; spec 01 §6.2 a)
-
 (defn- stage
-  "zone-frames after one zone pattern (params) at step t (both clocks), on
-   routing's rig."
   [zone-frames params t r]
   (zone-remap/apply-pattern zone-frames params (merge (zone-remap/routing-ctx r) {:beats {:cue t :global t}})))
 
 (defn- where-drawn
-  "{laser region} of the lasers that draw zone-frames, region :L, :R,
-   :whole or :both (once in each half); each draws its one picture once in
-   each region it is in, or the test fails."
   [zone-frames r n]
   (into {}
         (keep (fn [k]
@@ -668,8 +626,6 @@
       (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} alternate 2.0 r))] r :p1)) "beat 2: :L again"))))
 
 (def ^:private fold-alternate
-  "07 §8.5's Alternate table over A-D, the All picture: {n {map [even odd]}},
-   each {laser region}."
   {1 {:map/left-right [{:p1 :L} {:p1 :R}] :map/odd-even [{:p1 :L} {:p1 :R}] :map/unison [{:p1 :whole} {:p1 :whole}]}
    2 {:map/left-right [{:p1 :whole} {:p2 :whole}] :map/odd-even [{:p1 :whole} {:p2 :whole}]
       :map/unison [{:p1 :whole :p2 :whole} {:p1 :whole :p2 :whole}]}
@@ -723,10 +679,7 @@
       (is (= {:L [X P] :whole [] :R []} (compose/cue-plan frames r :p2 false)) "p2: X and P in its left half")
       (is (nil? (compose/cue-plan frames r :p3 false)) "p3 is Right: neither"))))
 
-;; Zones plan Z6: a step grid on the rig (08 §8)
-
 (def ^:private grid-pattern
-  "08 §8's grid: rows A, B, C, eight steps at 2 a beat, on the show's beats."
   {:style :steps :zones [:zone/a :zone/b :zone/c]
    :steps [[:zone/a] [] [:zone/b] [] [:zone/a :zone/b] [] [:zone/c] [:zone/a :zone/b :zone/c]]
    :rate 2.0 :offset 0.0 :step-on :clock :clock :global :source :auto :from :all :follow-pads? false})

@@ -16,8 +16,7 @@
    This creates a registered cljfx/css style map that can be loaded as a URL.
    The URL is available at (::css/url menu-theme)."
   (css/register ::menu-theme
-    (let [;; Use semantic colors from theme
-          {:keys [bg-elevated bg-hover bg-interactive
+    (let [{:keys [bg-elevated bg-hover bg-interactive
                   text-primary text-muted
                   border-default bg-primary]} theme/semantic-colors]
       
@@ -49,7 +48,6 @@
         ":hover"
         {:-fx-background-color bg-interactive}
         
-        ;; Hide the dropdown arrow 
         " > .arrow-button"
         {:-fx-padding "0"
          :-fx-min-width "0"
@@ -85,7 +83,6 @@
         " .label"
         {:-fx-text-fill text-primary}}
 
-
        ".menu-item:disabled"
        {:-fx-opacity 0.4
         :-fx-cursor "default"
@@ -93,7 +90,6 @@
         " .label"
         {:-fx-text-fill text-muted}}
 
-       
        ".separator-menu-item"
        {:-fx-padding ["2px" "0px"]
 

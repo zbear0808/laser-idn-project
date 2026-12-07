@@ -39,13 +39,10 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- amount
-  "Effects cell [0 0]'s Intensity amount, as app state has it."
   []
   (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :amount]))
 
 (defn- open-amount-editor!
-  "Effects cell [0 0] with one Intensity effect whose amount is modulator,
-   in the effect chain editor (one effect: it is selected as it opens)."
   [modulator]
   (events/write-state! assoc-in [:chains :effect-chains [0 0]]
                        {:active? false
@@ -54,8 +51,6 @@
   (ui/wait-for! #(= (:type modulator) (:id (some-> ^ComboBox (first (ui/query-all "#modulator-type-amount")) .getValue)))))
 
 (defn- node
-  "The first node matching selector in any window (ui/query looks in the
-   top one, a combo's popup while it shows)."
   ^Node [selector]
   (first (ui/query-all selector)))
 
@@ -64,13 +59,11 @@
     (ui/on-fx-thread #(vec (.getItems combo)))))
 
 (defn- shown
-  "What a combo box shows for its value."
   [selector]
   (let [^ComboBox combo (node selector)]
     (ui/on-fx-thread #(some-> combo .getButtonCell .getText))))
 
 (defn- choose!
-  "Select value in the combo box selector, as a click on it does."
   [selector value]
   (let [^ComboBox combo (node selector)]
     (ui/on-fx-thread #(.select (.getSelectionModel combo) value)))
@@ -78,14 +71,12 @@
 
 (def ^:private pulse-types #{:envelope :step :energy})
 
-
 (deftest immediate-undo-of-modulate-restores-keyframe-editor-test
   (let [config {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8 :value 0.6}
         enable-keyframes ".keyframe-panel-header .check-box"]
     (open-amount-editor! config)
     (ui/click! (ui/robot) ".modulator-toggle-active")
     (ui/wait-for! #(and (= (assoc config :active? false) (amount)) (some? (node ".modulator-toggle"))))
-    ;; Queue both real controls before the editor can re-render and hide Modulate.
     (ui/on-fx-thread
      #(let [keyframes (node enable-keyframes)
             modulate (node ".modulator-toggle")]
@@ -101,9 +92,6 @@
         "Redo restores the stored modulator and its controls")))
 
 (deftest modulate-queued-behind-a-reorder-turns-on-its-own-effect-test
-  ;; Follow-up B6: the ∿ toggle names its effect by its instance. Clicked for
-  ;; A, and queued behind a reorder that puts B in A's place, it turns on
-  ;; A's modulation where A is now, and leaves B as it was
   (let [a (random-uuid)
         b (random-uuid)
         intensity (fn [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
@@ -114,8 +102,6 @@
                               (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (node "#modulate-amount")))
-    ;; The reorder the chain list sends, then a click on A's ∿, in one FX
-    ;; turn: the click's event is the one rendered while A was first
     (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [0 0]
                                              :items [(intensity b) (intensity a)]})
                           (.fire ^ToggleButton (node "#modulate-amount"))))
@@ -165,36 +151,26 @@
     (ui/submit! robot "#modulator-amount-values")
     (ui/wait-for! #(= [] (:values (amount))))))
 
-
-;; A number typed into a parameter's field (Enter)
-
-
 (def ^:private amount-field "#param-amount-field")
 (def ^:private amount-slider "#param-amount-slider")
 
 (defn- open-effect-editor!
-  "Effects cell [0 0] with effect as its one effect, in the effect chain
-   editor (it is selected as it opens), once the Amount field shows."
   [effect]
   (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (node amount-field))))
 
 (defn- field-text
-  "What the Amount field shows now."
   []
   (let [^TextField field (node amount-field)]
     (ui/on-fx-thread #(.getText field))))
 
 (defn- enter!
-  "Type text into the Amount field and press Enter."
   [robot text]
   (ui/fill! robot amount-field text)
   (ui/submit! robot amount-field))
 
 (defn- refuses-bad-text!
-  "Enter each text that isn't a number: the field shows shown again, and
-   (stored) is still what it was."
   [robot shown stored]
   (let [before (stored)]
     (doseq [text ["abc" "" "NaN" "Infinity"]]
@@ -245,21 +221,12 @@
       (ui/slide! robot amount-slider 1.5)
       (is (ui/wait-for! #(and (= [0.3 1.5] (frames)) (= "1.50" (field-text))))))))
 
-
-;; The selected keyframe's Value and Interp (reactivity plan 06)
-
-
 (def ^:private kf-actions
-  "The keyframe panel's actions row: the selected keyframe's Value and
-   Interp, apart from Period, the driver and the Zone Selector's own zone."
   ".keyframe-panel-actions")
 
 (defn- in-actions [selector] (str kf-actions " " selector))
 
 (defn- open-keyframed!
-  "Effects cell [0 0] with effect as its one effect, saved and with no
-   history yet, in the effect chain editor once its keyframe actions row
-   shows."
   [effect]
   (events/write-state! #(-> %
                             (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
@@ -274,7 +241,6 @@
 (defn- dirty? [] (get-in (state/get-raw-state) [:project :dirty?]))
 
 (defn- selection-text
-  "What the actions row says is selected."
   []
   (let [^Label label (node (in-actions ".label-secondary"))]
     (ui/on-fx-thread #(.getText label))))
@@ -292,8 +258,6 @@
     (ui/on-fx-thread #(.getValue slider))))
 
 (defn- with-keyframe-edits
-  "(f edits) while keyframe/handle also records each Value, zone or Interp
-   edit it is given, without its co-effects, into the atom edits."
   [f]
   (let [handle keyframe/handle
         edits (atom [])]
@@ -305,7 +269,6 @@
       (f edits))))
 
 (defn- address
-  "Where a recorded edit is aimed: Effects cell [0 0]'s effect, a keyframe."
   [edit]
   (select-keys edit [:event/type :domain :entity-key :effect-path :keyframe-idx :param-key]))
 
@@ -435,19 +398,12 @@
             (is (nil? (node (in-actions ".spinner"))))))))))
 
 (defn- context-opts
-  "The options a component mounted in a window of its own gets, as the
-   app's renderer gives them: a context of the app's state now (the
-   modulator types start-test! published too, which the modulator controls
-   read), cljfx's context-aware lifecycle, and a map event handler that
-   does nothing."
   []
   {:fx/context (fx/create-context (state/get-raw-state) state/cache-factory)
    :fx.opt/type->lifecycle #(or (fx/keyword->lifecycle %) (fx/fn->lifecycle-with-context %))
    :fx.opt/map-event-handler (fn [_])})
 
 (defn- mount!
-  "The modulator control for an Intensity amount, as an editor of domain
-   would show it, in a window of its own; returns the window."
   ^Stage [domain]
   (let [opts (context-opts)
         stage (ui/on-fx-thread
@@ -514,10 +470,6 @@
     (ui/wait-for! #(= "2: Morph" (shown "#modulator-amount-slot")))))
 
 (deftest modulator-controls-follow-the-published-types-test
-  ;; Follow-up R1: the type dropdown and a modulator's fields are the types
-  ;; as published (subs/modulator-descriptors, reactivity plan 17), not the
-  ;; registry read while rendering: a type registered again shows as it is
-  ;; now, once published, in an editor that stays open
   (let [triangle (reg/get-modulator :triangle)
         period-max #(let [^Slider s (node "#modulator-amount-period")] (ui/on-fx-thread (fn [] (.getMax s))))]
     (open-amount-editor! {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8})
@@ -537,14 +489,7 @@
     (is (ui/wait-for! #(and (= "△ Triangle" (shown "#modulator-type-amount")) (== 16.0 (period-max))))
         "put back, and published: as before")))
 
-
-;; A slider's drag is one press (reactivity plan 16)
-
 (defn- mount-desc!
-  "desc, in a window of its own, on a context of the app's state now
-   (context-opts; its map events go nowhere: the sliders send theirs
-   through events/dispatch!, to the app). Returns [the window, a fn that
-   renders it again with a new desc, as the app's state would]."
   [desc]
   (ui/on-fx-thread
    #(let [opts (context-opts)
@@ -555,8 +500,6 @@
       [stage (fn [desc] (ui/on-fx-thread (fn [] (swap! component fx/advance-component desc opts))))])))
 
 (defn- record-dispatches!
-  "(f) with every event sent through events/dispatch! recorded in sent too,
-   still dispatched."
   [sent f]
   (let [dispatch events/dispatch!]
     (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
@@ -566,9 +509,6 @@
   (ui/on-fx-thread #(vec (.lookupAll (.getRoot (.getScene stage)) ".slider"))))
 
 (defn- track-event!
-  "One primary-button mouse event on slider's track at fraction of its width,
-   as a real mouse sends it (headless, a robot drag loses its button). FX
-   thread."
   [^Slider slider event-type fraction]
   (let [^Node track (.lookup slider ".track")
         b (.getLayoutBounds track)
@@ -582,7 +522,6 @@
                                         false false false nil))))
 
 (defn- fire-track!
-  "track-event!, from the test's thread."
   [slider event-type fraction]
   (ui/on-fx-thread #(track-event! slider event-type fraction))
   (ui/sync-fx!))
@@ -696,10 +635,6 @@
           (finally (ui/on-fx-thread #(.close stage))))))))
 
 (deftest slider-re-rendered-for-another-effect-ends-its-press-test
-  ;; Follow-up B14: re-rendered mid-press for the same parameter of another
-  ;; effect, under the same label, a slider stands for another control: its
-  ;; press ends, and the rest of its drag sends nothing. For a parameter's
-  ;; slider and for a modulator's field
   (let [a (random-uuid)
         b (random-uuid)
         spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
@@ -707,12 +642,10 @@
         intensity (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
         amount-of (fn [i] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items i :params :amount]))
         address (fn [id i] {:domain :effect-chains :entity-key [0 0] :effect-path [i] :effect-instance-id id})
-        ;; Amount's slider for effect id, at place i
         slider (fn [id i] {:fx/type param-controls/param-slider
                            :param-key :amount :param-spec spec :current-value 1.0
                            :on-change-event (assoc (address id i) :event/type :chain/update-param)
                            :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)})
-        ;; Amount's modulator, with its Min slider, for effect id at place i
         modulator (fn [id i] {:fx/type mod-param/modulator-param-control
                               :param-key :amount :param-spec spec :current-value wave
                               :on-change-event (assoc (address id i) :event/type :chain/update-param)
@@ -750,19 +683,12 @@
       (is (not= 1.0 (:min (amount-of 0))) "A's Min took what its press sent")
       (is (= wave (amount-of 1)) "B's modulator got nothing"))))
 
-
-;; Two edits to a modulator's fields from one render (reactivity plan 07)
-
-
 (deftest min-and-max-from-one-render-both-stick-test
   (let [config {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         lo "#modulator-amount-min"
         hi "#modulator-amount-max"]
     (open-amount-editor! config)
     (ui/wait-for! #(and (some? (node lo)) (some? (node hi))))
-    ;; A click (press and release) on each real slider, Min a fifth of the way
-    ;; along 0 to 3, Max half way, in one FX turn: both sent from one render,
-    ;; before the editor can render again
     (let [min-slider (node lo)
           max-slider (node hi)]
       (ui/on-fx-thread #(doseq [[slider at] [[min-slider 0.2] [max-slider 0.5]]]
@@ -801,8 +727,6 @@
       (is (ui/wait-for! #(and (= "/fader/1" (:path (amount))) (= "/fader/1" (text-of "#modulator-amount-path"))))))))
 
 (deftest int-fields-show-and-store-whole-numbers-test
-  ;; Follow-up B16b: the Step's Steps is an :int field: its slider stops at
-  ;; whole numbers, its field shows one, and both store one
   (let [robot (ui/robot)
         config {:type :step :active? true :source :hit :min 0.0 :max 1.0 :steps 4 :order :up :values []}
         slider "#modulator-amount-steps"
@@ -826,11 +750,6 @@
       (is (ui/wait-for! #(and (= 7 (:steps (amount))) (= "7" (text-of field)) (== 7.0 (slider-value slider))))))))
 
 (deftest int-param-sliders-store-whole-numbers-test
-  ;; Follow-up N1: an :int parameter's sliders (Decimate's scan rate and
-  ;; target fps) stop at whole numbers, nowhere between, an arrow key moves
-  ;; them by one, and what a drag sends between them is stored as a whole
-  ;; number: the effect chain editor's slider and a parameter list's
-  ;; (param-slider, one press)
   (let [param-of (fn [k] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params k]))
         sent-values (fn [sent k] (keep #(when (= k (:param-key %)) (:fx/event %)) @sent))
         whole? integer?
@@ -856,11 +775,6 @@
           (right-key! s)
           (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one"))))
     (testing "a parameter list's slider (param-slider, one press)"
-      ;; Mounted on its own, the slider is rendered again only when the test
-      ;; says so (render!), as the app does with each stored value. Until
-      ;; then applied-value puts the first value it was given back on it,
-      ;; settle-ms after its last change, so the test reads what the slider
-      ;; sends rather than what it shows, which a slow run would race
       (let [id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
             address {:domain :effect-chains :entity-key [0 0] :effect-path [0] :effect-instance-id id}
             desc (fn [] {:fx/type param-controls/param-slider

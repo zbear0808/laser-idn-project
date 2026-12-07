@@ -62,17 +62,7 @@
         (mapper/set-dispatch-fn! nil)
         (store/clear-continuous-values!)))))
 
-
-;; The poll loop (reactivity plan 27): an axis is sent once it is past the
-;; threshold from the value it was last sent at, not from the last sample
-
 (defn- run-scripted-polls
-  "Runs the real poll loop on this thread over script, a pass an entry:
-   the normalized controller map that pass reads, or :disabled for a pass
-   with gamepads switched off. No SDL, thread or sleep: the read and both
-   poll intervals are stubbed, and the last pass stops the loop. Every
-   event the loop sends goes on to dispatch. {:reads n :passes [[event …]
-   …]}: how often it read the controllers, and what each pass sent."
   [script dispatch]
   (let [script (vec script)
         running (atom (boolean (seq script)))
@@ -97,9 +87,6 @@
     {:reads @reads :passes @passes}))
 
 (defn- through-mapper
-  "(f app-events) with the input mapper on the router and an empty fast
-   store, as in the app, and both cleared after: app-events collects what
-   the mapper sends the app's event pipeline."
   [f]
   (router/clear-handlers!)
   (store/clear-continuous-values!)

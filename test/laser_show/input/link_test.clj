@@ -16,10 +16,6 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]))
 
-
-;; State Management Tests
-
-
 (deftest test-initial-state
   (testing "Initial Link state structure"
     (is (= {:carabiner-connected? false
@@ -48,7 +44,6 @@
 (deftest test-connected-query
   (testing "Connection status query (requires both carabiner-connected? and link-enabled?)"
     (is (false? (link/connected? link/initial-state)))
-    ;; connected? requires BOTH carabiner-connected? AND link-enabled? to be true
     (is (false? (link/connected? (assoc link/initial-state :carabiner-connected? true))))
     (is (false? (link/connected? (assoc link/initial-state :link-enabled? true))))
     (is (true? (link/connected? (assoc link/initial-state 
@@ -65,32 +60,19 @@
     (is (false? (link/link-enabled? link/initial-state)))
     (is (true? (link/link-enabled? (assoc link/initial-state :link-enabled? true))))))
 
-
-;; BPM Change Threshold Tests
-
-
 (deftest test-bpm-changed
   (testing "BPM change detection with threshold"
     (let [bpm-changed? @#'link/bpm-changed?]
-      ;; Nil old BPM should trigger change
       (is (true? (bpm-changed? nil 120.0)))
       (doseq [invalid [nil 0 -1 "128" ##NaN ##Inf]]
         (is (false? (bpm-changed? 120.0 invalid))))
       
-      ;; Small change below threshold should not trigger
       (is (false? (bpm-changed? 120.0 120.005)))
       
-      ;; Change above threshold should trigger
       (is (true? (bpm-changed? 120.0 120.02)))
       (is (true? (bpm-changed? 120.0 119.98)))
       
-      ;; Exactly at threshold should trigger
       (is (true? (bpm-changed? 120.0 120.01))))))
-
-
-;; Status Listener Tests
-;; Note: The status listener expects :link-bpm key in the status map (from beat-carabiner)
-
 
 (def ^:private following
   {:timing {:bpm 128.0}
@@ -128,20 +110,12 @@
 (deftest consecutive-reports-can-return-to-the-last-applied-values-test
   (let [queued (atom [])
         listener (link/create-status-listener #(swap! queued conj %) (constantly following))]
-    ;; The event thread has not applied either report yet.
     (dotimes [_ 3] (listener {:link-bpm 135.0 :link-peers 2}))
     (is (= 2 (count @queued)) "only one BPM and one peer event, even with the event thread behind")
     (listener {:link-bpm 128.0 :link-peers 1})
     (is (= following (reduce apply-event following @queued)))))
 
-
-;; The connection's owner (reactivity follow-up R5): connect! connects on
-;; the Link thread, keeps the status listener out of app state and reports
-;; through the dispatcher that asked; release! closes it, once
-
 (defn- with-carabiner
-  "(f carabiner) on fresh app state, Carabiner stood in for
-   (fixtures/with-carabiner)."
   ([f] (with-carabiner {} f))
   ([opts f]
    (state/init-state! (domains/build-initial-state))
@@ -152,7 +126,6 @@
 (def ^:private calls fixtures/carabiner-calls)
 
 (defn- eventually?
-  "Does (pred) become true within 5 s?"
   [pred]
   (loop [n 0]
     (cond
@@ -161,8 +134,6 @@
       :else false)))
 
 (defn- app-dispatcher
-  "A dispatcher as app/create-app has cljfx make it, without a renderer: a
-   new app instance's, its events on the event thread."
   []
   (-> (events/instance-handler (events/new-instance!))
       (fx/wrap-co-effects events/co-effects)
@@ -170,7 +141,6 @@
       (event-handler/wrap-async {:fx/executor events/event-executor})))
 
 (defn- handled?
-  "Has dispatch's queue handled what it was given before, within ms?"
   [dispatch ms]
   (let [p (promise)]
     (dispatch {:event/type :dev/flush :promise p})
@@ -247,7 +217,6 @@
         (with-redefs [bc/connect (fn [] (deliver entered true) (deref gate 5000 nil) (connect))]
           (link/connect! {} #(swap! sent conj %))
           (is (deref entered 2000 false))
-          ;; stop! comes while it connects
           (let [released (future (link/release! 3000))]
             (is (eventually? #(= :closed (:state @@#'link/!runtime))))
             (deliver gate true)
@@ -268,7 +237,6 @@
         (let [entered (promise)
               gate (promise)
               active? bc/active?]
-          ;; Connected already: the next connect only checks it is
           (with-redefs [bc/active? (fn [] (deliver entered true) (deref gate 5000 nil) (active?))]
             (link/connect! {} #(swap! sent conj %))
             (is (deref entered 2000 false))
@@ -286,7 +254,6 @@
       (try
         (let [dispatch (app-dispatcher)
               link-state #(get-in (state/get-raw-state) [:backend :link])]
-          ;; As app/start! asks for it
           (dispatch {:event/type :timing/carabiner-auto-connect})
           (is (eventually? #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state))))
               "the connection and the listener's first report, by events")
@@ -297,9 +264,6 @@
         (finally (events/retire!))))))
 
 (deftest a-stopped-apps-link-reports-are-dropped-test
-  ;; They go back through the dispatcher of the effect that asked
-  ;; (reactivity plan 19): the app that connected is gone, so its
-  ;; listener's reports change nothing in the app after it
   (log-test/with-log
     (with-carabiner
       (fn [carabiner]
@@ -315,10 +279,6 @@
               (is (handled? successor 2000))
               (is (= before (get-in (state/get-raw-state) [:backend :link])) "and changed nothing")))
           (finally (events/retire!)))))))
-
-
-;; The connection closing on its own (follow-up N5): Carabiner quit or
-;; closed it, or beat-carabiner gave up on it for sending no status
 
 (def ^:private disconnected {:event/type :timing/carabiner-connected :connected? false})
 
@@ -366,9 +326,6 @@
           (is (not (link/holds-connection?))))))))
 
 (deftest a-close-before-its-listener-is-in-is-reported-test
-  ;; Carabiner closed the connection between the connect and the owner's
-  ;; disconnection listener going in: beat-carabiner told the listeners it
-  ;; had then, not this one
   (with-carabiner
     (fn [carabiner]
       (let [sent (atom [])
@@ -382,9 +339,6 @@
         (is (empty? (:disconnection-listeners @carabiner)))))))
 
 (deftest a-close-heard-after-a-reconnect-changes-nothing-test
-  ;; The connection dropped, and a connect brought it back before
-  ;; beat-carabiner's word of the drop came: the connection, and its
-  ;; listeners, serve the new one
   (with-carabiner
     (fn [carabiner]
       (let [sent (atom [])]
@@ -429,15 +383,6 @@
             (is (eventually? #(= 131.0 (bpm))))))
         (finally (events/retire!))))))
 
-
-;; Beat alignment with Link (the user's decision of 2026-11-25: beats line
-;; up, bars needn't): the app's beat phase follows Link's, read on a query
-;; connection of the owner's own (Carabiner's phase-at-time: beat-carabiner
-;; gives no beat, and its beat-at-time would move the session's grid).
-;; Carabiner is stood in for twice: beat-carabiner's connection
-;; (with-carabiner) and Carabiner's own port (with-phase-server, an
-;; in-process loopback server); nothing reaches a daemon
-
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (deftest beat-correction-test
@@ -454,10 +399,6 @@
     (is (close? 0.2 (link/beat-correction 0.3 {:current 10.1 :settled 10.6})))))
 
 (defn- with-ticking-clock
-  "(f t0) while a thread steps the show clock every 5 ms from app state, as
-   the show clock does (show-time/step: its requests, then its clocks), its
-   global clock's beats counted from t0 (System/nanoTime); show time reset
-   after."
   [f]
   (let [t0 (System/nanoTime)
         running (atom true)]
@@ -477,22 +418,12 @@
           (show-time/reset-runtime!))))))
 
 (defn- link-ahead
-  "A Link session at 120 BPM whose beats are ahead (beats) of the app's
-   unshifted ones, counted from t0: its beat phase at t-us, microseconds on
-   Link's clock."
   [t0 ahead]
   (fn [t-us]
     (let [beats (+ (* (/ (- (* 1000.0 t-us) t0) 1e9) 2.0) ahead)]
       (- beats (Math/floor beats)))))
 
 (defn- with-link-beats
-  "(f {:server :carabiner :sent}) with the Link owner connected for an app
-   (app-dispatcher) that follows Link at 120 BPM with Align beats with Link
-   on (link, merged into [:backend :link], may turn things off or set
-   :latency-ms), its show clock ticking, Link's beats :ahead of the app's,
-   and a beat check every :interval-ms (50). With :hold? the phase server
-   holds its answers until (:hold @server) is delivered. sent: what the
-   owner dispatched, in order (an atom), on its way to the app."
   [{:keys [ahead link hold? interval-ms]} f]
   (fixtures/with-phase-server
     (fn [server]
@@ -581,9 +512,6 @@
         (is (= asked (count (:received @server))) "and no check runs after it")))))
 
 (defn- input-clock-on-interrupted-thread
-  "Call f on a new thread whose interrupt flag is set first: what it
-   returned or threw, and whether the flag was still set after it (cleared
-   then, so the thread ends clean)."
   [f]
   (let [done (promise)]
     (doto (Thread. ^Runnable
@@ -614,9 +542,6 @@
           (is (= asked (count (:received @server))) "and no check runs after it"))))))
 
 (deftest a-stopped-apps-late-beat-correction-is-dropped-test
-  ;; The answer comes back after the app that connected was replaced: its
-  ;; correction goes to that app's dispatcher (reactivity plan 19), which
-  ;; drops it
   (log-test/with-log
     (with-link-beats {:ahead 0.3 :hold? true}
       (fn [{:keys [server]}]

@@ -24,7 +24,6 @@
 (def ^:private track07 "t:/Contents/UnknownArtist/UnknownAlbum/track07.mp3")
 
 (defn- rekordbox-files
-  "File name → [mtime bytes] of everything in the stick's PIONEER/rekordbox."
   [^File stick]
   (into {}
         (map (fn [^File f] [(.getName f) [(.lastModified f) (Files/readAllBytes (.toPath f))]]))

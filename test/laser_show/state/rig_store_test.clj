@@ -46,12 +46,8 @@
 (def ^:private utc (ZoneId/of "UTC"))
 
 (defn- ms
-  "Epoch ms of a UTC date-time."
   [y mo d h mi s]
   (.toEpochMilli (.toInstant (.atZone (LocalDateTime/of (int y) (int mo) (int d) (int h) (int mi) (int s)) utc))))
-
-
-;; Reading
 
 (deftest missing-file-is-an-empty-rig-test
   (is (= {:status :missing} (rig-store/read! (rig-path))))
@@ -120,9 +116,6 @@
     (spit (rig-path) "{:rig-file/version 3 :projectors {} :future #laser/thing [1 2]}")
     (is (= :newer (:status (rig-store/read! (rig-path)))))
     (is (contains? (names) "rig.edn") "and it is never kept aside")))
-
-
-;; Writing
 
 (deftest write-is-atomic-test
   (rig-store/write! (rig-path) (doc "Laser L"))
@@ -197,8 +190,6 @@
     (is (true? (rig-store/flush! 2000)) "nothing pending: at once")))
 
 (defn- gated-write
-  "A stand-in for rig-store/write! that delivers entered once the writer has
-   taken its rig and started, then waits for gate before writing it."
   [entered gate]
   (let [write! rig-store/write!]
     (fn [path doc]
@@ -207,8 +198,6 @@
       (write! path doc))))
 
 (deftest flush-waits-for-an-in-flight-write-test
-  ;; Before: the writer took the rig before its I/O, and flush! said true at
-  ;; once with nothing left in the slot, while that write was still running
   (let [entered (promise)
         gate (promise)
         results (atom [])]
@@ -234,9 +223,6 @@
           (deliver gate true))))))
 
 (deftest superseding-rig-carries-the-waiting-then-test
-  ;; Follow-up B9: Exit's Try again submits its rig with what waits for it;
-  ;; before, an autosave that took its place before the writer took it
-  ;; dropped that, so Exit had to be pressed again
   (let [results (atom [])
         report (fn [label] #(swap! results conj [label (:then %) (contains? % :at)]))
         while-busy (fn [f]
@@ -294,9 +280,6 @@
       (is (= [[:a nil false] [:c :exit false]] @results)))))
 
 (defn- inline-writer
-  "A rig writer that runs a task due at once inside schedule, before submit!
-   goes on: as when the writer's thread starts it straight away. Other
-   delays, and what a task due at once returns (done), are delegate's."
   ^ScheduledThreadPoolExecutor [^ScheduledExecutorService delegate]
   (proxy [ScheduledThreadPoolExecutor] [1]
     (schedule [task delay unit]
@@ -306,10 +289,6 @@
         (.schedule delegate ^Runnable task (long delay) ^TimeUnit unit)))))
 
 (deftest zero-delay-submit-always-writes-its-document-test
-  ;; Before: submit! scheduled the write before keeping the rig, so a write
-  ;; due at once (Retry, Exit's Try again) that started straight away found
-  ;; the rig before it, or none: that one was written and reported, the new
-  ;; one never
   (let [delegate (Executors/newSingleThreadScheduledExecutor)
         inline (inline-writer delegate)
         results (atom [])
@@ -334,8 +313,6 @@
         (.shutdownNow inline)))))
 
 (deftest restored-member-definition-survives-rig-file-round-trip-test
-  ;; Reactivity plan 23: what the Undo of a group's last member's removal
-  ;; asks to write brings the group back from disk
   (let [balcony {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"}
         handle (fn [state event] (events/handle-event-pipeline (assoc event :state state :time 1000)))
         s0 (-> (domains/build-initial-state)
@@ -355,9 +332,6 @@
         "Undo's request, written and read: New brings A exactly")
     (is (not (contains? (:zone-groups (new-show-from-disk (:rig/write redone))) :group-balcony))
         "Redo's: no Balcony")))
-
-
-;; Where it lives
 
 (deftest default-rig-file-test
   (let [home-rig (str (System/getProperty "user.home") File/separator "LaserShowProjects")]

@@ -38,8 +38,6 @@
                    now? (assoc :now? true))})))
 
 (defn- copy-made-of-changed?
-  "Did old to new change, by identity, what the rig's group copy is made
-   of: a rig path, the show's groups or the copy itself?"
   [old new]
   (boolean
    (or (some #(not (identical? (get-in old %) (get-in new %))) rig-file/rig-paths)

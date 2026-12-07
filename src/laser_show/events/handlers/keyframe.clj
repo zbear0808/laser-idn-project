@@ -37,101 +37,67 @@
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]))
 
-
-;; Helper Functions
-
-
 (defn- get-keyframe-modulator-path
-  "Get the full path to the keyframe modulator for an effect.
-   
-   Parameters:
-   - config: Chain config from chain-paths/chain-config
-   - effect-path: Path to effect within chain
-   
-   Returns: Full path vector to :keyframe-modulator"
   [config effect-path]
   (into (:items-path config) (conj (vec effect-path) :keyframe-modulator)))
 
 (defn- get-keyframe-modulator
-  "Get the keyframe modulator for an effect."
   [state config effect-path]
   (get-in state (get-keyframe-modulator-path config effect-path)))
 
 (defn- set-keyframe-modulator
-  "Set the keyframe modulator for an effect."
   [state config effect-path keyframe-mod]
   (assoc-in state (get-keyframe-modulator-path config effect-path) keyframe-mod))
 
 (defn- update-keyframe-modulator
-  "Update the keyframe modulator for an effect."
   [state config effect-path f & args]
   (apply update-in state (get-keyframe-modulator-path config effect-path) f args))
 
 (defn- get-effect-params
-  "Get the current params of an effect."
   [state config effect-path]
   (let [items-path (:items-path config)
         effect (get-in state (into items-path (vec effect-path)))]
     (:params effect {})))
 
 (defn- sort-keyframes
-  "Sort keyframes by position."
   [keyframes]
   (vec (sort-by :position keyframes)))
 
 (defn- create-default-keyframes
-  "Create default keyframes using the effect's current params.
-   Creates two keyframes at positions 0.0 and 1.0 with identical params.
-   Each keyframe includes :interpolation :linear for the transition to the next keyframe."
   [params]
   (let [interp (if (contains? params :target-zone) :step :linear)]
     [{:position 0.0 :params params :interpolation interp}
      {:position 1.0 :params params :interpolation interp}]))
 
 (defn- clamp-position
-  "Clamp a position to valid range [0.0, 1.0]."
   ^double [^double pos]
   (Math/clamp pos 0.0 1.0))
 
 (defn- keyframe-index?
-  "Is idx one of keyframe-mod's keyframes: an integer in range (not nil, a
-   negative or a 1.0)?"
   [keyframe-mod idx]
   (and (int? idx) (< -1 idx (count (:keyframes keyframe-mod [])))))
 
 (defn- normalize-param-value
-  "Extract static value from a param that may be a modulator config.
-   Keyframes should only contain static numeric values."
   [value default]
   (if (reg/modulated? value)
     (reg/get-static-value value default)
     (or value default)))
 
 (defn- normalize-params-for-keyframes
-  "Extract static values from any modulator configs in params.
-   Keyframes should only contain static numeric values."
   [params]
   (update-vals params #(normalize-param-value % 0.0)))
 
 (defn- deactivate-all-modulators
-  "Set :active? false on all modulator configs in params.
-   This preserves the modulator settings but prevents them from running."
   [params]
   (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
 
 (defn- get-effect-path-for-params
-  "Get the full path to effect params."
   [config effect-path]
   (into (:items-path config) (conj (vec effect-path) :params)))
 
 (defn- update-effect-params
-  "Update the params of an effect."
   [state config effect-path f & args]
   (apply update-in state (get-effect-path-for-params config effect-path) f args))
-
-
-;; Keyframe Modulator Handlers
-
 
 (defn handle-toggle-enabled
   "Toggle the enabled state of the keyframe modulator.
@@ -151,9 +117,7 @@
   [state config effect-path enabled?]
   (let [current-mod (get-keyframe-modulator state config effect-path)]
     (if (and enabled? (nil? current-mod))
-      ;; Initialize keyframe modulator with defaults when enabling
       (let [params (get-effect-params state config effect-path)
-            ;; Normalize params: extract static values from any modulator configs
             normalized-params (normalize-params-for-keyframes params)
             new-mod {:enabled? true
                      :driver :time
@@ -164,16 +128,12 @@
                      :selected-keyframe 0
                      :keyframes (create-default-keyframes normalized-params)}]
         (-> state
-            ;; Deactivate all per-param modulators
             (update-effect-params config effect-path deactivate-all-modulators)
             (set-keyframe-modulator config effect-path new-mod)))
-      ;; Just toggle enabled state
       (if enabled?
-        ;; Re-enabling existing keyframe modulator - also deactivate modulators
         (-> state
             (update-effect-params config effect-path deactivate-all-modulators)
             (update-keyframe-modulator config effect-path assoc :enabled? enabled?))
-        ;; Disabling keyframes - just toggle
         (-> state
             (update-keyframe-modulator config effect-path assoc :enabled? enabled?))))))
 
@@ -230,7 +190,6 @@
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])
         clamped-pos (clamp-position position)
-        ;; Use provided params or interpolate/copy from nearest keyframe
         nearest-kf (when (seq keyframes) (first (sort-by #(Math/abs (- (:position %) clamped-pos)) keyframes)))
         kf-params (or params
                       (if nearest-kf
@@ -264,7 +223,6 @@
       (let [updated-keyframe (assoc (nth keyframes keyframe-idx) :position clamped-pos)
             updated-keyframes (sort-keyframes
                                (assoc keyframes keyframe-idx updated-keyframe))
-            ;; Find new index after sorting
             new-idx (.indexOf ^java.util.List updated-keyframes updated-keyframe)]
         (-> state
             (update-keyframe-modulator config effect-path
@@ -286,12 +244,10 @@
   [state config effect-path keyframe-idx]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])]
-    ;; Don't delete if it would leave less than 1 keyframe
     (if (and (> (count keyframes) 1)
              (>= keyframe-idx 0)
              (< keyframe-idx (count keyframes)))
       (let [new-keyframes (u/remove-at keyframes keyframe-idx)
-            ;; Adjust selected index if needed
             selected (:selected-keyframe keyframe-mod 0)
             new-selected (cond
                            (< selected keyframe-idx) selected
@@ -324,9 +280,6 @@
     state))
 
 (defn- numeric-param?
-  "Does param-key of the effect at effect-path hold a number: :float or :int
-   in the effect's definition (params/param-spec), or, for a parameter the
-   effect registry doesn't define, a number in keyframe keyframe-idx now?"
   [state config effect-path keyframe-idx param-key]
   (if-let [spec (params/param-spec state config effect-path param-key)]
     (params/numeric-spec? spec)
@@ -334,12 +287,6 @@
                      [:keyframes keyframe-idx :params param-key]))))
 
 (defn- update-param-value
-  "What :keyframe/update-param writes, as [value], or nil to write nothing.
-   A field's typed :text is a number (h/parse-number-text, with :min, :max
-   and :is-int?). Otherwise :value or :fx/event, but never a JavaFX event
-   (what a text field's Enter delivers), for a numeric parameter
-   (numeric-param?) only a finite number, and for an :int one a whole
-   number (params/param-number)."
   [state config {:keys [effect-path keyframe-idx param-key] :as event}]
   (if (contains? event :text)
     (some-> (h/parse-number-text (:text event) (:min event) (:max event) (:is-int? event)) vector)
@@ -350,25 +297,17 @@
         [(params/param-number (params/param-spec state config effect-path param-key) value)]))))
 
 (defn- zone-value
-  "The zone :keyframe/set-zone-value sets, or nil for no edit: its :value,
-   else its :fx/event, the zone combo box's option map, whose :id it is (or
-   a zone id there already); only a keyword."
   [event]
   (let [value (h/first-some (:value event) (:fx/event event))
         id (if (map? value) (:id value) value)]
     (when (keyword? id) id)))
 
 (defn- interpolation-mode
-  "The :interpolation :keyframe/set-interpolation sets, when it is a mode
-   interp/interpolation-fns has; nil, no edit, for anything else."
   [{:keys [interpolation]}]
   (when (contains? interp/interpolation-fns interpolation)
     interpolation))
 
 (defn- keyframe-edit
-  "{:state new-state} for an edit of the keyframes of the effect at
-   effect-path, or {} when it changed none of them (no such keyframe, or the
-   value it has already): no commit, no undo step."
   [state new-state config effect-path]
   (if (= (get-keyframe-modulator state config effect-path)
          (get-keyframe-modulator new-state config effect-path))
@@ -484,7 +423,6 @@
   (-> state
       (update-keyframe-modulator config effect-path assoc :normalize? normalize?)))
 
-
 (defn handle-update-keyframe-color-param
   "Update color parameters (red, green, blue) in the selected keyframe.
    
@@ -505,19 +443,11 @@
     state))
 
 (defn- handle-keyframe-event
-  "A keyframe modulator event (handle), by its :event/type.
-   
-   Events use :domain and :entity-key to locate the chain via chain-config,
-   and :effect-path to locate the effect within that chain.
-   
-   Spatial keyframe events additionally require :param-key to locate the
-   modulator within effect params."
   [{:keys [event/type domain entity-key effect-path state] :as event}]
   (log/trace "keyframe/handle - type:" type "domain:" domain "entity-key:" entity-key
              "effect-path:" effect-path)
   (let [config (chain-paths/chain-config domain entity-key)]
     (case type
-      ;; Time-based keyframe events (modulator at :keyframe-modulator)
       :keyframe/toggle-enabled
       {:state (handle-toggle-enabled state config effect-path (:enabled? event))}
 
@@ -574,7 +504,6 @@
                        config effect-path)
         {})
 
-      ;; Driver settings events
       :keyframe/set-driver
       {:state (handle-set-driver state config effect-path (or (:driver event) (:fx/event event)))}
 
@@ -585,8 +514,6 @@
       {:state (handle-set-normalize state config effect-path (h/first-some (:normalize? event) (:fx/event event)))}
 
       :keyframe/update-color-param
-      ;; Names its effect by its instance (and owner), where it is now:
-      ;; never the place it had when its picker rendered (follow-up N2)
       (let [path (chain-helpers/resolve-effect-instance-path state event)
             rgb (params/color-value event)]
         (if (and path rgb)
@@ -595,7 +522,6 @@
                          config path)
           {}))
 
-      ;; Unknown keyframe event
       (do
         (log/warn "Unknown keyframe event type:" type)
         {}))))

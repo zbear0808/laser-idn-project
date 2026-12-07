@@ -20,7 +20,6 @@
            [javafx.scene Node Parent]
            [javafx.scene.input DragEvent TransferMode]))
 
-
 (defn- op-event [show-id target op]
   {:event/type :timeline/apply-op :show-id show-id
    :op (merge op (if (= :clip (:kind target))
@@ -38,7 +37,6 @@
     id (assoc :id id)))
 
 (defn- effect-card
-  "An effect's card, its definition as published (subs/effect-descriptor)."
   [{:keys [fx/context show-id target idx n effect]}]
   (let [group? (chains/group? effect)
         effect-def (when-not group? (fx/sub-ctx context subs/effect-descriptor (:effect-id effect)))
@@ -103,8 +101,6 @@
   (some-> ^Parent (.lookup chain "#timeline-device-cards") .getChildrenUnmodifiable vec))
 
 (defn- chain-drop
-  "The browser drop at the event's position, plus where its insertion line
-   goes: {:event :index :cards}, or nil."
   [^DragEvent e target show-id]
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (let [chain ^Parent (.getSource e)
@@ -120,8 +116,6 @@
         (assoc t :index index :cards cards)))))
 
 (defn- show-insertion!
-  "Insertion line before card i, after the last card, or (no cards) on the
-   hint. nil clears it. Pseudo-classes: cljfx re-renders don't touch them."
   [^Parent chain {:keys [index cards] :as at}]
   (let [n (count cards)]
     (doseq [[i ^Node c] (map-indexed vector (or (cards-of chain) []))]

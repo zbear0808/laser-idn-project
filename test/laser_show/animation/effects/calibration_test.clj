@@ -7,7 +7,6 @@
             [laser-show.events.handlers.projector :as projector]))
 
 (def ^:private raised-red
-  "Diode threshold compensation: red starts at 0.1"
   {:effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
               :params {:r-curve-points [[0.0 0.1] [1.0 1.0]]
                        :g-curve-points [[0.0 0.0] [1.0 1.0]]
@@ -26,17 +25,14 @@
     (testing "a NaN channel stays NaN, for the sanitiser to drop"
       (is (Double/isNaN (nan-red t/R))))))
 
-
 (def ^:private d-identity-points [[0.0 0.0] [1.0 1.0]])
 
 (defn- d-curves
-  "An RGB Curves instance with these control points for red, green and blue."
   [r g b]
   {:id :curves :effect-id :rgb-curves :enabled? true
    :params {:r-curve-points r :g-curve-points g :b-curve-points b}})
 
 (defn- d-grey-ramp
-  "Points at v, v, v for every v from 0 to 1 in steps of 1e-4."
   []
   (mapv (fn [i] (let [v (* i 1e-4)] [0.0 0.0 v v v])) (range 10001)))
 
@@ -80,11 +76,7 @@
     (testing "a lit point is lifted on every channel, its dark one too"
       (is (every? true? (map #(d-within? 1e-12 %1 %2) [0.4 0.4 0.6 0.2 1.0] (peek out)))))))
 
-
 (defn- hr-a-curve-as-before
-  "The value at v of the curve through points, as RGB Curves read its LUT
-   before the LUTs were cached as double arrays
-   (plans/2026-12-07-helper-reuse/review-01-animation-routing.md@df3eb79c A3)."
   [points v]
   (let [lut (curves/generate-curve-lut points)
         v (double v)]

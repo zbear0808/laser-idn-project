@@ -19,7 +19,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 
 (defn- key-on
-  "A KEY_PRESSED event for Delete with target as its target."
   ^KeyEvent [target]
   (KeyEvent. nil target KeyEvent/KEY_PRESSED "" "" KeyCode/DELETE false false false false))
 

@@ -93,10 +93,6 @@
                         [:shows :free :timeline/tempo-bpm]))))))
 
 (deftest track-bpm-is-a-tempo-a-show-can-lock-to-test
-  ;; A show's tempo is finite, 20 to 999 BPM, as :set-tempo keeps it
-  ;; (plans/2026-12-03-improvement-review/lane-e-views.md § 5 #2): the
-  ;; readers pass an XML's AverageBpm="Infinity" on as ##Inf
-  ;; (rekordbox/xml.clj), and it is positive
   (testing "finite, and clamped as :set-tempo clamps"
     (is (= 128.0 (apply/track-bpm {:bpm 128.0})))
     (is (= 128.0 (apply/track-bpm {:bpm 128})))

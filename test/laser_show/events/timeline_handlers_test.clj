@@ -21,7 +21,6 @@
 (def u2 #uuid "00000000-0000-0000-0000-00000000e002")
 
 (defn- show-state
-  "base-state with cue as show u (plans/2026-11-25-timeline-shows@f4086ea1 05 §8.1)."
   ([cue] (show-state base-state cue))
   ([state cue] (assoc-in state [:chains :shows u] cue)))
 
@@ -197,7 +196,6 @@
             res (run s1 {:event/type :timeline/delete-selection})]
         (is (identical? s1 (:state res)))))))
 
-
 (deftest set-snap-uses-fx-event-false-test
   (testing "an unchecked checkbox (:fx/event false) disables snap"
     (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] true)
@@ -220,7 +218,6 @@
     (is (== 2.0 (get-in (show-of (:state res)) [:loop :start])))))
 
 (deftest shortening-a-show-trims-its-loop-test
-  ;; In the same edit, so one Undo puts both back
   (let [clip (fn [id start] {:id id :type :preset :preset-id :circle :track-id :t :timeline/start start :timeline/duration 8.0})
         s0 (-> (show-state {:editor-type :timeline :tracks [{:id :t :type :track}]
                             :items [(clip :a 0.0) (clip :b 8.0)]
@@ -267,8 +264,6 @@
         (is (= {:enabled? true :start 8.0 :duration 6.0} (loop-of (:state wrapped))))))))
 
 (deftest every-switched-on-loop-stays-inside-its-show-test
-  ;; Loop edits stop at the show's end, and Loop on fits the loop inside it,
-  ;; in the edit's own undo step. A loop switched off may wait past the end
   (let [clip (fn [id start] {:id id :type :preset :preset-id :circle :track-id :t :timeline/start start :timeline/duration 8.0})
         show (fn [loop] (cond-> {:editor-type :timeline :tracks [{:id :t :type :track}] :items [(clip :a 0.0) (clip :b 8.0)]}
                           loop (assoc :loop loop)))
@@ -378,10 +373,7 @@
   (let [s1 (:state (timeline/handle {:event/type :timeline/toggle-inspector :state base-state}))]
     (is (false? (get-in s1 [:ui :timeline-prefs :inspector-open?])))))
 
-;; The invariants (05 §7): every addressed event, as data
-
 (def ^:private addressed-events
-  "05 §6's addressed :timeline/* events (the show id is added)."
   [{:event/type :timeline/select-items :ids [:c1] :mode :replace}
    {:event/type :timeline/clear-selection}
    {:event/type :timeline/delete-selection}
@@ -448,8 +440,6 @@
           (is (identical? ccs (get-in s1 [:chains :cue-chains])))
           (is (nil? (get-in s1 [:ui :timeline-editor [0 0]])))
           (is (nil? (get-in s1 [:playback :active-cues [0 0]]))))))))
-
-;; Transport
 
 (defn- transport-state []
   (show-state {:editor-type :timeline
@@ -519,7 +509,6 @@
           "seeking to the same beat again is a new request"))))
 
 (deftest seek-past-the-end-stops-at-the-end-test
-  ;; The ruler can seek past the end
   (let [after (fn [s & events] (reduce #(:state (run %1 %2)) s events))
         paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/pause})]
     (testing "a paused show seeked past its 16 beats is asked to 16, and stays paused"
@@ -636,7 +625,6 @@
     (testing "through the pipeline: Follow on and off, undo and redo"
       (let [s0 (-> base-state
                    (assoc-in [:project :document-id] :d)
-                   ;; A show that may follow timecode (TS-6): a locked tempo and a length
                    (assoc-in [:chains :shows u] {:editor-type :timeline :items []
                                                  :timeline/tempo-bpm 120.0 :timeline/length 8.0}))
             pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))
@@ -667,8 +655,6 @@
   (let [run-add (fn [extra] (show-of (:state (run (transport-state)
                                                   (merge {:event/type :timeline/add-effect-to-item
                                                           :item-id :scale
-                                                          ;; A definition the event carries (an old bank's): the
-                                                          ;; handler reads the registered one (reactivity plan 17)
                                                           :item {:id :scale :parameters [{:key :x-scale :default 9.0}]}}
                                                          extra)))))]
     (is (= [{:effect-id :scale :params (effects/get-default-params :scale) :enabled? true}]
@@ -701,10 +687,7 @@
       (is (= (dissoc (get-in base-state [:ui :timeline-prefs]) :detail-height)
              (dissoc (get-in s [:ui :timeline-prefs]) :detail-height))))))
 
-;; Drag from the browser (plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8)
-
 (defn- drop-state
-  "Show u, its editor open (drops come from it)."
   []
   (-> (show-state {:editor-type :timeline
                    :tracks [{:id :f :type :group :items [{:id :t1 :type :track}]}
@@ -755,12 +738,9 @@
     (is (= def-params (params (add-effect (drop-state) {:target-item-id :a :item (effects/get-effect :rotation)})))
         "same as a click, which carries the definition")))
 
-;; Drops resolved the way the editor does (drop/drop-target on a lane hit)
-
 (def ^:private drop-view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 400})
 
 (defn- canvas-drop
-  "The event a drop of payload at canvas (x, y) dispatches, and its preview."
   [s payload x y]
   (let [cue (show-of s)
         rows (layout/rows (:tracks cue) (:items cue))
@@ -800,8 +780,6 @@
       (is (= [(:row-id (:ghost preview)) (:start (:ghost preview)) (:length (:ghost preview))]
              [(:track-id clip) (:timeline/start clip) (:timeline/duration clip)])
           (pr-str snap x y)))))
-
-;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md §7)
 
 (defn- quantize-show []
   {:editor-type :timeline
@@ -878,8 +856,6 @@
     (is (= 12.0 (item-start s1 :v7c)) "it applies")
     (is (= 12.0 (item-start (pipe s1 {:event/type :edit/undo}) :v7c)) "its Undo waits for the unlock")))
 
-;; Takes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9)
-
 (defn- takes-state []
   (-> (show-state (model/add-take (model/normalize-timeline-cue
                                    {:editor-type :timeline :tracks [{:id :t :type :track}]
@@ -920,12 +896,7 @@
       (is (not (contains? (model/find-track (:tracks (show-of s2)) :t) :takes-shown?)))
       (is (empty? (get-in s2 [:history :undo-stack]))))))
 
-;; Take lanes and comping from the editor (03 §7, §8.7, §9 T2)
-
 (defn- lanes-cue
-  "Track :t with takes :k1 … :k4 (§8.7: :k3 covers only [16 24]), each a
-   replace pass holding one clip, its lanes shown; :k4's copy is on the
-   main lane."
   []
   (let [clip (fn [id s] {:id id :type :preset :preset-id :square :timeline/start s :timeline/duration 1.0})]
     (-> (model/normalize-timeline-cue {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
@@ -943,8 +914,6 @@
 (defn- range-of [s] (get-in s [:ui :timeline-editor u :range]))
 
 (defn- main-sources
-  "{item-id take-id} of the main lane's copies in [0 8) (k3's, at 17,
-   stays out of these tests' ranges)."
   [s]
   (into {} (keep #(when-let [k (get-in % [:take/source :take-id])]
                     (when (< (:timeline/start %) 8.0) [(get-in % [:take/source :item-id]) k])))

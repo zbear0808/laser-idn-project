@@ -30,16 +30,12 @@
 (defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn- node
-  "The first node matching selector in any window."
   ^Node [selector]
   (first (ui/query-all selector)))
 
 (defn- intensity [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
 
 (defn- open-on-circle!
-  "The cue at [0 0]: Circle with the Intensity effects A and B, then Square
-   with C; Circle and its A selected, in the cue chain editor once A's
-   Amount shows. Returns their ids and items."
   []
   (let [[circle square a b c] (repeatedly 5 random-uuid)
         circle-item {:type :preset :id circle :preset-id :circle :enabled? true
@@ -55,24 +51,16 @@
     {:circle circle :square square :a a :b b :c c :circle-item circle-item :square-item square-item}))
 
 (defn- set-items!
-  "What the cue list sends for the cue's items: a reorder, or a delete.
-   FX thread, so what follows in the same turn is queued behind it."
   [new-items]
   (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items new-items}))
 
 (defn- start-drag!
-  "Start a list drag of effect-id in the item effects list, as a row's
-   drag-detected does (the headless platform can't start a native one),
-   while Circle is first."
   [effect-id]
   (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0] :item-id effect-id
                      :items-path [:chains :cue-chains [0 0] :items 0 :effects]})
   (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
 
 (defn- drop-after!
-  "Drag the list drag's item, effect-id, over the lower half of row and drop
-   it there (after the row's effect), as the platform does: DRAG_ENTERED,
-   DRAG_OVER, DRAG_DROPPED. FX thread."
   [^Node row effect-id]
   (let [db (ui/test-dragboard (list-dnd/drag-content [:item-effects 0 0] effect-id) [TransferMode/MOVE])
         y (- (.getHeight (.getBoundsInLocal row)) 2.0)
@@ -83,14 +71,11 @@
                                        TransferMode/MOVE nil row nil)))))
 
 (defn- type-into!
-  "Type text into field and press Enter (commit-field commits on its
-   action). FX thread."
   [^TextField field text]
   (.setText field text)
   (.fireEvent field (ActionEvent.)))
 
 (defn- bank-button
-  "The effect bank's button for the effect named effect-name."
   ^Button [effect-name]
   (some #(when (= effect-name (.getText ^Labeled %)) %) (ui/query-all ".bank-item-btn")))
 
@@ -121,7 +106,6 @@
         (is (= [c] (effect-ids square)) "Square's as they were")
         (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the add's")))
     (testing "A's Amount, typed, queued behind another reorder"
-      ;; The add selected the new effect: A again, so its Amount shows
       (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id a :mode :single})
       (ui/wait-for! #(some? (node "#param-amount-field")))
       (let [before (undo-depth)
@@ -142,9 +126,6 @@
           scale (bank-button "Scale")
           field (node "#param-amount-field")
           delete (node (str item-effects-list " #chain-delete-selection"))]
-      ;; The cue list's delete of Circle, then Circle's inputs, in one turn:
-      ;; a drop in its effects list, a bank click, A's typed Amount and the
-      ;; list's Delete (A is selected)
       (ui/on-fx-thread #(do (set-items! (filterv (fn [i] (not= circle (:id i))) (items)))
                             (drop-after! b-row a)
                             (.fire ^Button scale)

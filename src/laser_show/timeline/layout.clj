@@ -16,7 +16,6 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
-
 (def metrics
   {:ruler-h 36
    :track-h 36
@@ -34,12 +33,6 @@
 
 (def zoom-bounds {:min 2.0 :max 400.0})
 
-
-;; ============================================================
-;; Rows
-;; ============================================================
-
-
 (defn track-colors
   "{track-id -> hex}: each leaf track's :color, else the palette colour for
    its position among the leaf tracks (depth-first)."
@@ -54,8 +47,6 @@
   (vec (sort-by #(double (or (model/clip-start %) 0.0)) clips)))
 
 (defn- take-rows
-  "The lane rows under leaf track row r, from y: one per take, top to
-   bottom, while its lanes are shown."
   [r takes by-lane y {:keys [take-h row-gap]}]
   (let [t (:id r)]
     (loop [[take & more] takes
@@ -157,12 +148,6 @@
   (let [lp (model/loop-of cue)]
     (+ 16.0 (cond-> (max 16.0 (model/content-end cue)) lp (max (second lp))))))
 
-
-;; ============================================================
-;; Viewport
-;; ============================================================
-
-
 (defn beat->x [{:keys [zoom scroll-beat]} beat]
   (* (- (double beat) (double scroll-beat)) (double zoom)))
 
@@ -234,12 +219,6 @@
                       (:min zoom-bounds) (:max zoom-bounds))
          :scroll-beat 0.0))
 
-
-;; ============================================================
-;; Detail panel
-;; ============================================================
-
-
 (def detail-height-bounds
   "[min max] height of the editor's bottom detail panel, px."
   [160.0 600.0])
@@ -270,16 +249,9 @@
         cap (max h0 (min (double hi) (+ h0 (- (double lanes-h) min-lanes-height))))]
     (clamp (+ h0 (- (double y0) (double y))) lo cap)))
 
-
-;; ============================================================
-;; Ruler and grid
-;; ============================================================
-
-
 (def beats-per-bar 4)
 
 (defn- tick-levels
-  "Spacing (beats) of each tick kind at this zoom, plus which kinds get labels."
   [zoom]
   (let [zoom (double zoom)]
     (cond
@@ -295,13 +267,9 @@
     (if (= 1 in-bar) (str bar) (str bar "." in-bar))))
 
 (def ^:private time-steps
-  "Candidate label spacings in seconds for the time ruler."
   [1 2 5 10 15 30 60 120 300 600 1800 3600])
 
 (defn- time-ticks
-  "Time-mode ticks: labelled every `major` seconds (at least ~70 px apart),
-   minor ticks between, frame ticks at >= 400 px per second.
-   opts: {:bpm :tc-start :fps}. Labels are mm:ss (h:mm:ss past an hour)."
   [view {:keys [bpm tc-start fps]}]
   (let [bpm (double bpm)
         tc-start (double (or tc-start 0.0))
@@ -369,12 +337,6 @@
                                   (str (inc (quot (long b) beats-per-bar)))
                                   (bar-beat-label b)))}))))
           (range first-i (inc last-i)))))
-
-
-;; ============================================================
-;; Hit testing
-;; ============================================================
-
 
 (defn clip-rect
   "[x y w h] of a clip in a row on the canvas (inset so neighbours show a gap)."

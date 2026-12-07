@@ -21,11 +21,7 @@
 
 (def ^:private p4-seeds (walk/seeds "SANITIZE_FUZZ" [20261204]))
 
-
-;; sanitize-frame at 309ba9f1, as it was
-
 (defn- p4-blanked-as-before?
-  "t/blanked? at 309ba9f1."
   [point]
   (let [epsilon 1e-6]
     (not (or (>= (double (point t/R)) epsilon)
@@ -43,7 +39,6 @@
        (p4-good-value-as-before? (get pt t/B))))
 
 (defn- p4-sanitize-as-before
-  "frame-rules/sanitize-frame at 309ba9f1."
   [frame]
   (let [points (if (every? p4-good-point-as-before? frame) (vec frame) (filterv p4-good-point-as-before? frame))
         first-pt (first points)
@@ -54,15 +49,10 @@
       (conj points (first points))
       points)))
 
-
-;; Cases
-
 (defn- p4-pick [^SplittableRandom rng coll]
   (nth coll (.nextInt rng (count coll))))
 
 (defn- p4-value
-  "A coordinate (lo -1.2) or a colour (lo 0): mostly a finite double, else
-   a bad value, a number of another kind, a near-dark colour or an end."
   [^SplittableRandom rng lo]
   (case (.nextInt rng 30)
     0 (p4-pick rng [##NaN ##Inf ##-Inf nil "1" :x])
@@ -71,9 +61,6 @@
     (+ (double lo) (* (- 1.2 (double lo)) (.nextDouble rng)))))
 
 (defn- p4-point
-  "[x y r g b], dark half the time, or now and then another shape: a nil, a
-   map, a list, four values or six, metadata, a vector-of :double, a
-   double array."
   [^SplittableRandom rng]
   (let [dark? (.nextBoolean rng)
         x (p4-value rng -1.2) y (p4-value rng -1.2)
@@ -91,9 +78,6 @@
       [x y r g b])))
 
 (defn- p4-points
-  "n points: p4-point's, the same point twice in a row now and then, and in
-   a long frame, one bad point at a place that crosses a vector's array
-   boundaries (or none)."
   [^SplittableRandom rng n]
   (let [points (loop [acc (transient []) i 0]
                  (if (< i n)
@@ -107,10 +91,6 @@
       points)))
 
 (defn- p4-frame
-  "A frame of 0-12 points mostly, else 30-70 (past a vector's 32-point
-   tail) or 1,000-1,100 (past its first 1,056), with good points only in
-   about a third of the frames. Most are vectors; the rest another
-   collection, or nil."
   [^SplittableRandom rng]
   (let [n (case (.nextInt rng 50)
             0 (+ 30 (.nextInt rng 41))
@@ -133,25 +113,17 @@
       7 (object-array points)
       points)))
 
-
-;; What must hold
-
 (defn- p4-sanitized
-  "What sanitize (today's or the old) gives for frame, or the class of what
-   it throws."
   [sanitize frame]
   (try {:frame (sanitize frame)} (catch Throwable e {:throws (class e)})))
 
 (defn- p4-own-points
-  "The input's points by identity."
   [frame]
   (let [m (IdentityHashMap.)]
     (doseq [p (seq frame)] (.put m p true))
     m))
 
 (defn- p4-differences
-  "How new differs from old, sanitize-frame's results for frame: [] when it
-   doesn't."
   [frame {old :frame old-throws :throws} {new :frame new-throws :throws}]
   (if (or old-throws new-throws)
     (when (not= old-throws new-throws) [[:throws old-throws new-throws]])
@@ -168,9 +140,6 @@
         (conj [:own-points (mapv #(.containsKey own %) old) (mapv #(.containsKey own %) new)])))))
 
 (defn- p4-paths
-  "sanitize-frame's paths for frame, by the old one: all good (kept as a
-   vector), some dropped, a dark point put in front, a lone point doubled,
-   empty, the input given back, or a throw."
   [frame {old :frame old-throws :throws}]
   (if old-throws
     #{:throws}

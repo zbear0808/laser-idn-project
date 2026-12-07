@@ -48,8 +48,6 @@
     :else (str (.getName (class e)) ": " (.getMessage ^Throwable e))))
 
 (defn- record
-  "The key's next entry after a failure at now. :log says what this failure
-   should log, if anything."
   [entry now message]
   (cond
     (nil? entry)

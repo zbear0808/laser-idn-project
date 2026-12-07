@@ -22,15 +22,10 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]))
 
-
 (defn- zone-selector? [fx]
   (= :zone-selector (:effect-id fx)))
 
-;; Rig rows: the projectors and virtual projectors
-
 (defn- all-membership
-  "All is implicit (D-20): an output without :exclude-from-all? is excluded
-   when it didn't list :all, and :all leaves its list."
   [output]
   (let [groups (:zone-groups output)
         all? (boolean (some #{:all} groups))]
@@ -39,8 +34,6 @@
       all? (assoc :zone-groups (u/removev #{:all} groups)))))
 
 (defn- with-stable-ids
-  "Each projector without :stable-id gets one; two with one unit id are
-   settled as a scan settles them (rig/settled-ids)."
   [projectors]
   (let [settled (rig/settled-ids projectors)]
     (reduce-kv (fn [ps id p]
@@ -57,17 +50,11 @@
     (:projectors hardware) (update :projectors #(with-stable-ids (update-vals % all-membership)))
     (:virtual-projectors hardware) (update :virtual-projectors #(update-vals % all-membership))))
 
-
-;; Show rows: the group definitions and what names them
-
 (defn- old-ref
-  "ref re-pointed by smap {old new}."
   [smap ref]
   (if (and (some? ref) (contains? smap ref)) (get smap ref) ref))
 
 (defn- old-effect
-  "A Zone Selector's :target-zone, and its keyframes', re-pointed; inside
-   effect groups too."
   [fx smap]
   (cond
     (chains/group? fx) (u/update-same fx :items (fn [fxs] (u/mapv-same #(old-effect % smap) fxs)))
@@ -83,8 +70,6 @@
     :else fx))
 
 (defn- old-node
-  "An item, group, clip, track or folder: its :zone-group-id, its effects'
-   and its children's re-pointed."
   [node smap]
   (if (map? node)
     (-> node
@@ -94,12 +79,6 @@
     node))
 
 (defn- old-keys
-  "state with the groups smap names re-pointed where shows before zones
-   plan Z4 named them, which routing.refs no longer reads (Z4-Q7 A): a cue's
-   [:destination-zone :zone-group-id], an item's, group's, clip's, track's or
-   folder's :zone-group-id, a Zone Selector's :target-zone (in cues and in
-   the effects grid), a preview cell's :zone-group-id. Z4's rows then make
-   them targets. The same state when nothing names them."
   [state smap]
   (let [cue (fn [c]
               (if (map? c)
@@ -124,7 +103,6 @@
                                                                cells))))))))))
 
 (def ^:private built-ins
-  "The built-in groups that became automatic ones, and their names."
   [[:left :auto/left "Left"] [:right :auto/right "Right"] [:center :auto/center "Center"]])
 
 (defn show-rows
@@ -186,10 +164,6 @@
     (rig-rows hardware)
     hardware))
 
-
-;; Z4's rows: targets (06 §8.3)
-
-
 (defn effects-z4
   "effects without a Zone Selector, inside effect groups too: routing reads
    no raw parameter (spec §2), and one left behind would do nothing. The
@@ -204,19 +178,11 @@
     effects))
 
 (defn- selector-target
-  "The zone an item's Zone Selectors routed it to: the first one on, among
-   its own effects (not inside an effect group), and its :target-zone, as
-   routing read it (zone_effects.clj); nil when it has none."
   [effects]
   (when-let [fx (u/seek #(and (zone-selector? %) (chains/item-enabled? %)) effects)]
     (get-in fx [:params :target-zone])))
 
 (defn- node-z4
-  "An item, group or clip (track? false) or a track or folder (track? true)
-   in Z4's form: its :zone-group-id is its :target, else (an item only) the
-   zone its first Zone Selector on routed it to; the selectors go; its
-   children too. A :target it has stays. The same map when it has nothing
-   to convert."
   [node track?]
   (if-not (map? node)
     node
@@ -255,15 +221,12 @@
         true (u/update-same :tracks #(u/mapv-same (fn [t] (node-z4 t true)) %))))))
 
 (defn- cell-z4
-  "A preview cell as {:target …}: an old {:zone-group-id x} is {:target x};
-   one with both shows its :target, so it keeps that."
   [cell]
   (cond
     (not (map? cell)) cell
     (contains? cell :target) (if (contains? cell :zone-group-id) (dissoc cell :zone-group-id) cell)
     (contains? cell :zone-group-id) (-> cell (assoc :target (:zone-group-id cell)) (dissoc :zone-group-id))
     :else cell))
-
 
 (defn zones-z4
   "Z4's rows on a loaded show (06 §8.3): every cue in Z4's form (cue-z4),

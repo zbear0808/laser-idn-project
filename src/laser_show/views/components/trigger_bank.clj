@@ -9,18 +9,11 @@
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
-  "Shows a behaviour option by its :name, in the list and on the button. A
-   converter rather than cell factories: the button shows the converter's
-   text while its value isn't among the items, as when one render changes
-   both (opening the editor on an effect cell after a cue cell)."
   (proxy [StringConverter] []
     (toString [option] (str (:name option)))
     (fromString [_] nil)))
 
 (defn- behavior-options
-  "The behaviours a binding can have. The trigger path acts only on
-   :momentary; any other behaviour plays the cue the way its own trigger mode
-   says, or toggles the effect cell (events/handlers/triggers.clj)."
   [cell-mode]
   (if (= cell-mode :effects)
     [{:id :follow
@@ -108,7 +101,6 @@
         target-label (if (= cell-mode :effects) "effect" "cue")
         current-target {:type target-type :target [col row]}
         learning? (some? learn)
-        ;; Find triggers that map to this specific cell eagerly
         cell-triggers (into []
                             (keep (fn [[k v]]
                                     (when (and (= (:type v) target-type)
@@ -130,7 +122,6 @@
        :text (str "Map inputs to trigger this " target-label " cell")
        :style-class "label-secondary"}
 
-      ;; Mapped Triggers List
       (if (seq cell-triggers)
         {:fx/type :v-box
          :id "trigger-mapped-list"
@@ -144,7 +135,6 @@
             :style-class "button-secondary"
             :on-action {:event/type :input/clear-cell-triggers
                         :target-action current-target}}])}
-        ;; Empty state
         {:fx/type :label
          :text "No triggers assigned yet"
          :style-class "dialog-placeholder-text"})
@@ -187,7 +177,6 @@
          :id "trigger-learn-button"
          :text "Learn Next Input"
          :style-class "button-primary"
-         ;; The cell, not a behaviour: the handler reads the one shown now
          :on-action {:event/type :input/start-learn
                      :owner :trigger-editor
                      :target-action current-target

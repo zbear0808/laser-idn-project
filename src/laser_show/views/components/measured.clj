@@ -8,8 +8,6 @@
            [javafx.scene.layout Region]))
 
 (defn- track-size!
-  "Keep the local state's :width and :height at the region's size, in whole
-   pixels."
   [^Region region swap-state]
   (let [listener (reify ChangeListener
                    (changed [_ _ _ _]

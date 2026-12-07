@@ -8,8 +8,6 @@
    cell now. Mounted with views.harness on the app's cache, the selectors'
    bodies counted around it."
   (:require [clojure.test :refer [deftest is]]
-            ;; The effects the fixture uses, registered as the app's frame
-            ;; service registers them
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
@@ -24,16 +22,12 @@
             [laser-show.views.harness :as h]))
 
 (def ^:private watched
-  "The selectors under these views that read a whole grid, by key."
   {#'subs/zones-in-use :zones-in-use
    #'subs/map-cycle-running? :map-cycle-running?
    #'subs/map-cycle-state :map-cycle-state
    #'subs/vibe-meter :vibe-meter})
 
 (def ^:private show
-  "A starter show (8 cues, 2 vibes, the Master) with a cue drawing into zone
-   A, so the zone map row shows, a plain effect cell on, and a Map cycle
-   cell on."
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
       (starter/apply-starter-vibes)
@@ -56,13 +50,10 @@
                           :on-set {:event/type :cue-chain/set-item-target :col 2 :row 0 :item-id :probe}}]}
         steps (with-redefs-fn counted
                 #(h/each-render show state/cache-factory root
-                                [;; [1 0], a plain cell: its switch, then an effect's parameter
-                                 (fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
+                                [(fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
                                  (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.2))
-                                 ;; [7 0], a cue of Lines while Shapes plays: a preset's parameter, its name
                                  (fn [s] (assoc-in s [:chains :cue-chains [7 0] :items 0 :params :length] 0.9))
                                  (fn [s] (assoc-in s [:chains :cue-chains [7 0] :name] "Lines end"))
-                                 ;; the Map cycle's own cell switched off: the row shows it
                                  (fn [s] (update-in s [:chains :effect-chains [4 0] :active?] not))]
                                 (fn [step]
                                   (let [selectors @runs]

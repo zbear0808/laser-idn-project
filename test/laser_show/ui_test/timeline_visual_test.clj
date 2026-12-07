@@ -43,7 +43,6 @@
 (defn- cue [] (get-in (state/get-raw-state) [:chains :shows @!show]))
 
 (defn- open-new-show!
-  "A new, empty show (:shows/create), its editor open."
   []
   (let [ids #(set (keys (get-in (state/get-raw-state) [:chains :shows])))
         before (ids)]
@@ -85,25 +84,21 @@
         (events/dispatch! {:event/type :timeline/select-track :show-id @!show :track-id t2})
         (ui/wait-for! #(true? (get-in (cue) [:loop :enabled?])))
         (shot! "02-content")
-        ;; Playing at beat 6.0: app state has the intent, the show clock's tick the position
         (events/write-state! assoc-in [:playback :active-cues [:show @!show]] {:run (random-uuid) :timeline? true})
         (show-time/publish! {:at-ns (System/nanoTime) :playing? true :cues [] :positions {[:show @!show] 6.0}})
         (ui/wait-for! #(= "2.3.1" (ui/node-text "#timeline-readout")))
         (shot! "03-playing")
         (events/write-state! update-in [:playback :active-cues] dissoc [:show @!show])
         (show-time/publish! {:at-ns (System/nanoTime) :playing? false :cues [] :positions {}})
-        ;; The browser opened with the empty timeline; open it if it was closed since
         (when-not (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?])
           (ui/click! (ui/robot) "#timeline-add-content"))
         (shot! "04-drawer")
-        ;; No loop: the timeline stops at its end, shown by the end marker
         (events/dispatch! {:event/type :timeline/toggle-loop :show-id @!show})
         (events/dispatch! {:event/type :timeline/apply-op :show-id @!show :op {:op :set-tempo :bpm 120.0}})
         (ui/wait-for! #(false? (get-in (cue) [:loop :enabled?])))
         (shot! "05-end-marker")
         (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :time})
         (shot! "06-time-ruler")
-        ;; Following MIDI timecode: 00:00:01:00 at 25 fps
         (events/dispatch! {:event/type :timeline/clear-selection :show-id @!show})
         (events/dispatch! {:event/type :timeline/select-track :show-id @!show :track-id nil})
         (events/dispatch! {:event/type :timeline/apply-op :show-id @!show :op {:op :set-chase :source :mtc}})
@@ -116,7 +111,6 @@
         (shot! "07-mtc-chase")
         (mtc/reset-decoder!)
         (events/dispatch! {:event/type :timeline/apply-op :show-id @!show :op {:op :set-chase :source nil}})
-        ;; Effects: two on a clip, one on a track, shown in the bottom panel
         (let [circle (:id (first (:items (cue))))
               fx-def effects/get-effect]
           (events/dispatch! {:event/type :timeline/select-items :show-id @!show :ids #{circle}})

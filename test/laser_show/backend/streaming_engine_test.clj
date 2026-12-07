@@ -13,9 +13,7 @@
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketTimeoutException]
            [java.util.concurrent.locks LockSupport]))
 
-
 (defn- receive-all
-  "Drain datagrams from socket until it is quiet for timeout-ms."
   [^DatagramSocket socket timeout-ms]
   (.setSoTimeout socket timeout-ms)
   (loop [acc []]
@@ -35,7 +33,6 @@
 (deftest close-uses-engine-sequence-test
   (testing "Close packets continue the engine's own sequence and end with IDN-RT close"
     (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      ;; Advance the global counter so a regression to it would be visible
       (dotimes [_ 500] (hello/wrap-channel-message (byte-array 0)))
       (let [engine (se/create-engine "127.0.0.1" (fn [] (t/empty-frame))
                                      :port (.getLocalPort receiver)
@@ -57,7 +54,6 @@
           (is (= hello/CMD_RT_CLOSE (:command rt-close)))
           (is (nil? (:payload rt-close)) "Graceful close is sent without payload"))))))
 
-
 (deftest target-address-resolved-once-test
   (testing "Engine resolves its host once and reuses the address for every packet"
     (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
@@ -77,10 +73,6 @@
         (is (= 1 (count @addresses)) "Same InetAddress instance for every packet")
         (is (>= (count (receive-all receiver 300)) 3))))))
 
-
-;; Behavioral Tests (not testing internal structure)
-
-
 (deftest engine-creation-test
   (testing "Can create engine with frame provider"
     (let [frame-provider (fn [] (t/empty-frame))
@@ -93,8 +85,6 @@
     (let [frame-provider (fn [] (t/empty-frame))
           engine (se/create-engine nil frame-provider)]
       (is (some? engine) "Engine should be created even with nil host")
-      ;; The host validation happens at the multi-engine level
-      ;; when deciding which engines to create and start
       (is (nil? (get-in engine [:driver-config :host])) "Engine should have nil host"))))
 
 (deftest engine-creation-with-blank-host-test
@@ -112,9 +102,6 @@
       (is (map? stats) "Stats should be a map")
       (is (contains? stats :frames-sent) "Stats should include frames-sent")
       (is (zero? (:frames-sent stats)) "Initial frames-sent should be zero"))))
-
-
-;; Pacing and stats (plans/2026-11-16-output-runtime/05@aa01c324 §7)
 
 (def ^:private update-stats #'se/update-stats)
 
@@ -188,7 +175,6 @@
           (is (near? 60.0 (:send-fps s))))))))
 
 (defn- eventually
-  "Wait up to 2 s for (pred) to be true; its last value."
   [pred]
   (let [deadline (+ (System/currentTimeMillis) 2000)]
     (loop []
@@ -223,24 +209,17 @@
               (is (nil? (:fit (se/get-stats engine))))
               (se/stop! engine))))))))
 
-
-;; Paced by the show clock's ticks (plans/2026-11-17-show-clock/02@779b0cf8 §4, §7)
-
 (defn- tick-frame
-  "A frame that shows the tick it was built from: x is (tick mod 1000) / 1000."
   [tick]
   (let [x (/ (double (mod tick 1000)) 1000.0)]
     [[x 0.0 0.0 0.0 0.0] [x 0.5 1.0 1.0 1.0]]))
 
 (defn- tick-provider
-  "The newest tick's frame with its {:tick :at-ns}, as multi-engine builds it;
-   nil before the first tick."
   []
   (when-let [{:keys [tick at-ns]} (show-time/latest)]
     (with-meta (tick-frame tick) {:tick tick :at-ns at-ns})))
 
 (defn- publish!
-  "Publish a tick as the show clock would. Returns its number."
   []
   (:tick (show-time/publish! {:at-ns (System/nanoTime) :playing? true :cues []})))
 
@@ -252,8 +231,6 @@
         (recur)))))
 
 (defn- sent
-  "[[i timestamp-us] …] for the lit frames port sent, in arrival order: i is
-   the frame's tick as an index into published."
   [fake port published]
   (let [index (into {} (map-indexed (fn [i t] [(mod t 1000) i])) published)]
     (into [] (keep (fn [{:keys [samples timestamp]}]
@@ -262,16 +239,11 @@
           (filter (comp #{port} :port) (dac/frames fake)))))
 
 (defn- local-port
-  "The engine's source port, once its streaming thread has opened the session."
   [engine]
   (dac/wait-for! #(some? @(:session engine)) 1000)
   (.getLocalPort ^DatagramSocket (:socket @(:session engine))))
 
 (defn- with-clock-engine
-  "Call (f fake engine port) with an engine paced by show-time/frame-signal,
-   streaming tick-provider's frames to a fake DAC, while no clock thread runs
-   but the signal says one does (the test publishes the ticks). Afterwards the
-   stream is checked against the rules (idn-mock.wire/check)."
   ([f] (with-clock-engine {} f))
   ([{:keys [running? skip] :or {running? true}} f]
    (let [fake (dac/start!)]
@@ -433,7 +405,6 @@
                                              (do (swap! attempts inc)
                                                  (throw (java.net.SocketException. "test: Network is unreachable")))
                                              (apply send-packet-to args)))]
-        ;; The network is gone for 300 ms, so the config can't be there every 250 ms either
         (with-clock-engine {:skip [:sequence :config]}
           (fn [fake engine port]
             (let [a (publish!)]
@@ -446,25 +417,13 @@
               (is (.isAlive ^Thread @(:thread engine))))))))
     (output-errors/clear!)))
 
-
-;; The longest an engine goes between sends (Stream §2.2, Hello §7.2;
-;; plans/2026-12-02-idn-conformance/00-overview.md@40257272, Round 3)
-
 (def ^:private longest-send-gap-ms
-  "The longest an engine may go from one send to the next, by frame rate:
-   3 frame intervals, one interval and 35 ms, or 200 ms, whichever is least.
-   Paced by the show clock, the newest frame goes out again that long after
-   the last send."
   {1 200.0 3 200.0 5 200.0 10 135.0 20 85.0})
 
 (def ^:private own-send-pace-ms
-  "How often an engine pacing itself sends, by frame rate: every frame
-   interval, and every 200 ms below 5 fps, which counts as 5."
   {1 200.0 3 200.0 5 200.0 10 100.0 20 50.0})
 
 (defn- send-gaps-ms
-  "The ms from each frame to the next, by the frames' own timestamps (the
-   engine's clock)."
   [frames]
   (let [ts (mapv :timestamp frames)]
     (mapv #(/ (- (long %2) (long %1)) 1000.0) ts (rest ts))))
@@ -504,7 +463,6 @@
         (try
           (run! se/start! engines)
           (reset! ports (mapv local-port engines))
-          ;; Ticks for 300 ms, then none: the clock-paced engines go on alone
           (let [t0 (System/nanoTime)]
             (doseq [k (range 18)]
               (park-until! (+ t0 (* k 16666667)))
@@ -524,9 +482,7 @@
                 :let [label (str fps " fps, " (if clock? "paced by the clock" "paced by itself"))
                       fs (filterv (comp #{port} :port) (dac/frames fake))
                       gaps (send-gaps-ms fs)
-                      ;; From the last frame to the stop, which has no frame after it
                       tail (when (seq fs) (/ (- (long @ended) (long (:ns (peek fs)))) 1e6))
-                      ;; Once the ticks are long gone: the keepalive, or the engine's own pace
                       steady (send-gaps-ms (filterv #(> (long (:ns %)) (+ (long @ticks-ended) 250000000)) fs))
                       pace ((if clock? longest-send-gap-ms own-send-pace-ms) fps)]]
           (is (<= 4 (count gaps)) (str label ": " (count gaps) " gaps"))
@@ -577,15 +533,10 @@
             (is (empty? found) (pr-str (take 5 found))))
           (dac/stop! fake))))))
 
-
-;; Through a driver (plans/2026-11-19-output-drivers/01@639000ae §1, 02 D1)
-
 (defn- calls-of [kind calls]
   (filterv #(= kind (first %)) calls))
 
 (defn- start-driver-engine!
-  "An engine for the recording driver rec, started: paced by itself, or by
-   show-time/frame-signal with :frame-signal."
   [rec provider & opts]
   (se/start! (apply se/create-driver-engine (:driver rec) {:k 1} provider :id :rec opts)))
 
@@ -621,16 +572,11 @@
     (is (= [:close] (peek @(:calls rec))))))
 
 (defn- tick-of
-  "The tick a frame of tick-frame shows."
   [frame]
   (when-let [[[x]] (seq frame)]
     (Math/round (* 1000.0 (double x)))))
 
 (defn- with-paced-driver-engine
-  "Call (f engine) with an engine for rec paced by show-time/frame-signal,
-   sending tick-provider's frames, while the signal says a clock runs (the
-   test publishes the ticks). opts go to create-driver-engine, e.g. :fps or
-   another :frame-signal."
   ([rec f] (with-paced-driver-engine rec {} f))
   ([rec opts f]
    (show-time/reset-runtime!)
@@ -648,8 +594,6 @@
   (into [] (keep #(some-> (tick-of %) (mod 1000))) @(:frames rec)))
 
 (defn- first-send-at
-  "Index in rec's calls of the first send of tick's frame, nil until that
-   call is recorded (the driver keeps the frame just before it)."
   [rec tick]
   (let [frames @(:frames rec)
         sends (keep-indexed (fn [i [kind]] (when (= :send kind) i)) @(:calls rec))]
@@ -658,11 +602,6 @@
       (nth sends k nil))))
 
 (defn- woken-signal
-  "show-time/frame-signal that also keeps in woken the tick each wake is
-   for: the engine reads the newest tick once per wake, before it asks
-   :ready?. A driver whose :ready? looks at woken is slow for one wake,
-   whatever tick is newest when it is asked (a wake before the first tick
-   is for none)."
   [woken]
   (assoc show-time/frame-signal :tick #(reset! woken ((:tick show-time/frame-signal)))))
 
@@ -675,9 +614,6 @@
                                              (if (and @slow-tick (= @slow-tick @woken-for))
                                                (< 2 (swap! polls inc))
                                                true))})]
-      ;; At 5 fps, the lowest, no keepalive of a (200 ms on) is under way when b is published,
-      ;; and a stalled JVM can't stretch b's polls (about 1 ms) past one interval into a skip
-      ;; (case C)
       (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
         (fn [engine]
           (let [a (publish!)]
@@ -700,8 +636,6 @@
     (let [woken-for (atom nil)
           blocked-tick (atom nil)
           rec (rd/recording-driver {:ready #(not (and @blocked-tick (= @blocked-tick @woken-for)))})]
-      ;; At 5 fps it asks for 200 ms before it skips b, and no keepalive (200 ms on) wakes
-      ;; it for b again while the test looks for a poll
       (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
         (fn [engine]
           (let [a (publish!)]
@@ -778,9 +712,6 @@
         (finally
           (se/stop! engine))))))
 
-
-;; Contract additions from the first third-party add-on (01 §1.1, §1.4; 02 § 1D)
-
 (def ^:private lit-frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
 
 (defn- kinds [calls]
@@ -790,10 +721,6 @@
   (get-in (output-errors/snapshot) [[:engine :rec] :message]))
 
 (defn- check-reopen!
-  "rec's driver throws {:reopen? true} once (from a send or :ready?): the
-   error is reported, the session is closed on output-close-rec with no
-   :on-error and no blanking frame, and it is opened again REOPEN_MS later.
-   Returns the calls."
   [rec failed]
   (let [engine (start-driver-engine! rec (constantly lit-frame))]
     (try
@@ -849,9 +776,6 @@
         (is (= [:close] (peek calls)))))))
 
 (defn- until-cancelled
-  "An :on-open that waits (up to 3 s) until its ctx's :cancelled? says true,
-   then calls (then); records each answer of :cancelled? it saw first and
-   when it saw true."
   [seen then]
   (fn [_ _ {:keys [cancelled?]}]
     (swap! seen conj [:first (cancelled?)])

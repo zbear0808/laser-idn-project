@@ -25,15 +25,12 @@
             [laser-show.output.scan-rate :as scan-rate]))
 
 (def ^:private api-version
-  "The output API the drivers here are checked against."
   1)
 
 (def ^:private transports
-  "What :transport may be. Only used to group drivers in the UI."
   #{:network :usb :other})
 
 (def ^:private field-types
-  "The field spec types (01 §5.4)."
   #{:host :string :int :choice :boolean})
 
 (def ^:private required-keys
@@ -46,14 +43,9 @@
   [:ready? :on-error :discover :describe :status])
 
 (def ^:private !drivers
-  "{driver-id driver}: every registered driver."
   (atom {}))
 
-
-;; Checks
-
 (defn- field-problems
-  "What's wrong with the field spec at index i of :fields."
   [i spec]
   (if-not (map? spec)
     [(str "field " i " is not a map")]
@@ -119,9 +111,6 @@
     (and (map? driver) (keyword? (:id driver)) (not (qualified-keyword? (:id driver))))
     (conj "add-on driver ids must be qualified keywords")))
 
-
-;; The registry
-
 (defn register!
   "Add driver to the registry. Throws an ex-info with :problems when it is
    invalid or its id is taken. Returns driver."
@@ -153,9 +142,6 @@
   []
   (vec (vals @!drivers)))
 
-
-;; Descriptors (pure data for app state)
-
 (defn- descriptor [driver]
   (cond-> {:id (:id driver)
            :name (:name driver)
@@ -173,9 +159,6 @@
    the driver (its ::addon), nil for a built-in."
   []
   (update-vals @!drivers descriptor))
-
-
-;; Projectors
 
 (defn field-defaults
   "{key default} of the field specs that have a :default."
@@ -199,20 +182,12 @@
     (if (map? config) config {})))
 
 (defn- idn-bit-depth
-  "depth when IDN can send it, 8 or 16, else an ex-info with :driver :idn
-   whose message, naming which depth (what: \"colour\" or \"XY\"), is what
-   the projector's card shows (04 #15)."
   [what depth]
   (if (contains? #{8 16} depth)
     depth
     (throw (ex-info (str "IDN " what " bit depth must be 8 or 16, not " (pr-str depth)) {:driver :idn}))))
 
 (defn- idn-config
-  "The config IDN opens with, as multi-engine/create-engine-for-projector
-   builds it: port 7255 and service 0 by default, the channel the service,
-   the output config from :output-config's bit depths (8/16 for a missing
-   one), else output-config/default-config. A depth that isn't 8 or 16
-   throws (idn-bit-depth)."
   [projector]
   (let [service-id (or (:service-id projector) 0)]
     {:host (:host projector)
@@ -249,9 +224,6 @@
 
       :else
       [id (merge (field-defaults (:fields driver)) driver-config)])))
-
-
-;; Fields (01 §5.4), the summary line, the scan rate (pure, over descriptors)
 
 (defn- blank-input? [input]
   (or (nil? input) (and (string? input) (str/blank? input))))
@@ -339,8 +311,6 @@
     (first (remove taken (map #(str base " " %) (iterate inc 1))))))
 
 (defn- summary-values
-  "The :summary? fields' values of config, as text: a :host field followed
-   by a :port is one \"host:port\"."
   [fields config]
   (let [shown (filterv #(and (:summary? %) (some? (get config (:key %)))) fields)]
     (loop [[f & more] shown
@@ -396,9 +366,6 @@
   (clamp-scan-rate descriptor (or (get-in descriptor [:capabilities :scan-rate :default])
                                   stream/DEFAULT_SCAN_RATE)))
 
-
-;; Driver status (:status, 01 §1)
-
 (def ^:const MAX_STATUS_STRING
   "The longest string a driver's :status keeps; longer ones are cut."
   200)
@@ -422,16 +389,10 @@
 (declare plain-edn)
 
 (defn- plain-entries
-  "xs as plain EDN, the ones that aren't dropped, at most
-   MAX_STATUS_ENTRIES."
   [xform xs]
   (into [] (comp xform (remove #{::drop}) (take MAX_STATUS_ENTRIES)) xs))
 
 (defn- plain-edn
-  "x as plain EDN at nesting level depth, or ::drop: nil, booleans,
-   keywords, strings (cut to MAX_STATUS_STRING), finite numbers (a ratio or
-   decimal as a double), and vectors and maps (keyword or string keys) of
-   those, MAX_STATUS_ENTRIES at most, MAX_STATUS_DEPTH deep."
   [x depth]
   (cond
     (or (nil? x) (boolean? x) (keyword? x)) x
@@ -465,9 +426,6 @@
                    (and (map? info) (seq info)) (assoc :info info))]
       (not-empty result))))
 
-
-;; Calling into a driver
-
 (defn with-loader
   "(f) with driver's own classloader (::loader, an add-on's) as the thread's
    context classloader, so Clojure finds the add-on's namespaces; the old
@@ -483,11 +441,6 @@
           (.setContextClassLoader thread old))))
     (f)))
 
-
-;; Built-in drivers
-
-;; IDN (idn/driver.clj)
 (register! idn-driver/driver)
 
-;; LSPS (01 §3)
 (register! lsps/driver)

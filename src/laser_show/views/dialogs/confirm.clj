@@ -21,8 +21,6 @@
             [laser-show.views.dialogs.common :as common]))
 
 (defn- scoped
-  "event with the :review-id of the question it answers, when it is a
-   safety zone's."
   [event review-id]
   (cond-> event (some? review-id) (assoc :review-id review-id)))
 

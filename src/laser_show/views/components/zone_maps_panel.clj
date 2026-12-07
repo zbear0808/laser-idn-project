@@ -19,19 +19,11 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.target-control :as target-control]))
 
-
 (defn- id-text
-  "The part of a map's or a zone's id that names its nodes: :map/odd-even
-   \"odd-even\", :zone/a \"a\"."
   [id]
   (name id))
 
-
-;; The show's default and the zones' names
-
 (defn- show-default
-  "Show default target: where a cue goes when nothing in it, nor its
-   column, says (:zones/set-default-target)."
   [{:keys [fx/context]}]
   {:fx/type :h-box
    :spacing 6
@@ -45,11 +37,6 @@
                :tooltip "Where a cue goes when nothing in it, nor its column, says where"}]})
 
 (defn- zone-labels
-  "A field per zone the tab lists (A, B and the show's), each beside its
-   letters, the one place a named zone's letters show (zones revisions
-   ZV3): its name, applied on Enter or when it loses focus; a blank one
-   takes the name away, and one another zone has is refused
-   (:zones/set-label), the field going back to the name it has."
   [{:keys [fx/context]}]
   (let [labels (fx/sub-ctx context subs/zone-labels)]
     {:fx/type :h-box
@@ -65,12 +52,7 @@
                                  :on-commit (fn [typed] {:event/type :zones/set-label :zone zone :label typed})}]))
                      (fx/sub-ctx context subs/map-zones))}))
 
-
-;; The maps
-
 (defn- map-item
-  "A map in the list: Manual on the manual map while no Map cycle runs
-   (subs/manual-map-marker-id), and whether it is built in."
   [{:keys [map selected? manual?]}]
   {:fx/type :h-box
    :id (str "zone-map-item-" (id-text (:id map)))
@@ -90,7 +72,6 @@
               {:fx/type :label :text (if (:built-in? map) "built-in" "") :style-class ["label-hint"]}]})
 
 (defn- map-list
-  "MAPS, with New map: the built-ins, then yours."
   [{:keys [fx/context]}]
   (let [selected (fx/sub-ctx context subs/selected-zone-map-id)
         manual (fx/sub-ctx context subs/manual-map-marker-id)]
@@ -139,8 +120,6 @@
    :on-action event})
 
 (defn- lanes-row
-  "Lanes: a chip each (All or a group, :lane scope), × to take it out, and
-   + Lane."
   [{:keys [id lanes]}]
   (apply row "Lanes"
          (concat
@@ -161,8 +140,6 @@
             :on-action {:event/type :zone-maps/add-lane :map id}}])))
 
 (defn- past-lanes-row
-  "Past the lanes: where the zones past your map's lanes go (zones
-   revisions ZV2), a chip with Nowhere, All and the groups."
   [{:keys [id past-lanes]}]
   (row "Past the lanes"
        {:fx/type target-control/target-chip
@@ -173,9 +150,6 @@
         :tooltip "Where the zones past the lanes go: nowhere, All or a group"}))
 
 (defn- override-zone-combo
-  "The zone an override is for, by its name: the zones listed, less those
-   another override has. A zone the app refused (the show lock) goes back
-   to the one the override has (applied-value)."
   [{:keys [fx/context id zone ref choices]}]
   (let [names (fx/sub-ctx context subs/names-ctx)]
     {:fx/type applied-value/applied-control
@@ -192,8 +166,6 @@
             :cell-factory {:fx/cell-type :list-cell :describe (fn [z] {:text (targets/zone-name names z)})}}}))
 
 (defn- overrides-row
-  "Overrides: a zone, the group it goes to whatever its lane, ×; and +
-   Override, for the first zone listed without one."
   [{:keys [fx/context id overrides zones]}]
   (let [free (remove #(contains? overrides %) zones)
         names (fx/sub-ctx context subs/names-ctx)]
@@ -220,7 +192,6 @@
               :on-action {:event/type :zone-maps/set-override :map id :zone (first free) :target :all}}]))))
 
 (defn- warnings
-  "What is wrong with the map, one line each."
   [{:keys [fx/context id]}]
   (let [ws (fx/sub-ctx context subs/map-warnings id)]
     {:fx/type :v-box
@@ -236,10 +207,6 @@
                      ws)}))
 
 (defn- switch-text
-  "How the map is chosen (subs/editor-map-switch), under the editor's
-   title: \"Cycle mode · Manual fallback: Unison\" while a Map cycle runs,
-   else \"Manual map: Unison\", with \" · Switch queued\" while a switch
-   waits. Never which map a tick routed by."
   [{:keys [mode manual-name queued?]}]
   (str (if (= :cycle mode)
          (str "Cycle mode · Manual fallback: " manual-name)
@@ -247,9 +214,6 @@
        (when queued? " · Switch queued")))
 
 (defn- map-editor
-  "The selected map: its name, Use now, Duplicate, and for yours Delete;
-   how the map is chosen; its lanes and where the zones past them go,
-   where each zone goes, its overrides and warnings."
   [{:keys [fx/context]}]
   (let [id (fx/sub-ctx context subs/selected-zone-map-id)
         m (fx/sub-ctx context subs/zone-map id)
@@ -317,9 +281,6 @@
        (conj {:fx/type overrides-row :id id :overrides (or (:overrides m) {}) :zones zones})
        true
        (conj {:fx/type warnings :id id}))}))
-
-
-;; The section
 
 (defn zone-maps-panel
   "ZONES AND MAPS: the show's default and the zones' names on one line,

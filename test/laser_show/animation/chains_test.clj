@@ -4,10 +4,6 @@
             [clojure.test :refer [deftest testing is]]
             [laser-show.animation.chains :as chains]))
 
-
-;; Test Data Fixtures
-
-
 (def sample-item-1
   {:id #uuid "00000000-0000-0000-0000-000000000001"
    :effect-id :scale
@@ -61,10 +57,6 @@
 (def sample-chain
   [sample-item-1 sample-group sample-item-3])
 
-
-;; Deep Copy Tests
-
-
 (deftest deep-copy-item-test
   (testing "generates new UUID for leaf item"
     (let [original sample-item-1
@@ -77,26 +69,20 @@
   (testing "generates new UUIDs for group and all children"
     (let [original sample-group
           copied (chains/deep-copy-item original)]
-      ;; Group itself has new ID
       (is (not= (:id original) (:id copied)))
-      ;; All children have new IDs
       (is (not= (get-in original [:items 0 :id])
                 (get-in copied [:items 0 :id])))
       (is (not= (get-in original [:items 1 :id])
                 (get-in copied [:items 1 :id])))
-      ;; Content preserved
       (is (= (:name original) (:name copied)))
       (is (= (count (:items original)) (count (:items copied))))))
 
   (testing "generates new UUIDs for deeply nested groups"
     (let [original nested-group
           copied (chains/deep-copy-item original)]
-      ;; Outer group has new ID
       (is (not= (:id original) (:id copied)))
-      ;; Inner group has new ID
       (is (not= (get-in original [:items 0 :id])
                 (get-in copied [:items 0 :id])))
-      ;; Item inside inner group has new ID
       (is (not= (get-in original [:items 0 :items 0 :id])
                 (get-in copied [:items 0 :items 0 :id]))))))
 
@@ -105,16 +91,12 @@
     (let [originals [sample-item-1 sample-item-2 sample-item-3]
           copied (chains/deep-copy-items originals)]
       (is (= 3 (count copied)))
-      ;; All have new IDs
       (doseq [[orig copy] (map vector originals copied)]
         (is (not= (:id orig) (:id copy)))
         (is (= (:effect-id orig) (:effect-id copy))))))
 
   (testing "handles empty vector"
     (is (= [] (chains/deep-copy-items [])))))
-
-
-
 
 (deftest find-path-by-id-test
   (testing "finds top-level item"
@@ -124,7 +106,6 @@
 
   (testing "finds nested item"
     (let [chain sample-chain
-          ;; Item inside the group at index 1
           nested-id (get-in chain [1 :items 0 :id])
           path (chains/find-path-by-id chain nested-id)]
       (is (= [1 :items 0] path))))
@@ -133,10 +114,6 @@
     (let [chain sample-chain
           path (chains/find-path-by-id chain (random-uuid))]
       (is (nil? path)))))
-
-
-;; Group Operations Tests
-
 
 (deftest create-group-test
   (testing "creates group with default options"
@@ -154,10 +131,6 @@
       (is (= "Custom" (:name group)))
       (is (true? (:collapsed? group)))
       (is (= 2 (count (:items group)))))))
-
-
-;; Nesting Depth Tests
-
 
 (deftest nesting-depth-test
   (testing "returns 0 for flat chain"
@@ -183,10 +156,6 @@
   (testing "disallows group beyond max depth"
     (is (false? (chains/can-add-group-at-path? [] [0 :items 0 :items 0 :items 0 :items])))))
 
-
-;; Collect Descendant IDs Tests
-
-
 (deftest collect-descendant-ids-test
   (testing "returns nil for non-group item"
     (is (nil? (chains/collect-descendant-ids sample-item-1))))
@@ -200,26 +169,20 @@
 
   (testing "returns child IDs for group with leaf children"
     (let [result (chains/collect-descendant-ids sample-group)]
-      ;; sample-group has sample-item-4 and sample-item-5
       (is (= 2 (count result)))
       (is (contains? result (:id sample-item-4)))
       (is (contains? result (:id sample-item-5)))
-      ;; Does NOT include the group's own ID
       (is (not (contains? result (:id sample-group))))))
 
   (testing "returns all descendant IDs for nested groups"
     (let [result (chains/collect-descendant-ids nested-group)]
-      ;; nested-group has: inner-group{sample-item-3}, sample-item-1
-      ;; Should include: inner-group ID, sample-item-3 ID, sample-item-1 ID
       (is (= 3 (count result)))
-      (is (contains? result #uuid "00000000-0000-0000-0000-000000000011")) ; inner group
+      (is (contains? result #uuid "00000000-0000-0000-0000-000000000011"))
       (is (contains? result (:id sample-item-3)))
       (is (contains? result (:id sample-item-1)))
-      ;; Does NOT include the outer group's own ID
       (is (not (contains? result (:id nested-group))))))
 
   (testing "returns all descendant IDs for deeply nested empty groups"
-    ;; group-a{group-b{group-c{}}} - 3 levels of empty nesting
     (let [group-c {:id #uuid "00000000-0000-0000-0000-0000000000c0"
                    :type :group
                    :name "Group C (empty)"
@@ -233,15 +196,12 @@
                    :name "Group A"
                    :items [group-b]}
           result (chains/collect-descendant-ids group-a)]
-      ;; Should include group-b and group-c IDs
       (is (= 2 (count result)))
       (is (contains? result (:id group-b)))
       (is (contains? result (:id group-c)))
-      ;; Does NOT include the root group's own ID
       (is (not (contains? result (:id group-a))))))
 
   (testing "returns all descendant IDs for groups containing only groups"
-    ;; outer{middle-a{}, middle-b{inner{}}} - groups containing only groups
     (let [inner {:id #uuid "00000000-0000-0000-0000-000000000031"
                  :type :group
                  :name "Inner"
@@ -259,16 +219,13 @@
                  :name "Outer"
                  :items [middle-a middle-b]}
           result (chains/collect-descendant-ids outer)]
-      ;; Should include middle-a, middle-b, and inner IDs
       (is (= 3 (count result)))
       (is (contains? result (:id middle-a)))
       (is (contains? result (:id middle-b)))
       (is (contains? result (:id inner)))
-      ;; Does NOT include the root group's own ID
       (is (not (contains? result (:id outer))))))
 
   (testing "returns all descendant IDs for mixed groups and items"
-    ;; root{group-a{item-1, group-b{item-2}}, item-3}
     (let [item-1 {:id #uuid "00000000-0000-0000-0000-000000000041"
                   :effect-id :scale}
           item-2 {:id #uuid "00000000-0000-0000-0000-000000000042"
@@ -288,19 +245,13 @@
                 :name "Root"
                 :items [group-a item-3]}
           result (chains/collect-descendant-ids root)]
-      ;; Should include all 5 descendants: group-a, item-1, group-b, item-2, item-3
       (is (= 5 (count result)))
       (is (contains? result (:id group-a)))
       (is (contains? result (:id item-1)))
       (is (contains? result (:id group-b)))
       (is (contains? result (:id item-2)))
       (is (contains? result (:id item-3)))
-      ;; Does NOT include the root group's own ID
       (is (not (contains? result (:id root)))))))
-
-
-;; fresh-ids (keyboard plan Phase 4, Step 4b)
-
 
 (def ^:private t1 #uuid "00000000-0000-0000-0000-0000000000f1")
 (def ^:private c1 #uuid "00000000-0000-0000-0000-0000000000c1")
@@ -313,7 +264,6 @@
    :destination-zone {:zone-group-id :all}})
 
 (defn- all-ids
-  "Every :id in x, at any depth."
   [x]
   (->> (tree-seq coll? seq x)
        (keep #(when (map? %) (:id %)))
@@ -359,9 +309,6 @@
     (is (uuid? (:id (chains/deep-copy-item {:effect-id :scale}))) "an item without an id gets one")
     (is (uuid? (:id (chains/deep-copy-item {:id :a :preset-id :circle}))) "and one with a keyword id a uuid, as before")))
 
-
-;; What an effects cell stores, on or off (plans/2026-11-23-cljfx-reactivity/11@385b6bac)
-
 (def ^:private stored-pattern
   {:id #uuid "00000000-0000-0000-0000-000000000032"
    :effect-id :zone-pattern
@@ -369,8 +316,6 @@
    :params {:style :chase}})
 
 (def ^:private disabled-tree
-  "A zone pattern and a scale in a disabled group, inside a group (plan 11
-   §7's fourth cell)."
   [{:id #uuid "00000000-0000-0000-0000-000000000030"
     :type :group
     :name "Outer"

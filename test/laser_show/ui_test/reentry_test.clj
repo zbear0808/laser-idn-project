@@ -26,7 +26,6 @@
                                                            (.getName (Thread/currentThread))
                                                            event])
                                       (handle event))]
-      ;; Nothing to stream: the output runtime still publishes that it's on
       (events/dispatch! {:event/type :idn/start-multi-streaming})
       (ui/wait-for! #(status-handled? (comp false? :pending? :status)))
       (events/dispatch! {:event/type :idn/stop-multi-streaming})

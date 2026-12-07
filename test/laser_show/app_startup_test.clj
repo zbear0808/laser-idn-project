@@ -16,7 +16,6 @@
   (persistent/default-show-state (domains/build-initial-state)))
 
 (defn- saved-show
-  "A show with a tempo of its own, written to path."
   [path]
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:timing :bpm] 97.0)

@@ -27,16 +27,12 @@
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] (into [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a))] color)))
         (range n)))
 
-(def ^:private A "Circle A: 33 points." (circle 33 [0.0 0.0 1.0]))
-(def ^:private B "Circle B: 20 points." (circle 20 [1.0 0.0 0.0]))
+(def ^:private A (circle 33 [0.0 0.0 1.0]))
+(def ^:private B (circle 20 [1.0 0.0 0.0]))
 
 (defn- join [& fs] (frames/concatenate-frames (vec fs)))
 
-
-;; The fold (spec 01 §3)
-
 (defn- expected-fold
-  "Spec 01 §3 for E = p1 … pn and the middle policy."
   [n middle]
   (let [ks (range 1 (inc n))
         odd (whole (take-nth 2 ks))
@@ -70,9 +66,6 @@
         (is (every? #(= (whole [%]) (rig/resolve-ref r (rig/laser-ref (rigs/pid %)))) (range 1 (inc n))) "each laser's own")
         (is (= (vec (range n)) (mapv #(get-in r [:outputs (rigs/pid %) :index]) (range 1 (inc n)))) "each laser's place in E")))))
 
-
-;; Composition (spec 01 §6, zones revisions ZV1)
-
 (defn- pick [^java.util.Random rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- random-frame [^java.util.Random rng]
@@ -81,10 +74,6 @@
                           (if (< (.nextDouble rng) 0.8) (pick rng [[1.0 0.0 0.0] [0.0 1.0 0.0] [0.0 0.0 1.0]]) [0.0 0.0 0.0])))))
 
 (defn- scale-world
-  "A rig of n lasers, a built-in map (Each laser too), and 1-3 cues of
-   frames by key, from rng: keys over All, the automatic groups, zones A to
-   F, the groups, a few lasers' own refs, and unions of them; pictures from
-   a small pool, so some keys share one object."
   [^java.util.Random rng n]
   (let [state (rigs/rig-state n
                               :middle (pick rng [:split :both :left :right :none])
@@ -105,10 +94,6 @@
                   {:cell [c 0] :zone-frames (into {} (repeatedly (inc (.nextInt rng 5)) #(vector (key-of) (pick rng pool))))}))}))
 
 (defn- composition-problem
-  "What is wrong with what a laser of the world draws, or nil: more than
-   two halves; a picture twice in one region, or whole and in a half; or
-   points other than each picture once in each region it is in, plus 2 per
-   join."
   [{:keys [state map-id cues]}]
   (let [r (routing-on state map-id)
         ids (fn [fs] (map #(System/identityHashCode %) fs))]
@@ -132,21 +117,17 @@
           (sort (keys (:outputs r))))))
 
 (defn- world-entries
-  "A world's cues as walk/shrink's steps: [cell key picture] each."
   [{:keys [cues]}]
   (vec (for [{:keys [cell zone-frames]} cues
              [k frame] zone-frames]
          [cell k frame])))
 
 (defn- with-entries
-  "world with the cues entries (world-entries) make, in cell order."
   [world entries]
   (assoc world :cues (vec (for [[cell es] (sort-by key (group-by first entries))]
                             {:cell cell :zone-frames (into {} (map (fn [[_ k frame]] [k frame])) es)}))))
 
 (defn- rig-text
-  "What a failure prints of a world's rig: [:rig], and each laser's
-   switches, groups and safety limit."
   [state]
   (pr-str {:rig (:rig state)
            :projectors (into (sorted-map) (update-vals (:projectors state) #(select-keys % [:enabled? :exclude-from-all? :zone-groups :safety])))}))
@@ -169,9 +150,6 @@
                             "\nShrunk: " shrunk "\nShrunk cues: " (pr-str (:cues (with-entries world steps)))))
               (str "seed " seed ", " n " lasers: " problem)))))))
 
-
-;; A big rig shares a few zones (Q-ZV7, §7.4)
-
 (deftest shared-zones-at-100-lasers-test
   (let [state (rigs/shared-rig)
         r (routing-on state rigs/shared-map-id)
@@ -193,9 +171,6 @@
       (is (= A (draws {:zone/a A :zone/b A} 43)))
       (is (= 33 (count (draws {:zone/a A :zone/b A} 43)))))))
 
-
-;; The cue warnings (spec 01 §8)
-
 (deftest cue-warnings-at-100-lasers-test
   (let [heavy (circle 2000 [1.0 1.0 1.0])
         state (assoc-in (rigs/rig-state 100) [:projectors :p37 :scan-rate] 12000)
@@ -209,9 +184,6 @@
     (testing "on the shared rig, the first laser of a zone's group"
       (is (= :p71 (:projector (warnings (rigs/shared-rig) rigs/shared-map-id {:zone/c heavy})))))
     (is (nil? (warnings state :map/left-right {:all (circle 500 [1.0 1.0 1.0])})) "a light cue: none")))
-
-
-;; The Each laser map (Q-ZV4 A)
 
 (deftest each-laser-map-lanes-test
   (let [each (zone-maps/map-by-id {} :map/each-laser)

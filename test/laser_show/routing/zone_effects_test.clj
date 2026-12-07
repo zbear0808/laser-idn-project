@@ -7,9 +7,6 @@
             [laser-show.routing.zone-effects :as zone-effects]
             [laser-show.animation.effects.zone :as zone]))
 
-
-;; evaluate-zone tests
-
 (deftest evaluate-zone-test
   (testing "Simple keyword target returns that keyword"
     (is (= :left (zone/evaluate-zone {:target-zone :left})))
@@ -17,10 +14,6 @@
 
   (testing "Missing target-zone defaults to :all"
     (is (= :all (zone/evaluate-zone {})))))
-
-
-;; Debug Logging Tests
-
 
 (deftest log-once-is-lazy-test
   (testing "log-once does not evaluate key or message when debug is off"

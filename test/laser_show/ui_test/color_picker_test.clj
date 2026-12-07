@@ -31,20 +31,15 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- pick!
-  "What a click on a square of the picker's palette does
-   (javafx.scene.control.skin.ColorPalette): set its value, then fire its
-   action. FX thread."
   [^ColorPicker picker ^Color color]
   (.setValue picker color)
   (.fireEvent picker (ActionEvent.)))
 
 (defn- shown
-  "The colour picker shows now."
   ^Color [^ColorPicker picker]
   (ui/on-fx-thread #(.getValue picker)))
 
 (defn- java-objects
-  "The JavaFX objects anywhere in x: none in plain data."
   [x]
   (let [found (atom [])]
     (walk/postwalk #(do (when (and (some? %) (.startsWith (.getName (class %)) "javafx.")) (swap! found conj %)) %) x)
@@ -52,15 +47,11 @@
 
 (def ^:private white {:red 1.0 :green 1.0 :blue 1.0})
 
-
-;; The picker on its own: nothing applies what it sends
-
 (deftest picker-sends-a-plain-colour-and-shows-what-applies-test
   (let [sent (atom [])
         attached (applied-value/attached-count)
         template {:event/type :test/set-color :domain :effect-chains :entity-key [0 0] :effect-path [0]}
         desc {:fx/type param-controls/color-picker :id "test-picker" :current-params white :event template}]
-    ;; The app gets nothing: whatever the picker sends is the only edit
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
       (let [component (ui/on-fx-thread #(fx/create-component desc))
             ^ColorPicker picker (fx/instance component)
@@ -81,7 +72,6 @@
             (Thread/sleep (+ applied-value/settle-ms 200))
             (is (= Color/BLUE (shown picker)) "not put back while it is open")
             (is (= [] @sent))
-            ;; Use in the custom colour dialog: the action, then the popup closes
             (ui/on-fx-thread #(do (.fireEvent picker (ActionEvent.)) (.hide picker)))
             (is (= [(assoc template :color [0.0 0.0 1.0])] @sent) "its colour, once")
             (is (ui/wait-for! #(= Color/WHITE (shown picker))) "then, closed, the colour that applies"))
@@ -90,11 +80,7 @@
                                   (fx/delete-component component)))))
         (is (= attached (applied-value/attached-count)) "its listener and timer went with it")))))
 
-
-;; The Set Color effect's picker, in the effect chain editor
-
 (defn- picker
-  "The Set Color effect's colour picker, in the open editor."
   ^ColorPicker []
   (first (ui/query-all "#set-color-picker")))
 
@@ -103,8 +89,6 @@
 (defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn- open-set-color!
-  "Effects cell [0 0] with fx, a Set Color, its one effect, in the effect
-   chain editor (selected as it opens), once its picker shows."
   [fx]
   (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [fx]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
@@ -129,9 +113,6 @@
       (is (ui/wait-for! #(and (= white (stored)) (= Color/WHITE (shown (picker)))))))))
 
 (deftest set-color-editor-shows-a-modulator-that-is-off-test
-  ;; Follow-up N3: a channel's modulator that is off leaves the editor
-  ;; visual; its swatch and its picker show the modulator's static value
-  ;; (rendering it used to throw)
   (open-set-color! {:id (random-uuid) :effect-id :set-color :enabled? true
                     :params {:red {:type :sine :active? false :min 0.0 :max 1.0 :period 1.0 :value 0.25}
                              :green 1.0 :blue 1.0}})
@@ -151,8 +132,6 @@
     (is (= white (stored)) "the effect's own colour stays")))
 
 (deftest unapplied-pick-shows-the-colour-that-applies-test
-  ;; No colour picker is one the show lock refuses (a zone pattern has no
-  ;; colour): a colour edit that changes nothing stands in for a refusal
   (open-set-color! {:id (random-uuid) :effect-id :set-color :enabled? true :params white})
   (with-redefs [params/handle-update-color-param (fn [state _config _event] state)]
     (ui/on-fx-thread #(pick! (picker) Color/BLUE))
@@ -161,10 +140,6 @@
     (is (= white (stored)))))
 
 (deftest pick-queued-behind-a-reorder-colours-its-own-effect-test
-  ;; Follow-up N2: a colour edit names its effect by its instance. Picked
-  ;; for A, and queued behind a reorder that puts B in A's place, it colours
-  ;; A where A is now and leaves B white; the same in keyframe mode, A's
-  ;; selected keyframe
   (doseq [[what keyframes] [["the effect's own colour" nil]
                             ["the selected keyframe's" {:enabled? true :driver :time :period 4.0 :time-unit :beats
                                                         :loop-mode :loop :selected-keyframe 1
@@ -183,8 +158,6 @@
                                   (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
         (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
         (ui/wait-for! #(some? (picker)))
-        ;; The reorder the chain list sends, then a pick on A's picker, in one
-        ;; FX turn: the pick's event is the one rendered while A was first
         (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [0 0]
                                                  :items [(set-color b) (set-color a)]})
                               (pick! (picker) Color/RED)))

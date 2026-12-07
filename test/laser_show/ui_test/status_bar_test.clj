@@ -42,9 +42,6 @@
     (is (nil? (get-in (state/get-raw-state) [:ui :notice])))))
 
 (deftest a-press-whose-handler-fails-says-so-test
-  ;; Improvement review 2026-12-03, 02 #8: mid-show, a press that does
-  ;; nothing must say why to look in the log. Strict events off, as in the
-  ;; app; the runner turns them on for every test
   (strict/with-strict-events false
     (fn []
       (let [robot (ui/robot)
@@ -61,9 +58,6 @@
           (ui/assert-text! "#status-playing" "A2 square"))))))
 
 (deftest notice-goes-by-itself-after-6-s-test
-  ;; notice-ms (6 s, which ui-handlers-test checks) is cut to 1.5 s for the
-  ;; first notice and 2 s for the second, so the second's timer still ends
-  ;; last; the hook sees each clear as it's handled, so no timer is slept out
   (let [clears (atom [])
         handle ui-handlers/handle
         notice #(get-in (state/get-raw-state) [:ui :notice])

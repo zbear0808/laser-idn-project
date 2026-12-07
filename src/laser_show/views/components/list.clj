@@ -43,18 +43,7 @@
    [laser-show.views.keys :as keys])
   (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
 
-
-;; The list's command address: which list a key, click or drop is for,
-;; {:component-id :items-path :on-change-event :on-change-params}. It is the
-;; list editor's :user-data, which each render sets. The listeners are
-;; installed once, on nodes a later render can give to another list (the
-;; Effects editor shows another cell in the same nodes, the item effects
-;; list another preset's effects), so they read it when the input comes
-;; (reactivity plan 04).
-
 (defn- list-address
-  "The command address of the list editor node is in, or is: as the last
-   render set it. nil when node is in no list."
   [^javafx.scene.Node node]
   (loop [^javafx.scene.Node n node]
     (when n
@@ -62,28 +51,17 @@
           (recur (.getParent n))))))
 
 (defn- event-address
-  "The command address of the list the source of e is in when e comes."
   [^javafx.event.Event e]
   (let [source (.getSource e)]
     (when (instance? javafx.scene.Node source)
       (list-address source))))
 
-
-;; JavaFX Event Handler Helper
-
 (defn- on-fx-event
-  "Create a JavaFX EventHandler from a Clojure function."
   [f]
   (reify javafx.event.EventHandler
     (handle [_ event] (f event))))
 
-
-;; Selection Logic (Event Dispatching)
-
 (defn- handle-selection!
-  "Handle selection based on click modifiers.
-   Dispatches selection event to handler to resolve directly from application state.
-   Supports single click, Ctrl+click toggle, Shift+click range, and Ctrl+Shift+click range add."
   [component-id item-id ctrl? shift? items-path]
   (let [mode (cond
                (and ctrl? shift?) :ctrl-shift
@@ -95,24 +73,16 @@
                :event/type :list/select-item))))
 
 (defn- select-all!
-  "Select all items in the component by delegating to event handler with items-path."
   [component-id items-path]
   (events/dispatch! (u/->map& component-id items-path
                               :event/type :list/select-all)))
 
 (defn- clear-selection!
-  "Clear selection and cancel rename."
   [component-id]
   (events/dispatch! {:event/type :list/clear-selection
                      :component-id component-id}))
 
-
-;; Item Operations - All dispatch events to handlers/list.clj
-;; Handlers read items from state using :items-path to avoid stale closures.
-;; Each takes the list's command address (list-address).
-
 (defn- dispatch-delete-selected!
-  "Dispatch :list/delete-selected event."
   [address]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/delete-selected
@@ -122,7 +92,6 @@
                        :on-change-params on-change-params})))
 
 (defn- dispatch-copy-selected!
-  "Dispatch :list/copy-selected event."
   [address]
   (let [{:keys [component-id items-path]} address]
     (events/dispatch! {:event/type :list/copy-selected
@@ -130,7 +99,6 @@
                        :items-path items-path})))
 
 (defn- dispatch-cut-selected!
-  "Dispatch :list/cut-selected event: copy and delete in one step."
   [address]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/cut-selected
@@ -140,7 +108,6 @@
                        :on-change-params on-change-params})))
 
 (defn- dispatch-paste-items!
-  "Dispatch :list/paste-items event."
   [address]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/paste-items
@@ -149,11 +116,7 @@
                        :on-change-event on-change-event
                        :on-change-params on-change-params})))
 
-
-;; Group Operations - All dispatch events to handlers/list.clj
-
 (defn- dispatch-create-empty-group!
-  "Dispatch :list/create-empty-group event."
   [address]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/create-empty-group
@@ -163,7 +126,6 @@
                        :on-change-params on-change-params})))
 
 (defn- dispatch-group-selected!
-  "Dispatch :list/group-selected event."
   [address]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/group-selected
@@ -173,7 +135,6 @@
                        :on-change-params on-change-params})))
 
 (defn- dispatch-ungroup!
-  "Dispatch :list/ungroup event."
   [address group-id]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/ungroup
@@ -184,7 +145,6 @@
                        :on-change-params on-change-params})))
 
 (defn- dispatch-toggle-collapse!
-  "Dispatch :list/toggle-collapse event."
   [address group-id]
   (let [{:keys [items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/toggle-collapse
@@ -193,23 +153,17 @@
                        :on-change-event on-change-event
                        :on-change-params on-change-params})))
 
-
-;; Rename Operations (Event Dispatching)
-
 (defn- start-rename!
-  "Enter rename mode for an item."
   [component-id item-id]
   (events/dispatch! (u/->map& component-id item-id
                               :event/type :list/start-rename)))
 
 (defn- cancel-rename!
-  "Cancel rename mode."
   [component-id]
   (events/dispatch! {:event/type :list/cancel-rename
                      :component-id component-id}))
 
 (defn- dispatch-commit-rename!
-  "Dispatch :list/commit-rename event."
   [address item-id new-name]
   (let [{:keys [component-id items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/commit-rename
@@ -221,7 +175,6 @@
                        :on-change-params on-change-params})))
 
 (defn- dispatch-set-enabled!
-  "Dispatch :list/set-enabled event."
   [address item-id enabled?]
   (let [{:keys [items-path on-change-event on-change-params]} address]
     (events/dispatch! {:event/type :list/set-enabled
@@ -231,20 +184,14 @@
                        :on-change-event on-change-event
                        :on-change-params on-change-params})))
 
-
-;; Helper Functions
-
 (def ^:private max-depth-class
-  "Maximum nesting level for CSS classes."
   3)
 
 (defn- depth->class
-  "Returns the depth capped at max-depth-class for CSS classes."
   [depth]
   (min depth max-depth-class))
 
 (defn- request-list-focus!
-  "Walk up the parent chain to find the focusable list container and request focus on it."
   [^javafx.scene.Node node]
   (loop [current (.getParent node)]
     (when current
@@ -252,12 +199,7 @@
         (.requestFocus current)
         (recur (.getParent current))))))
 
-
-;; Style Class Builders
-
 (defn- build-style-classes
-  "Build a vector of style classes from a base class and conditional modifiers.
-   modifiers is a sequence of [condition class-to-add] pairs."
   [base-classes modifiers]
   (reduce (fn [classes [condition class-str]]
             (if condition
@@ -267,7 +209,6 @@
           modifiers))
 
 (defn- group-header-style-classes
-  "Build style class vector for group header based on state."
   [{:keys [depth selected? dragging? drop-before? drop-into? drop-after? effectively-disabled?]}]
   (let [d (depth->class depth)]
     (build-style-classes
@@ -280,7 +221,6 @@
       [effectively-disabled? "group-header-disabled"]])))
 
 (defn- group-name-style-classes
-  "Build style class vector for group name label based on state."
   [{:keys [depth selected? effectively-disabled?]}]
   (build-style-classes
    ["group-name-label"]
@@ -290,7 +230,6 @@
     [effectively-disabled? "group-name-disabled"]]))
 
 (defn- list-item-style-classes
-  "Build style class vector for list item based on state."
   [{:keys [depth selected? dragging? drop-target? drop-position effectively-disabled?]}]
   (build-style-classes
    ["chain-item" (str "item-indent-" (depth->class depth))]
@@ -301,22 +240,13 @@
     [effectively-disabled? "chain-item-disabled"]]))
 
 (defn- list-item-name-style-classes
-  "Build style class vector for list item name label based on state."
   [{:keys [selected? effectively-disabled?]}]
   (build-style-classes
    ["chain-item-name"]
    [[selected? "chain-item-name-selected"]
     [effectively-disabled? "chain-item-name-disabled"]]))
 
-
-;; Shared UI Helpers - Click Handler
-
 (defn- select-for-menu!
-  "Before item-id's row shows its menu, or on a right-click: the item
-   selected for the menu and the keys after it, unless the selection has it
-   (a right-click in a multi-selection keeps it; :mode :context, decided by
-   the selection when it's handled), and the focus on the list, as a click
-   gives it."
   [^javafx.scene.Node node item-id]
   (when-let [{:keys [component-id items-path]} (list-address node)]
     (events/dispatch! (u/->map& component-id item-id items-path
@@ -325,19 +255,10 @@
     (request-list-focus! node)))
 
 (defn- setup-click-handler!
-  "Setup click handler on a node for selection and double-click rename, in
-   the list the node is in when the click comes (list-address). The row's
-   menu asked for selects the row first (select-for-menu!): the menu opens
-   on the press on macOS and Linux, and its window can take the release,
-   so the row may get no click (follow-up B1)."
   [^javafx.scene.Node node item-id]
-  (let [;; This press asked for the row's menu: its click, if one comes,
-        ;; changes nothing more (macOS's Control-click would toggle the row
-        ;; off again)
-        menu-press? (volatile! false)]
+  (let [menu-press? (volatile! false)]
     (.addEventFilter node MouseEvent/MOUSE_PRESSED
                      (on-fx-event (fn [_] (vreset! menu-press? false))))
-    ;; It comes here before the label hosting the row's menu shows it
     (.addEventHandler node ContextMenuEvent/CONTEXT_MENU_REQUESTED
                       (on-fx-event (fn [_]
                                      (vreset! menu-press? true)
@@ -359,17 +280,10 @@
                                    (request-list-focus! node)
                                    (.consume event))
 
-                                 ;; Where the menu comes after the click (Windows)
                                  (= button MouseButton/SECONDARY)
                                  (select-for-menu! node item-id)))))))))
 
-
-;; The toolbars' buttons: each acts on the list it is in when it's clicked
-;; (event-address), with one handler the same every render
-
 (defn- list-action
-  "An :on-action handler doing (dispatch! address) for the list its button
-   is in when it's clicked."
   [dispatch!]
   (fn [e]
     (when-let [address (event-address e)]
@@ -383,25 +297,16 @@
 (def ^:private group-action (list-action dispatch-group-selected!))
 
 (defn- enable-action
-  "The :on-action of item-id's On box: the item on or off as the box is
-   now, in the list it is in then."
   [item-id]
   (fn [^javafx.event.ActionEvent e]
     (when-let [address (event-address e)]
       (dispatch-set-enabled! address item-id (.isSelected ^javafx.scene.control.CheckBox (.getSource e))))))
 
-
-;; Shared UI Helpers - Rename Text Field
-
 (defn- cancel-rename-in!
-  "Cancel rename mode in the list node is in, if it is in one."
   [node]
   (some-> (list-address node) :component-id cancel-rename!))
 
 (defn- rename-text-field
-  "A text field for inline renaming, focused with its text selected. Its
-   Enter, Escape and losing the focus act on the list it is in then
-   (list-address)."
   [{:keys [item-id current-name style-class]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.control.TextField node]
@@ -425,23 +330,13 @@
                             (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
                               (cancel-rename-in! (.getSource e))))}})
 
-
-;; Labels and menus: a function, or [f & args], a top-level function and
-;; plain data, which stays equal from render to render as a closure made in
-;; a render doesn't (reactivity plan 34)
-
 (defn- call-spec
-  "(f x) for spec f, a function; for [f & args], (apply f (conj args x))."
   [spec x]
   (if (vector? spec)
     (apply (first spec) (conj (subvec spec 1) x))
     (spec x)))
 
 (defn- row-text
-  "What item's row says, from labels (the list editor's label props): a
-   group's :get-group-label, else its name; an item's :get-item-label, else
-   its :name, its registry entry's (:item-registry-fn of its :item-id-key)
-   or :fallback-label."
   [{:keys [get-item-label get-group-label item-id-key item-registry-fn fallback-label]} item]
   (if (chains/group? item)
     (if get-group-label (call-spec get-group-label item) (or (:name item) "Group"))
@@ -452,14 +347,7 @@
                                              fallback-label)
       :else (or (:name item) fallback-label))))
 
-
-;; A row's ui state: the list's selection, drag and rename as far as they
-;; concern the row and, for a group, the rows inside it, so a change for
-;; another row leaves its description as it was
-
 (defn- list-ui
-  "The list's :list-ui entry as rows take it: {:selected :dragging (sets of
-   ids) :drop [id position] :renaming id}."
   [{:keys [selected-ids dragging-ids drop-target-id drop-position renaming-id]}]
   {:selected (set selected-ids)
    :dragging (set dragging-ids)
@@ -467,13 +355,10 @@
    :renaming renaming-id})
 
 (defn- row-ids
-  "item's id and, for a group, every id inside it."
   [item]
   (into #{(:id item)} (mapcat row-ids) (when (chains/group? item) (:items item))))
 
 (defn- ui-within
-  "ui (list-ui's, or a part of it) for the rows of ids: each key only when
-   it concerns one of them."
   [{:keys [selected dragging drop renaming]} ids]
   (cond-> {}
     (some ids selected) (assoc :selected (into #{} (filter ids) selected))
@@ -481,11 +366,7 @@
     (and drop (contains? ids (first drop))) (assoc :drop drop)
     (and (some? renaming) (contains? ids renaming)) (assoc :renaming renaming)))
 
-
-;; Group Header Component
-
 (defn- group-header
-  "Header for a group showing collapse toggle, name, and item count."
   [{:keys [group label depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
   (let [group-id (:id group)
@@ -557,13 +438,7 @@
        :graphic header-node}
       header-node)))
 
-
-;; ============================================================================
-;; List Item Card Component
-;; ============================================================================
-
 (defn- list-item-card
-  "A single item in the list with drag-and-drop support."
   [{:keys [item label depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
   (let [item-id (:id item)
@@ -614,18 +489,9 @@
        :graphic card-node}
       card-node)))
 
-
-;; Recursive List Item Renderer
-
 (declare render-list-item)
 
 (defn- row
-  "The description of item's row (render-list-item): what the row shows,
-   so a change to another row leaves it equal, keyed by the item's id, so
-   an insert or a reorder keeps the rows' nodes. From the list's :labels,
-   :ui (list-ui's, or the part of it for the rows around),
-   :show-enable-toggle? and :menus, and the row's :depth and
-   :parent-disabled?."
   [{:keys [labels ui show-enable-toggle? menus depth parent-disabled?]} item]
   (cond-> {:fx/type render-list-item
            :fx/key (:id item)
@@ -636,12 +502,9 @@
            :ui (ui-within ui (row-ids item))
            :show-enable-toggle? show-enable-toggle?
            :menus menus}
-    ;; A group's rows show its items' labels
     (chains/group? item) (assoc :labels labels)))
 
 (defn- render-list-item
-  "A row (row's props): an item's card, or a group's header with its
-   items' rows under it unless it is collapsed, those disabled with it."
   [{:keys [item depth parent-disabled? label ui show-enable-toggle? menus labels]}]
   (let [item-id (:id item)
         {:keys [selected dragging drop renaming]} ui
@@ -670,11 +533,7 @@
              :fx/type list-item-card
              :item item))))
 
-
-;; Group Toolbar
-
 (defn- group-toolbar
-  "Toolbar with group-related buttons."
   [{:keys [selection-count can-create-group?]}]
   {:fx/type :h-box
    :spacing 4
@@ -695,25 +554,11 @@
                          :text (str "Group the selected items (" (shortcuts/shortcut-text :g) ")")}
                :on-action group-action}]})
 
-
-;; Main Sidebar Component
-
 (defn- setup-background-drop!
-  "A drop on the list's background, its empty text or the space around its
-   rows, puts the dragged items at the end of the list node is in then."
   [node]
   (dnd/setup-container-drop-target! node #(list-address node)))
 
 (defn- list-sidebar
-  "INTERNAL: Low-level list rendering component.
-   External code should use list-editor instead, which wraps this
-   with keyboard handling and proper state management. It reads the
-   list's selection, drag and rename state, and gives each row its part
-   of it (row).
-   
-   When :compact? is true, the header/toolbar chrome is hidden.
-   When :scrollable? is false, the items VBox is rendered directly
-   (parent manages scrolling)."
   [{:keys [fx/context items labels menus show-enable-toggle?
            header-label empty-text allow-groups? component-id
            compact? scrollable?]
@@ -726,8 +571,6 @@
         selection-count (count (:selected-ids ui-state))
         chain-depth (chains/nesting-depth items)
         can-create-group? (and allow-groups? (< chain-depth chains/max-nesting-depth))
-        ;; The clipboard says, for this list's type (keyboard plan D13 B,
-        ;; D9 A); a list without a type pastes nothing
         list-type (clipboard/list-type component-id)
         can-paste? (and (some? list-type) (fx/sub-ctx context subs/can-paste? list-type))
         rows-props {:labels labels
@@ -739,7 +582,6 @@
         items-vbox {:fx/type :v-box
                     :spacing 4
                     :children (mapv #(row rows-props %) items)}
-        ;; Emptying or filling the list puts a new node here: its drops too
         items-content {:fx/type fx/ext-on-instance-lifecycle
                        :v-box/vgrow :always
                        :on-created setup-background-drop!
@@ -820,14 +662,7 @@
                      :on-action delete-action}]}
         items-content])}))
 
-
-;; Keyboard Handler Setup
-
 (defn- setup-keyboard-handlers!
-  "Handle the list's keys while the focus is anywhere inside it (on a
-   toolbar button or a row's box too), except in its rename field
-   (keys/list-key-target?). The list a key is for is the one node shows
-   when it comes (list-address)."
   [^javafx.scene.Node node]
   (keys/claim-keys! node #{:delete :escape})
   (.addEventFilter
@@ -866,9 +701,6 @@
                          :else false)]
           (when handled?
             (.consume event))))))))
-
-
-;; All-in-One Wrapper Component
 
 (defn list-editor
   "Complete hierarchical list editor with keyboard handling and event dispatch.
@@ -925,12 +757,8 @@
          scrollable? true
          show-enable-toggle? true}}]
   {:fx/type fx/ext-on-instance-lifecycle
-   ;; The keys, clicks and drops installed once read the list's command
-   ;; address from the node's :user-data when they come (list-address)
    :on-created (fn [^javafx.scene.Node node]
                  (setup-keyboard-handlers! node)
-                 ;; Focus comes from a click on a row (request-list-focus!),
-                 ;; never on creation: the Cue Chain Editor has two lists
                  (.setFocusTraversable node true))
    :desc {:fx/type :v-box
           :id (str "list-editor-"

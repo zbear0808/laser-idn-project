@@ -18,7 +18,6 @@
    :newer "This rig file comes from a newer version of Laser Show. It is used, but not saved."})
 
 (defn- saved-text
-  "\"Rig saved 14:02\", with the date when it wasn't today."
   [ms now ^ZoneId zone]
   (let [at (.atZone (Instant/ofEpochMilli ms) zone)
         today? (= (.toLocalDate at) (.toLocalDate (.atZone (Instant/ofEpochMilli now) zone)))]
@@ -39,10 +38,6 @@
       :else {:text "Rig saves automatically" :tone :muted})))
 
 (defn- rig-file-shown
-  "What the line shows of [:rig-file]: its :path :status :read-only?
-   :written-at and :error, and :saving? (a write asked for and not yet
-   done). Not the counts themselves or the group copy, which change with
-   every rig edit (follow-up R3)."
   [context]
   (let [{:keys [requested written] :as rig-file} (fx/sub-val context :rig-file)]
     (assoc (select-keys rig-file [:path :status :read-only? :written-at :error])

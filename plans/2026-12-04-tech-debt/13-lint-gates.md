@@ -4,7 +4,7 @@
 **Depends on:** frame-copying/2, performance-recording/Q1, performance-recording/T1 (phase 5 only)   **Supersedes:** none   **Related findings:** audit G2, E12, V13, I4, B8, G6, A8, A9; 06 #11 and Q6 (review item 3.9); 02 #16 and Q6, the `common/` part (item 3.10); 06 #15, #17; 03 QW8; agent practices 03 §5 (`plans/2026-12-01-agent-practices-review/03-excuse-comments.md@40257272`)
 
 ## Start here
-- Nothing is built. **Next is phase 1** (`tech-debt/13-headers`), the section-header gate. Phases 1–4 need nothing else; phase 5 is Blocked on two in-flight branches.
+- Phase 1, the section-header gate, is superseded by `plans/2026-12-07-comment-cleanup.md@cec3c2b8`: Clojure code has no `;` comments left, and `laser-show.comments-test` fails on any but a spec citation. Phase 4's comment lines are gone with them; its docstring lines and `faders.clj:168` still stand. Line numbers here predate that strip. **Next is phase 2.** Phases 2–4 need nothing else; phase 5 is Blocked on two in-flight branches.
 - **Tier 1**, by § "How much plan": no phase touches a tier-2 path (saved files, wire formats, outside APIs, the engine lifecycle, the safety stage). That is why `rekordbox/`'s 13 header lines are left alone: rule 3 makes any change there tier 2. Each phase alone is tier 0 or 1. The owner's decisions are in § 11; "all ★" is a complete answer.
 - **Builds** review item 3.9's lint gap (06 Q6 step 2: `dev/` linted) and item 3.10's `common/` part (02 Q6). 06 Q6 step 1, the `resolve` ban in handlers, is tech-debt/02's. 03 QW8's leftovers stay with that item (§ 10).
 - **Safety stage:** not touched. `animation/fit_guard.clj` is upstream of it and only gets a return hint; phase 3 drops a kondo exemption, which is a tightening. No outside oracle is touched.
@@ -13,7 +13,7 @@
 ## 1. Current behaviour (file:line)
 
 ### 1.1 Comments (*Ran*: a scratch line scan using § 7's rules)
-- AGENTS.md:70 bans section-header and history comments in new code. Only excuse comments are gated: `.github/workflows/build-and-test.yml:76-92` greps `src/` and prints an `::error` for each hit, even when kondo failed.
+- (At `70b87435`; since superseded by the comment cleanup, which deleted this CI step.) AGENTS.md:70 bans section-header and history comments in new code. Only excuse comments are gated: `.github/workflows/build-and-test.yml:76-92` greps `src/` and prints an `::error` for each hit, even when kondo failed.
 - Two per-file ratchets fail a file that is over or under its count: colour literals (`colour_literals_test.clj:212-214` against `test-resources/colour-literal-baseline.edn`, with its report at `:183-206`) and reflection (`test/laser_show/reflection_check.clj:28`, `:77-86`). Nothing counts headers.
 
 | Header lines | rules | titles in rules | `;;;` titles | bare titles | lines | files (of) |

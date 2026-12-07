@@ -76,8 +76,6 @@
         (is (identical? e (:throwable (nth (entries) 2))))))))
 
 (deftest forget-clears-a-key-without-a-recovery-test
-  ;; Follow-up B10: a streaming engine's next run takes [:engine id] over
-  ;; from the run before, whose failure isn't a recovery
   (log-test/with-log
     (let [e (ex-info "send failed" {})]
       (oe/report! [:engine :p] e)

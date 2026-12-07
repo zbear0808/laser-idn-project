@@ -24,7 +24,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
-
 (def dialog-path [:ui :dialogs :rekordbox-import])
 
 (def default-timecode
@@ -44,8 +43,6 @@
 (defn- dialog [state] (get-in state dialog-path))
 
 (defn- reset-dialog
-  "The dialog closed, or opened fresh with open?: everything read is let go
-   of; the sync choice stays for the next import."
   [state open?]
   (assoc-in state dialog-path (assoc closed
                                      :open? open?
@@ -53,15 +50,7 @@
 
 (defn- library-shows [state] (or (get-in state [:chains :shows]) {}))
 
-
-;; Reading
-
-
 (defn- start-read
-  "state reading source (and, with playlist-id, that playlist's track
-   analysis) under a new request id, and the :rekordbox/read effect that
-   does it. library, when given, is the one already read: only the analysis
-   is read then."
   [state source {:keys [library playlist-id]}]
   (let [id (random-uuid)]
     {:state (update-in state dialog-path merge
@@ -75,7 +64,6 @@
                        playlist-id (assoc :playlist-id playlist-id))}))
 
 (defn- handle-open
-  "Open the dialog fresh. Already open: nothing changes."
   [{:keys [state]}]
   {:state (if (:open? (dialog state)) state (reset-dialog state true))})
 
@@ -83,7 +71,6 @@
   {:state (reset-dialog state false)})
 
 (defn- handle-choose-usb
-  "Ask for the stick's top folder (the one holding PIONEER)."
   [{:keys [state]}]
   {:state state
    :fx/show-file-chooser {:title "Choose the USB stick"
@@ -94,7 +81,6 @@
                           :on-result {:event/type :rekordbox-import/source-chosen :kind :usb}}})
 
 (defn- handle-choose-xml
-  "Ask for a rekordbox XML export (File → Export Collection in xml format)."
   [{:keys [state]}]
   {:state state
    :fx/show-file-chooser {:title "Choose a rekordbox XML export"
@@ -104,8 +90,6 @@
                           :on-result {:event/type :rekordbox-import/source-chosen :kind :xml}}})
 
 (defn- handle-source-chosen
-  "The chooser's answer, {:kind :usb|:xml :file-path p}: read it. Cancelled
-   (no :file-path), or the dialog closed meanwhile: nothing."
   [{:keys [kind file-path state]}]
   (if (and (string? file-path) (not (str/blank? file-path))
            (#{:usb :xml} kind) (:open? (dialog state)))
@@ -116,12 +100,6 @@
   (match/match-playlist (library-shows state) library playlist-id))
 
 (defn- handle-read-result
-  "A read's result, {:request-id :library | :error :playlist-id}. Only the
-   read the dialog waits for counts (its :request-id). A library read
-   without a playlist replaces the library; one with the playlist's
-   analysis builds that playlist's rows. An analysis that fails still gives
-   rows, from the library without it (beat 0 then falls back, apply/
-   anchor-ms), and says why."
   [{:keys [request-id library error playlist-id state]}]
   (let [d (dialog state)]
     (if-not (and (:open? d) (some? request-id) (= request-id (:request-id d)))
@@ -143,9 +121,6 @@
                      (assoc done :error nil :library library :playlist-id nil :rows [])))}))))
 
 (defn- handle-select-playlist
-  "Pick the playlist (or [:history id]) to import. On a stick its tracks'
-   analysis (first downbeat, signature) is read first; an XML has it
-   already. A folder, or one not in the library: nothing."
   [{:keys [playlist-id state]}]
   (let [{:keys [library source]} (dialog state)
         p (when library (match/find-playlist library playlist-id))]
@@ -156,21 +131,11 @@
                                :playlist-id playlist-id :error nil
                                :rows (rows-for state library playlist-id))})))
 
-
-;; Choices
-
-
 (defn- row-choice
-  "The choice event names: :choice, else the picked combo item's (:fx/event
-   {:choice …})."
   [event]
   (if (contains? event :choice) (:choice event) (:choice (:fx/event event))))
 
 (defn- handle-set-row
-  "Set row :index's :choice: {:show-id id}, :new, :skip or nil. A show
-   another row has is refused, with a notice naming that row (one show per
-   track, 00 §7); so is one that isn't in the library. A combo's nil
-   (:fx/event nil) changes nothing."
   [{:keys [index state] :as event}]
   (let [rows (:rows (dialog state))
         choice (row-choice event)
@@ -178,7 +143,6 @@
         claimer (when k (match/claimed-by rows k))]
     (cond
       (not (and (int? index) (< -1 index (count rows)))) {:state state}
-      ;; A combo cleared as its items change: no pick of the user's
       (and (contains? event :fx/event) (nil? (:fx/event event))) {:state state}
       (not (or (nil? choice) (#{:new :skip} choice) (and k (contains? (library-shows state) k)))) {:state state}
       (and claimer (not= claimer index))
@@ -188,9 +152,6 @@
       :else {:state (assoc-in state (into dialog-path [:rows index :choice]) choice)})))
 
 (defn- handle-set-timecode
-  "Set the sync choice: any of :scheme (schemes), :gap-s (whole seconds, 0
-   or more) and :fps (tc/frame-rates); or :key with the combo's :fx/event.
-   Anything else is left as it was."
   [{:keys [state] k :key :as event}]
   (let [given (cond-> (select-keys event [:scheme :gap-s :fps])
                 k (assoc k (:fx/event event)))
@@ -204,8 +165,6 @@
     {:state (update-in state (conj dialog-path :timecode) merge valid)}))
 
 (defn- handle-copy-offset-list
-  "Put the offset list (rtc/offset-list of the preview's timecode) on the OS
-   clipboard, for a timecode program (ShowKontrol, Beat Link Trigger…)."
   [{:keys [state]}]
   (let [{:keys [rows timecode]} (dialog state)
         preview (rk-apply/preview (library-shows state) rows timecode)
@@ -216,14 +175,9 @@
       (assoc (h/show-notice state (str "Offset list copied: " n (if (= 1 n) " track." " tracks.")) :info)
              :clipboard/write text))))
 
-
-;; Apply
-
-
 (def ^:private timecode-keys [:timeline/tc-start :timeline/chase :timeline/tc-fps])
 
 (defn- problem-text
-  "A TS-6 problem (shows/timecode-problem's) as a row's refusal."
   [library {:keys [reason with range]}]
   (case reason
     :no-bpm rtc/needs-bpm
@@ -231,11 +185,6 @@
     :overlap (str "Overlaps '" (shows/title (get library with)) "' (" (shows/tc-range-text range) ")")))
 
 (defn- enforce-ts6
-  "[shows refused]: the timecode the import turned on checked once more by
-   the library's own rule (shows/invalid-timecode-ids), so the import never
-   leaves two shows overlapping whatever rekordbox.timecode decided. A show
-   that fails goes back to the sync it had before (before, the library
-   before the import; a new show to none) and its row is refused."
   [before {:keys [shows rows] :as result}]
   (let [assigned (keys (get-in result [:timecode :assignments]))
         bad (shows/invalid-timecode-ids shows assigned)
@@ -265,12 +214,6 @@
               "."))))
 
 (defn- handle-apply
-  "Apply the rows to the show library (rekordbox.apply/apply-import, new
-   shows under random uuids) with the sync choice, as one undo step,
-   \"Import Set List\". Timecode is checked once more against TS-6
-   (enforce-ts6). Then the dialog closes, the Shows tab shows with the
-   imported shows selected, and a notice gives the counts and names any row
-   the sync refused. No rows: nothing."
   [{:keys [state]}]
   (let [{:keys [open? rows timecode]} (dialog state)]
     (if-not (and open? (seq rows))
@@ -288,7 +231,6 @@
         (assoc (h/show-notice state' (notice-text (:counts result) refused rows (:scheme timecode))
                               (if (seq refused) :warning :info))
                :history/description "Import Set List")))))
-
 
 (defn handle
   "Dispatch :rekordbox-import/* events to their handlers."

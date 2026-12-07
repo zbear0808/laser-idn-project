@@ -25,13 +25,11 @@
   (:import [java.util.concurrent Semaphore TimeUnit]))
 
 (def ^:private clock-ns
-  "The fake observation clock: what timing/nanotime says."
   (atom 0))
 
 (defn- at-ms! [ms] (reset! clock-ns (* (long ms) 1000000)))
 
 (def ^:private gates
-  "Every gate a test made, released after it."
   (atom []))
 
 (defn- gate []
@@ -40,9 +38,6 @@
     g))
 
 (defn- with-runtime
-  "Each test: fresh app state, the output runtime open, no output errors,
-   timing/nanotime on the fake clock. Afterwards every gate is released, the
-   runtime drained and opened again."
   [f]
   (state/init-state! (domains/build-initial-state))
   (output-runtime/open!)
@@ -61,7 +56,6 @@
 (use-fixtures :each with-runtime)
 
 (defn- eventually
-  "(pred)'s first truthy value, polled every 2 ms for up to 5 s; nil if none."
   [pred]
   (let [deadline (+ (System/nanoTime) 5000000000)]
     (loop []
@@ -71,13 +65,6 @@
             (recur))))))
 
 (defn- lane
-  "One projector's scripted output: a recording driver whose send i does
-   what (get @script i) says ({:entered p} is delivered once the call is in
-   the driver, {:gate g} holds it there until g is delivered, then {:fail x}
-   throws with ex-data x (true: none), else it returns :result), a provider
-   that returns @frame (counting its calls in :provided), and a frame signal
-   that lets the engine try one frame per (pulse!) and lets a stopping
-   engine go at once. opts go to the recording driver."
   ([id] (lane id {}))
   ([id opts]
    (let [script (atom {})
@@ -107,20 +94,14 @@
       :pulse! (fn [] (swap! ticks inc) (.release permits))})))
 
 (defn- next-send
-  "The index the lane's next send will have."
   [{:keys [rec]}]
   (count @(:frames rec)))
 
 (defn- script!
-  "What the lane's next send does (lane)."
   [{:keys [script] :as l} step]
   (swap! script assoc (next-send l) step))
 
 (defn- with-lanes
-  "Run f with the output runtime building each lane's projector's engine:
-   a real driver engine for the lane's recording driver, provider and frame
-   signal (the factory output-runtime calls, multi-engine/create-engine-for-
-   projector)."
   [lanes f]
   (let [by-id (into {} (map (juxt :id identity)) lanes)]
     (with-redefs [me/create-engine-for-projector
@@ -137,17 +118,14 @@
 (defn- engine-of [id] (get-in (output-runtime/registry) [id :engine]))
 
 (defn- caption
-  "What the card would say of id's observation now (on the fake clock)."
   [id]
   (:caption (preview/thumbnail-presentation (observation id) @clock-ns)))
 
 (defn- opened!
-  "Wait until id's engine has a session; its session token."
   [id]
   (eventually #(:session-token (observation id))))
 
 (defn- returned!
-  "Pulse the lane once and wait until that send returned: a new :last-ok."
   [{:keys [id pulse!] :as l}]
   (let [before (:last-ok (observation id))
         n (next-send l)]
@@ -157,7 +135,6 @@
                       (= :returned (:knowledge (observation id)))))))
 
 (defn- lit [y] [[0.0 y 0.0 0.0 0.0] [0.5 y 1.0 1.0 1.0]])
-
 
 (deftest success-publishes-the-sanitized-argument-test
   (let [{:keys [rec frame pulse!] :as p} (lane :p)
@@ -420,10 +397,6 @@
           (is (= :off (observation :q))))))))
 
 (deftest a-stopped-run-s-late-outcome-isn-t-its-replacement-s-error-test
-  ;; Follow-up B10: driver errors went under [:engine id] whichever run made
-  ;; the call, so a replacement engine's status showed what a stopped one's
-  ;; late send threw, a stopped one's late return cleared the replacement's
-  ;; own error, and an error the old run left showed until the new one sent
   (let [{:keys [frame pulse!] :as p} (lane :p)
         projectors {:p (projector :p)}
         state-of (fn [] (get-in (output-runtime/status) [:projectors :p :state]))

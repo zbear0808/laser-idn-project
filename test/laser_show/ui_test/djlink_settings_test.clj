@@ -65,8 +65,6 @@
 (def ^:private opener #uuid "00000000-0000-4000-8000-000000000001")
 
 (deftest deck-table-shows-matched-show
-  ;; No stub: a show in the library carries Strobe's identity, and the
-  ;; simulated deck loading Strobe finds it through the rekordbox matcher
   (open-settings!)
   (events/write-state! assoc-in [:chains :shows opener]
                        (assoc (shows/new-show {:name "Opener"}) :show/track fx/strobe))

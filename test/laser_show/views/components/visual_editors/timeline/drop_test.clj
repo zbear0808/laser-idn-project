@@ -3,10 +3,6 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]))
 
-;; Same geometry as gesture_test: zoom 50 px/beat, no scroll, ruler 36 px.
-;; Folder :f row y 36-62 (summary bar 45-53), :t1 (in :f) y 63-99 with clip :a
-;; [2, 6) at x 101-299, :t2 y 100-136.
-
 (def ^:private clip-a
   {:id :a :type :preset :preset-id :circle :track-id :t1 :timeline/start 2.0 :timeline/duration 4.0
    :effects [{:id :e0 :effect-id :scale :params {} :enabled? true}
@@ -31,7 +27,6 @@
 (def ^:private zone-fx {:laser-show/drag :bank-item :kind :effect :id :zone-reroute :category :zone})
 
 (defn- hit
-  "layout/hit-test at (x, y) plus the pointer's beat, as the editor builds it."
   [x y]
   (assoc (layout/hit-test rows cue view x y #{}) :beat (layout/x->beat view x)))
 
@@ -141,10 +136,6 @@
     (is (nil? (on-chain {:kind :clip :entity clip-a} nil)) "needs an index")
     (is (nil? (drop/drop-target square {:type :chain :target {:kind :clip :entity clip-a} :index 0} opts))
         "presets don't go in the chain")))
-
-;; Take lanes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9 T2).
-;; :t2 shows its take :k1, a lane row at y 137-167 holding :la [0 2) and a
-;; press, a curve and a blackout, all on :t2's main lane row.
 
 (def ^:private lane-cue
   {:editor-type :timeline

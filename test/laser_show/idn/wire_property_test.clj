@@ -42,16 +42,9 @@
     :else [20261201]))
 
 (def ^:private configs
-  "Every output config: 16-bit X/Y with 16- or 8-bit colour, 8-bit X/Y with
-   8- or 16-bit colour."
   [oc/default-config oc/standard-config oc/compact-config (oc/make-config 16 8)])
 
-
-;; Cases
-
 (defn- coordinate
-  "-1.0 or 1.0 10 % of the time each, 0.0 5 %, past ±1 5 %, else anywhere
-   in between."
   ^double [^SplittableRandom rng]
   (let [p (.nextDouble rng)]
     (cond
@@ -62,8 +55,6 @@
       :else (- (* 2.0 (.nextDouble rng)) 1.0))))
 
 (defn- colour
-  "0.0 or 1.0 15 % of the time each, over 1 or under 0 5 % each, else
-   anywhere in between."
   ^double [^SplittableRandom rng]
   (let [p (.nextDouble rng)]
     (cond
@@ -74,9 +65,6 @@
       :else (.nextDouble rng))))
 
 (defn- point-count
-  "0 to 7,000, never 1 (a frame is empty or has 2 samples at least, Stream
-   §6.2), and often near the most points a 16/16 message holds, the one
-   config whose limit is under 7,000."
   ^long [^SplittableRandom rng]
   (let [p (.nextDouble rng)
         limit (long (stream/max-points-per-message oc/default-config true))]
@@ -87,7 +75,6 @@
       :else (+ 2 (.nextInt rng 6999)))))
 
 (defn- frame-of
-  "n points (n is 0, or 2 and more), the first one dark (Stream §6.2)."
   [^SplittableRandom rng n]
   (if (zero? n)
     []
@@ -95,13 +82,10 @@
           (repeatedly (dec n) #(vector (coordinate rng) (coordinate rng) (colour rng) (colour rng) (colour rng))))))
 
 (defn- random-frame
-  "A frame whose first point is dark (Stream §6.2)."
   [^SplittableRandom rng]
   (frame-of rng (point-count rng)))
 
 (defn- random-case
-  "Two frames, each with a duration up to the 24-bit field's most, a start
-   timestamp within 50 ms of 2^32 and a sequence number near 2^16."
   [^SplittableRandom rng]
   {:frames [(random-frame rng) (random-frame rng)]
    :durations [(inc (.nextInt rng 0xFFFFFF)) (inc (.nextInt rng 0xFFFFFF))]
@@ -111,9 +95,6 @@
 (def ^:private frame-us 16666)
 
 (defn- encode
-  "What an engine sends for a test case in config, one sender's datagrams:
-   the first frame with its configuration, a frame later the second without,
-   then the channel close and the realtime close."
   [{:keys [frames durations ts] start-seq :seq} config]
   (let [buf (stream/create-packet-buffer)
         ts (long ts)
@@ -128,22 +109,13 @@
                             messages))
           {:port 7000 :ns 3 :bytes (hello/create-packet-header hello/CMD_RT_CLOSE 0 (+ start-seq 3))})))
 
-
-;; What must hold
-
 (defn- clamp ^double [v lo hi] (max (double lo) (min (double hi) (double v))))
 
 (defn- sample-octets
-  "Octets per sample for a tag array, from the spec alone: every tag of
-   categories 4 and 5 describes one octet, the others none (Stream §3.4.1)."
   [tags]
   (count (filter #(#{4 5} (bit-shift-right (long %) 12)) tags)))
 
 (defn- value-problems
-  "Where the decoded values (outputs, one per input, all of one kind) break
-   the rules: within one step of the input clamped to lo-hi times scale, the
-   ends of the range exactly, and a larger input never a smaller value. At
-   most three of each."
   [kind inputs outputs lo hi scale]
   (let [lo (double lo)
         hi (double hi)
@@ -164,9 +136,6 @@
                                  (and (== c 0.0) (not= out 0)))]
                     (recur (inc i) (cond-> acc
                                      bad? (conj (str kind " of sample " i ": " (aget ins i) " sent as " out)))))))
-        ;; Each value packed as one long, its input scaled to 44 bits above its
-        ;; output (offset into 17 bits), so one primitive sort orders them by
-        ;; input: the round trip sorts about a million values per seed
         ^longs by-input (long-array n)
         _ (dotimes [i n]
             (aset by-input i (bit-or (bit-shift-left (Math/round (* (/ (- (clamp (aget ins i) lo hi) lo) (- hi lo))
@@ -184,8 +153,6 @@
     (into steps backwards)))
 
 (defn- sample-problems
-  "Where samples, decoded, break the rules for sent, the points they came
-   from in config: each within one step and the ends of the range exact."
   [label sent samples config]
   (let [[xy-scale colour-scale] [(if (= 16 (:xy-bit-depth config)) 32767 127)
                                  (if (= 16 (:color-bit-depth config)) 65535 255)]]
@@ -196,8 +163,6 @@
              [2 3 4] ["red" "green" "blue"]))))
 
 (defn- message-problems
-  "Where one decoded message breaks the rules for frame, sent in config with
-   or without its configuration; tags are the configuration's."
   [{:keys [samples timestamp duration-us has-config?]} ^bytes bytes frame ts duration config with-config? tags]
   (let [n (count frame)
         fit (long (stream/max-points-per-message config with-config?))
@@ -222,8 +187,6 @@
        (sample-problems label sent samples config)))))
 
 (defn- problems
-  "What breaks in the round trip of a test case in config: [string …], empty
-   when nothing does."
   [{:keys [frames durations ts] :as test-case} config]
   (let [datagrams (encode test-case config)
         [with without] (wire/decode-all datagrams)
@@ -235,14 +198,12 @@
                        config false tags))))
 
 (defn- summary
-  "A test case without its points, which the seed and case number give back."
   [{:keys [frames] :as test-case}]
   (-> test-case
       (dissoc :frames)
       (assoc :points (mapv count frames))))
 
 (defn- walk
-  "The first failing case of seed, or nil."
   [seed]
   (let [rng (SplittableRandom. (long seed))]
     (loop [i 0]
@@ -264,18 +225,12 @@
                       "\nInput: " (pr-str (:input failure)))))
       (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))
 
-
-;; With fragmentation on (Stream §2.1, §6)
-
 (def ^:private fragmented-cases-per-seed 10)
 
 (def ^:private one-message-limits
-  "The most points one message with its configuration holds, in each config."
   (mapv #(long (stream/max-points-per-message % true)) configs))
 
 (defn- fragmented-point-count
-  "0 to 12,000, never 1, and often within a few points of a config's
-   one-message limit."
   ^long [^SplittableRandom rng]
   (let [p (.nextDouble rng)]
     (cond
@@ -286,8 +241,6 @@
       :else (+ 2 (.nextInt rng 11999)))))
 
 (defn- target-mtu
-  "The driver's default 1,400 octets, anything from 576 to 9,000, or a whole
-   message's 0xFF00 and the Hello header."
   ^long [^SplittableRandom rng]
   (let [p (.nextDouble rng)]
     (cond
@@ -296,8 +249,6 @@
       :else 0xFF04)))
 
 (defn- random-fragmented-case
-  "random-case's durations, timestamp and sequence number, frames of
-   fragmented-point-count points, and a target MTU."
   [^SplittableRandom rng]
   {:frames [(frame-of rng (fragmented-point-count rng)) (frame-of rng (fragmented-point-count rng))]
    :durations [(inc (.nextInt rng 0xFFFFFF)) (inc (.nextInt rng 0xFFFFFF))]
@@ -306,10 +257,6 @@
    :mtu (target-mtu rng)})
 
 (defn- encode-fragmented
-  "What an engine with fragmentation on sends for a test case in config: the
-   first frame with its configuration and, a frame later, the second without,
-   each cut at the case's target MTU as the driver cuts it, then the channel
-   close and the realtime close."
   [{:keys [frames durations ts mtu] start-seq :seq} config]
   (let [buf (stream/create-packet-buffer)
         ts (long ts)
@@ -327,9 +274,6 @@
           {:port 7000 :ns n :bytes (hello/create-packet-header hello/CMD_RT_CLOSE 0 (+ start-seq n))})))
 
 (defn- fragmented-frame-problems
-  "Where a frame sent with fragmentation on came back wrong: it has every
-   point, uncut, each within a step, and its timestamp, duration and
-   configuration."
   [msg frame ts duration config with-config?]
   (let [{:keys [samples timestamp duration-us has-config?]} msg
         label (if with-config? "with config" "without")]
@@ -345,17 +289,9 @@
          [(str label ": " (count samples) " samples for a frame of " (count frame))])))))
 
 (defn- fragmented-problems
-  "What breaks in the round trip of a test case in config with fragmentation
-   on: [string …], empty when nothing does. Besides the frames: no datagram
-   over the target MTU or 0xFF00 and the Hello header, and every sequel but
-   the last full."
   [{:keys [frames durations ts mtu] :as test-case} config]
   (let [datagrams (encode-fragmented test-case config)
         msgs (wire/decode-all datagrams)
-        ;; A frame's first message (0x02, or 0x03 with its configuration)
-        ;; says how it was configured; the decoder gives the frame's
-        ;; samples, timestamp and duration to the message that completes
-        ;; it, the last fragment's
         firsts (filterv #(#{0x02 0x03} (:chunk-type %)) msgs)
         [with without] (map (fn [first-msg frame-msg]
                               (merge (select-keys first-msg [:has-config? :tags])
@@ -376,7 +312,6 @@
      (fragmented-frame-problems without (frames 1) (+ (long ts) frame-us) (durations 1) config false))))
 
 (defn- fragmented-walk
-  "The first failing fragmented case of seed, or nil."
   [seed]
   (let [rng (SplittableRandom. (long seed))]
     (loop [i 0]

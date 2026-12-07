@@ -4,10 +4,6 @@
             [laser-show.input.events :as events]
             [laser-show.input.router :as router]))
 
-
-;; Test Fixtures
-
-
 (defn reset-router-fixture
   "Resets router state before each test."
   [f]
@@ -21,10 +17,6 @@
   (router/clear-handlers!))
 
 (use-fixtures :each reset-router-fixture)
-
-
-;; Handler Registration Tests
-
 
 (deftest register-handler-test
   (testing "Registers handler with pattern"
@@ -58,10 +50,6 @@
     (router/clear-handlers!)
     (is (= 0 (router/handler-count)))))
 
-
-;; Event Dispatch Tests
-
-
 (deftest dispatch-basic-test
   (testing "Dispatches event to matching handler"
     (let [received (atom nil)]
@@ -87,11 +75,9 @@
       (router/register-handler! :test 
                                {:type :note-on :channel 0 :note 60}
                                #(reset! received %))
-      ;; Should match
       (router/dispatch! (events/note-on :midi 0 60 1.0))
       (is (some? @received))
       
-      ;; Reset and test non-match (different note)
       (reset! received nil)
       (router/dispatch! (events/note-on :midi 0 61 1.0))
       (is (nil? @received)))))
@@ -124,10 +110,6 @@
                               (events/note-on :midi 0 62 1.0)])
       (is (= 3 (count @received))))))
 
-
-;; Router Control Tests
-
-
 (deftest enable-disable-test
   (testing "Disabled router does not dispatch"
     (let [received (atom nil)]
@@ -136,14 +118,9 @@
       (router/dispatch! (events/note-on :midi 0 60 1.0))
       (is (nil? @received))
       
-      ;; Re-enable and test
       (router/enable!)
       (router/dispatch! (events/note-on :midi 0 60 1.0))
       (is (some? @received)))))
-
-
-;; Event Logging Tests
-
 
 (deftest event-logging-test
   (testing "Logs events when enabled"
@@ -166,10 +143,6 @@
     (is (= 1 (count (router/get-event-log))))
     (router/clear-event-log!)
     (is (empty? (router/get-event-log)))))
-
-
-;; Convenience Function Tests
-
 
 (deftest on-note-test
   (testing "on-note! registers note handler"
@@ -204,10 +177,6 @@
       (router/dispatch! (events/trigger :keyboard :play :pressed))
       (is (= 2 (count @received))))))
 
-
-;; Handler Info Tests
-
-
 (deftest list-handlers-test
   (testing "Lists registered handlers"
     (router/register-handler! :handler1 {:type :note-on} identity)
@@ -217,10 +186,6 @@
       (is (= {:type :note-on} (get-in info [:handlers :handler1])))
       (is (= {:type :note-off} (get-in info [:handlers :handler2])))
       (is (some #{:global} (:global-handlers info))))))
-
-
-;; Error Handling Tests
-
 
 (deftest handler-error-test
   (testing "Handler errors don't stop dispatch to other handlers"

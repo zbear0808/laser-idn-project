@@ -12,7 +12,6 @@
             [laser-show.test-support.starter :as starter]))
 
 (defn- fresh
-  "A new show, its starter cues, saved, at 120 BPM and playing."
   []
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
@@ -22,8 +21,6 @@
       (history/mark-clean)))
 
 (defn- run
-  "state after event through the real pipeline (the history and the
-   unsaved flag included), and what it dispatches, as the agent runs them."
   [state event]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
         s (or (:state effects) state)]
@@ -39,9 +36,6 @@
   (:state (zone-patterns/handle (merge {:event/type :pattern-pads/schedule :pad pad :clock clock :state state} more))))
 
 (defn- pads [state] (select-keys (:pattern-pads state) [:style :pending]))
-
-
-;; A cue's pattern (07 §7.1)
 
 (deftest set-cue-pattern-adds-a-preset-test
   (let [s (run (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
@@ -110,9 +104,6 @@
       (let [s0 (fresh)]
         (is (= (get-in s0 [:chains :effect-chains [0 3]])
                (get-in (run s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) [:chains :effect-chains [0 3]])))))))
-
-
-;; The pattern pads (07 §7.3, spec §9)
 
 (deftest press-reads-the-clock-then-schedules-test
   (is (= {:show-clock/read {:on-read {:event/type :pattern-pads/schedule :pad :chase :bar? false :input-time 1234}}}
@@ -216,9 +207,6 @@
     (is (= {k1 {:type :pattern-pad :target :chase}} (get-in (run s {:event/type :pattern-pads/clear-control :pad :step}) [:config :input :trigger-map]))
         "STEP's control")
     (is (= "Clear Control" (history/undo-label (:history (run s {:event/type :pattern-pads/clear-control :pad :chase})))))))
-
-
-;; A cue's pattern is a one-item chain (07 §4.5)
 
 (deftest cue-pattern-domain-edits-params-test
   (let [s (run (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase})

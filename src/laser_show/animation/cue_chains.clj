@@ -60,7 +60,6 @@
         (case (:editor-type cue-chain)
           :timeline true
           :cue-chain false
-          ;; Default when :editor-type is not set:
           (or (seq (:tracks cue-chain))
               (some (fn [item]
                       (or (contains? item :timeline/start)

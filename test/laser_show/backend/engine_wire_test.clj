@@ -18,14 +18,10 @@
 (def ^:private broken-on-purpose (atom #{}))
 
 (defn- breaks!
-  "The test breaks these stream rules on purpose (idn-mock.wire/check), so the
-   fixture's check leaves them out."
   [& rules]
   (swap! broken-on-purpose into rules))
 
 (defn- with-fake-dac
-  "Each test streams to its own fake DAC. Afterwards every engine is stopped
-   and everything that arrived is checked against the stream rules."
   [f]
   (let [fake (dac/start!)]
     (reset! broken-on-purpose #{})
@@ -41,22 +37,16 @@
 (use-fixtures :each with-fake-dac)
 
 (defn- start-engine!
-  "Start an engine streaming provider to the fake DAC. It is stopped after the
-   test even when the test fails."
   [provider & opts]
   (let [engine (apply se/create-engine "127.0.0.1" provider :port (:port *dac*) opts)]
     (swap! engines conj engine)
     (se/start! engine)))
 
 (defn- first-frame-message
-  "The first message in msgs that carries a frame, whole (0x02) or its
-   first fragment (0x03), whether the decoder counted it as one or not."
   [msgs]
   (first (filter (comp #{0x02 0x03} :chunk-type) msgs)))
 
 (defn- port-of
-  "The engine's source port, which identifies it on the fake DAC (once its
-   streaming thread has opened the session)."
   [engine]
   (dac/wait-for! #(some? @(:session engine)) 1000)
   (.getLocalPort ^java.net.DatagramSocket (:socket @(:session engine))))
@@ -76,7 +66,6 @@
        (:close? close)
        (= hello/CMD_RT_CLOSE (:cmd rt-close))
        (nil? (:payload rt-close))))
-
 
 (deftest sequence-counts-up-including-close-test
   (let [engine (start-engine! (constantly frame))]
@@ -105,7 +94,6 @@
                                        :service-mode :close? :tags])))))))
 
 (defn- config-to-config-us
-  "µs between the frames from port that carried the configuration."
   [port]
   (let [ts (into [] (comp (filter (comp #{port} :port)) (filter :has-config?) (map :timestamp))
                  (dac/frames *dac*))]
@@ -167,15 +155,10 @@
     (is (dac/quiet? *dac* 300) "nothing arrives after the close pair")
     (is (not (se/running? engine)))))
 
-
-;; Phase 2: nothing unsafe reaches the wire
-
 (def ^:private dark-then-lit
-  "[d(-0.5,0) [0.5 0 1 1 1]] on the wire (16/8)"
   [[-16383 0 0 0 0] [16383 0 255 255 255]])
 
 (defn- frames-after
-  "Frame messages after the first n."
   [n]
   (vec (drop n (dac/frames *dac*))))
 
@@ -246,7 +229,6 @@
 (deftest failed-sends-leave-the-config-due-test
   (testing "Stream §2.2: sends that fail while the config falls due (the network went away) don't
             count as sending it, so the first frame once they work again carries it"
-    ;; Nothing reaches the DAC for 300 ms, so the config can't be there every 250 ms
     (breaks! :sequence :config)
     (let [failing? (atom false)
           send-packet-to hello/send-packet-to]
@@ -256,10 +238,7 @@
                                              (apply send-packet-to args)))]
         (start-engine! (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
                        :id :wire-outage :output-config oc/standard-config)
-        ;; The decoder counts a frame only on a channel a configuration opened,
-        ;; so the first frame message, counted or not, is the one to ask
         (is (dac/wait-for! #(:has-config? (first-frame-message (dac/messages *dac*))) 3000) "the first frame carries it")
-        ;; From just after it, for longer than its resend interval: it falls due while sends fail
         (reset! failing? true)
         (Thread/sleep 300)
         (let [recovered (System/nanoTime)]
@@ -269,11 +248,7 @@
               "with the config, 300 ms after the last one the DAC got"))))
     (oe/clear!)))
 
-
-;; Phase 5: timing on the monotonic clock
-
 (defn- timestamps-of
-  "Engine-clock timestamps (µs) of the messages from port, in arrival order."
   [port msgs]
   (into [] (comp (filter (comp #{port} :port)) (keep :timestamp)) msgs))
 
@@ -313,11 +288,7 @@
       (let [n (count (dac/frames *dac* :since-ns since))]
         (is (<= 118 n 122) (str n " frames in 2 s"))))))
 
-
-;; Phase 5: the frame duration follows the projector's scan rate
-
 (defn- lit-points
-  "n lit points along a line; on the wire they gain a dark first sample."
   [n]
   (vec (for [i (range n)] [(- (/ (double i) n) 0.5) 0.0 1.0 1.0 1.0])))
 

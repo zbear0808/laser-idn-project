@@ -19,8 +19,6 @@
    in the other.")
 
 (defn- rename
-  "cells with from as to, each once, in order (cells as they were without
-   from)."
   [cells from to]
   (if (some #{from} cells)
     (into [] (comp (map #(if (= from %) to %)) (distinct)) cells)
@@ -32,21 +30,16 @@
     cells))
 
 (defn- moved-in
-  "cells after the content at from replaced the content at to: what was at
-   to is gone, and from is now called to."
   [cells from to]
   (rename (without cells to) from to))
 
 (defn- update-some
-  "m with (f value) at ks, only where m has a value there."
   [m ks f & args]
   (if (some? (get-in m ks))
     (apply update-in m ks f args)
     m))
 
 (defn- update-vibes
-  "state with f applied to every vibe in the library. The library stays the
-   same map when f changes no vibe."
   [state f]
   (let [library (get-in state [:config :vibes :library])
         library' (reduce-kv (fn [m id vibe] (assoc m id (f vibe))) library library)]
@@ -60,8 +53,6 @@
     state))
 
 (defn- update-cells
-  "m's values that are maps naming cell (at :cell) with :cell (f cell), the
-   others as they are; entries whose new cell is nil go."
   [m f]
   (reduce-kv (fn [acc k v]
                (if-let [cell (:cell v)]
@@ -72,9 +63,6 @@
              m m))
 
 (defn- same-or [from to] #(if (= from %) to %))
-
-
-;; Cue cells
 
 (defn move-cue
   "state after the cue at from moved to to (replacing what was there):
@@ -117,13 +105,7 @@
                           (update-some [:bed] #(when (not= cell %) %)))))
       (update-runtime #(update-some % [:duck] update-cells (fn [c] (when (not= cell c) c))))))
 
-
-;; Effect cells
-
 (defn- update-problem-cell
-  "state with the vibe's refusal ([:vibe-runtime :problem] {:why
-   :audience-fx :cell}: an effect cell it left off) naming (f cell), and
-   none when that is nil: what it said is about a cell that is gone."
   [state f]
   (if-let [cell (get-in state [:vibe-runtime :problem :cell])]
     (let [cell' (f cell)]
@@ -134,10 +116,6 @@
     state))
 
 (defn- update-held-fx
-  "state with the effect cell each held key switched on (its activation's
-   :target, a :trigger-effect: events/handlers/triggers.clj) as (f cell),
-   so the key's release switches off that one; nil, its cell gone, and the
-   release switches nothing."
   [state f]
   (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
     (let [activations' (reduce-kv (fn [m k {:keys [type target] :as action}]
@@ -193,19 +171,12 @@
         (update-held-fx gone))))
 
 (defn- restored
-  "cells after a restore that took each restored cell's on/off from a cell
-   (sources: restored -> that cell): for each of cells in order, the
-   restored cells that took theirs from it (sorted, when several), each
-   once. One no restored cell took from is gone."
   [cells sources]
   (let [takers (reduce-kv (fn [m to from] (update m from (fnil conj []) to)) {} sources)
         cells' (into [] (comp (mapcat #(sort (get takers %))) (distinct)) cells)]
     (if (= cells cells') cells cells')))
 
 (defn- restored-cell
-  "The restored cell that took its on/off from cell (sources): cell itself
-   when it is one of them, else the first; nil when none did (its content
-   is gone)."
   [sources cell]
   (let [takers (sort (keep (fn [[to from]] (when (= from cell) to)) sources))]
     (if (some #{cell} takers) cell (first takers))))
@@ -233,13 +204,6 @@
        (seq holds) (assoc :holds holds)))))
 
 (defn- give-back
-  "state, after a restore that put back cell, whose content a move had
-   replaced (state.history/replaced-effect-cells), on or off as the undo
-   step has it: given back to what owned it then (owners, fx-owners) where
-   that owner is still the same: the FX set while its look still plays,
-   the held flash while the same press holds it, a key while it holds the
-   activation the move let go of. A cell one of them had switched on whose
-   owner is gone goes off; one on by hand stays on."
   [state cell {:keys [fx-on look flash holds]}]
   (let [{:keys [current entered-at blackout? held] :as rt} (:vibe-runtime state)
         in? (fn [cells] (boolean (some #{cell} cells)))
@@ -285,9 +249,6 @@
                    (update-problem-cell #(restored-cell sources %))
                    (update-held-fx #(restored-cell sources %)))]
      (reduce #(give-back %1 %2 owners) state (sort replaced)))))
-
-
-;; The trigger map
 
 (defn move-trigger-targets
   "trigger-map with the target-type bindings to from-pos bound to to-pos."

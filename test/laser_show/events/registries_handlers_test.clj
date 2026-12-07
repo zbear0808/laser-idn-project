@@ -15,8 +15,6 @@
             [laser-show.state.history :as history]))
 
 (defn- data?
-  "Is x plain data all the way down: maps, collections and EDN scalars, no
-   function or other object?"
   [x]
   (cond
     (map? x) (every? (fn [[k v]] (and (data? k) (data? v))) x)

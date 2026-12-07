@@ -28,14 +28,11 @@
     (devices/open!)
     (try (t)
          (finally
-           ;; Whatever a test left open is closed
            (devices/release! 2000)
            (devices/open!)
            (router/clear-handlers!)))))
 
 (defn- app-dispatcher
-  "A dispatcher as app/create-app has cljfx make it, without a renderer: a
-   new app instance's, its events on the event thread."
   []
   (-> (events/instance-handler (events/new-instance!))
       (fx/wrap-co-effects events/co-effects)
@@ -43,21 +40,18 @@
       (event-handler/wrap-async {:fx/executor events/event-executor})))
 
 (defn- with-app
-  "(f dispatch), dispatch a live app instance's dispatcher; retired after."
   [f]
   (try
     (f (app-dispatcher))
     (finally (events/retire!))))
 
 (defn- handled?
-  "Has dispatch's queue handled what it was given before, within ms?"
   [dispatch ms]
   (let [p (promise)]
     (dispatch {:event/type :dev/flush :promise p})
     (deref p ms false)))
 
 (defn- eventually?
-  "Does (pred) become true within 5 s?"
   [pred]
   (loop [n 0]
     (cond
@@ -68,14 +62,12 @@
 (defn- input-state [device k] (get-in (state/get-raw-state) [:backend :input device k]))
 
 (defn- answered?
-  "Has every request to the device worker had its result applied?"
   []
   (eventually? #(and (empty? (input-state :midi :requests)) (empty? (input-state :osc :requests)))))
 
 (defn- note-on [n] (fixtures/short-message ShortMessage/NOTE_ON 0 n 100))
 
 (defn- counting-notes!
-  "An atom with the notes of the MIDI note-ons the input router delivers."
   []
   (let [notes (atom [])]
     (router/register-global-handler! ::notes #(when (and (= :midi (:source %)) (= :note-on (:type %)))
@@ -85,9 +77,6 @@
 (defn- transmitters [source] (count (.getTransmitters ^MidiDevice (:device source))))
 
 (defn- calls-of [calls k] (count (filter #{k} @calls)))
-
-
-;; The event thread never waits for a device
 
 (deftest device-io-does-not-block-the-event-thread-test
   (doseq [[what request done? bpm] [["Refresh" {:event/type :input/midi-refresh-devices}
@@ -118,9 +107,6 @@
               (is (done?))
               (devices/release! 2000)
               (devices/open!))))))))
-
-
-;; One device, one receiver
 
 (deftest second-auto-connect-adds-no-receiver-test
   (with-app
@@ -192,8 +178,6 @@
             (is (= [70 62] @notes))))))))
 
 (deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
-  ;; A transmitter that won't let go of our receiver, nor close: a message
-  ;; it still sends after the disconnect reaches no one
   (let [receiver (atom nil)
         stuck (reify Transmitter
                 (setReceiver [_ r] (if r (reset! receiver r) (throw (IllegalStateException. "stuck"))))
@@ -217,14 +201,7 @@
           (.send ^javax.sound.midi.Receiver @receiver (note-on 61) -1)
           (is (= [60] @notes) "its connection isn't the registered one any more"))))))
 
-
-;; The OSC server
-
 (defn- with-fake-server
-  "(f opened closed): f with osc/open-server! and close-server! standing in
-   for the socket, recording the ports opened and the servers closed.
-   Opening throws for a port in refused. What f leaves open is released
-   while they still stand in."
   ([f] (with-fake-server #{} f))
   ([refused f]
    (let [opened (atom [])
@@ -289,9 +266,6 @@
           (is (= [] @opened))
           (is (= {:midi #{} :osc nil} (devices/open-ports))))))))
 
-
-;; What app state holds
-
 (deftest app-state-holds-no-device-objects-test
   (with-app
     (fn [dispatch]
@@ -312,12 +286,7 @@
               (is (seq @leaves))
               (is (every? plain? @leaves) (str "no device, server or fn in app state: " (remove plain? @leaves))))))))))
 
-
-;; release! (app/stop!)
-
 (deftest a-stopped-apps-device-result-is-dropped-test
-  ;; The result goes back through the dispatcher of the effect that asked
-  ;; (reactivity plan 19): the app that asked is gone, so nothing changes
   (log-test/with-log
     (let [entered (promise)
           gate (promise)
@@ -341,7 +310,6 @@
             (events/retire!)))))))
 
 (defn- submitted
-  "A dispatch fn for submit! that keeps the results it gets in an atom."
   [results]
   #(swap! results conj %))
 
@@ -385,7 +353,6 @@
     (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
       (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad"} (submitted results))
       (is (deref entered 2000 false))
-      ;; stop! comes while the worker is opening it
       (let [released (future (devices/release! 3000))]
         (is (eventually? #(= :closed (:state @@#'devices/!runtime))))
         (deliver gate true)

@@ -33,7 +33,6 @@
        state
        (let [series (if (and gap (> gap reset-ms)) [] (:taps state))
              taps (conj series timestamp-ms)
-             ;; A fresh vector: a subvec would hold the old one
              taps (if (> (count taps) max-taps) (vec (take-last max-taps taps)) taps)
              interval (when (next taps) (median (map - (rest taps) taps)))]
          (assoc state

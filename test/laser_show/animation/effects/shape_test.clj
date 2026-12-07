@@ -5,7 +5,6 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]))
 
-
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
 (defn- dark [x y] [x y 0.0 0.0 0.0])
@@ -20,7 +19,6 @@
 (defn- smart-size [frame params]
   (effects/apply-effect-chain frame {:effects [{:effect-id :smart-size :enabled? true :params params}]}))
 
-;; A square of side 0.4 centred on (0.5, 0.5), led in by a blanked point at the origin
 (def ^:private off-centre-square
   [(dark 0.0 0.0)
    (lit 0.3 0.3) (lit 0.7 0.3) (lit 0.7 0.7) (lit 0.3 0.7)])

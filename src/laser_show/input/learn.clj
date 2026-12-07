@@ -28,11 +28,9 @@
   30000)
 
 (def ^:private fader-travel
-  "How far (0..1) a control must move for a fader's learn to take it: about
-   10 of a MIDI CC's 127 steps, more than a fader's noise."
   0.08)
 
-(defonce ^{:private true :doc "The :learn-id of each attempt whose waiter still waits."}
+(defonce ^{:private true}
   !waiting
   (atom #{}))
 
@@ -54,9 +52,6 @@
   (deref gate ms ::timeout))
 
 (defn- takes?
-  "Does an attempt that captures capture (from source) take event? Settings'
-   identify (:observe) any input of its source, releases too; a press learn
-   a note or a button pressed."
   [{:keys [capture source]} event]
   (case capture
     :observe (= source (:source event))
@@ -64,11 +59,6 @@
     false))
 
 (defn- fader-offer
-  "A fader's learn's listener: it keeps the first value it sees for each
-   input store key an event writes (input-mapper/store-keys: a CC, an axis,
-   an OSC value; a note or a button writes none), and hands on the first
-   event whose key has moved fader-travel or more from it, with that key as
-   :store-key."
   [gate]
   (let [!first (atom {})]
     (fn [event]
@@ -79,9 +69,6 @@
             (deliver-capture! gate (assoc event :store-key k))))))))
 
 (defn- listener
-  "The listener of attempt ({:learn-id :document-id :capture :source}) and
-   its gate: {:learn-id :binding? (it binds a control: anything but
-   identify) :offer :gate :attempt}."
   [{:keys [learn-id capture] :as attempt}]
   (let [gate (promise)]
     {:learn-id learn-id
@@ -95,7 +82,6 @@
      :attempt attempt}))
 
 (defn- outcome
-  "The event the waiter of attempt sends for result, or nil (retired)."
   [{:keys [learn-id document-id]} result]
   (let [identity (cond-> {:learn-id learn-id} (some? document-id) (assoc :document-id document-id))]
     (cond
@@ -106,8 +92,6 @@
       :else (assoc identity :event/type :input/learn-ended :reason :failed))))
 
 (defn- start-waiter!
-  "The waiter of l, a listener now in the slot: it waits on l's gate (at
-   most deadline-ms), then dispatches its outcome through dispatch."
   [{:keys [gate attempt]} dispatch]
   (let [id (:learn-id attempt)]
     (swap! !waiting conj id)
@@ -118,7 +102,6 @@
                        (catch Throwable t
                          (log/error t "Input learn: the wait failed")
                          ::failed))]
-          ;; Later input goes nowhere now, whatever the wait ended with
           (deliver gate ::cancelled)
           (when-let [event (outcome attempt result)]
             (dispatch event)))

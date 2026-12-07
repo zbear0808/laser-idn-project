@@ -39,7 +39,6 @@
             [laser-show.common.util :as u])
   (:import [java.util SplittableRandom]))
 
-
 (def ^:private p2-input-values {[:midi 0 7] 0.7})
 
 (defn- p2-drive [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
@@ -55,8 +54,6 @@
            [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) (/ (double (mod i 7)) 6.0) 0.6 (if (even? i) 1.0 0.2)]))))
 
 (defn- p2-odd-frame
-  "Points as effects can meet them: blanked, at the ends, NaN in a channel
-   (when nan?), -0.0, past the ranges (a deferred clamp), colours past 0-1."
   [^SplittableRandom rng n nan?]
   (vec (for [_ (range n)]
          (let [xy #(case (.nextInt rng 12) 0 -1.0 1 1.0 2 -0.0 3 1.7 4 -2.5 (- (* 2.0 (.nextDouble rng)) 1.0))
@@ -73,10 +70,6 @@
   (filter #(#{:float :int} (:type %)) (:parameters effect-def)))
 
 (defn- p2-variants
-  "[parameter-key params] for an effect: its defaults (nil), then each
-   numeric parameter at a static value, a global modulator, a sine, and
-   per-point pos-x, radial, point-index and angle modulators, some past its
-   range (the effect keeps them in it)."
   [effect-def]
   (cons [nil {}]
         (for [{:keys [key min max]} (p2-numeric-params effect-def)
@@ -100,10 +93,6 @@
                      {:position 1.0 :params {key hi}}]}))))
 
 (defn- p2-step
-  "A frame's number in steps of 1/65536; NaN, the infinities, -0.0 and
-   anything not a Double apart. Changes smaller than a step don't show: the
-   bit-for-bit check is research/phase2-effects/p2_probe.clj's, run before
-   and after each change of phase 2."
   [v]
   (cond
     (not (instance? Double v)) [(.getName (class v)) v]
@@ -116,9 +105,6 @@
   [(count frame) (hash (mapv #(mapv p2-step %) frame))])
 
 (defn- p2-apply
-  "[frame' failures]: effect-instance applied to frame as a chain of one,
-   and how many failures the chain reported (output-errors/report!,
-   counted here, not logged)."
   [effect-instance frame ctx]
   (let [failures (volatile! 0)
         out (with-redefs [oe/report! (fn [_ _] (vswap! failures inc))]
@@ -160,7 +146,6 @@
            [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params))]))))
 
 (defn- p2-group-hashes
-  "{group [cases hash]}: p2-case-digests by group."
   []
   (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
         (map (fn [[group cases]] [group [(count cases) (hash (mapv second cases))]]))
@@ -187,7 +172,6 @@
     (doseq [[group v] golden]
       (is (= v (get now group)) (str (pr-str group) " draws otherwise than recorded")))))
 
-
 (deftest odd-points-pass-colour-effects-test
   (let [frame [[:x nil 0.5 0.4 0.3] [0.1 0.2 0.5 0.4 0.3]]]
     (doseq [[id params] [[:intensity {:amount 0.5}]
@@ -205,10 +189,7 @@
           (is (= [:x nil] (subvec (first out) 0 2)))
           (is (zero? failures) "the effect ran, not skipped"))))))
 
-
 (deftest infinite-colours-fail-as-they-did-test
-  ;; Two infinite channels make an HSV effect's hue NaN, and clojure.core/mod
-  ;; of NaN throws, so the chain skips the effect for the frame
   (let [frame [[0.1 0.2 ##Inf ##Inf 0.5] [0.1 0.2 0.5 0.4 0.3]]]
     (doseq [id [:hue-shift :saturation :set-hue]]
       (testing id
@@ -216,13 +197,11 @@
           (is (= 1 failures))
           (is (= frame out)))))))
 
-
 (deftest a-number-resolver-gives-the-number-test
   (doseq [v [5 0.25 1/2 -0.0 ##NaN]]
     (let [r (effects/make-param-resolver :a {:a v} 0 120 {})]
       (is (identical? v (r 0.0 0.0 0)))
       (is (identical? v (r :x nil 999))))))
-
 
 (defn- p2-make-point-as-before
   ([x y] (p2-make-point-as-before x y 1.0 1.0 1.0))
@@ -382,8 +361,6 @@
    359.99999 -30.0 720.5 ##NaN ##Inf ##-Inf Double/MIN_VALUE Double/MAX_VALUE])
 
 (defn- p2-values
-  "The edge values, then n seeded ones of each kind: in -1..1, in 0..1, in
-   -400..400."
   [n]
   (let [rng (SplittableRandom. 20261206)]
     (into p2-edges
@@ -391,8 +368,6 @@
           (range n))))
 
 (defn- p2-bits
-  "v as its exact bits and class: NaN's bits, -0.0 apart from 0.0, a
-   shared Double alike with a new one."
   [v]
   (cond
     (sequential? v) (mapv p2-bits v)
@@ -406,7 +381,6 @@
   (= (p2-outcome old) (p2-outcome new)))
 
 (defn- p2-triples
-  "[a b c] from vs: every combination of the edges, and seeded triples."
   [vs]
   (let [rng (SplittableRandom. 20261207)
         n (count vs)]

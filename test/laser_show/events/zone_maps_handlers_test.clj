@@ -13,8 +13,6 @@
 (defn- fresh [] (history/mark-clean (domains/build-initial-state)))
 
 (defn- run
-  "state after event through the real pipeline (the history and the
-   unsaved flag included), as the agent runs it."
   [state event]
   (or (:state (events/handle-event-pipeline (assoc event :state state :time 1000))) state))
 
@@ -29,11 +27,7 @@
                              [:state :config :default-target]))
         "from a picker")))
 
-
-;; A switch (06 §6, §8.4; spec §9)
-
 (defn- playing
-  "A new show, playing, at 120 BPM."
   []
   (-> (fresh)
       (assoc-in [:timing :bpm] 120.0)
@@ -45,8 +39,6 @@
   (:state (zone-maps/handle (merge {:event/type :zone-map/schedule :map map-id :clock clock :state state} more))))
 
 (defn- zone-map
-  "The map in use and the switch waiting (zones plan Z5's :cycle-paused? has
-   tests of its own, below)."
   [state]
   (select-keys (:zone-map state) [:active :pending]))
 
@@ -163,12 +155,7 @@
         "its key goes, another pad's stays")
     (is (= "Clear Control" (history/undo-label (:history cleared))))))
 
-
-;; Zones and maps on the Zone Groups tab (06 §6, §7.5)
-
 (defn- with-sweep
-  "A show with the custom map Crowd sweep: lanes Left and Crowd, and C on
-   Center."
   []
   (history/mark-clean
    (assoc-in (fresh) [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :crowd]
@@ -356,11 +343,7 @@
         (is (= {:bar? true} (get-in undone [:config :zone-map-pads :map/custom-1])))
         (is (= :map/left-right (get-in undone [:zone-map :active])))))))
 
-
-;; The Map cycle against the map pads (zones plan Z5, 07 §8.6, Z5-Q2 A)
-
 (defn- with-cycle
-  "A playing show with a Map cycle on in B2 ([1 1]), Unison in use."
   []
   (-> (playing)
       (assoc-in [:chains :effect-chains [1 1]] {:active? true :items [(assoc (zone-patterns/cycle-instance) :id :c1)]})

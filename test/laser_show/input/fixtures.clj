@@ -131,10 +131,6 @@
     (when-let [^Receiver r (.getReceiver t)]
       (.send r msg -1))))
 
-
-;; Carabiner, stood in for behind beat-carabiner's functions: nothing
-;; reaches a daemon or starts one
-
 (defn with-carabiner
   "(f carabiner) with beat-carabiner's connection to Carabiner stood in for
    (no socket, no daemon, nothing started): carabiner is an atom
@@ -216,16 +212,10 @@
   [carabiner k]
   (count (filter #{k} (:calls @carabiner))))
 
-
-;; Carabiner's own port, stood in for by an in-process server on a loopback
-;; port: what the Link owner's query connection talks to (beat alignment)
-
 (def ^:private greeting
-  "What Carabiner sends each client when it connects, and with changes."
   "status { :peers 1 :bpm 120.000000 :start 0 :beat 0.000000 }\n")
 
 (defn- serve-client!
-  "Talk to one query connection as Carabiner does (with-phase-server)."
   [server ^Socket socket]
   (try
     (let [reader (BufferedReader. (InputStreamReader. (.getInputStream socket) StandardCharsets/UTF_8))
@@ -238,7 +228,6 @@
           (when-let [[_ t q] (re-matches #"phase-at-time (-?\d+) (\S+)" line)]
             (some-> (:hold @server) (deref 5000 nil))
             (let [phase (double ((:phase-at @server) (parse-long t)))]
-              ;; A status in the same write: answers can share a packet
               (write! (str greeting "phase-at-time { :when " t " :quantum " q
                            " :phase " (String/format Locale/ROOT "%.6f" (object-array [phase])) " }\n"))))
           (recur))))

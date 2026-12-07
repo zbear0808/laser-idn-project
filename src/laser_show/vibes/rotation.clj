@@ -32,9 +32,6 @@
       (boolean switch))))
 
 (defn- setting
-  "A finite number from the saved rotation settings, or its default.
-   Checked here, not with cue-timing/finite, which boxes a saved Long on
-   every tick (due-allocates-nothing-when-idle-test)."
   ^double [rotation-settings k]
   (let [v (get rotation-settings k)]
     (if (and (number? v) (Double/isFinite (double v))) (double v) (double (get defaults k)))))
@@ -55,8 +52,6 @@
                  (-> pulses :flash :held?)))))
 
 (defn- turning?
-  "Can the vibe that plays change by itself: auto on, not locked, no
-   blackout, a vibe entered and another to go to."
   [state]
   (let [{:keys [current entered-at rotation blackout?]} (:vibe-runtime state)
         vibes (-> state :config :vibes)]

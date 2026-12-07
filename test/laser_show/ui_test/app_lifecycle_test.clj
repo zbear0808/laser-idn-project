@@ -40,13 +40,10 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- current-handler
-  "The mounted app's event handler (cljfx's, on its agent)."
   []
   (:handler @@#'app/*app))
 
 (defn- slowed
-  "Call f while timing/handle sleeps ms before each event of type slow-type,
-   recording every timing event's thread into threads."
   [slow-type ms threads f]
   (let [handle timing/handle]
     (with-redefs [timing/handle (fn [event]
@@ -62,8 +59,6 @@
     (app/start-test!)
     (slowed :timing/set-bpm 200 threads
             (fn []
-              ;; The new app's event in flight, then a late event for the
-              ;; old app and its queue's marker
               (events/dispatch! {:event/type :timing/set-bpm :bpm 99.0})
               (Thread/sleep 50)
               (old-handler {:event/type :timing/link-peers-changed :peers 3})
@@ -82,7 +77,6 @@
             (fn []
               (events/dispatch! {:event/type :timing/set-bpm :bpm 128.0})
               (Thread/sleep 50)
-              ;; While set-bpm's handler runs on its snapshot
               (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Written meanwhile")
               (is (= "Written meanwhile" (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :name]))
                   "written when write-state! returns")))
@@ -108,10 +102,8 @@
       (let [threads (atom {})]
         (slowed :show-clock/status 200 threads
                 (fn []
-                  ;; What the show clock sends a few times a second
                   (events/dispatch! {:event/type :show-clock/status :status {:beat-index 1}})
                   (Thread/sleep 50)
-                  ;; As app/start! asks for it: the Link owner connects
                   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
                   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?])))
                   (is (events/flush!)))))
@@ -134,9 +126,6 @@
         (with-redefs [midi/list-devices (constantly [pad])
                       osc/open-server! (fn [port _handler] {::server port})
                       osc/close-server! (fn [server] (count! [:osc (::server server)]) server)]
-          ;; A MIDI input and the OSC server opened by the device worker, as
-          ;; Connect and Start Server do, and Carabiner by the Link owner, as
-          ;; start-up does
           (events/dispatch! {:event/type :input/midi-connect-device :device-name "Pad"})
           (events/dispatch! {:event/type :input/osc-start-server})
           (events/dispatch! {:event/type :timing/carabiner-auto-connect})
@@ -145,14 +134,11 @@
                                 (empty? (:requests midi)) (empty? (:requests osc))
                                 (true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?])))))
           (let [before (state/get-raw-state)]
-            ;; An event in flight that writes neither [:backend :input] nor
-            ;; [:backend :link] (:show-clock/status writes the MTC status)
             (slowed :timing/set-bpm 200 threads
                     (fn []
                       (events/dispatch! {:event/type :timing/set-bpm :bpm 128.0})
                       (Thread/sleep 50)
                       (app/stop!)
-                      ;; The old app's queue, the event in flight written back
                       (let [p (promise)]
                         (handler {:event/type :dev/flush :promise p})
                         (is (deref p 2000 false)))
@@ -188,7 +174,6 @@
                                (when (= :dev/flush (:event/type event)) (swap! markers inc))
                                (dev-handle event))]
       (events/set-exit-fn! #(do (app/stop!) (deliver stopped true)))
-      ;; File > Exit on a clean project: :system/exit, on the event thread
       (events/dispatch! {:event/type :file/exit})
       (is (deref stopped 3000 false) "Quit stopped the app"))
     (is (= [[events/event-thread-name false]] @flushes) "flush! returned false at once on the event thread")
@@ -219,27 +204,17 @@
   (app/start-test!)
   (is (true? (app/test-mode?)) "start-test! again")
   (testing "start! ends it before its first step"
-    ;; Its first two steps throw, so it reaches no rig file, add-on, device
-    ;; or network
     (let [stop-here (fn [& _] (throw (ex-info "start! stops here" {})))]
       (with-redefs [timbre/merge-config! stop-here
                     persistent/default-rig-file stop-here]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"start! stops here" (app/start!)))))
     (is (false? (app/test-mode?)) "while the test-mode app is still mounted")))
 
-
-;; A stopped app's late work (reactivity plan 19)
-
-
 (defn- starter
-  "The starter show app/start-test! mounts, for a test to build on."
   []
   (#'app/starter-state))
 
 (defn- holding
-  "(f entered gate) while :timing/set-bpm's handler, once it has its
-   event's state, waits for gate (5 s at most); entered is delivered then.
-   The gate opens after f in any case."
   [f]
   (let [entered (promise)
         gate (promise)
@@ -254,16 +229,12 @@
         (finally (deliver gate true))))))
 
 (defn- handled!
-  "Wait until the queue of the app whose handler this is has handled what
-   it was given before."
   [handler]
   (let [p (promise)]
     (handler {:event/type :dev/flush :promise p})
     (is (deref p 5000 false) "the stopped app's queue is still handled")))
 
 (defn- dropped?
-  "Was an event of type dropped as a stopped app's, within 3 s (inside
-   log-test/with-log)?"
   [type]
   (let [pattern (re-pattern (java.util.regex.Pattern/quote (str "dropped " type)))]
     (try
@@ -276,8 +247,6 @@
         old-handler (current-handler)]
     (holding
      (fn [entered gate]
-       ;; An event of this app has its state and is held there, while the
-       ;; app is replaced: stop!'s wait for it runs out
        (events/dispatch! {:event/type :timing/set-bpm :bpm 99.0})
        (is (deref entered 2000 false))
        (app/start-test!)
@@ -294,7 +263,6 @@
 (def ^:private unit "0A 1B 2C 3D")
 
 (defn- laser-at
-  "The starter show, on a rig of one laser (the unit's first output) at host."
   [host]
   (assoc-in (starter) [:projectors :projector-10-0-0-5-1]
             {:name "Laser L" :host host :port 7255 :service-id 1 :unit-id unit :stable-id [:unit unit 1]
@@ -312,8 +280,6 @@
       (app/start-test! (laser-at "10.0.0.5"))
       (with-redefs [discovery/scan (fn [_] (deliver scanning true) (deref gate 5000 nil) found)]
         (let [old-handler (current-handler)]
-          ;; Scan, held in discovery while the app is replaced by one whose
-          ;; laser has moved to .6
           (events/dispatch! {:event/type :projectors/scan-network})
           (is (deref scanning 2000 false))
           (let [old-scan (get-in (state/get-raw-state) [:projector-ui :scan-id])]
@@ -337,7 +303,6 @@
                 (unchanged! "an old scan's result")))))))))
 
 (defn- wait-until
-  "Is (f) true within 3 s?"
   [f]
   (try
     (ui/wait-for! f)
@@ -345,8 +310,6 @@
     (catch clojure.lang.ExceptionInfo _ false)))
 
 (defn- start-learn!
-  "A learn's Start for target, from the show open now, as a cell's menu
-   sends it."
   [target]
   (events/dispatch! {:event/type :input/start-learn :target-action target
                      :document-id (h/document-id (state/get-raw-state))}))
@@ -357,7 +320,6 @@
   {:type :note-on :source :midi :channel 0 :note n :velocity 1.0 :timestamp (System/currentTimeMillis)})
 
 (defn- first-call?
-  "Is this the first call counted in calls?"
   [calls]
   (= 1 (swap! calls inc)))
 
@@ -368,7 +330,6 @@
           held (promise)
           waits (atom 0)
           wait learn/wait-for-capture]
-      ;; The first attempt's waiter, once it has its input, holds it
       (with-redefs [learn/wait-for-capture (fn [gate ms]
                                              (let [result (wait gate ms)]
                                                (when (first-call? waits)
@@ -383,8 +344,6 @@
             (is (= old (input-router/learn-listener-id)))
             (input-router/dispatch! (note-on 60))
             (is (deref held 2000 false) "the old learn caught the input, and holds it")
-            ;; The app replaced by one learning the same cell before the old
-            ;; learn's input comes back
             (app/start-test!)
             (start-learn! target)
             (is (events/flush!))
@@ -470,9 +429,6 @@
                 (deliver release true)))))))))
 
 (deftest new-show-learn-survives-the-old-callback-test
-  ;; The 19 app -> 20 document -> 24 learn check (plans 00-overview): a
-  ;; capture started, its show replaced and another capture started for
-  ;; the same cell before the old callback returns
   (let [target {:type :trigger-cue :target [0 0]}
         entered (promise)
         resume (promise)
@@ -484,13 +440,11 @@
         wait learn/wait-for-capture]
     (with-redefs [learn/deliver-capture! (fn [gate event]
                                            (deliver-capture gate event)
-                                           ;; The old callback, after it delivered and before it returns
                                            (when (first-call? deliveries)
                                              (deliver entered true)
                                              (deref resume 5000 nil)))
                   learn/wait-for-capture (fn [gate ms]
                                            (let [result (wait gate ms)]
-                                             ;; Its waiter, holding the capture
                                              (when (first-call? waits)
                                                (deliver waited true)
                                                (deref release 5000 nil))
@@ -535,8 +489,6 @@
           (events/flush!))))))
 
 (defn- with-temp-rig
-  "(f path) with path a rig.edn in a new temp folder, deleted after an app
-   without a rig file took over (so it is let go of, and not written)."
   [f]
   (let [dir (.toFile (Files/createTempDirectory "app-lifecycle-test" (make-array FileAttribute 0)))]
     (try
@@ -553,15 +505,10 @@
         (app/start-test! (on-rig))
         (let [old-handler (current-handler)]
           (events/set-exit-fn! #(swap! exits inc))
-          ;; A rig change: its write goes to the rig writer
           (events/dispatch! {:event/type :projectors/add-manual :name "Laser L" :host "10.0.0.5"})
           (is (events/flush!))
           (holding
            (fn [entered gate]
-             ;; The event thread held, so what the rig writer reports to
-             ;; this app waits in its queue while the app is replaced:
-             ;; stop! lets go of the rig file once it is written, and the
-             ;; new app takes it
              (events/dispatch! {:event/type :timing/set-bpm :bpm 99.0})
              (is (deref entered 2000 false))
              (app/start-test! (on-rig))
@@ -569,8 +516,6 @@
              (let [started (state/get-raw-state)]
                (is (= ["Laser L"] (map :name (vals (:projectors started)))) "the new app reads the rig as written")
                (deliver gate true)
-               ;; And Exit coming back to the old app, as its wait for the
-               ;; rig writer sends it
                (old-handler {:event/type :file/exit :force? true :rig-waited? true})
                (handled! old-handler)
                (is (events/flush!))

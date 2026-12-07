@@ -15,10 +15,6 @@
      (set-idn-stream-logging! true)  ; Enable IDN stream debug logging
      (idn-stream-logging?)           ; Check if IDN stream logging is enabled")
 
-
-;; Runtime debug flags - these can be toggled at the REPL without restart
-
-
 (defonce ^:private !idn-stream-logging (atom false))
 
 (defn idn-stream-logging?
@@ -37,10 +33,6 @@
   [enabled?]
   (reset! !idn-stream-logging (boolean enabled?)))
 
-
-;; Dev mode detection
-
-
 (defn dev-mode?
   "Returns true if the application is running in development mode.
    
@@ -49,5 +41,3 @@
    development, not in production builds."
   []
   (= "true" (System/getProperty "laser-show.dev")))
-
-

@@ -16,10 +16,6 @@
             [laser-show.common.util :as u])
   (:import [javax.sound.midi MidiDevice Transmitter]))
 
-
-;; Device Discovery
-
-
 (defn list-devices
   "Returns a list of available MIDI input devices (overtone.midi/midi-sources:
    {:name :description :vendor :version :info :device …}, :device the
@@ -46,17 +42,7 @@
       (or (u/seek #(= device-name (:name %)) sources)
           (u/seek #(some-> (:name %) str/lower-case (str/includes? part)) sources)))))
 
-
-;; MIDI Message Conversion (pure function)
-
-
 (defn- message-command
-  "Returns the channel-voice command keyword of a midi-clj message.
-
-   overtone.midi/midi-msg puts the channel-stripped command in :command.
-   Its :status is only set for channel 0 (it looks up the full status byte),
-   so it must not be used to decide the message type. A keyword or numeric
-   :status (0x80-0xEF) is still accepted for hand-built maps."
   [msg]
   (let [command (:command msg)
         status (:status msg)]
@@ -86,7 +72,6 @@
         data1 (:note msg (:data1 msg))
         data2 (:velocity msg (:data2 msg))]
     (case command
-      ;; midi-clj already turns note-on with velocity 0 into :note-off
       :note-on (if (and data2 (pos? data2))
                  (events/note-on :midi channel data1 (events/midi-to-normalized data2))
                  (events/note-off :midi channel data1))
@@ -94,10 +79,6 @@
       :control-change (events/control-change :midi channel data1 (events/midi-to-normalized data2))
       :program-change (events/program-change :midi channel data1)
       nil)))
-
-
-;; Handlers and ports
-
 
 (defn create-midi-handler
   "Creates a handler function for MIDI messages.
@@ -119,13 +100,11 @@
   (fn [msg]
     (let [midi-state (get-state-fn)]
       (when (and (:enabled? midi-state)
-                 ;; Guard against a handler that outlives its disconnect
                  (contains? (:connected-devices midi-state) device-name))
         (if (= :midi-time-code (:status msg))
           (mtc/on-quarter-frame! (:data1 msg))
           (let [channel-filter (:channel-filter midi-state)
                 channel (:channel msg)]
-            ;; Check channel filter
             (when (or (nil? channel-filter)
                       (contains? channel-filter channel))
               (when-let [event (midi-msg->event msg)]
@@ -187,10 +166,6 @@
   [midi-state]
   (:connected-devices midi-state #{}))
 
-
-;; Configuration (pure functions)
-
-
 (defn set-channel-filter
   "Sets which MIDI channels to listen to.
    Pass nil to listen to all channels, or a set of channel numbers (0-15).
@@ -205,10 +180,6 @@
   [midi-state]
   (assoc midi-state :channel-filter nil))
 
-
-;; Enable/Disable (pure functions)
-
-
 (defn enable
   "Enables MIDI input processing.
    Returns updated state."
@@ -221,11 +192,6 @@
   [midi-state]
   (assoc midi-state :enabled? false))
 
-
-
-;; Initialization (pure functions)
-
-
 (def initial-state
   "Default MIDI state structure: plain data (the ports are the device
    worker's, input.devices). Settings' identify of an input is a learn
@@ -237,10 +203,6 @@
    :channel-filter nil
    :note-mappings {}
    :cc-mappings {}})
-
-
-;; Utility functions for working with MIDI data
-
 
 (defn midi-note-name
   "Converts a MIDI note number to a note name (e.g., 60 -> 'C4')."
@@ -274,5 +236,4 @@
     93 "Chorus"
     94 "Detune"
     95 "Phaser"
-    ;; Default
     (str "CC " cc-number)))

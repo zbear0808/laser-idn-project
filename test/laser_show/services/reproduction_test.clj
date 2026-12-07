@@ -69,27 +69,20 @@
 
       (println "Generated frame count:" (count generated-frame))
 
-      ;; Validate all points
       (doseq [[idx pt] (map-indexed vector generated-frame)]
         (is (nil? (validate-point idx pt)) (str "Invalid point found: " (validate-point idx pt))))
 
-      ;; Inspect Star Points
-      ;; Spiral (128) + 2 + Triangle (63) + 2 = 195
-      ;; The star should start around index 195
       (let [star-start-idx 195
             star-points (if (> (count generated-frame) star-start-idx)
                           (subvec generated-frame star-start-idx)
                           [])]
         (println "Star segment count:" (count star-points))
 
-        ;; Check first few star points
         (doseq [[i pt] (map-indexed vector (take 10 star-points))]
           (println (str "Star Pt " i ": " pt)))
 
-        ;; Check if they are accidentally blanked
         (let [visible-star-points (filter #(not (t/blanked? %)) star-points)]
           (println "Visible star points count:" (count visible-star-points))
-          ;; (is (pos? (count visible-star-points)) "Star should have visible points")
           ))
 
       (testing "IDN Fragmentation"
@@ -106,9 +99,6 @@
           (let [bps (laser-show.idn.output-config/bytes-per-sample out-config)]
             (doseq [[i pkt] (map-indexed vector packets)]
               (println "Packet" i "size:" (count pkt))
-              ;; Verify sample data is properly aligned to bytes-per-sample.
-              ;; First packet: 8 (Chan) + 4 (Config) + 16 (Tags) + 4 (Frame) = 32 bytes overhead.
-              ;; Sequel packet: 8 (Chan), its samples straight after (Stream §2.1, §6).
               (let [overhead (if (zero? i) 32 8)
                     sample-data-size (- (count pkt) overhead)]
                 (is (zero? (mod sample-data-size bps))

@@ -17,7 +17,6 @@
     (is (= :b (#'mod-param/choice-value spec ##NaN)))))
 
 (defn- hr-views-slider-shows
-  "[slider value, field text] of a modulator param's slider for value."
   [param-def value]
   (let [desc (#'mod-param/modulator-param-slider
               {:param-def (merge {:key :p :label "P" :min 0.0 :max 10.0} param-def)

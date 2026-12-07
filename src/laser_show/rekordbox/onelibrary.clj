@@ -43,7 +43,6 @@
 
 (set! *warn-on-reflection* true)
 
-
 (def published-key
   "The SQLCipher key of every exportLibrary.db (pyrekordbox deobfuscates it
    from rekordbox; fourfour's PIONEER.md §9 lists it)."
@@ -52,10 +51,6 @@
 (def db-path
   "Where the database is, relative to the stick's root."
   "PIONEER/rekordbox/exportLibrary.db")
-
-
-;; ---------------------------------------------------------------------------
-;; Values
 
 (defn- ->str [x]
   (cond
@@ -74,15 +69,6 @@
   (when (and x (pos? x)) x))
 
 (defn- length->ms
-  "content.length in ms. **Its unit is uncertain:** fourfour's writer (whose
-   sticks load on CDJ-3000s) and onelibrary-connect store whole seconds, as
-   export.pdb and master.db do; pyrekordbox's model says milliseconds. No
-   real stick has been checked yet (R0 k2).
-
-   So the unit is picked per row: with fileSize and bitrate (kbps), the one
-   that lands nearer size × 8 / bitrate seconds wins (the two readings are
-   1000× apart, so even a VBR or lossless estimate decides). Without them
-   it is seconds, unless that would be over a day."
   [length file-size bitrate]
   (when-let [length (positive length)]
     (let [as-seconds (* 1000 length)
@@ -95,15 +81,10 @@
         :else as-seconds))))
 
 (defn- anlz-paths
-  "{:dat :ext} from content.analysisDataFilePath, with or without extension."
   [p]
   (when-let [p (->str p)]
     (let [base (str/replace p #"(?i)\.(DAT|EXT|2EX)$" "")]
       {:dat (str base ".DAT") :ext (str base ".EXT")})))
-
-
-;; ---------------------------------------------------------------------------
-;; JDBC
 
 (defn- open-connection ^Connection [^File file]
   (let [config (.build (.withKey (SQLiteMCSqlCipherConfig/getV4Defaults) ^String published-key))]
@@ -111,7 +92,6 @@
     (.createConnection config (str "jdbc:sqlite:" (.getAbsolutePath file)))))
 
 (defn- rows
-  "Every row of sql as a map from column label to value."
   [^Connection conn sql]
   (with-open [st (.createStatement conn)
               ^ResultSet rs (.executeQuery st sql)]
@@ -123,12 +103,10 @@
           (persistent! acc))))))
 
 (defn- table-columns
-  "The columns a table has, or #{} if it doesn't exist."
   [conn table]
   (into #{} (map #(get % "name")) (rows conn (str "PRAGMA table_info(\"" table "\")"))))
 
 (defn- select-existing
-  "Rows of table with the wanted columns it has; [] when it doesn't exist."
   [conn table wanted]
   (let [present (table-columns conn table)
         cols (filter present wanted)]
@@ -146,17 +124,12 @@
   (or (= 26 (.getErrorCode e))
       (some-> (ex-message e) str/lower-case (str/includes? "not a database"))))
 
-
-;; ---------------------------------------------------------------------------
-;; Tracks, playlists, histories
-
 (def ^:private content-columns
   ["content_id" "title" "artist_id_artist" "album_id" "genre_id" "key_id" "bpmx100"
    "length" "isrc" "masterDbId" "masterContentId" "path" "fileSize" "bitrate"
    "analysisDataFilePath"])
 
 (defn- content->track
-  "[content-id key track], or nil for a row without a path."
   [row {:keys [artists albums genres musical-keys]}]
   (when-let [path (->str (row "path"))]
     (let [file-size (->long (row "fileSize"))
@@ -179,7 +152,6 @@
         :anlz (anlz-paths (row "analysisDataFilePath"))}])))
 
 (defn- read-tracks
-  "{:tracks {key track} :key-of {content-id key}}."
   [conn]
   (let [lookups {:artists (names-by-id conn "artist" "artist_id")
                  :albums (names-by-id conn "album" "album_id")
@@ -196,8 +168,6 @@
      :key-of (into {} (keep (fn [[id k _]] (when id [id k]))) entries)}))
 
 (defn- track-lists
-  "{list-id [track-key …]} from a *_content table, in sequenceNo order.
-   Entries whose track wasn't read are dropped."
   [conn table id-col key-of]
   (->> (select-existing conn table [id-col "content_id" "sequenceNo"])
        (group-by #(->long (% id-col)))
@@ -209,8 +179,6 @@
   (= 1 (->long (row "attribute"))))
 
 (defn- read-playlists
-  "The playlist tree. Roots are rows whose parent is 0, NULL or not a
-   playlist; attribute 1 is a folder."
   [conn key-of]
   (let [playlist-rows (select-existing conn "playlist"
                                        ["playlist_id" "sequenceNo" "name" "attribute" "playlist_id_parent"])
@@ -234,7 +202,6 @@
     (children ::root #{})))
 
 (defn- read-histories
-  "History playlists, flat, in sequenceNo order. Folders are left out."
   [conn key-of]
   (let [tracks-of (track-lists conn "history_content" "history_id" key-of)]
     (into []
@@ -251,13 +218,7 @@
      :playlists (read-playlists conn key-of)
      :histories (read-histories conn key-of)}))
 
-
-;; ---------------------------------------------------------------------------
-;; The copy
-
 (defn- copy-library!
-  "Copies the db and its -wal and -shm (when present) into dir. Returns the
-   copied db."
   ^File [^File db ^Path dir]
   (doseq [suffix ["" "-wal" "-shm"]
           :let [src (File. (str (.getPath db) suffix))]

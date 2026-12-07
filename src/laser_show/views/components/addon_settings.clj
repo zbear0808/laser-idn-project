@@ -9,10 +9,6 @@
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]))
 
-
-;; Rows
-
-
 (defn- state-color [state]
   (case state
     :loaded (css/green)
@@ -21,7 +17,6 @@
     (css/red)))
 
 (defn- row-label
-  "A label of a row, with an id of its own."
   [id text style]
   {:fx/type :label
    :id id
@@ -30,8 +25,6 @@
    :style style})
 
 (defn- addon-row
-  "One add-on: a dot for its state, its name and version, Loaded / Failed /
-   Skipped with why, its drivers and its file."
   [{:keys [id title state state-text drivers file]}]
   {:fx/type :h-box
    :id id
@@ -61,10 +54,6 @@
                                    (when drivers
                                      (row-label (str id "-drivers") (str "Drivers: " drivers)
                                                 (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 11;")))])}]})
-
-
-;; Section
-
 
 (defn addon-settings-section
   "Add-ons section for the settings tab."

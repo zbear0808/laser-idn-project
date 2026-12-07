@@ -26,9 +26,6 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
 
-
-;; The templates
-
 (defn- envelope [source lo hi & {:keys [attack release curve hold?]
                                  :or {attack 0.0 release 1.0 curve :exp hold? false}}]
   {:type :envelope :active? true :source source :min lo :max hi
@@ -42,9 +39,6 @@
 (defn- scale [x y] {:x-scale x :y-scale y :uniform? false})
 
 (defn- zone-pattern
-  "A zone reaction's effect: Z5's preset of style for an effects cell
-   (zone-patterns/preset-instance: its lane, the show's beats, following the
-   pattern pads), stepping as press says (:step-on, :restart-on)."
   [style press]
   (update (zone-patterns/preset-instance style :cell) :params merge press))
 
@@ -103,12 +97,7 @@
   [t]
   (boolean (some #(= :zone-pattern (:effect-id %)) (:effects t))))
 
-
-;; A zone reaction's places (plans/2026-11-19-zones/11 §12.3, §12.4)
-
 (defn- template-zones
-  "The places of a zone reaction's template t (its zone pattern's :zones),
-   or nil for a template that isn't one."
   [t]
   (some #(when (= :zone-pattern (:effect-id %)) (get-in % [:params :zones])) (:effects t)))
 
@@ -152,9 +141,6 @@
       (if (some #{:lane/lasers} l)
         "needs a laser that's on and in All (Projectors tab)"
         "needs two lasers in All that don't scan the audience (Projectors tab)"))))
-
-
-;; Making one
 
 (defn reaction-cell
   "An effect cell for the reaction kind, off, named after the vibe
@@ -208,9 +194,6 @@
                          (update % :fx (fnil conj []) cell))))
        state))))
 
-
-;; What reacts to what
-
 (defn effects-in
   "Every enabled effect in x (a chain, an item, a group, a track, or a
    vector of them), through the enabled ones (also vibes.faders')."
@@ -227,8 +210,6 @@
   (some #(when (= :source (:key %)) (:default %)) (reg/get-params mod-type)))
 
 (defn- modulator-source
-  "The source a modulator config follows: a :pulse type's :source, else its
-   :restart-on; nil for :own, none, or a modulator that's off."
   [v]
   (when (and (map? v) (keyword? (:type v)) (not= false (:active? v)))
     (let [source (if (= :pulse (:category (reg/get-modulator (:type v))))
@@ -238,9 +219,6 @@
         source))))
 
 (defn- stage-sources
-  "What a zone pattern or a Map cycle steps on (zones plan Z5, 07 S-10): its
-   :step-on when it is a press's source, else (on the beat) its :restart-on
-   when it names one; a plain parameter, not a modulator."
   [effect-id {:keys [step-on restart-on]}]
   (when (contains? zone-patterns/zone-stage-ids effect-id)
     (cond
@@ -269,9 +247,6 @@
 (defn- words [k] (str/replace (name k) "-" " "))
 
 (defn- display-name
-  "What a reaction is called under its vibe: the cell's name without the
-   vibe's own (\"Groove · Punch size\" is \"Punch size\" under Groove), else
-   its first effect's, or for a cue cell its first preset's."
   [grid chain vibe-name]
   (let [n (:name chain)
         prefix (str vibe-name " · ")]

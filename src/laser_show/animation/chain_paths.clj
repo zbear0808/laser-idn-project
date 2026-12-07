@@ -3,7 +3,6 @@
    state. Pure."
   (:require [laser-show.timeline.shows :as shows]))
 
-
 (defn chain-config
   "The chain configuration of any domain: where its items, the map that
    holds them and its editor's UI state live.
@@ -34,7 +33,6 @@
                                    :cue-zone-patterns :zone-patterns
                                    :items))
      :metadata-path base-path
-     ;; Dialog fields live beside :open?, not under :data
      :ui-path (case domain
                 :effect-chains [:ui :dialogs :effect-chain-editor]
                 :cue-chains [:ui :dialogs :cue-chain-editor]

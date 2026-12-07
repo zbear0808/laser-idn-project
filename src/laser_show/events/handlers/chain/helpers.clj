@@ -13,7 +13,6 @@
   (:require [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]))
 
-
 (defn missing-owner?
   "Is the owner of domain's entity-key gone: a :projector-effects chain
    (calibration) whose projector isn't in state? A write to it would make a
@@ -26,12 +25,9 @@
        (not (contains? (:projectors state) entity-key))))
 
 (def ^:private direct-domains
-  "The domains whose chain holds the effects themselves."
   #{:effect-chains :cue-zone-patterns :projector-effects})
 
 (def ^:private owned-domains
-  "The domains whose chain holds owners (a cue's items, a timeline's clips,
-   its tracks and folders), each with its effects under :effects."
   #{:cue-chains :timeline-items :timeline-tracks})
 
 (defn resolve-effect-instance-path
@@ -86,8 +82,6 @@
           (-> items-path (into owner-path) (conj :effects)))))))
 
 (def ^:private instance-namespaces
-  "The events an editor can name their effect by its instance in: an
-   effect's parameters (:chain/*) and its keyframes (:keyframe/*)."
   #{"chain" "keyframe"})
 
 (defn wrap-effect-instance-target

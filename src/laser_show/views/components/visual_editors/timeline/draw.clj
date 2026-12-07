@@ -29,7 +29,6 @@
       ""))
 
 (defn- draw-hatch!
-  "45° hatch over [x y w h] (overlapping clip spans)."
   [^GraphicsContext gc x y w h]
   (.save gc)
   (.beginPath gc)
@@ -107,15 +106,12 @@
         (.setTextAlign gc TextAlignment/RIGHT)
         (.fillText gc (str "fx " (count n)) (+ x w -6) (+ y (/ h 2.0) 4)))
       (.restore gc))
-    ;; A recorded clip that can reach the audience now (Q-R9): a red
-    ;; corner, whatever else marks it
     (when audience?
       (.setFill gc cc/tl-record-mark)
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
     (draw-outline! gc x y w h opts)))
 
 (def ^:private summary-muted
-  "A summary bar's fill for a track with no colour of its own."
   (cc/with-alpha cc/tl-text-muted 0.45))
 
 (defn summary-color

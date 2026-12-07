@@ -21,7 +21,6 @@
 (def ^:private bad-values [##NaN ##Inf ##-Inf nil])
 
 (defn- random-frame
-  "A frame of 0-8 points, about one value in six bad, about half the points dark."
   [^java.util.Random rng]
   (vec (for [_ (range (.nextInt rng 9))]
          (let [dark? (.nextBoolean rng)

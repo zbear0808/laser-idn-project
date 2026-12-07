@@ -41,7 +41,6 @@
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
 
-
 (def DEFAULT_PROJECTOR_EFFECTS
   "Default effects for all projectors - color calibration and corner pin.
    Uses normalized 0.0-1.0 color values and -1.0 to 1.0 corner pin bounds."
@@ -59,26 +58,7 @@
              :bl-x -1.0 :bl-y -1.0
              :br-x 1.0 :br-y -1.0}}])
 
-
-;; Projector Configuration Factory
-
-
 (defn- make-projector-config
-  "Create a projector configuration map with defaults.
-   
-   Required keys: :name, and :host for IDN (no :driver, or :driver :idn)
-   Optional keys: :port, :service-id, :service-name, :unit-id, :stable-id, :zone-groups, :tags, :scan-rate, :enabled?
-   Without :stable-id, it is the one routing.rig/stable-id gives. A new
-   projector lists no group and plays All (:exclude-from-all? false).
-   
-   Any other driver (plans/2026-11-19-output-drivers/01@639000ae §5.1): :driver,
-   :driver-config (filled in by Add Manual, as reported by Scan) and :stable-id
-   (required), and no :host, :port, :service-id or :output-config.
-   
-   NOTE: Auto-discovered projectors default to enabled?=false.
-   Manual projectors should pass enabled?=true explicitly.
-   
-   Throws: IllegalArgumentException if an IDN projector's host is nil or blank"
   [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?
            driver driver-config]
     :or {port 7255 zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
@@ -109,16 +89,7 @@
      :output-config {:color-bit-depth 8
                      :xy-bit-depth 16}}))
 
-
-;; Network Discovery
-
-
 (defn- handle-projectors-scan-network
-  "Start a scan (Scan, and the one at start-up): IDN's discovery and every
-   output driver's :discover (the :projectors/scan effect). It is a new
-   scan, with an id of its own ([:projector-ui :scan-id]) that its result
-   brings back (current-scan?), so an earlier scan's that comes later
-   changes nothing."
   [{:keys [state]}]
   (let [broadcast-addr (get-in state [:projector-ui :broadcast-address] "255.255.255.255")
         scan-id (random-uuid)]
@@ -126,29 +97,18 @@
      :projectors/scan {:broadcast-address broadcast-addr :scan-id scan-id}}))
 
 (defn- current-scan?
-  "Is event (:projectors/scan-complete or -failed) the result of the scan
-   in progress, by its :scan-id? Once a result is in, the scan is over: the
-   same result again, or an earlier scan's, isn't. A result without an id
-   (made by hand, as tests do) is only taken while no scan with one runs."
   [state event]
   (= (:scan-id event) (get-in state [:projector-ui :scan-id])))
 
 (defn- scan-over
-  "state with no scan in progress: Scan is back."
   [state]
   (update state :projector-ui assoc :scanning? false :scan-id nil))
 
-
 (defn- descriptor-of
-  "The descriptor of driver id in state ([:backend :output :drivers]), nil
-   when it isn't installed."
   [state id]
   (get-in state [:backend :output :drivers id]))
 
 (defn- driver-output-name
-  "What a new projector for output of another driver's device is called:
-   the device's name (else its key), and with more outputs the output's
-   name (else \"Output <id>\") after it: \"Nova 00123\", \"Nova 7 · Output A\"."
   [{:keys [device-key outputs] device-name :name} {:keys [output-id] output-name :name}]
   (let [base (if (and (string? device-name) (not (str/blank? device-name))) device-name (str device-key))]
     (if (< 1 (count outputs))
@@ -156,9 +116,6 @@
       base)))
 
 (defn- discovered-driver-projector
-  "A new projector for output of another driver's device a scan found
-   (01 §5.1): disabled, with the output's config, its stable device id,
-   and the driver's default scan rate."
   [state {:keys [device output stable-id]}]
   (let [driver (:driver device)
         descriptor (descriptor-of state driver)]
@@ -171,8 +128,6 @@
        :enabled? false})))
 
 (defn- discovered-idn-projector
-  "A new projector for an IDN output a scan found: disabled, named after
-   the output or the device."
   [device service stable-id]
   (let [{:keys [address host-name unit-id] device-port :port} device
         {:keys [service-id] service-name :name :or {service-id 0}} service]
@@ -189,24 +144,17 @@
        :enabled? false})))
 
 (defn- discovered-projector
-  "A new projector for an output a scan found (one of match-discovered's
-   :new): an IDN one, or another driver's (discovered-driver-projector)."
   [state {:keys [device service stable-id] :as found}]
   (if (= :idn (:driver device :idn))
     (discovered-idn-projector device service stable-id)
     (discovered-driver-projector state found)))
 
 (defn- with-identity
-  "p with the stable id a scan found, and that unit id when it is a unit's."
   [p [kind v :as sid]]
   (cond-> (assoc p :stable-id sid)
     (and (= :unit kind) (not= v (second (rig/stable-id p)))) (assoc :unit-id v)))
 
 (defn- found-in-scan
-  "(fn [document] document) that puts what a scan found into a document:
-   the new projectors and their calibration, the moves (host and port, or
-   another driver's :driver-config) and the identities. A projector the
-   document doesn't have is left out of the moves and identities."
   [new-projectors new-effects moves upgrades]
   (let [present (fn [f m] (fn [ps] (reduce-kv (fn [ps id v] (if (contains? ps id) (update ps id f v) ps)) ps m)))
         move (present merge moves)
@@ -217,9 +165,6 @@
           (update-in [:chains :projector-effects] #(merge new-effects %))))))
 
 (defn- follow-renames
-  "state with the selection following each projector renamed to an id that
-   reads back (rig/readable-renames, {old new}); what else of the projector
-   UI named an old id lets go of it (h/prune-projector-ui)."
   [state renames]
   (let [selected (get-in state [:projector-ui :active-projector])]
     (cond-> state
@@ -227,29 +172,6 @@
       (seq renames) (h/prune-projector-ui))))
 
 (defn- handle-projectors-scan-complete
-  "Handle scan completion: the discovered devices list, and each output found
-   matched to a projector by its stable id (routing.rig/match-discovered):
-   - a known unit and output at a new address moves there (host and port), and
-     keeps its id, name, calibration, groups and place; a notice says so;
-   - a known output of another driver's device whose :driver-config changed
-     moves the same way (only its connection config is replaced);
-   - a projector added by hand, or known by its address, takes the unit's
-     identity;
-   - any other output is a new projector, disabled, with a free id and the
-     default calibration (another driver's: driver-projector-id,
-     plans/2026-11-19-output-drivers/01@639000ae §5.3).
-   :warnings (a discoverer that failed or timed out, a device left out) show
-   as one :warning notice, after any move's.
-   
-   A projector whose id doesn't read back as EDN, which an earlier build
-   made from an IPv6 host (:projector-fe80::1-0: no show or rig file can
-   hold it), takes one that does first (rig/readable-renames), wherever it
-   is named (rig-file/rename-projectors), and stays selected.
-   
-   Discovery isn't a user edit: all of it is backfilled into undo history and
-   the saved baseline, so it is never undone and never counts as an unsaved
-   change. The result of a scan that isn't the one in progress
-   (current-scan?) changes nothing ({})."
   [{:keys [devices warnings state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the result of a scan that is over or was replaced")
@@ -275,10 +197,7 @@
         (or (seq new-projectors) (seq moves) (seq upgrades) (seq renames))
         (assoc :history/backfill found)))))
 
-
 (defn- handle-projectors-scan-failed
-  "Handle scan failure: Scan is back, and a notice says why. The failure of
-   a scan that isn't the one in progress (current-scan?) changes nothing."
   [{:keys [error state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the failure of a scan that is over or was replaced:" error)
@@ -288,12 +207,7 @@
                        (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
                        :error))))
 
-
-;; Enable one or all outputs of a device
-
-
 (defn- handle-projectors-enable-all-by-ip
-  "Turn on the IDN outputs of the given host."
   [{:keys [address state]}]
   (let [projector-ids (->> (get state :projectors {})
                            (filter (fn [[_ p]] (and address (= :idn (driver/projector-driver-id p)) (= (:host p) address))))
@@ -302,12 +216,7 @@
                     state
                     projector-ids)}))
 
-
 (defn- handle-projectors-enable-device
-  "Turn every output of another driver's device on or off (:enabled? true
-   or false), from the card menu's \"Turn on every output of …\": the
-   projectors whose stable id is [:device driver device-key …]. Any other
-   :enabled?, or a device with none, changes nothing."
   [{:keys [driver device-key enabled? state]}]
   {:state (if (boolean? enabled?)
             (reduce-kv (fn [s id p]
@@ -316,11 +225,7 @@
                        state (:projectors state))
             state)})
 
-
 (defn- handle-projectors-set-service-enabled
-  "Set enabled state for the projector at host with service-id (0 for none),
-   found by its address and output, so a laser that moved is found at its
-   new address."
   [{:keys [host service-id enabled? state]}]
   (let [service (or service-id 0)
         projector-id (some (fn [[id p]] (when (= [host service] (rig/output-key p)) id))
@@ -329,13 +234,7 @@
       {:state (assoc-in state [:projectors projector-id :enabled?] enabled?)}
       {:state state})))
 
-
-;; Manual Addition (still supported for non-discovered projectors)
-
-
 (defn- added
-  "state with projector added at projector-id, selected, with the default
-   calibration, and the Add Projector dialog closed and cleared."
   [state projector-id projector]
   (-> state
       (assoc-in [:projectors projector-id] projector)
@@ -344,25 +243,6 @@
       (assoc-in [:ui :dialogs :add-projector-manual] {:open? false})))
 
 (defn- handle-projectors-add-manual
-  "Add a projector manually (not from discovery), from the event's own
-   :name, :host, :port, :driver and :driver-config (programmatic callers and
-   tests; the dialog's Add is :projectors/submit-manual-form, which reads
-   its form). Manual projectors are enabled by default. The Add Projector
-   dialog closes, and opens blank next time.
-   
-   With :driver other than :idn (plans/2026-11-19-output-drivers/01@639000ae §5.1),
-   :driver-config is the typed field values, checked by driver/coerce-config
-   against the driver's descriptor: the defaults fill in, and with any
-   error, or a driver that isn't installed, nothing is added. Its stable id
-   is [:manual driver projector-id] (01 §5.3), so a scan never takes it for
-   another laser, and it starts at the driver's default scan rate. An
-   unnamed one is its driver's short name and a number
-   (driver/default-projector-name: \"LSPS 1\"), so its card doesn't say its
-   settings twice; an unnamed IDN one is named after its host.
-   
-   Its id is :projector-<time> (the event's :time), with -2, -3 … added
-   while another projector has it (rig/unique-projector-id), so two adds in
-   one millisecond add two projectors."
   [{:keys [name host port driver driver-config state] :as event}]
   (let [projector-id (rig/unique-projector-id (:projectors state)
                                               (keyword (str "projector-" (h/current-time-ms event))))]
@@ -387,39 +267,27 @@
                                {:name proj-name
                                 :host host
                                 :port (or port 7255)
-                                :enabled? true})]  ;; Manual = enabled by default
+                                :enabled? true})]
         {:state (added state projector-id projector-config)}))))
 
 (def ^:private manual-dialog-path [:ui :dialogs :add-projector-manual])
 
 (defn- handle-projectors-set-manual-driver
-  "The Add Projector dialog's Type (:driver): the fields typed for another
-   type are cleared; the name stays."
   [{:keys [driver state]}]
   (if (and (keyword? driver) (not= driver (get-in state (conj manual-dialog-path :driver) :idn)))
     {:state (update-in state manual-dialog-path #(-> % (assoc :driver driver) (dissoc :driver-config)))}
     {:state state}))
 
 (defn- handle-projectors-set-manual-field
-  "What is typed into one of the Add Projector dialog's driver fields (:key,
-   :value), kept as typed: Add checks it (driver/coerce-config)."
   [{:keys [key value state]}]
   {:state (assoc-in state (into manual-dialog-path [:driver-config key]) value)})
 
 (defn- manual-port
-  "The IDN port the dialog's Port text gives: the number typed when it is a
-   port (1-65535), else 7255, the one the field shows when empty."
   [text]
   (let [n (some-> text str str/trim parse-long)]
     (if (and n (<= 1 n 65535)) n 7255)))
 
 (defn- manual-form-add
-  "The :projectors/add-manual payload for the Add Projector dialog's form as
-   it is (manual-dialog-path), as its Add button built it from what it
-   showed: an IDN projector's name (its host without one), host and port
-   (manual-port), or another driver's name and typed fields, which
-   handle-projectors-add-manual checks. nil for an IDN form without a host,
-   which subs/add-manual-form doesn't let Add send either."
   [{:keys [driver name host port driver-config]}]
   (let [driver (or driver :idn)]
     (if (= :idn driver)
@@ -432,32 +300,17 @@
        :driver-config (or driver-config {})})))
 
 (defn- handle-projectors-submit-manual-form
-  "The Add Projector dialog's Add: add what its form holds when this is
-   handled (manual-form-add), as :projectors/add-manual does, which closes
-   and clears the dialog. Add sends no values, so a field typed after it
-   last rendered counts, and with the dialog closed (a second click, or a
-   second submit queued behind the first) nothing is added. A form that
-   can't be added (no host; a driver field that doesn't coerce, or a driver
-   that isn't installed) adds nothing, and the dialog stays open as typed."
   [{:keys [state time]}]
   (let [form (get-in state manual-dialog-path)]
     (if-let [add (and (:open? form) (manual-form-add form))]
       (handle-projectors-add-manual (assoc add :state state :time time))
       {:state state})))
 
-
-;; Projector Management
-
-
 (defn- handle-projectors-select-projector
-  "Select a projector for editing."
   [{:keys [projector-id state]}]
   {:state (-> state
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
-
-
-
 
 (defn valid-port?
   "A UDP port number: an integer from 1 to 65535."
@@ -465,27 +318,12 @@
   (and (int? port) (<= 1 port 65535)))
 
 (defn- clamp-scan-rate-update
-  "updates with its :scan-rate clamped (driver/clamp-scan-rate: 1 000-100 000
-   pts/s, and the driver's :capabilities range when its descriptor has one),
-   or without it when it isn't a number."
   [updates descriptor]
   (if-let [rate (driver/clamp-scan-rate descriptor (:scan-rate updates))]
     (assoc updates :scan-rate rate)
     (dissoc updates :scan-rate)))
 
 (defn- handle-projectors-update-settings
-  "Update projector settings (name, host, port, scan rate, enabled, output-config).
-   
-   A nil or blank host and a port outside 1-65535 are ignored (the other
-   updates still apply), so a half-cleared field can't reach an engine. A scan
-   rate is clamped to 1 000-100 000 pts/s, and into the range of the
-   projector's driver (its :capabilities :scan-rate); one that isn't a number
-   is ignored. :driver and :driver-config are ignored: a projector's driver
-   never changes (OD-11), and its settings change through
-   :projectors/update-driver-config, which checks them.
-   A projector known by its address ([:host …] stable id) is known by the new
-   one after a host change; a unit's identity doesn't change. An unknown
-   projector changes nothing."
   [{:keys [projector-id updates state]}]
   (let [descriptor (descriptor-of state (driver/projector-driver-id (get-in state [:projectors projector-id])))
         updates (cond-> (dissoc updates :driver :driver-config)
@@ -509,15 +347,6 @@
               state)}))
 
 (defn- handle-projectors-update-driver-config
-  "Set one of a non-IDN projector's driver fields (:key) to :value, typed
-   text or a value, checked by driver/coerce-field against the field spec in
-   its driver's descriptor (01 §5.4): only an {:ok v} applies (nil unsets
-   it, so its default applies). An invalid value, a key no field has
-   (:driver among them: OD-11), an IDN projector, one whose driver isn't
-   installed (its settings are kept as they are, OD-10), an unknown
-   projector, or the value it has change nothing. A :driver-config that
-   isn't a map (a hand-edited rig file's) reads as none
-   (driver/stored-config), so an edit writes a fresh map in its place."
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
         id (driver/projector-driver-id p)
@@ -531,26 +360,14 @@
       {:state (assoc-in state [:projectors projector-id :driver-config] new-config)}
       {:state state})))
 
-
 (defn- handle-projectors-toggle-enabled
-  "Toggle a projector's enabled state.
-   Coerces enabled? to boolean to prevent ClassCastException. An unknown
-   projector changes nothing."
   [{:keys [projector-id state]}]
   (let [current (boolean (get-in state [:projectors projector-id :enabled?]))]
     {:state (cond-> state
               (contains? (:projectors state) projector-id)
               (assoc-in [:projectors projector-id :enabled?] (not current)))}))
 
-
-;; The rig strip and its inspector (plans/2026-11-19-zones/04 §6): setters,
-;; so a box sets the value it shows and can never toggle twice
-
-
 (defn- handle-projectors-set-enabled
-  "Turn a projector's output on or off (:enabled? true or false), as its
-   card's On box says. An unknown projector, any other value, or the value
-   it has changes nothing."
   [{:keys [projector-id enabled? state]}]
   (if (and (contains? (:projectors state) projector-id)
            (boolean? enabled?)
@@ -559,10 +376,6 @@
     {:state state}))
 
 (defn- handle-projectors-set-exclude-from-all
-  "Keep a projector out of All, and so out of Left, Right, Center, Odd and
-   Even (D-33), or put it back (:exclude? true or false), from the All row
-   or the inspector. It still plays its own group and its groups. An unknown
-   projector, any other value, or the value it has changes nothing."
   [{:keys [projector-id exclude? state]}]
   (if (and (contains? (:projectors state) projector-id)
            (boolean? exclude?)
@@ -571,10 +384,6 @@
     {:state state}))
 
 (defn- handle-projectors-set-tag
-  "Tag a projector (:graphics, :crowd-scanning) or untag it (:on? true or
-   false). :tags is kept a set (an old file may have a vector). The vibes
-   read :crowd-scanning (vibes.library/audience-groups). An unknown
-   projector, any other value, or the tag as it is changes nothing."
   [{:keys [projector-id tag on? state]}]
   (let [tags (set (get-in state [:projectors projector-id :tags]))]
     (if (and (contains? (:projectors state) projector-id)
@@ -585,7 +394,6 @@
       {:state state})))
 
 (defn- fit-value?
-  "Is value one :projectors/set-fit takes for key?"
   [key value]
   (case key
     (:reduce-points? :dim?) (boolean? value)
@@ -593,13 +401,6 @@
     false))
 
 (defn- handle-projectors-set-fit
-  "Set one of a projector's fit guard settings (zones plan Z3: :min-fps,
-   :reduce-points?, :point-floor, :dim? or :dim-floor), from the inspector's
-   Fit guard controls, clamped to its range (animation.fit-guard/settings).
-   [:projectors id :fit] is stored whole. It restarts no engine: the routing
-   carries the settings to the engines on the next tick. An unknown
-   projector or key, a value of the wrong type, or the value it has changes
-   nothing."
   [{:keys [projector-id key value state]}]
   (let [current (fit-guard/settings (get-in state [:projectors projector-id :fit]))
         fit (when (and (contains? (:projectors state) projector-id) (fit-value? key value))
@@ -608,14 +409,7 @@
       {:state (assoc-in state [:projectors projector-id :fit] fit)}
       {:state state})))
 
-
-
-
-;; Zone Group Assignment
-
-
 (defn- toggled-groups
-  "groups with group-id taken out, or added at the end."
   [groups group-id]
   (let [groups (or groups [])]
     (if (some #{group-id} groups)
@@ -623,56 +417,25 @@
       (conj (vec groups) group-id))))
 
 (defn- handle-projectors-toggle-zone-group
-  "Toggle a projector's membership in a custom zone group. All and the
-   automatic groups (routing.rig/derived-ref?) are never stored: they are
-   refused, and state is returned as it is. An unknown projector changes
-   nothing."
   [{:keys [projector-id zone-group-id state]}]
   (if (or (rig/derived-ref? zone-group-id) (not (contains? (:projectors state) projector-id)))
     {:state state}
     {:state (update-in state [:projectors projector-id :zone-groups] toggled-groups zone-group-id)}))
 
-
-
-
-;; Virtual Projector Management
-
-
 (defn- handle-vp-toggle-zone-group
-  "Toggle a virtual projector's membership in a custom zone group (never All
-   or an automatic group). An unknown virtual projector changes nothing."
   [{:keys [vp-id zone-group-id state]}]
   (if (or (rig/derived-ref? zone-group-id) (not (contains? (:virtual-projectors state) vp-id)))
     {:state state}
     {:state (update-in state [:virtual-projectors vp-id :zone-groups] toggled-groups zone-group-id)}))
 
-
-
-
-;; Effect Chain Management (for color curves)
-
-
 (defn- handle-projectors-add-effect
-  "Add an effect to a projector's chain. An unknown projector gets no chain."
   [{:keys [projector-id effect state]}]
   (let [effect-with-fields (h/ensure-item-fields effect)]
     {:state (cond-> state
               (contains? (:projectors state) projector-id)
               (update-in [:chains :projector-effects projector-id :items] conj effect-with-fields))}))
 
-
-
-
-
-;; Removing a projector
-
-
 (defn- handle-projectors-request-remove
-  "Ask before removing a projector (the shared confirm dialog). When cues are
-   pinned to it (they name its own group, :auto.laser/<id>), or an effect
-   cell's zone pattern names it, it says how many, and asks what replaces
-   the references, All by default, as deleting a group does (04 S-13). The
-   details list the cues only."
   [{:keys [projector-id state]}]
   (if-not (contains? (:projectors state) projector-id)
     {:state state}
@@ -694,9 +457,6 @@
                                         :choice-value :all)))})))
 
 (defn- drop-discovered-output
-  "The scan's device list without projector p's output: an IDN host's
-   service-id, or another driver's output by its stable id [:device driver
-   key output-id], so it doesn't keep an output no projector has."
   [devices {:keys [host service-id stable-id] :as p}]
   (let [[kind driver key output-id] stable-id]
     (mapv (fn [device]
@@ -711,15 +471,6 @@
           devices)))
 
 (defn- handle-projectors-remove
-  "Remove a projector, its calibration chain, its editor and list state, its
-   virtual projectors and its place in the rig order, and let go of the
-   selection, the selected virtual projector, the test pattern and the
-   Identify flash that named it or them (h/prune-projector-ui). Its
-   references (cues pinned to it, effect cells' zone patterns naming it) go
-   to :retarget-to (zone-groups/retarget-value: All by default, nil or
-   :inherit to clear them), with a notice, so nothing names it any more.
-   While streaming, the output-sync middleware stops its engine. An unknown
-   id changes nothing."
   [{:keys [projector-id state] :as event}]
   (if-let [p (get-in state [:projectors projector-id])]
     (let [pin (rig/laser-ref projector-id)
@@ -745,19 +496,11 @@
         {:state removed}))
     {:state state}))
 
-
-;; Identify and safety zones (zones plan Z1)
-
-
 (defn- show-playing? [state]
   (boolean (and (get-in state [:playback :playing?])
                 (seq (get-in state [:playback :active-cues])))))
 
 (defn- handle-projectors-identify
-  "Flash projector-id's test pattern for 3 s (multi-engine shows it while
-   [:projector-ui :identify id] is in the future). Only for a projector that is
-   outputting; while a cue plays, it asks first. Pressing it again restarts
-   the 3 s."
   [{:keys [projector-id time confirmed? state] :as event}]
   (cond
     (not (guard/outputting? state projector-id)) {:state state}
@@ -775,22 +518,12 @@
                         :delay-ms test-pattern/identify-ms}})))
 
 (defn- handle-projectors-identify-ended
-  "Identify's flash is over: clear it, unless a newer press restarted it."
   [{:keys [projector-id until state]}]
   (if (= until (get-in state [:projector-ui :identify projector-id]))
     {:state (update-in state [:projector-ui :identify] dissoc projector-id)}
     {:state state}))
 
-
 (defn- write-zone
-  "state with projector-id's safety zone set to zone, asking first while its
-   light is going out and zone would let light somewhere new (D-28), in a
-   question of intent's own (guard/ask-review): intent is the plain data of
-   the edit, a coordinate edit, Reset, a drag or a blocked area's removal.
-   While a question is open, another widening is dropped. zone is
-   normalized; one normalize can't read is refused. Without intent, this is
-   that question's Allow, which handle-reviewed-zone-edit has matched to
-   its question: the zone is written."
   [state projector-id zone message intent]
   (let [old (get-in state [:projectors projector-id :safety])
         new (try (safety/normalize zone) (catch clojure.lang.ExceptionInfo _ ::unreadable))]
@@ -808,27 +541,15 @@
   (str (guard/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
 
 (def ^:private reviewed-keys
-  "What the plain intent of a reviewed edit keeps of its event: what it is,
-   which projector, and the change it names."
   [:event/type :projector-id :path :value :coordinates :index :row-version])
 
 (defn- question-message
-  "What the question about intent, a reviewed edit, says."
   [state {:keys [event/type projector-id index]}]
   (if (= :projectors/remove-blocked-area type)
     (str (guard/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
     (live-message state projector-id)))
 
 (defn- handle-reviewed-zone-edit
-  "A coordinate edit, Reset, a drag on the canvas or a blocked area's
-   removal: the change guard/zone-edit-proposal finds against the zone
-   stored now, through write-zone, at once unless it would let a live
-   projector's light somewhere new: then it asks, in a question of its own.
-   Its Allow comes back with :review-id (and :confirmed? true, which alone is
-   no permission): it continues only its own open question, and closes it
-   whatever happens. The intent it asked about applies while the zone is
-   still the one it asked about; after any change to that zone nothing is
-   written, and a notice says to review the edit again."
   [{:keys [state review-id] :as event}]
   (if (some? review-id)
     (if-let [{:keys [intent closed stale?]} (guard/review-answer state event)]
@@ -846,35 +567,20 @@
         {:state state}))))
 
 (defn- handle-projectors-set-safety-coordinate
-  "Set one number of a projector's safety zone (a coordinate field of the
-   safety editor): {:projector-id :path [:limit k] or [:blocked i k] :value}
-   and a blocked area's :row-version, set in the zone stored now, so two
-   fields committed from one render both apply (handle-reviewed-zone-edit)."
   [event]
   (handle-reviewed-zone-edit event))
 
 (defn- handle-projectors-drag-safety
-  "A drag on the safety editor's canvas: {:projector-id :path [:limit] or
-   [:blocked i] :coordinates {k v}}, the numbers it moved of the rectangle it
-   grabbed, with a blocked area's :row-version (the layout it was grabbed
-   in), set in the zone stored now, so an edit that landed since the editor
-   last drew stays (follow-up B3). Asking, its Allow applies only to the zone
-   it asked about (handle-reviewed-zone-edit)."
   [event]
   (handle-reviewed-zone-edit event))
 
 (defn- handle-projectors-reset-safety
-  "Reset a projector's safety zone to the whole range with nothing blocked
-   (the safety editor's Reset), even one that can't be read
-   (handle-reviewed-zone-edit)."
   [event]
   (handle-reviewed-zone-edit event))
 
 (def ^:const max-blocked-areas 8)
 
 (defn- handle-projectors-add-blocked-area
-  "Add a 0.4 × 0.2 blocked area in the middle of the limit (it only shrinks
-   the allowed area, so it applies at once). Nothing at 8."
   [{:keys [projector-id state]}]
   (let [zone (try (safety/normalize (get-in state [:projectors projector-id :safety]))
                   (catch clojure.lang.ExceptionInfo _ nil))]
@@ -888,23 +594,10 @@
         {:state (assoc-in state [:projectors projector-id :safety] (update zone :blocked conj area))}))))
 
 (defn- handle-projectors-remove-blocked-area
-  "Remove a blocked area, :index, in the layout its button showed
-   (:row-version, when it sends one). That lets light into it again, so it
-   asks first while the projector's light is going out, and the Allow
-   removes it only from the zone it asked about (handle-reviewed-zone-edit)."
   [event]
   (handle-reviewed-zone-edit event))
 
 (defn- handle-projectors-copy-safety
-  "Copy (or mirror left to right) one projector's safety zone to others, in
-   one undo step: guard/copy-proposal, against the zones stored now. If it
-   would give live projectors a larger area, one question for all of them
-   first, a question of its own (guard/ask-review). Its Allow comes back
-   with :review-id (and :confirmed? true, which alone is no permission): it
-   copies only while the larger areas are the ones it asked about (the same
-   projectors, from the same zones to the same zone), and closes the
-   question whatever happens; after any change to them nothing is copied,
-   and a notice says to review the edit again."
   [{:keys [review-id state] :as event}]
   (if (some? review-id)
     (if-let [{:keys [intent closed stale? zones]} (guard/review-answer state event)]
@@ -927,14 +620,7 @@
                                                :intent intent
                                                :zones (guard/growth state after)})}))))
 
-
-;; Calibration Mode
-
-
 (defn- handle-projectors-toggle-calibration
-  "Toggle calibration mode for a specific projector.
-   Only one projector can be in calibration mode at a time. An unknown
-   projector's can only be turned off."
   [{:keys [projector-id state]}]
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
@@ -942,18 +628,12 @@
       (contains? (:projectors state) projector-id) {:state (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)}
       :else {:state state})))
 
-
 (defn- handle-projectors-set-calibration-brightness
-  "Set the brightness for calibration test pattern."
   [{:keys [brightness state]}]
   {:state (assoc-in state [:projector-ui :calibration-brightness]
                     (test-pattern/clamp-brightness brightness))})
 
-
-
-
 (defn- handle-projectors-toggle-device-expand
-  "Toggle the expanded state of a device in the discovery panel."
   [{:keys [address state]}]
   (let [current-expanded (get-in state [:projector-ui :expanded-devices] #{})]
     {:state (assoc-in state [:projector-ui :expanded-devices]
@@ -961,22 +641,16 @@
                         (disj current-expanded address)
                         (conj current-expanded address)))}))
 
-
-;; Public API
-
-
 (defn handle
   "Dispatch projector events to their handlers.
    
    Accepts events with :event/type in the :projectors/* namespace."
   [{:keys [event/type] :as event}]
   (case type
-    ;; Network discovery (auto-creates projectors on scan complete)
     :projectors/scan-network (handle-projectors-scan-network event)
     :projectors/scan-complete (handle-projectors-scan-complete event)
     :projectors/scan-failed (handle-projectors-scan-failed event)
     
-    ;; Enable/disable projectors (new auto-discovery flow)
     :projectors/enable-all-by-ip (handle-projectors-enable-all-by-ip event)
     :projectors/enable-device (handle-projectors-enable-device event)
     :projectors/set-service-enabled (handle-projectors-set-service-enabled event)
@@ -985,19 +659,15 @@
     :projectors/set-manual-driver (handle-projectors-set-manual-driver event)
     :projectors/set-manual-field (handle-projectors-set-manual-field event)
     
-    ;; Projector management
     :projectors/select-projector (handle-projectors-select-projector event)
     :projectors/update-settings (handle-projectors-update-settings event)
     :projectors/update-driver-config (handle-projectors-update-driver-config event)
     :projectors/toggle-enabled (handle-projectors-toggle-enabled event)
     
-    ;; Zone group assignment
     :projectors/toggle-zone-group (handle-projectors-toggle-zone-group event)
     
-    ;; Virtual projector management
     :projectors/vp-toggle-zone-group (handle-vp-toggle-zone-group event)
     
-    ;; Effect chain management (for color curves)
     :projectors/add-effect (handle-projectors-add-effect event)
     :projectors/request-remove (handle-projectors-request-remove event)
     :projectors/remove (handle-projectors-remove event)
@@ -1010,20 +680,15 @@
     :projectors/remove-blocked-area (handle-projectors-remove-blocked-area event)
     :projectors/copy-safety (handle-projectors-copy-safety event)
     
-    ;; Calibration mode
     :projectors/toggle-calibration (handle-projectors-toggle-calibration event)
     :projectors/set-calibration-brightness (handle-projectors-set-calibration-brightness event)
     
-    ;; The rig strip and its inspector (Z2)
     :projectors/set-enabled (handle-projectors-set-enabled event)
     :projectors/set-exclude-from-all (handle-projectors-set-exclude-from-all event)
     :projectors/set-tag (handle-projectors-set-tag event)
     
-    ;; The fit guard (Z3)
     :projectors/set-fit (handle-projectors-set-fit event)
     
-    ;; Configuration
     :projectors/toggle-device-expand (handle-projectors-toggle-device-expand event)
     
-    ;; Unknown event in this domain
     {}))

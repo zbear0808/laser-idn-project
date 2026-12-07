@@ -101,8 +101,6 @@
   (is (= :all (zone-maps/zone-lane {:lanes [] :past-lanes :all} :zone/a)) "with no lanes, every zone"))
 
 (defn- zm-wrapped-lane
-  "426648c2's rule, the seeded test's oracle: zone i's override, else lane
-   i mod n, so zones wrapped over the lanes."
   [m zone]
   (when-let [i (targets/zone-index zone)]
     (let [lanes (:lanes m)
@@ -112,10 +110,6 @@
         lane))))
 
 (defn- zm-fuzz-state
-  "A rig and a map from steps (zm-fuzz-steps): lasers in order, each with its
-   switches and groups; the map in use a built-in, or a map of yours from
-   the lanes and overrides the steps keep, saved before ZV2 (no
-   :past-lanes)."
   [steps]
   (let [lasers (filter #(= :laser (:op %)) steps)
         {:keys [built-in middle] :or {middle :split}} (some #(when (= :map (:op %)) %) steps)]
@@ -147,9 +141,6 @@
             :built-in (pick [nil nil :map/left-right :map/odd-even :map/unison])}]))))
 
 (defn- zm-fuzz-problem
-  "What is wrong with the steps' world: a zone that reaches an entry now it
-   didn't reach with zones wrapping, or under Unison anything but what it
-   did; nil for nothing."
   [steps]
   (let [state (zm-fuzz-state steps)
         map-id (::map-id state)
@@ -261,8 +252,6 @@
       (is (= {:active :map/unison :pending nil} (:zone-map (zone-maps/commit (assoc-in state [:zone-map :pending] {:map :map/odd-even}) :map/unison)))))))
 
 (deftest schedule-slot-is-the-map-rule-test
-  ;; Zones plan Z5 (07 §4.3): the rule a map pad's press follows, on any live
-  ;; switch's slot, so the pattern pads land as the map pads do
   (let [clock (fn [beats & {:as more}]
                 (merge {:beats beats :running? true :playing? true :bpm 120.0 :now-ms 0 :id :p1} more))
         slot {:active :alternate :pending nil :key :style}
@@ -387,11 +376,7 @@
       (is (= :map/custom-3 (zone-maps/next-custom-id state)))
       (is (= :map/custom-1 (zone-maps/next-custom-id {}))))))
 
-
-;; The Map cycle (zones plan Z5, 07 §8.6; spec §4 with S-2)
-
 (def ^:private cycling
-  "state with a Map cycle on in cell [1 1] (B2) and Unison in use."
   (-> state
       (assoc-in [:zone-map :active] :map/unison)
       (assoc-in [:chains :effect-chains [1 1]] {:active? true :items [(zone-patterns/cycle-instance)]})))

@@ -13,17 +13,9 @@
             [laser-show.events.handlers.timeline :as timeline]))
 
 (def ^:private a-known-exceptions
-  "Event types src/ sends that no handler takes, each waiting on what
-   decides it. :preset/apply is a saved trigger's :apply-preset action
-   (events/handlers/triggers.clj:185-186): dropped with a notice, or quiet,
-   is the owner's decision 17 (plans/2026-12-03-improvement-review/00-overview.md
-   § 6; 02 #7)."
   #{:preset/apply})
 
 (defn- a-read-forms
-  "Every top-level form of source, read with tools.reader: ::alias/k with
-   the alias as its namespace and ::k in this one, as no event type is
-   written with either, and no #= read."
   [source]
   (let [eof (Object.)]
     (binding [*ns* (the-ns 'laser-show.events.routing-contract-test)
@@ -36,13 +28,9 @@
               (if (identical? eof form) forms (recur (conj forms form))))))))))
 
 (def ^:private a-resource-forms
-  "a-read-forms of a classpath file, such as a var's :file, read once."
   (memoize (fn [file] (a-read-forms (io/resource file)))))
 
 (defn- a-branch-types
-  "The event types v, an :event/type value, can be: a keyword, or each
-   branch of an if, if-not or cond of them (a press's or a release's). A
-   type worked out otherwise ((:event/type intent), a local) is none."
   [v]
   (cond
     (keyword? v) [v]
@@ -51,8 +39,6 @@
     :else []))
 
 (defn- a-literals-in
-  "[type line] of each event type form sends: an {:event/type …} map, or an
-   (assoc m … :event/type …)."
   [form]
   (for [x (tree-seq coll? seq form)
         t (cond
@@ -63,7 +49,6 @@
     [t (:line (meta x))]))
 
 (defn- a-event-type-literals
-  "[type file line] of each event type src/ sends, but in (comment …)."
   []
   (for [^java.io.File file (sort-by str (file-seq (io/file "src")))
         :when (and (.isFile file) (str/ends-with? (.getName file) ".clj"))
@@ -73,15 +58,12 @@
     [t (str file) line]))
 
 (defn- a-defining-form
-  "The def or defn form of var v, read from its source file."
   [v]
   (let [{:keys [file name]} (meta v)]
     (some #(when (and (seq? %) (contains? #{'def 'defn 'defn-} (first %)) (= name (second %))) %)
           (a-resource-forms file))))
 
 (defn- a-routes
-  "{domain var}: the domains handlers/handle-event's case routes, each to
-   its handler fn."
   []
   (let [routing (some #(when (and (seq? %) (= 'case (first %))) %)
                       (tree-seq coll? seq (a-defining-form #'handlers/handle-event)))]
@@ -90,7 +72,6 @@
                [domain (ns-resolve 'laser-show.events.handlers handler)]))))
 
 (defn- a-type-case?
-  "Is form a case on an event's type: (case type …), (case (:event/type …) …)?"
   [form]
   (and (seq? form) (= 'case (first form))
        (let [on (second form)]
@@ -100,8 +81,6 @@
   (filter qualified-keyword? (mapcat (fn [[k _]] (if (seq? k) k [k])) (partition 2 (drop 2 case-form)))))
 
 (defn- a-callees
-  "The fns of v's own namespace that form, v's definition, calls; the fn a
-   (def v other) names."
   [v form]
   (let [ns (.ns ^clojure.lang.Var v)]
     (if (and (= 'def (first form)) (symbol? (last form)))
@@ -113,11 +92,6 @@
         w))))
 
 (def ^:private a-branches
-  "The event types handler, a domain's fn, takes: the keys of each case on
-   the event's type in its source, and in the fns of its own namespace it
-   calls (keyframe's, list's and modulator's handle hand the event to one;
-   chain's is (def handle core/handle)). The timeline's also takes the keys
-   of show-handlers (events/handlers/timeline.clj:670-711)."
   (memoize
    (fn [handler]
      (loop [todo [handler] seen #{} types #{}]
@@ -132,8 +106,6 @@
            (= #'timeline/handle handler) (into (keys @#'timeline/show-handlers))))))))
 
 (defn- a-failures
-  "literals whose type fails? (fn [type]), but the known exceptions, and
-   the known exceptions none of which fails any more."
   [literals fails?]
   (let [failing (filter (comp fails? first) literals)]
     {:failing (vec (remove (comp a-known-exceptions first) failing))

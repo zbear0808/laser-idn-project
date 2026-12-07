@@ -33,11 +33,9 @@
   "laser-show-addon.edn")
 
 (def ^:private app-api
-  "The output API this app has."
   1)
 
 (def ^:private supported-apis
-  "The output APIs an add-on may be built for."
   #{1})
 
 (def ^:private oses #{:macos :windows :linux})
@@ -45,9 +43,6 @@
 (def ^:private arches #{:aarch64 :x86-64})
 
 (def ^:private os-names {:macos "macOS" :windows "Windows" :linux "Linux" :other "this OS"})
-
-
-;; The folder and its files (01 §4.4)
 
 (defn addons-dir
   "The add-ons folder: the laser-show.addons-dir JVM property if it is set,
@@ -63,7 +58,6 @@
   (.toLowerCase (.getName file) Locale/ROOT))
 
 (defn- hidden-name?
-  "Starts with a dot: .hidden.jar, and macOS's ._name.jar AppleDouble files."
   [^File file]
   (str/starts-with? (.getName file) "."))
 
@@ -76,19 +70,14 @@
        (str/ends-with? (lower-name file) ".jar")))
 
 (defn- pending-file?
-  "A <name>.jar.new that install! wrote."
   [^File file]
   (and (.isFile file)
        (not (hidden-name? file))
        (str/ends-with? (lower-name file) ".jar.new")))
 
 (defn- files-in
-  "The files in dir that pass keep?, sorted by name."
   [^File dir keep?]
   (sort-by #(.getName ^File %) (filter keep? (.listFiles dir))))
-
-
-;; Platforms (01 §4.4)
 
 (defn current-platform
   "{:os :arch} of this machine, from os.name and os.arch, or of the ones
@@ -126,12 +115,7 @@
   (str "Not available on " (platform-name [os arch]) "; it supports "
        (u/and-list (mapv platform-name platforms))))
 
-
-;; Descriptors (01 §4.1)
-
 (defn- read-descriptor
-  "Read the descriptor from in as UTF-8 EDN, so nothing in it is evaluated.
-   {:descriptor d} or {:error …}."
   [in label]
   (try
     (with-open [r (PushbackReader. (io/reader in :encoding "UTF-8"))]
@@ -143,7 +127,6 @@
       {:error (str "Can't read " descriptor-name " in " label ": " (ex-message e))})))
 
 (defn- descriptor-problem
-  "What's wrong with descriptor d, or nil."
   [d label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
         {:keys [id api drivers platforms]} d]
@@ -171,23 +154,17 @@
         (str "Unknown platform " (pr-str p))))))
 
 (defn- descriptor-keys
-  "The descriptor's keys a status carries."
   [d]
   (when (map? d)
     (select-keys d [:id :name :version])))
 
 (defn- bundled
-  "What jar entry names show a jar bundles that the app provides: :clojure,
-   :laser-show or nil. Any entry under laser_show/ counts, an add-on's own
-   laser-show.* namespace too: those names are the app's (G8)."
   [entry-names]
   (cond
     (some #(= "clojure/core__init.class" %) entry-names) :clojure
     (some #(str/starts-with? % "laser_show/") entry-names) :laser-show))
 
 (defn- read-jar
-  "Open jar file and read what the checks need: {:descriptor d :bundles b},
-   or {:error …}."
   [^File file]
   (let [label (.getName file)]
     (try
@@ -209,13 +186,7 @@
                      "and laser-show must be a provided dependency, not bundled")
     nil))
 
-
-;; Classloaders
-
 (def ^:private ^URLStreamHandlerFactory uncached-jar-handlers
-  "Opens the jar: URLs of an add-on's resources (its sources, as Clojure
-   reads them) without the JDK's jar cache, so closing the add-on's loader
-   really closes its jar file: Windows locks a jar while it is open."
   (reify URLStreamHandlerFactory
     (createURLStreamHandler [_ protocol]
       (when (= "jar" protocol)
@@ -225,8 +196,6 @@
               (.setUseCaches false))))))))
 
 (defn- jar-loader
-  "A jar's own classloader. Its URL comes from File.toURI, which escapes
-   spaces and non-ASCII characters. Lookups go to parent first."
   ^URLClassLoader [^File file ^ClassLoader parent]
   (URLClassLoader. ^"[Ljava.net.URL;" (into-array URL [(.toURL (.toURI file))]) parent uncached-jar-handlers))
 
@@ -235,19 +204,11 @@
     (or (ex-message root) (.getName (class root)))))
 
 (defn- forget-failed-load!
-  "Forget that ns-sym was loaded when it has no namespace: one whose load
-   threw (after its ns form had marked it loaded, and Clojure removed it)
-   would otherwise be skipped by require when the add-ons load again in the
-   same JVM (app/stop! then start), and fail as \"No such namespace\" instead
-   of with its own error."
   [ns-sym]
   (when-not (find-ns ns-sym)
     (dosync (commute @#'clojure.core/*loaded-libs* disj ns-sym))))
 
 (defn- resolve-drivers
-  "Require each driver var's namespace with loader as the context
-   classloader (and Clojure's loader, which a REPL binds), and deref the
-   var. {:drivers [[sym value] …]} or {:error …}."
   [syms ^ClassLoader loader]
   (let [thread (Thread/currentThread)
         old (.getContextClassLoader thread)]
@@ -269,12 +230,7 @@
       (finally
         (.setContextClassLoader thread old)))))
 
-
-;; Drivers
-
 (defn- driver-problem
-  "What's wrong with the driver in var sym, given the ids before it in the
-   same add-on, or nil."
   [[sym d] ids-before]
   (let [id (when (map? d) (:id d))
         taken (when (keyword? id) (driver/lookup id))]
@@ -291,7 +247,6 @@
         (str "Driver " (if (keyword? id) id sym) ": " (str/join ", " problems))))))
 
 (defn- drivers-problem
-  "What's wrong with an add-on's drivers, [[sym value] …], or nil."
   [drivers]
   (let [{:keys [problems]} (reduce (fn [{:keys [ids] :as acc} [_ d :as entry]]
                                      (cond-> (update acc :ids conj (when (map? d) (:id d)))
@@ -302,7 +257,6 @@
       (str/join "; " problems))))
 
 (defn- register-all!
-  "Register every driver, or none: {:ids […]} or {:error …}."
   [drivers]
   (loop [[d & more] drivers done []]
     (if-not d
@@ -315,9 +269,6 @@
               {:error error})
           (recur more (conj done (:id d))))))))
 
-
-;; Loading (01 §4.2)
-
 (defn- ms-since [start-ns]
   (timing/nanos->ms (- (System/nanoTime) (long start-ns))))
 
@@ -325,8 +276,6 @@
   (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))
 
 (defn- swap-pending!
-  "Rename every <name>.jar.new over its <name>.jar (step 1). A status for
-   each one that fails."
   [^File dir]
   (into []
         (keep (fn [^File f]
@@ -352,8 +301,6 @@
     {:source (.getAbsolutePath f) :label (.getName f) :file f :parent parent}))
 
 (defn- check-source
-  "Read and check a source's descriptor (step 3), before anything in it is
-   loaded: {:descriptor d} to go on, or {:status …} to stop."
   [{:keys [source label file url]} platform loaded]
   (let [{:keys [descriptor bundles error]} (if file
                                              (read-jar file)
@@ -378,7 +325,6 @@
           {:descriptor descriptor})))))
 
 (defn- load-source
-  "Load a checked source's drivers (steps 4-6): its status."
   [{:keys [source file loader parent]} descriptor]
   (let [loader (if file (jar-loader file parent) loader)
         status #(merge (descriptor-keys descriptor) {:source source :state %1 :error %2})
@@ -395,7 +341,6 @@
       (merge (descriptor-keys descriptor) {:source source :state :loaded :drivers (:ids result)}))))
 
 (defn- load-one
-  "The status of one source. Never throws (A-3)."
   [source platform loaded]
   (let [start (System/nanoTime)
         status (try
@@ -414,7 +359,6 @@
       (= :loaded (:state status)) (assoc :load-ms ms))))
 
 (defn- ensure-dir!
-  "Make the folder (step 0). nil, or a status saying why it can't be made."
   [^File dir]
   (try
     (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
@@ -455,9 +399,6 @@
               :loaded {}}
              sources))))
 
-
-;; Installing
-
 (defn install!
   "Copy the add-on jar src into dir as <name>.jar.new, which the next
    load-all! swaps in: a loaded jar can't be replaced on Windows. Makes dir
@@ -490,9 +431,6 @@
             (Files/deleteIfExists (.toPath part))))
         (log/info "Add-on" (:id descriptor) (:version descriptor) "installed as" (.getAbsolutePath target))
         {:file target :replaced? replaced? :descriptor (descriptor-keys descriptor)}))))
-
-
-;; Unloading
 
 (defn unload-all!
   "Unregister every add-on driver and close the classloader of each one

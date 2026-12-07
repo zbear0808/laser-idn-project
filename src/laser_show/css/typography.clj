@@ -25,8 +25,7 @@
        {:-fx-text-fill text-muted
         :-fx-font-size 11
         :-fx-font-weight "bold"}
-       
- 
+
        ".label-secondary"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11}
@@ -36,7 +35,6 @@
         :-fx-font-size 10
         :-fx-font-style "italic"}
        
-       ;; A field's problem, or something kept but not usable
        ".label-warning"
        {:-fx-text-fill accent-warning
         :-fx-font-size 11}
@@ -48,29 +46,24 @@
        ".label-bold"
        {:-fx-text-fill text-primary
         :-fx-font-weight "bold"}
-       
- 
+
        ".text-monospace"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11
         :-fx-font-family "'Consolas', 'Monaco', monospace"}
        
-       ;; Small text (10px)
        ".text-small"
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}
        
-       ;; Tiny text (9px)
        ".text-tiny"
        {:-fx-text-fill text-secondary
         :-fx-font-size 9}
        
-       ;; Description text (gray, small)
        ".text-description"
        {:-fx-text-fill text-muted
         :-fx-font-size 10}
        
-       ;; Count/stat text (subtle gray)
        ".text-count"
        {:-fx-text-fill "#606060"
         :-fx-font-size 11}})))

@@ -6,8 +6,6 @@
   (merge {:id id :type :preset :preset-id :circle :enabled? true :params {} :effects []} fields))
 
 (def ^:private one-per-place
-  "One cue per place a zone group can be named, each naming :balcony there
-   only, in Z4's form (:target)."
   {[0 0] {:target :balcony :items [(preset "p")]}
    [1 0] {:items [(preset "p" :target :balcony)]}
    [2 0] {:items [{:id "g" :type :group :target :balcony :items [(preset "p")]}]}
@@ -25,7 +23,6 @@
                    :items [(preset "p" :target :balcony)]}]}})
 
 (defn- names?
-  "Does x name kw anywhere?"
   [x kw]
   (boolean (some #{kw} (tree-seq coll? seq x))))
 
@@ -127,10 +124,6 @@
       (is (= :balcony (get-in after [:config :preview :zone-group-filter])))
       (is (= {:target :left} (get-in after [:config :preview :grid-cells 1])) "the cells are re-pointed"))))
 
-
-;; Zones plan Z4: :target everywhere, the grid's columns, the show default,
-;; and the zone maps' lanes and overrides (06 §4.4, SQ-13, spec R5)
-
 (defn- z4-state []
   {:chains {:cue-chains {[0 0] {:target [:balcony :zone/a] :items [(preset "p")]}
                          [1 0] {:items [(preset "p" :target :balcony)
@@ -204,34 +197,20 @@
         (is (identical? (get-in other [:zone-maps :map/custom-2])
                         (get-in (refs/replace-refs other {:balcony :auto/right}) [:zone-maps :map/custom-2])))))))
 
-
-;; Zone patterns' own fields (plans/2026-11-23-cljfx-reactivity/28@385b6bac): the
-;; places, the source and the lit steps of every stored parameter map, on a
-;; cue and in an effect cell
-
 (def ^:private pattern-sites #'refs/pattern-ref-sites)
 (def ^:private pattern-refs #'refs/pattern-refs)
 (def ^:private map-pattern-refs #'refs/map-pattern-refs)
 
 (def ^:private cue-grid
-  "28 §7.1's cue pattern: a step grid that is off, from Laser A, its rows a
-   zone and Laser A, a rest first."
   {:effect-id :zone-pattern :enabled? false
    :params {:style :steps :from :auto.laser/a
             :zones [:zone/c :auto.laser/a]
             :steps [[] [:zone/c :auto.laser/a]]}})
 
 (def ^:private cue-chase
-  "A second pattern on the same cue: Every laser, then Laser A, from what
-   the cue draws."
   {:effect-id :zone-pattern :params {:style :chase :zones [:lane/lasers :auto.laser/a] :from :any}})
 
 (def ^:private cell-items
-  "28 §7.1's effect cell: its pattern in an effect group that is off, a
-   source and two sparse keyframes that are off; then Laser A's literal
-   where nothing stores a place (a point effect's metadata, a Map cycle's
-   maps, an instance id), and a pattern whose only reference to it is a
-   source in a keyframe that is off."
   [{:type :group :enabled? false
     :items [{:effect-id :zone-pattern :params {:from :auto.laser/a}
              :keyframe-modulator {:enabled? false
@@ -313,7 +292,6 @@
 (defn- pattern [params] {:effect-id :zone-pattern :params params})
 
 (defn- params-after
-  "params as map-pattern-refs leaves them under replacements."
   [params replacements]
   (:params (first (map-pattern-refs [(pattern params)] replacements))))
 
@@ -372,9 +350,6 @@
     (let [state {:chains {:cue-chains {[0 0] {:items [] :zone-patterns [(pattern {:style :swap})]}}}}]
       (is (identical? state (refs/replace-refs state {:all :zone/a}))
           "the cue's implicit All is read only: no target, and no source, is put in"))))
-
-
-;; Timeline shows ([:chains :shows], plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6)
 
 (def ^:private show-a #uuid "00000000-0000-0000-0000-00000000000a")
 (def ^:private show-b #uuid "00000000-0000-0000-0000-00000000000b")
@@ -445,8 +420,6 @@
         "no shows: :shows there, empty")))
 
 (deftest lane-item-targets-are-named-and-rewritten-test
-  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-5: a
-  ;; deleted zone group leaves no take for a comp to bring back
   (let [show {:editor-type :timeline
               :tracks [{:id "t1" :type :track :takes [{:id "k1" :spans [[0.0 8.0]]}]}]
               :items [(preset "lane" :track-id "t1" :take-id "k1" :target :balcony :timeline/start 0.0 :timeline/duration 1.0)]}

@@ -86,22 +86,17 @@
 (def ^:private c-tick-ms (/ 1000.0 60))
 
 (def ^:private c-hold-limit-ms
-  "The world's :max-hold-secs, in ms: a key held 10 s is stuck, so the
-   walk's holds reach it."
   10000)
 
-(def ^:private c-device "The MIDI input the walk's notes come from." "Walk Pad")
+(def ^:private c-device "Walk Pad")
 
-(def ^:private c-osc-port "The port the walk's OSC controls send to." 9000)
+(def ^:private c-osc-port 9000)
 
 (def ^:private c-show-id #uuid "00000000-0000-0000-0000-00000000c5e1")
 
 (def ^:private c-show [:show c-show-id])
 
 (def ^:private c-controls
-  "Each control: a :button, a :bang (an OSC message without arguments) or
-   the :fader (an unmapped OSC address), and the trigger-map key its
-   messages give."
   {:m60 {:kind :button :key {:source :midi :channel 0 :note 60}}
    :m61 {:kind :button :key {:source :midi :channel 0 :note 61}}
    :m36 {:kind :button :key {:source :midi :channel 0 :note 36}}
@@ -132,14 +127,11 @@
   (into {} (map (fn [[id {:keys [key]}]] [key id])) c-controls))
 
 (def ^:private c-held-cues
-  "The While-held cue cells: their momentary keys and clicks start them."
   [[0 1] [1 1] [3 1] [4 1]])
 
-(def ^:private c-held-fx "The While-held effect cell." [[1 3]])
+(def ^:private c-held-fx [[1 3]])
 
 (def ^:private c-bindings
-  "A binding of every action type ([0 1] has two keys, on MIDI and OSC):
-   :m62, :push2, :bang2, the fader, :pad-y and :key-u start unbound."
   (let [k #(get-in c-controls [% :key])]
     {(k :m60) {:type :trigger-cue :target [0 1] :behavior :momentary}
      (k :push3) {:type :trigger-cue :target [0 1] :behavior :momentary}
@@ -172,7 +164,6 @@
         (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000c0de")
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
         (assoc-in [:config :vibes :settings :max-hold-secs] (quot c-hold-limit-ms 1000))
-        ;; No vibe plays a cell a key holds: HIT plays D1 only
         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
         (update-in [:chains :cue-chains] merge (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
         (assoc-in [:chains :effect-chains [1 3]] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
@@ -185,12 +176,6 @@
         (history/mark-clean))))
 
 (defn- c-new-world
-  "The walk's world before its first step: app state, show time, the two
-   clocks (the show clock's ms, the wall clock inputs and the pipeline are
-   timed by), each control as the hand holds it, the gamepad's stick and
-   last poll, the key filter's held keys, the While-held things a click
-   started, what each key's last press holds (c-follow-presses) and the
-   walk's counts."
   []
   (let [state (c-world-state)]
     {:state state
@@ -208,20 +193,15 @@
      :trace []}))
 
 (def ^:private c-captured
-  "What the input mapper hands the app in a step: its dispatch, captured."
   (volatile! []))
 
 (def ^:private c-caught
-  "The press the learn's listener took in a step, with its attempt."
   (volatile! nil))
 
 (defn- c-clear-learn! []
   (some-> (router/learn-listener-id) (router/replace-learn-listener! nil)))
 
 (defn- c-with-input-path
-  "(f) with the input router holding only the input mapper, whose dispatch
-   is captured (c-captured); the router, the mapper, the learn slot and the
-   input store put back after."
   [f]
   (router/clear-handlers!)
   (mapper/set-dispatch-fn! #(vswap! c-captured conj %))
@@ -236,9 +216,6 @@
       (store/clear-continuous-values!))))
 
 (defn- c-fresh
-  "(f) on a fresh input path (c-with-input-path's): the learn slot empty,
-   the input store clear, nothing captured, and random-uuid counting
-   (walk/counting-uuids), so a seed walks the same way each time."
   [f]
   (c-clear-learn!)
   (store/clear-continuous-values!)
@@ -248,9 +225,6 @@
     (f)))
 
 (defn- c-sync-learn!
-  "The learn slot after an :input/sync-learn exchange, as input.learn/sync!
-   makes it but without a waiter: the armed attempt's listener takes the
-   first press offered to it (a press learn's), into c-caught."
   [{:keys [retire arm]}]
   (router/replace-learn-listener!
    retire
@@ -262,21 +236,12 @@
                  (vreset! c-caught {:attempt arm :input-event e})))})))
 
 (defn- c-clock
-  "What the :show-clock/read effect hands on: the clock's beats, or for
-   :chase-cell its timecode episode there."
   [world request]
   (if (contains? request :chase-cell)
     {:chase-id (show-time/chase-id (:rt world) (:chase-cell request))}
     {:beats (show-time/global-beats (:rt world)) :running? true :now-ms (long (:wall-ms world))}))
 
 (defn- c-handle
-  "world after event through the pipeline (events/ordered-pipeline: :state
-   first, then the learn slot's exchange, then the rest in order) at the
-   wall clock, and each event it continues with, as the event thread runs
-   them. Each event handled goes on :trace as {:event :before :effects}.
-   The effects it doesn't run must still be ones events/effects registers:
-   in the app cljfx's wrap-effects throws for any other, and so does this,
-   so the walk fails on it with its steps."
   [world event]
   (let [state (:state world)
         result (events/ordered-pipeline (assoc event :state state :time (long (:wall-ms world))))
@@ -295,16 +260,12 @@
             entries)))
 
 (defn- c-at
-  "event, as the input mapper sent it, timed at t (the wall clock's ms)."
   [event t]
   (cond-> event
     (:input-event event) (assoc-in [:input-event :timestamp] t)
     (contains? event :input-time) (assoc :input-time t)))
 
 (defn- c-flush
-  "world after what the input mapper handed on went through the pipeline,
-   then the press the learn's listener took, as its waiter sends it
-   (:input/learn-captured)."
   [world]
   (let [captured @c-captured
         {:keys [attempt input-event]} @c-caught
@@ -316,32 +277,22 @@
                          :document-id (:document-id attempt) :input-event input-event}))))
 
 (defn- c-answer
-  "world after event, a request to the device worker, and the worker's
-   answer to it (answer with the request's id, read in app state at path)."
   [world event path answer]
   (let [world (c-handle world event)
         id (get-in (:state world) path)]
     (cond-> world id (c-handle (assoc answer :request-id id)))))
 
 (defn- c-midi!
-  "msg (midi-clj's) to the MIDI input's handler (midi/create-midi-handler),
-   which reads MIDI's switch, the connection and the channel filter in app
-   state as each message comes."
   [state msg]
   ((midi/create-midi-handler c-device router/dispatch! (constantly (get-in state [:backend :input :midi]))) msg))
 
 (defn- c-osc!
-  "msg (osc-clj's) to the OSC server's handler (osc/create-osc-handler),
-   which reads OSC's switch and the address mappings, if a server listens
-   on the port the controls send to."
   [state msg]
   (let [osc-state (get-in state [:backend :input :osc])]
     (when (and (:server-running? osc-state) (= c-osc-port (:listening-port osc-state)))
       ((osc/create-osc-handler router/dispatch! (constantly osc-state)) msg))))
 
 (defn- c-pad-sample
-  "The gamepad as its poll reads it: controller 0 with the walk's buttons
-   and stick, or nothing while the gamepad is off."
   [world]
   (if (get-in (:state world) [:backend :input :gamepad :enabled?] true)
     {0 {:buttons {:a (boolean (get-in world [:controls :pad-a :down?]))
@@ -351,18 +302,12 @@
     {}))
 
 (defn- c-poll
-  "world after the gamepad's poll: what changed since the last sample to
-   the router (gamepad/diff-controller-states)."
   [world]
   (let [sample (c-pad-sample world)]
     (run! router/dispatch! (gamepad/diff-controller-states (:pad-baseline world) sample))
     (assoc world :pad-baseline sample)))
 
 (defn- c-key-filter
-  "world after key id goes down (down?) or up, as the key filter hands it
-   on (views/key_triggers.clj, keyboard/decide): a bound key's press, or
-   any press while a press learn waits (:learn-only?), once until its
-   release; the release of a key it handed on as a binding's."
   [world id down?]
   (let [state (:state world)
         owner (get-in world [:kb-held id])
@@ -380,15 +325,12 @@
       :else world)))
 
 (defn- c-focus-lost
-  "world after the main window lost focus: the key filter lets go of every
-   key it holds, sending a binding's release."
   [world]
   (doseq [[id owner] (:kb-held world) :when (= :binding owner)]
     (router/dispatch! (input-events/trigger :keyboard id :released)))
   (assoc world :kb-held {}))
 
 (defn- c-key-of
-  "The trigger-map key of an input event, as the trigger handler looks it up."
   [{:keys [type source channel note id]}]
   (case type
     (:note-on :note-off) {:source source :channel channel :note note}
@@ -396,7 +338,6 @@
     nil))
 
 (defn- c-released?
-  "Did a release of key reach the pipeline in world's step?"
   [world key]
   (boolean (some (fn [{:keys [event]}]
                    (let [e (:input-event event)]
@@ -406,9 +347,6 @@
                  (:trace world))))
 
 (defn- c-send
-  "world after control id's message for its edge (down?), sent the way its
-   source sends it, is handled. A MIDI release is a note-off, or a note-on
-   at velocity 0 (velocity-0?)."
   [world id down? {:keys [velocity-0?]}]
   (let [{:keys [source channel note] :as key} (get-in c-controls [id :key])
         state (:state world)]
@@ -423,11 +361,6 @@
        :keyboard (c-key-filter world (:id key) down?)))))
 
 (defn- c-control
-  "world after a step on control id: a bang sends its message; a button
-   goes down (:edge :press; down already, it went up on the way and its
-   release was lost), up (:edge :release) with its release sent or, with
-   lose? for MIDI and OSC, lost, or (no :edge) the other way. :lost? keeps
-   whether the app never heard the key go up."
   [world {:keys [id edge lose?] :as step}]
   (let [{:keys [kind key]} (c-controls id)
         down? (get-in world [:controls id :down?])]
@@ -449,8 +382,6 @@
         (assoc-in world [:controls id :lost?] (not (c-released? world key)))))))
 
 (defn- c-fader
-  "world after the unmapped OSC fader moves to value: a press above 0, a
-   release at 0 (input/osc.clj), which lose? loses on the way."
   [world {:keys [value lose?]}]
   (let [key (get-in c-controls [:fader :key])
         down? (pos? value)
@@ -463,8 +394,6 @@
               (assoc-in world [:controls :fader :lost?] (not (c-released? world key)))))))
 
 (defn- c-cc
-  "world after a control change: MIDI CC 7, the mapped OSC fader /1/fader1,
-   or the gamepad's left stick, at value (0..1)."
   [world {:keys [what value]}]
   (let [state (:state world)]
     (c-flush
@@ -474,10 +403,6 @@
        :axis (c-poll (assoc world :axis value))))))
 
 (defn- c-tick
-  "world n ticks of the show clock on: show time stepped from the tick's
-   app state, its reports handled, then vibe mode's as show-clock/tick!
-   sends them (auto-advance's and the watchdog's, with the tick's pulse
-   view, each at most every report-interval-ms)."
   [world n]
   (reduce (fn [w _]
             (let [w (-> w (update :show-ms + c-tick-ms) (update :wall-ms + c-tick-ms))
@@ -497,9 +422,6 @@
 (defn- c-fx-on? [state cell] (true? (get-in state [:chains :effect-chains cell :active?])))
 
 (defn- c-click
-  "world after a click on a cue cell (:grid/trigger-cell) or an effect cell
-   (:effects/toggle-cell, which toggles): a While-held one it starts is the
-   click's."
   [world {:keys [grid cell]}]
   (let [[col row] cell
         on? (if (= :fx grid) c-fx-on? c-playing?)
@@ -511,23 +433,16 @@
       (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid cell]))))
 
 (defn- c-pad-holds?
-  "Does a Perform pad's press hold role: the engine's hold, or the pulse of
-   a press that played nothing (handlers.vibes' :vibe/pointer)?"
   [state role]
   (if-let [held (get-in state [:vibe-runtime :held role])]
     (= :pad (:src held))
     (= :pad (get-in state [:playback :pulses role :src]))))
 
 (defn- c-pad
-  "world after a Perform pad of role is pressed, or let go of while its
-   press holds the role."
   [world {:keys [role]}]
   (c-handle world {:event/type (if (c-pad-holds? (:state world) role) :vibe/release :vibe/press) :role role :src :pad}))
 
 (defn- c-device-op
-  "world after a change of an input source: its switch, its connection or
-   port (with the device worker's answer), MIDI's All Notes Off and channel
-   filter, the window's focus, or every source back on (:all-on)."
   [world {:keys [op]}]
   (let [osc-at (fn [port] (c-answer (c-handle world {:event/type :input/osc-set-port :port port})
                                     {:event/type :input/osc-start-server} [:backend :input :osc :requests :server]
@@ -561,7 +476,6 @@
 (defn- c-locked? [state] (true? (get-in state [:ui :show-lock?])))
 
 (defn- c-take
-  "world after step."
   [world {:keys [kind] :as step}]
   (let [state (:state world)]
     (case kind
@@ -582,8 +496,6 @@
                                  :role {:event/type :vibe/clear-control :role x}
                                  :cell {:event/type :input/clear-cell-triggers :target-action {:type :trigger-cue :target x}}
                                  :key {:event/type :input/remove-trigger :trigger-key (get-in c-controls [x :key])})))
-      ;; The bindings as the world began, as an undo would put them back
-      ;; (no handler): never while locked, which refuses undo
       :restore (cond-> world (not (c-locked? state)) (assoc-in [:state :config :input :trigger-map] c-bindings))
       :new (c-handle world {:event/type :file/new-project :force? true})
       :open (c-handle world {:event/type :file/project-loaded :file-path "walk.zip" :contents (:files world)})
@@ -591,15 +503,11 @@
       :wall (update world :wall-ms + (:ms step)))))
 
 (defn- c-forget-clicks
-  "world with only the While-held things a click started that still play."
   [world]
   (let [state (:state world)]
     (update world :clicked #(into #{} (filter (fn [[grid cell]] (if (= :fx grid) (c-fx-on? state cell) (c-playing? state cell)))) %))))
 
 (defn- c-check-held
-  "I-1: a While-held cue cell, effect cell or show that plays has a key
-   holding it (its momentary activation, the key down or its release lost
-   on the way), or a click started it."
   [{:keys [state controls clicked]}]
   (let [activations (get-in state [:trigger-runtime :activations])
         key-holds? (fn [type target]
@@ -615,8 +523,6 @@
       (str "I-1: " (pr-str target) " plays with no key holding it and no click that started it"))))
 
 (defn- c-check-retires
-  "I-2: after a step that retired a source's keys (:trigger/retire), none
-   of its keys has an activation."
   [trace state]
   (for [source (distinct (keep (fn [{:keys [event]}] (when (= :trigger/retire (:event/type event)) (:source event))) trace))
         [k action] (get-in state [:trigger-runtime :activations])
@@ -624,10 +530,6 @@
     (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " source "'s retire")))
 
 (defn- c-held-by
-  "What a press that played holds until its key's release, read off the
-   event it sent rather than its binding: the While-held cue cell
-   ({:cell}), effect cell ({:fx}) or show ({:show}) its momentary press
-   started, a role ({:role}), or nothing ({})."
   [{:keys [event/type col row show-id role] :as event}]
   (case type
     :grid/activate-cell {:cell [col row]}
@@ -637,12 +539,6 @@
     {}))
 
 (defn- c-still-held?
-  "Does what a key's last press holds (c-held-by) still hold in state, by
-   the rule: a While-held cell or show while it plays, a While-held effect
-   cell while it is on, a role while an input's press holds it or its
-   pulse (the role's hold is an input's, or its pulse is held and an
-   input's, whatever else holds the role), BLACKOUT until the key's
-   release?"
   [state {:keys [cell fx show role]}]
   (cond
     cell (c-playing? state cell)
@@ -655,17 +551,6 @@
     :else false))
 
 (defn- c-follow-presses
-  "[presses problems counts] after a step's trace. presses is the walk's
-   own record of what each key's last press holds (c-held-by), from the
-   event the press sent until the key's release reaches the pipeline, its
-   source is retired, or New or Open gives the show another document. I-3
-   for each press the pipeline took: while what the key's last press holds
-   still holds (c-still-held?), the press plays nothing and the key's
-   activation stays (counted :dropped); else it plays the key's binding,
-   which becomes its activation (counted :replayed when the key's last
-   press held something, c-held-by not {}, that stopped holding without
-   its release), or, the key unbound, the activation goes. A watchdog
-   report that lets go of a role counts :let-go."
   [presses trace counts]
   (reduce
    (fn [[presses problems counts] {:keys [event before effects]}]
@@ -724,8 +609,6 @@
    trace))
 
 (defn- c-check-activations
-  "I-3's bookkeeping: the keys whose last press played and wasn't let go
-   of (the walk's record) are the keys with an activation."
   [presses state]
   (let [recorded (set (keys presses))
         activated (set (keys (get-in state [:trigger-runtime :activations])))]
@@ -733,9 +616,6 @@
       [(str "I-3: the walk saw presses of " (pr-str recorded) " unreleased, the app keeps activations of " (pr-str activated))])))
 
 (defn- c-unbound?
-  "Is step an input with no binding and no activation for its key in state
-   while no learn waits, or a control change (which never reaches the
-   pipeline)?"
   [state {:keys [kind id]}]
   (case kind
     :cc true
@@ -746,9 +626,6 @@
     false))
 
 (defn- c-check-unbound
-  "I-4 for an unbound input (c-unbound?): no root of app state changes but
-   the trigger runtime, whose activations stay; a control change changes
-   nothing."
   [before after cc?]
   (if cc?
     (when-not (identical? before after) ["I-4: a control change changed app state"])
@@ -770,9 +647,6 @@
    :osc-stop :osc-start :osc-move :osc-off :osc-on :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
-  "Is an input source of state off, or not hearing all its controls: MIDI
-   off, disconnected or filtered, OSC off or listening elsewhere, the
-   gamepad or the keys off?"
   [state]
   (let [{midi-on? :enabled? :keys [connected-devices channel-filter]} (get-in state [:backend :input :midi])
         {osc-on? :enabled? :keys [server-running? listening-port]} (get-in state [:backend :input :osc])]
@@ -782,12 +656,9 @@
               (not (false? (get-in state [:backend :input :keyboard :enabled?])))))))
 
 (def ^:private c-long-ticks
-  "Ticks that take the clock past the hold limit."
   (long (Math/ceil (/ (+ c-hold-limit-ms 500.0) c-tick-ms))))
 
 (defn- c-stuck
-  "A key whose release never comes: pressed, its release lost, the clock
-   past the hold limit, then pressed again."
   [rng]
   (let [id (c-one-of rng [:m36 :m60 :m64 :c60 :push1 :push3])]
     {:kind :control :id id :edge :press
@@ -796,12 +667,6 @@
                    :next {:kind :control :id id :edge :press}}}}))
 
 (defn- c-next-step
-  "A random step for world: {:kind … :next?}, a step's :next the step
-   after it. Three in ten button presses are taps: the release follows
-   within 140 ms. Two in ten MIDI and OSC releases are lost, and a key
-   that is down is pressed again now and then: a repeat, as the app sees
-   it. A source that is off comes back on, all of them at once, half of
-   the time it changes."
   [^SplittableRandom rng {:keys [next controls state]}]
   (or next
       (let [r (.nextInt rng 1000)
@@ -838,7 +703,6 @@
           :else {:kind :control :id (c-one-of rng c-control-ids)}))))
 
 (defn- c-take-step
-  "[world' problems] after step, dt ms after the one before it."
   [world step dt]
   (try
     (let [world (-> world (update :show-ms + dt) (update :wall-ms + dt) (assoc :trace []))
@@ -857,8 +721,6 @@
       [world [(str "exception: " e)]])))
 
 (defn- c-walk
-  "{:seed :step :problems :prefix} for the first step that breaks an
-   invariant or throws, else {:counts} (c-follow-presses') of the walk."
   [seed]
   (c-fresh
    (fn []
@@ -877,8 +739,6 @@
            {:counts (:counts world)}))))))
 
 (defn- c-replay
-  "nil, or {:step :problems} for the first of the recorded steps that breaks
-   an invariant or throws, taken on a new world (for walk/shrink)."
   [recorded]
   (c-fresh
    (fn []
@@ -891,8 +751,6 @@
              (recur world' (inc i) (next recorded)))))))))
 
 (defn- c-problem-kind
-  "A problem's invariant, the words before its first colon (\"I-3\"), so a
-   shrink keeps to the failure it started from."
   [problem]
   (first (str/split (str problem) #":")))
 
@@ -924,8 +782,6 @@
            (is (pos? (get counts k 0)) (str "the default seeds reach no " what))))))))
 
 (deftest every-effect-key-is-registered-test
-  ;; c-handle checks it for every event of every step of the walk; here,
-  ;; that it does
   (c-with-input-path
    (fn []
      (c-fresh

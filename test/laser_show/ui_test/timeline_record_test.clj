@@ -34,7 +34,6 @@
 (defn- tr-state [] (state/get-raw-state))
 
 (defn- tr-open!
-  "A new show copied from the starter cue at [0 0], its editor open: its id."
   []
   (let [id (show-editor/new-show-from-cue! 0 0)]
     (ui/wait-for! show-editor/editor-shown?)
@@ -102,7 +101,6 @@
     (is (every? #(.isDisabled ^javafx.scene.Node %) (arms)) "while a session records the show, every Arm is disabled")))
 
 (defn- tr-row-index
-  "The header row index of the track named name."
   [show-id name]
   (let [show (get-in (tr-state) (shows/show-path show-id))]
     (first (keep-indexed (fn [i r] (when (= name (get-in r [:track :name])) i)) (layout/rows (:tracks show) (:items show))))))
@@ -123,7 +121,6 @@
     (is (= "Set Track Input" (:description (peek (get-in (tr-state) [:history :undo-stack])))))))
 
 (defn- tr-records-item
-  "Row idx's Records ▸ item for role, from its header's menu, or nil."
   [idx role]
   (let [^javafx.scene.control.Labeled header (ui/query (str "#timeline-track-header-" idx))
         item-id (str "timeline-track-records-" idx "-" (name role))]
@@ -176,18 +173,15 @@
         (is (some #(< 0.05 (double (second %)) 0.15) (:points lane)) "and its trough, 0.1")))))
 
 (defn- tr-pseudo?
-  "Has the node at selector the pseudo-class named pseudo?"
   [selector pseudo]
   (ui/on-fx-thread #(boolean (some-> ^Node (ui/query selector) .getPseudoClassStates
                                      (.contains (PseudoClass/getPseudoClass pseudo))))))
 
 (defn- tr-text-fill
-  "The text fill CSS gives the Labeled at selector, as Color prints it."
   [selector]
   (ui/on-fx-thread #(str (.getTextFill ^Labeled (ui/query selector)))))
 
 (defn- tr-theme-fill
-  "The theme's base colour k as tr-text-fill gives a text fill of it."
   [k]
   (str (Color/web (get theme/base-colors k))))
 
@@ -211,8 +205,6 @@
      (finally (show-time/set-clock-running! false)))))
 
 (defn- tr-session!
-  "A recording session of show-id written by hand, as Record starts one,
-   its routes the armed tracks', with extra merged in: its id."
   [show-id extra]
   (let [state (tr-state)
         sid (random-uuid)]
@@ -226,9 +218,6 @@
     sid))
 
 (defn- tr-tick!
-  "A show clock tick published by hand, at-ns its time: by default 10 s
-   from now, so it stays fresh (not stale) while the test reads what it
-   drew. The show at beat (none: nil) and the recording runtime rec."
   ([show-id beat rec] (tr-tick! show-id beat rec (+ (System/nanoTime) 10000000000)))
   ([show-id beat rec at-ns]
    (show-time/publish! (cond-> {:at-ns at-ns :playing? true :cues []
@@ -236,7 +225,6 @@
                          rec (assoc :recording rec)))))
 
 (defn- tr-tooltip
-  "The tooltip text of the Control at selector, or nil."
   [selector]
   (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
@@ -316,14 +304,11 @@
         (ui/wait-for! #(not (counts-in?)))))))
 
 (defn- tr-shown
-  "What the record overlay drew at its last redraw: [{:pass :spans}]."
   []
   (ui/on-fx-thread #(.get (.getProperties ^Node (ui/query "#timeline-record-overlay"))
                           :laser-show.views.components.visual-editors.timeline.recording/shown)))
 
 (defn- tr-hit-log
-  "A HIT press at seq 1 and the voice it started at seq 2 (run :r1, the
-   cue at [0 0]), and with ended? its release and its decay's end."
   [ended?]
   (cond-> [{:seq 1 :t 0 :kind :press :role :hit :src :pad}
            (assoc (recording/voice-entry (tr-state) :hit {:cell [0 0] :run :r1 :mode :decay}) :seq 2 :t 0 :cause 1)]
@@ -355,38 +340,27 @@
       (ui/wait-for! #(empty? (spans))))))
 
 (defn- tr-pixels
-  "[width pixels] of the node at selector (ui/node-pixels: ARGB ints, row
-   by row)."
   [selector]
   (let [px (ui/node-pixels selector)]
     [(:width (meta px)) px]))
 
 (defn- tr-channel-gap
-  "The most two ARGB pixels differ in one channel."
   ^long [^long a ^long b]
   (reduce max 0 (map (fn [shift] (Math/abs (- (bit-and (bit-shift-right a shift) 0xff) (bit-and (bit-shift-right b shift) 0xff))))
                      [0 8 16 24])))
 
 (defn- tr-gaps
-  "[x y gap] for each pixel of rows top to bottom: how much snapshots a and
-   b ([width pixels] each) differ there, most in one channel."
   [[w pa] [_ pb] top bottom]
   (for [y (range top bottom) x (range w)
         :let [i (+ (* (long y) (long w)) (long x))]]
     [x y (tr-channel-gap (pa i) (pb i))]))
 
 (defn- tr-in?
-  "Is pixel x y inside rect [rx ry rw rh]?"
   [[rx ry rw rh] x y]
   (and (<= (double rx) (double x)) (< (double x) (+ (double rx) (double rw)))
        (<= (double ry) (double y)) (< (double y) (+ (double ry) (double rh)))))
 
 (defn- tr-drawn-then-written
-  "The folder row through HIT's row of show-id, as pixels: blank (a tick of
-   the show at 2.0, no pass), before (the overlay drawing report's closed
-   pass of session sid, once it shows n spans) and after (the lanes, once
-   write-pass has written it and the overlay is gone): {:blank :before
-   :after :top :bottom :lanes}, lanes what the lane canvas last drew from."
   [show-id sid report n]
   (let [show (get-in (tr-state) (shows/show-path show-id))
         rows (layout/rows (:tracks show) (:items show))
@@ -411,27 +385,16 @@
       {:blank blank :before before :after (tr-pixels "#timeline-lanes") :top top :bottom bottom :lanes (lanes)})))
 
 (defn- tr-written-rect
-  "[x y w h]: where the lanes draw the written item of type on track-id's
-   row (lanes, tr-drawn-then-written's)."
   [{:keys [view rows cue]} track-id type]
   (layout/clip-rect view
                     (some #(when (and (= :track (:kind %)) (= track-id (:id %))) %) rows)
                     (some #(when (and (= track-id (:track-id %)) (= type (:type %)) (:take/source %)) %) (:items cue))))
 
 (defn- tr-label-rect
-  "Where draw/draw-clip! clips a clip's label to, of its rect."
   [[x y w h]]
   [(+ (double x) 4.0) y (- (double w) 8.0) h])
 
 (defn- tr-same-once-written
-  "The checks on tr-drawn-then-written's pixels: the overlay drew in rect
-   drawn (blank and before differ there: keep it off the playhead's line,
-   which can come between them), and the lanes' written pass differs from
-   what it drew by at most 1 in a channel, or 2 in the rects loose. A body
-   at 75 % drawn on the overlay's own canvas and composited rounds once
-   more than on the lanes' canvas (1); text or a curve's antialiased edge
-   over it rounds again, by the coverage each OS's font engine and
-   rasterizer give (2)."
   [{:keys [blank before after top bottom]} {:keys [drawn loose]} what]
   (let [bound (fn [x y] (if (some #(tr-in? % x y) loose) 2 1))
         over (filterv (fn [[x y gap]] (> (long gap) (long (bound x y)))) (tr-gaps before after top bottom))]
@@ -444,9 +407,6 @@
              (reduce max 0 (map peek over)) ", first [x y gap] " (pr-str (take 3 over))))))
 
 (defn- tr-hit-pass-looks-as-drawn
-  "A HIT tap's closed pass drawn by the overlay, then written, in
-   show-id's HIT row (muted first with muted?), checked by
-   tr-same-once-written."
   [muted? what]
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
@@ -471,7 +431,6 @@
     (tr-hit-pass-looks-as-drawn true "the muted HIT row and its folder's summary bars")))
 
 (defn- tr-fader-track!
-  "Add performance tracks' HIT made to record fader 1 alone: its id."
   [show-id]
   (let [hit (:id (tr-track show-id "HIT"))]
     (events/write-state! update-in (shows/show-path show-id) model/apply-op {:op :set-track-input :track-id hit :roles #{:fader-1}})
@@ -503,18 +462,14 @@
         _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
         hit (tr-fader-track! show-id)
         sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
-        ;; The clock's last sample is at the pass's end; thinning keeps every one of these
         report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
                 :loop? false :ended :stop :last? true :stamps {} :offsets {} :beat-offset 0.0
                 :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}
         pixels (tr-drawn-then-written show-id sid report 1)
         item (tr-written-rect (:lanes pixels) hit :automation)]
-    ;; The curve crosses the whole item, its label the left of it
     (tr-same-once-written pixels {:drawn (tr-label-rect item) :loose [item]} "HIT's fader 1 curve and its folder's summary bar")))
 
 (defn- tr-saved-states
-  "How many states the GraphicsContext of canvas has saved and not yet
-   restored: JavaFX keeps them in its private stateStack."
   [^javafx.scene.canvas.Canvas canvas]
   (ui/on-fx-thread
    #(let [field (doto (.getDeclaredField javafx.scene.canvas.GraphicsContext "stateStack") (.setAccessible true))]
@@ -532,7 +487,6 @@
         hit (:id (tr-track show-id "HIT"))
         row {:id hit :kind :track :y 0 :h 36}
         data {:session session :mode :replace :view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 400.0 :height 200.0}
-              ;; A saved colour Color/web refuses throws in the draw
               :targets [{:row row :roles #{:hit} :opts {:color "not a colour" :dimmed? false}}]}
         canvas (ui/on-fx-thread #(javafx.scene.canvas.Canvas. 400.0 200.0))
         draw! #(ui/on-fx-thread
@@ -558,7 +512,6 @@
 
 (deftest perform-tab-counts-in-then-records-test
   (let [show-id (tr-open!)
-        ;; The main window's: ui/query looks in the newest window, the editor's
         rec-text #(let [labels (ui/query-all "#vibe-rec")]
                     (ui/on-fx-thread (fn [] (str (some-> ^Labeled (first labels) .getText)))))]
     (tr-add-tracks! show-id)

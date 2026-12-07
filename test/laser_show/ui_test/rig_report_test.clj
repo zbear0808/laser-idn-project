@@ -23,8 +23,6 @@
 (def ^:dynamic ^File *dir* nil)
 
 (defn- with-temp-dir
-  "Each test's own folder, deleted after the app has stopped (and written
-   what it had pending)."
   [t]
   (let [dir (.toFile (Files/createTempDirectory "rig-report-test" (make-array FileAttribute 0)))]
     (try (binding [*dir* dir] (t))
@@ -44,7 +42,6 @@
       (history/mark-clean)))
 
 (defn- start-with-rig!
-  "Mount the app on this test's rig file, as app/start! does with the real one."
   ([] (start-with-rig! (starter)))
   ([state]
    (app/start-test! (assoc-in state [:rig-file :path] (rig-path)))
@@ -66,9 +63,6 @@
   (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- show-zip!
-  "Write a show to this test's folder as name, made on the rig of lasers
-   ({id projector}) with cues (cue-chains), and effects (effect-chains);
-   return its path."
   [name lasers cues & {:keys [groups effects]}]
   (let [path (str (io/file *dir* name))
         show (cond-> (-> (domains/build-initial-state)
@@ -81,9 +75,6 @@
 
 (defn- open! [path]
   (events/dispatch! {:event/type :file/open-result :file-path path}))
-
-
-;; The rig file's line
 
 (deftest rig-status-line-says-saved-test
   (let [robot (ui/robot)]
@@ -134,9 +125,6 @@
     (ui/assert-text! "#rig-file-banner" "This rig file comes from a newer version of Laser Show. It is used, but not saved.")
     (is (true? (get-in (app-state) [:rig-file :read-only?])))))
 
-
-;; Opening a show on a rig with no laser on
-
 (deftest open-on-an-empty-rig-asks-to-set-it-up-test
   (let [robot (ui/robot)
         friday (show-zip! "friday.zip"
@@ -161,11 +149,7 @@
       (is (= "Set Up Rig From Show" (get-in (app-state) [:history :undo-stack 0 :description])) "one undo step")
       (is (false? (get-in (app-state) [:project :dirty?])) "and the show isn't unsaved for it"))))
 
-
-;; The report, after opening a show on a rig that is set up
-
 (defn- start-on-laser-l!
-  "Mount the app on a rig file holding Laser L, on."
   []
   (rig-store/write! (rig-path) rig-doc)
   (start-with-rig!))
@@ -222,8 +206,6 @@
     (is (= "Re-pin References" (get-in (app-state) [:history :undo-stack 0 :description])))))
 
 (deftest effect-only-missing-pin-is-visible-and-repairable-test
-  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: the show's only warning is an
-  ;; inactive effect cell's pattern, pinned to Balcony, which isn't on this rig
   (let [robot (ui/robot)
         keyframes #(get-in (app-state) [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes])
         show (show-zip! "balcony.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
@@ -247,9 +229,6 @@
     (is (false? (get-in (app-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
     (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")))
 
-
-;; Closing the window after the rig file couldn't be written
-
 (deftest closing-after-a-failed-rig-write-asks-test
   (let [exits (atom 0)
         stage (ui/main-window)]
@@ -263,9 +242,6 @@
       (ui/click! (ui/robot) "#unsaved-discard")
       (ui/wait-for! #(= 1 @exits))
       (finally (events/set-exit-fn! nil)))))
-
-
-;; Forget this laser… (Q-ZR-6)
 
 (deftest forget-a-laser-from-its-card-test
   (let [robot (ui/robot)]

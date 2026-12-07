@@ -17,9 +17,6 @@
            [java.nio ByteBuffer ByteOrder]
            [java.util Arrays]))
 
-
-;; Receiver
-
 (defn start!
   "Bind 127.0.0.1 on a free port and start recording datagrams on a daemon
    thread. Returns {:port … :received atom …}; stop it with stop!."
@@ -62,9 +59,6 @@
        (finally
          (stop! ~name)))))
 
-
-;; Decoding
-
 (defn decode
   "One LSPS datagram as {:magic :version :flags :last? :close? :sequence
    :frame :total :index :count :duration-us :points :size}. :points are
@@ -96,9 +90,6 @@
      :size (alength bytes)
      :points (vec (for [_ (range (quot (.remaining buf) lsps/POINT_BYTES))]
                     [(.getShort buf) (.getShort buf) (u16) (u16) (u16)]))}))
-
-
-;; Queries
 
 (defn packets
   "Every datagram received so far, decoded, in arrival order, each with
@@ -145,9 +136,6 @@
   [rx n]
   (wait-for! #(>= (count @(:received rx)) n) 2000)
   (packets rx))
-
-
-;; Checking a stream against the rules
 
 (defn violations
   "What in packets (decoded, in arrival order) breaks 01 §3's rules, as

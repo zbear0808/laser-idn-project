@@ -11,10 +11,6 @@
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.dialogs.common :as common]))
 
-
-;; Dialog Content
-
-
 (defn- label-cell [row text]
   {:fx/type :label
    :fx/key [:label row]
@@ -25,7 +21,6 @@
    :style-class ["label-secondary"]})
 
 (defn- type-combo
-  "The Type combo: every installed driver, by name."
   [types driver]
   (let [names (u/map-into :id :name types)
         text #(get names % (str %))]
@@ -43,7 +38,6 @@
      :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}))
 
 (defn- idn-cells
-  "IDN's Host and Port, as they always were, on grid rows row and row + 2."
   [row host-value port-value]
   [(label-cell row "Host:")
    {:fx/type :text-field
@@ -75,14 +69,12 @@
                       :updates {:port :fx/event}}}])
 
 (defn- shown-values
-  "What each driver field shows: what was typed, else its default."
   [fields inputs]
   (into {} (map (fn [{k :key :as spec}]
                   [k (if (contains? inputs k) (get inputs k) (:default spec))]))
         fields))
 
 (defn- add-projector-form
-  "Content of the add projector dialog."
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         types (fx/sub-ctx context subs/add-manual-types)
@@ -106,8 +98,6 @@
                 {:fx/type :grid-pane
                  :id "add-projector-grid"
                  :hgap 8
-                 ;; two rows each (as driver-fields/grid-cells, whose second is a
-                 ;; field's problem), so every row is as far from the next
                  :vgap 6
                  :children (-> [(label-cell 0 "Type:")
                                 (type-combo types driver)
@@ -128,11 +118,9 @@
                                        (idn-cells 4 host-value port-value)
                                        (driver-fields/grid-cells
                                         {:start-row 4
-                                         ;; another type's fields are new controls, never this one's reused
                                          :key driver
                                          :fields fields
                                          :values (shown-values fields inputs)
-                                         ;; a problem shows once something is typed into the field
                                          :errors (select-keys errors (keep (fn [[k v]] (when-not (str/blank? (str v)) k)) inputs))
                                          :mode :live
                                          :event {:event/type :projectors/set-manual-field}}))))}
@@ -150,20 +138,13 @@
                              :text "Add Projector"
                              :style-class ["button-primary"]
                              :disable (not can-add?)
-                             ;; No values: the handler adds the form as it is then
                              :on-action {:event/type :projectors/submit-manual-form}}]}]}))
 
 (defn- add-projector-content
-  "The form, in a window sized to it (common/fit-window-to-content!): another
-   type has other fields, and a field's problem adds a line."
   [_]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created common/fit-window-to-content!
    :desc {:fx/type add-projector-form}})
-
-
-;; Dialog Window
-
 
 (defn add-projector-manual-dialog
   "The add projector dialog window."

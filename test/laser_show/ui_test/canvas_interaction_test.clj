@@ -23,14 +23,11 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- wheel
-  "A turn of the scroll wheel by dy at scene point x, y."
   ^ScrollEvent [x y dy]
   (ScrollEvent. ScrollEvent/SCROLL x y x y false false false false false false 0.0 dy 0.0 dy
                 ScrollEvent$HorizontalTextScrollUnits/NONE 0.0 ScrollEvent$VerticalTextScrollUnits/NONE 0.0 0 nil))
 
 (defn- with-canvas
-  "(f canvas) with desc's canvas mounted in a pane of its own window, which
-   counts the scroll events that reach it in passed-up; then it goes."
   [desc passed-up f]
   (let [component (ui/on-fx-thread #(fx/create-component desc))
         ^Canvas canvas (fx/instance component)
@@ -53,7 +50,6 @@
   (let [sent (atom [])
         scrolls (atom [])
         passed-up (atom 0)]
-    ;; The app gets nothing: what the canvas sends is all there is
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
       (testing "a canvas with a scroll consumer"
         (with-canvas

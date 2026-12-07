@@ -12,10 +12,6 @@
    [laser-show.state.persistent :as persistent]
    [laser-show.subs :as subs]))
 
-
-;; Test Fixtures
-
-
 (def base-state
   "Base state using actual app initial state structure."
   (build-initial-state))
@@ -27,11 +23,6 @@
       (assoc-in [:ui :dialogs :effect-chain-editor :col] 0)
       (assoc-in [:ui :dialogs :effect-chain-editor :row] 0)))
 
-
-;; handle-ui-update-dialog-data Tests
-;; These test the fix for the bug where extra keys (like :editing-name?) were ignored
-
-
 (deftest handle-update-dialog-data-with-updates-key
   (testing "Updates via :updates key are merged into dialog state"
     (let [event {:event/type :ui/update-dialog-data
@@ -41,7 +32,6 @@
           result (ui/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
       (is (= 42 (get-in result [:state :ui :dialogs :effect-chain-editor :custom-value])))
-      ;; Original dialog values should be preserved
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
 
@@ -56,15 +46,12 @@
 
 (deftest handle-update-dialog-data-with-extra-keys
   (testing "Extra keys at top level are merged into dialog state (bug fix)"
-    ;; This tests the specific bug that was fixed - callers can pass keys
-    ;; directly at the top level without wrapping in :updates
     (let [event {:event/type :ui/update-dialog-data
                  :dialog-id :effect-chain-editor
                  :editing-name? true
                  :state state-with-dialog-open}
           result (ui/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      ;; Original dialog values should be preserved
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
 
 (deftest handle-update-dialog-data-multiple-extra-keys
@@ -86,7 +73,6 @@
                  :dialog-id :effect-chain-editor
                  :state state-with-dialog-open}
           result (ui/handle event)]
-      ;; Original state should be unchanged
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
 
@@ -98,14 +84,8 @@
                  :fx/event {:some :event-data}
                  :state state-with-dialog-open}
           result (ui/handle event)]
-      ;; :editing-name? should be merged
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      ;; :fx/event should NOT be merged
       (is (nil? (get-in result [:state :ui :dialogs :effect-chain-editor :fx/event]))))))
-
-
-;; handle-ui-open-dialog Tests
-
 
 (deftest handle-open-dialog-basic
   (testing "Opening a dialog sets :open? to true"
@@ -118,16 +98,13 @@
       (is (= 1 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
       (is (= 2 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
 
-
 (defn- run-turn
-  "Run an event and its inline :dispatch continuations through the pipeline."
   [state event]
   (let [{new-state :state next-event :dispatch} (events/handle-event-pipeline (assoc event :state state))
         state (or new-state state)]
     (if next-event (recur state next-event) state)))
 
 (deftest open-dialog-clears-editing-name-test
-  ;; Opening any of these editors is UI-only
   (let [u #uuid "00000000-0000-0000-0000-0000000005c1"
         u2 #uuid "00000000-0000-0000-0000-0000000005c2"
         clean (-> base-state
@@ -168,7 +145,6 @@
                  :state state-with-dialog-open}
           result (ui/handle event)]
       (is (false? (get-in result [:state :ui :dialogs :effect-chain-editor :open?])))
-      ;; Other dialog data should be preserved
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
 
 (deftest close-dialog-forgets-a-form-test
@@ -180,10 +156,6 @@
     (is (= typed (get-in (handle :ui/open-dialog) path)) "Add Manual while already open keeps the draft")
     (is (= {:open? false} (get-in (handle :ui/close-dialog) path)) "closing discards the draft")))
 
-
-;; handle-ui-set-active-tab Tests
-
-
 (deftest handle-set-active-tab
   (testing "Setting active tab updates UI state"
     (let [event {:event/type :ui/set-active-tab
@@ -191,10 +163,6 @@
                  :state base-state}
           result (ui/handle event)]
       (is (= :effects (get-in result [:state :ui :active-tab]))))))
-
-
-;; Notices
-
 
 (defn- clear [state id]
   (ui/handle {:event/type :ui/clear-notice :id id :state state}))
@@ -224,9 +192,6 @@
             later (h/show-notice clicked "Could not save b.zip" :error)]
         (is (= {} (clear (:state later) first-id)))))))
 
-
-;; The divider between a tab and the preview
-
 (defn- grid-split [state]
   (subs/grid-split (fx/create-context state state/cache-factory)))
 
@@ -245,10 +210,6 @@
       (is (empty? (get-in moved [:history :undo-stack])))
       (is (= 0.42 (get-in (persistent/project-files moved)
                           ["project-metadata.edn" :config :window :grid-split]))))))
-
-
-;; The shared confirm dialog
-
 
 (deftest ui-confirm-continues-with-its-event-test
   (let [asking (update-in base-state [:ui :dialogs :confirm] merge
@@ -272,18 +233,13 @@
     (testing "a closed dialog continues with nothing"
       (is (nil? (:dispatch (ui/handle {:event/type :ui/confirm :state base-state})))))))
 
-
 (def ^:private a-streaming
-  "Streaming, :p1 outputting (on, with a host) inside a small safety zone,
-   the show lock off: probe p2's state."
   (-> base-state
       (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true
                                    :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
       (assoc-in [:backend :streaming :running?] true)))
 
 (def ^:private a-forged-question
-  "Probe p2's write (improvement review 2026-12-03, 02 #1): a Z1 question,
-   made up, whose Allow is a Reset of :p1's zone to the full range."
   {:open? true
    :title "Allow light in a larger area?"
    :confirm-label "Allow"
@@ -291,8 +247,6 @@
    :confirm-event {:event/type :projectors/reset-safety :review-id 777 :confirmed? true}})
 
 (defn- a-forgeries
-  "The generic events that would write data into dialog-id: :ui/open-dialog,
-   and :ui/update-dialog-data with :updates and with the keys at its top."
   [dialog-id data]
   [{:event/type :ui/open-dialog :dialog-id dialog-id :data data}
    {:event/type :ui/update-dialog-data :dialog-id dialog-id :updates data}
@@ -333,10 +287,6 @@
           (is (= (:projectors a-streaming) (:projectors imported)) (str (:event/type forgery))))))))
 
 (defn- a-asked
-  "base-state with each of the three dialogs asking, as their handlers ask:
-   a safety question (safety-guard/ask-review), the unsaved changes
-   question (menu/ask-first) and the rig report a show's Open leaves
-   (menu/prepare-open)."
   []
   (-> (run-turn a-streaming {:event/type :projectors/reset-safety :projector-id :p1})
       (assoc-in [:project :dirty?] true)
@@ -409,9 +359,6 @@
                                                    :name "Balcony" :time 1000 :state base-state}))
                                [:ui :dialogs :zone-group-editor :name]))))))
 
-
-;; The LOW FPS chip opens a laser's card (zones plan Z3)
-
 (deftest reveal-projector-opens-its-card-test
   (let [state (-> base-state
                   (assoc-in [:projectors :p1] {:name "Laser R" :host "10.0.0.1"})
@@ -426,9 +373,6 @@
         (is (= :projectors (get-in out [:ui :active-tab])))
         (is (nil? (get-in out [:projector-ui :active-projector])))))
     (is (not= {} (ui/handle {:event/type :ui/reveal-projector :state base-state})) "no id: still a handler's answer")))
-
-
-;; A preview cell names a target (zones plan Z3)
 
 (deftest set-cell-zone-writes-a-target-test
   (let [state (-> base-state

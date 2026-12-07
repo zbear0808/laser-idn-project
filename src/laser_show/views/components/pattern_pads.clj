@@ -25,16 +25,11 @@
             [laser-show.views.components.zone-map-pads :as zone-map-pads])
   (:import [javafx.scene.control Labeled]))
 
-
-;; What a pad says
-
 (defn- learn-target
-  "What learning pad's control binds: STEP's the Zone step key."
   [pad]
   (if (= :step pad) {:type :zone-step} {:type :pattern-pad :target pad}))
 
 (def ^:private tooltips
-  "Each pad's tooltip (07 §7.4's words)."
   {:as-set "Every pattern plays the style it was made with"
    :off "Patterns that follow the pads stop moving"
    :alternate "Every other zone, in turn"
@@ -46,7 +41,6 @@
    :step "Steps the patterns that step on the Zone step key"})
 
 (defn- keys-text
-  "A pad's controls; a row of nine pads leaves room for a short hint."
   [bindings]
   (trigger-bank/bindings-text bindings "Right-click to learn"))
 
@@ -62,7 +56,6 @@
    :style-class ["label" "pattern-pad-keys"]})
 
 (defn- state-text
-  "What a large pad says under its name."
   [{:keys [active? pending bar?]}]
   (cond
     pending (if (= :bar pending) "next bar" "next beat")
@@ -71,10 +64,6 @@
     :else ""))
 
 (defn- pad-menu
-  "A pad's menu: Switch on the bar (not STEP's: a press is at once), its
-   control. Switch on the bar shows the pad's setting, after a refused
-   click too (applied-value). Learn sends the show it is in
-   (:document-id), Cancel the learn it shows (:learn)."
   [node-id pad {:keys [bar? learning? bindings learn document-id]}]
   {:fx/type :context-menu
    :items (into (if (= :step pad)
@@ -109,8 +98,6 @@
   (str (if large? "pattern-pad-" "pattern-chip-") (name pad)))
 
 (defn- shell
-  "What every pad shares: a press reaches the pad itself, it never takes
-   the focus, its menu."
   [id pad classes data large?]
   (let [pointer {:event/type :pattern-pads/pointer :pad pad}]
     {:fx/type :label
@@ -123,7 +110,6 @@
      :context-menu (pad-menu id pad data)}))
 
 (defn- large
-  "A Perform pad: its children don't take the mouse."
   [desc children]
   (assoc desc
          :min-width 90
@@ -137,9 +123,6 @@
                    :spacing 2
                    :mouse-transparent true
                    :children children}))
-
-
-;; A pad
 
 (defn pattern-pad
   "The pad of pad (one of zone-patterns/pad-ids; props :pad :size):
@@ -171,9 +154,6 @@
                     :min-width :use-pref-size
                     :text (cond active? (str "● " name) pending (str name " ◌") :else name)))}))
 
-
-;; STEP
-
 (defn redraw-count!
   "STEP's count: the Zone step key's presses in the newest tick's pulse
    view (0 before the first), while the tick is fresh."
@@ -182,7 +162,6 @@
     (clock-view/set-text! node (str (or n 0)))))
 
 (defn- pulse
-  "A bar that flashes on each press of the Zone step key (vibe-pads/redraw-pulse!)."
   [id width height]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'vibe-pads/redraw-pulse!
@@ -220,9 +199,6 @@
              :content-display :right
              :graphic-text-gap 5
              :graphic (pulse (str id "-pulse") 6 6)))))
-
-
-;; The strip and the row
 
 (defn pattern-strip
   "The Grid tab's strip, under the zone map pads: \"Pattern:\", a small pad

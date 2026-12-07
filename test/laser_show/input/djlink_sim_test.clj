@@ -24,7 +24,6 @@
   (sim/start! (merge {:dispatch #(swap! sent conj %)} opts)))
 
 (defn- app-state
-  "What the djlink handlers make of everything sent, from a fresh state."
   []
   (reduce (fn [state e] (or (:state (handlers/handle (assoc e :state state))) state))
           (domains/build-initial-state)

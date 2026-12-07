@@ -7,34 +7,25 @@
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
-;; IDN-Hello Protocol Constants
-
 (def ^:const IDN_HELLO_PORT 7255)
 (def ^:const LINK_TIMEOUT_MS 1000)
 
-;; Management Commands
 (def ^:const CMD_PING_REQUEST 0x08)
 (def ^:const CMD_PING_RESPONSE 0x09)
 (def ^:const CMD_CLIENT_GROUP_REQUEST 0x0C)
 (def ^:const CMD_CLIENT_GROUP_RESPONSE 0x0D)
 
-;; Discovery Commands
 (def ^:const CMD_SCAN_REQUEST 0x10)
 (def ^:const CMD_SCAN_RESPONSE 0x11)
 (def ^:const CMD_SERVICE_MAP_REQUEST 0x12)
 (def ^:const CMD_SERVICE_MAP_RESPONSE 0x13)
 
-;; Realtime Streaming Commands
 (def ^:const CMD_RT_CHANNEL_MESSAGE 0x40)
 (def ^:const CMD_RT_CHANNEL_MESSAGE_ACK 0x41)
-(def ^:const CMD_RT_CLOSE 0x44)
+(def ^:const CMD_RT_CLOSE 0x44) ; IDN-Hello §6.2.2: graceful close
 (def ^:const CMD_RT_CLOSE_ACK 0x45)
 (def ^:const CMD_RT_ABORT 0x46)
 (def ^:const CMD_RT_ACKNOWLEDGE 0x47)
-
-
-;; Packet Construction Helpers
-
 
 (defn create-packet-header
   "Creates a 4-byte IDN-Hello packet header.
@@ -42,13 +33,11 @@
    - client-group: Client group number (0-15)
    - sequence: Sequence number (0-65535, unsigned 16-bit)"
   [command client-group sequence]
-  (let [flags (bit-and client-group 0x0F)  ; Client group in lower 4 bits
+  (let [flags (bit-and client-group 0x0F)
         buf (ByteBuffer/allocate 4)]
-    (.order buf ByteOrder/BIG_ENDIAN)      ; Network byte order (big endian)
+    (.order buf ByteOrder/BIG_ENDIAN)
     (.put buf (byte command))
     (.put buf (byte flags))
-    ;; Use unchecked-short to handle full unsigned 16-bit range (0-65535)
-    ;; Java's short is signed (-32768 to 32767), but bit pattern is same
     (.putShort buf (unchecked-short sequence))
     (.array buf)))
 
@@ -56,10 +45,6 @@
   "Convert byte array to hex string for debugging"
   [byte-array]
   (str/join " " (map #(format "%02X" (bit-and % 0xFF)) byte-array)))
-
-
-;; UDP Socket Management
-
 
 (defn create-udp-socket
   "Creates a UDP socket for sending IDN messages.
@@ -102,10 +87,6 @@
        (catch java.net.SocketTimeoutException e
          (log/debug "Receive timeout")
          nil)))))
-
-
-;; IDN-Hello Protocol Messages
-
 
 (defn send-ping
   "Sends a ping request to an IDN-Hello server.
@@ -220,15 +201,7 @@
    (let [header (create-packet-header CMD_RT_ABORT client-group sequence)]
      (send-packet socket header host IDN_HELLO_PORT))))
 
-
-;; IDN-Stream Message Wrapping
-
-
 (def ^:private sequence-counter (atom 0))
-
-
-;; DAC Registry - Track discovered and configured laser DACs
-
 
 (defonce ^:private !dac-registry
   (atom {}))
@@ -284,10 +257,6 @@
     (swap! !dac-registry update dac-id merge updates
            {:last-seen (System/currentTimeMillis)})))
 
-
-;; Per-DAC Sequence Counters
-
-
 (defonce ^:private !dac-sequence-counters
   (atom {}))
 
@@ -340,10 +309,6 @@
   []
   (reset! sequence-counter 0))
 
-
-;; Response Parsing Helpers
-
-
 (defn parse-packet-header
   "Parses the 4-byte IDN-Hello packet header from received data.
    Returns a map with :command (one octet) and :sequence (16 bits), both
@@ -359,9 +324,6 @@
                   (java.util.Arrays/copyOfRange data 4 (count data)))})))
 
 (defn- name-text
-  "The text of a name field, length octets at offset in data: UTF-8 up to the
-   first 0x00, or all of them when there is none. Hello §4.1.2 and §4.2.3
-   give names as non-terminated strings padded with binary zeros."
   ^String [^bytes data offset length]
   (let [start (long offset)
         end (+ start (long length))
@@ -372,9 +334,7 @@
     (String. data (int start) (int (- stop start)) StandardCharsets/UTF_8)))
 
 (def ^:private ^:const scan-response-size
-  "Octets of the scan response struct (Hello §4.1.2): struct size, version,
-   status, a reserved octet, a 16-octet unit ID and a 20-octet host name."
-  40)
+  40) ; IDN-Hello §4.1.2: struct size, version, status, a reserved octet, a 16-octet unit ID and a 20-octet host name
 
 (defn parse-scan-response
   "Parses a scan response packet to extract device information.
@@ -393,7 +353,7 @@
             major-version (bit-shift-right (bit-and protocol-version 0xF0) 4)
             minor-version (bit-and protocol-version 0x0F)
             status (.get buf)
-            _ (.get buf)  ; Reserved byte
+            _ (.get buf)
             unit-id-bytes (byte-array 16)
             _ (.get buf unit-id-bytes)]
         {:struct-size struct-size
@@ -406,26 +366,10 @@
          :unit-id (bytes-to-hex unit-id-bytes)
          :host-name (name-text data 24 20)}))))
 
-
-;; Service Map Response Parsing
-;; Per IDN-Hello spec section 4.2
-
-
 (def ^:private ^:const service-map-entry-size
-  "Octets of a service map entry (Hello §4.2.3): service ID, type, flags,
-   relay number and a 20-octet name."
-  24)
+  24) ; IDN-Hello §4.2.3: service ID, type, flags, relay number and a 20-octet name
 
 (defn- parse-service-map-entry
- "Parse a single service map entry, entry-size octets at offset: the 24 of
-  Hello §4.2.3, and a later version's fields after them, which are skipped.
-  
-  Entry structure:
-  - Octet 0: Service ID (1-255 for services, 0 for relays)
-  - Octet 1: Service Type (defines the type of service, e.g., laser output)
-  - Octet 2: Flags (bit 0 = DSID default service marker)
-  - Octet 3: Relay Number (0 = root service, 1-255 = relay reference)
-  - Octet 4-23: Name (20 bytes UTF-8, null-padded)"
  [^bytes data offset entry-size]
  (when (>= (- (alength data) (long offset)) (long entry-size))
    (let [buf (ByteBuffer/wrap data (int offset) service-map-entry-size)]
@@ -462,15 +406,14 @@
   - :relay-number - 0 for root services, or relay table index
   - :name - Human-readable service name"
  [^bytes data]
- (when (and data (>= (alength data) 8))  ; 4 byte header + 4 byte response header minimum
+ (when (and data (>= (alength data) 8))
    (let [buf (ByteBuffer/wrap data 4 4)
          _ (.order buf ByteOrder/BIG_ENDIAN)
          struct-size (bit-and (.get buf) 0xFF)
          entry-size (bit-and (.get buf) 0xFF)
          relay-count (bit-and (.get buf) 0xFF)
          service-count (bit-and (.get buf) 0xFF)
-         ;; Calculate table offsets
-         header-end (+ 4 struct-size)  ; After IDN-Hello header + response header
+         header-end (+ 4 struct-size)
          relay-table-end (+ header-end (* relay-count entry-size))]
      (when (and (<= 4 struct-size)
                 (or (zero? (+ relay-count service-count)) (<= service-map-entry-size entry-size))
@@ -483,12 +426,6 @@
                        (parse-service-map-entry data (+ header-end (* i entry-size)) entry-size)))
         :services (vec (for [i (range service-count)]
                          (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
-
-
-;; Service Type Constants (from IDN-Stream spec)
-;; Service types 0x00 to 0x3F specify interfaces
-;; Service types 0x80 to 0xBF specify media types
-
 
 (def ^:const SERVICE_TYPE_VOID 0x00)
 (def ^:const SERVICE_TYPE_UART 0x04)
@@ -512,10 +449,6 @@
   "Get human-readable name for a service type, or return hex string if unknown"
   [type]
   (get service-type-names type (format "Unknown (0x%02X)" type)))
-
-
-;; Device Ping
-
 
 (defn ping-device
   "Pings an IDN-Hello device and measures round-trip time.
@@ -550,10 +483,6 @@
            {:success false}))
        (finally
          (.close socket))))))
-
-
-;; DAC-Targeted Sending Functions
-
 
 (defn send-to-dac!
   "Send an IDN-Stream message to a specific registered DAC.
@@ -622,10 +551,6 @@
     (let [{:keys [address port client-group]} dac
           seq-num (get-dac-sequence dac-id)]
       (send-rt-abort socket address seq-num client-group))))
-
-
-;; Device Discovery
-
 
 (defn discover-devices
   "Scans the network for IDN-Hello devices.
@@ -708,11 +633,6 @@
                     (or (not exclude-occupied)
                         (not (:occupied status))))]
      dac-id)))
-
-
-;; Service Enumeration
-;; Query individual devices for their available output services
-
 
 (defn enumerate-device-services
   "Query a discovered device for its available services/outputs.
@@ -837,7 +757,6 @@
              services (if only-laser-outputs
                         (filter-laser-services (:services device))
                         (:services device))]
-         ;; If device has services, register each one
          (if (seq services)
            (doseq [service services]
              (let [service-name (str host-name " - " (or (:name service) (str "Output " (:service-id service))))
@@ -853,16 +772,11 @@
                                      :display-name service-name))
                (log/info (format "Registered: %s -> %s (service %d)"
                                 dac-id (:address device) (:service-id service)))))
-           ;; No services found, register device as-is (service-id 0 = default)
            (let [dac-id (keyword (str/lower-case (str/replace host-name #"[\s\.]+" "-")))]
              (register-dac! dac-id (assoc device :service-id 0 :display-name host-name))
              (log/info (format "Registered: %s -> %s (default service)"
                               dac-id (:address device)))))))
      (vec (list-dacs)))))
-
-
-;; Main Entry Point
-
 
 (defn -main
   "Example usage of the IDN-Hello protocol implementation.
@@ -871,23 +785,18 @@
   (println "IDN-Hello Protocol - Clojure Implementation")
   (println "===========================================\n")
   
-  ;; Example 1: Discover devices on network
   (comment
     (discover-devices "192.168.1.255"))
   
-  ;; Example 2: Ping a specific device
   (comment
     (ping-device "192.168.1.100"))
   
-  ;; Example 3: Send a realtime streaming message
   (comment
     (let [socket (create-udp-socket)]
       (try
-        ;; Send channel messages with incrementing sequence numbers
         (dotimes [i 10]
           (send-rt-channel-message socket "192.168.1.100" i 0 nil))
         
-        ;; Close the connection gracefully
         (send-rt-close socket "192.168.1.100" 10 0)
         (finally
           (.close socket)))))

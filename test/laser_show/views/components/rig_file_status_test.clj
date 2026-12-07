@@ -34,9 +34,6 @@
   (is (nil? (line (assoc saved :path nil))) "no rig file (tests, the REPL): nothing"))
 
 (deftest the-line-renders-when-what-it-says-changes-test
-  ;; Follow-up R3: it read the whole of [:rig-file], whose write counts and
-  ;; group copy change with every rig edit, though it shows only whether a
-  ;; write is pending
   (let [now (System/currentTimeMillis)
         rig-file {:path "/tmp/x/rig.edn" :status :saved :read-only? false :written-at now :error nil
                   :requested 3 :written 3 :group-copy {}}

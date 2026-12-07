@@ -89,7 +89,6 @@
        {:-fx-padding [0 4 0 4]
         :-fx-font-size 12}
 
-       ;; Sync and alignment (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5)
        ".tl-segment.shows-sync-segment"
        {:-fx-padding [2 5 2 5]
         :-fx-font-size 11}
