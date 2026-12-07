@@ -1,6 +1,6 @@
 # ILDAWave add-on: phases
 
-**Status:** Proposed (2026-12-06). Each phase's Status gets its commits as it's built.
+**Status:** In progress (answered 2026-12-06). Each phase's Status gets its commits as it's built.
 
 Paths as in `00-overview.md`. Work in `ADDON/` happens on branches `ildawave-addon/p<n>` of the add-on's repo; P5's host part on `ildawave-addon/p5` here. Each phase runs its own tests on every commit (`clojure -M:dev:test -n <ns>`), and the whole add-on suite once at its end (it is small, loopback only).
 
@@ -8,7 +8,7 @@ Paths as in `00-overview.md`. Work in `ADDON/` happens on branches `ildawave-add
 
 **Status:** not started. **Needs:** IW-1.
 
-1. Create `ADDON/` (IW-1 ★: private GitHub repo `zbear0808/laser-show-ildawave-addon`). Copy from `FB/`, renamed: `deps.edn` (`:dev` puts `../laser-idn-project` on the classpath), `build.clj` (jar `target/ildawave-ilw-<version>.jar`; `verify-jar`'s allowlist is `ildawave/…\.clj`), `.github/workflows/build.yml`, `.gitignore`. Write `README.md` (a stub), `AGENTS.md` (the oracle rule of `01` Part C, the dependency rule of `docs/OUTPUT_DRIVERS.md` §4.4, the commands) and `resources/laser-show-addon.edn` with an empty `:drivers` until P2.
+1. Create `ADDON/` (IW-1: public GitHub repo `zbear0808/laser-show-ildawave-addon`, GPLv3). Copy from `FB/`, renamed: `deps.edn` (`:dev` puts `../laser-idn-project` on the classpath), `build.clj` (jar `target/ildawave-ilw-<version>.jar`; `verify-jar`'s allowlist is `ildawave/…\.clj`), `.github/workflows/build.yml`, `.gitignore`. Write `README.md` (a stub), `AGENTS.md` (the oracle rule of `01` Part C, the dependency rule of `docs/OUTPUT_DRIVERS.md` §4.4, the commands) and `resources/laser-show-addon.edn` with an empty `:drivers` until P2.
 2. `tools/ilw_vectors.py` and `test/ildawave/ilw/sender_vectors.edn` (`01` Part C), generated from `ILW/` at `c545ef3`, committed on their own: the pin comes before the codec.
 
 **Done when:** `clojure -T:build jar` and `verify-jar` pass locally and in CI; the vectors file names its ILDAWave commit.
