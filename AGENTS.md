@@ -153,6 +153,8 @@ Files in `test-resources/idn-reference/` and the literals in `laser-show.idn.ref
 
 ## Skills and Commands
 
+The skills live in `.agents/skills/`; Claude Code reads them through the `.claude/skills` link.
+
 - `app-repl` (`.agents/skills/app-repl/`): start or reuse the app's nREPL, evaluate forms, read state, dispatch events.
 - `plorer`: inspect and drive the live UI: find controls, click, type, wait for results, take screenshots.
 - `targeted-ui-testing`: which UI tests to run while working, how to write them, and the frame contact sheet.
