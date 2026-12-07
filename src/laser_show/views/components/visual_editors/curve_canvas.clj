@@ -22,7 +22,7 @@
    Note: Y is inverted (0 at bottom, 1 at top)."
   [value canvas-size padding]
   (let [usable-size (- canvas-size (* 2 padding))
-        clamped-value (max 0.0 (min 1.0 (double value)))]
+        clamped-value (Math/clamp (double value) 0.0 1.0)]
     (+ padding (* clamped-value usable-size))))
 
 (defn- canvas-to-value
@@ -32,7 +32,7 @@
   (let [usable-size (- canvas-size (* 2 padding))
         clamped (max padding (min (- canvas-size padding) pixel))
         normalized (/ (- clamped padding) usable-size)]
-    (max 0.0 (min 1.0 normalized))))
+    (Math/clamp (double normalized) 0.0 1.0)))
 
 (defn- point-to-canvas
   "Convert a curve control point [x y] to canvas coordinates [cx cy].
@@ -49,8 +49,8 @@
   [cx cy width height padding]
   (let [x (canvas-to-value cx width padding)
         y (canvas-to-value (- height cy) height padding)]
-    [(curves/clamp (double x) 0.0 1.0)
-     (curves/clamp (double y) 0.0 1.0)]))
+    [(Math/clamp (double x) 0.0 1.0)
+     (Math/clamp (double y) 0.0 1.0)]))
 
 
 ;; Drawing Functions

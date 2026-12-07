@@ -300,7 +300,7 @@
           ;; Left-click on empty space - add new keyframe
           (and (= button MouseButton/PRIMARY) (nil? hit-idx))
           (let [position (x-to-position mx width)
-                clamped-pos (max 0.0 (min 1.0 position))]
+                clamped-pos (Math/clamp position 0.0 1.0)]
             (when on-add
               {:dispatch (assoc on-add :position clamped-pos)}))
 
@@ -310,7 +310,7 @@
     (fn [mx my keyframes drag-info]
       (let [keyframe-idx (:drag-id drag-info)
             position (x-to-position mx width)
-            clamped-pos (max 0.0 (min 1.0 position))
+            clamped-pos (Math/clamp position 0.0 1.0)
             ;; The move handler re-sorts by :position, so follow the dragged
             ;; keyframe to its index after the same sort.
             new-idx (when (and (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
