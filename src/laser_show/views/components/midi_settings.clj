@@ -11,23 +11,8 @@
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.identify-input :as identify-input]
+            [laser-show.views.components.status-dot :as status-dot]
             [clojure.string :as str]))
-
-
-;; Status Indicator
-
-
-(defn- status-indicator
-  "Colored circle indicating status."
-  [{:keys [status size]
-    :or {size 8}}]
-  (let [color (case status
-                :connected "#4CAF50"
-                :disconnected "#808080"
-                "#808080")]
-    {:fx/type :circle
-     :radius (/ size 2)
-     :fill color}))
 
 
 ;; Device Row
@@ -42,8 +27,9 @@
    :padding {:left 8 :right 8 :top 4 :bottom 4}
    :style (str "-fx-background-color: " (css/bg-elevated) "; "
                "-fx-background-radius: 4;")
-   :children [{:fx/type status-indicator
-               :status (if connected? :connected :disconnected)}
+   :children [{:fx/type status-dot/status-indicator
+               :status (if connected? :connected :disconnected)
+               :size 8}
               {:fx/type :label
                :text device-name
                :style (str "-fx-text-fill: " (css/text-primary) ";")

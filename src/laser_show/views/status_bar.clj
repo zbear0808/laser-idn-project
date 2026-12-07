@@ -2,10 +2,10 @@
   "Status bar component showing current state information."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.grid-cell :as grid-cell]
-            [laser-show.views.dialogs.common :as common]
             [clj-font-awesome.core :as fa]))
 
 
@@ -98,7 +98,7 @@
   ([cues] (playing-list cues nil))
   ([cues shows]
    (let [names (concat (for [{:keys [col row] :as cue} cues]
-                         (str/trim (str (common/cell-label col row) " " (grid-cell/cell-label cue))))
+                         (str/trim (str (u/cell-label col row) " " (grid-cell/cell-label cue))))
                        (for [{:keys [title]} shows]
                          (str "♪ " title)))]
      (when (seq names)

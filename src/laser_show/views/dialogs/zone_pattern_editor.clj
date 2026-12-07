@@ -9,6 +9,7 @@
    and Visual | Numeric switches between the rows its style uses and the
    full list. Remove takes the pattern away."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
@@ -23,7 +24,7 @@
   (if (shows/play-key? cue-key)
     (str "Zone Pattern — Show \"" (if (seq cue-name) cue-name "Untitled") "\"")
     (let [[col row] cue-key]
-      (str "Zone Pattern — Cue " (common/cell-label col row)
+      (str "Zone Pattern — Cue " (u/cell-label col row)
            (when (seq cue-name) (str " \"" cue-name "\""))))))
 
 (defn- content

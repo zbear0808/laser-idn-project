@@ -27,7 +27,8 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-chips :as zone-chips]
-            [laser-show.views.components.measured :as measured])
+            [laser-show.views.components.measured :as measured]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Labeled]
@@ -336,9 +337,7 @@
    automatic Left and a kept \"Left (manual)\" (:left) don't share one;
    master for the master view, so it isn't All's."
   [zone-id]
-  (if zone-id
-    (str/replace (str (when-let [space (namespace zone-id)] (str space "-")) (name zone-id)) "." "-")
-    "master"))
+  (if zone-id (text/ref-text zone-id) "master"))
 
 (defn zone-selector-popup-item
   "Single item in the zone selector popup menu; a built-in group (locked?)
