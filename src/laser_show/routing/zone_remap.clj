@@ -47,8 +47,8 @@
 
 (def pattern-defaults
   "What a pattern's parameters are when it doesn't say. routing.zone-patterns
-   has their definitions, whose :rate and :offset defaults are these."
-  {:style :alternate :zones [] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
+   has their definitions, whose :defaults are these."
+  {:style :alternate :zones [:zone/a :zone/b] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
 
 (def cycle-default-rate

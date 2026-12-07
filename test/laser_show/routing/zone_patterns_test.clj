@@ -6,7 +6,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.pulses :as pulses]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zp]))
+            [laser-show.routing.zone-patterns :as zp]
+            [laser-show.routing.zone-remap :as zone-remap]))
 
 (def ^:private abcd [:zone/a :zone/b :zone/c :zone/d])
 
@@ -70,6 +71,17 @@
       (is (= {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock}
              (:params (zp/cycle-instance))))
       (is (= :zone-map-cycle (:effect-id (zp/cycle-instance)))))))
+
+(deftest the-tables-defaults-are-the-stages-test
+  (testing "a pattern runs with the defaults a new one is given (resolve-effect-params fills a missing one from the table)"
+    (is (= (set (keys zone-remap/pattern-defaults)) (set (map :key zp/pattern-parameters))))
+    (doseq [{k :key d :default} zp/pattern-parameters]
+      (is (= (get zone-remap/pattern-defaults k) d) (str k))))
+  (testing "a Map cycle's, where the stage has one"
+    (is (= zone-remap/cycle-default-rate (:default (first (filter #(= :rate (:key %)) zp/cycle-parameters)))))
+    (doseq [{k :key d :default} zp/cycle-parameters
+            :when (and (not= :rate k) (contains? zone-remap/pattern-defaults k))]
+      (is (= (get zone-remap/pattern-defaults k) d) (str k)))))
 
 (deftest describe-test
   (is (= "Alternate · Beams ⇄ B · 1 a beat" (zp/describe {:style :alternate :zones [:zone/a :zone/b] :rate 1.0} names))

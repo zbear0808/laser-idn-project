@@ -73,26 +73,27 @@
    :path may follow a modulator (:modulatable?: its value picks a choice by
    index, animation.effects/choice-at). :steps is a step grid's (zones plan
    Z6): the refs each step lights, [] a rest; the step grid window edits it."
-  [{:key :style :label "Style" :type :choice :choices styles :labels style-names :default :alternate :modulatable? true}
-   {:key :zones :label "Zones" :type :ref-list :default [:zone/a :zone/b]}
-   {:key :steps :label "Steps" :type :step-list :default []}
+  [{:key :style :label "Style" :type :choice :choices styles :labels style-names
+    :default (:style zone-remap/pattern-defaults) :modulatable? true}
+   {:key :zones :label "Zones" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
+   {:key :steps :label "Steps" :type :step-list :default (:steps zone-remap/pattern-defaults)}
    {:key :source :label "Moves" :type :choice :choices [:auto :picture :zones]
     :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in the zones"}
-    :default :auto :modulatable? true}
-   {:key :from :label "From" :type :ref :default :all}
+    :default (:source zone-remap/pattern-defaults) :modulatable? true}
+   {:key :from :label "From" :type :ref :default (:from zone-remap/pattern-defaults)}
    {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate zone-remap/pattern-defaults)}
    {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
-    :labels (assoc source-words :clock "The beat") :default :clock}
+    :labels (assoc source-words :clock "The beat") :default (:step-on zone-remap/pattern-defaults)}
    {:key :clock :label "Count from" :type :choice :choices [:cue :global]
-    :labels {:cue "the cue's start" :global "the show's beats"} :default :global}
+    :labels {:cue "the cue's start" :global "the show's beats"} :default (:clock zone-remap/pattern-defaults)}
    {:key :restart-on :label "Restart on" :type :choice :choices (into [:own] pulses/sources)
-    :labels (assoc source-words :own "No") :default :own}
+    :labels (assoc source-words :own "No") :default (:restart-on zone-remap/pattern-defaults)}
    {:key :path :label "Path" :type :choice :choices [:loop :bounce] :labels {:loop "Loop" :bounce "There and back"}
-    :default :loop :modulatable? true}
-   {:key :width :label "Width" :type :int :min 1 :max 8 :default 1}
-   {:key :seed :label "Seed" :type :int :min 0 :max 99 :default 0}
-   {:key :follow-pads? :label "Follows the pattern pads" :type :bool :default true}])
+    :default (:path zone-remap/pattern-defaults) :modulatable? true}
+   {:key :width :label "Width" :type :int :min 1 :max 8 :default (:width zone-remap/pattern-defaults)}
+   {:key :seed :label "Seed" :type :int :min 0 :max 99 :default (:seed zone-remap/pattern-defaults)}
+   {:key :follow-pads? :label "Follows the pattern pads" :type :bool :default (:follow-pads? zone-remap/pattern-defaults)}])
 
 (def cycle-parameters
   "The :zone-map-cycle effect's parameters (07 §8.2): it always counts the
@@ -101,9 +102,9 @@
    {:key :rate :label "Every" :type :float :min -8.0 :max 8.0 :default zone-remap/cycle-default-rate}
    {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
    {:key :path :label "Path" :type :choice :choices [:loop :bounce] :labels {:loop "Loop" :bounce "There and back"}
-    :default :loop}
+    :default (:path zone-remap/pattern-defaults)}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
-    :labels (assoc source-words :clock "The beat") :default :clock}])
+    :labels (assoc source-words :clock "The beat") :default (:step-on zone-remap/pattern-defaults)}])
 
 (def presets
   "What each style's preset sets over the defaults: its lane (07 §8.2;
