@@ -12,6 +12,7 @@
    the clock itself, and the clock writes no app state: a due switch comes
    back as :show-clock/zone-map-due (handlers/timing.clj)."
   (:require [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.vibes :as vibes]
             [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
@@ -174,7 +175,7 @@
    last lane's zone is past the lanes now."
   [{:keys [index state] id :map}]
   {:state (if (lane-index? state id index)
-            (edit-map state id update :lanes (fn [lanes] (let [v (vec lanes)] (into (subvec v 0 index) (subvec v (inc index))))))
+            (edit-map state id update :lanes (fn [lanes] (u/remove-at (vec lanes) index)))
             state)})
 
 (defn- handle-set-override
@@ -328,7 +329,8 @@
   "The keys learned for map's pad go."
   [{:keys [map state]}]
   {:state (update-in state [:config :input :trigger-map]
-                     #(into {} (remove (fn [[_ action]] (and (= :zone-map (:type action)) (= map (:target action))))) %))})
+                     (fnil u/remove-vals {})
+                     (fn [action] (and (= :zone-map (:type action)) (= map (:target action)))))})
 
 
 ;; Public API

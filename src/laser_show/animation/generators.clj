@@ -334,13 +334,13 @@
                             (->> (range num-pts)
                                  (into [] (map #(lerp x-min x-max (/ (double %) (double (dec num-pts))))))))
         backward-positions (when (> num-pts 2)
-                             (vec (reverse (subvec forward-positions 1 (dec num-pts)))))
+                             (rseq (subvec forward-positions 1 (dec num-pts))))
         all-positions (into forward-positions backward-positions)]
     (->> all-positions
-         (into [] (mapcat (fn [x]
-                            (into [(t/blanked-point x y)]
-                                  (conj (vec (repeat visible-count (t/make-point x y r g b)))
-                                        (t/blanked-point x y))))))
+         (u/mapcatv (fn [x]
+                      (into [(t/blanked-point x y)]
+                            (conj (vec (repeat visible-count (t/make-point x y r g b)))
+                                  (t/blanked-point x y)))))
          t/make-frame)))
 
 (set! *warn-on-reflection* false)

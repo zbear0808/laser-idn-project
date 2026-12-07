@@ -8,7 +8,8 @@
    
    All functions are path-agnostic and take explicit paths to the effect's
    :params map. This allows the same logic to be reused across different
-   domains without duplication.")
+   domains without duplication."
+  (:require [laser-show.common.util :as u]))
 
 
 ;; Curve Point Operations
@@ -84,9 +85,7 @@
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))]
     (if is-corner?
       state  ; No change for corner points
-      (let [updated-points (vec (concat (subvec current-points 0 point-idx)
-                                        (subvec current-points (inc point-idx))))]
-        (assoc-in state curve-path updated-points)))))
+      (assoc-in state curve-path (u/remove-at current-points point-idx)))))
 
 
 ;; Spatial Parameter Operations

@@ -33,13 +33,16 @@
     (is (= [:a :b :x] (u/insert-at [:a :b] 9 :x)))
     (is (= [:x :a :b] (u/insert-at [:a :b] -3 :x))))
   (is (= [:x] (u/insert-at [] 0 :x)))
-  (is (vector? (u/insert-at [:a] 1 :x))))
+  (is (vector? (u/insert-at [:a] 1 :x)))
+  (is (instance? clojure.lang.PersistentVector (u/insert-at [:a :b] 1 :x)) "not a subvec view")
+  (is (some? (transient (u/insert-at [:a :b] 1 :x)))))
 
 (deftest remove-at-test
   (is (= [:b :c] (u/remove-at [:a :b :c] 0)))
   (is (= [:a :c] (u/remove-at [:a :b :c] 1)))
   (is (= [:a :b] (u/remove-at [:a :b :c] 2)))
   (is (vector? (u/remove-at [:a :b] 0)))
+  (is (instance? clojure.lang.PersistentVector (u/remove-at [:a :b :c] 1)) "not a subvec view")
   (is (thrown? IndexOutOfBoundsException (u/remove-at [:a] 1))))
 
 (deftest and-list-test

@@ -15,14 +15,15 @@
    that adds an effect from a bank carries the effect's id, and its handler
    reads the definition when it runs."
   (:require [laser-show.animation.effects :as effects]
-            [laser-show.animation.modulator-registry :as modulators]))
+            [laser-show.animation.modulator-registry :as modulators]
+            [laser-show.common.util :as u]))
 
 (defn- descriptor
   "A registration without its functions (an effect's :apply-transducer,
-   :apply-zones and :select-map, a modulator's :evaluator): data, for app
-   state."
+   :apply-zones and :select-map, a modulator's :evaluator) and without its
+   metadata (the defaults cached when it registered): data, for app state."
   [registration]
-  (into {} (remove (comp fn? val)) registration))
+  (with-meta (u/remove-vals registration fn?) nil))
 
 (defn descriptors
   "What is registered now: {:effects {id descriptor} :modulators {type

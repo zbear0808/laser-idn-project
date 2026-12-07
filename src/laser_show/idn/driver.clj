@@ -110,7 +110,7 @@
    (timing/nanotime): Stream §2.1 requires timestamps that increase
    monotonically. Written mod 2^32."
   ^long [session ^long now-ns]
-  (quot (- now-ns (long (:start-ns session))) 1000))
+  (timing/nanos->micros (- now-ns (long (:start-ns session)))))
 
 (defn- should-resend-config?
   "True when no config has gone out yet, or when the next frame, one frame
@@ -126,7 +126,7 @@
   (let [last-ns @(:last-config-ns session)]
     (or (nil? last-ns)
         (>= (+ (- now-ns (long last-ns)) (* 1000 (long (:frame-interval-us session))))
-            (* CONFIG_RESEND_INTERVAL_MS 1000000)))))
+            (timing/ms->nanos CONFIG_RESEND_INTERVAL_MS)))))
 
 
 ;; Sending

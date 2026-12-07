@@ -22,6 +22,7 @@
    off or lose their window or controller, and New or Open forgets every
    activation (state.persistent/reset-session)."
   (:require [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -241,9 +242,9 @@
   [runtime source]
   (let [mine? #(= source (:source %))]
     (cond-> runtime
-      (:activations runtime) (update :activations #(into {} (remove (comp mine? key)) %))
+      (:activations runtime) (update :activations u/remove-keys mine?)
       (:held-inputs runtime) (update :held-inputs #(into #{} (remove mine?) %))
-      (:active-triggers runtime) (update :active-triggers #(into {} (remove (comp mine? :input val)) %)))))
+      (:active-triggers runtime) (update :active-triggers u/remove-vals (comp mine? :input)))))
 
 (defn- handle-retire
   "Retire the activations of source's keys, whose releases can't come any

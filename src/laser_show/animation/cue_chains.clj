@@ -24,14 +24,7 @@
              :collapsed? false}]}"
   (:require
    [laser-show.animation.chains :as chains]
-   [laser-show.animation.presets :as presets]
-   [laser-show.common.util :as u]))
-
-(defn get-default-params
-  "Get default parameter values for a preset."
-  [preset-id]
-  (when-let [preset-def (presets/presets-by-id preset-id)]
-    (u/map-into :key :default (:parameters preset-def))))
+   [laser-show.animation.presets :as presets]))
 
 (defn create-preset-instance
   "Create a preset instance with default params and empty effects.
@@ -48,7 +41,7 @@
   ([preset-id] (create-preset-instance preset-id {}))
   ([preset-id {:keys [params effects enabled?]
                :or {params {} effects [] enabled? true}}]
-   (let [default-params (get-default-params preset-id)
+   (let [default-params (presets/get-default-params preset-id)
          merged-params (merge default-params params)]
      {:type :preset
       :id (random-uuid)

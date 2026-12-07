@@ -78,8 +78,16 @@
       (and (set? category)
            (every? #(contains? effect-categories %) category))))
 
+(defn default-params
+  "An effect definition's default parameter values, {key default}: a
+   registered one's, or its descriptor's (laser-show.animation.registries)."
+  [effect-def]
+  (u/map-into :key :default (:parameters effect-def)))
+
 (defn register-effect!
-  "Register an effect definition in the global registry.
+  "Register an effect definition in the global registry, with its
+   default-params cached in its metadata (get-default-params), which
+   neither = nor registries/descriptor sees.
    
    Effect definition structure:
    {:id              :effect-id
@@ -116,7 +124,7 @@
          (contains? timing-modes (:timing effect-def))
          (vector? (:parameters effect-def))
          (fn? (:apply-transducer effect-def))]}
-  (swap! !effect-registry assoc (:id effect-def) effect-def)
+  (swap! !effect-registry assoc (:id effect-def) (vary-meta effect-def assoc ::defaults (default-params effect-def)))
   effect-def)
 
 (defn get-effect
@@ -147,17 +155,11 @@
 ;; Parameter Helpers
 
 
-(defn default-params
-  "An effect definition's default parameter values, {key default}: a
-   registered one's, or its descriptor's (laser-show.animation.registries)."
-  [effect-def]
-  (u/map-into :key :default (:parameters effect-def)))
-
 (defn get-default-params
-  "Get default parameter values for an effect."
+  "A registered effect's default-params, as cached when it was registered;
+   nil for an id not registered."
   [effect-id]
-  (when-let [effect-def (get-effect effect-id)]
-    (default-params effect-def)))
+  (::defaults (meta (get-effect effect-id))))
 
 
 
@@ -265,7 +267,7 @@
    Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
   [keyframe-mod effect-def]
   (let [ks (extract-keyframe-param-keys keyframe-mod)
-        specs (into {} (map (juxt :key identity)) (:parameters effect-def))
+        specs (u/map-into :key (:parameters effect-def))
         raw (sort-by :position (get keyframe-mod :keyframes []))
         keyframes (as-the-editor-shows raw ks specs)
         shown (assoc keyframe-mod :keyframes keyframes)]
@@ -320,7 +322,7 @@
 
 (defn- nan-message [effect-def k]
   (str (:name effect-def) ": "
-       (or (some #(when (= k (:key %)) (:label %)) (:parameters effect-def)) (pr-str k))
+       (or (:label (u/seek #(= k (:key %)) (:parameters effect-def))) (pr-str k))
        " is not a number (NaN), so its points go dark"))
 
 (defn- report-nan-param!
@@ -369,6 +371,13 @@
    :timing-ctx timing-ctx
    :mod-ctx (delay (mod/make-context timing-ctx))
    :base-ctx (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))})
+
+(defn clamp-after?
+  "Does an XY effect bound its points at once? ctx is the frame context its
+   transducer gets: false only when its instance asks to leave that to the
+   chain's end (make-effect-transducer), else true."
+  [ctx]
+  (:clamp-after? ctx true))
 
 (defn make-effect-transducer
   "Create a transducer for a single effect instance.

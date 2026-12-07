@@ -35,6 +35,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as engine]
+            [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
@@ -129,7 +130,7 @@
   "Why a projector sends an empty frame instead of the snapshot's."
   [snapshot now-ns]
   (ex-info "Show clock stalled"
-           {:stale-ms (quot (- (long now-ns) (long (:at-ns snapshot))) 1000000)}))
+           {:stale-ms (timing/nanos->ms (- (long now-ns) (long (:at-ns snapshot))))}))
 
 (defn- stamp
   "frame with the snapshot's {:tick :at-ns}, so the engine knows which tick it sends."
