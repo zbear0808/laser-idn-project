@@ -416,18 +416,43 @@
             :else {:session (:id sess) :role role :beat nil :maybe true :unknown true})
 
           :else
-          {:session (:id sess) :role role :pass (:current rec) :pending true
-           :beat beat
-           ;; No pass open yet (a count-in, a pre-roll, the tick before a
-           ;; pass that opens back-dated to Record): it may or may not be in one
-           :maybe (or (>= (long latency) 250) (not= (:id sess) (:session rec)) (nil? (:current rec)))}))))))
+          (let [pre-open? (or (not= (:id sess) (:session rec)) (nil? (:current rec)))]
+            (cond-> {:session (:id sess) :role role :pass (:current rec) :pending true
+                     :beat beat
+                     ;; No pass open yet (a count-in, a pre-roll, the tick before a
+                     ;; pass that opens back-dated to Record): it may or may not be in one
+                     :maybe (or (>= (long latency) 250) pre-open?)}
+              pre-open? (assoc :m m)))))))))
+
+(defn- first-pass-beat
+  "Where the tick that opened pass p puts a press dated m, logged before
+   that tick: on p's line from its opening, which a seek between Record
+   and the tick moves off the show's line at the press (RECORD_FUZZ seed
+   135); before p opened, at p's start, where stamp's :pass-floor puts it
+   once an entry logged before it is in p (seed 179), else in the carry,
+   no press item."
+  [p m]
+  (let [[am ab ar] (first (:anchors p))]
+    (if (< (double m) (double am))
+      (double (:start p))
+      (+ (double ab) (* (- (double m) (double am)) (double ar))))))
 
 (defn- settle-ledger
   "Ledger presses waiting for the tick after them: :maybe when that tick
-   has another pass open than the press saw."
+   has another pass open than the press saw; one logged before its
+   session's first pass opened, at that pass's beat for it."
   [w]
-  (let [cur (:current (:recording (:rt w)))]
-    (update w :ledger (fn [l] (mapv #(if (:pending %) (cond-> (dissoc % :pending) (not= cur (:pass %)) (assoc :maybe true)) %) l)))))
+  (let [rec (:recording (:rt w))
+        cur (:current rec)
+        open (get-in rec [:passes cur])]
+    (update w :ledger
+            (fn [l]
+              (mapv #(if (:pending %)
+                       (cond-> (dissoc % :pending :m)
+                         (not= cur (:pass %)) (assoc :maybe true)
+                         (and (:m %) open (= (:session %) (:session rec))) (assoc :beat (first-pass-beat open (:m %))))
+                       %)
+                    l)))))
 
 (defn- ledger-problem
   "Recordings complete and on the beat, for session sid, ended: each sure
