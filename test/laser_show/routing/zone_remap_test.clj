@@ -440,3 +440,13 @@
               (is (= (set (keys input)) (set (map first out-pictures))))))
           (testing "5: the order of the keys in the map doesn't matter"
             (is (= out (run (into (array-map) (reverse (vec frames))) params t)))))))))
+
+(deftest a-width-that-isnt-a-finite-number-is-one-place-test
+  (let [lit (fn [style params k] (set (zr/lit-set style params abcd k)))]
+    (doseq [style [:chase :ping-pong :random]
+            width [##NaN ##Inf ##-Inf "2" nil]]
+      (is (= (lit style {} 1) (lit style {:width width} 1)) (str style " " (pr-str width) ": as no width, one place")))
+    (doseq [style [:chase :ping-pong :random]]
+      (is (= (lit style {:width 4} 1) (lit style {:width 1e30} 1)) (str style ": a width past a long is the whole lane"))
+      (is (= (lit style {} 1) (lit style {:width -1e30} 1)) (str style ": one below a long, one place"))
+      (is (= (lit style {:width 2} 1) (lit style {:width 2.7} 1)) (str style ": a fraction, its whole part")))))
