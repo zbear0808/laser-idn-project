@@ -20,6 +20,7 @@
    params, its budget, scan rate and target, for the cue warnings
    (routing.rig/routing)."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]))
 
@@ -42,8 +43,8 @@
    of 0, works as that end here, and chain-decimate, which reads the static
    params, predicts the budget the effect keeps."
   ^double [v param]
-  (if (and (number? v) (Double/isFinite (double v)))
-    (Math/max (double (:min param)) (Math/min (double (:max param)) (double v)))
+  (if-let [v (cue-timing/finite v)]
+    (Math/clamp (double v) (double (:min param)) (double (:max param)))
     (double (:default param))))
 
 (defn decimate
