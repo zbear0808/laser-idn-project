@@ -43,12 +43,12 @@
   ([params1 params2 ^double t interpolation]
    (let [curved-t (apply-interpolation t interpolation)]
      (into {}
-           (mapv (fn [[k v1]]
-                   (let [v2 (get params2 k v1)]
-                     [k (if (and (number? v1) (number? v2))
-                          (interpolate-value v1 v2 curved-t)
-                          v1)]))
-                 params1)))))
+           (map (fn [[k v1]]
+                  (let [v2 (get params2 k v1)]
+                    [k (if (and (number? v1) (number? v2))
+                         (interpolate-value v1 v2 curved-t)
+                         v1)])))
+           params1))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
