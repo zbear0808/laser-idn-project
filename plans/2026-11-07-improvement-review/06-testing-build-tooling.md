@@ -151,10 +151,12 @@ flakiness risk, or a convention violation. **Low** = hygiene or developer experi
   raised out of reach and the long press holds for the app's own threshold plus 200 ms (the tap and
   pulse tests). A 3 s stuck send ended before the card's tooltip was read: it now sticks 30 s, the
   test waits for the tooltip, checks Stop returned while the send was still stuck, and bounds Stop
-  by `STOP_JOIN_MS + CLOSE_MS + STATUS_INTERVAL_MS` plus 2 s × the time scale (was 2500 ms). Those
-  three lose `^:flaky-mac`: at background priority (`taskpolicy -b`, the local reproduction)
-  master's versions failed all three and these passed at time scale 4 (Stop took 4.8 s at scale
-  1, so the not-responding test needs the scale). Also hardened: the countdown's "0:3[12]" (now 31 s
+  by `STOP_JOIN_MS + CLOSE_MS + STATUS_INTERVAL_MS` plus 2 s × the time scale (was 2500 ms). At
+  background priority (`taskpolicy -b`, the local reproduction) master's versions failed all three
+  and these passed at time scale 4 (Stop took 4.8 s at scale 1, so the not-responding test needs
+  the scale). The owner's call (2026-12-07): land without a CI run, so those three keep
+  `^:flaky-mac` until a nightly or manual macOS run passes them at scale 4 (`clj
+  -M:test-ui:mac-arm:test-ui-headless --list -i :flaky-mac` names them); then drop the tags. Also hardened: the countdown's "0:3[12]" (now 31 s
   up to the seconds gone by) and clipboard's p10 bound (FX thread busy 1 s, bound 500 ms, was
   500/250). Dropped: the branch's looser scan-limited fps assertion, superseded by master's
   engine fix (draw and send smoothed apart); that test keeps its tag until a macOS CI run.)*
