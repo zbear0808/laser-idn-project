@@ -1,4 +1,4 @@
-(ns laser-show.events.handlers.list.helpers
+(ns laser-show.animation.item-tree
   "Pure helper functions for ID-based tree manipulation.
 
    All functions operate on item trees (nested vectors of maps with :id fields)

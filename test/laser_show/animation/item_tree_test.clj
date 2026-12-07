@@ -1,8 +1,8 @@
-(ns laser-show.events.handlers.list.helpers-test
+(ns laser-show.animation.item-tree-test
   "Tests for ID-based tree manipulation helpers."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.chains :as chains]
-            [laser-show.events.handlers.list.helpers :as h]))
+            [laser-show.animation.item-tree :as h]))
 
 (def id-a (java.util.UUID/fromString "00000000-0000-0000-0000-00000000000a"))
 (def id-b (java.util.UUID/fromString "00000000-0000-0000-0000-00000000000b"))
