@@ -9,6 +9,7 @@
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-evaluators :as mod-eval]
             [laser-show.animation.modulator-registry :as mod-reg]
+            [laser-show.animation.registries :as registries]
             [laser-show.timeline.playback :as playback]))
 
 
@@ -1269,3 +1270,18 @@
         "a switched-off one's value too")
     (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1) 0.5 0.0 0))
         "compiled per point: pos-x 7.5 at x 0.5")))
+
+(deftest defaults-are-cached-when-a-modulator-registers-test
+  (let [sine (mod-reg/get-modulator :sine)
+        defaults (fn [params] (into {} (keep #(when (some? (:default %)) [(:key %) (:default %)])) params))]
+    (try
+      (is (= (defaults (:params sine)) (mod-reg/get-defaults :sine)))
+      (is (seq (mod-reg/get-defaults :sine)))
+      (mod-reg/register-modulator! (update sine :params conj {:key :hr-a-extra :default 3.0}))
+      (is (= 3.0 (:hr-a-extra (mod-reg/get-defaults :sine))) "registered again: the new defaults")
+      (is (= (mod-reg/get-modulator :sine) (update sine :params conj {:key :hr-a-extra :default 3.0}))
+          "the cache isn't part of the registration")
+      (is (nil? (meta (:sine (:modulators (registries/descriptors))))) "nor published")
+      (is (nil? (mod-reg/get-defaults :no-such-type)))
+      (finally
+        (mod-reg/register-modulator! sine)))))

@@ -9,6 +9,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.modulation :as mod]
+            [laser-show.animation.registries :as registries]
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as oe]
             [laser-show.idn.frame-rules :as frame-rules]
@@ -786,3 +787,17 @@
     (is (= expected (into [] hinted frame)) "each use counts from 0")
     (is (= expected (into [] boxed frame)))
     (is (= (take 3 expected) (into [] (comp hinted (take 3)) frame)))))
+
+(deftest defaults-are-cached-when-an-effect-registers-test
+  (let [scale (effects/get-effect :scale)]
+    (try
+      (is (= (effects/default-params scale) (effects/get-default-params :scale)))
+      (is (= {:x-scale 1.5 :y-scale 1.0 :uniform? false} (effects/merge-with-defaults :scale {:x-scale 1.5})))
+      (let [bigger (assoc-in scale [:parameters 0 :default] 7.0)]
+        (effects/register-effect! bigger)
+        (is (= 7.0 (:x-scale (effects/get-default-params :scale))) "registered again: the new defaults")
+        (is (= bigger (effects/get-effect :scale)) "the cache isn't part of the definition"))
+      (is (nil? (meta (:scale (:effects (registries/descriptors))))) "nor published")
+      (is (nil? (effects/get-default-params :no-such-effect)))
+      (finally
+        (effects/register-effect! scale)))))
