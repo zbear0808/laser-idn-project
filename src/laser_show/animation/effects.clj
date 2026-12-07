@@ -78,8 +78,16 @@
       (and (set? category)
            (every? #(contains? effect-categories %) category))))
 
+(defn default-params
+  "An effect definition's default parameter values, {key default}: a
+   registered one's, or its descriptor's (laser-show.animation.registries)."
+  [effect-def]
+  (u/map-into :key :default (:parameters effect-def)))
+
 (defn register-effect!
-  "Register an effect definition in the global registry.
+  "Register an effect definition in the global registry, with its
+   default-params cached in its metadata (get-default-params), which
+   neither = nor registries/descriptor sees.
    
    Effect definition structure:
    {:id              :effect-id
@@ -116,7 +124,7 @@
          (contains? timing-modes (:timing effect-def))
          (vector? (:parameters effect-def))
          (fn? (:apply-transducer effect-def))]}
-  (swap! !effect-registry assoc (:id effect-def) effect-def)
+  (swap! !effect-registry assoc (:id effect-def) (vary-meta effect-def assoc ::defaults (default-params effect-def)))
   effect-def)
 
 (defn get-effect
@@ -147,17 +155,11 @@
 ;; Parameter Helpers
 
 
-(defn default-params
-  "An effect definition's default parameter values, {key default}: a
-   registered one's, or its descriptor's (laser-show.animation.registries)."
-  [effect-def]
-  (u/map-into :key :default (:parameters effect-def)))
-
 (defn get-default-params
-  "Get default parameter values for an effect."
+  "A registered effect's default-params, as cached when it was registered;
+   nil for an id not registered."
   [effect-id]
-  (when-let [effect-def (get-effect effect-id)]
-    (default-params effect-def)))
+  (::defaults (meta (get-effect effect-id))))
 
 
 
