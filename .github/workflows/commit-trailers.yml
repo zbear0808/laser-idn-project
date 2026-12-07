@@ -1,0 +1,142 @@
+name: Commit trailers
+
+# On every push and PR, docs-only ones too (the IDN oracle's README is a .md,
+# which build-and-test ignores). Each non-merge commit in the range (a PR's
+# base..head, a push's before..after) that changes the IDN oracle needs an
+# Oracle-change: trailer, or the job fails (agent practices 07 §5.3); one that
+# changes the safety stage without a Safety-reviewed: trailer gets a warning
+# (20 §5.2). Agents write trailers too: this shows such a change, it can't
+# stop one. The docs job runs the docs test here too: build-and-test ignores
+# docs-only pushes.
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+# No concurrency group: a cancelled run would leave its push's commits and
+# docs unchecked, and the trailers job takes seconds.
+jobs:
+  trailers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    # To try a range locally, set BASE_SHA and HEAD_SHA (e.g. fa15044c^ and
+    # fa15044c) and run this script with bash.
+    - name: Check commit trailers
+      env:
+        BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event.after }}
+      run: |
+        set -eu
+        oracle='^(test-resources/idn-reference/|test/laser_show/idn/reference_test\.clj$)'
+        # The safety stage (AGENTS.md, ask first): these files whole, ...
+        safety='^(src/laser_show/animation/safety\.clj|src/laser_show/idn/frame_rules\.clj|src/laser_show/events/safety_guard\.clj|test/laser_show/animation/safety_test\.clj|test/laser_show/idn/frame_rules_test\.clj|test/laser_show/ui_test/safety_editor_test\.clj)$'
+        # ... and in these, a hunk whose changed lines, or (@@) the top-level
+        # form it is in, match the pattern: guard-safety and projector-frame,
+        # the sanitize call, and the safety tests among the others.
+        shared=(
+          'src/laser_show/backend/multi_engine.clj ^(@@|[-+]).*(guard-safety|[^a-z-]projector-frame([^a-z-]|$)|clamp-brightness)'
+          'src/laser_show/animation/test_pattern.clj ^[-+].*(min-brightness|max-brightness|clamp-brightness)'
+          'src/laser_show/backend/streaming_engine.clj ^[-+].*sanitize-frame'
+          'test/laser_show/backend/multi_engine_test.clj ^(@@|[-+]).*(safety|sanitiz)'
+          'test/laser_show/backend/streaming_engine_test.clj ^(@@|[-+]).*(safety|sanitiz)'
+          'test/laser_show/backend/engine_wire_test.clj ^(@@|[-+]).*(safety|sanitiz)'
+          'test/laser_show/events/projector_handlers_test.clj ^(@@|[-+]).*safety'
+          'test/laser_show/events/history_handlers_test.clj ^(@@|[-+]).*safety'
+          'test/laser_show/events/show_lock_test.clj ^(@@|[-+]).*safety'
+        )
+        # Hunk headers name the enclosing (def… form.
+        attrs=$(mktemp)
+        echo '*.clj diff=clj' > "$attrs"
+
+        safety_touched() { # commit, its files: prints those that touch the stage
+          local entry file re d
+          grep -E "$safety" <<< "$2" || true
+          for entry in "${shared[@]}"; do
+            read -r file re <<< "$entry"
+            grep -qxF "$file" <<< "$2" || continue
+            d=$(git -c core.attributesFile="$attrs" -c diff.clj.xfuncname='^\(def[^[:space:]]*[[:space:]].*$' \
+                  show --format= -U0 "$1" -- "$file" | grep -vE '^(\+\+\+|---) ' || true)
+            if grep -qE "$re" <<< "$d"; then echo "$file"; fi
+          done
+        }
+
+        if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          range="$BASE_SHA..$HEAD_SHA"
+        else
+          echo "::notice::No base commit ($BASE_SHA): checking $HEAD_SHA alone"
+          range="$HEAD_SHA^!"
+        fi
+        status=0
+        for c in $(git rev-list --no-merges "$range"); do
+          what=$(git log -1 --format='%h %s' "$c")
+          what=${what//%/%25}
+          files=$(git diff-tree --root --no-commit-id --name-only -r "$c")
+          # The decoder the IDN tests check our encoder against is the
+          # idn-mock-receiver library: moving its pin in deps.edn moves the oracle
+          moves_decoder=$(grep -qxF deps.edn <<< "$files" &&
+                          git show --format= -U0 "$c" -- deps.edn | grep -qE '^[-+][^-+].*idn-mock-receiver' &&
+                          echo yes || true)
+          if { grep -qE "$oracle" <<< "$files" || [ -n "$moves_decoder" ]; } &&
+             [ -z "$(git log -1 --format='%(trailers:key=Oracle-change,valueonly)' "$c")" ]; then
+            echo "::error title=Oracle-change trailer missing::$what changes the IDN oracle (test-resources/idn-reference/, idn.reference-test, or the idn-mock-receiver pin in deps.edn), which comes from outside this repo. Don't edit, regenerate or loosen it to make a test pass; if the change is meant, give the reason in an Oracle-change: trailer."
+            status=1
+          fi
+          touched=$(safety_touched "$c" "$files")
+          if [ -n "$touched" ] &&
+             [ -z "$(git log -1 --format='%(trailers:key=Safety-reviewed,valueonly)' "$c")" ]; then
+            echo "::warning title=Safety-reviewed trailer missing::$what changes the safety stage (${touched//$'\n'/, }). AGENTS.md says ask first; say what changed and why it is safe in a Safety-reviewed: trailer."
+          fi
+        done
+        echo "Checked $(git rev-list --no-merges --count "$range") commits in $range."
+        exit $status
+
+  # The docs test (test/laser_show/docs_test.clj): the paths, aliases and
+  # names in the files agents read (AGENTS.md, the skills, docs/ ...) still
+  # match the repo. Here, because build-and-test ignores a push that changes
+  # only those files: one that broke a link would fail the next code push.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Setup Clojure
+      uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+      with:
+        cli: '1.12.4.1582'
+
+    # A key of its own, as each build-and-test job has: the first job to
+    # miss a key saves it, with only the dependencies of its own aliases
+    - name: Cache Maven dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.gitlibs
+        key: ${{ runner.os }}-clojure-docs-${{ hashFiles('**/deps.edn') }}
+        restore-keys: |
+          ${{ runner.os }}-clojure-docs-
+
+    # It loads the namespaces the docs name, and cljfx starts JavaFX as it
+    # loads: headless, as in build-and-test
+    - name: Docs test
+      run: clojure -M:linux:test:test-ui-headless -n laser-show.docs-test

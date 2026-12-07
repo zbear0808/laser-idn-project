@@ -2,7 +2,7 @@
   "Pre-built JavaFX Colors and Fonts for canvas drawing, derived from the theme.
    Canvas code uses these instead of calling Color/web or Font. while drawing.
    
-   Timeline tokens follow plans/2026-11-08-timeline-rework/05-visual-design.md §3.1."
+   Timeline tokens follow plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.1."
   (:require [laser-show.css.theme :as theme])
   (:import [java.util.concurrent ConcurrentHashMap]
            [java.util.function Function]
@@ -72,7 +72,19 @@
   (def tl-text-muted (web text-muted))
   (def tl-ghost-text (web "#5A5A5A"))
   (def tl-past-end (web-a "#000000" 0.35))
-  (def tl-end-marker (web-a "#FFFFFF" 0.4)))
+  (def tl-end-marker (web-a "#FFFFFF" 0.4))
+  ;; A recording pass as it records (performance recording PR-R)
+  (def tl-record-band (web-a red 0.12))
+  (def tl-record-mark (web red))
+  (def tl-record-quiet (web-a bg-base 0.3))
+  (def tl-record-dark (web-a bg-base 0.75))
+  ;; Take lanes and comping (performance recording PR-T)
+  (def tl-take-lane (web bg-base))
+  (def tl-comp-highlight (web text-primary))
+  (def tl-range (web-a blue 0.22))
+  (def tl-mark (web text-primary))
+  (def tl-curve (web orange))
+  (def tl-blackout (web-a bg-base 0.9)))
 
 (def tl-font-ruler (Font/font "System" FontWeight/BOLD 11.0))
 (def tl-font-clip (Font/font "System" FontWeight/BOLD 11.0))

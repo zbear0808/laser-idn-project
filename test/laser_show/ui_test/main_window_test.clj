@@ -1,14 +1,15 @@
 (ns laser-show.ui-test.main-window-test
-  "Main window: default layout, top-level tabs, typing into the toolbar and the
-   unsaved-changes check when the window is closed. The Cue Chain Editor fits
-   its smallest size (its footer, a preset's parameters) and its footer's
-   controls have tooltips, and the zone group editor looks like the other
-   setup dialogs."
+  "Main window: default layout, top-level tabs and the unsaved-changes check
+   when the window is closed. The Cue Chain Editor fits its smallest size
+   (its footer, a preset's parameters) and its footer's controls have
+   tooltips, and the zone group editor looks like the other setup dialogs."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.event Event]
@@ -20,13 +21,6 @@
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
-
-(deftest user-can-type-and-switch-tabs
-  (let [robot (ui/robot)]
-    (ui/fill! robot "#bpm-input" "140")
-    (is (= "140" (ui/node-text "#bpm-input")))
-    (is (some? (ui/query "#settings-tab")))
-    (ui/click! robot "#settings-tab")))
 
 (deftest application-starts-with-default-layout
   (is (ui/visible? "#main-layout"))
@@ -41,7 +35,8 @@
 
 (deftest top-level-tabs-update-content-and-preview
   (let [robot (ui/robot)]
-    (doseq [[tab preview?] [["effects" true]
+    (doseq [[tab preview?] [["shows" true]
+                            ["effects" true]
                             ["projectors" false]
                             ["zones" false]
                             ["settings" false]
@@ -130,7 +125,7 @@
       (ui/wait-for! #(= 1 @exits))
       (is (not (confirm-open?))))))
 
-(deftest save-then-exit-test
+(deftest ^:os-specific save-then-exit-test
   (let [file (io/file saved-project)]
     (io/make-parents file)
     (when (.exists file) (.delete file))
@@ -146,6 +141,30 @@
           (ui/wait-for! #(= 1 @exits))
           (is (.exists file) "the project was written before the app was asked to exit")
           (is (false? (get-in (state/get-raw-state) [:project :dirty?])))))
+      (finally
+        (when (.exists file) (.delete file))))))
+
+(deftest ^:os-specific open-asks-again-when-the-show-changed-while-choosing-test
+  ;; Reactivity plan 20: File > Open's chooser opened on a clean show, and an
+  ;; edit landed before the file was picked
+  (let [path "test-output/main-window-open-test.zip"
+        file (io/file path)]
+    (io/make-parents file)
+    (try
+      (is (persistent/write-project! path (persistent/project-files (assoc-in (state/get-raw-state) [:timing :bpm] 77.0))))
+      (let [picked (assoc (get-in (menu/handle {:event/type :file/open :state (state/get-raw-state)})
+                                  [:fx/show-file-chooser :on-result])
+                          :file-path path)]
+        (make-project-dirty!)
+        (events/dispatch! picked)
+        (ui/wait-for! #(ui/visible? "#unsaved-discard"))
+        (is (= "Save changes to this project before opening main-window-open-test.zip?"
+               (ui/node-text "#unsaved-message")))
+        (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "nothing was replaced yet")
+        (ui/click! (ui/robot) "#unsaved-discard")
+        (ui/wait-for! #(= path (get-in (state/get-raw-state) [:project :current-file])))
+        (is (= 77.0 (get-in (state/get-raw-state) [:timing :bpm])) "the file picked opened")
+        (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))
       (finally
         (when (.exists file) (.delete file))))))
 
@@ -176,7 +195,7 @@
 (defn- text-of [^Labeled l]
   (ui/on-fx-thread #(.getText l)))
 
-(deftest cue-chain-editor-footer-fits-test
+(deftest ^:os-specific cue-chain-editor-footer-fits-test
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
   (let [editor (stage-titled "Cue Chain Editor")
@@ -192,7 +211,7 @@
       (let [footer (ui/on-fx-thread #(.lookup (scene-root editor) ".dialog-footer"))
             labeled (filterv #(instance? Labeled %) (all-nodes footer))
             texts (set (map text-of labeled))]
-        (is (every? texts ["Target:" "Pattern:" "None" "Trigger:" "Open in Timeline Editor" "Close"])
+        (is (every? texts ["Target:" "Pattern:" "None" "Trigger:" "New Show from Cue" "Close"])
             "the timeline editor's short labels, and the Pattern chip (zones plan Z5)")
         (ui/wait-for! #(every? (fn [l] (= (text-of l) (ui/shown-text l))) labeled))
         (doseq [l labeled]
@@ -218,7 +237,7 @@
              (some-> pattern-chip tip))))
     (testing "and the buttons what they do; Close says it"
       (is (seq (by-text "⚡ Triggers...")))
-      (is (seq (by-text "Open in Timeline Editor")))
+      (is (= "Copy this cue into a new timeline show (the cue stays here)" (by-text "New Show from Cue")))
       (is (contains? by-text "Close")))))
 
 (defn- labeled-with-text
@@ -231,7 +250,7 @@
   [[ax0 ay0 ax1 ay1] [bx0 by0 bx1 by1]]
   (and (<= ax0 bx0) (<= bx1 ax1) (<= ay0 by0) (<= by1 ay1)))
 
-(deftest cue-chain-editor-keeps-preset-params-in-view-test
+(deftest ^:os-specific cue-chain-editor-keeps-preset-params-in-view-test
   (let [robot (ui/robot)]
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
@@ -299,17 +318,19 @@
                zone-group-look))))))
 
 (deftest confirm-dialog-uses-theme-classes-test
-  (events/dispatch! {:event/type :ui/open-dialog
-                     :dialog-id :confirm
-                     :data {:title "Delete \"Balcony\"?"
-                            :message "3 cues and 2 projectors use it."
-                            :details "A1 Intro · B4 Tunnel · C2 Drop"
-                            :choice {:key :retarget-to :label "Send its cues to:"
-                                     :options [{:value :all :text "All"} {:value :left :text "Left"}]}
-                            :choice-value :all
-                            :confirm-label "Delete group"
-                            :danger? true
-                            :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}}})
+  ;; Only the handler that asks opens the confirm (events/handlers/ui.clj
+  ;; handler-owned): a question with every part, written as one would
+  (events/write-state! assoc-in [:ui :dialogs :confirm]
+                       {:open? true
+                        :title "Delete \"Balcony\"?"
+                        :message "3 cues and 2 projectors use it."
+                        :details "A1 Intro · B4 Tunnel · C2 Drop"
+                        :choice {:key :retarget-to :label "Send its cues to:"
+                                 :options [{:value :all :text "All"} {:value :left :text "Left"}]}
+                        :choice-value :all
+                        :confirm-label "Delete group"
+                        :danger? true
+                        :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}})
   (ui/wait-for! #(some? (stage-titled "Delete \"Balcony\"?")))
   (let [dialog (stage-titled "Delete \"Balcony\"?")
         root (scene-root dialog)]

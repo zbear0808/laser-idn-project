@@ -1,5 +1,5 @@
 (ns laser-show.animation.pulses
-  "Pulses: presses as effects see them (plans/2026-11-18-vibe-mode/04).
+  "Pulses: presses as effects see them (plans/2026-11-18-vibe-mode/04@f4139d43).
 
    App state counts presses at [:playback :pulses] {source {:id n :held?}}:
    each HIT, ACCENT and FLASH press, held until its release (the vibe
@@ -106,6 +106,15 @@
          :count (transduce (map :count) + pulses)
          :recent (into [] (take max-recent) (sort (mapcat :recent pulses)))))
 
+(defn with-any
+  "view with :any made from its HIT, ACCENT and FLASH (any-pulse), or
+   without one when it has none of them."
+  [view]
+  (let [roles (keep view any-of)]
+    (if (seq roles)
+      (assoc view :any (any-pulse roles))
+      (dissoc view :any))))
+
 (defn view
   "What effects see of stamps at pulse-clock now: for each source pressed
    at least once, {:count :beats :ms :held? :since-release :recent}, the
@@ -124,6 +133,39 @@
         roles (keep v any-of)]
     (cond-> v
       (seq roles) (assoc :any (any-pulse roles)))))
+
+(defn- merge-recent
+  "The newest max-recent of two ascending age vectors, ascending."
+  [a b]
+  (loop [out (transient []) a (seq a) b (seq b) n 0]
+    (if (or (= n max-recent) (and (nil? a) (nil? b)))
+      (persistent! out)
+      (let [x (first a) y (first b)]
+        (if (or (nil? y) (and (some? x) (<= (double x) (double y))))
+          (recur (conj! out x) (next a) b (inc n))
+          (recur (conj! out y) a (next b) (inc n)))))))
+
+(defn- join-source [live show]
+  (assoc (select-keys (newer live show) [:beats :ms :held? :since-release])
+         :count (+ (long (or (:count live) 0)) (long (or (:count show) 0)))
+         :recent (merge-recent (:recent live) (:recent show))))
+
+(defn join-views
+  "A show's own view (timeline.replay/pulses-at) joined with the live one,
+   for that show's frames only (04 §7.4): per source, the newer press's
+   ages, the counts added, the recent ages merged (the newest max-recent);
+   a source in one alone as it is there; :any made again from the joined
+   HIT, ACCENT and FLASH. live itself when show is empty."
+  [live show]
+  (if (empty? show)
+    live
+    (with-any (reduce-kv (fn [acc source s]
+                           (if (= :any source)
+                             acc
+                             (let [l (get acc source)]
+                               (assoc acc source (if l (join-source l s) s)))))
+                         (dissoc (or live {}) :any)
+                         show))))
 
 
 ;; Restart on
@@ -223,20 +265,23 @@
 (defn- smoothstep ^double [^double t]
   (* t t (- 3.0 (* 2.0 t))))
 
-(defn- nearer
-  "to, moved by whole turns of span to the side of from it is nearer."
+(defn- turns
+  "How many whole turns of span lie between from and the copy of to nearest
+   it, the rounded (to - from) / span; 0 without a span."
   ^double [^double from ^double to ^double span]
   (if (pos? span)
-    (let [d (- to from)]
-      (+ from (- d (* span (Math/rint (/ d span))))))
-    to))
+    (Math/rint (/ (- to from) span))
+    0.0))
 
 (defn step-value
   "A Step's value: the position step-index gives for the press count, among
    the palette's :values in the order typed, when there are any, else :steps
    even steps from :min to :max. With :glide it moves there from the last
    position over that many beats (smoothstep), and with :wrap? the shorter
-   way round, a circle of :max - :min, or of 360 for a palette (hues)."
+   way round its circle: from :min to :max, or 360 from :min for a palette
+   (hues, from 0). A glide round that passes an end of the circle carries on
+   from its other end, so the Step stays inside its own range, and the
+   parameter it drives isn't held at its declared end."
   ^double [{:keys [order glide wrap? values min max] :as config} pulse]
   (let [n (position-count config)
         k (long (or (:count pulse) 0))
@@ -245,9 +290,16 @@
         beats (double (or (:beats pulse) 0.0))]
     (if (and (pos? k) (pos? glide) (< beats glide))
       (let [from (position config n (step-index order n (dec k)))
-            span (if (seq values) 360.0 (- (double (or max 1.0)) (double (or min 0.0))))
-            to (if wrap? (nearer from to span) to)]
-        (+ from (* (smoothstep (/ beats glide)) (- to from))))
+            lo (double (or min 0.0))
+            hi (if (seq values) (+ lo 360.0) (double (or max 1.0)))
+            span (- hi lo)
+            round (if wrap? (turns from to span) 0.0)
+            v (+ from (* (smoothstep (/ beats glide)) (- (- to (* round span)) from)))]
+        (cond
+          (zero? round) v
+          (> v hi) (- v span)
+          (< v lo) (+ v span)
+          :else v))
       to)))
 
 (defn energy

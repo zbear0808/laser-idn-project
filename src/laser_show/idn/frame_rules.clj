@@ -16,12 +16,18 @@
        (good-value? (get pt t/G))
        (good-value? (get pt t/B))))
 
+(defn- all-good?
+  "Whether every point of frame is good-point?, by reduce: it reads a
+   vector's arrays without making a seq a point."
+  [frame]
+  (reduce (fn [_ pt] (if (good-point? pt) true (reduced false))) true frame))
+
 (defn sanitize-frame
   "Drop every point with a nil or non-finite x, y, r, g or b. If the first
    remaining point is lit, put a dark copy of it in front; if only one point
    remains, send it twice. An empty frame stays empty."
   [frame]
-  (let [points (if (every? good-point? frame) (vec frame) (filterv good-point? frame))
+  (let [points (if (all-good? frame) (vec frame) (filterv good-point? frame))
         first-pt (first points)
         points (if (and first-pt (not (t/blanked? first-pt)))
                  (into [[(get first-pt t/X) (get first-pt t/Y) 0.0 0.0 0.0]] points)

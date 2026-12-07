@@ -1,6 +1,6 @@
 (ns laser-show.backend.streaming-engine
   "Streaming engine - streams one projector's frames through its output
-   driver (plans/2026-11-19-output-drivers/01 §1). Each engine runs its own
+   driver (plans/2026-11-19-output-drivers/01@639000ae §1). Each engine runs its own
    streaming thread, which decides when a frame goes out (the show clock's
    ticks or its own deadline, keepalive, a device-paced driver's :ready?),
    checks it (frame-rules/sanitize-frame), keeps the stats and blanks after
@@ -17,7 +17,18 @@
 
    A driver's error may say more in its ex-data (01 §1.1): {:reopen? true}
    from :send-frame! or :ready? closes the session and opens a new one;
-   {:busy? true :holder \"…\"} says another program has the device."
+   {:busy? true :holder \"…\"} says another program has the device.
+
+   Each engine keeps one observation for its rig card's thumbnail
+   (thumbnail): the frame of its last driver call that returned normally,
+   and when it returned. A return says only that the call returned, not what
+   the device received or drew.
+
+   A driver error is reported under [:engine id] (output-errors) for the
+   run that made the call, and only while that run owns the engine
+   (report-error!, report-ok!): what a stopped engine's call throws or
+   returns late is never its replacement's status, and a new run starts
+   with no error of the run before it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.backend.output-errors :as output-errors]
@@ -29,7 +40,8 @@
             [laser-show.animation.types :as t]
             [laser-show.output.driver :as driver]
             [laser-show.profiling.frame-profiler :as profiler])
-  (:import [java.util.concurrent.locks LockSupport]))
+  (:import [java.util.concurrent.atomic AtomicLong]
+           [java.util.concurrent.locks LockSupport]))
 
 
 ;; Constants
@@ -82,11 +94,51 @@
    :fit nil})
 
 (def ^:const KEEPALIVE_INTERVALS
-  "While paced by the show clock, an engine that gets no tick for this many
-   frame intervals (50 ms at 60 fps) sends the newest frame again. In discrete
-   mode the DAC repeats the last frame anyway (Stream §3.3); this keeps the
-   link alive (Hello §7.2) and the config at most 250 ms apart (Stream §2.2)."
+  "A send comes at most this many frame intervals after the last attempt
+   (max-gap-ns): 50 ms at 60 fps."
   3)
+
+(def ^:const KEEPALIVE_SLACK_MS
+  "A send comes at most this long after the next frame would have
+   (max-gap-ns)."
+  35)
+
+(def ^:const MAX_GAP_MS
+  "A send comes at most this long after the last attempt, at any frame rate:
+   an engine runs at MIN_FPS or more, and its keepalive comes at most this
+   long after the last attempt (max-gap-ns)."
+  200)
+
+(def ^:const MIN_FPS
+  "The lowest frame rate an engine runs at, a frame every MAX_GAP_MS: a
+   lower :fps counts as this."
+  (quot 1000 MAX_GAP_MS))
+
+(defn- max-gap-ns
+  "How long after the last attempt to send (one that failed, or a tick a
+   device-paced driver wasn't ready for, counts) the next one comes at the
+   latest, for frame interval interval-ns: KEEPALIVE_INTERVALS intervals, one
+   interval and KEEPALIVE_SLACK_MS, or MAX_GAP_MS, whichever is least. That
+   is 50 ms at 60 fps, 85 ms at 20, 135 ms at 10 and 200 ms at 6 or less.
+   Paced by the show clock, an engine that gets no tick for that long sends
+   the newest frame again (in discrete mode the DAC repeats the last frame
+   anyway, Stream §3.3); paced by itself, it sends every interval, which is
+   never longer.
+
+   The sends keep the link alive (Hello §7.2: it times out after 1 s) and the
+   IDN configuration within Stream §2.2's 250 ms. The driver sends it with a
+   frame once its age plus one interval is 200 ms or more
+   (idn-driver/should-resend-config?), so from one configuration to the next
+   is less than 200 ms − the interval + the gap before the frame that
+   carries it: less than 235 ms at every rate, and 233.3 ms at 60 fps. The
+   gap runs from one frame's timestamp, read as its send starts, to the
+   next one's, and the wait from the end of the attempt before, so the 15 ms
+   left must cover the previous frame's encode and send, the thread's
+   wake-up and the next frame's build."
+  ^long [^long interval-ns]
+  (min (* KEEPALIVE_INTERVALS interval-ns)
+       (+ interval-ns (* KEEPALIVE_SLACK_MS 1000000))
+       (* MAX_GAP_MS 1000000)))
 
 (defn create-driver-engine
   "Create a streaming engine that sends through driver (a driver map, 01 §1).
@@ -101,14 +153,16 @@
    - opts:
      - :id - Names the engine in output-errors and its threads (default the
        driver's id)
-     - :fps - Target frames per second (default 60)
+     - :fps - Target frames per second (default 60), at least MIN_FPS: one
+       below it counts as MIN_FPS, so the engine's own pace never leaves more
+       than MAX_GAP_MS between frames (max-gap-ns)
      - :scan-rate - Points per second the projector draws (default
        idn-stream/DEFAULT_SCAN_RATE, clamped by idn-stream/clamp-scan-rate). It
        sets each frame's duration, so the galvos never run faster than it
      - :frame-signal - The show clock's ticks to send on (show-time/frame-signal):
        {:tick :running? :await}. While (:running?) is true the engine sends each
-       new tick's frame as soon as it is published, and the newest one again after
-       KEEPALIVE_INTERVALS without a tick; otherwise, and without a signal, it
+       new tick's frame as soon as it is published, and the newest one again once
+       max-gap-ns passes without a tick; otherwise, and without a signal, it
        paces itself at :fps
 
    Returns an engine map that can be started with start!. Its :session holds
@@ -122,7 +176,7 @@
    :session (atom nil)
    :frame-provider frame-provider
    :frame-signal frame-signal
-   :fps fps
+   :fps (max fps MIN_FPS)
    :scan-rate (or (idn-stream/clamp-scan-rate scan-rate) idn-stream/DEFAULT_SCAN_RATE)
    :running? (atom false)
    :thread (atom nil)
@@ -134,7 +188,9 @@
    ;; The driver's :status, sanitized (poll-driver-status!), and whether one
    ;; that threw was logged
    :driver-status (atom nil)
-   :status-warned? (atom false)})
+   :status-warned? (atom false)
+   ;; The thumbnail's observation (thumbnail), nil while no run owns it
+   :thumbnail (atom nil)})
 
 (defn create-engine
   "Create a streaming engine for an IDN DAC (the :idn driver).
@@ -145,17 +201,19 @@
      create-driver-engine)
    - opts: Optional map with:
      - :id - Names the engine in output-errors (default \"host:port/channel\")
-     - :fps - Target frames per second (default 60)
+     - :fps - Target frames per second (see create-driver-engine)
      - :port - Target UDP port (default 7255)
      - :channel-id - IDN channel ID for message header (default 0)
      - :service-id - IDN service ID for config header (default 0) - targets specific laser output
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :scan-rate - Points per second the projector draws (see create-driver-engine)
      - :target-mtu - Target MTU for fragmentation (default 1400)
      - :fragmentation-enabled? - Enable application-layer fragmentation (default false).
        Off by default: frames up to the 0xFF00 message limit are sent in one message
-       (Stream spec §6.2 prefers IP fragmentation), larger frames are truncated.
-       The sequel-fragment layout has not been checked against a reference receiver.
+       (Stream §6.2 prefers transport fragmentation), larger frames are truncated.
+       Fragments follow Stream §2.1 and §6 (a sequel is its channel message header and
+       the chunk's next samples); laser-show.idn.wire-property-test sends them through
+       the fake DAC, which puts them back together.
      - :frame-signal - The show clock's ticks to send on (see create-driver-engine)
    
    NOTE: channel-id is for logical multiplexing (0-63), service-id targets physical outputs (0-255).
@@ -184,6 +242,93 @@
                         :fps fps
                         :scan-rate scan-rate
                         :frame-signal frame-signal))
+
+
+;; The thumbnail's observation
+;;
+;; One slot per engine, {:run-token :session-token :knowledge :last-ok}: the
+;; run start! began, the session its streaming thread opened (nil while it
+;; opens or reopens), and what is known of that session's driver calls:
+;; :returned once one returned normally, its frame in :last-ok {:frame
+;; :at-ns :source}; :unknown before the first and from a call that threw
+;; until the next one returns (:last-ok kept, for that session only). nil
+;; once no run owns it. Every write names the run and session it is for and
+;; changes the slot only while they still own it, in the swap itself, so a
+;; late return or cleanup of an older run or session changes nothing.
+;;
+;; The run that owns the slot owns the engine's errors too (follow-up B10):
+;; the run changes only under the slot's lock (claim-run!, retire-run!,
+;; revoke-run!), and a run's errors are reported under it, in the same step
+;; as the check that the run still owns the slot (report-error!,
+;; report-ok!).
+
+
+(defonce ^:private ^AtomicLong owner-tokens (AtomicLong.))
+
+(defn- next-token [] (.incrementAndGet owner-tokens))
+
+(defn- claim-run!
+  "A fresh run token, with nothing known yet (start!). What an earlier run
+   of this id left under [:engine id] goes: from now on the errors there
+   are this run's."
+  [engine]
+  (let [run (next-token)
+        slot (:thumbnail engine)]
+    (locking slot
+      (reset! slot {:run-token run :session-token nil :knowledge :unknown :last-ok nil})
+      (output-errors/forget! [:engine (:id engine)]))
+    run))
+
+(defn- retire-run!
+  "Clear the slot if run still owns it (a start that failed, the streaming
+   thread's end)."
+  [engine run]
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (swap! slot #(when-not (= run (:run-token %)) %)))))
+
+(defn- revoke-run!
+  "Stop: whatever run owns the slot owns it no more (stop-all!)."
+  [engine]
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (reset! slot nil))))
+
+(defn- owns?
+  "Does run still own engine (no stop, newer start or thread end since)?
+   Under the slot's lock, for a decision that must not outlive it."
+  [engine run]
+  (= run (:run-token @(:thumbnail engine))))
+
+(defn- open-observation!
+  "Give the session run just opened a fresh token, with nothing known yet,
+   if run still owns the slot. Returns the owner, [run session-token], its
+   driver calls are recorded under."
+  [engine run]
+  (let [session (next-token)]
+    (swap! (:thumbnail engine) #(if (= run (:run-token %))
+                                   (assoc % :session-token session :knowledge :unknown :last-ok nil)
+                                   %))
+    [run session]))
+
+(defn- record-outcome!
+  "How a driver call made under owner ([run-token session-token]) ended, if
+   owner still owns the slot: {:frame :at-ns :source}, a call that returned
+   normally; :unknown, one that threw; :retired, the session ended (its
+   success goes with it). Plain data in an atom no one watches; it never
+   throws, so it can't change what the loop does next."
+  [engine [run session] outcome]
+  (try
+    (swap! (:thumbnail engine)
+           (fn [slot]
+             (if (and slot (= run (:run-token slot)) (= session (:session-token slot)))
+               (case outcome
+                 :unknown (assoc slot :knowledge :unknown)
+                 :retired (assoc slot :session-token nil :knowledge :unknown :last-ok nil)
+                 (assoc slot :knowledge :returned :last-ok outcome))
+               slot)))
+    (catch Throwable _))
+  nil)
 
 
 ;; Calling the driver
@@ -242,13 +387,32 @@
       "In use by another program")))
 
 (defn- report-error!
-  "Report a driver error under [:engine id] (output-errors/report!): a busy
-   one ({:busy? true} in its ex-data) as busy-message, which the status
-   shows with :busy? true."
-  [engine e]
-  (let [busy? (boolean (:busy? (ex-data e)))]
-    (reset! (:busy? engine) busy?)
-    (output-errors/report! [:engine (:id engine)] (if busy? (busy-message e) e))))
+  "Report run's driver error under [:engine id] (output-errors/report!): a
+   busy one ({:busy? true} in its ex-data) as busy-message, which the status
+   shows with :busy? true. Only while run still owns the engine (owns?,
+   with the report under the slot's lock): a call of a run that Stop ended
+   or a newer start replaced reports nothing when it throws late, so the
+   engine's next run never shows its error."
+  [engine run e]
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (when (owns? engine run)
+        (let [busy? (boolean (:busy? (ex-data e)))]
+          (reset! (:busy? engine) busy?)
+          (output-errors/report! [:engine (:id engine)] (if busy? (busy-message e) e)))))))
+
+(defn- report-ok!
+  "run's frame went out: its error under [:engine id], if any, is over
+   (output-errors/ok!), and so is a busy device. Only while run still owns
+   the engine, as for report-error!: a stopped run's late return clears
+   nothing of the next run's."
+  [engine run]
+  (let [slot (:thumbnail engine)]
+    (locking slot
+      (when (owns? engine run)
+        (output-errors/ok! [:engine (:id engine)])
+        (when @(:busy? engine)
+          (reset! (:busy? engine) false))))))
 
 (defn- reopen?
   "Whether a driver's error asks for its session to be closed and opened
@@ -257,12 +421,18 @@
   (boolean (:reopen? (ex-data e))))
 
 (defn- send-frame!
-  "Send frame through the engine's driver. Returns [transfers duration-us]
-   (frame-result)."
-  [engine frame session]
+  "Send frame through the engine's driver, for owner (the run and session
+   streaming it) as source (:normal, or :recovery for the empty frame after
+   an error). Returns [transfers duration-us] (frame-result). The moment the
+   call returns normally, frame (this very vector) is owner's last success,
+   stamped on timing/nanotime (record-outcome!); a call that throws records
+   nothing."
+  [engine frame session owner source]
   (let [driver (:driver engine)
-        send! (:send-frame! driver)]
-    (frame-result engine frame (driver/with-loader driver #(send! session frame)))))
+        send! (:send-frame! driver)
+        result (driver/with-loader driver #(send! session frame))]
+    (record-outcome! engine owner {:frame frame :at-ns (timing/nanotime) :source source})
+    (frame-result engine frame result)))
 
 (defn- await-ready!
   "For a device-paced driver (01 §1.3): ask its :ready? every READY_POLL_US
@@ -289,14 +459,21 @@
 
 (defn- update-stats
   "Stats after a frame of duration-us went out at now-ns in packet-count
-   packets. The rates are smoothed over about 10 frames (an EMA); target-us is
+   packets. The send interval and the frame duration are each smoothed over
+   about 10 frames (an EMA): :interval-us and :frame-time-us; target-us is
    the send interval assumed before the first one is measured.
    - :send-fps: frames sent per second, on the monotonic clock;
    - :draw-fps: new frames the projector draws per second. It draws each frame
-     for its duration, then the newest one it has (Stream §3.3), so this is
-     10^6 / max(send interval, duration);
+     for its duration, then the newest one it has (Stream §3.3), so it keeps
+     up with the sends on average unless frames take longer to draw than the
+     time between them: 10^6 / max(:interval-us, :frame-time-us). Smoothing
+     each on its own keeps jitter in the sends from counting as a slow scan;
    - :scan-limited?: frames take more than 2 % longer to draw than the send
-     interval, so the scan rate, not the send rate, sets :draw-fps;
+     interval, so the scan rate, not the send rate, sets :draw-fps. An empty
+     frame lasts one interval at :fps, so an idle engine that a clock ticking
+     faster than its :fps paces (60 ticks a second, below 60 fps) reads
+     scan-limited at its :fps: the DAC holds each empty frame that long. The
+     app's engines run at 60 fps (docs/OUTPUT_DRIVERS.md §1.5);
    - :tick-to-send-us: how long after the show clock published a tick its
      frame went out (tick-to-send-us, nil for frames of no new tick)."
   ([stats now-ns duration-us packet-count target-us]
@@ -306,13 +483,12 @@
    (let [interval (if last-send-ns
                     (/ (- now-ns last-send-ns) 1000.0)
                     (double target-us))
-         frame-time (max interval (double duration-us))
          smooth (fn [old x]
                   (if (pos? frames-sent)
                     (+ (* 0.9 old) (* 0.1 x))
                     x))
          interval' (smooth interval-us interval)
-         frame-time' (smooth frame-time-us frame-time)]
+         frame-time' (smooth frame-time-us (double duration-us))]
      (cond-> (assoc stats
                     :frames-sent (inc frames-sent)
                     :packets-sent (+ packets-sent packet-count)
@@ -324,7 +500,7 @@
                     :interval-us interval'
                     :frame-time-us frame-time'
                     :send-fps (/ 1e6 interval')
-                    :draw-fps (/ 1e6 frame-time')
+                    :draw-fps (/ 1e6 (max interval' frame-time'))
                     :scan-limited? (> frame-time' (* 1.02 interval')))
        tick-to-send-us (update :tick-to-send-us
                                #(if % (+ (* 0.9 (double %)) (* 0.1 (double tick-to-send-us)))
@@ -336,13 +512,13 @@
    driver's session. Records timing metrics for streaming profiling.
    
    Paced by the show clock while it runs (:frame-signal): each new tick's
-   frame goes out as soon as the tick is published, and after
-   KEEPALIVE_INTERVALS without one the newest frame goes out again.
-   Otherwise paced by deadline on System/nanoTime: each frame is due one
-   interval after the last (timing/next-deadline), and the thread parks until
-   then. In that mode, and after an error, no frame goes out less than half an
-   interval after the one before, so a frame that overran can't be followed
-   by a burst.
+   frame goes out as soon as the tick is published, and once max-gap-ns
+   passes without one the newest frame goes out again. Otherwise paced by
+   deadline on System/nanoTime: each frame is due one interval after the
+   last (timing/next-deadline), and the thread parks until then. In that
+   mode, and after an error, no frame goes out less than half an interval
+   after the one before, so a frame that overran can't be followed by a
+   burst.
 
    A device-paced driver (:ready?) is asked after the wait, before the
    provider runs, so the newest frame goes out (await-ready!). A tick it isn't
@@ -354,29 +530,34 @@
    An error whose ex-data has :reopen? (G1) is reported and ends the loop
    at once, with no :on-error and no empty frame: the session is dead.
 
+   owner is the run and session it streams for: each send is recorded under
+   it (send-frame!), and an error makes the observation unknown
+   (record-outcome!) before anything that can block, until a send returns.
+   Its errors, and their end once a frame goes out, are the run's
+   (report-error!, report-ok!).
+
    Returns true when the driver asked for a reopen, else nil once the
    engine stops."
-  [engine session]
+  [engine session owner]
   (let [{:keys [frame-provider frame-signal fps running? stats driver]} engine
+        [run] owner
         on-error (:on-error driver)
         device-paced? (some? (:ready? driver))
         interval-ns (timing/fps->interval-nanos fps)
         min-gap-ns (quot interval-ns 2)
-        keepalive-ns (* KEEPALIVE_INTERVALS interval-ns)
+        keepalive-ns (max-gap-ns interval-ns)
         target-us (quot interval-ns 1000)
-        error-key [:engine (:id engine)]
         keep-running? (fn [] @running?)
         clock-paced? (fn [] (boolean (and frame-signal ((:running? frame-signal)))))
         deadline (volatile! (System/nanoTime))
         last-sent (volatile! nil)
         ;; When the last frame was tried, sent or not: a keepalive is due
-        ;; KEEPALIVE_INTERVALS after it, so failing sends wait for a tick too
+        ;; keepalive-ns after it, so failing sends wait for a tick too
         last-attempt (volatile! nil)
         ;; The newest clock tick this engine has tried to send
         seen (volatile! -1)
         ;; The driver asked for its session to be closed and opened again
         reopen (volatile! false)
-        busy (:busy? engine)
         await-gap! (fn []
                      (when-let [prev @last-sent]
                        (timing/park-until (+ (long prev) min-gap-ns) keep-running?)))]
@@ -406,7 +587,7 @@
                       produced (System/nanoTime)
                       _ (when-not paced? (await-gap!))
                       send-start (System/nanoTime)
-                      [packet-count duration-us] (send-frame! engine frame session)
+                      [packet-count duration-us] (send-frame! engine frame session owner :normal)
                       sent (System/nanoTime)]
                   (vreset! last-sent sent)
                   ;; IDN streaming time (µs): producing plus sending, without the wait between
@@ -414,11 +595,11 @@
                   (swap! stats #(assoc (update-stats % sent duration-us packet-count target-us
                                                      (when (and new-tick? at-ns) (/ (- sent (long at-ns)) 1000.0)))
                                        :fit fit))
-                  (output-errors/ok! error-key)
-                  (when @busy (reset! busy false))))
+                  (report-ok! engine run)))
               
               (catch Throwable e
-                (report-error! engine e)
+                (record-outcome! engine owner :unknown)
+                (report-error! engine run e)
                 (cond
                   (not @running?) nil
                   ;; A dead session: nothing more is sent to it (run-engine closes it)
@@ -429,14 +610,14 @@
                       (try
                         (driver/with-loader driver #(on-error session e))
                         (catch Throwable e2
-                          (report-error! engine e2))))
+                          (report-error! engine run e2))))
                     ;; Void the device's frame buffer instead of leaving the last frame drawn
                     (try
                       (await-gap!)
-                      (send-frame! engine (t/empty-frame) session)
+                      (send-frame! engine (t/empty-frame) session owner :recovery)
                       (vreset! last-sent (System/nanoTime))
                       (catch Throwable e2
-                        (report-error! engine e2)
+                        (report-error! engine run e2)
                         (when (and @running? (reopen? e2))
                           (vreset! reopen true))))))))
             ;; Wait for a newer tick next, whether or not this one went out
@@ -444,8 +625,13 @@
               (vswap! seen max (long t)))
             (let [now (System/nanoTime)]
               (vreset! last-attempt now)
-              (swap! stats assoc :last-attempt-ns now))
-            (vswap! deadline timing/next-deadline (System/nanoTime) interval-ns)))))
+              (swap! stats assoc :last-attempt-ns now)
+              ;; Ticks can come faster than the interval: while they pace it,
+              ;; the deadline stays an interval from now, so an engine the clock
+              ;; stops under goes on at its own pace from its last frame
+              (if paced?
+                (vreset! deadline (+ now interval-ns))
+                (vswap! deadline timing/next-deadline now interval-ns)))))))
     (when @reopen
       (log/info "Output driver" (:driver-id engine) "asked to reopen" (:id engine))
       true)))
@@ -461,9 +647,19 @@
 (defn- thread-name
   "idn-streaming-<projector id> for IDN, output-streaming-<projector id> for
    any other driver, so each engine's thread shows in a thread dump."
-  [engine]
+  ^String [engine]
   (str (if (= :idn (:driver-id engine)) "idn-streaming-" "output-streaming-")
        (id-name engine)))
+
+(defn- join-within
+  "Wait up to ms for thread to end. An interrupt ends this wait and every
+   later one at once, and stays set: the caller goes on as it does when the
+   time runs out."
+  [^Thread thread ms]
+  (try
+    (.join thread (long ms))
+    (catch InterruptedException _
+      (.interrupt (Thread/currentThread)))))
 
 (defn- close-session!
   "Call the driver's :close! on session on a daemon thread
@@ -481,7 +677,7 @@
                         ^String (str "output-close-" (id-name engine)))]
     (.setDaemon thread true)
     (.start thread)
-    (.join thread (long CLOSE_MS))
+    (join-within thread CLOSE_MS)
     (when (.isAlive thread)
       (log/warn "Output driver" (:driver-id engine) "is still closing" (:id engine)
                 "after" CLOSE_MS "ms; leaving it behind"))))
@@ -490,16 +686,16 @@
   "Open the driver's session (:open), on the streaming thread (C-7): an open
    that blocks holds up only this engine, never the lifecycle thread or Stop.
    One that throws (or returns nil, which would leave nothing to close) is
-   reported under [:engine id] and tried again REOPEN_MS
-   later, while the engine runs. While an open is in progress the stats say
-   since when (:opening-since-ns, output-runtime's \"not responding\").
-   The first try waits wait-ms (a reopen waits REOPEN_MS too).
+   reported under [:engine id], as run's (report-error!), and tried again
+   REOPEN_MS later, while the engine runs. While an open is in progress the
+   stats say since when (:opening-since-ns, output-runtime's \"not
+   responding\"). The first try waits wait-ms (a reopen waits REOPEN_MS too).
 
    ctx's :cancelled? says true once the engine is stopping (G3), so a long
    :open can give up between its steps; what it throws then isn't reported.
    Returns the session, or nil once the engine stops; a session that opened
    after Stop is closed here, as close! found none to close."
-  [engine wait-ms]
+  [engine run wait-ms]
   (let [{:keys [driver driver-config running? stats]} engine
         open (:open driver)
         keep-running? (fn [] @running?)
@@ -515,7 +711,7 @@
                                             {:driver-id (:driver-id engine)})))
                         (catch Throwable e
                           (when @running?
-                            (report-error! engine e))
+                            (report-error! engine run e))
                           ::failed))
               now (System/nanoTime)]
           (swap! stats assoc :opening-since-ns nil)
@@ -531,31 +727,41 @@
                     nil)))))))))
 
 (defn- drop-session!
-  "The driver asked for session to be reopened (G1): close it on its
-   output-close-<id> thread within CLOSE_MS, as stop does, unless Stop
-   already took it (C-4), and forget when a frame was last tried, so the
-   wait to reopen isn't \"not responding\"."
-  [engine session]
+  "The driver asked for session to be reopened (G1): it is owner's no more,
+   so its last success goes (record-outcome!), before anything waits; then
+   close it on its output-close-<id> thread within CLOSE_MS, as stop does,
+   unless Stop already took it (C-4), and forget when a frame was last
+   tried, so the wait to reopen isn't \"not responding\"."
+  [engine session owner]
+  (record-outcome! engine owner :retired)
   (when (compare-and-set! (:session engine) session nil)
     (close-session! engine session))
   (swap! (:stats engine) assoc :last-attempt-ns nil))
 
 (defn- run-engine
-  "The streaming thread: open the session, then stream until stopped. When
-   the driver asks for a reopen (G1), the session is closed and, REOPEN_MS
-   later, opened again as C-7's retry does."
-  [engine]
-  (loop [wait-ms 0]
-    (when-let [session (open-session! engine wait-ms)]
-      (when (streaming-loop engine session)
-        (drop-session! engine session)
-        (recur REOPEN_MS)))))
+  "The streaming thread of run (start!'s token): open the session, then
+   stream until stopped. When the driver asks for a reopen (G1), the session
+   is closed and, REOPEN_MS later, opened again as C-7's retry does. Each
+   session gets its own token (open-observation!); when the thread ends, the
+   run's observation goes, unless a newer run owns it."
+  [engine run]
+  (try
+    (loop [wait-ms 0]
+      (when-let [session (open-session! engine run wait-ms)]
+        (let [owner (open-observation! engine run)]
+          (when (streaming-loop engine session owner)
+            (drop-session! engine session owner)
+            (recur REOPEN_MS)))))
+    (finally
+      (retire-run! engine run))))
 
 (defn start!
   "Start the streaming engine: start its own streaming thread, which opens
    the driver's session (open-session!) and streams. Nothing here calls into
    the driver (C-7), so it never blocks. Returns the engine map, or throws on
-   error (with nothing left running)."
+   error (with nothing left running). Each start is a new run of the
+   engine's thumbnail observation, with nothing known yet, and of its
+   errors, with none of the run before (claim-run!)."
   [engine]
   (when @(:running? engine)
     (throw (ex-info "Engine already running" {})))
@@ -565,17 +771,18 @@
   (reset! (:busy? engine) false)
   (reset! (:driver-status engine) nil)
   (reset! (:stats engine) initial-stats)
-  (reset! (:running? engine) true)
-  
-  (try
-    (let [thread (Thread. #(run-engine engine) (thread-name engine))]
-      (.setDaemon thread true)
-      (reset! (:thread engine) thread)
-      (.start thread))
-    (catch Throwable t
-      (reset! (:running? engine) false)
-      (reset! (:thread engine) nil)
-      (throw t)))
+  (let [run (claim-run! engine)]
+    (reset! (:running? engine) true)
+    (try
+      (let [thread (Thread. #(run-engine engine run) (thread-name engine))]
+        (.setDaemon thread true)
+        (reset! (:thread engine) thread)
+        (.start thread))
+      (catch Throwable t
+        (reset! (:running? engine) false)
+        (reset! (:thread engine) nil)
+        (retire-run! engine run)
+        (throw t))))
   
   (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
   engine)
@@ -597,17 +804,23 @@
 
 (defn stop-all!
   "Stop several engines together. Clears every engine's running? flag first,
-   so they all go dark within about a frame of each other, then joins each
-   thread (sharing one STOP_JOIN_MS deadline) and closes its driver session
-   (for IDN, the close pair). Engines that aren't running, or that another
-   stop-all! already claimed, are skipped. Returns the engines this call
+   so they all go dark within about a frame of each other, and ends each
+   one's run (revoke-run!), so no call still in progress can record a
+   result or report an error, or its end; then joins each thread (sharing
+   one STOP_JOIN_MS deadline) and closes its driver session (for IDN, the
+   close pair). Engines that aren't running, or that another stop-all!
+   already claimed, are skipped. An interrupt (drain! giving up on the
+   command running, output-runtime) ends the waits, never the closes: no
+   other stop-all! would take an engine this one claimed, so each is still
+   closed (join-within) and returned. Returns the engines this call
    stopped."
   [engines]
   (let [stopping (filterv #(compare-and-set! (:running? %) true false) engines)
         deadline (+ (System/nanoTime) (* STOP_JOIN_MS 1000000))]
+    (run! revoke-run! stopping)
     (doseq [engine stopping]
       (when-let [^Thread thread @(:thread engine)]
-        (.join thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
+        (join-within thread (max 1 (quot (- deadline (System/nanoTime)) 1000000))))
       (close! engine))
     stopping))
 
@@ -660,3 +873,16 @@
    last frame's fit-guard record."
   [engine]
   @(:stats engine))
+
+(defn thumbnail
+  "The engine's observation for its rig card's thumbnail, pure data: nil
+   while no run owns it (never started, stopped, its thread ended), else
+   {:run-token :session-token :knowledge :last-ok}. :session-token is nil
+   while a session opens or reopens; :knowledge is :returned once a driver
+   call of this session returned normally, with :last-ok {:frame (the very
+   vector the driver was passed) :at-ns (timing/nanotime when it returned)
+   :source (:normal, or :recovery for the empty frame after an error)}, and
+   :unknown before that and from an error until the next return. It says
+   that a call returned, not what the device received or drew."
+  [engine]
+  @(:thumbnail engine))

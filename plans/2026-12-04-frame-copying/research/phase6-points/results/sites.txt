@@ -1,0 +1,576 @@
+== counts by category and area ==
+blanked?           14  {"animation" 10, "idn" 1, "output" 3}
+conj!               9  {"animation" 9}
+destructure       184  {"animation" 93, "backend" 13, "idn" 5, "output" 15, "routing" 46, "services" 8, "views" 4}
+get-const           7  {"idn" 7}
+into-vec           71  {"animation" 28, "backend" 1, "idn" 2, "output" 10, "routing" 23, "services" 6, "views" 1}
+invoke-const      110  {"animation" 100, "idn" 10}
+literal-5          16  {"animation" 14, "idn" 1, "routing" 1}
+maker              37  {"animation" 37}
+mapv               89  {"animation" 22, "backend" 4, "idn" 3, "output" 10, "routing" 40, "services" 7, "views" 3}
+nth-const          46  {"animation" 26, "output" 5, "routing" 15}
+other-coord-use    13  {"animation" 8, "output" 5}
+peek                8  {"animation" 2, "backend" 1, "routing" 5}
+subvec             17  {"animation" 2, "backend" 1, "idn" 3, "routing" 11}
+vector?            24  {"animation" 3, "output" 11, "routing" 7, "services" 1, "views" 2}
+
+== sites ==
+-- blanked?
+  animation/effects/calibration.clj:54  (t/blanked? pt)
+  animation/effects/color.clj:20  (t/blanked? pt)
+  animation/effects/color.clj:51  (t/blanked? pt)
+  animation/effects/color.clj:126  (t/blanked? pt)
+  animation/effects/color.clj:154  (t/blanked? pt)
+  animation/effects/color.clj:193  (t/blanked? pt)
+  animation/fit_guard.clj:72  (t/blanked? p)
+  animation/safety.clj:203  (t/blanked? q)
+  animation/safety.clj:251  (t/blanked? p1__1814#)
+  animation/safety.clj:258  (t/blanked? pt)
+  idn/frame_rules.clj:26  (t/blanked? first-pt)
+  output/api.clj:40  (t/blanked? point)
+  output/sample_format.clj:199  (t/blanked? point)
+  output/sample_format.clj:200  (t/blanked? point)
+-- destructure
+  animation/colors.clj:24  [r g b]
+  animation/colors.clj:31  [r g b]
+  animation/colors.clj:41  [r g b]
+  animation/colors.clj:48  [r g b]
+  animation/colors.clj:71  [r' g' b']
+  animation/colors.clj:126  [r1 g1 b1]
+  animation/colors.clj:126  [r2 g2 b2]
+  animation/effects.clj:434  [effect _]
+  animation/effects.clj:462  [effect xf]
+  animation/effects.clj:528  [effect xf]
+  animation/effects/color.clj:25  [h s v]
+  animation/effects/color.clj:27  [nr ng nb]
+  animation/effects/color.clj:56  [h s v]
+  animation/effects/color.clj:58  [nr ng nb]
+  animation/effects/color.clj:123  [_h s v]
+  animation/effects/color.clj:129  [nr ng nb]
+  animation/effects/color.clj:198  [L a b]
+  animation/effects/color.clj:199  [L' C' h']
+  animation/effects/color.clj:201  [L'' a'' b'']
+  animation/effects/color.clj:202  [nr ng nb]
+  animation/effects/curves.clj:36  [x0' y0']
+  animation/effects/curves.clj:36  [x1' y1']
+  animation/effects/curves.clj:36  [x2' y2']
+  animation/effects/curves.clj:36  [x3' y3']
+  animation/effects/curves.clj:73  [x0' y0']
+  animation/effects/curves.clj:74  [x1' y1']
+  animation/effects/curves.clj:143  [x y]
+  animation/effects/curves.clj:155  [a b]
+  animation/effects/shape.clj:84  [cx cy]
+  animation/fit_guard.clj:174  [lit kept]
+  animation/fit_guard.clj:175  [idx ends]
+  animation/generators.clj:28  [[x1 y1] [x2 y2]]
+  animation/generators.clj:28  [x1 y1]
+  animation/generators.clj:28  [x2 y2]
+  animation/generators.clj:50  [cx cy]
+  animation/generators.clj:78  [x1 y1]
+  animation/generators.clj:79  [x2 y2]
+  animation/generators.clj:105  [cx cy]
+  animation/generators.clj:117  [first-x first-y]
+  animation/generators.clj:134  [cx cy]
+  animation/generators.clj:145  [first-x first-y]
+  animation/generators.clj:165  [cx cy]
+  animation/generators.clj:200  [cx cy]
+  animation/interpolation.clj:45  [k v1]
+  animation/keyframes.clj:60  [time-ms context]
+  animation/keyframes.clj:154  [_ kf]
+  animation/keyframes.clj:212  [_ kf]
+  animation/keyframes.clj:268  [before after]
+  animation/modulation.clj:201  [lo hi]
+  animation/modulation.clj:289  [lo hi]
+  animation/modulation_diagnostics.clj:143  [idx frame]
+  animation/modulator_evaluators.clj:371  [_ kf]
+  animation/modulator_evaluators.clj:410  [before after]
+  animation/presets.clj:27  [r g b]
+  animation/pulses.clj:49  [source {:keys [id]}]
+  animation/safety.clj:59  [a b c d]
+  animation/safety.clj:75  [x0 y0 x1 y1]
+  animation/safety.clj:94  [x0 y0 x1 y1]
+  animation/safety.clj:108  [x0 y0 x1 y1]
+  animation/safety.clj:116  [p q]
+  animation/safety.clj:128  [a b :as part]
+  animation/safety.clj:148  [t0 t1]
+  animation/safety.clj:151  [b0 b1]
+  animation/safety.clj:155  [a b]
+  animation/safety.clj:167  [x0 y0 x1 y1]
+  animation/safety.clj:172  [cx cy]
+  animation/safety.clj:189  [a b]
+  animation/safety.clj:213  [x y]
+  animation/safety.clj:214  [cx cy]
+  animation/safety.clj:218  [a b]
+  animation/safety.clj:220  [x y]
+  animation/safety.clj:240  [a b]
+  animation/safety.clj:293  [ox0 oy0 ox1 oy1]
+  animation/safety.clj:293  [ix0 iy0 ix1 iy1]
+  animation/safety.clj:297  [ax0 ay0 ax1 ay1]
+  animation/safety.clj:297  [bx0 by0 bx1 by1]
+  animation/safety.clj:329  [x0 y0 x1 y1]
+  animation/show_time.clj:256  [doc at version]
+  animation/show_time.clj:323  [k timing]
+  animation/show_time.clj:372  [k intent]
+  animation/show_time.clj:422  [run-id run]
+  animation/show_time.clj:436  [sent' reports]
+  animation/show_time.clj:492  [sent reports]
+  animation/show_time.clj:511  [k timing]
+  animation/show_time.clj:517  [k timing]
+  animation/show_time.clj:559  [k intent]
+  animation/test_pattern.clj:41  [ax ay]
+  animation/test_pattern.clj:41  [bx by]
+  animation/test_pattern.clj:65  [x0 y0 x1 y1]
+  animation/test_pattern.clj:68  [[ax ay] [bx by]]
+  animation/test_pattern.clj:68  [ax ay]
+  animation/test_pattern.clj:68  [bx by]
+  animation/test_pattern.clj:81  [x0 y0 x1 y1]
+  backend/multi_engine.clj:317  [driver-id config]
+  backend/multi_engine.clj:338  [proj-id proj]
+  backend/output_errors.clj:85  [old _]
+  backend/output_runtime.clj:63  [id p]
+  backend/output_runtime.clj:134  [id entry]
+  backend/output_runtime.clj:191  [id {fp :fingerprint}]
+  backend/output_runtime.clj:192  [id fp]
+  backend/output_runtime.clj:195  [id fp]
+  backend/output_runtime.clj:212  [queue _]
+  backend/output_runtime.clj:213  [kind arg]
+  backend/output_runtime.clj:382  [kind :as cmd]
+  backend/streaming_engine.clj:320  [run session]
+  backend/streaming_engine.clj:590  [packet-count duration-us]
+  idn/fragmentation.clj:68  [_scwc padded-tags]
+  idn/fragmentation.clj:218  [scwc padded-tags]
+  idn/hello.clj:703  [dac-id dac-info]
+  idn/stream.clj:214  [_ padded-tags]
+  idn/stream.clj:375  [scwc padded-tags]
+  output/addons.clj:281  [sym d]
+  output/addons.clj:299  [_ d :as entry]
+  output/addons.clj:310  [d & more]
+  output/addons.clj:392  [_ d]
+  output/discovery.clj:97  [k v]
+  output/discovery.clj:111  [_ n]
+  output/driver.clj:76  [k n]
+  output/driver.clj:132  [old _]
+  output/driver.clj:173  [id d]
+  output/driver.clj:276  [v :as option]
+  output/driver.clj:344  [f & more]
+  output/driver.clj:441  [k v]
+  output/lsps.clj:98  [sq _]
+  output/lsps.clj:103  [n _]
+  output/sample_format.clj:99  [source type]
+  routing/compose.clj:70  [s & more]
+  routing/compose.clj:80  [k f]
+  routing/compose.clj:174  [cx cy s]
+  routing/compose.clj:248  [id by-key]
+  routing/compose.clj:291  [pid {:keys [index scan-rate fit decimate-budget], :as out}]
+  routing/refs.clj:180  [path params]
+  routing/refs.clj:261  [k & ks]
+  routing/refs.clj:280  [path params]
+  routing/refs.clj:310  [cell cue]
+  routing/refs.clj:319  [cell chain]
+  routing/refs.clj:341  [id show]
+  routing/refs.clj:405  [found? new]
+  routing/rig.clj:188  [kind d k o]
+  routing/rig.clj:200  [kind v s o]
+  routing/rig.clj:216  [_ & parts]
+  routing/rig.clj:248  [id p]
+  routing/rig.clj:316  [in-left in-right]
+  routing/rig.clj:370  [a b c d]
+  routing/rig.clj:600  [id p]
+  routing/rig.clj:627  [id g]
+  routing/rig.clj:635  [_ region]
+  routing/rig.clj:726  [renames taken]
+  routing/rig.clj:756  [id p]
+  routing/rig.clj:758  [[kind _ named] ids]
+  routing/rig.clj:758  [kind _ named]
+  routing/rig.clj:792  [{:keys [driver device-key], :as d} {:keys [output-id driver-config], :as o}]
+  routing/rig.clj:832  [u ds]
+  routing/rig.clj:833  [_ ds]
+  routing/rig.clj:837  [id sid]
+  routing/rig.clj:842  [d s]
+  routing/rig.clj:871  [id sid]
+  routing/step_grid.clj:342  [r1 s1 :as to]
+  routing/step_grid.clj:343  [r0 s0]
+  routing/targets.clj:247  [_ result]
+  routing/targets.clj:368  [z l]
+  routing/targets.clj:487  [singles unions pinned]
+  routing/targets.clj:507  [singles unions pinned]
+  routing/zone_maps.clj:56  [id m]
+  routing/zone_maps.clj:95  [_ chain]
+  routing/zone_maps.clj:325  [zone ref]
+  routing/zone_patterns.clj:239  [col row]
+  routing/zone_patterns.clj:246  [cell chain]
+  routing/zone_patterns.clj:367  [id region]
+  routing/zone_remap.clj:226  [k frame]
+  routing/zone_remap.clj:227  [k k']
+  routing/zone_remap.clj:242  [id by-key]
+  services/frame_service.clj:115  [cell chain]
+  services/frame_service.clj:115  [col row]
+  services/frame_service.clj:523  [item by-zone]
+  services/frame_service.clj:580  [pid {:keys [scan-rate fit]}]
+  services/show_clock.clj:247  [vibe-sent reports]
+  services/show_clock.clj:307  [routing-cache routing]
+  services/show_clock.clj:329  [runtime status]
+  services/show_clock.clj:330  [runtime vibe-reports]
+  views/components/preview.clj:202  [x0 y0 x1 y1]
+  views/components/preview.clj:283  [canvas label slot]
+  views/components/preview.clj:523  [cols rows]
+  views/components/preview.clj:559  [cols rows]
+-- get-const
+  idn/frame_rules.clj:13  (get pt t/X)
+  idn/frame_rules.clj:14  (get pt t/Y)
+  idn/frame_rules.clj:15  (get pt t/R)
+  idn/frame_rules.clj:16  (get pt t/G)
+  idn/frame_rules.clj:17  (get pt t/B)
+  idn/frame_rules.clj:27  (get first-pt t/X)
+  idn/frame_rules.clj:27  (get first-pt t/Y)
+-- into-vec
+  animation/effects.clj:426  (into [] (keep (fn [effect] (when-let [xf (make-effect-transducer effect frame-ctx)] [effe
+  animation/effects.clj:467  (into [] xf frame)
+  animation/effects.clj:473  (into [] frame)
+  animation/effects.clj:526  (into [] (compose-pairs pairs clamp-final?) frame)
+  animation/fit_guard.clj:168  (into [] (map-indexed (fn [i b] (if (extra i) (inc (long b)) b))) base)
+  animation/generators.clj:31  (into [] (map (fn [i] (let [t (/ (double i) num-segments) x (lerp x1' x2' t) y (lerp y1' y
+  animation/generators.clj:60  (into [(t/blanked-point first-x cy')] (map (fn [i] (let [angle (* TWO-PI (/ (double i) num
+  animation/generators.clj:87  (into [(t/blanked-point x1' y1')] (map (fn [i] (let [t (/ (double i) num-segments) x (lerp
+  animation/generators.clj:118  (into [(t/blanked-point first-x first-y)] (comp (u/sliding 2 1) (points-along-segment-xf n
+  animation/generators.clj:146  (into [(t/blanked-point first-x first-y)] (comp (u/sliding 2 1) (points-along-segment-xf n
+  animation/generators.clj:177  (into [(t/blanked-point first-x cy')] (map (fn [i] (let [t (/ (double i) num-segments) ang
+  animation/generators.clj:213  (into [(t/blanked-point first-x cy')] (comp (map (fn [i] (let [idx (mod (long i) vertex-co
+  animation/generators.clj:240  (into [] cat params)
+  animation/generators.clj:293  (into [(t/blanked-point -0.5 0.0)] (map (fn [i] (let [t (/ (double i) divisor) x (- t 0.5)
+  animation/generators.clj:323  (into [] (map (fn* [p1__1800#] (lerp x-min x-max (/ (double p1__1800#) (double (dec num-pt
+  animation/generators.clj:328  (into [] (mapcat (fn [x] (into [(t/blanked-point x y)] (conj (vec (repeat visible-count (t
+  animation/generators.clj:329  (into [(t/blanked-point x y)] (conj (vec (repeat visible-count (t/make-point x y r g b))) 
+  animation/pulses.clj:61  (into [] (take max-recent) (concat (repeat n beat) (:recent stamp)))
+  animation/pulses.clj:107  (into [] (take max-recent) (sort (mapcat :recent pulses)))
+  animation/safety.clj:127  (into [] (mapcat (fn [[a b :as part]] (if (or (<= b b0) (>= a b1)) [part] (cond-> [] (< a 
+  animation/safety.clj:215  (into [cx cy] colour)
+  animation/test_pattern.clj:42  (into [[(double ax) (double ay) 0.0 0.0 0.0]] (for [i (range (inc n))] (let [f (/ (double 
+  animation/test_pattern.clj:45  (into [(+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))] colour)
+  animation/test_pattern.clj:56  (into [[r 0.0 0.0 0.0 0.0]] (for [i (range (inc n))] (let [a (* 2.0 Math/PI (/ (double i) 
+  animation/test_pattern.clj:59  (into [(* r (Math/cos a)) (* r (Math/sin a))] colour)
+  animation/test_pattern.clj:60  (into [] cat (concat lines [circle]))
+  animation/test_pattern.clj:67  (into [[(double x0) (double y0) 0.0 0.0 0.0]] (for [[[ax ay] [bx by]] (partition 2 1 corne
+  animation/test_pattern.clj:72  (into [(+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))] c)
+  backend/output_runtime.clj:129  (into [] (keep (fn* [p1__1950#] (find (clojure.core/deref !registry) p1__1950#))) ids)
+  idn/fragmentation.clj:329  (into [] (map-indexed (fn [idx frag] (cond (zero? idx) (write-first-fragment-packet! buf f
+  idn/frame_rules.clj:27  (into [[(get first-pt t/X) (get first-pt t/Y) 0.0 0.0 0.0]] points)
+  output/addons.clj:334  (into [] (keep (fn [f] (let [n (.getName f) target (io/file dir (subs n 0 (- (count n) (co
+  output/addons.clj:508  (into [] (keep (fn [d] (when (:x/addon d) (driver/unregister! (:id d)) (let [loader (:x/lo
+  output/discovery.clj:32  (into [] (keep (fn [a] (when (instance? Inet4Address (.getAddress a)) (some-> (.getBroadca
+  output/discovery.clj:45  (into [] (keep interface-data) (some-> (NetworkInterface/getNetworkInterfaces) enumeration
+  output/discovery.clj:55  (into [] (comp (filter :up?) (remove :loopback?) (keep (fn* [p1__1970#] (first (filter str
+  output/discovery.clj:188  (into [idn] (comp (remove (fn* [p1__1976#] (= :idn (:id p1__1976#)))) (filter :discover)) 
+  output/discovery.clj:193  (into [] (mapcat :warnings) results)
+  output/discovery.clj:197  (into [] (mapcat :devices) results)
+  output/driver.clj:75  (into [] (comp (map-indexed field-problems) cat) fields)
+  output/driver.clj:426  (into [] (comp xform (remove #{:scratch.sites/drop}) (take MAX_STATUS_ENTRIES)) xs)
+  routing/compose.clj:82  (into [] (mapcat (fn* [p1__1893#] (rig/resolve-ref-for routing p1__1893# pid))) (rig/key-r
+  routing/compose.clj:126  (into [] (mapcat (fn* [p1__1900#] (pictures (:zone-frames p1__1900#) routing pid))) cues)
+  routing/compose.clj:217  (into [] cat per-cue)
+  routing/compose.clj:218  (into [] (comp (filter seq) (map (fn* [p1__1903#] (plan-of p1__1903# regions split?)))) pe
+  routing/compose.clj:219  (into [] (mapcat (fn* [p1__1904#] (pieces p1__1904# regions))) plans)
+  routing/compose.clj:242  (into [] (comp (mapcat (fn* [p1__1907#] (rig/resolve-ref-for routing p1__1907# pid))) (map
+  routing/refs.clj:179  (into [] (mapcat (fn [[path params]] (map (fn* [p1__1830#] (update p1__1830# :path (partia
+  routing/rig.clj:72  (into [] (comp (filter keyword?) (remove derived-ref?) (distinct)) (:zone-groups output))
+  routing/rig.clj:79  (into [:all])
+  routing/rig.clj:243  (into [] (comp (filter (fn* [p1__1856#] (contains? projectors p1__1856#))) (distinct)) sto
+  routing/rig.clj:298  (into [] (comp (take-nth 2) (map whole)) e)
+  routing/rig.clj:299  (into [] (comp (drop 1) (take-nth 2) (map whole)) e)
+  routing/rig.clj:345  (into [] (comp (filter enabled) (filter (fn* [p1__1860#] (some #{g} (get member-of p1__186
+  routing/rig.clj:827  (into [] (comp (filter idn?) (filter (fn* [p1__1875#] (and (string? (:address p1__1875#)) 
+  routing/targets.clj:33  (into [] (comp (filter keyword?) (distinct)) t)
+  routing/targets.clj:250  (into [[tracks result]] (take (dec track-cache-size)) p1__1912#)
+  routing/zone_patterns.clj:49  (into [:clock] pulses/sources)
+  routing/zone_patterns.clj:91  (into [:own] pulses/sources)
+  routing/zone_patterns.clj:265  (into [] (comp (filter known) (distinct)) (:maps params))
+  routing/zone_patterns.clj:390  (into [] (comp (map (fn* [p1__1889#] (subvec (vec p1__1889#) 0 2))) (distinct) (map (fn* [
+  routing/zone_patterns.clj:422  (into [:as-set :off] rule-styles)
+  routing/zone_remap.clj:130  (into [] (comp (mapcat (fn [r] (if (= :lane/lasers r) (if (= 1 (count lasers)) [:auto/left
+  routing/zone_remap.clj:372  (into [] (comp (filter (comp some? :index val)) (map key)) (sort-by (comp :index val) (:ou
+  services/frame_service.clj:79  (into [] (keep (fn [item] (cond (chains/group? item) (update item :items point-effects) (z
+  services/frame_service.clj:98  (into [] (comp (filter :active?) (mapcat :items)) (vals effect-chains))
+  services/frame_service.clj:114  (into [] (for [[cell chain] (sort-by (fn [[[col row]]] [row col]) (get-in state [:chains :
+  services/frame_service.clj:398  (into [] (comp (filter chains/item-enabled?) (map (fn [fx] {:id (:id fx), :key [:zone-patt
+  services/frame_service.clj:501  (into [(render-track-tree tracks clips-by-track timing-ctx)] (mapcat val (remove (fn* [p1_
+  services/frame_service.clj:522  (into [] (keep (fn [[item by-zone]] (when (seq by-zone) [(:id item) (update-vals by-zone c
+  views/components/preview.clj:411  (into [] (keep (fn [{:keys [kind text target]}] (case kind :master (item nil text "#808080
+-- invoke-const
+  animation/effects/calibration.clj:58  (pt t/X)
+  animation/effects/calibration.clj:58  (pt t/Y)
+  animation/effects/calibration.clj:59  (pt t/R)
+  animation/effects/calibration.clj:60  (pt t/G)
+  animation/effects/calibration.clj:61  (pt t/B)
+  animation/effects/calibration.clj:95  (pt t/X)
+  animation/effects/calibration.clj:95  (pt t/Y)
+  animation/effects/color.clj:22  (pt t/X)
+  animation/effects/color.clj:22  (pt t/Y)
+  animation/effects/color.clj:24  (pt t/R)
+  animation/effects/color.clj:24  (pt t/G)
+  animation/effects/color.clj:24  (pt t/B)
+  animation/effects/color.clj:53  (pt t/X)
+  animation/effects/color.clj:53  (pt t/Y)
+  animation/effects/color.clj:55  (pt t/R)
+  animation/effects/color.clj:55  (pt t/G)
+  animation/effects/color.clj:55  (pt t/B)
+  animation/effects/color.clj:82  (pt t/X)
+  animation/effects/color.clj:82  (pt t/Y)
+  animation/effects/color.clj:83  (pt t/R)
+  animation/effects/color.clj:83  (pt t/G)
+  animation/effects/color.clj:83  (pt t/B)
+  animation/effects/color.clj:122  (pt t/R)
+  animation/effects/color.clj:122  (pt t/G)
+  animation/effects/color.clj:122  (pt t/B)
+  animation/effects/color.clj:127  (pt t/X)
+  animation/effects/color.clj:127  (pt t/Y)
+  animation/effects/color.clj:156  (pt t/X)
+  animation/effects/color.clj:156  (pt t/Y)
+  animation/effects/color.clj:195  (pt t/X)
+  animation/effects/color.clj:195  (pt t/Y)
+  animation/effects/color.clj:197  (pt t/R)
+  animation/effects/color.clj:197  (pt t/G)
+  animation/effects/color.clj:197  (pt t/B)
+  animation/effects/intensity.clj:15  (pt t/X)
+  animation/effects/intensity.clj:15  (pt t/Y)
+  animation/effects/intensity.clj:17  (pt t/R)
+  animation/effects/intensity.clj:17  (pt t/G)
+  animation/effects/intensity.clj:17  (pt t/B)
+  animation/effects/intensity.clj:59  (pt t/X)
+  animation/effects/intensity.clj:59  (pt t/Y)
+  animation/effects/intensity.clj:60  (pt t/R)
+  animation/effects/intensity.clj:60  (pt t/G)
+  animation/effects/intensity.clj:60  (pt t/B)
+  animation/effects/intensity.clj:127  (pt t/X)
+  animation/effects/intensity.clj:128  (pt t/Y)
+  animation/effects/intensity.clj:166  (pt t/R)
+  animation/effects/intensity.clj:167  (pt t/G)
+  animation/effects/intensity.clj:168  (pt t/B)
+  animation/effects/shape.clj:15  (pt t/X)
+  animation/effects/shape.clj:16  (pt t/Y)
+  animation/effects/shape.clj:59  ((nth pts 0) t/X)
+  animation/effects/shape.clj:60  ((nth pts 0) t/Y)
+  animation/effects/shape.clj:63  (pt t/X)
+  animation/effects/shape.clj:64  (pt t/Y)
+  animation/effects/shape.clj:90  (pt t/X)
+  animation/effects/shape.clj:91  (pt t/Y)
+  animation/effects/shape.clj:137  (pt t/X)
+  animation/effects/shape.clj:138  (pt t/Y)
+  animation/effects/shape.clj:173  (pt t/X)
+  animation/effects/shape.clj:174  (pt t/Y)
+  animation/effects/shape.clj:222  (pt t/X)
+  animation/effects/shape.clj:223  (pt t/Y)
+  animation/effects/shape.clj:314  (pt t/X)
+  animation/effects/shape.clj:315  (pt t/Y)
+  animation/frames.clj:13  (point t/X)
+  animation/frames.clj:13  (point t/Y)
+  animation/safety.clj:143  (p t/X)
+  animation/safety.clj:143  (p t/Y)
+  animation/safety.clj:144  (q t/X)
+  animation/safety.clj:144  (q t/Y)
+  animation/safety.clj:147  (q t/X)
+  animation/safety.clj:147  (q t/Y)
+  animation/safety.clj:164  (pt t/X)
+  animation/safety.clj:164  (pt t/Y)
+  animation/safety.clj:165  (pt t/R)
+  animation/safety.clj:165  (pt t/G)
+  animation/safety.clj:165  (pt t/B)
+  animation/safety.clj:176  (pt t/X)
+  animation/safety.clj:176  (pt t/Y)
+  animation/safety.clj:179  (pt t/X)
+  animation/safety.clj:179  (pt t/Y)
+  animation/safety.clj:183  (p t/X)
+  animation/safety.clj:183  (p t/Y)
+  animation/safety.clj:184  (q t/X)
+  animation/safety.clj:185  (q t/Y)
+  animation/safety.clj:205  (q t/X)
+  animation/safety.clj:205  (q t/Y)
+  animation/safety.clj:228  (q t/X)
+  animation/safety.clj:228  (q t/Y)
+  animation/types.clj:104  (point R)
+  animation/types.clj:105  (point G)
+  animation/types.clj:106  (point B)
+  animation/types.clj:122  (pt R)
+  animation/types.clj:122  (pt G)
+  animation/types.clj:122  (pt B)
+  animation/types.clj:128  (pt X)
+  animation/types.clj:128  (pt Y)
+  animation/types.clj:144  (pt X)
+  animation/types.clj:144  (pt Y)
+  idn/output_config.clj:138  (point t/X)
+  idn/output_config.clj:139  (point t/Y)
+  idn/output_config.clj:140  (point t/R)
+  idn/output_config.clj:141  (point t/G)
+  idn/output_config.clj:142  (point t/B)
+  idn/stream.clj:300  (point t/X)
+  idn/stream.clj:301  (point t/Y)
+  idn/stream.clj:302  (point t/R)
+  idn/stream.clj:303  (point t/G)
+  idn/stream.clj:304  (point t/B)
+-- literal-5
+  animation/effects/calibration.clj:58  [(pt t/X) (pt t/Y) (curve-value r-lut (double (pt t/R))) (curve-value g-lut (double (pt t/
+  animation/fit_guard.clj:216  [(nth p 0) (nth p 1) r g b]
+  animation/frames.clj:13  [(point t/X) (point t/Y) 0.0 0.0 0.0]
+  animation/safety.clj:173  [cx cy 0.0 0.0 0.0]
+  animation/safety.clj:176  [(pt t/X) (pt t/Y) 0.0 0.0 0.0]
+  animation/show_time.clj:334  [(document-id state) k (playback/source-version state k) (:t0-ns runtime) (inc (long (:tic
+  animation/test_pattern.clj:42  [(double ax) (double ay) 0.0 0.0 0.0]
+  animation/test_pattern.clj:52  [-0.9 -0.45 0.0 0.45 0.9]
+  animation/test_pattern.clj:56  [r 0.0 0.0 0.0 0.0]
+  animation/test_pattern.clj:67  [(double x0) (double y0) 0.0 0.0 0.0]
+  animation/types.clj:84  [(u/clamp (double x) -1.0 1.0) (u/clamp (double y) -1.0 1.0) (u/clamp (double r) 0.0 1.0) 
+  animation/types.clj:94  [(u/clamp (double x) -1.0 1.0) (u/clamp (double y) -1.0 1.0) 0.0 0.0 0.0]
+  animation/types.clj:120  [(if (and clamp? (Double/isFinite new-x)) (Math/clamp new-x -1.0 1.0) new-x) (if (and clam
+  animation/types.clj:144  [(pt X) (pt Y) (unit new-r) (unit new-g) (unit new-b)]
+  idn/frame_rules.clj:27  [(get first-pt t/X) (get first-pt t/Y) 0.0 0.0 0.0]
+  routing/compose.clj:180  [x y (nth p 2) (nth p 3) (nth p 4)]
+-- maker
+  animation/effects/calibration.clj:102  (t/update-point-xy pt final-x final-y clamp?)
+  animation/effects/color.clj:28  (t/update-point-rgb pt nr ng nb)
+  animation/effects/color.clj:59  (t/update-point-rgb pt nr ng nb)
+  animation/effects/color.clj:87  (t/update-point-rgb pt (common/clamp-normalized (* r r-mult)) (common/clamp-normalized (* 
+  animation/effects/color.clj:130  (t/update-point-rgb pt nr ng nb)
+  animation/effects/color.clj:160  (t/update-point-rgb pt red green blue)
+  animation/effects/color.clj:203  (t/update-point-rgb pt nr ng nb)
+  animation/effects/intensity.clj:18  (t/update-point-rgb pt (* r amount) (* g amount) (* b amount))
+  animation/effects/intensity.clj:39  (t/update-point-rgb pt 0.0 0.0 0.0)
+  animation/effects/intensity.clj:64  (t/update-point-rgb pt 0.0 0.0 0.0)
+  animation/effects/intensity.clj:169  (t/update-point-rgb pt (* r intensity) (* g intensity) (* b intensity))
+  animation/effects/shape.clj:19  (t/update-point-xy pt (* px x-scale) (* py y-scale) clamp?)
+  animation/effects/shape.clj:94  (t/update-point-xy pt (+ cx (* (- px cx) x-scale)) (+ cy (* (- py cy) y-scale)) clamp?)
+  animation/effects/shape.clj:141  (t/update-point-xy pt (+ px dx) (+ py dy) clamp?)
+  animation/effects/shape.clj:179  (t/update-point-xy pt (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)
+  animation/effects/shape.clj:243  (t/update-point-xy pt new-x new-y clamp?)
+  animation/effects/shape.clj:320  (t/update-point-xy pt (* x factor) (* y factor) clamp?)
+  animation/generators.clj:60  (t/blanked-point first-x cy')
+  animation/generators.clj:65  (t/make-point x y r g b)
+  animation/generators.clj:87  (t/blanked-point x1' y1')
+  animation/generators.clj:92  (t/make-point x y r g b)
+  animation/generators.clj:118  (t/blanked-point first-x first-y)
+  animation/generators.clj:121  (t/make-point p1__1794# p2__1795# r g b)
+  animation/generators.clj:146  (t/blanked-point first-x first-y)
+  animation/generators.clj:149  (t/make-point p1__1796# p2__1797# r g b)
+  animation/generators.clj:177  (t/blanked-point first-x cy')
+  animation/generators.clj:184  (t/make-point x y r g b)
+  animation/generators.clj:213  (t/blanked-point first-x cy')
+  animation/generators.clj:224  (t/make-point p1__1798# p2__1799# r g b)
+  animation/generators.clj:293  (t/blanked-point -0.5 0.0)
+  animation/generators.clj:298  (t/make-point x y r g b)
+  animation/generators.clj:329  (t/blanked-point x y)
+  animation/generators.clj:330  (t/make-point x y r g b)
+  animation/generators.clj:331  (t/blanked-point x y)
+  animation/types.clj:82  (make-point x y 1.0 1.0 1.0)
+  animation/types.clj:118  (update-point-xy pt new-x new-y true)
+  animation/types.clj:129  (update-point-xy pt x y)
+-- nth-const
+  animation/effects/curves.clj:91  (nth pt-curr 0)
+  animation/effects/curves.clj:92  (nth pt-next 0)
+  animation/effects/curves.clj:106  (nth p1 0)
+  animation/effects/curves.clj:107  (nth p2 0)
+  animation/effects/curves.clj:113  (nth result 1)
+  animation/effects/shape.clj:59  (nth pts 0)
+  animation/effects/shape.clj:60  (nth pts 0)
+  animation/fit_guard.clj:81  (nth p 0)
+  animation/fit_guard.clj:81  (nth q 0)
+  animation/fit_guard.clj:82  (nth p 1)
+  animation/fit_guard.clj:82  (nth q 1)
+  animation/fit_guard.clj:85  (nth p 0)
+  animation/fit_guard.clj:85  (nth prev 0)
+  animation/fit_guard.clj:86  (nth p 1)
+  animation/fit_guard.clj:86  (nth prev 1)
+  animation/fit_guard.clj:87  (nth next 0)
+  animation/fit_guard.clj:87  (nth p 0)
+  animation/fit_guard.clj:88  (nth next 1)
+  animation/fit_guard.clj:88  (nth p 1)
+  animation/fit_guard.clj:214  (nth p 2)
+  animation/fit_guard.clj:214  (nth p 3)
+  animation/fit_guard.clj:214  (nth p 4)
+  animation/fit_guard.clj:216  (nth p 0)
+  animation/fit_guard.clj:216  (nth p 1)
+  animation/generators.clj:117  (nth corners 0)
+  animation/generators.clj:145  (nth corners 0)
+  output/sample_format.clj:184  (nth point t/X)
+  output/sample_format.clj:185  (nth point t/Y)
+  output/sample_format.clj:186  (nth point t/R)
+  output/sample_format.clj:187  (nth point t/G)
+  output/sample_format.clj:188  (nth point t/B)
+  routing/compose.clj:86  (nth p1__1894# 1)
+  routing/compose.clj:87  (nth p1__1895# 2)
+  routing/compose.clj:177  (nth p 0)
+  routing/compose.clj:178  (nth p 1)
+  routing/compose.clj:180  (nth p 2)
+  routing/compose.clj:180  (nth p 3)
+  routing/compose.clj:180  (nth p 4)
+  routing/compose.clj:243  (nth p1__1908# 1)
+  routing/rig.clj:532  (nth p1__1862# 0)
+  routing/zone_remap.clj:205  (nth l 0)
+  routing/zone_remap.clj:205  (nth l 1)
+  routing/zone_remap.clj:205  (nth l 1)
+  routing/zone_remap.clj:205  (nth l 0)
+  routing/zone_remap.clj:230  (nth p1__1821# 2)
+  routing/zone_remap.clj:234  (nth p1__1822# 1)
+-- other-coord-use
+  animation/effects/shape.clj:59  ((nth pts 0) t/X)
+  animation/effects/shape.clj:60  ((nth pts 0) t/Y)
+  animation/safety.clj:209  (subvec q t/R (inc t/B))
+  animation/types.clj:63  (def X 0)
+  animation/types.clj:64  (def Y 1)
+  animation/types.clj:65  (def R 2)
+  animation/types.clj:66  (def G 3)
+  animation/types.clj:67  (def B 4)
+  output/api.clj:31  (def X "Index of x in a point, -1 (left) to 1 (right)." t/X)
+  output/api.clj:32  (def Y "Index of y in a point, -1 (down) to 1 (up)." t/Y)
+  output/api.clj:33  (def R "Index of red in a point, 0 to 1." t/R)
+  output/api.clj:34  (def G "Index of green in a point, 0 to 1." t/G)
+  output/api.clj:35  (def B "Index of blue in a point, 0 to 1." t/B)
+-- peek
+  animation/safety.clj:226  (peek parts)
+  animation/safety.clj:244  (peek stretch)
+  backend/output_runtime.clj:384  (peek queue)
+  routing/targets.clj:460  (peek runs)
+  routing/targets.clj:461  (peek run)
+  routing/targets.clj:461  (peek run)
+  routing/targets.clj:467  (peek run)
+  routing/zone_patterns.clj:256  (peek (active-cycles state))
+-- subvec
+  animation/generators.clj:325  (subvec forward-positions 1 (dec num-pts))
+  animation/safety.clj:209  (subvec q t/R (inc t/B))
+  backend/output_runtime.clj:212  (subvec p1__1953# 1)
+  idn/fragmentation.clj:152  (subvec remaining 0 frag-size)
+  idn/fragmentation.clj:153  (subvec remaining frag-size)
+  idn/stream.clj:345  (subvec (vec frame) 0 max-points)
+  routing/rig.clj:308  (subvec e 0 h)
+  routing/rig.clj:309  (subvec e h)
+  routing/rig.clj:322  (subvec e 0 m)
+  routing/rig.clj:323  (subvec e (inc m))
+  routing/step_grid.clj:122  (subvec ss 0 n)
+  routing/step_grid.clj:174  (subvec rs 0 i)
+  routing/step_grid.clj:174  (subvec rs (inc i))
+  routing/step_grid.clj:175  (subvec others 0 j)
+  routing/step_grid.clj:175  (subvec others j)
+  routing/zone_patterns.clj:390  (subvec (vec p1__1889#) 0 2)
+  routing/zone_remap.clj:184  (subvec l start (+ start width))
+-- vector?
+  animation/effects.clj:114  (vector? (:parameters effect-def))
+  animation/modulator_registry.clj:99  (vector? params)
+  animation/safety.clj:163  (vector? pt)
+  output/addons.clj:112  (vector? p1__1984#)
+  output/addons.clj:116  (vector? p)
+  output/addons.clj:119  (vector? p)
+  output/addons.clj:166  (vector? drivers)
+  output/addons.clj:169  (vector? platforms)
+  output/discovery.clj:98  (vector? x)
+  output/driver.clj:72  (vector? fields)
+  output/driver.clj:440  (vector? x)
+  output/sample_format.clj:97  (vector? field)
+  output/sample_format.clj:118  (vector? fields)
+  output/sample_format.clj:121  (vector? fields)
+  routing/compose.clj:49  (vector? k)
+  routing/refs.clj:203  (vector? coll)
+  routing/refs.clj:257  (vector? coll)
+  routing/refs.clj:263  (vector? coll)
+  routing/targets.clj:44  (vector? k)
+  routing/targets.clj:477  (vector? p1__1920#)
+  routing/targets.clj:478  (vector? p1__1921#)
+  services/show_clock.clj:372  (vector? k)
+  views/components/preview.clj:143  (vector? points)
+  views/components/preview.clj:208  (vector? points)

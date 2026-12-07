@@ -1,0 +1,61 @@
+-- lock taken 23:28:26 round 1 [lock taken zgc g1 serial zgc-pretouch parallel g1-nocoops zgc-coh]: 23:28  up 38 days,  3:35, 2 users, load averages: 10.01 19.35 34.15
+31923   0.0 01-08:56:59 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 12288.00M  used = 10825.25M  free = 1462.75M  (encrypted)
+-- 23:30 killed the round-1 hold taken at load 10.01 (protocol update); its partial zgc/g1 output moved to noisy/
+-- lock taken (load gate waited 451 s incl. the lock) [zgc g1 serial zgc-coh g1-coh] 23:39:05 round 1a: 23:39  up 38 days,  3:46, 2 users, load averages: 5.14 7.66 19.39
+31923   0.1 01-09:07:38 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 12288.00M  used = 10657.25M  free = 1630.75M  (encrypted)
+-- lock released [zgc g1 serial zgc-coh g1-coh] 23:41:05 round 1a: 23:41  up 38 days,  3:48, 2 users, load averages: 4.12 6.32 17.30
+31923   0.1 01-09:09:39 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+61043   0.0       00:35 /bin/zsh +o nomatch -c sleep 420; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+   swap: total = 12288.00M  used = 10657.25M  free = 1630.75M  (encrypted)
+-- lock taken (load gate waited 0 s incl. the lock) [serial-coh zgc-pretouch g1-nocoops parallel zgc] 23:41:06 round 1b: 23:41  up 38 days,  3:48, 2 users, load averages: 4.12 6.32 17.30
+31923   0.1 01-09:09:39 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+61043   0.0       00:35 /bin/zsh +o nomatch -c sleep 420; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+   swap: total = 12288.00M  used = 10657.25M  free = 1630.75M  (encrypted)
+-- lock released [serial-coh zgc-pretouch g1-nocoops parallel zgc] 23:43:13 round 1b: 23:43  up 38 days,  3:50, 2 users, load averages: 5.52 6.04 15.68
+31923   0.1 01-09:11:46 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+61043   0.0       02:42 /bin/zsh +o nomatch -c sleep 420; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+   swap: total = 12288.00M  used = 10641.25M  free = 1646.75M  (encrypted)
+-- lock taken (load gate waited 0 s incl. the lock) [serial zgc-coh g1-coh zgc g1] 23:43:13 round 2a: 23:43  up 38 days,  3:50, 2 users, load averages: 5.52 6.04 15.68
+31923   0.1 01-09:11:46 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+61043   0.0       02:42 /bin/zsh +o nomatch -c sleep 420; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+   swap: total = 12288.00M  used = 10641.25M  free = 1646.75M  (encrypted)
+-- lock released [serial zgc-coh g1-coh zgc g1] 23:45:18 round 2a: 23:45  up 38 days,  3:52, 2 users, load averages: 7.05 6.52 14.56
+31923   0.0 01-09:13:51 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+61043   0.0       04:47 /bin/zsh +o nomatch -c sleep 420; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+   swap: total = 12288.00M  used = 10601.25M  free = 1686.75M  (encrypted)
+-- lock taken (load gate waited 360 s incl. the lock) [g1-nocoops parallel zgc serial-coh zgc-pretouch] 23:51:18 round 2b: 23:51  up 38 days,  3:58, 2 users, load averages: 5.98 5.71 11.33
+31923   0.0 01-09:19:51 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+69635   0.0       03:37 /bin/zsh +o nomatch -c sleep 300; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+   swap: total = 12288.00M  used = 10788.62M  free = 1499.38M  (encrypted)
+-- lock released [g1-nocoops parallel zgc serial-coh zgc-pretouch] 23:53:14 round 2b: 23:53  up 38 days, 4 hrs, 2 users, load averages: 4.94 5.41 10.50
+31923   0.0 01-09:21:47 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 12288.00M  used = 10764.62M  free = 1523.38M  (encrypted)
+-- lock taken (load gate waited 0 s incl. the lock) [g1-coh zgc g1 serial zgc-coh] 23:53:14 round 3a: 23:53  up 38 days, 4 hrs, 2 users, load averages: 4.94 5.41 10.50
+31923   0.0 01-09:21:47 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 12288.00M  used = 10764.62M  free = 1523.38M  (encrypted)
+-- lock released [g1-coh zgc g1 serial zgc-coh] 23:55:24 round 3a: 23:55  up 38 days,  4:02, 2 users, load averages: 7.14 6.31 10.15
+31923   0.1 01-09:23:57 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 12288.00M  used = 10748.62M  free = 1539.38M  (encrypted)
+-- lock taken (load gate waited 195 s incl. the lock) [zgc serial-coh zgc-pretouch g1-nocoops parallel] 23:58:39 round 3b: 23:58  up 38 days,  4:05, 2 users, load averages: 4.78 5.43 8.97
+31923   0.1 01-09:27:12 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 12288.00M  used = 10684.56M  free = 1603.44M  (encrypted)
+-- lock released [zgc serial-coh zgc-pretouch g1-nocoops parallel] 00:00:40 round 3b:  0:00  up 38 days,  4:07, 2 users, load averages: 6.57 6.16 8.82
+31923   0.0 01-09:29:13 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 11264.00M  used = 10280.75M  free = 983.25M  (encrypted)
+-- bytes lock taken 00:03:37:  0:03  up 38 days,  4:10, 2 users, load averages: 5.53 5.85 8.17
+-- bytes lock released 00:04:58:  0:04  up 38 days,  4:12, 2 users, load averages: 8.36 6.71 8.29
+-- profiles lock taken 00:04:58:  0:04  up 38 days,  4:12, 2 users, load averages: 8.36 6.71 8.29
+31923   0.1 01-09:33:31 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+-- profiles lock released 00:05:42:  0:05  up 38 days,  4:12, 2 users, load averages: 8.69 7.01 8.31
+31923   0.0 01-09:34:15 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+-- lock taken (load gate waited 31 s incl. the lock) [zgc-xms zgc-pretouch g1 zgc-xms serial zgc-coh zgc-xms zgc] 00:09:11 round 4a:  0:09  up 38 days,  4:16, 2 users, load averages: 5.57 6.98 8.07
+31923   0.1 01-09:37:44 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 11264.00M  used = 10248.69M  free = 1015.31M  (encrypted)
+-- lock released [zgc-xms zgc-pretouch g1 zgc-xms serial zgc-coh zgc-xms zgc] 00:12:20 round 4a:  0:12  up 38 days,  4:19, 2 users, load averages: 4.06 5.64 7.27
+31923   0.1 01-09:40:53 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+   swap: total = 11264.00M  used = 10240.69M  free = 1023.31M  (encrypted)
+-- profiles lock taken 00:12:20 [zgc-pretouch zgc-xms]:  0:12  up 38 days,  4:19, 2 users, load averages: 4.06 5.64 7.27
+31923   0.1 01-09:40:53 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+-- profiles lock released 00:12:53 [zgc-pretouch zgc-xms]:  0:12  up 38 days,  4:20, 2 users, load averages: 3.92 5.43 7.13

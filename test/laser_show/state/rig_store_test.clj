@@ -6,12 +6,17 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.events.core :as events]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store])
   (:import [java.io File]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
-           [java.time LocalDateTime ZoneId]))
+           [java.time LocalDateTime ZoneId]
+           [java.util.concurrent Executors ScheduledExecutorService ScheduledThreadPoolExecutor TimeUnit]))
 
 (def ^:dynamic ^File *dir* nil)
 
@@ -190,6 +195,166 @@
     (Thread/sleep 600)
     (is (= 1 (count @results)) "and only once")
     (is (true? (rig-store/flush! 2000)) "nothing pending: at once")))
+
+(defn- gated-write
+  "A stand-in for rig-store/write! that delivers entered once the writer has
+   taken its rig and started, then waits for gate before writing it."
+  [entered gate]
+  (let [write! rig-store/write!]
+    (fn [path doc]
+      (deliver entered true)
+      @gate
+      (write! path doc))))
+
+(deftest flush-waits-for-an-in-flight-write-test
+  ;; Before: the writer took the rig before its I/O, and flush! said true at
+  ;; once with nothing left in the slot, while that write was still running
+  (let [entered (promise)
+        gate (promise)
+        results (atom [])]
+    (with-redefs [rig-store/write! (gated-write entered gate)]
+      (try
+        (rig-store/submit! (rig-path) (doc "A") #(swap! results conj %) 0)
+        (is (true? (deref entered 2000 false)) "the writer has taken A and is writing it")
+        (testing "a wait shorter than the write: false, at its end"
+          (let [t0 (System/currentTimeMillis)]
+            (is (false? (rig-store/flush! 200)))
+            (is (<= 200 (- (System/currentTimeMillis) t0))))
+          (is (empty? @results))
+          (is (not (.exists (file "rig.edn")))))
+        (testing "flush! waits for the write running, and its result"
+          (let [flushed (future (rig-store/flush! 5000))]
+            (Thread/sleep 100)
+            (is (not (realized? flushed)) "not while A is being written")
+            (deliver gate true)
+            (is (true? (deref flushed 5000 :timeout)))
+            (is (= 1 (count @results)) "A's result was reported before flush! returned")
+            (is (= (doc "A") (:doc (rig-store/read! (rig-path)))))))
+        (finally
+          (deliver gate true))))))
+
+(deftest superseding-rig-carries-the-waiting-then-test
+  ;; Follow-up B9: Exit's Try again submits its rig with what waits for it;
+  ;; before, an autosave that took its place before the writer took it
+  ;; dropped that, so Exit had to be pressed again
+  (let [results (atom [])
+        report (fn [label] #(swap! results conj [label (:then %) (contains? % :at)]))
+        while-busy (fn [f]
+                     (let [entered (promise)
+                           gate (promise)]
+                       (reset! results [])
+                       (with-redefs [rig-store/write! (gated-write entered gate)]
+                         (try
+                           (rig-store/submit! (rig-path) (doc "A") (report :a) 0)
+                           (is (true? (deref entered 2000 false)) "the writer is writing A")
+                           (f)
+                           (deliver gate true)
+                           (is (true? (rig-store/flush! 5000)))
+                           (finally
+                             (deliver gate true))))))]
+    (testing "a rig with no then of its own takes the waiting one over"
+      (while-busy (fn []
+                    (rig-store/submit! (rig-path) (doc "B") (report :b) 0 :exit)
+                    (rig-store/submit! (rig-path) (doc "C") (report :c) 0)))
+      (is (= [[:a nil true] [:c :exit true]] @results) "B was never written nor reported; C carries its then")
+      (is (= (doc "C") (:doc (rig-store/read! (rig-path))))))
+    (testing "a rig with a then of its own keeps its own: there is only ever one"
+      (while-busy (fn []
+                    (rig-store/submit! (rig-path) (doc "B") (report :b) 0 :first-exit)
+                    (rig-store/submit! (rig-path) (doc "C") (report :c) 0 :second-exit)))
+      (is (= [[:a nil true] [:c :second-exit true]] @results)))
+    (testing "a rig the writer has taken already reports its own then; the next one carries none"
+      (let [entered (promise)
+            gate (promise)]
+        (reset! results [])
+        (with-redefs [rig-store/write! (gated-write entered gate)]
+          (try
+            (rig-store/submit! (rig-path) (doc "B") (report :b) 0 :exit)
+            (is (true? (deref entered 2000 false)) "the writer is writing B")
+            (rig-store/submit! (rig-path) (doc "C") (report :c) 0)
+            (deliver gate true)
+            (is (true? (rig-store/flush! 5000)))
+            (finally
+              (deliver gate true)))))
+      (is (= [[:b :exit true] [:c nil true]] @results)))
+    (testing "the rig that carries it fails: the then comes with the failure, once"
+      (let [entered (promise)
+            gate (promise)]
+        (reset! results [])
+        (with-redefs [rig-store/write! (fn [_ _] (deliver entered true) @gate {:error "No space left on device"})]
+          (try
+            (rig-store/submit! (rig-path) (doc "A") (report :a) 0)
+            (is (true? (deref entered 2000 false)))
+            (rig-store/submit! (rig-path) (doc "B") (report :b) 0 :exit)
+            (rig-store/submit! (rig-path) (doc "C") (report :c) 0)
+            (deliver gate true)
+            (is (true? (rig-store/flush! 5000)))
+            (finally
+              (deliver gate true)))))
+      (is (= [[:a nil false] [:c :exit false]] @results)))))
+
+(defn- inline-writer
+  "A rig writer that runs a task due at once inside schedule, before submit!
+   goes on: as when the writer's thread starts it straight away. Other
+   delays, and what a task due at once returns (done), are delegate's."
+  ^ScheduledThreadPoolExecutor [^ScheduledExecutorService delegate]
+  (proxy [ScheduledThreadPoolExecutor] [1]
+    (schedule [task delay unit]
+      (if (zero? delay)
+        (do (.run ^Runnable task)
+            (.schedule delegate ^Runnable (fn []) 0 TimeUnit/MILLISECONDS))
+        (.schedule delegate ^Runnable task (long delay) ^TimeUnit unit)))))
+
+(deftest zero-delay-submit-always-writes-its-document-test
+  ;; Before: submit! scheduled the write before keeping the rig, so a write
+  ;; due at once (Retry, Exit's Try again) that started straight away found
+  ;; the rig before it, or none: that one was written and reported, the new
+  ;; one never
+  (let [delegate (Executors/newSingleThreadScheduledExecutor)
+        inline (inline-writer delegate)
+        results (atom [])
+        report (fn [label] #(swap! results conj [label %]))]
+    (try
+      (with-redefs-fn {#'rig-store/!writer (delay inline)}
+        (fn []
+          (testing "nothing pending: the rig submitted is written"
+            (rig-store/submit! (rig-path) (doc "B") (report :b) 0)
+            (is (= (doc "B") (:doc (rig-store/read! (rig-path)))))
+            (is (= [:b] (map first @results))))
+          (testing "one pending, superseded by one due at once: only the new one is written and reported"
+            (reset! results [])
+            (rig-store/submit! (rig-path) (doc "C") (report :c) 3600000)
+            (rig-store/submit! (rig-path) (doc "D") (report :d) 0)
+            (is (= (doc "D") (:doc (rig-store/read! (rig-path)))))
+            (is (= [:d] (map first @results)) "C was superseded: never written, never reported")
+            (is (true? (rig-store/flush! 2000)) "nothing is left to write")
+            (is (= [:d] (map first @results))))))
+      (finally
+        (.shutdownNow delegate)
+        (.shutdownNow inline)))))
+
+(deftest restored-member-definition-survives-rig-file-round-trip-test
+  ;; Reactivity plan 23: what the Undo of a group's last member's removal
+  ;; asks to write brings the group back from disk
+  (let [balcony {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"}
+        handle (fn [state event] (events/handle-event-pipeline (assoc event :state state :time 1000)))
+        s0 (-> (domains/build-initial-state)
+               (assoc :projectors {:p {:name "Balcony L" :host "10.0.0.7" :port 7255 :enabled? false
+                                       :zone-groups [:group-balcony] :stable-id [:host "10.0.0.7" 0]}})
+               (update :rig-file assoc :path (rig-path) :group-copy {:group-balcony balcony})
+               (history/mark-clean))
+        removed (handle s0 {:event/type :projectors/remove :projector-id :p})
+        undone (handle (:state removed) {:event/type :edit/undo})
+        redone (handle (:state undone) {:event/type :edit/redo})
+        new-show-from-disk (fn [request]
+                             (is (contains? (rig-store/write! (rig-path) (:doc request)) :at))
+                             (let [{:keys [status] read-doc :doc} (rig-store/read! (rig-path))]
+                               (is (= :ok status))
+                               (persistent/new-project-state (rig-file/apply-rig-document (domains/build-initial-state) read-doc))))]
+    (is (= balcony (get-in (new-show-from-disk (:rig/write undone)) [:zone-groups :group-balcony]))
+        "Undo's request, written and read: New brings A exactly")
+    (is (not (contains? (:zone-groups (new-show-from-disk (:rig/write redone))) :group-balcony))
+        "Redo's: no Balcony")))
 
 
 ;; Where it lives

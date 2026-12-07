@@ -7,7 +7,8 @@
    
    All colors use NORMALIZED VALUES (0.0 to 1.0) for maximum precision."
   (:require [laser-show.animation.types :as t]
-            [laser-show.common.util :as u]))
+            [laser-show.common.util :as u])
+  (:import [clojure.lang IFn$DDO IFn$LO]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -20,21 +21,33 @@
   ^double [^double a ^double b ^double t]
   (+ a (* (- b a) t)))
 
+(defn- into-points
+  "out with (f i) added for each i from 0 below n: what (into out (map f)
+   (range n)) gives, with i a primitive long when f takes one, (fn [^long
+   i] …), so no index is boxed."
+  [out ^long n f]
+  (loop [i 0 out (transient out)]
+    (if (< i n)
+      (recur (inc i) (conj! out (.invokePrim ^IFn$LO f i)))
+      (persistent! out))))
+
 (defn- points-along-segment-xf
-  "Transducer that generates points along line segments."
+  "Transducer that generates points along line segments. make-point-fn
+   takes the point's x and y as primitive doubles, (fn [^double x ^double
+   y] …)."
   [num-points make-point-fn]
   (let [num-pts (long num-points)
         num-segments (double (dec num-pts))]
     (mapcat (fn [[[x1 y1] [x2 y2]]]
               (let [x1' (double x1) y1' (double y1)
                     x2' (double x2) y2' (double y2)]
-                (into []
-                      (map (fn [i]
-                             (let [t (/ (double i) num-segments)
-                                   x (lerp x1' x2' t)
-                                   y (lerp y1' y2' t)]
-                               (make-point-fn x y))))
-                      (range num-pts)))))))
+                (into-points []
+                             num-pts
+                             (fn [^long i]
+                               (let [t (/ (double i) num-segments)
+                                     x (lerp x1' x2' t)
+                                     y (lerp y1' y2' t)]
+                                 (.invokePrim ^IFn$DDO make-point-fn x y)))))))))
 
 
 (defn generate-circle
@@ -57,13 +70,13 @@
         num-pts (long num-points)
         first-x (+ cx' radius')
         num-segments (double (dec num-pts))]
-    (into [(t/blanked-point first-x cy')]
-          (map (fn [i]
-                 (let [angle (* TWO-PI (/ (double i) num-segments))
-                       x (+ cx' (* radius' (Math/cos angle)))
-                       y (+ cy' (* radius' (Math/sin angle)))]
-                   (t/make-point x y r g b))))
-          (range num-pts))))
+    (into-points [(t/blanked-point first-x cy')]
+                 num-pts
+                 (fn [^long i]
+                   (let [angle (* TWO-PI (/ (double i) num-segments))
+                         x (+ cx' (* radius' (Math/cos angle)))
+                         y (+ cy' (* radius' (Math/sin angle)))]
+                     (t/make-point x y r g b))))))
 
 (defn generate-line
   "Generate points for a line segment.
@@ -84,13 +97,13 @@
         x2' (double x2) y2' (double y2)
         num-pts (long num-points)
         num-segments (double (dec num-pts))]
-    (into [(t/blanked-point x1' y1')]
-          (map (fn [i]
-                 (let [t (/ (double i) num-segments)
-                       x (lerp x1' x2' t)
-                       y (lerp y1' y2' t)]
-                   (t/make-point x y r g b))))
-          (range num-pts))))
+    (into-points [(t/blanked-point x1' y1')]
+                 num-pts
+                 (fn [^long i]
+                   (let [t (/ (double i) num-segments)
+                         x (lerp x1' x2' t)
+                         y (lerp y1' y2' t)]
+                     (t/make-point x y r g b))))))
 
 (defn generate-square
   "Generate points for a square.
@@ -118,7 +131,7 @@
     (into [(t/blanked-point first-x first-y)]
           (comp
            (u/sliding 2 1)
-           (points-along-segment-xf num-points #(t/make-point %1 %2 r g b)))
+           (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           corners)))
 
 (defn generate-triangle
@@ -146,7 +159,7 @@
     (into [(t/blanked-point first-x first-y)]
           (comp
            (u/sliding 2 1)
-           (points-along-segment-xf num-points #(t/make-point %1 %2 r g b)))
+           (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           corners)))
 
 (defn generate-spiral
@@ -174,15 +187,15 @@
         num-pts (long num-points)
         first-x (+ cx' start-radius')
         num-segments (double (dec num-pts))]
-    (into [(t/blanked-point first-x cy')]
-          (map (fn [i]
-                 (let [t (/ (double i) num-segments)
-                       angle (* TWO-PI turns' t)
-                       radius (lerp start-radius' end-radius' t)
-                       x (+ cx' (* radius (Math/cos angle)))
-                       y (+ cy' (* radius (Math/sin angle)))]
-                   (t/make-point x y r g b))))
-          (range num-pts))))
+    (into-points [(t/blanked-point first-x cy')]
+                 num-pts
+                 (fn [^long i]
+                   (let [t (/ (double i) num-segments)
+                         angle (* TWO-PI turns' t)
+                         radius (lerp start-radius' end-radius' t)
+                         x (+ cx' (* radius (Math/cos angle)))
+                         y (+ cy' (* radius (Math/sin angle)))]
+                     (t/make-point x y r g b))))))
 
 (defn generate-star
   "Generate points for a star.
@@ -221,7 +234,7 @@
                      (+ cy' (* radius (Math/sin angle)))])))
            ;; rest of star
            (u/sliding 2 1)
-           (points-along-segment-xf num-points #(t/make-point %1 %2 r g b)))
+           (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           (range (inc vertex-count)))))
 
 
@@ -289,13 +302,12 @@
         frequency' (double frequency)
         num-pts (max 2 (long num-points))
         divisor (double (dec num-pts))]
-    (->> (range num-pts)
-         (into [(t/blanked-point -0.5 0.0)]
-               (map (fn [i]
-                      (let [t (/ (double i) divisor)
-                            x (- t 0.5)
-                            y (* amplitude' (Math/sin (* TWO-PI frequency' t)))]
-                        (t/make-point x y r g b)))))
+    (->> (fn [^long i]
+           (let [t (/ (double i) divisor)
+                 x (- t 0.5)
+                 y (* amplitude' (Math/sin (* TWO-PI frequency' t)))]
+             (t/make-point x y r g b)))
+         (into-points [(t/blanked-point -0.5 0.0)] num-pts)
          t/make-frame)))
 
 (defn beam-fan-frame

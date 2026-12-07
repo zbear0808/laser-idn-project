@@ -1,5 +1,5 @@
 (ns laser-show.vibes.rotation
-  "Auto-advance (plans/2026-11-18-vibe-mode/06; beyond-vibe's three-state
+  "Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43; beyond-vibe's three-state
    rotation, engine/mod.rs): while auto is on, the vibe that plays is
    :active for :seconds, then :armed, and changes to the next of :order at
    the first phrase gap (no key down, and no HIT for :pause-beats beats) or

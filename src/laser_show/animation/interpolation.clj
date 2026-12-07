@@ -2,7 +2,9 @@
   "Shared interpolation infrastructure for keyframe systems.
    
    Provides interpolation curves and functions for both time-based and
-   spatial keyframes. Supports linear, exponential, and step interpolation modes.")
+   spatial keyframes. Supports linear, exponential, and step interpolation modes."
+  (:import
+   [clojure.lang IFn$DD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -11,7 +13,8 @@
 
 (def interpolation-fns
   "Registry of interpolation functions.
-   Each function transforms a linear t value (0.0-1.0) to a curved t value."
+   Each function transforms a linear t value (0.0-1.0) to a curved t value,
+   a ^double fn of a ^double (apply-interpolation calls it so)."
   {:linear   (fn ^double [^double t] t)
    :exp-decay (fn ^double [^double t]
                 (- 1.0 (Math/pow (- 1.0 t) exp-power)))
@@ -25,14 +28,12 @@
    Falls back to linear for unknown or nil modes."
   ^double [^double t mode]
   (let [interp-fn (get interpolation-fns mode (:linear interpolation-fns))]
-    (interp-fn t)))
+    (.invokePrim ^IFn$DD interp-fn t)))
 
 (defn interpolate-value
   "Interpolate between two single numeric values."
-  ^double [v1 v2 ^double t]
-  (let [v1' (double v1)
-        v2' (double v2)]
-    (+ (* (- 1.0 t) v1') (* t v2'))))
+  ^double [^double v1 ^double v2 ^double t]
+  (+ (* (- 1.0 t) v1) (* t v2)))
 
 (defn interpolate-params
   "Interpolate between two parameter maps.

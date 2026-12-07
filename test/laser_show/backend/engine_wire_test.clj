@@ -1,10 +1,10 @@
 (ns laser-show.backend.engine-wire-test
   "One streaming engine with a fixed frame provider, observed on the fake DAC."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [idn-mock.receiver :as dac]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as oe]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as oc]
             [laser-show.idn.stream :as stream]
@@ -18,7 +18,7 @@
 (def ^:private broken-on-purpose (atom #{}))
 
 (defn- breaks!
-  "The test breaks these stream rules on purpose (fake-dac/check), so the
+  "The test breaks these stream rules on purpose (idn-mock.wire/check), so the
    fixture's check leaves them out."
   [& rules]
   (swap! broken-on-purpose into rules))
@@ -34,7 +34,7 @@
       (finally
         (run! se/stop! @engines)
         (reset! engines [])
-        (let [found (dac/violations fake :skip @broken-on-purpose)]
+        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @broken-on-purpose)]
           (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
         (dac/stop! fake)))))
 
@@ -47,6 +47,12 @@
   (let [engine (apply se/create-engine "127.0.0.1" provider :port (:port *dac*) opts)]
     (swap! engines conj engine)
     (se/start! engine)))
+
+(defn- first-frame-message
+  "The first message in msgs that carries a frame, whole (0x02) or its
+   first fragment (0x03), whether the decoder counted it as one or not."
+  [msgs]
+  (first (filter (comp #{0x02 0x03} :chunk-type) msgs)))
 
 (defn- port-of
   "The engine's source port, which identifies it on the fake DAC (once its
@@ -98,21 +104,27 @@
                (select-keys first-msg [:seq :channel-id :has-config? :service-id
                                        :service-mode :close? :tags])))))))
 
+(defn- config-to-config-us
+  "µs between the frames from port that carried the configuration."
+  [port]
+  (let [ts (into [] (comp (filter (comp #{port} :port)) (filter :has-config?) (map :timestamp))
+                 (dac/frames *dac*))]
+    (mapv - (rest ts) ts)))
+
 (deftest config-repeats-within-250ms-test
-  (testing "No frame goes out more than 250 ms (engine clock) after the last config"
-    (let [engine (start-engine! (constantly frame) :output-config oc/standard-config)]
-      (is (dac/wait-for! #(<= 4 (count (filter :has-config? (dac/frames *dac*)))) 3000)
-          "config repeats")
-      (se/stop! engine)
-      (let [fs (dac/frames *dac*)]
-        (is (:has-config? (first fs)))
-        (doseq [[last-config-ts msg] (rest (reductions (fn [[ts _] m]
-                                                         [(if (:has-config? m) (:timestamp m) ts) m])
-                                                       [(:timestamp (first fs)) (first fs)]
-                                                       (rest fs)))]
-          (is (< (- (:timestamp msg) last-config-ts) 250000)
-              (str "seq " (:seq msg) " is " (- (:timestamp msg) last-config-ts)
-                   " µs after the last config")))))))
+  (testing "From one config to the next at most 250 ms (engine clock; Stream §2.2): at 60 fps, and at
+            6 fps (frames 166.7 ms apart) lit and empty. The fixture's check holds every frame to it too"
+    (doseq [[fps provided frames-to-wait] [[60 frame 30] [6 frame 6] [6 [] 6]]]
+      (let [engine (start-engine! (constantly provided) :fps fps :output-config oc/standard-config)
+            port (port-of engine)
+            mine #(filterv (comp #{port} :port) (dac/frames *dac*))
+            label (str fps " fps, " (if (seq provided) "lit" "empty"))]
+        (is (dac/wait-for! #(<= frames-to-wait (count (mine))) 3000) label)
+        (se/stop! engine)
+        (is (:has-config? (first-frame-message (filterv (comp #{port} :port) (dac/messages *dac*)))) label)
+        (let [gaps (config-to-config-us port)]
+          (is (seq gaps) (str label ": the config repeats"))
+          (is (every? #(<= % 250000) gaps) (str label ": " gaps " µs from config to config")))))))
 
 (deftest samples-match-quantized-input-test
   (doseq [[output-config expected]
@@ -230,6 +242,32 @@
           (is (= [] (:samples (nth fs 3))) "an empty frame replaces the one that failed")
           (is (every? #(= dark-then-lit (:samples %)) (concat (take 3 fs) (drop 4 fs)))))
         (se/stop! engine)))))
+
+(deftest failed-sends-leave-the-config-due-test
+  (testing "Stream §2.2: sends that fail while the config falls due (the network went away) don't
+            count as sending it, so the first frame once they work again carries it"
+    ;; Nothing reaches the DAC for 300 ms, so the config can't be there every 250 ms
+    (breaks! :sequence :config)
+    (let [failing? (atom false)
+          send-packet-to hello/send-packet-to]
+      (with-redefs [hello/send-packet-to (fn [& args]
+                                           (if @failing?
+                                             (throw (java.net.SocketException. "test: Network is unreachable"))
+                                             (apply send-packet-to args)))]
+        (start-engine! (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+                       :id :wire-outage :output-config oc/standard-config)
+        ;; The decoder counts a frame only on a channel a configuration opened,
+        ;; so the first frame message, counted or not, is the one to ask
+        (is (dac/wait-for! #(:has-config? (first-frame-message (dac/messages *dac*))) 3000) "the first frame carries it")
+        ;; From just after it, for longer than its resend interval: it falls due while sends fail
+        (reset! failing? true)
+        (Thread/sleep 300)
+        (let [recovered (System/nanoTime)]
+          (reset! failing? false)
+          (is (dac/wait-for! #(seq (dac/frames *dac* :since-ns recovered)) 2000) "frames come back")
+          (is (:has-config? (first (dac/frames *dac* :since-ns recovered)))
+              "with the config, 300 ms after the last one the DAC got"))))
+    (oe/clear!)))
 
 
 ;; Phase 5: timing on the monotonic clock

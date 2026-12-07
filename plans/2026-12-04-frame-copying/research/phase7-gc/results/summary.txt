@@ -1,0 +1,276 @@
+
+realistic: tick (render+engines)
+  zgc            n=7 med    1248.9 µs [  1185.6 –   1641.5]  p99    4217.1     3,364,347 B  sys  165.2
+  zgc-xms        n=3 med    1059.3 µs [  1031.0 –   1154.4]  p99    3601.0     3,387,473 B  sys    9.0
+  zgc-pretouch   n=3 med    1159.0 µs [  1045.9 –   1256.3]  p99    3904.4     3,437,840 B  sys   15.0
+  zgc-coh        n=3 med    1444.2 µs [  1238.6 –   1458.4]  p99    5568.0     2,904,133 B  sys  239.4
+  g1             n=3 med    1016.1 µs [  1001.7 –   1061.5]  p99    3377.4     2,567,213 B  sys   11.8
+  g1-coh         n=3 med    1072.1 µs [  1062.0 –   1130.5]  p99    3974.2     2,261,690 B  sys   14.6
+  g1-nocoops     n=3 med     980.9 µs [   955.8 –   1047.5]  p99    3185.3     3,386,262 B  sys   11.6
+  parallel       n=3 med    1001.3 µs [   999.1 –   1004.2]  p99    3427.3     2,566,683 B  sys    3.1
+  serial         n=3 med     999.1 µs [   989.2 –   1001.9]  p99    4364.5     2,787,290 B  sys    3.8
+  serial-coh     n=3 med    1031.0 µs [   978.5 –   1082.3]  p99    2399.3     2,236,260 B  sys    2.6
+
+realistic: engines, fresh tick
+  zgc            n=7 med     996.7 µs [   785.8 –   1205.6]  p99    1752.4     2,408,088 B  sys  217.6
+  zgc-xms        n=3 med     850.3 µs [   783.8 –    975.1]  p99    1683.4     2,407,624 B  sys   12.3
+  zgc-pretouch   n=3 med     860.3 µs [   833.1 –    873.4]  p99    2484.4     2,481,441 B  sys   13.9
+  zgc-coh        n=3 med    1073.0 µs [  1068.0 –   1201.0]  p99    1720.0     2,106,976 B  sys  186.9
+  g1             n=3 med     722.9 µs [   710.9 –    759.2]  p99     807.2     1,790,216 B  sys    2.1
+  g1-coh         n=3 med     794.1 µs [   758.6 –    796.1]  p99    2642.5     1,634,392 B  sys    3.1
+  g1-nocoops     n=3 med     748.9 µs [   690.0 –    751.4]  p99     863.3     2,412,248 B  sys    3.0
+  parallel       n=3 med     754.7 µs [   731.4 –    774.8]  p99    1381.0     1,789,560 B  sys    5.5
+  serial         n=3 med     757.0 µs [   706.3 –    758.8]  p99    1903.1     2,009,608 B  sys    2.6
+  serial-coh     n=3 med     779.8 µs [   724.5 –    782.1]  p99    1935.6     1,607,936 B  sys    3.0
+
+realistic: engines, one tick
+  zgc            n=7 med    1066.8 µs [   786.7 –   1202.3]  p99    1718.3     2,408,056 B  sys  202.3
+  zgc-xms        n=3 med     792.8 µs [   778.1 –    971.6]  p99    1109.9     2,407,592 B  sys    5.0
+  zgc-pretouch   n=3 med     845.7 µs [   831.8 –    889.2]  p99    2070.3     2,481,256 B  sys    6.9
+  zgc-coh        n=3 med    1201.8 µs [  1070.6 –   1217.1]  p99    2283.8     2,106,952 B  sys  225.8
+  g1             n=3 med     727.8 µs [   710.2 –    772.7]  p99     868.0     1,790,192 B  sys    0.7
+  g1-coh         n=3 med     785.2 µs [   761.3 –    789.8]  p99    2652.0     1,634,376 B  sys    1.8
+  g1-nocoops     n=3 med     714.8 µs [   683.5 –    744.9]  p99     803.3     2,412,216 B  sys    0.5
+  parallel       n=3 med     742.5 µs [   707.9 –    762.0]  p99    2445.5     1,789,536 B  sys    0.9
+  serial         n=3 med     753.8 µs [   742.1 –    759.1]  p99    1732.3     2,009,584 B  sys    0.4
+  serial-coh     n=3 med     787.0 µs [   719.3 –    789.2]  p99    1762.6     1,607,920 B  sys    1.7
+
+realistic: render only
+  zgc            n=7 med     216.0 µs [   174.0 –    299.4]  p99     449.5       848,737 B  sys   30.3
+  zgc-xms        n=3 med     173.5 µs [   172.5 –    190.0]  p99     288.5       870,673 B  sys    1.3
+  zgc-pretouch   n=3 med     181.9 µs [   170.5 –    182.6]  p99     300.2       847,694 B  sys    1.5
+  zgc-coh        n=3 med     263.0 µs [   190.0 –    298.1]  p99     504.7       701,730 B  sys   68.4
+  g1             n=3 med     157.3 µs [   155.5 –    164.5]  p99     222.5       683,301 B  sys    0.1
+  g1-coh         n=3 med     163.2 µs [   158.1 –    168.5]  p99     245.3       561,343 B  sys    0.2
+  g1-nocoops     n=3 med     155.4 µs [   155.3 –    157.1]  p99     231.3       847,782 B  sys    0.1
+  parallel       n=3 med     163.0 µs [   157.3 –    165.9]  p99     252.5       705,021 B  sys    0.4
+  serial         n=3 med     158.8 µs [   155.0 –    164.9]  p99     403.8       682,940 B  sys    0.1
+  serial-coh     n=3 med     159.1 µs [   155.0 –    167.2]  p99     343.3       560,825 B  sys    0.5
+
+stress: walk-x built
+  zgc            n=7 med     226.7 µs [   189.2 –    331.8]  p99     370.9            26 B  sys    0.1
+  zgc-xms        n=3 med     276.9 µs [   185.9 –    299.8]  p99     358.0            26 B  sys   -0.1
+  zgc-pretouch   n=3 med     262.1 µs [   186.8 –    353.3]  p99     487.6            26 B  sys    0.1
+  zgc-coh        n=3 med     178.7 µs [   168.1 –    260.7]  p99     339.5            18 B  sys    0.5
+  g1             n=3 med     181.0 µs [   171.5 –    186.3]  p99     231.1            26 B  sys    0.1
+  g1-coh         n=3 med     149.8 µs [   123.3 –    196.3]  p99     333.4            18 B  sys    0.0
+  g1-nocoops     n=3 med     182.6 µs [    80.2 –    184.5]  p99     222.5            26 B  sys    0.1
+  parallel       n=3 med     183.8 µs [    84.9 –    278.6]  p99     262.3            26 B  sys    0.4
+  serial         n=3 med     185.4 µs [   146.0 –    188.3]  p99     248.5            26 B  sys    0.1
+  serial-coh     n=3 med     147.0 µs [   120.3 –    200.5]  p99     266.0            18 B  sys    0.5
+
+stress: walk-5 built
+  zgc            n=7 med     479.9 µs [   431.4 –    718.2]  p99     861.1            24 B  sys    0.2
+  zgc-xms        n=3 med     627.8 µs [   440.0 –    771.0]  p99    1385.0            24 B  sys    0.2
+  zgc-pretouch   n=3 med     760.6 µs [   450.6 –   1182.2]  p99    1478.5            24 B  sys    2.8
+  zgc-coh        n=3 med     515.0 µs [   508.6 –    680.2]  p99    1164.0            16 B  sys    0.9
+  g1             n=3 med     525.9 µs [   522.5 –    683.1]  p99     621.1            24 B  sys    0.6
+  g1-coh         n=3 med     456.7 µs [   403.7 –    499.1]  p99     592.5            16 B  sys    0.3
+  g1-nocoops     n=3 med     414.8 µs [   238.4 –    507.4]  p99     467.5            24 B  sys    0.2
+  parallel       n=3 med     641.8 µs [   268.5 –    742.6]  p99    1435.7            24 B  sys    0.3
+  serial         n=3 med     531.6 µs [   448.5 –    641.6]  p99     810.5            24 B  sys    0.2
+  serial-coh     n=3 med     425.6 µs [   398.0 –    500.6]  p99     910.4            16 B  sys    1.0
+
+stress: copy built
+  zgc            n=7 med     228.6 µs [   194.8 –    259.4]  p99     257.1       206,952 B  sys    5.2
+  zgc-xms        n=3 med     199.1 µs [   199.0 –    200.1]  p99     206.3       206,952 B  sys    0.3
+  zgc-pretouch   n=3 med     225.3 µs [   201.4 –    237.9]  p99     262.2       206,952 B  sys    1.3
+  zgc-coh        n=3 med     239.3 µs [   236.5 –    257.8]  p99     357.7       201,496 B  sys   37.3
+  g1             n=3 med     222.2 µs [   221.5 –    239.4]  p99     233.9       114,384 B  sys    0.3
+  g1-coh         n=3 med     221.1 µs [   221.1 –    227.6]  p99     238.1       108,944 B  sys    0.1
+  g1-nocoops     n=3 med     229.5 µs [   221.9 –    238.0]  p99     244.3       206,952 B  sys    0.1
+  parallel       n=3 med     207.5 µs [   203.9 –    215.8]  p99     227.2       114,384 B  sys    0.2
+  serial         n=3 med     197.3 µs [   197.2 –    199.0]  p99     209.9       114,384 B  sys    0.1
+  serial-coh     n=3 med     205.1 µs [   199.2 –    214.3]  p99     218.7       108,944 B  sys    0.1
+
+stress: guard built
+  zgc            n=7 med    1736.8 µs [  1623.5 –   3118.1]  p99    3195.3       377,056 B  sys    3.4
+  zgc-xms        n=3 med    1754.3 µs [  1726.3 –   2372.1]  p99    3725.2       377,056 B  sys    4.0
+  zgc-pretouch   n=3 med    2512.5 µs [  1592.6 –   2987.1]  p99    3772.5       377,056 B  sys    6.7
+  zgc-coh        n=3 med    1813.2 µs [  1078.5 –   2037.8]  p99    3845.0       371,168 B  sys   13.5
+  g1             n=3 med    1341.3 µs [  1326.6 –   1496.3]  p99    2028.1       316,408 B  sys    0.6
+  g1-coh         n=3 med    1236.3 µs [   958.3 –   1255.9]  p99    2398.3       311,096 B  sys    1.3
+  g1-nocoops     n=3 med    1323.9 µs [   864.1 –   1446.6]  p99    1590.5       377,056 B  sys    0.5
+  parallel       n=3 med    1021.9 µs [   925.2 –   1515.3]  p99    1737.7       316,368 B  sys    1.7
+  serial         n=3 med     872.3 µs [   867.7 –    895.0]  p99     937.5       316,368 B  sys    0.4
+  serial-coh     n=3 med     966.3 µs [   922.8 –    999.0]  p99    1033.3       311,064 B  sys    0.6
+
+stress: sanitize built
+  zgc            n=7 med     927.0 µs [   788.5 –   1612.2]  p99    1736.5       707,112 B  sys   99.4
+  zgc-xms        n=3 med     807.1 µs [   788.0 –    849.0]  p99    1578.5       707,112 B  sys    1.4
+  zgc-pretouch   n=3 med     573.9 µs [   555.8 –   1026.0]  p99     621.0       707,112 B  sys    2.0
+  zgc-coh        n=3 med     804.5 µs [   760.3 –    850.6]  p99    1528.7       606,096 B  sys   31.7
+  g1             n=3 med     517.1 µs [   510.9 –    517.2]  p99     553.4       505,080 B  sys    0.2
+  g1-coh         n=3 med     555.3 µs [   547.0 –    566.0]  p99     612.9       505,080 B  sys    0.2
+  g1-nocoops     n=3 med     503.9 µs [   495.9 –    511.7]  p99     531.8       707,112 B  sys    0.2
+  parallel       n=3 med     575.8 µs [   525.7 –    576.3]  p99     706.9       505,080 B  sys    1.8
+  serial         n=3 med     523.9 µs [   519.5 –    539.3]  p99     628.9       505,080 B  sys    0.2
+  serial-coh     n=3 med     562.1 µs [   545.5 –    563.3]  p99     635.5       505,080 B  sys    0.6
+
+stress: encode built
+  zgc            n=7 med    1701.4 µs [  1643.8 –   2361.2]  p99    3250.6       717,432 B  sys   95.3
+  zgc-xms        n=3 med    1635.0 µs [  1580.1 –   1998.2]  p99    2202.5       717,344 B  sys    1.7
+  zgc-pretouch   n=3 med    1936.4 µs [  1924.2 –   1945.9]  p99    2080.4     1,106,144 B  sys    2.3
+  zgc-coh        n=3 med    1790.0 µs [  1789.8 –   1881.4]  p99    2177.7       847,112 B  sys  104.9
+  g1             n=3 med    1479.6 µs [  1476.8 –   1632.3]  p99    1600.0       651,992 B  sys    1.4
+  g1-coh         n=3 med    1629.7 µs [  1544.8 –   1661.3]  p99    1690.3       781,776 B  sys    1.0
+  g1-nocoops     n=3 med    1531.3 µs [  1429.5 –   1548.3]  p99    1683.3       717,344 B  sys    0.3
+  parallel       n=3 med    1509.4 µs [  1431.5 –   1525.5]  p99    1586.3       651,992 B  sys    0.5
+  serial         n=3 med    1526.1 µs [  1516.1 –   1575.6]  p99    2227.7       781,944 B  sys    0.4
+  serial-coh     n=3 med    1599.5 µs [  1523.0 –   1705.4]  p99    1659.6       651,888 B  sys    0.7
+
+stress: walk-x after gc
+  zgc            n=7 med      76.9 µs [    76.2 –     79.8]  p99      84.9            24 B  sys    0.1
+  zgc-xms        n=3 med      76.2 µs [    76.2 –     81.8]  p99      81.0            24 B  sys    0.1
+  zgc-pretouch   n=3 med      79.8 µs [    76.5 –     83.4]  p99      87.9            24 B  sys    0.1
+  zgc-coh        n=3 med      74.5 µs [    74.1 –     74.8]  p99      80.6            16 B  sys    0.1
+  g1             n=3 med      79.5 µs [    78.8 –     83.8]  p99      89.7            24 B  sys    0.1
+  g1-coh         n=3 med      79.0 µs [    77.7 –     79.5]  p99      86.7            16 B  sys    0.1
+  g1-nocoops     n=3 med      81.3 µs [    80.5 –     81.6]  p99      89.0            24 B  sys    0.0
+  parallel       n=3 med      86.8 µs [    79.9 –     93.3]  p99      99.7            24 B  sys    0.0
+  serial         n=3 med      74.6 µs [    74.5 –     74.8]  p99      81.8            24 B  sys    0.1
+  serial-coh     n=3 med      76.3 µs [    73.8 –     76.4]  p99      81.7            16 B  sys    0.1
+
+stress: walk-5 after gc
+  zgc            n=7 med     225.4 µs [   224.7 –    254.5]  p99     242.8            24 B  sys    0.1
+  zgc-xms        n=3 med     225.6 µs [   223.9 –    235.8]  p99     235.3            24 B  sys    0.3
+  zgc-pretouch   n=3 med     246.0 µs [   225.3 –    248.3]  p99     300.7            24 B  sys    0.7
+  zgc-coh        n=3 med     226.1 µs [   226.0 –    226.1]  p99     235.3            16 B  sys    0.0
+  g1             n=3 med     257.9 µs [   257.8 –    261.9]  p99     282.0            24 B  sys    0.2
+  g1-coh         n=3 med     256.8 µs [   253.6 –    257.2]  p99     273.0            16 B  sys    0.1
+  g1-nocoops     n=3 med     223.5 µs [   223.3 –    240.8]  p99     240.9            24 B  sys    0.1
+  parallel       n=3 med     259.4 µs [   258.3 –    285.0]  p99     271.8            24 B  sys    0.1
+  serial         n=3 med     244.8 µs [   238.7 –    245.1]  p99     255.2            24 B  sys    0.4
+  serial-coh     n=3 med     258.0 µs [   253.7 –    261.3]  p99     273.8            16 B  sys    0.4
+
+stress: copy after gc
+  zgc            n=7 med     202.4 µs [   195.7 –    217.2]  p99     220.2       206,952 B  sys    0.5
+  zgc-xms        n=3 med     202.0 µs [   200.3 –    210.3]  p99     231.6       206,952 B  sys    0.5
+  zgc-pretouch   n=3 med     212.2 µs [   211.5 –    224.7]  p99     232.6       206,952 B  sys    0.7
+  zgc-coh        n=3 med     223.3 µs [   203.3 –    244.0]  p99     264.6       201,496 B  sys    1.4
+  g1             n=3 med     221.1 µs [   220.6 –    238.3]  p99     250.6       114,384 B  sys    0.6
+  g1-coh         n=3 med     225.4 µs [   222.0 –    235.3]  p99     241.7       108,944 B  sys    0.4
+  g1-nocoops     n=3 med     216.5 µs [   215.8 –    220.4]  p99     235.3       206,952 B  sys    0.1
+  parallel       n=3 med     206.7 µs [   198.5 –    221.3]  p99     215.6       114,384 B  sys    0.2
+  serial         n=3 med     197.2 µs [   196.1 –    197.3]  p99     210.1       114,384 B  sys    0.1
+  serial-coh     n=3 med     204.8 µs [   196.1 –    211.6]  p99     228.2       108,944 B  sys    0.5
+
+stress: guard after gc
+  zgc            n=7 med    1068.3 µs [  1010.0 –   1138.8]  p99    1204.5       376,922 B  sys    4.5
+  zgc-xms        n=3 med    1012.0 µs [  1005.6 –   1034.8]  p99    1107.5       376,962 B  sys    0.9
+  zgc-pretouch   n=3 med    1060.6 µs [  1041.6 –   1127.5]  p99    1164.5       376,921 B  sys    3.1
+  zgc-coh        n=3 med    1131.0 µs [  1079.3 –   1152.4]  p99    1228.5       371,091 B  sys    5.9
+  g1             n=3 med     908.9 µs [   906.1 –    987.0]  p99    1228.8       316,302 B  sys    1.5
+  g1-coh         n=3 med     966.9 µs [   957.8 –   1020.2]  p99    1068.7       311,054 B  sys    0.6
+  g1-nocoops     n=3 med     855.5 µs [   848.0 –    946.4]  p99    1150.1       376,924 B  sys    1.9
+  parallel       n=3 med     966.9 µs [   888.1 –   1022.4]  p99    1108.3       316,263 B  sys    1.6
+  serial         n=3 med     886.7 µs [   867.5 –    964.6]  p99     968.0       316,270 B  sys    1.5
+  serial-coh     n=3 med     966.0 µs [   960.3 –    998.0]  p99    1058.5       310,939 B  sys    0.6
+
+stress: sanitize after gc
+  zgc            n=7 med     610.0 µs [   553.0 –    678.3]  p99     714.0       707,112 B  sys   17.1
+  zgc-xms        n=3 med     554.6 µs [   554.2 –    589.4]  p99     631.6       707,112 B  sys    2.4
+  zgc-pretouch   n=3 med     591.2 µs [   573.3 –    603.4]  p99     662.8       707,112 B  sys    3.5
+  zgc-coh        n=3 med     590.4 µs [   586.7 –    848.3]  p99     640.8       606,096 B  sys    2.1
+  g1             n=3 med     515.5 µs [   515.3 –    520.0]  p99     553.8       505,080 B  sys    0.2
+  g1-coh         n=3 med     556.8 µs [   547.2 –    561.5]  p99     603.5       505,080 B  sys    0.2
+  g1-nocoops     n=3 med     518.5 µs [   510.8 –    528.4]  p99     560.7       707,112 B  sys    1.2
+  parallel       n=3 med     550.3 µs [   525.7 –    581.8]  p99     663.4       505,080 B  sys    1.0
+  serial         n=3 med     536.3 µs [   516.8 –    542.2]  p99     605.8       505,080 B  sys    0.8
+  serial-coh     n=3 med     571.8 µs [   543.9 –    592.3]  p99     649.3       505,080 B  sys    0.3
+
+stress: encode after gc
+  zgc            n=7 med    1761.1 µs [  1653.5 –   1832.5]  p99    2424.7       717,367 B  sys   11.8
+  zgc-xms        n=3 med    1662.8 µs [  1630.1 –   2017.1]  p99    2182.0       717,279 B  sys    1.2
+  zgc-pretouch   n=3 med    1928.9 µs [  1911.2 –   1948.6]  p99    2010.7     1,106,074 B  sys    4.1
+  zgc-coh        n=3 med    1808.8 µs [  1784.2 –   1978.0]  p99    1948.7       847,080 B  sys   13.9
+  g1             n=3 med    1467.9 µs [  1461.0 –   1627.0]  p99    1611.3       651,920 B  sys    0.6
+  g1-coh         n=3 med    1658.6 µs [  1483.6 –   1684.4]  p99    2399.6       781,734 B  sys    1.5
+  g1-nocoops     n=3 med    1538.3 µs [  1482.0 –   1541.9]  p99    1665.4       717,280 B  sys    2.5
+  parallel       n=3 med    1531.7 µs [  1447.3 –   1533.6]  p99    2344.5       651,962 B  sys    1.7
+  serial         n=3 med    1592.0 µs [  1510.7 –   1610.7]  p99    2258.8       781,877 B  sys    2.2
+  serial-coh     n=3 med    1624.1 µs [  1603.6 –   1656.9]  p99    2329.7       651,843 B  sys    2.7
+
+stress: engine path, fresh tick
+  zgc            n=7 med    8125.0 µs [  6257.3 –   9588.5]  p99   14617.7     2,159,418 B  sys  509.9
+  zgc-xms        n=3 med    6699.6 µs [  6137.5 –   7069.8]  p99   11787.6     2,160,657 B  sys   19.0
+  zgc-pretouch   n=3 med    6552.9 µs [  6422.0 –   6901.0]  p99   17148.6     2,547,796 B  sys   30.4
+  zgc-coh        n=3 med    7193.8 µs [  6579.1 –   8185.3]  p99   12015.8     2,159,423 B  sys  680.8
+  g1             n=3 med    5216.5 µs [  5129.5 –   5727.7]  p99    7751.5     1,690,616 B  sys   25.2
+  g1-coh         n=3 med    5303.2 µs [  4965.3 –   5776.1]  p99   14236.0     1,800,153 B  sys   31.6
+  g1-nocoops     n=3 med    6085.5 µs [  5512.0 –   7416.5]  p99   11994.6     2,161,181 B  sys   40.6
+  parallel       n=3 med    5920.2 µs [  5738.1 –   7035.6]  p99    8598.3     1,689,937 B  sys   64.5
+  serial         n=3 med    4783.4 µs [  4746.4 –   6068.9]  p99   11039.5     1,822,839 B  sys   14.7
+  serial-coh     n=3 med    4866.8 µs [  4821.0 –   5667.1]  p99   14838.2     1,672,327 B  sys   12.6
+
+stress: compose, fresh tick
+  zgc            n=7 med     424.8 µs [   321.3 –    558.9]  p99    1327.8       354,584 B  sys   99.8
+  zgc-xms        n=3 med     367.9 µs [   316.5 –    369.3]  p99    1285.8       355,112 B  sys    7.2
+  zgc-pretouch   n=3 med     339.8 µs [   325.2 –    377.1]  p99     939.1       354,104 B  sys    5.5
+  zgc-coh        n=3 med     389.0 µs [   349.1 –    701.8]  p99    1267.8       332,528 B  sys  126.8
+  g1             n=3 med     321.0 µs [   318.1 –    323.3]  p99     427.9       214,264 B  sys   11.9
+  g1-coh         n=3 med     342.3 µs [   310.9 –    378.9]  p99     548.5       200,024 B  sys   15.2
+  g1-nocoops     n=3 med     347.5 µs [   336.8 –    348.3]  p99     533.3       356,504 B  sys   12.8
+  parallel       n=3 med     326.5 µs [   294.0 –    330.9]  p99    1034.1       214,264 B  sys   30.3
+  serial         n=3 med     291.1 µs [   290.8 –    294.3]  p99     359.0       217,352 B  sys    7.6
+  serial-coh     n=3 med     302.7 µs [   284.8 –    318.8]  p99     409.2       201,464 B  sys    7.5
+
+small: walk-x
+  zgc            n=7 med       7.8 µs [     7.3 –      8.1]  p99       8.2            24 B  sys    0.0
+  zgc-xms        n=3 med       8.0 µs [     8.0 –      8.2]  p99      20.6            24 B  sys    0.0
+  zgc-pretouch   n=3 med       8.0 µs [     8.0 –      8.1]  p99      10.4            24 B  sys    0.0
+  zgc-coh        n=3 med       7.3 µs [     7.3 –      7.9]  p99       7.8            16 B  sys    0.0
+  g1             n=3 med       7.8 µs [     7.8 –      7.9]  p99       8.0            24 B  sys    0.0
+  g1-coh         n=3 med       7.6 µs [     7.5 –      7.6]  p99      21.3            16 B  sys    0.1
+  g1-nocoops     n=3 med       7.8 µs [     7.7 –      7.8]  p99      17.1            24 B  sys    0.0
+  parallel       n=3 med       7.8 µs [     7.7 –      7.9]  p99       8.1            24 B  sys    0.0
+  serial         n=3 med       7.8 µs [     7.3 –      7.9]  p99       8.0            24 B  sys    0.0
+  serial-coh     n=3 med       7.7 µs [     7.6 –      7.8]  p99       8.2            16 B  sys    0.0
+
+small: walk-5
+  zgc            n=7 med      22.0 µs [    21.6 –     24.3]  p99      24.0            24 B  sys    0.0
+  zgc-xms        n=3 med      22.8 µs [    21.5 –     23.0]  p99      25.8            24 B  sys    0.0
+  zgc-pretouch   n=3 med      22.5 µs [    20.3 –     23.6]  p99      23.5            24 B  sys    0.1
+  zgc-coh        n=3 med      23.3 µs [    21.8 –     23.6]  p99      26.2            16 B  sys    0.0
+  g1             n=3 med      23.4 µs [    23.3 –     24.2]  p99      24.8            24 B  sys    0.0
+  g1-coh         n=3 med      25.9 µs [    23.9 –     25.9]  p99      27.0            16 B  sys    0.0
+  g1-nocoops     n=3 med      22.4 µs [    22.0 –     23.3]  p99      56.8            24 B  sys    0.0
+  parallel       n=3 med      23.6 µs [    23.5 –     24.4]  p99      25.8            24 B  sys    0.1
+  serial         n=3 med      23.7 µs [    23.6 –     23.8]  p99      25.0            24 B  sys    0.0
+  serial-coh     n=3 med      24.9 µs [    24.4 –     25.4]  p99      25.8            16 B  sys    0.0
+
+small: copy
+  zgc            n=7 med      19.4 µs [    18.9 –     20.7]  p99      25.9        20,296 B  sys    0.6
+  zgc-xms        n=3 med      19.8 µs [    19.1 –     20.0]  p99      23.0        20,296 B  sys    0.1
+  zgc-pretouch   n=3 med      20.1 µs [    19.9 –     21.5]  p99      26.0        20,296 B  sys    0.1
+  zgc-coh        n=3 med      21.3 µs [    20.7 –     25.5]  p99      30.7        19,752 B  sys    0.5
+  g1             n=3 med      20.4 µs [    20.3 –     20.8]  p99      22.0        11,232 B  sys    0.0
+  g1-coh         n=3 med      21.8 µs [    20.5 –     22.0]  p99      26.4        10,704 B  sys    0.0
+  g1-nocoops     n=3 med      22.1 µs [    21.2 –     23.0]  p99      35.0        20,296 B  sys    0.1
+  parallel       n=3 med      19.2 µs [    18.7 –     19.6]  p99      21.8        11,232 B  sys    0.1
+  serial         n=3 med      18.6 µs [    18.5 –     18.6]  p99      19.8        11,232 B  sys    0.0
+  serial-coh     n=3 med      19.2 µs [    18.5 –     20.1]  p99      21.2        10,704 B  sys    0.0
+
+small: guard
+  zgc            n=7 med     103.7 µs [    97.0 –    108.3]  p99     130.9        40,616 B  sys    2.0
+  zgc-xms        n=3 med      96.8 µs [    96.7 –    101.3]  p99     104.1        40,616 B  sys    0.1
+  zgc-pretouch   n=3 med     100.1 µs [    99.0 –    105.4]  p99     108.6        40,616 B  sys    0.1
+  zgc-coh        n=3 med     107.6 µs [   103.8 –    120.0]  p99     125.4        39,800 B  sys    3.5
+  g1             n=3 med      86.6 µs [    86.5 –     91.4]  p99      96.8        32,920 B  sys    0.2
+  g1-coh         n=3 med      98.1 µs [    93.6 –     98.4]  p99     118.6        32,304 B  sys    0.2
+  g1-nocoops     n=3 med      84.8 µs [    84.6 –     85.7]  p99      98.2        40,616 B  sys    0.1
+  parallel       n=3 med      85.2 µs [    84.8 –     90.9]  p99      88.4        32,880 B  sys    0.0
+  serial         n=3 med      85.8 µs [    84.3 –     86.3]  p99      93.6        32,792 B  sys    0.0
+  serial-coh     n=3 med      92.3 µs [    91.8 –     95.0]  p99     103.3        32,184 B  sys    0.1
+
+loads (run starts and parts), and noisy runs left out (load > 8):
+  zgc            4.06 – 7.34  noisy: none
+  zgc-xms        4.23 – 5.63  noisy: none
+  zgc-pretouch   4.07 – 8.62  noisy: 3b (8.6)
+  zgc-coh        3.44 – 8.04  noisy: 3a (8.0)
+  g1             3.65 – 8.18  noisy: 3a (8.2)
+  g1-coh         3.74 – 7.34  noisy: none
+  g1-nocoops     4.07 – 7.43  noisy: none
+  parallel       4.83 – 6.63  noisy: none
+  serial         3.44 – 8.96  noisy: 3a (9.0)
+  serial-coh     4.12 – 6.98  noisy: none

@@ -1,5 +1,5 @@
 (ns laser-show.output.lsps
-  "LSPS v1, the Laser Show Point Stream (plans/2026-11-19-output-drivers/01
+  "LSPS v1, the Laser Show Point Stream (plans/2026-11-19-output-drivers/01@639000ae
    §3, docs/OUTPUT_DRIVERS.md): our own one-way UDP point protocol, and the
    built-in :lsps output driver that speaks it. It is meant for bridges (a
    separate program that drives the hardware) and as the reference driver

@@ -14,6 +14,7 @@
    :timeline/apply-op on release."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
+            [clojure.string :as str]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
@@ -22,19 +23,25 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.quantize :as quantize]
+            [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
             [laser-show.views.components.visual-editors.timeline.device-chain :as device-chain]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
             [laser-show.views.components.visual-editors.timeline.header :as header]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Label]
-           [javafx.scene.input Dragboard KeyCode MouseButton MouseEvent ScrollEvent]
+           [javafx.scene.input DragEvent KeyCode MouseButton MouseEvent ScrollEvent]
            [javafx.scene.layout HBox Region]
            [javafx.scene.paint Color]
            [javafx.scene.text TextAlignment]))
@@ -87,6 +94,7 @@
             :when (and (< y height) (> (+ y (:h r)) ruler-h))]
       (.setFill gc (cond
                      (= :folder (:kind r)) cc/tl-lane-folder
+                     (= :take (:kind r)) cc/tl-take-lane
                      (odd? i) cc/tl-lane-alt
                      :else cc/tl-lane))
       (.fillRect gc 0 y width (:h r))
@@ -129,17 +137,53 @@
       (recur (+ i 6.0))))
   (.restore gc))
 
+(defn- draw-outline!
+  [^GraphicsContext gc x y w h {:keys [selected? hover?]}]
+  (cond
+    selected? (do (.setStroke gc cc/tl-selection)
+                  (.setLineWidth gc 2.0)
+                  (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2)))
+    hover? (do (.setStroke gc cc/tl-hover)
+               (.setLineWidth gc 1.0)
+               (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
+
 (defn- draw-clip!
-  [^GraphicsContext gc view r clip {:keys [selected? hover? dimmed? color]}]
+  "A clip's body, its comp regions (regions, [[a b] …] beats) bright, its
+   name; the part before its origin (a negative offset) hollow, as it
+   draws nothing there; an :automation item's curve over it."
+  [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (cc/color (or color "#808080"))
-        body (cond-> (cc/with-alpha base (if dimmed? 0.30 0.75))
-               selected? (.brighter))
-        top (if dimmed? (cc/with-alpha base 0.45) base)]
+        body (cc/with-alpha base (if dimmed? 0.30 0.75))
+        body (if (:selected? opts) (.brighter body) body)
+        bright (cc/with-alpha base 0.75)
+        top (if dimmed? (cc/with-alpha base 0.45) base)
+        offset (double (or (:timeline/offset clip) 0.0))
+        hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
     (.setFill gc body)
-    (.fillRect gc x y w h)
+    (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)
+    (when (pos? hollow-w)
+      (.setStroke gc top)
+      (.setLineWidth gc 1.0)
+      (.setLineDashes gc (double-array [3.0 3.0]))
+      (.strokeRect gc (crisp x) (crisp y) (dec hollow-w) (dec h))
+      (.setLineDashes gc (double-array 0)))
+    (doseq [[a b] regions
+            :let [x0 (max (double x) (layout/beat->x view a))
+                  x1 (min (+ (double x) (double w)) (layout/beat->x view b))]
+            :when (> x1 x0)]
+      (.setFill gc bright)
+      (.fillRect gc x0 y (- x1 x0) h)
+      (.setFill gc cc/tl-comp-highlight)
+      (.fillRect gc x0 (- (+ y h) 2) (- x1 x0) 2))
     (.setFill gc top)
     (.fillRect gc x y w 2)
+    (when (= :automation (:type clip))
+      (let [pts (layout/automation-points view r clip)]
+        (when (seq pts)
+          (.setStroke gc cc/tl-curve)
+          (.setLineWidth gc 1.5)
+          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts)))))
     (when (> w 24)
       (.save gc)
       (.beginPath gc)
@@ -157,18 +201,41 @@
         (.setTextAlign gc TextAlignment/RIGHT)
         (.fillText gc (str "fx " (count n)) (+ x w -6) (+ y (/ h 2.0) 4)))
       (.restore gc))
-    (cond
-      selected? (do (.setStroke gc cc/tl-selection)
-                    (.setLineWidth gc 2.0)
-                    (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2)))
-      hover? (do (.setStroke gc cc/tl-hover)
-                 (.setLineWidth gc 1.0)
-                 (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))))))
+    ;; A recorded clip that can reach the audience now (Q-R9): a red
+    ;; corner, whatever else marks it
+    (when audience?
+      (.setFill gc cc/tl-record-mark)
+      (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
+    (draw-outline! gc x y w h opts)))
+
+(defn- draw-mark!
+  "A press: a tick at its start."
+  [^GraphicsContext gc view r item {:keys [dimmed? color] :as opts}]
+  (let [[x y w h] (layout/mark-rect view r item)]
+    (.setFill gc (cc/with-alpha (if color (cc/color color) cc/tl-text-muted) (if dimmed? 0.45 1.0)))
+    (.fillRect gc x y w h)
+    (.setFill gc cc/tl-mark)
+    (.fillRect gc (+ x (/ (double w) 2.0) -0.5) y 1.0 h)
+    (draw-outline! gc x y w h opts)))
+
+(defn- draw-blackout!
+  "A recorded BLACKOUT: a dark band over its window."
+  [^GraphicsContext gc view r item opts]
+  (let [[x y w h] (layout/clip-rect view r item)]
+    (.setFill gc cc/tl-blackout)
+    (.fillRect gc x y w h)
+    (.setStroke gc cc/tl-mark)
+    (.setLineWidth gc 1.0)
+    (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))
+    (draw-outline! gc x y w h opts)))
 
 (defn- draw-overlaps!
-  "Hatch spans where clips on the same track row overlap (they all play)."
+  "Hatch spans where clips on the same track row overlap (they all play).
+   A press sits on the clip it started, a curve or a blackout over the
+   light: their overlaps aren't two clips playing at once."
   [^GraphicsContext gc view r clips]
-  (let [spans (->> clips
+  (let [clips (remove #(contains? takes/no-own-light-types (:type %)) clips)
+        spans (->> clips
                    (keep (fn [c] (when-let [e (model/clip-end c)] [(double (model/clip-start c)) e])))
                    (sort-by first)
                    vec)
@@ -181,10 +248,53 @@
       (let [x0 (layout/beat->x view s) x1 (layout/beat->x view e)]
         (draw-hatch! gc x0 y (- x1 x0) h)))))
 
-(defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id]} width height]
+(defn- range-row?
+  "Is sel ({:track-id :take-id :start :end}, a range) on row r: a track
+   row's main lane, or a take row's lane?"
+  [sel r]
+  (and sel
+       (= (:track-id sel) (if (= :take (:kind r)) (:track-id r) (:id r)))
+       (case (:kind r)
+         :track (nil? (:take-id sel))
+         :take (= (:take-id sel) (:take-id r))
+         false)))
+
+(defn- draw-range!
+  [^GraphicsContext gc view r {:keys [start end]}]
+  (let [x0 (layout/beat->x view start)
+        x1 (layout/beat->x view end)
+        y (layout/row-y view r)]
+    (.setFill gc cc/tl-range)
+    (.fillRect gc x0 y (- x1 x0) (:h r))
+    (.setStroke gc cc/tl-marquee-stroke)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc (crisp x0) y (crisp x0) (+ y (:h r)))
+    (.strokeLine gc (crisp x1) y (crisp x1) (+ y (:h r)))))
+
+(defonce ^:private comp-regions-cache
+  ;; [items track-ids regions]: the last show drawn, so a redraw that
+  ;; changed no item (a hover, a scroll) doesn't walk the items again
+  (atom nil))
+
+(defn- comp-regions-of
+  "{track-id (takes/comp-regions items track-id)} for track-ids, kept
+   while items is the same vector (identical?)."
+  [items track-ids]
+  (let [[i ts r] @comp-regions-cache]
+    (if (and (identical? i items) (= ts track-ids))
+      r
+      (let [r (into {} (map (fn [t] [t (takes/comp-regions items t)])) track-ids)]
+        (reset! comp-regions-cache [items track-ids r])
+        r))))
+
+(defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
+                                                audition cue] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
-        visible? (fn [c] (and (< (double (or (model/clip-start c) 0.0)) b1)
-                              (> (double (or (model/clip-end c) 0.0)) b0)))]
+        ;; A mark's tick reaches half its width before its start
+        half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
+        visible? (fn [c] (and (< (- (double (or (model/clip-start c) 0.0)) half-mark) b1)
+                              (> (+ (double (or (model/clip-end c) (model/clip-start c) 0.0)) half-mark) b0)))
+        regions (comp-regions-of (:items cue) (into #{} (keep #(when (= :take (:kind %)) (:track-id %))) rows))]
     (.save gc)
     (.beginPath gc)
     (.rect gc 0 (:ruler-h m) width (- height (:ruler-h m)))
@@ -198,14 +308,28 @@
                 :let [[x cy w h] (layout/clip-rect view r c)]]
           (.setFill gc (cc/color (get colors (:track-id c) "#808080") 0.45))
           (.fillRect gc x cy w h))
-        (let [clips (layout/clip-draw-order r selection)]
-          (doseq [c clips :when (visible? c)]
-            (draw-clip! gc view r c {:selected? (contains? selection (:id c))
-                                     :hover? (= hover-id (:id c))
-                                     :dimmed? (or (false? (:enabled? c))
-                                                  (contains? muted-track-ids (:track-id c)))
-                                     :color (:color r)}))
-          (draw-overlaps! gc view r (filter visible? (:clips r))))))
+        (let [lane? (= :take (:kind r))
+              track-id (if lane? (:track-id r) (:id r))
+              auditioned (get audition track-id)
+              lane-dim? (if lane? (not= auditioned (:take-id r)) (some? auditioned))
+              lane-regions (when lane? (get-in regions [track-id (:take-id r)]))
+              clips (layout/clip-draw-order r selection)]
+          (doseq [c clips :when (visible? c)
+                  :let [opts {:selected? (contains? selection (:id c))
+                              :hover? (= hover-id (:id c))
+                              :dimmed? (or lane-dim?
+                                           (false? (:enabled? c))
+                                           (contains? muted-track-ids (:track-id c)))
+                              :color (:color r)
+                              :audience? (contains? audience-ids (:id c))
+                              :regions lane-regions}]]
+            (case (:type c)
+              :press (draw-mark! gc view r c opts)
+              :blackout (draw-blackout! gc view r c opts)
+              (draw-clip! gc view r c opts)))
+          (draw-overlaps! gc view r (filter visible? (:clips r)))
+          (when (range-row? sel-range r)
+            (draw-range! gc view r sel-range)))))
     (.restore gc)))
 
 (defn- draw-ruler! [^GraphicsContext gc {:keys [view cue]} ticks width]
@@ -361,30 +485,48 @@
 (defn- hit [value x y]
   (layout/hit-test (:rows value) (:cue value) (:view value) x y (:selection value)))
 
+(defn- row-track-id
+  "The track a row's lane is on: a take row's :track-id, else its :id."
+  [r]
+  (if (= :take (:kind r)) (:track-id r) (:id r)))
+
+(defn- main-range-on
+  "The canvas's main-lane range when it is on track-id, else nil."
+  [value track-id]
+  (let [r (:range value)]
+    (when (and r track-id (nil? (:take-id r)) (= (:track-id r) track-id)) r)))
+
 (defn- on-press
   "Start a gesture, or (ruler) move the cursor. Clicking a clip selects it
    (Shift adds, Ctrl/Cmd toggles); pressing an empty lane clears the
-   selection (unless a modifier is held) and selects that track."
+   selection (unless a modifier is held) and selects that track. A press
+   that starts a range (a take row's background, Alt on a track row) only
+   selects the row's track: the release decides the rest."
   [mx my button value {:keys [modifiers]}]
   (when (= button MouseButton/PRIMARY)
-    (let [{:keys [col row view]} value
+    (let [{:keys [show-id view]} value
           h (hit value mx my)
           pointer (assoc modifiers :x mx :y my)
           g (gesture/start h pointer (:cue value) (gesture-view value))
           beat (max 0.0 (layout/x->beat view mx))
           select-track (when-let [r (:row h)]
-                         {:event/type :timeline/select-track :col col :row row :track-id (:id r)})
-          events (case (:type h)
-                   :clip (cond-> []
-                           (:press-select g) (conj (assoc (:press-select g) :event/type :timeline/select-items :col col :row row))
-                           select-track (conj select-track))
-                   (:loop :end) []
-                   :ruler [{:event/type :timeline/seek :col col :row row :beat beat}]
-                   (cond-> []
-                     (not (or (:shift? modifiers) (:shortcut? modifiers)))
-                     (conj {:event/type :timeline/clear-selection :col col :row row})
-                     true (conj {:event/type :timeline/set-cursor-beat :col col :row row :beat beat})
-                     select-track (conj select-track)))]
+                         {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
+          events (cond
+                   (= :range (:kind g)) (cond-> [] select-track (conj select-track))
+                   ;; Its release may comp this take into the range: keep it
+                   (main-range-on value (get-in g [:lane :track-id])) (cond-> [] select-track (conj select-track))
+                   :else
+                   (case (:type h)
+                     :clip (cond-> []
+                             (:press-select g) (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id))
+                             select-track (conj select-track))
+                     (:loop :end) []
+                     :ruler [{:event/type :timeline/seek :show-id show-id :beat beat}]
+                     (cond-> []
+                       (not (or (:shift? modifiers) (:shortcut? modifiers)))
+                       (conj {:event/type :timeline/clear-selection :show-id show-id})
+                       true (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat beat})
+                       select-track (conj select-track))))]
       (cond-> {:dispatch events}
         g (assoc :drag-start true
                  :drag-id (or (:clip-id g) (:kind g))
@@ -396,14 +538,32 @@
       {:drag-updates {:gesture g}
        :preview-value (preview-value value g)})))
 
-(defn- on-release [value {:keys [gesture]}]
-  (let [{:keys [col row]} value
-        {:keys [op select select-track seek]} (gesture/finish gesture)]
+(defn- on-release
+  "Commit the gesture. A click on a take row, its background or a clip on
+   it, comps that take into the track's main-lane range when it has one
+   (Live 21.6); else a click on its background clears the selection and
+   moves the cursor, as a press on a lane does, and one on a clip selects
+   it, as on any row."
+  [value {:keys [gesture]}]
+  (let [{:keys [show-id]} value
+        {:keys [op select select-track seek select-range lane-click clip-lane-click]} (gesture/finish gesture)
+        main-range (main-range-on value (:track-id lane-click))
+        clip-comp (when (main-range-on value (:track-id clip-lane-click)) clip-lane-click)]
     {:dispatch (cond-> []
-                 seek (conj {:event/type :timeline/seek :col col :row row :beat seek})
-                 op (conj {:event/type :timeline/apply-op :col col :row row :op op})
-                 select (conj (assoc select :event/type :timeline/select-items :col col :row row))
-                 select-track (conj {:event/type :timeline/select-track :col col :row row :track-id select-track}))}))
+                 seek (conj {:event/type :timeline/seek :show-id show-id :beat seek})
+                 op (conj {:event/type :timeline/apply-op :show-id show-id :op op})
+                 (and select (not clip-comp)) (conj (assoc select :event/type :timeline/select-items :show-id show-id))
+                 select-track (conj {:event/type :timeline/select-track :show-id show-id :track-id select-track})
+                 select-range (conj (assoc select-range :event/type :timeline/select-range :show-id show-id))
+                 (and lane-click main-range)
+                 (conj {:event/type :timeline/comp-take-into-range :show-id show-id
+                        :track-id (:track-id lane-click) :take-id (:take-id lane-click)})
+                 clip-comp
+                 (conj {:event/type :timeline/comp-take-into-range :show-id show-id
+                        :track-id (:track-id clip-comp) :take-id (:take-id clip-comp)})
+                 (and lane-click (not main-range))
+                 (into [{:event/type :timeline/clear-selection :show-id show-id}
+                        {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat lane-click)}]))}))
 
 (defn- on-hover [mx my value _]
   (let [h (hit value mx my)]
@@ -414,43 +574,120 @@
                :ruler "hand"
                "default")}))
 
+(defn- clip-menu-items
+  "The clip menu's entries for the clip hit names: data, so commands that
+   need the clip or its row can join them. ids are the clips the menu acts
+   on (the selection after its press): Split at Cursor splits them at the
+   cursor; on a lane item, Copy to Main Lane comps its take over the
+   item's extent."
+  [{:keys [show-id cursor-beat]} hit ids]
+  (let [{:keys [clip row]} hit]
+    (cond-> [{:id :timeline-clip-quantize
+              :text (str "Quantize (" (shortcuts/shortcut-text :u) ")")
+              :event {:event/type :timeline/quantize-selection :show-id show-id}}
+             {:id :timeline-clip-quantize-settings
+              :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
+              :event {:event/type :timeline/open-quantize-settings}}
+             :separator
+             {:id :timeline-clip-split
+              :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
+              :event {:event/type :timeline/apply-op :show-id show-id
+                      :op {:op :split-clips :clip-ids (set ids) :at (or cursor-beat 0.0) :snap? false}}}]
+      (and (= :take (:kind row)) (model/clip-end clip))
+      (conj {:id :timeline-clip-copy-to-main
+             :text "Copy to Main Lane"
+             :event {:event/type :timeline/apply-op :show-id show-id
+                     :op {:op :comp :track-id (:track-id row) :take-id (:take-id row)
+                          :start (model/clip-start clip) :end (model/clip-end clip)}}})
+      true
+      (conj :separator
+            {:id :timeline-clip-delete
+             :text "Delete"
+             :event {:event/type :timeline/delete-selection :show-id show-id}}))))
+
+(defn- on-context-menu
+  "On a clip: the selection a primary press with no modifiers makes (the
+   clip alone, unless it's already selected), then the clip menu. Off a
+   clip, no menu."
+  [mx my value _]
+  (let [{:keys [show-id selection]} value
+        h (hit value mx my)]
+    (when (= :clip (:type h))
+      (let [g (gesture/start h {:x mx :y my} (:cue value) (gesture-view value))
+            ids (if-let [ps (:press-select g)] (set (:ids ps)) (or selection #{}))]
+        {:dispatch (cond-> []
+                     (:press-select g)
+                     (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id)))
+         :menu-id :timeline-clip-menu
+         :menu (clip-menu-items value h ids)}))))
+
 (defn- on-key
   "Space plays/pauses. Escape cancels a drag (or clears the selection), Delete/Backspace delete
    the selection, arrows nudge (Shift = 1/4 beat), Ctrl/Cmd+D duplicates,
-   Ctrl/Cmd+A selects every clip."
+   Ctrl/Cmd+A selects every clip the rows show (layout/visible-item-ids),
+   so a hidden take lane's items aren't; Ctrl/Cmd+U quantizes the
+   selection and Shift+Ctrl/Cmd+U opens Quantize Settings. Ctrl/Cmd+E
+   splits the selection at the cursor; with a range, Ctrl/Cmd+Down and Up
+   comp the next or the previous take into it, and Enter (claimed) comps a
+   lane's range onto the main lane."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
-  (let [{:keys [col row selection cue]} value
+  (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
         shortcut? (:shortcut? modifiers)]
     (cond
       (= key-code KeyCode/SPACE)
-      {:dispatch {:event/type :timeline/toggle-play :col col :row row} :consumed? true}
+      {:dispatch {:event/type :timeline/toggle-play :show-id show-id} :consumed? true}
 
       (= key-code KeyCode/ESCAPE)
       (if dragging?
         {:cancel-drag? true :consumed? true}
-        {:dispatch {:event/type :timeline/clear-selection :col col :row row} :consumed? true})
+        {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
 
       (and shortcut? (= key-code KeyCode/D))
       (when (seq selection)
-        {:dispatch {:event/type :timeline/apply-op :col col :row row
+        {:dispatch {:event/type :timeline/apply-op :show-id show-id
                     :op {:op :duplicate-clips :clip-ids selection}}
          :consumed? true})
 
+      (and shortcut? (= key-code KeyCode/U))
+      (cond
+        shift? {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}
+        ;; The drag's release commits its own op over the clips' old starts
+        dragging? {:consumed? true}
+        :else {:dispatch {:event/type :timeline/quantize-selection :show-id show-id} :consumed? true})
+
+      (and shortcut? (= key-code KeyCode/E))
+      (when (seq selection)
+        {:dispatch {:event/type :timeline/apply-op :show-id show-id
+                    :op {:op :split-clips :clip-ids selection :at (or cursor-beat 0.0) :snap? false}}
+         :consumed? true})
+
+      (and shortcut? (or (= key-code KeyCode/DOWN) (= key-code KeyCode/UP)))
+      (when sel-range
+        {:dispatch {:event/type :timeline/swap-take :show-id show-id
+                    :direction (if (= key-code KeyCode/DOWN) :next :prev)}
+         :consumed? true})
+
+      (= key-code KeyCode/ENTER)
+      (cond-> {:consumed? true}
+        (:take-id sel-range) (assoc :dispatch {:event/type :timeline/comp-range :show-id show-id}))
+
       (and shortcut? (= key-code KeyCode/A))
-      {:dispatch {:event/type :timeline/select-items :col col :row row
-                  :ids (mapv :id (:items cue)) :mode :replace}
+      {:dispatch {:event/type :timeline/select-items :show-id show-id
+                  :ids (let [shown (layout/visible-item-ids rows)]
+                         (into [] (comp (map :id) (filter shown)) (:items cue)))
+                  :mode :replace}
        :consumed? true}
 
       (or (= key-code KeyCode/DELETE) (= key-code KeyCode/BACK_SPACE))
-      {:dispatch {:event/type :timeline/delete-selection :col col :row row} :consumed? true}
+      {:dispatch {:event/type :timeline/delete-selection :show-id show-id} :consumed? true}
 
       (= key-code KeyCode/LEFT)
-      {:dispatch {:event/type :timeline/nudge-selection :col col :row row
+      {:dispatch {:event/type :timeline/nudge-selection :show-id show-id
                   :delta-beats (if shift? -0.25 -1.0)}
        :consumed? true}
 
       (= key-code KeyCode/RIGHT)
-      {:dispatch {:event/type :timeline/nudge-selection :col col :row row
+      {:dispatch {:event/type :timeline/nudge-selection :show-id show-id
                   :delta-beats (if shift? 0.25 1.0)}
        :consumed? true}
 
@@ -463,26 +700,27 @@
 
 
 (defn- drop-at
-  "The browser drop at canvas (x, y): {:event :preview} or nil."
-  [^Dragboard db value x y]
-  (when-let [payload (dd/read-payload db :bank-item drop/valid-payload?)]
+  "The browser drop at canvas (x, y) of the drag event e: {:event :preview}
+   or nil."
+  [^DragEvent e value x y]
+  (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (drop/drop-target payload
                       (assoc (hit value x y) :beat (layout/x->beat (:view value) x))
-                      {:col (:col value) :row (:row value)
+                      {:show-id (:show-id value)
                        :tracks (get-in value [:cue :tracks] [])
                        :snap (:snap value)})))
 
 ;; DnD takes over the mouse, so the hover state is cleared too (R1)
-(defn- on-drop-over [x y db value _]
-  (let [t (drop-at db value x y)]
+(defn- on-drop-over [x y e value _]
+  (let [t (drop-at e value x y)]
     {:accept? (some? t)
      :drag-updates {:drop-preview (:preview t) :hover-id nil}}))
 
 (defn- on-drop-exit [_ _]
   {:drag-updates {:drop-preview nil :hover-id nil}})
 
-(defn- on-drop [x y db value _]
-  {:dispatch (:event (drop-at db value x y))
+(defn- on-drop [x y e value _]
+  {:dispatch (:event (drop-at e value x y))
    :drag-updates {:drop-preview nil :hover-id nil}})
 
 
@@ -536,11 +774,11 @@
 
 (defn- redraw-overlay!
   "The overlay from the show clock's tick (clock-view, on the FX thread): the
-   cursor, the cue's playhead, and a page flip while following. It draws only
+   cursor, the show's playhead, and a page flip while following. It draws only
    when the playhead or the view moved, so a stopped or paused cue leaves the
    canvas alone."
-  [^Canvas canvas snapshot {:keys [col row view cursor-beat] :as data}]
-  (let [playhead (show-time/cue-beats snapshot [col row])
+  [^Canvas canvas snapshot {:keys [show-id view cursor-beat] :as data}]
+  (let [playhead (show-time/cue-beats snapshot (shows/play-key show-id))
         drawn [playhead view cursor-beat]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
@@ -551,7 +789,7 @@
 (defn- overlay-canvas
   "Mouse-transparent canvas over the lanes. It draws the show clock's newest
    tick itself, so playback redraws two lines, not the timeline."
-  [{:keys [col row view cursor-beat follow? swap-state]}]
+  [{:keys [show-id view cursor-beat follow? swap-state]}]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-overlay!
    :desc {:fx/type :canvas
@@ -560,7 +798,7 @@
           :mouse-transparent true
           :width (:width view)
           :height (:height view)
-          :user-data {:col col :row row :view view :cursor-beat cursor-beat
+          :user-data {:show-id show-id :view view :cursor-beat cursor-beat
                       :follow? follow? :swap-state swap-state}}})
 
 
@@ -593,13 +831,24 @@
     [(bar-beat-sub pos)
      (str (when approx? "≈") (tc/format-tc (tc/seconds->tc seconds (tc/cue-fps cue))))]))
 
+(defn- count-in-text
+  "Record's count-in as negative bars (recording/count-in-label), from the
+   tick's beats, while the tick's recording session counts in for show-id;
+   else nil."
+  [snapshot show-id]
+  (let [{:keys [state count-in-at key global-beats]} (:recording snapshot)]
+    (when (and (= :count-in state) (number? count-in-at) (number? global-beats) (= key (shows/play-key show-id)))
+      (recording/count-in-label (- (double count-in-at) (double global-beats))))))
+
 (defn- redraw-readout!
   "The readout's labels from the show clock's tick (clock-view): the
    playhead's position while the tick has one for the cue, else the
-   cursor's, which is also what cljfx renders."
-  [^HBox box snapshot {:keys [col row cue cursor-beat global-bpm]}]
-  (let [pos (or (show-time/cue-beats snapshot [col row]) cursor-beat 0.0)
+   cursor's, which is also what cljfx renders; Record's count-in as
+   negative bars while it counts in."
+  [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm]}]
+  (let [pos (or (show-time/cue-beats snapshot (shows/play-key show-id)) cursor-beat 0.0)
         [bbs timecode] (readout-texts cue pos global-bpm)
+        bbs (or (count-in-text snapshot show-id) bbs)
         children (.getChildren box)
         ^Label bbs-label (.get children 0)
         ^Label tc-label (.get children 1)]
@@ -612,7 +861,7 @@
   "Position readout: bar.beat.sub and show timecode, from the playhead while
    playing, else the cursor. It follows the show clock's newest tick itself,
    so playback changes two labels, not the toolbar."
-  [{:keys [col row cue cursor-beat global-bpm]}]
+  [{:keys [show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue (or cursor-beat 0.0) global-bpm)
         approx? (nil? (:timeline/tempo-bpm cue))]
     {:fx/type clock-view/ext-clock-redraw
@@ -620,7 +869,7 @@
      :desc {:fx/type :h-box
             :alignment :center-left
             :spacing 6
-            :user-data {:col col :row row :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
+            :user-data {:show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
             :children [{:fx/type :label
                         :id "timeline-readout"
                         :style-class "tl-readout"
@@ -669,15 +918,64 @@
                        :freewheel "MIDI timecode dropped out: carrying on at the last speed"
                        "No MIDI timecode coming in")}}))
 
+(def ^:private record-quantization-choices
+  "Record Quantization's grids: Off (nil), then Quantize's from 1/4 down
+   (PR-Q §4 Q4)."
+  (into [{:label "Off" :beats nil}]
+        (remove #(#{"1 bar" "1/2"} (:label %)))
+        quantize/grid-choices))
+
+(defn- record-quantization-menu
+  "Record Quantization ▸: the grid each recorded pass is quantized to, as
+   its own undo step after the take (PR-Q Q-1), or Off."
+  [record]
+  {:fx/type :menu
+   :id "timeline-record-quantization"
+   :text "Record Quantization"
+   :items (mapv (fn [{:keys [label beats]}]
+                  {:fx/type :radio-menu-item
+                   :id (str "timeline-record-quantization-" (if beats (str/replace label "/" "-") "off"))
+                   :text label
+                   :selected (if beats
+                               (and (number? record) (< (Math/abs (- (double record) (double beats))) 1e-9))
+                               (nil? record))
+                   :on-action {:event/type :timeline/set-quantize :record beats}})
+                record-quantization-choices)})
+
+(defn- quantize-menu
+  "Quantize and its settings, then Record Quantization. The texts name ⌘U
+   and ⇧⌘U without an accelerator: the lane canvas's on-key is the chords'
+   one handler."
+  [show-id selection-count record]
+  {:fx/type :menu-button
+   :id "timeline-quantize-menu"
+   :style-class ["menu-button" "tl-icon-button"]
+   :focus-traversable false
+   :graphic {:fx/type fa/icon :name :grip-lines-vertical :size 12}
+   :tooltip {:fx/type :tooltip :text "Quantize"}
+   :items [{:fx/type :menu-item
+            :id "timeline-quantize"
+            :text (str "Quantize (" (shortcuts/shortcut-text :u) ")")
+            :disable (zero? selection-count)
+            :on-action {:event/type :timeline/quantize-selection :show-id show-id}}
+           {:fx/type :menu-item
+            :id "timeline-quantize-settings"
+            :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
+            :on-action {:event/type :timeline/open-quantize-settings}}
+           {:fx/type :separator-menu-item}
+           (record-quantization-menu record)]})
+
 (defn- toolbar
-  [{:keys [col row title view snap loop-enabled? follow? inspector-open? drawer-open?
-           cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts]}]
+  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open?
+           cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
+           selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
         locked (:timeline/tempo-bpm cue)
         playing? (= :playing transport)
-        chasing? (playback/chases-mtc? cue)
-        chase-tip "Following MIDI timecode"]
+        cdj? (playback/chases-djlink? cue)
+        chasing? (playback/chases? cue)
+        chase-tip (if cdj? "Follows the CDJs" "Following MIDI timecode")]
     {:fx/type :h-box
      :style-class "tl-toolbar"
      :children
@@ -687,18 +985,19 @@
                (icon-button {:id "timeline-to-start" :icon :backward-step
                              :tooltip (if chasing? chase-tip "Back to start")
                              :disable chasing?
-                             :on-action {:event/type :timeline/seek :col col :row row :beat 0.0}})
+                             :on-action {:event/type :timeline/seek :show-id show-id :beat 0.0}})
                (icon-button {:id "timeline-play" :icon (if playing? :pause :play)
                              :tooltip (cond chasing? chase-tip
                                             playing? "Pause (Space)"
                                             :else "Play from the cursor (Space)")
                              :disable chasing?
-                             :on-action {:event/type :timeline/toggle-play :col col :row row}})
+                             :on-action {:event/type :timeline/toggle-play :show-id show-id}})
                (icon-button {:id "timeline-stop" :icon :stop :tooltip (if chasing? chase-tip "Stop")
                              :disable (or chasing? (= :stopped transport))
-                             :on-action {:event/type :timeline/stop :col col :row row}})
-               {:fx/type readout :col col :row row :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
-               (when chasing? {:fx/type mtc-chip})
+                             :on-action {:event/type :timeline/stop :show-id show-id}})
+               {:fx/type rec-view/record-controls :show-id show-id}
+               {:fx/type readout :show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
+               (when (playback/chases-mtc? cue) {:fx/type mtc-chip})
                (separator)
                {:fx/type :label
                 :id "timeline-tempo"
@@ -714,7 +1013,7 @@
                           :text (if locked
                                   "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
                                   "Follows the global BPM. Click to lock this timeline at the current tempo.")}
-                :on-action {:event/type :timeline/apply-op :col col :row row
+                :on-action {:event/type :timeline/apply-op :show-id show-id
                             :op {:op :set-tempo :bpm (when-not locked global-bpm)}}}
                {:fx/type :h-box
                 :children [{:fx/type :toggle-button
@@ -738,7 +1037,7 @@
                 :text "+ Track"
                 :style-class ["button" "tl-icon-button"]
                 :focus-traversable false
-                :on-action {:event/type :timeline/add-track :col col :row row}}
+                :on-action {:event/type :timeline/add-track :show-id show-id}}
                {:fx/type :menu-button
                 :id "timeline-add-menu"
                 :style-class ["menu-button" "tl-icon-button"]
@@ -747,7 +1046,7 @@
                 :items [{:fx/type :menu-item
                          :id "timeline-add-folder"
                          :text "Folder"
-                         :on-action {:event/type :timeline/add-folder :col col :row row}}]}
+                         :on-action {:event/type :timeline/add-folder :show-id show-id}}]}
                (separator)
                (toggle {:id "timeline-snap-toggle" :icon :magnet :tooltip "Snap to grid"
                         :selected (:enabled? snap)
@@ -762,9 +1061,10 @@
                                     (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
                                       (when (not= v (:value snap))
                                         (events/dispatch! {:event/type :timeline/set-snap :value v}))))}
+               (quantize-menu show-id selection-count record-quantize)
                (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
                         :selected loop-enabled?
-                        :on-action {:event/type :timeline/toggle-loop :col col :row row}})
+                        :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
                (toggle {:id "timeline-follow-toggle" :icon :angles-right :tooltip "Follow playhead"
                         :selected follow?
                         :on-action (fn [_] (swap-state update :follow? not))})
@@ -810,7 +1110,7 @@
    its effects as a row of cards. The strip on top drags to resize it: the
    drag previews in local state, and the release commits the height as an
    editor preference (one :timeline/set-detail-height per drag)."
-  [{:keys [height lanes-height swap-state inspector-props target col row]}]
+  [{:keys [height lanes-height swap-state inspector-props target show-id]}]
   (let [drag detail-drag
         drag-height (fn [^MouseEvent e]
                       (when-let [[y0 h0 lanes-h] @drag]
@@ -830,7 +1130,7 @@
                            (when-let [h (drag-height e)]
                              (swap-state assoc :detail-h h)))
        ;; The preview stays after the release: clearing it would show the old
-       ;; height until the event lands. It's dropped on reopen or cell switch.
+       ;; height until the event lands. It's dropped on reopen or show switch.
        :on-mouse-released (fn [e]
                             (when-let [h (drag-height e)]
                               (swap-state assoc :detail-h h)
@@ -842,7 +1142,7 @@
        :v-box/vgrow :always
        :children [(assoc inspector-props :fx/type inspector/inspector :target target)
                   {:fx/type device-chain/device-chain :h-box/hgrow :always
-                   :col col :row row :target target}]}]}))
+                   :show-id show-id :target target}]}]}))
 
 
 ;; ============================================================
@@ -867,16 +1167,16 @@
     (.consume e)))
 
 (defn- editor-body
-  [{:keys [fx/context state swap-state col row cue timeline-ui timeline-prefs title]}]
+  [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
   (let [{:keys [selection cursor-beat] :or {selection #{} cursor-beat 0.0}} timeline-ui
         snap (merge {:enabled? true :value 0.25} (:snap timeline-prefs))
         {drawer-open? :open? preset-tab :preset-tab effect-tab :effect-tab} (:add-panel timeline-prefs)
         inspector-open? (:inspector-open? timeline-prefs true)
         tracks (:tracks cue [])
         ;; Where each track and clip goes, and what each would inherit
-        explain (fx/sub-ctx context subs/cue-target-explain col row)
+        explain (fx/sub-ctx context subs/show-target-explain show-id)
         global-bpm (fx/sub-ctx context subs/bpm)
-        transport (fx/sub-ctx context subs/timeline-transport col row)
+        transport (fx/sub-ctx context subs/timeline-transport show-id)
         ruler-opts {:mode (:ruler-mode timeline-prefs :bars)
                     :bpm (playback/cue-bpm cue global-bpm)
                     :tc-start (:timeline/tc-start cue 0.0)
@@ -896,32 +1196,37 @@
                                          (assoc :follow? false)))))
         fit! #(swap-state update :view (fn [v] (layout/clamp-view (layout/fit v content-beats) content-beats content-height)))
         wheel (partial on-wheel zoom-view! scroll-view!)
-        tracks-ui (fx/sub-ctx context subs/list-ui-state [:timeline-tracks col row])
+        tracks-ui (fx/sub-ctx context subs/list-ui-state [:timeline-tracks show-id])
         selected-track-id (let [id (first (:selected-ids tracks-ui))]
                             (when (and id (model/find-track tracks id)) id))
         insert-track-id (model/insert-track tracks selected-track-id)
         lanes-h (layout/lanes-height view)
         visible (layout/visible-beats view)
-        target (inspector/selection-target cue selection selected-track-id)]
+        target (inspector/selection-target cue selection selected-track-id)
+        audition (takes/audible (model/takes-by-track tracks) (:audition timeline-ui))
+        sel-range (:range timeline-ui)]
     (cond->
      {:fx/type :border-pane
      :style-class "tl-root"
      :top {:fx/type toolbar
-           :col col :row row :title title :view view :snap snap
+           :show-id show-id :title title :view view :snap snap
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :cursor-beat cursor-beat :zoom-view! zoom-view! :fit! fit! :swap-state swap-state
-           :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts}
+           :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
+           :selection-count (count selection)
+           :record-quantize (get-in timeline-prefs [:quantize :record])}
      :center
      {:fx/type :border-pane
       :center
       {:fx/type :h-box
        :children
        [{:fx/type header/header-column
-         :rows rows :view view :col col :row row :tracks tracks
+         :rows rows :view view :show-id show-id :tracks tracks
          :selected-track-id selected-track-id
          :explain explain
          :renaming-id (:renaming-id state) :swap-state swap-state
+         :audition audition
          :on-scroll wheel}
         {:fx/type fx/ext-on-instance-lifecycle
          :h-box/hgrow :always
@@ -946,7 +1251,7 @@
             :height (:height view)
             :cursor "default"
             :history-transaction? false
-            :value {:col col :row row
+            :value {:show-id show-id
                     :cue cue
                     :rows rows
                     :view view
@@ -957,18 +1262,24 @@
                     :muted-track-ids (model/muted-track-ids tracks)
                     :cursor-beat cursor-beat
                     :ruler-opts ruler-opts
-                    :snap snap}
+                    :snap snap
+                    :audition audition
+                    :range sel-range
+                    :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press on-press
             :on-drag on-drag
             :on-release on-release
             :on-hover on-hover
+            :on-context-menu on-context-menu
+            :claimed-keys #{:space :escape :delete :back_space :left :right :enter}
             :on-key on-key
             :on-drag-over on-drop-over
             :on-drag-exited on-drop-exit
             :on-drag-dropped on-drop}
+           {:fx/type rec-view/recording-overlay :show-id show-id :view view :rows rows}
            {:fx/type overlay-canvas
-            :col col :row row :view view :cursor-beat cursor-beat
+            :show-id show-id :view view :cursor-beat cursor-beat
             :follow? follow? :swap-state swap-state}]}}
         {:fx/type :scroll-bar
          :id "timeline-vscroll"
@@ -1005,41 +1316,43 @@
       ;; cljfx needs these props absent, not nil
       drawer-open?
       (assoc :right {:fx/type browser/browser
-                     :col col :row row :preset-tab preset-tab :effect-tab effect-tab
+                     :show-id show-id :preset-tab preset-tab :effect-tab effect-tab
                      :cursor-label (bar-beat-sub (or cursor-beat 0.0))
                      :insert-track-id insert-track-id
                      :insert-track-name (:name (model/find-track tracks insert-track-id))
                      :target target})
       inspector-open?
       (assoc :bottom {:fx/type detail-panel
-                      :col col :row row :target target
+                      :show-id show-id :target target
                       ;; A drag in progress (or just released) wins over the pref
                       :height (or (:detail-h state)
                                   (:detail-height timeline-prefs)
                                   layout/default-detail-height)
                       :lanes-height (:height view)
                       :swap-state swap-state
-                      :inspector-props {:col col :row row :cue cue :tracks tracks
+                      :inspector-props {:show-id show-id :cue cue :tracks tracks
                                         :explain explain :global-bpm global-bpm}}))))
 
 (defn timeline-editor
   "Main timeline editor component.
    
    Props:
-   - :col, :row             — grid cell of the cue
-   - :cue                   — the cue chain ({:items :tracks :loop ...})
-   - :timeline-ui           — this cue's view state (subs/timeline-ui)
+   - :show-id               — the show's id in the library
+   - :cue                   — the show ({:items :tracks :loop ...}, subs/show-cue)
+   - :timeline-ui           — this show's view state (subs/timeline-ui)
    - :timeline-prefs        — editor preferences (subs/timeline-prefs)
    - :title                 — optional node shown at the left of the toolbar
    
-   Local state (viewport, follow, renaming) resets when :cell changes, since
-   it's part of :initial-state; the measured lane size carries over."
-  [{:keys [col row] :as props}]
+   Local state (viewport, follow, renaming) resets when :show-id changes, since
+   it's part of :initial-state; the measured lane size carries over. The
+   body gets the props without the editor's context: cljfx gives it its
+   own."
+  [{:keys [show-id] :as props}]
   {:fx/type fx/ext-state
-   ;; :cell is never read: it's here so a new cell resets the local state
-   :initial-state {:cell [col row] :view initial-view :follow? true :renaming-id nil}
+   ;; :show-id is never read: it's here so another show resets the local state
+   :initial-state {:show-id show-id :view initial-view :follow? true :renaming-id nil}
    ;; The lanes pane keeps its size across the reset, so its size listeners
    ;; won't fire again: keep the measured size, or the canvas stays 0x0
    :reset (fn [old new]
             (update new :view merge (select-keys (:view old) [:width :height])))
-   :desc (assoc props :fx/type editor-body)})
+   :desc (assoc (dissoc props :fx/context) :fx/type editor-body)})

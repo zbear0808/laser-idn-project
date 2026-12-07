@@ -18,9 +18,11 @@
    (handlers/timing.clj). STEP presses the Zone step key, one more pulse
    source ([:playback :pulses :zone-step]), which the clock stamps at its
    next tick."
-  (:require [laser-show.events.handlers.vibes :as vibes]
+  (:require [laser-show.animation.chains :as chains]
+            [laser-show.events.handlers.vibes :as vibes]
             [laser-show.events.helpers :as h]
-            [laser-show.routing.zone-patterns :as zone-patterns])
+            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.timeline.shows :as shows])
   (:import [javafx.scene.input MouseEvent]))
 
 
@@ -29,14 +31,15 @@
 (defn- style? [style] (some #{style} zone-patterns/styles))
 
 (defn- handle-set-cue-pattern
-  "The cue at [col row]'s zone pattern: a style on a cue without one adds
-   its preset (on the cue's clock); on a cue with one it changes the style
-   only, as a pad switches it, so the zones, the rate and the rest stay. nil
-   takes it away. An empty cell, or a style that isn't one, changes
-   nothing."
-  [{:keys [col row style state]}]
-  (let [path [:chains :cue-chains [col row]]
-        cue (get-in state path)]
+  "The zone pattern of the cue playing under :cue-key (a grid cell's [col
+   row] or a show's [:show id], shows/cue-path): a style on a cue without one
+   adds its preset (on the cue's clock); on a cue with one it changes the
+   style only, as a pad switches it, so the zones, the rate and the rest
+   stay. nil takes it away. An empty cell, a missing show, or a style that
+   isn't one, changes nothing."
+  [{:keys [cue-key style state]}]
+  (let [path (when (some? cue-key) (shows/cue-path cue-key))
+        cue (when path (get-in state path))]
     (cond
       (nil? cue) {:state state}
       (nil? style) {:state (update-in state path dissoc :zone-patterns)}
@@ -46,13 +49,15 @@
                               [(h/ensure-item-fields (zone-patterns/preset-instance style :cue))])})))
 
 (defn- handle-new-cell
-  "An empty effects cell becomes a zone pattern of style (counting the
-   show's beats), or a Map cycle (:map-cycle), and its editor opens. It
-   starts off: a pattern moves pictures at once, unlike a tap reaction,
-   which is identity at rest (:effects/new-reaction)."
+  "An empty effects cell (none, or one with no items left: a group or a
+   disabled effect is content, chains/stored-effect-content) becomes a zone
+   pattern of style (counting the show's beats), or a Map cycle
+   (:map-cycle), and its editor opens. It starts off: a pattern moves
+   pictures at once, unlike a tap reaction, which is identity at rest
+   (:effects/new-reaction)."
   [{:keys [col row style state]}]
   (if (and (some? col) (some? row)
-           (empty? (get-in state [:chains :effect-chains [col row] :items]))
+           (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
            (or (= :map-cycle style) (style? style)))
     (let [fx (h/ensure-item-fields (if (= :map-cycle style)
                                      (zone-patterns/cycle-instance)

@@ -5,6 +5,7 @@
    [laser-show.state.history :as history]
    [laser-show.state.core :as state]
    [laser-show.events.handlers.menu :as menu]
+   [laser-show.timeline.shows :as shows]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 (def base-state
@@ -56,6 +57,20 @@
       (is (= (get-in result [:state :ui :clipboard]) (:clipboard/write result)))
       (is (= {:items [{:preset-id :circle}]}
              (get-in result [:state :ui :clipboard :data]))))))
+
+(deftest copy-fallback-skips-show-keys-test
+  (testing "Edit > Copy's fallback takes the first playing grid cue, never a show's key"
+    (let [u #uuid "00000000-0000-0000-0000-0000000005a1"
+          state (-> base-state
+                    (assoc-in [:ui :active-tab] :grid)
+                    (assoc-in [:grid :selected-cell] nil)
+                    (assoc-in [:chains :cue-chains [1 0]] {:items [{:preset-id :square}]})
+                    (assoc-in [:chains :shows u] {:editor-type :timeline :items []})
+                    (assoc-in [:playback :active-cues] (array-map (shows/play-key u) {:run (random-uuid)}
+                                                                  [1 0] {:run (random-uuid)})))
+          result (menu/handle {:event/type :edit/copy :state state :time 77})]
+      (is (= :cue-chain (get-in result [:state :ui :clipboard :type])))
+      (is (= {:items [{:preset-id :square}]} (get-in result [:state :ui :clipboard :data]))))))
 
 (deftest handle-edit-copy-effects-test
   (testing "Edit > Copy on effects tab with selected cell copies effects chain"
@@ -111,3 +126,45 @@
     (let [state (assoc-in sample-state-with-cues [:ui :clipboard] {:type :cue-chain :data nil :copied-at 1})
           result (menu/handle {:event/type :edit/paste :state state :time 9})]
       (is (= {:items [{:preset-id :circle}]} (get-in result [:state :chains :cue-chains [0 0]]))))))
+
+
+;; The View menu and the removed stubs (dialog shell plan 02 §9)
+
+(deftest toggle-preview-hides-and-restores-test
+  (let [toggle #(:state (menu/handle {:event/type :view/toggle-preview :state %}))
+        unset (update base-state :ui dissoc :preview-visible?)]
+    (testing "unset counts as shown: the first toggle hides it"
+      (is (false? (get-in (toggle unset) [:ui :preview-visible?]))))
+    (testing "and the next one brings it back"
+      (is (true? (get-in (toggle (toggle unset)) [:ui :preview-visible?]))))
+    (testing "from the shown default"
+      (is (false? (get-in (toggle (assoc-in base-state [:ui :preview-visible?] true)) [:ui :preview-visible?]))))
+    (testing "the document isn't touched"
+      (is (not (history/derive-dirty unset (toggle unset)))))))
+
+(deftest fullscreen-returns-the-window-effect-test
+  (testing "off (or unset): on, and the main window is asked to go fullscreen"
+    (doseq [state [(update base-state :ui dissoc :fullscreen?)
+                   (assoc-in base-state [:ui :fullscreen?] false)]]
+      (let [result (menu/handle {:event/type :view/fullscreen :state state})]
+        (is (true? (get-in result [:state :ui :fullscreen?])))
+        (is (true? (:window/set-fullscreen result))))))
+  (testing "on: off"
+    (let [result (menu/handle {:event/type :view/fullscreen
+                               :state (assoc-in base-state [:ui :fullscreen?] true)})]
+      (is (false? (get-in result [:state :ui :fullscreen?])))
+      (is (false? (:window/set-fullscreen result))))))
+
+(deftest fullscreen-changed-stores-what-the-window-did-test
+  (testing "the window refused, or the OS left fullscreen: the flag follows it"
+    (let [result (menu/handle {:event/type :view/fullscreen-changed :fullscreen? false
+                               :state (assoc-in base-state [:ui :fullscreen?] true)})]
+      (is (= {:state (assoc-in base-state [:ui :fullscreen?] false)} result) "only the flag, no effect")))
+  (testing "the OS put it in fullscreen"
+    (is (true? (get-in (menu/handle {:event/type :view/fullscreen-changed :fullscreen? true :state base-state})
+                       [:state :ui :fullscreen?])))))
+
+(deftest export-and-check-for-updates-are-gone-test
+  (testing "nothing handles them: their menu items went with them"
+    (is (= {} (menu/handle {:event/type :file/export :state base-state})))
+    (is (= {} (menu/handle {:event/type :help/check-updates :state base-state})))))

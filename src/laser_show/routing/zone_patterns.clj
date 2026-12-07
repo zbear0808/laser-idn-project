@@ -111,14 +111,15 @@
   (into {} (map (juxt :key :default)) parameters))
 
 (def presets
-  "What each style's preset sets over the defaults: its lane (07 §8.2); a
+  "What each style's preset sets over the defaults: its lane (07 §8.2;
+   Shift over A and B, which every built-in map has lanes for, Q-ZV4 A); a
    step grid's, 8 steps at 2 a beat over A and B, filled as Alternate, not
    following the pads (zones plan Z6: Z6-Q1 A, Z6-Q2 A)."
   {:alternate {:zones [:zone/a :zone/b]}
    :chase {:zones [:lane/lasers]}
    :ping-pong {:zones [:lane/lasers]}
    :random {:zones [:lane/lasers]}
-   :shift {:zones [:zone/a :zone/b :zone/c :zone/d]}
+   :shift {:zones [:zone/a :zone/b]}
    :swap {:zones [:zone/a :zone/b]}
    :steps {:zones [:zone/a :zone/b]
            :steps (vec (take 8 (cycle [[:zone/a] [:zone/b]])))
@@ -152,13 +153,12 @@
       (str/replace (format "%.2f" x) #"0$" ""))))
 
 (defn- lane-place-name
-  "A lane place as a pattern says it: a zone by its letters, Every laser,
-   anything else by name."
+  "A lane place as a pattern says it: Every laser, anything else by name (a
+   zone by its name, else its letters)."
   [names ref]
-  (cond
-    (= :lane/lasers ref) "every laser"
-    (targets/zone-ref? ref) (targets/zone-letter ref)
-    :else (targets/ref-name names ref)))
+  (if (= :lane/lasers ref)
+    "every laser"
+    (targets/ref-name names ref)))
 
 (defn lane-text
   "A pattern's lane as its style says it: Alternate \"A ⇄ B\" (the even
@@ -310,11 +310,12 @@
   "What a pattern (params) should know, worst first, each {:level :text},
    the text about subject (\"This pattern\"; the lint names the cell): it
    needs two places and has fewer (error; a step grid needs one, zones plan
-   Z6); its lane names a group or laser
-   that's gone; a place reaches no laser under the map in use (the picture
-   vanishes on that step; not while no laser is on at all, which the rig
-   says); under Unison a lane of zones doesn't move; it
-   steps on the Zone step key and no key is learned for it. names:
+   Z6); its lane names a group or laser that's gone; a zone of it goes
+   nowhere under the map in use (past its lanes: zones revisions ZV2), or
+   another place reaches no laser (either way the picture vanishes on that
+   step; a place with a lane, not while no laser is on at all, which the
+   rig says); under Unison a lane of zones doesn't move; it steps on the
+   Zone step key and no key is learned for it. names:
    routing.targets/names."
   ([state params names] (warnings state params names "This pattern"))
   ([state params names subject]
@@ -323,7 +324,9 @@
          l (zone-remap/lane zones #(known-ref? state %) e)
          missing (remove #(or (= :lane/lasers %) (known-ref? state %)) (distinct zones))
          routing (routing-now state)
-         dark (when (seq e) (filter #(empty? (rig/resolve-ref routing %)) l))
+         nowhere (filter #(targets/goes-nowhere? routing %) l)
+         dark (when (seq e) (filter #(and (empty? (rig/resolve-ref routing %)) (not (targets/goes-nowhere? routing %))) l))
+         map-name (:name (zone-maps/map-by-id state (:map routing)))
          say (fn [ref] (targets/ref-name names ref))
          grid? (= :steps (:style params))]
      (vec (concat
@@ -337,6 +340,8 @@
            (for [ref missing]
              {:level :warn
               :text (str subject " lists " (str/replace (say ref) #" \(missing\)$" "") ", which no longer exists")})
+           (for [ref nowhere]
+             {:level :warn :text (str subject ": " (say ref) " goes nowhere under " map-name ", so the picture vanishes on that step")})
            (for [ref dark]
              {:level :warn :text (str subject ": " (say ref) " has no laser, so the picture vanishes on that step")})
            (when (and (= :map/unison (:map routing)) (seq l) (every? targets/zone-ref? l))
@@ -370,8 +375,9 @@
   "How a pattern (params) folds onto state's rig under the map in use (the
    pattern window's ⓘ line): \"This rig (3 lasers, Left / Right): A is
    Laser 1 and the left half of Laser 2; B the right half of Laser 2 and
-   Laser 3.\"; Every laser by its lasers, left to right; under Unison a
-   lane of zones doesn't move; no laser on. names: routing.targets/names."
+   Laser 3; C goes nowhere.\" (C past the map's lanes, zones revisions
+   ZV2); Every laser by its lasers, left to right; under Unison a lane of
+   zones doesn't move; no laser on. names: routing.targets/names."
   [state params names]
   (let [e (e-lasers state)
         n (count e)
@@ -379,10 +385,12 @@
         routing (routing-now state)
         refs (vec (distinct (filter keyword? (:zones params))))
         l (zone-remap/lane refs #(known-ref? state %) e)
-        place (fn [ref] (if (targets/zone-ref? ref) (targets/zone-letter ref) (targets/ref-name names ref)))
+        place (fn [ref] (targets/ref-name names ref))
         reaches (fn [ref]
                   (and-list (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
-                                  (rig/resolve-ref routing ref))))]
+                                  (rig/resolve-ref routing ref))))
+        nowhere? #(targets/goes-nowhere? routing %)
+        first-reaching (first (remove nowhere? l))]
     (cond
       (zero? n) "No laser is on, so this pattern has nowhere to send anything."
       (and (= :map/unison (:map routing)) (seq l) (every? targets/zone-ref? l))
@@ -398,7 +406,11 @@
            (when (some targets/zone-ref? l) (str ", " (:name (zone-maps/map-by-id state (:map routing)))))
            "): "
            (str/join (if one? ", " "; ")
-                     (map-indexed (fn [i ref] (str (place ref) (when (zero? i) " is") " " (reaches ref))) l))
+                     (map (fn [ref]
+                            (if (nowhere? ref)
+                              (str (place ref) " goes nowhere")
+                              (str (place ref) (when (= ref first-reaching) " is") " " (reaches ref))))
+                          l))
            "."))))
 
 

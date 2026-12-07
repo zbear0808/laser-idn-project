@@ -1,0 +1,77 @@
+Java 25.0.5.0.3 | GC [Copy MarkSweepCompact] | EA off? true | compact headers? nil | load 72.2080078125
+what               how                                         B/point   ns/point  min ns/pt
+point alone        pv [x y r g b]                                200.0        NaN        NaN
+point alone        vector-of :double (API, 5 args)               480.0        NaN        NaN
+point alone        vector-of :double (Vec ctor)                   96.0        NaN        NaN
+point alone        VP5 deftype                                    56.0        NaN        NaN
+point alone        Java FlatPoint (own array)                     88.0        NaN        NaN
+point alone        hamf DoubleArraySubList (own array)            88.0        NaN        NaN
+point alone        PtView of a shared array                       24.0        NaN        NaN
+point alone        Java FlatPoint view                            32.0        NaN        NaN
+make frame         pv literal                                    205.7        NaN        NaN
+make frame         pv t/make-point                               325.7        NaN        NaN
+make frame         vector-of API                                 485.7        NaN        NaN
+make frame         vector-of Vec ctor                            101.7        NaN        NaN
+make frame         VP5                                            61.7        NaN        NaN
+make frame         Java FlatPoint                                 93.7        NaN        NaN
+make frame         hamf DoubleArraySubList                        93.7        NaN        NaN
+make frame         flat double[5n] + FlatFrame                    40.1        NaN        NaN
+make frame         flat double[5n] + Java FlatFrame               40.1        NaN        NaN
+read nth+double    pv                                              0.0        NaN        NaN
+read nth+double    vector-of                                     120.0        NaN        NaN
+read nth+double    VP5                                           120.0        NaN        NaN
+read nth+double    Java FlatPoint                                120.0        NaN        NaN
+read nth+double    hamf                                          120.0        NaN        NaN
+read nth+double    flat FlatFrame (PtView)                       144.0        NaN        NaN
+read nth+double    flat Java FlatFrame                           152.0        NaN        NaN
+read nth+double    flat proxy frame                              158.0        NaN        NaN
+read nth+double    PV and VP5 alternating                         60.0        NaN        NaN
+read nth+double    PV, VP5, Vec, PtView                           90.0        NaN        NaN
+read (p t/X)       pv                                              0.0        NaN        NaN
+read (p t/X)       vector-of                                     120.0        NaN        NaN
+read (p t/X)       VP5                                           120.0        NaN        NaN
+read (p t/X)       Java FlatPoint                                120.0        NaN        NaN
+read (p t/X)       hamf                                          120.0        NaN        NaN
+read (p t/X)       flat FlatFrame (PtView)                       144.0        NaN        NaN
+read (p t/X)       flat Java FlatFrame                           152.0        NaN        NaN
+read (p t/X)       flat proxy frame                              158.0        NaN        NaN
+read (p t/X)       PV and VP5 alternating                         60.0        NaN        NaN
+read (p t/X)       PV, VP5, Vec, PtView                           90.0        NaN        NaN
+read .nth ^Indexed pv                                              0.0        NaN        NaN
+read .nth ^Indexed vector-of                                     120.0        NaN        NaN
+read .nth ^Indexed VP5                                           120.0        NaN        NaN
+read .nth ^Indexed Java FlatPoint                                120.0        NaN        NaN
+read .nth ^Indexed hamf                                          120.0        NaN        NaN
+read .nth ^Indexed flat FlatFrame (PtView)                       144.0        NaN        NaN
+read .nth ^Indexed flat Java FlatFrame                           152.0        NaN        NaN
+read .nth ^Indexed flat proxy frame                              158.0        NaN        NaN
+read .nth ^Indexed PV and VP5 alternating                         60.0        NaN        NaN
+read .nth ^Indexed PV, VP5, Vec, PtView                           90.0        NaN        NaN
+read destructure   pv                                              0.0        NaN        NaN
+read destructure   vector-of                                     120.0        NaN        NaN
+read destructure   VP5                                           120.0        NaN        NaN
+read destructure   Java FlatPoint                                120.0        NaN        NaN
+read destructure   hamf                                          120.0        NaN        NaN
+read destructure   flat FlatFrame (PtView)                       144.0        NaN        NaN
+read destructure   flat Java FlatFrame                           152.0        NaN        NaN
+read destructure   flat proxy frame                              158.0        NaN        NaN
+read destructure   PV and VP5 alternating                         60.0        NaN        NaN
+read destructure   PV, VP5, Vec, PtView                           90.0        NaN        NaN
+read reduce        pv                                             24.0        NaN        NaN
+read reduce        VP5                                           144.0        NaN        NaN
+read hinted        vector-of (.-tail)                              0.0        NaN        NaN
+read hinted        VP5 (.-x)                                       0.0        NaN        NaN
+read hinted        VP5 (IPoint .getd)                              0.0        NaN        NaN
+read hinted        Java FlatPoint (.getd)                          0.0        NaN        NaN
+read hinted        hamf (.getDouble)                               0.0        NaN        NaN
+read hinted        flat FlatFrame, PtView (IPoint .getd)          24.0        NaN        NaN
+read hinted        flat aget                                       0.0        NaN        NaN
+read hinted        flat Java FlatFrame (.getd f i k)               0.0        NaN        NaN
+scale              pv (t/update-point-xy)                        133.7        NaN        NaN
+scale              vector-of hinted                              101.7        NaN        NaN
+scale              vector-of unhinted reads                      221.7        NaN        NaN
+scale              VP5 hinted                                     61.7        NaN        NaN
+scale              VP5 unhinted reads                            181.7        NaN        NaN
+scale              hamf hinted                                    93.7        NaN        NaN
+scale              flat double[5n]                                40.1        NaN        NaN
+load 65.375

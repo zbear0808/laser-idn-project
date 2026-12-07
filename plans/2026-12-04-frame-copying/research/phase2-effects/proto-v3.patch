@@ -1,0 +1,392 @@
+diff --git a/src/laser_show/animation/colors.clj b/src/laser_show/animation/colors.clj
+index 02070760..cf30a7be 100644
+--- a/src/laser_show/animation/colors.clj
++++ b/src/laser_show/animation/colors.clj
+@@ -55,6 +55,58 @@
+ 
+ 
+ 
++(defn mod-double
++  "clojure.core/mod on doubles: the same remainder (Numbers/remainder) and
++   sign rule, without boxing either number."
++  ^double [^double num ^double div]
++  (let [m (rem num div)]
++    (if (or (zero? m) (= (pos? num) (pos? div)))
++      m
++      (+ m div))))
++
++(defn hsv-channel
++  "Channel k (0 red, 1 green, 2 blue) of hsv->normalized's [r g b], the
++   same arithmetic with no vector and no box."
++  ^double [^double h ^double s ^double v ^long k]
++  (let [h' (mod-double h 360.0)
++        c (* v s)
++        x (* c (- 1.0 (Math/abs (- (mod-double (/ h' 60.0) 2.0) 1.0))))
++        m (- v c)
++        sector (if (< h' 60.0) 0 (if (< h' 120.0) 1 (if (< h' 180.0) 2 (if (< h' 240.0) 3 (if (< h' 300.0) 4 5)))))
++        ;; [r g b] by sector, before m: c x 0 | x c 0 | 0 c x | 0 x c | x 0 c | c 0 x
++        base (if (== k 0)
++               (if (or (== sector 0) (== sector 5)) c (if (or (== sector 1) (== sector 4)) x 0.0))
++               (if (== k 1)
++                 (if (or (== sector 1) (== sector 2)) c (if (or (== sector 0) (== sector 3)) x 0.0))
++                 (if (or (== sector 3) (== sector 4)) c (if (or (== sector 2) (== sector 5)) x 0.0))))]
++    (+ base m)))
++
++(defn hsv-hue
++  "The h of normalized->hsv's [h s v], with no vector and no box."
++  ^double [^double r ^double g ^double b]
++  (let [cmax (max r g b)
++        cmin (min r g b)
++        delta (- cmax cmin)
++        h (if (zero? delta)
++            0.0
++            (if (= cmax r)
++              (* 60.0 (mod-double (/ (- g b) delta) 6.0))
++              (if (= cmax g)
++                (* 60.0 (+ (/ (- b r) delta) 2.0))
++                (* 60.0 (+ (/ (- r g) delta) 4.0)))))]
++    (if (neg? h) (+ h 360.0) h)))
++
++(defn hsv-saturation
++  "The s of normalized->hsv's [h s v]."
++  ^double [^double r ^double g ^double b]
++  (let [cmax (max r g b)]
++    (if (zero? cmax) 0.0 (/ (- cmax (min r g b)) cmax))))
++
++(defn hsv-value
++  "The v of normalized->hsv's [h s v]."
++  ^double [^double r ^double g ^double b]
++  (max r g b))
++
+ (defn hsv->normalized
+   "Convert HSV to normalized RGB (0.0-1.0).
+    h: hue in degrees [0, 360]
+@@ -62,45 +114,16 @@
+    v: value/brightness [0, 1]
+    Returns: [r g b] with values in [0.0, 1.0]"
+   [h s v]
+-  (let [h' (double (mod (double h) 360.0))
+-        s' (double s)
+-        v' (double v)
+-        c (* v' s')
+-        x (* c (- 1.0 (Math/abs (- (double (mod (/ h' 60.0) 2.0)) 1.0))))
+-        m (- v' c)
+-        [r' g' b'] (cond
+-                     (< h' 60.0)  [c x 0.0]
+-                     (< h' 120.0) [x c 0.0]
+-                     (< h' 180.0) [0.0 c x]
+-                     (< h' 240.0) [0.0 x c]
+-                     (< h' 300.0) [x 0.0 c]
+-                     :else        [c 0.0 x])
+-        r'' (double r')
+-        g'' (double g')
+-        b'' (double b')]
+-    [(+ r'' m)
+-     (+ g'' m)
+-     (+ b'' m)]))
++  (let [h (double h) s (double s) v (double v)]
++    [(hsv-channel h s v 0) (hsv-channel h s v 1) (hsv-channel h s v 2)]))
+ 
+ (defn normalized->hsv
+   "Convert normalized RGB to HSV.
+    r, g, b: color values in [0.0, 1.0]
+    Returns: [h s v] with h in [0, 360], s and v in [0, 1]"
+   [r g b]
+-  (let [r' (double r)
+-        g' (double g)
+-        b' (double b)
+-        cmax (max r' g' b')
+-        cmin (min r' g' b')
+-        delta (- cmax cmin)
+-        h (double (cond
+-                    (zero? delta) 0.0
+-                    (= cmax r') (* 60.0 (double (mod (/ (- g' b') delta) 6.0)))
+-                    (= cmax g') (* 60.0 (+ (/ (- b' r') delta) 2.0))
+-                    :else (* 60.0 (+ (/ (- r' g') delta) 4.0))))
+-        s (if (zero? cmax) 0.0 (/ delta cmax))
+-        v cmax]
+-    [(if (neg? h) (+ h 360.0) h) s v]))
++  (let [r (double r) g (double g) b (double b)]
++    [(hsv-hue r g b) (hsv-saturation r g b) (hsv-value r g b)]))
+ 
+ 
+ 
+diff --git a/src/laser_show/animation/effects.clj b/src/laser_show/animation/effects.clj
+index c2a957b3..74040abd 100644
+--- a/src/laser_show/animation/effects.clj
++++ b/src/laser_show/animation/effects.clj
+@@ -33,7 +33,9 @@
+    [laser-show.animation.types :as t]
+    [laser-show.common.util :as u]
+    [laser-show.animation.keyframes :as kf]
+-   [laser-show.backend.output-errors :as oe]))
++   [laser-show.backend.output-errors :as oe])
++  (:import
++   [clojure.lang AFn IFn IFn$DDLD IFn$LOO]))
+ 
+ (set! *warn-on-reflection* true)
+ (set! *unchecked-math* :warn-on-boxed)
+@@ -562,13 +564,57 @@
+ ;; Simplified Per-Point Resolution via Resolver Functions
+ 
+ 
++(deftype ConstantNumber [v ^double d]
++  ;; A number's resolver: v to a fn call, d to at's invokePrim. A deftype,
++  ;; not a reify, whose form's line metadata costs a withMeta copy per
++  ;; resolver
++  IFn
++  (invoke [_ _x _y _idx] v)
++  (applyTo [this args] (AFn/applyToHelper this args))
++  IFn$DDLD
++  (invokePrim [_ _x _y _idx] d))
++
+ (defn- constant-resolver
+   "A resolver that gives v at every point. Three fixed parameters, not
+    constantly's rest args, so a call puts its arguments in no seq: called
+    once a point per parameter, that seq was most of a static effect's
+-   garbage (plans/2026-12-04-frame-copying)."
++   garbage (plans/2026-12-04-frame-copying). A number is also an IFn$DDLD
++   giving it as a double, so at reads it with nothing boxed; called as a
++   fn it still gives v itself."
+   [v]
+-  (fn [_x _y _idx] v))
++  (if (number? v)
++    (ConstantNumber. v (double v))
++    (fn [_x _y _idx] v)))
++
++(defmacro at
++  "The value resolver r (make-param-resolver) gives at the point (x, y)
++   with index idx, as a primitive double. A resolver that is an IFn$DDLD
++   (a number's, a compiled per-point modulator's) is called with
++   primitives, so nothing is boxed; any other, as one a test wraps, is
++   called as a fn."
++  [r x y idx]
++  (let [rs (gensym "r") xs (gensym "x") ys (gensym "y") is (gensym "idx")]
++    `(let [~rs ~r ~xs ~x ~ys ~y ~is ~idx]
++       (if (instance? IFn$DDLD ~rs)
++         (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) ~xs ~ys ~is)
++         (double (~rs ~xs ~ys ~is))))))
++
++(defn map-points
++  "map-indexed for a point effect's (f idx pt). When f takes its index
++   as a primitive long, (fn [^long idx pt] ...), the index isn't boxed:
++   map-indexed boxes each one past 127."
++  [f]
++  (if (instance? IFn$LOO f)
++    (fn [rf]
++      (let [^longs i (long-array 1)]
++        (fn
++          ([] (rf))
++          ([result] (rf result))
++          ([result pt]
++           (let [idx (aget i 0)]
++             (aset i 0 (unchecked-inc idx))
++             (rf result (.invokePrim ^IFn$LOO f idx pt)))))))
++    (map-indexed f)))
+ 
+ (defn make-param-resolver
+   "Create a resolver function for a single parameter.
+@@ -591,14 +637,15 @@
+      context. When apply-effect-chain made it, the resolver uses the chain's
+      shared contexts (:mod-ctx, :base-ctx) instead of making its own.
+    
+-   Returns: (fn [x y idx] -> resolved-value)
++   Returns: (fn [x y idx] -> resolved-value); a number's, and a compiled
++   per-point modulator's, are also IFn$DDLD, which at calls with primitives.
+    
+    Example usage:
+    ```clojure
+    (let [get-amount (make-param-resolver :amount params time-ms bpm ctx)]
+-     (map-indexed
+-       (fn [idx pt]
+-         (let [amount (get-amount (pt t/X) (pt t/Y) idx)]
++     (map-points
++       (fn [^long idx pt]
++         (let [amount (at get-amount (pt t/X) (pt t/Y) idx)]
+            ...))))
+    ```"
+   [param-key params time-ms bpm ctx]
+diff --git a/src/laser_show/animation/effects/color.clj b/src/laser_show/animation/effects/color.clj
+index f48e9f27..aa3647c5 100644
+--- a/src/laser_show/animation/effects/color.clj
++++ b/src/laser_show/animation/effects/color.clj
+@@ -15,17 +15,19 @@
+ 
+ (defn- hue-shift-xf [time-ms bpm params ctx]
+   (let [get-degrees (effects/make-param-resolver :degrees params time-ms bpm ctx)]
+-    (map-indexed
+-     (fn [idx pt]
++    (effects/map-points
++     (fn [^long idx pt]
+        (if (t/blanked? pt)
+          pt
+-         (let [x (pt t/X) y (pt t/Y)
+-               degrees (double (get-degrees x y idx))
++         (let [degrees (effects/at get-degrees (pt t/X) (pt t/Y) idx)
+                r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
+-               [h s v] (colors/normalized->hsv r g b)
+-               new-h (rem (+ (double h) degrees) 360.0)
+-               [nr ng nb] (colors/hsv->normalized new-h s v)]
+-           (t/update-point-rgb pt nr ng nb)))))))
++               s (colors/hsv-saturation r g b)
++               v (colors/hsv-value r g b)
++               new-h (rem (+ (colors/hsv-hue r g b) degrees) 360.0)]
++           (t/update-point-rgb pt
++                               (colors/hsv-channel new-h s v 0)
++                               (colors/hsv-channel new-h s v 1)
++                               (colors/hsv-channel new-h s v 2))))))))
+ 
+ (effects/register-effect!
+  {:id :hue-shift
+diff --git a/src/laser_show/animation/effects/intensity.clj b/src/laser_show/animation/effects/intensity.clj
+index 26ed2bf2..9172b26e 100644
+--- a/src/laser_show/animation/effects/intensity.clj
++++ b/src/laser_show/animation/effects/intensity.clj
+@@ -10,10 +10,9 @@
+ 
+ (defn- intensity-xf [time-ms bpm params ctx]
+   (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
+-    (map-indexed
+-     (fn [idx pt]
+-       (let [x (pt t/X) y (pt t/Y)
+-             amount (double (get-amount x y idx))
++    (effects/map-points
++     (fn [^long idx pt]
++       (let [amount (effects/at get-amount (pt t/X) (pt t/Y) idx)
+              r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))]
+          (t/update-point-rgb pt (* r amount) (* g amount) (* b amount)))))))
+ 
+diff --git a/src/laser_show/animation/effects/shape.clj b/src/laser_show/animation/effects/shape.clj
+index 69f6bdf0..19176da5 100644
+--- a/src/laser_show/animation/effects/shape.clj
++++ b/src/laser_show/animation/effects/shape.clj
+@@ -10,12 +10,12 @@
+   (let [clamp? (:clamp-after? ctx true)
+         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
+         get-y-scale (effects/make-param-resolver :y-scale params time-ms bpm ctx)]
+-    (map-indexed
+-     (fn [idx pt]
++    (effects/map-points
++     (fn [^long idx pt]
+        (let [px (double (pt t/X))
+              py (double (pt t/Y))
+-             x-scale (double (get-x-scale px py idx))
+-             y-scale (double (get-y-scale px py idx))]
++             x-scale (effects/at get-x-scale px py idx)
++             y-scale (effects/at get-y-scale px py idx)]
+          (t/update-point-xy pt
+                             (* px x-scale)
+                              (* py y-scale) clamp?))))))
+diff --git a/src/laser_show/animation/modulation.clj b/src/laser_show/animation/modulation.clj
+index 3c4c68f2..1a5d4f93 100644
+--- a/src/laser_show/animation/modulation.clj
++++ b/src/laser_show/animation/modulation.clj
+@@ -27,7 +27,9 @@
+    [laser-show.animation.modulator-registry :as reg]
+    [laser-show.animation.modulators] ;; Load modulator registrations
+    [laser-show.animation.pulses :as pulses]
+-   [laser-show.common.util :as u]))
++   [laser-show.common.util :as u])
++  (:import
++   [clojure.lang IFn$DDLD]))
+ 
+ (set! *warn-on-reflection* true)
+ (set! *unchecked-math* :warn-on-boxed)
+@@ -287,7 +289,14 @@
+           full-config (merge defaults config)
+           f (compiler full-config point-count)]
+       (if-let [[lo hi] (::bounds config)]
+-        (fn [x y idx] (within (f x y idx) lo hi))
++        (if (instance? IFn$DDLD f)
++          (let [lo? (some? lo) hi? (some? hi)
++                lo (if lo? (double lo) 0.0)
++                hi (if hi? (double hi) 0.0)]
++            (fn ^double [^double x ^double y ^long idx]
++              (let [v (.invokePrim ^IFn$DDLD f x y idx)]
++                (if (and hi? (> v hi)) hi (if (and lo? (< v lo)) lo v)))))
++          (fn [x y idx] (within (f x y idx) lo hi)))
+         f))))
+ 
+ (set! *warn-on-reflection* false)
+diff --git a/src/laser_show/animation/types.clj b/src/laser_show/animation/types.clj
+index 8a2d7622..6d947422 100644
+--- a/src/laser_show/animation/types.clj
++++ b/src/laser_show/animation/types.clj
+@@ -70,6 +70,30 @@
+ ;; Point Construction Helpers
+ 
+ 
++(defn clamp-coord
++  "v in -1..1 as u/clamp has a double there: -1.0 below, 1.0 above, else
++   v itself (NaN too). An if, not a cond: cond's last clause is
++   (if :else v nil), which boxes v in a ^double fn."
++  ^double [^double v]
++  (if (< v -1.0) -1.0 (if (> v 1.0) 1.0 v)))
++
++(defn clamp-unit
++  "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
++   itself (NaN and -0.0 too), without boxing it on the way (an if, as
++   clamp-coord)."
++  ^double [^double v]
++  (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
++
++(def ^:private zero (Double/valueOf 0.0))
++(def ^:private one (Double/valueOf 1.0))
++
++(defn unit-box
++  "v clamped to 0-1 (clamp-unit) as a Double: 0.0 and 1.0, a dark or a
++   full channel, as one shared Double each, any other value boxed."
++  [^double v]
++  (let [c (clamp-unit v)]
++    (if (== c 1.0) one (if (== (Double/doubleToRawLongBits c) 0) zero c))))
++
+ (defn make-point
+   "Create a LaserPoint vector with normalized coordinates and colors.
+    
+@@ -77,15 +101,18 @@
+    - x, y: range [-1.0, 1.0], clamped if outside
+    - r, g, b: range [0.0, 1.0], clamped if outside
+    
+-   Per IDN-Stream spec, blanking is indicated by r=g=b=0.0."
++   Per IDN-Stream spec, blanking is indicated by r=g=b=0.0.
++   A call is expanded inline, so a generator's primitive doubles are
++   clamped as they are and boxed once, into the point."
++  {:inline (fn
++             ([x y] `(make-point ~x ~y 1.0 1.0 1.0))
++             ([x y r g b]
++              `[(clamp-coord ~x) (clamp-coord ~y) (unit-box ~r) (unit-box ~g) (unit-box ~b)]))
++   :inline-arities #{2 5}}
+   ([x y]
+    (make-point x y 1.0 1.0 1.0))
+   ([x y r g b]
+-   [(u/clamp (double x) -1.0 1.0)
+-    (u/clamp (double y) -1.0 1.0)
+-    (u/clamp (double r) 0.0 1.0)
+-    (u/clamp (double g) 0.0 1.0)
+-    (u/clamp (double b) 0.0 1.0)]))
++   [(clamp-coord x) (clamp-coord y) (unit-box r) (unit-box g) (unit-box b)]))
+ 
+ (defn blanked-point
+   "Create a blanked (invisible) point for beam repositioning.
+@@ -128,20 +155,12 @@
+   (let [x (double (pt X)) y (double (pt Y))]
+     (if (and (<= -1.0 x 1.0) (<= -1.0 y 1.0)) pt (update-point-xy pt x y))))
+ 
+-(defn- unit
+-  "v in 0-1 as u/clamp has a double there: 0.0 below, 1.0 above, else v
+-   itself (NaN and -0.0 too), without boxing it on the way."
+-  ^double [^double v]
+-  (cond (< v 0.0) 0.0
+-        (> v 1.0) 1.0
+-        :else v))
+-
+ (defn update-point-rgb
+  "Update r, g, b of a point, preserving position.
+   Clamps colors to [0.0, 1.0]. The colours are primitive doubles, so an
+   effect's call boxes nothing but the point's three new numbers."
+  [pt ^double new-r ^double new-g ^double new-b]
+- [(pt X) (pt Y) (unit new-r) (unit new-g) (unit new-b)])
++ [(pt X) (pt Y) (unit-box new-r) (unit-box new-g) (unit-box new-b)])
+ 
+ (defn make-frame
+   "Create a LaserFrame (vector of points) from a sequence of points."

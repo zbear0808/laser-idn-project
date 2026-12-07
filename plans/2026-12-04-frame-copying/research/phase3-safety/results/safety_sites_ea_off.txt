@@ -1,0 +1,99 @@
+samples 49970 in debug-output/profiling/clj-async-profiler/results/01-alloc-2026-12-03-22-56-55.txt
+-- by the innermost safety function (self):
+ 38.9%  laser_show/animation/safety$clip
+ 35.3%  laser_show/animation/safety$intervals
+ 14.6%  laser_show/animation/safety$in_rect_QMARK_
+  6.5%  laser_show/animation/safety$clip_frame
+  2.3%  laser_show/animation/safety$full_QMARK_
+  1.9%  laser_show/animation/safety$apply_safety
+  0.2%  laser_show/animation/safety$inside_QMARK_
+  0.1%  laser_show/animation/safety$clamp_to
+  0.1%  laser_show/animation/safety$dark_at
+  0.0%  laser_show/animation/safety$normalize
+  0.0%  laser_show/animation/safety$rect
+  0.0%  (outside safety)
+-- by safety function → what it called → class:
+ 14.9%  laser_show/animation/safety$intervals → clojure/core$filterv → java.lang.Object[]
+ 11.3%  laser_show/animation/safety$clip → java/lang/Double.valueOf → java.lang.Double
+ 11.0%  laser_show/animation/safety$clip → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+  8.3%  laser_show/animation/safety$in_rect_QMARK_ → java/lang/Double.valueOf → java.lang.Double
+  7.5%  laser_show/animation/safety$clip → clojure/core$rest → clojure.lang.PersistentVector$ChunkedSeq
+  7.1%  laser_show/animation/safety$clip → clojure/lang/Tuple.create → java.lang.Object[]
+  4.6%  laser_show/animation/safety$intervals → java/lang/Double.valueOf → java.lang.Double
+  3.7%  laser_show/animation/safety$intervals → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+  3.6%  laser_show/animation/safety$in_rect_QMARK_ → clojure/lang/RestFn → clojure.lang.ArraySeq
+  2.8%  laser_show/animation/safety$in_rect_QMARK_ → clojure/lang/RestFn → java.lang.Object[]
+  2.3%  laser_show/animation/safety$intervals → clojure/lang/Tuple.create → java.lang.Object[]
+  2.3%  laser_show/animation/safety$intervals → null → laser_show.animation.safety$intervals$fn__1775
+  2.3%  laser_show/animation/safety$clip_frame → clojure/core$next → clojure.lang.PersistentVector$ChunkedSeq
+  2.3%  laser_show/animation/safety$full_QMARK_ → clojure/core$first → clojure.lang.PersistentVector$ChunkedSeq
+  2.2%  laser_show/animation/safety$clip_frame → clojure/core$subvec → clojure.lang.APersistentVector$SubVector
+  1.9%  laser_show/animation/safety$apply_safety → clojure/core$every_QMARK_ → clojure.lang.PersistentVector$ChunkedSeq
+  1.9%  laser_show/animation/safety$clip → clojure/core$first → clojure.lang.PersistentVector$ChunkedSeq
+  1.8%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.lang.PersistentVector
+  1.7%  laser_show/animation/safety$clip_frame → null → laser_show.animation.safety$clip_frame$lit_at__1812
+  1.5%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.lang.PersistentVector$TransientVector
+  1.1%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.lang.PersistentVector$Node
+  1.1%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.core$filterv$fn__8572
+  0.8%  laser_show/animation/safety$intervals → clojure/core$filterv → java.util.concurrent.atomic.AtomicReference
+  0.8%  laser_show/animation/safety$intervals → null → laser_show.animation.safety$intervals$fn__1770
+  0.3%  laser_show/animation/safety$clip_frame → clojure/core$conj_BANG_ → java.lang.Object[]
+  0.2%  laser_show/animation/safety$intervals → null → java.lang.Object[]
+  0.2%  laser_show/animation/safety$intervals → clojure/lang/RT.mapUniqueKeys → clojure.lang.PersistentArrayMap
+  0.2%  laser_show/animation/safety$inside_QMARK_ → null → laser_show.animation.safety$inside_QMARK_$fn__1741
+  0.1%  laser_show/animation/safety$dark_at → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+  0.1%  laser_show/animation/safety$clamp_to → java/lang/Double.valueOf → java.lang.Double
+
+samples 51839 in debug-output/profiling/clj-async-profiler/results/02-alloc-2026-12-03-22-57-05.txt
+-- by the innermost safety function (self):
+ 57.2%  laser_show/animation/safety$clip
+ 27.0%  laser_show/animation/safety$intervals
+  4.6%  laser_show/animation/safety$clip_frame
+  3.6%  laser_show/animation/safety$intervals$fn
+  2.7%  laser_show/animation/safety$subtract
+  2.5%  laser_show/animation/safety$hold_dark_jumps
+  1.3%  laser_show/animation/safety$full_QMARK_
+  0.6%  laser_show/animation/safety$clamp_to
+  0.4%  laser_show/animation/safety$dark_at
+  0.0%  laser_show/animation/safety$hold_stretch
+  0.0%  laser_show/animation/safety$rect
+  0.0%  laser_show/animation/safety$normalize
+  0.0%  laser_show/animation/safety$in_rect_QMARK_
+  0.0%  laser_show/animation/safety$clip_frame$lit_at
+  0.0%  laser_show/animation/safety$along
+  0.0%  laser_show/animation/safety$subtract$fn
+  0.0%  laser_show/animation/safety$dark_copy
+  0.0%  (outside safety)
+  0.0%  laser_show/animation/safety$inside_QMARK_
+-- by safety function → what it called → class:
+ 16.1%  laser_show/animation/safety$clip → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+ 16.1%  laser_show/animation/safety$clip → java/lang/Double.valueOf → java.lang.Double
+ 11.8%  laser_show/animation/safety$clip → clojure/core$rest → clojure.lang.PersistentVector$ChunkedSeq
+ 11.4%  laser_show/animation/safety$intervals → clojure/core$filterv → java.lang.Object[]
+ 10.4%  laser_show/animation/safety$clip → clojure/lang/Tuple.create → java.lang.Object[]
+  3.6%  laser_show/animation/safety$intervals$fn → java/lang/Double.valueOf → java.lang.Double
+  3.6%  laser_show/animation/safety$intervals → java/lang/Double.valueOf → java.lang.Double
+  3.0%  laser_show/animation/safety$intervals → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+  2.9%  laser_show/animation/safety$clip → clojure/core$first → clojure.lang.PersistentVector$ChunkedSeq
+  1.8%  laser_show/animation/safety$intervals → clojure/lang/Tuple.create → java.lang.Object[]
+  1.7%  laser_show/animation/safety$intervals → null → laser_show.animation.safety$intervals$fn__1775
+  1.5%  laser_show/animation/safety$clip_frame → clojure/core$next → clojure.lang.PersistentVector$ChunkedSeq
+  1.5%  laser_show/animation/safety$hold_dark_jumps → clojure/core$next → clojure.lang.PersistentVector$ChunkedSeq
+  1.5%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.lang.PersistentVector
+  1.5%  laser_show/animation/safety$clip_frame → clojure/core$subvec → clojure.lang.APersistentVector$SubVector
+  1.4%  laser_show/animation/safety$subtract → clojure/core$into → java.lang.Object[]
+  1.3%  laser_show/animation/safety$full_QMARK_ → clojure/core$first → clojure.lang.PersistentVector$ChunkedSeq
+  1.2%  laser_show/animation/safety$clip_frame → null → laser_show.animation.safety$clip_frame$lit_at__1812
+  1.2%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.lang.PersistentVector$TransientVector
+  0.9%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.lang.PersistentVector$Node
+  0.8%  laser_show/animation/safety$intervals → clojure/core$filterv → clojure.core$filterv$fn__8572
+  0.6%  laser_show/animation/safety$intervals → null → laser_show.animation.safety$intervals$fn__1770
+  0.5%  laser_show/animation/safety$intervals → clojure/core$filterv → java.util.concurrent.atomic.AtomicReference
+  0.3%  laser_show/animation/safety$hold_dark_jumps → clojure/core$conj → java.lang.Object[]
+  0.3%  laser_show/animation/safety$clamp_to → java/lang/Double.valueOf → java.lang.Double
+  0.2%  laser_show/animation/safety$dark_at → clojure/lang/Tuple.create → java.lang.Object[]
+  0.2%  laser_show/animation/safety$hold_dark_jumps → clojure/core$conj → clojure.lang.PersistentVector
+  0.2%  laser_show/animation/safety$clamp_to → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+  0.2%  laser_show/animation/safety$subtract → clojure/core$into → clojure.lang.PersistentVector
+  0.2%  laser_show/animation/safety$dark_at → clojure/lang/Tuple.create → clojure.lang.PersistentVector
+

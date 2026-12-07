@@ -1,0 +1,18 @@
+== round 1, lock taken 23:34:34 after waiting 270 s; 1-min load 4.93 (under 6)
+23:34  up 38 days,  3:41, 2 users, load averages: 4.93 9.87 24.33
+CPU usage: 7.96% user, 13.54% sys, 78.48% idle 
+31923   0.0 01-09:03:07 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+52366   0.0       00:00 grep java
+fx before start 23:34:34 load 4.93
+fx before end   23:35:07 load 3.97 exit 0
+fx after start 23:35:07 load 3.97
+fx after end   23:35:32 load 4.11 exit 0
+busy before start 23:35:32 load 4.11
+busy before end   23:35:50 load 4.65 exit 0
+busy after start 23:35:50 load 4.65
+busy after end   23:36:08 load 5.41 exit 0
+== round 1, lock released 23:36:08, held 94 s
+23:36  up 38 days,  3:43, 2 users, load averages: 5.41 8.54 22.27
+CPU usage: 9.38% user, 14.69% sys, 75.91% idle 
+31923   0.0 01-09:04:42 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+54806   0.0       00:01 grep java

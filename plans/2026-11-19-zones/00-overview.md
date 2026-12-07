@@ -1,7 +1,7 @@
 # Zones: set up the rig once, let cues adapt to it
 
 **Written:** 2026-11-19   **Written for commit:** `f9fc352` (`master`). Other work is landing in parallel (vibe phases, UX phases), so **re-check every cited path and line at HEAD before starting a phase.**
-**Status:** Proposed, with the design decided (§2). **Not to be built yet**: the repo is still changing. The open questions are in §9.
+**Status:** Built. Z0–Z6, ZR, 11 (vibe Phase 8), 12 (Decimate) and 13 (Projectors layout) are done on `master`; see each phase doc's status. Still owed: the real-projector checks in Z1 (decides `edge-dwell`), Z3 (R-1), Z4, Z5, Z6 and 11. Round 4 of `10-questions.md` (2026-12-03) answered Q1 (from 1 or 2 lasers up to over 100) and changed Q-Z1 to C, Q-Z2 to B and Q-Z6 to B: see `plans/2026-12-03-zones-revisions.md`.
 **Supersedes:** `plans/2026-11-19-zones-needs/07-plan.md` (the draft this grew from) and the options in `plans/2026-11-18-zones-ux/00-overview.md`. **Requirements:** `plans/2026-11-19-zones-needs/` (needs, conflicts, scenarios). **Future rig setup:** `plans/2026-11-19-zones-needs/08-rig-setup-ux-future.md`. **Must fit with:** vibe Phase 8 (`plans/2026-11-19-zones/11-vibe-phase8-zone-effects.md`), see §6.
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks anything that doesn't exist yet.
@@ -22,9 +22,10 @@ After this plan:
    - with **one laser**, Left and Right (and Odd and Even) are two overlapping halves of it, each 75% of the safe width;
    - with an **odd number**, the middle laser is **split** between the two sides by default.
 3. **Cues never name the venue.** A cue draws into **All**, or into **zones A, B, C…** (as many as it likes), or it is pinned to a group. A **zone map** says what the zones mean tonight:
-   - **Left / Right**: A = Left, B = Right, C = Left again…
+   - **Left / Right**: A = Left, B = Right; C and later go nowhere until a map gives them a lane (Q-Z1 C, 2026-12-03)
    - **Odd / Even**
-   - **Unison**: everything on every laser.
+   - **Unison**: everything on every laser
+   - **Each laser**: zone A on the first laser, B on the second, and so on, left to right (Q-ZV4 A, 2026-12-03).
 
    You switch maps live, on the beat.
 4. **Zone patterns** (alternate, chase, swap, shift, cycling maps) move content between zones on the beat or on a press, from a cue or from an effects-grid cell. A drum-machine **step grid** comes later.
@@ -73,7 +74,7 @@ D-1 to D-13 were made on 2026-11-19 (round 1, recorded in `07-plan.md`). D-14 to
 | D-9 | ~~The middle laser defaults to both~~, replaced by D-17 | Q-M1 |
 | D-10 | **Low fps is allowed.** The laser is **highlighted** when it drops below its minimum, and **heavy cues are warned about** | Q-M3 |
 | D-11 | A switch is **within 50 ms of a beat → now; otherwise the next beat** | Q-M5 |
-| D-12 | **Built-in maps: Left/Right, Odd/Even, Unison** | Q-M6 |
+| D-12 | **Built-in maps: Left/Right, Odd/Even, Unison**, and Each laser (zone i on the (i+1)-th laser, Q-ZV4 A, 2026-12-03) | Q-M6 |
 | D-13 | **The one-laser split applies to Odd/Even too** | Q-M7 |
 | D-14 | **The zone map reopens on the last one used.** It is live state saved with the show | Q-M2 |
 | D-15 | **Both tabs stay.** Projectors (projector first) and Zone Groups (group first) both edit membership, through the same events | Q-M8 |
@@ -86,8 +87,8 @@ D-1 to D-13 were made on 2026-11-19 (round 1, recorded in `07-plan.md`). D-14 to
 | D-22 | **Old shows are converted silently on load** and route exactly as before | Q17 |
 | D-23 | **Stable identity** (unit id + service id) in Z2, so a new IP doesn't lose a laser's setup | Q-M9 |
 | D-24 | *plan*: targets inherit from item → track → group → cue → **grid column** → **show default** → All | needs N-14 |
-| D-25 | *plan*: zones **wrap** over a map's lanes (with 2 lanes, A, B, C, D go to Left, Right, Left, Right). Maps can override a zone | §9 Q-Z1 |
-| D-26 | *plan*: de-duplication. **Each key once, each picture once.** Both halves of one laser together mean the whole laser | §9 Q-Z2 |
+| D-25 | ~~*plan*: zones **wrap** over a map's lanes~~, replaced by Q-Z1 C (2026-12-03, `plans/2026-12-03-zones-revisions.md` ZV2): zones past a map's lanes go nowhere, with a warning, unless the map's Past the lanes sends them (Unison's is All). Maps can override a zone | §9 Q-Z1 |
+| D-26 | *plan*: de-duplication. **Each key once, each picture once, in each region.** A target on both halves of one laser draws once in each half (Q-Z2 B, 2026-12-03; it was once, whole, until `plans/2026-12-03-zones-revisions.md` ZV1) | §9 Q-Z2 |
 | D-27 | **`:both` middle splits while both sides are lit with different content** | Q-M11 |
 | D-28 | **Editing safety on a live laser:** shrinking applies at once, and growing asks first | Q-e |
 | D-29 | **If safety fails, that laser goes dark** and says why. The others go on | Q6 |
@@ -189,7 +190,7 @@ Z1 ─────────┘           │
 | R-3 | Regions are worked out in content space, but the scan limit is in output space after the corner pin | Exact with no corner pin. v1 approximates, and safety still clips. Inverting the geometry is later work |
 | R-4 | Bugs in the safety stage | Fail closed. Pure functions. Property tests: nothing lit outside the limit, nothing lit inside a blocked rectangle, nothing gets through after an exception |
 | R-5 | Too many concepts (groups, zones, maps, patterns) | Defaults hide them: a cue with no setup is All, the map is Left / Right, the map pads only show when a playing cue uses zones |
-| R-6 | Wrapped zones overlay several pictures on one side (spec §6.2 j) | Expected. Load meter and fit guard. Custom maps with more lanes |
+| R-6 | ~~Wrapped zones overlay several pictures on one side (spec §6.2 j)~~: gone with the wrap (Q-Z1 C); a map's override or Past the lanes can still send several zones to one side | Load meter and fit guard. Custom maps with more lanes |
 | R-7 | Other plans landing in parallel collide with this one | Re-check at HEAD for each phase. §6 |
 | R-8 | Stable identity mismatches a multi-head device or a missing unit id | Z2 falls back to host + service, and shows which identity it used |
 | R-9 | The rig file and the show disagree (ZR) | ZR's matching report. Safety and calibration only ever come from the rig |
@@ -210,32 +211,32 @@ Z1 ─────────┘           │
 
 **All the open questions, from this overview and from every phase doc, are collected in `10-questions.md`.** Each has its context, the options and a recommendation (★), and the docs are written assuming the ★ answer. The ones below are this overview's own *plan* decisions.
 
-**Q-Z1 · More zones than a map has lanes (D-25).**
+**Q-Z1 · More zones than a map has lanes (D-25).** **Answered C (2026-12-03, `plans/2026-12-03-zones-revisions.md`).**
 A cue may use zones A–F, but Left / Right has 2 lanes.
 - **A ★ Wrap:** C → Left, D → Right… Patterns work under every map, and content is never lost.
 - **B Extra zones go to All.**
 - **C Extra zones go nowhere,** with a warning, so the author has to map them.
 
-**Q-Z2 · A target that names both halves of one laser (D-26).**
+**Q-Z2 · A target that names both halves of one laser (D-26).** **Answered B (2026-12-03).**
 For example, an item → `[Zone A, Zone B]` on a one-laser rig.
 - **A ★** Draw it once on the whole laser.
 - **B** Draw it twice, once in each half.
 
-**Q-Z3 · When a laser goes offline mid-show (D-21).**
+**Q-Z3 · When a laser goes offline mid-show (D-21).** **Answered A (2026-12-03).**
 - **A ★** It keeps its place, so the others keep their Left/Odd roles and its content just isn't seen.
 - **B** The groups re-fold without it, so the remaining lasers cover its role, but Odd/Even reshuffles live.
 
-**Q-Z4 · Where targets can be set by default (D-24).**
+**Q-Z4 · Where targets can be set by default (D-24).** **Answered A (2026-12-03).**
 - **A ★** Grid column and show default (plus item, track, group and cue).
 - **B** Also per vibe.
 - **C** Only cue and below.
 
-**Q1 · How many lasers do you usually run, and in what layout?** (Still open.) This sizes the strip (scrolling past about 8 cards) and the test rigs. Options: 1–2 · 3–4 · 5–8 · more than 8, plus the layout (truss line, sides + center, front/back, audience).
+**Q1 · How many lasers do you usually run, and in what layout?** (Answered 2026-12-03: from 1 or 2 lasers to over 100; `plans/2026-12-03-zones-revisions.md`.) This sized the strip (scrolling past about 8 cards) and the test rigs. Options: 1–2 · 3–4 · 5–8 · more than 8, plus the layout (truss line, sides + center, front/back, audience).
 
-**Q-Z5 · What "used by N cues" should count.**
+**Q-Z5 · What "used by N cues" should count.** **Answered A (2026-12-03).**
 - **A ★** Cues that name the group directly, plus those that reach it through the *current* zone map, shown separately ("3 direct · 9 through Zone A").
 - **B** Only direct references.
 
-**Q-Z6 · Zone labels.**
+**Q-Z6 · Zone labels.** **Answered B (2026-12-03).**
 - **A ★** Zones are letters, with an optional label per show ("A · Beams").
 - **B** Free names instead of letters.

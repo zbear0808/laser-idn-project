@@ -1,13 +1,13 @@
 (ns laser-show.vibes.engine-test
   "laser-show.vibes.engine: one test per row of the press-and-release table
-   (plans/2026-11-18-vibe-mode/01 §7), then the beyond-vibe cases. States are
+   (plans/2026-11-18-vibe-mode/01@f4139d43 §7), then the beyond-vibe cases. States are
    the starter cues and vibes; times are the events' own (ms)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
@@ -19,8 +19,8 @@
    effect cells, both off ([0 3], [1 3])."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :cue-chains [0 1]] shape)
       (assoc-in [:chains :cue-chains [1 1]] shape)
@@ -63,7 +63,7 @@
     (testing "no tap without the setting, nor while Link sync is on (V3)"
       (is (nil? (:dispatch (engine/press (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false)
                                          {:role :hit :time 1000}))))
-      (is (nil? (:dispatch (engine/press (assoc-in (starter) [:backend :link :sync-enabled?] true)
+      (is (nil? (:dispatch (engine/press (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)
                                          {:role :hit :time 1000})))))
     (testing "the input's own time, and a pad's press says so"
       (let [s (:state (engine/press (starter) {:role :hit :time 5000 :input-time 1000 :src :pad}))]
@@ -208,7 +208,12 @@
     (is (= [{} {} {} []] [(rt state :held) (rt state :voices) (rt state :duck) (rt state :fx-on)]))
     (is (not-any? #(fx-on? state %) [[0 3] [1 3]]) "the FX set and the flash's effect cells off")
     (is (true? (rt state :blackout?)))
-    (is (= {:event/type :transport/stop} dispatch))
+    (is (= {:event/type :transport/stop :reason :blackout} dispatch)
+        "its reason: while a recording session exists its restart resets no clock (Q-R1, 02-record.md §11 S-2)")
+    (is (false? (get-in (:state (engine/press (update s0 :playback cue-timing/activate-cue [5 5] :a-grid-run {})
+                                              {:role :blackout :time 1300}))
+                        [:playback :playing?]))
+        "a grid cue the vibe doesn't own still plays, yet the transport stops in the press's own state, so no tick before :transport/stop draws it (F-3)")
     (testing "HIT, ACCENT, FLASH and VIBE presses change nothing (beyond-vibe blackout_blocks_triggers)"
       (doseq [role [:hit :accent :flash :vibe]]
         (is (= {:state state} (engine/press state {:role role :time 1400})) (str role)))
@@ -380,7 +385,8 @@
 (deftest stale-voices-are-forgotten-test
   (let [s1 (tap (starter) :hit 1000)
         {:keys [cell run]} (rt s1 :voices :hit)
-        ended (:state (handlers/handle-event {:event/type :show-clock/cue-ended :cell cell :run run :state s1}))]
+        ended (:state (handlers/handle-event {:event/type :show-clock/cue-ended :cell cell :run run
+                                              :position-ids {:restart nil :seek nil} :state s1}))]
     (is (nil? (intent ended cell)) "the clock ended its run")
     (is (nil? (rt (press ended :accent 1500) :voices :hit)) "the next event forgets the voice")
     (testing "a flash whose cue went keeps its effect cells to switch off"
@@ -455,6 +461,47 @@
       (is (empty? (playing s2)) "a held HIT is cut, however short")
       (is (= :vibe-1 (rt s2 :current)) "and VIBE neither switches nor locks")
       (is (= :active (rt s2 :rotation))))))
+
+(deftest release-all-lets-go-of-some-roles-test
+  (testing ":roles: the keys of an input that can't send their releases any more hold those (events/handlers/triggers.clj)"
+    (let [s0 (-> (starter)
+                 (press :hit 1000)
+                 (press :accent 1005)
+                 (press :vibe 1020))
+          s1 (:state (engine/release-all s0 {:only :input :roles #{:hit :vibe} :time 1030}))]
+      (is (= #{:accent} (set (keys (rt s1 :held)))) "ACCENT's key holds on")
+      (is (nil? (rt s1 :voices :hit)) "HIT is cut")
+      (is (some? (rt s1 :voices :accent)))
+      (is (= [false true] (mapv #(get-in s1 [:playback :pulses % :held?]) [:hit :accent])) "the pulses with them")
+      (is (= :vibe-1 (rt s1 :current)) "VIBE neither switches nor locks")
+      (is (= :active (rt s1 :rotation)))
+      (is (= s1 (:state (engine/release-all s1 {:only :input :roles #{:hit} :time 1040}))) "HIT again: nothing to let go"))))
+
+(deftest a-pulse-goes-with-its-own-source-test
+  (let [press-from (fn [s src t] (:state (engine/press s {:role :hit :time t :src src})))
+        empty-pool #(assoc-in % [:config :vibes :library :vibe-1 :hit :cells] [])
+        let-go-of-input (fn [s]
+                          [["the input's keys retired" (:state (engine/release-all s {:only :input :roles #{:hit} :time 3000}))]
+                           ["the input's key's binding gone"
+                            (engine/release-unbound s {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}} 3000)]])
+        pulse-src (fn [s] (select-keys (get-in s [:playback :pulses :hit]) [:held? :src]))]
+    (testing "a pad holds HIT, then an input's press plays nothing: the pulse is the input's"
+      (let [s (-> (starter) (press-from :pad 1000) empty-pool (press-from :input 2000))]
+        (is (= :pad (rt s :held :hit :src)))
+        (is (= {:held? true :src :input} (pulse-src s)))
+        (doseq [[what s'] (let-go-of-input s)]
+          (testing (str what ": the pad's hold stays, and so does the pulse, with that hold")
+            (is (= :pad (rt s' :held :hit :src)))
+            (is (= {:held? true :src :input} (pulse-src s')))))))
+    (testing "an input holds HIT, then a pad's press plays nothing: the pulse is the pad's"
+      (let [s (-> (starter) (press-from :input 1000) empty-pool (press-from :pad 2000))]
+        (is (= :input (rt s :held :hit :src)))
+        (is (= {:held? true :src :pad} (pulse-src s)))
+        (doseq [[what s'] (let-go-of-input s)]
+          (testing (str what ": the input's hold goes, the pad's pulse stays")
+            (is (nil? (rt s' :held :hit)))
+            (is (= {:held? true :src :pad} (pulse-src s')))
+            (is (= {:held? false} (pulse-src (release s' :hit 4000))) "until the pad's release")))))))
 
 
 ;; Edits to the vibe that plays (Phase 3): the Vibes tab's edits take effect
@@ -590,7 +637,7 @@
       (is (not (fx-on? s1 [1 3]))))))
 
 
-;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04 §7, "What a press writes")
+;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04@f4139d43 §7, "What a press writes")
 
 (defn- pulse [state source] (get-in state [:playback :pulses source]))
 (defn- pulse-of [state source] (select-keys (pulse state source) [:id :held?]))
@@ -677,17 +724,24 @@
       (is (= {:id 1 :held? false} (pulse (release (press none :accent 1000) :accent 1100) :accent))))))
 
 
-;; One tap tempo (plans/2026-11-18-vibe-mode/06, V3 A)
+;; One tap tempo (plans/2026-11-18-vibe-mode/06@f4139d43, V3 A)
 
 (deftest hit-skips-the-tap-while-link-sync-is-on-test
-  (let [linked (assoc-in (starter) [:backend :link :sync-enabled?] true)
+  (let [linked (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)
         {:keys [state dispatch]} (engine/press linked {:role :hit :time 1000})
         button (fn [s t] (:state (handlers/handle-event {:event/type :timing/tap-tempo :time t :state s})))]
     (is (nil? dispatch) "invariant 8: with Link sync on the tempo is Link's, not the hits'")
+    (is (= :timing/tap-tempo
+           (get-in (engine/press (assoc-in linked [:backend :link :link-enabled?] false)
+                                 {:role :hit :time 1000}) [:dispatch :event/type]))
+        "turning Link off restores HIT tap tempo even with the sync preference still checked")
     (is (some? (rt state :voices :hit)) "the press plays as ever")
     (is (= {:id 1 :held? true :src :input} (pulse state :hit)))
-    (is (= [1000 1500] (get-in (-> linked (button 1000) (button 1500)) [:timing :tap :taps]))
-        "the TAP button still taps, as before")))
+    (is (= (:timing linked) (:timing (-> linked (button 1000) (button 1500))))
+        "nor does the TAP button: following Link, a tap does nothing")
+    (is (= [1000 1500] (get-in (-> linked (assoc-in [:backend :link :link-enabled?] false) (button 1000) (button 1500))
+                               [:timing :tap :taps]))
+        "with Link off it taps again")))
 
 (deftest hit-skips-the-tap-when-the-setting-is-off-test
   (let [{:keys [state dispatch]} (engine/press (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false)
@@ -766,3 +820,15 @@
   (let [s (-> (crowd-rig) (with-vibe :vibe-1 {:fx [[2 3]]}) (tap :hit 1000))
         on (:state (handlers/handle-event {:event/type :effects/toggle-cell :col 2 :row 3 :state s}))]
     (is (fx-on? on [2 3]) "a click on the Effects grid is a decision: it isn't blocked")))
+
+
+(deftest hit-doesnt-tap-the-tempo-while-recording-test
+  (let [s (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] true)]
+    (is (= :timing/tap-tempo (get-in (engine/press s {:role :hit :time 1000}) [:dispatch :event/type]))
+        "no session: it taps, as hit-press-starts-a-pool-cue-test pins")
+    (doseq [sess [{:id :rec-1} {:id :rec-1 :stop {:t 900 :why :toggle}}]]
+      (let [{:keys [state dispatch]} (engine/press (assoc-in s [:recording :session] sess) {:role :hit :time 1000})]
+        (is (nil? dispatch) (str "a session " (pr-str sess) ": no tap (00 §7 #29, R-1)"))
+        (is (some? (rt state :voices :hit)) "it still plays")
+        (is (= 1 (get-in state [:playback :pulses :hit :id])) "pulses")
+        (is (= 1000 (rt state :last-hit-at)))))))

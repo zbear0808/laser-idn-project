@@ -1,9 +1,6 @@
 (ns laser-show.experiments.dnd-repro
-  (:require [cljfx.api :as fx]
-            [clojure.pprint :as pprint])
-  (:import [javafx.scene.input TransferMode ClipboardContent DragEvent MouseEvent]
-           [javafx.application Platform]
-           [javafx.stage Stage]))
+  (:require [cljfx.api :as fx])
+  (:import [javafx.scene.input TransferMode ClipboardContent DragEvent MouseEvent]))
 
 
 ;; State

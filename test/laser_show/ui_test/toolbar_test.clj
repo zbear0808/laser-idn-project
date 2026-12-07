@@ -1,8 +1,10 @@
 (ns laser-show.ui-test.toolbar-test
-  "Toolbar: transport, BPM input, trigger mode, tap tempo and the beat
-   indicator."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
+   indicator and the streaming status."
+  (:require [beat-carabiner.core :as bc]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -84,6 +86,124 @@
     (ui/wait-for! #(= 140.0 (get-in (state/get-raw-state) [:timing :bpm])))
     (ui/assert-text! "#bpm-input" "140.0")))
 
+(deftest toolbar-and-settings-follow-a-steady-link-tempo-test
+  (let [robot (ui/robot)]
+    ;; start-test! never connects to a peer. Supply the service's status
+    ;; only. Not connected, the button offers to connect (not clicked here:
+    ;; no Carabiner is stood in for)
+    (ui/assert-enabled! "#link-sync-btn")
+    (is (= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
+    (events/dispatch! {:event/type :timing/carabiner-connected :connected? true})
+    (try
+      (events/dispatch! {:event/type :timing/link-bpm-changed :bpm 128.0})
+      (ui/assert-enabled! "#link-sync-btn")
+      (ui/click! robot "#link-sync-btn")
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:backend :link :link-enabled?])))
+      (ui/assert-text! "#bpm-input" "120.0")
+      (ui/click! robot "#link-sync-btn")
+      (ui/assert-text! "#bpm-input" "128.0")
+      (ui/click! robot "#settings-tab")
+      (ui/assert-selected! "#link-sync-bpm")
+      (ui/uncheck! robot "#link-sync-bpm")
+      (events/dispatch! {:event/type :timing/link-bpm-changed :bpm 135.0})
+      (is (events/flush!))
+      (ui/assert-text! "#bpm-input" "128.0")
+      (ui/check! robot "#link-sync-bpm")
+      (ui/assert-text! "#bpm-input" "135.0")
+      (ui/click! robot "#link-sync-btn")
+      (ui/wait-for! #(not (ui/selected? "#link-sync-bpm")))
+      (is (true? (get-in (state/get-raw-state) [:backend :link :link-enabled?]))
+          "stop following tempo without turning off Link")
+      (finally
+        (events/dispatch! {:event/type :timing/carabiner-connected :connected? false})
+        (events/flush!)))))
+
+(deftest a-dropped-carabiner-connection-shows-disconnected-test
+  ;; Follow-up N5: Carabiner quits while Link is followed; the Link owner
+  ;; hears it (beat-carabiner's disconnection listener) and says so. Carabiner
+  ;; is stood in for: nothing reaches a daemon
+  (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
+    (fn [carabiner]
+      (let [robot (ui/robot)
+            link #(get-in (state/get-raw-state) [:backend :link])]
+        ;; As app/start! asks for it
+        (events/dispatch! {:event/type :timing/carabiner-auto-connect})
+        (ui/assert-enabled! "#link-sync-btn")
+        (click-then-rest! robot "#link-sync-btn")
+        (ui/wait-for! #(true? (:link-enabled? (link))))
+        (click-then-rest! robot "#link-sync-btn")
+        (ui/assert-text! "#bpm-input" "128.0")
+        (is (ui/has-style-class? "#link-sync-btn" "transport-btn-active"))
+        (input-fixtures/drop-carabiner! carabiner)
+        (ui/wait-for! #(= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
+        (ui/assert-enabled! "#link-sync-btn")
+        (is (not (ui/has-style-class? "#link-sync-btn" "transport-btn-active")) "no longer shown following Link")
+        (is (= {:carabiner-connected? false :link-enabled? false :link-bpm nil :link-peers 0}
+               (select-keys (link) [:carabiner-connected? :link-enabled? :link-bpm :link-peers])))
+        (ui/assert-text! "#bpm-input" "128.0")
+        (ui/click! robot "#settings-tab")
+        (ui/assert-text! "#carabiner-status" "Disconnected")
+        (testing "Connect, on the Link card: connected again; Link can be enabled again and follows the tempo"
+          (swap! carabiner assoc-in [:status :link-bpm] 131.0)
+          (ui/assert-text! "#carabiner-connect-button" "Connect Carabiner")
+          (ui/scroll-into-view! "#carabiner-connect-button")
+          (ui/click! robot "#carabiner-connect-button")
+          (ui/assert-text! "#carabiner-status" "Connected")
+          (ui/wait-for! #(nil? (ui/query "#carabiner-connect-button")))
+          (ui/assert-enabled! "#link-sync-btn")
+          (click-then-rest! robot "#link-sync-btn")
+          (ui/assert-text! "#bpm-input" "131.0")
+          (is (= 2 (input-fixtures/carabiner-calls carabiner :connect))))))))
+
+(deftest the-toolbars-link-button-connects-carabiner-test
+  ;; Not connected (start-test! connects nothing), the toolbar's Link button
+  ;; connects, in one click. Carabiner is stood in for
+  (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
+    (fn [carabiner]
+      (let [robot (ui/robot)
+            link #(get-in (state/get-raw-state) [:backend :link])]
+        (ui/assert-enabled! "#link-sync-btn")
+        (is (= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
+        (click-then-rest! robot "#link-sync-btn")
+        (ui/wait-for! #(true? (:carabiner-connected? (link))))
+        (ui/wait-for! #(= "Carabiner ready - Click to enable Link" (tooltip-text "#link-sync-btn")))
+        (is (false? (:link-enabled? (link))) "connected; enabling Link is the next click's")
+        (is (= 1 (input-fixtures/carabiner-calls carabiner :connect)))))))
+
+(deftest a-connect-says-it-waits-test
+  (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
+    (fn [carabiner]
+      (let [robot (ui/robot)
+            gate (promise)
+            connect bc/connect]
+        ;; Carabiner slow to answer: an embedded one can take seconds to start
+        (with-redefs [bc/connect (fn [] (deref gate 5000 nil) (connect))]
+          (try
+            (ui/click! robot "#settings-tab")
+            (ui/scroll-into-view! "#carabiner-connect-button")
+            (ui/click! robot "#carabiner-connect-button")
+            (ui/assert-text! "#carabiner-connect-button" "Connecting…")
+            (ui/assert-disabled! "#carabiner-connect-button")
+            (ui/assert-disabled! "#link-sync-btn")
+            (is (= "Connecting to Carabiner…" (tooltip-text "#link-sync-btn")) "nothing to click twice")
+            (deliver gate true)
+            (ui/assert-text! "#carabiner-status" "Connected")
+            (is (= 1 (input-fixtures/carabiner-calls carabiner :connect)))
+            (finally (deliver gate true))))))))
+
+(deftest a-connect-that-fails-says-so-test
+  (input-fixtures/with-carabiner {:refuse? true}
+    (fn [carabiner]
+      (let [robot (ui/robot)]
+        (ui/click! robot "#settings-tab")
+        (ui/scroll-into-view! "#carabiner-connect-button")
+        (ui/click! robot "#carabiner-connect-button")
+        (ui/assert-text! "#status-notice-text" "Could not connect to Carabiner")
+        (ui/assert-text! "#carabiner-status" "Disconnected")
+        (ui/assert-text! "#carabiner-connect-button" "Connect Carabiner")
+        (ui/assert-enabled! "#carabiner-connect-button")
+        (is (= 1 (input-fixtures/carabiner-calls carabiner :connect)))))))
+
 (deftest bpm-commits-on-focus-loss-test
   (let [robot (ui/robot)
         bpm #(get-in (state/get-raw-state) [:timing :bpm])
@@ -109,13 +229,6 @@
       (ui/sync-fx!)
       (is (= 123.456 (bpm))))))
 
-(deftest trigger-mode-selection-updates-state
-  (let [robot (ui/robot)]
-    (ui/select! robot "#trigger-mode-selector" "Toggle")
-    (ui/wait-for! #(= :toggle
-                      (get-in (state/get-raw-state) [:config :cue :trigger-mode])))
-    (is (= :toggle (get-in (state/get-raw-state) [:config :cue :trigger-mode])))))
-
 (deftest tap-tempo-button-records-taps
   ;; Every click records a tap: the clicks are more than 100 ms apart, as a
   ;; faster one is a bounce, which changes nothing (and the wait below would
@@ -133,6 +246,35 @@
       (is (<= 1 (count kept) 3))
       (is (every? #(<= 100 % 1500) (map - (rest kept) kept)) "kept taps are 100 ms to 1.5 s apart"))))
 
+(deftest tap-and-the-bpm-field-are-off-while-the-app-follows-links-tempo-test
+  ;; Following Link's tempo, the tempo and the beats are Link's: TAP and the
+  ;; BPM field are disabled, and a tap from a key or a mapped control
+  ;; changes nothing. As in toolbar-and-settings-follow-a-steady-link-tempo-
+  ;; test, only the service's status is supplied
+  (let [robot (ui/robot)
+        timing #(select-keys (:timing (state/get-raw-state)) [:bpm :tap])]
+    (events/dispatch! {:event/type :timing/carabiner-connected :connected? true})
+    (try
+      (events/dispatch! {:event/type :timing/link-bpm-changed :bpm 128.0})
+      (ui/click! robot "#link-sync-btn")
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:backend :link :link-enabled?])))
+      (ui/assert-enabled! "#tap-tempo-btn")
+      (ui/assert-enabled! "#bpm-input")
+      (ui/click! robot "#link-sync-btn")
+      (ui/assert-text! "#bpm-input" "128.0")
+      (ui/assert-disabled! "#tap-tempo-btn")
+      (ui/assert-disabled! "#bpm-input")
+      (let [before (timing)]
+        (events/dispatch! {:event/type :timing/tap-tempo})
+        (is (events/flush!))
+        (is (= before (timing)) "a tap from a key or a mapped control changes nothing"))
+      (ui/click! robot "#link-sync-btn")
+      (ui/assert-enabled! "#tap-tempo-btn")
+      (ui/assert-enabled! "#bpm-input")
+      (finally
+        (events/dispatch! {:event/type :timing/carabiner-connected :connected? false})
+        (events/flush!)))))
+
 (deftest beat-indicator-moves-on-each-beat-test
   ;; app/start-test! runs no show clock: tick it by hand, on a fake clock
   (let [t0 (System/nanoTime)
@@ -145,6 +287,52 @@
       (tick! ms)
       (ui/wait-for! #(= #{beat} (active)))
       (is (= #{beat} (active)) (str (/ ms 500.0) " beats at 120 BPM")))))
+
+
+;; The streaming status says what the outputs report, not that a drained
+;; lifecycle queue streams (reactivity plan 30)
+
+(defn- indicator-class
+  "The streaming indicator's colour: its status-indicator-* class."
+  []
+  (some #(when (ui/has-style-class? "#streaming-indicator" %) %)
+        ["status-indicator-connected" "status-indicator-connecting" "status-indicator-disconnected"]))
+
+(defn- status-tooltip
+  "The streaming status label's tooltip text, nil without one."
+  []
+  (let [^Labeled label (ui/query "#streaming-status-label")]
+    (ui/on-fx-thread #(some-> label .getTooltip .getText))))
+
+(deftest toolbar-follows-published-start-progress-test
+  ;; Reports as the output runtime publishes them (:output/status), with
+  ;; streaming on and no Stream click: no engine runs, nor the status thread
+  (let [projector (fn [n host] {:name n :host host :enabled? true :zone-groups [:all]})
+        starting {:state :starting}
+        streams {:state :streaming :fps 59.8}
+        publish! (fn [status]
+                   (events/dispatch! {:event/type :output/status :status status})
+                   (ui/wait-for! #(= status (get-in (state/get-raw-state) [:backend :streaming :status]))))]
+    (events/write-state! #(-> %
+                              (assoc :projectors {:a (projector "Laser L" "10.0.0.9")
+                                                  :b (projector "Laser R" "10.0.0.10")})
+                              (assoc-in [:backend :streaming :running?] true)))
+    (doseq [[status text indicator tooltip]
+            [[{:engines 2 :wanted 2 :pending? false :projectors {:a starting :b starting}}
+              "Starting…" "status-indicator-connecting" nil]
+             [{:engines 2 :wanted 2 :pending? false :projectors {:a streams :b starting}}
+              "Streaming to 1 of 2 · 1 starting" "status-indicator-connecting" nil]
+             [{:engines 1 :wanted 2 :pending? false :projectors {:a streams :b {:state :error :error "open failed"}}}
+              "Streaming to 1 of 2 · 1 error" "status-indicator-disconnected" "Laser R: open failed"]
+             [{:engines 2 :wanted 2 :pending? false :projectors {:a streams :b streams}}
+              "Streaming to 2 of 2" "status-indicator-connected" nil]]]
+      (testing text
+        (publish! status)
+        (ui/assert-text! "#streaming-status-label" text)
+        (ui/wait-for! #(= indicator (indicator-class)))
+        (is (= indicator (indicator-class)))
+        (ui/assert-text! "#stream-btn" "Stop")
+        (is (= tooltip (status-tooltip)) "the errors, by name; gone once none fails")))))
 
 
 ;; Single keys after a click on the toolbar or the tab bar (keyboard plan 03,

@@ -67,10 +67,26 @@
   []
   (FxRobot.))
 
+(def ^:private sync-rounds
+  "Rounds of sync-fx!: each runs an empty task on the FX thread, then sleeps
+   10 ms. TestFX's default of 5 made sync-fx! 67 ms, two thirds of the
+   suite's time (M1, toolbar and vibes tests); 2 lets a render the first
+   round's task queued run too. A state change that takes longer is what
+   wait-for! is for."
+  2)
+
+(def ^:dynamic ^:private *synced*
+  "True inside wait-for!'s pred, which wait-for! has just synced for: query
+   and query-all don't sync again."
+  false)
+
 (defn sync-fx!
   "Flush pending JavaFX and cljfx render work."
   []
-  (WaitForAsyncUtils/waitForFxEvents))
+  (WaitForAsyncUtils/waitForFxEvents sync-rounds))
+
+(defn- sync-unless-synced! []
+  (when-not *synced* (sync-fx!)))
 
 (defn- run-on-fx-thread!
   [f]
@@ -92,7 +108,7 @@
 (defn query
   "Find the first visible node matching a CSS selector across active windows."
   ^Node [^String selector]
-  (sync-fx!)
+  (sync-unless-synced!)
   (run-on-fx-thread! #(some-> (some (fn [^Window window]
                                       (when (.isShowing window)
                                         (.getScene window)))
@@ -103,7 +119,7 @@
 (defn query-all
   "Find all nodes matching a CSS selector across active windows."
   [^String selector]
-  (sync-fx!)
+  (sync-unless-synced!)
   (run-on-fx-thread!
    #(vec
      (mapcat (fn [^Window window]
@@ -206,7 +222,7 @@
          deadline (+ (System/nanoTime) (* timeout-ms 1000000))]
      (loop []
        (sync-fx!)
-       (if (pred)
+       (if (binding [*synced* true] (pred))
          true
          (if (< (System/nanoTime) deadline)
            (do (Thread/sleep 50) (recur))
@@ -247,30 +263,61 @@
            (recur (.getParent parent)))))))
   (sync-fx!))
 
+(def ^:private multi-click-ms
+  "JavaFX counts a press within this long of the last one, and within 20 px
+   of it, as the next click of a double-click (Glass's View multi-click
+   time, 500 ms on each OS)."
+  500)
+
+(def ^:private !last-click
+  "[nanoTime screen-x screen-y] of the last click a helper made."
+  (atom nil))
+
+(defn- click-point [^Node node]
+  (run-on-fx-thread!
+   #(let [b (.localToScreen node (.getBoundsInLocal node))]
+      [(.getCenterX b) (.getCenterY b)])))
+
+(defn- single-click!
+  "(f) to click node, after the rest of the double-click time when the last
+   click was at the same place: a helper's click means one click. A row that
+   moves up under the mouse after a delete would otherwise be double-clicked
+   (and renamed), now that clicks follow each other quickly (the mouse jumps,
+   move_max_count=1 in :test-ui-headless)."
+  [^Node node f]
+  (let [[x y :as at] (click-point node)]
+    (when-let [[t0 x0 y0] @!last-click]
+      (let [left-ms (- multi-click-ms (/ (- (System/nanoTime) t0) 1e6))]
+        (when (and (pos? left-ms) (<= (abs (- x x0)) 20) (<= (abs (- y y0)) 20))
+          (Thread/sleep (long (inc left-ms))))))
+    (f)
+    (reset! !last-click (into [(System/nanoTime)] at))))
+
 (defn click!
   "Click a node found by CSS selector using TestFX's mouse robot.
    The node is resolved with query (topmost window first) and clicked by
    reference, so nodes in secondary stages are hit too."
   [^FxRobot robot-instance ^String selector]
   (wait-for! #(some? (query selector)))
-  (.clickOn ^FxRobotInterface robot-instance (query selector)
-            (into-array MouseButton [MouseButton/PRIMARY]))
+  (let [node (query selector)]
+    (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                   (into-array MouseButton [MouseButton/PRIMARY]))))
   (sync-fx!)
   robot-instance)
 
 (defn click-node!
   "Click a specific node returned by query-all."
   [^FxRobot robot-instance ^Node node]
-  (.clickOn ^FxRobotInterface robot-instance node
-            (into-array MouseButton [MouseButton/PRIMARY]))
+  (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                 (into-array MouseButton [MouseButton/PRIMARY])))
   (sync-fx!)
   robot-instance)
 
 (defn right-click-node!
   "Secondary-button click on a specific node returned by query-all."
   [^FxRobot robot-instance ^Node node]
-  (.clickOn ^FxRobotInterface robot-instance node
-            (into-array MouseButton [MouseButton/SECONDARY]))
+  (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                 (into-array MouseButton [MouseButton/SECONDARY])))
   (sync-fx!)
   robot-instance)
 
@@ -349,8 +396,8 @@
       (do
         (.press ^FxRobotInterface robot-instance
                 (into-array KeyCode [modifier]))
-        (.clickOn ^FxRobotInterface robot-instance node
-                  (into-array MouseButton [MouseButton/PRIMARY]))
+        (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                       (into-array MouseButton [MouseButton/PRIMARY])))
         (.release ^FxRobotInterface robot-instance
                   (into-array KeyCode [modifier])))))
   (sync-fx!)
@@ -440,17 +487,21 @@
   (sync-fx!)
   robot-instance)
 
-(defn- test-dragboard
+(defn test-dragboard
   "A Dragboard holding `content` (a ClipboardContent) that offers the
-   transfer `modes`, for synthetic drag events. FX thread only."
-  [content modes]
+   transfer `modes`, for synthetic drag events. An entry with a nil value
+   announces its format and hides its content, as a platform may during a
+   drag. With :put? false its setContent fails (returns false), as a
+   platform's that can't take the content. FX thread only."
+  [content modes & {:keys [put?] :or {put? true}}]
   (let [store (atom (into {} content))]
     (DragboardHelper/createDragboard
      (reify TKClipboard
        (getContentTypes [_] (set (keys @store)))
        (putContent [_ pairs]
-         (doseq [^Pair p pairs] (swap! store assoc (.getKey p) (.getValue p)))
-         true)
+         (when put?
+           (doseq [^Pair p pairs] (swap! store assoc (.getKey p) (.getValue p))))
+         (boolean put?))
        (getContent [_ fmt] (get @store fmt))
        (hasContent [_ fmt] (contains? @store fmt))
        (getTransferModes [_] (set modes))
@@ -467,10 +518,13 @@
    synthetic DragEvents (DRAG_ENTERED, DRAG_OVER, DRAG_DROPPED, and
    DRAG_EXITED unless :exit? is false), because the headless glass platform
    can't run a real drag-and-drop: its DnD clipboard throws
-   UnsupportedOperationException. The drag source isn't involved. :mode is
-   the one transfer mode the drag offers (default COPY, as bank drags do).
-   Returns {:accepted? :completed?}."
-  [^Node node content x y & {:keys [drop? exit? mode] :or {drop? true exit? true mode TransferMode/COPY}}]
+   UnsupportedOperationException. The drag source isn't involved: the
+   events' gesture source is :gesture-source (default nil, a drag from
+   outside the app), and nothing ends its drag (fire-drag-done!). Each
+   call drags a board of its own. :mode is the one transfer mode the drag
+   offers (default COPY, as bank drags do). Returns {:accepted? :completed?}."
+  [^Node node content x y & {:keys [drop? exit? mode gesture-source]
+                             :or {drop? true exit? true mode TransferMode/COPY}}]
   (let [result (run-on-fx-thread!
                 (fn []
                   (let [db (test-dragboard content [mode])
@@ -479,7 +533,7 @@
                         event (fn [type mode]
                                 (DragEvent. type db (.getX scene-p) (.getY scene-p)
                                             (.getX screen-p) (.getY screen-p)
-                                            mode nil node nil))
+                                            mode gesture-source node nil))
                         _ (Event/fireEvent node (event DragEvent/DRAG_ENTERED mode))
                         over (event DragEvent/DRAG_OVER mode)
                         _ (Event/fireEvent node over)
@@ -494,6 +548,31 @@
                      :completed? (boolean (some-> ^DragEvent dropped .isDropCompleted))})))]
     (sync-fx!)
     result))
+
+(defn fire-drag-detected!
+  "A drag gesture detected at the centre of node, as the mouse starts one:
+   the node's drag-detected handlers run (a drag source starts its drag)."
+  [^Node node]
+  (run-on-fx-thread!
+   #(let [b (.getBoundsInLocal node)
+          x (/ (+ (.getMinX b) (.getMaxX b)) 2)
+          y (/ (+ (.getMinY b) (.getMaxY b)) 2)
+          scene (.localToScene node (double x) (double y))
+          screen (.localToScreen node (double x) (double y))]
+      (Event/fireEvent node (MouseEvent. MouseEvent/DRAG_DETECTED (.getX scene) (.getY scene)
+                                         (.getX screen) (.getY screen) MouseButton/PRIMARY 1
+                                         false false false false true false false false false false nil))))
+  (sync-fx!))
+
+(defn fire-drag-done!
+  "The end of the drag node started, as the platform reports it to the
+   source: DRAG_DONE with transfer `mode`, what the target accepted, or nil
+   for a drag cancelled (Escape) or released where nothing took it."
+  [^Node node mode]
+  (run-on-fx-thread!
+   #(Event/fireEvent node (DragEvent. DragEvent/DRAG_DONE (test-dragboard {} (if mode [mode] []))
+                                      0.0 0.0 0.0 0.0 mode node nil nil)))
+  (sync-fx!))
 
 (defn drag-by!
   "Press the primary button at (x, y) inside the node found by selector
@@ -577,8 +656,8 @@
                  (run [_]
                    (.requestFocus node)
                    (.clear node))))
-    (.clickOn ^FxRobotInterface robot-instance node
-              (into-array MouseButton [MouseButton/PRIMARY]))
+    (single-click! node #(.clickOn ^FxRobotInterface robot-instance node
+                                   (into-array MouseButton [MouseButton/PRIMARY])))
     (.write robot-instance text)
     (sync-fx!)
     robot-instance))

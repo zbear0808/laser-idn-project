@@ -85,7 +85,7 @@
                                                (events/dispatch! on-start-edit))))))))
                      :desc {:fx/type :label
                             :text (if (seq value) value placeholder)
-                            :style-class ["dialog-name-label"
-                                          (when-not (seq value) "inline-edit-placeholder")]}}}
+                            :style-class (cond-> ["dialog-name-label"]
+                                           (empty? value) (conj "inline-edit-placeholder"))}}}
      :desc {:fx/type fx/ext-get-ref
             :ref ::label}}))

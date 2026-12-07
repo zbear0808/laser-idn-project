@@ -33,6 +33,37 @@
     (let [r (tick (assoc (timeline-at 16.0) :ended? true) 1.0 {:length 16.0} no-loop)]
       (is (= 16.0 (:accumulated-beats r))))))
 
+(deftest a-loop-that-isnt-numbers-is-off-test
+  ;; A hand-edited or foreign file's loop; the show clock adds its start
+  ;; and duration every tick
+  (let [step (fn [lp] (:accumulated-beats (tick (timeline-at 3.0) 1.0 {:length 16.0} lp)))]
+    (is (== 0.0 (step {:enabled? true :start 0.0 :duration 4.0})) "a loop over beats 0-4 takes 3 + 1 back to 0")
+    (testing "review 03 #4: one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
+      (doseq [lp [{:enabled? true :start nil :duration 4.0}
+                  {:enabled? true :start "0" :duration 4.0}
+                  {:enabled? true :start 0.0}
+                  {:enabled? true :start 0.0 :duration :four}
+                  {:enabled? true :start 0.0 :duration ##NaN}
+                  {:enabled? true :start ##-Inf :duration 4.0}
+                  {:enabled? true :start 0.0 :duration ##Inf}]]
+        (is (== 4.0 (step lp)) (pr-str lp))))
+    (testing "whole numbers and ratios are numbers"
+      (is (== 0.0 (step {:enabled? true :start 0 :duration 4})))
+      (is (== 0.5 (step {:enabled? true :start 1/2 :duration 7/2})) "3 + 1 reaches its end at 4: back at its start"))))
+
+(deftest a-held-timeline-past-its-length-moves-to-it-test
+  (testing "its show made shorter under it: a paused one moves to the new end, still paused"
+    (let [r (tick (assoc (timeline-at 10.0) :paused? true) 0.5 {:length 6.0} no-loop)]
+      (is (= [6.0 true] ((juxt :accumulated-beats :paused?) r)))))
+  (testing "an ended one, its end not handled yet, too"
+    (is (= 6.0 (:accumulated-beats (tick (assoc (timeline-at 16.0) :ended? true) 0.5 {:length 6.0} no-loop)))))
+  (testing "a playing one ends there, as it did"
+    (is (= [6.0 true] ((juxt :accumulated-beats :ended?) (tick (timeline-at 10.0) 0.5 {:length 6.0} no-loop)))))
+  (testing "a playing one in a loop that reaches past the end plays on to the loop's end, as it did"
+    (is (= 7.5 (:accumulated-beats (tick (timeline-at 7.0) 0.5 {:length 6.0} {:enabled? true :start 4.0 :duration 4.0})))))
+  (testing "a cue that isn't a timeline has no end"
+    (is (= 10.0 (:accumulated-beats (tick {:paused? true :accumulated-beats 10.0 :last-frame-time 0} 0.5 {:length 6.0} no-loop))))))
+
 (deftest timeline-cue-ignores-phase-alignment-test
   (let [t (assoc (timeline-at 3.3) :phase-offset 0.0)]
     (is (identical? t (ct/align-cue-timing-phase t))))
@@ -120,6 +151,41 @@
       (is (true? (:playing? p)))
       (is (= [0 0] (:active-cell p))))))
 
+(deftest deactivation-never-starts-transport-test
+  (let [a [0 0]
+        b [1 0]
+        ia {:run :ra :timeline? true :start-beat 0.0 :seek {:id :s :beat 2.0}}
+        ib {:run :rb :decay-beats 1.0 :hold? false}
+        two (fn [playing? focus] {:playing? playing? :active-cell focus :active-cues {a ia b ib}})]
+    (testing "one of two goes: the gate stays as it was (Stop holds the other), the other intent as it was"
+      (doseq [playing? [true false]]
+        (is (= {:playing? playing? :active-cell b :active-cues {b ib}} (ct/deactivate-cue (two playing? a) a))
+            (str "the focused cell, playing? " playing?))
+        (is (= {:playing? playing? :active-cell a :active-cues {a ia}} (ct/deactivate-cue (two playing? a) b))
+            (str "another cell keeps the focus, playing? " playing?))))
+    (testing "the last one goes: the gate closes, and nothing has the focus"
+      (doseq [playing? [true false]]
+        (is (= {:playing? false :active-cell nil :active-cues {}}
+               (-> (two playing? a) (ct/deactivate-cue b) (ct/deactivate-cue a)))
+            (str "playing? " playing?))))
+    (testing "no intent at the cell: nothing changes"
+      (let [empty-play {:playing? true :active-cell nil :active-cues {}}
+            held (two false a)]
+        (is (identical? empty-play (ct/deactivate-cue empty-play a)) "Play with no cue stays on")
+        (is (identical? held (ct/deactivate-cue held [5 5])) "held cues stay held")
+        (is (identical? held (ct/deactivate-cue held nil)))))))
+
+(deftest position-ids-test
+  (testing "the ids of the requests that put the cue at cell where it is: the restart's and its own seek's"
+    (is (= {:restart nil :seek nil} (ct/position-ids {} [0 0])) "nil before each, never left out")
+    (is (= {:restart nil :seek nil} (ct/position-ids {:active-cues {[0 0] {:run :r}}} [0 0])))
+    (let [pb {:requests {:restart {:id :k} :align {:id :al} :shift {:id :sh :offset 0.5}}
+              :active-cues {[0 0] {:run :r :seek {:id :s1 :beat 2.0}}
+                            [1 0] {:run :b :seek {:id :s2 :beat 4.0}}}}]
+      (is (= {:restart :k :seek :s1} (ct/position-ids pb [0 0])) "align and shift don't move a timeline")
+      (is (= {:restart :k :seek :s2} (ct/position-ids pb [1 0])) "each cell its own seek")
+      (is (= {:restart :k :seek nil} (ct/position-ids pb [2 0]))))))
+
 (deftest activate-cue-writes-decay-keys-test
   (is (= {:run :r :decay-beats 1.0 :hold? true}
          (get-in (ct/activate-cue {} [1 0] :r {:decay-beats 1 :hold? true}) [:active-cues [1 0]])))
@@ -185,3 +251,17 @@
   (let [t (ct/seek (assoc (timeline-at 16.0) :ended? true) 4.0)]
     (is (= 4.0 (:accumulated-beats t)))
     (is (not (contains? t :ended?)))))
+
+(deftest a-wrap-marks-the-run-test
+  (let [lp {:enabled? true :start 0.0 :duration 4.0}
+        t (tick (timeline-at 3.5) 0.25 nil lp)]
+    (is (nil? (:wrapped? t)) "inside the loop: not yet")
+    (let [w (tick t 0.5 nil lp)]
+      (is (true? (:wrapped? w)) "it crossed the loop's end")
+      (is (< (:accumulated-beats w) 1.0))
+      (is (true? (:wrapped? (tick w 0.5 nil lp))) "and stays marked"))))
+
+(deftest seek-and-restart-forget-the-wrap-test
+  (let [w (assoc (timeline-at 1.0) :wrapped? true)]
+    (is (nil? (:wrapped? (ct/seek w 2.0))))
+    (is (nil? (:wrapped? (ct/reset-cue-timing w))))))

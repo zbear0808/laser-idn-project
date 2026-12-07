@@ -8,8 +8,11 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.safety :as safety]
             [laser-show.events.core :as events]
+            [laser-show.output.driver :as driver]
+            [laser-show.output.recording-driver :as rd]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as fs]
@@ -164,6 +167,55 @@
     (is (= 40000 (scan-rate {:scan-rate 40000})))
     (is (= 25000 (scan-rate {})) "a projector without one gets the default")
     (is (= 1000 (scan-rate {:scan-rate 10})) "clamped to the range")))
+
+(deftest engine-scan-rate-keeps-to-its-drivers-range-test
+  (testing "04 #3: a driver whose scan rate goes up to 30,000, and a projector of it set to 60,000 (P4)"
+    (let [opened (promise)
+          rec (rd/recording-driver {:id :test/slow-dac :on-open (fn [_ _ ctx] (deliver opened ctx))})
+          p {:name "Slow" :driver :test/slow-dac :driver-config {} :enabled? true :zone-groups [:all] :scan-rate 60000}]
+      (driver/register! (assoc (:driver rec) :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}))
+      (try
+        (let [e (me/create-engine-for-projector :p p)]
+          (is (= 30000 (:scan-rate e)) "the engine times its frames at the driver's maximum")
+          (se/start! e)
+          (try
+            (is (= 30000 (:scan-rate (deref opened 3000 nil))) "and its :open is told so")
+            (finally
+              (se/stop! e))))
+        (is (= [30000 25000 1000]
+               (mapv #(:scan-rate (me/create-engine-for-projector :p (assoc p :scan-rate %))) [30000 nil 10]))
+            "a rate in range as it is; none is the default, 25,000; one under the core's 1,000 at 1,000")
+        (testing "the routing the fit guard counts with agrees"
+          (state/assoc-in-state! [:projectors :p] p)
+          (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
+          (let [line (vec (for [i (range 2000)] [(- (/ i 2000.0) 0.5) 0.0 1.0 1.0 1.0]))
+                tick (snapshot [{:cell [0 0] :zone-frames {:all line}}])]
+            (is (= 30000 (get-in tick [:routing :outputs :p :scan-rate])))
+            (is (= {:scan-rate 30000 :budget 1500}
+                   (select-keys (:fit (meta (#'me/projector-frame :p tick))) [:scan-rate :budget]))
+                "1,500 points a frame at 20 fps, not 3,000")))
+        (testing "review fix 1 and decision 32: the engine and the routing agree, inside 1,000-100,000, whatever the driver's range; only its finite maximum counts"
+          (doseq [[caps stored expected] [[{:min 120000 :max 200000} 60000 60000]
+                                          [{:min 100 :max 500} 60000 1000]
+                                          [{:min ##Inf :max 1e30} 60000 60000]
+                                          [{:min ##NaN :max ##NaN} 60000 60000]
+                                          [{:min 5000 :max 30000} 60000 30000]
+                                          [{:min 5000 :max 30000} 2000 2000]
+                                          [{:max 29999.7} 60000 29999]
+                                          ['(1000 30000 5) 60000 60000]]]
+            (driver/register! (assoc (:driver (rd/recording-driver {:id :test/odd-range})) :capabilities {:scan-rate caps}))
+            (try
+              (let [q (assoc p :driver :test/odd-range :scan-rate stored)]
+                (state/assoc-in-state! [:projectors :q] q)
+                (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
+                (is (= [expected expected]
+                       [(:scan-rate (me/create-engine-for-projector :q q))
+                        (get-in (snapshot []) [:routing :outputs :q :scan-rate])])
+                    (str (pr-str caps) ", stored " stored)))
+              (finally
+                (driver/unregister! :test/odd-range)))))
+        (finally
+          (driver/unregister! :test/slow-dac))))))
 
 (deftest multiple-engines-get-unique-channel-ids-test
   (testing "Multiple engines for same host get unique channel IDs based on service-id"
@@ -344,11 +396,11 @@
     (let [[engine direct] (tick-and-compare :p)]
       (is (= 2 (count (show-time/active-runs (state/get-raw-state)))))
       (is (= direct engine))))
-  (testing "a timeline with a track effect, to a projector with an RGB curve"
+  (testing "a timeline show with a track effect, to a projector with an RGB curve"
     (show-time/reset-runtime!)
     (state/swap-state! #(-> %
                             (assoc-in [:playback :active-cues] {})
-                            (assoc-in [:chains :cue-chains [2 0]]
+                            (assoc-in [:chains :shows #uuid "00000000-0000-0000-0000-0000000000a0"]
                                       {:editor-type :timeline
                                        :destination-zone {:zone-group-id :all}
                                        :tracks [{:id track-id :type :track
@@ -362,7 +414,7 @@
                                                  :g-curve-points [[0.0 0.0] [1.0 0.5]]
                                                  :b-curve-points [[0.0 0.0] [1.0 1.0]]}}])
                             (assoc-in [:projectors :p] {:zone-groups [:all]})))
-    (events/event-handler {:event/type :timeline/play :col 2 :row 0 :from 1.5})
+    (events/event-handler {:event/type :timeline/play :show-id #uuid "00000000-0000-0000-0000-0000000000a0" :from 1.5})
     (let [[engine direct] (tick-and-compare :p)]
       (is (seq engine))
       (is (= direct engine)))))
@@ -593,6 +645,33 @@
     (is (every? #(= [0.25 0.25 0.25] (subvec % 2 5)) (lit-points out))
         "the pattern skips the render, so a Master at 0 can't hide it")))
 
+(deftest test-pattern-is-never-brighter-than-half-test
+  ;; The handler holds the brightness to 0.05-0.5 (events/handlers/projector.clj);
+  ;; one written straight into state can't make the pattern brighter either
+  ;; (agent practices 20 §5.3)
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projector-ui :calibrating-projector-id] :p)))
+  (let [colours (fn [brightness & {:keys [projector wall-ms] :or {projector :p}}]
+                  (state/assoc-in-state! [:projector-ui :calibration-brightness] brightness)
+                  (mapcat #(subvec % 2 5) (#'me/projector-frame projector (snapshot [] :playing? false :wall-ms wall-ms))))]
+    (testing "1.0 written straight into state: half power, the handler's ceiling"
+      (is (= 0.5 (apply max (colours 1.0))))
+      (is (= 0.5 (:brightness (me/engine-inputs (state/get-raw-state) 5)))))
+    (testing "and the same for anything over it"
+      (doseq [b [0.51 2.0 1e9]]
+        (is (= 0.5 (apply max (colours b))) (str b))))
+    (testing "Identify's flash too"
+      (state/swap-state! #(-> %
+                              (assoc-in [:projectors :q] {:zone-groups [:all]})
+                              (assoc-in [:projector-ui :identify :q] 10000)))
+      (is (= 0.5 (apply max (colours 1.0 :projector :q :wall-ms 7000)))))
+    (testing "like the handler, never under 0.05"
+      (is (= 0.05 (apply max (colours 0.0)))))
+    (testing "a brightness that isn't a finite number shows nothing"
+      (doseq [b [##Inf ##NaN nil "0.3"]]
+        (is (zero? (count (colours b))) (pr-str b))))))
+
 (deftest blackout-hides-the-test-pattern-test
   (state/swap-state! #(-> %
                           (assoc-in [:projectors :p] {:zone-groups [:all]})
@@ -675,36 +754,32 @@
     (is (= 1 (:tick (meta out))))
     (is (not (contains? (meta out) :fit)) "it skips composition and the guard: no load while it shows (S-13)")))
 
-(deftest provider-records-what-it-produced-test
+(deftest provider-smooths-and-resets-fit-test
+  ;; What the card's thumbnail shows is the driver's last return, not this
+  ;; (output-thumbnail-test)
   (state/assoc-in-state! [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []})
   (let [provider (#'me/create-projector-frame-provider :p)
         cues [{:cell [0 0] :zone-frames {:all heavy}}]
         fit #(:fit (meta %))]
-    (is (nil? (show-time/output-frame :p)) "nothing made yet")
     (show-time/publish! (snapshot cues))
-    (let [frame (provider)
-          out (show-time/output-frame :p)]
-      (is (identical? frame (:frame out)) "what it produced, after calibration and safety, for the card's thumbnail")
-      (is (number? (:at-ns out)))
-      (is (= 1800 (count frame)))
+    (let [frame (provider)]
+      (is (= 1800 (count frame)) "what it produced: after the guard, calibration and safety")
       (is (true? (:low? (fit frame))) "the record is smoothed (fit-guard/smooth): 13.9 fps is low")
       (is (= 1 (:samples (fit frame)))))
     (testing "averaged over the frames it makes"
       (show-time/publish! (snapshot cues))
       (is (= 2 (:samples (fit (provider))))))
-    (testing "nothing playing: it keeps nil, and the average starts again"
+    (testing "nothing playing: nil, and the average starts again"
       (show-time/publish! (snapshot [] :playing? false))
       (is (nil? (provider)))
-      (is (nil? (:frame (show-time/output-frame :p))))
       (show-time/publish! (snapshot cues))
       (is (= 1 (:samples (fit (provider))))))
-    (testing "an error keeps nil"
+    (testing "a stale tick: nil, reported, and the average starts again"
       (show-time/publish! (snapshot cues :at-ns (- (System/nanoTime) (* (inc show-time/STALE_MS) 1000000))))
       (is (nil? (provider)))
-      (is (nil? (:frame (show-time/output-frame :p)))))
-    (testing "and the show clock's reset forgets them"
-      (show-time/reset-runtime!)
-      (is (nil? (show-time/output-frame :p))))))
+      (is (= "Show clock stalled" (get-in (output-errors/snapshot) [[:provider :p] :message])))
+      (show-time/publish! (snapshot cues))
+      (is (= 1 (:samples (fit (provider))))))))
 
 
 ;; Decimate in a laser's calibration chain (zones plan 12): the record counts
@@ -768,7 +843,7 @@
         (is (not (contains? (fit-of 2700) :effect-points)))))))
 
 
-;; Every frame from one tick (plans/2026-11-20-state-integrity/01): the
+;; Every frame from one tick (plans/2026-11-20-state-integrity/01@307e4001): the
 ;; snapshot carries what the engines took from app state, and no engine reads
 ;; it
 

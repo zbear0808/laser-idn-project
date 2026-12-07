@@ -205,8 +205,11 @@
       (is (= "A · B · C · A · B · C · A · B" (letters (:steps out))))))
   (testing "a pattern a grid can't copy (Shift and Swap trade what's in the zones) starts as a new grid does, Alternate"
     (is (= "A · B · A · B · A · B · A · B" (letters (:steps (sg/as-grid (:params (zone-patterns/preset-instance :swap :cue)) 1)))))
+    (is (= "A · B · A · B · A · B · A · B" (letters (:steps (sg/as-grid (:params (zone-patterns/preset-instance :shift :cue)) 1))))
+        "Shift's preset is over A and B (Q-ZV4 A)")
     (is (= "A C · B D · A C · B D · A C · B D · A C · B D"
-           (letters (:steps (sg/as-grid (:params (zone-patterns/preset-instance :shift :cue)) 1)))))
+           (letters (:steps (sg/as-grid {:style :shift :zones [A B C D]} 1))))
+        "one saved over A to D")
     (is (= "A · B · A · B · A · B · A · B" (letters (:steps (sg/as-grid {:style :steps :zones [A B] :steps []} 1))))
         "Steps with no steps yet"))
   (testing "a grid stays as it is"
@@ -269,3 +272,22 @@
     (is (= out (sg/normalize out)) "normal is normal")
     (is (= [] (:steps (sg/normalize {:style :steps :zones [A]}))) "no steps")
     (is (= [[] []] (:steps (sg/normalize {:zones [] :steps [[A] [B]]}))) "no rows: rests")))
+
+
+;; Finding a grid (reactivity plan 05)
+
+(deftest locate-pattern-test
+  (let [p-id #uuid "00000000-0000-0000-0000-0000000005a1"
+        q-id #uuid "00000000-0000-0000-0000-0000000005b2"
+        p (assoc (zone-patterns/preset-instance :steps :cell) :id p-id)
+        q (assoc (zone-patterns/preset-instance :chase :cell) :id q-id)
+        scale {:effect-id :scale :id #uuid "00000000-0000-0000-0000-0000000005c3" :params {}}]
+    (is (= {:effect-path [1] :instance p} (sg/locate-pattern [q p] p-id)) "by its id, wherever it is")
+    (is (= {:effect-path [1 :items 0] :instance p}
+           (sg/locate-pattern [q {:type :group :id #uuid "00000000-0000-0000-0000-0000000005d4" :items [p]}] p-id))
+        "in a group too")
+    (is (nil? (sg/locate-pattern [q] p-id)) "gone: nothing, not what took its place")
+    (is (nil? (sg/locate-pattern [scale] (:id scale))) "not a zone pattern")
+    (is (nil? (sg/locate-pattern [(dissoc q :id)] nil)) "no id finds nothing, not an item without one")
+    (is (nil? (sg/locate-pattern [(assoc q :id :q)] :q)) "an id that isn't a UUID")
+    (is (nil? (sg/locate-pattern nil p-id)))))

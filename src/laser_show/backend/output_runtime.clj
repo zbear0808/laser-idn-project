@@ -14,6 +14,9 @@
      its :status (streaming-engine/poll-driver-status!), then publishes
      pure-data status as :output/status at most every STATUS_INTERVAL_MS,
      when it differs from what app state holds.
+   - A rig card's thumbnail reads its projector's engine's last driver
+     return itself, as pure data (thumbnail-observation), never through
+     app state.
    - drain! closes the runtime: every engine is stopped and later submits are
      dropped until open! (app/start!). Before the first open!/drain! the runtime
      opens on the first submit, so tests without an app can stream."
@@ -24,7 +27,8 @@
             [laser-show.backend.streaming-engine :as engine]
             [laser-show.output.driver :as driver]
             [laser-show.state.core :as state])
-  (:import [java.util.concurrent ExecutorService Executors ScheduledExecutorService
+  (:import [java.lang Thread$State]
+           [java.util.concurrent ExecutorService Executors ScheduledExecutorService
             ThreadFactory TimeUnit]))
 
 (def ^:const STATUS_INTERVAL_MS 250)
@@ -33,7 +37,7 @@
   "A running engine whose driver's :open has taken this long, or whose
    streaming thread hasn't tried a frame for this long, is \"not
    responding\": its driver is stuck in a call
-   (plans/2026-11-19-output-drivers/01 §1.4 C-5)."
+   (plans/2026-11-19-output-drivers/01@639000ae §1.4 C-5)."
   1000)
 
 (def status-path [:backend :streaming :status])
@@ -46,7 +50,7 @@
    names, groups, the rig's order, fit and safety settings restart nothing:
    the routing, safety and calibration come with each tick. An IDN
    projector has no :driver or :driver-config, so its fingerprint is the same
-   as before there were drivers (plans/2026-11-19-output-drivers/01 §5.5)."
+   as before there were drivers (plans/2026-11-19-output-drivers/01@639000ae §5.5)."
   [projector]
   (select-keys projector [:driver :driver-config :host :port :service-id :output-config :scan-rate]))
 
@@ -97,6 +101,24 @@
   []
   @!registry)
 
+(defn thumbnail-observation
+  "What projector-id's rig card thumbnail may show (the painter samples it
+   on the FX thread, preview/output-thumbnail): its current engine's
+   observation of the last driver call that returned normally
+   (streaming-engine/thumbnail, pure data); :unknown while it has an engine
+   with no such record (opening, failed, closing, being replaced), is
+   wanted or a command is still pending; :off once all of that is settled.
+   Stop intent alone isn't :off while the engine is still there. Reads this
+   id's registry entry and the intent; never calls a driver, builds status
+   or hands out an engine."
+  [projector-id]
+  (let [entry (get @!registry projector-id)
+        {:keys [wanted busy?]} @!intent]
+    (or (some-> (:engine entry) engine/thumbnail)
+        (if (or entry (contains? wanted projector-id) busy? (seq @!queue))
+          :unknown
+          :off))))
+
 
 ;; Engines (lifecycle thread, and drain!)
 
@@ -128,20 +150,24 @@
 
 (defn- create-engine
   "The projector's engine (not started), or nil with the reason as its
-   :failed message: \"No host\" for an IDN projector without one, \"Output
-   driver :acme/nova is not installed\" for a driver the registry doesn't have
-   (OD-10)."
+   :failed message: \"No host\" for an IDN projector without one, an
+   ex-info's message for a config that can't be built
+   (driver/projector-config: \"Output driver :acme/nova is not installed\",
+   OD-10; \"IDN colour bit depth must be 8 or 16, not 12\"), and any other
+   throwable's class and message (output-errors/message). It never throws,
+   so one projector whose engine can't be built never keeps sync! from
+   starting the others (04 #6)."
   [id projector]
   (try
     (or (multi-engine/create-engine-for-projector id projector)
         (do (swap! !intent assoc-in [:failed id] "No host")
             nil))
-    (catch clojure.lang.ExceptionInfo e
-      (if (contains? (ex-data e) :driver)
-        (do (log/warn "Output: can't start" id "-" (ex-message e))
-            (swap! !intent assoc-in [:failed id] (ex-message e))
-            nil)
-        (throw e)))))
+    (catch Throwable t
+      (if (contains? (ex-data t) :driver)
+        (log/warn "Output: can't start" id "-" (ex-message t))
+        (log/error t "Output: can't build the engine of" id))
+      (swap! !intent assoc-in [:failed id] (output-errors/message t))
+      nil)))
 
 (defn- start-engine! [id projector fp]
   (when-let [e (create-engine id projector)]
@@ -248,7 +274,9 @@
        error (cond-> {:state :error :error error}
                (and engine-error (engine/busy? e)) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
-       (and thread (not (.isAlive thread))) {:state :error :error "The streaming thread ended"}
+       ;; start! sets :thread before it starts the thread: NEW hasn't ended
+       (and thread (not (.isAlive thread)) (not= Thread$State/NEW (.getState thread)))
+       {:state :error :error "The streaming thread ended"}
        (zero? frames-sent) {:state :starting}
        :else (let [skipped (:message (get errors [:calibration id]))
                    warnings (cond-> []
@@ -281,10 +309,11 @@
    a frame has one. A projector whose safety stage fails is {:state :error
    :kind :safety :error \"Safety error: output off\" :detail <message>}; one
    whose driver is stuck in a call (stuck?) is {:state :error :kind :stuck
-   :error \"The output driver is not responding\"}, and one whose driver
-   isn't installed \"Output driver :acme/nova is not installed\". A driver
-   error that says the device is busy is {:state :error :error \"In use by
-   ShowCtl on 10.0.0.3\" :busy? true}.
+   :error \"The output driver is not responding\"}, and one whose engine
+   can't be built says why (create-engine): \"Output driver :acme/nova is
+   not installed\", \"IDN colour bit depth must be 8 or 16, not 12\". A
+   driver error that says the device is busy is {:state :error :error \"In
+   use by ShowCtl on 10.0.0.3\" :busy? true}.
 
    A driver with :status (01 §1) adds to it: :level :error is {:state :error
    :error message}, :warning keeps the state and adds its message to
@@ -401,7 +430,12 @@
   "Close the runtime and stop every engine, on the calling thread: queued
    commands are dropped, the running one gets up to timeout-ms to finish, then
    every engine in the registry is stopped together. Later submits are dropped
-   until open!. Idempotent."
+   until open!. Idempotent.
+
+   A running command that takes longer is interrupted: it waits for nothing
+   more but still closes the engines it was stopping
+   (streaming-engine/stop-all!), and gets up to CLOSE_MS for that, so they
+   are out of the registry when this returns."
   [timeout-ms]
   (let [{:keys [^ExecutorService executor ^ScheduledExecutorService ticker]}
         (locking lock
@@ -415,7 +449,8 @@
       (.shutdown executor)
       (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
         (log/warn "Output: the running command did not finish within" timeout-ms "ms")
-        (.shutdownNow executor)))
+        (.shutdownNow executor)
+        (.awaitTermination executor engine/CLOSE_MS TimeUnit/MILLISECONDS)))
     (stop-engines! (keys @!registry))
     (reset! !intent {:wanted nil :failed {} :busy? false})
     nil))

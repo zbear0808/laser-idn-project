@@ -1,0 +1,145 @@
+;; One library show holding every saved key of the performance recording
+;; plans' contract (00 §4 C-1 and C-2; docs/RECORDED_SHOWS.md), in T1's
+;; normal form: takes with spans, :recorded and :takes-shown?, a Kept take
+;; and an empty lane; a track's :record; lane items, :timeline/offset (one
+;; negative) and :take/source; voice clips with every :recorded key; press
+;; items, one :continued?, and vibe changes, one with :pulse? false; an FX
+;; item, an automation item and a recorded BLACKOUT.
+;; laser-show.state.persistent-test/recorded-show-round-trips-test saves
+;; and opens it; PR-R and PR-P reuse it. {show-id show}, as [:chains :shows]
+;; holds it.
+{#uuid "00000000-0000-4000-8000-0000000005ec"
+ {:name "Recorded" :editor-type :timeline
+  :timeline/tempo-bpm 124.0
+  :tracks [{:id #uuid "00000000-0000-4000-8000-0000000000f1" :type :group :name "Voices" :collapsed? false
+            :items [{:id #uuid "00000000-0000-4000-8000-0000000000a1" :type :track :name "HIT" :color "#E67E22"
+                     :collapsed? false
+                     :record {:input #{:hit}}
+                     :takes-shown? true
+                     :takes [{:id #uuid "00000000-0000-4000-8000-0000000000c0" :name "Kept 1" :spans [[0.0 8.0]]}
+                             {:id #uuid "00000000-0000-4000-8000-0000000000c1" :name "Take 1" :spans [[0.0 16.0]]
+                              :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :wrap}}
+                             {:id #uuid "00000000-0000-4000-8000-0000000000c2" :name "Take 2" :spans [[0.0 8.0] [16.0 24.0]]
+                              :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 2 :ended :stop}}
+                             {:id #uuid "00000000-0000-4000-8000-0000000000c3" :name "Take 3" :spans []}]}
+                    {:id #uuid "00000000-0000-4000-8000-0000000000a2" :type :track :name "VIBE" :color "#9B59B6"
+                     :collapsed? false
+                     :record {:input #{:vibe}}
+                     :takes [{:id #uuid "00000000-0000-4000-8000-0000000000c5" :name "Take 1" :spans [[0.0 16.0]]
+                              :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :wrap}}]}]}
+           {:id #uuid "00000000-0000-4000-8000-0000000000a3" :type :track :name "Look" :color "#2EAD8F"
+            :collapsed? false
+            :record {:input #{:fx}}
+            :takes [{:id #uuid "00000000-0000-4000-8000-0000000000c6" :name "Take 1" :spans [[0.0 32.0]]
+                     :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :punch-out}}]}
+           {:id #uuid "00000000-0000-4000-8000-0000000000a4" :type :track :name "Faders" :color "#D9B84A"
+            :collapsed? false
+            :record {:input #{:fader-1}}
+            :takes [{:id #uuid "00000000-0000-4000-8000-0000000000c7" :name "Take 1" :spans [[0.0 16.0]]
+                     :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :paused}}]}]
+  :items [;; Take 1 of HIT: a voice clip, the press that started it, a hold
+          ;; carried over from the pass before, and a BLACKOUT
+          {:id #uuid "00000000-0000-4000-8000-000000000101" :type :group :name "Groove · Hit 2"
+           :target :zone/a
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c1"
+           :timeline/start 1.0 :timeline/duration 0.94 :timeline/offset 0.5
+           :recorded {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1
+                      :session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :allow-audience? false}
+           :items [{:id #uuid "00000000-0000-4000-8000-000000000111" :type :preset :preset-id :circle :enabled? true
+                    :params {:num-points 12} :effects []}]}
+          {:id #uuid "00000000-0000-4000-8000-000000000102" :type :press :role :hit
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c1"
+           :timeline/start 1.0 :timeline/duration 0.39
+           :press {:src :input :vibe :vibe-1}
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          {:id #uuid "00000000-0000-4000-8000-000000000103" :type :press :role :hit
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c1"
+           :timeline/start 0.0 :timeline/duration 0.25
+           :press {:continued? true :src :input}
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          {:id #uuid "00000000-0000-4000-8000-000000000104" :type :blackout
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c1"
+           :timeline/start 14.0 :timeline/duration 1.5
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          ;; Take 2 of HIT
+          {:id #uuid "00000000-0000-4000-8000-000000000201" :type :group :name "Groove · Hit 1"
+           :target :zone/b
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c2"
+           :timeline/start 17.0 :timeline/duration 1.0
+           :recorded {:role :hit :voice :hit :cell [1 0] :vibe :vibe-1
+                      :session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 2 :allow-audience? false}
+           :items [{:id #uuid "00000000-0000-4000-8000-000000000211" :type :preset :preset-id :square :enabled? true
+                    :params {:num-points 8} :effects []}]}
+          ;; Kept 1: a hand-made clip a pass recorded over, cut to its span
+          {:id #uuid "00000000-0000-4000-8000-000000000301" :type :preset :preset-id :star :enabled? true
+           :params {:num-points 5} :effects []
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c0"
+           :timeline/start 6.0 :timeline/duration 2.0 :timeline/offset 4.0}
+          ;; HIT's main lane: copies of Take 1's clip and press, and a clip
+          ;; trimmed before its content's start
+          {:id #uuid "00000000-0000-4000-8000-000000000401" :type :group :name "Groove · Hit 2"
+           :target :zone/a
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take/source {:take-id #uuid "00000000-0000-4000-8000-0000000000c1"
+                         :item-id #uuid "00000000-0000-4000-8000-000000000101"}
+           :timeline/start 1.0 :timeline/duration 0.94 :timeline/offset 0.5
+           :recorded {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1
+                      :session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :allow-audience? false}
+           :items [{:id #uuid "00000000-0000-4000-8000-000000000411" :type :preset :preset-id :circle :enabled? true
+                    :params {:num-points 12} :effects []}]}
+          {:id #uuid "00000000-0000-4000-8000-000000000402" :type :press :role :hit
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :take/source {:take-id #uuid "00000000-0000-4000-8000-0000000000c1"
+                         :item-id #uuid "00000000-0000-4000-8000-000000000102"}
+           :timeline/start 1.0 :timeline/duration 0.39
+           :press {:src :input :vibe :vibe-1}
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          {:id #uuid "00000000-0000-4000-8000-000000000403" :type :preset :preset-id :triangle :enabled? true
+           :params {:num-points 6} :effects []
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
+           :timeline/start 20.0 :timeline/duration 4.0 :timeline/offset -1.0}
+          ;; VIBE's Take 1: a bed clip, the vibe change that started it, and a
+          ;; vibe change that pulsed nothing live
+          {:id #uuid "00000000-0000-4000-8000-000000000501" :type :group :name "Groove · Bed"
+           :target :all
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a2"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c5"
+           :timeline/start 2.0 :timeline/duration 8.0
+           :recorded {:role :vibe :voice :bed :cell [0 1] :vibe :vibe-2
+                      :session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :allow-audience? false}
+           :items [{:id #uuid "00000000-0000-4000-8000-000000000511" :type :preset :preset-id :wave :enabled? true
+                    :params {:num-points 6} :effects []}]}
+          {:id #uuid "00000000-0000-4000-8000-000000000502" :type :press :role :vibe
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a2"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c5"
+           :timeline/start 2.0 :timeline/duration 0.0625
+           :press {:to :vibe-2 :from :vibe-1 :src :pad}
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          {:id #uuid "00000000-0000-4000-8000-000000000503" :type :press :role :vibe
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a2"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c5"
+           :timeline/start 0.0 :timeline/duration 0.0625
+           :press {:to :vibe-1 :from nil :src :input :pulse? false}
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          ;; The Look's Take 1: one effect cell's point effects while the vibe had it on
+          {:id #uuid "00000000-0000-4000-8000-000000000601" :type :fx :name "Groove · Punch size"
+           :effects [{:id #uuid "00000000-0000-4000-8000-000000000611" :effect-id :scale :enabled? true
+                      :params {:x-scale 1.2 :y-scale 1.2}}]
+           :fx/cell [4 1] :fx/beat-offset 3.0
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a3"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c6"
+           :timeline/start 4.0 :timeline/duration 28.0
+           :recorded {:vibe :vibe-1 :by :set :session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          ;; The Faders' Take 1: fader 1 in one pass
+          {:id #uuid "00000000-0000-4000-8000-000000000701" :type :automation :name "Intensity" :slot :slider-1
+           :points [[0.0 1.0] [3.5 0.42] [12.0 1.0]]
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a4"
+           :take-id #uuid "00000000-0000-4000-8000-0000000000c7"
+           :timeline/start 0.0 :timeline/duration 16.0
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}]}}

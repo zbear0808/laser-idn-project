@@ -1,0 +1,3 @@
+today: {:candidate-projector-frame-limit {:bytes 1381225, :points 1008, :dark 648, :errors 0}, :projector-frame {:bytes 12569, :points 1000, :dark 0, :errors 0}, :projector-frame-blocked {:bytes 2737969, :points 1007, :dark 129, :errors 0}}
+steps 1-2: {:candidate-projector-frame-limit {:bytes 102897, :points 1008, :dark 648, :errors 0}, :projector-frame {:bytes 12569, :points 1000, :dark 0, :errors 0}, :projector-frame-blocked {:bytes 107553, :points 1007, :dark 129, :errors 0}}
+step 3: {:candidate-projector-frame-limit {:bytes 102897, :points 1008, :dark 648, :errors 0}, :projector-frame {:bytes 12569, :points 1000, :dark 0, :errors 0}, :projector-frame-blocked {:bytes 42481, :points 1007, :dark 129, :errors 0}}

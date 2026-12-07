@@ -1,5 +1,5 @@
 (ns laser-show.output.lsps-test
-  "The built-in :lsps driver (plans/2026-11-19-output-drivers/01 §3),
+  "The built-in :lsps driver (plans/2026-11-19-output-drivers/01@639000ae §3),
    called directly through :open, :send-frame! and :close!, and received on
    loopback by laser-show.output.lsps-receiver."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let

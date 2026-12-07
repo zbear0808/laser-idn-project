@@ -10,11 +10,21 @@
   ^double [^double a ^double b]
   (- a (* b (Math/floor (/ a b)))))
 
+(defn mod-double
+  "clojure.core/mod on doubles, without boxing either: the same remainder
+   (Numbers/remainder, which throws for NaN and the infinities, as mod does)
+   and the same sign rule, so the same bits. fmod is faster but rounds
+   otherwise."
+  ^double [^double num ^double div]
+  (let [m (rem num div)]
+    (if (or (zero? m) (= (pos? num) (pos? div)))
+      m
+      (+ m div))))
+
 (defn clamp
   "Clamps numeric values (inclusive).
   If either boundary is nil, it will be ignored.
-  If `x` is nil, the `default` value is returned.
-  Note: For primitive performance, use clamp-double instead."
+  If `x` is nil, the `default` value is returned."
   ([x low]
    (clamp x low nil nil))
   ([x low high]
@@ -224,6 +234,13 @@
               (dotimes [_ step] (.removeFirst a))
               (rf result v))
             result)))))))
+
+
+(defn cell-label
+  "A grid cell's name, as the grid's row letters and column numbers read:
+   \"A1\" for [0 0], \"D8\" for col 7, row 3. A nil col or row counts as 0."
+  [col row]
+  (str (char (+ 65 (long (or row 0)))) (inc (long (or col 0)))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

@@ -216,6 +216,14 @@
                     :keyframes keyframes}
             context {:x 0.0 :y 0.0}]  ;; center maps to position=0.0
         (is (< (Math/abs (- 0.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
+
+    (testing "radial driver away from the center: its distance over the corner's"
+      (let [config {:enabled? true
+                    :driver :radial
+                    :normalize? true
+                    :keyframes keyframes}]
+        (is (< (Math/abs (- 100.0 (:scale (kf/eval-keyframe config 0 {:x 1.0 :y 1.0})))) 0.001))
+        (is (< (Math/abs (- (/ 50.0 (Math/sqrt 2.0)) (:scale (kf/eval-keyframe config 0 {:x 0.5 :y 0.0})))) 0.001))))
     
     (testing "backward compatibility - no driver defaults to time"
       (let [config {:enabled? true
@@ -285,6 +293,23 @@
     (doseq [driver [:point-index :pos-x :pos-y :radial]]
       (let [config {:driver driver}]
         (is (= :clamp (kf/get-edge-behavior config)) (str driver " should default to clamp"))))))
+
+(deftest eval-keyframe-applies-the-defaults-test
+  (testing "a spatial driver past its first or last keyframe holds that keyframe (clamp)"
+    (let [config {:driver :pos-x
+                  :keyframes [{:position 0.2 :params {:value 10.0}}
+                              {:position 0.8 :params {:value 90.0}}]}]
+      ;; wrapping, both would be 50: half way from one end keyframe to the other
+      (is (< (Math/abs (- 10.0 (:value (kf/eval-keyframe config 0 {:x -1.0})))) 0.001))
+      (is (< (Math/abs (- 90.0 (:value (kf/eval-keyframe config 0 {:x 1.0})))) 0.001))))
+  (testing "a time driver loops: 1.5 beats into a 1-beat period is half way"
+    (let [config {:driver :time
+                  :period 1.0
+                  :time-unit :beats
+                  :keyframes [{:position 0.0 :params {:value 0.0}}
+                              {:position 1.0 :params {:value 100.0}}]}]
+      ;; played once, it would be done: 100
+      (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config {:time-ms 750.0 :bpm 120.0})))) 0.001)))))
 
 ;; =============================================================================
 ;; calculate-spatial-position tests
@@ -403,7 +428,7 @@
       (is (< (Math/abs (- 50.0 (:v (kf/eval-keyframe config context)))) 0.001)))))
 
 ;; =============================================================================
-;; Restart on (plans/2026-11-18-vibe-mode/04 §7)
+;; Restart on (plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 ;; =============================================================================
 
 (deftest keyframe-restart-on-press-test

@@ -1,0 +1,5 @@
+EA off? nil
+VP5 frame, first: 120.024 B/point
+PV frame, then: 0.024 B/point
+Vec frame, then: 120.024 B/point
+VP5 frame again: 120.024 B/point

@@ -1,0 +1,25 @@
+Reflection warning, cljfx/coerce.clj:89:16 - call to javafx.scene.image.Image ctor can't be resolved.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by com.sun.glass.utils.NativeLibLoader in an unnamed module (file:/Users/zubair/.m2/repository/org/openjfx/javafx-graphics/28-ea+11/javafx-graphics-28-ea+11-mac-aarch64.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+VP5 makers? false | EA off? true
+23:36:43.895 [main] [34mINFO [0;39m [36mlaser-show.state.core[0;39m - State initialized with 26 top-level keys
+23:36:43.903 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 0, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+23:36:43.903 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 0, :row 0, :trigger-mode :toggle, :cue-active? false}
+23:36:43.908 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 1, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+23:36:43.908 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 1, :row 0, :trigger-mode :toggle, :cue-active? false}
+23:36:43.909 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 2, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+23:36:43.909 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 2, :row 0, :trigger-mode :toggle, :cue-active? false}
+23:36:43.909 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Trigger mode resolution: {:col 3, :row 0, :global-mode :default, :cue-mode :toggle, :resolved-mode :toggle}
+23:36:43.909 [main] [34mINFO [0;39m [36mlaser-show.events.handlers.grid[0;39m - Grid cell pressed: {:col 3, :row 0, :trigger-mode :toggle, :cue-active? false}
+23:36:50.291 [main] [34mINFO [0;39m [36mlaser-show.state.core[0;39m - State initialized with 26 top-level keys
+chain-1fx                       208,315 B/call
+chain-4fx                     1,580,354 B/call
+calibration                     545,746 B/call
+encode                          488,930 B/call
+tick                          8,249,501 B/call
+projector-frame                  12,570 B/call
+projector-frame-blocked       2,737,970 B/call
+projector-frame-pin             556,130 B/call

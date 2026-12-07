@@ -14,7 +14,7 @@
   (:require [laser-show.common.util :as u]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input MouseButton KeyEvent KeyCode]
+           [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 

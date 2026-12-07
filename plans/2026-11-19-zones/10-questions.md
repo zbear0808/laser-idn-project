@@ -6,10 +6,11 @@
 - The questions are grouped by the phase they block. The earlier a phase comes, the sooner its questions matter.
 - Already decided: D-1 to D-34 (`00-overview.md` §2).
 - **Round 3 (2026-11-19):** Q-Z2-1 **B** and Q-Z1-1 **A** are confirmed (D-33, D-34). Q1 is still open.
+- **Round 4 (2026-12-03):** Q-Z1 **C**, Q-Z2 **B**, Q-Z3 **A**, Q-Z4 **A**, Q-Z5 **A** and Q-Z6 **B**; Q1: "it shouldn't matter, because this system is designed to be extensible from just 1 or 2 lasers up to over 100". What these change, and the seven questions they raise (Q-ZV1 to Q-ZV7), are in `plans/2026-12-03-zones-revisions.md`.
 
 ## Before anything starts
 
-**Q1 · How many lasers do you usually run, and how are they laid out?** (Still open. Until it's answered, the plan assumes a strip that scrolls past about 8 cards.)
+**Q1 · How many lasers do you usually run, and how are they laid out?** (Answered 2026-12-03: "it shouldn't matter, because this system is designed to be extensible from just 1 or 2 lasers up to over 100"; zones revisions ZV4 added the Each laser map and checks the routing from 1 to 100 lasers, `plans/2026-12-03-zones-revisions.md`.)
 This sizes the rig strip (it scrolls past about 8 cards; more than 12 calls for compact cards), the test fixtures, and which layouts the defaults are tuned for.
 - **A** 1–2
 - **B** 3–4
@@ -20,29 +21,29 @@ Also tell me the layout: a line on a truss, sides + center, front and back, or w
 
 ## Overview's own design calls (`00-overview.md`)
 
-**Q-Z1 · More zones than a map has lanes.** A cue uses zones A–F, but Left / Right has two lanes.
+**Q-Z1 · More zones than a map has lanes.** A cue uses zones A–F, but Left / Right has two lanes. **Answered C (2026-12-03, `plans/2026-12-03-zones-revisions.md`).**
 - **A ★ Wrap:** C → Left, D → Right… Patterns work under every map, and nothing is lost.
 - **B** The extra zones go to All.
 - **C** The extra zones go nowhere, with a warning.
 
-**Q-Z2 · A target that names both halves of one laser.** For example, an item → Zone A + Zone B on a one-laser rig.
+**Q-Z2 · A target that names both halves of one laser.** For example, an item → Zone A + Zone B on a one-laser rig. **Answered B (2026-12-03, `plans/2026-12-03-zones-revisions.md`).**
 - **A ★** Drawn once, on the whole laser.
 - **B** Drawn twice, once in each half.
 
-**Q-Z3 · A laser that goes offline mid-show.**
+**Q-Z3 · A laser that goes offline mid-show.** **Answered A (2026-12-03).**
 - **A ★** It keeps its place. The others keep their Left/Odd roles, and its content just isn't seen.
 - **B** The groups re-fold without it. The others cover its role, but Odd/Even reshuffles live.
 
-**Q-Z4 · Where a default target can be set.**
+**Q-Z4 · Where a default target can be set.** **Answered A (2026-12-03).**
 - **A ★** Grid column and show default (plus item, track, group and cue).
 - **B** Also per vibe.
 - **C** Only cue and below.
 
-**Q-Z5 · What "Used by N cues" counts.**
+**Q-Z5 · What "Used by N cues" counts.** **Answered A (2026-12-03).**
 - **A ★** Direct references, plus those through the current zone map, shown apart ("3 cues · 9 more through Zone A").
 - **B** Direct references only.
 
-**Q-Z6 · Zone names.**
+**Q-Z6 · Zone names.** **Answered B (2026-12-03, `plans/2026-12-03-zones-revisions.md`).**
 - **A ★** Letters, with an optional label per show ("A · Beams").
 - **B** Free names instead of letters.
 

@@ -5,7 +5,7 @@
    Subsequent renders use fast drawImage calls instead of per-pixel fillRect."
   (:require [laser-show.animation.colors :as colors]
             [laser-show.common.util :as u])
-  (:import [javafx.scene.image WritableImage PixelWriter]
+  (:import [javafx.scene.image WritableImage]
            [javafx.scene.paint Color]
            [javafx.scene.canvas GraphicsContext]))
 

@@ -117,6 +117,16 @@
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
+       ;; A recording session records a show (performance recording PR-R)
+       ".vibe-rec"
+       {:-fx-text-fill red
+        :-fx-font-size 16
+        :-fx-font-weight "bold"
+        :-fx-border-color red
+        :-fx-border-radius 6
+        :-fx-border-width 2
+        :-fx-padding "2 8"}
+
        ".vibe-pad-audience"
        {:-fx-text-fill orange
         :-fx-font-size 12

@@ -9,7 +9,7 @@
    [laser-show.animation.effects.curves :as curves]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input MouseButton MouseEvent]
+           [javafx.scene.input MouseButton]
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 

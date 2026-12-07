@@ -1,5 +1,5 @@
 (ns laser-show.output.addons
-  "Output drivers from add-on jars (plans/2026-11-19-output-drivers/01 §4).
+  "Output drivers from add-on jars (plans/2026-11-19-output-drivers/01@639000ae §4).
 
    - addons-dir: where the jars go (the laser-show.addons-dir JVM property,
      else ~/LaserShowProjects/addons).
@@ -215,7 +215,7 @@
 
 ;; Classloaders
 
-(def ^:private uncached-jar-handlers
+(def ^:private ^URLStreamHandlerFactory uncached-jar-handlers
   "Opens the jar: URLs of an add-on's resources (its sources, as Clojure
    reads them) without the JDK's jar cache, so closing the add-on's loader
    really closes its jar file: Windows locks a jar while it is open."
@@ -231,7 +231,7 @@
   "A jar's own classloader. Its URL comes from File.toURI, which escapes
    spaces and non-ASCII characters. Lookups go to parent first."
   ^URLClassLoader [^File file ^ClassLoader parent]
-  (URLClassLoader. (into-array URL [(.toURL (.toURI file))]) parent uncached-jar-handlers))
+  (URLClassLoader. ^"[Ljava.net.URL;" (into-array URL [(.toURL (.toURI file))]) parent uncached-jar-handlers))
 
 (defn- root-message [^Throwable e]
   (let [root (last (take-while some? (iterate #(.getCause ^Throwable %) e)))]
@@ -483,7 +483,7 @@
             part (io/file dir (str n ".new.part"))
             replaced? (.exists (io/file dir n))]
         (try
-          (Files/copy (.toPath src) (.toPath part) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))
+          (Files/copy (.toPath src) (.toPath part) ^"[Ljava.nio.file.CopyOption;" (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))
           (try
             (Files/move (.toPath part) (.toPath target)
                         (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING StandardCopyOption/ATOMIC_MOVE]))

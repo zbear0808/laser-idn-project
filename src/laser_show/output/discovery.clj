@@ -1,5 +1,5 @@
 (ns laser-show.output.discovery
-  "Scan (plans/2026-11-19-output-drivers/01 §5.3): IDN's own discovery and
+  "Scan (plans/2026-11-19-output-drivers/01@639000ae §5.3): IDN's own discovery and
    every registered driver's :discover, all at once, each in its own future.
 
    - interfaces reads the machine's network interfaces as data, and
@@ -61,7 +61,9 @@
 
 (defn- idn-devices
   "IDN's discovery (IDN-Hello: a broadcast, then each device's service
-   map), each device as the rest of the app knows it, with :driver :idn."
+   map), each device as the rest of the app knows it, with :driver :idn. A
+   name field of zeros reads as \"\" (Hello §4.1.2, §4.2.3): a unit without a
+   name is named after its address, and a service without one has no :name."
   [{:keys [broadcast-address timeout-ms]}]
   (log/info (format "Scanning network for IDN devices (broadcast: %s)..." broadcast-address))
   (let [devices (mapv (fn [device]
@@ -72,7 +74,7 @@
                          :port (or (:port device) 7255)
                          :status (:status device)
                          :protocol-version (:protocol-version device)
-                         :services (vec (:services device))
+                         :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
                       (idn-hello/discover-devices-with-services broadcast-address timeout-ms 1000))]

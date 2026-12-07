@@ -3,15 +3,38 @@ name: Build and Test
 on:
   push:
     branches: [ master ]
+    # A push or PR that only changes notes, docs or agent files runs
+    # nothing: no test, the build or the app reads them.
+    paths-ignore: &docs-only
+      - 'plans/**'
+      - 'docs/**'
+      - 'prompts/**'
+      - '.agents/**'
+      - '.opencode/**'
+      - '**.md'
   pull_request:
     branches: [ master ]
+    paths-ignore: *docs-only
+  # The whole UI suite on macOS: a push runs only its :os-specific tests
+  # there (ui-tests, below). Nightly at 09:00 UTC, and on demand: from the
+  # Actions tab, or on any branch with `gh workflow run build-and-test.yml
+  # --ref <branch>`, which the integrator's gate uses to run the unit, UI
+  # and dev-mode suites on a branch before it merges.
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # The event too, so a push and the nightly run on master don't cancel
+  # each other. On master each push gets a result of its own: its group
+  # names its commit, since GitHub cancels a run that waits in a group as
+  # soon as another queues there, whatever cancel-in-progress says. On a PR
+  # a new push cancels the run of the last.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}${{ github.ref == 'refs/heads/master' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   lint:
@@ -33,76 +56,103 @@ jobs:
       with:
         cli: '1.12.4.1582'
 
+    # Each job caches what its own aliases resolve, under a key that names
+    # them: only the first job to miss a key saves it, so one key shared by
+    # jobs that resolve different aliases held only the dependencies of
+    # whichever job saved it first.
     - name: Cache Maven dependencies
       uses: actions/cache@v6
       with:
         path: |
           ~/.m2/repository
           ~/.gitlibs
-        key: ${{ runner.os }}-clojure-${{ hashFiles('**/deps.edn') }}
+        key: ${{ runner.os }}-clojure-kondo-${{ hashFiles('**/deps.edn') }}
         restore-keys: |
-          ${{ runner.os }}-clojure-
+          ${{ runner.os }}-clojure-kondo-
 
-    # Fails only on kondo errors; warnings are reported but don't block.
-    # dev/ is not linted yet: dev/cljfx/dev/help.clj is an in-ns override of
-    # cljfx.dev internals that kondo can't resolve.
+    # Fails on kondo warnings as well as errors (agent practices 04 §5): fix
+    # the finding. dev/ is not linted yet: dev/cljfx/dev/help.clj is an
+    # in-ns override of cljfx.dev internals that kondo can't resolve.
     - name: Lint (clj-kondo)
-      run: clojure -M:kondo --lint src test --parallel --fail-level error
+      run: clojure -M:kondo --lint src test --parallel --fail-level warning
 
-  # Same headless UI suite on macOS and Windows, so platform-specific input
-  # (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
-  # At 314 UI tests (run 45095850634, 2026-11-23) the suite takes about 15
-  # min on Windows (and on an M-series Mac), but every namespace runs
-  # 3.5-4.6x slower on the macOS runner, about 67 min. So macOS runs it in 4
-  # shards in parallel (--shard I/4, test/laser_show/test_runner.clj: the
-  # namespaces split by test count, each in exactly one shard, new ones
-  # too): 15-19 min of tests each at run 45095850634's per-namespace times.
-  # Windows stays one job: it already ends before build-and-test does.
-  # No test waits out a timeout; the runner is slow. Each limit is about
-  # 1.5x the longest, so a slow day passes and a hang still stops.
-  # LASER_SHOW_TEST_TIME_SCALE (macOS only) stretches every UI wait's
-  # timeout by that much (ui_test/testfx.clj time-scale), never a threshold
-  # the app itself uses. The add-on loader's tests run in one macOS shard.
+    # A TODO, FIXME, XXX, HACK, "workaround" or "for now" comment in src/
+    # must cite the plan or finding that tracks it (agent practices 03
+    # §5.3): a plans/ path, a finding id (capital letters and digits, parts
+    # joined by -, ending in a digit: MR1, D-28, RK-14, Q-Z1-5) or #n, on
+    # the comment's line. Runs even when kondo failed.
+    - name: Excuse comments cite a plan
+      if: ${{ !cancelled() }}
+      run: |
+        hits=$(git grep -n -I -i -E ';(.*[^[:alnum:]])?(todo|fixme|xxx|hack)([^[:alnum:]]|$)|;.*(workaround|for now)' -- src \
+               | grep -v -E 'plans/|(^|[^[:alnum:]])([A-Z][A-Z0-9]*(-[A-Z0-9]+)*[0-9]|#[0-9]+)([^[:alnum:]]|$)' || true)
+        if [ -n "$hits" ]; then
+          while IFS=: read -r file line _; do
+            echo "::error file=$file,line=$line::A TODO, FIXME, XXX, HACK, \"workaround\" or \"for now\" comment in src/ must cite a plan or finding id. Fix the cause, or cite the plan that tracks it."
+          done <<< "$hits"
+          echo "$hits"
+          exit 1
+        fi
+
+    # scripts/lanes --prune deletes branches and worktrees; its sandbox test
+    # pins that it never deletes unmerged, dirty or in-use work.
+    - name: lanes prune sandbox test
+      if: ${{ !cancelled() }}
+      run: bash scripts/lanes_test.sh
+
+  # The headless UI suite on macOS, Windows and Linux, so platform-specific
+  # input (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
+  # Each OS runs it as 4 jobs at once, each with a quarter of the tests
+  # (laser-show.test-runner --shard: every 4th test, so each quarter has
+  # some of every namespace and they take about as long as each other).
+  # The whole suite took 7.7-10.1 min a shard on macOS (run 47021315687,
+  # 2026-12-03, after the faster helpers of a65e9343; 24.8-27.8 min before
+  # them, run 46999844431), and 3-4 min a shard on Windows and Linux.
+  # On a push or PR, macOS runs only the tests tagged :os-specific: those
+  # whose outcome can differ by OS (shortcuts and modifier keys, the
+  # clipboard, drag and drop, menus, files and add-on jars, window sizes and
+  # text that may be cut off). The nightly and manual runs (`on`, above) run
+  # every test there. Whether a push runs every test there again is the
+  # owner's decision 25 in the 2026-12-03 improvement review
+  # (plans/2026-12-03-improvement-review/00-overview.md § 6). A new test
+  # that needs macOS gets the tag; list them with
+  #   clj -M:test-ui:<platform>:test-ui-headless --list -i :os-specific
+  # The limits leave room for a slow day, macOS's for the nightly whole
+  # suite, and still stop a hang.
+  # More shards: add to `shard` and change `shards` to match. GitHub's free
+  # plan runs at most 5 macOS jobs at once, across all of an account's repos.
+  # `skip`: tests tagged with it fail on this OS's runner for a reason the
+  # note above each gives, so they're skipped here for now. They still run
+  # on the other OSes and locally. List them with
+  #   clj -M:test-ui:<platform>:test-ui-headless --list -i :flaky-mac
   ui-tests:
-    name: ui-tests (${{ matrix.platform }}${{ matrix.shards && format(', shard {0}/{1}', matrix.shard, matrix.shards) || '' }})
+    name: UI tests (${{ matrix.label }} ${{ matrix.shard }}/${{ matrix.shards }})
     strategy:
       fail-fast: false
       matrix:
+        platform: [mac-arm, win, linux]
+        shard: [1, 2, 3, 4]
+        shards: [4]
         include:
-          - os: macos-latest
-            platform: mac-arm
+          - platform: mac-arm
+            label: macOS
+            os: macos-latest
             shell: bash
-            timeout: 30
-            shard: 1
-            shards: 4
-            time_scale: 4
-            addons: true
-          - os: macos-latest
-            platform: mac-arm
-            shell: bash
-            timeout: 30
-            shard: 2
-            shards: 4
-            time_scale: 4
-          - os: macos-latest
-            platform: mac-arm
-            shell: bash
-            timeout: 30
-            shard: 3
-            shards: 4
-            time_scale: 4
-          - os: macos-latest
-            platform: mac-arm
-            shell: bash
-            timeout: 30
-            shard: 4
-            shards: 4
-            time_scale: 4
-          - os: windows-latest
-            platform: win
+            timeout: 40
+            skip: ':flaky-mac'
+            only: ':os-specific'
+          - platform: win
+            label: Windows
+            os: windows-latest
             shell: pwsh
-            timeout: 30
-            addons: true
+            timeout: 15
+            skip: ':flaky-windows'
+          - platform: linux
+            label: Linux
+            os: ubuntu-latest
+            shell: bash
+            timeout: 15
+            skip: ':flaky-linux'
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout }}
 
@@ -127,47 +177,84 @@ jobs:
       with:
         cli: '1.12.4.1582'
 
+    # Linux's first shard also resolves :dev (the dev-mode steps below), so
+    # its cache has a key of its own. The other shards resolve the same
+    # aliases as each other (:test is in :test-ui)
     - name: Cache Maven dependencies
       uses: actions/cache@v6
       with:
         path: |
           ~/.m2/repository
           ~/.gitlibs
-        key: ${{ runner.os }}-clojure-${{ hashFiles('**/deps.edn') }}
+        key: ${{ runner.os }}-clojure-test-ui${{ matrix.platform == 'linux' && matrix.shard == 1 && '-dev' || '' }}-${{ hashFiles('**/deps.edn') }}
         restore-keys: |
-          ${{ runner.os }}-clojure-
+          ${{ runner.os }}-clojure-test-ui${{ matrix.platform == 'linux' && matrix.shard == 1 && '-dev' || '' }}-
 
     - name: Run headless UI tests
-      env:
-        LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale }}
-      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' ${{ matrix.shards && format('--shard {0}/{1}', matrix.shard, matrix.shards) || '' }}
+      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' --shard '${{ matrix.shard }}/${{ matrix.shards }}' -e '${{ matrix.skip }}' ${{ (matrix.only && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && format('-i ''{0}''', matrix.only) || '' }}
 
     # The add-on loader's tests (output drivers D3) on macOS and Windows too,
     # where jars get locked, paths have drive letters and folders have their
-    # own hidden files; the rest of the unit suite runs on Ubuntu only.
-    # -n loads just that namespace. :test-ui-headless keeps JavaFX headless
-    # in case anything it loads pulls in cljfx. Runs even when the UI tests
-    # failed. The same quoting works in bash and pwsh (clojure.exe on Windows).
-    # Once per platform: in one macOS shard.
+    # own hidden files; the rest of the unit suite runs on Ubuntu only (and
+    # these with it). Once per OS, in its first shard. -n loads just that
+    # namespace. :test-ui-headless keeps JavaFX headless in case anything it
+    # loads pulls in cljfx. Runs even when the UI tests failed. The same
+    # quoting works in bash and pwsh (clojure.exe on Windows).
     - name: Run add-on loader tests
-      if: ${{ !cancelled() && matrix.addons }}
-      run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test
+      if: ${{ !cancelled() && matrix.shard == 1 && matrix.platform != 'linux' }}
+      run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test --times-file test-results/test-times-addons.tsv
 
-    # One artifact per job: ui-test-results-mac-arm-2of4, ui-test-results-win
+    # Dev mode (the :dev alias: -Dlaser-show.dev=true, dev/ and cljfx.dev)
+    # checks every render against cljfx.dev's specs and dev/'s corrections
+    # to them (reactivity plan 31). Only these runs use it, so they keep the
+    # specs and corrections honest: the renderer's wiring, the F12 inspector
+    # and the Settings tab, in that mode. The first step also runs what only
+    # :dev's classpath can check: dev/'s output watcher and probe, and the
+    # docs test's clj-async-profiler calls (docs/PROFILING.md), which it
+    # skips without :dev. Once, in Linux's first shard (whose cache key says
+    # -dev, above), each step in its own JVM. They run even when the UI
+    # tests failed. Each runner writes its times to a file of its own, so
+    # the UI tests' test-times.tsv isn't overwritten.
+    - name: Run dev-mode unit tests
+      if: &dev-mode ${{ !cancelled() && matrix.shard == 1 && matrix.platform == 'linux' }}
+      run: clojure -M:dev:linux:test:test-ui-headless -n laser-show.renderer-wiring-test -n laser-show.output-watch-test -n laser-show.probe-test -n laser-show.docs-test --times-file test-results/test-times-dev-unit.tsv
+
+    - name: Run dev-mode inspector test
+      if: *dev-mode
+      run: clojure -M:dev:linux:test-ui:test-ui-headless -v laser-show.ui-test.menu-bar-test/renderer-inspector-is-dev-only-test --times-file test-results/test-times-dev-inspector.tsv
+
+    - name: Run dev-mode Settings tests
+      if: *dev-mode
+      run: clojure -M:dev:linux:test-ui:test-ui-headless -n laser-show.ui-test.settings-test --times-file test-results/test-times-dev-settings.tsv
+
+    # Also when cancelled, as a job is at its timeout-minutes: the log's last
+    # >>> line names a hung test (laser-show.test-runner, which on CI prints
+    # them to the console too, in case a timed-out job runs no more steps).
     - name: Upload UI test results and screenshots
-      if: failure()
+      if: ${{ failure() || cancelled() }}
       uses: actions/upload-artifact@v7
       with:
-        name: ui-test-results-${{ matrix.platform }}${{ matrix.shards && format('-{0}of{1}', matrix.shard, matrix.shards) || '' }}
+        name: ui-test-results-${{ matrix.platform }}-${{ matrix.shard }}
         path: test-results/
         if-no-files-found: ignore
         retention-days: 14
 
-  # Unit, integration and UI tests in turn, then the JAR: about 18 min at
-  # 296 UI tests (the UI suite runs about as fast here as on Windows).
+    # Each test's time (laser-show.test-runner), on every run, red or green:
+    # gh run download <run> -p 'test-times-*' gets every OS and shard.
+    - name: Upload test times
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-times-${{ matrix.platform }}-${{ matrix.shard }}
+        path: test-results/test-times*.tsv
+        if-no-files-found: ignore
+        retention-days: 14
+
+  # The reflection check, unit and integration tests, then the JAR, which
+  # is started once: about 3 min.
   build-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
 
     steps:
     # Checkout repository
@@ -187,42 +274,43 @@ jobs:
       with:
         cli: '1.12.4.1582'
     
-    # Cache Clojure dependencies
+    # Cache Clojure dependencies: :test, :test-integration and -T:build's
     - name: Cache Maven dependencies
       uses: actions/cache@v6
       with:
         path: |
           ~/.m2/repository
           ~/.gitlibs
-        key: ${{ runner.os }}-clojure-${{ hashFiles('**/deps.edn') }}
+        key: ${{ runner.os }}-clojure-test-build-${{ hashFiles('**/deps.edn') }}
         restore-keys: |
-          ${{ runner.os }}-clojure-
+          ${{ runner.os }}-clojure-test-build-
     
     # Run tests (need :linux for JavaFX deps on ubuntu). cljfx starts JavaFX as
     # soon as it loads and the runner has no display, so every test step uses
-    # JavaFX's headless platform (the :test-ui-headless alias).
+    # JavaFX's headless platform (the :test-ui-headless alias). The UI tests
+    # run in the ui-tests jobs.
+    # The reflection check loads every src/ namespace, headless too: no
+    # reflection in the output path, no boxed math, no file over or under its
+    # count in test-resources/reflection-baseline.edn (agent practices 04 §5).
+    - name: Reflection check
+      run: clojure -M:linux:reflection
+
     - name: Run unit tests
       run: clojure -M:linux:test:test-ui-headless
     
     - name: Run integration tests
-      run: clojure -M:linux:test-integration:test-ui-headless
+      run: clojure -M:linux:test-integration:test-ui-headless --times-file test-results/test-times-integration.tsv
 
-    # TestFX UI tests on JavaFX's built-in headless platform: no display or
-    # Xvfb needed. About 15 min at 296 tests.
-    - name: Run headless UI tests
-      timeout-minutes: 25
-      run: clojure -M:linux:test-ui:test-ui-headless
-
-    # UI tests write screenshots and other artifacts to test-results/.
-    - name: Upload UI test results and screenshots
-      if: failure()
+    # Each test's time, as the UI jobs upload theirs
+    - name: Upload test times
+      if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v7
       with:
-        name: ui-test-results
-        path: test-results/
+        name: test-times-unit
+        path: test-results/test-times*.tsv
         if-no-files-found: ignore
         retention-days: 14
-    
+
     # Build application (platform-specific JAR). AOT-compiling laser-show.app
     # loads JavaFX classes, so run under Xvfb like the release workflow does.
     - name: Build JAR
@@ -235,3 +323,26 @@ jobs:
         name: laser-show-jar
         path: target/laser-show-*-standalone.jar
         retention-days: 30
+
+    # Start the app from the jar, headless: the AOT step loads the
+    # namespaces from the build's classpath, so only this runs what the jar
+    # merged, such as its services files and resources. It checks that the
+    # app logs through logback, from logback.xml (dev/jar_smoke.clj, loaded
+    # from disk: it isn't in the jar; its -main runs the smoke). After the
+    # upload, so a jar that fails here can still be downloaded. If the file
+    # can't load, clojure.main.report=stderr prints its trace in this log,
+    # not in a report file the job doesn't upload.
+    - name: Start the JAR
+      run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/laser-show-*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
+
+    # What a failing unit test wrote, such as a golden's pictures (agent
+    # practices 06 §5.2), as the UI jobs do.
+    # Also when cancelled, as the UI jobs' upload is.
+    - name: Upload unit test results
+      if: ${{ failure() || cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: unit-test-results
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14

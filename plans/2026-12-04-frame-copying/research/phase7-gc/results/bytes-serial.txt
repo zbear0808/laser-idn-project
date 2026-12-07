@@ -1,0 +1,31 @@
+
+args: [-XX:-OmitStackTraceInFastThrow -Dlaser-show.dev=true -Djdk.attach.allowAttachSelf -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints -Dclj-async-profiler.output-dir=./profiling-results -XX:CompileThresholdScaling=0.1 -XX:+UseSerialGC -XX:-DoEscapeAnalysis -Dprobe.scale=0.2 -Dclojure.basis=.cpcache/2397830287.basis]
+heap max 3959 MB
+  a point [x y r g b], 5 fresh Doubles: 200.0 bytes
+== realistic: legacy rig, 4 lasers, 3 cues (Mac OS X aarch64, 8 cores, load average 8.62, Java 25.0.5.0.3, EA off, GC SerialGC) at 7.777 s
+  tick (render+engines)      med    1650.5 p10    1313.0 p90    5274.1 p99   14670.6 max   23289.1 | cpu    2113.7 user    2074.9 |    4,083,045 B | wall/cpu 1.22 | gc {"Copy" [17 47]}
+  engines, fresh tick        med     921.3 p10     898.3 p90     993.3 p99    2311.5 max    2565.5 | cpu     939.2 user     935.4 |    3,086,554 B | wall/cpu 1.05 | gc {"Copy" [17 18]}
+  engines, one tick          med     938.4 p10     906.0 p90    3295.8 p99    9692.4 max   11086.8 | cpu    1081.5 user    1071.0 |    3,086,376 B | wall/cpu 1.41 | gc {"Copy" [13 20]}
+  render only                med     219.8 p10     208.0 p90    1013.7 p99    9820.1 max   15571.1 | cpu     337.2 user     330.8 |      927,897 B | wall/cpu 1.94 | gc {"Copy" [4 6]}
+== stress: laser :p1 of 100, 21,040 points composed, 12,624 guarded (Mac OS X aarch64, 8 cores, load average 8.62, Java 25.0.5.0.3, EA off, GC SerialGC) at 10.7 s
+  walk-x built               med      94.7 p10      93.0 p90      97.2 p99     107.0 max     107.0 | cpu      95.3 user      95.1 |           65 B | wall/cpu 1.00 | gc - | since built -
+  walk-5 built               med     360.0 p10     338.9 p90     419.2 p99   10082.8 max   10082.8 | cpu     396.4 user     389.6 |           65 B | wall/cpu 1.59 | gc - | since built -
+  copy built                 med     213.7 p10     212.6 p90     222.9 p99    1241.3 max    1241.3 | cpu     217.1 user     216.7 |      114,385 B | wall/cpu 1.10 | gc - | since built -
+  guard built                med    1526.1 p10    1241.5 p90    2256.4 p99    4658.6 max    4658.6 | cpu    1599.1 user    1574.7 |      316,585 B | wall/cpu 1.02 | gc - | since built -
+  sanitize built             med     590.4 p10     567.6 p90    1730.7 p99    9986.5 max    9986.5 | cpu     775.9 user     765.7 |      505,082 B | wall/cpu 1.28 | gc {"Copy" [1 8]} | since built -
+00:04:41.384 [main] [31mWARN [0;39m [36mlaser-show.idn.stream[0;39m - Frame exceeds IDN message size limit (0xFF00). Truncating from 12624 to 8158 points.
+  encode built               med    1804.3 p10    1759.8 p90    2219.2 p99    3255.6 max    3255.6 | cpu    1842.7 user    1830.5 |    3,977,802 B | wall/cpu 1.04 | gc {"Copy" [2 3]} | since built {"Copy" [3 10]}
+  walk-x after gc            med     110.9 p10     110.5 p90     111.5 p99     161.7 max     161.7 | cpu     112.3 user     111.5 |           65 B | wall/cpu 1.01 | gc - | since built {"Copy" [5 13], "MarkSweepCompact" [2 250]}
+  walk-5 after gc            med     335.3 p10     330.2 p90     359.0 p99     440.3 max     440.3 | cpu     342.6 user     342.1 |           65 B | wall/cpu 1.00 | gc - | since built {"Copy" [5 13], "MarkSweepCompact" [2 250]}
+  copy after gc              med     231.6 p10     228.0 p90     265.8 p99     344.6 max     344.6 | cpu     247.0 user     247.4 |      114,409 B | wall/cpu 1.00 | gc - | since built {"Copy" [5 13], "MarkSweepCompact" [2 250]}
+  guard after gc             med    1016.6 p10    1005.5 p90    1280.5 p99    1381.4 max    1381.4 | cpu    1074.9 user    1073.1 |      316,585 B | wall/cpu 1.00 | gc - | since built {"Copy" [5 13], "MarkSweepCompact" [2 250]}
+  sanitize after gc          med     586.0 p10     571.4 p90     705.5 p99    1679.2 max    1679.2 | cpu     599.6 user     598.4 |      505,081 B | wall/cpu 1.04 | gc {"Copy" [1 1]} | since built {"Copy" [5 13], "MarkSweepCompact" [2 250]}
+  encode after gc            med    2168.9 p10    1971.1 p90    2470.4 p99    3618.5 max    3618.5 | cpu    2147.3 user    2144.4 |    3,977,817 B | wall/cpu 1.04 | gc {"Copy" [3 4]} | since built {"Copy" [7 15], "MarkSweepCompact" [2 250]}
+  engine path, fresh tick    med    8324.3 p10    4014.4 p90   11946.7 p99   20286.0 max   20286.0 | cpu    7387.2 user    7370.6 |    5,023,341 B | wall/cpu 1.08 | gc {"Copy" [29 349]}
+  compose, fresh tick        med     331.1 p10     274.7 p90     396.0 p99     406.9 max     406.9 | cpu     346.8 user     337.3 |      221,360 B | wall/cpu 0.96 | gc {"Copy" [11 148]}
+== small: a 2,000-point circle (Mac OS X aarch64, 8 cores, load average 8.41, Java 25.0.5.0.3, EA off, GC SerialGC) at 13.696 s
+  walk-x                     med       8.6 p10       8.6 p90       8.7 p99       9.4 max      50.3 | cpu       8.7 user       8.7 |           64 B | wall/cpu 1.01 | gc -
+  walk-5                     med      29.5 p10      29.3 p90      30.5 p99      38.3 max      51.7 | cpu      29.9 user      29.9 |           64 B | wall/cpu 1.00 | gc -
+  copy                       med      25.4 p10      25.2 p90      25.7 p99      28.5 max      38.6 | cpu      25.6 user      25.5 |       11,232 B | wall/cpu 1.00 | gc -
+  guard                      med     113.5 p10      97.9 p90     119.5 p99     220.1 max     323.0 | cpu     110.3 user     109.8 |       33,208 B | wall/cpu 1.01 | gc -
+gc over the run: {Copy [176 1121], MarkSweepCompact [5 411]} at 13.838 s

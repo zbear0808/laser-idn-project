@@ -109,27 +109,58 @@
            (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1) (cue 2 0 :triangle 1)])))))
 
 (deftest output-health-text-test
-  (let [on (fn [state errors] {:running? true :state state :errors errors})
+  (let [on (fn
+             ([state errors] {:running? true :state state :errors errors})
+             ([state errors status-text] {:running? true :state state :errors errors :status-text status-text}))
         streaming (fn [fps] {:state :streaming :fps fps})]
     (testing "nothing while streaming is off, or has nothing to stream: the toolbar says so"
       (is (nil? (status-bar/output-health-text {:running? false :state :stopped :errors []} nil)))
       (is (nil? (status-bar/output-health-text {:running? false :state :stopping :errors []} nil)))
       (is (nil? (status-bar/output-health-text (on :idle []) {}))))
-    (is (= "Starting…" (status-bar/output-health-text (on :starting []) nil)))
+    (testing "while none streams yet or the outputs change, what the toolbar says"
+      (is (= "Starting…" (status-bar/output-health-text (on :starting [] "Starting…") nil)))
+      (is (= "Starting…" (status-bar/output-health-text (on :starting [] "Starting…") {:a {:state :starting}})))
+      (is (= "Updating outputs…"
+             (status-bar/output-health-text (on :starting [] "Updating outputs…") {:old (streaming 59.8) :a (streaming 59.8)}))))
     (is (= "Starting…" (status-bar/output-health-text (on :streaming []) {:a {:state :starting}}))
         "on, but no projector draws yet")
     (testing "the frame rate the projectors draw"
       (is (= "59.8 fps" (status-bar/output-health-text (on :streaming []) {:a (streaming 59.8)})))
       (is (= "59.8 fps" (status-bar/output-health-text (on :streaming []) {:a (streaming 59.8) :b (streaming 59.8)})))
       (is (= "25.0–59.8 fps" (status-bar/output-health-text (on :streaming []) {:a (streaming 59.8) :b (streaming 25.0)}))
-          "the slowest and the fastest"))
+          "the slowest and the fastest")
+      (is (= "59.8 fps" (status-bar/output-health-text (on :mixed [] "Streaming to 1 of 2 · 1 starting")
+                                                        {:a (streaming 59.8) :b {:state :starting}}))
+          "the one that streams while the other starts"))
     (testing "and how many fail"
       (is (= "59.8 fps · 1 error"
              (status-bar/output-health-text (on :error ["B: no host"])
                                             {:a (streaming 59.8) :b {:state :error :error "no host"}})))
       (is (= "2 errors"
              (status-bar/output-health-text (on :error ["A: x" "B: y"])
-                                            {:a {:state :error :error "x"} :b {:state :error :error "y"}}))))))
+                                            {:a {:state :error :error "x"} :b {:state :error :error "y"}}))))
+    (testing "an error while an old engine retires: no rate, as a report can be the old engine's, but what the toolbar says"
+      (is (= "Updating outputs… · 1 error"
+             (status-bar/output-health-text (assoc (on :error ["A: open failed"] "Updating outputs… · 1 error") :retiring? true)
+                                            {:old (streaming 59.8) :a {:state :error :error "open failed"}}))))))
+
+(deftest output-health-shows-no-retiring-engine-test
+  (let [health (fn [status]
+                 (select-keys (status-bar/output-health
+                               {:fx/context (fx/create-context
+                                             (-> (domains/build-initial-state)
+                                                 (assoc-in [:backend :streaming :running?] true)
+                                                 (assoc-in [:backend :streaming :status] status))
+                                             state/cache-factory)})
+                              [:value :tooltip]))]
+    (testing "an output fails while an old engine, still streaming, retires: not the old engine's rate"
+      (is (= {:value "Updating outputs… · 1 error" :tooltip "Updating outputs… · 1 error\na: open failed"}
+             (health {:engines 2 :wanted 1 :pending? true
+                      :projectors {:old {:state :streaming :fps 59.8} :a {:state :error :error "open failed"}}}))))
+    (testing "while only a command is pending, every report is of a wanted output: its rate shows"
+      (is (= {:value "59.8 fps · 1 error" :tooltip "59.8 fps · 1 error\nb: open failed"}
+             (health {:engines 2 :wanted 2 :pending? true
+                      :projectors {:a {:state :streaming :fps 59.8} :b {:state :error :error "open failed"}}}))))))
 
 (defn- status-bar-items
   "The components the status bar shows, with dev mode on or off."
@@ -154,3 +185,14 @@
                   :children
                   (take 2)
                   (map :fx/type)))))))
+
+(deftest playing-list-with-shows-test
+  (is (= "A1 circle · ♪ One More Time"
+         (status-bar/playing-list [{:col 0 :row 0 :name "circle"}] [{:title "One More Time"}])))
+  (is (= "♪ One More Time" (status-bar/playing-list [] [{:title "One More Time"}])) "shows alone")
+  (is (nil? (status-bar/playing-list [] [])))
+  (testing "cues and shows count together towards the two named, then \"+n\""
+    (is (= "A1 circle · A2 square · +1"
+           (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1)] [{:title "Strobe"}])))
+    (is (= "A1 circle · ♪ Strobe · +1"
+           (status-bar/playing-list [(cue 0 0 :circle 1)] [{:title "Strobe"} {:title "Untitled"}])))))

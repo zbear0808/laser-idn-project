@@ -138,6 +138,25 @@
                 (clamp y 0.0 1.0)))
             (range 256)))))
 
+(defn- at-corner? [point ^double v]
+  (and (sequential? point)
+       (let [[x y] point]
+         (and (number? x) (number? y) (== (double x) v) (== (double y) v)))))
+
+(defn identity-curve?
+  "Do control-points leave every value as it is: none (generate-curve-lut's
+   identity), or just the corners (0, 0) and (1, 1)? A point between them,
+   even on the diagonal, bends the spline, so such a curve isn't."
+  [control-points]
+  (or (nil? control-points)
+      (and (sequential? control-points)
+           (case (count control-points)
+             0 true
+             2 (let [[a b] control-points]
+                 (or (and (at-corner? a 0.0) (at-corner? b 1.0))
+                     (and (at-corner? a 1.0) (at-corner? b 0.0))))
+             false))))
+
 
 
 (defn sample-curve-for-display

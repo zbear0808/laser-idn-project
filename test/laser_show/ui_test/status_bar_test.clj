@@ -3,7 +3,11 @@
    leaves, which goes on a click or after 6 s."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.grid :as grid]
+            [laser-show.events.handlers.ui :as ui-handlers]
+            [laser-show.events.helpers :as h]
             [laser-show.state.core :as state]
+            [laser-show.test-support.strict-events :as strict]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
@@ -37,15 +41,51 @@
     (ui/wait-for! #(nil? (ui/query "#status-notice")))
     (is (nil? (get-in (state/get-raw-state) [:ui :notice])))))
 
+(deftest a-press-whose-handler-fails-says-so-test
+  ;; Improvement review 2026-12-03, 02 #8: mid-show, a press that does
+  ;; nothing must say why to look in the log. Strict events off, as in the
+  ;; app; the runner turns them on for every test
+  (strict/with-strict-events false
+    (fn []
+      (let [robot (ui/robot)
+            handle grid/handle]
+        (with-redefs [grid/handle (fn [event]
+                                    (if (= :grid/trigger-cell (:event/type event))
+                                      (throw (ex-info "a cue that can't play" {}))
+                                      (handle event)))]
+          (ui/click! robot "#grid-cell-1-0")
+          (ui/assert-text! "#status-notice-text" "Something went wrong with Trigger cell; see the log"))
+        (is (nil? (ui/query "#status-playing")) "nothing plays")
+        (testing "and the next press plays as ever"
+          (ui/click! robot "#grid-cell-1-0")
+          (ui/assert-text! "#status-playing" "A2 square"))))))
+
 (deftest notice-goes-by-itself-after-6-s-test
-  (fail-to-open! "first.zip")
-  (ui/assert-text! "#status-notice-text" "Could not open first.zip")
-  (Thread/sleep 3000)
-  (testing "a later failure replaces it, and the first one's timer leaves it"
-    (fail-to-open! "second.zip")
-    (ui/assert-text! "#status-notice-text" "Could not open second.zip")
-    (Thread/sleep 4000)
-    (is (= "Could not open second.zip" (ui/node-text "#status-notice-text"))
-        "7 s after the first, 4 s after the second"))
-  (testing "its own timer takes it away"
-    (ui/wait-for! 5000 #(nil? (ui/query "#status-notice")))))
+  ;; notice-ms (6 s, which ui-handlers-test checks) is cut to 1.5 s for the
+  ;; first notice and 2 s for the second, so the second's timer still ends
+  ;; last; the hook sees each clear as it's handled, so no timer is slept out
+  (let [clears (atom [])
+        handle ui-handlers/handle
+        notice #(get-in (state/get-raw-state) [:ui :notice])
+        showing-when-cleared (fn [id] (some (fn [[cleared showing]] (when (= id cleared) (or showing ::none))) @clears))]
+    (with-redefs [ui-handlers/handle (fn [{:keys [event/type id state] :as event}]
+                                       (when (= :ui/clear-notice type)
+                                         (swap! clears conj [id (get-in state [:ui :notice :id])]))
+                                       (handle event))]
+      (with-redefs [h/notice-ms 1500]
+        (fail-to-open! "first.zip")
+        (ui/assert-text! "#status-notice-text" "Could not open first.zip"))
+      (let [first-id (:id (notice))]
+        (testing "a later failure replaces it, and the first one's timer leaves it"
+          (with-redefs [h/notice-ms 2000]
+            (fail-to-open! "second.zip")
+            (ui/assert-text! "#status-notice-text" "Could not open second.zip"))
+          (let [second-id (:id (notice))]
+            (ui/wait-for! 5000 #(showing-when-cleared first-id))
+            (is (= second-id (showing-when-cleared first-id)) "the first one's timer came while the second showed")
+            (is (events/flush!))
+            (is (= second-id (:id (notice))))
+            (is (= "Could not open second.zip" (ui/node-text "#status-notice-text")))
+            (testing "its own timer takes it away"
+              (ui/wait-for! 5000 #(nil? (ui/query "#status-notice")))
+              (is (= second-id (showing-when-cleared second-id))))))))))

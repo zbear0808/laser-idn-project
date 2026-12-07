@@ -1,5 +1,5 @@
 (ns laser-show.output.api-test
-  "The add-on authors' facade (plans/2026-11-19-output-drivers/02 D2): the
+  "The add-on authors' facade (plans/2026-11-19-output-drivers/02@639000ae D2): the
    same values and behaviour as the namespaces it re-exports."
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging :as log]

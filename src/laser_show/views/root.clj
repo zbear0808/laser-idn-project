@@ -4,7 +4,7 @@
    This is the top-level component that:
    - Creates the main window (Stage)
    - Sets up the layout structure
-   - Manages dialogs via fx/ext-let-refs
+   - Mounts open dialogs in registry order
    - Applies theming via fx/ext-set-env
    
    Component Hierarchy:
@@ -12,10 +12,10 @@
    ├── toolbar
    ├── tab-bar
    ├── main-content (split-pane)
-   │   ├── tab-content (grid/vibes/perform/effects/projectors/zone-groups/settings)
+   │   ├── tab-content (grid/vibes/perform/shows/effects/projectors/zone-groups/settings)
    │   └── preview-panel
    ├── status-bar
-   └── dialogs (via refs)"
+   └── dialogs (via fx/ext-many)"
   (:require
    [cljfx.api :as fx]
    [laser-show.events.core :as events]
@@ -24,17 +24,21 @@
    [laser-show.views.components.title-bar :as title-bar]
    [laser-show.views.components.preview :as preview]
    [laser-show.views.components.tabs :as tabs]
+   [laser-show.views.key-triggers :as key-triggers]
    [laser-show.views.dialogs.effect-chain-editor :as effect-chain-editor]
    [laser-show.views.dialogs.cue-chain-editor :as cue-chain-editor]
    [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
+   [laser-show.views.dialogs.quantize-settings :as quantize-settings]
    [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-editor]
-  [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
+   [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
    [laser-show.views.dialogs.add-projector-manual :as add-projector-dialog]
    [laser-show.views.dialogs.zone-group-editor :as zone-group-editor]
    [laser-show.views.dialogs.cell-trigger-editor :as cell-trigger-editor]
    [laser-show.views.dialogs.unsaved-confirm :as unsaved-confirm]
    [laser-show.views.dialogs.rig-report :as rig-report]
+   [laser-show.views.dialogs.rekordbox-import :as rekordbox-import]
    [laser-show.views.dialogs.confirm :as confirm]
+   [laser-show.views.dialogs.about :as about]
    [laser-show.views.status-bar :as status-bar]
    [laser-show.views.tabs.effects :as effects-tab]
    [laser-show.views.tabs.grid :as grid-tab]
@@ -42,9 +46,11 @@
    [laser-show.views.tabs.projectors :as projectors-tab]
    [laser-show.views.tabs.zones :as zones-tab]
    [laser-show.views.tabs.settings :as settings-tab]
+   [laser-show.views.tabs.shows :as shows-tab]
    [laser-show.views.tabs.vibes :as vibes-tab]
    [laser-show.views.toolbar :as toolbar])
-  (:import [javafx.stage WindowEvent]))
+  (:import [javafx.scene.input KeyCombination]
+           [javafx.stage WindowEvent]))
 
 
 ;; Layout Constants (non-color theme values)
@@ -68,6 +74,7 @@
       :grid {:fx/type grid-tab/grid-tab}
       :vibes {:fx/type vibes-tab/vibes-tab}
       :perform {:fx/type perform-tab/perform-tab}
+      :shows {:fx/type shows-tab/shows-tab}
       :effects {:fx/type effects-tab/effects-tab}
       :projectors {:fx/type projectors-tab/projectors-tab}
       :zones {:fx/type zones-tab/zones-tab}
@@ -84,6 +91,7 @@
   [{:id :grid :label "Grid"}
    {:id :vibes :label "Vibes"}
    {:id :perform :label "Perform"}
+   {:id :shows :label "Shows"}
    {:id :effects :label "Effects"}
    {:id :projectors :label "Projectors"}
    {:id :zones :label "Zone Groups"}
@@ -127,10 +135,12 @@
 
 (defn main-content
   "Main content area with tab content and optional preview panel.
-   Preview is hidden when on the vibes, projectors, zones, or settings tabs."
+   Preview is hidden when on the vibes, projectors, zones, or settings tabs,
+   and on every tab while View > Show Preview is unchecked."
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
-        show-preview? (not (#{:vibes :projectors :zones :settings} active-tab))
+        show-preview? (and (fx/sub-ctx context subs/preview-visible?)
+                           (not (#{:vibes :projectors :zones :settings} active-tab)))
         bg-primary (css/bg-primary)
         bg-elevated (css/bg-elevated)]
     (if show-preview?
@@ -188,6 +198,17 @@
                                  (nil? (.getScene ^javafx.scene.Node old)))
                         (javafx.application.Platform/runLater #(.requestFocus layout))))))))
 
+(defn- report-fullscreen-changes!
+  "Keep the menu in sync even when the OS changes fullscreen itself."
+  [^javafx.scene.Node layout]
+  (when-let [^javafx.stage.Stage stage (some-> layout .getScene .getWindow)]
+    (.addListener (.fullScreenProperty stage)
+                  ^javafx.beans.value.ChangeListener
+                  (reify javafx.beans.value.ChangeListener
+                    (changed [_ _ _ on?]
+                      (events/dispatch! {:event/type :view/fullscreen-changed
+                                         :fullscreen? (boolean on?)}))))))
+
 (defn main-layout
   "Main application layout with HeaderBar in title bar area. It takes the
    focus when it is shown, so the window starts with it off the BPM field:
@@ -198,7 +219,8 @@
    :on-created (fn [^javafx.scene.Node node]
                  (javafx.application.Platform/runLater
                   #(do (.requestFocus node)
-                       (take-focus-from-removed-owners! node))))
+                       (take-focus-from-removed-owners! node)
+                       (report-fullscreen-changes! node))))
    :desc {:fx/type :border-pane
           :id "main-layout"
           :style (str "-fx-background-color: " (css/bg-primary) ";")
@@ -213,6 +235,24 @@
 
 ;; Root View
 
+(def dialog-registry
+  "Dialogs in window stacking order. The shared confirmation must open above
+   the rig report when a change there needs a second answer. Keep the vars so
+   reloading an individual view still picks up its new function."
+  [[:effect-chain-editor #'effect-chain-editor/effect-chain-editor-dialog]
+   [:cue-chain-editor #'cue-chain-editor/cue-chain-editor-dialog]
+   [:timeline-cue-editor #'timeline-cue-editor/timeline-cue-editor-dialog]
+   [:quantize-settings #'quantize-settings/quantize-settings-dialog]
+   [:zone-pattern-editor #'zone-pattern-editor/zone-pattern-editor-dialog]
+   [:step-grid-editor #'step-grid-editor/step-grid-editor-dialog]
+   [:add-projector-manual #'add-projector-dialog/add-projector-manual-dialog]
+   [:zone-group-editor #'zone-group-editor/zone-group-editor-dialog]
+   [:trigger-editor #'cell-trigger-editor/cell-trigger-editor-dialog]
+   [:unsaved-confirm #'unsaved-confirm/unsaved-confirm-dialog]
+   [:rig-report #'rig-report/rig-report-dialog]
+   [:rekordbox-import #'rekordbox-import/rekordbox-import-dialog]
+   [:confirm #'confirm/confirm-dialog]
+   [:about #'about/about-dialog]])
 
 (defn root-view
   "Root view with theming and dialog management.
@@ -222,33 +262,22 @@
   [{:keys [fx/context]}]
   (let [{:keys [title]} (fx/sub-ctx context subs/project-status)
         window-config (fx/sub-ctx context subs/window-config)
-        stylesheets (fx/sub-ctx context subs/stylesheet-urls)
-        effect-editor-open? (fx/sub-ctx context subs/dialog-open? :effect-chain-editor)
-        cue-editor-open? (fx/sub-ctx context subs/dialog-open? :cue-chain-editor)
-        timeline-editor-open? (fx/sub-ctx context subs/dialog-open? :timeline-cue-editor)
-        zone-pattern-editor-open? (fx/sub-ctx context subs/dialog-open? :zone-pattern-editor)
-        step-grid-editor-open? (fx/sub-ctx context subs/dialog-open? :step-grid-editor)
-        add-projector-open? (fx/sub-ctx context subs/dialog-open? :add-projector-manual)
-        zone-group-editor-open? (fx/sub-ctx context subs/dialog-open? :zone-group-editor)
-        trigger-editor-open? (fx/sub-ctx context subs/dialog-open? :trigger-editor)
-        unsaved-confirm-open? (fx/sub-ctx context subs/dialog-open? :unsaved-confirm)
-        rig-report-open? (fx/sub-ctx context subs/dialog-open? :rig-report)
-        confirm-open? (fx/sub-ctx context subs/dialog-open? :confirm)]
+        stylesheets (fx/sub-ctx context subs/stylesheet-urls)]
     {:fx/type fx/ext-set-env
      :env {::layout-config layout-config}  ; For any components that need spacing/fonts
      :desc {:fx/type fx/ext-many
-            :desc (filterv
-                   some?
-                   [;; Main application window with extended style for title bar integration
-                    ;; IMPORTANT: Each component in fx/ext-many needs :fx/key to prevent
-                    ;; position-based matching when dialogs open/close
-                    {:fx/type :stage
+            :desc (into
+                   [{:fx/type :stage
                      :fx/key :main-window
                      :title title
                      :style :extended
                      :width (:width window-config 1200)
                      :height (:height window-config 800)
                      :showing true
+                     ;; Escape stays with the app's controls and Stop, even
+                     ;; when fullscreen was entered using the OS controls.
+                     :full-screen-exit-key-combination KeyCombination/NO_MATCH
+                     :full-screen-exit-hint "Press F11 to leave fullscreen"
                      ;; A pad's release may never come once the window lost
                      ;; focus: the pads' holds end then (handlers/vibes.clj)
                      :on-focused-changed {:event/type :vibe/window-focus}
@@ -259,50 +288,10 @@
                                          ;; asynchronously, too late to cancel the close.
                                          (.consume e)
                                          (events/dispatch! {:event/type :file/exit}))
-                     :scene {:fx/type :scene
-                             :stylesheets stylesheets
-                             :root {:fx/type main-layout}}}
-                    ;; Effect chain editor dialog
-                    (when effect-editor-open?
-                      {:fx/type effect-chain-editor/effect-chain-editor-dialog
-                       :fx/key :effect-chain-editor-dialog})
-                    ;; Cue chain editor dialog
-                    (when cue-editor-open?
-                      {:fx/type cue-chain-editor/cue-chain-editor-dialog
-                       :fx/key :cue-chain-editor-dialog})
-                    ;; Timeline cue editor dialog (alternate timeline-based view)
-                    (when timeline-editor-open?
-                      {:fx/type timeline-cue-editor/timeline-cue-editor-dialog
-                       :fx/key :timeline-cue-editor-dialog})
-                    ;; A cue's zone pattern (zones plan Z5)
-                    (when zone-pattern-editor-open?
-                      {:fx/type zone-pattern-editor/zone-pattern-editor-dialog
-                       :fx/key :zone-pattern-editor-dialog})
-                    ;; A zone pattern's step grid (zones plan Z6)
-                    (when step-grid-editor-open?
-                      {:fx/type step-grid-editor/step-grid-editor-dialog
-                       :fx/key :step-grid-editor-dialog})
-                    ;; Add projector manually dialog
-                    (when add-projector-open?
-                      {:fx/type add-projector-dialog/add-projector-manual-dialog
-                       :fx/key :add-projector-manual-dialog})
-                    ;; Zone group editor dialog
-                    (when zone-group-editor-open?
-                      {:fx/type zone-group-editor/zone-group-editor-dialog
-                       :fx/key :zone-group-editor-dialog})
-                    ;; Cell trigger editor dialog
-                    (when trigger-editor-open?
-                      {:fx/type cell-trigger-editor/cell-trigger-editor-dialog
-                       :fx/key :cell-trigger-editor-dialog})
-                    ;; Unsaved-changes question (New / Open / Exit)
-                    (when unsaved-confirm-open?
-                      {:fx/type unsaved-confirm/unsaved-confirm-dialog
-                       :fx/key :unsaved-confirm-dialog})
-                    ;; A show's rig onto this one: the set-up question or the report
-                    (when rig-report-open?
-                      {:fx/type rig-report/rig-report-dialog
-                       :fx/key :rig-report-dialog})
-                    ;; The setup screens' shared confirm dialog, on top of the report
-                    (when confirm-open?
-                      {:fx/type confirm/confirm-dialog
-                       :fx/key :confirm-dialog})])}}))
+                     :scene (key-triggers/wrap-scene {:fx/type :scene
+                                                      :stylesheets stylesheets
+                                                      :root {:fx/type main-layout}} #{})}]
+                   (keep (fn [[id component]]
+                           (when (fx/sub-ctx context subs/dialog-open? id)
+                             {:fx/type @component :fx/key id})))
+                   dialog-registry)}}))

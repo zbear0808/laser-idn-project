@@ -94,11 +94,45 @@
                                             (zero? i) (conj "beat-downbeat"))}))
                      (range 4))}))
 
+(defn- rec-label
+  "● REC and the show a recording session records (COUNT-IN while it
+   counts in, FINISHING while its last take is written); nothing without
+   one (performance recording PR-R)."
+  [{:keys [fx/context]}]
+  (let [{:keys [state name]} (fx/sub-ctx context subs/recording-status)]
+    {:fx/type :label
+     :id "vibe-rec"
+     :style-class "vibe-rec"
+     :text (case state
+             :count-in (str "● COUNT-IN · " name)
+             :stopping (str "● FINISHING · " name)
+             :recording (str "● REC · " name)
+             "")
+     :visible (some? state)
+     :managed (some? state)}))
+
+(defn- back-to-show
+  "Back to show (Re-Enable Automation, performance recording 04 §7.7):
+   enabled while an operator's input has handed a playing show's recorded
+   look and bed back to the live vibe, or a fader move its curve back to
+   the live fader."
+  [{:keys [fx/context]}]
+  (let [overridden? (fx/sub-ctx context subs/automation-overridden?)]
+    {:fx/type :button
+     :id "re-enable-automation"
+     :text "Back to show"
+     :style-class (cond-> ["button" "vibe-back-to-show"] overridden? (conj "vibe-back-to-show-lit"))
+     :focus-traversable false
+     :disable (not overridden?)
+     :tooltip {:fx/type :tooltip
+               :text "Re-Enable Automation: the playing shows' recorded look, bed and fader curves take over from your live input again"}
+     :on-action {:event/type :automation/re-enable}}))
+
 (defn- header
   "The current vibe in its colour, its energy, the lock, whether it may
-   reach the audience, the tempo, what a learn waits for, auto-advance (its
-   AUTO switch and countdown) and the show lock; a flash over it on each
-   vibe change."
+   reach the audience, a recording session, Back to show, the tempo, what a
+   learn waits for, auto-advance (its AUTO switch and countdown) and the
+   show lock; a flash over it on each vibe change."
   [{:keys [fx/context]}]
   (let [{vibe-name :name :keys [color energy rotation learning]} (fx/sub-ctx context subs/vibe-header)
         locked? (= :locked rotation)
@@ -129,6 +163,8 @@
                                :text "AUDIENCE ALLOWED"
                                :visible audience?
                                :managed audience?}
+                              {:fx/type rec-label}
+                              {:fx/type back-to-show}
                               {:fx/type :region
                                :h-box/hgrow :always}
                               {:fx/type tempo}]}

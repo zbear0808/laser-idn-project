@@ -15,8 +15,12 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
+            [laser-show.subs :as subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as dnd]
             [laser-show.views.components.target-control :as target-control]
@@ -29,25 +33,66 @@
            [javafx.scene.shape Rectangle]))
 
 
-(defn- apply-op! [col row op]
-  (events/dispatch! {:event/type :timeline/apply-op :col col :row row :op op}))
+(defn- apply-op! [show-id op]
+  (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op op}))
 
 (defn- track-on-set
   "The Target event for row r: a choice adds :target."
-  [col row r]
-  {:event/type :timeline/set-track-target :col col :row row :track-id (:id r)})
+  [show-id r]
+  {:event/type :timeline/set-track-target :show-id show-id :track-id (:id r)})
 
 (defn- target-menu-items
   "The Target menu for row r (target-control), in the :track scope."
-  [{:keys [col row explain menu-ctx]} r]
+  [{:keys [show-id explain menu-ctx]} r]
   (target-control/menu-items
    (target-control/menu-model (assoc menu-ctx
                                      :scope :track
                                      :own (get-in r [:track :target])
                                      :inherited (get-in explain [:track-inherits (:id r)])))
-   (track-on-set col row r)))
+   (track-on-set show-id r)))
 
-(defn- context-menu [{:keys [col row swap-state] :as props} r]
+(defn- records-menu
+  "Records ▸: the roles a leaf track records (performance recording
+   PR-R), one check item each."
+  [show-id idx r]
+  (let [input (set (get-in r [:track :record :input]))]
+    {:fx/type :menu
+     :id (str "timeline-track-records-" idx)
+     :text "Records"
+     :items (mapv (fn [role]
+                    {:fx/type :check-menu-item
+                     :id (str "timeline-track-records-" idx "-" (name role))
+                     :text (recording/role-names role)
+                     :selected (contains? input role)
+                     :on-action {:event/type :recording/set-input :show-id show-id :track-id (:id r)
+                                 :role role :on? (not (contains? input role))}})
+                  recording/roles)}))
+
+(defn- op-event [show-id op]
+  {:event/type :timeline/apply-op :show-id show-id :op op})
+
+(defn- take-menu-items
+  "A leaf track's take lane commands (PR-T §8.11): show or hide its lanes,
+   insert one, and delete the unused or all of them."
+  [show-id r]
+  (let [track-id (:id r)
+        takes? (seq (get-in r [:track :takes]))
+        shown? (and takes? (get-in r [:track :takes-shown?]))]
+    (cond-> []
+      takes? (conj {:fx/type :menu-item
+                    :text (if shown? "Hide Take Lanes" "Show Take Lanes")
+                    :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})})
+      true (conj {:fx/type :menu-item
+                  :text "Insert Take Lane"
+                  :on-action (op-event show-id {:op :insert-take :track-id track-id})})
+      takes? (conj {:fx/type :menu-item
+                    :text "Delete Unused Take Lanes"
+                    :on-action (op-event show-id {:op :delete-takes :track-id track-id :unused? true})}
+                   {:fx/type :menu-item
+                    :text "Delete All Take Lanes"
+                    :on-action (op-event show-id {:op :delete-takes :track-id track-id})}))))
+
+(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
         muted? (true? (get-in r [:track :muted?]))]
     {:fx/type :context-menu
@@ -56,12 +101,13 @@
                       :on-action (fn [_] (swap-state assoc :renaming-id (:id r)))}
                      {:fx/type :menu-item
                       :text (if muted? "Unmute" "Mute")
-                      :on-action (fn [_] (apply-op! col row {:op :set-track-muted :track-id (:id r) :muted? (not muted?)}))}
+                      :on-action (fn [_] (apply-op! show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)}))}
                      {:fx/type :menu
                       :text "Target"
                       :items (target-menu-items props r)}]
               (not folder?)
-              (conj {:fx/type :menu
+              (conj (records-menu show-id idx r)
+                    {:fx/type :menu
                      :text "Colour"
                      :items (mapv (fn [hex]
                                     {:fx/type :menu-item
@@ -69,19 +115,22 @@
                                      :graphic {:fx/type :region
                                                :min-width 12 :min-height 12
                                                :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
-                                     :on-action (fn [_] (apply-op! col row {:op :set-track-color :track-id (:id r) :color hex}))})
-                                  model/track-palette)})
+                                     :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id r) :color hex}))})
+                                  model/track-palette)}
+                    {:fx/type :separator-menu-item})
+              (not folder?)
+              (into (take-menu-items show-id r))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
-                     :on-action (fn [_] (apply-op! col row {:op :add-track :parent-id (:id r)}))})
+                     :on-action (fn [_] (apply-op! show-id {:op :add-track :parent-id (:id r)}))})
               true
               (conj {:fx/type :separator-menu-item}
                     {:fx/type :menu-item
                      :text (if folder? "Delete Folder" "Delete Track")
-                     :on-action (fn [_] (apply-op! col row {:op :delete-tracks :track-ids #{(:id r)}}))}))}))
+                     :on-action (fn [_] (apply-op! show-id {:op :delete-tracks :track-ids #{(:id r)}}))}))}))
 
-(defn- name-node [{:keys [col row renaming-id swap-state]} r]
+(defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
         folder? (= :folder (:kind r))]
     (if (= renaming-id (:id r))
@@ -90,10 +139,10 @@
        :text (:name track "")
        :style-class ["text-field" "tl-header-name-input"]
        :h-box/hgrow :always
-       :on-action (fn [e]
+       :on-action (fn [^javafx.event.ActionEvent e]
                     (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
                       (when (seq text)
-                        (apply-op! col row {:op :rename-track :track-id (:id r) :name text}))
+                        (apply-op! show-id {:op :rename-track :track-id (:id r) :name text}))
                       (swap-state assoc :renaming-id nil)))
        :on-key-pressed (fn [^KeyEvent e]
                          (when (= KeyCode/ESCAPE (.getCode e))
@@ -101,7 +150,7 @@
                            (swap-state assoc :renaming-id nil)))}
       {:fx/type :label
        :text (cond-> (:name track (if folder? "Folder" "Track"))
-               folder? (.toUpperCase))
+               folder? (#(.toUpperCase ^String %)))
        :style-class (cond-> ["tl-header-name"]
                       folder? (conj "tl-header-name-folder")
                       (:muted? r) (conj "tl-header-name-muted"))
@@ -110,14 +159,15 @@
        :min-width 0})))
 
 (defn- target-chip
-  "Row r's Target chip, compact: \"A\", \"(A)\" when the track inherits it."
-  [{:keys [col row explain]} idx r]
+  "Row r's Target chip, compact: the names, \"Beams\", \"(Beams)\" when the
+   track inherits it, and \" ⚠\" when a zone goes nowhere."
+  [{:keys [show-id explain]} idx r]
   {:fx/type target-control/target-chip
    :id (str "timeline-track-target-" idx)
    :scope :track
    :own (get-in r [:track :target])
    :inherited (get-in explain [:track-inherits (:id r)])
-   :on-set (track-on-set col row r)
+   :on-set (track-on-set show-id r)
    :compact? true
    :tooltip (if (= :folder (:kind r))
               "Where this folder's clips go, unless a track or a clip in it sets its own"
@@ -126,12 +176,23 @@
 (def ^:private drop-target-class (PseudoClass/getPseudoClass "drop-target"))
 
 (defn- header-drop
-  "The browser drop on this row, or nil. The row's cell and track are in its
+  "The browser drop on this row, or nil. The row's show and track are in its
    userData (set every render, so they're never stale)."
   [^Node node ^DragEvent e]
-  (when-let [payload (dd/read-payload (.getDragboard e) :bank-item drop/valid-payload?)]
-    (let [{:keys [col row track-id]} (.getUserData node)]
-      (drop/drop-target payload {:type :header :track-id track-id} {:col col :row row}))))
+  (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
+    (let [{:keys [show-id track-id]} (.getUserData node)]
+      (drop/drop-target payload {:type :header :track-id track-id} {:show-id show-id}))))
+
+(defn- track-list
+  "The list drag-and-drop's command address for the tracks of the show in
+   node's userData (set every render): a row or the column the editor keeps
+   when it shows another show reorders that show's tracks."
+  [^Node node]
+  (when-let [show-id (:show-id (.getUserData node))]
+    {:component-id [:timeline-tracks show-id]
+     :items-path (conj (shows/show-path show-id) :tracks)
+     :on-change-event :timeline/update-tracks
+     :on-change-params {:show-id show-id}}))
 
 (defn- bank-drop-target!
   "Make a header row a drop target for browser drags. Uses addEventHandler:
@@ -159,32 +220,60 @@
                (.setDropCompleted e (some? t))
                (.consume e)))))))
 
+(defn- arm-tip [input recording? armed?]
+  (cond
+    (empty? input) "Arm: choose what this track records first (right-click ▸ Records)"
+    recording? "Recording: the armed tracks are fixed until it stops"
+    armed? "Armed: Record records this track"
+    :else "Arm this track to record"))
+
+(defn- arm-button
+  "Row r's ● Arm (session state): disabled while the track records
+   nothing, and while a session records this show (its routes are fixed
+   when Record starts). A disabled control shows no tooltip, so the hint
+   is on a label around it (timeline-track-arm-hint-<idx>)."
+  [{:keys [show-id armed recording?]} idx r]
+  (let [input (get-in r [:track :record :input])
+        armed? (contains? armed (:id r))
+        tip (arm-tip input recording? armed?)]
+    {:fx/type :label
+     :id (str "timeline-track-arm-hint-" idx)
+     :content-display :graphic-only
+     :padding 0
+     :tooltip {:fx/type :tooltip :text tip}
+     :graphic {:fx/type :toggle-button
+               :text "●"
+               :id (str "timeline-track-arm-" idx)
+               :style-class ["toggle-button" "tl-mute" "tl-arm"]
+               :focus-traversable false
+               :selected armed?
+               :disable (boolean (or (empty? input) recording?))
+               :tooltip {:fx/type :tooltip :text tip}
+               :on-action {:event/type :recording/arm :show-id show-id :track-id (:id r) :armed? (not armed?)}}}))
+
 (defn- header-row
-  [{:keys [col row selected-track-id items-path] :as props} idx r]
+  [{:keys [show-id selected-track-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
         selected? (= selected-track-id (:id r))
-        track-id (:id r)
-        drop-props {:on-change-event :timeline/update-tracks
-                    :on-change-params {:col col :row row}
-                    :items-path items-path}
-        component-id [:timeline-tracks col row]]
+        track-id (:id r)]
     {:fx/type fx/ext-on-instance-lifecycle
      :fx/key track-id
      :on-created (fn [node]
-                   (dnd/setup-drag-source! node track-id component-id items-path)
-                   (dnd/setup-drag-target! node track-id folder? component-id drop-props)
+                   (let [address #(track-list node)]
+                     (dnd/setup-drag-source! node track-id address)
+                     (dnd/setup-drag-target! node track-id folder? address))
                    (bank-drop-target! node))
      ;; A graphic-only Label hosts the row: only Controls take :context-menu
      :desc
      {:fx/type :label
       :id (str "timeline-track-header-" idx)
-      :user-data {:col col :row row :track-id track-id}
+      :user-data {:show-id show-id :track-id track-id}
       :content-display :graphic-only
       :padding 0
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (context-menu props r)
+      :context-menu (context-menu props idx r)
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]
@@ -192,12 +281,14 @@
                      selected? (conj "tl-header-row-selected"))
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+      ;; The listener keeps the updater and the track, not props, which
+      ;; has the column's context (reactivity plan 33)
       :on-mouse-clicked (fn [^MouseEvent e]
                           (when (= MouseButton/PRIMARY (.getButton e))
                             (if (= 2 (.getClickCount e))
-                              ((:swap-state props) assoc :renaming-id track-id)
+                              (swap-state assoc :renaming-id track-id)
                               (events/dispatch! {:event/type :timeline/select-track
-                                                 :col col :row row :track-id track-id}))))
+                                                 :show-id show-id :track-id track-id}))))
       :children
       (filterv some?
                [{:fx/type :region
@@ -216,11 +307,23 @@
                              :size 10}
                    :tooltip {:fx/type :tooltip :text (if (get-in r [:track :collapsed?]) "Expand" "Collapse")}
                    :on-action (fn [_]
-                                (apply-op! col row {:op :set-collapsed :track-id track-id
+                                (apply-op! show-id {:op :set-collapsed :track-id track-id
                                                     :collapsed? (not (get-in r [:track :collapsed?]))}))}
                   {:fx/type :region :min-width 6 :pref-width 6})
                 (name-node props r)
                 (target-chip props idx r)
+                (when (and (not folder?) (seq (get-in r [:track :takes])))
+                  (let [shown? (true? (get-in r [:track :takes-shown?]))]
+                    {:fx/type :toggle-button
+                     :text "≡"
+                     :id (str "timeline-track-takes-" idx)
+                     :style-class ["toggle-button" "tl-mute"]
+                     :focus-traversable false
+                     :selected shown?
+                     :tooltip {:fx/type :tooltip :text (if shown? "Hide take lanes" "Show take lanes")}
+                     :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
+                (when-not folder?
+                  (arm-button props idx r))
                 {:fx/type :toggle-button
                  :text "M"
                  :id (str "timeline-track-mute-" idx)
@@ -229,17 +332,129 @@
                  :selected (true? (get-in r [:track :muted?]))
                  :tooltip {:fx/type :tooltip :text "Mute"}
                  :on-action (fn [_]
-                              (apply-op! col row {:op :set-track-muted :track-id track-id
+                              (apply-op! show-id {:op :set-track-muted :track-id track-id
                                                   :muted? (not (true? (get-in r [:track :muted?])))}))}])}}}))
 
+(defn- take-name-node
+  "A lane header's name, or the field renaming it (:renaming-id [t k]).
+   Unlike a track's, an empty name is sent: :rename-take then removes the
+   take's :name, and the lane shows \"Take n\" by its place again (§8.11)."
+  [{:keys [show-id renaming-id swap-state]} r label]
+  (if (= renaming-id (:id r))
+    {:fx/type :text-field
+     :id "timeline-take-rename"
+     :text (or (get-in r [:take :name]) label)
+     :style-class ["text-field" "tl-header-name-input"]
+     :h-box/hgrow :always
+     :on-action (fn [^javafx.event.ActionEvent e]
+                  (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
+                    (events/dispatch! (op-event show-id {:op :rename-take :track-id (:track-id r)
+                                                         :take-id (:take-id r) :name text}))
+                    (swap-state assoc :renaming-id nil)))
+     :on-key-pressed (fn [^KeyEvent e]
+                       (when (= KeyCode/ESCAPE (.getCode e))
+                         (.consume e)
+                         (swap-state assoc :renaming-id nil)))}
+    {:fx/type :label
+     :text label
+     :style-class (cond-> ["tl-header-name" "tl-header-name-take"]
+                    (:muted? r) (conj "tl-header-name-muted"))
+     :max-width Double/MAX_VALUE
+     :h-box/hgrow :always
+     :min-width 0}))
+
+(defn- take-context-menu
+  [{:keys [show-id swap-state]} r last-lane]
+  (let [{:keys [track-id take-id lane]} r
+        op (fn [o] (op-event show-id (assoc o :track-id track-id :take-id take-id)))]
+    {:fx/type :context-menu
+     :items [{:fx/type :menu-item
+              :text "Rename"
+              :on-action (fn [_] (swap-state assoc :renaming-id (:id r)))}
+             {:fx/type :menu-item
+              :text "Audition"
+              :on-action {:event/type :timeline/audition-take :show-id show-id :track-id track-id :take-id take-id}}
+             {:fx/type :menu-item
+              :text "Use Whole Take"
+              :on-action (op {:op :comp})}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item
+              :text "Duplicate"
+              :on-action (op {:op :duplicate-take})}
+             {:fx/type :menu-item
+              :text "Insert Take Lane"
+              :on-action (op {:op :insert-take})}
+             {:fx/type :menu-item
+              :text "Move Up"
+              :disable (zero? (long lane))
+              :on-action (op {:op :move-take :to (dec (long lane))})}
+             {:fx/type :menu-item
+              :text "Move Down"
+              :disable (>= (long lane) (long last-lane))
+              :on-action (op {:op :move-take :to (inc (long lane))})}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item
+              :text "Delete Take"
+              :on-action (op {:op :delete-take})}]}))
+
+(defn- take-header-row
+  "A take lane's header (PR-T §5): its name (double-click renames), the
+   audition toggle and its menu. No drag source and no drop target: a
+   lane is no track."
+  [{:keys [show-id swap-state audition] :as props} r]
+  (let [{:keys [track-id take-id index lane]} r
+        takes (get-in props [:takes-of track-id])
+        label (takes/take-name takes take-id)
+        auditioned? (= take-id (get audition track-id))
+        row-id (:id r)]
+    {:fx/type :label
+     :fx/key row-id
+     :id (str "timeline-take-header-" index "-" lane)
+     :content-display :graphic-only
+     :padding 0
+     :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+     :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+     :max-width (:header-w layout/metrics)
+     :context-menu (take-context-menu props r (dec (count takes)))
+     :graphic
+     {:fx/type :h-box
+      :style-class ["tl-header-row" "tl-header-row-take"]
+      :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+      :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+      :on-mouse-clicked (fn [^MouseEvent e]
+                          (when (and (= MouseButton/PRIMARY (.getButton e)) (= 2 (.getClickCount e)))
+                            (swap-state assoc :renaming-id row-id)))
+      :children
+      [{:fx/type :region
+        :min-width 4 :pref-width 4 :max-width 4
+        :max-height Double/MAX_VALUE
+        ;; A lane row always has its leaf track's colour (layout/track-colors)
+        :style (str "-fx-background-color: " (:color r) "; -fx-opacity: 0.5;")}
+       {:fx/type :region
+        :min-width (* (:indent-px layout/metrics) (:depth r))
+        :pref-width (* (:indent-px layout/metrics) (:depth r))}
+       (take-name-node props r label)
+       {:fx/type :toggle-button
+        :text "▶"
+        :id (str "timeline-take-audition-" index "-" lane)
+        :style-class ["toggle-button" "tl-mute"]
+        :focus-traversable false
+        :selected auditioned?
+        :tooltip {:fx/type :tooltip :text (if auditioned? "Stop auditioning" "Audition: play this take in place of the main lane")}
+        :on-action {:event/type :timeline/audition-take :show-id show-id :track-id track-id :take-id take-id}}]}}))
+
 (defn header-column
-  "Props: :rows :view :col :row :tracks :selected-track-id :explain (how
-   the cue's levels resolve: subs/cue-target-explain) :renaming-id
-   :swap-state :on-scroll"
-  [{:keys [fx/context rows view col row on-scroll] :as props}]
-  (let [items-path [:chains :cue-chains [col row] :tracks]
-        props (assoc props :items-path items-path
-                     :menu-ctx (target-control/menu-context context))]
+  "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
+   the show's levels resolve: subs/show-target-explain) :renaming-id
+   :swap-state :on-scroll :audition (the audible one, takes/audible).
+   Track and folder rows' ids end in the row's :index, take rows' in the
+   track's :index and the lane's place."
+  [{:keys [fx/context rows view show-id on-scroll] :as props}]
+  (let [props (assoc props
+                     :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
+                     :menu-ctx (target-control/menu-context context)
+                     :armed (fx/sub-ctx context subs/armed-tracks show-id)
+                     :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]
     {:fx/type :v-box
      :style-class "tl-header-column"
      :children
@@ -253,7 +468,7 @@
                    :focus-traversable false
                    :tooltip {:fx/type :tooltip :text "Add track"}
                    :graphic {:fx/type fa/icon :name :plus :size 11}
-                   :on-action {:event/type :timeline/add-track :col col :row row}}]}
+                   :on-action {:event/type :timeline/add-track :show-id show-id}}]}
       {:fx/type fx/ext-on-instance-lifecycle
        :v-box/vgrow :always
        :on-created (fn [^Region pane]
@@ -261,17 +476,18 @@
                        (.bind (.widthProperty clip) (.widthProperty pane))
                        (.bind (.heightProperty clip) (.heightProperty pane))
                        (.setClip pane clip))
-                     (dnd/setup-container-drop-target!
-                      pane [:timeline-tracks col row]
-                      {:on-change-event :timeline/update-tracks
-                       :on-change-params {:col col :row row}
-                       :items-path items-path}))
+                     (dnd/setup-container-drop-target! pane #(track-list pane)))
        :desc {:fx/type :pane
               :min-height 0
               :pref-height 0
+              :user-data {:show-id show-id}
               :on-scroll on-scroll
               :children [{:fx/type :v-box
                           :spacing (:row-gap layout/metrics)
                           :translate-y (- (double (:scroll-y view 0.0)))
                           :pref-width (:header-w layout/metrics)
-                          :children (into [] (map-indexed (fn [i r] (header-row props i r))) rows)}]}}]}))
+                          :children (mapv (fn [r]
+                                            (if (= :take (:kind r))
+                                              (take-header-row props r)
+                                              (header-row props (:index r) r)))
+                                          rows)}]}}]}))

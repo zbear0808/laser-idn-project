@@ -1,5 +1,5 @@
 (ns laser-show.views.components.addon-settings
-  "Settings → Add-ons (plans/2026-11-19-output-drivers/02 § D3): the add-ons
+  "Settings → Add-ons (plans/2026-11-19-output-drivers/02@639000ae § D3): the add-ons
    folder, what loaded from it at startup (Loaded, Failed or Skipped, with
    why, and each add-on's drivers), what Install add-on… copied in since
    (it loads at the next start), Install add-on… and Open add-ons folder.

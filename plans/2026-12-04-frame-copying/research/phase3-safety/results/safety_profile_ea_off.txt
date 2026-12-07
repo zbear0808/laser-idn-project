@@ -1,0 +1,161 @@
+Reflection warning, cljfx/coerce.clj:89:16 - call to javafx.scene.image.Image ctor can't be resolved.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by com.sun.glass.utils.NativeLibLoader in an unnamed module (file:/Users/zubair/.m2/repository/org/openjfx/javafx-graphics/28-ea+11/javafx-graphics-28-ea+11-mac-aarch64.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+2026-12-03 22:56:28.717 java[74599:104619627] CVDisplayLinkCreateWithActiveCGDisplays error: -6661
+2026-12-03 22:56:28.718 java[74599:104619627] CVDisplayLinkSetCurrentCGDisplay error: -6661
+2026-12-03 22:56:28.718 java[74599:104619627] CVDisplayLinkSetOutputCallback error: -6661
+2026-12-03 22:56:28.718 java[74599:104619627] CVDisplayLinkStart error: -6661
+Mac OS X aarch64, 8 cores, load average 71.24, Java 25.0.5.0.3, EA off, GC SerialGC
+WARNING: A JVM TI agent has been loaded dynamically (/Users/zubair/.paseo/worktrees/10kfsslo/fcr5/./debug-output/profiling/clj-async-profiler/libasyncProfiler-darwin-universal.so)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+nil
+
+##### (b) realistic Laser 2 frames, its limit debug-output/profiling/clj-async-profiler/results/01-alloc-2026-12-03-22-56-55.txt
+samples 49970 in debug-output/profiling/clj-async-profiler/results/01-alloc-2026-12-03-22-56-55.txt
+-- self:
+ 27.7%  java.lang.Object[]_[i]
+ 24.3%  java.lang.Double_[i]
+ 16.6%  clojure.lang.PersistentVector_[i]
+ 15.9%  clojure.lang.PersistentVector$ChunkedSeq_[i]
+  3.6%  clojure.lang.ArraySeq_[i]
+  3.0%  laser_show.animation.safety$intervals_[i]
+  2.2%  clojure.lang.APersistentVector$SubVector_[i]
+  1.7%  laser_show.animation.safety$clip_frame$lit_at_[i]
+  1.5%  clojure.lang.PersistentVector$TransientVector_[i]
+  1.2%  clojure.lang.PersistentVector$Node_[i]
+  1.1%  clojure.core$filterv_[i]
+  0.8%  java.util.concurrent.atomic.AtomicReference_[i]
+  0.2%  clojure.lang.PersistentArrayMap_[i]
+  0.2%  laser_show.animation.safety$inside_QMARK__[i]
+  0.0%  laser_show.animation.safety$clip_frame_[i]
+  0.0%  laser_show.animation.safety$apply_safety_[i]
+  0.0%  java.lang.String_[i]
+-- allocation sites (caller → class):
+ 24.3%  java/lang/Double.valueOf → java.lang.Double_[i]
+ 14.8%  clojure/lang/LazilyPersistentVector.createOwning → clojure.lang.PersistentVector_[i]
+  9.8%  clojure/lang/PersistentVector$ChunkedSeq.next → clojure.lang.PersistentVector$ChunkedSeq_[i]
+  9.5%  clojure/lang/Tuple.create → java.lang.Object[]_[i]
+  7.0%  clojure/lang/PersistentVector$TransientVector.editableRoot → java.lang.Object[]_[i]
+  6.8%  clojure/lang/PersistentVector$TransientVector.editableTail → java.lang.Object[]_[i]
+  6.0%  clojure/lang/PersistentVector.chunkedSeq → clojure.lang.PersistentVector$ChunkedSeq_[i]
+  3.6%  clojure/lang/ArraySeq.create → clojure.lang.ArraySeq_[i]
+  2.8%  clojure/lang/RestFn → java.lang.Object[]_[i]
+  2.3%  laser_show/animation/safety$intervals → laser_show.animation.safety$intervals$fn__1775_[i]
+  2.2%  clojure/lang/RT.subvec → clojure.lang.APersistentVector$SubVector_[i]
+  1.8%  clojure/lang/PersistentVector$TransientVector.persistent → clojure.lang.PersistentVector_[i]
+  1.7%  laser_show/animation/safety$clip_frame → laser_show.animation.safety$clip_frame$lit_at__1812_[i]
+  1.5%  clojure/lang/PersistentVector.asTransient → clojure.lang.PersistentVector$TransientVector_[i]
+  1.1%  clojure/lang/PersistentVector$TransientVector.editableRoot → clojure.lang.PersistentVector$Node_[i]
+  1.1%  clojure/lang/PersistentVector$TransientVector.persistent → java.lang.Object[]_[i]
+  1.1%  clojure/core$filterv → clojure.core$filterv$fn__8572_[i]
+  0.8%  clojure/lang/PersistentVector$TransientVector.editableRoot → java.util.concurrent.atomic.AtomicReference_[i]
+  0.8%  laser_show/animation/safety$intervals → laser_show.animation.safety$intervals$fn__1770_[i]
+  0.3%  clojure/lang/PersistentVector$TransientVector.conj → java.lang.Object[]_[i]
+  0.2%  laser_show/animation/safety$intervals → java.lang.Object[]_[i]
+  0.2%  clojure/lang/RT.mapUniqueKeys → clojure.lang.PersistentArrayMap_[i]
+  0.2%  laser_show/animation/safety$inside_QMARK_ → laser_show.animation.safety$inside_QMARK_$fn__1741_[i]
+  0.1%  clojure/lang/PersistentVector$ChunkedSeq.chunkedNext → clojure.lang.PersistentVector$ChunkedSeq_[i]
+  0.1%  clojure/lang/PersistentVector$TransientVector.conj → clojure.lang.PersistentVector$Node_[i]
+-- inclusive, this app's frames:
+100.0%  laser_show/animation/safety$apply_safety
+ 85.8%  laser_show/animation/safety$clip_frame
+ 76.1%  laser_show/animation/safety$intervals
+ 38.9%  laser_show/animation/safety$clip
+ 14.6%  laser_show/animation/safety$in_rect_QMARK_
+ 12.9%  laser_show/animation/safety$in_limit_point_QMARK_
+  3.0%  laser_show.animation.safety$intervals_[i]
+  2.3%  laser_show/animation/safety$full_QMARK_
+  1.9%  laser_show/animation/safety$inside_QMARK_
+  1.7%  laser_show.animation.safety$clip_frame$lit_at_[i]
+  0.2%  laser_show/animation/safety$dark_at
+  0.2%  laser_show.animation.safety$inside_QMARK__[i]
+  0.1%  laser_show/animation/safety$clamp_to
+  0.1%  laser_show/animation/safety$normalize
+  0.0%  laser_show.animation.safety$clip_frame_[i]
+  0.0%  laser_show/animation/safety$rect
+  0.0%  laser_show.animation.safety$apply_safety_[i]
+nil
+
+##### (c) the scorecard's circle, its blocked zone debug-output/profiling/clj-async-profiler/results/02-alloc-2026-12-03-22-57-05.txt
+samples 51839 in debug-output/profiling/clj-async-profiler/results/02-alloc-2026-12-03-22-57-05.txt
+-- self:
+ 26.0%  java.lang.Object[]_[i]
+ 23.5%  java.lang.Double_[i]
+ 21.3%  clojure.lang.PersistentVector_[i]
+ 19.0%  clojure.lang.PersistentVector$ChunkedSeq_[i]
+  2.3%  laser_show.animation.safety$intervals_[i]
+  1.5%  clojure.lang.APersistentVector$SubVector_[i]
+  1.3%  clojure.lang.PersistentVector$TransientVector_[i]
+  1.2%  laser_show.animation.safety$clip_frame$lit_at_[i]
+  1.0%  clojure.lang.PersistentVector$Node_[i]
+  0.8%  clojure.core$filterv_[i]
+  0.6%  java.util.concurrent.atomic.AtomicReference_[i]
+  0.2%  clojure.core$map_[i]
+  0.1%  clojure.core$comp_[i]
+  0.1%  laser_show.animation.safety$clip_frame_[i]
+  0.1%  clojure.core$into$rf_[i]
+  0.1%  clojure.lang.ChunkedCons_[i]
+  0.1%  clojure.core$preserving_reduced_[i]
+  0.1%  clojure.lang.ArrayChunk_[i]
+  0.1%  laser_show.animation.safety$subtract_[i]
+  0.1%  clojure.core$cat_[i]
+  0.0%  java.util.concurrent.locks.ReentrantLock$NonfairSync_[i]
+  0.0%  clojure.lang.LazySeq_[i]
+  0.0%  clojure.core$concat$cat_[i]
+  0.0%  java.util.concurrent.locks.ReentrantLock_[i]
+  0.0%  clojure.lang.ArraySeq_[i]
+-- allocation sites (caller → class):
+ 23.5%  java/lang/Double.valueOf → java.lang.Double_[i]
+ 19.4%  clojure/lang/LazilyPersistentVector.createOwning → clojure.lang.PersistentVector_[i]
+ 12.5%  clojure/lang/Tuple.create → java.lang.Object[]_[i]
+ 11.7%  clojure/lang/PersistentVector$ChunkedSeq.next → clojure.lang.PersistentVector$ChunkedSeq_[i]
+  7.3%  clojure/lang/PersistentVector.chunkedSeq → clojure.lang.PersistentVector$ChunkedSeq_[i]
+  6.0%  clojure/lang/PersistentVector$TransientVector.editableRoot → java.lang.Object[]_[i]
+  5.9%  clojure/lang/PersistentVector$TransientVector.editableTail → java.lang.Object[]_[i]
+  1.7%  laser_show/animation/safety$intervals → laser_show.animation.safety$intervals$fn__1775_[i]
+  1.7%  clojure/lang/PersistentVector$TransientVector.persistent → clojure.lang.PersistentVector_[i]
+  1.5%  clojure/lang/RT.subvec → clojure.lang.APersistentVector$SubVector_[i]
+  1.3%  clojure/lang/PersistentVector.asTransient → clojure.lang.PersistentVector$TransientVector_[i]
+  1.2%  laser_show/animation/safety$clip_frame → laser_show.animation.safety$clip_frame$lit_at__1812_[i]
+  1.0%  clojure/lang/PersistentVector$TransientVector.persistent → java.lang.Object[]_[i]
+  1.0%  clojure/lang/PersistentVector$TransientVector.editableRoot → clojure.lang.PersistentVector$Node_[i]
+  0.8%  clojure/core$filterv → clojure.core$filterv$fn__8572_[i]
+  0.6%  laser_show/animation/safety$intervals → laser_show.animation.safety$intervals$fn__1770_[i]
+  0.6%  clojure/lang/PersistentVector$TransientVector.editableRoot → java.util.concurrent.atomic.AtomicReference_[i]
+  0.3%  clojure/lang/PersistentVector.cons → java.lang.Object[]_[i]
+  0.3%  clojure/lang/PersistentVector$TransientVector.conj → java.lang.Object[]_[i]
+  0.2%  clojure/lang/PersistentVector.cons → clojure.lang.PersistentVector_[i]
+  0.1%  clojure/core$map → clojure.core$map$fn__5952_[i]
+  0.1%  clojure/core$comp → clojure.core$comp$fn__5897_[i]
+  0.1%  laser_show/animation/safety$clip_frame → laser_show.animation.safety$clip_frame$fn__1822_[i]
+  0.1%  clojure/core$into → clojure.core$into$rf__8566_[i]
+  0.1%  clojure/lang/ChunkedCons.next → clojure.lang.ChunkedCons_[i]
+-- inclusive, this app's frames:
+100.0%  laser_show/animation/safety$apply_safety
+ 97.3%  laser_show/animation/safety$clip_frame
+ 90.5%  laser_show/animation/safety$intervals
+ 57.2%  laser_show/animation/safety$clip
+  2.7%  laser_show/animation/safety$subtract
+  2.7%  laser_show/animation/safety$hold_dark_jumps
+  2.3%  laser_show.animation.safety$intervals_[i]
+  1.3%  laser_show/animation/safety$full_QMARK_
+  1.2%  laser_show.animation.safety$clip_frame$lit_at_[i]
+  1.0%  laser_show/animation/safety$dark_at
+  0.6%  laser_show/animation/safety$clamp_to
+  0.2%  laser_show/animation/safety$hold_stretch
+  0.1%  laser_show.animation.safety$clip_frame_[i]
+  0.1%  laser_show/animation/safety$allowed_move_QMARK_
+  0.1%  laser_show.animation.safety$subtract_[i]
+  0.1%  laser_show/animation/safety$normalize
+  0.0%  laser_show/animation/safety$rect
+  0.0%  laser_show/animation/safety$clip_frame$lit_at
+  0.0%  laser_show/animation/safety$inside_QMARK_
+  0.0%  laser_show/animation/safety$in_rect_QMARK_
+  0.0%  laser_show/animation/safety$along
+  0.0%  laser_show/animation/safety$dark_copy
+Profiling started
+Profiling started

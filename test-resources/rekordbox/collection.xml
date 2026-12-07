@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<DJ_PLAYLISTS Version="1.0.0">
+  <PRODUCT Name="rekordbox" Version="6.8.5" Company="AlphaTheta"/>
+  <COLLECTION Entries="6">
+    <TRACK TrackID="101" Name="Strobe (Original Mix)" Artist="deadmau5" Composer=""
+           Album="For Lack of a Better Name" Grouping="" Genre="Progressive House" Kind="MP3 File"
+           Size="25492345" TotalTime="637" DiscNumber="0" TrackNumber="10" Year="2009"
+           AverageBpm="128.00" DateAdded="2024-03-02" BitRate="320" SampleRate="44100"
+           Comments="" PlayCount="12" Rating="255"
+           Location="file://localhost/Users/dj/Music/deadmau5/For%20Lack%20of%20a%20Better%20Name/Strobe.mp3"
+           Remixer="" Tonality="Fm" Label="mau5trap" Mix="Original Mix">
+      <TEMPO Inizio="0.120" Bpm="128.00" Metro="4/4" Battito="1"/>
+      <POSITION_MARK Name="" Type="0" Start="0.120" Num="-1"/>
+      <POSITION_MARK Name="Drop" Type="0" Start="301.995" Num="0" Red="40" Green="226" Blue="20"/>
+    </TRACK>
+    <TRACK TrackID="102" Name="Brightest Lights (feat. POLIÇA)" Artist="Lane 8" Composer=""
+           Album="Brightest Lights" Grouping="" Genre="Melodic House" Kind="MP3 File"
+           Size="15250112" TotalTime="381" DiscNumber="0" TrackNumber="1" Year="2020"
+           AverageBpm="122.00" DateAdded="2024-03-02" BitRate="320" SampleRate="44100"
+           Comments="" PlayCount="3" Rating="204"
+           Location="file://localhost/Users/dj/Music/Lane%208/Brightest%20Lights/Brightest%20Lights.mp3"
+           Remixer="" Tonality="Am" Label="This Never Happened" Mix="">
+      <TEMPO Inizio="0.050" Bpm="122.00" Metro="4/4" Battito="3"/>
+      <TEMPO Inizio="100.050" Bpm="122.00" Metro="4/4" Battito="1"/>
+      <POSITION_MARK Name="" Type="0" Start="1.034" Num="-1"/>
+    </TRACK>
+    <TRACK TrackID="103" Name="Innerbloom (What So Not Remix)" Artist="RÜFÜS DU SOL" Composer=""
+           Album="Bloom + Remixes" Grouping="" Genre="Indie Dance" Kind="MP3 File"
+           Size="22972000" TotalTime="574" DiscNumber="0" TrackNumber="3" Year="2016"
+           AverageBpm="120.00" DateAdded="2024-03-05" BitRate="320" SampleRate="44100"
+           Comments="" PlayCount="0" Rating="0"
+           Location="file://localhost/Users/dj/Music/R%C3%9CF%C3%9CS%20DU%20SOL/Bloom%20+%20Remixes/Innerbloom%20(What%20So%20Not%20Remix).mp3"
+           Remixer="What So Not" Tonality="C#m" Label="Sweat It Out" Mix="">
+      <TEMPO Inizio="0.211" Bpm="120.00" Metro="4/4" Battito="1"/>
+    </TRACK>
+    <TRACK TrackID="104" Name="Intro Tool" Artist="" Composer="" Album="" Grouping="" Genre=""
+           Kind="WAV File" Size="16758000" TotalTime="95" DiscNumber="0" TrackNumber="0" Year="0"
+           AverageBpm="0.00" DateAdded="2024-03-06" BitRate="1411" SampleRate="44100"
+           Comments="not analysed yet" PlayCount="0" Rating="0"
+           Location="file://localhost/Users/dj/Music/Tools/Intro%20Tool.wav"
+           Remixer="" Tonality="" Label="" Mix=""/>
+    <TRACK TrackID="105" Name="Glue" Artist="Bicep" Composer="" Album="Bicep" Grouping=""
+           Genre="Breaks &amp; Electronica" Kind="MP3 File" Size="10760000" TotalTime="269"
+           DiscNumber="0" TrackNumber="6" Year="2017" AverageBpm="130.00" DateAdded="2024-03-06"
+           BitRate="320" SampleRate="44100" Comments="" PlayCount="7" Rating="153"
+           Location="file://localhost/Users/dj/Music/Bicep/Bicep/Glue.mp3"
+           Remixer="" Tonality="Gm" Label="Ninja Tune" Mix="">
+      <TEMPO Inizio="0.025" Bpm="130.00" Metro="4/4" Battito="4"/>
+    </TRACK>
+    <TRACK TrackID="106" Name="Missing file" Artist="Nobody" Composer="" Album="" Grouping=""
+           Genre="" Kind="MP3 File" Size="" TotalTime="" DiscNumber="0" TrackNumber="0" Year="0"
+           AverageBpm="" DateAdded="2024-03-06" BitRate="0" SampleRate="0" Comments=""
+           PlayCount="0" Rating="0" Remixer="" Tonality="" Label="" Mix=""/>
+  </COLLECTION>
+  <PLAYLISTS>
+    <NODE Type="0" Name="ROOT" Count="2">
+      <NODE Name="Gigs" Type="0" Count="2">
+        <NODE Name="Friday" Type="1" KeyType="0" Entries="3">
+          <TRACK Key="101"/>
+          <TRACK Key="103"/>
+          <TRACK Key="102"/>
+        </NODE>
+        <NODE Name="Saturday" Type="1" KeyType="1" Entries="2">
+          <TRACK Key="file://localhost/Users/dj/Music/R%C3%9CF%C3%9CS%20DU%20SOL/Bloom%20+%20Remixes/Innerbloom%20(What%20So%20Not%20Remix).mp3"/>
+          <TRACK Key="file://localhost/Users/dj/Music/Bicep/Bicep/Glue.mp3"/>
+        </NODE>
+      </NODE>
+      <NODE Name="Warm up" Type="1" KeyType="0" Entries="3">
+        <TRACK Key="104"/>
+        <TRACK Key="106"/>
+        <TRACK Key="999"/>
+      </NODE>
+    </NODE>
+  </PLAYLISTS>
+</DJ_PLAYLISTS>

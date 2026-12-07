@@ -1,5 +1,5 @@
 (ns laser-show.idn.driver
-  "The built-in :idn output driver (plans/2026-11-19-output-drivers/01 §1):
+  "The built-in :idn output driver (plans/2026-11-19-output-drivers/01@639000ae §1):
    IDN-Stream over UDP, wrapped in IDN-Hello. It only handles the wire; the
    streaming engine (backend/streaming_engine.clj) paces the frames, keeps
    the stats and blanks on errors.
@@ -8,14 +8,15 @@
    - 8-bit or 16-bit color (RGB)
    - 8-bit or 16-bit position (XY)
 
-   Supports optional application-layer frame fragmentation per IDN-Stream spec
-   Section 6.2 (disabled by default).
+   Supports optional application-layer frame fragmentation (Stream §2.1 and
+   §6), off by default: §6.2 prefers fragmentation by the transport (IP).
 
    A session (what :open returns) holds one stream's socket, packet buffer,
    sequence counter, config timer and resolved address. Each engine opens its
    own, so engines streaming to services of one device never interleave
    their sequence numbers."
   (:require [clojure.tools.logging :as log]
+            [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.hello :as hello]
@@ -33,9 +34,9 @@
 ;; Default IDN channel - most systems use channel 0 for primary output
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
-;; Per IDN-Stream spec Section 2.2: Channel configuration must be present
-;; at least every 200ms to allow consumers to recover from packet loss.
-;; This ensures robust streaming even with occasional network issues.
+;; Stream §2.2: on unreliable links the configuration SHALL be present every
+;; 200 or 250 ms. A frame carries it when the next one, a frame interval
+;; later, would come this long or more after the last (should-resend-config?)
 (def ^:const CONFIG_RESEND_INTERVAL_MS 200)
 
 ;; Default target MTU for fragmentation (conservative for Ethernet)
@@ -69,6 +70,9 @@
      :service-id (or service-id 0)
      :output-config output-config
      :fps fps
+     ;; One frame interval at fps, µs: an empty frame's duration, and how far
+     ;; ahead should-resend-config? looks for the next frame
+     :frame-interval-us (idn-stream/frame-duration-us fps)
      :scan-rate scan-rate
      ;; Samples that fit one message, with and without config. A frame is cut to
      ;; this (stream/frame->packet), so its duration counts only what is sent
@@ -82,9 +86,9 @@
      ;; The last address resolved, kept when :target-address is cleared for a re-lookup;
      ;; the close pair goes there. Nil if the host was never resolved (nothing was sent)
      :last-address (atom nil)
-     ;; System/nanoTime at open; timestamps are microseconds since then
-     :start-ns (System/nanoTime)
-     ;; System/nanoTime of the last frame sent with its config, nil if none yet
+     ;; timing/nanotime at open; timestamps are microseconds since then
+     :start-ns (timing/nanotime)
+     ;; timing/nanotime of the last frame sent with its config, nil if none yet
      :last-config-ns (atom nil)
      ;; Each stream needs its own sequence counter for proper packet ordering
      :sequence-counter (atom 0)}))
@@ -102,18 +106,26 @@
 
 
 (defn- current-timestamp-us
-  "Microseconds since the stream opened, on the monotonic clock: Stream §2.1
-   requires timestamps that increase monotonically. Written mod 2^32."
-  ^long [session]
-  (quot (- (System/nanoTime) (long (:start-ns session))) 1000))
+  "Microseconds from the stream's opening to now-ns, on the monotonic clock
+   (timing/nanotime): Stream §2.1 requires timestamps that increase
+   monotonically. Written mod 2^32."
+  ^long [session ^long now-ns]
+  (quot (- now-ns (long (:start-ns session))) 1000))
 
 (defn- should-resend-config?
-  "True when no config has gone out yet, or the last one is
-   CONFIG_RESEND_INTERVAL_MS old (Stream §2.2), on the monotonic clock."
-  [session]
+  "True when no config has gone out yet, or when the next frame, one frame
+   interval after now-ns, would come CONFIG_RESEND_INTERVAL_MS or more after
+   the last one (Stream §2.2). From one config to the next that is less than
+   200 ms less the interval plus the gap before the frame that carries it:
+   less than 200 ms while frames keep their interval, and less than 235 ms
+   with the engine's longest gap (streaming-engine/max-gap-ns). At 60 fps the
+   11th or the 12th frame carries it, about 183-200 ms on: the 11th misses by
+   less than 1 µs on an exact clock. Once the interval is 200 ms or more,
+   every frame carries it."
+  [session ^long now-ns]
   (let [last-ns @(:last-config-ns session)]
     (or (nil? last-ns)
-        (>= (- (System/nanoTime) (long last-ns))
+        (>= (+ (- now-ns (long last-ns)) (* 1000 (long (:frame-interval-us session))))
             (* CONFIG_RESEND_INTERVAL_MS 1000000)))))
 
 
@@ -128,7 +140,7 @@
   ^long [session frame include-config?]
   (let [n (count frame)]
     (if (zero? n)
-      (idn-stream/frame-duration-us (:fps session))
+      (long (:frame-interval-us session))
       (idn-stream/scan-duration-us
        (if (:fragmentation-enabled? session)
          n
@@ -136,16 +148,16 @@
        (:scan-rate session)))))
 
 (defn- create-idn-stream-packets
-  "Create IDN-Stream packet(s) for the given frame, with the channel
-   configuration when include-config?, each saying it takes duration-us to draw.
+  "Create IDN-Stream packet(s) for the given frame, stamped timestamp-us, with
+   the channel configuration when include-config?, each saying it takes
+   duration-us to draw.
    Returns a vector of packets (usually 1, more if fragmented).
    Uses the session's output-config for bit depth settings.
    Passes service-id to target the correct physical output on multi-head DACs."
-  [session frame include-config? duration-us]
+  [session frame include-config? timestamp-us duration-us]
   (let [buf (:packet-buffer session)
         channel-id (:channel-id session)
         service-id (:service-id session)
-        timestamp-us (current-timestamp-us session)
         output-cfg (:output-config session)
         target-mtu (:target-mtu session)
         fragmentation-enabled? (:fragmentation-enabled? session)]
@@ -188,19 +200,22 @@
 
 (defn- send-frame!
   "Encode frame and send its packet(s), with the channel configuration when it
-   is due (should-resend-config?). Returns {:transfers packet-count
-   :duration-us d} (01 §1.2)."
+   is due (should-resend-config?). The clock is read once: the frame's
+   timestamp and the config's age are the same moment, so the config is due
+   by the timestamps the DAC sees. The config counts as sent once every
+   packet has gone out: a send that throws leaves it due, so the first frame
+   that goes out after it carries the config. Returns {:transfers
+   packet-count :duration-us d} (01 §1.2)."
   [session frame]
   (let [{:keys [target-host target-port socket service-id channel-id]} session
-        include-config? (should-resend-config? session)
+        now-ns (timing/nanotime)
+        include-config? (should-resend-config? session now-ns)
         duration-us (wire-duration-us session frame include-config?)
         ;; Get vector of packets (1 if no fragmentation, multiple if fragmented)
-        idn-packets (create-idn-stream-packets session frame include-config? duration-us)
+        idn-packets (create-idn-stream-packets session frame include-config?
+                                               (current-timestamp-us session now-ns) duration-us)
         packet-count (count idn-packets)
         log-count (swap! stream-log-counter inc)]
-    
-    (when include-config?
-      (reset! (:last-config-ns session) (System/nanoTime)))
     
     ;; Send all packets (fragments) for this frame
     (doseq [idn-packet idn-packets]
@@ -216,6 +231,8 @@
                              (count frame) packet-count (alength hello-packet) seq-num)))
         
         (hello/send-packet-to socket hello-packet (target-address! session) target-port)))
+    (when include-config?
+      (reset! (:last-config-ns session) now-ns))
     {:transfers packet-count :duration-us duration-us}))
 
 (defn- on-error
@@ -236,7 +253,7 @@
   [session socket]
   (if-let [address (or @(:target-address session) @(:last-address session))]
     (try
-      (let [timestamp-us (current-timestamp-us session)
+      (let [timestamp-us (current-timestamp-us session (timing/nanotime))
             close-packet (idn-stream/close-channel-packet (:channel-id session) timestamp-us)
             hello-packet (hello/wrap-channel-message close-packet
                                                      {:sequence (get-next-sequence! session)})

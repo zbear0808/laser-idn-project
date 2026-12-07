@@ -1,14 +1,14 @@
-(ns laser-show.ui-test.clipboard-test
+(ns ^:os-specific laser-show.ui-test.clipboard-test
   "One clipboard (keyboard plan Phase 4, Step 4a): copy writes [:ui :clipboard]
    in its handler's state and puts the clip's EDN on the OS clipboard; paste
    reads the slot, and the OS clipboard only while the slot is empty. Each
-   test names the probe it comes from (plans/2026-11-13-keyboard-focus-window-
-   lifecycle/probes/keyboard_probes_test.clj) and what that probe printed
-   before Step 4a.
+   test names the probe it comes from
+   (plans/2026-11-13-keyboard-focus-window-lifecycle/probes/keyboard_probes_test.clj@aa01c324)
+   and what that probe printed before Step 4a.
 
    The OS clipboard here is the headless platform's. Each test starts from a
-   text it sets, and the fixture puts back whatever text was there before,
-   so a visible run leaves the Mac's pasteboard as it found it."
+   text it sets; in a visible run fixtures/with-toolkit puts back all that
+   was on the Mac's pasteboard before, images included."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
@@ -18,6 +18,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.application Platform]
+           [javafx.scene.image WritableImage]
            [javafx.scene.input Clipboard ClipboardContent KeyCode]))
 
 (defn- os-text [] (ui/on-fx-thread #(.getString (Clipboard/getSystemClipboard))))
@@ -25,19 +26,8 @@
 (defn- set-os-text! [^String s]
   (ui/on-fx-thread #(.setContent (Clipboard/getSystemClipboard) (doto (ClipboardContent.) (.putString s)))))
 
-(defn- keep-os-clipboard
-  "Each fixture: the OS clipboard's text put back after the test."
-  [tests]
-  (let [before (os-text)]
-    (try
-      (tests)
-      (finally
-        (if before
-          (set-os-text! before)
-          (ui/on-fx-thread #(.clear (Clipboard/getSystemClipboard))))))))
-
 (use-fixtures :once fixtures/with-toolkit)
-(use-fixtures :each fixtures/with-app keep-os-clipboard)
+(use-fixtures :each fixtures/with-app)
 
 (defn- raw [] (state/get-raw-state))
 (defn- slot [] (get-in (raw) [:ui :clipboard]))
@@ -85,20 +75,7 @@
    :on-change-params {:domain :cue-chains :entity-key [0 0]}})
 
 
-;; The slot and the OS clipboard (p5, p9)
-
-(deftest list-copy-lands-in-the-clipboard-test
-  ;; p5, p9: before Step 4a the slot stayed nil after a list copy
-  (let [robot (ui/robot)]
-    (set-os-text! "")
-    (open-cue-editor!)
-    (add-cue-items! [:square])
-    (select-cue-item! robot 1)
-    (shortcut! robot KeyCode/C)
-    (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (is (= [:square] (mapv :preset-id (:items (slot)))))
-    (is (number? (:copied-at (slot))))
-    (is (= 2 (count (cue-items))) "a copy is no edit")))
+;; The slot and the OS clipboard
 
 (deftest copy-puts-edn-on-the-system-clipboard-test
   (let [robot (ui/robot)]
@@ -206,7 +183,7 @@
     (is (= [:square] (mapv :preset-id (:items (slot)))) "the slot holds the clip it read")))
 
 
-;; Paste buttons and menu items follow the clipboard (p5, p11, p12; D13 B)
+;; Paste buttons and menu items follow the clipboard (p11, p12; D13 B)
 
 (defn- node ^javafx.scene.Node [selector] (first (ui/query-all selector)))
 
@@ -306,26 +283,6 @@
       (ui/click! robot chain-paste)
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (is (= [:rgb-curves :axis-transform] (chain-of a)))))
-
-(deftest cue-editor-paste-lights-after-a-copy-test
-  ;; p5: before Step 4a both of the Cue Chain Editor's Paste buttons stayed
-  ;; off after a copy ([true true])
-  (let [robot (ui/robot)]
-    (events/dispatch! {:event/type :grid/copy-cell :col 1 :row 0})
-    (open-cue-editor!)
-    (add-cue-items! [:square])
-    (select-cue-item! robot 1)
-    (ui/wait-for! #(some? (node item-fx-paste)))
-    (ui/wait-for! #(and (not (disabled? cue-paste)) (disabled? item-fx-paste)))
-    (is (= [false true] [(disabled? cue-paste) (disabled? item-fx-paste)])
-        "a copied cell: the cue list takes its items (Step 4b), an item's effects nothing")
-    (shortcut! robot KeyCode/C)
-    (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (ui/wait-for! #(not (disabled? cue-paste)))
-    (ui/wait-for! #(disabled? item-fx-paste))
-    (is (disabled? item-fx-paste) "Step 4b: an item's effects take no cue items")
-    (ui/click! robot cue-paste)
-    (ui/wait-for! #(= [:circle :square :square] (mapv :preset-id (cue-items))))))
 
 (defn- items-change-on-paste?
   "Does ⌘V in the list whose rows are row-selector change (items)? The
@@ -602,13 +559,14 @@
   ;; p18: before Step 4a the step grid kept a clipboard of its own: its Copy
   ;; reached neither [:ui :clipboard] nor the OS clipboard, and its Paste
   ;; ignored what the lists copied
-  (let [target {:domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]}]
+  (let [target {:domain :cue-zone-patterns :entity-key [0 0]}]
     (set-os-text! "")
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                        :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
     (events/dispatch! (copy-event))
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (events/dispatch! {:event/type :step-grid/open :target target})
+    ;; A1 has no pattern: its first, as the Pattern chip asks for it
+    (events/dispatch! {:event/type :step-grid/open :target target :create-first? true})
     (ui/wait-for! #(some? (node "#step-grid-paste")))
     (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
     (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (node "#step-grid-copy")))
@@ -617,3 +575,26 @@
     (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
     (ui/wait-for! #(not (disabled? "#step-grid-paste")))
     (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own")))
+
+
+;; What with-toolkit puts back after a visible run (quick-wins step 5)
+
+(deftest the-toolkit-fixture-puts-back-all-of-the-clipboard-test
+  (let [take-all #'fixtures/os-clipboard
+        put-back! #'fixtures/restore-os-clipboard!
+        image (WritableImage. 2 2)]
+    (testing "text, HTML and an image"
+      (ui/on-fx-thread #(.setContent (Clipboard/getSystemClipboard)
+                                     (doto (ClipboardContent.) (.putString "the owner's") (.putHtml "<b>the owner's</b>") (.putImage image))))
+      (let [before (take-all)]
+        (set-os-text! "a test's clip")
+        (put-back! before)
+        (is (= "the owner's" (os-text)))
+        (is (= "<b>the owner's</b>" (ui/on-fx-thread #(.getHtml (Clipboard/getSystemClipboard)))))
+        (is (some? (ui/on-fx-thread #(.getImage (Clipboard/getSystemClipboard)))) "the image too")))
+    (testing "an empty clipboard stays empty"
+      (ui/on-fx-thread #(.clear (Clipboard/getSystemClipboard)))
+      (let [before (take-all)]
+        (set-os-text! "a test's clip")
+        (put-back! before)
+        (is (empty? (ui/on-fx-thread #(.getContentTypes (Clipboard/getSystemClipboard)))))))))

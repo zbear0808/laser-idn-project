@@ -9,18 +9,25 @@
    - Virtual projector management
    - Path-based selection with Ctrl/Shift modifiers"
   (:require
+   [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
    [clojure.string :as str]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.projector :as projectors]
+   [laser-show.events.handlers.history :as history-handlers]
+   [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.safety-guard :as guard]
+   [laser-show.events.show-lock :as show-lock]
    [laser-show.animation.fit-guard :as fit-guard]
    [laser-show.output.driver :as driver]
    [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
    [laser-show.vibes.library :as library]
-   [laser-show.state.domains :refer [build-initial-state]]))
+   [laser-show.state.domains :refer [build-initial-state]]
+   [laser-show.state.persistent :as persistent]
+   [laser-show.state.rig-file :as rig-file]
+   [laser-show.state.rig-store :as rig-store]))
 
 
 ;; Test Data Fixtures
@@ -670,6 +677,67 @@
          (update-vals (get-in (scan base-state (scanned "10.0.0.5" unit-l 1 2)) [:state :projectors]) :stable-id))))
 
 
+;; Scan requests: only the scan in progress completes (reactivity plan 19)
+
+
+(defn- start-scan
+  "Scan on state: [the state it leaves, the :projectors/scan effect's args]."
+  [state]
+  (let [{:keys [state] scan :projectors/scan} (projectors/handle {:event/type :projectors/scan-network :state state})]
+    [state scan]))
+
+(defn- completed
+  "What the scan with scan-id found, as the effect reports it."
+  [scan-id & devices]
+  {:event/type :projectors/scan-complete :scan-id scan-id :devices (vec devices) :warnings []})
+
+(defn- piped
+  "event's effects through the whole event pipeline, on state."
+  [state event]
+  (events/handle-event-pipeline (assoc event :state state :time 0)))
+
+(deftest scan-records-a-new-id-test
+  (let [[s1 scan1] (start-scan placed-rig)
+        [s2 scan2] (start-scan s1)
+        id1 (get-in s1 [:projector-ui :scan-id])
+        id2 (get-in s2 [:projector-ui :scan-id])]
+    (is (uuid? id1))
+    (is (true? (get-in s1 [:projector-ui :scanning?])) "Scanning...")
+    (is (= {:broadcast-address "255.255.255.255" :scan-id id1} scan1) "the effect is given it, to send back")
+    (is (and (uuid? id2) (not= id1 id2)) "each Scan a new one")
+    (is (= id2 (:scan-id scan2)))))
+
+(deftest only-the-scan-in-progress-completes-test
+  (let [[a scan-a] (start-scan placed-rig)
+        [b scan-b] (start-scan a)
+        found-a (completed (:scan-id scan-a) (scanned "10.0.0.57" unit-l 1))
+        found-b (completed (:scan-id scan-b) (scanned "10.0.0.58" unit-l 1))
+        host #(get-in % [:projectors :projector-10-0-0-5-1 :host])]
+    (testing "an older scan's result, once another scan started: no commit, no notice, nothing"
+      (is (= {} (piped b found-a)))
+      (is (= {} (piped b (assoc found-a :event/type :projectors/scan-failed :error "Network is unreachable")))))
+    (testing "the scan in progress completes, and Scan is back"
+      (let [done (:state (piped b found-b))]
+        (is (= "10.0.0.58" (host done)))
+        (is (false? (get-in done [:projector-ui :scanning?])))
+        (is (= [(scanned "10.0.0.58" unit-l 1)] (get-in done [:projector-ui :discovered-devices])))
+        (testing "then the same result again, or the older scan's: nothing"
+          (is (= {} (piped done found-b)))
+          (is (= {} (piped done found-a))))))
+    (testing "the other way round: the newer scan answers first, the older one later"
+      (let [done (:state (piped b found-b))]
+        (is (= {} (piped done found-a)))
+        (is (= "10.0.0.58" (host done)) "the newer scan's address stays")))
+    (testing "the scan in progress fails: its notice, and Scan is back"
+      (let [failed (:state (piped b (assoc found-b :event/type :projectors/scan-failed :error "Network is unreachable")))]
+        (is (false? (get-in failed [:projector-ui :scanning?])))
+        (is (= "Could not scan the network: Network is unreachable" (get-in failed [:ui :notice :text])))
+        (is (= {} (piped failed found-b)) "and its result can't come after")))
+    (testing "a result without a scan id (made by hand) counts only while no scan runs"
+      (is (= {} (piped b (dissoc found-b :scan-id))))
+      (is (= "10.0.0.57" (host (:state (piped placed-rig (dissoc found-a :scan-id)))))))))
+
+
 ;; Removing a projector
 
 
@@ -722,6 +790,20 @@
                   (:state (projectors/handle {:event/type :projectors/remove :projector-id :nope
                                               :state removable-state})))))
 
+(deftest remove-lets-go-of-its-selected-virtual-projector-test
+  ;; Reactivity plan 14
+  (let [remove-p1 #(:state (projectors/handle {:event/type :projectors/remove :projector-id :p1 :state %}))
+        selected-vp #(get-in (remove-p1 (assoc-in removable-state [:projector-ui :active-virtual-projector] %))
+                             [:projector-ui :active-virtual-projector])]
+    (is (nil? (selected-vp :vp1)) "Laser L's virtual projector went with it")
+    (is (= :vp2 (selected-vp :vp2)) "Laser R's stays selected")
+    (is (= {:p2 1} (get-in (remove-p1 (assoc-in removable-state [:projector-ui :identify] {:p1 5 :p2 1}))
+                           [:projector-ui :identify]))
+        "its Identify flash goes, another's stays")
+    (is (= :p2 (get-in (remove-p1 (assoc-in removable-state [:projector-ui :active-projector] :p2))
+                       [:projector-ui :active-projector]))
+        "and another selected card stays selected")))
+
 (deftest remove-takes-the-laser-out-of-the-order-test
   (let [placed (assoc-in removable-state [:rig :order] [:p2 :p1])]
     (is (= [:p2] (get-in (projectors/handle {:event/type :projectors/remove :projector-id :p1 :state placed})
@@ -754,7 +836,7 @@
                     "2 cues are pinned to it.")
                (:message dialog)))
         (is (= "A1 Intro · A2 Drop" (:details dialog)))
-        (is (= {:key :retarget-to :label "Send its cues to:"} (select-keys (:choice dialog) [:key :label])))
+        (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
         (is (= :all (:choice-value dialog)))
         (is (= [:all :auto/left] (take 2 options)))
         (is (some #{:auto.laser/p2} options) "another laser can take them")
@@ -768,7 +850,7 @@
         (is (= :auto.laser/p2 (get-in state [:chains :cue-chains [2 0] :items 0 :target])) "another laser's stay")
         (is (empty? (refs/cues-using (get-in state [:chains :cue-chains]) :auto.laser/p1))
             "and nothing names it any more (invariant 12)")
-        (is (= "Removed Laser L · 2 cues now go to Left" (get-in state [:ui :notice :text])))))
+        (is (= "Removed Laser L · references in 2 cues now name Left" (get-in state [:ui :notice :text])))))
     (testing "with no choice made, to All; Nothing lets them inherit"
       (is (= :all (get-in (removed) [:chains :cue-chains [0 0] :target])))
       (is (= :all (get-in (removed :retarget-to :auto.laser/p1) [:chains :cue-chains [1 0] :items 0 :target]))
@@ -779,6 +861,57 @@
                         [:state :ui :dialogs :confirm :choice])))
       (is (nil? (get-in (projectors/handle {:event/type :projectors/remove :projector-id :p1 :state removable-state})
                         [:state :ui :notice]))))))
+
+(deftest a-show-pinned-to-the-laser-counts-test
+  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6
+  (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
+        pinned (assoc-in removable-state [:chains :shows id]
+                         {:editor-type :timeline :target :auto.laser/p1 :tracks [] :items []})
+        dialog (get-in (projectors/handle {:event/type :projectors/request-remove :projector-id :p1 :state pinned})
+                       [:state :ui :dialogs :confirm])
+        state (:state (projectors/handle {:event/type :projectors/remove :projector-id :p1
+                                          :retarget-to :auto/left :state pinned}))]
+    (is (= (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off. "
+                "1 show is pinned to it.")
+           (:message dialog)))
+    (is (= :retarget-to (get-in dialog [:choice :key])))
+    (is (= :auto/left (get-in state [:chains :shows id :target])))
+    (is (= "Removed Laser L · references in 1 show now name Left" (get-in state [:ui :notice :text])))))
+
+(deftest effect-only-pin-gets-a-retarget-choice-test
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac: no cue is pinned to Laser L, only a
+  ;; pattern nested in an effect cell's group names it
+  (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
+                :params {:zones [:auto.laser/p1 :zone/b] :from :auto.laser/p1 :steps [[:auto.laser/p1] [:zone/b]]}
+                :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:zones [:auto.laser/p1]}}]}}
+        state (assoc-in removable-state [:chains :effect-chains [3 2]] {:active? false :items [{:id "g" :type :group :items [nested]}]})
+        ask (fn [event] (get-in (:state event) [:ui :dialogs :confirm]))
+        removing (ask (projectors/handle {:event/type :projectors/request-remove :projector-id :p1 :state state}))
+        forgetting (ask (rig-handlers/handle {:event/type :rig/request-forget :projector-id :p1 :state state}))
+        removed (fn [target] (:state (projectors/handle {:event/type :projectors/remove :projector-id :p1
+                                                         :retarget-to target :state state})))
+        pattern-of (fn [s] (get-in s [:chains :effect-chains [3 2] :items 0 :items 0]))]
+    (testing "both questions count the effect cell, list no cue, and ask where its references go"
+      (is (= "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off. 1 effect cell refers to it."
+             (:message removing)))
+      (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 effect cell refers to it."
+             (:message forgetting)))
+      (doseq [dialog [removing forgetting]]
+        (is (nil? (:details dialog)))
+        (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
+        (is (= :all (:choice-value dialog)))
+        (is (not (some #{:auto.laser/p1} (map :value (get-in dialog [:choice :options])))) "never the laser that goes")))
+    (testing "removed: its references name the laser chosen"
+      (let [s (removed :auto.laser/p2)]
+        (is (= {:zones [:auto.laser/p2 :zone/b] :from :auto.laser/p2 :steps [[:auto.laser/p2] [:zone/b]]} (:params (pattern-of s))))
+        (is (= [{:position 0.0 :params {:zones [:auto.laser/p2]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
+        (is (= "Removed Laser L · references in 1 effect cell now name Laser R" (get-in s [:ui :notice :text])))))
+    (testing "or cleared: the pattern drops them"
+      (let [s (removed :inherit)]
+        (is (= {:zones [:zone/b] :steps [[] [:zone/b]]} (:params (pattern-of s))))
+        (is (= [{:position 0.0 :params {:zones []}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
+        (is (= "Removed Laser L · references in 1 effect cell cleared: targets inherit, patterns drop it"
+               (get-in s [:ui :notice :text])))))))
 
 (deftest remove-projector-stops-its-engine-test
   (let [result (events/handle-event-pipeline {:event/type :projectors/remove :projector-id :p1
@@ -863,56 +996,73 @@
 
 (defn- with-zone [state id zone] (assoc-in state [:projectors id :safety] zone))
 
-(defn- set-safety [state id zone & {:as more}]
-  (projectors/handle (merge {:event/type :projectors/set-safety :projector-id id :safety zone :state state} more)))
+(defn- drag
+  "A drag's event on :p1's zone (the canvas's :projectors/drag-safety): the
+   numbers it moved of the rectangle at path (more: :row-version, …)."
+  [path coordinates & {:as more}]
+  (merge {:event/type :projectors/drag-safety :projector-id :p1 :path path :coordinates coordinates} more))
 
-(deftest set-safety-normalizes-test
-  (let [result (set-safety base-state :p0 {:limit [0.5 0.5 -0.5 -0.5]})]
-    (is (identical? base-state (:state result)) "a missing projector changes nothing"))
-  (let [s (assoc-in base-state [:projectors :p1] {:name "Laser L"})
-        stored (get-in (set-safety s :p1 {:limit [0.5 0.5 -0.5 -0.5] :blocked [[0 0 1/2 1/4]]})
-                       [:state :projectors :p1 :safety])]
-    (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked [[0.0 0.0 0.5 0.25]]} stored)))
-  (testing "a zone normalize can't read is refused"
-    (let [s (assoc-in base-state [:projectors :p1] {:name "Laser L"})]
-      (is (identical? s (:state (set-safety s :p1 {:limit [0 0]})))))))
+(defn- handled
+  "projectors/handle's effects for event on state."
+  [state event]
+  (projectors/handle (assoc event :state state)))
+
+(deftest a-drag-is-stored-as-normalize-stores-a-zone-test
+  (is (identical? base-state (:state (handled base-state (assoc (drag [:limit] {0 -0.5}) :projector-id :p0))))
+      "a missing projector changes nothing")
+  (let [s (assoc-in base-state [:projectors :p1] {:name "Laser L"})]
+    (is (= {:limit [-0.5 -1.0 1.0 0.25] :blocked []}
+           (get-in (handled s (drag [:limit] {0 -1/2 3 1/4})) [:state :projectors :p1 :safety]))
+        "the default zone, with the numbers it moved, as doubles")
+    (testing "one that isn't a zone as it is stored (an edge past the other) is refused"
+      (is (identical? s (:state (handled s (drag [:limit] {0 1 2 -1}))))))))
 
 (deftest shrinking-a-live-zone-applies-at-once-test
   (let [live (with-zone outputting-state :p1 small)
-        result (set-safety live :p1 {:limit [-0.4 -0.5 0.5 0.5]})]
+        result (handled live (drag [:limit] {0 -0.4}))]
     (is (= [-0.4 -0.5 0.5 0.5] (get-in result [:state :projectors :p1 :safety :limit])))
     (is (not (get-in result [:state :ui :dialogs :confirm :open?])))))
 
 (deftest growing-a-live-zone-asks-first-test
   (let [live (with-zone outputting-state :p1 small)
-        result (set-safety live :p1 {:limit [-0.6 -0.5 0.5 0.5]})]
+        result (handled live (drag [:limit] {0 -0.6}))]
     (is (= small (get-in result [:state :projectors :p1 :safety])) "nothing changes yet")
     (is (= "Allow light in a larger area?" (get-in result [:state :ui :dialogs :confirm :title])))
     (is (= "Laser L is on. Light can reach places it couldn't before."
            (get-in result [:state :ui :dialogs :confirm :message])))
     (is (= "Allow" (get-in result [:state :ui :dialogs :confirm :confirm-label])))
     (testing "while the question is open, another widening is dropped"
-      (let [again (set-safety (:state result) :p1 {:limit [-0.9 -0.9 0.9 0.9]})]
+      (let [again (handled (:state result) (drag [:limit] {0 -0.9 1 -0.9 2 0.9 3 0.9}))]
         (is (= (get-in result [:state :ui :dialogs :confirm]) (get-in again [:state :ui :dialogs :confirm])))
         (is (= small (get-in again [:state :projectors :p1 :safety])))))))
 
 (deftest parked-event-carries-no-state-test
   (let [live (with-zone outputting-state :p1 small)
-        parked (get-in (set-safety live :p1 {:limit [-0.6 -0.5 0.5 0.5]} :time 123 :fx/event "x")
-                       [:state :ui :dialogs :confirm :confirm-event])]
-    (is (= {:event/type :projectors/set-safety :projector-id :p1 :safety {:limit [-0.6 -0.5 0.5 0.5]}
-            :confirmed? true}
-           parked))))
+        question (get-in (handled live (drag [:limit] {0 -0.6} :time 123 :fx/event "x" :interaction/type :stop
+                                             :history/gesture-id #uuid "00000000-0000-0000-0000-0000000000a6"))
+                         [:state :ui :dialogs :confirm])]
+    (is (= {:event/type :projectors/drag-safety :review-id (get-in question [:safety-review :id]) :confirmed? true}
+           (:confirm-event question))
+        "its Allow names its question, nothing else")
+    (is (= {:event/type :projectors/drag-safety :projector-id :p1 :path [:limit] :coordinates {0 -0.6}}
+           (get-in question [:safety-review :intent]))
+        "the edit it asks about, as plain data: no state, time, JavaFX event or press")))
 
-(deftest confirmed-growth-applies-test
-  (let [live (with-zone outputting-state :p1 small)]
+(deftest allowed-growth-applies-test
+  (let [live (with-zone outputting-state :p1 small)
+        asked (:state (handled live (drag [:limit] {0 -0.6})))]
     (is (= [-0.6 -0.5 0.5 0.5]
-           (get-in (set-safety live :p1 {:limit [-0.6 -0.5 0.5 0.5]} :confirmed? true)
-                   [:state :projectors :p1 :safety :limit])))))
+           (get-in (handled asked {:event/type :projectors/drag-safety :confirmed? true
+                                   :review-id (get-in asked [:ui :dialogs :confirm :safety-review :id])})
+                   [:state :projectors :p1 :safety :limit])))
+    (testing ":confirmed? true without its question is no permission: it asks"
+      (let [s (:state (handled live (drag [:limit] {0 -0.6} :confirmed? true)))]
+        (is (= small (get-in s [:projectors :p1 :safety])))
+        (is (true? (get-in s [:ui :dialogs :confirm :open?])))))))
 
 (deftest growing-an-off-laser-applies-at-once-test
   (let [off (with-zone (assoc-in outputting-state [:backend :streaming :running?] false) :p1 small)]
-    (is (= [-1.0 -1.0 1.0 1.0] (get-in (set-safety off :p1 {:limit [-1 -1 1 1]})
+    (is (= [-1.0 -1.0 1.0 1.0] (get-in (handled off (drag [:limit] {0 -1 1 -1 2 1 3 1}))
                                        [:state :projectors :p1 :safety :limit])))))
 
 (deftest add-blocked-area-test
@@ -932,8 +1082,12 @@
         live (remove (with-zone outputting-state :p1 zone))]
     (is (= zone (get-in live [:state :projectors :p1 :safety])))
     (is (= "Laser L is on. Light can reach Blocked 2 again." (get-in live [:state :ui :dialogs :confirm :message])))
-    (is (= {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 1 :confirmed? true}
-           (get-in live [:state :ui :dialogs :confirm :confirm-event])))
+    (is (= {:event/type :projectors/remove-blocked-area :review-id (get-in live [:state :ui :dialogs :confirm :safety-review :id])
+            :confirmed? true}
+           (get-in live [:state :ui :dialogs :confirm :confirm-event]))
+        "a question of its own (follow-up B3): its Allow answers it only")
+    (is (= {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 1}
+           (get-in live [:state :ui :dialogs :confirm :safety-review :intent])))
     (testing "off, it applies at once"
       (is (= [[-0.2 -0.2 0.2 0.2]]
              (get-in (remove (with-zone (assoc-in outputting-state [:backend :streaming :running?] false) :p1 zone))
@@ -961,20 +1115,588 @@
                (get-in asked [:state :ui :dialogs :confirm :title])))
         (is (= small (get-in asked [:state :projectors :p2 :safety])))
         (is (= zone (get-in (projectors/handle (assoc (get-in asked [:state :ui :dialogs :confirm :confirm-event])
-                                                      :state live))
-                            [:state :projectors :p3 :safety])))))))
+                                                      :state (:state asked)))
+                            [:state :projectors :p3 :safety]))
+            "its Allow, answering the question it asked (follow-up B3)")))))
 
 (deftest safety-events-on-a-missing-projector-change-nothing-test
-  (doseq [event [{:event/type :projectors/set-safety :projector-id :nope :safety small}
-                 {:event/type :projectors/add-blocked-area :projector-id :nope}
+  (doseq [event [{:event/type :projectors/add-blocked-area :projector-id :nope}
                  {:event/type :projectors/remove-blocked-area :projector-id :nope :index 0}
-                 {:event/type :projectors/copy-safety :from :nope :to [:p1]}]]
+                 {:event/type :projectors/copy-safety :from :nope :to [:p1]}
+                 {:event/type :projectors/set-safety-coordinate :projector-id :nope :path [:limit 0] :value -0.4}
+                 {:event/type :projectors/drag-safety :projector-id :nope :path [:limit] :coordinates {0 -0.4}}
+                 {:event/type :projectors/reset-safety :projector-id :nope}]]
     (is (identical? outputting-state (:state (projectors/handle (assoc event :state outputting-state))))
         (str (:event/type event)))))
 
+(deftest a-drag-leaves-a-zone-that-cant-be-read-test
+  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §4: Reset is its own event now, so
+  ;; nothing from the canvas replaces a zone that can't be read
+  (let [s (with-zone (assoc-in outputting-state [:backend :streaming :running?] false) :p1 {:limit [0 0]})]
+    (is (identical? s (:state (handled s (drag [:limit] {0 -0.5 1 -0.5 2 0.5 3 0.5})))))))
+
+(deftest whole-zone-writes-are-retired-test
+  ;; Follow-up N6: no event sets a zone whole any more, with a question that
+  ;; parks the whole zone and a :confirmed? that is its own permission
+  (let [live (with-zone outputting-state :p1 small)]
+    (doseq [event [{:event/type :projectors/set-safety :projector-id :p1 :safety {:limit [-1 -1 1 1]}}
+                   {:event/type :projectors/set-safety :projector-id :p1 :safety {:limit [-1 -1 1 1]} :confirmed? true}]]
+      (is (= {} (handled live event)) (str "no handler takes " (pr-str (dissoc event :event/type)))))
+    (is (not (contains? show-lock/safety-edits :projectors/set-safety)))
+    (is (not (contains? history-handlers/event-descriptions :projectors/set-safety)))))
 
 
-;; Projectors with another output driver (plans/2026-11-19-output-drivers,
+;; One coordinate of a zone (plans/2026-11-23-cljfx-reactivity/08@385b6bac)
+
+
+(def ^:private two-rows
+  {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.2 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]]})
+
+(defn- coord
+  "A coordinate field's edit of :p1's zone (more: :row-version, …)."
+  [path value & {:as more}]
+  (merge {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path path :value value} more))
+
+(defn- handle-all
+  "state after each event, through the handler alone."
+  [state events]
+  (reduce #(:state (projectors/handle (assoc %2 :state %1))) state events))
+
+(defn- run-pipeline
+  "state after event and what it dispatches inline, through the real
+   pipeline, as the agent runs them."
+  [state event]
+  (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
+        s (or (:state effects) state)]
+    (if-let [next-event (:dispatch effects)]
+      (run-pipeline s next-event)
+      s)))
+
+(deftest coordinate-intent-validates-current-zone-test
+  (let [off (assoc-in outputting-state [:backend :streaming :running?] false)
+        zone-of #(get-in % [:projectors :p1 :safety])]
+    (testing "two fields from one render: each is set in the zone stored then, in either order"
+      (doseq [[label s0 events expected]
+              [["the limit's x0 and y1" (with-zone off :p1 small)
+                [(coord [:limit 0] -0.4) (coord [:limit 3] 0.3)]
+                {:limit [-0.4 -0.5 0.5 0.3] :blocked []}]
+               ["the limit and a blocked area" (with-zone off :p1 two-rows)
+                [(coord [:limit 1] -0.4) (coord [:blocked 1 2] 0.45 :row-version 0)]
+                {:limit [-0.5 -0.4 0.5 0.5] :blocked [[-0.2 -0.2 0.2 0.2] [0.3 0.3 0.45 0.4]]}]
+               ["two fields of one row" (with-zone off :p1 two-rows)
+                [(coord [:blocked 0 0] -0.3 :row-version 0) (coord [:blocked 0 3] 0.25 :row-version 0)]
+                {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.3 -0.2 0.2 0.25] [0.3 0.3 0.4 0.4]]}]]
+              order [identity reverse]]
+        (let [s (handle-all s0 (order events))]
+          (is (= expected (zone-of s)) label)
+          (is (= (get-in s0 [:projectors :p2]) (get-in s [:projectors :p2])) (str label ": the other projector stays")))))
+    (testing "the same field twice: the later one"
+      (is (= [-0.3 -0.5 0.5 0.5]
+             (:limit (zone-of (handle-all (with-zone off :p1 small) [(coord [:limit 0] -0.4) (coord [:limit 0] -0.3)]))))))
+    (testing "the value it has already: nothing happens"
+      (let [s (with-zone off :p1 small)]
+        (is (identical? s (:state (projectors/handle (assoc (coord [:limit 0] -0.5) :state s))))))
+      (testing "and a zone that is the default without being written isn't written"
+        (let [s (update-in off [:projectors :p1] dissoc :safety)]
+          (is (identical? s (:state (projectors/handle (assoc (coord [:limit 2] 1.0) :state s))))))))
+    (testing "a zone left as the default can be edited"
+      (is (= {:limit [-0.5 -1.0 1.0 1.0] :blocked []}
+             (zone-of (handle-all (update-in off [:projectors :p1] dissoc :safety) [(coord [:limit 0] -0.5)])))))
+    (testing "refused, the zone and everything else as it was"
+      (let [s (with-zone off :p1 two-rows)]
+        (doseq [[label event]
+                [["no vector" (coord '(:limit 0) -0.4)]
+                 ["a keyword" (coord :limit -0.4)]
+                 ["no path" (coord nil -0.4)]
+                 ["too short" (coord [:limit] -0.4)]
+                 ["one key too many" (coord [:limit 0 0] -0.4)]
+                 ["a blocked area's, too short" (coord [:blocked 0] -0.4 :row-version 0)]
+                 ["a blocked area's, too long" (coord [:blocked 0 0 0] -0.4 :row-version 0)]
+                 ["anywhere else in the state" (coord [:projectors :p2 :safety] -0.4)]
+                 ["another key of the zone" (coord [:limits 0] -0.4)]
+                 ["a fifth corner" (coord [:limit 4] -0.4)]
+                 ["a negative corner" (coord [:limit -1] -0.4)]
+                 ["a corner that isn't an integer" (coord [:limit 0.0] -0.4)]
+                 ["a corner as text" (coord [:limit "0"] -0.4)]
+                 ["the row after the last" (coord [:blocked 2 0] -0.4 :row-version 0)]
+                 ["a negative row" (coord [:blocked -1 0] -0.4 :row-version 0)]
+                 ["a row that isn't an integer" (coord [:blocked 0.0 0] -0.3 :row-version 0)]
+                 ["a blocked area's fifth corner" (coord [:blocked 0 4] -0.3 :row-version 0)]
+                 ["another row layout" (coord [:blocked 0 0] -0.3 :row-version 7)]
+                 ["no row layout" (coord [:blocked 0 0] -0.3)]
+                 ["text" (coord [:limit 0] "-0.4")]
+                 ["nil" (coord [:limit 0] nil)]
+                 ["NaN" (coord [:limit 0] ##NaN)]
+                 ["infinity" (coord [:limit 0] ##Inf)]
+                 ["minus infinity" (coord [:limit 0] ##-Inf)]
+                 ["past 1" (coord [:limit 2] 1.5)]
+                 ["past -1" (coord [:limit 0] -1.01)]
+                 ["x0 past x1: the edges would swap" (coord [:limit 0] 0.6)]
+                 ["a blocked area's y1 under its y0" (coord [:blocked 0 3] -0.3 :row-version 0)]
+                 ["a limit with no width: it can't be read" (coord [:limit 0] 0.5)]
+                 ["a limit with no height: it can't be read" (coord [:limit 3] -0.5)]
+                 ["a projector that isn't there" (assoc (coord [:limit 0] -0.4) :projector-id :nope)]]]
+          (is (identical? s (:state (projectors/handle (assoc event :state s)))) label)))
+      (testing "a zone that can't be read: only Reset replaces it"
+        (let [s (with-zone off :p1 {:limit [0 0]})]
+          (is (identical? s (:state (projectors/handle (assoc (coord [:limit 3] 0.3) :state s)))))
+          (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []}
+                 (zone-of (handle-all s [{:event/type :projectors/reset-safety :projector-id :p1}])))))))
+    (testing "a ninth blocked area from an older rig stays, edited or not"
+      (let [nine {:limit [-1.0 -1.0 1.0 1.0] :blocked (vec (for [i (range 9)] [(* 0.1 i) 0.0 (+ 0.05 (* 0.1 i)) 0.05]))}
+            s (handle-all (with-zone off :p1 nine) [(coord [:blocked 8 3] 0.1 :row-version 0) (coord [:limit 0] -0.9)])]
+        (is (= 9 (count (:blocked (zone-of s)))))
+        (is (= [0.8 0.0 0.85 0.1] (mapv #(/ (Math/round (* % 1e9)) 1e9) (get-in (zone-of s) [:blocked 8]))))
+        (is (= (subvec (:blocked nine) 0 8) (subvec (:blocked (zone-of s)) 0 8)))))
+    (testing "through the pipeline: an old row's edit never lands on another row"
+      (let [s0 (with-zone off :p1 two-rows)
+            v0 (guard/rows-version s0 :p1)
+            old-edits [(coord [:blocked 0 0] -0.3 :row-version v0) (coord [:blocked 0 3] 0.25 :row-version v0)]
+            old-edit (first old-edits)
+            old-second-row (coord [:blocked 1 0] 0.35 :row-version v0)
+            untouched? (fn [s label]
+                         (doseq [event old-edits]
+                           (is (= s (run-pipeline s event)) (str label ": the old edit changes nothing")))
+                         (is (= s (run-pipeline s old-second-row)) (str label ": no row is made")))]
+        (testing "after Blocked 1 is removed (Blocked 2 is first now)"
+          (let [removed (run-pipeline s0 {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 0})]
+            (is (= [[0.3 0.3 0.4 0.4]] (:blocked (zone-of removed))))
+            (untouched? removed "removed")
+            (is (= [[0.25 0.3 0.4 0.4]]
+                   (:blocked (zone-of (run-pipeline removed (coord [:blocked 0 0] 0.25 :row-version (guard/rows-version removed :p1))))))
+                "an edit from the editor as it is now lands")))
+        (testing "after a whole zone with as many rows (copied from another laser)"
+          (untouched? (run-pipeline (with-zone s0 :p2 (update two-rows :blocked (comp vec reverse)))
+                                    {:event/type :projectors/copy-safety :from :p2 :to [:p1]})
+                      "replaced"))
+        (testing "after Undo puts back the rows"
+          (let [edited (run-pipeline s0 (coord [:blocked 1 2] 0.45 :row-version v0))
+                undone (run-pipeline edited {:event/type :edit/undo})]
+            (is (= v0 (guard/rows-version edited :p1)) "an edit of one number keeps the rows")
+            (is (= two-rows (zone-of undone)))
+            (untouched? undone "undone")))
+        (testing "a change to the limit only (a copied zone with the same blocked areas) keeps the rows' layout"
+          (let [limited (run-pipeline (with-zone s0 :p2 (assoc two-rows :limit [-0.6 -0.5 0.5 0.5]))
+                                      {:event/type :projectors/copy-safety :from :p2 :to [:p1]})]
+            (is (= [-0.6 -0.5 0.5 0.5] (:limit (zone-of limited))))
+            (is (= v0 (guard/rows-version limited :p1)))
+            (is (not= (guard/geometry-version s0 :p1) (guard/geometry-version limited :p1)))
+            (is (= [[-0.3 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]] (:blocked (zone-of (run-pipeline limited old-edit))))
+                "an edit from before still lands on its row")))
+        (testing "a projector removed loses its versions; put back, it gets new ones"
+          (let [stamped (run-pipeline s0 (coord [:limit 0] -0.4))
+                gone (run-pipeline stamped {:event/type :projectors/remove :projector-id :p1})
+                back (run-pipeline gone {:event/type :edit/undo})]
+            (is (pos? (guard/geometry-version stamped :p1)))
+            (is (not (contains? (get-in gone [:projector-ui :safety-versions :by-id]) :p1)))
+            (is (< (guard/geometry-version stamped :p1) (guard/geometry-version back :p1)))
+            (is (not= v0 (guard/rows-version back :p1)))
+            (untouched? back "put back")))
+        (testing "a projector removed: nothing makes it again"
+          (let [gone (run-pipeline s0 {:event/type :projectors/remove :projector-id :p1})]
+            (doseq [event [old-edit (coord [:limit 0] -0.4) {:event/type :projectors/reset-safety :projector-id :p1}]]
+              (is (not (contains? (:projectors (run-pipeline gone event)) :p1)) (pr-str (:path event))))))))))
+
+
+;; A drag on the canvas, a blocked area's removal and a Copy: the change
+;; each names, judged against the zone stored now, and a question of its
+;; own (follow-up B3)
+
+
+(defn- allow
+  "The confirm dialog's Allow of the safety question open in state."
+  [state]
+  {:event/type :ui/confirm :review-id (get-in state [:ui :dialogs :confirm :safety-review :id])})
+
+(def ^:private changed-text "Safety zone changed; review the edit again")
+
+(deftest drag-sets-what-it-moved-in-the-zone-stored-now-test
+  (let [off (assoc-in outputting-state [:backend :streaming :running?] false)
+        zone-of #(get-in % [:projectors :p1 :safety])]
+    (testing "a field's edit that landed after the editor drew, then a drag of another edge: both stay"
+      (is (= {:limit [-0.4 -0.5 0.3 0.5] :blocked []}
+             (zone-of (handle-all (with-zone off :p1 small) [(coord [:limit 0] -0.4) (drag [:limit] {2 0.3})])))))
+    (testing "a corner sets its two numbers, each move again; a blocked area moved, its four, on its row"
+      (is (= {:limit [-0.5 -0.5 0.4 0.7] :blocked []}
+             (zone-of (handle-all (with-zone off :p1 small) [(drag [:limit] {2 0.6 3 0.7}) (drag [:limit] {2 0.4 3 0.7})]))))
+      (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.2 -0.2 0.2 0.2] [0.25 0.25 0.35 0.35]]}
+             (zone-of (handle-all (with-zone off :p1 two-rows) [(drag [:blocked 1] {0 0.25 1 0.25 2 0.35 3 0.35} :row-version 0)])))))
+    (testing "the value it has already: nothing"
+      (let [s (with-zone off :p1 small)]
+        (is (identical? s (:state (projectors/handle (assoc (drag [:limit] {2 0.5}) :state s)))))))
+    (testing "refused, the zone and everything else as it was"
+      (let [s (with-zone off :p1 two-rows)]
+        (doseq [[label event] [["no path" (drag nil {0 -0.4})]
+                               ["a number's path" (drag [:limit 0] {0 -0.4})]
+                               ["a row that isn't there" (drag [:blocked 2] {0 0.1} :row-version 0)]
+                               ["another row layout" (drag [:blocked 0] {0 -0.3} :row-version 7)]
+                               ["no row layout" (drag [:blocked 0] {0 -0.3})]
+                               ["no numbers" (drag [:limit] {})]
+                               ["numbers not in a map" (drag [:limit] [[0 -0.4]])]
+                               ["a fifth corner" (drag [:limit] {4 -0.4})]
+                               ["NaN" (drag [:limit] {0 ##NaN})]
+                               ["past 1" (drag [:limit] {2 1.5})]
+                               ["text" (drag [:limit] {0 "-0.4"})]
+                               ["x0 past x1" (drag [:limit] {0 0.6})]
+                               ["a projector that isn't there" (assoc (drag [:limit] {0 -0.4}) :projector-id :nope)]]]
+          (is (identical? s (:state (projectors/handle (assoc event :state s)))) label)))
+      (testing "a zone that can't be read stays as it is"
+        (let [s (with-zone off :p1 {:limit [0 0]})]
+          (is (identical? s (:state (projectors/handle (assoc (drag [:limit] {2 0.3}) :state s))))))))
+    (testing "a drag of a blocked area keeps the rows' layout: a field from before still lands on its row"
+      (let [s0 (with-zone off :p1 two-rows)
+            v0 (guard/rows-version s0 :p1)
+            moved (run-pipeline s0 (drag [:blocked 0] {0 -0.3 1 -0.3 2 0.1 3 0.1} :row-version v0))]
+        (is (= v0 (guard/rows-version moved :p1)))
+        (is (not= (guard/geometry-version s0 :p1) (guard/geometry-version moved :p1)))
+        (is (= [[-0.3 -0.3 0.1 0.1] [0.35 0.3 0.4 0.4]]
+               (:blocked (zone-of (run-pipeline moved (coord [:blocked 1 0] 0.35 :row-version v0))))))))))
+
+(deftest a-drag-asks-a-question-of-its-own-test
+  (let [live (with-zone outputting-state :p1 small)
+        zone-of #(get-in % [:projectors :p1 :safety])
+        question #(get-in % [:ui :dialogs :confirm])
+        wider (drag [:limit] {2 0.75})
+        asked (run-pipeline live wider)
+        id (get-in asked [:ui :dialogs :confirm :safety-review :id])]
+    (testing "a drag that widens a live laser's zone asks, and changes nothing yet"
+      (is (= small (zone-of asked)))
+      (is (= {:open? true
+              :title "Allow light in a larger area?"
+              :message "Laser L is on. Light can reach places it couldn't before."
+              :confirm-label "Allow"
+              :confirm-event {:event/type :projectors/drag-safety :review-id id :confirmed? true}
+              :safety-review {:id id :geometry 0
+                              :intent {:event/type :projectors/drag-safety :projector-id :p1 :path [:limit] :coordinates {2 0.75}}}}
+             (question asked)))
+      (is (= asked (run-pipeline asked (drag [:limit] {3 0.8}))) "another widening while it asks is dropped"))
+    (testing "its Allow sets what it moved, in the zone it asked about"
+      (let [allowed (run-pipeline asked (allow asked))]
+        (is (= [-0.5 -0.5 0.75 0.5] (:limit (zone-of allowed))))
+        (is (= {:open? false} (question allowed)))
+        (is (= "Change Safety Zone" (history/undo-label (:history allowed))))))
+    (testing "a field's edit before it asked: the drag lands beside it, Allow and all"
+      (let [first-edit (run-pipeline live (coord [:limit 0] -0.4))
+            asked (run-pipeline first-edit wider)]
+        (is (= [-0.4 -0.5 0.75 0.5] (:limit (zone-of (run-pipeline asked (allow asked))))))))
+    (testing "a field's edit while it asks, then the Allow: it writes nothing, and says so"
+      (let [tightened (run-pipeline asked (coord [:limit 0] -0.4))
+            stale (run-pipeline tightened (allow asked))]
+        (is (= [-0.4 -0.5 0.5 0.5] (:limit (zone-of tightened))) "the edit applies while it asks")
+        (is (= [-0.4 -0.5 0.5 0.5] (:limit (zone-of stale))) "the old Allow neither undoes it nor widens the zone")
+        (is (= {:open? false} (question stale)))
+        (is (= changed-text (get-in stale [:ui :notice :text])))
+        (is (= (get-in tightened [:history :undo-stack]) (get-in stale [:history :undo-stack])) "and adds no undo step")))
+    (testing "a bare :confirmed? is no permission, nor an answer to no question"
+      (let [s (run-pipeline live (assoc wider :confirmed? true))]
+        (is (= small (zone-of s)))
+        (is (true? (:open? (question s)))))
+      (is (= live (run-pipeline live {:event/type :projectors/drag-safety :review-id id :confirmed? true}))))))
+
+(deftest removing-a-blocked-area-asks-a-question-of-its-own-test
+  (let [three {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.8 -0.8 -0.7 -0.7] [-0.2 -0.2 0.2 0.2] [0.5 0.5 0.6 0.6]]}
+        live (with-zone outputting-state :p1 three)
+        zone-of #(get-in % [:projectors :p1 :safety])
+        off #(assoc-in % [:backend :streaming :running?] false)
+        remove (fn [index] {:event/type :projectors/remove-blocked-area :projector-id :p1 :index index :row-version 0})
+        asked (run-pipeline live (remove 1))]
+    (is (= three (zone-of asked)) "it asks first")
+    (testing "its Allow removes the area it asked about"
+      (is (= [[-0.8 -0.8 -0.7 -0.7] [0.5 0.5 0.6 0.6]] (:blocked (zone-of (run-pipeline asked (allow asked)))))))
+    (testing "Blocked 1 removed while it asks: the Allow removes no other area, and says so"
+      (let [shifted (run-pipeline (off asked) {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 0})
+            stale (run-pipeline (assoc-in shifted [:backend :streaming :running?] true) (allow asked))]
+        (is (= [[-0.2 -0.2 0.2 0.2] [0.5 0.5 0.6 0.6]] (:blocked (zone-of shifted))))
+        (is (= [[-0.2 -0.2 0.2 0.2] [0.5 0.5 0.6 0.6]] (:blocked (zone-of stale))))
+        (is (= changed-text (get-in stale [:ui :notice :text])))
+        (testing "and its button, from the layout before, removes nothing either"
+          (is (= (zone-of shifted) (zone-of (run-pipeline shifted (remove 1))))))))))
+
+(deftest copy-asks-a-question-of-its-own-test
+  (let [zone {:limit [-0.7 -0.9 0.8 0.95] :blocked []}
+        live (-> outputting-state
+                 (with-zone :p1 zone)
+                 (assoc-in [:projectors :p2 :enabled?] true)
+                 (with-zone :p2 small))
+        off #(assoc-in % [:backend :streaming :running?] false)
+        on #(assoc-in % [:backend :streaming :running?] true)
+        zone-of (fn [s id] (get-in s [:projectors id :safety]))
+        copy {:event/type :projectors/copy-safety :from :p1 :to [:p2]}
+        asked (run-pipeline live copy)
+        id (get-in asked [:ui :dialogs :confirm :safety-review :id])]
+    (is (= small (zone-of asked :p2)) "it asks first")
+    (is (= {:id id :intent copy :zones {:p2 zone} :geometries {:p2 0}}
+           (get-in asked [:ui :dialogs :confirm :safety-review])))
+    (testing "its Allow copies the zone it asked about"
+      (is (= zone (zone-of (run-pipeline asked (allow asked)) :p2))))
+    (testing "the zone it copies changed while it asks: the Allow copies nothing, and says so"
+      (let [wider (on (run-pipeline (off asked) (coord [:limit 1] -1.0)))
+            stale (run-pipeline wider (allow asked))]
+        (is (= -1.0 (get-in (zone-of wider :p1) [:limit 1])))
+        (is (= small (zone-of stale :p2)))
+        (is (= {:open? false} (get-in stale [:ui :dialogs :confirm])))
+        (is (= changed-text (get-in stale [:ui :notice :text])))))
+    (testing "the zone it copies onto changed: nothing copied"
+      (let [tightened (run-pipeline asked (assoc (coord [:limit 0] -0.4) :projector-id :p2))
+            stale (run-pipeline tightened (allow asked))]
+        (is (= [-0.4 -0.5 0.5 0.5] (:limit (zone-of stale :p2))))
+        (is (= changed-text (get-in stale [:ui :notice :text])))))
+    (testing "a bare :confirmed? is no permission: it asks"
+      (let [s (run-pipeline live (assoc copy :confirmed? true))]
+        (is (= small (zone-of s :p2)))
+        (is (true? (get-in s [:ui :dialogs :confirm :open?])))))))
+
+
+;; A projector Undo took away (reactivity plan 14): nothing selects it, and
+;; nothing writes it back as a phantom
+
+(deftest writers-on-a-missing-projector-change-nothing-test
+  (let [s (-> outputting-state
+              (assoc-in [:virtual-projectors :vp1] {:name "VP" :parent-projector-id :p1 :zone-groups []})
+              (assoc-in [:backend :output :drivers] (driver/descriptors)))]
+    (doseq [event [{:event/type :projectors/update-settings :projector-id :nope :updates {:name "Renamed"}}
+                   {:event/type :projectors/update-driver-config :projector-id :nope :key :host :value "127.0.0.1"}
+                   {:event/type :projectors/toggle-enabled :projector-id :nope}
+                   {:event/type :projectors/set-enabled :projector-id :nope :enabled? false}
+                   {:event/type :projectors/set-exclude-from-all :projector-id :nope :exclude? true}
+                   {:event/type :projectors/set-tag :projector-id :nope :tag :graphics :on? true}
+                   {:event/type :projectors/set-fit :projector-id :nope :key :min-fps :value 20}
+                   {:event/type :projectors/toggle-zone-group :projector-id :nope :zone-group-id :graphics}
+                   {:event/type :projectors/vp-toggle-zone-group :vp-id :nope :zone-group-id :graphics}
+                   {:event/type :projectors/add-effect :projector-id :nope :effect {:effect-id :rgb-curves}}
+                   {:event/type :projectors/toggle-calibration :projector-id :nope}
+                   {:event/type :projectors/identify :projector-id :nope :time 1000}]]
+      (is (true? (identical? s (:state (projectors/handle (assoc event :state s))))) (str (:event/type event))))
+    (testing "a projector that is there still takes them"
+      (is (= "Renamed" (get-in (projectors/handle {:event/type :projectors/update-settings :projector-id :p1
+                                                   :updates {:name "Renamed"} :state s})
+                               [:state :projectors :p1 :name])))
+      (is (= :p1 (get-in (projectors/handle {:event/type :projectors/toggle-calibration :projector-id :p1 :state s})
+                         [:state :projector-ui :calibrating-projector-id])))
+      (is (nil? (get-in (projectors/handle {:event/type :projectors/toggle-calibration :projector-id :nope
+                                            :state (assoc-in s [:projector-ui :calibrating-projector-id] :nope)})
+                        [:state :projector-ui :calibrating-projector-id]))
+          "and the test pattern of one that isn't can still be turned off"))))
+
+(defn- piped-state
+  "state after event through the real pipeline at time 1000."
+  [state event]
+  (:state (events/handle-event-pipeline (assoc event :state state :time 1000))))
+
+(deftest undo-of-add-leaves-no-phantom-projector-test
+  (let [saved (history/mark-clean base-state)
+        added (piped-state saved {:event/type :projectors/add-manual :name "Stage L" :host "10.0.0.5" :port 7255})
+        id (get-in added [:projector-ui :active-projector])
+        undone (piped-state added {:event/type :edit/undo})
+        late (piped-state undone {:event/type :projectors/update-settings :projector-id id :updates {:name "Renamed"}})
+        redone (piped-state undone {:event/type :edit/redo})]
+    (is (= "Stage L" (get-in added [:projectors id :name])) "Add selects the new projector")
+    (is (= {} (:projectors undone)))
+    (is (nil? (get-in undone [:projector-ui :active-projector])) "Undo: nothing is selected")
+    (is (= {} (:projectors late)) "an edit that comes for it after makes no projector")
+    (is (= (:history undone) (:history late)) "nor an undo step")
+    (is (false? (get-in late [:project :dirty?])) "nor an unsaved change")
+    (testing "Redo brings it back, and leaves it to a click to select it"
+      (is (= "Stage L" (get-in redone [:projectors id :name])))
+      (is (nil? (get-in redone [:projector-ui :active-projector]))))))
+
+(deftest undo-lets-go-of-what-named-a-gone-projector-test
+  (let [saved (history/mark-clean (assoc-in base-state [:projectors :q] {:name "Laser Q" :host "10.0.0.9" :zone-groups []}))
+        added (piped-state saved {:event/type :projectors/add-manual :name "Stage L" :host "10.0.0.5" :port 7255})
+        id (get-in added [:projector-ui :active-projector])
+        busy (-> added
+                 (piped-state {:event/type :projectors/toggle-calibration :projector-id id})
+                 (assoc-in [:projector-ui :identify] {id 99999 :q 99999})
+                 (assoc-in [:virtual-projectors :vp] {:name "VP" :parent-projector-id id :zone-groups []})
+                 (assoc-in [:projector-ui :active-virtual-projector] :vp))
+        undone (piped-state busy {:event/type :edit/undo})
+        ui-keys [:active-projector :active-virtual-projector :calibrating-projector-id :identify]]
+    (is (= {:active-projector id :active-virtual-projector :vp :calibrating-projector-id id :identify {id 99999 :q 99999}}
+           (select-keys (:projector-ui busy) ui-keys)))
+    (is (= {:active-projector nil :active-virtual-projector nil :calibrating-projector-id nil :identify {:q 99999}}
+           (select-keys (:projector-ui undone) ui-keys))
+        "the selection, the selected virtual projector, the test pattern and Identify let go of it; Q's flash stays")
+    (is (= [0 1] [(count (get-in undone [:history :undo-stack])) (count (get-in undone [:history :redo-stack]))])
+        "the Add's step, and no other")
+    (testing "a selection that still exists stays, Undo after Undo, and on an abort"
+      (let [q-selected (piped-state saved {:event/type :projectors/select-projector :projector-id :q})
+            renamed (piped-state q-selected {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q2"}})
+            back (piped-state renamed {:event/type :edit/undo})
+            press #uuid "00000000-0000-0000-0000-0000000014a1"
+            aborted (-> q-selected
+                        (piped-state {:event/type :history/begin-transaction :label "Edit" :history/gesture-id press})
+                        (piped-state {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q3"}
+                                :history/gesture-id press})
+                        (piped-state {:event/type :history/abort-transaction :history/gesture-id press}))]
+        (is (= ["Laser Q" :q] [(get-in back [:projectors :q :name]) (get-in back [:projector-ui :active-projector])]))
+        (is (= ["Laser Q" :q] [(get-in aborted [:projectors :q :name]) (get-in aborted [:projector-ui :active-projector])]))))
+    (testing "an abort that takes a projector away lets go of it too"
+      (let [press #uuid "00000000-0000-0000-0000-0000000014a2"
+            begun (piped-state saved {:event/type :history/begin-transaction :label "Add" :history/gesture-id press})
+            during (piped-state begun {:event/type :projectors/add-manual :name "Stage L" :host "10.0.0.5" :port 7255
+                                 :history/gesture-id press})
+            aborted (piped-state during {:event/type :history/abort-transaction :history/gesture-id press})]
+        (is (some? (get-in during [:projector-ui :active-projector])))
+        (is (= #{:q} (set (keys (:projectors aborted)))))
+        (is (nil? (get-in aborted [:projector-ui :active-projector])))))))
+
+(deftest late-chain-writes-make-no-orphan-calibration-test
+  ;; Follow-up B11: the generic chain writers took :projector-effects for any
+  ;; id, so a late :chain/* write for a removed projector made its
+  ;; calibration chain again, for no projector
+  (let [s0 (history/mark-clean state-with-projector)
+        removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
+        at {:domain :projector-effects :entity-key test-projector-id}
+        items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :rgb-curves :enabled? true :params {}}]
+        late [(merge at {:event/type :chain/set-items :items items})
+              (merge at {:event/type :chain/update-param :effect-path [0] :param-key :gamma :value 0.9})
+              (merge at {:event/type :chain/update-spatial-params :effect-path [1] :point-id :tl :x -0.8 :y 0.8
+                         :param-map {:tl {:x :tl-x :y :tl-y}}})
+              (merge at {:event/type :chain/add-curve-point :effect-path [0] :channel :r :x 0.5 :y 0.4})
+              (merge at {:event/type :chain/set-ui-mode :effect-path [0] :mode :visual})]]
+    (is (not (contains? (get-in removed [:chains :projector-effects]) test-projector-id)))
+    (doseq [event late]
+      (testing (str (:event/type event))
+        (let [effects (events/handle-event-pipeline (assoc event :state removed :time 2000))
+              after (or (:state effects) removed)]
+          (is (nil? (:state effects)) "nothing to commit")
+          (is (not (contains? (get-in after [:chains :projector-effects]) test-projector-id)) "no orphan chain")
+          (is (= [(get-in removed [:project :dirty?]) (:history removed)] [(get-in after [:project :dirty?]) (:history after)])
+              "no unsaved change, no undo step"))))
+    (testing "a projector that is there still takes them"
+      (is (= items (get-in (piped-state s0 (first late)) [:chains :projector-effects test-projector-id :items])))
+      (is (= 0.9 (get-in (piped-state s0 (second late)) [:chains :projector-effects test-projector-id :items 0 :params :gamma]))))))
+
+(deftest late-keyframe-and-modulator-writes-make-no-orphan-calibration-test
+  ;; Follow-up N7: the :keyframe/* writers took :projector-effects for any id
+  ;; as the :chain/* ones did (B11), so a late one could make a removed
+  ;; projector's chain again; the :modulator/* ones name their effect by its
+  ;; instance, and commit nothing for one that is gone either
+  (let [pin-id #uuid "00000000-0000-0000-0000-000000000002"
+        s0 (history/mark-clean state-with-projector)
+        removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
+        at {:domain :projector-effects :entity-key test-projector-id}
+        by-place (assoc at :effect-path [1])
+        by-instance (assoc at :effect-instance-id pin-id)
+        late [(merge by-place {:event/type :keyframe/toggle-enabled :enabled? true})
+              (merge by-place {:event/type :keyframe/update-setting :setting-key :period :fx/event 2.0})
+              (merge by-place {:event/type :keyframe/select :keyframe-idx 0})
+              (merge by-place {:event/type :keyframe/add :position 0.5})
+              (merge by-place {:event/type :keyframe/move :keyframe-idx 0 :new-position 0.2})
+              (merge by-place {:event/type :keyframe/delete :keyframe-idx 0})
+              (merge by-place {:event/type :keyframe/update-param :keyframe-idx 0 :param-key :tl-x :value -0.9})
+              (merge by-place {:event/type :keyframe/update-spatial-params :keyframe-idx 0 :point-id :tl :x -0.8 :y 0.8
+                               :param-map {:tl {:x :tl-x :y :tl-y}}})
+              (merge by-place {:event/type :keyframe/set-zone-value :keyframe-idx 0 :param-key :target-zone :value :zone/a})
+              (merge by-place {:event/type :keyframe/set-interpolation :keyframe-idx 0 :interpolation :step})
+              (merge by-place {:event/type :keyframe/set-driver :driver :pos-x})
+              (merge by-place {:event/type :keyframe/set-edge-behavior :edge-behavior :wrap})
+              (merge by-place {:event/type :keyframe/set-normalize :normalize? true})
+              (merge by-instance {:event/type :keyframe/update-color-param :keyframe-idx 0 :color [0.1 0.2 0.3]})
+              (merge by-instance {:event/type :modulator/toggle :param-key :tl-x :param-spec {:min -1.0 :max 1.0} :fx/event true})
+              (merge by-instance {:event/type :modulator/set-type :param-key :tl-x :mod-type :square
+                                  :param-spec {:min -1.0 :max 1.0}})
+              (merge by-instance {:event/type :modulator/update-param :param-key :tl-x :mod-param-key :max :fx/event 0.9})
+              (merge by-instance {:event/type :modulator/update-static-value :param-key :tl-x :fx/event 0.5})
+              (merge by-instance {:event/type :chain/update-color-param :color [0.1 0.2 0.3]})]]
+    (doseq [event late]
+      (testing (str (:event/type event))
+        (let [effects (events/handle-event-pipeline (assoc event :state removed :time 2000))
+              after (or (:state effects) removed)]
+          (is (nil? (:state effects)) "nothing to commit")
+          (is (not (contains? (get-in after [:chains :projector-effects]) test-projector-id)) "no orphan chain")
+          (is (= [(get-in removed [:project :dirty?]) (:history removed)] [(get-in after [:project :dirty?]) (:history after)])
+              "no unsaved change, no undo step"))))
+    (testing "nor into a chain an earlier build left for it"
+      (let [orphaned (assoc-in removed [:chains :projector-effects test-projector-id]
+                               (get-in s0 [:chains :projector-effects test-projector-id]))]
+        (doseq [event late]
+          (is (nil? (:state (events/handle-event-pipeline (assoc event :state orphaned :time 2000))))
+              (str (:event/type event))))))
+    (testing "a projector that is there still takes them"
+      (is (true? (get-in (piped-state s0 (first late))
+                         [:chains :projector-effects test-projector-id :items 1 :keyframe-modulator :enabled?])))
+      (is (= :sine (get-in (piped-state s0 (nth late 14))
+                           [:chains :projector-effects test-projector-id :items 1 :params :tl-x :type]))))))
+
+
+;; Projector ids a show and the rig file can hold (follow-up B2)
+
+
+(defn- reopened
+  "What a show saved from state, and the rig file written from it, hold when
+   read again: {:saved? (persistent/write-project!'s answer) :show (the ids
+   in the show's hardware.edn, when it opens again) :rig (the ids in the rig
+   file, when it reads back)}, in a temporary folder."
+  [state]
+  (let [dir (.toFile (java.nio.file.Files/createTempDirectory "projector-ids" (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (try
+      (let [zip (str (io/file dir "show.zip"))
+            rig-path (str (io/file dir "rig.edn"))
+            saved? (persistent/write-project! zip (persistent/project-files state))
+            contents (persistent/read-project zip)
+            _ (rig-store/write! rig-path (rig-file/rig-document state))
+            {:keys [status doc]} (rig-store/read! rig-path)]
+        {:saved? saved?
+         :show (when (and contents (persistent/apply-loaded-project state contents zip))
+                 (set (keys (get-in contents ["hardware.edn" :projectors]))))
+         :rig (when (= :ok status) (set (keys (:projectors doc))))})
+      (finally
+        (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest ipv6-scan-gives-ids-that-read-back-test
+  (let [state (:state (scan base-state (scanned "fe80::1" unit-l 1) (scanned "2001:db8::5" nil)))
+        ids #{:projector-fe80--1-1 :projector-2001-db8--5-0}]
+    (is (= ids (set (keys (:projectors state)))))
+    (is (every? rig/readable-id? (keys (:projectors state))))
+    (is (= {:saved? true :show ids :rig ids} (reopened state))
+        "the show is saved and opens again, and the rig file reads back")
+    (testing "IPv4 hosts keep the ids they had"
+      (is (= #{:projector-10-0-0-5-1 :projector-10-0-0-5-2}
+             (set (keys (get-in (scan base-state (scanned "10.0.0.5" unit-l 1 2)) [:state :projectors]))))))
+    (testing "found again at another IPv6 address, a laser keeps its projector"
+      (let [moved (:state (scan state (scanned "fe80::7" unit-l 1)))]
+        (is (= ids (set (keys (:projectors moved)))))
+        (is (= "fe80::7" (get-in moved [:projectors :projector-fe80--1-1 :host])))))))
+
+(deftest scan-renames-an-id-that-doesnt-read-back-test
+  ;; An earlier build named a laser at an IPv6 host :projector-fe80::1-1,
+  ;; which no show or rig file can hold: the next scan gives it an id that
+  ;; reads back, wherever it is named
+  (let [old (keyword "projector-fe80::1-1")
+        new :projector-fe80--1-1
+        before (-> base-state
+                   (assoc-in [:projectors old] {:name "Laser L" :host "fe80::1" :port 7255 :service-id 1 :unit-id unit-l
+                                                :stable-id [:unit unit-l 1] :enabled? true :zone-groups [] :tags #{}})
+                   (assoc-in [:chains :projector-effects old :items] [{:id #uuid "00000000-0000-0000-0000-0000000000b2"
+                                                                       :effect-id :rgb-curves :enabled? true :params {}}])
+                   (assoc-in [:rig :order] [old])
+                   (assoc-in [:chains :cue-chains [0 0]] {:items [] :target (keyword "auto.laser" (name old))})
+                   (assoc-in [:projector-ui :active-projector] old)
+                   (history/mark-clean))
+        edited (piped-state before {:event/type :projectors/update-settings :projector-id old :updates {:name "Stage L"}})
+        found (piped-state edited {:event/type :projectors/scan-complete :devices [(scanned "fe80::1" unit-l 1)]})]
+    (is (= {:saved? false :show nil :rig nil} (reopened edited)) "with it, the show can't be saved, nor the rig read back")
+    (is (= #{new} (set (keys (:projectors found)))))
+    (is (= (assoc (get-in edited [:projectors old]) :name "Stage L") (get-in found [:projectors new]))
+        "the same projector, under its new id")
+    (is (= (get-in edited [:chains :projector-effects old]) (get-in found [:chains :projector-effects new])) "its calibration")
+    (is (= [new] (get-in found [:rig :order])) "its place")
+    (is (= :auto.laser/projector-fe80--1-1 (get-in found [:chains :cue-chains [0 0] :target])) "the cue pinned to it")
+    (is (= new (get-in found [:projector-ui :active-projector])) "and it stays selected")
+    (is (= {:saved? true :show #{new} :rig #{new}} (reopened found)) "now the show is saved, and the rig file reads back")
+    (is (= (count (get-in edited [:history :undo-stack])) (count (get-in found [:history :undo-stack])))
+        "the rename is no undo step")
+    (is (false? (get-in found [:project :dirty?])) "nor an unsaved change")
+    (let [undone (piped-state found {:event/type :edit/undo})]
+      (is (= {new "Laser L"} (update-vals (:projectors undone) :name)) "Undo takes back the edit, never the new id")
+      (is (= :auto.laser/projector-fe80--1-1 (get-in undone [:chains :cue-chains [0 0] :target]))))
+    (testing "a scan with nothing to rename changes no id"
+      (is (= #{new} (set (keys (:projectors (piped-state found {:event/type :projectors/scan-complete :devices []})))))))))
+
+
+
+;; Projectors with another output driver (plans/2026-11-19-output-drivers@639000ae,
 ;; D2: 01 §5.1, §5.3, §5.4, OD-11)
 
 
@@ -1049,6 +1771,80 @@
           "today's shape exactly: no :driver, no :driver-config")))
   (is (thrown? AssertionError (add-manual driver-state {:driver :idn :host " "})) "and still a host"))
 
+(deftest two-adds-in-one-millisecond-add-two-projectors-test
+  ;; Follow-up B16a: the id was :projector-<ms>, so a second add in the same
+  ;; millisecond replaced the first
+  (let [t 1700000000000
+        add (fn [state event] (:state (add-manual state (assoc event :time t))))
+        idn (-> driver-state
+                (add {:name "Stage L" :host "10.0.0.5"})
+                (add {:name "Stage R" :host "10.0.0.6"}))
+        all (add idn {:driver :lsps :name "Bridge" :driver-config {:host "127.0.0.1"}})]
+    (is (= {:projector-1700000000000 "Stage L" :projector-1700000000000-2 "Stage R"}
+           (update-vals (:projectors idn) :name)))
+    (is (= [[:rgb-curves :corner-pin] [:rgb-curves :corner-pin]]
+           (mapv #(mapv :effect-id (get-in idn [:chains :projector-effects % :items]))
+                 [:projector-1700000000000 :projector-1700000000000-2]))
+        "each with its own calibration")
+    (is (= :projector-1700000000000-2 (get-in idn [:projector-ui :active-projector])) "the second selected")
+    (is (= [:manual :lsps :projector-1700000000000-3] (get-in all [:projectors :projector-1700000000000-3 :stable-id]))
+        "another driver's too, with a stable id of its own")
+    (testing "the dialog's Add, through the pipeline, at its event's time"
+      (let [submit #(:state (events/handle-event-pipeline
+                             {:event/type :projectors/submit-manual-form :time t
+                              :state (assoc-in % [:ui :dialogs :add-projector-manual] {:open? true :host "10.0.0.7"})}))]
+        (is (= #{:projector-1700000000000 :projector-1700000000000-2}
+               (set (keys (:projectors (submit (submit driver-state)))))))))))
+
+(defn- submit-form
+  "The Add Projector dialog's Add on state, through the real pipeline."
+  [state]
+  (events/handle-event-pipeline {:event/type :projectors/submit-manual-form :state state :time 1000}))
+
+(deftest submit-manual-form-adds-the-open-form-once-test
+  ;; Reactivity plan 09 (Add): Add sends no values; the handler adds what the
+  ;; open form holds when it handles it
+  (let [open (fn [form] (assoc-in driver-state [:ui :dialogs :add-projector-manual] (assoc form :open? true)))
+        typed (fn [state event]
+                (:state (events/handle-event-pipeline (merge {:event/type :ui/update-dialog-data :dialog-id :add-projector-manual}
+                                                             event {:state state}))))
+        added #(vals (get-in % [:state :projectors]))]
+    (testing "the form as it is now, not as the button showed it"
+      (let [result (submit-form (typed (open {:host "10.0.0.5"}) {:updates {:host "10.0.0.6" :name "Stage left" :port "7300"}}))
+            [p & more] (added result)]
+        (is (nil? more))
+        (is (= {:name "Stage left" :host "10.0.0.6" :port 7300 :enabled? true} (select-keys p [:name :host :port :enabled?])))
+        (is (= {:open? false} (get-in result [:state :ui :dialogs :add-projector-manual])) "closed and cleared")
+        (is (= "Add Projector" (history/undo-label (get-in result [:state :history]))))
+        (testing "a second submit, after the first closed the dialog, adds nothing"
+          (is (= (:state result) (:state (submit-form (:state result))))))))
+    (testing "an IDN projector's name and port, as the dialog shows them"
+      (doseq [[label form expected] [["no name: its host; no port: 7255" {:host "10.0.0.7"} {:name "10.0.0.7" :port 7255}]
+                                     ["a blank name; a port with spaces" {:host "10.0.0.7" :name "  " :port " 7301 "}
+                                      {:name "10.0.0.7" :port 7301}]
+                                     ["a number that is no port: 7255" {:host "10.0.0.7" :port "70000"} {:name "10.0.0.7" :port 7255}]
+                                     ["text: 7255" {:host "10.0.0.7" :port "abc"} {:name "10.0.0.7" :port 7255}]]]
+        (is (= expected (select-keys (first (added (submit-form (open form)))) [:name :port])) label)))
+    (testing "another driver's fields as typed last, coerced"
+      (let [s (-> (open {:driver :lsps :driver-config {:host "10.0.0.1"}})
+                  (typed {:updates {:name "Bridge"}})
+                  (typed {:event/type :projectors/set-manual-field :key :host :value " 127.0.0.1 "}))
+            [p & more] (added (submit-form s))]
+        (is (nil? more))
+        (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}}
+               (select-keys p [:name :driver :driver-config])))))
+    (testing "a form that can't be added adds nothing, and stays open as typed"
+      (doseq [[label form] [["no host" {:name "Stage left" :port "7300"}]
+                            ["a blank host" {:host "   "}]
+                            ["a driver field that doesn't coerce" {:driver :lsps :driver-config {:host "h" :port "99999"}}]
+                            ["a required driver field left empty" {:driver :lsps :driver-config {:port "7266"}}]
+                            ["a driver that isn't installed" {:driver :acme/nova :driver-config {:serial "NV-00123"}}]]]
+        (let [s (open form)]
+          (is (= s (:state (submit-form s))) label))))
+    (testing "with the dialog closed, nothing, whatever its form holds"
+      (let [s (assoc-in driver-state [:ui :dialogs :add-projector-manual] {:open? false :host "10.0.0.5"})]
+        (is (= s (:state (submit-form s))))))))
+
 (defn- with-lsps
   "driver-state with an LSPS projector :b at 127.0.0.1:7266, and an IDN one :a."
   []
@@ -1094,6 +1890,18 @@
       (is (identical? s (edit-config s :nope :port "7300")))
       (let [missing (assoc-in s [:projectors :b :driver] :acme/nova)]
         (is (identical? missing (edit-config missing :b :port "7300")) "its settings are kept as they are (OD-10)")))))
+
+(deftest update-driver-config-replaces-settings-that-arent-a-map-test
+  (testing "lane B review: a :driver-config that isn't a map (a hand-edited rig file's) reads as none, so a field edit writes a fresh map"
+    (doseq [bad ["port=1" 5 [:port 1]]]
+      (let [s (assoc-in (with-lsps) [:projectors :b :driver-config] bad)
+            config #(get-in % [:projectors :b :driver-config])]
+        (is (= {:host "10.0.0.9"} (config (edit-config s :b :host "10.0.0.9"))) (pr-str bad))
+        (is (= {} (config (edit-config s :b :port ""))) (str (pr-str bad) ": unsetting a field writes one too"))
+        (is (identical? s (edit-config s :b :port "99999")) "an invalid value still changes nothing")))
+    (testing "none, as before: unsetting a field writes nothing"
+      (let [s (update-in (with-lsps) [:projectors :b] dissoc :driver-config)]
+        (is (identical? s (edit-config s :b :port "")))))))
 
 (deftest update-driver-config-is-undoable-test
   (let [pipeline #(events/handle-event-pipeline (assoc %2 :state %1))
@@ -1163,8 +1971,8 @@
   (let [live (-> (with-lsps)
                  (assoc-in [:projectors :b :safety] small)
                  (assoc-in [:backend :streaming :running?] true))
-        result (projectors/handle {:event/type :projectors/set-safety :projector-id :b
-                                   :safety {:limit [-1 -1 1 1]} :state live})]
+        result (projectors/handle {:event/type :projectors/drag-safety :projector-id :b :path [:limit]
+                                   :coordinates {0 -1.0 1 -1.0 2 1.0 3 1.0} :state live})]
     (is (guard/outputting? live :b) "01 §5.5: wanted without a host")
     (is (= small (get-in result [:state :projectors :b :safety])) "not applied yet")
     (is (true? (get-in result [:state :ui :dialogs :confirm :open?])) "Z1 asks first")))

@@ -12,7 +12,8 @@
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]
-            [laser-show.subs :as subs]))
+            [laser-show.subs :as subs]
+            [laser-show.views.dialogs.common :as common]))
 
 
 ;; The set-up question
@@ -87,15 +88,21 @@
   {:projectors (:projectors state)
    :virtual-projectors (:virtual-projectors state)
    :zone-groups (:zone-groups state)
-   :chains (select-keys (:chains state) [:cue-chains :projector-effects])
+   :chains (select-keys (:chains state) [:cue-chains :projector-effects :shows])
    :rig-file (select-keys (:rig-file state) [:group-copy])
    :project (select-keys (:project state) [:current-file])})
 
 (defn report
-  "rig-file/match-report for the show that is open, or nil before one was."
+  "rig-file/match-report for the show that is open, or nil before one was.
+   It reads the effect cells' patterns as the Open handler does
+   (subs/effect-ref-inputs), so the dialog and its link show the same
+   rows."
   [context]
-  (when-let [{:keys [hardware chains]} (fx/sub-ctx context subs/dialog-data :rig-report)]
-    (rig-file/match-report (fx/sub-val context report-inputs) hardware chains)))
+  (let [{:keys [file hardware chains]} (fx/sub-ctx context subs/dialog-data :rig-report)]
+    (when file
+      (rig-file/match-report (assoc-in (fx/sub-val context report-inputs) [:chains :effect-chains]
+                                       (fx/sub-ctx context subs/effect-ref-inputs))
+                             hardware chains))))
 
 (defn warning-count
   "How many ⚠ rows the open show's report has."
@@ -119,6 +126,15 @@
     (str/join names)
     (str (str/join ", " (butlast names)) " and " (last names))))
 
+(defn- owners-text
+  "\"2 cues\", \"1 effect cell\", \"2 cues, 1 effect cell and 1 show\": a
+   row's owners."
+  [cues effect-cells shows]
+  (names-text (cond-> []
+                (pos? cues) (conj (count-text cues "cue" "cues"))
+                (pos? (or effect-cells 0)) (conj (count-text effect-cells "effect cell" "effect cells"))
+                (pos? (or shows 0)) (conj (count-text shows "show" "shows")))))
+
 (defn- button [id text event]
   {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button-secondary"] :on-action event})
 
@@ -135,10 +151,14 @@
                        :style (if (= "⚠" mark) (str "-fx-text-fill: " (css/orange) ";") "-fx-text-fill: #C8C8C8;")}]
                (seq buttons) (conj {:fx/type :h-box :spacing 8 :padding {:left 18} :children buttons}))})
 
-(defn- group-row [{:keys [group-id cues same-name] group-name :name}]
+(defn- group-row [{:keys [group-id cues effect-cells shows same-name] group-name :name}]
   (let [g (id-text group-id)]
     (report-row (str "rig-report-group-" g) "⚠"
-                (str group-name " (used by " (count-text cues "cue" "cues") ") has no laser on this rig.")
+                (str group-name
+                     (if effect-cells
+                       (str " (referenced by " (owners-text cues effect-cells shows) ")")
+                       (str " (used by " (if shows (owners-text cues nil shows) (count-text cues "cue" "cues")) ")"))
+                     " has no laser on this rig.")
                 (cond-> []
                   same-name (conj (button (str "rig-report-use-group-" g)
                                           (str "Use this rig's \"" (:name same-name) "\" (" (count-text (:lasers same-name) "laser" "lasers") ")")
@@ -146,11 +166,20 @@
                   true (conj (button (str "rig-report-choose-" g) "Choose lasers…"
                                      {:event/type :rig/choose-lasers :group-id group-id}))))))
 
-(defn- pin-row [lasers {:keys [ref cues] laser-name :name}]
+(defn- pin-row
+  "A laser that isn't here: the cues and shows pinned to it, or, when an effect cell
+   names it too, the cues and effect cells that reference it (a pattern's
+   reference is no cue playing there); Pin them to… and Send them to All
+   re-point every reference."
+  [lasers {:keys [ref cues effect-cells shows] laser-name :name}]
   (let [l (id-text (rig/laser-of ref))
-        them (if (= 1 cues) "it" "them")]
+        n (+ cues (or effect-cells 0) (or shows 0))
+        them (if (= 1 n) "it" "them")]
     (report-row (str "rig-report-pin-" l) "⚠"
-                (str (count-text cues "cue" "cues") (if (= 1 cues) " is" " are") " pinned to " laser-name ", which isn't on this rig.")
+                (if effect-cells
+                  (str laser-name ", which isn't on this rig, is referenced by " (owners-text cues effect-cells shows) ".")
+                  (str (if shows (owners-text cues nil shows) (count-text cues "cue" "cues")) (if (= 1 n) " is" " are")
+                       " pinned to " laser-name ", which isn't on this rig."))
                 [{:fx/type :menu-button
                   :id (str "rig-report-pin-to-" l)
                   :text (str "Pin " them " to…")
@@ -243,15 +272,11 @@
   "The set-up question or the report, in its own window. Application-modal,
    so nothing else can be clicked while it is open."
   [{:keys [fx/context]}]
-  (let [open? (fx/sub-ctx context subs/dialog-open? :rig-report)
-        {:keys [mode file]} (fx/sub-ctx context subs/dialog-data :rig-report)
+  (let [{:keys [mode file]} (fx/sub-ctx context subs/dialog-data :rig-report)
         set-up? (= :set-up mode)]
-    {:fx/type :stage
-     :showing open?
+    {:fx/type common/dialog-stage
+     :dialog-id :rig-report
      :title (if set-up? "Set up rig" (str file " on this rig"))
      :modality :application-modal
      :resizable false
-     :on-close-request {:event/type :ui/close-dialog :dialog-id :rig-report}
-     :scene {:fx/type :scene
-             :stylesheets (css/dialog-stylesheet-urls)
-             :root (if set-up? {:fx/type set-up-content} {:fx/type report-content})}}))
+     :content {:fx/type (if set-up? set-up-content report-content)}}))

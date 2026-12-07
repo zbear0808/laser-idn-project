@@ -1,6 +1,6 @@
 (ns laser-show.views.components.vibe-rotation-test
   "What the Perform tab's countdown says, and how it pulses while armed
-   (plans/2026-11-18-vibe-mode/06 §4)."
+   (plans/2026-11-18-vibe-mode/06@f4139d43 §4)."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.views.components.vibe-rotation :as vibe-rotation]))
 

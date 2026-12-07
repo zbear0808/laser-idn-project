@@ -6,15 +6,15 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.rotation :as rotation])
   (:import [javafx.scene.input MouseButton MouseEvent TouchEvent TouchPoint TouchPoint$State]))
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})))
 
@@ -80,7 +80,7 @@
           (is (false? (get-in s [:project :dirty?]))))))))
 
 
-;; Auto-advance (Phase 6, plans/2026-11-18-vibe-mode/06 §7, "What the handlers
+;; Auto-advance (Phase 6, plans/2026-11-18-vibe-mode/06@f4139d43 §7, "What the handlers
 ;; do"): 45 s, then a gap of 2 beats at 120 BPM
 
 (defn- rt [state & ks] (get-in state (into [:vibe-runtime] ks)))
@@ -434,7 +434,7 @@
         s1 (-> s0
                (run {:event/type :vibe/select-for-edit :vibe :vibe-2})
                (run {:event/type :vibe/set-slot :slot :bed}))]
-    (is (= {:selected :vibe-2 :slot :bed :wizard nil} (get-in s1 [:ui :vibes])))
+    (is (= {:selected :vibe-2 :slot :bed} (get-in s1 [:ui :vibes])))
     (is (= 0 (undo-count s1)))
     (is (false? (get-in s1 [:project :dirty?])))
     (is (history/document-roots-identical? s0 s1) "invariant 1: clicking around the editor makes no undo step")
@@ -463,7 +463,20 @@
         (is (= [[0 0]] (get-in (click s :vibe/toggle-cell :hit 0 2) [:config :vibes :library :vibe-1 :hit :cells])))))
     (is (= [0 0] (get-in (run s0 {:event/type :vibe/toggle-cell :vibe :vibe-2 :slot :bed :cell [0 0]})
                          [:config :vibes :library :vibe-2 :bed]))
-        "or given as :cell")))
+        "or given as :cell")
+    (testing "an effect cell by what it stores: a disabled tree goes in, a named cell with no items doesn't (plan 11 §6)"
+      (let [s (-> s0
+                  (assoc-in [:chains :effect-chains [5 3]]
+                            {:active? false :items [{:type :group :enabled? false :items [{:effect-id :scale :enabled? false}]}]})
+                  (assoc-in [:chains :effect-chains [6 3]] {:name "Old" :items []}))
+            fx #(get-in % [:config :vibes :library :vibe-1 :fx])
+            in (click s :vibe/toggle-fx :fx 5 3)]
+        (is (some #{[5 3]} (fx in)))
+        (is (= s (click s :vibe/toggle-fx :fx 6 3)))
+        (testing "and, its items deleted since, a click still takes it out"
+          (let [emptied (run in {:event/type :chain/set-items :domain :effect-chains :entity-key [5 3] :items []})]
+            (is (= [] (get-in emptied [:chains :effect-chains [5 3] :items])))
+            (is (not-any? #{[5 3]} (fx (click emptied :vibe/toggle-fx :fx 5 3))))))))))
 
 (deftest new-vibes-are-selected-test
   (let [selected #(get-in % [:ui :vibes :selected])]
@@ -498,7 +511,7 @@
         (is (not (on? (run s2 {:event/type :vibe/select :vibe :vibe-2}))))))))
 
 
-;; Tap reactions (Phase 4, plans/2026-11-18-vibe-mode/04 §7)
+;; Tap reactions (Phase 4, plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 
 (deftest add-reaction-uses-the-first-empty-effect-cell-test
   (let [s0 (history/mark-clean (starter))
@@ -591,8 +604,7 @@
   (let [s0 (playing three-lasers)]
     (doseq [[kind cell-name slot on? zones step-on] [[:zone-hop "Shapes · Zone hop" [:fx] true [:lane/lasers] :hit]
                                                       [:zone-swap "Shapes · Zone swap" [:fx] true [:zone/a :zone/b] :accent]
-                                                      [:zone-shift "Shapes · Zone shift" [:fx] true
-                                                       [:zone/a :zone/b :zone/c :zone/d] :accent]
+                                                      [:zone-shift "Shapes · Zone shift" [:fx] true [:zone/a :zone/b] :accent]
                                                       [:zone-chase "Shapes · Zone chase" [:flash :fx] false [:lane/lasers]
                                                        :clock]]]
       (testing (name kind)
@@ -676,7 +688,7 @@
       (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint swap))))))
 
 
-;; The faders (Phase 5, plans/2026-11-18-vibe-mode/05)
+;; The faders (Phase 5, plans/2026-11-18-vibe-mode/05@f4139d43)
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -790,7 +802,7 @@
         (is (= (:chains s) (:chains (run s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
 
 
-;; Safety (plans/2026-11-18-vibe-mode/07)
+;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43)
 
 (deftest clear-control-lets-go-of-a-held-role-test
   (testing "the key that holds HIT is cleared: its release would reach nothing, so HIT lets go now (04 §11)"
@@ -842,3 +854,255 @@
           (is (= #{[4 0]} (active let-go))))
         (testing "ticked again: nothing starts by itself, the next press may pick them"
           (is (= #{[4 0]} (active (run s {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})))))))))
+
+
+;; Undo and Redo (reactivity plan 22): what the vibe switched on stays the
+;; vibe's wherever a restore takes the cell's on/off, so the next vibe and
+;; Save switch it off; what was switched on by hand stays the user's
+
+(def ^:private scale-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000a1" :effect-id :scale}] :active? false})
+(def ^:private hue-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000b1" :effect-id :hue-shift}] :active? false})
+
+(def ^:private cell-a [0 3])
+(def ^:private cell-b [2 3])
+
+(defn- move [[from-col from-row] [to-col to-row]]
+  {:event/type :effects/move-cell :from-col from-col :from-row from-row :to-col to-col :to-row to-row})
+
+(defn- switched-on
+  "The effect cells that are on."
+  [state]
+  (into #{} (keep (fn [[cell e]] (when (:active? e) cell))) (get-in state [:chains :effect-chains])))
+
+(defn- saved-on
+  "cell's on/off in the show Save writes (persistent/project-files)."
+  [state cell]
+  (get-in (persistent/project-files state) ["content.edn" :chains :effect-chains cell :active?]))
+
+(defn- next-vibe [state] (run state {:event/type :vibe/select :vibe :vibe-1 :input-time 5000}))
+
+(defn- lines-owns-a
+  "Lines (vibe-2) playing, saved: its FX set is the effect cell A, which it
+   switched on; [1 3] is on by hand."
+  []
+  (-> (starter)
+      (assoc-in [:chains :effect-chains cell-a] scale-cell)
+      (assoc-in [:chains :effect-chains [1 3]] (assoc hue-cell :active? true))
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [cell-a])
+      (history/mark-clean)
+      (run {:event/type :vibe/select :vibe :vibe-2 :input-time 1000})))
+
+(deftest undo-of-a-cell-move-returns-vibe-ownership-test
+  (let [s0 (lines-owns-a)
+        moved (run s0 (move cell-a cell-b))
+        undone (run moved {:event/type :edit/undo})]
+    (is (= [#{cell-a [1 3]} [cell-a]] [(switched-on s0) (rt s0 :fx-on)]))
+    (is (= [#{cell-b [1 3]} [cell-b]] [(switched-on moved) (rt moved :fx-on)]) "the vibe's switch moves with the cell")
+    (is (= #{cell-a [1 3]} (switched-on undone)) "Undo: the effect is back at A, on")
+    (is (nil? (get-in undone [:chains :effect-chains cell-b])))
+    (is (= [cell-a] (rt undone :fx-on)) "and the vibe's again")
+    (is (= [cell-a] (get-in undone [:config :vibes :library :vibe-2 :fx])))
+    (is (= [0 1] [(undo-count undone) (count (get-in undone [:history :redo-stack]))]) "only the move's step moved")
+    (is (false? (get-in undone [:project :dirty?])))
+    (is (false? (saved-on undone cell-a)) "Save writes the vibe's switch off")
+    (let [s (next-vibe undone)]
+      (is (= #{[1 3]} (switched-on s)) "the next vibe switches it off; what is on by hand stays on")
+      (is (= [] (rt s :fx-on))))))
+
+(deftest redo-of-a-cell-move-moves-vibe-ownership-again-test
+  (let [undone (-> (lines-owns-a) (run (move cell-a cell-b)) (run {:event/type :edit/undo}))
+        redone (run undone {:event/type :edit/redo})
+        again (run redone {:event/type :edit/undo})]
+    (is (= #{cell-b [1 3]} (switched-on redone)))
+    (is (nil? (get-in redone [:chains :effect-chains cell-a])))
+    (is (= [cell-b] (rt redone :fx-on)) "Redo: the vibe's at B")
+    (is (= [1 0] [(undo-count redone) (count (get-in redone [:history :redo-stack]))]))
+    (is (false? (saved-on redone cell-b)))
+    (is (= #{[1 3]} (switched-on (next-vibe redone))))
+    (testing "and Undo again"
+      (is (= [cell-a] (rt again :fx-on)))
+      (is (= #{[1 3]} (switched-on (next-vibe again)))))))
+
+(deftest manual-switch-stays-manual-through-undo-test
+  (let [moved (run (lines-owns-a) (move [1 3] cell-b))
+        undone (run moved {:event/type :edit/undo})
+        redone (run undone {:event/type :edit/redo})]
+    (is (= [cell-a] (rt moved :fx-on)) "the vibe never switched [1 3] on")
+    (doseq [[label s cell] [["Undo" undone [1 3]] ["Redo" redone cell-b]]]
+      (testing label
+        (is (= #{cell-a cell} (switched-on s)))
+        (is (= [cell-a] (rt s :fx-on)) "the hand's switch isn't the vibe's; the vibe's own still is")
+        (is (= [true false] [(saved-on s cell) (saved-on s cell-a)]) "Save writes the hand's on, the vibe's off")
+        (is (= #{cell} (switched-on (next-vibe s))) "the next vibe leaves it on")))))
+
+(deftest undone-cell-lets-go-of-its-ownership-test
+  (let [added (run (lines-owns-a) {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
+        undone (run added {:event/type :edit/undo})
+        redone (run undone {:event/type :edit/redo})
+        by-hand (run redone {:event/type :effects/toggle-cell :col 2 :row 3})]
+    (is (= [cell-a cell-b] (rt added :fx-on)) "Lines plays: its new reaction at B is on, the vibe's")
+    (is (= [cell-a] (rt undone :fx-on)) "Undo: B is gone, and its ownership with it")
+    (is (= #{cell-a [1 3]} (switched-on undone)) "nothing else is switched on")
+    (is (= #{cell-a [1 3]} (switched-on redone)) "Redo: B is back off, as a cell that doesn't exist comes back")
+    (is (= [cell-a] (rt redone :fx-on)) "and isn't the vibe's")
+    (is (= #{[1 3] cell-b} (switched-on (next-vibe by-hand))) "switched on by hand, it stays on")
+    (is (true? (saved-on by-hand cell-b)))))
+
+(deftest undo-of-a-move-under-a-held-flash-returns-its-cells-test
+  (let [held (-> (starter)
+                 (assoc-in [:chains :effect-chains cell-a] scale-cell)
+                 (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [cell-a])
+                 (run {:event/type :vibe/press :role :flash :input-time 1000}))
+        moved (run held (move cell-a cell-b))
+        undone (run moved {:event/type :edit/undo})
+        flash-cells #((juxt :fx :fx-on) (rt % :voices :flash))]
+    (is (= [[cell-a] [cell-a]] (flash-cells held)) "FLASH held: A is on, the flash's")
+    (is (= [[cell-b] [cell-b]] (flash-cells moved)))
+    (is (= #{cell-a} (switched-on undone)))
+    (is (= [[cell-a] [cell-a]] (flash-cells undone)) "Undo: the held flash's again")
+    (is (false? (saved-on undone cell-a)))
+    (is (= #{} (switched-on (run undone {:event/type :vibe/release :role :flash :input-time 2000})))
+        "FLASH let go of switches it off")))
+
+;; Follow-up B8: a move onto a cell that had its own. Restore took the
+;; replaced cell's on/off and owner from the cell at its key, which held
+;; the moved one: after Undo both were the vibe's, and the replaced cell
+;; came back on or off as the moved one was
+
+(def ^:private rotation-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000c1" :effect-id :rotation}] :active? false})
+
+(defn- items-at [state cell] (get-in state [:chains :effect-chains cell :items]))
+
+(deftest undo-of-a-move-onto-a-cell-gives-that-cell-its-own-switch-test
+  (doseq [[label b-on?] [["off" false] ["on by hand" true]]]
+    (testing (str "B " label)
+      (let [s0 (-> (lines-owns-a)
+                   (assoc-in [:chains :effect-chains cell-b] (assoc rotation-cell :active? b-on?))
+                   (history/mark-clean))
+            moved (run s0 (move cell-a cell-b))
+            undone (run moved {:event/type :edit/undo})
+            redone (run undone {:event/type :edit/redo})]
+        (is (= [cell-b] (rt moved :fx-on)) "the move: the vibe's switch at B, in place of B's own cell")
+        (is (= (:items rotation-cell) (items-at undone cell-b)) "Undo: B's own cell is back")
+        (is (= [cell-a] (rt undone :fx-on)) "A is the vibe's again, B isn't")
+        (is (= b-on? (get-in undone [:chains :effect-chains cell-b :active?])) "B on or off as it was")
+        (is (= [false b-on?] [(saved-on undone cell-a) (saved-on undone cell-b)])
+            "Save: the vibe's switch off, B's as it was")
+        (is (= (cond-> #{[1 3]} b-on? (conj cell-b)) (switched-on (next-vibe undone)))
+            "the next vibe switches A off and leaves B")
+        (testing "; Redo moves it again"
+          (is (= (:items scale-cell) (items-at redone cell-b)))
+          (is (= [cell-b] (rt redone :fx-on)))
+          (is (= #{cell-b [1 3]} (switched-on redone))))))))
+
+(deftest undo-of-a-move-onto-the-vibe-s-cell-gives-it-back-to-the-vibe-test
+  (let [s0 (-> (starter)
+               (assoc-in [:chains :effect-chains cell-a] (assoc scale-cell :active? true))
+               (assoc-in [:chains :effect-chains cell-b] rotation-cell)
+               (assoc-in [:config :vibes :library :vibe-2 :fx] [cell-b])
+               (history/mark-clean)
+               (run {:event/type :vibe/select :vibe :vibe-2 :input-time 1000}))
+        moved (run s0 (move cell-a cell-b))
+        undone (run moved {:event/type :edit/undo})]
+    (is (= [[cell-b] #{cell-a cell-b}] [(rt s0 :fx-on) (switched-on s0)]) "Lines switched B on; A is on by hand")
+    (is (= [[] #{cell-b}] [(rt moved :fx-on) (switched-on moved)]) "A, on by hand, took B's place")
+    (is (= [cell-b] (rt undone :fx-on)) "Undo: B is the vibe's again")
+    (is (= #{cell-a cell-b} (switched-on undone)))
+    (is (= [true false] [(saved-on undone cell-a) (saved-on undone cell-b)]) "Save: A's on, the vibe's off")
+    (is (= #{cell-a} (switched-on (next-vibe undone))) "the next vibe switches B off and leaves A on")
+    (testing "; Redo and Undo again"
+      (let [again (-> undone (run {:event/type :edit/redo}) (run {:event/type :edit/undo}))]
+        (is (= [cell-b] (rt again :fx-on)))
+        (is (= #{cell-a cell-b} (switched-on again)))))
+    (testing "; the look that switched B on has gone by the Undo: B comes back off, nobody's"
+      (let [undone (-> moved (next-vibe) (run {:event/type :edit/undo}))]
+        (is (= [] (rt undone :fx-on)))
+        (is (= #{cell-a} (switched-on undone)))))))
+
+(deftest undo-of-a-move-onto-the-held-flash-s-cell-gives-it-back-to-the-flash-test
+  (let [held (-> (starter)
+                 (assoc-in [:chains :effect-chains cell-a] (assoc scale-cell :active? true))
+                 (assoc-in [:chains :effect-chains cell-b] rotation-cell)
+                 (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [cell-b])
+                 (run {:event/type :vibe/press :role :flash :input-time 1000}))
+        moved (run held (move cell-a cell-b))
+        undone (run moved {:event/type :edit/undo})]
+    (is (= [cell-b] (rt held :voices :flash :fx-on)) "FLASH held: B on, the flash's")
+    (is (= [] (rt moved :voices :flash :fx-on)))
+    (is (= [cell-b] (rt undone :voices :flash :fx-on)) "Undo: the held flash's again")
+    (is (= #{cell-a cell-b} (switched-on undone)))
+    (is (= #{cell-a} (switched-on (run undone {:event/type :vibe/release :role :flash :input-time 2000})))
+        "FLASH let go of switches B off, and leaves A on")
+    (testing "; FLASH let go of before the Undo: B comes back off"
+      (let [undone (-> moved
+                       (run {:event/type :vibe/release :role :flash :input-time 2000})
+                       (run {:event/type :edit/undo}))]
+        (is (= #{cell-a} (switched-on undone)))))))
+
+(deftest the-vibe-s-refusal-names-the-cell-its-content-is-in-test
+  (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
+                                                 :tags #{:crowd-scanning} :exclude-from-all? true}))
+               (assoc-in [:zone-maps :map/sweep] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {}})
+               (run {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
+               (run {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
+               (run {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
+        moved (run s0 (move [1 3] [5 3]))]
+    (is (= {:why :audience-fx :cell [1 3]} (rt s0 :problem)) "Shapes left the reaction at [1 3] off")
+    (is (= {:why :audience-fx :cell [5 3]} (rt moved :problem)) "moved, the refusal names where it went")
+    (is (= {:why :audience-fx :cell [1 3]} (rt (run moved {:event/type :edit/undo}) :problem)) "and so does Undo")
+    (is (nil? (rt (run s0 {:event/type :effects/clear-cell :col 1 :row 3}) :problem)) "cleared, it goes")
+    (is (nil? (rt (run s0 (move [0 3] [1 3])) :problem)) "and so it does when another cell takes its place")))
+
+(deftest a-key-holding-an-effect-cell-lets-go-of-it-where-it-went-test
+  (let [k {:source :midi :channel 0 :note 40}
+        key (fn [type t] {:event/type :trigger/input
+                          :input-event (assoc k :type type :velocity (if (= :note-on type) 1.0 0.0) :timestamp t)})
+        s0 (-> (starter)
+               (assoc-in [:chains :effect-chains cell-a] scale-cell)
+               (assoc-in [:config :input :trigger-map k] {:type :trigger-effect :target cell-a :behavior :momentary})
+               (history/mark-clean))
+        held (run s0 (key :note-on 1000))
+        moved (run held (move cell-a cell-b))
+        let-go (fn [s] (switched-on (run s (key :note-off 2000))))]
+    (is (= [#{cell-a} #{cell-b}] [(switched-on held) (switched-on moved)]) "the key holds A on, then B")
+    (is (= #{} (let-go moved)) "its release switches it off where it went")
+    (testing "; moved back by Undo"
+      (let [undone (run moved {:event/type :edit/undo})]
+        (is (= #{cell-a} (switched-on undone)))
+        (is (= #{} (let-go undone)))))
+    (testing "; cleared, and a cell on by hand put there since: its release leaves that one"
+      (let [refilled (-> held
+                         (run {:event/type :effects/clear-cell :col 0 :row 3})
+                         (assoc-in [:chains :effect-chains cell-a] (assoc hue-cell :active? true)))]
+        (is (= #{cell-a} (let-go refilled)))))
+    (testing "; the key held B when A's cell took its place, and still holds it at the Undo"
+      (let [s0 (-> s0
+                   (assoc-in [:chains :effect-chains cell-b] rotation-cell)
+                   (assoc-in [:config :input :trigger-map k :target] cell-b)
+                   (history/mark-clean))
+            undone (-> s0 (run (key :note-on 1000)) (run (move cell-a cell-b)) (run {:event/type :edit/undo}))]
+        (is (= #{cell-b} (switched-on undone)) "B back on, the key's")
+        (is (= #{} (let-go undone)) "its release switches B off")))))
+
+(deftest an-operator-press-writes-the-look-touch-test
+  (testing "04 §7.7 with the owner's #30: a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"
+    (let [s0 (run (starter) {:event/type :vibe/select :vibe :vibe-1})
+          touch #(get-in % [:playback :requests :look-touch :id])
+          touched? (fn [state event] (not= (touch state) (touch (run state event))))]
+      (doseq [src [:pad :input]]
+        (is (touched? s0 {:event/type :vibe/press :role :flash :src src}) (str "FLASH from " src))
+        (is (touched? s0 {:event/type :vibe/press :role :vibe :src src}) (str "VIBE from " src))
+        (is (not (touched? s0 {:event/type :vibe/press :role :hit :src src})) (str "HIT from " src))
+        (is (not (touched? s0 {:event/type :vibe/press :role :accent :src src})) (str "ACCENT from " src)))
+      (is (touched? s0 {:event/type :vibe/select :vibe :vibe-2}) "a select")
+      (let [held (run s0 {:event/type :vibe/press :role :flash :src :pad :time 100})]
+        (is (not (touched? held {:event/type :vibe/release :role :flash :src :pad :time 200})) "a release")
+        (is (not (touched? held {:event/type :vibe/release-all :time 200})) "release-all")
+        (is (not (touched? held {:event/type :vibe/release :role :flash :reason :watchdog :time 60000})) "the watchdog's release"))
+      (is (not (touched? s0 {:event/type :vibe/advance :reason :gap :from :vibe-1 :time 50000})) "auto-advance")
+      (is (not (touched? s0 {:event/type :vibe/press :role :blackout})) "BLACKOUT")
+      (let [dark (run s0 {:event/type :vibe/press :role :blackout})]
+        (is (not (touched? dark {:event/type :vibe/press :role :flash :src :pad})) "a press the engine ignores during BLACKOUT")
+        (is (not (touched? dark {:event/type :vibe/press :role :blackout})) "BLACKOUT's release")
+        (is (touched? dark {:event/type :vibe/select :vibe :vibe-2})
+            "a vibe select during BLACKOUT hands the look back: it chooses the vibe whose look returns at the release")))))
