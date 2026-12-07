@@ -110,14 +110,13 @@
     (is (= (bits expected) (bits (through))) "the same curves again")))
 
 (deftest rgb-curves-keep-a-bounded-lut-cache-test
-  (let [cache @#'laser-show.animation.effects.calibration/!lut-cache
-        frame [[0.0 0.0 0.5 0.5 0.5]]
-        bent (fn [i] [[0.0 0.0] [0.5 (/ (double i) 100.0)] [1.0 1.0]])]
-    (dotimes [i 40]
-      (effects/apply-effect-chain frame {:effects [(d-curves (bent i) d-identity-points d-identity-points)]}))
-    (is (<= (count @cache) 16) "never more than lut-cache-size curves")
-    (let [seen (first (filter #(= (bent 39) (first (first %))) @cache))]
-      (is (some? seen) "the last curves asked for are kept")
-      (effects/apply-effect-chain frame {:effects [(d-curves (bent 39) d-identity-points d-identity-points)]})
-      (is (identical? (second seen) (second (first (filter #(= (bent 39) (first (first %))) @cache))))
-          "asked for again: the same LUTs, not built again"))))
+  (let [luts #'laser-show.animation.effects.calibration/channel-luts
+        bent (fn [i] [[[0.0 0.0] [0.5 (+ 0.3141 (/ (double i) 1000.0))] [1.0 1.0]] d-identity-points d-identity-points])
+        first-luts (luts (bent 0))]
+    (is (identical? first-luts (luts (bent 0))) "asked for again: the same LUTs, not built again")
+    (doseq [i (range 1 16)] (luts (bent i)))
+    (is (identical? first-luts (luts (bent 0))) "kept while 16 curves or fewer were asked for")
+    (luts (bent 16))
+    (let [again (luts (bent 0))]
+      (is (not (identical? first-luts again)) "the 17th curves push the oldest out: built again")
+      (is (= (mapv vec first-luts) (mapv vec again)) "to the same values"))))
