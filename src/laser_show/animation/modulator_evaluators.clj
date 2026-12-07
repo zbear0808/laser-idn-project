@@ -142,7 +142,7 @@
   (let [duration (double (or duration 1.0))
         elapsed (time/elapsed context time-unit)
         p (if (pos? duration)
-            (clojure.core/min 1.0 (clojure.core/max 0.0 (/ elapsed duration)))
+            (Math/clamp (/ elapsed duration) 0.0 1.0)
             1.0)
         start-v (double max)
         end-v (double min)]

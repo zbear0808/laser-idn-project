@@ -26,13 +26,13 @@
   ^double [^doubles lut ^double v]
   (if (Double/isNaN v)
     v
-    (let [p (* 255.0 (Math/min 1.0 (Math/max 0.0 v)))
+    (let [p (* 255.0 (Math/clamp v 0.0 1.0))
           i (long p)]
       (if (>= i 255)
         (aget lut 255)
         (let [a (aget lut i)
               b (aget lut (inc i))]
-          (Math/min 1.0 (Math/max 0.0 (+ a (* (- p (double i)) (- b a))))))))))
+          (Math/clamp (+ a (* (- p (double i)) (- b a))) 0.0 1.0))))))
 
 (def ^:private ^:const lut-cache-size 16)
 
