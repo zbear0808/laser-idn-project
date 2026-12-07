@@ -1,6 +1,6 @@
 # ILDAWave add-on: Laser Show streams to ILDAWaveX16 boards over ILW
 
-**Status:** In progress (answered 2026-12-06)   **Last verified against:** `3a4b5257` (host), ILDAWaveX16V2 `c545ef3`, laser-show-pangolin-addon `8521df4`
+**Status:** Done (2026-12-06; laser-show-ildawave-addon `4a3727b`)   **Last verified against:** `3a4b5257` (host), ILDAWaveX16V2 `c545ef3`, laser-show-pangolin-addon `8521df4`
 **Depends on:** none (output API 1 as it is)   **Supersedes:** none   **Related findings:** ILDAWave `docs/galvo-safety-review.md` F11; ILDAWave `docs/research/protocols.md` §7 items 2, 9 and 10
 
 | Doc | What |
@@ -19,7 +19,14 @@ Paths: `src/…` and `docs/…` are this repo's. `ILW/` is the sibling checkout 
 
 **The hard part** (§2): the app sends whole frames at 60 fps. ILW wants an unbroken stream at exactly the configured rate, and it never replies. The driver keeps the board's buffer topped up from an estimate, as the FB4 driver does (`FB/src/pangolin/flashback/pacing.clj:1-68`). It reads the board's web API to clamp the rate to the board's scanner limit and to notice a board that stopped taking points.
 
-**Answered 2026-12-06:** every ★, except that the repo is **public** (IW-1), under GPLv3 like this app and the board's firmware. Next is P0 (`02-phases.md`).
+**Answered 2026-12-06:** every ★, except that the repo is **public** (IW-1), under GPLv3 like this app and the board's firmware.
+
+**As built (2026-12-06).** All six phases are on [laser-show-ildawave-addon](https://github.com/zbear0808/laser-show-ildawave-addon) `main` (`4a3727b`; CI green against this repo's master): 33 tests, 276 assertions, loopback only. The contract moved there as `docs/ilw-contract.md`, updated to what was built. Three changes from this plan, all found while building:
+- **No whole-frame copies (S-5).** Each send tops the board's queue up to the lead from a stream cursor: the current frame continues and repeats, and the newest frame takes over at the current one's end. Copies would have left gaps over the board's 100 ms timeout whenever a frame was long, and a frame is never cut now. `:ready?` went with them: every tick tops up.
+- **CONFIG, not OUTPUT_ON, after an own gap (S-7).** The fake board showed OUTPUT_ON can't undo the firmware's 500 ms timeout: it doesn't restart the timer, so the next datagram's check disables ILW again. After an own gap of 400 ms the session's CONFIG goes out again instead.
+- The status warns below 20 fps, where the app's sends would come further apart than the board's 100 ms timeout.
+
+Live acceptance: the app in test mode with the built jar in its add-ons folder; Add Manual listed "ILDAWaveX16 ILW (UDP)" with its six fields; streaming the starter circle for 3 s put 90,387 points (30.1 k a second) into the fake board with no underrun, drop or ignored packet, two CONFIGs first and two STOPs last; the card read "ILW · 127.0.0.1:…", Streaming 60.2 fps, with the web-page warning (the fake's web API wasn't on port 80). The firmware drafts (IW-8) are on the ILDAWave fork's local branch `ilw/issue-drafts` (`caacfad`), five of them, unpushed: that branch carries `feature/transformers`, which isn't on GitHub. H13 in `plans/2026-11-25-manual-checks.md` holds the hardware checks.
 
 ### Questions for the owner
 
