@@ -1,9 +1,21 @@
 # Comment cleanup: no `;` comments except spec values, docstrings on public vars only
 
-**Status:** Ready (2026-12-07, every decision answered)   **Last verified against:** a42821f7
-**Depends on:** none   **Supersedes:** none   **Related findings:** none
+**Status:** In progress (2026-12-07, every phase built on `comment-cleanup/p0-tool`; the gate is next)   **Last verified against:** a42821f7
+**Depends on:** none   **Supersedes:** tech-debt/13 phase 1 (the section-header gate)   **Related findings:** none
 
 ## Start here
+**As built (2026-12-07), one agent on one branch.** The tool did the strip in about 30 s, so the lanes in §10 weren't needed:
+- The tool is `laser-show.test-support.source-comments` (`test/laser_show/test_support/source_comments.clj`). `clj -M:strip-comments [--check] [paths]` runs it, using rewrite-clj 1.1.49, which is also on `:test`, `:test-all` and `:test-timing` for the gate. It is a namespace rather than `scripts/strip_comments.clj` because the gate test shares its parser.
+- The gate is `laser-show.comments-test` (§8): the §7 table as examples, plus four repo-wide checks.
+- The strip touched 543 files and deleted about 20,700 lines. Every rewritten file reads as the same code (the tool's `same-code?`), and `--check` finds nothing.
+- The spec citations kept are in `idn/stream.clj`, `idn/hello.clj`, `idn/driver.clj` and `events/handlers/input_mapper.clj`: the IDN-Stream and IDN-Hello sections, and MIDI 1.0's Channel Mode Messages. Two spec docstrings on private defs (`hello.clj`'s struct sizes) became citation comments.
+- `common/util.clj`'s dead `#_` form is deleted, and `->map`'s docstring moved to where `doc` sees it.
+- The rules changed: `AGENTS.md` Comments, `deslop` items 1, 2 and Keep, `clojure-practice` §4, and the CI step "Excuse comments cite a plan" is deleted.
+
+Next is the gate: the unit suite locally, then the unit, UI and dev-mode suites in CI on the branch, then the land (the `integrate` skill). After the land, delete this plan (rule 11). The code links to it point at AGENTS.md instead.
+
+The original plan follows.
+
 The owner wants every `;` comment gone from the Clojure code (src, test, dev), reasons included. One kind stays: a comment on a magic number or value that comes from a spec, saying where in the spec (e.g. `;; IDN-Stream §2.1: Total Size SHALL be 0x0008..0xFF00`). Docstrings stay on public vars only, and private ones lose theirs. `(comment …)` blocks stay in `dev/user.clj` only. No comment or docstring ever talks about a workaround: that invites the next agent to add another one. The owner answered every question on 2026-12-07 (§11). Next is phase 0: the tool and the gate.
 
 This changes no behaviour. Every phase proves it: each file's forms, read with the Clojure reader, are equal before and after, once private docstrings and the deleted `(comment …)` blocks are set aside (§7). Behaviour-wise that makes this tier 0, but it is a plan because it touches every file, changes repo rules, and runs as several lanes.
