@@ -36,7 +36,7 @@ These are in `debug-output/` (gitignored). Script: `debug-output/sheets.clj`, wh
 
 - The reader also treats 0 and negative values as bad (finite **and positive**), as `persistent/opened-bpm` already does: a 0 BPM divides by zero in ms-per-beat.
 - `zone-patterns-test`'s "no tempo: at once" case for a state BPM of 0.0 now expects the next beat: 0 reads as the default. `zone-maps/switch-at`'s own "no tempo" guard and its test stay.
-- `state.extractors` now requires `state.domains`, which requires `state.core`. So `timeline/` and `routing/` load `state.core` transitively, as `vibes/library` already did. kondo's pure-code rule checks direct requires only, so it passes. The other choice was a second home for the 120.0.
+- `state.extractors` required `state.domains` at first, which loads `state.core`. The integrator moved the default to `cue-timing/default-bpm` (`domains/default-bpm` re-exports it), so `extractors` now requires only `animation.chains` and `animation.cue-timing`.
 - `frame_service`'s window wrap takes the loop's length as `end - start` from `loop-of`. For a loop whose numbers aren't binary fractions this can differ from the raw `:duration` by an ulp.
 - Small behaviour changes: an on loop with bad numbers now gets the end marker drawn (it plays to its end). `loop-inside` leaves a loop with a non-positive duration alone.
 
