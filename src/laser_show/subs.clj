@@ -904,12 +904,13 @@
           {:choice :skip :name "Skip"})))
 
 (defn- import-bpm-text [bpm]
-  (when (and (number? bpm) (pos? bpm)) (format "%.2f" (double bpm))))
+  (some->> (cue-timing/tempo bpm) (format "%.2f")))
 
 (defn- import-length-text [ms]
-  (when (and (number? ms) (pos? ms))
-    (let [s (long (Math/round (/ (double ms) 1000.0)))]
-      (format "%d:%02d" (quot s 60) (rem s 60)))))
+  (when-let [ms (cue-timing/finite ms)]
+    (when (pos? (double ms))
+      (let [s (long (Math/round (/ (double ms) 1000.0)))]
+        (format "%d:%02d" (quot s 60) (rem s 60))))))
 
 (defn- import-sync
   "The Sync column for a resolved row: {:text :refused?}."
@@ -3229,7 +3230,7 @@
   (when (fx/sub-val context has-show? id)
     (let [track (fx/sub-val context get-in [:chains :shows id :show/track])
           anchor (fx/sub-val context get-in [:chains :shows id :show/anchor-ms])]
-      {:anchor-ms (if (number? anchor) (double anchor) 0.0)
+      {:anchor-ms (or (cue-timing/finite anchor) 0.0)
        :track (when (seq track) (select-keys track [:title :artist]))
        :bpm (cue-timing/tempo (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
 
@@ -3273,7 +3274,7 @@
        :length (max 0.0 (double (or (model/effective-length show) 0.0)))
        :bpm (or locked global)
        :approx? (nil? locked)
-       :tc-start (if (number? start) (double start) 0.0)
+       :tc-start (or (cue-timing/finite start) 0.0)
        :fps (tc/cue-fps show)
        :loop? (some? (model/loop-of show))})))
 
