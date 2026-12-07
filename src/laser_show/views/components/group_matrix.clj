@@ -7,7 +7,8 @@
    your rows puts the laser in the group or takes it out (the same event the
    Zone Groups tab sends). A row's name opens the group in the Zone Groups
    tab. Also the middle laser and split width settings beside them."
-  (:require [laser-show.css.core :as css]
+  (:require [laser-show.common.util :as u]
+            [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.text :as text]
@@ -146,7 +147,7 @@
    matrix is subs/rig-matrix; cards subs/rig-cards (for the names), in the
    same order."
   [matrix cards]
-  (let [names (into {} (map (juxt :id :name)) cards)
+  (let [names (u/map-into :id :name cards)
         first-laser (some-> (first (:columns matrix)) rig/laser-ref)
         selected-laser (some #(when (:selected? %) (rig/laser-ref (:id %))) cards)]
     (-> (vec (mapcat (fn [r row]
