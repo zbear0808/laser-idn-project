@@ -659,6 +659,15 @@
     (is (< (Math/abs (- (get-in rt60 [:global :accumulated-beats]) (get-in rt30 [:global :accumulated-beats]))) 1e-9))
     (is (= 61 (- (:tick rt60) (:tick (:runtime start)))) "one tick per step")))
 
+(deftest a-bad-bpm-plays-at-the-default-test
+  (doseq [bad [##NaN ##Inf "140" 0.0 nil]]
+    (init! {[0 0] circle})
+    (state/swap-state! assoc-in [:timing :bpm] bad)
+    (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+    (let [rt (apply run-at (:runtime start) (map #(* % tick-ms) (range 61)))]
+      (is (close? 2.0 (beats rt [0 0])) (str (pr-str bad) ": 1 s at domains/default-bpm, 120"))
+      (is (close? 2.0 (get-in rt [:global :accumulated-beats])) (pr-str bad)))))
+
 
 ;; Moved from frame_service_test (they called update-timing-accumulators!)
 

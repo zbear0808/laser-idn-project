@@ -245,6 +245,18 @@
   (is (= 32.0 (layout/content-beats {:items [] :tracks []})) "at least 16, plus 16")
   (is (= 56.0 (layout/content-beats {:items [] :tracks [{:id :t :type :track :takes [{:id :k :spans [[0.0 40.0]]}]}]}))))
 
+(deftest a-bad-loop-is-no-loop-to-the-layout-test
+  (let [cue (fn [lp] {:editor-type :timeline :tracks [{:id :t :type :track}] :loop lp
+                      :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+                               :timeline/start 0.0 :timeline/duration 8.0}]})]
+    (is (= 56.0 (layout/content-beats (cue {:enabled? true :start 0.0 :duration 40.0}))) "a loop's end counts")
+    (is (nil? (layout/end-beat (cue {:enabled? true :start 0.0 :duration 4.0}))) "a looping show draws no end")
+    (doseq [lp [{:enabled? true :start ##NaN :duration 40.0} {:enabled? true :start 0.0 :duration ##Inf}
+                {:enabled? true :start "0" :duration 40.0} {:enabled? true :start 0.0 :duration "40"}
+                {:enabled? true :start 0.0 :duration -4.0}]]
+      (is (= 32.0 (layout/content-beats (cue lp))) (pr-str lp))
+      (is (= 8.0 (layout/end-beat (cue lp))) (str (pr-str lp) ": it plays to its end, so the end is drawn")))))
+
 (deftest automation-points-test
   (let [row {:kind :track :y 0 :h 36}
         item {:type :automation :timeline/start 4.0 :timeline/duration 4.0 :timeline/offset 4.0

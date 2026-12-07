@@ -152,9 +152,8 @@
   "Scrollable length in beats: the last clip, take span or loop end (at
    least 16), plus 16."
   [cue]
-  (let [{:keys [enabled? start duration]} (:loop cue)
-        loop-end (if enabled? (+ (double (or start 0.0)) (double (or duration 0.0))) 0.0)]
-    (+ 16.0 (max 16.0 (model/content-end cue) loop-end))))
+  (let [lp (model/loop-of cue)]
+    (+ 16.0 (cond-> (max 16.0 (model/content-end cue)) lp (max (second lp))))))
 
 
 ;; ============================================================
@@ -304,7 +303,7 @@
    minor ticks between, frame ticks at >= 400 px per second.
    opts: {:bpm :tc-start :fps}. Labels are mm:ss (h:mm:ss past an hour)."
   [view {:keys [bpm tc-start fps]}]
-  (let [bpm (double (or bpm 120.0))
+  (let [bpm (double bpm)
         tc-start (double (or tc-start 0.0))
         px-per-s (* (double (:zoom view)) (/ bpm 60.0))
         major (or (some #(when (>= (* px-per-s %) 70.0) %) time-steps) (peek time-steps))
@@ -468,7 +467,7 @@
    loop (it stops there) and has one."
   [cue]
   (let [end (model/effective-length cue)]
-    (when (and (not (get-in cue [:loop :enabled?])) (pos? (double end)))
+    (when (and (nil? (model/loop-of cue)) (pos? (double end)))
       end)))
 
 (defn hit-test
@@ -488,11 +487,11 @@
         [band-y band-h] (loop-band-y)
         beat (x->beat view x)]
     (if (< y ruler-h)
-      (let [{:keys [start duration] :or {start 0.0 duration 0.0}} (:loop cue)
-            lx (beat->x view start)
-            lw (* (double duration) (double (:zoom view)))]
+      (let [[ls le :as brace] (model/loop-brace cue)
+            lx (when brace (beat->x view ls))
+            lw (when brace (* (- (double le) (double ls)) (double (:zoom view))))]
         (cond
-          (and (:loop cue) (>= y band-y) (< y (+ band-y band-h)) (>= x lx) (<= x (+ lx lw)))
+          (and brace (>= y band-y) (< y (+ band-y band-h)) (>= x lx) (<= x (+ lx lw)))
           {:type :loop :edge (edge-of x lx lw)}
 
           (when-let [e (end-beat cue)] (<= (Math/abs (- (double x) (beat->x view e))) 4.0))

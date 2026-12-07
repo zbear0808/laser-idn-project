@@ -13,6 +13,7 @@
    mix of the two shapes (it compares :show with a number)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]))
 
@@ -526,10 +527,10 @@
 (defn visible-ids
   "The ids of the shows in state's library the Shows table shows, in its
    order: filtered by [:ui :shows] :query and :scope, sorted by its :sort,
-   unlocked durations at [:timing :bpm]. The order subs/visible-show-rows
+   unlocked durations at the BPM (ex/bpm). The order subs/visible-show-rows
    shows, for handlers (next, previous, selection)."
   [state]
   (let [{:keys [query scope] sort-spec :sort} (get-in state [:ui :shows])
-        global-bpm (get-in state [:timing :bpm])
+        global-bpm (ex/bpm state)
         shown (filter-rows (rows (get-in state [:chains :shows])) query scope global-bpm)]
     (mapv :id (sort-rows shown sort-spec global-bpm))))

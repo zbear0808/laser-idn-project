@@ -2,7 +2,8 @@
   "Quantize's maths, grids and settings (plans/2026-12-02-performance-
    recording/01-quantize.md §4, §7). Beats in, beats out: nothing here
    touches an item, so model, the handlers and the views can all require it.
-   model/quantize-items moves the items.")
+   model/quantize-items moves the items."
+  (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (def ^:private eps 1e-9)
 
@@ -24,7 +25,8 @@
   {:grid :current :amount 1.0 :starts? true :ends? false :record nil})
 
 (defn- positive? [x]
-  (and (number? x) (Double/isFinite (double x)) (pos? (double x))))
+  (let [x (cue-timing/finite x)]
+    (boolean (and x (pos? (double x))))))
 
 (defn- clamp-unit [x]
   (-> (double x) (max 0.0) (min 1.0)))
@@ -36,7 +38,7 @@
   [m]
   (let [{:keys [grid amount starts? ends? record]} (merge default-settings m)]
     {:grid (if (positive? grid) (double grid) :current)
-     :amount (if (and (number? amount) (Double/isFinite (double amount))) (clamp-unit amount) 1.0)
+     :amount (if (cue-timing/finite amount) (clamp-unit amount) 1.0)
      :starts? (boolean starts?)
      :ends? (boolean ends?)
      :record (when (positive? record) (double record))}))
