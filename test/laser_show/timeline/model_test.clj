@@ -692,6 +692,11 @@
       (let [c (nudge {:editor-type :timeline :items []} 25)]
         (is (== 25.0 (:show/anchor-ms c)))
         (is (not (contains? c :timeline/tc-start)))))
+    (testing "a tc-start that isn't a finite number is left as it is; the anchor still moves"
+      (doseq [bad [##NaN ##Inf "3600"]]
+        (let [c (nudge {:editor-type :timeline :items [] :show/anchor-ms 100.0 :timeline/tc-start bad} 25)]
+          (is (== 125.0 (:show/anchor-ms c)) (pr-str bad))
+          (is (= (pr-str bad) (pr-str (:timeline/tc-start c)))))))
     (testing "a nudge clamped to nothing is a no-op"
       (let [c {:editor-type :timeline :items []}]
         (is (identical? c (nudge c -10)))))

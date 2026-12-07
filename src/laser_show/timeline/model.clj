@@ -1359,10 +1359,12 @@
   "Move the music under beat 0 by ms: :show/anchor-ms and, when set,
    :timeline/tc-start shift by the same amount, so the slot
    (tc-start - anchor-ms/1000) is kept. The nudge is clamped so neither
-   goes below 0; both then move by the clamped amount."
+   goes below 0; both then move by the clamped amount. A tc-start that isn't
+   a finite number is no timecode start (as shows/tc-start reads it), so it
+   is left as it is."
   [cue ms]
   (let [anchor (double (or (:show/anchor-ms cue) 0.0))
-        tc (:timeline/tc-start cue)
+        tc (cue-timing/finite (:timeline/tc-start cue))
         floor (cond-> (- anchor) (some? tc) (max (* -1000.0 (double tc))))
         d (max floor (double (or ms 0.0)))]
     (if (zero? d)
