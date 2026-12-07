@@ -34,6 +34,7 @@
             [clojure.walk :as walk]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.list.helpers :as list-helpers]
             [laser-show.routing.targets :as targets]
@@ -293,6 +294,24 @@
   (let [start (double (or (clip-start item) 0.0))
         e (max (+ start min-clip-length) (snap new-end snap-opts))]
     (assoc item :timeline/start start :timeline/duration (- e start))))
+
+(defn loop-brace
+  "The loop's brace of show, [start end], read whether the loop is on or
+   off: its :start and :duration finite numbers, the duration positive
+   (AGENTS.md, Bad values); nil without one. Every reader of a show's loop
+   comes here or to loop-of."
+  [show]
+  (let [{:keys [start duration]} (:loop show)
+        s (cue-timing/finite start)
+        d (cue-timing/finite duration)]
+    (when (and s d (pos? (double d)))
+      [(double s) (+ (double s) (double d))])))
+
+(defn loop-of
+  "show's loop [start end] while it is on, or nil (loop-brace)."
+  [show]
+  (when (:enabled? (:loop show))
+    (loop-brace show)))
 
 (defn- loop->clip [{:keys [start duration]}]
   {:timeline/start (double (or start 0.0)) :timeline/duration (double (or duration default-clip-length))})
@@ -1494,8 +1513,7 @@
         {:keys [start duration enabled?] :as lp} (:loop cue)
         old (:loop was)]
     (cond
-      (not (and lp (number? start) (number? duration) (cue-chains/timeline-cue? cue)
-                (> (+ (double start) (double duration)) end)))
+      (not (and (cue-chains/timeline-cue? cue) (some-> (loop-brace cue) second (> end))))
       cue
 
       (< end min-clip-length)
