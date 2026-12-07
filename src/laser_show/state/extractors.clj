@@ -91,9 +91,9 @@
 
 (defn bpm
   "The tempo: [:timing :bpm] when it is a finite positive number, else
-   domains/default-bpm. Every reader of the state's BPM comes here, so a
-   ##NaN, ##Inf, 0 or text there plays at the default (AGENTS.md, Bad
-   values)."
+   domains/default-bpm, so a ##NaN, ##Inf, 0 or text there plays at the
+   default (AGENTS.md, Bad values). The app reads the state's tempo only
+   here."
   ^double [state]
   (let [b (cue-timing/finite (:bpm (timing state)))]
     (if (and b (pos? (double b))) (double b) domains/default-bpm)))

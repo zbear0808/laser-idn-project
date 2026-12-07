@@ -152,8 +152,8 @@
   "Scrollable length in beats: the last clip, take span or loop end (at
    least 16), plus 16."
   [cue]
-  (let [[_ loop-end] (model/loop-of cue)]
-    (+ 16.0 (max 16.0 (model/content-end cue) (or loop-end 0.0)))))
+  (let [lp (model/loop-of cue)]
+    (+ 16.0 (cond-> (max 16.0 (model/content-end cue)) lp (max (second lp))))))
 
 
 ;; ============================================================
