@@ -43,8 +43,15 @@
   [s]
   (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double cue-timing/finite))
 
+(defn- ->long
+  "d (a double) as a long, its fraction dropped, or nil past the long
+   range, where (long d) throws."
+  [d]
+  (when (<= (double Long/MIN_VALUE) (double d) (double Long/MAX_VALUE))
+    (long d)))
+
 (defn- parse-int [s]
-  (some-> (parse-num s) long))
+  (some-> (parse-num s) ->long))
 
 (defn- seconds->ms [s]
   (Math/round (* 1000.0 (double s))))
@@ -198,7 +205,7 @@
       :master-id (some->> (blank->nil (attrs "TrackID")) (str "xml:"))
       :usb-path nil
       :location path
-      :file-size (some-> (parse-num (attrs "Size")) cue-timing/positive long)
+      :file-size (some-> (parse-num (attrs "Size")) cue-timing/positive ->long)
       :first-beat-ms (first-downbeat-ms tempos)
       :anlz nil}]))
 
