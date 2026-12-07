@@ -138,15 +138,31 @@
   "The slots an :automation item can automate, and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
 
-(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
+(defn- clamp01 ^double [v] (Math/clamp (double v) 0.0 1.0))
 
-(defn- finite-point?
+(defn finite-point?
   "Is p a [beat value] of two finite numbers? A ##NaN would skip the dimmer
    (NaN < 1.0 is false) and reach the show's content."
   [p]
   (and (sequential? p)
        (let [[b v] p]
          (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
+
+(defn moved?
+  "Did the fader move over pts, [beat value] pairs of finite numbers in the
+   order it played them: is a value more than 1e-6 from the first one's?"
+  [pts]
+  (when-let [[_ v0] (first pts)]
+    (let [v0 (double v0)]
+      (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts))))
+
+(defn curve-points
+  "pts, [show-beat value] pairs, as an :automation item's :points from show
+   beat s, len beats long: each beat less s, kept in 0..len, each value in
+   0..1."
+  [pts s len]
+  (let [s (double s) len (double len)]
+    (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)]) pts)))
 
 (defn- automation-index
   "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
@@ -462,12 +478,9 @@
     (into []
           (keep (fn [slot]
                   (let [pts (vec (sort-by first (filter finite-point? (get samples slot))))]
-                    (when (and (pos? len) (seq pts)
-                               (let [v0 (double (second (first pts)))]
-                                 (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts)))
+                    (when (and (pos? len) (moved? pts))
                       {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
-                       :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
-                                     (thin pts thin-epsilon))
+                       :points (curve-points (thin pts thin-epsilon) s len)
                        :timeline/start s :timeline/duration len
                        :recorded {:session session :pass pass}}))))
           (sort (keys fader-slots)))))
