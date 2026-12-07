@@ -68,3 +68,8 @@
                    (is (= {"laser-show.views.components.show-table/edit-field" 1} runs) (pr-str runs))
                    (is (= "deadmau5Z" (.getText ^TextField (field))) "an unfocused field shows the draft")))
                (finally (fx/delete-component @component (harness/opts @ctx)))))))))))
+
+(deftest a-timecode-start-that-isnt-a-number-shows-a-muted-dash-test
+  (is (= ["—" "shows-cell-muted"] (#'show-table/shown :tc-start {:tc-start-s nil :fps 30}))
+      "shows/tc-start gives nil for a start that isn't finite, as :tc-end shows none")
+  (is (= "shows-cell-mono" (second (#'show-table/shown :tc-start {:tc-start-s 0.0 :fps 30})))))

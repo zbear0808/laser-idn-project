@@ -32,7 +32,8 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.components.rig-file-status :as rig-file-status]
-            [laser-show.views.components.rig-strip :as rig-strip])
+            [laser-show.views.components.rig-strip :as rig-strip]
+            [laser-show.views.components.text :as text])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.collections MapChangeListener]
@@ -45,13 +46,6 @@
 
 ;; What the text fields take (they commit on Enter or focus loss)
 
-
-(defn- parse-port
-  "The port typed into the Port field, or nil unless it is 1-65535."
-  [text]
-  (let [port (parse-long (str/trim text))]
-    (when (and port (<= 1 port 65535))
-      port)))
 
 (defn- parse-scan-rate
   "Points per second typed into the Scan rate field: digits, with spaces or
@@ -106,7 +100,7 @@
     :text (str (or port 7255))
     :pref-width 60
     :on-commit (fn [typed]
-                 (when-let [new-port (parse-port typed)]
+                 (when-let [new-port (commit-field/parse-port typed)]
                    {:event/type :projectors/update-settings
                     :projector-id id
                     :updates {:port new-port}}))}])
@@ -115,7 +109,7 @@
   "A settings key as a label: :max-packet-bytes → \"Max packet bytes\",
    :fast? → \"Fast\", :acme/serial → \"Serial\"."
   [k]
-  (let [s (-> (if (keyword? k) (name k) (str k))
+  (let [s (-> (text/id-text k)
               (str/replace #"\?$" "")
               (str/replace "-" " "))]
     (str/capitalize s)))

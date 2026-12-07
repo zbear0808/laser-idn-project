@@ -31,3 +31,22 @@
            (run! deref))
       (is (= (set (map double (range 10000 (+ 10000 (* threads each)))))
              (set (map :idn-time-us (profiler/get-idn-samples))))))))
+
+(deftest recording-a-frame-sample-copies-none-of-the-kept-test
+  (testing "the show clock records one sample a tick while profiling is on (always, by default):
+            recording doesn't copy the 1000 kept (review 02 F1)"
+    (let [mx (ManagementFactory/getThreadMXBean)]
+      (when (and (instance? ThreadMXBean mx) (.isThreadAllocatedMemorySupported ^ThreadMXBean mx))
+        (dotimes [i 3000] (profiler/record-frame-timing! {:base-time-us i :effects-time-us 1 :effect-count 0}))
+        (let [before (.getCurrentThreadAllocatedBytes ^ThreadMXBean mx)
+              _ (dotimes [i 1000] (profiler/record-frame-timing! {:base-time-us i :effects-time-us 1 :effect-count 0}))
+              per-call (/ (- (.getCurrentThreadAllocatedBytes ^ThreadMXBean mx) before) 1000.0)]
+          (is (< per-call 1024) (str per-call " bytes allocated per call")))))))
+
+(deftest frame-samples-keep-the-last-1000-test
+  (dotimes [i 1500] (profiler/record-frame-timing! {:base-time-us i :effects-time-us 1 :effect-count 0}))
+  (let [samples (profiler/get-samples)]
+    (is (vector? samples))
+    (is (= 1000 (count samples)))
+    (is (= (range 500 1500) (map :base-time-us samples)) "the newest 1000, oldest first"))
+  (is (= [1497 1498 1499] (mapv :base-time-us (profiler/get-samples 3)))))

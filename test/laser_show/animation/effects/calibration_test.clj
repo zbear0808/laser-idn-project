@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
             [laser-show.events.handlers.projector :as projector]))
 
@@ -78,3 +79,45 @@
       (is (every? t/blanked? (pop out))))
     (testing "a lit point is lifted on every channel, its dark one too"
       (is (every? true? (map #(d-within? 1e-12 %1 %2) [0.4 0.4 0.6 0.2 1.0] (peek out)))))))
+
+
+(defn- hr-a-curve-as-before
+  "The value at v of the curve through points, as RGB Curves read its LUT
+   before the LUTs were cached as double arrays
+   (plans/2026-12-07-helper-reuse/review-01-animation-routing.md@df3eb79c A3)."
+  [points v]
+  (let [lut (curves/generate-curve-lut points)
+        v (double v)]
+    (if (Double/isNaN v)
+      v
+      (let [p (* 255.0 (Math/min 1.0 (Math/max 0.0 v)))
+            i (long p)]
+        (if (>= i 255)
+          (double (nth lut 255))
+          (let [a (double (nth lut i))
+                b (double (nth lut (inc i)))]
+            (Math/min 1.0 (Math/max 0.0 (+ a (* (- p (double i)) (- b a)))))))))))
+
+(deftest rgb-curves-read-their-luts-as-before-test
+  (let [r [[0.0 0.0] [0.3 0.6] [1.0 1.0]]
+        g [[0.0 0.1] [0.7 0.4] [1.0 0.9]]
+        b [[0.0 0.0] [0.5 0.2] [0.8 0.9] [1.0 1.0]]
+        in (conj (subvec (d-grey-ramp) 1) [0.0 0.0 -0.5 1.5 ##NaN] [0.0 0.0 1.0 0.0 0.999])
+        bits (fn [frame] (mapv (fn [pt] (mapv #(Double/doubleToLongBits (double %)) (subvec pt 2))) frame))
+        expected (mapv (fn [[_ _ rv gv bv]] [0.0 0.0 (hr-a-curve-as-before r rv) (hr-a-curve-as-before g gv) (hr-a-curve-as-before b bv)])
+                       in)
+        through #(effects/apply-effect-chain in {:effects [(d-curves r g b)]})]
+    (is (= (bits expected) (bits (through))) "every level, past the ends and NaN, bit for bit")
+    (is (= (bits expected) (bits (through))) "the same curves again")))
+
+(deftest rgb-curves-keep-a-bounded-lut-cache-test
+  (let [luts #'laser-show.animation.effects.calibration/channel-luts
+        bent (fn [i] [[[0.0 0.0] [0.5 (+ 0.3141 (/ (double i) 1000.0))] [1.0 1.0]] d-identity-points d-identity-points])
+        first-luts (luts (bent 0))]
+    (is (identical? first-luts (luts (bent 0))) "asked for again: the same LUTs, not built again")
+    (doseq [i (range 1 16)] (luts (bent i)))
+    (is (identical? first-luts (luts (bent 0))) "kept while 16 curves or fewer were asked for")
+    (luts (bent 16))
+    (let [again (luts (bent 0))]
+      (is (not (identical? first-luts again)) "the 17th curves push the oldest out: built again")
+      (is (= (mapv vec first-luts) (mapv vec again)) "to the same values"))))

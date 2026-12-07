@@ -23,6 +23,8 @@
             [laser-show.views.components.group-matrix :as group-matrix]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.preview :as preview]
+            [laser-show.views.components.status-dot :as status-dot]
+            [laser-show.views.components.text :as text]
             [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
@@ -40,30 +42,9 @@
   "A card's thumbnail is this square, beside its caption and meter."
   44)
 
-(defn- id-text
-  "A projector id as part of a node id."
-  [id]
-  (if (keyword? id) (name id) (str id)))
-
 
 ;; Status (the dot and the line)
 
-
-(defn status-indicator
-  "Colored circle indicating device/connection status."
-  [{:keys [id status size]
-    :or {size 8}}]
-  (let [color (case status
-                :online (css/green)
-                :occupied (css/orange)
-                :offline (css/red)
-                :connected (css/green)
-                :connecting (css/blue)
-                (css/text-muted))]
-    (cond-> {:fx/type :circle
-             :radius (/ size 2)
-             :fill color}
-      id (assoc :id id))))
 
 (defn output-status-text
   "One line for a projector's output status, or nil when it isn't streaming.
@@ -111,7 +92,7 @@
     (cond
       (zero? n) "No lasers yet: Scan finds them, or add one with Add Manual..."
       (zero? on) "Tick On on a card to send it output."
-      :else (str n (if (= 1 n) " output" " outputs") " · " on " on"))))
+      :else (str (text/count-text n "output" "outputs") " · " on " on"))))
 
 (defn rig-header
   "Scan, Add Manual... and what the cards hold; at the right, the
@@ -151,14 +132,14 @@
    :spacing 6
    :alignment :center-left
    :children [(cond-> {:fx/type :label
-                       :id (str "rig-card-number-" (id-text id))
+                       :id (str "rig-card-number-" (text/id-text id))
                        :text (if position (str position) "–")
                        :min-width :use-pref-size
                        :style "-fx-text-fill: #A0A0A0; -fx-font-size: 12; -fx-font-weight: bold;"}
                 (and excluded? (not position))
                 (assoc :tooltip {:fx/type :tooltip :text "Not in All or the automatic groups"}))
               {:fx/type :label
-               :id (str "rig-card-name-" (id-text id))
+               :id (str "rig-card-name-" (text/id-text id))
                :text card-name
                :max-width (- card-width 40)
                ;; the card cuts a long name off: all of it here
@@ -178,7 +159,7 @@
                          :spacing 4
                          :alignment :center-left
                          :children [{:fx/type :label
-                                     :id (str "rig-card-address-" (id-text id))
+                                     :id (str "rig-card-address-" (text/id-text id))
                                      :text (or line host-label)
                                      :max-width (- card-width 56)
                                      :tooltip {:fx/type :tooltip :text (str host-label)}
@@ -192,11 +173,11 @@
                                                            :projector-id id
                                                            :enabled? on?})
                                      :desc {:fx/type :check-box
-                                            :id (str "rig-card-enable-" (id-text id))
+                                            :id (str "rig-card-enable-" (text/id-text id))
                                             :text "On"
                                             :min-width :use-pref-size}}]}]
                  detail (conj {:fx/type :label
-                               :id (str "rig-card-address-detail-" (id-text id))
+                               :id (str "rig-card-address-detail-" (text/id-text id))
                                :text detail
                                :max-width (- card-width 12)
                                :tooltip {:fx/type :tooltip :text (str host-label)}
@@ -224,15 +205,16 @@
      :children (cond-> [{:fx/type :stack-pane
                          ;; one line's height, so the dot stays beside the first line
                          :min-height 14 :pref-height 14 :max-height 14
-                         :children [{:fx/type status-indicator
-                                     :id (str "projector-dot-" (id-text id))
+                         :children [{:fx/type status-dot/status-indicator
+                                     :id (str "projector-dot-" (text/id-text id))
                                      :status (case state
                                                :streaming :connected
                                                :starting :connecting
                                                :error :offline
-                                               nil)}]}]
+                                               nil)
+                                     :size 8}]}]
                  text (conj (cond-> {:fx/type :label
-                                     :id (str "projector-status-" (id-text id))
+                                     :id (str "projector-status-" (text/id-text id))
                                      :text text
                                      :wrap-text true
                                      :max-width (- card-width 30)
@@ -254,7 +236,7 @@
   (let [track 46
         level (load-warning/meter-level pct)]
     {:fx/type :label
-     :id (str "rig-card-load-" (id-text id))
+     :id (str "rig-card-load-" (text/id-text id))
      :content-display :graphic-only
      :padding 0
      :tooltip {:fx/type :tooltip :text (load-warning/meter-tooltip load)}
@@ -274,7 +256,7 @@
                                                       (= :near level) (conj "load-meter-near")
                                                       (= :over level) (conj "load-meter-over"))}]}
                           {:fx/type :label
-                           :id (str "rig-card-load-pct-" (id-text id))
+                           :id (str "rig-card-load-pct-" (text/id-text id))
                            :text (str pct "%")
                            :min-width :use-pref-size
                            :style-class ["text-small" "label-secondary"]}]}}))
@@ -300,7 +282,7 @@
                 ;; One line under the thumbnail, there even when empty so the card
                 ;; keeps its height; the tooltip has all of it
                 (cond-> {:fx/type :label
-                         :id (str "rig-card-load-note-" (id-text id))
+                         :id (str "rig-card-load-note-" (text/id-text id))
                          :text (or note "")
                          :min-height 13
                          :pref-height 13
@@ -317,7 +299,7 @@
   (let [text (fx/sub-ctx context subs/projector-driver-info id)]
     (if text
       {:fx/type :label
-       :id (str "projector-driver-info-" (id-text id))
+       :id (str "projector-driver-info-" (text/id-text id))
        :text text
        :wrap-text true
        :max-width (- card-width 12)
@@ -350,19 +332,19 @@
   [{:keys [id host driver device-key enabled? multi-output? identifiable?]} outputting?]
   (cond-> []
     identifiable? (conj {:fx/type :menu-item
-                         :id (str "rig-card-identify-" (id-text id))
+                         :id (str "rig-card-identify-" (text/id-text id))
                          :text "Identify"
                          :disable (not (and outputting? enabled?))
                          :on-action {:event/type :projectors/identify :projector-id id}})
     multi-output? (conj {:fx/type :menu-item
-                         :id (str "rig-card-enable-all-" (id-text id))
+                         :id (str "rig-card-enable-all-" (text/id-text id))
                          :text (str "Turn on every output of " (or device-key host))
                          :on-action (if device-key
                                       {:event/type :projectors/enable-device :driver driver
                                        :device-key device-key :enabled? true}
                                       {:event/type :projectors/enable-all-by-ip :address host})})
     (not enabled?) (conj {:fx/type :menu-item
-                          :id (str "rig-card-forget-" (id-text id))
+                          :id (str "rig-card-forget-" (text/id-text id))
                           :text "Forget this laser…"
                           :on-action {:event/type :rig/request-forget :projector-id id}})))
 
@@ -396,7 +378,7 @@
         low? (:low? (fx/sub-ctx context subs/projector-load id))
         side (when (= id (:projector-id drop-mark)) (:side drop-mark))
         bar (fn [s] {:fx/type :region
-                     :id (str "rig-drop-bar-" (name s) "-" (id-text id))
+                     :id (str "rig-drop-bar-" (name s) "-" (text/id-text id))
                      :min-width 3 :pref-width 3 :max-width 3
                      :visible (= side s)
                      :style (str "-fx-background-color: " (css/blue) "; -fx-background-radius: 2;")})]
@@ -412,7 +394,7 @@
                :spacing 2
                :children [(bar :before)
                           {:fx/type :v-box
-                           :id (str "rig-card-" (id-text id))
+                           :id (str "rig-card-" (text/id-text id))
                            :style-class (cond-> ["rig-card"] low? (conj "rig-card-low"))
                            :min-width card-width
                            :pref-width card-width

@@ -24,16 +24,12 @@
             [laser-show.views.components.show-sync :as show-sync])
   (:import [javafx.application Platform]
            [javafx.event EventHandler]
-           [javafx.scene.control Label Slider]
+           [javafx.scene.control Slider]
            [javafx.scene.input MouseButton MouseEvent]
            [javafx.scene.layout HBox Region]))
 
 
 ;; Drawn from the clock
-
-(defn- set-text! [^Label label text]
-  (when (not= text (.getText label))
-    (.setText label text)))
 
 (defn redraw-now-playing!
   "The clock box's labels and the seek bar's thumb from the show clock's
@@ -47,11 +43,11 @@
         elapsed-s (tc/beats->seconds pos bpm)
         children (.getChildren box)
         ^Slider slider (.get children 1)]
-    (set-text! (.get children 0) (tc/format-clock elapsed-s))
-    (set-text! (.get children 2) (if loop?
+    (clock-view/set-text! (.get children 0) (tc/format-clock elapsed-s))
+    (clock-view/set-text! (.get children 2) (if loop?
                                    "loop"
                                    (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double (or length 0.0)) pos)) bpm)))))
-    (set-text! (.get children 3) (str (when approx? "≈")
+    (clock-view/set-text! (.get children 3) (str (when approx? "≈")
                                       (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) (or fps 30)))))
     (when (and (nil? (gesture/capture slider)) (not= pos (.getValue slider)))
       (.setValue slider pos))))

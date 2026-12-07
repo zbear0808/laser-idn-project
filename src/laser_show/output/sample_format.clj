@@ -46,12 +46,6 @@
 
 ;; Scaling
 
-(defn- clamp
-  "lo below lo, hi above hi, else v (NaN and -0.0 too). Ifs, not a cond: a
-   cond's :else is (if :else v nil), an Object, which would box v."
-  ^double [^double v ^double lo ^double hi]
-  (if (< v lo) lo (if (> v hi) hi v)))
-
 (defn- round-away
   "v rounded to the nearest whole number, halves away from zero."
   ^long [^double v]
@@ -62,13 +56,13 @@
 (defn- xy-code
   "x or y as a type with full scale scale, signed when signed is 1."
   ^long [^double v ^long signed ^double scale]
-  (let [v (clamp v -1.0 1.0)]
+  (let [v (t/clamp-coord v)]
     (if (== 1 signed)
       (round-away (* v scale))
       (round-away (* (/ (+ v 1.0) 2.0) scale)))))
 
 (defn- colour-code ^long [^double c ^double scale]
-  (round-away (* (clamp c 0.0 1.0) scale)))
+  (round-away (* (t/clamp-unit c) scale)))
 
 (defn- type-spec [type]
   (or (get types type)

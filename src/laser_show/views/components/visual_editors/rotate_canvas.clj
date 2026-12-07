@@ -14,11 +14,11 @@
    - Range: -360° to 360° (matches effect definition)
    
    Refactored to Stateless Interactive Canvas."
-  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.common.util :as u])
+  (:require [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight TextAlignment]))
 
 
@@ -63,23 +63,17 @@
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the dark background."
-  [^GraphicsContext gc width height]
-  (.setFill gc Color/BLACK)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-dial-circle
   "Draw the main dial circle."
   [^GraphicsContext gc cx cy radius]
   ;; Outer circle
-  (.setStroke gc (Color/web "#404040"))
+  (.setStroke gc cc/ve-ring)
   (.setLineWidth gc 2.0)
   (.strokeOval gc (- cx radius) (- cy radius) (* 2 radius) (* 2 radius))
 
   ;; Inner circle (slightly smaller)
   (let [inner-radius (* radius 0.95)]
-    (.setStroke gc (Color/web "#303030"))
+    (.setStroke gc cc/ve-grid)
     (.setLineWidth gc 1.0)
     (.strokeOval gc (- cx inner-radius) (- cy inner-radius)
                  (* 2 inner-radius) (* 2 inner-radius))))
@@ -88,7 +82,7 @@
   "Draw tick marks and labels at major angles."
   [^GraphicsContext gc cx cy radius]
   ;; Draw minor ticks every 15°
-  (.setStroke gc (Color/web "#303030"))
+  (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 1.0)
   (doseq [deg (range 0 360 15)]
     (when-not (zero? (mod deg 30))
@@ -102,7 +96,7 @@
         (.strokeLine gc x1 y1 x2 y2))))
 
   ;; Draw major ticks every 30°
-  (.setStroke gc (Color/web "#505050"))
+  (.setStroke gc cc/ve-axis)
   (.setLineWidth gc 1.5)
   (doseq [deg (range 0 360 30)]
     (let [radians (Math/toRadians deg)
@@ -115,7 +109,7 @@
       (.strokeLine gc x1 y1 x2 y2)))
 
   ;; Draw cardinal direction labels (0°, 90°, 180°, 270°)
-  (.setFill gc (Color/web "#808080"))
+  (.setFill gc cc/ve-label)
   (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
   (.setTextAlign gc TextAlignment/CENTER)
   (let [label-r (* radius 0.68)]
@@ -137,7 +131,7 @@
           ;; Our angle is also counter-clockwise positive, so they match
           start-angle 0
           arc-extent angle]  ; Positive angle = counter-clockwise arc (same as handle)
-      (.setStroke gc (Color/web "#4A6FA5" 0.6))
+      (.setStroke gc cc/ve-accent-arc)
       (.setLineWidth gc 3.0)
       (.strokeArc gc (- cx arc-radius) (- cy arc-radius)
                   (* 2 arc-radius) (* 2 arc-radius)
@@ -147,38 +141,26 @@
 (defn- draw-center-point
   "Draw the center origin point."
   [^GraphicsContext gc cx cy]
-  (.setFill gc (Color/web "#606060"))
+  (.setFill gc cc/ve-label-dim)
   (.fillOval gc (- cx 4) (- cy 4) 8 8)
-  (.setStroke gc (Color/web "#808080"))
+  (.setStroke gc cc/ve-label)
   (.setLineWidth gc 1.0)
   (.strokeOval gc (- cx 4) (- cy 4) 8 8))
 
 (defn- draw-handle-line
   "Draw line from center to handle."
   [^GraphicsContext gc cx cy hx hy]
-  (.setStroke gc (Color/web "#4A6FA5"))
+  (.setStroke gc cc/ve-accent)
   (.setLineWidth gc 2.0)
   (.strokeLine gc cx cy hx hy))
 
 (defn- draw-handle
   "Draw the draggable handle."
   [^GraphicsContext gc hx hy hover? dragging?]
-  (let [radius (if (or hover? dragging?) (+ handle-radius 2) handle-radius)
-        color (if dragging? "#6A9FD5" "#4CAF50")]
-    ;; Outer glow when hovering
-    (when (or hover? dragging?)
-      (.setFill gc (Color/web color 0.3))
-      (.fillOval gc (- hx radius 3) (- hy radius 3)
-                 (* 2 (+ radius 3)) (* 2 (+ radius 3))))
-    ;; Handle fill
-    (.setFill gc (Color/web color))
-    (.fillOval gc (- hx radius) (- hy radius)
-               (* 2 radius) (* 2 radius))
-    ;; Handle border
-    (.setStroke gc (Color/web "#FFFFFF" 0.8))
-    (.setLineWidth gc 1.5)
-    (.strokeOval gc (- hx radius) (- hy radius)
-                 (* 2 radius) (* 2 radius))))
+  (let [radius (if (or hover? dragging?) (+ handle-radius 2) handle-radius)]
+    (ci/draw-handle! gc hx hy radius
+                     (when (or hover? dragging?) (if dragging? cc/ve-handle-drag-glow cc/ve-handle-glow))
+                     (if dragging? cc/ve-handle-drag cc/ve-handle) cc/ve-handle-ring 1.5)))
 
 
 ;; Hit Testing
@@ -222,7 +204,7 @@
       (fn [^Canvas canvas angle drag-info]
         (let [gc (.getGraphicsContext2D canvas)
               [hx hy] (angle-to-handle-pos angle cx cy radius)]
-          (draw-background gc width height)
+          (ci/draw-background! gc width height cc/ve-bg)
           (draw-dial-circle gc cx cy radius)
           (draw-angle-marks gc cx cy radius)
           (draw-angle-arc gc cx cy radius angle)

@@ -17,43 +17,14 @@
 
    retired-keys runs last: it drops what nothing reads any more."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]))
 
 
-;; Identity-keeping updates
-
-(defn- mapv-same
-  "mapv f over v, but v itself when f changes no element."
-  [f v]
-  (if (empty? v)
-    v
-    (let [v' (mapv f v)]
-      (if (every? true? (map identical? v v')) v v'))))
-
-(defn- update-same
-  "update m k f when m has k, keeping m when f returns the identical value."
-  [m k f]
-  (if (contains? m k)
-    (let [old (get m k)
-          new (f old)]
-      (if (identical? old new) m (assoc m k new)))
-    m))
-
 (defn- zone-selector? [fx]
   (= :zone-selector (:effect-id fx)))
-
-(defn- update-vals-same
-  "m with f on each value, m itself when nothing changes."
-  [m f]
-  (if (map? m)
-    (reduce-kv (fn [acc k v]
-                 (let [v' (f v)]
-                   (if (identical? v v') acc (assoc acc k v'))))
-               m m)
-    m))
-
 
 ;; Rig rows: the projectors and virtual projectors
 
@@ -65,7 +36,7 @@
         all? (boolean (some #{:all} groups))]
     (cond-> output
       (not (contains? output :exclude-from-all?)) (assoc :exclude-from-all? (not all?))
-      all? (assoc :zone-groups (into [] (remove #{:all}) groups)))))
+      all? (assoc :zone-groups (u/removev #{:all} groups)))))
 
 (defn- with-stable-ids
   "Each projector without :stable-id gets one; two with one unit id are
@@ -99,15 +70,15 @@
    effect groups too."
   [fx smap]
   (cond
-    (chains/group? fx) (update-same fx :items (fn [fxs] (mapv-same #(old-effect % smap) fxs)))
+    (chains/group? fx) (u/update-same fx :items (fn [fxs] (u/mapv-same #(old-effect % smap) fxs)))
     (zone-selector? fx)
     (-> fx
-        (update-same :params (fn [p] (update-same p :target-zone #(old-ref smap %))))
-        (update-same :keyframe-modulator
+        (u/update-same :params (fn [p] (u/update-same p :target-zone #(old-ref smap %))))
+        (u/update-same :keyframe-modulator
                      (fn [km]
-                       (update-same km :keyframes
+                       (u/update-same km :keyframes
                                     (fn [kfs]
-                                      (mapv-same (fn [kf] (update-same kf :params (fn [p] (update-same p :target-zone #(old-ref smap %)))))
+                                      (u/mapv-same (fn [kf] (u/update-same kf :params (fn [p] (u/update-same p :target-zone #(old-ref smap %)))))
                                                  kfs))))))
     :else fx))
 
@@ -117,9 +88,9 @@
   [node smap]
   (if (map? node)
     (-> node
-        (update-same :zone-group-id #(old-ref smap %))
-        (update-same :effects (fn [fxs] (mapv-same #(old-effect % smap) fxs)))
-        (update-same :items (fn [nodes] (mapv-same #(old-node % smap) nodes))))
+        (u/update-same :zone-group-id #(old-ref smap %))
+        (u/update-same :effects (fn [fxs] (u/mapv-same #(old-effect % smap) fxs)))
+        (u/update-same :items (fn [nodes] (u/mapv-same #(old-node % smap) nodes))))
     node))
 
 (defn- old-keys
@@ -133,23 +104,23 @@
   (let [cue (fn [c]
               (if (map? c)
                 (-> c
-                    (update-same :destination-zone (fn [d] (update-same d :zone-group-id #(old-ref smap %))))
-                    (update-same :items (fn [nodes] (mapv-same #(old-node % smap) nodes)))
-                    (update-same :tracks (fn [nodes] (mapv-same #(old-node % smap) nodes))))
+                    (u/update-same :destination-zone (fn [d] (u/update-same d :zone-group-id #(old-ref smap %))))
+                    (u/update-same :items (fn [nodes] (u/mapv-same #(old-node % smap) nodes)))
+                    (u/update-same :tracks (fn [nodes] (u/mapv-same #(old-node % smap) nodes))))
                 c))
-        cell (fn [c] (if (map? c) (update-same c :items (fn [fxs] (mapv-same #(old-effect % smap) fxs))) c))]
+        cell (fn [c] (if (map? c) (u/update-same c :items (fn [fxs] (u/mapv-same #(old-effect % smap) fxs))) c))]
     (-> state
-        (update-same :chains (fn [chains]
+        (u/update-same :chains (fn [chains]
                                (-> chains
-                                   (update-same :cue-chains #(update-vals-same % cue))
-                                   (update-same :effect-chains #(update-vals-same % cell)))))
-        (update-same :config (fn [config]
-                               (update-same config :preview
+                                   (u/update-same :cue-chains #(u/update-vals-same % cue))
+                                   (u/update-same :effect-chains #(u/update-vals-same % cell)))))
+        (u/update-same :config (fn [config]
+                               (u/update-same config :preview
                                             (fn [preview]
-                                              (update-same preview :grid-cells
+                                              (u/update-same preview :grid-cells
                                                            (fn [cells]
                                                              (if (vector? cells)
-                                                               (mapv-same #(if (map? %) (update-same % :zone-group-id (fn [z] (old-ref smap z))) %) cells)
+                                                               (u/mapv-same #(if (map? %) (u/update-same % :zone-group-id (fn [z] (old-ref smap z))) %) cells)
                                                                cells))))))))))
 
 (def ^:private built-ins
@@ -225,8 +196,8 @@
    same vector when there is none."
   [effects]
   (if (and (vector? effects) (some #(or (zone-selector? %) (chains/group? %)) effects))
-    (let [kept (into [] (remove zone-selector?) effects)
-          kept (mapv-same #(if (chains/group? %) (update-same % :items effects-z4) %) kept)]
+    (let [kept (u/removev zone-selector? effects)
+          kept (u/mapv-same #(if (chains/group? %) (u/update-same % :items effects-z4) %) kept)]
       (if (and (= (count kept) (count effects)) (every? true? (map identical? kept effects)))
         effects
         kept))
@@ -237,7 +208,7 @@
    its own effects (not inside an effect group), and its :target-zone, as
    routing read it (zone_effects.clj); nil when it has none."
   [effects]
-  (when-let [fx (first (filter #(and (zone-selector? %) (chains/item-enabled? %)) effects))]
+  (when-let [fx (u/seek #(and (zone-selector? %) (chains/item-enabled? %)) effects)]
     (get-in fx [:params :target-zone])))
 
 (defn- node-z4
@@ -256,14 +227,14 @@
       (cond-> node
         (contains? node :zone-group-id) (dissoc :zone-group-id)
         (some? target) (assoc :target target)
-        true (update-same :effects effects-z4)
-        true (update-same :items #(mapv-same (fn [child] (node-z4 child track?)) %))))))
+        true (u/update-same :effects effects-z4)
+        true (u/update-same :items #(u/mapv-same (fn [child] (node-z4 child track?)) %))))))
 
 (defn items-z4
   "Cue chain items (presets, groups, clips) in Z4's form: what a paste from
    an older build brings in."
   [items]
-  (mapv-same #(node-z4 % false) items))
+  (u/mapv-same #(node-z4 % false) items))
 
 (defn cue-z4
   "A cue in Z4's form (06 §8.3): its [:destination-zone :zone-group-id] is
@@ -280,8 +251,8 @@
       (cond-> cue
         (contains? cue :destination-zone) (dissoc :destination-zone)
         (some? target) (assoc :target target)
-        true (update-same :items items-z4)
-        true (update-same :tracks #(mapv-same (fn [t] (node-z4 t true)) %))))))
+        true (u/update-same :items items-z4)
+        true (u/update-same :tracks #(u/mapv-same (fn [t] (node-z4 t true)) %))))))
 
 (defn- cell-z4
   "A preview cell as {:target …}: an old {:zone-group-id x} is {:target x};
@@ -302,16 +273,16 @@
    comes back identical? when there is nothing to convert."
   [state]
   (-> state
-      (update-same :chains
+      (u/update-same :chains
                    (fn [chains]
                      (-> chains
-                         (update-same :cue-chains #(update-vals-same % cue-z4))
-                         (update-same :effect-chains #(update-vals-same % (fn [cell] (if (map? cell) (update-same cell :items effects-z4) cell)))))))
-      (update-same :config
+                         (u/update-same :cue-chains #(u/update-vals-same % cue-z4))
+                         (u/update-same :effect-chains #(u/update-vals-same % (fn [cell] (if (map? cell) (u/update-same cell :items effects-z4) cell)))))))
+      (u/update-same :config
                    (fn [config]
-                     (update-same config :preview
+                     (u/update-same config :preview
                                   (fn [preview]
-                                    (update-same preview :grid-cells #(if (vector? %) (mapv-same cell-z4 %) %))))))))
+                                    (u/update-same preview :grid-cells #(if (vector? %) (u/mapv-same cell-z4 %) %))))))))
 
 (defn retired-keys
   "state without the keys nothing reads any more, so an old show doesn't
@@ -319,9 +290,9 @@
    :zone-group-filter] (no view has one). The same state (identical?) when
    it has none."
   [state]
-  (update-same state :config
+  (u/update-same state :config
                (fn [config]
-                 (update-same config :preview
+                 (u/update-same config :preview
                               (fn [preview]
                                 (if (and (map? preview) (contains? preview :zone-group-filter))
                                   (dissoc preview :zone-group-filter)

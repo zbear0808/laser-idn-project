@@ -15,6 +15,7 @@
    rules are open."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
@@ -22,8 +23,7 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.vibe-controls :as vibe-controls]
             [laser-show.views.components.vibe-picker :as vibe-picker]
-            [laser-show.views.components.vibe-strip :as vibe-strip]
-            [laser-show.views.dialogs.common :as common]))
+            [laser-show.views.components.vibe-strip :as vibe-strip]))
 
 
 ;; Above: what is left to do
@@ -63,7 +63,7 @@
   [{:keys [fx/context]}]
   (let [vibes (fx/sub-ctx context subs/vibe-list)
         edited (fx/sub-ctx context subs/vibe-edited-id)
-        i (first (keep-indexed #(when (:selected? %2) %1) vibes))]
+        i (u/index-where :selected? vibes)]
     {:fx/type :v-box
      :id "vibe-list"
      :spacing 6
@@ -132,7 +132,7 @@
   {:fx/type :h-box
    :spacing 4
    :alignment :center-left
-   :children (vec (map-indexed (fn [i c]
+   :children (u/mapv-indexed (fn [i c]
                                  {:fx/type :button
                                   :id (str "vibe-color-" i)
                                   :style-class (cond-> ["vibe-swatch"] (= c color) (conj "vibe-swatch-selected"))
@@ -140,7 +140,7 @@
                                   :focus-traversable false
                                   :min-width 18 :min-height 18 :max-width 18 :max-height 18
                                   :on-action {:event/type :vibe/set-color :vibe vibe :color c}})
-                               library/palette))})
+                               library/palette)})
 
 (defn- energy-buttons [{:keys [vibe energy]}]
   {:fx/type :h-box
@@ -236,7 +236,7 @@
   (let [cells (library/slot-cells vibe slot)]
     (str (slot-names slot) "  "
          (if (#{:flash-cue :bed} slot)
-           (if-let [[col row] (first cells)] (common/cell-label col row) "–")
+           (if-let [[col row] (first cells)] (u/cell-label col row) "–")
            (count cells)))))
 
 (defn- slot-tabs [{:keys [fx/context]}]

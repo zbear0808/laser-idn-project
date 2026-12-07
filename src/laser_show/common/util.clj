@@ -1,4 +1,5 @@
-(ns laser-show.common.util)
+(ns laser-show.common.util
+  (:require [clojure.string :as str]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -36,29 +37,6 @@
      (and high (> (double x) (double high))) high
      :else x)))
 
-(defn filter-indexed
-  ([pred]
-   (keep-indexed
-    (fn [i x] (when (pred i x) x))))
-  ([pred coll]
-   (keep-indexed
-    (fn [i x] (when (pred i x) x))
-    coll)))
-
-(defn remove-indexed
-  ([pred]
-   (filter-indexed (complement pred)))
-  ([pred coll]
-   (filter-indexed (complement pred) coll)))
-
-(defn filterv-indexed
-  [pred coll]
-  (into [] (filter-indexed pred) coll))
-
-(defn removev-indexed
-  [pred coll]
-  (into [] (remove-indexed pred) coll))
-
 (defn keepv-indexed
   [pred coll]
   (into [] (keep-indexed pred) coll))
@@ -78,10 +56,6 @@
 (defn mapcatv
   [f coll]
   (into [] (mapcat f) coll))
-
-(defn consv
-  [x coll]
-  (into [x] coll))
 
 (defn concatv
   [& colls]
@@ -116,13 +90,13 @@
   "Takes a map `m` and returns a new map containing only the key-value pairs
   for which `f` returns logical false for the key."
   [m f]
-  (filter-keys (complement f) m))
+  (filter-keys m (complement f)))
 
 (defn remove-vals
   "Takes a map `m` and returns a new map containing only the key-value pairs
   for which `f` returns logical false for the value."
   [m f]
-  (filter-vals (complement f) m))
+  (filter-vals m (complement f)))
 
 
 (defn map-into
@@ -134,11 +108,11 @@
   ([init key-fn val-fn coll] (into init (map (juxt key-fn val-fn)) coll)))
 
 
-(defmacro ->map [& symbols]
+(defmacro ->map
   "ex > (->map a b c)
    => {:a a, :b b, :c c}"
-  (map-into keyword symbols)
-  #_(zipmap (map keyword symbols) symbols))
+  [& symbols]
+  (map-into keyword symbols))
 
 
 
@@ -157,63 +131,90 @@
 
 (defn assoc-some
   "Associates one or more key-value pairs to the given map as long as
-  value is non-nil."
+  value is non-nil. A nil m counts as {}."
   [m & kvs]
   (when-not (even? (count kvs))
     (throw (ex-info "assoc-some expects an even number of kv pairs" {})))
-  (into (or m {})
-        (comp
-         (map vec)
-         (filter (comp some? second)))
-        (partition 2 kvs)))
-
-(defn merge-in
-  "Merges a value into a nested map structure at the given path.
-   If no existing value is found at the path, `default` is used as the base
-   for the merge."
-  [m path value & [default]]
-  (let [existing (get-in m path default)
-        merged (merge existing value)]
-    (assoc-in m path merged)))
-
-(defn- find-chunk-idx
-  ^long [pred ^clojure.lang.Indexed chunk]
-  (let [n (.count chunk)]
-    (loop [idx 0]
-      (if (< idx n)
-        (if (pred (.nth chunk idx))
-          idx
-          (recur (unchecked-inc idx)))
-        -1))))
-
+  (loop [m (if (nil? m) {} m)
+         kvs kvs]
+    (if kvs
+      (let [v (second kvs)]
+        (recur (if (some? v) (assoc m (first kvs) v) m) (nnext kvs)))
+      m)))
 
 (defn seek
-  "Equivalent to `(first (filter pred coll))` but eager and faster"
+  "Equivalent to `(first (filter pred coll))` but eager and faster: a reduce,
+   so a vector, a map or a range is walked without a seq."
   [pred coll]
-  (if (chunked-seq? coll)
-    (loop [coll coll]
-      (when coll
-        (let [chunk (chunk-first coll)
-              idx (find-chunk-idx pred chunk)]
-          (if (>= idx 0)
-            (.nth chunk idx) 
-            (recur (chunk-next coll))))))
-    (loop [coll (seq coll)]
-      (when coll
-        (let [x (first coll)]
-          (if (pred x)
-            x
-            (recur (next coll))))))))
+  (reduce (fn [_ x] (when (pred x) (reduced x))) nil coll))
 
+(defn index-where
+  "The index of the first x in coll for which (pred x) is truthy, or nil.
+   Eager; a vector is walked by index."
+  [pred coll]
+  (if (instance? clojure.lang.Indexed coll)
+    (let [v ^clojure.lang.Indexed coll
+          n (.count ^clojure.lang.Counted coll)]
+      (loop [i 0]
+        (when (< i n)
+          (if (pred (.nth v i)) i (recur (unchecked-inc i))))))
+    (loop [s (seq coll)
+           i 0]
+      (when s
+        (if (pred (first s)) i (recur (next s) (unchecked-inc i)))))))
 
-(defn exception->map 
-  [^Throwable e]
-  {:message (.getMessage e)
-   :class (-> e .getClass .getName)
-   :cause (when-let [cause (.getCause e)]
-            (exception->map cause))
-   :stacktrace (mapv str (.getStackTrace e))})
+(defn insert-at
+  "The vector v with x at index i, the elements from i on one further along;
+   i is clamped to 0..(count v), so past the end appends. A plain vector,
+   not a subvec view that would keep v alive."
+  [v i x]
+  (let [n (count v)
+        i (max 0 (min (long i) n))]
+    (-> (into [] (subvec v 0 i)) (conj x) (into (subvec v i)))))
 
+(defn remove-at
+  "The vector v without the element at index i, which must be in range."
+  [v i]
+  (let [i (long i)]
+    (into (into [] (subvec v 0 i)) (subvec v (unchecked-inc i)))))
+
+(defn and-list
+  "xs (strings) joined for a sentence: \"a\", \"a and b\", \"a, b and c\";
+   \"\" for none."
+  [xs]
+  (let [xs (vec xs)]
+    (case (count xs)
+      0 ""
+      1 (str (nth xs 0))
+      (str (str/join ", " (pop xs)) " and " (peek xs)))))
+
+(defn mapv-same
+  "mapv f over v, but v itself when f changes no element."
+  [f v]
+  (if (empty? v)
+    v
+    (let [v' (mapv f v)]
+      (if (every? true? (map identical? v v')) v v'))))
+
+(defn update-same
+  "update m k f when m has k, keeping m when f returns the identical value."
+  [m k f]
+  (if (contains? m k)
+    (let [old (get m k)
+          new (f old)]
+      (if (identical? old new) m (assoc m k new)))
+    m))
+
+(defn update-vals-same
+  "m with f on each value, m itself when nothing changes; m as it is when
+   it isn't a map (file data can be anything)."
+  [m f]
+  (if (map? m)
+    (reduce-kv (fn [acc k v]
+                 (let [v' (f v)]
+                   (if (identical? v v') acc (assoc acc k v'))))
+               m m)
+    m))
 
 (defn sliding
   "Transducer that returns a sliding window of size n with step.

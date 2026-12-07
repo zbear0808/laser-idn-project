@@ -14,7 +14,6 @@
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -25,6 +24,7 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
@@ -87,18 +87,19 @@
   "The steps a line goes before: {step :beat or :bar}, a beat every rate
    steps and a bar every 4 × rate (Z4's SQ-8), counted from the offset, while
    the grid steps on the beat at a whole number of steps a beat; none
-   otherwise, and none before the first step."
+   otherwise, and none before the first step. A rate whose bar (4 × rate)
+   a long can't hold draws none; the offset counts only as its remainder in
+   a bar, so no step's distance from it overflows."
   [{:keys [rate offset step-on]} len]
-  (let [rate (when (number? rate) (double rate))
-        offset (if (number? offset) (double offset) 0.0)]
-    (if (and rate (pos? rate) (== rate (Math/rint rate)) (== offset (Math/rint offset))
-             (= :clock (or step-on :clock)))
-      (let [r (long rate)
-            o (long offset)]
+  (let [r (text/whole-long rate)
+        o (if (number? offset) (text/whole-long offset) 0)]
+    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE 4)) (= :clock (or step-on :clock)))
+      (let [bar (* 4 r)
+            o (mod o bar)]
         (into {} (keep (fn [k]
                          (let [d (- k o)]
                            (cond
-                             (zero? (mod d (* 4 r))) [k :bar]
+                             (zero? (mod d bar)) [k :bar]
                              (zero? (mod d r)) [k :beat]))))
               (range 1 len)))
       {})))
@@ -224,8 +225,7 @@
   "The step the pattern id is on in the newest tick, while it is fresh;
    nil while it doesn't play (its cue stopped, its cell off)."
   [snapshot id]
-  (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
-    (get-in snapshot [:zone-steps id])))
+  (get-in (clock-view/fresh-tick snapshot) [:zone-steps id]))
 
 (defn now-text
   "The window's Now line: \"Step 5 of 8\" for step (mod length), or \"Not
@@ -273,9 +273,7 @@
 (defn redraw-now!
   "The Now line from the newest tick (now-text)."
   [^Labeled node snapshot {:keys [id length]}]
-  (let [text (now-text (playing-step snapshot id) length)]
-    (when (not= text (.getText node))
-      (.setText node text))))
+  (clock-view/set-text! node (now-text (playing-step snapshot id) length)))
 
 (defn now-line
   "\"Step 5 of 8\" while the pattern plays, \"Not playing\" while it
@@ -396,7 +394,7 @@
   [style len]
   (if (= :all-on style)
     "Lights every row on every step"
-    (str "Replaces the grid with the first " len (if (= 1 len) " step" " steps") " of " (start-names style) " over these rows")))
+    (str "Replaces the grid with the first " (text/count-text len "step" "steps") " of " (start-names style) " over these rows")))
 
 (defn- small-button [id text tooltip on-action & {:keys [selected? disable]}]
   (cond-> {:fx/type :button

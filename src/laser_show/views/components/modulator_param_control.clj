@@ -34,12 +34,14 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
-            [laser-show.views.components.parameter-controls :as param-controls]))
+            [laser-show.views.components.parameter-controls :as param-controls]
+            [laser-show.views.components.text :as text]))
 
 
 ;; UI Components
@@ -138,7 +140,10 @@
    Props:
    - :param-def - Parameter definition map with :key, :label, :min, :max,
      :default and :type (:float or :int)
-   - :current-value - Current value for this parameter
+   - :current-value - Current value for this parameter. What the controls
+     show is a fallback chain: current-value while it is a finite number (a
+     saved one can be NaN, an infinity or text), else the param's :default,
+     else 0.0
    - :on-change-event - Event template for slider value changes (receives :mod-param-key)
    - :on-text-event - Event template for the text field (receives
      :mod-param-key, :mod-text-field? true, its bounds and the typed :text:
@@ -146,10 +151,7 @@
   [{:keys [param-def current-value on-change-event on-text-event]}]
   (let [{:keys [key label min max default type]} param-def
         is-int? (= :int type)
-        ;; Handle invalid values defensively - only use current-value if it's a number
-        value (if (number? current-value)
-                current-value
-                (or default 0.0))
+        value (or (cue-timing/finite current-value) default 0.0)
         ;; Always ensure text event has the text field marker
         base-text-event (or on-text-event on-change-event)
         text-event (assoc base-text-event :mod-text-field? true)]
@@ -229,9 +231,7 @@
 (defn- number-list-text
   "A palette as it is typed: \"200 215 320\"."
   [values]
-  (str/join " " (map (fn [v] (let [d (double v)]
-                               (if (== d (Math/rint d)) (str (long d)) (str d))))
-                     values)))
+  (str/join " " (map (fn [v] (str (or (text/whole-long v) (double v)))) values)))
 
 (defn- modulator-param-number-list
   "Text field for a list of numbers (the Step's palette), typed as \"200 215
@@ -607,7 +607,7 @@
         n (count choices)]
     (cond
       (keyword? s) s
-      (and (number? s) (pos? n)) (nth (vec choices) (max 0 (min (dec n) (long (Math/floor (+ (double s) 1e-9))))))
+      (and (cue-timing/finite s) (pos? n)) (nth (vec choices) (long (Math/clamp (Math/floor (+ (double s) 1e-9)) 0.0 (double (dec n)))))
       :else default)))
 
 (defn index-spec
