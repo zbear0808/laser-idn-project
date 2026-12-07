@@ -119,6 +119,11 @@ jobs:
   #   clj -M:test-ui:<platform>:test-ui-headless --list -i :os-specific
   # The limits leave room for a slow day, macOS's for the nightly whole
   # suite, and still stop a hang.
+  # `time_scale` (LASER_SHOW_TEST_TIME_SCALE, ui_test/testfx.clj
+  # time-scale) stretches every UI wait's timeout, and a test's own margin
+  # through ui/scaled-ms, never a threshold the app uses: 4 on macOS, whose
+  # runner is the slowest. A passing test takes no longer; a failing wait
+  # takes 12 s rather than 3 s to say so.
   # More shards: add to `shard` and change `shards` to match. GitHub's free
   # plan runs at most 5 macOS jobs at once, across all of an account's repos.
   # `skip`: tests tagged with it fail on this OS's runner for a reason the
@@ -141,6 +146,7 @@ jobs:
             timeout: 40
             skip: ':flaky-mac'
             only: ':os-specific'
+            time_scale: 4
           - platform: win
             label: Windows
             os: windows-latest
@@ -191,6 +197,8 @@ jobs:
           ${{ runner.os }}-clojure-test-ui${{ matrix.platform == 'linux' && matrix.shard == 1 && '-dev' || '' }}-
 
     - name: Run headless UI tests
+      env:
+        LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale || 1 }}
       run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' --shard '${{ matrix.shard }}/${{ matrix.shards }}' -e '${{ matrix.skip }}' ${{ (matrix.only && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && format('-i ''{0}''', matrix.only) || '' }}
 
     # The add-on loader's tests (output drivers D3) on macOS and Windows too,
