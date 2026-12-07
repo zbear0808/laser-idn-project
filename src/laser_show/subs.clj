@@ -2795,15 +2795,10 @@
    {:reason :no-bpm}, {:reason :bad-start}, {:reason :empty} or {:reason
    :overlap :with :range}), for the TC column's ⚠ and the inspector; nil
    when it can, or when there is no such show. A show that already follows
-   gets only a :bad-start: every edit keeps TS-6 for it (it is turned off
-   otherwise), but a start that can't be read comes from a file, and leaves
-   it dark."
+   gets the same check: an edit keeps TS-6 for it, but a file can leave it
+   with any of these, and dark."
   [context show-id]
-  (let [library (fx/sub-val context get-in [:chains :shows])
-        show (get library show-id)]
-    (if (= :mtc (:timeline/chase show))
-      (when (nil? (shows/tc-start show)) {:reason :bad-start})
-      (shows/timecode-problem library show-id))))
+  (shows/timecode-problem (fx/sub-val context get-in [:chains :shows]) show-id))
 
 (defn- driving-deck
   [state]
