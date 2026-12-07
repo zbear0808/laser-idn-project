@@ -17,6 +17,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -245,7 +246,7 @@
         (.fillText gc "Add a track to get started" (/ width 2.0) (/ (+ height (:ruler-h m)) 2.0)))
 
     (empty? (:items cue))
-    (let [r (or (first (filter #(= :track (:kind %)) rows)) (first rows))]
+    (let [r (or (u/seek #(= :track (:kind %)) rows) (first rows))]
       (.setTextAlign gc TextAlignment/LEFT)
       (.fillText gc (str "Click or drag a preset from the browser to add it (cursor at bar "
                          (bar-beat-sub (or cursor-beat 0.0)) ")")
@@ -257,7 +258,7 @@
   [^GraphicsContext gc {:keys [rows view]} preview width height]
   (when preview
     (let [ruler-h (:ruler-h m)
-          row-by-id (fn [id] (some #(when (= id (:id %)) %) rows))]
+          row-by-id (fn [id] (u/seek #(= id (:id %)) rows))]
       (.save gc)
       (.beginPath gc)
       (.rect gc 0 ruler-h width (- height ruler-h))

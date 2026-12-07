@@ -19,6 +19,7 @@
      zone_maps_panel.clj)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
@@ -102,14 +103,14 @@
                  :content {:fx/type :v-box
                            :spacing 4
                            :padding 4
-                           :children (vec (concat (map item (of-kind :all :auto))
+                           :children (u/concatv (map item (of-kind :all :auto))
                                                   (when (seq lasers) (cons (section-header "LASERS") (map item lasers)))
                                                   [(section-header "YOUR GROUPS")]
                                                   (if (seq yours)
                                                     (map item yours)
                                                     [{:fx/type :label
                                                       :text "None yet: + makes one"
-                                                      :style-class ["label-hint"]}])))}}]}))
+                                                      :style-class ["label-hint"]}]))}}]}))
 
 
 ;; The middle: the group's lasers

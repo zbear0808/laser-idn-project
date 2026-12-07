@@ -132,17 +132,17 @@
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
                        :root content}
                 on-key (assoc :on-key-pressed on-key))]
-    (cond-> {:fx/type :stage
-             :showing (fx/sub-ctx context subs/dialog-open? dialog-id)
-             :title title
-             :modality modality
-             :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
-             :scene (if (= :none modality) (key-triggers/wrap-scene scene claimed-keys) scene)}
-      (some? resizable) (assoc :resizable resizable)
-      width (assoc :width width)
-      height (assoc :height height)
-      min-width (assoc :min-width min-width)
-      min-height (assoc :min-height min-height))))
+    (u/assoc-some {:fx/type :stage
+                   :showing (fx/sub-ctx context subs/dialog-open? dialog-id)
+                   :title title
+                   :modality modality
+                   :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
+                   :scene (if (= :none modality) (key-triggers/wrap-scene scene claimed-keys) scene)}
+                  :resizable resizable
+                  :width width
+                  :height height
+                  :min-width min-width
+                  :min-height min-height)))
 
 
 (defn fit-window-to-content!

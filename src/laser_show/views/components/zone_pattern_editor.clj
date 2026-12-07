@@ -15,6 +15,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
@@ -188,7 +189,7 @@
   [style step-on]
   (let [any? (not (some #{style} zone-patterns/styles))
         lit? (or any? (contains? zone-remap/lit-styles style))]
-    (vec (concat [:style :follow-pads?]
+    (u/concatv [:style :follow-pads?]
                  (when-not (= :steps style) [:zones])
                  (when (or any? (= :steps style)) [:steps])
                  (when lit? [:source])
@@ -197,7 +198,7 @@
                  [:offset]
                  (when (or any? (= :chase style)) [:path])
                  (when (or any? (#{:chase :ping-pong :random} style)) [:width])
-                 (when (or any? (= :random style)) [:seed])))))
+                 (when (or any? (= :random style)) [:seed]))))
 
 (defn lane-mode
   "How the Zones row picks the lane: Swap's two places (:pair), else a list."
@@ -282,7 +283,7 @@
    :id (str "zone-pattern-row-" (name k))
    :spacing 10
    :alignment :top-left
-   :children (vec (remove nil? children))})
+   :children (filterv some? children)})
 
 (def ^:private line-height
   "A control's first line: a combo box's height."

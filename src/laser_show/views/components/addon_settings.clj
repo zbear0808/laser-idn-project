@@ -5,6 +5,7 @@
    (it loads at the next start), Install add-on… and Open add-ons folder.
    Add-ons load only at startup, so nothing here loads or unloads one."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]))
 
@@ -116,9 +117,9 @@
       {:fx/type :v-box
        :spacing 4
        :children (if (or (seq rows) (seq pending))
-                   (into (vec (map-indexed (fn [i row]
+                   (into (u/mapv-indexed (fn [i row]
                                              (assoc row :fx/type addon-row :fx/key [:addon i] :id (str "addon-row-" i)))
-                                           rows))
+                                           rows)
                          (map-indexed (fn [i row]
                                         (assoc row :fx/type addon-row :fx/key [:pending i]
                                                :id (str "addon-pending-row-" i) :state :pending))

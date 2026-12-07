@@ -23,6 +23,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]
+            [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.safety-guard :as guard]
             [laser-show.subs :as subs]
@@ -262,7 +263,7 @@
    :text text
    :min-width :use-pref-size
    :style-class ["button-secondary"]
-   :items (vec (concat
+   :items (u/concatv
                 (for [{other :id other-name :name} others]
                   {:fx/type :menu-item
                    :text (or other-name (name other))
@@ -272,7 +273,7 @@
                    {:fx/type :menu-item
                     :text "Every other projector"
                     :on-action {:event/type :projectors/copy-safety :from projector-id
-                                :to (mapv :id others) :mirror? mirror?}}])))})
+                                :to (mapv :id others) :mirror? mirror?}}]))})
 
 (defn safety-section
   "The SAFETY ZONE section for projector-id. Its numbers can be edited, and

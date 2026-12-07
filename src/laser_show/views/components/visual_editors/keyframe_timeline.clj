@@ -305,8 +305,7 @@
                            (map (fn [[i kf]] [i (if (= i keyframe-idx) clamped-pos (:position kf))]))
                            (sort-by second)
                            (map first)
-                           (keep-indexed (fn [sorted-i i] (when (= i keyframe-idx) sorted-i)))
-                           first))]
+                           (u/index-where #(= % keyframe-idx))))]
         (when on-move
           (cond-> {:dispatch (assoc on-move
                                     :keyframe-idx keyframe-idx
