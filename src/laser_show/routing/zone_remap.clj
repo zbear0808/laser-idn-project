@@ -28,7 +28,8 @@
    lit style, :steps, whose lit places are data: step k lights steps[k mod
    L] of its :steps (L of them, each the refs lit on it; [] a rest), those
    in the lane. With no steps it is the identity."
-  (:require [laser-show.animation.frames :as frames]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frames :as frames]
             [laser-show.animation.pulses :as pulses]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -136,8 +137,14 @@
                 (distinct))
           refs)))
 
-(defn- clamp-width ^long [width n]
-  (max 1 (min (long n) (long (if (number? width) width 1)))))
+(defn- clamp-width
+  "width, from a show, as a whole number of places in 1..n (1 when n is
+   0), its fraction dropped: 1 unless it is a finite number, and n for one
+   too big for a long, which (long width) would throw on."
+  ^long [width n]
+  (let [n (long n)
+        w (double (or (cue-timing/finite width) 1.0))]
+    (max 1 (min n (long (Math/clamp w 1.0 (double (max 1 n))))))))
 
 (defn- window
   "width places of l from start, wrapping."
