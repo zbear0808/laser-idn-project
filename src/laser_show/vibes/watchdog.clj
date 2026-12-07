@@ -24,7 +24,8 @@
    report-interval-ms (show-time/due-reports, the runtime's :vibe-sent);
    engine/release asks again (stuck?) before it lets go, so a report that
    comes late, or twice, changes nothing."
-  (:require [laser-show.triggers.janitor :as janitor]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.triggers.janitor :as janitor]
             [laser-show.vibes.library :as library]))
 
 (def ^:private default-secs
@@ -33,10 +34,10 @@
 (defn limit-ms
   "How long a role may be held, in ms: [:config :vibes :settings
    :max-hold-secs], the default when the project has none or one that is no
-   positive number."
+   finite positive number."
   ^double [state]
-  (let [v (-> state :config :vibes :settings :max-hold-secs)]
-    (* 1000.0 (double (if (and (number? v) (pos? (double v))) v default-secs)))))
+  (let [v (cue-timing/finite (-> state :config :vibes :settings :max-hold-secs))]
+    (* 1000.0 (double (if (and v (pos? (double v))) v default-secs)))))
 
 (def ^:private pulse-roles [:hit :accent :flash])
 
