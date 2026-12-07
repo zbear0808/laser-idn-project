@@ -769,3 +769,5 @@ A read-only completeness audit of P1 and P2 against this plan (7 gaps, 1 user-vi
 
 **Tests**, focused: `show-clock-replay-test` (27), `model-test` (63), headless `ui-test.perform-test` (26), `open-sweep-test`, the docs test: green. Kondo clean at warning level. Nothing on the safety list was touched. Left: the integrator's full suites and sweeps; P3 waits for Q-P3 as before.
 
+
+**After the review (2026-12-05):** nit 9, `3774d2e1`: `auto-advance-and-blackout-dont-hand-the-look-back-test` also checks §8's "after the release, what was there before is there again" (the vibe's FX set off in the dark and the same cells on after it, their chains, the bed, F drawing); frames at one beat aren't compared, since BLACKOUT's restart with no session resets F's run (§16's note). Nit 10, `97fe6fab`: Back to show's lit text is `bg-base` on its orange (was white, about 2.2:1). The rest of that review is 02a §9.

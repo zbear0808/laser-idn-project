@@ -121,7 +121,7 @@ The clock keeps `(:recording runtime)` (**NEW**, in `show-time/!runtime`, `anima
 | started from a stop (an intent with `:at-global-beat G`, 02 §7.1) | the show reaches the punch-in: the cursor, or with Punch on the brace's start | the punch-in, at the moment the show was there (`now − (pos − punch-in) ÷ r`), so a run that starts just past it (02 §7.1's third row) still opens there |
 | started while the show plays or was paused | at once; with Punch on, when it is inside the brace | the show's beat at the Record event's t, or the brace's start |
 | on a show the clock chases | the chase plays it (a chase entry at the key, not `:stopped?`, `show_time.clj:252-295`) | its beat then |
-| after a boundary below | at once, unless the session stopped | the show's new beat, at the boundary's moment |
+| after a boundary below | at once, unless the session stopped; with Punch, only inside the brace, as the first pass (`punch-opens`) | the show's new beat, at the boundary's moment; with Punch, the brace's start when the show plays to it |
 
 At the opening, the clock fills in two things:
 - `:offsets`: each vibe cue run's own beats at the opening moment, its `:accumulated-beats` plus its `:phase-offset` (what `get-cue-timing-context` gives its modulators, `animation/cue_timing.clj:217-226`), less what it played since that moment. A voice open then gets this as its `:timeline/offset` in that pass (C-2), whether it was open when Record started or carried over a boundary. The phase offset counts: a vibe cue glides toward the global clock's phase (`:260-278`), 0.35 beats 8 beats after a start at global 63.4 (review probe 2), and a bed copied with `:accumulated-beats` alone would replay that far out of phase.
@@ -136,7 +136,7 @@ At the opening, the clock fills in two things:
 | loop wrap | the position went down, the tick before was inside the loop `[s e)`, and no restart or seek id is new | e, when the show crossed it: `m_prev + (e − p_prev) ÷ r` | `:wrap` | opens at s, at that moment, `:at-loop-start? true` |
 | a seek, Retrigger, Stop's `:restart`, another run at the key, or a position that went down any other way (a loop switched on, or moved, under the playhead: from 30 to 22.03 for `[16 24)`, review probe 3) | the run's `:seek-id` changed (`show_time.clj:177-181`), or the restart request's id did (`:144`) and its `:keep` isn't `:all`, or the run id did, or the position went down from outside the loop | the old position, at this tick | `:jump` | opens at the new position |
 | a CDJ or timecode jump | a chased position more than 0.05 beats from where its anchor puts it | same | `:jump` | same |
-| the session's `:stop` (Record again, Stop, pause) | `[:recording :session :stop]` | `beat(t)` of the stop | `:stop` | none: the session ends |
+| the session's `:stop` (Record again, Stop, pause) | `[:recording :session :stop]` | `beat(t)` of the stop; with Punch and the loop off, the brace's end if `beat(t)` is past it (the show passed it between two ticks), as `:punch-out` | `:stop` | none: the session ends |
 | Punch with the loop off | the position reaches the brace's end | the brace's end | `:punch-out` | none until Stop |
 | the chase stops playing it | no chase entry at the key, or `:stopped?` | the last position | `:paused` | opens when it plays again |
 
@@ -227,3 +227,24 @@ On `performance-recording/gaps` (base `69c04589`), macOS arm64, other agents' JV
 
 **The integrator's sweep.** `RECORD_FUZZ_SEEDS=200` on `f46d2dfa` failed seed 106: a FLASH dated 18 ms back, handled just after the loop's wrap, was written at the end of pass 1, and the walk's ledger wanted it at the start of pass 2. §3 rule 4 says pass 1, and the code was right: the shrunk steps fail the same with this file as it was before the quiet tick and before this branch, and on the old walk too, whose steps can reach the case. NEW `recording-test/a-late-input-before-a-wrap-lands-in-the-pass-it-was-played-in-test` pins rule 4 at a wrap. The ledger now places a press dated back before the open pass's start on the closed pass's side: after a wrap before the loop's end, after a jump (or within the wall clock's ±1 ms of the boundary) `:maybe` (`d1111074`). Invariant 4's floor is a clip every three seeds (`ae28355e`). Then `RECORD_FUZZ_SEEDS=200` green: 872 passes, 111 presses on the ledger, 126 clips on their cause's beat, 552 captures; `RECORD_S1_FUZZ_SEEDS=200` green. The full suites are the integrator's.
 
+
+## 9. As built after the review of the audit's fixes (2026-12-05 to 06)
+
+On `performance-recording/gaps`, macOS arm64, other agents' JVMs on the machine. The review of `69c04589..f46d2dfa` found 5 should-fix and 5 nits; all are fixed:
+
+| Finding | Commit | What |
+|---|---|---|
+| 1, 2, nit 6: Punch that records nothing; Punch on a chased show; a loop at `##Inf` | `43daf477` | The integrator's ruling (the owner may overrule, below): Record refuses with a notice, and starts no session, when the loop is off and playback (the cursor, or a playing or paused show's beat, read through a capture read: `record-reads-position?`) is at or past the brace's end, or the brace has no finite, positive length. A chased show ignores Punch. NEW `loop-brace` reads the brace through `cue-timing/finite` for Punch, the cursor rule and `loop-of` |
+| 3: a jump in a Punch session opened outside the brace | `086ba101` | NEW `punch-opens`, the one opening rule for a Punch session's passes, the first and every one after a jump (§4's table). `:punched?` goes; a seek back after the punch-out arms Punch again |
+| 3's sequel: Stop between the brace's end and the tick that would see it | `2b085a75` | the pass punches out at the brace's end (§4's table) |
+| 3, 4: Punch's rows and the walk's check | `43daf477`, `086ba101`, `8e10c09a` | `pass-boundaries-test` rows: a brace behind the cursor, zero-length or none (refused), Record while playing before and inside the brace, a count-in into it, the loop switched on mid-pass, a seek in and after a punch, the Stop above; `a-chased-show-ignores-punch-test`. Walk invariant 15 (02 §7.4) after every tick, its passes counted and floored at one every two seeds |
+| (the walk's reach, found by 17be67a9's longer walk) | `fa808557` | no log entry is stamped into a pass before one logged ahead of it (`:pass-floor`, §3 rule 4): RECORD_FUZZ seed 34's overlapping ACCENTs |
+| 5, nit 7: the walk's floors | `17be67a9` | the walk reaches more presses (a deleted track comes back, a BLACKOUT is released, 500 steps a seed); NEW floors for sessions a pause ended and Opens refused |
+| nit 8 | `e484dd0d` | the quiet-tick test routes fader 1, still; `clock-step`'s docstring names the count-in's beats |
+| nit 9, nit 10 | `3774d2e1`, `97fe6fab` | P1's (04 §16) |
+
+`58196b8e` merges master `3a4b5257` (the default show): `state.templates` is `test-support.starter` there, so `recording-walk-test`'s requires conflicted (both kept) and `recording-spans-test` now requires the starter too.
+
+**Tests**, focused, on `58196b8e` and after: `recording-test` 48 tests, 280 assertions (the Stop row red first on `3774d2e1`'s code: `[[1 [16.0 23.995] :stop false]]`); `recording-walk-test` at its default seeds (14 passes, 4 presses, 2 clips, 21 captures, 6 pause endings, 5 Opens, 2 Punch passes) and at `RECORD_FUZZ_SEEDS=40` (476 passes, 81 Punch passes, 10 of them punch-outs), green before and after the Stop fix; a punch-out moved 0.5 beats past the brace fails invariant 15 on 7 of the 40 seeds, but not at the default seeds, which reach no punch-out. With `recording-spans-test`, `recording-handlers-test`, `recording-property-test`, `show-time-test`, `show-clock-replay-test`, `replay-test`, `model-test`, `persistent-test`, `menu-file-handlers-test` and `open-sweep-test`: 356 tests, 12,728 assertions, green. Headless `ui-test.perform-test` green. Kondo clean at warning level. Nothing on the safety list changed.
+
+**Left:** the integrator's full unit and UI suites and `RECORD_FUZZ_SEEDS=200` on the merged tree. The default seeds reach no punch-out (the walk picks Punch on in about 1 step in 350, and S1 has no brace until its loop is toggled), so invariant 15 bites only in a sweep. For the owner: the refusal in finding 1 is the integrator's choice of the review's option (a); option (b), Live's silent punch with a notice at the end, is the other.
