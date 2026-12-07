@@ -6,7 +6,8 @@
    
    Note: handlers never set [:project :dirty?]. The event pipeline derives it
    (laser-show.events.handlers.history/wrap-dirty)."
-  (:require [laser-show.state.clipboard :as clipboard]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.state.clipboard :as clipboard]))
 
 
 (defn current-time-ms
@@ -35,7 +36,7 @@
 (defn finite-number?
   "Is v a number a numeric parameter can hold: not NaN or an infinity?"
   [v]
-  (and (number? v) (Double/isFinite (double v))))
+  (some? (cue-timing/finite v)))
 
 (defn parse-number-text
   "The number typed into a numeric field as text, or nil for text that isn't

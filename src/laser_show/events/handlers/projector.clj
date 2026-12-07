@@ -588,7 +588,7 @@
   [key value]
   (case key
     (:reduce-points? :dim?) (boolean? value)
-    (:min-fps :point-floor :dim-floor) (and (number? value) (Double/isFinite (double value)))
+    (:min-fps :point-floor :dim-floor) (h/finite-number? value)
     false))
 
 (defn- handle-projectors-set-fit
