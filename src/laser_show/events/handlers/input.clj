@@ -23,26 +23,18 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
+            [laser-show.input.status :as status]
             [laser-show.input.events :as input-events]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
-
-;; MIDI State Path Helper
-
-(defn- midi-path [& keys]
-  (into [:backend :input :midi] keys))
-
-(defn- osc-path [& keys]
-  (into [:backend :input :osc] keys))
-
 (defn- get-midi-state [state]
-  (get-in state (midi-path)))
+  (get-in state (status/midi-path)))
 
 (defn- get-osc-state [state]
-  (get-in state (osc-path)))
+  (get-in state (status/osc-path)))
 
 
 ;; Requests to the device worker
@@ -82,14 +74,14 @@
 (defn- handle-midi-enable
   "Enable MIDI input processing."
   [{:keys [state]}]
-  {:state (update-in state (midi-path) midi/enable)})
+  {:state (update-in state (status/midi-path) midi/enable)})
 
 (defn- handle-midi-disable
   "Disable MIDI input processing. The inputs' note-offs can't come in any
    more, so what their keys hold lets go (:trigger/retire, handlers/
    triggers.clj)."
   [{:keys [state]}]
-  {:state (update-in state (midi-path) midi/disable)
+  {:state (update-in state (status/midi-path) midi/disable)
    :dispatch {:event/type :trigger/retire :source :midi}})
 
 (defn- handle-midi-refresh-devices
@@ -106,7 +98,7 @@
   (if (latest? state :midi :list event)
     {:state (-> state
                 (answered :midi :list)
-                (assoc-in (midi-path :available-devices) (vec available-devices)))}
+                (assoc-in (status/midi-path :available-devices) (vec available-devices)))}
     {}))
 
 (defn- handle-midi-connect-device
@@ -132,7 +124,7 @@
   (if (latest? state :midi :connections event)
     (-> state
         (answered :midi :connections)
-        (assoc-in (midi-path :connected-devices) (set connected-devices))
+        (assoc-in (status/midi-path :connected-devices) (set connected-devices))
         (with-error error))
     {}))
 
@@ -161,7 +153,7 @@
   (if (latest? state :midi :connections event)
     {:state (-> state
                 (answered :midi :connections)
-                (assoc-in (midi-path :connected-devices) (set connected-devices)))
+                (assoc-in (status/midi-path :connected-devices) (set connected-devices)))
      :dispatch {:event/type :trigger/retire :source :midi}}
     {}))
 
@@ -171,7 +163,7 @@
   [{:keys [state channels]}]
   (let [midi-state (get-midi-state state)
         updated-midi (midi/set-channel-filter midi-state channels)]
-    {:state (assoc-in state (midi-path) updated-midi)}))
+    {:state (assoc-in state (status/midi-path) updated-midi)}))
 
 
 ;; OSC Event Handlers
@@ -180,13 +172,13 @@
 (defn- handle-osc-enable
   "Enable OSC input processing."
   [{:keys [state]}]
-  {:state (update-in state (osc-path) osc/enable)})
+  {:state (update-in state (status/osc-path) osc/enable)})
 
 (defn- handle-osc-disable
   "Disable OSC input processing. No release comes in any more, so what OSC
    keys hold lets go (:trigger/retire, handlers/triggers.clj)."
   [{:keys [state]}]
-  {:state (update-in state (osc-path) osc/disable)
+  {:state (update-in state (status/osc-path) osc/disable)
    :dispatch {:event/type :trigger/retire :source :osc}})
 
 (defn- handle-osc-start-server
@@ -196,7 +188,7 @@
   [{:keys [state]}]
   (let [[state id] (request state :osc :server)]
     {:state state
-     :input/osc-start {:request-id id :port (get-in state (osc-path :port) 9000)}}))
+     :input/osc-start {:request-id id :port (get-in state (status/osc-path :port) 9000)}}))
 
 (defn- handle-osc-started
   "The latest Start's result. Listening, the server lets its messages in:
@@ -213,10 +205,10 @@
           {:keys [listening-port] listening? :server-running?} (get-osc-state state)
           moved? (and listening? (some? listening-port) (not= listening-port port))]
       (if server-running?
-        (cond-> {:state (update-in state (osc-path) assoc
+        (cond-> {:state (update-in state (status/osc-path) assoc
                                    :server-running? true :listening-port port :enabled? true)}
           moved? (assoc :dispatch {:event/type :trigger/retire :source :osc}))
-        (assoc (h/show-notice (update-in state (osc-path) assoc
+        (assoc (h/show-notice (update-in state (status/osc-path) assoc
                                          :server-running? false :listening-port nil :enabled? false)
                               (or error (str "Could not listen for OSC on port " port))
                               :error)
@@ -229,7 +221,7 @@
    comes in, so what OSC keys hold lets go now (:trigger/retire)."
   [{:keys [state]}]
   (let [[state id] (request state :osc :server)]
-    {:state (assoc-in state (osc-path :enabled?) false)
+    {:state (assoc-in state (status/osc-path :enabled?) false)
      :input/osc-stop {:request-id id}
      :dispatch {:event/type :trigger/retire :source :osc}}))
 
@@ -239,7 +231,7 @@
   (if (latest? state :osc :server event)
     {:state (-> state
                 (answered :osc :server)
-                (update-in (osc-path) assoc :server-running? false :listening-port nil))}
+                (update-in (status/osc-path) assoc :server-running? false :listening-port nil))}
     {}))
 
 (defn- handle-osc-set-port
@@ -252,7 +244,7 @@
    (:listening-port, the device worker's answer)."
   [{:keys [state port]}]
   (if (and (int? port) (<= 1 port 65535))
-    {:state (assoc-in state (osc-path :port) port)}
+    {:state (assoc-in state (status/osc-path :port) port)}
     {}))
 
 (defn- handle-osc-remove-address-mapping
@@ -260,14 +252,14 @@
   [{:keys [state address]}]
   (let [osc-state (get-osc-state state)
         updated-osc (osc/remove-address-mapping osc-state address)]
-    {:state (assoc-in state (osc-path) updated-osc)}))
+    {:state (assoc-in state (status/osc-path) updated-osc)}))
 
 (defn- handle-osc-load-default-mappings
   "Load the default OSC address mappings."
   [{:keys [state]}]
   (let [osc-state (get-osc-state state)
         updated-osc (osc/load-default-mappings osc-state)]
-    {:state (assoc-in state (osc-path) updated-osc)}))
+    {:state (assoc-in state (status/osc-path) updated-osc)}))
 
 
 ;; Session input switches
