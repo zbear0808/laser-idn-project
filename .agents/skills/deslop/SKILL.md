@@ -36,7 +36,7 @@ These look like slop, but this repo requires them:
 - A catch that returns nil or sends a laser dark in the safety stage, routing or a driver. A failure goes dark.
 - A spec citation on a value (`; IDN-Stream §2.1: …`), and the `Safety-reviewed:` and `Oracle-change:` trailers.
 - Event maps in views where a closure looks shorter (`docs/STALE_CLOSURES.md`), and fine-grained subscriptions.
-- `or` as a real fallback chain, where the value may come from more than one source, such as a per-cue value, then the show's, then the app's. Name the chain in a docstring.
+- `or` as a real fallback chain, where the value may come from more than one source, such as a per-cue value, then the show's, then the app's. Name the chain in the docstring of the public fn it serves.
 
 ## Then
 

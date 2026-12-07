@@ -10,6 +10,18 @@
 - The strip touched 543 files and deleted about 20,700 lines. Every rewritten file reads as the same code (the tool's `same-code?`), and `--check` finds nothing.
 - The spec citations kept are in `idn/stream.clj`, `idn/hello.clj`, `idn/driver.clj` and `events/handlers/input_mapper.clj`: the IDN-Stream and IDN-Hello sections, and MIDI 1.0's Channel Mode Messages. Two spec docstrings on private defs (`hello.clj`'s struct sizes) became citation comments.
 - `common/util.clj`'s dead `#_` form is deleted, and `->map`'s docstring moved to where `doc` sees it.
+- The plan differed from what was built in these ways:
+  - The tool is a namespace, not `scripts/strip_comments.clj`.
+  - `temporary` isn't in the excuse regex, because "temporary file" is legitimate.
+  - Planning-guide rule 11 and `plan_links.clj` stay, because about 200 plan links remain in public docstrings.
+  - §7's "a section header goes" is relaxed: a header over a block of spec constants may cite their section, which matches the owner's first ask ("comments that mention the exact parts of the documentation it implements").
+- Review round 1 (2026-12-07) found these, now fixed:
+  - Private vars' `:doc` metadata (36) now goes too.
+  - `same-code?` now compares metadata and tells vectors from lists.
+  - A kept citation can't hold excuse text.
+  - A `\(` character literal isn't joined to the next line.
+  - A blank line just inside a bracket goes.
+  - `dev/cljfx/dev/help.clj`'s provenance is a comment by its dependency in `deps.edn`.
 - The rules changed: `AGENTS.md` Comments, `deslop` items 1, 2 and Keep, `clojure-practice` §4, and the CI step "Excuse comments cite a plan" is deleted.
 
 Next is the gate: the unit suite locally, then the unit, UI and dev-mode suites in CI on the branch, then the land (the `integrate` skill). After the land, delete this plan (rule 11). The code links to it point at AGENTS.md instead.

@@ -13,7 +13,7 @@
 ## 1. Current behaviour (file:line)
 
 ### 1.1 Comments (*Ran*: a scratch line scan using § 7's rules)
-- AGENTS.md:70 bans section-header and history comments in new code. Only excuse comments are gated: `.github/workflows/build-and-test.yml:76-92` greps `src/` and prints an `::error` for each hit, even when kondo failed.
+- (At `70b87435`; since superseded by the comment cleanup, which deleted this CI step.) AGENTS.md:70 bans section-header and history comments in new code. Only excuse comments are gated: `.github/workflows/build-and-test.yml:76-92` greps `src/` and prints an `::error` for each hit, even when kondo failed.
 - Two per-file ratchets fail a file that is over or under its count: colour literals (`colour_literals_test.clj:212-214` against `test-resources/colour-literal-baseline.edn`, with its report at `:183-206`) and reflection (`test/laser_show/reflection_check.clj:28`, `:77-86`). Nothing counts headers.
 
 | Header lines | rules | titles in rules | `;;;` titles | bare titles | lines | files (of) |

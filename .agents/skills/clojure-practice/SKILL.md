@@ -51,7 +51,7 @@ Mechanical checks only: kondo and `laser-show.comments-test` do the rest. Run it
   ```
 
   Propose one alias each: the last segment, or the last two joined when that is ambiguous.
-- **Printing:** `println` or `prn` in `src/` outside `experiments/` and `(comment …)`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
+- **Printing:** `println` or `prn` in `src/` outside `experiments/`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
 - A rule the codebase departs from consistently is one finding, a decision (change the code or the rule), not one per site.
 - Report each as `file:line — rule — note`. Fix only when asked: the mechanical fixes in one commit, each structural one in its own.
 
