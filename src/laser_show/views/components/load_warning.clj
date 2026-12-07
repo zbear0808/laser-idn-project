@@ -6,7 +6,8 @@
    (output-runtime/status :load) and the show clock's (:cue-warnings)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.subs :as subs]))
+            [laser-show.subs :as subs]
+            [laser-show.views.components.text :as text]))
 
 (defn grouped
   "n with a comma between thousands (\"25,000\"), whatever the machine's
@@ -97,7 +98,7 @@
   "25000 as \"25\", 27500 as \"27.5\"."
   [scan-rate]
   (let [k (/ (double scan-rate) 1000.0)]
-    (if (== k (Math/rint k)) (str (long k)) (str k))))
+    (str (or (text/whole-long k) k))))
 
 (defn- decimate-advice
   "What the line and the tooltip say when the laser's Decimate keeps the

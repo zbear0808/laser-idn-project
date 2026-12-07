@@ -20,6 +20,8 @@
   (is (= 468.75 (show-sync/beat-ms 128.0)))
   (is (nil? (show-sync/beat-ms nil)))
   (is (nil? (show-sync/beat-ms 0)))
+  (is (nil? (show-sync/beat-ms ##Inf)) "review 04 A3: a locked bpm of ##Inf is no lock")
+  (is (nil? (show-sync/beat-ms ##NaN)))
   (is (= {:event/type :timeline/apply-op :show-id :s :op {:op :nudge-alignment :ms -10.0}}
          (show-sync/nudge-event :s -10.0)))
   (is (= {:event/type :shows/set-sync :show-ids #{:s} :sync :djlink} (show-sync/set-sync-event :s :djlink))))

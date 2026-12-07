@@ -25,6 +25,7 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
@@ -89,18 +90,15 @@
    the grid steps on the beat at a whole number of steps a beat; none
    otherwise, and none before the first step."
   [{:keys [rate offset step-on]} len]
-  (let [rate (when (number? rate) (double rate))
-        offset (if (number? offset) (double offset) 0.0)]
-    (if (and rate (pos? rate) (== rate (Math/rint rate)) (== offset (Math/rint offset))
-             (= :clock (or step-on :clock)))
-      (let [r (long rate)
-            o (long offset)]
-        (into {} (keep (fn [k]
-                         (let [d (- k o)]
-                           (cond
-                             (zero? (mod d (* 4 r))) [k :bar]
-                             (zero? (mod d r)) [k :beat]))))
-              (range 1 len)))
+  (let [r (text/whole-long rate)
+        o (if (number? offset) (text/whole-long offset) 0)]
+    (if (and r o (pos? r) (= :clock (or step-on :clock)))
+      (into {} (keep (fn [k]
+                       (let [d (- k o)]
+                         (cond
+                           (zero? (mod d (* 4 r))) [k :bar]
+                           (zero? (mod d r)) [k :beat]))))
+            (range 1 len))
       {})))
 
 

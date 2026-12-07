@@ -83,3 +83,8 @@
         (is (= "⚠ ~830 points: about 14 fps on Laser C (27.5 kpps). Laser C's Decimate keeps ~830 points: set its scan rate to 27 kpps and raise its target fps to 23, or lower Laser C's minimum."
                (lw/cue-line-text (assoc w :scan-rate 27500 :min-fps 22 :decimate {:kpps 27 :fps 23})))
             "both")))))
+
+(deftest kpps-text-test
+  (is (= "25" (#'lw/kpps 25000)))
+  (is (= "27.5" (#'lw/kpps 27500)))
+  (is (= "Infinity" (#'lw/kpps ##Inf)) "a scan rate a long can't hold reads as a fraction, no throw"))

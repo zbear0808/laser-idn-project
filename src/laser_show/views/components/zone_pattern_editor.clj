@@ -25,7 +25,8 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
-            [laser-show.views.components.parameter-controls :as param-controls])
+            [laser-show.views.components.parameter-controls :as param-controls]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene.control Labeled]))
 
 
@@ -50,10 +51,9 @@
   (let [s (:step-on params)] (if (keyword? s) s :clock)))
 
 (defn- number-text [x]
-  (let [x (double x)]
-    (if (== x (Math/rint x))
-      (str (long x))
-      (str/replace (format "%.2f" x) #"0$" ""))))
+  (if-let [n (text/whole-long x)]
+    (str n)
+    (str/replace (format "%.2f" (double x)) #"0$" "")))
 
 (def ^:private press-words
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "vibe change" :any "HIT, ACCENT or FLASH"

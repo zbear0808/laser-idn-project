@@ -34,12 +34,14 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
-            [laser-show.views.components.parameter-controls :as param-controls]))
+            [laser-show.views.components.parameter-controls :as param-controls]
+            [laser-show.views.components.text :as text]))
 
 
 ;; UI Components
@@ -229,9 +231,7 @@
 (defn- number-list-text
   "A palette as it is typed: \"200 215 320\"."
   [values]
-  (str/join " " (map (fn [v] (let [d (double v)]
-                               (if (== d (Math/rint d)) (str (long d)) (str d))))
-                     values)))
+  (str/join " " (map (fn [v] (str (or (text/whole-long v) (double v)))) values)))
 
 (defn- modulator-param-number-list
   "Text field for a list of numbers (the Step's palette), typed as \"200 215
@@ -607,7 +607,7 @@
         n (count choices)]
     (cond
       (keyword? s) s
-      (and (number? s) (pos? n)) (nth (vec choices) (max 0 (min (dec n) (long (Math/floor (+ (double s) 1e-9))))))
+      (and (cue-timing/finite s) (pos? n)) (nth (vec choices) (long (Math/clamp (Math/floor (+ (double s) 1e-9)) 0.0 (double (dec n)))))
       :else default)))
 
 (defn index-spec
