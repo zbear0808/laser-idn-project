@@ -33,3 +33,28 @@
     (is (= [4.0 "4"] (hr-views-slider-shows {:type :int :default 4} ##NaN)))
     (is (= [4.0 "4"] (hr-views-slider-shows {:type :int :default 4} ##-Inf)))
     (is (= [0.0 "0"] (hr-views-slider-shows {:type :int} ##Inf)) "no default: 0")))
+
+(defn- hf-status-static-field-text
+  [param-spec value]
+  (let [desc (mod-param/modulator-param-control
+              {:param-key :p
+               :param-spec (merge {:min 0.0 :max 10.0 :default 1} param-spec)
+               :current-value value
+               :on-change-event {:event/type :chain/update-param}
+               :modulator-event-base {:event/type :x}})]
+    (get-in desc [:children 0 :children 2 :children 1 :text])))
+
+(deftest an-int-field-past-the-long-range-doesnt-throw-test
+  (testing "QH7: inside the long range, the whole part as today"
+    (is (= [2.5 "2"] (hr-views-slider-shows {:type :int :default 1} 2.5)))
+    (is (= [-2.5 "-2"] (hr-views-slider-shows {:type :int :default 1} -2.5)))
+    (is (= "2" (hf-status-static-field-text {:type :int} 2.5)))
+    (is (= "3000000000" (hf-status-static-field-text {:type :int} 3e9)) "past the int range, inside the long's"))
+  (testing "QH7: past it, the value as a number, no throw"
+    (is (= [1e19 "1.0E19"] (hr-views-slider-shows {:type :int :default 1} 1e19)))
+    (is (= [-1e19 "-1.0E19"] (hr-views-slider-shows {:type :int :default 1} -1e19)))
+    (is (= "1.0E19" (hf-status-static-field-text {:type :int} 1e19)))
+    (is (= "Infinity" (hf-status-static-field-text {:type :int} ##Inf)))
+    (is (= "-Infinity" (hf-status-static-field-text {:type :int} ##-Inf)))
+    (is (= "NaN" (hf-status-static-field-text {:type :int} ##NaN))))
+  (is (= "2.50" (hf-status-static-field-text {:type :float} 2.5)) "a :float field as it was"))
