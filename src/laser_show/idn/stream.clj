@@ -386,8 +386,7 @@
     (write-service-config-tags! buf padded-tags)
     (write-frame-chunk-header! buf chunk-flags duration-us)
 
-    (doseq [point points]
-      (write-point! buf point output-config))
+    (run! #(write-point! buf % output-config) points)
 
     (let [result (byte-array total-size)]
       (.position buf 0)
@@ -423,8 +422,7 @@
                                    CHUNK_TYPE_FRAME_SAMPLES timestamp-us false)
     (write-frame-chunk-header! buf chunk-flags duration-us)
 
-    (doseq [point points]
-      (write-point! buf point output-config))
+    (run! #(write-point! buf % output-config) points)
 
     (let [result (byte-array total-size)]
       (.position buf 0)
