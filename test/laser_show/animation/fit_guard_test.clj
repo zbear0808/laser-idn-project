@@ -22,11 +22,7 @@
     (is (= fg/defaults (fg/settings {:min-fps ##Inf})))
     (is (= fg/defaults (fg/settings "not a map")))))
 
-
-;; Frames
-
 (defn- lit-circle
-  "n lit points round a circle (white): no corner once n is 9 or more."
   [n]
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))
         (range n)))
@@ -36,7 +32,6 @@
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
 (defn- line
-  "n lit points along x from x0, step dx, at y."
   [n x0 dx y]
   (mapv #(lit (+ x0 (* % dx)) y) (range n)))
 
@@ -44,9 +39,6 @@
   (fg/guard frame scan-rate (fg/settings fit)))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-6))
-
-
-;; The budget and the guard on the spec's table (05 §8)
 
 (deftest under-budget-is-the-same-frame-test
   (let [frame (lit-circle 1000)
@@ -99,13 +91,7 @@
       (is (< 23.0 (:guard-fps fit) 23.01))
       (is (false? (:low? (fg/smooth nil fit))) "with the ceiling's 1,305 it would read 22.99, low"))))
 
-
-;; What thinning keeps
-
 (def ^:private keeper-frame
-  "Two lit runs. Kept: 0 (dark), 1 (a run's start), 3 and 4 (a dwell: one
-   place twice), 6 (a 90° corner), 9 (a run's end), 10 and 11 (dark), 12 and
-   14 (the second run's ends). Removable: 2, 5, 7, 8 and 13."
   [(dark 0.0 0.0)
    (lit 0.0 0.0) (lit 0.1 0.0) (lit 0.2 0.0) (lit 0.2 0.0) (lit 0.3 0.0) (lit 0.4 0.0)
    (lit 0.4 0.1) (lit 0.4 0.2) (lit 0.4 0.3)
@@ -197,9 +183,6 @@
         (is (= 3000 (count out)))
         (is (close? 50.0 (:dim-pct fit)))))))
 
-
-;; The record as the card shows it
-
 (defn- record [guard-fps & {:keys [dark? min-fps] :or {min-fps 20}}]
   (cond-> {:points-in 1500 :points 1500 :budget 1250 :min-fps min-fps :scan-rate 25000
            :est-fps guard-fps :guard-fps guard-fps :reduced-pct 0.0 :dim-pct 0.0}
@@ -286,15 +269,7 @@
           dark (fg/drawn (record 8.3 :dark? true))]
       (is (= 833 (:effect-points (fg/smooth (fg/smooth nil lit) dark)))))))
 
-
-;; Seeded properties (invariant 6)
-
 (defn- random-frame
-  "A frame of runs, dark points between them and after the last: lit
-   stretches that are straight, round, zigzag (corners) or each place twice
-   (dwells); dark stretches of up to 2 points, or now and then up to 11; and
-   now and then a point of an odd colour: 5e-7 (under blanked?'s 1e-6, so
-   dark), NaN in one channel (lit by the other two) or in all three (dark)."
   [^java.util.Random rng]
   (let [gap (fn [] (vec (repeatedly (.nextInt rng (if (zero? (.nextInt rng 5)) 12 3))
                                     #(dark (- (.nextDouble rng) 0.5) (- (.nextDouble rng) 0.5)))))
@@ -321,7 +296,6 @@
     (into (into [] cat runs) (gap))))
 
 (defn- subsequence?
-  "Are ys, by (k point), in xs, in order?"
   [xs ys k]
   (loop [i 0 j 0]
     (cond
@@ -371,18 +345,11 @@
             (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
               (is (= low? (:low? (fg/smooth prev fit))) "a frame with no lit point never sets or clears low"))))))))
 
-
-;; Thinning as it was before its indexes were primitive (plans/2026-12-04-frame-copying)
-
 (defn- lit-as-before?
-  "Not t/blanked? as 8b3f8bac had it: a channel at 1e-6 or more."
   [p]
   (or (>= (p 2) 1e-6) (>= (p 3) 1e-6) (>= (p 4) 1e-6)))
 
 (defn- mask-as-before
-  "fit-guard/keep-mask as 8b3f8bac had it: each point and its neighbours
-   read by index, with its same-place? (1e-6) and corner? (cos 45° as
-   0.7071)."
   [frame]
   (let [frame (vec frame)
         n (count frame)
@@ -414,9 +381,6 @@
     mask))
 
 (defn- thinned-as-before
-  "fit-guard/thin as 8b3f8bac had it, boxed indexes and all, its mask
-   (mask-as-before) and lit test (lit-as-before?) too: what the primitive
-   one must still give."
   [frame k]
   (let [frame (vec frame)
         mask (mask-as-before frame)

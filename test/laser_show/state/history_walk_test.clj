@@ -40,23 +40,12 @@
 (def ^:private rounds 25)
 
 (def ^:private rig-path
-  "Never written: the effects are only looked at."
   (str (System/getProperty "java.io.tmpdir") "/history-walk-test/rig.edn"))
 
 (def ^:private balcony
-  "A group only the rig's copy defines (reactivity plan 23)."
   {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
 
-
-;; Running events
-
 (defn- run
-  "state after event at t through the real pipeline, and each event it
-   dispatches inline. Other effects (the rig writer, the OS clipboard, the
-   wake-ups) aren't run, but each must be one events/effects registers: in
-   the app cljfx's wrap-effects throws for any other, and so does this, so
-   the walk fails on it with its steps (improvement review 2026-12-03, 02
-   Q3)."
   [state event t]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
         s (or (:state effects) state)]
@@ -80,8 +69,6 @@
               (assoc-in [:chains :effect-chains] {[0 3] {:items [{:effect-id :scale}] :active? false}
                                                   [1 3] {:items [{:effect-id :hue-shift}] :active? false}})
               (update :rig-file assoc :path rig-path :group-copy {:group-balcony balcony})
-              ;; The copy as the pipeline keeps it: every listed group's
-              ;; definition, the show's over the rig's
               (rig-file/with-group-copy))
         s (reduce (fn [s [e t]] (run s e t))
                   s
@@ -92,8 +79,6 @@
         (history/mark-clean))))
 
 (deftest every-effect-key-is-registered-test
-  ;; run checks it for every event of every step of the walk below; here,
-  ;; that it does
   (let [handle timing/handle]
     (with-redefs [timing/handle (fn [event]
                                   (cond-> (handle event)
@@ -102,9 +87,6 @@
                             (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1)))))
   (is (= 99.0 (get-in (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1) [:timing :bpm]))
       "the registered ones pass"))
-
-
-;; What the state offers to edit
 
 (defn- one-of [^SplittableRandom rng xs] (when (seq xs) (nth (vec xs) (.nextInt rng (count xs)))))
 
@@ -116,14 +98,12 @@
 (defn- custom-maps [state] (sort (keys (:zone-maps state))))
 
 (defn- group-ids
-  "The custom groups a projector can be in: the show's and the rig-only one."
   [state]
   (sort (into #{:group-balcony} (keys (:zone-groups state)))))
 
 (defn- any-cell [^SplittableRandom rng] [(.nextInt rng 8) (.nextInt rng 4)])
 
 (defn- preset-item
-  "[cell index item] of a preset in a cue cell, or nil."
   [rng state]
   (one-of rng (for [cell (cue-cells state)
                     [i item] (map-indexed vector (get-in state [:chains :cue-chains cell :items]))
@@ -131,14 +111,11 @@
                 [cell i item])))
 
 (defn- edit-events
-  "Undoable edits, each (fn [rng state] event), nil when the state has
-   nothing for it."
   []
   (let [cell-event (fn [type] (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
                                                 {:event/type type :col c :row r})))
         target #(one-of % [:all :left :right :graphics :crowd :zone/a [:graphics :zone/b] :inherit nil])]
-    [;; The grid
-     (cell-event :grid/clear-cell)
+    [(cell-event :grid/clear-cell)
      (fn [rng state] (when-let [[fc fr] (one-of rng (cue-cells state))]
                        (let [[tc tr] (any-cell rng)]
                          {:event/type :grid/move-cell :from-col fc :from-row fr :to-col tc :to-row tr})))
@@ -154,7 +131,6 @@
      (fn [^SplittableRandom rng state] (when-let [[[c r] i] (preset-item rng state)]
                                          {:event/type :chain/update-param :domain :cue-chains :entity-key [c r]
                                           :effect-path [i] :param-key :red :value (one-of rng [0.0 0.5 1.0])}))
-     ;; The effects grid
      (fn [rng state] (when-let [[c r] (one-of rng (effect-cells state))] {:event/type :effects/clear-cell :col c :row r}))
      (fn [rng state] (when-let [[fc fr] (one-of rng (effect-cells state))]
                        (let [[tc tr] (any-cell rng)]
@@ -162,7 +138,6 @@
      (fn [rng _] (let [[c r] (any-cell rng)]
                    {:event/type :effect-chain/add-effect-from-bank :col c :row r
                     :item-id (one-of rng [:scale :rotation :hue-shift :intensity])}))
-     ;; Projectors, virtual projectors and their groups: the rig
      (fn [^SplittableRandom rng state] (when-let [p (one-of rng (projector-ids state))]
                                          {:event/type :projectors/set-enabled :projector-id p :enabled? (.nextBoolean rng)}))
      (fn [rng state] (when-let [p (one-of rng (projector-ids state))]
@@ -187,7 +162,6 @@
      (fn [rng _] {:event/type :rig/set-split-width :split-width (one-of rng [0.5 0.6 0.75 1.0])})
      (fn [rng state] (let [[a b] [(one-of rng (projector-ids state)) (one-of rng (projector-ids state))]]
                        (when (and a b) {:event/type :rig/move-projector :projector-id a :target b :side (one-of rng [:before :after])})))
-     ;; Zone groups, zones, zone maps
      (fn [rng _] {:event/type :zone-groups/create-new :name (one-of rng ["Beams" "Balcony" "Floor"]) :color "#336699"})
      (fn [rng state] (when-let [g (one-of rng (keys (:zone-groups state)))]
                        {:event/type :zone-groups/save-edit :group-id g :name (one-of rng ["Gfx" "Stage" "Crowd"])
@@ -199,7 +173,6 @@
      (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/rename :map m :name (one-of rng ["Sides" "Wide"])}))
      (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/add-lane :map m}))
      (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/delete :map m}))
-     ;; Shows and their timelines
      (fn [rng _] {:event/type :shows/create :title (one-of rng ["Encore" "Warm-up"])})
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/duplicate :show-ids [id]}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/delete :show-ids [id]}))
@@ -214,7 +187,6 @@
                                          {:op :add-clip :preset-id :circle :start 0.0 :length 4.0}
                                          {:op :set-loop :enabled? true :start 0.0 :duration 4.0}
                                          {:op :set-chase :source :mtc} {:op :set-chase :source nil}])}))
-     ;; Vibes
      (fn [_ _] {:event/type :vibe/add})
      (fn [rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/duplicate :vibe v}))
      (fn [rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/remove :vibe v}))
@@ -225,7 +197,6 @@
                        {:event/type :vibe/toggle-cell :vibe v :slot (one-of rng [:hit :accent :bed]) :cell (one-of rng (cue-cells state))}))]))
 
 (defn- ui-events
-  "Events that aren't undoable and change nothing of the document."
   []
   [(fn [rng _] {:event/type :ui/set-active-tab :tab-id (one-of rng [:grid :effects :projectors :shows])})
    (fn [rng _] (let [[c r] (any-cell rng)] {:event/type :grid/select-cell :col c :row r}))
@@ -235,8 +206,6 @@
    (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :timeline/set-cursor-beat :show-id id :beat 2.0}))])
 
 (defn- live-events
-  "Events that aren't undoable but change the document's live parts or
-   prefs."
   []
   [(fn [rng _] {:event/type :timing/set-bpm :bpm (one-of rng [100.0 128.0 140.0])})
    (fn [rng state] (when-let [[c r] (one-of rng (effect-cells state))] {:event/type :effects/toggle-cell :col c :row r}))
@@ -252,18 +221,8 @@
     (vec v)))
 
 (defn- pick
-  "An event from one of fs, tried in a random order until one has one."
   [^SplittableRandom rng state fs]
   (some #(% rng state) (shuffle-with rng fs)))
-
-
-;; The steps
-;;
-;; {:kind :edit :event e}, {:kind :gesture :id uuid :events [e …]} (a
-;; press's slider edits, between its begin and its end), {:kind :ui
-;; :event e}, {:kind :live :event e} (only as a round starts: replayed
-;; anywhere else, it is skipped) and {:kind :round :ui e :at j}: the round
-;; ends with its undos and redos, e after the jth undo.
 
 (defn- gesture-step [^SplittableRandom rng state]
   (when-let [[[c r] i] (preset-item rng state)]
@@ -273,9 +232,6 @@
                      :effect-path [i] :param-key :green :value v}))}))
 
 (defn- next-step
-  "A random step of kind slot (:live, :step or :round) for state, or nil
-   when it has nothing for it. A :step is mostly an edit, now and then a
-   gesture or an event that changes nothing of the document."
   [^SplittableRandom rng state slot]
   (case slot
     :live (when-let [e (pick rng state (live-events))] {:kind :live :event e})
@@ -285,14 +241,7 @@
             (when-let [e (pick rng state (edit-events))] {:kind :edit :event e}))
     :round {:kind :round :ui (pick rng state (ui-events)) :at (.nextInt rng 8)}))
 
-
-;; The checks
-
 (defn- doc
-  "The document without effect cells' :active?: it is live, so an undo
-   doesn't put it back (a cell it brings back takes its on/off from the
-   cell that holds its content now, else comes back off:
-   history/effect-cell-sources)."
   [state]
   (update-in (history/extract-document-state state) [:chains :effect-chains]
              #(update-vals (or % {}) (fn [cell] (cond-> cell (map? cell) (dissoc :active?))))))
@@ -302,8 +251,6 @@
 (defn- redo-stack [state] (get-in state [:history :redo-stack]))
 
 (defn- pushed
-  "How many undo steps state' has that state hasn't (at the 50-step cap, a
-   new top is one)."
   [state state']
   (let [a (undo-stack state) b (undo-stack state')]
     (cond
@@ -318,7 +265,6 @@
       (str "the unsaved flag is " (get-in state [:project :dirty?]) ", the saved document says " want))))
 
 (defn- stacks-problem
-  "Did event, which isn't undoable, touch the undo or redo stack?"
   [what before after]
   (cond
     (not= (undo-stack before) (undo-stack after)) (str what " changed the undo stack")
@@ -333,11 +279,7 @@
       (and (not changed?) (pos? n)) (str (:event/type event) " changed nothing undoable and made " n " undo steps")
       (and (not changed?) (not= (redo-stack before) (redo-stack after))) (str (:event/type event) " changed nothing undoable but the redo stack"))))
 
-
-;; The walk
-
 (defn- undo-n
-  "[state' problems] after n of event-type, ui-event after the jth."
   [state event-type n {:keys [ui at]} t]
   (reduce (fn [[s problems] i]
             (let [s' (run s {:event/type event-type} t)
@@ -351,8 +293,6 @@
           (range n)))
 
 (defn- step!
-  "[world' problems] after one step. world: {:state :t :round {:doc :copy
-   :undo :dirty :steps :fresh?}}."
   [{:keys [state t round] :as world} {:keys [kind event] :as step}]
   (let [t (+ t 2000)
         world (assoc world :t t)]
@@ -384,7 +324,6 @@
       :round (let [{:keys [steps] d0 :doc g0 :copy u0 :undo} round
                    d1 (doc state)
                    g1 (group-copy state)
-                   ;; At the cap, each push let go of the oldest step
                    kept (vec (drop (max 0 (- (+ (count u0) steps) history/default-max-depth)) u0))
                    [undone p1] (undo-n state :edit/undo steps step t)
                    [redone p2] (undo-n undone :edit/redo steps nil (+ t 1000))]
@@ -415,8 +354,6 @@
       [world [(str "exception: " (.getName (class e)) ": " (.getMessage e))]])))
 
 (defn- replay
-  "nil, or {:step :problems} for the first of steps that breaks an
-   invariant or throws, on a new world."
   [steps]
   (with-redefs [random-uuid (walk/counting-uuids)]
     (loop [world (new-world) i 0 steps (seq steps)]
@@ -427,9 +364,6 @@
             (recur world' (inc i) (next steps))))))))
 
 (defn- walk
-  "nil, or {:seed :steps :problems} for the first step that fails: rounds
-   of a few events that aren't undoable, one to eight steps and the round's
-   end, each step made from the state it lands on."
   [seed]
   (let [rng (SplittableRandom. (long seed))]
     (with-redefs [random-uuid (walk/counting-uuids)]
@@ -450,8 +384,6 @@
                 (recur (:world result) (:taken result) (inc r)))))))))
 
 (defn- kind
-  "A problem's kind, to keep a shrink on the same failure: its words, the
-   numbers in it as N, up to the data it shows."
   [problem]
   (first (str/split (str/replace (str problem) #"[0-9]+" "N") #"[{\[]")))
 

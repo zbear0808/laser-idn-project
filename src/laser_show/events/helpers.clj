@@ -10,7 +10,6 @@
             [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard]))
 
-
 (defn current-time-ms
   "Get current time from event or system.
    
@@ -19,7 +18,6 @@
    - The current system time in milliseconds otherwise"
   [event]
   (or (:time event) (System/currentTimeMillis)))
-
 
 (defn ensure-item-fields
   "Ensure item has :id and :enabled? fields.
@@ -32,7 +30,6 @@
   (cond-> item
     (not (contains? item :id)) (assoc :id (random-uuid))
     (not (contains? item :enabled?)) (assoc :enabled? true)))
-
 
 (defn finite-number?
   "Is v a number a numeric parameter can hold: not NaN or an infinity?"
@@ -59,14 +56,11 @@
     (when (finite-number? clamped)
       (if int? (Math/round (double clamped)) clamped))))
 
-
-
 (defn first-some
   "Return the first argument that is not nil. Unlike `or`, keeps `false`
    (e.g. an unchecked checkbox's :fx/event)."
   [& values]
   (reduce (fn [_ v] (when (some? v) (reduced v))) nil values))
-
 
 (def notice-ms
   "How long a notice stays at the left of the status bar, unless clicked away."
@@ -128,7 +122,6 @@
            :state (assoc-in state [:ui :notice] notice)
            :dispatch-later (if (= 1 (count later)) (first later) later))))
 
-
 (defn parked
   "event as plain data, to continue later (after a confirm, or the OS
    clipboard's read): without its co-effects, and without the press it came
@@ -136,9 +129,6 @@
    own, which neither revives nor needs that press (reactivity plan 16)."
   [event]
   (dissoc event :state :time :fx/event :history/gesture-id))
-
-
-;; The open show's identity (reactivity plan 20)
 
 (defn document-id
   "The identity of the show open in state, [:project :document-id] (see
@@ -173,9 +163,6 @@
   [state event]
   (and (contains? event :clipboard/system)
        (not (same-document? state event))))
-
-
-;; The clipboard (keyboard plan Phase 4, Step 4a)
 
 (defn with-clipboard
   "The one place a paste looks at the clipboard: (f state clip), clip being
@@ -235,9 +222,6 @@
       (when (clipboard/accepts? clip expected-type)
         (let [data (clipboard/payload clip expected-type)]
           {:state (assoc-in state target-path (if transform-fn (transform-fn data) data))})))))
-
-
-;; What the projector UI names (reactivity plan 14)
 
 (defn prune-projector-ui
   "state with the projector UI's references to projectors and virtual

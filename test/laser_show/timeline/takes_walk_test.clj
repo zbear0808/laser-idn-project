@@ -52,7 +52,6 @@
   (max 0.0 (+ (double lo) (* 0.01 (.nextInt rnd (max 1 (int (* 100 (- (double hi) (double lo))))))))))
 
 (defn- gen-item
-  "An item of a random kind near [s e), each that draws with its own target."
   [^Random rnd s e pass]
   (let [start (beat rnd (- (double s) 1.0) (+ (double e) 1.0))
         dur (+ 0.1 (* 0.01 (.nextInt rnd 400)))
@@ -64,8 +63,6 @@
       1 (assoc base :type :group :enabled? true :target (pick rnd targets-pool) :recorded (assoc rec :role :accent :voice :accent)
                :items [{:id (fresh-id rnd) :type :preset :preset-id :square :enabled? true :effects []
                         :timeline/start start :timeline/duration (* 0.5 dur)}])
-      ;; Half the presses and FX items start at the span's start, so a VIBE
-      ;; or FLASH press there makes an FX group (04 §7.8)
       2 (assoc base :type :press :role (pick rnd [:hit :vibe :flash]) :press {:src :input} :recorded rec :timeline/duration 0.25
                :timeline/start (if (.nextBoolean rnd) (double s) start))
       3 (assoc base :type :fx :effects [{:id (fresh-id rnd) :effect-id :scale :enabled? true :params {:x-scale 0.9 :y-scale 0.9}}]
@@ -90,7 +87,6 @@
 (defn- takes-of [cue t] (:takes (model/find-track (:tracks cue) t)))
 
 (defn- gen-step
-  "The next step on cue, as data: an op for model/apply-op."
   [^Random rnd cue pass]
   (let [items (:items cue)
         ids (map :id items)
@@ -128,17 +124,11 @@
            {:op :show-takes :track-id t :shown? (.nextBoolean rnd)}))))
 
 (defn- fix-step
-  "A step whose ids were picked from the cue: a pick of nothing (an empty
-   cue, a track without takes) leaves nil, which the ops ignore."
   [step]
   (cond-> step
     (contains? step :clip-ids) (update :clip-ids #(into #{} (keep (fn [x] (if (map? x) (:id x) x))) %))))
 
-;; The checks
-
 (defn- strip
-  "item as a copy may differ from its original: no ids at any depth, no
-   lane, source or timing."
   [item]
   (cwalk/postwalk #(if (map? %) (dissoc % :id) %)
                   (dissoc item :take-id :take/source :timeline/start :timeline/duration :timeline/offset :track-id)))
@@ -162,9 +152,6 @@
 (defn- by-id [items] (into {} (map (juxt :id identity)) items))
 
 (defn- backed?
-  "The walk's own C-2 \"backed\": the copy's source, found by its
-   :take/source on its track, cut to the copy's window, is the copy under
-   strip, its timing within 1e-9."
   [items copy]
   (let [{:keys [take-id item-id]} (:take/source copy)
         src (when (and take-id (nil? (:take-id copy)))
@@ -176,16 +163,6 @@
   (into #{} (remove (model/leaf-track-ids (:tracks a))) (model/leaf-track-ids (:tracks b))))
 
 (defn- walk-partners
-  "The walk's own statement of the groups an edit carries (00 C-4, 04
-   §7.8), not the model's with-partners: ids and, until nothing joins,
-   every item that is
-   - a press or a recorded clip with one of theirs's track, lane, start
-     (==), role (a press's :role, a clip's [:recorded :role]) and
-     [:recorded :session] and :pass (both present);
-   - an FX item and a press of its role (:flash when [:recorded :by] is
-     :flash, else :vibe) with the same start, session and pass, on any
-     track: both on main lanes, or both on take lanes whose takes carry
-     the same [:recorded :session] and :pass; never two FX items alone."
   [cue ids]
   (let [items (:items cue)
         take-rec (into {} (for [t (model/leaf-track-ids (:tracks cue)) k (takes-of cue t) :when (:recorded k)]
@@ -210,7 +187,6 @@
         (if (= more in) in (recur more))))))
 
 (defn- lane-problems
-  "Invariant 2."
   [b a {:keys [op] :as step}]
   (let [a-by (by-id (:items a))
         partners (walk-partners b (or (:clip-ids step) (some-> (:clip-id step) hash-set) #{}))
@@ -258,7 +234,6 @@
       problem)))
 
 (defn- pieces-of
-  "The spans a pass or a comp lays down on its track, from the cue before."
   [b {:keys [op track-id take-id start end take]}]
   (when (contains? (model/leaf-track-ids (:tracks b)) track-id)
     (case op
@@ -274,7 +249,6 @@
       nil)))
 
 (defn- main-problems
-  "Invariant 3."
   [b a {:keys [op track-id take] :as step}]
   (when-let [pieces (seq (pieces-of b step))]
     (let [t track-id
@@ -334,7 +308,6 @@
     @found))
 
 (defn- target-problems
-  "Invariant 4."
   [b a step]
   (let [allowed (into (all-targets [(:items b) (:tracks b)]) (all-targets (get-in step [:take :items])))
         b-ids (set (map :id (:items b)))
@@ -362,7 +335,6 @@
         (update :tracks strip-tracks))))
 
 (defn- render-problems
-  "Invariant 5."
   [a]
   (let [plain (without-takes a)]
     (for [b [1.0 5.0 9.0]
@@ -370,7 +342,6 @@
       (str "lanes changed what plays at beat " b))))
 
 (defn- span-problems
-  "Invariant 6."
   [a]
   (let [end (model/content-end a)]
     (concat
@@ -394,7 +365,6 @@
                (span-problems a))))
 
 (defn- replay
-  "Run steps from the seed's first cue: nil, or {:step i :problems}."
   [seed steps]
   (with-redefs [random-uuid (walk/counting-uuids)
                 presets/generate-frame (constantly point)]
@@ -408,7 +378,6 @@
             (recur cue' more (inc i))))))))
 
 (defn- walk-seed
-  "300 steps from seed: [steps failure-or-nil]."
   [seed]
   (with-redefs [random-uuid (walk/counting-uuids)
                 presets/generate-frame (constantly point)]

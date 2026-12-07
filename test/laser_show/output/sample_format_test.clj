@@ -10,7 +10,6 @@
            [java.nio ByteBuffer]))
 
 (defn- encode
-  "The bytes layout encodes frame into, as unsigned ints."
   [layout frame]
   (let [compiled (sf/compile-layout layout)
         buf (ByteBuffer/allocate (* (sf/bytes-per-point compiled) (count frame)))]
@@ -18,8 +17,6 @@
     (mapv #(bit-and % 0xFF) (.array buf))))
 
 (defn- encode-one
-  "The value field [source type] takes for point, read back as a number
-   (big-endian, signed for a signed type)."
   [point [source type]]
   (let [bytes (encode {:byte-order :big :fields [[source type]]} [point])
         v (reduce #(+ (* 256 %1) %2) 0 bytes)

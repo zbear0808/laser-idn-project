@@ -10,7 +10,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
 (defn bpm->ms-per-beat
   "Convert BPM to milliseconds per beat."
   ^double [^double bpm]
@@ -25,10 +24,6 @@
   "Convert milliseconds to beats at the given BPM."
   ^double [^double ms ^double bpm]
   (/ ms (bpm->ms-per-beat bpm)))
-
-
-;; Waveform Generation
-
 
 (defn sine-wave
   "Generate a cosine wave value (-1.0 to 1.0) at the given phase (0.0 to 1.0).
@@ -46,7 +41,7 @@
   "Generate a triangle wave value (-1.0 to 1.0) at the given phase (0.0 to 1.0).
    Starts at peak (1.0) when phase=0 for intuitive visual behavior."
   ^double [^double phase]
-  (let [p (u/fmod (+ phase 0.5) 1.0)]  ;; Shift by 0.5 to start at peak
+  (let [p (u/fmod (+ phase 0.5) 1.0)]
     (if (< p 0.5)
       (- (* 4.0 p) 1.0)
       (- 3.0 (* 4.0 p)))))
@@ -70,10 +65,6 @@
   (^double [^double phase ^double duty-cycle]
    (if (< (u/fmod phase 1.0) duty-cycle) 1.0 0.0)))
 
-
-;; Value Oscillation
-
-
 (defn oscillate
   "Oscillate a value between min-val and max-val based on phase.
    waveform can be :sine, :triangle, :sawtooth, or :square."
@@ -89,21 +80,13 @@
              (sine-wave-normalized normalized-phase))]
      (+ min-val (* t (- max-val min-val))))))
 
-
-;; Period/Frequency Conversion
-
-
 (defn period->frequency
   "Convert period (beats per cycle) to frequency (cycles per beat).
    Period of 0 is treated as infinite frequency (returns a large number)."
   ^double [^double period]
   (if (zero? period)
-    1000000.0  ; effectively instant
+    1000000.0
     (/ 1.0 period)))
-
-
-;; Context-Aware Beat/Time Extraction
-
 
 (defn get-beats-from-context
   "Get the current beat count from context with proper fallback.
@@ -122,7 +105,6 @@
        (when (and time-ms bpm (pos? (double bpm)))
          (ms->beats time-ms bpm))
        0.0)))
-
 
 (defn get-seconds-from-context
   "Get elapsed real time in seconds from context.
@@ -152,10 +134,6 @@
       (/ (double (or accumulated-ms fallback-ms)) 1000.0)
       (double (or accumulated-beats
                   (ms->beats fallback-ms (double bpm)))))))
-
-
-;; Once-Mode Progress Calculation
-
 
 (defn calculate-once-progress
   "Progress (0.0 to 1.0) of a once-mode modulator that lasts duration
@@ -196,10 +174,6 @@
                       cycle-phase)]
     (u/->map final-phase total-phase done? num-cycles phase)))
 
-
-;; Modulator Phase Calculation
-
-
 (defn calculate-loop-phase
   "Phase of a looping modulator: the loop time base in time-unit (effective
    beats, which follow tap-tempo resyncs, or real seconds) times the
@@ -208,10 +182,6 @@
   (+ (* (get-loop-time-from-context context time-unit)
         (period->frequency (double period)))
      (double (or phase-param 0.0))))
-
-
-;; Decay Curves
-
 
 (def ^:private ^:const decay-curve-k 5.0)
 
@@ -231,6 +201,3 @@
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
-
-
-

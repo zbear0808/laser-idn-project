@@ -26,19 +26,15 @@
                                               :exclude-from-all? false :scan-rate 25000}}))
 
 (def ^:private ring
-  "A circle of 3,000 points (a dark one and 2,999 lit)."
   {:id ring-id :type :preset :preset-id :circle :enabled? true :effects [] :params {:num-points 2999}})
 
 (defn- play!
-  "cue at cell, playing."
   [[col row :as cell] cue]
   (events/write-state! assoc-in [:chains :cue-chains cell] cue)
   (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
   (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
 
 (defn- cell-tooltip
-  "The tooltip of the cue cell at col, row (on the label that carries its
-   menu)."
   [col row]
   (ui/on-fx-thread #(let [^Label label (some-> ^Node (ui/query (str "#grid-cell-" col "-" row)) .getParent)]
                       (some-> label .getTooltip .getText))))

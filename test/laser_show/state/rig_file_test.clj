@@ -19,8 +19,6 @@
    :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked []}})
 
 (defn- rigged
-  "A show on a rig of one laser, with a virtual projector, an order and a
-   calibration chain, and show content of every kind."
   []
   (-> (domains/build-initial-state)
       (assoc :projectors {:projector-10-0-0-5-1 laser-l})
@@ -114,13 +112,11 @@
 (def ^:private unit-r "1F 2E 3D 4C 5B 6A 79 88 97 A6 B5 C4 D3 E2 F1 00")
 
 (defn- pinned
-  "A cue cell that plays on ref."
   [ref]
   {:items [{:id (str "i-" (name ref)) :type :preset :preset-id :circle}] :target ref})
 
 (deftest rename-pins-by-stable-id-test
-  (let [;; This rig: unit L found at .57, unit R at .7, and another unit at .5
-        here (-> (domains/build-initial-state)
+  (let [here (-> (domains/build-initial-state)
                  (assoc :projectors {:projector-10-0-0-57-1 {:name "Laser L" :host "10.0.0.57" :service-id 1 :stable-id [:unit unit-l 1]}
                                      :projector-10-0-0-7-1 {:name "Laser R" :host "10.0.0.7" :service-id 1 :stable-id [:unit unit-r 1]}
                                      :projector-10-0-0-5-1 {:name "Someone else" :host "10.0.0.5" :service-id 1 :stable-id [:unit "99 99" 1]}})
@@ -132,8 +128,6 @@
                  (assoc-in [:chains :cue-chains [5 0]] {:items [{:id "i5" :type :preset :preset-id :wave
                                                                  :target :auto.laser/projector-10-0-0-5-1}]})
                  (assoc-in [:config :preview :grid-cells 1 :target] :auto.laser/projector-10-0-0-5-1))
-        ;; friday.zip's hardware: unit L at .5, unit R at .7, a host-only laser at .9, and one at .6 whose
-        ;; unit isn't here
         hardware {:rig {:order []}
                   :projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :stable-id [:unit unit-l 1]}
                                :projector-10-0-0-7-1 {:name "Laser R" :host "10.0.0.7" :service-id 1 :stable-id [:unit unit-r 1]}
@@ -178,8 +172,6 @@
       (is (identical? here (rig-file/rename-pins here nil))))))
 
 (deftest rename-projectors-test
-  ;; Follow-up B2: a projector an earlier build named after an IPv6 host, at
-  ;; an id that reads back, everywhere it is named
   (let [old (keyword "projector-fe80::1-1")
         new :projector-fe80--1-1
         pin (keyword "auto.laser" (name old))
@@ -216,12 +208,7 @@
       (is (identical? state (rig-file/rename-projectors state {:nope :other})))
       (is (identical? state (rig-file/rename-projectors state {old :hand}))))))
 
-;; Setting the rig up from a show (09 §7)
-
 (def ^:private friday-hardware
-  "friday.zip's hardware.edn: Laser L (unit L) at .5 with its zone, groups
-   and calibration, SR Beam (host only) at .9, a laser that was off there,
-   a virtual projector, and its order."
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :unit-id unit-l
                                        :stable-id [:unit unit-l 1] :enabled? true :scan-rate 30000
                                        :zone-groups [:graphics] :exclude-from-all? false :tags #{:graphics}
@@ -239,8 +226,6 @@
    :projector-10-0-0-9-1 {:items [{:effect-id :rgb-curves :id #uuid "33333333-3333-3333-3333-333333333333"}]}})
 
 (defn- empty-rig
-  "This rig, no laser on yet: the startup scan found unit L at .57 (off,
-   default calibration), and a laser at .9 known by its address."
   []
   (-> (domains/build-initial-state)
       (assoc :projectors {:projector-10-0-0-57-1 {:name "Head 1" :host "10.0.0.57" :port 7300 :service-id 1 :unit-id unit-l
@@ -325,12 +310,7 @@
   (is (nil? (rig-file/set-up-question (empty-rig) {:projectors {:p {:name "Off" :host "10.0.0.1" :enabled? false}}}))
       "a show made with no laser on: nothing to set up"))
 
-;; The report (09 §7, §8)
-
 (defn- rig-here
-  "This rig, set up: Laser L (unit L) at .57 in Beams and Graphics 2, with
-   its own zone and calibration, and Laser R (unit R) at .7 in Beams; the
-   rig's copy of its groups; and friday.zip just opened on it."
   []
   (-> (domains/build-initial-state)
       (assoc :projectors {:projector-10-0-0-57-1 {:name "Laser L" :host "10.0.0.57" :port 7255 :service-id 1
@@ -341,7 +321,6 @@
       (assoc-in [:chains :projector-effects :projector-10-0-0-57-1] {:items [{:effect-id :rgb-curves :id #uuid "44444444-4444-4444-4444-444444444444"}]})
       (assoc-in [:rig-file :group-copy] {:group-beams {:id :group-beams :name "Beams" :color "#111111"}
                                          :group-77 {:id :group-77 :name "graphics " :color "#222222"}})
-      ;; friday.zip's show: Graphics (no laser here) used by two cues, pins to Laser L and to SR Beam
       (assoc :zone-groups {:graphics {:id :graphics :name "Graphics" :color "#9B59B6"}
                            :crowd {:id :crowd :name "Crowd Scanning" :color "#E67E22"}})
       (assoc-in [:chains :cue-chains] {[0 0] (pinned :graphics)
@@ -353,8 +332,6 @@
       (assoc-in [:project :current-file] "/shows/friday.zip")))
 
 (def ^:private friday-on-a-bigger-rig
-  "friday.zip's hardware: Laser L (unit L, a full-area zone, a corner pin),
-   SR Beam and Crowd 1 (not here), Laser R as here."
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :stable-id [:unit unit-l 1] :enabled? true
                                        :zone-groups [:graphics] :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []}}
                 :projector-10-0-0-7-1 {:name "Laser R" :host "10.0.0.7" :service-id 1 :stable-id [:unit unit-r 1] :enabled? true
@@ -401,11 +378,7 @@
     (is (= [:projector-10-0-0-9-1 :projector-10-0-0-10-1] (:new-lasers report)) "the show's lasers that aren't here")
     (is (= {:show-lasers 4 :rig-lasers 2} (select-keys report [:show-lasers :rig-lasers])))))
 
-;; Pins in zone patterns (plans/2026-11-23-cljfx-reactivity/28@385b6bac)
-
 (defn- patterned
-  "s with every place, source and lit step of a cue's pattern and of an
-   effect cell's (its base and two sparse keyframes) naming a and b."
   [s a b]
   (-> s
       (assoc-in [:chains :cue-chains [6 1]] {:items [{:id "i61" :type :preset :preset-id :circle}]
@@ -451,7 +424,6 @@
                                  :projector-10-0-0-6-1 {:name "Laser Y" :host "10.0.0.6" :service-id 1 :stable-id [:unit "BB 02" 1] :enabled? true}}}
           opened (patterned (domains/build-initial-state) pin-5 pin-6)
           pins-then (rig-file/pin-map opened hardware)
-          ;; the units came back on each other's address
           later (assoc opened :projectors {:projector-10-0-0-6-1 {:name "Head 6" :host "10.0.0.6" :service-id 1 :stable-id [:unit "AA 01" 1] :enabled? false}
                                            :projector-10-0-0-5-1 {:name "Head 5" :host "10.0.0.5" :service-id 1 :stable-id [:unit "BB 02" 1] :enabled? false}})]
       (is (= {:projector-10-0-0-5-1 :projector-10-0-0-5-1 :projector-10-0-0-6-1 :projector-10-0-0-6-1} pins-then)
@@ -493,7 +465,6 @@
     (is (= 5 (rig-file/warning-count report)))))
 
 (deftest report-counts-shows-test
-  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6: a show names groups and pins as a cue
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         s (assoc-in (rig-here) [:chains :shows id]
                     {:editor-type :timeline :target :crowd
@@ -636,17 +607,13 @@
                                                     (assoc-in [:rig-file :group-copy :group-old] {:id :group-old :name "Old"})))
                           :group-old))))))
 
-;; Projectors with another output driver (plans/2026-11-19-output-drivers@639000ae D2)
-
 (def ^:private bridge
-  "An LSPS laser added by hand on this rig."
   {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
    :stable-id [:manual :lsps :projector-1763560000000] :enabled? false :zone-groups [] :exclude-from-all? false
    :tags #{} :scan-rate 25000})
 
 (deftest bring-lasers-keeps-this-rigs-driver-test
   (let [here (assoc (domains/build-initial-state) :projectors {:projector-1763560000000 bridge})
-        ;; The show's copy of the same laser: its setup, and the bridge it reached there
         show-bridge (assoc bridge :name "Bridge (Friday)" :enabled? true :scan-rate 30000
                            :driver-config {:host "10.0.0.20" :port 7300 :max-packet-bytes 1200}
                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})

@@ -39,22 +39,15 @@
   (:import [java.time LocalDateTime]
            [java.time.format DateTimeFormatter]))
 
-
-;; Section 1: Core State Atom & Cache
-
-
-(defonce ^{:private true
-           :doc "The single cljfx context atom. Initialized by init-state!"}
+(defonce ^{:private true}
   *context
   (atom nil))
 
-(defonce ^{:private true
-           :doc "How many contexts init-state! made: the newest one's ::epoch."}
+(defonce ^{:private true}
   !epochs
   (atom 0))
 
-(defonce ^{:private true
-           :doc "Registry of all defined state domains."}
+(defonce ^{:private true}
   *domain-registry
   (atom {}))
 
@@ -73,15 +66,10 @@
    keeps the Grid and both editors under half of it."
   #(cache/lru-cache-factory % :threshold 4096))
 
-
-;; Section 2: Context Access Functions
-
-
 (defn get-context-atom
   "Get the raw context atom (for fx/create-app and fx/mount-renderer)."
   []
   *context)
-
 
 (defn root-context->snapshot
   "The app map root-context holds: root-context being a root context from
@@ -105,7 +93,6 @@
                              " upgrade that keeps it otherwise needs this adapter changed.")
                         {:given (type root-context)}))))))
 
-
 (defn get-raw-state
   "One current app map: the context atom read once, its map
    (root-context->snapshot). No subscription and no cache access, so it is
@@ -127,13 +114,7 @@
   []
   (get-raw-state))
 
-
-;; Section 3: State Mutation Primitives
-
-
-(defonce ^{:private true
-           :doc "nil, or {:allowed? (fn []) :strict? bool}: set by
-                 guard-writes! while an app runs."}
+(defonce ^{:private true}
   !write-guard
   (atom nil))
 
@@ -160,8 +141,6 @@
           (log/error e refused-message))))))
 
 (defn- successor
-  "The context after ctx holding (f state), of the same epoch (init-state!).
-   Throws when there is no context yet."
   [ctx f]
   (if ctx
     (assoc (fx/swap-context ctx f) ::epoch (::epoch ctx))
@@ -248,10 +227,6 @@
   [path value]
   (swap-state! assoc-in path value))
 
-
-;; Section 4: Initialization & Lifecycle
-
-
 (defn init-state!
   "Initialize the state atom with the given initial state.
    
@@ -266,10 +241,6 @@
   (check-write!)
   (reset! *context (assoc (fx/create-context initial-state cache-factory) ::epoch (swap! !epochs inc)))
   (log/info "State initialized with" (count initial-state) "top-level keys"))
-
-
-;; Section 5: Domain Registration (used by defstate macro)
-
 
 (defn register-domain!
   "Register a state domain. Called by defstate macro.
@@ -292,10 +263,6 @@
   "Build the initial state map from all registered domains."
   []
   (update-vals @*domain-registry :initial))
-
-
-;; Section 6: defstate Macro
-
 
 (defmacro defstate
   "Define a state domain declaratively.
@@ -343,19 +310,12 @@
        
        (register-domain! ~domain-kw ~initial-value ~field-specs)
        
-       ;; Return the domain keyword for chaining
        ~domain-kw)))
 
-
-;; Section 7: Debug Utilities
-
-
 (def ^:private debug-output-dir
-  "Directory for debug output files."
   "debug-output")
 
 (def ^:private timestamp-formatter
-  "Formatter for timestamp in filenames: 2026-02-01T041817"
   (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HHmmss"))
 
 (defn save-state-debug!
@@ -375,9 +335,7 @@
         filename (str "state-debug-" timestamp ".edn")
         dir (io/file debug-output-dir)
         file (io/file dir filename)]
-    ;; Ensure directory exists
     (.mkdirs dir)
-    ;; Write state as pretty-printed EDN
     (with-open [w (io/writer file)]
       (pprint/pprint state w))
     (let [path (.getAbsolutePath file)]

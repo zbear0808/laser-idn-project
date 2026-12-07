@@ -50,32 +50,19 @@
                    (assoc-in [:projectors :p2 :enabled?] false)
                    (assoc-in [:projectors :p3 :enabled?] false))})
 
-
-;; The show as 426648c2 made and saved it
-
 (defn- item
-  "A preset as the cue editor adds it, with a fixed id, drawing into
-   target."
   [preset-id n target]
   (cond-> (assoc (cue-chains/create-preset-instance preset-id)
                  :id (parse-uuid (format "00000000-0000-4000-8000-0000000005%02d" n)))
     target (assoc :target target)))
 
 (defn- pattern
-  "A cue's zone pattern as its Pattern chip adds it (style's preset, on the
-   cue's clock), with a fixed id and params merged over it."
   [style n params]
   (-> (zone-patterns/preset-instance style :cue)
       (assoc :id (parse-uuid (format "00000000-0000-4000-8000-0000000006%02d" n)))
       (update :params merge params)))
 
 (defn- authored-state
-  "The show of §7.0 on legacy-shows-test's rig: in [0 0] a circle in zone
-   A, a square in B, a triangle in C and a star in D; in [1 0] a circle in
-   A and B at once; in [2 0] a circle in A under Shift's preset (A-D, a
-   step a beat); in [3 0] a circle under a step grid over rows A, B and C.
-   Quad sends zone C to Center over Left / Right's lanes, and Unison copy
-   has Unison's one lane. Zone A is labelled Beams."
   []
   (-> (legacy/rig-state)
       (assoc-in [:chains :cue-chains]
@@ -93,9 +80,6 @@
                          :map/custom-2 {:name "Unison copy" :lanes [:all] :overrides {}}})
       (assoc-in [:zones :labels] {:zone/a "Beams"})
       (assoc-in [:zone-map :active] :map/left-right)))
-
-
-;; Opening and playing it
 
 (defn fixture-files
   "The show's files, {filename data}, as 426648c2 saved them."
@@ -160,11 +144,6 @@
   (edn/read-string (slurp (io/resource (str "laser_show/routing/zone_shows/" golden-file)))))
 
 (def ^:private both-halves-rows
-  "ZV1 (Q-Z2 B, Q-ZV5 A): the laser whose halves zones A and B are draws
-   [1 0]'s circle on A + B, and [3 0]'s step that lights A and B (beat
-   1.5), once in each half: 2P + 2 points, 2 halves. On one laser under
-   the maps whose A and B are Left and Right or Odd and Even; on the legacy
-   rig the split middle, Laser 2, under those that are Left and Right."
   (into {}
         (for [[rig-id pid map-ids now] [[:one-laser :p1 [:map/left-right :map/odd-even :map/custom-1]
                                          {:points 132 :hash -1103803028 :regions 2}]
@@ -176,14 +155,6 @@
           [[rig-id map-id cell beat pid] {:why :both-halves :now now}])))
 
 (def ^:private past-the-lanes-rows
-  "ZV2 (Q-Z1 C, Q-ZV1 A): the zones past a map's lanes go nowhere, so only
-   light goes. [0 0]'s triangle (C) and star (D) are dark under Left /
-   Right and Odd / Even, its star under Quad (whose override sends C to
-   Center), and its square, triangle and star under Unison copy (one lane,
-   All, and no Past the lanes). [2 0]'s Shift is dark on D (beat 7.25)
-   under all four, and on B (beat 1.5) under Unison copy; [3 0]'s step
-   that lights B (7.25) is dark under Unison copy. Unison sends every zone
-   to All as before."
   (let [circle {:points 65 :hash -45502775 :regions 0}
         square {:points 65 :hash -1313776259 :regions 0}]
     (merge
@@ -228,9 +199,6 @@
    from its build once its contact sheets showed the change."
   (merge both-halves-rows past-the-lanes-rows))
 
-
-;; The tests
-
 (deftest zone-shows-open-as-saved-test
   (let [files (fixture-files)
         content (get files "content.edn")
@@ -252,8 +220,6 @@
     (is (= files (persistent/project-files opened)) "and saving it again gives the same files")))
 
 (defn- sheet!
-  "A contact sheet of what the cue at cell of files draws now on rig-id
-   under map-id, for a failure; or why there is none."
   [files rig-id map-id [col row :as cell]]
   (try
     (str " (what the cue draws now: "

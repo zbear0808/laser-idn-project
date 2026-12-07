@@ -26,21 +26,15 @@
             [laser-show.events.helpers :as h]
             [laser-show.rekordbox.match :as match]))
 
-
 (def ^:private path [:backend :djlink])
 
 (def ^:private offline
-  "The connection's keys when it is off ([:backend :djlink] defaults,
-   state/domains.clj)."
   {:state :offline :error nil :warning nil :player-number nil :devices []
    :decks {} :driving nil :mixer? false :session nil :simulated? false})
 
 (def latency-range
   "The latency setting's range, in ms."
   [-500 500])
-
-
-;; The show for a deck's track
 
 (defn deck-show
   "The key of the show for track (a deck's loaded track identity,
@@ -55,8 +49,6 @@
       (when (= :matched status) show-id))))
 
 (defn- with-shows
-  "new-decks, each with its :show-id: kept from old-decks while its track
-   is the same, else found again (deck-show); none without a track."
   [state old-decks new-decks]
   (into (sorted-map)
         (map (fn [[n {:keys [track] :as deck}]]
@@ -104,19 +96,11 @@
                      :decks ds'
                      :driving (decks/driving ds' (boolean (get-in state (conj path :mixer?))))))))))
 
-
-;; Turning the connection on and off
-
 (defn- current?
-  "Is event from the connection that runs now (its :session)?"
   [state {:keys [session]}]
   (and (some? session) (= session (get-in state (conj path :session)))))
 
 (defn- sync-connection
-  "Effects that bring the real connection in line with the switch
-   ([:config :djlink :enabled?]): start it (a new session, :starting) when
-   it is on and nothing runs, stop it when it is off and one runs. While the
-   simulated decks run, nothing."
   [state]
   (let [{:keys [session simulated?]} (get-in state path)
         on? (boolean (get-in state [:config :djlink :enabled?]))]
@@ -135,21 +119,15 @@
       :else {:state state})))
 
 (defn- handle-set-enabled
-  "Settings' switch (:enabled?, or the check box's :fx/event): the pref,
-   then the connection in line with it."
   [{:keys [state enabled?] :as event}]
   (sync-connection (assoc-in state [:config :djlink :enabled?]
                              (boolean (h/first-some enabled? (:fx/event event))))))
 
 (defn- handle-sync
-  "The connection in line with the switch: at start-up (app/start!), and
-   after New or Open replaced [:config]."
   [{:keys [state]}]
   (sync-connection state))
 
 (defn- handle-set-latency
-  "The latency setting (:ms, or the spinner's :fx/event), in ms within
-   latency-range; anything else changes nothing."
   [{:keys [state ms] :as event}]
   (let [v (h/first-some ms (:fx/event event))
         [lo hi] latency-range]
@@ -158,9 +136,6 @@
       {})))
 
 (defn- handle-simulate
-  "The simulated decks start (:simulated? true, with their :session) or
-   stop. Starting stops a real connection; stopping brings the real one
-   back if the switch is on."
   [{:keys [state simulated? session]}]
   (let [{old :session was? :simulated?} (get-in state path)]
     (cond
@@ -173,14 +148,7 @@
 
       :else {})))
 
-
-;; What the connection reports
-
 (defn- handle-status
-  "The connection's state (:connection :offline|:online|:error, stored as
-   :state; the event can't carry :state, the app state's key), :error,
-   :warning, :player-number or its :devices, whichever the event has.
-   Offline or failed, it has no decks. A new error is a notice too."
   [{:keys [state error] :as event}]
   (if-not (current? state event)
     {}
@@ -195,8 +163,6 @@
         {:state state}))))
 
 (defn- handle-decks
-  "The decks the connection sees now (:decks {player deck}, :mixer?):
-   each with its show (with-shows), and the driving deck (decks/driving)."
   [{:keys [state mixer?] :as event}]
   (if-not (current? state event)
     {}
@@ -206,9 +172,6 @@
                          :decks ds
                          :mixer? (boolean mixer?)
                          :driving (decks/driving ds (boolean mixer?)))})))
-
-
-;; Public API
 
 (defn handle
   "Dispatch the :djlink/* events."

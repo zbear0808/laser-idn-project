@@ -19,7 +19,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (def ^:private !ctx
-  "{:show :track :takes [k1 k2 k3] :items [a b c]} of the test's show."
   (atom nil))
 
 (defn- show-path [& ks] (into (shows/show-path (:show @!ctx)) ks))
@@ -39,15 +38,12 @@
 (defn- item-id [i] (nth (:items @!ctx) i))
 
 (defn- main-sources
-  "The :take/source item ids of the main lane's copies, as a set."
   []
   (into #{} (keep #(get-in % [:take/source :item-id])) (remove :take-id (items))))
 
 (defn- ui-state [k] (get-in (state/get-raw-state) (ui-path k)))
 
 (defn- setup-takes!
-  "Open the editor on a new show with three takes on its first track,
-   lanes shown when shown?."
   [shown?]
   (let [show (show-editor/new-show-from-cue! 0 0)
         _ (ui/wait-for! show-editor/editor-shown?)
@@ -67,7 +63,6 @@
     (ui/assert-visible! "#timeline-lanes")))
 
 (defn- row-center-y
-  "Canvas y of the middle of the first row (pred row)."
   [pred]
   (let [c (cue)
         r (first (filter pred (layout/rows (:tracks c) (:items c))))]
@@ -133,7 +128,6 @@
   (let [robot (ui/robot)]
     (setup-takes! true)
     (ui/focus! robot "#timeline-canvas")
-    ;; On Take 1's lane, beats 0.5 to 2.5
     (ui/drag-by! robot "#timeline-canvas" (x-of 0.5) (lane-y 0) 100 0 {:steps 5})
     (ui/wait-for! #(= {:track-id (:track @!ctx) :take-id (k 0) :start 0.5 :end 2.5} (ui-state :range)))
     (ui/focus! robot "#timeline-canvas")
@@ -162,12 +156,10 @@
     (events/dispatch! {:event/type :timeline/select-range :show-id (:show @!ctx)
                        :track-id (:track @!ctx) :take-id nil :start 0.0 :end 4.0})
     (ui/wait-for! #(some? (ui-state :range)))
-    ;; A click on Take 2's lane, off its clip
     (ui/drag-by! robot "#timeline-canvas" (x-of 7.0) (lane-y 1) 0 0)
     (ui/wait-for! #(contains? (main-sources) (item-id 1)))
     (is (= #{(item-id 1) (item-id 2)} (main-sources)))
     (is (some? (ui-state :range)) "the main lane's range stays")
-    ;; A click on Take 1's clip (beats 1 to 2) comps Take 1 the same way
     (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (lane-y 0) 0 0)
     (ui/wait-for! #(contains? (main-sources) (item-id 0)))
     (is (= #{(item-id 0) (item-id 2)} (main-sources)))
@@ -180,7 +172,6 @@
       (ui/wait-for! #(= 7.0 (ui-state :cursor-beat))))))
 
 (defn- lane-menu-item!
-  "Fire the item text of lane i's header menu."
   [i text]
   (let [^javafx.scene.control.Label header (ui/query (lane-header i))]
     (ui/on-fx-thread
@@ -232,7 +223,6 @@
   (let [robot (ui/robot)]
     (setup-takes! true)
     (let [dy (- (lane-y 1) (lane-y 0))]
-      ;; Take 1's clip, beats 1 to 2, down onto Take 2's lane
       (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (lane-y 0) 0 dy {:steps 5})
       (ui/wait-for! #(= (k 1) (:take-id (some (fn [i] (when (= (item-id 0) (:id i)) i)) (items)))))
       (is (= 1.0 (:timeline/start (some #(when (= (item-id 0) (:id %)) %) (items)))) "in place")
@@ -284,7 +274,6 @@
           (vec (javafx.stage.Window/getWindows)))))
 
 (defn- takes-right-click!
-  "A secondary press, the menu asked for and the release at canvas x, y."
   [x y]
   (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
     (doseq [step [:press :menu :release]]

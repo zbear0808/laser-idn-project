@@ -22,7 +22,6 @@
            [javax.imageio ImageIO]))
 
 (defn- temp-png
-  "A path for name.png in a new temp folder."
   [name]
   (str (File. (.toFile (Files/createTempDirectory "contact-sheet-test" (make-array FileAttribute 0)))
               (str name ".png"))))
@@ -34,34 +33,24 @@
   (Arrays/equals (Files/readAllBytes (.toPath (File. ^String a))) (Files/readAllBytes (.toPath (File. ^String b)))))
 
 (defn- rgb
-  "[r g b] of the pixel at x, y."
   [^BufferedImage img x y]
   (let [v (.getRGB img (int x) (int y))]
     [(bit-and (bit-shift-right v 16) 0xff) (bit-and (bit-shift-right v 8) 0xff) (bit-and v 0xff)]))
 
 (defn- size
-  "[width height] of a sheet of n-rows × n-cols cells, drawn with layout's
-   :cell and :label-width, as sheet!'s docstring lays them out: cells 1 px
-   apart, right of the row labels and below the 18 px row of column
-   labels."
   [{:keys [cell label-width]} n-rows n-cols]
   [(+ label-width 1 (* n-cols (inc cell))) (+ 18 1 (* n-rows (inc cell)))])
 
 (defn- origin
-  "The top-left pixel of the cell at [row column] of a sheet drawn with
-   layout."
   [{:keys [cell label-width]} [r c]]
   [(+ label-width 1 (* c (inc cell))) (+ 18 1 (* r (inc cell)))])
 
 (defn- at
-  "[r g b] at x, y inside the cell at rc of img, drawn with layout."
   [img layout rc [x y]]
   (let [[x0 y0] (origin layout rc)]
     (rgb img (+ x0 x) (+ y0 y))))
 
 (defn- brightest
-  "The pixel with the most of channel i among points of the cell at rc: an
-   antialiased line lights the rows on either side of its centre."
   [img layout rc points i]
   (apply max-key #(nth % i) (map #(at img layout rc %) points)))
 
@@ -69,37 +58,23 @@
   (every? #(= [0 0 0] (at img layout rc %)) (for [x (range cell) y (range cell)] [x y])))
 
 (defn- text-in?
-  "Is any pixel of the label column (label-width wide) between rows y0 and
-   y1 of img text, not the margin's grey?"
   [img label-width y0 y1]
   (boolean (some #(not= [24 24 24] (apply rgb img %)) (for [x (range label-width) y (range y0 y1)] [x y]))))
 
 (defn- label-pixels
-  "The pixels of row r's label box in img, drawn with layout: label-width
-   wide, a cell high."
   [img {:keys [cell label-width]} r]
   (let [y0 (+ 18 1 (* r (inc cell)))]
     (for [x (range label-width) y (range y0 (+ y0 cell))] (rgb img x y))))
 
-
-;; sheet!
-
 (def ^:private small {:cell 40 :label-width 50})
 
-;; Points [x y r g b]: in a 40 px cell, x -0.5, 0 and 0.5 are 10, 20 and 30
-;; px from its left; y 0.5, 0 and -0.5 are 10, 20 and 30 px from its top.
-
 (def ^:private red-line
-  "A lit red line across the middle, on past the cell's right edge."
   [[-0.5 0.0 1.0 0.0 0.0] [3.0 0.0 1.0 0.0 0.0]])
 
 (def ^:private travel
-  "Two lit points, the blanked move between them going down, across and
-   up."
   [[-0.5 0.5 1.0 0.0 0.0] [-0.5 -0.5 0.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
 
 (def ^:private green-to-red
-  "A segment from a green point to a red one."
   [[-0.5 -0.5 0.0 1.0 0.0] [0.5 -0.5 1.0 0.0 0.0]])
 
 (deftest sheet-draws-each-frame-in-its-cell-test
@@ -136,8 +111,6 @@
 (deftest sheet-draws-a-label-line-by-line-test
   (let [one (temp-png "one-line")
         two (temp-png "two-lines")
-        ;; Row 0's label box starts at y 19; its first line's text sits on
-        ;; y 32, the second's 13 px lower
         second-line? #(text-in? (png %) 50 (+ 19 16) (+ 19 28))]
     (contact-sheet/sheet! one [{:label "Laser 1" :frames [[]]}] small)
     (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] small)
@@ -152,9 +125,6 @@
         (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] short-row)
         (is (not= (label-pixels (png one) short-row 0) (label-pixels (png two) short-row 0))
             "so the second line still shows")))))
-
-
-;; cue-sheet!
 
 (deftest cue-sheet-draws-the-master-view-and-each-laser-at-each-beat-test
   (let [opened (legacy/open-show "starter")
@@ -186,7 +156,6 @@
             "Laser 1's render and sent rows still name their stage")))))
 
 (defn- rows-drawn
-  "The rows cue-sheet! hands sheet! for k in state with opts."
   [state k opts]
   (let [rows (atom nil)]
     (with-redefs [contact-sheet/sheet! (fn [path rs _] (reset! rows rs) path)]
@@ -208,28 +177,18 @@
         ":stages chooses them, the calibrated one too, and their order")))
 
 (def ^:private lift
-  "A calibration that moves every point up by 0.5."
   {:id #uuid "00000000-0000-4000-8000-0000000000a1" :effect-id :translate :enabled? true :params {:x 0.0 :y 0.5}})
 
 (defn- line-on-the-rig
-  "The starter show with its [0 0] cue a white line across the middle, x
-   -0.5 to 0.5, played on Lasers 1-3: Laser 1's calibration lifts it by
-   0.5; Laser 3's safety zone ends at x 0.25 and blocks x -0.3 to 0."
   []
   (-> (legacy/open-show "starter")
       (assoc-in [:chains :cue-chains [0 0] :items 0 :preset-id] :horizontal-line)
       (assoc-in [:chains :projector-effects :p1 :items] [lift])
       (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.3 -1.0 0.0 1.0]]})))
 
-;; In a 40 px cell, x -0.4, -0.15, 0, 0.125 and 0.4 are 12, 17, 20, 22 and
-;; 28 px from its left; the line at y 0 lights the rows 19 and 20 from its
-;; top, lifted to y 0.5 the rows 9 and 10.
-
 (def ^:private cell-40 {:cell 40 :label-width 96})
 
 (defn- lit-at?
-  "Is the line lit in column x of the cell at rc, across row y and the rows
-   either side of it?"
   [img rc x y]
   (<= 128 (first (brightest img cell-40 rc [[x (dec y)] [x y] [x (inc y)]] 0))))
 

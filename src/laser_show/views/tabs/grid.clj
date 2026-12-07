@@ -12,10 +12,6 @@
    [laser-show.views.components.target-control :as target-control]
    [laser-show.views.components.zone-map-pads :as zone-map-pads]))
 
-
-;; Grid Tab
-
-
 (defn grid-tab
   "Complete grid tab with header and grid.
    Uses generic-grid-tab with cue grid cells; a column's number sets its

@@ -62,11 +62,6 @@
   (get-in state [:trigger-runtime :activations key]))
 
 (defn- resolve-action
-  "The action an input event plays: a press, the key's binding now; a
-   release, what the key's press played (its activation), whatever the key
-   is bound to now. A learn can send a release without ever having fired a
-   press: then, as for a press that played nothing or was retired, there is
-   nothing to let go, even if the key now has a binding."
   [state input-event]
   (if (released? input-event)
     (some->> (lookup-key input-event) (activation state))

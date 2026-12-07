@@ -20,7 +20,6 @@
 (def ^:private p4-seeds (walk/seeds "SAMPLE_FORMAT_FUZZ" [20261204]))
 
 (defn- p4-clamp-as-before
-  "sample-format's clamp at 309ba9f1."
   ^double [^double v ^double lo ^double hi]
   (cond (< v lo) lo
         (> v hi) hi
@@ -30,8 +29,6 @@
   (nth coll (.nextInt rng (count coll))))
 
 (defn- p4-double
-  "Near the bounds or not: a bound or its neighbour, a signed zero, NaN, an
-   infinity, the largest and smallest doubles, or anywhere in -2 to 2."
   ^double [^SplittableRandom rng ^double lo ^double hi]
   (case (.nextInt rng 8)
     0 (p4-pick rng [lo hi (Math/nextUp lo) (Math/nextDown lo) (Math/nextUp hi) (Math/nextDown hi)])
@@ -40,12 +37,10 @@
     (- (* 4.0 (.nextDouble rng)) 2.0)))
 
 (defn- p4-bounds
-  "The encoder's two, -1 to 1 and 0 to 1."
   [^SplittableRandom rng]
   (if (.nextBoolean rng) [-1.0 1.0] [0.0 1.0]))
 
 (defn- p4-clamp-now
-  "What sample-format clamps v with between lo (-1 or 0) and 1."
   ^double [^double v ^double lo]
   (if (== lo -1.0) (t/clamp-coord v) (t/clamp-unit v)))
 

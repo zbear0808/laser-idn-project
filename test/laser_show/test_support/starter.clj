@@ -12,10 +12,6 @@
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]))
 
-
-;; Starter Cue Chains
-
-
 (defn create-starter-cue-chains
   "Create starter cue chains for a new project.
    
@@ -28,9 +24,7 @@
     [1 0] {:items [{:type :preset :id (random-uuid) :preset-id :square ...}]}
     ...}"
   []
-  {;; Row 0: Basic shapes. No target: each follows its column, the show,
-   ;; then All (zones plan Z4)
-   [0 0] {:items [(cue-chains/create-preset-instance :circle)]}
+  {[0 0] {:items [(cue-chains/create-preset-instance :circle)]}
    [1 0] {:items [(cue-chains/create-preset-instance :square)]}
    [2 0] {:items [(cue-chains/create-preset-instance :triangle)]}
    [3 0] {:items [(cue-chains/create-preset-instance :star)]}
@@ -38,7 +32,6 @@
    [5 0] {:items [(cue-chains/create-preset-instance :wave)]}
    [6 0] {:items [(cue-chains/create-preset-instance :beam-fan)]}
    [7 0] {:items [(cue-chains/create-preset-instance :horizontal-line)]}})
-
 
 (defn apply-starter-cue-chains
   "Apply starter cue chains to a state map if cue-chains is empty.
@@ -56,10 +49,6 @@
     (if (empty? current-cue-chains)
       (assoc-in state [:chains :cue-chains] (create-starter-cue-chains))
       state)))
-
-
-;; Starter Vibes
-
 
 (defn create-starter-vibes
   "Two vibes over the starter cue chains (create-starter-cue-chains), for
@@ -91,10 +80,6 @@
     (update-in state [:config :vibes] #(merge (create-starter-vibes) (select-keys % [:settings])))
     state))
 
-
-;; Starter Effects
-
-
 (defn create-starter-effects
   "The effect cells a new project starts with, for [:chains :effect-chains]:
    the Master at [0 3] (vibes.faders/master-cell), on, whose Intensity
@@ -109,7 +94,6 @@
   (if (empty? (get-in state [:chains :effect-chains]))
     (assoc-in state [:chains :effect-chains] (create-starter-effects))
     state))
-
 
 (defn starter-state
   "A fresh starter document on an empty rig: the starter cues, vibes and the

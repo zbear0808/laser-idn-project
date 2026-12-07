@@ -20,10 +20,6 @@
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer]))
 
-
-;; Configuration Constants
-
-
 (def ^:const DEFAULT_TARGET_MTU
   "Default target MTU (conservative for Ethernet MTU of 1500 minus headers)"
   1400)
@@ -41,10 +37,6 @@
 (def ^:const MAX_FRAGMENTS_PER_FRAME
   "Maximum fragments per frame (practical limit)"
   256)
-
-
-;; Packet Size Calculations
-
 
 (defn calculate-max-points-per-fragment
   "Most samples one fragment holds, its datagram (with the IDN-Hello header)
@@ -66,7 +58,6 @@
   (let [bytes-per-pt (output-config/bytes-per-sample out-config)
         tags (idn-stream/get-tags-for-config out-config)
         [_scwc padded-tags] (idn-stream/calculate-scwc tags)
-        ;; Available space for sample data
         overhead (if sequel?
                    (+ idn-stream/channel-message-header-size
                       IDN_HELLO_HEADER_SIZE)
@@ -92,7 +83,6 @@
   [frame out-config & {:keys [target-mtu]
                        :or {target-mtu DEFAULT_TARGET_MTU}}]
   (let [point-count (count frame)
-        ;; First fragment has config overhead
         max-first (calculate-max-points-per-fragment out-config
                                                      :target-mtu target-mtu)]
     (> point-count max-first)))
@@ -139,9 +129,7 @@
                                                       :target-mtu target-mtu
                                                       :sequel? true)]
     (if (<= point-count max-first)
-      ;; No fragmentation needed
       [frame]
-      ;; Split into fragments
       (loop [remaining (vec frame)
              fragments []
              first? true]
@@ -155,27 +143,11 @@
                    (conj fragments fragment)
                    false)))))))
 
-
-;; Binary Writing Helpers for Fragments
-
-
 (defn- write-sequel-channel-message-header!
-  "Write channel message header for sequel fragment.
-   
-   For sequel fragments:
-   - Chunk type is 0xC0 (CHUNK_TYPE_FRAME_SAMPLES_SEQUEL)
-   - CCLF bit (bit 6) indicates LAST fragment when set
-   - Timestamp field contains base_timestamp + fragment_number
-   
-   CNL byte structure:
-   - Bit 7: Always 1 for channel messages
-   - Bit 6: CCLF (last fragment flag for sequel)
-   - Bits 5-0: Channel ID"
   [^ByteBuffer buf total-size channel-id base-timestamp-us fragment-number last?]
-  (let [channel-msg-bit 0x80               ; Bit 7 ALWAYS 1 for channel messages
-        cclf-bit (if last? 0x40 0x00)      ; Bit 6 is CCLF (last fragment indicator)
+  (let [channel-msg-bit 0x80
+        cclf-bit (if last? 0x40 0x00)
         cnl-byte (bit-or channel-msg-bit cclf-bit (bit-and channel-id 0x3F))
-        ;; Per spec: sequel timestamp = base_timestamp + fragment_number
         sequel-timestamp (+ base-timestamp-us fragment-number)]
     (.putShort buf (unchecked-short total-size))
     (.put buf (unchecked-byte cnl-byte))
@@ -183,13 +155,8 @@
     (.putInt buf (unchecked-int (bit-and sequel-timestamp 0xFFFFFFFF)))))
 
 (defn- write-points!
-  "Write sample points to buffer."
   [^ByteBuffer buf points out-config]
   (run! #(idn-stream/write-point! buf % out-config) points))
-
-
-;; Packet Generation Functions
-
 
 (defn write-first-fragment-packet!
   "Write the first fragment of a fragmented frame to buffer.
@@ -223,7 +190,6 @@
     
     (.clear buf)
     
-    ;; Use CHUNK_TYPE_FRAME_SAMPLES_FIRST (0x03) for first fragment
     (idn-stream/write-channel-message-header! buf total-size channel-id
                                               idn-stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST
                                               timestamp-us include-config?)
@@ -313,7 +279,6 @@
               :include-config? include-config?
               :single-scan? single-scan?}]
     (if-not (needs-fragmentation? frame output-config :target-mtu target-mtu)
-      ;; No fragmentation needed - use existing single-packet functions
       [(if include-config?
          (idn-stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
                                                :service-id service-id
@@ -322,31 +287,23 @@
          (idn-stream/frame->packet buf frame channel-id timestamp-us duration-us
                                    :output-config output-config
                                    :single-scan? single-scan?))]
-      ;; Fragmentation needed
       (let [fragments (split-frame-into-fragments frame output-config :target-mtu target-mtu)
             fragment-count (count fragments)]
         (into []
               (map-indexed
                (fn [idx frag]
                  (cond
-                   ;; First fragment
                    (zero? idx)
                    (write-first-fragment-packet! buf frag channel-id timestamp-us duration-us opts)
                    
-                   ;; Last fragment (sequel)
                    (= idx (dec fragment-count))
                    (write-sequel-fragment-packet! buf frag channel-id timestamp-us idx true
                                                   {:output-config output-config})
                    
-                   ;; Middle fragment (sequel, not last)
                    :else
                    (write-sequel-fragment-packet! buf frag channel-id timestamp-us idx false
                                                   {:output-config output-config})))
                fragments))))))
-
-
-;; Statistics and Debugging
-
 
 (defn fragmentation-stats
   "Get fragmentation statistics for a frame.

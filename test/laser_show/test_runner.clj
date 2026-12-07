@@ -81,23 +81,17 @@
 (def ^:private kept-logs 20)
 
 (def ^:private print-starts?
-  "On CI, each test's >>> line goes to the console too: a job that hangs
-   until its timeout-minutes is cancelled, and its log file may not get
-   uploaded, so the console's last >>> line is what names the hung test."
   (some? (System/getenv "CI")))
 
 (defn- namespaces-in [dirs]
   (into (sorted-set) (mapcat #(find/find-namespaces-in-dir (io/file %))) dirs))
 
 (defn- available-namespaces
-  "Namespaces in the -d dirs minus the --skip-dir ones."
   [{:keys [dir skip-dir]}]
   (let [skipped (namespaces-in skip-dir)]
     (into (sorted-set) (remove skipped) (namespaces-in dir))))
 
 (defn- candidate-namespaces
-  "Of available, the namespaces -n/-r name, the way cognitect.test-runner
-   narrows them (default: names ending in -test)."
   [{ns-syms :namespace ns-regexes :namespace-regex} available]
   (let [regexes (if (or (seq ns-syms) (seq ns-regexes))
                   ns-regexes
@@ -107,8 +101,6 @@
             available)))
 
 (defn- load-all
-  "Requires each of nses. The ones that threw, as [[ns throwable] …]: one
-   test file that doesn't compile mustn't stop a run of the others."
   [nses]
   (into [] (keep (fn [ns] (try (require ns) nil (catch Throwable t [ns t])))) nses))
 
@@ -126,9 +118,6 @@
                     [(str test-ns) (or line 0)])))))
 
 (defn- tag-filter
-  "-i/-e: keep tests that have any -i metadata key and none of the -e ones.
-   A test has its namespace's metadata keys as well as its own, so
-   (ns ^:os-specific some-test) tags every test in it."
   [{:keys [include exclude]}]
   (fn [v]
     (let [m (merge (meta (:ns (meta v))) (meta v))]
@@ -136,7 +125,6 @@
            (not-any? m exclude)))))
 
 (defn- name-filter
-  "-v and name patterns. Without either, every test passes."
   [{vars :var} patterns]
   (if (or (seq vars) (seq patterns))
     (let [chosen (set (keep resolve vars))
@@ -166,7 +154,6 @@
            (str ", shard " k "/" n)))))
 
 (defn- print-tests
-  "Prints tests grouped by namespace. Expects them sorted by namespace."
   [tests]
   (doseq [group (partition-by (comp :ns meta) tests)]
     (println (str "  " (:ns (meta (first group)))))
@@ -174,7 +161,6 @@
       (println (str "    " (:name (meta v)))))))
 
 (defn- timed?
-  "A ^:timing or ^:performance test, by its own or its namespace's tag."
   [v]
   (let [m (merge (meta (:ns (meta v))) (meta v))]
     (or (:timing m) (:performance m))))
@@ -186,16 +172,11 @@
                     ". Not alone on the machine: timings from this run are not evidence (AGENTS.md, Parallel Agents)")))))
 
 (defn- log-file
-  "The test aliases' log file (test-resources/logback-test.xml), or nil
-   under another logback configuration (a :dev REPL's)."
   []
-  ;; logback sets the property as it configures itself, on first use
   (LoggerFactory/getILoggerFactory)
   (System/getProperty "laser-show.test-log"))
 
 (defn- prune-logs!
-  "Deletes all but the newest kept-logs .log files in log's folder. The
-   names are timestamps, so they sort by age."
   [log]
   (when-let [dir (.getParentFile (.getAbsoluteFile (io/file log)))]
     (doseq [^File f (->> (.listFiles dir)
@@ -205,8 +186,6 @@
       (.delete f))))
 
 (defn- warnings-buffer
-  "logback-test.xml's WARNINGS appender, the last WARN and ERROR records,
-   or nil under another configuration."
   ^CyclicBufferAppender []
   (let [factory (LoggerFactory/getILoggerFactory)]
     (when (instance? LoggerContext factory)
@@ -214,7 +193,6 @@
         (when (instance? CyclicBufferAppender a) a)))))
 
 (defn- print-warnings
-  "Prints the records in buffer, one line each."
   [^CyclicBufferAppender buffer]
   (when (pos? (.getLength buffer))
     (test/with-test-out
@@ -226,9 +204,6 @@
                         (when t (str " (" (.getClassName t) ": " (.getMessage t) ")")))))))))
 
 (defn- trim-harness!
-  "Cuts the trace of t, and of each of its causes, at its first
-   clojure.test$test_var frame: what is below it is clojure.test's,
-   cognitect's and clojure.main's, the same in every error. Returns t."
   [^Throwable t]
   (doseq [^Throwable c (take-while some? (iterate #(.getCause ^Throwable %) t))]
     (let [frames (.getStackTrace c)
@@ -239,7 +214,6 @@
   t)
 
 (defn- close-timing
-  "times with its open test's time, to now, in :rows."
   [times now]
   (if-let [{:keys [test started]} (:open times)]
     (-> times
@@ -248,25 +222,10 @@
     times))
 
 (defn- start-timing
-  "times with test's time starting now, the open one's ended."
   [times test now]
   (assoc (close-timing times now) :open {:test test :started now}))
 
 (defn- quiet-report
-  "clojure.test's report, bound around the run: the one hook for the test
-   boundaries, which stop here rather than going on to report (the UI
-   fixtures' wrappers of it pass them down to this). No Testing <ns> line;
-   each test's start is logged as >>> ns/test instead (and printed, on CI:
-   print-starts?), and starts its time in times (an atom of
-   {:rows [[test seconds] …]}); a test that failed or errored gets what
-   buffer (warnings-buffer, may be nil) holds from its start printed under
-   it; an error's trace is trimmed (trim-harness!).
-
-   A failure or error with no test open (ui-test.fixtures/skip-unmounted
-   throws at :begin-test-var before passing it on, and
-   report-unmount-errors! reports after :end-test-var) gets what was logged
-   since the last test ended printed under it, and, when it names a test of
-   its own in *testing-vars*, starts that test's time."
   [report ^CyclicBufferAppender buffer times]
   (let [failed? (volatile! false)
         in-test? (volatile! false)
@@ -300,8 +259,6 @@
         (report m)))))
 
 (defn- write-times!
-  "Writes rows ([test seconds] …) to path, slowest first, and returns them
-   in that order."
   [path rows]
   (let [rows (sort-by second > rows)]
     (io/make-parents path)
@@ -313,8 +270,6 @@
     (println (format "%s%6.2fs %s" (if (zero? i) "Slowest: " "         ") seconds test))))
 
 (defn- run-selected
-  "Runs selected and returns the exit code: 1 when a test failed or a
-   namespace in broken didn't load."
   [options dirs selected selected-line broken]
   (let [log (log-file)
         times (atom {:rows []})
@@ -338,7 +293,6 @@
       (if red? 1 0))))
 
 (defn- execute-loaded
-  "execute, once each -n namespace is known to be in available."
   [options patterns dirs available]
   (let [nses (candidate-namespaces options available)
         broken (load-all nses)
@@ -363,8 +317,6 @@
                         ". Use --list without a pattern to see all tests."))
           1)
 
-      ;; Only when fewer tests are selected than there are shards: the
-      ;; other shards run them.
       (empty? selected)
       (do (println (str "Shard " k "/" n " has no tests: "
                         (describe matched eligible patterns nil) " in all."))
@@ -382,7 +334,6 @@
                     broken))))
 
 (defn- execute
-  "Lists or runs the selected tests and returns the process exit code."
   [options patterns]
   (let [dirs (or (:dir options) #{"test"})
         available (available-namespaces (assoc options :dir dirs))

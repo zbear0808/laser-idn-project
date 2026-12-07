@@ -19,8 +19,6 @@
   (or (some-> (System/getenv "VIBE_SOAK_SEED") parse-long) 20261119))
 
 (defn- size
-  "How much vibe mode keeps in state: [:vibe-runtime]'s maps, the cues that
-   play, the press sources, the undo stack, and the runtime printed."
   [state]
   (let [rt (:vibe-runtime state)]
     {:bags (count (:bags rt)) :voices (count (:voices rt)) :held (count (:held rt)) :duck (count (:duck rt))
@@ -29,11 +27,6 @@
      :printed (count (pr-str rt))}))
 
 (def ^:private bounds
-  "The world's ceilings: 4 vibes' HIT and ACCENT bags, a voice and a hold a
-   role, what a solo flash keeps waiting (HIT, ACCENT, the bed), the 3
-   effect cells, the 14 cue cells, the 5 press sources (HIT, ACCENT, FLASH,
-   a vibe change, a cue start), the undo history's 50 steps, and the
-   runtime printed in 12,000 characters."
   {:bags 8 :voices 4 :held 4 :duck 3 :fx-on 3 :intents 14 :pulses 5 :undo 50 :printed 12000})
 
 (defn- median [xs]

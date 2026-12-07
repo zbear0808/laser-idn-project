@@ -11,7 +11,6 @@
   (:require [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]))
 
-
 (defn build-default-modulator
   "Build a default modulator config for the given type with param-spec bounds.
    
@@ -28,7 +27,6 @@
                               :active? true}
                              :key :default
                              base-params)]
-    ;; Override min/max with param-spec bounds if they have reasonable values
     (cond-> defaults
       (and (:min param-spec) (not= (:min param-spec) -10.0))
       (assoc :min (:min param-spec))

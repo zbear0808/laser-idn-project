@@ -24,10 +24,6 @@
   (let [cell-id (default-name col row)]
     (str prefix " - " (if (seq chain-name) (str chain-name " (" cell-id ")") cell-id))))
 
-
-;; Trigger Mode Picker (the cue chain and timeline editors)
-
-
 (def trigger-mode-options
   "Options for per-cue trigger mode dropdown."
   [{:id :toggle :name "Toggle"}
@@ -64,10 +60,6 @@
                                     :col col
                                     :row row}}]}))
 
-
-;; Keys
-
-
 (defn undo-redo-event
   "The event a key press in an editor window means: :edit/undo for
    Shortcut+Z, :edit/redo for Shift+Shortcut+Z or Shortcut+Y, else nil.
@@ -80,15 +72,12 @@
       nil)))
 
 (defn- key-data
-  "What undo-redo-event reads of a key press. Ctrl counts as the shortcut on
-   macOS too, as it always has in the editors."
   [^KeyEvent e]
   {:code (condp = (.getCode e) KeyCode/Z :z KeyCode/Y :y nil)
    :shortcut? (or (.isShortcutDown e) (.isControlDown e))
    :shift? (.isShiftDown e)})
 
 (defn- handle-undo-redo-key
-  "Dispatch undo or redo and consume the key when it's one of their chords."
   [^KeyEvent e]
   (when-let [event-type (undo-redo-event (key-data e))]
     (.consume e)
@@ -102,10 +91,6 @@
   (if extra-fn
     (fn [e] (when-not (handle-undo-redo-key e) (extra-fn e)))
     handle-undo-redo-key))
-
-
-;; The stage
-
 
 (defn dialog-stage
   "The window of the dialog dialog-id: shown while the dialog is open, its
@@ -143,7 +128,6 @@
                   :height height
                   :min-width min-width
                   :min-height min-height)))
-
 
 (defn fit-window-to-content!
   "Keep a dialog's window the size of its content (an :on-created of

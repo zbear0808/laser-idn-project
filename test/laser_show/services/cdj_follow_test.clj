@@ -28,8 +28,6 @@
 (def ^:private SB (shows/play-key sb))
 
 (defn- cdj-show
-  "00 §7's show for track: 128 BPM, beat 0 at 120 ms, 512 beats, one
-   circle clip all through, following the CDJs."
   [track]
   {:name (:title track)
    :editor-type :timeline
@@ -62,16 +60,12 @@
 (defn- entry [player] (get (djlink/positions) player))
 
 (defn- tick-after!
-  "Tick the clock ms after player's position entry was last written, twice
-   (the first tick's report puts the chase marker in app state, which
-   plays the transport; the second renders it). The snapshot."
   [player ms]
   (let [at (+ (long (:at-ns (entry player))) (long (* ms 1e6)))]
     (show-clock/tick! at)
     (show-clock/tick! (inc at))))
 
 (defn- beat-at
-  "00 §7: where show beat is for the entry of player ms after it was written."
   [player ms pitch]
   (let [{track-ms :ms} (entry player)]
     (/ (* (- (+ (double track-ms) (* ms pitch)) 120.0) 128.0) 60000.0)))
@@ -159,8 +153,6 @@
   (is (close? (+ (beat-at 1 0 1.0) (/ (* 40 128.0) 60000.0)) (show-time/cue-beats (tick-after! 1 0) SA))))
 
 (deftest positions-are-read-at-the-tick-test
-  ;; The clock reads position entries and app state only: the tick's now-ns
-  ;; moves a playing deck on, at its pitch (decks/position-at)
   (sim/start! {:dispatch events/event-handler})
   (sim/add-deck! 1 {:track strobe :bpm 128.0 :master? true})
   (sim/seek! 1 60120)
@@ -170,11 +162,6 @@
     (is (close? (beat-at 1 250 1.0) (show-time/cue-beats (tick-after! 1 250) SA)))))
 
 (deftest imported-playlist-follows-simulated-deck-test
-  ;; The whole way, as the user meets it: a rekordbox playlist (the XML
-  ;; fixture) read, matched against an empty library and applied with
-  ;; "Follow the CDJs"; then a deck loads one of its tracks, as a CDJ
-  ;; reports it (title, artist, whole seconds), and plays: the new show
-  ;; follows it from the track's first downbeat
   (let [library (read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})
         friday (some (fn walk [p] (if (= "Friday" (:name p)) (:id p) (some walk (:children p))))
                      (:playlists library))

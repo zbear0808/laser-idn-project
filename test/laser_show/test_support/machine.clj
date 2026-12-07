@@ -13,7 +13,6 @@
            [java.lang.management ManagementFactory]))
 
 (def ^:private busy-percent
-  "Above this a JVM is busy: an idle one, a stray REPL say, sits near 0."
   25.0)
 
 (defn ps-lines

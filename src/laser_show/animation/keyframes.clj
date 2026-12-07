@@ -26,15 +26,7 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-;; Constants
-
-
 (def ^:private sqrt-2 (Math/sqrt 2.0))
-
-
-;; Unified Driver Support
-
 
 (defn spatial-driver?
   "Returns true if the driver type is spatial (requires per-point evaluation)"
@@ -79,8 +71,6 @@
   (^double [driver context]
    (calculate-spatial-position driver context nil))
   (^double [driver context config]
-   ;; Forward to get-spatial-position (defined below in Spatial Keyframe Support section)
-   ;; Note: get-spatial-position takes axis as first param (same as driver)
    (let [x (double (or (:x context) 0.0))
          y (double (or (:y context) 0.0))
          point-index (long (or (:point-index context) 0))
@@ -128,10 +118,6 @@
   (or edge-behavior
       (if (spatial-driver? driver) :clamp :wrap)))
 
-
-;; Keyframe Interpolation Helpers
-
-
 (defn find-surrounding-keyframes
   "Find the keyframes before and after the given phase position.
    Handles wrap-around for looping.
@@ -153,7 +139,6 @@
           (let [before-idx (if (zero? (long after-idx)) (dec n) (dec (long after-idx)))]
             [(nth sorted-keyframes before-idx)
              (nth sorted-keyframes after-idx)])
-          ;; Phase is past all keyframes - wrap to first
           [(last sorted-keyframes) (first sorted-keyframes)])))))
 
 (defn calculate-interp-factor
@@ -168,7 +153,6 @@
   ^double [before after ^double phase]
   (let [p1 (double (:position before))
         p2 (double (:position after))
-        ;; Handle wrap-around case
         range-val (if (< p2 p1)
                     (+ (- 1.0 p1) p2)
                     (- p2 p1))
@@ -192,11 +176,9 @@
      (= n 1)
      [(first sorted-keyframes) (first sorted-keyframes)]
      
-     ;; Position at or before first keyframe
      (<= position (double (:position (first sorted-keyframes))))
      [(first sorted-keyframes) (first sorted-keyframes)]
      
-     ;; Position at or after last keyframe
      (>= position (double (:position (last sorted-keyframes))))
      [(last sorted-keyframes) (last sorted-keyframes)]
      
@@ -205,12 +187,7 @@
        (if after-idx
          [(nth sorted-keyframes (dec (long after-idx)))
           (nth sorted-keyframes after-idx)]
-         ;; Shouldn't happen, but fallback to last
          [(last sorted-keyframes) (last sorted-keyframes)])))))
-
-
-;; Main Keyframe Evaluation
-
 
 (defn eval-keyframe
   "Evaluate keyframe modulator by interpolating between keyframes.
@@ -236,37 +213,25 @@
    
    Returns: Interpolated params map, or nil if no keyframes"
   ([config time-ms-or-context]
-   ;; Handle both calling conventions:
-   ;; - (eval-keyframe config time-ms) - time-ms is a number, no context
-   ;; - (eval-keyframe config context) - context is a map with :time-ms inside
    (if (map? time-ms-or-context)
      (eval-keyframe config (:time-ms time-ms-or-context) time-ms-or-context)
      (eval-keyframe config time-ms-or-context nil)))
   ([config time-ms context]
    (when-let [keyframes (seq (:keyframes config))]
-     (let [;; Get position based on driver type (time or spatial)
-           position (get-keyframe-position config time-ms context)
+     (let [position (get-keyframe-position config time-ms context)
            
-           ;; Get edge behavior for keyframe finding
            edge-behavior (get-edge-behavior config)
            
            sorted-keyframes (vec (sort-by :position keyframes))
            
-           ;; Choose keyframe finder based on edge behavior
-           ;; :wrap uses find-surrounding-keyframes (loops around)
-           ;; :clamp uses find-surrounding-keyframes-clamped (stays at edges)
            [before after] (if (= edge-behavior :clamp)
                            (find-surrounding-keyframes-clamped sorted-keyframes position)
                            (find-surrounding-keyframes sorted-keyframes position))
 
            t (calculate-interp-factor before after position)
-           ;; Read interpolation mode from "before" keyframe, default to :linear
            interpolation (or (:interpolation before) :linear)]
 
        (interp/interpolate-params (:params before) (:params after) t interpolation)))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
-
-
-

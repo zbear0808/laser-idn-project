@@ -61,8 +61,6 @@
   (:input-values (tick-inputs input-values macro-map)))
 
 (defn- fader
-  "A Fader modulator: lo..hi as the fader on slot goes 0..1, at default
-   (0..1) until it first moves."
   [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
 
@@ -99,13 +97,11 @@
      :items (mapv #(h/ensure-item-fields (assoc % :enabled? true)) effects)}))
 
 (defn- follows?
-  "Is v a Fader modulator on slot that is on?"
   [slot v]
   (and (map? v) (= :macro (:type v)) (not= false (:active? v))
        (= slot (get v :slot (first slots)))))
 
 (defn- wires?
-  "Does an enabled effect in chain have a Fader on slot that is on?"
   [chain slot]
   (boolean (some #(some (partial follows? slot) (vals (:params %))) (reactions/effects-in chain))))
 

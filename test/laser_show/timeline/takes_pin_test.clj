@@ -35,8 +35,6 @@
    "pre-takes.zip"))
 
 (defn- frames
-  "{beat {:cues [{target digest} …] :lasers {pid digest}}} of the show
-   played alone in state."
   [state]
   (into (sorted-map)
         (map (fn [[b snapshot]]

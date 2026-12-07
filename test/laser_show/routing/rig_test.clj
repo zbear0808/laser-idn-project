@@ -17,8 +17,6 @@
 (defn- w [k] [(pid k) nil nil])
 
 (defn- rig-state
-  "n projectors :p1 … :pn at 10.0.0.1 … 10.0.0.n (so in that order), enabled,
-   with opts: :middle, :disabled and :excluded (sets of numbers)."
   [n & {:keys [middle disabled excluded]}]
   {:projectors (into {} (for [k (range 1 (inc n))]
                           [(pid k) (cond-> {:name (str "Laser " k) :host (str "10.0.0." k) :service-id 1
@@ -33,7 +31,6 @@
   (select-keys (rig/auto-groups (rig/rig-inputs state)) five))
 
 (def ^:private table
-  "Spec 01 §3's table, :split middle."
   {0 {:auto/left [] :auto/right [] :auto/center [] :auto/odd [] :auto/even []}
    1 {:auto/left [[:p1 :L nil]] :auto/right [[:p1 :R nil]] :auto/center [(w 1)]
       :auto/odd [[:p1 :L nil]] :auto/even [[:p1 :R nil]]}
@@ -151,7 +148,6 @@
                                                       :x3 {:host "10.0.0.5" :service-id 2}}))))))
 
 (def ^:private old-show
-  "04 §8's rig, as the migration leaves it."
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true
                                        :zone-groups [:graphics] :exclude-from-all? false}
                 :projector-10-0-0-12-1 {:name "Aud" :host "10.0.0.12" :service-id 1 :enabled? true
@@ -248,9 +244,6 @@
                                           :right :crowd :balcony])))
     (is (= "#4A90D9" (get-in rig/group-defs [:auto/left :color])))))
 
-
-;; The scan's matching
-
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 (def ^:private unit-r "1F 2E 3D 4C 5B 6A 79 88 97 A6 B5 C4 D3 E2 F1 00")
 
@@ -265,8 +258,6 @@
                                                           "10.0.0.5" 1))))
 
 (deftest projector-ids-read-back-for-any-host-test
-  ;; Follow-up B2: an IPv6 host's colons made a keyword the EDN reader can't
-  ;; read, so a show or rig file with that projector couldn't be read back
   (testing "IPv4 hosts and names keep the ids they had"
     (is (= [:projector-10-0-0-5-1 :projector-192-168-1-100-0 :projector-a-1-2]
            [(rig/projector-id "10.0.0.5" 1) (rig/projector-id "192.168.1.100" nil) (rig/projector-id "a-1" 2)])))
@@ -355,7 +346,6 @@
           "neither on: the smaller id keeps it"))))
 
 (deftest match-discovered-ipv6-test
-  ;; Follow-up B2
   (testing "a new laser at an IPv6 address gets an id that reads back"
     (let [{:keys [new]} (rig/match-discovered {} [(device "fe80::1" unit-l 1) (device "2001:db8::5" nil 0)])]
       (is (= [:projector-fe80--1-1 :projector-2001-db8--5-0] (mapv :id new)))
@@ -426,13 +416,9 @@
         (is (= [:projector-10-0-0-5-1 :projector-acme-nova-NV-1-0] (mapv :id new)))
         (is (= [[:unit unit-l 1] [:device :acme/nova "NV-1" 0]] (mapv :stable-id new)))))))
 
-
-;; Properties of the fold, over generated rigs
-
 (defn- ids-of [entries] (mapv first entries))
 
 (defn- in-order?
-  "Are xs, each in v, in the order they have in v?"
   [v xs]
   (let [index (zipmap v (range))]
     (and (every? index xs) (apply < -1 (map index xs)))))
@@ -449,7 +435,6 @@
             _ (range 4)]
       (let [extra (.nextInt rng 3)
             total (+ n extra)
-            ;; extra lasers that aren't in E: off (an even number) or excluded (odd)
             out (take extra (seeded-shuffle rng (range 1 (inc total))))
             state (-> (rig-state total :middle middle)
                       (update :projectors (fn [ps] (reduce #(assoc-in %1 [(pid %2) (if (even? %2) :enabled? :exclude-from-all?)]
@@ -480,11 +465,7 @@
           (is (every? #(in-order? e (ids-of %)) [left right center odd even]) "each in rig order")
           (is (= (pos? m) (boolean (seq center))) "Center is never empty when n ≥ 1"))))))
 
-
-;; The routing each tick carries (zones plan Z3, 05 §4)
-
 (defn- close-fits?
-  "Are two {:L [cx cy s] :R [cx cy s]} the same, to 1e-9?"
   [a b]
   (and (= (set (keys a)) (set (keys b)))
        (every? (fn [k] (every? true? (map #(< (Math/abs (- (double %1) (double %2))) 1e-9) (get a k) (get b k))))
@@ -716,10 +697,6 @@
       (is (= {:index 1 :scan-rate 30000 :fit fit-guard/defaults} (dissoc (get-in r [:outputs :y]) :regions)))
       (is (close-fits? {:L [-0.2 0.0 0.3] :R [0.2 0.0 0.3]} (get-in r [:outputs :y :regions]))))))
 
-
-;; Zones plan Z4: a zone reaches the lasers of its lane in the effective map
-;; (spec 01 §4, §5)
-
 (defn- zone-routing [state map-id] (rig/routing (rig/routing-inputs state map-id)))
 
 (deftest zone-resolves-through-the-effective-map-test
@@ -788,10 +765,6 @@
         (is (= :p2 (get-in warned [[0 0] :projector])) "B is on the right laser")))))
 
 (def ^:private odd-map
-  "A map of one's own with every way a zone can go: A on Left (a lane), B
-   on a lane that is nil, C on a lane that is a zone (both nowhere), D on
-   Graphics, E overridden to Right, G overridden to a zone (nowhere), and
-   the rest past the lanes, to Odd."
   {:name "Odd one" :lanes [:auto/left nil :zone/a :graphics]
    :overrides {:zone/e :auto/right :zone/g :zone/b} :past-lanes :auto/odd})
 

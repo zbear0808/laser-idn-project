@@ -17,7 +17,6 @@
   (let [state (-> (domains/build-initial-state)
                   (starter/apply-starter-cue-chains)
                   (starter/apply-starter-vibes)
-                  ;; HIT plays the circle at A1, which the grid has selected
                   (assoc-in [:playback :active-cues [0 0]] {:run run-id})
                   (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run run-id})
                   (assoc-in [:grid :selected-cell] [0 0]))
@@ -27,8 +26,6 @@
                               #(assoc-in % [:chains :cue-chains [0 0] :name] "Opener")]
                              (fn [{:keys [root] :as step}]
                                {:runs (count (h/ran-of step vibe-pads/pad))
-                                ;; The pad shows its lines as its graphic, which a skin
-                                ;; would put under it: mounted without a scene, it has none
                                 :now (.getText ^Label (h/node-by-id (.getGraphic ^Label root) "vibe-pad-hit-now"))}))]
     (is (= ["circle" "circle" "circle" "Opener"] (map :now steps)))
     (is (= [1 0 0 1] (map :runs steps))

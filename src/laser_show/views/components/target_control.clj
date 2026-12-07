@@ -20,9 +20,6 @@
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]))
 
-
-;; The menu as data
-
 (def ^:private every-row-scopes #{:item :group :track :clip :cue :column :show})
 
 (defn- inherit-text [names zone-map inherited]
@@ -33,9 +30,6 @@
     "Inherit"))
 
 (defn- listed-zones
-  "The zones the menu lists: A and B, every zone the show uses and the
-   target names, in order (Z4-Q3 A); for a preview cell, the ones the show
-   uses only."
   [scope zones own]
   (sort-by targets/zone-index
            (into (if (= :preview scope) #{} #{:zone/a :zone/b})
@@ -43,8 +37,6 @@
                  (concat zones (targets/target-refs own)))))
 
 (defn- ordered-groups
-  "names' groups in Z2's order (targets/names keeps target-groups' order),
-   All left out."
   [names]
   (into [] (comp (keep #(get-in names [:groups %])) (remove #(= :all (:id %)))) (:order names)))
 
@@ -124,9 +116,6 @@
            [{:kind :pin :text (str "Pin: " (targets/target-text names zone-map effective))
              :target (targets/pin zone-map effective)}])))))))
 
-
-;; The menu as menu items
-
 (defn pin-icon
   "FontAwesome's thumbtack, never an emoji (06 §7.1): in chips, menus and
    badges."
@@ -178,12 +167,7 @@
                    :on-action (assoc on-set :target target)})))
         rows))
 
-
-;; The chip
-
 (defn- nowhere?
-  "Does a zone of target t go nowhere under zone-map (zones revisions
-   ZV2)?"
   [zone-map t]
   (boolean (some #(targets/goes-nowhere? zone-map %) (targets/target-refs t))))
 
@@ -225,9 +209,6 @@
   (let [{:keys [names zone-map] :as ctx} (menu-context context)
         rows (menu-model (assoc ctx :scope scope :own own :inherited inherited))
         own (targets/normalize-target own)
-        ;; The show's default inherits nothing (none is All), a map's lane
-        ;; that names nothing is empty (06 SQ-13), and its Past the lanes
-        ;; that names nothing sends the zones past the lanes nowhere
         empty-lane? (and (nil? own) (= :lane scope))
         missing? (or empty-lane? (some :missing? rows)
                      (and compact? (nowhere? zone-map (or own (:target inherited)))))]
@@ -261,9 +242,6 @@
                         (assoc (dissoc props :fx/context) :fx/type target-chip)]
                  from (conj (cond-> {:fx/type :label :text from :min-width :use-pref-size :style-class ["label" "target-from"]}
                               from-id (assoc :id from-id))))}))
-
-
-;; A grid column's number
 
 (defn- column-tooltip [names zone-map col own show-target]
   (if own

@@ -4,7 +4,7 @@
 (defn check-max-chroma [L]
   (let [hues (range 0 360 1)
         valid-chromas (for [h hues]
-                        (loop [c 0.4] ; Start high and decrease
+                        (loop [c 0.4]
                           (let [[L a b-ok] (colors/oklch->oklab L c h)
                                 [r g b] (colors/oklab->rgb L a b-ok)]
                             (if (and (<= 0.0 r 1.0)

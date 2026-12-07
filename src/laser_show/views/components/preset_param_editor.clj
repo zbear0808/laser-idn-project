@@ -36,8 +36,6 @@
         [col row] (if (and (vector? cell) (= 2 (count cell)))
                     cell
                     [0 0])
-        ;; The controls add :param-key and the value, the typed :text or the
-        ;; picked :color (events/handlers/cue_chain.clj)
         item {:col col :row row :item-id (:id preset-instance)}
         on-change-event (assoc item :event/type :cue-chain/update-preset-param)
         on-text-event (assoc item :event/type :cue-chain/update-preset-param-from-text)
@@ -60,17 +58,13 @@
                               :padding {:top 4}
                               :children (vec
                                          (for [[param-key param-spec] params-map
-                                               ;; Skip :green and :blue if they're part of a color group
-                                               ;; (we render them via the color picker when we hit :red)
                                                :when (not (and (:color-group? param-spec)
                                                                (#{:green :blue} param-key)))]
                                            (if (and (:color-group? param-spec) (= :red param-key))
-                                             ;; Render combined color picker for RGB color group
                                              {:fx/type param-controls/param-color-picker
                                               :current-params current-params
                                               :on-change-event on-color-event
                                               :label-width 100}
-                                             ;; Render normal control for non-color params
                                              {:fx/type param-controls/param-control
                                               :param-key param-key
                                               :param-spec param-spec

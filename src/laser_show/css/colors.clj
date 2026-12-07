@@ -11,11 +11,6 @@
      (darken \"#4CAF50\" 0.1)   ; 10% darker
      (with-alpha \"#4CAF50\" 0.5) ; 50% opacity")
 
-
-
-;; Color Parsing and Conversion
-
-
 (defn parse-hex
   "Parse a hex color string to RGB components.
    Accepts formats: #RGB, #RRGGBB, #RRGGBBAA
@@ -36,7 +31,6 @@
          :g (Integer/parseInt (subs hex 2 4) 16)
          :b (Integer/parseInt (subs hex 4 6) 16)
          :a (Integer/parseInt (subs hex 6 8) 16)}
-      ;; Fallback for invalid input
       {:r 0 :g 0 :b 0 :a 255})))
 
 (defn- byte255 [x]
@@ -55,15 +49,7 @@
       (format "#%02X%02X%02X" r g b)
       (format "#%02X%02X%02X%02X" r g b a))))
 
-
-
-;; RGB <-> HSL Conversion (needed for proper lightness adjustment)
-
-
 (defn- rgb->hsl
-  "Convert RGB to HSL color space.
-   Input: {:r 0-255 :g 0-255 :b 0-255}
-   Returns: {:h 0-360 :s 0-1 :l 0-1}"
   [{:keys [r g b]}]
   (let [r (/ r 255.0)
         g (/ g 255.0)
@@ -87,7 +73,6 @@
          :l l}))))
 
 (defn- hue->rgb
-  "Helper for HSL->RGB conversion"
   [p q t]
   (let [t (cond (< t 0) (+ t 1)
                 (> t 1) (- t 1)
@@ -99,9 +84,6 @@
       :else           p)))
 
 (defn- hsl->rgb
-  "Convert HSL to RGB color space.
-   Input: {:h 0-360 :s 0-1 :l 0-1}
-   Returns: {:r 0-255 :g 0-255 :b 0-255}"
   [{:keys [h s l]}]
   (if (zero? s)
     (let [v (int (* l 255))]
@@ -114,11 +96,6 @@
       {:r (int (* 255 (hue->rgb p q (+ h (/ 1 3.0)))))
        :g (int (* 255 (hue->rgb p q h)))
        :b (int (* 255 (hue->rgb p q (- h (/ 1 3.0)))))})))
-
-
-
-;; Brightness Adjustment Functions
-
 
 (defn lighten
   "Make a color lighter by the given amount.
@@ -150,11 +127,6 @@
         new-rgb (hsl->rgb (assoc hsl :l new-l))]
     (to-hex (assoc new-rgb :a (:a rgb)))))
 
-
-
-;; Alpha/Transparency Functions
-
-
 (defn with-alpha
   "Add or modify the alpha channel of a color.
    
@@ -167,7 +139,6 @@
   (let [rgb (parse-hex hex-str)
         a (int (* alpha 255))]
     (to-hex (assoc rgb :a a))))
-
 
 (defn desaturate
   "Reduce the saturation of a color (make it more gray).

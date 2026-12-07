@@ -11,20 +11,11 @@
             [laser-show.idn.stream :as stream]))
 
 (defn- bound
-  "A :capabilities :scan-rate bound as a whole number, truncated as
-   master's clamp did ((long b)), once it is kept in the core's
-   1,000–100,000, so one outside it can't take a rate out of the core's
-   range; nil unless it is a finite number: it then counts for nothing
-   (lane B review fix 1)."
   [b]
   (when-let [b (cue-timing/finite b)]
     (long (Math/min (double stream/MAX_SCAN_RATE) (Math/max (double stream/MIN_SCAN_RATE) (double b))))))
 
 (defn- range-of
-  "The driver's :capabilities :scan-rate when it is a map, else nil: no
-   one checks a driver's :capabilities (driver/validate doesn't), and
-   destructuring a list of odd length throws, which inside rig/routing
-   would take every laser dark."
   [descriptor]
   (let [caps (get-in descriptor [:capabilities :scan-rate])]
     (when (map? caps) caps)))

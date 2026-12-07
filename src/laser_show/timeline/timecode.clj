@@ -6,7 +6,6 @@
    chase."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
-
 (def frame-rates
   "Supported frame rates. 29.97 is drop-frame."
   [24 25 29.97 30])
@@ -14,20 +13,12 @@
 (defn drop-frame? [fps] (== 29.97 (double fps)))
 
 (defn- nominal-fps
-  "Frames per timecode second: 30 for 29.97."
   ^long [fps]
   (long (Math/round (double fps))))
 
 (defn beats->seconds [beats bpm] (* (double beats) (/ 60.0 (double bpm))))
 
 (defn seconds->beats [seconds bpm] (* (double seconds) (/ (double bpm) 60.0)))
-
-
-;; Frame counts <-> timecode fields
-;;
-;; Drop-frame (29.97): frame numbers 0 and 1 are skipped at the start of
-;; every minute except multiples of 10, so 10 minutes hold 17982 frames.
-
 
 (defn- frames->tc [^long frames fps]
   (let [n (nominal-fps fps)
@@ -84,10 +75,6 @@
     (let [tc {:h (parse-long h) :m (parse-long m) :s (parse-long s) :f (parse-long f) :drop? (drop-frame? fps)}]
       (when (and (< (:m tc) 60) (< (:s tc) 60) (< (:f tc) (nominal-fps fps)))
         tc))))
-
-
-;; Show time
-
 
 (defn show-seconds
   "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's

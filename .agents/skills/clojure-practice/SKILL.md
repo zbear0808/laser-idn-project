@@ -42,7 +42,7 @@ The per-frame path: effects and generators in `animation/`, `routing/`, `service
 
 ## 4. Style drift review
 
-Mechanical checks only: kondo does the rest, and AGENTS.md's comment rule wins over any style guide. Run it alone on a diff or the tree, or as a lens for the `review-plan` skill.
+Mechanical checks only: kondo and `laser-show.comments-test` do the rest. Run it alone on a diff or the tree, or as a lens for the `review-plan` skill.
 
 - **Alias drift:** flag a namespace required under two or more aliases (79 at `ce4d3dda`; `laser-show.input.events` is `events`, `ie`, `input` and `input-events`):
 
@@ -51,7 +51,7 @@ Mechanical checks only: kondo does the rest, and AGENTS.md's comment rule wins o
   ```
 
   Propose one alias each: the last segment, or the last two joined when that is ambiguous.
-- **Printing:** `println` or `prn` in `src/` outside `experiments/` and `(comment …)`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
+- **Printing:** `println` or `prn` in `src/` outside `experiments/`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
 - A rule the codebase departs from consistently is one finding, a decision (change the code or the rule), not one per site.
 - Report each as `file:line — rule — note`. Fix only when asked: the mechanical fixes in one commit, each structural one in its own.
 

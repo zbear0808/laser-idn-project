@@ -28,9 +28,6 @@
            [javafx.scene.input MouseButton MouseEvent]
            [javafx.scene.layout HBox Region]))
 
-
-;; Drawn from the clock
-
 (defn redraw-now-playing!
   "The clock box's labels and the seek bar's thumb from the show clock's
    tick (clock-view): the show's position, 0 while it has none. Elapsed and
@@ -52,17 +49,9 @@
     (when (and (nil? (gesture/capture slider)) (not= pos (.getValue slider)))
       (.setValue slider pos))))
 
-
-;; The seek bar
-
 (defn- primary? [^MouseEvent e] (= MouseButton/PRIMARY (.getButton e)))
 
 (defn- seek-press!
-  "A primary press on the seek bar captures it for the show its last render
-   named (its :user-data), before the skin moves the thumb. Its end seeks
-   that show to where the thumb is, but only on release: a press that ends
-   any other way (focus lost, the bar gone) sends nothing, and the next
-   redraw puts the thumb back."
   [^Slider slider e]
   (when (primary? e)
     (when-let [show-id (:show-id (.getUserData slider))]
@@ -74,7 +63,6 @@
                                                :beat (.getValue slider)})))))))
 
 (defn- seek-release!
-  "A primary release ends the press after the skin's last value."
   [^Slider slider e]
   (when (primary? e)
     (when-let [{:keys [gesture-id]} (gesture/capture slider)]
@@ -85,8 +73,6 @@
   (.addEventFilter slider MouseEvent/MOUSE_RELEASED (reify EventHandler (handle [_ e] (seek-release! slider e)))))
 
 (defn- seek-slider
-  "The seek bar over show-id's length in beats. No :value: only
-   redraw-now-playing! moves it."
   [{:keys [show-id length disable]}]
   (gesture/wrap-owner {:fx/type :slider
                        :id "now-playing-seek"
@@ -99,7 +85,6 @@
                       {:on-created install-seek!}))
 
 (defn- clock-box
-  "Elapsed, the seek bar, remaining and the timecode, drawn from the clock."
   [{:keys [show-id length tc?] :as np}]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-now-playing!
@@ -114,9 +99,6 @@
                             :h-box/hgrow :always)
                      {:fx/type :label :id "now-playing-remaining" :style-class "tl-readout"}
                      {:fx/type :label :id "now-playing-tc" :style-class ["tl-readout" "tl-readout-tc"]}]}})
-
-
-;; The bar
 
 (defn- icon-button [{:keys [id icon tooltip on-action disable visible]
                      :or {visible true}}]

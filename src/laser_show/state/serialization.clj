@@ -20,10 +20,6 @@
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 
-
-;; Core Serialization Functions
-
-
 (defn serialize
   "Serialize Clojure data to EDN string.
    
@@ -70,10 +66,6 @@
                   (log/debug "Input string (first 100 chars):" (subs (str edn-str) 0 (min 100 (count (str edn-str))))))
                 nil)))))
 
-
-;; Validation & Type Checking
-
-
 (defn deserialize-with-schema
   "Deserialize and validate against a schema predicate.
    
@@ -94,11 +86,8 @@
   [edn-str & {:keys [schema-fn on-error on-invalid default]}]
   (let [data (deserialize edn-str :on-error on-error :default default)]
     (cond
-      ;; No data or no schema - return data as-is
       (not (and data schema-fn)) data
-      ;; Schema validates - return data
       (schema-fn data) data
-      ;; Schema fails - use fallback
       default default
       on-invalid (on-invalid data)
       :else (do
@@ -129,12 +118,7 @@
     (and (map? data)
          (every? #(contains? data %) required-keys))))
 
-
-;; File Operations
-
-
 (defn- ensure-parent-dirs!
-  "Ensure parent directories exist for the given filepath."
   [filepath]
   (when-let [parent (.getParentFile (io/file filepath))]
     (when-not (.exists parent)
@@ -199,10 +183,6 @@
                     (log/error "Error loading file" filepath ":" (.getMessage e))
                     (or default if-not-found))))))))
 
-
-;; String/Clipboard Operations
-
-
 (defn serialize-for-clipboard
   "Serialize data for clipboard transfer.
    Uses pretty-printed format so users can see full EDN in clipboard.
@@ -238,10 +218,6 @@
                                :on-invalid on-invalid
                                :default default)
       (deserialize edn-str :on-error on-error :default default))))
-
-
-;; ZIP File Operations
-
 
 (defn save-to-zip!
   "Save multiple files to a zip archive.
@@ -284,8 +260,6 @@
           false)))))
 
 (defn- utf-8-text
-  "bytes as UTF-8 text. Throws on bytes that aren't UTF-8, instead of
-   putting replacement characters in their place."
   ^String [^bytes bytes]
   (try
     (str (.decode (doto (.newDecoder StandardCharsets/UTF_8)
@@ -296,8 +270,6 @@
       (throw (ex-info "it isn't UTF-8 text" {})))))
 
 (def ^:private end-of-text
-  "What read-edn-member's reads return at the end of the text. Only this
-   object is it: no form in a file can be."
   (Object.))
 
 (defn read-edn-member
@@ -319,8 +291,6 @@
       :else form)))
 
 (defn- entry-bytes
-  "All of entry's bytes, read to its end, with the size and CRC-32 its zip
-   records for them."
   ^bytes [^ZipFile zip ^ZipEntry entry]
   (let [bytes (with-open [in (.getInputStream zip entry)]
                 (.readAllBytes in))]
@@ -337,9 +307,6 @@
   (or (ex-message t) (.getName (class t))))
 
 (defn- load-strict
-  "load-from-zip :strict?: {name form} of the members named in filenames
-   (every file member when nil), or throws ex-info with :zip-path, and
-   :entry when one member is the reason."
   [zip-path filenames]
   (try
     (with-open [zip (ZipFile. (io/file zip-path))]
@@ -422,5 +389,3 @@
             :else (do
                     (log/error "Error loading from zip" zip-path ":" (.getMessage e))
                     if-not-found)))))))
-
-

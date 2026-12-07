@@ -41,7 +41,6 @@
 (def ^:private old-clip @#'old/clip)
 (def ^:private old-subtract @#'old/subtract)
 
-
 (defn- chance? [^Random rng p] (< (.nextDouble rng) (double p)))
 
 (defn- pick [^Random rng coll] (nth coll (.nextInt rng (count coll))))
@@ -50,13 +49,9 @@
   (+ (double lo) (* (- (double hi) (double lo)) (.nextDouble rng))))
 
 (def ^:private offsets
-  "What snapped adds to one of a zone's values: nothing, or a step to one
-   side of eps (1e-12), min-blocked (1e-9) or min-allowed (1e-6)."
   [0.0 0.0 0.0 1e-12 -1e-12 5e-13 -5e-13 2e-12 -2e-12 1e-9 -1e-9 1e-6 -1e-6 2e-6 -2e-6])
 
 (defn- snapped
-  "A coordinate at one of vs: exactly, the float either side of it, or off
-   by one of offsets."
   [^Random rng vs]
   (let [v (double (pick rng vs))]
     (case (.nextInt rng 8)
@@ -77,8 +72,6 @@
     [x0 y0 x1 y1]))
 
 (defn- limit
-  "A limit normalize reads: a tiny square, a band across or down, a half or
-   a quarter, or any rectangle snapped to -1, 0 and 1."
   [^Random rng]
   (loop []
     (let [r (case (.nextInt rng 10)
@@ -96,8 +89,6 @@
     (cond (< u 0.35) 0 (< u 0.65) 1 (< u 0.80) 2 (< u 0.88) 3 :else (+ 4 (.nextInt rng 6)))))
 
 (defn- as-stored
-  "r as a file might store it: its corners swapped, or its round numbers as
-   longs and ratios."
   [rng r]
   (let [r (if (chance? rng 0.2) (let [[a b c d] r] [c d a b]) r)]
     (if (chance? rng 0.1)
@@ -105,10 +96,6 @@
       r)))
 
 (defn- zone
-  "A zone: nil or the default in one of its forms; one normalize can't read;
-   or a limit and up to nine blocked areas, each the limit itself, half of
-   the limit or of another, a band beside the limit, or any rectangle
-   snapped to the zone's values so far."
   [^Random rng]
   (cond
     (chance? rng 0.05) (pick rng [nil {} {:limit [-1 -1 1 1]} {:limit [-1.0 -1.0 1.0 1.0] :blocked []} {:blocked []}])
@@ -131,7 +118,6 @@
         (or (seq bs) (chance? rng 0.5)) (assoc :blocked (mapv #(as-stored rng %) bs))))))
 
 (defn- zone-values
-  "The numbers s's edges sit at, with -1, 0 and 1: what snapped aims at."
   [s]
   (try (let [{:keys [limit blocked]} (safety/normalize s)]
          (into (into [-1.0 1.0 0.0] limit) (apply concat blocked)))
@@ -145,10 +131,6 @@
     [(.nextDouble rng) (.nextDouble rng) (.nextDouble rng)]))
 
 (defn- odd-point
-  "A point at (x, y) that isn't five finite doubles in a vector: one the
-   stage drops (not finite, not numbers, too short, not a vector), nil or
-   false, which end the frame, or one it keeps as it is (a vector of
-   primitives, a sixth value, metadata, longs and ratios)."
   [^Random rng x y]
   (case (.nextInt rng 16)
     0 [##NaN y 1.0 1.0 1.0]
@@ -169,9 +151,6 @@
     15 [(pick rng [0 1 -1 1/2]) (pick rng [0 -1 1/2]) 0 0 0]))
 
 (defn- frame-point
-  "The point after prev: often on a line with it (the same x or y, the same
-   place, a step under or over eps), else at or near the zone's values (vs)
-   or anywhere; 5 % odd, 32 % dark."
   [^Random rng vs prev]
   (let [[px py] (if (vector? prev) prev [0.0 0.0])
         px (if (number? px) (double px) 0.0)
@@ -190,10 +169,6 @@
       :else (into [x y] (colour rng)))))
 
 (defn- frame
-  "A frame for zone s: empty, one point, 2-40 or 100-399. For a zone with
-   no blocked areas 15 % lie wholly inside its limit, some on its edges, and
-   come back as they are; the rest walk by frame-point. 1 in 50 is nil, a
-   seq or a list instead of a vector."
   [^Random rng s]
   (let [vs (zone-values s)
         n (let [u (.nextDouble rng)]
@@ -219,20 +194,15 @@
   (and (sequential? r) (<= 4 (count r)) (every? number? (take 4 r))))
 
 (defn- direct-zone?
-  "May intervals and inside? be given s straight: a map whose limit (if any)
-   and blocked areas are four numbers each?"
   [s]
   (and (map? s)
        (or (nil? (:limit s)) (four-numbers? (:limit s)))
        (or (nil? (:blocked s)) (and (sequential? (:blocked s)) (every? four-numbers? (:blocked s))))))
 
-
 (defn- same-number? [a b]
   (if (number? a) (and (number? b) (.equals ^Object a b)) (= a b)))
 
 (defn- same-point?
-  "a and b of one class, and a point's numbers the same bits; a frame the
-   default zone passes as it is can hold anything (nil, false, a map)."
   [a b]
   (and (= (class a) (class b))
        (if (sequential? a)
@@ -241,8 +211,6 @@
          (= a b))))
 
 (defn- sources
-  "For each point of out, the index in frame of the point it is
-   (identical?), or -1 for a new one."
   [frame out]
   (let [m (IdentityHashMap.)]
     (doseq [[i p] (map-indexed vector frame)]
@@ -250,8 +218,6 @@
     (mapv #(if (.containsKey m %) (.get m %) -1) out)))
 
 (defn- outcome
-  "(f)'s value, or what it threw: its class, and whether normalize said the
-   zone can't be read."
   [f]
   (try {:value (f)}
        (catch Throwable e {:thrown (class e) :unreadable (some-> (ex-data e) ::safety/unreadable)})))
@@ -277,8 +243,6 @@
                               a b))))))
 
 (defn- apply-safety-differs
-  "nil when old and new apply-safety give the same for s and frame, else
-   what each gave; o is the old one's outcome, when it is known."
   ([s frame] (apply-safety-differs s frame (outcome #(old/apply-safety s frame))))
   ([s frame o]
    (let [n (outcome #(safety/apply-safety s frame))]
@@ -297,17 +261,11 @@
     (when-not (= o n)
       {:kind :inside? :zone s :x x :y y :old o :new n})))
 
-
 (defn- finite-point? [pt]
   (and (vector? pt) (<= 5 (count pt))
        (every? #(and (number? %) (Double/isFinite (double %))) (take 5 pt))))
 
 (defn- count-move!
-  "Count the paths old/intervals takes for the lit move p→q in zone s
-   (normalized): a dwell, allowed or not; an edge it runs along within eps;
-   the limit missed, touched at a point, crossed or not; blocked parts
-   ignored (under min-blocked), cut out or splitting a part; allowed parts
-   dropped (under min-allowed), several left, one ending at q."
   [hit! {:keys [limit blocked]} p q]
   (let [px (double (p t/X)) py (double (p t/Y))
         dx (- (double (q t/X)) px) dy (- (double (q t/Y)) py)]
@@ -338,11 +296,6 @@
           (hit! :limit-misses))))))
 
 (defn- count-frame!
-  "Count the paths old/apply-safety took to out for frame in zone s: the
-   frame back as it is (the default zone, or wholly inside), clipped to a
-   limit only or with blocked areas; a nil or false point; a point dropped
-   or kept that isn't five finite numbers; a held dark move that isn't
-   allowed; and each lit move's (count-move!)."
   [hit! s frame out]
   (let [s (safety/normalize s)]
     (cond
@@ -364,8 +317,6 @@
             (recur (next pts) p)))))))
 
 (def ^:private path-floors
-  "The least each path is reached in 20,000 cases of a seed: about a
-   quarter of what the default seed reaches."
   {:identity-default 200 :identity-inside 250 :limit-only-clipped 1200 :with-blocked 3000
    :unreadable 40 :ends-at-nil 400 :odd-point 2000 :dark-move-not-allowed 40000
    :dwell-allowed 500 :dwell-not 4000 :parallel-within-eps 150
@@ -373,11 +324,7 @@
    :blocked-ignored 1800 :blocked-cuts 20000 :blocked-splits 1200
    :part-dropped 1800 :several-parts 700 :part-ends-at-1 4500})
 
-
 (defn- run-pin
-  "Old against new on cases zones and frames from seed, each zone with five
-   moves for intervals and five points for inside?: {:failures [what
-   differed, with its :case] :reached {path count}}."
   [seed cases]
   (let [rng (Random. (long seed))
         failures (volatile! [])
@@ -401,18 +348,13 @@
                 (fail! i (inside-differs z (pick-v) (pick-v)))))))))
     {:failures @failures :reached @reached}))
 
-
 (defn- steps
-  "A failure's input as the steps walk/shrink cuts: the zone's blocked
-   areas, then the frame's points."
   [{:keys [zone frame]}]
   (cond-> []
     (and (map? zone) (sequential? (:blocked zone))) (into (map #(vector :blocked %)) (:blocked zone))
     (sequential? frame) (into (map #(vector :point %)) frame)))
 
 (defn- with-steps
-  "failure's input with only the steps left: its zone's blocked areas and
-   its frame's points, the frame of the kind it was."
   [{:keys [zone frame] :as failure} steps]
   (let [of (fn [kind] (into [] (comp (filter #(= kind (first %))) (map second)) steps))
         points (of :point)]
@@ -422,8 +364,6 @@
       (seq? frame) (assoc :frame (if (list? frame) (apply list points) (seq points))))))
 
 (defn- again
-  "The failure of the same kind on failure's input, or nil if old and new
-   agree on it."
   [{:keys [kind zone frame p q x y]}]
   (case kind
     :apply-safety (apply-safety-differs zone frame)
@@ -431,9 +371,6 @@
     :inside? (inside-differs zone x y)))
 
 (defn- print-shrunk!
-  "Print the first failure of each kind, shrunk to the fewest blocked areas
-   and points on which old and new still differ, with the seed that runs it
-   again."
   [seed failures]
   (doseq [first-failure (vals (into {} (map (juxt :kind identity)) (reverse failures)))]
     (let [{shrunk :failure} (walk/shrink (steps first-failure)
@@ -457,18 +394,11 @@
         (doseq [[path floor] path-floors]
           (is (<= floor (get reached path 0)) (str path " reached " (get reached path 0) " times, under " floor)))))))
 
-
 (defn- around
-  "v and the floats either side of it."
   [v]
   (let [v (double v)] [v (Math/nextUp v) (Math/nextDown v)]))
 
 (def ^:private boundary-zones
-  "Zones whose edges the table's cases sit on: the default in its forms, a
-   limit alone, blocked areas inside it, one of no width, all of it blocked,
-   blocked areas on its edges from outside, overlapping ones, its corners
-   swapped, longs and ratios, -0.0 edges, a limit 1e-7 wide, and zones
-   normalize can't read."
   [nil {} {:limit [-1 -1 1 1] :blocked []}
    {:limit [-0.5 -0.5 0.5 0.5]}
    {:limit [-0.5 -0.25 0.5 0.75] :blocked [[-0.1 -0.1 0.1 0.1]]}
@@ -484,8 +414,6 @@
    {:limit [0 0]} {:limit [0.5 -1 0.5 1]} {:blocked [[0 0 1]]} {:limit [-1 -1 1 ##NaN]} "x" {:blocked {:a 1}}])
 
 (defn- rects
-  "s's rectangles, limit first: normalized, or as given when normalize can't
-   read them but they are four numbers each; none for any other zone."
   [s]
   (try (let [{:keys [limit blocked]} (safety/normalize s)] (cons limit blocked))
        (catch Exception _
@@ -494,8 +422,6 @@
            []))))
 
 (defn- grid
-  "The points of a zone's edges: every x and y its rectangles have, with -1,
-   0 and 1."
   [s]
   (let [rs (rects s)
         xs (distinct (concat [-1.0 0.0 1.0] (mapcat (fn [[x0 _ x1 _]] [x0 x1]) rs)))
@@ -506,8 +432,6 @@
 (defn- dark [[x y]] [x y 0.0 0.0 0.0])
 
 (defn- edge-moves
-  "Moves along each edge line of s's rectangles and a step either side of
-   it: under eps, at it, over it and at min-blocked."
   [s]
   (for [[x0 y0 x1 y1] (rects s)
         d [0.0 5e-13 -5e-13 1e-12 -1e-12 2e-12 -2e-12 1e-9 -1e-9]
@@ -519,17 +443,11 @@
     move))
 
 (defn- steps-from
-  "Moves from (x, y) by a step under eps, at it, over it, and at min-blocked
-   and min-allowed, across, up and diagonally."
   [[x y]]
   (for [d [5e-13 1e-12 2e-12 1e-9 1e-6 2e-6] [ux uy] [[1 0] [0 1] [1 1] [-1 -1]]]
     [[x y] [(+ x (* ux d)) (+ y (* uy d))]]))
 
 (defn- boundary-frames
-  "Frames on s's edges: its grid walked lit, dark and in turn; each edge
-   move and each step as a lit line and from dark; with a nil, a false or an
-   odd point in it; as a list, a seq, an eduction and a bare IReduceInit
-   (no seq: the inside check throws); nil, empty and one point."
   [s]
   (let [g (vec (grid s))
         moves (concat (edge-moves s) (mapcat steps-from g))
@@ -551,8 +469,6 @@
      (for [[a b] (partition 2 (map second moves))] [(lit a) (dark b) (lit a)]))))
 
 (defn- first-few
-  "What (f case) gives for the first three cases it isn't nil for, and how
-   many there were in all."
   [f cases]
   (let [found (keep f cases)]
     (when (seq found) {:cases (count found) :first (take 3 found)})))

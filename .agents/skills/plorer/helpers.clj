@@ -1,9 +1,3 @@
-;; Helpers for the plorer skill. They are defined in the user namespace.
-;; Load them once per REPL session, from the repo root:
-;;
-;;   clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj @.agents/skills/plorer/helpers.clj
-;;
-;; Then, for example: (windows), (ids), (click! "#effects-tab"), (shot!).
 (require '[clojure.java.io :as io]
          '[clojure.string :as str]
          '[cljfx.plorer :as p]
@@ -51,7 +45,6 @@
     :else (.getScene (node-of target))))
 
 (defn- on-fx
-  "Run f on the JavaFX thread and return its result."
   [f]
   (if (Platform/isFxApplicationThread)
     (f)
@@ -134,7 +127,6 @@
     (walk (p/tree (el-of target) :depth depth) 0)))
 
 (def ^:private skin-ids
-  "Ids that JavaFX gives the parts inside controls such as combo boxes."
   #{"arrow" "arrow-button" "list-view" "virtual-flow"})
 
 (defn ids
@@ -207,7 +199,6 @@
     (click! item)))
 
 (def ^:private us-keys
-  "Character -> [key shift?] on a US keyboard, as plorer types it."
   (merge
     (into {} (for [c "abcdefghijklmnopqrstuvwxyz"] [c [(keyword (str c)) false]]))
     (into {} (for [c "ABCDEFGHIJKLMNOPQRSTUVWXYZ"] [c [(keyword (str/lower-case c)) true]]))

@@ -35,8 +35,6 @@
                       (try (f) (finally (events/set-exit-fn! nil)))))
 
 (defn- with-dev-property
-  "Run f with the laser-show.dev system property set to value (nil clears it),
-   then restore it, so these tests don't depend on how the JVM was started."
   [value f]
   (let [old (System/getProperty "laser-show.dev")]
     (if value
@@ -46,10 +44,6 @@
          (finally (if old
                     (System/setProperty "laser-show.dev" old)
                     (System/clearProperty "laser-show.dev"))))))
-
-
-;; Wiring
-
 
 (deftest effects-and-co-effects-are-shared-maps-test
   (is (= #{:state :time} (set (keys events/co-effects))))
@@ -69,9 +63,6 @@
   (is (not (contains? events/effects :timing/calculate-bpm)) "a tap sets the BPM in its own handler's state"))
 
 (deftest gesture-alarm-replacement-and-retirement-test
-  ;; Reactivity plan 16 §6: one wake-up for the open press, through the
-  ;; dispatcher the effect was given; a cancelled or replaced one that fires
-  ;; anyway sends nothing, and a stale cancel can't cancel its successor
   (let [tasks (atom [])
         sent (atom [])
         alarm (get events/effects :history/gesture-alarm)
@@ -208,10 +199,6 @@
       ((get events/effects :window/set-fullscreen) true #(deliver got %))
       (is (= {:event/type :view/fullscreen-changed :fullscreen? false} (deref got 5000 ::timeout))))))
 
-
-;; Choosers and the rekordbox read
-
-
 (deftest directory-mode-makes-a-directory-chooser-test
   (let [dir (System/getProperty "java.io.tmpdir")
         c (#'events/make-chooser {:mode :directory :title "Choose the USB stick" :initial-directory dir
@@ -262,10 +249,6 @@
   (is (= "01:00:00:00  Strobe" (#'events/clipboard-text "01:00:00:00  Strobe")))
   (is (str/starts-with? (#'events/clipboard-text {:type :cue-chain :data {}}) "{")))
 
-
-;; No-app fallback
-
-
 (deftest fallback-runs-every-effect-test
   (testing "without an app, dispatch! runs effects such as :system/exit"
     (let [exits (atom 0)]
@@ -273,12 +256,7 @@
       (events/dispatch! {:event/type :file/exit})
       (is (= 1 @exits)))))
 
-
-;; Waiting for the queue, and writing on the event thread (tests, the REPL)
-
-
 (defn- on-event-thread
-  "(f) run on events/event-executor: its value, or ::timeout after 5 s."
   [f]
   (try
     (.get (.submit events/event-executor ^Callable f) 5 TimeUnit/SECONDS)
@@ -317,8 +295,6 @@
     (is (= [] @submitted) "nothing reaches the output runtime or the rig writer")))
 
 (deftest a-write-state-whose-fn-throws-throws-test
-  ;; The write is the test's or the REPL's own, so its throw is theirs, with
-  ;; strict events or without, as a refused :state write's is
   (strict/with-strict-events false
     (fn []
       (log-test/with-log
@@ -326,13 +302,7 @@
                               (events/write-state! (fn [_] (throw (ex-info "a broken write" {}))))))
         (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")))))
 
-
-;; App instances (reactivity plan 19)
-
-
 (defn- dispatcher-of
-  "instance's dispatcher as app/create-app has cljfx make it, without a
-   renderer: an agent of its own, its events on the event thread."
   [instance]
   (-> (events/instance-handler instance)
       (fx/wrap-co-effects events/co-effects)
@@ -340,24 +310,18 @@
       (event-handler/wrap-async {:fx/executor events/event-executor})))
 
 (defn- handled?
-  "Has dispatch's queue handled what it was given before, within 5 s?"
   [dispatch]
   (let [p (promise)]
     (dispatch {:event/type :dev/flush :promise p})
     (deref p 5000 false)))
 
 (defn- with-instance
-  "(f dispatch) with dispatch the dispatcher of a new app instance, live for
-   the context now; none is live after."
   [f]
   (try
     (f (dispatcher-of (events/new-instance!)))
     (finally (events/retire!))))
 
 (defn- held-probe
-  "(f entered gate) while :timing/probe's handler, once it has its state,
-   waits for gate (5 s at most), then returns effects. entered is delivered
-   then; the gate opens after f in any case."
   [effects f]
   (let [entered (promise)
         gate (promise)
@@ -429,7 +393,6 @@
                                         {:project/save {:file-path "/nowhere/show.zip" :files {}
                                                         :on-saved {:event/type :file/exit :force? true}}}
                                         (handle event)))]
-          ;; A save, then Exit once it is saved; the app goes while it writes
           (dispatch {:event/type :timing/probe})
           (is (deref writing 2000 false))
           (events/retire!)
@@ -439,10 +402,6 @@
         (is (zero? @exits) "and the Exit after it didn't run")))))
 
 (deftest a-retired-app-s-try-again-never-quits-the-next-app-test
-  ;; Follow-up B9: a rig that takes the place of one with a waiting Exit
-  ;; carries that Exit on (rig-store/submit!), but only within its app. Here
-  ;; the next app's rig edit takes the place of a retired app's Try again,
-  ;; whose write was still waiting behind a stuck one
   (let [dir (.toFile (java.nio.file.Files/createTempDirectory "core-rig-then" (make-array java.nio.file.attribute.FileAttribute 0)))
         path (str (io/file dir "rig.edn"))
         exits (atom 0)
@@ -474,17 +433,10 @@
           (doseq [^File f (reverse (file-seq dir))] (.delete f)))))))
 
 (deftest a-retired-app-s-queued-exit-never-quits-the-next-app-test
-  ;; Follow-up B12b: an Exit back to be asked again while the dialog asks
-  ;; something else waits behind that question, in its app's state, and
-  ;; comes back once the question is answered. Not for an app stopped while
-  ;; it answered: that answer, and the Exit after it, are the stopped app's.
-  ;; The next app has the same show here, clean, so only the app instance
-  ;; stands between that Exit and quitting
   (let [exits (atom 0)
         show (-> (domains/build-initial-state)
                  (assoc-in [:project :document-id] (random-uuid))
                  (history/mark-clean))
-        ;; Exit back from its wait for the rig, pressed on the clean show
         back {:event/type :file/exit :force? true :rig-waited? true
               :authorized {:document-id (get-in show [:project :document-id]) :dirty? false}}
         dialog #(get-in (state/get-raw-state) [:ui :dialogs :unsaved-confirm])
@@ -546,7 +498,6 @@
                     (fn [entered gate]
                       (dispatch {:event/type :timing/probe})
                       (is (deref entered 2000 false))
-                      ;; The context is made again under it, the instance still live
                       (state/init-state! (assoc (domains/build-initial-state) :marker :new))
                       (deliver gate true)
                       (is (handled? dispatch))))
@@ -578,10 +529,7 @@
     (is (not-any? #(str/includes? (str (:message %)) "Unknown event domain") (log-test/the-log)))
     (is (not-any? #(= :error (:level %)) (log-test/the-log)))))
 
-
 (defn- a-probing
-  "(f) with :timing/probe and :timing/probe-2 handled by the fns in probes
-   ({type (fn [event] effects)}); every other event as it is."
   [probes f]
   (let [handle timing/handle]
     (with-redefs [timing/handle (fn [event]
@@ -595,7 +543,6 @@
 (def ^:private a-failed-probe {:text "Something went wrong with Probe; see the log" :level :error})
 
 (deftest a-throwing-handler-shows-a-notice-test
-  ;; Strict events off, as in the app; the runner turns them on for every test
   (strict/with-strict-events false
     (fn []
       (let [throwing {:timing/probe (fn [_] (throw (ex-info "the probe's handler failed" {})))}]
@@ -631,7 +578,6 @@
             (is (= (assoc-in s [:ui :notice] (get-in effects [:state :ui :notice])) (:state effects)))))))))
 
 (deftest a-throwing-effect-shows-a-notice-and-the-rest-run-test
-  ;; Strict events off, as in the app; the runner turns them on for every test
   (strict/with-strict-events false
     (fn []
       (log-test/with-log
@@ -663,9 +609,6 @@
               (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":timing/probe-2")))))))))
 
 (deftest strict-events-rethrow-a-handlers-throw-test
-  ;; Every test runs strict (test-runner/-main): one that runs the event
-  ;; itself, a walk's step too, gets a handler's throw, not a notice; with an
-  ;; app mounted, the agent's error handler logs it
   (strict/with-strict-events true
     (fn []
       (log-test/with-log
@@ -691,18 +634,12 @@
         (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")
         (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":project/save") "and the log as ever")))))
 
-
-;; Lost-update detector (dev mode)
-
-
 (defn- detector-entries []
   (filterv #(and (= "laser-show.events.core" (str (:logger-ns %)))
                  (str/includes? (str (:message %)) "lost update"))
            (log-test/the-log)))
 
 (defn- set-bpm-with-a-write-in-between!
-  "Handle :timing/set-bpm while write! changes app state between the event's
-   snapshot and its write-back."
   [write!]
   (let [handle timing/handle]
     (with-redefs [timing/handle (fn [event] (write!) (handle event))]
@@ -756,12 +693,7 @@
          #(state/assoc-in-state! [:projectors :elsewhere] {:name "written meanwhile"}))
         (is (empty? (detector-entries)))))))
 
-
-;; :fx/event placeholders
-
-
 (defn- seen-by-handler
-  "The event as the pipeline's handlers see it."
   [event]
   ((#'events/with-fx-event identity) event))
 
@@ -806,20 +738,12 @@
                         (str/includes? (str (:message %)) ":ui/update-dialog-data"))
                   (log-test/the-log)))))))
 
-
-;; Add-ons: installing and the folder (plans/2026-11-19-output-drivers/02@639000ae § D3)
-
-
 (defn- with-temp-dir
-  "(f dir) with a new temp folder, deleted after."
   [f]
   (let [dir (jar/temp-dir! "laser-show-core-test")]
     (try (f dir) (finally (jar/delete-tree! dir)))))
 
 (defn- install-through-the-pipeline
-  "Install add-on… from the chooser's result for src into addons-dir: the
-   event the :addons/install effect dispatches back, then that event run,
-   as the app would."
   [src addons-dir]
   (state/swap-state! assoc-in [:backend :output :dir] (.getAbsolutePath ^File addons-dir))
   (let [got (promise)]
@@ -873,8 +797,6 @@
             (is (= "notes.txt is not a .jar file" (:error (install-through-the-pipeline txt addons-dir))))))))))
 
 (defn- open-folder
-  "Run Open add-ons folder for path with the platform calls stubbed by
-   opener: {:dispatched [events] :calls [[step path] …]}."
   [path opener]
   (let [calls (atom [])
         dispatched (atom [])
@@ -887,8 +809,6 @@
                                 :xdg-open (record :xdg-open (:xdg-open opener))
                                 :os (constantly (:os opener))})
     (try
-      ;; What the handler asks for (open-folder-runs-effect-test); the
-      ;; effect's future is waited for
       (let [effect (:system/open-folder (handlers/handle-event {:event/type :addons/open-folder
                                                                 :state (state/get-raw-state)}))]
         (deref ((get events/effects :system/open-folder) effect #(swap! dispatched conj %)) 5000 nil)
@@ -934,24 +854,16 @@
             (is (= [] calls))
             (is (= [{:event/type :addons/open-folder-failed :path path}] dispatched))))))))
 
-
-;; Scan (output drivers D4, 01 §5.3). IDN's discovery is always stubbed and
-;; every discoverer is a fake that returns data: nothing is sent on the
-;; network, and the interfaces are made up too
-
-
 (def ^:private fake-interfaces
   [{:name "lo0" :up? true :loopback? true :broadcasts ["127.255.255.255"]}
    {:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}
    {:name "en1" :up? true :loopback? false :broadcasts ["10.0.0.255"]}])
 
 (def ^:private idn-raw
-  "A device as idn-hello/discover-devices-with-services returns it."
   {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port nil :status {:ok true}
    :protocol-version {:major 1 :minor 0} :services [{:service-id 1 :name "Out 1"}] :relays nil :extra 1})
 
 (def ^:private idn-found
-  "idn-raw as the scan reports it (as before D4, with :driver :idn)."
   {:address "10.0.0.5" :host-name "10.0.0.5" :unit-id "0A 1B" :port 7255 :status {:ok true}
    :protocol-version {:major 1 :minor 0} :services [{:service-id 1 :name "Out 1"}] :relays [] :driver :idn})
 
@@ -965,14 +877,10 @@
              {:output-id 1 :name "Right" :driver-config {:host "10.0.0.9" :port 7301}}]})
 
 (defn- discoverer
-  "A recording driver with a fake discovery function. Warnings use its full name."
   [id n discover]
   (assoc (:driver (rd/recording-driver {:id id})) :name n :short-name "Test" :discover discover))
 
 (defn- scan!
-  "Run the :projectors/scan effect as Scan does, with IDN's discovery
-   replaced by idn, the interfaces by fake-interfaces and drivers
-   registered: the event it dispatched."
   [{:keys [idn drivers timeout-ms interfaces broadcast-address scan-id]
     :or {idn (fn [& _] []) interfaces (constantly fake-interfaces) broadcast-address "255.255.255.255"}}]
   (assert (not-any? :discover (driver/registered)) "no real :discover is registered")

@@ -14,10 +14,6 @@
             [laser-show.subs :as subs]
             [laser-show.views.components.tabbed-bank :as tabbed-bank]))
 
-
-;; Effect Categories (excludes :calibration which is projector-only)
-
-
 (def effect-bank-tab-definitions
   "Tab definitions for the effect bank categories."
   [{:id :shape :label "Shape"}
@@ -32,12 +28,7 @@
    {:id :zone :label "Zone"}])
 
 (def ^:private zone-hint
-  "The effects grid's Zone tab: the order zone patterns run in (07 §7.2)."
   "Zone patterns run after each cue's own pattern, cell by cell, row by row, left to right.")
-
-
-;; Effect Bank Component
-
 
 (defn effect-bank
   "Tabbed effect bank showing available effects by category.
@@ -68,9 +59,7 @@
      :hint-id "effect-bank-hint"
      :active-tab active-tab
      :on-tab-change on-tab-change
-     ;; Data-driven: pass pre-computed items map
      :items-by-category effects-map
-     ;; Data-driven event template
      :item-event-template item-event-template
      :item-name-key :name
      :item-id-key :id

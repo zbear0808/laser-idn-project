@@ -31,8 +31,6 @@
    :bytes (hello/wrap-channel-message channel-message {:sequence sequence})})
 
 (defn- encoded-stream
-  "What an engine sends for one config: a frame with config, one without, the
-   channel close and the RT close."
   [output-config]
   (let [buf (stream/create-packet-buffer)]
     [(datagram 1000 1 (stream/frame->packet-with-config buf frame 3 1000 16666
@@ -104,8 +102,6 @@
         (dac/stop! fake)))))
 
 (deftest one-receiver-in-every-alias-test
-  ;; The decoder is the oracle these tests check our encoder against: every
-  ;; alias that streams to it pins the same commit
   (let [coords (keep #(get-in % [:extra-deps 'io.github.zbear0808/idn-mock-receiver])
                      (vals (:aliases (edn/read-string (slurp "deps.edn")))))]
     (is (<= 5 (count coords)) ":dev, :test, :test-all, :test-timing and :test-ui")

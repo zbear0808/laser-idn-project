@@ -5,7 +5,6 @@
 
 (set! *unchecked-math* :warn-on-boxed)
 
-
 (defn nanotime
   "Get current time in nanoseconds from an arbitrary starting point.
    This is a monotonic clock that is not affected by system clock changes.
@@ -27,10 +26,6 @@
    Convenience wrapper around nanotime for millisecond precision."
   ^long []
   (quot (System/nanoTime) 1000000))
-
-
-;; Precise Sleep/Delay Functions
-
 
 (def ^:const ^long max-busy-wait-nanos 
   "Maximum time to busy-wait (5ms in nanoseconds)"
@@ -83,7 +78,6 @@
   [^long duration-ms]
   (precise-sleep-nanos (unchecked-multiply duration-ms 1000000)))
 
-
 (def ^:const ^long max-park-nanos
   "Longest single park in park-until (5 ms), so it notices keep-waiting?
    turning false within that time."
@@ -113,10 +107,6 @@
     (if (> (- now next) interval)
       (+ now interval)
       next)))
-
-
-;; Timing Utilities
-
 
 (defn measure-nanos
   "Measure the execution time of a function in nanoseconds.
@@ -153,7 +143,6 @@
     {:result result
      :ms (quot (long nanos) 1000000)}))
 
-
 (defn ms->nanos
   "Convert milliseconds to nanoseconds."
   ^long [^long ms]
@@ -168,7 +157,6 @@
   "Convert nanoseconds to microseconds."
   ^long [^long nanos]
   (quot nanos 1000))
-
 
 (defn fps->interval-nanos
   "Convert FPS to frame interval in nanoseconds.

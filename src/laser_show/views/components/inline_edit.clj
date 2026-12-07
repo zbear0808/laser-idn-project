@@ -18,19 +18,14 @@
             [laser-show.events.core :as events])
   (:import [javafx.scene.input KeyCode MouseButton MouseEvent]))
 
-
 (defn- rename-text-field
-  "Text field for inline renaming with auto-focus and select-all.
-   Commits on Enter, cancels on Escape or focus loss."
   [{:keys [value placeholder on-commit on-cancel]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.control.TextField node]
-                 ;; Auto-focus and select all when created
                  (javafx.application.Platform/runLater
                    (fn []
                      (.requestFocus node)
                      (javafx.application.Platform/runLater #(.selectAll node))))
-                 ;; Handle focus loss to cancel editing
                  (.addListener (.focusedProperty node)
                    (reify javafx.beans.value.ChangeListener
                      (changed [_ _ _ new-focused?]
@@ -48,7 +43,6 @@
                             (when (= (.getCode e) KeyCode/ESCAPE)
                               (when on-cancel
                                 (events/dispatch! on-cancel))))}})
-
 
 (defn inline-edit-text
   "Inline editable text component for dialog headers.
@@ -69,7 +63,6 @@
      :placeholder placeholder
      :on-commit on-commit
      :on-cancel on-cancel}
-    ;; Use ext-let-refs to create a label ref and setup click handling on every render
     {:fx/type fx/ext-let-refs
      :refs {::label {:fx/type fx/ext-on-instance-lifecycle
                      :on-created (fn [^javafx.scene.control.Label node]

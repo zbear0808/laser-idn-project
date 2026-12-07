@@ -10,8 +10,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-
 (defn- hue-shift-xf [time-ms bpm params ctx]
   (let [get-degrees (effects/make-param-resolver :degrees params time-ms bpm ctx)]
     (effects/map-points
@@ -43,8 +41,6 @@
                 :max 180.0}]
   :apply-transducer hue-shift-xf})
 
-
-
 (defn- saturation-xf [time-ms bpm params ctx]
   (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
     (effects/map-points
@@ -73,8 +69,6 @@
                 :min 0.0
                 :max 2.0}]
   :apply-transducer saturation-xf})
-
-
 
 (defn- color-filter-xf [time-ms bpm params ctx]
   (let [get-r-mult (effects/make-param-resolver :r-mult params time-ms bpm ctx)
@@ -113,18 +107,14 @@
                 :max 2.0}]
   :apply-transducer color-filter-xf})
 
-
 (defn- set-hue-xf [time-ms bpm params ctx]
   (let [get-hue (effects/make-param-resolver :hue params time-ms bpm ctx)]
     (effects/map-points
      (fn [^long idx pt]
        (let [r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-             ;; Unused but for its throw: two infinite channels made
-             ;; normalized->hsv, and so Set Hue, throw, which skips the effect
              _h (colors/hsv-hue r g b)
              s (colors/hsv-saturation r g b)
              v (colors/hsv-value r g b)]
-         ;; Only apply to non-black points with some saturation
          (if (and (pos? v) (not (t/blanked? pt)))
            (let [hue (effects/at get-hue pt idx)]
              (t/update-point-rgb pt

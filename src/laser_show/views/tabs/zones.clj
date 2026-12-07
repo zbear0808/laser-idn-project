@@ -28,13 +28,7 @@
             [laser-show.views.components.zone-chips :as zone-chips]
             [laser-show.views.components.zone-maps-panel :as zone-maps-panel]))
 
-
-;; The list (left)
-
-
 (defn- group-item
-  "A group in the list: its colour, name (a lock on the built-in ones),
-   description, and how many lasers it reaches."
   [{:keys [group selected?]}]
   (let [{:keys [id color description] reach :count} group
         text-id (text/ref-text id)]
@@ -69,7 +63,6 @@
    :style "-fx-font-size: 10; -fx-padding: 6 0 0 4;"})
 
 (defn- zone-groups-panel
-  "The groups: All and the automatic ones, LASERS, YOUR GROUPS."
   [{:keys [fx/context]}]
   (let [groups (fx/sub-ctx context subs/zone-groups-tab-list)
         selected-id (fx/sub-ctx context subs/selected-zone-group-id)
@@ -110,10 +103,6 @@
                                                       :text "None yet: + makes one"
                                                       :style-class ["label-hint"]}]))}}]}))
 
-
-;; The middle: the group's lasers
-
-
 (defn group-explanation
   "The sentence under a group's lasers, saying why they are in it (04 §7).
    rig is subs/rig-settings ({:n :middle :split-width}); middle-name the
@@ -148,8 +137,6 @@
         ""))))
 
 (defn- member-event
-  "What a click on a laser does in group: your groups toggle it, All keeps
-   it out or puts it back; the automatic groups are read only."
   [group {:keys [id mark]}]
   (case (:kind group)
     :custom {:event/type :projectors/toggle-zone-group :projector-id id :zone-group-id (:id group)}
@@ -158,9 +145,6 @@
     nil))
 
 (defn- laser-item
-  "One laser of the group, in rig order: its place, its name, its mark, and
-   a box where a click changes something. A box shows what applies after a
-   refused click too (applied-value)."
   [{:keys [group laser]}]
   (let [{:keys [id position mark]} laser
         event (member-event group laser)]
@@ -187,7 +171,6 @@
                                  :style (str "-fx-font-size: 15; -fx-text-fill: "
                                              (if (#{:whole :left-half :right-half :member} mark) (:color group) "#808080") ";")}]
                          event (conj (if (= :all (:kind group))
-                                       ;; ticked: in All
                                        {:fx/type applied-value/applied-control
                                         :property :selected
                                         :address [:all id]
@@ -195,7 +178,6 @@
                                         :on-change (fn [in-all?] {:event/type :projectors/set-exclude-from-all
                                                                   :projector-id id :exclude? (not in-all?)})
                                         :desc {:fx/type :check-box}}
-                                       ;; a click toggles it, once
                                        {:fx/type applied-value/applied-control
                                         :property :selected
                                         :address [(:id group) id]
@@ -205,7 +187,6 @@
       event (assoc :on-mouse-clicked event))))
 
 (defn- vp-item
-  "A virtual projector in your group: a box, as before."
   [{:keys [group vp]}]
   (let [event {:event/type :projectors/vp-toggle-zone-group :vp-id (:id vp) :zone-group-id (:id group)}]
     {:fx/type :h-box
@@ -225,7 +206,6 @@
                 {:fx/type :label :text (:name vp) :style-class ["label-bold"]}]}))
 
 (defn- members-panel
-  "The selected group's lasers in rig order, and why they are in it."
   [{:keys [fx/context]}]
   (let [group (fx/sub-ctx context subs/selected-target-group)]
     (if-not group
@@ -291,10 +271,6 @@
                :style-class ["scroll-pane-dark"]
                :content {:fx/type members-panel}}]})
 
-
-;; Details Panel (Right)
-
-
 (defn cue-usage-text
   "\"Used by 3 cues\", \"Used by 1 cue\" or \"Used by no cues\"; with
    shows, \"Used by 3 cues and 1 show\" or \"Used by 2 shows\"."
@@ -330,7 +306,6 @@
   {:all "built in" :auto "automatic" :laser "one laser" :custom "your group"})
 
 (defn- zone-group-details-panel
-  "Details panel for the selected zone group."
   [{:keys [fx/context]}]
   (let [group (fx/sub-ctx context subs/selected-target-group)
         usage (when group (fx/sub-ctx context subs/ref-usage (:id group)))]
@@ -380,14 +355,12 @@
                      :text "Automatic: can't be renamed or deleted."
                      :wrap-text true
                      :style-class ["label-hint"]})]}
-      ;; No group selected
       {:fx/type :v-box
        :children [{:fx/type :label
                    :text "Select a zone group to view details"
                    :style-class ["label-hint"]}]})))
 
 (defn- details-panel
-  "Right panel showing details of selected zone group."
   [{:keys [fx/context]}]
   {:fx/type :v-box
    :spacing 8
@@ -404,10 +377,6 @@
                          :padding 12
                          :children [{:fx/type zone-group-details-panel}]}}]})
 
-
-;; Main Tab
-
-
 (defn zones-tab
   "Zone Groups tab: the groups, the selected one's lasers in rig order, and
    its details; under them the zones and the zone maps (zones plan Z4)."
@@ -423,8 +392,6 @@
                :id "zones-subtitle"
                :text "Groups are where cues draw. All and the automatic groups follow the order on the Projectors tab."
                :style-class ["label-secondary"]}
-              ;; The groups' list keeps the full height; the zones and maps
-              ;; sit under the lasers and the details
               {:fx/type :h-box
                :spacing 16
                :v-box/vgrow :always

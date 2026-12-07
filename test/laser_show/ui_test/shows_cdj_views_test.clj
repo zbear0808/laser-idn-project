@@ -28,7 +28,6 @@
   {:title "Strobe (Original Mix)" :artist "deadmau5" :duration-ms 637000})
 
 (defn- a-show
-  "Show title: 120 BPM locked, one 64-beat clip."
   [title & {:as more}]
   (let [track (random-uuid)]
     (merge {:name title
@@ -67,7 +66,6 @@
   (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- drive!
-  "Deck player plays show-id's track and drives."
   [player show-id]
   (events/write-state! update-in [:backend :djlink] merge
                        {:state :online
@@ -77,7 +75,6 @@
                         :driving player}))
 
 (defn- menu-item!
-  "Fire the showing context menu's item with text."
   [text]
   (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [w] (and (instance? ContextMenu w) (.isShowing ^Window w)))
                                                (Window/getWindows)))))
@@ -90,15 +87,11 @@
   (ui/sync-fx!))
 
 (defn- recording
-  "pipeline, recording each :shows/set-sync event into sent."
   [pipeline sent]
   (fn [event]
     (when (= :shows/set-sync (:event/type event))
       (swap! sent conj (select-keys event [:event/type :show-ids :from-row :sync])))
     (pipeline event)))
-
-
-;; The Sync column
 
 (deftest sync-column-shows-each-source
   (let [robot (ui/robot)]
@@ -158,9 +151,6 @@
         (ui/wait-for! #(= :djlink (chase-of cdj-id)))
         (ui/wait-for! #(ui/selected? (seg "cdj" cdj-id)))))))
 
-
-;; The inspector
-
 (defn- click-in-inspector! [robot selector]
   (ui/scroll-into-view! selector)
   (ui/click! robot selector))
@@ -211,9 +201,6 @@
       (ui/wait-for! #(not (ui/selected? "#timeline-chase-djlink")))
       (is (ui/selected? "#timeline-chase-off"))
       (is (nil? (chase-of bare-id))))))
-
-
-;; The now-playing bar
 
 (defn- open-now-playing! [robot]
   (open-shows! robot library)

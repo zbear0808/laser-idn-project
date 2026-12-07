@@ -19,10 +19,6 @@
             [laser-show.common.util :as u])
   (:import [java.text Normalizer Normalizer$Form]))
 
-;; ============================================================
-;; Names
-;; ============================================================
-
 (def ^:private feat-word "(?:feat\\.?|ft\\.?|featuring)")
 
 (defn- strip-accents [s]
@@ -52,10 +48,6 @@
       (str/replace #"[\(\[][^\)\]]*[\)\]]" " ")
       (str/replace #"(?i)\s+-\s+[^-]*\b(?:mix|edit|remix|version|dub|rework|vip|bootleg)\s*$" " ")
       (normalise-name)))
-
-;; ============================================================
-;; Identity
-;; ============================================================
 
 (def identity-keys
   "The keys of :show/track (RK-3)."
@@ -90,7 +82,6 @@
   (= (normalise-name a) (normalise-name b)))
 
 (defn- level
-  "The matching level of show for track, or nil."
   [track show]
   (if-let [id (:show/track show)]
     (let [eq (fn [f k] (when-let [v (f (get track k))] (= v (f (get id k)))))
@@ -136,10 +127,6 @@
           {:status (if (matched-levels l) :matched :suggested) :show-id (first ks) :by l}
           {:status :ambiguous :by l :candidates ks}))
       {:status :none})))
-
-;; ============================================================
-;; Playlists
-;; ============================================================
 
 (defn find-playlist
   "The playlist with id in the library: searched through :playlists and

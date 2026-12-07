@@ -12,7 +12,6 @@
    All connected, enabled MIDI inputs feed this one decoder."
   (:require [laser-show.timeline.timecode :as tc]))
 
-
 (def rate-codes
   "MTC rate code (bits 5-6 of the hours byte) -> frames per second."
   [24 25 29.97 30])
@@ -20,30 +19,25 @@
 (def initial-decoder
   {:pieces [nil nil nil nil nil nil nil nil]
    :last-piece nil
-   :run 0                ; consecutive pieces received in :direction order
+   :run 0
    :last-qf-ns nil
-   :synced? false        ; a full sequence assembled since the last gap
-   :tc nil               ; latest time value (the frame being shown now)
+   :synced? false
+   :tc nil
    :fps nil
    :direction :forward
-   :anchor-seconds nil   ; position at :anchor-ns
+   :anchor-seconds nil
    :anchor-ns nil
    :located-ns nil})
 
 (def ^:private running-ms
-  "A quarter-frame within this many ms means timecode is running."
   100.0)
 
 (def ^:private default-freewheel-ms 500.0)
 
 (def ^:private resync-ns
-  "After a gap this long the old time value is stale: wait for a fresh
-   sequence before reporting a position again."
   (long (* default-freewheel-ms 1e6)))
 
-
 (defn- assemble
-  "Time value from the 8 pieces: {:tc {:h :m :s :f :drop?} :fps}."
   [pieces]
   (let [[p0 p1 p2 p3 p4 p5 p6 p7] (map long pieces)
         fps (rate-codes (bit-and (bit-shift-right p7 1) 3))]
@@ -55,13 +49,10 @@
           :drop? (tc/drop-frame? fps)}}))
 
 (defn- frames-later
-  "Seconds of tc plus n frames."
   [t fps n]
   (+ (tc/tc->seconds t fps) (/ (double n) (double fps))))
 
 (defn- stopped-seconds
-  "Where timecode stopped: the anchor plus the time up to the last
-   quarter-frame (none after a locate)."
   [{:keys [anchor-seconds anchor-ns last-qf-ns direction]}]
   (when anchor-seconds
     (let [run-ns (max 0.0 (- (double (or last-qf-ns 0)) (double anchor-ns)))]
@@ -99,7 +90,6 @@
                          :run run
                          :direction (or dir direction)
                          :last-qf-ns now-ns)
-            ;; Stale: freeze where it stopped until a fresh sequence arrives
             (and gap? (:synced? decoder))
             (assoc :synced? false
                    :anchor-seconds (stopped-seconds decoder)
@@ -175,15 +165,6 @@
      :fps fps
      :tc (when seconds (tc/seconds->tc seconds fps))}))
 
-
-;; Status for the UI
-;;
-;; The UI never reads the runtime atom. The show clock sends this small map
-;; to [:backend :input :mtc] in its :show-clock/status, at most every 100 ms
-;; while only the time text changes, and right away when the state or rate
-;; change.
-
-
 (defn status
   "{:state :fps :text}: text is \"HH:MM:SS:FF\" while running or freewheeling."
   [{:keys [state fps tc]}]
@@ -202,10 +183,6 @@
           (not= (:fps old) (:fps new))
           (>= (- (long now-ms) (long (:at-ms old 0))) 100)) (assoc new :at-ms now-ms)
       :else old)))
-
-
-;; Runtime
-
 
 (defonce ^:private !state (atom initial-decoder))
 

@@ -28,7 +28,6 @@
         :-fx-background-radius 10
         :-fx-padding 12}
 
-       ;; Over the header; the show clock's tick sets its opacity on a vibe change
        ".vibe-header-flash"
        {:-fx-background-color (colors/with-alpha text-primary 0.45)
         :-fx-background-radius 10}
@@ -56,8 +55,6 @@
         :-fx-font-size 18
         :-fx-font-weight "bold"}
 
-       ;; Auto-advance in the header (views/components/vibe_rotation.clj): the
-       ;; countdown, boxed while armed, and the AUTO switch
        ".vibe-countdown"
        {:-fx-text-fill text-primary
         :-fx-font-size 18
@@ -85,7 +82,6 @@
        ".toggle-button.vibe-auto:selected"
        {:-fx-background-color green}
 
-       ;; The show lock (events/show_lock.clj): on, it is red, as BLACKOUT is
        ".toggle-button.vibe-show-lock"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 6
@@ -106,8 +102,6 @@
         :-fx-font-size 14
         :-fx-font-weight "bold"}
 
-       ;; The vibe that plays allows audience cells (V6): the header says so,
-       ;; and so does a pad whose press may start one
        ".vibe-header-audience"
        {:-fx-text-fill orange
         :-fx-font-size 16
@@ -117,7 +111,6 @@
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
-       ;; A recording session records a show (performance recording PR-R)
        ".vibe-rec"
        {:-fx-text-fill red
         :-fx-font-size 16
@@ -127,8 +120,6 @@
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
-       ;; Back to show (performance recording 04 §7.7): lit, so it is seen
-       ;; mid-set, while live input has a show's look, bed or curve
        ".button.vibe-back-to-show"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 6
@@ -141,7 +132,6 @@
         :-fx-padding "2 10"
         :-fx-cursor "hand"}
 
-       ;; Dark text on the orange, as an armed track's on red (.tl-arm)
        ".button.vibe-back-to-show.vibe-back-to-show-lit"
        {:-fx-background-color orange
         :-fx-border-color text-primary
@@ -185,7 +175,6 @@
         :-fx-padding 6
         :-fx-cursor "hand"}
 
-       ;; Held (lit) and BLACKOUT on are never both true of one pad
        ".vibe-pad.vibe-pad-held"
        {:-fx-background-color blue}
 
@@ -218,7 +207,6 @@
         :-fx-font-size 13
         :-fx-text-alignment "center"}
 
-       ;; The pulse bar: the show clock's tick sets its opacity, full at a press
        ".vibe-pad-pulse"
        {:-fx-background-color text-primary
         :-fx-background-radius 4}
@@ -235,7 +223,6 @@
        ".vibe-status.vibe-status-none"
        {:-fx-text-fill text-muted}
 
-       ;; The faders' meters: the input store's value sets the bar and the text
        ".vibe-meter"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 10
@@ -257,8 +244,6 @@
                    :-fx-background-insets 0
                    :-fx-background-radius 4
                    :-fx-padding 0}}
-
-       ;; The Vibes tab
 
        ".vibe-section-title"
        {:-fx-text-fill text-secondary
@@ -341,7 +326,6 @@
        {:-fx-background-color blue
         :-fx-text-fill text-primary}
 
-       ;; A picker cell's marks, over the grid cell (blue when in the slot)
        ".vibe-pick-pos"
        {:-fx-text-fill text-primary
         :-fx-font-size 10
@@ -398,7 +382,6 @@
        {:-fx-text-fill orange
         :-fx-font-weight "bold"}
 
-       ;; A menu button's label has a padding of its own: as tall as the buttons
        "#vibe-add-morph"
        {:-fx-padding "2 6"}
 

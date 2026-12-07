@@ -11,9 +11,7 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]))
 
-
 (defn- status-text
-  "The status line for the connection."
   [{:keys [state player-number devices simulated?]}]
   (cond
     simulated? "Simulated decks"
@@ -31,7 +29,6 @@
     :else (css/text-muted)))
 
 (defn- note
-  "A sentence under the status line (an error or a warning), or nothing."
   [id text color]
   (when text
     {:fx/type :label
@@ -40,11 +37,7 @@
      :wrap-text true
      :style (str "-fx-text-fill: " color "; -fx-font-size: 11;")}))
 
-
-;; The deck table
-
 (def ^:private columns
-  "[key header] of the deck table, in order."
   [[:player "Player"] [:model "Model"] [:track "Track"] [:playing? "Playing"] [:master? "Master"]
    [:on-air? "On air"] [:quality "Position quality"] [:show "Show"]])
 
@@ -53,8 +46,6 @@
     (if (boolean? v) (if v "Yes" "—") (str v))))
 
 (defn- deck-table
-  "The decks on the network, one row each (subs/djlink-decks), with any
-   unsupported player's warning under the table."
   [{:keys [fx/context]}]
   (let [rows (fx/sub-ctx context subs/djlink-decks)]
     (if (empty? rows)
@@ -89,9 +80,6 @@
              (keep (fn [{:keys [player warning]}]
                      (note (str "djlink-deck-" player "-warning") warning (css/orange))))
              rows)})))
-
-
-;; The section
 
 (defn- latency-row
   [{:keys [latency-ms]}]

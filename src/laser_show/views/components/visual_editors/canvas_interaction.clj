@@ -59,10 +59,6 @@
                  nil xs)))
 
 (defn- dispatch-result!
-  "Dispatch event maps from a callback result.
-   Supports single map or vector of maps.
-   Tags each event with :interaction/type when provided, and with the
-   drag's press (:history/gesture-id) when it has one."
   ([dispatch-value] (dispatch-result! dispatch-value nil nil))
   ([dispatch-value interaction-type] (dispatch-result! dispatch-value interaction-type nil))
   ([dispatch-value interaction-type gesture-id]
@@ -75,17 +71,14 @@
          (events/dispatch! (tag-fn dispatch-value)))))))
 
 (defn- interaction-atom
-  "The canvas's interaction atom (set up in :on-created), or nil."
   [^Canvas canvas]
   (:interaction (.getUserData canvas)))
 
 (defn- get-drag-state
-  "Current interaction state of a canvas."
   [^Canvas canvas]
   (some-> (interaction-atom canvas) deref))
 
 (defn- extract-event-info
-  "Extracts common information from a JavaFX canvas interaction event into a hashmap."
   [^javafx.event.Event e]
   (let [canvas ^Canvas (.getSource e)
         canvas-id (:canvas-id (.getUserData canvas))
@@ -124,13 +117,11 @@
              :y (.getY ^DragEvent e)))))
 
 (defn- update-drag-state!
-  "Merge updates into the canvas's interaction state (FX thread, synchronous)."
   [^Canvas canvas updates]
   (when-let [a (interaction-atom canvas)]
     (swap! a merge updates)))
 
 (defn- merge-and-render!
-  "Merge updates into the interaction state; redraw only when that changed it."
   [^Canvas canvas render! value drag-state updates]
   (let [new-drag (merge drag-state updates)]
     (when (not= new-drag drag-state)
@@ -146,15 +137,11 @@
    canvas
    (when on-key
      (or claimed-keys
-         ;; on-key describes the edit; only the actual key handler applies it.
-         ;; Ask it with the current selection/drag state: a read-only hue
-         ;; takes no arrows; the safety canvas takes Escape only in a drag.
          (fn [id]
            (when-let [code (get edit-key-codes id)]
              (:consumed? (on-key code false value (get-drag-state canvas)))))))))
 
 (defn- draw-interactive-canvas!
-  "Called on every render cycle via cljfx Canvas :draw prop. Triggers render! callback."
   [^Canvas canvas props]
   (.put (.getProperties canvas) ::props props)
   (let [{:keys [render! value]} props
@@ -167,11 +154,6 @@
   {:dragging? false :drag-id nil :preview-value nil :gesture-id nil})
 
 (defn- press-ended!
-  "The canvas's press ended (gesture/finish!): released, it commits (after
-   the release's edits); aborted (Escape), it aborts; interrupted (the
-   canvas's blur, its window's, its leaving or going), it commits what was
-   sent, drops the drag and its preview, and draws the canvas again from
-   its last props, sending nothing more."
   [^Canvas canvas {:keys [gesture-id address]} reason]
   (let [{:keys [source-id]} address]
     (if (= :abort reason)
@@ -184,9 +166,6 @@
         (events/dispatch! {:event/type :history/commit-transaction :source-id source-id :history/gesture-id gesture-id})))))
 
 (defn- end-press-for-menu!
-  "The press the canvas began ends before its menu shows: a captured press
-   as an interruption ends it (press-ended!), one with no undo transaction
-   by dropping its drag, so a release that does come sends nothing."
   [^Canvas canvas]
   (if (gesture/capture canvas)
     (gesture/finish! canvas nil :menu)
@@ -196,8 +175,6 @@
         (draw-interactive-canvas! canvas props)))))
 
 (defn- menu-item
-  "A MenuItem for one of :on-context-menu's entries: :separator, or
-   {:id :text :event :disable?}, which dispatches its event map."
   ^MenuItem [entry]
   (if (= :separator entry)
     (SeparatorMenuItem.)
@@ -210,8 +187,6 @@
       item)))
 
 (defn- show-menu!
-  "Show menu's entries at the request's screen point, in place of the
-   canvas's last menu."
   [^Canvas canvas ^ContextMenuEvent e menu-id entries]
   (let [props (.getProperties canvas)]
     (when-let [^ContextMenu old (.get props ::menu)]
@@ -324,7 +299,6 @@
                                                                     :gesture-id    nil}
                                                                    initial-drag-state))})
                    (draw-interactive-canvas! canvas {:render! render! :value value})))
-   ;; The canvas going ends its press: what it sent is committed
    :on-deleted (fn [canvas] (gesture/finish! canvas nil :dispose))
    :desc (cond->
           {:fx/type :canvas
@@ -337,10 +311,6 @@
                                  focus-traversable?
                                  has-keyboard?))
           :draw (fn [^Canvas canvas]
-                  ;; :draw receives this render's props even when the node is
-                  ;; reused: the ones it draws and claims keys with, never the
-                  ;; whole map, which has the context cljfx gave this
-                  ;; component (reactivity plan 33)
                   (set-key-claims! canvas {:on-key on-key :claimed-keys claimed-keys :value value})
                   (draw-interactive-canvas! canvas {:render! render! :value value}))
 
@@ -349,13 +319,9 @@
             (let [{:keys [canvas canvas-id drag-state x y button modifiers]} (extract-event-info e)]
               (when (.isFocusTraversable canvas)
                 (.requestFocus canvas)
-                ;; Don't let the press bubble to an enclosing ScrollPane,
-                ;; which would take the keyboard focus back from the canvas
                 (.consume ^MouseEvent e))
               (when-let [result (and on-press (on-press x y button value (assoc drag-state :modifiers modifiers)))]
                 (let [press-id (when (and (:drag-start result) history-transaction?)
-                                 ;; A new press: one undo step, its own id (an
-                                 ;; earlier press still held ends first)
                                  (:gesture-id (gesture/capture! canvas {:source-id [:canvas canvas-id]}
                                                                 #(press-ended! canvas %1 %2))))
                       drag-state (or (get-drag-state canvas) drag-state)
@@ -393,8 +359,6 @@
                   result (when (and on-release (:dragging? drag-state))
                            (on-release value (assoc drag-state :modifiers modifiers)))
                   new-drag (merge drag-state no-drag)]
-              ;; Release always ends the press this canvas began, even after
-              ;; a click with no drag (TL-13): its edits first, then its commit
               (update-drag-state! canvas new-drag)
               (dispatch-result! (:dispatch result) :stop (:gesture-id drag-state))
               (when-let [press-id (:gesture-id drag-state)]
@@ -423,7 +387,6 @@
           :on-mouse-exited
           (fn [e]
             (let [{:keys [canvas drag-state]} (extract-event-info e)
-                  ;; Keep a drag's preview: the mouse may leave mid-drag
                   new-drag (cond-> (assoc drag-state :hover-id nil :mouse-over? false)
                              (not (:dragging? drag-state)) (assoc :preview-value nil))]
               (update-drag-state! canvas new-drag)
@@ -440,7 +403,6 @@
                                  cancel? (merge no-drag))]
                   (when (or (:drag-updates result) cancel?)
                     (update-drag-state! canvas new-drag))
-                  ;; Escape aborts this drag's press, and no other
                   (when-let [press-id (and cancel? (:gesture-id drag-state))]
                     (gesture/finish! canvas press-id :abort))
                   (dispatch-result! (:dispatch result))
@@ -461,8 +423,6 @@
                 (dispatch-result! (:dispatch result))
                 (when (:consumed? result)
                   (.consume e)))))}
-          ;; cljfx can't set a nil style-class list, and cljfx.dev (the :dev
-          ;; alias) rejects a nil :id
           id (assoc :id id)
           style-class (assoc :style-class style-class)
 

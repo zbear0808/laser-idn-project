@@ -6,18 +6,14 @@
    state as part of the event map and return effect maps with :state key."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.effects.intensity] ; :intensity's :amount is a :float
-            [laser-show.animation.effects.points] ; :decimate's :kpps is an :int
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.points]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.events.handlers.keyframe :as keyframe]
             [laser-show.common.util :as u])
   (:import [javafx.event ActionEvent]))
-
-
-;; Test Fixtures
-
 
 (def sample-effect
   "A typical effect instance with params."
@@ -44,7 +40,6 @@
 (defn make-test-state
   "Create a test state with effects at [0 0] cell."
   [effects]
-  ;; FLATTENED: Dialog fields live alongside :open?, not under :data
   {:chains {:effect-chains {[0 0] {:items effects}}}
    :ui {:dialogs {:effect-chain-editor {:open? false}}}
    :project {:dirty? false}})
@@ -53,23 +48,14 @@
   "Chain config for effect-chains at [0 0]."
   (chain-paths/chain-config :effect-chains [0 0]))
 
-
-;; Helper function tests
-
-
 (deftest clamp-position-test
   (testing "Clamps position to valid range"
-    ;; Access private function via var
     (let [clamp-position #'keyframe/clamp-position]
       (is (= 0.5 (clamp-position 0.5)) "Value in range stays unchanged")
       (is (= 0.0 (clamp-position -0.5)) "Negative value clamps to 0.0")
       (is (= 1.0 (clamp-position 1.5)) "Value > 1.0 clamps to 1.0")
       (is (= 0.0 (clamp-position 0.0)) "Edge case: exactly 0.0")
       (is (= 1.0 (clamp-position 1.0)) "Edge case: exactly 1.0"))))
-
-
-;; Toggle Enabled Tests
-
 
 (deftest handle-toggle-enabled-test
   (testing "Enabling creates new keyframe modulator when none exists"
@@ -89,7 +75,6 @@
   
   (testing "Enabling existing modulator just sets enabled? flag"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          ;; First disable it
           disabled-state (assoc-in state 
                                    [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :enabled?] 
                                    false)
@@ -110,7 +95,6 @@
           result (keyframe/handle-toggle-enabled state sample-config [0] true)]
       (is (history/derive-dirty state result) "Project should be marked dirty"))))
 
-
 (deftest handle-update-setting-test
   (testing "Updates a single setting"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -118,10 +102,6 @@
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
       (is (= 16.0 (:period kf-mod)))
       (is (= :beats (:time-unit kf-mod)) "Other settings should be preserved"))))
-
-
-;; Select Keyframe Tests
-
 
 (deftest handle-select-keyframe-test
   (testing "Selects a keyframe by index"
@@ -133,12 +113,7 @@
   (testing "Does not mark dirty (selection is UI state)"
     (let [state (make-test-state [sample-effect-with-keyframes])
           result (keyframe/handle-select-keyframe state sample-config [0] 1)]
-      ;; Select doesn't call mark-dirty
       (is (false? (get-in result [:project :dirty?]))))))
-
-
-;; Add Keyframe Tests
-
 
 (deftest handle-add-keyframe-test
   (testing "Adds keyframe at specified position"
@@ -147,7 +122,6 @@
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])
           keyframes (:keyframes kf-mod)]
       (is (= 4 (count keyframes)) "Should have 4 keyframes now")
-      ;; Should be sorted by position
       (is (= [0.0 0.25 0.5 1.0] (mapv :position keyframes)))))
   
   (testing "Adds keyframe with provided params"
@@ -169,17 +143,11 @@
     (let [state (make-test-state [sample-effect-with-keyframes])
           result (keyframe/handle-add-keyframe state sample-config [0] 0.25 nil)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
-      ;; New keyframe at 0.25 should be at index 1 after sorting
       (is (= 1 (:selected-keyframe kf-mod))))))
-
-
-;; Move Keyframe Tests
-
 
 (deftest handle-move-keyframe-test
   (testing "Moves keyframe to new position"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          ;; Move the middle keyframe (index 1, position 0.5) to position 0.75
           result (keyframe/handle-move-keyframe state sample-config [0] 1 0.75)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])
           positions (mapv :position (:keyframes kf-mod))]
@@ -187,17 +155,13 @@
   
   (testing "Re-sorts keyframes after move"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          ;; Move the first keyframe (index 0, position 0.0) to position 0.9
           result (keyframe/handle-move-keyframe state sample-config [0] 0 0.9)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])
           positions (mapv :position (:keyframes kf-mod))]
-      ;; After moving 0.0 to 0.9, order should be [0.5, 0.9, 1.0]
       (is (= [0.5 0.9 1.0] positions))))
   
   (testing "Updates selected-keyframe to track moved keyframe"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          ;; Move the first keyframe (index 0) to position 0.9
-          ;; After sorting, it will be at index 1
           result (keyframe/handle-move-keyframe state sample-config [0] 0 0.9)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
       (is (= 1 (:selected-keyframe kf-mod)))))
@@ -214,10 +178,6 @@
           result (keyframe/handle-move-keyframe state sample-config [0] 10 0.5)]
       (is (= state result)))))
 
-
-;; Delete Keyframe Tests
-
-
 (deftest handle-delete-keyframe-test
   (testing "Deletes keyframe at index"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -228,8 +188,7 @@
       (is (= [0.0 1.0] (mapv :position keyframes)))))
   
   (testing "Cannot delete if only one keyframe remains"
-    (let [;; Create state with only one keyframe
-          one-kf-effect (assoc-in sample-effect-with-keyframes 
+    (let [one-kf-effect (assoc-in sample-effect-with-keyframes 
                                   [:keyframe-modulator :keyframes]
                                   [{:position 0.5 :params {:x 1.0 :y 1.0}}])
           state (make-test-state [one-kf-effect])
@@ -238,17 +197,14 @@
       (is (= 1 (count (:keyframes kf-mod))) "Should still have 1 keyframe")))
   
   (testing "Adjusts selected-keyframe when deleting before selection"
-    (let [;; Select the last keyframe (index 2)
-          state (-> (make-test-state [sample-effect-with-keyframes])
+    (let [state (-> (make-test-state [sample-effect-with-keyframes])
                     (assoc-in [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :selected-keyframe] 2))
           result (keyframe/handle-delete-keyframe state sample-config [0] 0)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
-      ;; After deleting index 0, the previously-index-2 item is now at index 1
       (is (= 1 (:selected-keyframe kf-mod)))))
   
   (testing "Adjusts selected-keyframe when deleting at end"
-    (let [;; Select the last keyframe (index 2)
-          state (-> (make-test-state [sample-effect-with-keyframes])
+    (let [state (-> (make-test-state [sample-effect-with-keyframes])
                     (assoc-in [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :selected-keyframe] 2))
           result (keyframe/handle-delete-keyframe state sample-config [0] 2)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
@@ -258,10 +214,6 @@
     (let [state (make-test-state [sample-effect-with-keyframes])
           result (keyframe/handle-delete-keyframe state sample-config [0] -1)]
       (is (= state result)))))
-
-
-;; Update Keyframe Param Tests
-
 
 (deftest handle-update-keyframe-param-test
   (testing "Updates a single parameter in keyframe"
@@ -276,7 +228,6 @@
     (let [state (make-test-state [sample-effect-with-keyframes])
           result (keyframe/handle-update-keyframe-param state sample-config [0] 10 :x 0.8)]
       (is (= state result)))))
-
 
 (def keyframed-intensity
   "An Intensity whose keyframes set its :amount (a :float, 0 to 3), and a
@@ -324,12 +275,7 @@
           "a number where the keyframe holds one")
       (is (= {} (edit {:effect-path [1] :keyframe-idx 0 :param-key :x :value :fast}))))))
 
-
-;; The selected keyframe's Value and Interp controls (reactivity plan 06)
-
-
 (def ^:private panel-frames
-  "Three keyframes, each its own amount, zone and mode."
   [{:position 0.0 :params {:amount 0.2 :target-zone :auto/right} :interpolation :linear}
    {:position 0.5 :params {:amount 0.5 :target-zone :all} :interpolation :step}
    {:position 1.0 :params {:amount 0.9 :target-zone :auto/odd} :interpolation :exp-decay}])
@@ -339,15 +285,12 @@
    :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 1 :keyframes panel-frames}})
 
 (def ^:private panel-targets
-  "The same keyframed effect directly in Effects cell [0 0], and among a cue
-   item's effects in cue [2 1]: [address, path of its :keyframes]."
   [[{:domain :effect-chains :entity-key [0 0] :effect-path [0]}
     [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes]]
    [{:domain :cue-chains :entity-key [2 1] :effect-path [0 :effects 0]}
     [:chains :cue-chains [2 1] :items 0 :effects 0 :keyframe-modulator :keyframes]]])
 
 (defn- panel-state
-  "The initial state with both of panel-targets' effects, marked clean."
   []
   (-> (domains/build-initial-state)
       (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [panel-effect]})
@@ -357,9 +300,6 @@
       history/mark-clean))
 
 (defn- pipeline
-  "Run event (already as the control delivers it: cljfx has added :fx/event)
-   through the event pipeline from state, effects unexecuted: [effects
-   state-after]."
   [state event]
   (let [effects (events/handle-event-pipeline (assoc event :state state))]
     [effects (or (:state effects) state)]))
@@ -428,10 +368,6 @@
               (testing what
                 (is (nil? (:state effects)) "no commit")
                 (is (identical? with-redo after))))))))))
-
-
-;; Main Handle Function Tests
-
 
 (deftest handle-dispatch-test
   (testing "Dispatches :keyframe/toggle-enabled"
@@ -518,10 +454,6 @@
           result (keyframe/handle event)]
       (is (= {} result)))))
 
-
-;; Set Interpolation Tests
-
-
 (deftest handle-set-interpolation-test
   (testing "Sets interpolation mode on keyframe"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -540,7 +472,6 @@
           result (keyframe/handle-set-interpolation state sample-config [0] 0 :step)]
       (is (history/derive-dirty state result)))))
 
-
 (deftest handle-add-keyframe-with-interpolation-test
   (testing "New keyframes have default :interpolation :linear"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -549,7 +480,6 @@
           new-kf (u/seek #(= 0.25 (:position %)) (:keyframes kf-mod))]
       (is (= :linear (:interpolation new-kf))))))
 
-
 (deftest create-default-keyframes-with-interpolation-test
   (testing "Default keyframes have :interpolation :linear"
     (let [state (make-test-state [sample-effect])
@@ -557,7 +487,6 @@
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])
           keyframes (:keyframes kf-mod)]
       (is (every? #(= :linear (:interpolation %)) keyframes)))))
-
 
 (deftest handle-dispatch-set-interpolation-test
   (testing "Dispatches :keyframe/set-interpolation"
@@ -574,32 +503,20 @@
           second-kf (nth (:keyframes kf-mod) 1)]
       (is (= :exp-grow (:interpolation second-kf))))))
 
-
-;; Nested Effect Path Tests
-
-
 (deftest nested-effect-path-test
   (testing "Works with nested effect paths in groups"
-    (let [;; Create a group containing an effect
-          grouped-effect {:type :group
+    (let [grouped-effect {:type :group
                           :id #uuid "33333333-3333-3333-3333-333333333333"
                           :name "Test Group"
                           :enabled? true
                           :items [sample-effect]}
           state (make-test-state [grouped-effect])
-          ;; Effect path is [0 :items 0] for first item in first group
           result (keyframe/handle-toggle-enabled state sample-config [0 :items 0] true)
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :items 0 :keyframe-modulator])]
       (is (some? kf-mod) "Should create keyframe modulator in nested effect")
       (is (true? (:enabled? kf-mod))))))
 
-
-;; A keyframe's colour (follow-ups B4, N2)
-
-
 (deftest update-keyframe-color-param-takes-a-plain-colour-test
-  ;; The colour picker reads its colour on the FX thread and sends it as
-  ;; :color [red green blue]; the handler never reads a node
   (let [white {:red 1.0 :green 1.0 :blue 1.0}
         effect {:id #uuid "44444444-4444-4444-4444-444444444444" :effect-id :set-color :enabled? true :params white
                 :keyframe-modulator {:enabled? true :selected-keyframe 1
@@ -622,10 +539,6 @@
         (is (= {} (keyframe/handle (merge (event) more))) (pr-str (dissoc more :fx/event)))))))
 
 (deftest update-keyframe-color-param-follows-the-instance-test
-  ;; Follow-up N2: a keyframe's colour edit names its effect by its instance
-  ;; (and owner), like the modulator's (reactivity plan 07, B6): queued
-  ;; behind a reorder, it lands on that effect's keyframe where the effect
-  ;; is now, or nowhere once it is gone; never on a place
   (let [a #uuid "aaaaaaaa-0000-0000-0000-0000000000c3"
         b #uuid "bbbbbbbb-0000-0000-0000-0000000000c3"
         p #uuid "cccccccc-0000-0000-0000-0000000000c3"
@@ -633,7 +546,6 @@
         keyframed (fn [id] {:id id :effect-id :set-color :enabled? true :params white
                             :keyframe-modulator {:enabled? true :selected-keyframe 1
                                                  :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}})
-        ;; A's pick for its keyframe 1, rendered while A was first
         pick {:event/type :keyframe/update-color-param :domain :effect-chains :entity-key [0 0]
               :effect-instance-id a :effect-path [0] :keyframe-idx 1 :color [0.0 0.5 1.0]}
         cell [:chains :effect-chains [0 0] :items]
@@ -653,13 +565,7 @@
         (is (= {:red 0.0 :green 0.5 :blue 1.0} (frame-1 (:state (keyframe/handle event)) (conj root 0 :effects 1))))
         (is (= {} (keyframe/handle (dissoc event :owner-id))) "no owner named")))))
 
-
-;; A keyframe's :int parameter (follow-up N1)
-
-
 (deftest update-param-rounds-an-int-param-test
-  ;; A slider's number for a keyframe's :int parameter (Decimate's scan rate)
-  ;; is stored as a whole number, as the effect's own is
   (let [effect {:id #uuid "55555555-0000-0000-0000-0000000000e1" :effect-id :decimate :enabled? true
                 :params {:kpps 25 :fps 30}
                 :keyframe-modulator {:enabled? true :selected-keyframe 1
@@ -672,5 +578,3 @@
     (is (= 26 (kpps (edit 25.6))))
     (is (instance? Long (kpps (edit 25.6))) "a long, not 26.0")
     (is (= {} (edit 40.2)) "40, the 40 it has: nothing")))
-
-

@@ -16,26 +16,17 @@
    - Flattening respects enabled? at all levels"
   (:require [clojure.walk :as walk]))
 
-
-;; Type Predicates
-
-
 (defn group?
   "Check if an item is a group (contains nested items).
    Groups have {:type :group :items [...]}."
   [item]
   (= :group (:type item)))
 
-
 (defn item-enabled?
   "Check if an item is enabled.
    Returns true if :enabled? is true or missing (default enabled)."
   [item]
   (:enabled? item true))
-
-
-;; Nesting Depth
-
 
 (def max-nesting-depth
   "Maximum allowed nesting depth for groups (0 = flat, 3 = up to 3 levels)."
@@ -61,12 +52,7 @@
   (let [current-depth (count (filter #(= :items %) path))]
     (< current-depth max-nesting-depth)))
 
-
-;; Chain Flattening
-
-
 (defn- conj-leaves!
-  "acc, a transient vector, with each leaf of items flatten-chain keeps."
   [acc items]
   (reduce (fn [acc item]
             (cond
@@ -85,10 +71,6 @@
    process: per frame per chain, so it is eager."
   [items]
   (persistent! (conj-leaves! (transient []) items)))
-
-
-;; Path Operations
-
 
 (defn get-item-at-path
   "Get an item from a chain at the given path.
@@ -118,21 +100,17 @@
       (let [item (nth items idx)
             path (conj prefix idx)]
         (cond
-          ;; Found it!
           (= id (:id item))
           (reduced path)
 
-          ;; It's a group - search recursively
           (group? item)
           (if-let [found (find-path-by-id (:items item []) id (conj path :items))]
             (reduced found)
             nil)
 
-          ;; Not this item
           :else nil)))
     nil
     (range (count items)))))
-
 
 (defn collect-all-ids
   "Collect all item IDs in a chain in document order, recursively including groups.
@@ -172,10 +150,6 @@
      #{}
      (:items group []))))
 
-
-;; Counting
-
-
 (defn count-items-recursive
   "Count total leaf items in a chain, including those inside groups.
    
@@ -191,10 +165,6 @@
        (inc acc)))
    0
    items))
-
-
-;; What a cell stores
-
 
 (defn stored-effect-content
   "What an effects cell's saved items store, on or off: {:has-content?
@@ -213,8 +183,6 @@
     {:has-content? (boolean (seq items))
      :leaves (vec (leaves items))}))
 
-
-
 (defn create-group
   "Create a new group with the given items.
    
@@ -232,7 +200,6 @@
     :items (vec items)
     :enabled? enabled?
     :collapsed? collapsed?}))
-
 
 (defn fresh-ids
   "x with a new uuid for every uuid that is the :id of a map inside it, at
@@ -258,8 +225,6 @@
       (walk/postwalk #(if (uuid? %) (get renames % %) %) x))))
 
 (defn- with-uuid
-  "item with a uuid :id: its own, or a new one when it has none (or a
-   keyword)."
   [item]
   (cond-> item (not (uuid? (:id item))) (assoc :id (random-uuid))))
 

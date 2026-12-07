@@ -46,8 +46,6 @@
                       (if effect-target?
                         (str "Adds to " (inspector/target-name target) " · or drag onto a clip or track")
                         "Drag onto a clip, track or folder, or select one first"))
-      ;; Without a target a click does nothing, but the effects can still be
-      ;; dragged: dimmed, not disabled
       {:fx/type :v-box
        :id "timeline-browser-effects"
        :v-box/vgrow :always
@@ -58,7 +56,6 @@
          :fill? true
          :drag-kind :effect
          :scope :item
-         ;; Where content goes is its Target, not an effect (zones plan Z4)
          :active-tab (if (= :zone effect-tab) :shape (or effect-tab :shape))
          :on-tab-change {:event/type :timeline/set-add-panel-tab :panel :effect}
          :item-event-template (cond-> {:event/type :timeline/add-effect-to-item :show-id show-id}

@@ -51,12 +51,6 @@
     (System/getenv "VIBE_FUZZ_SEEDS") (range 1 (inc (parse-long (System/getenv "VIBE_FUZZ_SEEDS"))))
     :else [20261118 7 4242]))
 
-
-;; The world: the starter show, with every mode, a bed and an FX set, two
-;; audience cues (one sends to :crowd; one has no zone group set, so it goes
-;; to :all, which the crowd-scanning projector is in), a timeline and one that
-;; follows timecode. The starter cues send to :center.
-
 (def ^:private shape {:items [{:type :preset :preset-id :circle}] :target :center})
 
 (def ^:private extra-cues
@@ -86,7 +80,6 @@
       (starter/apply-starter-cue-chains)
       (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
-      ;; A show of its own, so the clock's timecode reports apply (reactivity plan 15)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000f022d")
       (update-in [:chains :cue-chains] update-vals #(assoc % :target :center))
       (update-in [:chains :cue-chains] merge extra-cues)
@@ -104,13 +97,8 @@
       (update-in [:config :vibes :library] merge extra-vibes)
       (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
       (assoc-in [:config :vibes :next-id] 5)
-      ;; A tap writes [:timing] (a document root; its :bpm is live). Off,
-      ;; HIT's events keep every document root as it was (invariant 7), and
-      ;; the tempo stays at 120 BPM, a beat of 500 ms, as check-rotation takes it
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-      ;; Auto-advance on, and soon: 3 s, then a gap of 2 beats
       (assoc-in [:config :vibes :settings :rotation] {:mode :auto :seconds 3 :pause-beats 2.0})
-      ;; A key held 10 s is stuck: the walk's holds reach it now and then
       (assoc-in [:config :vibes :settings :max-hold-secs] 10)
       (history/mark-clean)))
 
@@ -120,13 +108,7 @@
 (def ^:private rotation-ms {:seconds 3000 :gap 1000})
 (def ^:private hold-limit-ms 10000)
 
-
-;; Running events and the clock
-
 (defn- run
-  "state after event through the real pipeline and each event it dispatches,
-   as the agent runs them (no effect beyond :state and :dispatch, and, given
-   the clock's runtime, :show-clock/read of its timecode episode at a cell)."
   ([state event t] (run state event t nil))
   ([state event t runtime]
    (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
@@ -139,22 +121,12 @@
        :else s))))
 
 (defn- handled
-  "The pipeline's effects for event alone: what invariant 11 compares, since
-   what it dispatches is other handlers' (Stop's restart request has a random
-   id)."
   [state event t]
   (events/handle-event-pipeline (assoc event :state state :time t)))
 
 (declare bad check-auto check-watchdog)
 
 (defn- tick
-  "The world k ticks of the show clock on, its reports handled, and vibe
-   mode's as show-clock/tick! sends them: auto-advance's (rotation/due) and
-   the stuck keys' (watchdog/due, with the tick's pulse view), on the tick's
-   app state, at most every 250 ms by the runtime's :vibe-sent. Each of
-   those is handled twice: the second must change nothing (06 invariant 2,
-   07 invariant 5); check-auto and check-watchdog check the first. Problems
-   go in :tick-problems."
   [{:keys [state rt now] :as world} k]
   (reduce (fn [{:keys [state rt now] :as w} _]
             (let [now (+ now tick-ms)
@@ -183,17 +155,9 @@
           (assoc world :state state :rt rt :now now :tick-changes 0)
           (range k)))
 
-
-;; The generator
-
 (defn- one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- quiet
-  "Steps that let go of every key down in state, then 2 s of the clock: a
-   phrase gap, for the rotation to find. With hold :flash, FLASH is held
-   through 3 s of it and let go of after (beyond-vibe
-   phrase_gap_waits_for_flash_release); with :flash-over-hit, HIT is pressed
-   before that release and let go of after it."
   [state hold]
   (let [ticks {:kind :tick :ticks 60 :next {:kind :tick :ticks 60}}
         release (fn [role after] (cond-> {:kind :vibe :event {:event/type :vibe/release :role role}} after (assoc :next after)))
@@ -212,25 +176,11 @@
                               (filter #(get-in state [:playback :pulses % :held?]) [:hit :accent :flash]))))))
 
 (defn- stuck
-  "A press whose release never comes (a pulled cable): role pressed from
-   src, then the clock past the hold limit, whose report lets go of it."
   [role src]
   {:kind :vibe :event {:event/type :vibe/press :role role :src src}
    :next {:kind :tick :ticks (long (Math/ceil (/ (+ hold-limit-ms 500.0) tick-ms)))}})
 
 (defn- next-step
-  "A random step for world: {:kind :event? :next?}, kinds :vibe, :tick, :grid,
-   :fx, :edit, :undo and :vibe-edit; a step's :next is the step after it. Blackout is pressed
-   rarely, and more often while it is on. Half the HIT and ACCENT presses are
-   taps: the release follows within 140 ms. Half the grid's clicks start a
-   cell a voice plays again (its cue is someone else's now), and half of those
-   are followed by BLACKOUT, which stops every voice: the one event that stops
-   voices without forgetting stale ones first. Now and then the AUTO switch,
-   an arm or an advance that may be late (another vibe's) or have no reason,
-   as the clock's reports could arrive, or a quiet spell: every key let go
-   of, then 2 s of the clock. And now and then the show lock switched, an
-   undo or a redo, a stuck key's report that may be late (or for an earlier
-   press), or a key that sticks."
   [^SplittableRandom rng {:keys [state next]}]
   (or next
       (let [blackout? (get-in state [:vibe-runtime :blackout?])
@@ -296,7 +246,6 @@
 (def ^:private original (world-state))
 
 (defn- edit
-  "state after a Phase 3 style edit (or an undo) of the document."
   [state [what arg]]
   (case what
     :restore-cue (cond-> state
@@ -314,9 +263,6 @@
                         (update-in [:config :vibes :order] conj arg)))
     :reorder-vibes (update-in state [:config :vibes :order] (bag/seeded arg))))
 
-
-;; The invariants
-
 (defn- vr [state & ks] (get-in state (into [:vibe-runtime] ks)))
 
 (defn- live? [state {:keys [cell run]}]
@@ -327,11 +273,6 @@
 (defn- doc [state] (history/extract-document-state state))
 
 (defn- may-play?
-  "Invariant 1, worked out without laser-show.vibes.library: the cue at cell
-   has items, doesn't follow timecode, and (unless the vibe allows the
-   audience) doesn't go to :crowd or :all, the world's audience groups (the
-   crowd-scanning projector is in :all; no item or track names a zone). A
-   cue with no zone group set goes to :all, as the routing sends it."
   [state vibe cell]
   (let [cue (get-in state [:chains :cue-chains cell])]
     (boolean (and (seq (:items cue))
@@ -347,26 +288,15 @@
 (defn- pulse [state role] (get-in state [:playback :pulses role]))
 
 (defn- let-go
-  "state with role's pulse let go, as every release of role does (Phase 4)."
   [state role]
   (cond-> state
     (:held? (pulse state role)) (update-in [:playback :pulses role] #(-> % (assoc :held? false) (dissoc :src)))))
 
 (defn- engine-run?
-  "Did the vibe engine start run? Its ids are (UUID. t n); a grid start's are
-   random, of variant 2 (01 §10)."
   [run]
   (and (instance? UUID run) (not= 2 (.variant ^UUID run))))
 
 (defn- check-always
-  "Invariants 1, 3, 4 and 6 on any state, and 07's invariant 7: no engine cue
-   plays that no voice owns (a role's old voice left playing), none is held
-   (so never decays) unless its role is, and no count is negative. (A
-   voice's cell can come to follow timecode or reach the crowd only by a
-   move under a playing intent, which the clock drops at its next tick:
-   presses are checked in check-press.) And 07 invariant 5's ground: while
-   the engine holds HIT, ACCENT or FLASH, its pulse is held, which is what
-   the watchdog times it by."
   [state]
   (let [voices (filter #(live? state (val %)) (vr state :voices))
         intents (get-in state [:playback :active-cues])]
@@ -410,8 +340,6 @@
           (bad "04 inv 9: during blackout " r "'s pulse is held")))))))
 
 (defn- check-press
-  "Invariants 1, 2, 6 and 9 for a press, and every HIT press outside
-   blackout is :last-hit-at (06: the phrase gap counts from it)."
   [before after role t]
   (let [blackout? (vr before :blackout?)
         vibe (library/current-vibe after)
@@ -471,8 +399,6 @@
              [(bad "inv 1: the flash started " (:cell f1) ", not its vibe's flash cue, or one that may not play")])))))))
 
 (defn- check-release
-  "Invariants 5 and 12 for a release, or for each hold release-all lets go of
-   (cut? true)."
   [before after role t cut?]
   (let [held (vr before :held role)
         voice (vr before :voices role)
@@ -505,13 +431,6 @@
       :else nil)))
 
 (defn- check-watchdog
-  "07 invariant 5 for a stuck key's report (:vibe/release :reason :watchdog,
-   the clock's or a late one): a hold still stuck at t, HIT's, ACCENT's or
-   FLASH's the report's press with its pulse still held (the clock judged
-   its age on the show clock), VIBE's the engine's held hold-limit-ms or
-   more, is let go of as release-all lets go (check-release, cut), once,
-   with its problem, and the vibe, the lock and the other roles' holds
-   stay. A report that finds nothing stuck changes nothing."
   [before {:keys [role] pulse-id :pulse} after t]
   (let [{:keys [at] :as held} (vr before :held role)
         stuck? (if (#{:hit :accent :flash} role)
@@ -533,10 +452,6 @@
        (check-release before after role t true)))))
 
 (defn- check-stuck-holds
-  "07 invariant 5 after the clock's ticks up to now (view: the last tick's
-   pulse view): nothing is held longer than the limit, the watchdog let go of
-   it. HIT, ACCENT and FLASH are as old as their press in the view, VIBE as
-   its :at."
   [state now view]
   (concat
    (for [[role {:keys [at]}] (select-keys (vr state :held) [:vibe])
@@ -552,14 +467,10 @@
 (defn- without-notices [state] (update state :ui assoc :notice nil :show-lock-notice nil))
 
 (defn- requests-without-ids
-  "state's requests without their ids (Stop's restart has a random one)."
   [state]
   (update-in state [:playback :requests] #(update-vals (or % {}) (fn [r] (dissoc r :id)))))
 
 (defn- check-lock
-  "07 invariants 1, 2 and 8 for a step's event while locked: one the lock
-   refuses changes nothing but the notice; unlocking changes the switch and
-   the notice only; a vibe event does what it would unlocked."
   [before {:keys [kind event]} after t]
   (when (and event (locked? before))
     (let [type (:event/type event)]
@@ -579,13 +490,6 @@
           [(bad "07 inv 8: " type " " (:role event) " did otherwise while locked")])))))
 
 (defn- c-follow-presses
-  "The walk's own record of who pressed what, after a step's event took
-   before to after: for HIT, ACCENT and FLASH, the source of the press
-   whose pulse is held (:pulse) and of the press that holds the role
-   (:hold, the last press that played: the role's hold changed with it). A
-   press outside blackout is its role's pulse. A role's record keeps what
-   is still held, whatever ended the rest; check-pulses judges what
-   release-all ends by the record before it."
   [presses {:keys [event/type role src]} before after]
   (let [pressed (when (and (= :vibe/press type) (not (vr before :blackout?))) role)]
     (into {}
@@ -603,15 +507,6 @@
           [:hit :accent :flash])))
 
 (defn- check-pulses
-  "Phase 4's pulses (plans/2026-11-18-vibe-mode/04@f4139d43 §7): a HIT, ACCENT or
-   FLASH press outside blackout pulses, held, whatever it plays; every
-   release lets its pulse go; release-all of only lets go of a pulse whose
-   press was only's while no other source's press holds its role, and of
-   no other (with nil, of every one), judged by the walk's own record of
-   who pressed what (presses, c-follow-presses); BLACKOUT never pulses;
-   :vibe pulses once per change a VIBE tap, a select or an auto-advance
-   makes (06: a gap, or a FLASH release while armed), never during
-   blackout, and for nothing else."
   [before {:keys [event/type role only src reason]} after presses]
   (let [blackout? (vr before :blackout?)
         id (fn [s r] (:id (pulse s r) 0))
@@ -625,7 +520,6 @@
      (when (and (= :vibe/press type) (= :blackout role)
                 (not= (map #(id before %) [:hit :accent :flash :vibe]) (map #(id after %) [:hit :accent :flash :vibe])))
        ["04 inv 9: BLACKOUT pulsed"])
-     ;; A stuck key's report that finds nothing stuck changes nothing (check-watchdog)
      (when (and (= :vibe/release type) (not= :watchdog reason) (:held? (pulse after role)))
        [(bad "04: " role "'s pulse is held after its release")])
      (when (= :vibe/release-all type)
@@ -639,13 +533,7 @@
        [(bad "04: " type " " role " moved :vibe's pulse from " (id before :vibe) " to " (id after :vibe)
              (when vibe-change? ", for a change"))]))))
 
-
-;; Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43 §7): what may change the vibe
-;; by itself is worked out here, not with laser-show.vibes.rotation
-
 (defn- blockers
-  "Why the vibe of state can't change by itself now: a set of :auto-off
-   :locked :blackout :one-vibe :nothing-entered :key-down :not-armed."
   [state]
   (let [switch (vr state :auto?)
         auto? (if (some? switch) switch (= :auto (get-in state [:config :vibes :settings :rotation :mode])))]
@@ -663,14 +551,6 @@
     (or (second (drop-while #(not= id %) order)) (first order))))
 
 (defn- check-auto
-  "06 invariants 1-3 for what nobody pressed: an arm, an advance (the
-   clock's or the walk's), and the change a FLASH release makes (type
-   ::flash-release, with before the state the release left: FLASH no longer
-   down). A change of the vibe needs nothing to block it, :from current and,
-   for a gap, 2 beats without a HIT; it goes to the next vibe, which is
-   :active from t, with one more :vibe pulse. Arming needs the same but for
-   the keys, and 3 s since the vibe was entered. An arm or an advance that
-   does neither changes nothing."
   [before {:keys [event/type reason from]} after t]
   (let [old (vr before :current)
         changed? (not= old (vr after :current))
@@ -708,10 +588,6 @@
        ["06: FLASH was let go of while armed and nothing else was down, and the vibe stayed"]))))
 
 (defn- check-rotation
-  "06 invariants 1-4 for a vibe event of the walk: the arms and advances
-   (check-auto), a FLASH release's change, AUTO's switch (it changes no
-   document root), and that every change of the vibe starts its time again,
-   as unlocking and BLACKOUT going off do."
   [before {:keys [event/type role] :as event} after t]
   (let [changed? (not= (vr before :current) (vr after :current))
         restarted (fn [what]
@@ -722,7 +598,6 @@
      (case type
        (:vibe/arm :vibe/advance) (check-auto before event after t)
        :vibe/release (cond
-                       ;; A stuck key's: check-watchdog
                        (= :watchdog (:reason event)) nil
                        (= :flash role) (when (vr before :held :flash)
                                          (check-auto (-> before (update-in [:vibe-runtime :held] dissoc :flash) (let-go :flash))
@@ -749,8 +624,6 @@
        (restarted "BLACKOUT going off")))))
 
 (defn- check-vibe-event
-  "Invariants 4, 5, 7, 11 and 12 for any vibe event, and 1, 2, 6, 9 for
-   presses; presses is the walk's record before it (c-follow-presses)."
   [before {:keys [event/type role only] :as event} after t presses]
   (let [ours (set (keep :run (vals (vr before :voices))))
         theirs (for [[cell {:keys [run]}] (get-in before [:playback :active-cues])
@@ -780,8 +653,6 @@
      (for [[[_ role :as k] bag1] (vr after :bags)
            :when (not= bag1 (vr before :bags k))
            :let [run (get-in after [:playback :active-cues (:last bag1) :run])]
-           ;; Two roles waiting on one solo flash may pick the same cell when
-           ;; it lets go (their pools share it): it starts once, for both
            :when (not (and run (not (contains? ours run)) (some #(= run (:run %)) (vals (vr after :voices)))))]
        (bad "inv 3: " type " picked " (:last bag1) " for " k ", which didn't start: it lost its turn"))
      (let [b1 (vr after :voices :bed)
@@ -790,10 +661,6 @@
          [(bad "inv 1: entering " (:id vibe) " started " (:cell b1) " as its bed, not " (:bed vibe))]))
      (when (not= (handled before event t) (handled before event t))
        ["inv 11: the same state, event and time gave another result"])
-     ;; Capture's always-on log (performance recording R2) writes its log,
-     ;; seqs and open voices on any press or release: the engine's "changed
-     ;; no more than" invariants are about the rest, the rest of
-     ;; [:recording] included
      (let [before (update before :recording dissoc :log :next-seq :capture-live)
            after (update after :recording dissoc :log :next-seq :capture-live)]
      (case type
@@ -812,13 +679,6 @@
 (defn- rename [from to] #(if (= from %) to %))
 
 (defn- check-vibe-edit
-  "Phase 3's edits (engine/reconcile): they stop no cue the vibe layer
-   didn't start (invariant 4) and start only what may play (1). When they
-   edit the vibe that plays, a HIT or ACCENT cue plays on unless the vibe
-   may no longer play it (07: Allow audience cells unticked stops every
-   audience cue at once, and no voice plays one after), a cell its FX set
-   gains is on, one it loses that the set switched on is off (unless the
-   held flash asked for it), and no other effect cell changes."
   [before after]
   (let [ours (set (keep :run (vals (vr before :voices))))
         current (vr before :current)
@@ -860,7 +720,6 @@
             (bad "an edit switched " cell ", which " current "'s FX set neither gained nor lost"))))))))
 
 (defn- check-moved
-  "Invariant 10 for a move or clear of a cue (grid? true) or effect cell."
   [before after {:keys [event/type from-col from-row to-col to-row col row]} grid?]
   (let [cells (if grid?
                 (fn [vibe] {:hit (get-in vibe [:hit :cells]) :accent (get-in vibe [:accent :cells])
@@ -882,8 +741,6 @@
         (bad "inv 10: " type " left " id " " k " as " (pr-str now) ", not " (pr-str want))))))
 
 (defn- check-clock
-  "Invariant 8 on the show clock's runs (their :hold? is the intent's at the
-   last tick)."
   [rt]
   (for [[id {:keys [decay-beats hold? ended? timeline? accumulated-beats]}] (:runs rt)
         :when decay-beats
@@ -893,25 +750,13 @@
         :when problem]
     (bad "inv 8: " problem " " id)))
 
-
-;; Bag cycles (invariant 3): every playable cell once per cycle, while the
-;; pool stays the same (a cell that leaves the pool and comes back is new).
-;; check-vibe-event checks that every pick starts its cell.
-
 (defn- track-cycles
-  "cycles {bag-key {:picked #{} :items #{} :clean? bool}} after a step: a
-   pick joins its cycle (twice is a problem), a refill closes it (all items,
-   if the pool didn't change meanwhile), and a move renames what was picked.
-   A pick can come in a tick too (a stuck FLASH let go of starts what it
-   kept waiting), and an undo or a redo of the document may rename cells
-   behind the bags' backs: the cycles then aren't clean."
   [cycles before after step]
   (let [{:keys [event]} step
         cycles (cond
                  (and (= :grid (:kind step)) (= :grid/move-cell (:event/type event))
                       (get-in before [:chains :cue-chains [(:from-col event) (:from-row event)]])
                       (not= [(:from-col event) (:from-row event)] [(:to-col event) (:to-row event)])
-                      ;; not one the show lock refused
                       (not= (get-in before [:chains :cue-chains]) (get-in after [:chains :cue-chains])))
                  (let [from [(:from-col event) (:from-row event)]
                        to [(:to-col event) (:to-row event)]]
@@ -941,12 +786,7 @@
      [cycles []]
      (or (vr after :bags) {}))))
 
-
-;; The walk
-
 (defn- step!
-  "[world' problems] after one step. While the show lock is on, a direct
-   edit (one an undo would make) doesn't happen: the lock refuses undo."
   [world {:keys [kind event] :as step} dt]
   (let [before (:state world)
         presses (:presses world)
@@ -970,8 +810,6 @@
                              (check-rotation before event after t))
                :tick (concat (check-clock (:rt world))
                              (check-stuck-holds after (:now world) (show-time/pulse-view (:rt world)))
-                             ;; One :vibe pulse for each tick that changed the vibe: a long
-                             ;; tick step (a stuck key's 10 s) may change it more than once
                              (when (and (pos? (:tick-changes world 0)) (empty? (:tick-problems world)))
                                (let [changes (- (:id (pulse after :vibe) 0) (:id (pulse before :vibe) 0))]
                                  (when (not= (:tick-changes world) changes)
@@ -1004,8 +842,6 @@
       [world [(bad "exception: " (.getMessage e))]])))
 
 (defn- walk
-  "nil, or {:seed :step :problems :prefix} for the first step that breaks an
-   invariant or throws."
   [seed]
   (let [rng (SplittableRandom. (long seed))]
     (loop [world (new-world)
@@ -1020,9 +856,6 @@
             (recur world' (inc i) prefix)))))))
 
 (defn- replay
-  "nil, or {:step :problems} for the first of the recorded steps that
-   breaks an invariant or throws, taken on a new world (for
-   test-support.walk/shrink)."
   [recorded]
   (loop [world (new-world) i 0 recorded (seq recorded)]
     (when recorded
@@ -1033,8 +866,6 @@
           (recur world' (inc i) (next recorded)))))))
 
 (defn- problem-kind
-  "A problem's invariant, the words before its first colon (\"inv 7\",
-   \"06 inv 2\"), so a shrink keeps to the failure it started from."
   [problem]
   (first (str/split (str problem) #":")))
 
@@ -1055,8 +886,6 @@
       (is (nil? failure) (str "seed " seed ": " (first (:problems failure)))))))
 
 (defn- c-take-steps
-  "[world problems] after steps from world, 10 ms apart, as the walk takes
-   them, with every step's problems."
   [world steps]
   (reduce (fn [[w problems] step]
             (let [[w' more] (take-step w step 10)]
@@ -1065,9 +894,6 @@
           steps))
 
 (defn- c-two-sources
-  "[world problems] after holder's press of HIT, which plays and holds it,
-   then, vibe-1's HIT pool emptied, pulser's, which plays nothing and
-   pulses: the role's hold and its pulse are two sources' presses."
   [holder pulser]
   (let [press (fn [src] {:kind :vibe :event {:event/type :vibe/press :role :hit :src src}})
         [w problems] (c-take-steps (new-world) [(press holder)])
@@ -1075,8 +901,6 @@
     [w (into problems more)]))
 
 (defn- c-release-all-after-two-sources
-  "The walk's problems when release-all of only follows c-two-sources, whose
-   state must have the hold holder's and the pulse pulser's."
   [holder pulser only]
   (let [[w problems] (c-two-sources holder pulser)
         s (:state w)]
@@ -1085,18 +909,11 @@
     (into problems (second (c-take-steps w [{:kind :vibe :event {:event/type :vibe/release-all :only only}}])))))
 
 (deftest a-pulse-goes-with-its-hold-test
-  ;; When release-all lets go of the source whose press only pulses HIT,
-  ;; the other source's hold stays, and so does the pulse, which the
-  ;; watchdog times that hold by: check-always's "the engine holds a role,
-  ;; so its pulse is held"
   (doseq [[holder pulser] [[:pad :input] [:input :pad]]]
     (testing (str holder " holds HIT, " pulser " pulses it, and release-all of " pulser)
       (is (empty? (c-release-all-after-two-sources holder pulser pulser))))))
 
 (deftest a-pulse-stays-for-its-own-press-test
-  ;; When release-all lets go of the source that holds HIT, its hold goes,
-  ;; and the pulse, the other source's press, stays for that press's
-  ;; release: check-pulses, by the walk's record of who pressed what
   (doseq [[holder pulser] [[:pad :input] [:input :pad]]]
     (testing (str holder " holds HIT, " pulser " pulses it, and release-all of " holder)
       (is (empty? (c-release-all-after-two-sources holder pulser holder))))))

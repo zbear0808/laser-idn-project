@@ -28,12 +28,7 @@
 
 (def ^:private p4-seeds (walk/seeds "ENCODE_FUZZ" [20261204]))
 
-
-;; The encoder at 309ba9f1, as it was
-
 (defn- p4-clamp-as-before
-  "util/clamp's three-argument rule at 309ba9f1, copied, so the pin keeps
-   the old conversions if util/clamp ever changes."
   [x low high]
   (cond
     (nil? x) nil
@@ -42,7 +37,6 @@
     :else x))
 
 (defn- p4-xy-as-before
-  "output-config/normalized->output-xy at 309ba9f1."
   [value bit-depth]
   (let [clamped (p4-clamp-as-before (double value) -1.0 1.0)]
     (if (= bit-depth oc/BIT_DEPTH_16)
@@ -50,7 +44,6 @@
       (int (Math/rint (* clamped 127.0))))))
 
 (defn- p4-colour-as-before
-  "output-config/normalized->output-color at 309ba9f1."
   [value bit-depth]
   (let [clamped (p4-clamp-as-before (double value) 0.0 1.0)]
     (if (= bit-depth oc/BIT_DEPTH_16)
@@ -58,7 +51,6 @@
       (int (* clamped 255)))))
 
 (defn- p4-write-point-as-before!
-  "stream/write-point! at 309ba9f1, on the conversions above."
   [^ByteBuffer buf point output-config]
   (let [{:keys [color-bit-depth xy-bit-depth]} output-config
         x-out (p4-xy-as-before (point t/X) xy-bit-depth)
@@ -85,23 +77,13 @@
       (dotimes [_ padding]
         (.put buf (unchecked-byte 0))))))
 
-
-;; Cases
-
 (def ^:private p4-configs
-  "Every output config: 16/16, 8-bit colour with 16-bit XY, 8/8, and
-   16-bit colour with 8-bit XY."
   [oc/default-config oc/standard-config oc/compact-config (oc/make-config 16 8)])
 
 (def ^:private p4-odd-depths
-  "Bit depths no config the app makes has, which the encoder took all the
-   same: 8-bit unless = 16. 16N and (int 16) are = 16; 16.0 isn't."
   [nil 12 16.0 :x "16" 16N (int 16) (short 8)])
 
 (def ^:private p4-odd-configs
-  "Configs no projector gets (output-config/make-config checks both depths
-   are 8 or 16), which the encoder took all the same: a depth missing, or
-   one of p4-odd-depths."
   [{:color-bit-depth 8 :xy-bit-depth 16} {:xy-bit-depth 16} {:color-bit-depth 16} {}
    (oc/->OutputConfig 16.0 16) (oc/->OutputConfig 16 8.0) {:color-bit-depth :x :xy-bit-depth 16}])
 
@@ -109,10 +91,6 @@
   (nth coll (.nextInt rng (count coll))))
 
 (defn- p4-number
-  "A value as a frame may hold it: an end, zero or -0.0; an end's
-   neighbour; far past the ends; NaN or an infinity; on a step or a half
-   step of one of the conversions' scales, or an ulp from one; anywhere in
-   -1.5 to 1.5; or another kind of number."
   [^SplittableRandom rng]
   (case (.nextInt rng 16)
     0 (p4-pick rng [-1.0 -0.0 0.0 1.0])
@@ -129,16 +107,12 @@
     (- (* 3.0 (.nextDouble rng)) 1.5)))
 
 (defn- p4-value
-  "p4-number, or now and then something that isn't a number."
   [^SplittableRandom rng]
   (if (zero? (.nextInt rng 50))
     (p4-pick rng [nil "0.5" :x])
     (p4-number rng)))
 
 (defn- p4-point
-  "[x y r g b] of p4-number, or now and then another shape: a vector-of
-   :double, a sixth value, metadata; or one write-point! can't read: a nil
-   or a string in it, four values, a map, a list."
   [^SplittableRandom rng]
   (let [x (p4-number rng) y (p4-number rng) r (p4-number rng) g (p4-number rng) b (p4-number rng)]
     (case (.nextInt rng 40)
@@ -153,9 +127,6 @@
       [x y r g b])))
 
 (defn- p4-frame
-  "A frame of p4-number points: empty, one to three points, a few dozen, a
-   thousand or so, near the most one message holds in one of the configs
-   (with its configuration or without), or up to 11,000, past them all."
   [^SplittableRandom rng]
   (let [n (case (.nextInt rng 10)
             0 0
@@ -167,16 +138,11 @@
             (+ 2 (.nextInt rng 11000)))]
     (vec (repeatedly n #(vector (p4-number rng) (p4-number rng) (p4-number rng) (p4-number rng) (p4-number rng))))))
 
-
-;; What must hold
-
 (defn- p4-outcome
-  "(f)'s value as a long, or the class of what it throws."
   [f]
   (try {:value (long (f))} (catch Throwable e {:throws (class e)})))
 
 (defn- p4-paths
-  "The paths value takes through a conversion at depth, for the floors."
   [value depth]
   (if-not (number? value)
     #{:not-a-number}
@@ -197,7 +163,6 @@
                   (str/join "\n" (take 10 problems))))))
 
 (defn- p4-floors
-  "Where seen (path → count) is under its floor: [path count floor]."
   [seen floors]
   (for [[path floor] floors
         :let [n (get seen path 0)]
@@ -227,9 +192,6 @@
           (str "seed " seed ": the cases reached " (pr-str @seen))))))
 
 (defn- p4-written
-  "What write (write-point!, today's or the old) does with point in config
-   from position 3 of a fresh buffer: the octets it writes and where the
-   buffer ends, or what it throws and where the buffer is then."
   [write point config]
   (let [buf (doto (ByteBuffer/allocate 16) (.position 3))]
     (try
@@ -257,15 +219,12 @@
           (str "seed " seed ": where the buffer ended (3 + the sample's octets), or threw: " (pr-str @seen))))))
 
 (defn- p4-packets
-  "frame's packets in config, with its configuration and without, as an
-   engine would send them on channel 9 at a timestamp near 2^32."
   [frame config]
   (let [buf (stream/create-packet-buffer)]
     [(stream/frame->packet-with-config buf frame 9 0xFFFFFF00 40040 :output-config config :service-id 2)
      (stream/frame->packet buf frame 9 0xFFFFFF00 40040 :output-config config)]))
 
 (defn- p4-first-difference
-  "The first octet at which a and b differ, or their shorter length."
   [^bytes a ^bytes b]
   (let [n (min (alength a) (alength b))]
     (loop [i 0]

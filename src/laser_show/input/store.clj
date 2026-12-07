@@ -3,7 +3,6 @@
    Decoupled from the cljfx root UI state atom to eliminate CAS retries,
    GC churn, and UI re-renders on high-frequency controller input.")
 
-;; State holds map of {source-key -> normalized-double-value}
 (defonce ^:private !continuous-values
   (atom {}))
 

@@ -25,9 +25,6 @@
             [laser-show.views.components.vibe-picker :as vibe-picker]
             [laser-show.views.components.vibe-strip :as vibe-strip]))
 
-
-;; Above: what is left to do
-
 (defn- checklist [{:keys [fx/context]}]
   {:fx/type :h-box
    :id "vibe-checklist"
@@ -38,9 +35,6 @@
                       :style-class (cond-> ["vibe-check"] done? (conj "vibe-check-done"))
                       :text (str (if done? "✓ " "○ ") text)})
                    (fx/sub-ctx context subs/vibe-checklist))})
-
-
-;; Left: the vibes
 
 (defn- vibe-card [{:keys [id color energy selected? current?] vibe-name :name}]
   {:fx/type :button
@@ -58,8 +52,6 @@
    :on-action {:event/type :vibe/select-for-edit :vibe id}})
 
 (defn- vibe-list
-  "The vibes in their order (VIBE steps through them so), and what to do
-   with the one edited."
   [{:keys [fx/context]}]
   (let [vibes (fx/sub-ctx context subs/vibe-list)
         edited (fx/sub-ctx context subs/vibe-edited-id)
@@ -112,13 +104,7 @@
                              :disable (nil? edited)
                              :on-action {:event/type :vibe/remove :vibe edited}}]}]}))
 
-
-;; Right: the vibe edited
-
 (defn- name-field
-  "The vibe's name, applied on Enter or when the field loses the focus, not
-   on every key (commit-field): a blank name, or one the app refused (the
-   show lock) or spells otherwise, is put back as it is stored."
   [{:keys [vibe text]}]
   {:fx/type commit-field/commit-field
    :id "vibe-name-field"
@@ -155,17 +141,10 @@
                            :on-action {:event/type :vibe/set-energy :vibe vibe :energy n}}))
                    (range 1 5))})
 
-
-;; Tap reactions (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43)
-
 (def ^:private role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
 
 (defn- tap-menu
-  "Tap reactions ▾: the templates (vibes.reactions) that follow roles, under
-   a heading per role. A choice makes one for the vibe (:vibe/add-reaction).
-   A zone reaction the rig has too few places for is greyed, its hint after
-   its text (hints: subs/vibe-tap-hints)."
   [vibe menu-id roles hints]
   {:fx/type :menu-button
    :id menu-id
@@ -188,9 +167,6 @@
                 roles)})
 
 (defn- role-reactions
-  "A role's tap reactions in the vibe edited: the menu that makes one (of
-   the templates that follow roles), and the names of its cells that move
-   on the role's press (subs/vibe-edited-reactions)."
   [{:keys [fx/context vibe role roles]}]
   (let [moves (get (fx/sub-ctx context subs/vibe-edited-reactions) role)]
     {:fx/type :h-box
@@ -218,7 +194,6 @@
                              :style-class "vibe-editor-now"
                              :text (if current? "plays now" "")}]}
                 {:fx/type applied-value/applied-control
-                 ;; Keyed by the vibe, so its listener is never a vibe late
                  :fx/key id
                  :property :selected
                  :address [id :allow-audience?]
@@ -269,7 +244,6 @@
 (def ^:private beat-options [[0.5 "half" "½"] [1.0 "1" "1"] [2.0 "2" "2"] [4.0 "4" "4"] [8.0 "8" "8"]])
 
 (defn- pool-options
-  "HIT's or ACCENT's: how long a cue plays, and in what order they come."
   [{:keys [id role mode beats select]}]
   (let [mode (or mode :decay)
         set-option (fn [k v] {:event/type :vibe/set-option :vibe id :role role :key k :value v})
@@ -300,7 +274,6 @@
       (:hit :accent) (with-reactions (assoc (get vibe slot) :fx/type pool-options :id id :role slot) slot)
       (:flash-cue :flash-fx) (with-reactions
                                {:fx/type :h-box
-                                ;; Keyed by the vibe, so its listener is never a vibe late
                                 :children [{:fx/type applied-value/applied-control
                                             :fx/key id
                                             :property :selected
@@ -338,7 +311,6 @@
                        [{:fx/type :label :style-class "label-hint" :text "Nothing to fix"}]))}))
 
 (def ^:private rules
-  "plans/2026-11-18-vibe-mode/00-overview.md@f4139d43 §4."
   ["One feel per vibe: the same colours and energy; the shapes may differ."
    "3 to 6 cues in HIT. Two repeat too visibly, and ten hide what you could cut."
    "ACCENT: one to three bigger or rarer cues."
@@ -367,7 +339,6 @@
    :style-class "label-hint"
    :wrap-text true
    :text "No vibes yet. Make a new vibe, or one per grid row from the cues you have."})
-
 
 (defn vibes-tab
   "The Vibes tab: the checklist above, the vibes and the controls on the

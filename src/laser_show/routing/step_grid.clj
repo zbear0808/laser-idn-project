@@ -27,17 +27,12 @@
    Center-out and All on."
   [:alternate :chase :ping-pong :random :center-out :all-on])
 
-
-;; What a grid is
-
 (defn rows
   "A grid's rows, top to bottom: its :zones, each once."
   [params]
   (vec (distinct (filter keyword? (:zones params)))))
 
 (defn- steps
-  "A grid's steps, each a vector (anything that isn't a collection of refs
-   is a rest)."
   [params]
   (mapv #(if (sequential? %) (vec %) []) (zone-remap/grid-steps params)))
 
@@ -74,7 +69,6 @@
             {:effect-path path :instance fx}))))))
 
 (defn- in-row-order
-  "The rows among refs, once each, in rows' order."
   [rows refs]
   (let [lit (set refs)]
     (filterv lit rows)))
@@ -99,9 +93,6 @@
                 (integer? step)
                 (< -1 step (length params)))))
 
-
-;; One cell
-
 (defn paint
   "ref on step lit (on? true) or not, whatever it was: what a drag does to
    each cell it crosses (Z6-Q3 A)."
@@ -118,9 +109,6 @@
   [params ref step]
   (paint params ref step (not (lit? params ref step))))
 
-
-;; Length
-
 (defn set-length
   "The grid n steps long, from 1 to 64 (Z6-Q4 A): longer adds rests at the
    end, shorter cuts the end."
@@ -131,9 +119,6 @@
           l (count ss)]
       (normalize (assoc params :steps (if (<= n l) (subvec ss 0 n) (into ss (repeat (- n l) []))))))
     params))
-
-
-;; Rows
 
 (defn- row-ref? [ref]
   (and (keyword? ref) (not= :lane/lasers ref)))
@@ -201,9 +186,6 @@
     (normalize (assoc params :steps (mapv (fn [s] (filterv #(not= ref %) s)) (steps params))))
     params))
 
-
-;; Whole steps, the whole grid
-
 (defn clear
   "Every step a rest; the rows and the length stay."
   [params]
@@ -232,9 +214,6 @@
     (if (or (zero? n) (not (integer? by)))
       params
       (normalize (assoc params :steps (vec (take n (drop (mod (- (long by)) n) (cycle ss)))))))))
-
-
-;; Starting points (08 §8's Start from table)
 
 (defn center-out
   "n steps over rows from the middle out: the middle row (the middle two
@@ -310,9 +289,6 @@
           (from-style from new-length)
           (assoc :style :steps :follow-pads? false)))))
 
-
-;; Copy and paste
-
 (defn copy
   "What Copy keeps of a grid: {:zones (its rows) :steps}."
   [params]
@@ -330,9 +306,6 @@
           added (into rs (comp (filter row-ref?) (remove (set rs))) clip-rows)]
       (normalize (assoc params :zones added :steps (vec (take max-length clip-steps)))))
     params))
-
-
-;; The mouse
 
 (defn cell-at
   "The [row step] at (x, y) of a grid of rows × len cells, each cell-w ×

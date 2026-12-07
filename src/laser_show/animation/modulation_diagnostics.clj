@@ -23,15 +23,12 @@
   (:require [laser-show.animation.modulation :as mod]
             [clojure.pprint :as pp]))
 
-;; Diagnostic state - captures info from frame rendering
 (defonce !diagnostic-state 
   (atom {:enabled? false
          :frames-to-capture 0
          :captured-frames []
          :last-params nil
          :last-per-point-check nil}))
-
-;; Public API for REPL diagnostics
 
 (defn analyze-params
   "Analyze a params map to check if it would trigger per-point modulation.
@@ -80,10 +77,10 @@
   "Run a quick test of all position-based modulator types.
    Uses a standard set of test points spanning the coordinate space."
   []
-  (let [test-points [{:x -1.0 :y -1.0}  ;; bottom-left
-                     {:x 0.0 :y 0.0}    ;; center
-                     {:x 1.0 :y 1.0}    ;; top-right
-                     {:x 0.5 :y -0.5}]  ;; somewhere else
+  (let [test-points [{:x -1.0 :y -1.0}
+                     {:x 0.0 :y 0.0}
+                     {:x 1.0 :y 1.0}
+                     {:x 0.5 :y -0.5}]
         modulators [{:type :pos-x :min 0 :max 100}
                     {:type :pos-y :min 0 :max 100}
                     {:type :radial :min 0 :max 100}]]
@@ -116,8 +113,6 @@
     (println)
     (println (:analysis analysis))))
 
-;; Frame capture API (for capturing info during actual rendering)
-
 (defn enable-capture!
   "Enable diagnostic capture for the next N frames.
    After N frames, capturing automatically stops."
@@ -127,7 +122,6 @@
          :frames-to-capture num-frames
          :captured-frames [])
   (println (str "📊 Diagnostic capture enabled for " num-frames " frame(s).")))
-
 
 (defn get-captured-data
   "Get the captured diagnostic data from recent frames."
@@ -144,26 +138,3 @@
         (println (str "=== Frame " idx " ==="))
         (pp/pprint frame)
         (println)))))
-
-
-;; Example usage comment
-(comment
-  ;; Test position-based modulators
-  (test-position-modulators)
-  
-  ;; Analyze specific params
-  (print-analysis {:hue {:type :pos-x :min 0 :max 360}})
-  (print-analysis {:hue {:type :sine :min 0 :max 360 :period 1}})
-  
-  ;; Test a radial config
-  (test-modulator-with-points {:type :radial :min 0 :max 100}
-                              [{:x -1.0 :y 0.0}
-                               {:x 0.0 :y 0.0}
-                               {:x 1.0 :y 0.0}])
-  
-  ;; Enable frame capture
-  (enable-capture! 1)
-  ;; ... do something that renders frames ...
-  (print-captured-data)
-  
-  nil)

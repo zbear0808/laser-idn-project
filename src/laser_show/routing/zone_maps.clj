@@ -25,9 +25,6 @@
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]))
 
-
-;; The maps
-
 (def default-map-id
   "The map a show starts on, and any id that is no map falls back to."
   :map/left-right)
@@ -78,16 +75,12 @@
   pin
   targets/pin)
 
-
-;; The effective map (spec §4)
-
 (defn due?
   "Has a switch pending at at-beat come, at the global beats?"
   [at-beat beats]
   (>= (+ (double beats) 1e-9) (double at-beat)))
 
 (defn- holds-cycle?
-  "Does an effects cell's chain hold an enabled Map cycle (zones plan Z5)?"
   [chain]
   (boolean (some #(= :zone-map-cycle (:effect-id %)) (chains/flatten-chain (:items chain)))))
 
@@ -114,9 +107,6 @@
              :else active)]
     (if (map-by-id state id) id default-map-id)))
 
-
-;; When a switch lands (spec §9, 06 §8.4)
-
 (def window-s
   "A press this close after a beat counts from that beat: at once."
   0.05)
@@ -126,7 +116,6 @@
   4)
 
 (def ^:private max-input-age-ms
-  "How far back a learned key's press is dated, at most."
   250.0)
 
 (defn switch-at
@@ -158,9 +147,6 @@
       (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 (double max-input-age-ms))]
         (- beats (/ (* (double bpm) age) 60000.0)))
       beats)))
-
-
-;; Switching
 
 (defn commit
   "state with map id in use, and no switch pending. Every switch lands here:
@@ -194,8 +180,6 @@
   (and (cycle-on? state) (not (get-in state [:zone-map :cycle-paused?]))))
 
 (defn- clock-on?
-  "Can a press wait for a beat: the clock thread runs and the transport
-   plays (06 SQ-2)?"
   [clock]
   (boolean (and (:running? clock) (:playing? clock))))
 
@@ -251,19 +235,12 @@
                                                          :playing? (boolean (get-in state [:playback :playing?]))))]
       (assoc-in (reduce commit state landed) [:zone-map :pending] pending))))
 
-
-;; The map editor's warnings (06 §7.5)
-
 (defn- lane-zones
-  "The zone that lands on lane i of m: zone i, unless its override sends it
-   elsewhere (no zone wraps onto a lane, Q-Z1 C)."
   [m i]
   (let [zone (targets/zone-ref i)]
     (if (contains? (:overrides m) zone) [] [zone])))
 
 (defn- past-zones
-  "The zones of in-use (the zones the show uses) past m's lanes with no
-   override, in order: those :past-lanes sends, or that go nowhere."
   [m in-use]
   (let [n (count (:lanes m))]
     (sort-by targets/zone-index
@@ -281,9 +258,6 @@
   (str/replace (targets/ref-name names ref) #" \(missing\)$" ""))
 
 (defn- ref-line
-  "What is wrong with where label (\"Lane 2\", \"Past the lanes\") sends
-   zs: nothing, a group that's gone, one with no projector (said only when
-   zs isn't empty), or one that reaches the audience (when audience?)."
   [{:keys [names reach audience]} label ref zs audience?]
   (cond
     (nil? ref) (when (seq zs) (str label " is empty: " (zones-text names zs) "."))
@@ -295,9 +269,6 @@
   (str n (if (= 1 n) " lane" " lanes")))
 
 (defn- nowhere-line
-  "The line for zs, zones past m's lanes that go nowhere: what to do, for
-   one of yours (a lane, an override, Past the lanes) or a built-in
-   (Duplicate it)."
   [names m zs]
   (let [one? (not (next zs))
         said (str/join ", " (map #(targets/zone-name names %) zs))
@@ -336,11 +307,7 @@
                               (str "Override " (targets/zone-name names zone) " → " n ": " n " no longer exists.")))))
                   (sort-by (comp targets/zone-index key) (:overrides m))))))))
 
-
-;; Who uses a group (06 §8.7)
-
 (defn- tally
-  "usage's counts over ref-sets: {:direct :through :zones (a set)}."
   [m ref-sets ref]
   (let [sends? #(and (targets/zone-ref? %) (= ref (zone-lane m %)))]
     (reduce (fn [acc refs]

@@ -43,16 +43,10 @@
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-timeline :as timeline]))
 
-
-;; Helper Functions
-
-
 (defn- format-position
-  "Format keyframe position as percentage string."
   [position]
   (format "%.0f%%" (* 100 position)))
 
-;; Driver options for unified keyframe system
 (def driver-options
   "Available driver types for keyframe modulation."
   [{:id :time :label "Time"}
@@ -78,7 +72,6 @@
    {:id :wrap :label "Wrap (loop around)"}])
 
 (defn- edge-behavior-display-name
-  "Convert edge-behavior keyword to user-friendly display name."
   [behavior]
   (case behavior
     :clamp "Clamp"
@@ -86,17 +79,13 @@
     "Clamp"))
 
 (defn- spatial-driver?
-  "Returns true if driver is a spatial type (not time-based)."
   [driver]
   (contains? #{:point-index :pos-x :pos-y :radial} driver))
 
 (def ^:private interpolation-modes
-  "Available interpolation modes for spatial keyframes."
   [:linear :exp-decay :exp-grow :step])
 
 (defn- interpolation-display-name
-  "Convert interpolation keyword to user-friendly display name (\"\" for an
-   empty cell)."
   [mode]
   (case mode
     :linear "Linear"
@@ -107,12 +96,6 @@
     (name mode)))
 
 (defn- numeric-value-factory
-  "The Value spinner's factory for a keyframe whose parameter (param-spec)
-   holds stored-value, or nil for no spinner: a parameter that isn't a
-   number, or a stored value that isn't a finite one. An :int steps by 1,
-   a :float (or no :type, with a numeric default) by 0.1, within the
-   parameter's :min and :max, else -9999 to 9999; a missing value shows the
-   default, else zero. It only shows a value: nothing is written."
   [{:keys [type default min max]} stored-value]
   (let [kind (cond (#{:float :int} type) type
                    (and (nil? type) (number? default)) :float)
@@ -127,14 +110,7 @@
           {:fx/type :double-spinner-value-factory
            :min lo :max hi :amount-to-step-by 0.1 :value shown})))))
 
-;; Sub-components
-
-
 (defn- driver-dropdown
-  "Dropdown for selecting the keyframe driver type.
-   Props:
-   - :driver - Current driver keyword (defaults to :time)
-   - :on-driver-change - Event to dispatch when driver changes"
   [{:keys [driver on-driver-change enabled?]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -158,10 +134,6 @@
                                                  {:text (driver-display-name item)})}}}]})
 
 (defn- edge-behavior-dropdown
-  "Dropdown for selecting edge behavior for spatial drivers.
-   Props:
-   - :edge-behavior - Current edge behavior keyword (defaults to :clamp)
-   - :on-edge-behavior-change - Event to dispatch when edge behavior changes"
   [{:keys [edge-behavior on-edge-behavior-change enabled?]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -185,10 +157,6 @@
                                                  {:text (edge-behavior-display-name item)})}}}]})
 
 (defn- normalize-checkbox
-  "Checkbox for toggling normalize option (for radial driver only).
-   Props:
-   - :normalize? - Current normalize state
-   - :on-normalize-change - Event to dispatch when normalize changes"
   [{:keys [normalize? on-normalize-change enabled?]}]
   {:fx/type applied-value/applied-control
    :property :selected
@@ -201,10 +169,6 @@
           :disable (not enabled?)}})
 
 (defn- header-row
-  "Header with title and optional enable toggle.
-   For spatial keyframes, no checkbox is shown - selecting the modulator type
-   is the activation. For time-based, shows enable toggle, which sends the
-   state it was clicked to."
   [{:keys [enabled? on-toggle-event spatial?]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -215,8 +179,6 @@
                 :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
                 :style-class "header-section"}
                {:fx/type :region :h-box/hgrow :always}
-               ;; Only show enable checkbox for time-based keyframes
-               ;; Spatial keyframes are activated by selecting the type from dropdown
                (when-not spatial?
                  {:fx/type applied-value/applied-control
                   :property :selected
@@ -228,8 +190,6 @@
                          :text "Enable"}})])})
 
 (defn- driver-row
-  "Row with driver selection dropdown.
-   Always shown regardless of driver type."
   [{:keys [driver on-driver-change enabled?]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -241,10 +201,6 @@
                :on-driver-change on-driver-change}]})
 
 (defn- time-settings-row
-  "Settings row for time-based keyframe modulator.
-   Shows period, time-unit, loop-mode and restart-on (from the newest press
-   of a source, as the waves can) controls. Each shows the setting that
-   applies after a change the app refused too (applied-value)."
   [{:keys [period time-unit loop-mode restart-on on-settings-event enabled?]}]
   (let [{:keys [choices labels]} modulators/restart-on-param
         setting (fn [k] (fn [v] (when (some? v) (assoc on-settings-event :setting-key k :fx/event v))))]
@@ -253,8 +209,7 @@
      :spacing 15
      :style-class "keyframe-panel-settings"
      :disable (not enabled?)
-     :children [;; Period
-                {:fx/type :h-box
+     :children [{:fx/type :h-box
                  :alignment :center-left
                  :spacing 5
                  :children [{:fx/type :label
@@ -272,7 +227,6 @@
                                                     :max 64.0
                                                     :amount-to-step-by 0.25}}}]}
                 
-                ;; Time unit
                 {:fx/type :h-box
                  :alignment :center-left
                  :spacing 5
@@ -291,7 +245,6 @@
                                                    :describe (fn [item]
                                                                {:text (name item)})}}}]}
                 
-                ;; Loop mode
                 {:fx/type :h-box
                  :alignment :center-left
                  :spacing 5
@@ -312,7 +265,6 @@
                                                    :describe (fn [item]
                                                                {:text (name item)})}}}]}
 
-                ;; Restart on
                 {:fx/type :h-box
                  :alignment :center-left
                  :spacing 5
@@ -332,8 +284,6 @@
                                                    :describe (fn [item] {:text (get labels item)})}}}]}]}))
 
 (defn- spatial-driver-settings-row
-  "Settings row for spatial driver keyframe modulator.
-   Shows edge-behavior dropdown and optional normalize checkbox (for radial)."
   [{:keys [driver edge-behavior normalize? on-edge-behavior-change on-normalize-change enabled?]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -345,7 +295,6 @@
                 :edge-behavior edge-behavior
                 :enabled? enabled?
                 :on-edge-behavior-change on-edge-behavior-change}
-               ;; Normalize checkbox - only visible when driver is :radial
                (when (= driver :radial)
                  {:fx/type normalize-checkbox
                   :normalize? normalize?
@@ -353,16 +302,6 @@
                   :on-normalize-change on-normalize-change})])})
 
 (defn- timeline-row
-  "Row containing the timeline canvas.
-   Props:
-   - :keyframes - Vector of keyframe maps
-   - :selected-idx - Index of selected keyframe
-   - :current-phase - Current playback position (0.0-1.0)
-   - :on-select, :on-add, :on-move, :on-delete - Event templates
-   - :enabled? - Whether interactions are enabled
-   - :param-type - Type of parameter
-   - :param-key - Key of parameter
-   - :zone-groups - List of zone groups"
   [{:keys [keyframes selected-idx current-phase
            on-select on-add on-move on-delete enabled?
            param-type param-key zone-groups]}]
@@ -386,25 +325,6 @@
                :on-delete on-delete}]})
 
 (defn- actions-row
-  "Row with keyframe info, and the selected keyframe's Value and Interp.
-   Each control's change sends its event once (applied-value): Value a
-   zone's option as :fx/event (the template is :keyframe/set-zone-value),
-   or a number as :value (:keyframe/update-param), Interp the mode as
-   :interpolation. A render that sets a control's value sends nothing; after
-   a change the app refused (the show lock), or that changed nothing, the
-   control shows the keyframe's value again.
-   Props:
-   - :fx/context - from cljfx, which gives every component its own; the
-     zone groups are read through it (the panel gives none)
-   - :keyframes - Vector of keyframe maps
-   - :selected-idx - Index of selected keyframe
-   - :enabled? - Whether interactions are enabled
-   - :param-type - Type of parameter (e.g. :float, :zone-group-id)
-   - :param-spec - The parameter's definition (for the Value spinner)
-   - :param-key - Key of the parameter to edit
-   - :on-update-param - Event for the Value control, addressed to the
-     selected keyframe and parameter
-   - :on-set-interpolation - Event for setting interpolation"
   [{:keys [fx/context keyframes selected-idx enabled? param-type param-spec param-key
            on-update-param on-set-interpolation]}]
   (let [selected-kf (when (and selected-idx
@@ -428,10 +348,8 @@
                           "Click timeline to select")
                   :style-class "label-secondary"}
                  
-                 ;; Value Editor
                  (when (and selected-kf param-key)
                    (if (= param-type :zone-group-id)
-                     ;; Zone Group Value Editor
                      (let [current-val (get-in selected-kf [:params param-key] :all)
                            items (zone-chips/zone-options zone-groups)
                            selected-item (or (u/seek #(= (:id %) current-val) items) (first items))]
@@ -443,7 +361,6 @@
                                     :property :value
                                     :address [on-update-param :value]
                                     :value selected-item
-                                    ;; the option, as the map handler sent it (:fx/event)
                                     :on-change (fn [item] (when (some? item) (assoc on-update-param :fx/event item)))
                                     :desc {:fx/type :combo-box
                                            :id "keyframe-zone-value"
@@ -452,7 +369,6 @@
                                            :cell-factory {:fx/cell-type :list-cell
                                                           :describe (fn [item] (zone-chips/with-lock {:text (or (:name item) "")} item))}}}]})
                      
-                     ;; Numeric Value Editor (none for a parameter that isn't a number)
                      (when value-factory
                        {:fx/type :h-box
                         :alignment :center-left
@@ -468,7 +384,6 @@
                                            :pref-width 80
                                            :value-factory (dissoc value-factory :value)}}]})))
                  
-                 ;; Interpolation Dropdown
                  (when (and selected-kf (not= param-type :zone-group-id))
                    {:fx/type :h-box
                     :alignment :center-left
@@ -486,10 +401,6 @@
                                        :button-cell (fn [item] {:text (interpolation-display-name item)})
                                        :cell-factory {:fx/cell-type :list-cell
                                                       :describe (fn [item] {:text (interpolation-display-name item)})}}}]})])}))
-
-
-;; Main Panel Component
-
 
 (defn keyframe-modulator-panel
   "Panel containing timeline and keyframe controls.
@@ -527,7 +438,6 @@
         selected-idx (:selected-keyframe keyframe-modulator 0)
         keyframes (:keyframes keyframe-modulator [])
         
-        ;; Settings from modulator config
         period (:period keyframe-modulator 4.0)
         time-unit (:time-unit keyframe-modulator :beats)
         loop-mode (:loop-mode keyframe-modulator :loop)
@@ -539,7 +449,6 @@
         param-spec (u/seek #(= (:key %) actual-param-key) (:parameters effect-def))
         param-type (:type param-spec)
         
-        ;; Base event params
         base-event (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
                           :param-key param-key)]
     
@@ -547,14 +456,12 @@
      :spacing 8
      :style-class "keyframe-panel"
      :children (filterv some?
-                [;; Header with enable toggle
-                 {:fx/type header-row
+                [{:fx/type header-row
                   :enabled? enabled?
                   :spatial? spatial?
                   :on-toggle-event (assoc base-event
                                           :event/type :keyframe/toggle-enabled)}
                  
-                 ;; Only show controls when enabled
                  (when enabled?
                    {:fx/type :v-box
                     :spacing 8
@@ -565,7 +472,6 @@
                                  :on-driver-change (assoc base-event
                                                           :event/type :keyframe/set-driver)}
                                 
-                                ;; Conditional settings based on driver type
                                 (cond
                                   spatial?
                                   {:fx/type spatial-driver-settings-row
@@ -579,7 +485,6 @@
                                                                :event/type :keyframe/set-normalize)}
                                   
                                   :else
-                                  ;; Time driver settings (also used for zone-group-id)
                                   {:fx/type time-settings-row
                                    :period period
                                    :time-unit time-unit
@@ -589,7 +494,6 @@
                                    :on-settings-event (assoc base-event
                                                              :event/type :keyframe/update-setting)})
                                 
-                                ;; Timeline
                                 {:fx/type timeline-row
                                  :keyframes keyframes
                                  :selected-idx selected-idx

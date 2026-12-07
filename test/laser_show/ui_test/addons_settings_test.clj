@@ -57,8 +57,6 @@
   (io/file *dir* "Zoë Smith" "addons"))
 
 (defn- start-app!
-  "Mount the app again with its add-ons loaded from (addons-dir), with the
-   effects in stubs in place of the real ones."
   ([] (start-app! {}))
   ([stubs]
    (with-redefs [events/effects (merge events/effects stubs)]
@@ -71,7 +69,6 @@
   (ui/assert-visible! "#addons-section"))
 
 (defn- texts
-  "The texts of the labels and buttons under the node selector finds."
   [selector]
   (let [root (ui/query selector)]
     (ui/on-fx-thread
@@ -84,14 +81,9 @@
 (defn- text [selector] (ui/node-text selector))
 
 (defn- fire!
-  "Fire a button found by selector, once it is scrolled into view."
   [selector]
   (ui/scroll-into-view! selector)
   (ui/click! (ui/robot) selector))
-
-
-;; The list
-
 
 (deftest lists-loaded-failed-and-skipped-addons-test
   (let [sample (jar/build! (addons-dir) "sample")
@@ -151,10 +143,6 @@
                                (.getAbsolutePath (io/file (System/getProperty "user.home") "LaserShowProjects"))))
         "never the real ~/LaserShowProjects/addons")))
 
-
-;; Install add-on…
-
-
 (deftest install-button-installs-and-shows-pending-test
   (let [staging (io/file *dir* "Downloads")
         {:keys [file]} (jar/build! staging "sample")
@@ -200,10 +188,6 @@
       (is (nil? (ui/query "#addon-pending-row-0")))
       (is (nil? (get-in (state/get-raw-state) [:ui :notice]))))))
 
-
-;; Open add-ons folder
-
-
 (deftest open-folder-button-test
   (let [opened (atom [])]
     (start-app!)
@@ -223,19 +207,12 @@
       (finally
         (events/set-folder-opener! nil)))))
 
-
-;; Startup
-
-
 (defn- with-system-property [k v f]
   (let [old (System/getProperty k)]
     (System/setProperty k v)
     (try (f) (finally (if old (System/setProperty k old) (System/clearProperty k))))))
 
 (deftest start-loads-addons-before-the-scan-test
-  ;; The real app/start!, with its services that reach devices or the
-  ;; network stubbed, and dispatch! recording what it is sent (so the scan
-  ;; it asks for never runs)
   (app/stop!)
   (jar/build! (addons-dir) "sample")
   (let [order (atom [])
@@ -278,12 +255,7 @@
              (.indexOf (mapv second dispatched) :projectors/scan-network))
           "before the startup scan, so it sees every driver"))))
 
-
-;; Through the real output path
-
-
 (defn- datagrams
-  "What the receiver got, as text."
   [receiver]
   (mapv #(String. ^bytes (:bytes %) StandardCharsets/UTF_8) @(:received receiver)))
 

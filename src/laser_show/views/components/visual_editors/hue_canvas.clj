@@ -20,13 +20,7 @@
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
 
-
-;; Drawing Functions
-
-
 (defn- draw-set-hue-gradient!
-  "Draw a horizontal hue gradient on the canvas for set-hue effect.
-   The gradient covers the full 0 to 360 degree range."
   [^Canvas canvas width height current-hue]
   (let [gc (.getGraphicsContext2D canvas)
         w (double width)
@@ -35,22 +29,18 @@
         gradient-top 0.0]
     (.clearRect gc 0 0 w h)
 
-    ;; Draw cached hue gradient
     (let [gradient (gc/get-hsv-gradient! (int w))]
       (gc/draw-gradient-strip! gc gradient 0 gradient-top w gradient-height))
 
-    ;; Draw border around gradient
     (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
     (.strokeRect gc 0 gradient-top w gradient-height)
 
-    ;; Calculate indicator position (current-hue from 0 to 360)
     (let [indicator-x (* (/ current-hue 360.0) w)
           indicator-top (+ gradient-top gradient-height)
           triangle-height 10.0
           triangle-half-width 6.0]
 
-      ;; Draw indicator triangle pointing up
       (.setFill gc cc/ve-ink)
       (.beginPath gc)
       (.moveTo gc indicator-x indicator-top)
@@ -59,7 +49,6 @@
       (.closePath gc)
       (.fill gc)
 
-      ;; Draw indicator outline
       (.setStroke gc cc/ve-bg)
       (.setLineWidth gc 1.0)
       (.beginPath gc)
@@ -69,7 +58,6 @@
       (.closePath gc)
       (.stroke gc)
 
-      ;; Draw vertical line through gradient at indicator position
       (.setStroke gc cc/ve-ink)
       (.setLineWidth gc 2.0)
       (.strokeLine gc indicator-x gradient-top indicator-x gradient-height)
@@ -78,7 +66,6 @@
       (.strokeLine gc (dec indicator-x) gradient-top (dec indicator-x) gradient-height)
       (.strokeLine gc (inc indicator-x) gradient-top (inc indicator-x) gradient-height)
 
-      ;; Draw degree label below triangle
       (.setFill gc cc/ve-ink)
       (.setFont gc (Font. "Monospace" 10))
       (let [label-text (format "%.0f°" current-hue)
@@ -86,27 +73,14 @@
             label-x (max 2 (min (- w label-width 2) (- indicator-x (/ label-width 2))))]
         (.fillText gc label-text label-x (+ indicator-top triangle-height 12))))))
 
-
-;; Angle Calculations
-
-
 (defn- clamp-hue
-  "Clamp hue to 0 to 360 range."
   [hue]
   (u/clamp hue 0.0 360.0))
-
-
-;; Main Canvas Component
-
-
-;; Hardcoded dimensions for hue strip
-
 
 (def ^:const hue-strip-width 420)
 (def ^:const hue-strip-height 60)
 
 (defn- mouse-to-hue
-  "Convert mouse X position to hue value (0-360)."
   [mx]
   (-> (/ mx (double hue-strip-width))
       (* 360.0)

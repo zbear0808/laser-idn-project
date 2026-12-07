@@ -152,13 +152,7 @@
     (is (= #{[0 0] [1 0] [2 0] [3 0]} (hits (assoc-in state [:config :vibes :library :vibe-1 :allow-audience?] true)))
         "unless the vibe allows them")))
 
-
-;; Zones and the audience (zones plan Z4, 06 §8.6)
-
 (defn- sweep-rig
-  "p1-p4, and p5 scanning the crowd, out of All (and so of every automatic
-   group, D-33) and alone in Crowd Scanning; the map Crowd sweep: Left and
-   Crowd, with C on Center."
   []
   (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
               (starter)
@@ -167,7 +161,6 @@
       (assoc-in [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}})))
 
 (defn- on
-  "state with the cue at [0 1] drawing to t, or, at cell, a cue doing so."
   ([state t] (on state [0 1] t))
   ([state cell t] (assoc-in state [:chains :cue-chains cell] {:items [{:type :preset :preset-id :circle :target t}]})))
 
@@ -243,12 +236,7 @@
       (is (some #(= "Shapes: A1 draws into Zone Drops, which goes nowhere under Left / Right" (:text %))
                 (library/lint (-> (on (starter) [0 0] :zone/c) (assoc-in [:zones :labels :zone/c] "Drops"))))))))
 
-
-;; Zone patterns and the audience (zones plan Z5, 07 §8.8, V10 A)
-
 (defn- pattern-fx
-  "An effects cell, off, holding a zone pattern of style over zones, more
-   merged into its params."
   [style zones & {:as more}]
   {:active? false :items [(update (zone-patterns/preset-instance style :cell) :params merge {:zones zones} more)]})
 
@@ -257,9 +245,6 @@
 
 (deftest each-laser-counts-for-the-audience-test
   (testing "zones revisions ZV4: a Map cycle over Each laser reaches a scanner in E, Each laser's lanes being its lasers"
-    ;; A scanner out of All is out of E too, so it never has an Each laser
-    ;; lane; and one in All is reached through Unison's All. The scanner's
-    ;; own group alone (own) leaves Unison out
     (let [s (-> (sweep-rig)
                 (assoc-in [:projectors :p5 :exclude-from-all?] false)
                 (assoc-in [:projectors :p5 :zone-groups] []))
@@ -317,9 +302,6 @@
             vibe (library/vibe state :vibe-1)]
         (is (= [] (library/playable-cells state vibe [[0 1]])))
         (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
-
-
-;; Editing the vibes (Phase 3)
 
 (defn- vibes [state] (get-in state [:config :vibes]))
 
@@ -456,9 +438,6 @@
                                                                [:vibe-1 :vibe-2])))))))
     (is (= v0 (library/make-from-rows v0 {} [8 4])) "an empty grid makes nothing")))
 
-
-;; Lint (03 §7): one assertion per row
-
 (defn- lint-texts [state] (mapv (juxt :level :text) (library/lint state)))
 
 (defn- has-row? [state level text]
@@ -523,11 +502,7 @@
     (is (not-any? #(re-find #"A2 reaches" (:text %)) (library/lint (assoc-in state [:rig :order] [:main :aud])))
         "with Main on the left, Left doesn't reach the audience")))
 
-
-;; Lint of the tap reactions (04 §7)
-
 (defn- react
-  "state with tap reactions of kinds made for the vibe with id."
   [state id & kinds]
   (reduce #(reactions/add-to-vibe %1 id %2) state kinds))
 
@@ -535,7 +510,6 @@
   (into [] (comp (filter #(= id (:vibe %))) (map (juxt :level :text))) (library/lint state)))
 
 (defn- unbind
-  "state without the keys of roles."
   [state & roles]
   (update-in state [:config :input :trigger-map]
              #(into {} (remove (fn [[_ action]] (some (partial library/binds-role? action) roles))) %)))
@@ -597,19 +571,13 @@
         (is (= [] (warns s)))
         (is (has-row? s :info "0 of 5 controls learned"))))))
 
-
-;; Lint of zone patterns and Map cycles (zones plan Z5, 07 §8.8)
-
 (defn- four-lasers
-  "The starter show with p1-p4 in All, nothing scanning the crowd, its five
-   controls learned."
   []
   (learned-all (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
                        (starter)
                        [[:p1 1] [:p2 2] [:p3 3] [:p4 4]])))
 
 (defn- with-fx
-  "state with value at cell, in vibe-1's FX set (or, flash?, its flash FX)."
   [state cell value & {:keys [flash?]}]
   (-> state
       (assoc-in [:chains :effect-chains cell] value)
@@ -670,14 +638,7 @@
     (is (= [[:warn "Shapes · Run listens to HIT, which has no key yet"]]
            (filterv #(= :warn (first %)) (rows-about (unbind s :hit) :vibe-1))))))
 
-
-;; The audience rule and the routing read one rule (zones revisions ZV2, §7.2)
-
 (defn- aud-fuzz-state
-  "A rig and maps from steps (aud-fuzz-steps): the lasers in order, each with
-   its switches and groups, then the scanner, :pc, on, tagged
-   :crowd-scanning and in Crowd Scanning (excluded from All when a step says
-   so), and your maps as the steps make them, Past the lanes too."
   [steps]
   (let [lasers (filter #(= :laser (:op %)) steps)
         excluded? (boolean (some #(when (= :scanner (:op %)) (:excluded? %)) steps))
@@ -712,14 +673,6 @@
                                (< (.nextDouble rng) 0.5) (assoc :past-lanes (pick refs)))))))))
 
 (defn- aud-fuzz-problem
-  "A zone the audience rule and the routing disagree on: the rule says it
-   reaches the crowd (library/audience-ref?) exactly when, under some map
-   of the show, the routing sends it to the scanner; and map by map, its
-   lane there (rig/rig-map, as the rule reads it) is an audience group
-   exactly when that map's routing sends it to the scanner. A scanner in
-   All is reached through Unison's All, which answers the first for every
-   zone, and one out of All has no Each laser lane, so only the second
-   checks Each laser. nil for none."
   [steps]
   (let [state (aud-fuzz-state steps)
         groups (library/audience-groups state)

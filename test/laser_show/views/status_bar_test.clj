@@ -49,7 +49,6 @@
       (is (str/includes? (:style val-label) "Consolas")))))
 
 (defn- font-size
-  "The -fx-font-size an inline style sets, in px."
   [style]
   (some->> style (re-find #"-fx-font-size: *(\d+)") second parse-long))
 
@@ -91,7 +90,6 @@
       (is (= " 1479µs (p95:  2897µs, max:  6959µs)" (:value send-item))))))
 
 (defn- cue
-  "A playing cue as subs/playing-cues gives it."
   [col row preset-id preset-count]
   {:col col :row row :name nil :first-preset-id preset-id :preset-count preset-count :timeline? false})
 
@@ -163,7 +161,6 @@
                       :projectors {:a {:state :streaming :fps 59.8} :b {:state :error :error "open failed"}}}))))))
 
 (defn- status-bar-items
-  "The components the status bar shows, with dev mode on or off."
   [dev?]
   (with-redefs [dev-config/dev-mode? (constantly dev?)]
     (->> (status-bar/status-bar {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})

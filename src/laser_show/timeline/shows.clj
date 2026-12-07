@@ -18,9 +18,6 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]))
 
-
-;; The playback key
-
 (defn play-key
   "The playback key of show id: [:show id]."
   [id]
@@ -104,9 +101,6 @@
         1 (compare (str (key-show-id a)) (str (key-show-id b)))
         (compare (pr-str a) (pr-str b))))))
 
-
-;; Shows that follow timecode or the CDJs
-
 (defn- follows-mtc? [cue]
   (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
 
@@ -132,16 +126,10 @@
                grid
                (or (get-in state [:chains :shows]) {}))))
 
-
-;; Timecode ranges (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.4)
-
 (def ^:private tc-eps
-  "Seconds two ranges may share and still not overlap: float slack."
   1e-6)
 
 (defn- locked-bpm
-  "show's locked tempo (:timeline/tempo-bpm) when it is usable
-   (cue-timing/tempo), else nil."
   [show]
   (cue-timing/tempo (:timeline/tempo-bpm show)))
 
@@ -187,12 +175,10 @@
        (< (double (:start b)) (- (double (:end a)) tc-eps))))
 
 (defn- by-id-str
-  "[id x] pairs in (str id) order."
   [pairs]
   (sort-by (comp str key) pairs))
 
 (defn- enabled-ranges
-  "{id range} for the shows that follow MTC and have a range."
   [shows]
   (reduce-kv (fn [acc id show]
                (if-let [r (and (follows-mtc? show) (tc-range show))] (assoc acc id r) acc))
@@ -200,8 +186,6 @@
              (or shows {})))
 
 (defn- problem-against
-  "Why show can't follow timecode beside others ([id range] pairs, in the
-   order to check), or nil."
   [show others]
   (if-not (locked-bpm show)
     {:reason :no-bpm}
@@ -240,9 +224,6 @@
         (if-let [p (problem-against (get shows id) (by-id-str kept))]
           (recur kept more (conj bad [id p]))
           (recur (assoc kept id (get ranges id)) more bad))))))
-
-
-;; Following the CDJs (rekordbox plan RK-8)
 
 (defn- has-track? [show]
   (let [t (:show/track show)]
@@ -308,7 +289,6 @@
     (-> (vec unranged)
         (into (second
                (reduce (fn [[latest bad] [id r :as entry]]
-                         ;; latest: the [id range] seen so far that ends last
                          (let [[lid lr] latest]
                            [(if (or (nil? latest) (> (:end r) (:end lr))) entry latest)
                             (if (and latest (tc-overlap? r lr))
@@ -331,12 +311,7 @@
   [{:keys [start end fps]}]
   (str (tc/format-tc (tc/seconds->tc start fps)) "–" (tc/format-tc (tc/seconds->tc-ceil end fps))))
 
-
-;; The table (plans/2026-11-25-timeline-shows/01@f4086ea1 §3, 06 §4)
-
 (defn- usable-bpm
-  "global-bpm when it is usable, else cue-timing/default-bpm: rows works
-   out its rows with none on purpose."
   [global-bpm]
   (or (cue-timing/tempo global-bpm) cue-timing/default-bpm))
 
@@ -382,13 +357,9 @@
   (mapv (fn [[id show]] (row id show)) shows))
 
 (defn- row-seconds
-  "A row's duration in seconds: its own, or its length at global-bpm."
   [r global-bpm]
   (or (:duration-s r)
       (some-> (:length-beats r) (tc/beats->seconds (usable-bpm global-bpm)))))
-
-
-;; Search (01 §3.4)
 
 (def scopes
   "The search scopes, in the scope menu's order."
@@ -397,8 +368,6 @@
 (def ^:private text-columns [:title :artist :album :key :genre])
 
 (defn- tokens
-  "query trimmed, lower-cased and split on whitespace. In a number scope a
-   range typed with spaces (\"120 - 128\", \"120 +\") is one token."
   [query scope]
   (let [q (str/lower-case (str/trim (str query)))
         q (if (#{:bpm :duration} scope)
@@ -410,15 +379,12 @@
   (when (re-matches #"\d+(\.\d+)?|\.\d+" s) (Double/parseDouble s)))
 
 (defn- parse-duration
-  "\"m:ss\" or plain seconds, in seconds."
   [s]
   (if-let [[_ m ss] (re-matches #"(\d+):([0-5]\d)" s)]
     (+ (* 60.0 (Long/parseLong m)) (Long/parseLong ss))
     (parse-number s)))
 
 (defn- range-pred
-  "The test token sets on a number: n (within tol of it), a-b (between them,
-   either order) or a+ (at least a); nil when it doesn't parse."
   [parse tol token]
   (cond
     (str/ends-with? token "+")
@@ -441,8 +407,6 @@
   (range-pred parse-number 0.5 token))
 
 (defn- duration-pred
-  "Durations compare by the whole seconds the Duration column shows (m:ss),
-   so \"5:20\" finds a show of 320.4 s."
   [token]
   (if (re-find #"[-+]" token)
     (when-let [p (range-pred parse-duration 0.0 token)]
@@ -490,15 +454,11 @@
     (when (some #(nil? (parse %)) (tokens query scope))
       :unparsed)))
 
-
-;; Sort (01 §3.3)
-
 (def sort-columns
   "The row keys the table sorts by."
   #{:title :artist :album :bpm :key :genre :duration-s :tc-start-s :tc-end-s :timecode?})
 
 (defn- sort-value
-  "What row sorts on in column, or nil when it is empty."
   [column global-bpm r]
   (case column
     (:bpm :tc-start-s :tc-end-s) (some-> (get r column) double)

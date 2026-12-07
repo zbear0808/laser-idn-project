@@ -13,17 +13,12 @@
 (def ^:private D :zone/d)
 
 (defn- grid
-  "A grid's params: rows (A, B, C unless said) and steps."
   ([steps] (grid [A B C] steps))
   ([rows steps] {:style :steps :zones rows :steps steps :rate 2.0}))
 
 (defn- lit
-  "Each step's lit refs, as sets: what the grid lights, whatever the order."
   [params]
   (mapv set (:steps params)))
-
-
-;; One cell
 
 (deftest toggle-adds-and-removes-test
   (let [g (grid [[] [] []])]
@@ -55,9 +50,6 @@
     (is (false? (sg/lit? g A 1)))
     (is (false? (sg/lit? g A 7)) "outside the grid")))
 
-
-;; Length
-
 (deftest set-length-pads-and-cuts-test
   (let [g (grid [[A] [B] [C] [A B]])]
     (is (= [[A] [B] [C] [A B] [] [] [] []] (:steps (sg/set-length g 8))) "longer: rests at the end")
@@ -70,9 +62,6 @@
     (is (= g (sg/set-length g 4)) "the same length: the same grid")
     (is (= g (sg/set-length g "8")) "not a number: nothing")
     (is (= [8 16 32] [sg/new-length 16 32]) "8 steps a new grid (Z6-Q1 A)")))
-
-
-;; Rows
 
 (deftest add-row-refuses-a-row-twice-test
   (let [g (grid [A B] [[A] [B]])]
@@ -114,9 +103,6 @@
     (is (= [B C A] (:zones (sg/move-row g A 9))) "past the end: the bottom")
     (is (= g (sg/move-row g D 1)))))
 
-
-;; Whole steps, whole rows
-
 (deftest fill-row-test
   (let [g (grid [[B] [B] [] [] [] [] [] []])]
     (is (= (vec (repeat 8 #{A})) (mapv #(set (filter #{A} %)) (:steps (sg/fill-row g A 1)))) "every step")
@@ -144,13 +130,9 @@
     (is (= (sg/rotate g -1) (sg/rotate (sg/rotate (sg/rotate g 1) 1) 1)))
     (is (= (grid []) (sg/rotate (grid []) 1)) "no steps")))
 
-
-;; Starting points (08 §8's Start from table, rows A-D, 8 steps)
-
 (def ^:private abcd [A B C D])
 
 (defn- letters
-  "Steps as the table writes them: \"A C · B D · …\"."
   [steps]
   (str/join " · " (map #(str/join " " (map (comp str/upper-case name) %)) steps)))
 
@@ -222,9 +204,6 @@
     (let [g (assoc (grid [[A] [] [B C]]) :style :chase :follow-pads? true)]
       (is (= (assoc g :style :steps) (sg/as-grid g 4)) "the steps, the rows and whether it follows the pads, as they were"))))
 
-
-;; Copy and paste
-
 (deftest paste-matches-rows-by-ref-test
   (let [from (grid [B A] [[A] [B] [A B]])
         clip (sg/copy from)
@@ -237,9 +216,6 @@
     (is (= 2.0 (:rate out)) "and the rest of the pattern stays")
     (is (= to (sg/paste to nil)) "nothing copied: nothing")
     (is (= to (sg/paste to {:zones [A] :steps []})))))
-
-
-;; The mouse
 
 (deftest cell-at-test
   (let [at #(sg/cell-at %1 %2 28.0 24.0 3 8)]
@@ -261,9 +237,6 @@
   (is (= [[1 5]] (sg/line-cells [1 5] [1 5])))
   (is (= [[0 3]] (sg/line-cells nil [0 3])) "no cell before: just this one"))
 
-
-;; Normal form (08 invariant 2)
-
 (deftest normalize-test
   (let [messy {:style :steps :zones [A B A C :graphics] :steps [[C A A] [:zone/z B] (list B) nil :not-a-step [:graphics]]}
         out (sg/normalize messy)]
@@ -272,9 +245,6 @@
     (is (= out (sg/normalize out)) "normal is normal")
     (is (= [] (:steps (sg/normalize {:style :steps :zones [A]}))) "no steps")
     (is (= [[] []] (:steps (sg/normalize {:zones [] :steps [[A] [B]]}))) "no rows: rests")))
-
-
-;; Finding a grid (reactivity plan 05)
 
 (deftest locate-pattern-test
   (let [p-id #uuid "00000000-0000-0000-0000-0000000005a1"

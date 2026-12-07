@@ -52,19 +52,12 @@
   (:import [javafx.scene.input KeyCombination]
            [javafx.stage WindowEvent]))
 
-
-;; Layout Constants (non-color theme values)
-
 (def layout-config
   "Layout spacing and font configuration.
    For colors, use laser-show.css.core accessor functions."
   {:spacing {:xs 4 :sm 8 :md 16 :lg 24 :xl 32}
    :fonts {:default "System"
            :mono "Consolas"}})
-
-
-;; Tab Content Router
-
 
 (defn tab-content
   "Render the appropriate tab content based on active tab."
@@ -79,12 +72,7 @@
       :projectors {:fx/type projectors-tab/projectors-tab}
       :zones {:fx/type zones-tab/zones-tab}
       :settings {:fx/type settings-tab/settings-tab}
-      ;; Default
       {:fx/type :label :text "Unknown tab"})))
-
-
-;; Tab Bar
-
 
 (def main-tabs
   "Tab definitions for the main window."
@@ -108,12 +96,7 @@
      :active-tab active-tab
      :on-tab-change {:event/type :ui/set-active-tab}}))
 
-
-;; Main Content Area
-
-
 (defn- on-divider?
-  "Is node one of split's dividers, or inside one?"
   [split node]
   (loop [n node]
     (cond
@@ -122,10 +105,6 @@
       :else (recur (.getParent ^javafx.scene.Node n)))))
 
 (defn- remember-split
-  "The split pane's event filter: the mouse letting go of the divider (it
-   gets the release of the press that dragged it) is the user moving it, so
-   remember where it is now, [:config :window :grid-split]. A layout pass
-   that moves it, as a resize does, remembers nothing."
   [^javafx.event.Event e]
   (when (= javafx.scene.input.MouseEvent/MOUSE_RELEASED (.getEventType e))
     (let [^javafx.scene.control.SplitPane split (.getSource e)]
@@ -144,7 +123,6 @@
         bg-primary (css/bg-primary)
         bg-elevated (css/bg-elevated)]
     (if show-preview?
-      ;; Show split pane with preview grid for non-projector tabs
       {:fx/type :split-pane
        :id "main-split"
        :style (str "-fx-background-color: " bg-primary ";")
@@ -156,21 +134,11 @@
                {:fx/type :border-pane
                 :style (str "-fx-background-color: " bg-elevated ";")
                 :center {:fx/type preview/preview-grid-panel}}]}
-      ;; Just show tab content without preview for projectors tab
       {:fx/type :border-pane
        :style (str "-fx-background-color: " bg-primary ";")
        :center {:fx/type tab-content}})))
 
-
-;; Main Layout
-
-
 (defn- leave-text-field-on-click
-  "A press outside the text field being typed in, on something that doesn't
-   take the focus (a toolbar or tab button, a grid cell, empty space): the
-   focus goes to the layout, so the field applies what was typed, as it
-   would if the button took the focus, and Space plays again (keyboard plan
-   03, D6 A)."
   [^javafx.event.Event e]
   (when (= javafx.scene.input.MouseEvent/MOUSE_PRESSED (.getEventType e))
     (let [^javafx.scene.Node layout (.getSource e)
@@ -184,10 +152,6 @@
           (.requestFocus layout))))))
 
 (defn- take-focus-from-removed-owners!
-  "When the node with the focus leaves the window (its tab's content goes),
-   JavaFX gives the focus to the next node that takes it, which is the BPM
-   field, as the toolbar's and tab bar's buttons don't (D6 A): give it to
-   layout instead, so Space still plays."
   [^javafx.scene.Node layout]
   (when-let [scene (.getScene layout)]
     (.addListener (.focusOwnerProperty scene)
@@ -199,7 +163,6 @@
                         (javafx.application.Platform/runLater #(.requestFocus layout))))))))
 
 (defn- report-fullscreen-changes!
-  "Keep the menu in sync even when the OS changes fullscreen itself."
   [^javafx.scene.Node layout]
   (when-let [^javafx.stage.Stage stage (some-> layout .getScene .getWindow)]
     (.addListener (.fullScreenProperty stage)
@@ -232,9 +195,6 @@
           :center {:fx/type main-content}
           :bottom {:fx/type status-bar/status-bar}}})
 
-
-;; Root View
-
 (def dialog-registry
   "Dialogs in window stacking order. The shared confirmation must open above
    the rig report when a change there needs a second answer. Keep the vars so
@@ -264,7 +224,7 @@
         window-config (fx/sub-ctx context subs/window-config)
         stylesheets (fx/sub-ctx context subs/stylesheet-urls)]
     {:fx/type fx/ext-set-env
-     :env {::layout-config layout-config}  ; For any components that need spacing/fonts
+     :env {::layout-config layout-config}
      :desc {:fx/type fx/ext-many
             :desc (into
                    [{:fx/type :stage
@@ -274,18 +234,10 @@
                      :width (:width window-config 1200)
                      :height (:height window-config 800)
                      :showing true
-                     ;; Escape stays with the app's controls and Stop, even
-                     ;; when fullscreen was entered using the OS controls.
                      :full-screen-exit-key-combination KeyCombination/NO_MATCH
                      :full-screen-exit-hint "Press F11 to leave fullscreen"
-                     ;; A pad's release may never come once the window lost
-                     ;; focus: the pads' holds end then (handlers/vibes.clj)
                      :on-focused-changed {:event/type :vibe/window-focus}
                      :on-close-request (fn [^WindowEvent e]
-                                         ;; Consume it: the window only closes through
-                                         ;; the exit effect, after the unsaved-changes
-                                         ;; check. A cljfx event map would be dispatched
-                                         ;; asynchronously, too late to cancel the close.
                                          (.consume e)
                                          (events/dispatch! {:event/type :file/exit}))
                      :scene (key-triggers/wrap-scene {:fx/type :scene

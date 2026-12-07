@@ -16,8 +16,6 @@
             [clojure.java.io :as io]
             [clojure.string :as str]))
 
-;; CSS Namespace Discovery
-
 (defn discover-css-namespaces
   "Discover all CSS namespaces from the src directory.
    
@@ -35,10 +33,7 @@
                         (remove #{core-ns})
                         sort
                         vec)]
-    ;; Put core last since it aggregates other CSS modules
     (conj namespaces core-ns)))
-
-;; Reload Functions  
 
 (defn reload-all-styles!
   "Reload all CSS namespace files and trigger UI re-render.
@@ -57,12 +52,10 @@
    - {:success? false :error <msg>} on failure"
   []
   (try
-    ;; Discover and reload all CSS namespace files
     (let [namespaces (discover-css-namespaces)]
       (doseq [ns-sym namespaces]
         (require ns-sym :reload))
       
-      ;; Its handler bumps the trigger, so the UI re-renders
       ((requiring-resolve 'laser-show.events.core/dispatch!)
        {:event/type :dev/reloaded :kind :styles})
       

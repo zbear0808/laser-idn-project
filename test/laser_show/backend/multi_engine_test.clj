@@ -21,9 +21,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.timeline.playback :as playback]))
 
-
-;; Test Fixtures
-
 (defn setup-test-state
   "Set up test state before each test"
   [f]
@@ -36,20 +33,12 @@
 (use-fixtures :each setup-test-state)
 
 (defn- snapshot
-  "A snapshot as the show clock publishes it, its routing and what the
-   engines take from app state (multi-engine/engine-inputs, at wall-ms, now
-   by default) made from app state as it is now (zones plan Z3, state
-   integrity 01)."
   [cues & {:keys [at-ns playing? projector-ctx wall-ms] :or {playing? true}}]
   (let [s (state/get-raw-state)]
     {:tick 1 :at-ns (or at-ns (System/nanoTime)) :playing? playing? :cues cues
      :projector-ctx projector-ctx :preview (delay nil)
      :routing (rig/routing (rig/routing-inputs s nil))
      :engine-inputs (me/engine-inputs s (or wall-ms (System/currentTimeMillis)))}))
-
-
-;; Validation Tests
-
 
 (deftest create-engine-with-valid-host-test
   (testing "Creates engine when projector has valid host"
@@ -96,7 +85,6 @@
 
 (deftest create-engines-skips-invalid-hosts-test
   (testing "create-engines skips projectors with invalid hosts"
-    ;; Set up state with mix of valid and invalid projectors
     (state/reset-state!
       {:projectors {:proj-1 {:name "Valid Projector"
                              :host "192.168.1.100"
@@ -127,13 +115,6 @@
       (is (not (contains? engines :proj-2)) "Should skip projector with nil host")
       (is (not (contains? engines :proj-3)) "Should skip projector with blank host")
       (is (not (contains? engines :proj-4)) "Should skip disabled projector"))))
-
-
-;; Channel ID Assignment Tests
-;;
-;; These tests verify that each streaming engine gets a unique channel ID
-;; to prevent the service ID alternation bug (BUG-2026-01-25-1)
-
 
 (deftest engine-uses-service-id-as-channel-id-test
   (testing "Engine uses service-id as channel-id to prevent channel collision"
@@ -219,8 +200,6 @@
 
 (deftest multiple-engines-get-unique-channel-ids-test
   (testing "Multiple engines for same host get unique channel IDs based on service-id"
-    ;; This tests the fix for the bug where all engines shared channel 0,
-    ;; causing the IDN device to rapidly switch which service received data
     (state/reset-state!
       {:projectors {:proj-1 {:name "Projector 1"
                              :host "192.168.1.100"
@@ -229,13 +208,13 @@
                              :service-id 1
                              :zone-groups [:all]}
                     :proj-2 {:name "Projector 2"
-                             :host "192.168.1.100"  ;; Same host!
+                             :host "192.168.1.100"
                              :port 7255
                              :enabled? true
                              :service-id 2
                              :zone-groups [:all]}
                     :proj-3 {:name "Projector 3"
-                             :host "192.168.1.100"  ;; Same host!
+                             :host "192.168.1.100"
                              :port 7255
                              :enabled? true
                              :service-id 10
@@ -245,11 +224,6 @@
           channel-ids (set (map (comp :channel-id :driver-config) (vals engines)))]
       (is (= 3 (count engines)) "Should create 3 engines")
       (is (= #{1 2 10} channel-ids) "Each engine should have unique channel-id from service-id"))))
-
-
-;; Routing (zones plan Z3): each engine composes its laser's frame from the
-;; snapshot's routing (routing.compose), never from app state
-
 
 (deftest engine-routes-from-the-snapshot-not-app-state-test
   (let [graphics [[0.0 0.5 0.0 1.0 0.0] [0.5 0.5 0.0 1.0 0.0]]
@@ -335,9 +309,6 @@
         (state/assoc-in-state! [:projectors :proj] {:zone-groups [:other]})
         (is (nil? (#'me/projector-frame :proj (snapshot [{:cell [0 0] :zone-frames zone-frames}]))))))))
 
-
-;; Engine frames from the show clock's tick (show clock 02 §7)
-
 (def ^:private track-id #uuid "10000000-0000-0000-0000-000000000000")
 
 (defn- preset [preset-id & effects]
@@ -348,10 +319,6 @@
                      :params {:angle {:type :sine :min 0.0 :max 360.0 :period 1.0}}})
 
 (defn- direct-frame
-  "What the projector would send for the cues as they are now: each cue
-   rendered with generate-frames-by-zone at its own timing, composed for the
-   projector (routing.compose, on the routing app state gives now), then the
-   projector effects at the first cue's timing and the global BPM."
   [projector-id]
   (let [s (state/get-raw-state)
         bpm (get-in s [:timing :bpm])
@@ -370,7 +337,6 @@
         combined))))
 
 (defn- tick-and-compare
-  "Two ticks 20 ms apart, then the engine's frame from the snapshot and the direct render."
   [projector-id]
   (show-clock/tick! (System/nanoTime))
   (java.util.concurrent.locks.LockSupport/parkNanos 20000000)
@@ -459,10 +425,6 @@
   (is (nil? ((#'me/create-projector-frame-provider :p))) "no clock has ticked (start-test!): an empty frame")
   (is (empty? (output-errors/snapshot)) "and no error"))
 
-
-;; Frame Provider Tests
-
-
 (deftest idle-frame-provider-returns-nil-without-exceptions-test
   (let [projector {:name "Test Projector"
                    :host "192.168.1.100"
@@ -482,9 +444,6 @@
         (show-time/publish! (snapshot []))
         (is (nil? (provider)))))
     (is (zero? @ex-count) "Idle frames should not build exceptions")))
-
-
-;; Projector effects (output runtime Phase 2, O2)
 
 (def ^:private failing-calibration-effects
   [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration
@@ -535,12 +494,7 @@
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-
-;; Safety zones (zones plan Z1): the last stage of every frame
-
-
 (def ^:private lit-line
-  "A lit line from the middle to x = 0.4."
   [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]])
 
 (def ^:private double-size-pin
@@ -603,10 +557,6 @@
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-
-;; The test pattern (zones plan Z1)
-
-
 (defn- lit-points [frame] (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) frame))
 
 (deftest test-pattern-shows-with-nothing-playing-test
@@ -646,9 +596,6 @@
         "the pattern skips the render, so a Master at 0 can't hide it")))
 
 (deftest test-pattern-is-never-brighter-than-half-test
-  ;; The handler holds the brightness to 0.05-0.5 (events/handlers/projector.clj);
-  ;; one written straight into state can't make the pattern brighter either
-  ;; (agent practices 20 §5.3)
   (state/swap-state! #(-> %
                           (assoc-in [:projectors :p] {:zone-groups [:all]})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
@@ -698,13 +645,7 @@
     (is (< 300 (count (frame-at 7500))) "lit again")
     (is (= lit-line (frame-at 10000)) "at its end time the show comes back, even before it is cleared")))
 
-
-
-;; The fit guard (zones plan Z3): after composition, before the projector
-;; effects; its record rides on the frame
-
 (def ^:private heavy
-  "3,000 lit points: at 25,000 pts/s, 8 fps."
   (vec (for [i (range 3000)]
          (let [a (/ (* 2.0 Math/PI i) 3000)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
 
@@ -755,8 +696,6 @@
     (is (not (contains? (meta out) :fit)) "it skips composition and the guard: no load while it shows (S-13)")))
 
 (deftest provider-smooths-and-resets-fit-test
-  ;; What the card's thumbnail shows is the driver's last return, not this
-  ;; (output-thumbnail-test)
   (state/assoc-in-state! [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []})
   (let [provider (#'me/create-projector-frame-provider :p)
         cues [{:cell [0 0] :zone-frames {:all heavy}}]
@@ -780,10 +719,6 @@
       (is (= "Show clock stalled" (get-in (output-errors/snapshot) [[:provider :p] :message])))
       (show-time/publish! (snapshot cues))
       (is (= 1 (:samples (fit (provider))))))))
-
-
-;; Decimate in a laser's calibration chain (zones plan 12): the record counts
-;; what it left
 
 (def ^:private decimate
   {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}})
@@ -819,7 +754,6 @@
         (is (= 833 (:points (:fit (meta out)))))))))
 
 (defn- lit-circle
-  "n lit points round a circle."
   [n]
   (vec (for [i (range n)]
          (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
@@ -841,11 +775,6 @@
         (is (not (contains? (fit-of 2700) :effect-points)))
         (state/assoc-in-state! [:chains :projector-effects :p :items] [identity-curves])
         (is (not (contains? (fit-of 2700) :effect-points)))))))
-
-
-;; Every frame from one tick (plans/2026-11-20-state-integrity/01@307e4001): the
-;; snapshot carries what the engines took from app state, and no engine reads
-;; it
 
 (deftest engine-inputs-are-the-ticks-own-maps-test
   (let [state {:projectors {:p1 {:host "10.0.0.5" :enabled? true
@@ -877,11 +806,9 @@
                          (me/engine-inputs {:projector-ui {:calibration-brightness 0.4} :vibe-runtime {:blackout? :yes}} 5)))))))
 
 (def ^:private line-to-08
-  "A lit line from the middle to x = 0.8."
   [[0.0 0.0 0.0 0.0 0.0] [0.8 0.0 1.0 1.0 1.0]])
 
 (defn- pin
-  "A corner pin with its corners at ±s: it scales every point by s."
   [s]
   {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :corner-pin :enabled? true
    :params {:tl-x (- s) :tl-y s :tr-x s :tr-y s :bl-x (- s) :bl-y (- s) :br-x s :br-y (- s)}})
@@ -889,7 +816,6 @@
 (defn- box [h] {:limit [(- h) (- h) h h]})
 
 (defn- reach
-  "How far right the frame's light goes: the largest x of a lit point, 0 for none."
   [frame]
   (reduce max 0.0 (map #(double (first %)) (lit-points frame))))
 
@@ -949,7 +875,6 @@
         "the next tick's: no Decimate, and the meter counts what the laser is asked for")))
 
 (defn- circle-points
-  "n lit points on a circle of radius r around the middle."
   [n r]
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* r (Math/cos a)) (* r (Math/sin a)) 0.0 1.0 0.0]))
         (range n)))

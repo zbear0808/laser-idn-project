@@ -13,14 +13,7 @@
    [laser-show.events.handlers.chain.helpers :as helpers]
    [laser-show.events.handlers.chain.params :as params]))
 
-
-;; Main Dispatch Router
-
-
 (defn- handle-chain-event
-  "A generic chain event (handle), by its :event/type: :domain and
-   :entity-key make its config, and its writer is the chain-handlers
-   function for it."
   [{:keys [event/type domain entity-key state] :as event}] 
   (log/trace "chain/handle ENTER - type:" type "domain:" domain "entity-key:" entity-key)
   (let [config (chain-paths/chain-config domain entity-key)]
@@ -32,11 +25,9 @@
         {:state (-> state
                     (assoc-in (:items-path config) (:items event)))})
       
-      ;; UI mode -> params module
       :chain/set-ui-mode
       {:state (params/handle-set-ui-mode state config (params/ui-mode-key event) (:mode event))}
       
-      ;; Param events -> params module
       :chain/add-curve-point
       {:state (params/handle-add-curve-point state config event)}
       
@@ -71,7 +62,6 @@
       :chain/update-color-param
       {:state (params/handle-update-color-param state config event)}
       
-      ;; Unknown chain event
       (do
         (log/warn "Unknown chain event type:" type)
         {}))))

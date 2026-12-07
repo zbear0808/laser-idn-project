@@ -27,9 +27,6 @@
 (def ^:private default-timeout-ms 3000)
 
 (defn- read-time-scale
-  "The JVM property laser-show.test.time-scale, else the environment variable
-   LASER_SHOW_TEST_TIME_SCALE, else 1. Not a positive number: an error, so a
-   typo in CI doesn't silently mean 1."
   []
   (let [s (or (System/getProperty "laser-show.test.time-scale")
               (System/getenv "LASER_SHOW_TEST_TIME_SCALE"))
@@ -68,16 +65,9 @@
   (FxRobot.))
 
 (def ^:private sync-rounds
-  "Rounds of sync-fx!: each runs an empty task on the FX thread, then sleeps
-   10 ms. TestFX's default of 5 made sync-fx! 67 ms, two thirds of the
-   suite's time (M1, toolbar and vibes tests); 2 lets a render the first
-   round's task queued run too. A state change that takes longer is what
-   wait-for! is for."
   2)
 
 (def ^:dynamic ^:private *synced*
-  "True inside wait-for!'s pred, which wait-for! has just synced for: query
-   and query-all don't sync again."
   false)
 
 (defn sync-fx!
@@ -201,7 +191,6 @@
                               .getRoot)))
 
 (defn- focus-owner-desc
-  "Short description of each showing window's focus owner, for diagnostics."
   []
   (try
     (run-on-fx-thread!
@@ -264,13 +253,9 @@
   (sync-fx!))
 
 (def ^:private multi-click-ms
-  "JavaFX counts a press within this long of the last one, and within 20 px
-   of it, as the next click of a double-click (Glass's View multi-click
-   time, 500 ms on each OS)."
   500)
 
 (def ^:private !last-click
-  "[nanoTime screen-x screen-y] of the last click a helper made."
   (atom nil))
 
 (defn- click-point [^Node node]
@@ -279,11 +264,6 @@
       [(.getCenterX b) (.getCenterY b)])))
 
 (defn- single-click!
-  "(f) to click node, after the rest of the double-click time when the last
-   click was at the same place: a helper's click means one click. A row that
-   moves up under the mouse after a delete would otherwise be double-clicked
-   (and renamed), now that clicks follow each other quickly (the mouse jumps,
-   move_max_count=1 in :test-ui-headless)."
   [^Node node f]
   (let [[x y :as at] (click-point node)]
     (when-let [[t0 x0 y0] @!last-click]
@@ -334,8 +314,6 @@
                        (.toFront ^javafx.stage.Stage window))
                      (.requestFocus window)
                      (.requestFocus node))))))
-  ;; Scene focus owner, not Node.isFocused: the latter also needs OS window
-  ;; focus, which a terminal-launched JVM on macOS often doesn't get.
   (wait-for! #(run-on-fx-thread!
                (fn []
                  (let [^Node n (query selector)]
@@ -359,9 +337,6 @@
   (if (= modifier KeyCode/SHORTCUT) (shortcut-key-code) modifier))
 
 (defn- fire-modified-click!
-  "Fire a synthetic primary click on node with modifier flags set.
-   JavaFX's HeadlessRobot drops held keys from mouse events, so headless
-   modifier clicks are delivered this way instead."
   [^Node node ^KeyCode modifier]
   (let [shift? (= modifier KeyCode/SHIFT)
         ctrl? (= modifier KeyCode/CONTROL)
@@ -410,8 +385,6 @@
   (modifier-click-node! robot-instance (query selector) modifier))
 
 (defn- fire-mouse!
-  "Fire a primary-button mouse event of event-type at the centre of node, as
-   a real mouse sends it: not synthesized, not a popup trigger."
   [^Node node event-type]
   (run-on-fx-thread!
    (fn []

@@ -9,7 +9,6 @@
             [laser-show.routing.zone-remap :as zr]))
 
 (defn- pic
-  "A picture of n lit points, told apart by its x."
   [n x]
   (mapv (fn [i] [(double x) (/ (double i) 100.0) 1.0 0.5 0.0]) (range n)))
 
@@ -21,16 +20,12 @@
 (def ^:private abcd [:zone/a :zone/b :zone/c :zone/d])
 
 (defn- ctx
-  "A stage context at beats t (both clocks), every ref known."
   ([t] (ctx t nil))
   ([t pulse-view]
    {:beats {:cue t :global t} :pulses pulse-view :known? (constantly true) :lasers [:p1 :p2 :p3]}))
 
 (defn- run [frames params t]
   (zr/apply-pattern frames params (ctx t)))
-
-
-;; Steps
 
 (deftest step-index-test
   (is (= [0 0 1 1 2] (mapv #(zr/step-index 0.0 1.0 %) [0.0 0.99 1.0 1.5 2.0])) "the floor")
@@ -73,9 +68,6 @@
     (is (< -1 (zr/scatter-index k n 0) n) (str n " places, step " k)))
   (is (= [1 0 1 0] (mapv #(zr/scatter-index % 2 0) [-1 -2 -3 -4])) "two places backwards: never negative"))
 
-
-;; Lanes
-
 (deftest lane-expands-every-laser-and-drops-unknown-test
   (let [known? #{:zone/a :zone/b :graphics :auto/left :auto/right :auto.laser/p1 :auto.laser/p2 :auto.laser/p3}]
     (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (zr/lane [:lane/lasers] known? [:p1 :p2 :p3]))
@@ -86,9 +78,6 @@
         "unknown refs (Front) and repeats go, the order stays")
     (is (= [:auto.laser/p1 :auto.laser/p2 :graphics] (zr/lane [:lane/lasers :graphics :auto.laser/p2] known? [:p1 :p2])))
     (is (= [:zone/a :zone/b] (zr/lane [:zone/a nil "x" :zone/b] nil [])) "with no known?, every ref; nothing that isn't one")))
-
-
-;; The styles (07 §8.2's table, lane A-D)
 
 (deftest styles-table-test
   (let [lit (fn [style params k] (set (zr/lit-set style params abcd k)))
@@ -113,9 +102,6 @@
       (is (= [#{:zone/a} #{}] (mapv #(set (zr/lit-set :alternate {} [:zone/a] %)) [0 1])))
       (is (= [#{:zone/a} #{:zone/a}] (mapv #(set (zr/lit-set :random {} [:zone/a] %)) [0 1])))
       (is (= #{} (set (zr/lit-set :chase {} [] 2)))))))
-
-
-;; Moving, copying, hiding
 
 (deftest move-takes-the-picture-from-all-test
   (testing "spec §6.2 a's frames: Alternate over A, B moves the All picture"
@@ -260,21 +246,13 @@
            (reduce zr/rekey-item-points item-points (:fs stage))))
     (is (nil? (zr/rekey-item-points nil (first (:fs stage)))))))
 
-
-;; The step grid (zones plan Z6, 08 §4, §8): a style whose lit places are
-;; data, a vector of the refs lit on each step
-
 (def ^:private abc [:zone/a :zone/b :zone/c])
 
 (defn- grid
-  "A step grid over rows A, B, C (more may say other rows), steps the refs
-   lit on each step, a step a beat on the show's beats."
   [steps & {:as more}]
   (merge {:style :steps :zones abc :steps steps :rate 1.0 :clock :global} more))
 
 (defn- press
-  "A pulse view's entry (vibe Phase 4a's): n presses of a source, the newest
-   beats ago."
   [n beats]
   {:count n :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]})
 
@@ -383,17 +361,11 @@
       (is (= [{:zone/a P} {} {[:zone/a :zone/c] P} {[:zone/a :zone/b :zone/c] P}]
              (mapv #(at {:rate 0.0 :offset %} 12.34) [0.0 3.5 6.2 7.9]))))))
 
-
-;; The invariants, on generated frames (07 §8.9: 1, 3, 5)
-
 (def ^:private pool
   [:zone/a :zone/b :zone/c :zone/d :zone/e :all :graphics :auto/left :auto.laser/p2
    [:zone/a :zone/b] [:all :zone/c] [:graphics :zone/a :zone/d]])
 
 (defn- generated
-  "A seeded case: {:frames :params :t}, every frame its own picture (an x of
-   its own), its points 1-40. A step grid's steps (zones plan Z6) come from
-   a generator of their own, so the other styles' cases stay as they were."
   [^java.util.Random rnd i]
   (let [pick (fn [xs] (nth xs (.nextInt rnd (count xs))))
         ks (distinct (repeatedly (inc (.nextInt rnd 5)) #(pick pool)))
@@ -412,8 +384,6 @@
      :t (* 0.25 (.nextInt rnd 64))}))
 
 (defn- pictures-in
-  "The pictures a frame holds, by x, in order: [x n] for each run of points
-   with one x; blanking (dark) points are left out."
   [frame]
   (->> frame
        (remove (fn [[_ _ r g b]] (and (zero? (double r)) (zero? (double g)) (zero? (double b)))))

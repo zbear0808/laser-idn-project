@@ -9,9 +9,6 @@
             [laser-show.views.components.applied-value :as applied-value])
   (:import [javafx.scene.layout Region]))
 
-
-;; Sync: Off · TC · CDJ
-
 (def syncs
   "The three choices, in the order the segments show them."
   [nil :mtc :djlink])
@@ -43,9 +40,6 @@
                                      :focus-traversable false}
                               (get tooltips s) (assoc :tooltip {:fx/type :tooltip :text (get tooltips s)}))})
                    syncs)})
-
-
-;; Alignment
 
 (defn anchor-text
   "Track time ms as m:ss.mmm: 120 → \"0:00.120\", 61234.5 → \"1:01.235\"."

@@ -31,8 +31,6 @@
         id (field-id k)
         with-value (fn [v] (assoc event :key k :value v))]
     (case type
-      ;; A choice or a box the app refused (the show lock) shows what
-      ;; applies again (applied-value)
       :choice {:fx/type applied-value/applied-control
                :property :value
                :address [event k]
@@ -40,7 +38,6 @@
                :on-change with-value
                :desc {:fx/type :combo-box
                       :id id
-                      ;; as wide as its column, as the text fields are
                       :max-width Double/MAX_VALUE
                       :items (mapv first options)
                       :disable (boolean disable)
@@ -56,10 +53,6 @@
                        :id id
                        :disable (boolean disable)}}
       (if (= :live mode)
-        ;; The field owns its text while it is typed into: a controlled
-        ;; :text would put back an older value that arrives after a newer
-        ;; keystroke (events run on the agent) and move the caret. It starts
-        ;; with the value it was created for; another type remounts it.
         {:fx/type fx/ext-on-instance-lifecycle
          :on-created (let [initial (text-of value)]
                        (fn [^TextField field] (.setText field initial)))

@@ -14,10 +14,6 @@
             [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-chips :as zone-chips]))
 
-
-;; The middle laser and the split width
-
-
 (def ^:private middle-texts
   {:split "Split between Left and Right"
    :both "In both, whole"
@@ -83,10 +79,6 @@
                              :min-width :use-pref-size
                              :style-class ["label-secondary"]}]}]}))
 
-
-;; The rows
-
-
 (defn- mark-color [row mark]
   (case mark
     (:whole :left-half :right-half :member) (:color row)
@@ -94,8 +86,6 @@
     "#707070"))
 
 (defn- cell-event
-  "What a click on a cell does: the All row excludes or includes (not for a
-   laser that is off), your rows toggle; the automatic rows are locked."
   [row id mark]
   (case (:kind row)
     :all (when (#{:whole :excluded} mark)
@@ -118,9 +108,6 @@
       "Automatic: follows the order of the cards")))
 
 (defn- row-name
-  "A row's name in the first column: its colour, its name and, for the
-   locked rows, a lock. A click opens the group in the Zone Groups tab
-   (Each laser opens the selected laser's, or the first's)."
   [row r show-group]
   (let [locked? (not= :custom (:kind row))]
     {:fx/type :h-box

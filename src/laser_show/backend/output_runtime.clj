@@ -45,9 +45,6 @@
 
 (def status-path [:backend :streaming :status])
 
-
-;; Fingerprints
-
 (defn fingerprint
   "What an engine is built from. A change restarts the projector's engine;
    names, groups, the rig's order, fit and safety settings restart nothing:
@@ -72,22 +69,17 @@
                     [id (fingerprint p)]))))
         projectors))
 
-
-;; Runtime state
-
 (defonce ^:private !registry (atom {}))
 
-(defonce ^{:private true
-           :doc "{:state :idle|:open|:closed, :executor, :ticker, :dispatch}"}
+(defonce ^{:private true}
   !runtime
   (atom {:state :idle}))
 
-(defonce ^{:private true :doc "Commands not yet run: [:sync projectors] or [:stop]."}
+(defonce ^{:private true}
   !queue
   (atom []))
 
-(defonce ^{:private true
-           :doc "{:wanted {id fingerprint} (nil = stopped), :failed {id message}, :busy? bool}"}
+(defonce ^{:private true}
   !intent
   (atom {:wanted nil :failed {} :busy? false}))
 
@@ -122,13 +114,7 @@
           :unknown
           :off))))
 
-
-;; Engines (lifecycle thread, and drain!)
-
 (defn- stop-engines!
-  "Stop the registry's engines for ids together (streaming-engine/stop-all!),
-   then remove the ones this call stopped. One that another caller is stopping
-   (or that is still starting) is left to that caller."
   [ids]
   (let [entries (into [] (keep #(find @!registry %)) ids)]
     (when (seq entries)
@@ -144,7 +130,6 @@
         (log/info "Output: stopped" (mapv key entries))))))
 
 (defn- register!
-  "Put entry in the registry unless the runtime is closed. True if it went in."
   [id entry]
   (locking lock
     (when-not (closed?)
@@ -152,14 +137,6 @@
       true)))
 
 (defn- create-engine
-  "The projector's engine (not started), or nil with the reason as its
-   :failed message: \"No host\" for an IDN projector without one, an
-   ex-info's message for a config that can't be built
-   (driver/projector-config: \"Output driver :acme/nova is not installed\",
-   OD-10; \"IDN colour bit depth must be 8 or 16, not 12\"), and any other
-   throwable's class and message (output-errors/message). It never throws,
-   so one projector whose engine can't be built never keeps sync! from
-   starting the others (04 #6)."
   [id projector]
   (try
     (or (multi-engine/create-engine-for-projector id projector)
@@ -178,7 +155,6 @@
       (try
         (engine/start! e)
         (swap! !intent update :failed dissoc id)
-        ;; drain! may have run while start! did: it might have missed this engine
         (when (closed?) (stop-engines! [id]))
         (catch Throwable t
           (log/error t "Output: could not start" id)
@@ -187,8 +163,6 @@
           (swap! !intent assoc-in [:failed id] (output-errors/message t)))))))
 
 (defn- sync!
-  "Make the registry match projectors: stop engines no longer wanted or whose
-   fingerprint changed (together), then start the new and changed ones."
   [projectors]
   (let [want (wanted projectors)
         have @!registry
@@ -208,8 +182,6 @@
   (swap! !intent assoc :failed {}))
 
 (defn- run-next!
-  "Run the oldest queued command (lifecycle thread). Busy from before the pop,
-   so the status never shows nothing pending in between."
   []
   (swap! !intent assoc :busy? true)
   (try
@@ -224,12 +196,7 @@
     (finally
       (swap! !intent assoc :busy? false))))
 
-
-;; Status
-
 (defn- stuck?
-  "True while e runs but its driver has been in one call for STUCK_MS (C-5):
-   an :open still in progress, or, once it is open, no frame tried."
   [e ^Thread thread]
   (let [{:keys [opening-since-ns last-attempt-ns]} (engine/get-stats e)
         since (or opening-since-ns last-attempt-ns)]
@@ -237,12 +204,6 @@
                   (> (- (System/nanoTime) (long since)) (timing/ms->nanos STUCK_MS))))))
 
 (defn- load-of
-  "What a card shows of a laser's fit-guard record (smoothed by its
-   provider): whole fps and percent, points to the nearest 10, so it changes
-   only when the load does. :effect-points, the count the projector effects
-   left when they changed it (fit-guard/recount), stays exact: Decimate
-   leaves its budget, which holds still, so the meter reads 833 / 1,250 =
-   67% as Q-D-1 B has it, not 830's 66%."
   [fit]
   (cond-> {:points-in (fit-guard/tens (:points-in fit))
            :points (fit-guard/tens (:points fit))
@@ -263,17 +224,14 @@
         error (some #(:message (get errors [% id])) [:engine :provider :projector-effects])
         ^Thread thread @(:thread e)
         {:keys [frames-sent draw-fps scan-limited? fit]} (engine/get-stats e)
-        ;; The driver's own :status (01 §1, G2), as the status thread last polled it
         {driver-level :level driver-message :message driver-info :info} (engine/driver-status e)]
     (cond->
      (cond
-       ;; First: it is why the projector is dark (multi-engine guard-safety)
        safety-error {:state :error :kind :safety :error "Safety error: output off" :detail safety-error}
        (stuck? e thread) {:state :error :kind :stuck :error "The output driver is not responding"}
        error (cond-> {:state :error :error error}
                (and engine-error (engine/busy? e)) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
-       ;; start! sets :thread before it starts the thread: NEW hasn't ended
        (and thread (not (.isAlive thread)) (not= Thread$State/NEW (.getState thread)))
        {:state :error :error "The streaming thread ended"}
        (zero? frames-sent) {:state :starting}
@@ -337,17 +295,11 @@
                            (distinct (concat (keys wanted) (keys registry))))}))))
 
 (defn- poll-driver-statuses!
-  "Ask every engine's driver for its :status (streaming-engine/
-   poll-driver-status!, which never throws), once per tick of the status
-   thread."
   []
   (doseq [{e :engine} (vals @!registry)]
     (engine/poll-driver-status! e)))
 
 (defn- publish-status!
-  "Poll the drivers' :status, then dispatch :output/status when the status
-   differs from what app state holds (not from what was sent last, so a
-   write that got lost is redone)."
   []
   (try
     (poll-driver-statuses!)
@@ -358,12 +310,7 @@
     (catch Throwable t
       (log/warn t "Output status could not be published"))))
 
-
-;; Commands
-
 (defn- ensure-started!
-  "Start the lifecycle and status threads if the runtime isn't open yet
-   (call with lock held). Returns the runtime map."
   []
   (when (= :idle (:state @!runtime))
     (let [ticker (Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "output-status"))]
@@ -383,8 +330,6 @@
     :stop [cmd]))
 
 (defn- submit!
-  "Queue cmd for the lifecycle thread. dispatch is how :output/status gets
-   back into the event flow (the effect's dispatch). False if closed."
   [cmd dispatch]
   (locking lock
     (if (closed?)
@@ -408,9 +353,6 @@
   ([] (submit-stop! nil))
   ([dispatch] (submit! [:stop] dispatch)))
 
-
-;; Open / drain
-
 (defn open!
   "Allow submits again after drain! (app/start!). The threads start on the
    next submit."
@@ -420,9 +362,6 @@
       (reset! !runtime {:state :idle}))))
 
 (defn- await-termination
-  "Wait up to ms for executor to end: :done, :timeout or :interrupted. The
-   interrupt is caught, so the flag is clear afterwards (drain! sets it
-   again once its engines are closed)."
   [^ExecutorService executor ms]
   (try
     (if (.awaitTermination executor (long ms) TimeUnit/MILLISECONDS) :done :timeout)
@@ -430,11 +369,6 @@
       :interrupted)))
 
 (defn- stop-lifecycle!
-  "Shut the lifecycle executor down: the running command gets up to
-   timeout-ms to finish; past that, or at an interrupt of the calling
-   thread, it is interrupted and gets up to CLOSE_MS to close the engines it
-   was stopping. True if the calling thread was interrupted, before or
-   during either wait."
   [^ExecutorService executor timeout-ms]
   (.shutdown executor)
   (let [first-wait (await-termination executor timeout-ms)]

@@ -16,24 +16,12 @@
             [laser-show.animation.effects.zone]
             [laser-show.animation.types :as t]))
 
-
 (def ^:private param-exemptions
-  "Params that legitimately don't change frame output. Keep each one explained."
-  {;; The Zone Selector, kept registered (hidden) for old shows' effect ids:
-   ;; nothing reads it since zones plan Z4, its transducer is identity
-   [:zone-selector :target-zone] "an old show's routing param, read by nothing"
-   ;; Editor-only constraint: the scale editor uses it to keep x/y scale locked
-   ;; together and writes both :x-scale and :y-scale. Applying it in scale-xf
-   ;; (forcing y = x) would break uniform mirroring (e.g. x -1.2, y 1.2).
+  {[:zone-selector :target-zone] "an old show's routing param, read by nothing"
    [:scale :uniform?] "UI aspect-lock flag, scale-xf reads :x-scale/:y-scale only"
    [:smart-size :uniform?] "UI aspect-lock flag, as Scale's"
-   ;; The 6-point test frame is under every budget the limits allow (1 kpps at
-   ;; 120 fps is 8 points), so Decimate leaves it whole; points-test varies them.
    [:decimate :kpps] "the test frame is under every budget"
    [:decimate :fps] "the test frame is under every budget"
-   ;; Zones plan Z5: a zone pattern and a Map cycle are routing parameters,
-   ;; read by the zone stage (routing.zone-remap) and the show clock, never by
-   ;; a point transducer, which is identity (zone-remap-test, zone-patterns-test)
    [:zone-pattern :style] "a routing param: the zone stage reads it"
    [:zone-pattern :zones] "a routing param: the zone stage reads it"
    [:zone-pattern :source] "a routing param: the zone stage reads it"
@@ -47,7 +35,6 @@
    [:zone-pattern :width] "a routing param: the zone stage reads it"
    [:zone-pattern :seed] "a routing param: the zone stage reads it"
    [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
-   ;; Zones plan Z6: a step grid's steps, the refs each step lights
    [:zone-pattern :steps] "a routing param: the zone stage reads it"
    [:zone-map-cycle :maps] "a routing param: the show clock reads it"
    [:zone-map-cycle :rate] "a routing param: the show clock reads it"
@@ -56,7 +43,6 @@
    [:zone-map-cycle :step-on] "a routing param: the show clock reads it"})
 
 (def ^:private expected-effect-ids
-  "Guard so this test fails loudly if an effect namespace stops loading."
   #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
@@ -66,8 +52,6 @@
     :zone-pattern :zone-map-cycle})
 
 (def ^:private test-frame
-  "Small frame: varied positions well inside [-1, 1] and saturated, non-white
-   colours (one dim point) so shape, colour and threshold changes are visible."
   (t/make-frame
    [(t/make-point 0.3 0.2 1.0 0.2 0.0)
     (t/make-point -0.4 0.5 0.1 0.8 0.3)
@@ -80,8 +64,6 @@
 (def ^:private bpm 120.0)
 
 (defn- run-effect
-  "Run an effect's transducer directly (not via make-effect-transducer, which
-   swallows exceptions) with params merged over the defaults."
   [effect-id params]
   (let [{:keys [apply-transducer]} (effects/get-effect effect-id)
         merged (effects/merge-with-defaults effect-id params)
@@ -89,7 +71,6 @@
     (into [] (apply-transducer time-ms bpm merged ctx) test-frame)))
 
 (defn- candidate-values
-  "Values to try for a param, other than its default. nil = no strategy."
   [{:keys [type default min max choices]}]
   (case type
     (:float :int) (when (and min max)
@@ -105,13 +86,10 @@
 (defn- finite-point? [pt]
   (every? #(and (number? %) (Double/isFinite (double %))) pt))
 
-
 (deftest all-expected-effects-registered-test
   (is (every? (set (map :id (effects/list-effects))) expected-effect-ids)))
 
 (deftest zone-selector-stays-registered-but-hidden-test
-  ;; zones plan Z4: where content goes is its Target; an old show's Zone
-  ;; Selector becomes one on load, so the bank offers it nowhere
   (is (some? (effects/get-effect :zone-selector)) "its id stays registered")
   (is (true? (:hidden? (effects/get-effect :zone-selector)))))
 

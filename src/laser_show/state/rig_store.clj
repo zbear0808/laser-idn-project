@@ -33,11 +33,7 @@
            [java.util.concurrent ExecutorService Future ScheduledExecutorService ScheduledFuture
             TimeUnit TimeoutException]))
 
-
-;; Files beside rig.edn
-
 (defn- sibling
-  "rig.edn's file with suffix: rig.edn.tmp, rig.edn.bak, rig.edn.lock."
   ^File [path suffix]
   (io/file (str path suffix)))
 
@@ -47,9 +43,6 @@
        ";; Saved automatically. Delete this file to start with an empty rig.\n"))
 
 (defn- parse
-  "The rig document in file, or nil when it can't be read or isn't shaped
-   like one (rig-file/valid-rig-document?). A tag this build doesn't know (a
-   newer build's) is read as a tagged literal, not as an error."
   [^File file]
   (try
     (let [doc (edn/read-string {:default tagged-literal} (slurp file))]
@@ -60,7 +53,6 @@
       nil)))
 
 (defn- reason
-  "Why a write failed, in a few words for the status line."
   [^Throwable e]
   (let [file-name #(or (some-> (.getFile ^FileSystemException e) io/file .getName) "the rig file")]
     (cond
@@ -70,16 +62,10 @@
       (not (str/blank? (.getMessage e))) (.getMessage e)
       :else (.getSimpleName (class e)))))
 
-
-;; Reading
-
 (defn- time-text [pattern ms ^ZoneId zone]
   (.format (DateTimeFormatter/ofPattern pattern Locale/ENGLISH) (.atZone (Instant/ofEpochMilli ms) zone)))
 
 (defn- keep-aside!
-  "Move the file that can't be read to rig-unreadable-<yyyy-MM-dd-HHmmss>.edn
-   beside it (-2, -3 … when that name is taken). Its new name, or nil when it
-   couldn't be moved."
   [^File file now zone]
   (let [base (str "rig-unreadable-" (time-text "yyyy-MM-dd-HHmmss" now zone))
         target (->> (cons base (map #(str base "-" %) (iterate inc 2)))
@@ -133,9 +119,6 @@
              {:status :reset
               :notice (unreadable-notice kept nil zone)})))))))
 
-
-;; Writing
-
 (defn force-write!
   "Write text to file and force it to disk."
   [^File file ^String text]
@@ -181,14 +164,11 @@
         (try (Files/deleteIfExists (.toPath tmp)) (catch Exception _))
         {:error (reason e)}))))
 
-
-;; One window at a time
-
-(defonce ^{:private true :doc "{lock-file-path {:channel :lock}}: the locks this process holds."}
+(defonce ^{:private true}
   !held
   (atom {}))
 
-(defonce ^{:private true :doc "The lock-file path of the session's lock (lock!), or nil."}
+(defonce ^{:private true}
   !session
   (atom nil))
 
@@ -247,9 +227,6 @@
     (release! k))
   nil)
 
-
-;; The writer
-
 (def write-delay-ms
   "How long after the last change the rig is written."
   500)
@@ -258,21 +235,19 @@
   "How long Exit and shutdown wait for the rig writer to finish (flush!)."
   2000)
 
-(defonce ^{:private true :doc "The rig-writer thread, started on first use."}
+(defonce ^{:private true}
   !writer
   (delay (java.util.concurrent.Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "rig-writer"))))
 
-(defonce ^{:private true :doc "{:path :doc :on-result :then :n :task}: the newest rig not written yet, the nth submitted (!submitted), and what waits for it to be written (submit!'s then)."}
+(defonce ^{:private true}
   !pending
   (atom nil))
 
-(defonce ^{:private true :doc "How many rigs submit! was given: the newest one's :n."}
+(defonce ^{:private true}
   !submitted
   (atom 0))
 
 (defn- write-pending!
-  "Take the pending rig and write it (on the rig-writer thread). Its
-   on-result gets the result, with :then when something waits for it."
   []
   (when-let [{:keys [path doc on-result then]} (first (swap-vals! !pending (constantly nil)))]
     (let [result (write! path doc)]
@@ -300,14 +275,11 @@
        (when-let [^ScheduledFuture task (:task @!pending)]
          (.cancel task false))
        (let [n (swap! !submitted inc)]
-         ;; One step, so the writer can't take the rig in between: a then is
-         ;; reported with the rig the writer took, or carried on here, never both
          (swap! !pending (fn [superseded]
                            (let [then (if (some? then) then (:then superseded))]
                              (cond-> {:path path :doc doc :on-result on-result :n n}
                                (some? then) (assoc :then then)))))
          (let [task (.schedule writer ^Runnable write-pending! (long delay-ms) TimeUnit/MILLISECONDS)]
-           ;; unless the writer has taken it already
            (swap! !pending #(cond-> % (= n (:n %)) (assoc :task task)))))))))
 
 (defn flush!

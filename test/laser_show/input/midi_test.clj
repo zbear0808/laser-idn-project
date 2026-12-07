@@ -68,8 +68,6 @@
     (is (= 1 (count @sent)))))
 
 (defn- fake-midi-in
-  "A midi-in map shaped like midi/open-input!'s result, with a
-   Transmitter and MidiDevice that record what was done to them."
   [calls]
   {:name "Test Device"
    :transmitter (reify javax.sound.midi.Transmitter

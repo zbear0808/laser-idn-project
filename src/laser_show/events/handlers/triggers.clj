@@ -28,8 +28,6 @@
             [laser-show.vibes.engine :as engine]))
 
 (defn- momentary-event
-  "Momentary cells and shows play while held: press starts, release stops.
-   A show starts from beat 0."
   [{:keys [type target]} input-event]
   (when (vector? target)
     (let [press? (bindings/pressed? input-event)
@@ -49,18 +47,12 @@
         nil))))
 
 (def ^:private vibe-action?
-  "Vibe mode's bindings: {:type :vibe :role r} and {:type :vibe-select :vibe id}."
   #{:vibe :vibe-select})
 
 (def ^:private quiet-action?
-  "These bindings skip generic held-input and active-trigger bookkeeping.
-   A keyboard press still keeps its action for the matching release."
   #{:vibe :vibe-select :zone-map :pattern-pad :zone-step :record :capture})
 
 (defn- vibe-event
-  "A role hears its press and its release, timed by the input (the
-   pipeline's :time is when the event was handled); a vibe-select binding
-   selects its vibe on press."
   [{:keys [type role vibe]} input-event]
   (let [press? (bindings/pressed? input-event)
         at (:timestamp input-event)]
@@ -79,14 +71,10 @@
       (vibe-action? type)
       (vibe-event action input-event)
 
-      ;; A zone map pad's key presses the pad, timed by the input; its
-      ;; release does nothing (zones plan Z4)
       (= :zone-map type)
       (when (bindings/pressed? input-event)
         {:event/type :zone-map/press :map target :src :input :input-time (:timestamp input-event)})
 
-      ;; A pattern pad's key presses the pad, the Zone step key steps the
-      ;; patterns that step on it; their releases do nothing (zones plan Z5)
       (= :pattern-pad type)
       (when (bindings/pressed? input-event)
         {:event/type :pattern-pads/press :pad target :src :input :input-time (:timestamp input-event)})
@@ -95,14 +83,10 @@
       (when (bindings/pressed? input-event)
         {:event/type :pattern-pads/step :src :input :input-time (:timestamp input-event)})
 
-      ;; Record (performance recording PR-R): a press toggles it, timed by
-      ;; the input; its release does nothing
       (= :record type)
       (when (bindings/pressed? input-event)
         {:event/type :recording/toggle :input-time (:timestamp input-event)})
 
-      ;; Capture (PR-R R2): a press keeps what was just played; its release
-      ;; does nothing
       (= :capture type)
       (when (bindings/pressed? input-event)
         {:event/type :recording/capture :input-time (:timestamp input-event)})
@@ -124,8 +108,6 @@
         :stop-all {:event/type :transport/stop}
         :blackout {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
-        ;; A show's [:show id] target; a grid cell holds no timeline any
-        ;; more (Open moves them into the show library)
         :start-timeline (if-let [id (shows/key-show-id target)]
                           {:event/type :timeline/play :show-id id}
                           (log/debug "start-timeline needs a [:show id] target, got" (pr-str target)))
@@ -214,7 +196,6 @@
       (bindings/released? input-event)
       (cond
         held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held time)
-        ;; The press played nothing: only its bookkeeping goes
         (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil time)
         :else {})
 
@@ -230,15 +211,12 @@
                     input-event action time)))))
 
 (defn- key-release
-  "The release of key (a bindings/lookup-key) at t, as its source would send it."
   [{:keys [source channel note id] :as key} t]
   (if (contains? key :note)
     {:type :note-off :source source :channel channel :note note :velocity 0.0 :timestamp t}
     {:type :trigger-release :source source :id id :state :released :timestamp t}))
 
 (defn- forget-holds
-  "trigger-runtime without what the keys of source hold: their activations,
-   held inputs and active triggers."
   [runtime source]
   (let [mine? #(= source (:source %))]
     (cond-> runtime
@@ -247,15 +225,6 @@
       (:active-triggers runtime) (update :active-triggers u/remove-vals (comp mine? :input)))))
 
 (defn- handle-retire
-  "Retire the activations of source's keys, whose releases can't come any
-   more (handlers/input.clj: its device disconnected or switched off, the
-   OSC server moved; MIDI's All Notes Off, handlers/input_mapper.clj). What
-   each holds lets go now, quietly: a momentary cell's release, a vibe role
-   let go of as :vibe/release-all does (so it neither switches nor locks
-   nor goes on to the next vibe). Nothing else plays: a toggled cue stays
-   on, a tap taps nothing, and a release of one of those keys that comes
-   later ends nothing. The source's held inputs and active triggers go too.
-   {} (no commit) when nothing of source is held."
   [{:keys [state source time]}]
   (let [runtime (:trigger-runtime state)
         forgotten (forget-holds runtime source)]
@@ -277,7 +246,6 @@
 (defn handle-fire
   [{:keys [state trigger-id input-event time]}]
   (if-let [definition (get-in state [:triggers :definitions trigger-id])]
-    ;; Firing a definition directly does not put a physical key down.
     (let [event (or input-event (:match definition))]
       (run-action state event (bindings/configured-action state event) time))
     {:state state}))

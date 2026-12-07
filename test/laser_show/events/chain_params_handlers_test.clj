@@ -7,8 +7,8 @@
    its instance (N15)."
   (:require
    [clojure.test :refer [deftest is testing]]
-   [laser-show.animation.effects.intensity] ; :intensity's :amount is a :float
-   [laser-show.animation.effects.points] ; :decimate's :kpps and :fps are :int
+   [laser-show.animation.effects.intensity]
+   [laser-show.animation.effects.points]
    [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.chain.params :as params]
@@ -58,8 +58,6 @@
     (is (= 0.5 (commit {:fx/event (ActionEvent.)})) "an ActionEvent without its text changes nothing")))
 
 (deftest update-color-param-takes-a-plain-colour-test
-  ;; Follow-up B4: the colour picker reads its colour on the FX thread and
-  ;; sends it as :color [red green blue]; the handler never reads a node
   (let [id #uuid "ffffffff-0000-0000-0000-0000000000b4"
         cell {:chains {:effect-chains {[0 0] {:items [{:id id :effect-id :set-color :params {:red 1.0 :green 1.0 :blue 1.0}}]}}}}
         rgb #(select-keys (get-in % [:chains :effect-chains [0 0] :items 0 :params]) [:red :green :blue])
@@ -75,18 +73,12 @@
       (is (identical? cell (commit {:effect-instance-id nil :color [0.1 0.2 0.3]}))))))
 
 (deftest update-color-param-follows-the-instance-test
-  ;; Follow-up N2: an effect's colour edit names its effect by its instance
-  ;; (and owner), like the modulator's (reactivity plan 07, B6): queued
-  ;; behind a reorder, it lands on that effect where it is now, or nowhere
-  ;; once it is gone. One that names no instance does nothing: a cue item's
-  ;; own colour is the preset editor's, :cue-chain/update-preset-color (N10)
   (let [a #uuid "aaaaaaaa-0000-0000-0000-0000000000c2"
         b #uuid "bbbbbbbb-0000-0000-0000-0000000000c2"
         p #uuid "cccccccc-0000-0000-0000-0000000000c2"
         other #uuid "dddddddd-0000-0000-0000-0000000000c2"
         white {:red 1.0 :green 1.0 :blue 1.0}
         set-color (fn [id] {:id id :effect-id :set-color :enabled? true :params white})
-        ;; A's pick, rendered while A was first (and its owner P first)
         pick (fn [domain & {:as more}]
                (merge {:domain domain :entity-key [0 0] :effect-instance-id a :effect-path [0] :color [0.0 0.5 1.0]}
                       more))
@@ -119,11 +111,6 @@
         (is (identical? items (commit items {:domain :cue-chains :entity-key [0 0] :effect-path [0] :color [0.0 0.5 1.0]})))))))
 
 (deftest update-param-rounds-an-int-param-test
-  ;; Follow-up N1: a number for an :int parameter (Decimate's scan rate and
-  ;; target fps, a preset's point count) is stored as a whole number, a long,
-  ;; as 01's typed text is (h/parse-number-text): a slider's mid-drag 25.6 is
-  ;; 26. A :float parameter keeps its decimals, and what isn't a number is
-  ;; stored as before
   (let [cell (assoc-in {} [:chains :effect-chains [0 0] :items]
                        [{:id #uuid "eeeeeeee-0000-0000-0000-0000000000e1" :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}
                         {:id #uuid "eeeeeeee-0000-0000-0000-0000000000e2" :effect-id :intensity :enabled? true :params {:amount 1.0}}])
@@ -201,13 +188,6 @@
     (is (nil? (get-in result [:chains :projector-effects :p1 :items 2 :params :swap-axes?]))
         "the group itself is untouched")))
 
-
-;; A laser's calibration editor (follow-up N15): its edits name the effect
-;; by its id, and the laser as their chain's :entity-key, which the
-;; pipeline finds where the effect is (chain-helpers/
-;; wrap-effect-instance-target). Its UI modes are kept by the effect's id
-
-
 (def ^:private c1 #uuid "cccccccc-0000-0000-0000-0000000000f1")
 (def ^:private c2 #uuid "cccccccc-0000-0000-0000-0000000000f2")
 (def ^:private d1 #uuid "cccccccc-0000-0000-0000-0000000000f3")
@@ -226,7 +206,6 @@
             :b-curve-points [[0.0 0.0] [1.0 1.0]]}})
 
 (defn- calibration
-  "Laser :p1 with items as its calibration chain, saved, nothing to undo."
   [items]
   (-> (domains/build-initial-state)
       (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :port 7255 :enabled? true :zone-groups []}})
@@ -235,8 +214,6 @@
       (history/mark-clean)))
 
 (defn- run
-  "state after event and what it dispatches inline, through the pipeline
-   (events/handle-event-pipeline), as the agent runs them."
   [state event]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
         s (or (:state effects) state)]
@@ -245,17 +222,12 @@
       s)))
 
 (deftest calibration-edits-find-their-effect-test
-  ;; The editor rendered [C1 C2 D P] (two RGB Curves, a Decimate, a Corner
-  ;; Pin); since, the chain is [D P C2 C1]: another effect holds each
-  ;; one's old place
   (let [[c1-fx c2-fx d-fx p-fx] [(curves c1) (curves c2)
                                  {:id d1 :effect-id :decimate :enabled? true :params {:kpps 30 :fps 60}}
                                  {:id pin :effect-id :corner-pin :enabled? true :params corners}]
         moved (calibration [d-fx p-fx c2-fx c1-fx])
         shown-at {c1 [0] d1 [2] pin [3]}
         now {c1 3 d1 0 pin 1}
-        ;; What the editor sends for effect id: the laser, the effect's id,
-        ;; and the place it showed it at
         edit (fn [type id & {:as more}]
                (merge {:event/type type :domain :projector-effects :entity-key :p1
                        :effect-path (shown-at id) :effect-instance-id id}
@@ -297,8 +269,6 @@
               (str (:event/type event) ": " why)))))))
 
 (deftest ui-modes-are-kept-by-the-effects-id-test
-  ;; Follow-up N15: an effect's visual or numeric mode and its curves'
-  ;; channel are kept under its id, so a reorder doesn't show another's
   (let [ui-modes [:ui :dialogs :effect-chain-editor :ui-modes]
         cell (assoc-in (domains/build-initial-state) [:chains :effect-chains [0 0] :items]
                        [{:id :b :effect-id :scale :params {}} {:id :a :effect-id :scale :params {}}])
@@ -313,4 +283,3 @@
       (is (nil? (get-in s (conj ui-modes [1]))) "nor under its place now"))
     (is (= :numeric (get-in (set-mode {:effect-path [0] :mode :numeric}) (conj ui-modes [0])))
         "an event that names no effect: its place, as before")))
-

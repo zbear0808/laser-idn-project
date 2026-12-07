@@ -34,7 +34,6 @@
 (def pipeline events/handle-event-pipeline)
 
 (defn- run
-  "Run an event through the pipeline, then any :dispatch it returns (like the agent would)."
   [state event]
   (let [effects (pipeline (assoc event :state state))
         s (or (:state effects) state)]
@@ -50,9 +49,6 @@
 
 (defn- size-of [s] (get-in s [:chains :cue-chains [0 0] :items 0 :params :size]))
 
-;; A press (reactivity plan 16): its begin, its own edits and its end carry
-;; its id
-
 (def ^:private press-g #uuid "00000000-0000-0000-0000-0000000016c1")
 (def ^:private press-h #uuid "00000000-0000-0000-0000-0000000016c2")
 
@@ -63,7 +59,6 @@
             t (assoc :time t))))
 
 (defn- member
-  "Press id's slider edit of the size to value."
   ([id value] (member id value nil))
   ([id value t] (cond-> (assoc edit-size :value value :history/gesture-id id) t (assoc :time t))))
 
@@ -252,7 +247,6 @@
 
 (deftest undo-prunes-active-cues-for-removed-cells-test
   (let [s0 (test-state)
-        ;; Paste-style edit creates cell [3 3], which then starts playing
         s1 (-> s0
                (run {:event/type :chain/set-items :domain :cue-chains :entity-key [3 3]
                      :items [{:id #uuid "44444444-4444-4444-4444-444444444444" :type :preset}]})
@@ -265,7 +259,6 @@
 (def ^:private show-u #uuid "00000000-0000-0000-0000-0000000005a1")
 
 (def ^:private timeline-u
-  "The show the timeline editor's events edit (timeline-state)."
   #uuid "00000000-0000-0000-0000-0000000005b1")
 
 (declare timeline-state)
@@ -323,10 +316,6 @@
 (def ^:private grid-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id grid-id})
 
 (defn- valid-events
-  "Valid events (with their :state) for the labels whose handlers rightly do
-   nothing ({}) without what they name: the step grid's press events,
-   without the window open on the grid, and :paint without its press; the
-   ∿ toggle, without its effect (follow-up B6)."
   []
   (let [s (-> (test-state)
               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zp/preset-instance :steps :cue) :id grid-id)])
@@ -340,14 +329,11 @@
 (deftest history-labels-name-real-events-test
   (let [preset {:state (test-state) :col 0 :row 0 :item-id item-id}
         valid (assoc (valid-events)
-                     ;; It does nothing ({}) for an item that isn't there
                      :cue-chain/set-item-target {:state (test-state) :col 0 :row 0 :item-id item-id :target :zone/a}
-                     ;; Nor do a preset's edits (follow-up N10)
                      :cue-chain/update-preset-param (assoc preset :param-key :size :value 2.0)
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")
                      :cue-chain/update-preset-color (assoc preset :color [0.5 0.5 0.5])
-                     ;; Nor does a bank's add, for an item that isn't there (follow-up N14)
                      :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale})]
     (doseq [event-type (keys history-handlers/event-descriptions)]
       (let [event (get valid event-type {:state (test-state)})
@@ -355,8 +341,6 @@
                         (catch Throwable _ ::threw))]
         (is (not= {} result)
             (str event-type " is not routed to a handler (unknown events return {})"))))))
-
-;; Regression tests for the 2026-11-08 review
 
 (def devices [{:address "10.0.0.5" :host-name "dac" :unit-id "u1" :port 7255 :services []}])
 (def scan {:event/type :projectors/scan-complete :devices devices})
@@ -390,15 +374,11 @@
     (is (= 2 (undo-count s)) "the stale drag, then the clear as its own step")))
 
 (defn- beat-report
-  "The show clock's status report with beat in the bar beat, at t: what
-   :show-clock/status writes (the beat into [:timing], a document root)."
   [beat t]
   {:event/type :show-clock/status :time t
    :status {:beat-index beat :frame-stats {} :mtc {:state :stopped :fps nil :text nil} :cue-warnings nil}})
 
 (deftest only-owned-undoable-changes-renew-the-deadline-test
-  ;; Reactivity plan 16 §4.4: the deadline is the press's last undoable
-  ;; change + 60 s; beats, UI and other presses never move it
   (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
         beats (fn [s from to] (reduce (fn [s t] (run s (beat-report (mod (quot t 500) 4) t))) s (range from to 500)))]
     (testing "beats until 59,999 ms: status updates, the press's activity doesn't"
@@ -493,8 +473,6 @@
       (is (false? (get-in s2 [:project :dirty?]))))))
 
 (deftest pipeline-normalizes-items-added-by-cue-chain-editor-test
-  ;; A grid timeline: an older file's timeline cell, which the cue chain
-  ;; editor still edits
   (let [s0 (-> (clean-state)
                (update-in [:chains :cue-chains [0 0]] model/convert-to-timeline {})
                history/mark-clean)
@@ -583,9 +561,8 @@
         {:keys [state dispatch dispatch-later]}
         (pipeline {:event/type :modulator/toggle :state initial :domain :effect-chains :entity-key [1 0]
                    :effect-instance-id item-id :param-key :amount :param-spec {:min 0.0 :max 1.0}
-                   :current-value 0.3 :fx/event true}) ; stale value from the keyframe editor
+                   :current-value 0.3 :fx/event true})
         toggled (cond-> (or state initial) dispatch (run dispatch))
-        ;; Undo before delivering any timer the toggle scheduled. No clock or sleep involved.
         undone (cond-> (run toggled {:event/type :edit/undo})
                  dispatch-later (run (:event dispatch-later)))]
     (is (= after (get-in toggled path)) "the stored modulator is active as soon as keyframes are off")
@@ -628,14 +605,11 @@
           (is (= 0.42 (read (run refused {:event/type :edit/redo})))))))))
 
 (deftest modulator-field-undo-boundaries-test
-  ;; Reactivity plan 07: each field edit writes its own field of what is
-  ;; stored, so each is its own undo step; one that changes nothing is none
   (let [path [:chains :effect-chains [1 0] :items 0]
         id #uuid "88888888-8888-8888-8888-888888888888"
         triangle {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         initial (history/mark-clean (assoc-in (test-state) path {:id id :effect-id :intensity :enabled? true
                                                                  :params {:amount triangle}}))
-        ;; What the Min and Max sliders send, from one render
         field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key [1 0]
                          :effect-instance-id id :param-key :amount :mod-param-key k :fx/event v})
         amount #(get-in % (conj path :params :amount))
@@ -650,8 +624,8 @@
         "Undo again: the saved show")
     (is (false? (get-in undo-min [:project :dirty?])))
     (testing "an edit that changes nothing between Undo and Redo keeps Redo"
-      (let [ignored (reduce run undo-min [(field :min 0.2)            ; the value it has
-                                          (field :duty-cycle 0.3)     ; not a Triangle's
+      (let [ignored (reduce run undo-min [(field :min 0.2)
+                                          (field :duty-cycle 0.3)
                                           (assoc (field :max 0.9) :effect-instance-id #uuid "99999999-9999-9999-9999-999999999999")])
             redone (-> ignored (run {:event/type :edit/redo}) (run {:event/type :edit/redo}))]
         (is (= undo-min ignored))
@@ -747,7 +721,6 @@
         (is (= (:playback cleared) (:playback pressed)))
         (kept cleared pressed)))))
 (defn- timeline-state
-  "test-state with show timeline-u, clean."
   []
   (-> (test-state)
       (assoc-in [:chains :shows timeline-u]
@@ -846,8 +819,6 @@
         (is (= [-0.5 -0.5 0.5 0.5] (zone (run off {:event/type :edit/undo}))))))))
 
 (deftest undo-allow-gives-only-what-it-asked-test
-  ;; Follow-up B3: the question an Undo or Redo asks is its own, and its
-  ;; Allow restores only the larger areas it asked about
   (let [live (-> (test-state)
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
                                               :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
@@ -920,10 +891,6 @@
     (is (= label (get history-handlers/event-descriptions event-type)) (str event-type))))
 
 (deftest coordinate-edits-are-separate-rig-undo-steps-test
-  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §5: each field commit that changes
-  ;; the zone, and Reset, is one undo step of the rig. The show stays saved,
-  ;; the rig file follows, the engines aren't rebuilt. Effects are only
-  ;; looked at, never run
   (let [rig-path (.getPath (java.io.File. (System/getProperty "java.io.tmpdir") "coordinate-edits-test/rig.edn"))
         s0 (-> (clean-state)
                (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
@@ -976,7 +943,6 @@
         (is (= ["Change Safety Zone" "Change Safety Zone" "Reset Safety Zone"] (labels reset)))
         (is (false? (get-in reset [:project :dirty?])))
         (is (= (zone s2) (zone (run reset {:event/type :edit/undo}))))))))
-
 
 (deftest shows-transport-creates-no-undo-test
   (let [s0 (timeline-state)

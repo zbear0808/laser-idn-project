@@ -30,19 +30,15 @@
   (is (= 32 (count (ui/query-all ".grid-cell")))))
 
 (defn- node
-  "The first node matching selector in any window. ui/query looks in the top
-   window only, which is a tooltip's while one shows (an effects cell has one)."
   ^Node [selector]
   (first (ui/query-all selector)))
 
 (defn- hex
-  "A colour as #RRGGBB."
   [^Color c]
   (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
     (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c)))))
 
 (defn- fill-hex
-  "The node's background fill as #RRGGBB, with its CSS applied."
   [selector]
   (let [^Region region (node selector)]
     (ui/on-fx-thread
@@ -51,7 +47,6 @@
             (hex c))))))
 
 (defn- outline
-  "The node's border, with its CSS applied: {:color \"#RRGGBB\" :dashed? bool}."
   [selector]
   (let [^Region region (node selector)]
     (ui/on-fx-thread
@@ -69,8 +64,6 @@
     (ui/on-fx-thread #(.isHover region))))
 
 (defn- move-away!
-  "Put the mouse over the tab bar, off every cell (cells: the ones to wait
-   for, by default two on the cue grid)."
   ([robot] (move-away! robot "#grid-cell-0-0" "#grid-cell-0-1"))
   ([robot & cells]
    (ui/wait-for! #(some? (node "#grid-tab")))
@@ -123,11 +116,7 @@
       (is (= {:color "#4992DB" :dashed? false} (outline "#grid-cell-0-1")))
       (is (= held (outline "#grid-cell-0-0")) "selecting an empty cell resumes nothing"))))
 
-
-;; The effects grid
-
 (defn- cell-tooltip
-  "The cell's tooltip text (on the label that carries the cell's menu)."
   [selector]
   (let [cell (node selector)]
     (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
@@ -171,14 +160,7 @@
       (move-away! robot "#effects-cell-0-0")
       (is (= "#505050" (fill-hex "#effects-cell-0-0"))))))
 
-
-;; A click names its cell: what the cell holds when the click is handled
-;; decides what it does (plans/2026-11-23-cljfx-reactivity/10@385b6bac)
-
 (defn- recorded-click!
-  "The events a real primary click on selector dispatches, recorded instead
-   of dispatched; the mouse is moved off the cells after, so the next click
-   counts as a single one."
   [robot selector]
   (let [sent (atom [])]
     (with-redefs [events/dispatch! #(swap! sent conj %)]
@@ -187,13 +169,11 @@
     @sent))
 
 (defn- handled!
-  "Dispatch events in turn and wait until the app has handled them."
   [& events]
   (run! events/dispatch! events)
   (is (events/flush!)))
 
 (defn- edit-marks
-  "How many undo steps, and whether there are unsaved changes."
   []
   (let [s (state/get-raw-state)]
     [(count (get-in s [:history :undo-stack])) (get-in s [:project :dirty?])]))
@@ -256,9 +236,6 @@
           (is (not (ui/has-style-class? cell "grid-cell-active")))
           (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active")))))))
 
-
-;; What the tabs say about the clicks
-
 (defn- hint [selector]
   (when-let [^Labeled label (node selector)]
     (ui/on-fx-thread #(when (and (.isVisible label) (.isManaged label)) (.getText label)))))
@@ -286,7 +263,6 @@
       (is (some? (hint "#grid-hint"))))))
 
 (defn- menu-texts
-  "The texts of the items in the menu a cell's right-click opens."
   [selector]
   (let [cell (node selector)]
     (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
@@ -311,7 +287,6 @@
                   (concat (menu-texts "#effects-cell-0-0") (menu-texts "#effects-cell-1-1"))))))
 
 (defn- paste-cue-disabled?
-  "Is the Paste Cue item of the menu a cell's right-click opens disabled?"
   [selector]
   (let [cell (node selector)]
     (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
@@ -321,7 +296,6 @@
                               (.getItems (.getContextMenu holder)))))))
 
 (deftest ^:os-specific empty-cell-menu-has-no-timeline-item-test
-  ;; timeline-shows plan TS-3: the grid only holds cues
   (ui/assert-visible! "#grid-cell-0-1")
   (testing "an empty cell offers a cue, never a timeline"
     (let [texts (menu-texts "#grid-cell-0-1")]
@@ -338,9 +312,6 @@
     (is (true? (paste-cue-disabled? "#grid-cell-0-1")))
     (is (true? (paste-cue-disabled? "#grid-cell-0-0")))))
 
-
-;; Pads that grow with the window: the Grid tab is the performer's screen
-
 (defn- bounds [selector] (ui/scene-bounds (node selector)))
 
 (defn- size-of [selector]
@@ -354,16 +325,12 @@
     (ui/on-fx-thread #(do (.applyCss label) (.getSize (.getFont label))))))
 
 (defn- cells-span-the-grid?
-  "Do the 8 columns take the grid's width, less its 8 px padding and under
-   a pixel a column? Just after a resize they don't: until the cells are
-   described at the new size, they are too wide or too narrow."
   []
   (let [[_ _ area-right _] (bounds "#grid-area")
         [_ _ cell-right _] (bounds "#grid-cell-7-0")]
     (<= 7.5 (- area-right cell-right) 16)))
 
 (defn- in-view?
-  "Is the cell inside the window, left of the divider and above the status bar?"
   [col row]
   (let [[x0 y0 x1 y1] (bounds (str "#grid-cell-" col "-" row))
         [divider-x _ _ _] (bounds ".split-pane-divider")
@@ -371,8 +338,6 @@
     (and (<= 0 x0) (<= x1 divider-x) (<= 0 y0) (<= y1 status-y))))
 
 (defn- at-window-size
-  "Resize the main window, wait for the cells to take the grid's new width,
-   and measure the grid."
   [w h]
   (ui/set-size! (ui/main-window) w h)
   (ui/wait-for! cells-span-the-grid?)
@@ -385,8 +350,6 @@
    :row-d (second (centre "#grid-cell-0-3"))})
 
 (deftest ^:os-specific cells-grow-with-the-window-test
-  ;; 1680×990, not 1000: headless, a window can't reach the screen's last row
-  ;; (ui/set-size!)
   (ui/assert-visible! "#grid-cell-7-3")
   (let [small (at-window-size 1024 700)
         default (at-window-size 1200 800)
@@ -443,11 +406,7 @@
       (ui/wait-for! #(near? (remembered-split) (divider-position)))
       (is (near? (remembered-split) (divider-position))))))
 
-
 (defn- click-in-submenu!
-  "Click the item found by selector in an open submenu, moving across first
-   and then down, as a hand does: straight there crosses the parent menu's
-   other items, which closes the submenu on the way."
   [robot selector]
   (ui/wait-for! #(ui/visible? selector))
   (.clickOn ^FxRobot robot (node selector) Motion/HORIZONTAL_FIRST (into-array MouseButton [MouseButton/PRIMARY]))
@@ -479,12 +438,7 @@
         (is (empty? (ui/query-all "#new-reaction-menu")))
         (ui/press! robot KeyCode/ESCAPE)))))
 
-
-;; A cell that stores only disabled effects is occupied
-;; (plans/2026-11-23-cljfx-reactivity/11@385b6bac)
-
 (defn- menu-items
-  "The items of the menu a cell's right-click opens."
   [selector]
   (let [cell (node selector)]
     (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^Labeled (.getParent cell)))))))
@@ -493,8 +447,6 @@
   (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getId item))) (menu-items selector))))
 
 (defn- fire-menu-item!
-  "Fire the item text of the menu a cell's right-click opens, as a click on
-   it does."
   [selector text]
   (let [item (some #(when (= text (ui/on-fx-thread (fn [] (.getText ^MenuItem %)))) %) (menu-items selector))]
     (is (some? item) (str "a menu item " (pr-str text)))
@@ -502,8 +454,6 @@
     (ui/sync-fx!)))
 
 (defn- drags-started
-  "What a drag gesture detected on the cell at selector starts, recorded
-   instead of started: [drag-type payload modes] for each start-drag! call."
   [selector]
   (let [started (atom [])]
     (with-redefs [drag-drop/start-drag! (fn [_ drag-type payload modes]
@@ -513,7 +463,6 @@
     @started))
 
 (defn- texts-of
-  "The texts of the labels selector finds, in any window."
   [selector]
   (let [labels (ui/query-all selector)]
     (ui/on-fx-thread #(mapv (fn [^Labeled l] (.getText l)) labels))))
@@ -581,19 +530,12 @@
       (is (ui/has-style-class? "#pick-fx-cell-3-1" "grid-cell-content"))
       (is (ui/has-style-class? "#pick-fx-cell-2-1" "grid-cell-empty")))))
 
-
-;; A cell's LEARN badge and ⚡ follow its own learn and keys
-;; (plans/2026-11-23-cljfx-reactivity/35@385b6bac)
-
 (defn- key-press!
-  "A press of the key id, as the router gets one from the keyboard."
   [id]
   (input-router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
                            :timestamp (System/currentTimeMillis)}))
 
 (defn- trigger-marks
-  "What the cell at selector shows of its learn and its keys: the LEARN
-   badge, the ⚡, and the Learn, Cancel and Clear items of its menu."
   [selector]
   {:learn? (boolean (seq (ui/query-all (str selector " .grid-cell-learning-badge"))))
    :trigger? (boolean (seq (ui/query-all (str selector " .grid-cell-trigger-indicator"))))
@@ -647,42 +589,27 @@
         (ui/wait-for! #(= triggered (trigger-marks cue-a2)))
         (clear! cue-a2 :h))
       (finally
-        ;; Release a learn still waiting, when a step failed
         (when (learning)
           (events/dispatch! (merge {:event/type :input/cancel-learn}
                                    (select-keys (learn-attempt/active-learn (state/get-raw-state)) [:learn-id :document-id])))
           (events/flush!))))))
 
-
-;; A cell's drag when the target can't see its content: only the live node
-;; that started it can supply it (plans/2026-11-23-cljfx-reactivity/38@385b6bac)
-
 (defn- format-of
-  "drag-type's private DataFormat, the one drag-content puts on a board."
   [drag-type]
   (key (first (drag-drop/drag-content drag-type {}))))
 
 (defn- hidden
-  "A board's content announcing drag-type's private format with the
-   content itself hidden (nil), as a platform may until the drop."
   [drag-type]
   (doto (ClipboardContent.) (.put (format-of drag-type) nil)))
 
 (defn- native
-  "A board's content with v under drag-type's private format, as a
-   platform hands it over (a readable payload is a string)."
   [drag-type v]
   (doto (ClipboardContent.) (.put (format-of drag-type) v)))
 
 (def ^:private !native-starts
-  "How often a drag start asked the platform for a dragboard."
   (atom 0))
 
 (defn- start!
-  "A drag detected on node, the platform's part of its start (drag-drop-cell's
-   private open-dragboard!) answered by a test dragboard, how :ok, :refuse
-   (it can't take the content) or :throw. The rest is the app's: the
-   node's drag-detected handler, start-drag! and what it keeps."
   ([node] (start! node :ok))
   ([node how]
    (with-redefs-fn {#'drag-drop/open-dragboard!
@@ -697,20 +624,15 @@
 (defn- main-scene ^Scene [] (.getScene (ui/main-window)))
 
 (defn- kept?
-  "Does scene keep a drag for a hidden drop at all?"
   [^Scene scene]
   (ui/on-fx-thread #(.containsKey (.getProperties scene) ::drag-drop/active-drag)))
 
 (defn- kept
-  "The drag scene keeps, as {:source :drag-type}, or nil."
   [^Scene scene]
   (ui/on-fx-thread #(some-> (.get (.getProperties scene) ::drag-drop/active-drag)
                             (select-keys [:source :drag-type]))))
 
 (defn- doc
-  "What a drop can change, once the events queued are handled: the grid's
-   cells (chains: :cue-chains or :effect-chains), the undo depth and the
-   unsaved flag."
   [chains]
   (is (events/flush!))
   (let [[undo dirty?] (edit-marks)]
@@ -723,8 +645,6 @@
   {:active? false :items [{:id (random-uuid) :type :effect :effect-id effect-id :enabled? true :params {}}]})
 
 (def ^:private grids
-  "Both grids for the drag tests: the tab, the cells' id prefix, the chains,
-   the drag type and the other grid's, and a cell's content."
   [{:tab "#grid-tab" :prefix "grid" :chains :cue-chains :drag-type :grid-cell :other :effects-cell
     :a (cue :circle) :b (cue :wave)}
    {:tab "#effects-tab" :prefix "effects" :chains :effect-chains :drag-type :effects-cell :other :grid-cell
@@ -848,8 +768,6 @@
           (is (= refused (hidden-drop A [6 3])))
           (is (= refused (hidden-drop C [6 3]))))))
     (testing "the source leaves its scene, without a done: another tab"
-      ;; Projectors, not Effects: the Effects tab's cells are the Grid tab's
-      ;; nodes, described again
       (let [A (cell 2 1)
             before (doc :cue-chains)]
         (start! A)
@@ -895,8 +813,6 @@
           (ui/wait-for! #(not= before (library))))))))
 
 (defn- escape-drag!
-  "A real drag from source towards target, cancelled with Escape before the
-   button is released."
   [^FxRobot robot ^Node source ^Node target]
   (.moveTo robot source)
   (.press robot (into-array MouseButton [MouseButton/PRIMARY]))

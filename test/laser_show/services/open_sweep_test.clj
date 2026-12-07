@@ -39,8 +39,6 @@
 (def ^:private bad-values [##NaN ##Inf "7" nil])
 
 (def ^:private darkening-keys
-  "Output-error keys whose failure darkens every laser, or stops the status
-   and the stuck-key watchdog."
   #{[:show-clock] [:routing] [:show-clock-status] [:vibe-step]})
 
 (def ^:private tick-times-ns [0 100000000 1000000000 4000000000])
@@ -70,15 +68,12 @@
                                 (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
                                              model/normalize-timeline-cue)))
                (assoc-in [:backend :djlink :session] session))
-        ;; The deck plays Strobe, so the CDJ show is matched and driving
         decks {:event/type :djlink/decks :session session :mixer? false :state st :time 0
                :decks {1 {:player 1 :loaded? true :track strobe :playing? true :on-air? true :master? true
                           :caps {:precise? true :metadata? true :beats? true}}}}]
     (:state (events/handle-event-pipeline decks))))
 
 (defn- fold
-  "How a path shape holds a map key: a fixture show's id as it is, being a
-   kind of its own; other ids, cells and numbers folded."
   [k]
   (cond (integer? k) :i
         (#{replay-show recorded-show mtc-show cdj-show} k) k
@@ -87,11 +82,6 @@
         :else k))
 
 (defn- number-paths
-  "[shape path] of every number in x at path: shape is path folded so one
-   leaf stands for all its kind (fold), and an element with a :type keeps
-   it and its lane (a take's or the main one), being a kind too: a press's
-   numbers are swept apart from a clip's, a take lane's from the main
-   lane's."
   [x path shape]
   (cond (number? x) [[shape path]]
         (map? x) (mapcat (fn [[k v]] (number-paths v (conj path k) (conj shape (fold k)))) x)
@@ -103,7 +93,6 @@
         :else []))
 
 (defn- play
-  "st with every grid cue and every fixture show playing."
   [st]
   (reduce (fn [s [k opts]] (update s :playback cue-timing/activate-cue k (random-uuid) opts))
           st
@@ -111,9 +100,6 @@
                   (for [id [replay-show recorded-show mtc-show cdj-show]] [(shows/play-key id) {:timeline? true :start-beat 0.0}]))))
 
 (defn- trouble
-  "What went wrong playing st for the ticks: the first throw out of a tick,
-   as its class and the first laser-show frame, or the darkening keys that
-   failed; nil when nothing did."
   [st]
   (state/init-state! st)
   (show-time/reset-runtime!)

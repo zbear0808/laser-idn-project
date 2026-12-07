@@ -11,31 +11,19 @@
    While streaming is on, projector edits that change an engine are synced by
    the output-sync middleware (handlers/output_sync.clj).")
 
-
 (defn- handle-start-multi-streaming
-  "Turn streaming on and queue a sync with the projectors as they are now.
-   Pressing it again queues an identical sync, which changes nothing."
   [{:keys [state]}]
   {:state (assoc-in state [:backend :streaming :running?] true)
    :multi-engine/start {:projectors (:projectors state)}})
 
 (defn- handle-stop-multi-streaming
-  "Turn streaming off and queue a stop of every engine."
   [{:keys [state]}]
   {:state (assoc-in state [:backend :streaming :running?] false)
    :multi-engine/stop true})
 
 (defn- handle-output-status
-  "Store the output runtime's status (pure data; nil when nothing runs).
-   Written by the :output/write-status effect at its path only, never as a
-   whole-state write-back: without an app this event runs on the runtime's
-   status thread, next to whatever the calling thread is doing."
   [{:keys [status]}]
   {:output/write-status status})
-
-
-;; Public API
-
 
 (defn handle
   "Dispatch streaming events (:idn/* and :output/*) to their handlers."
@@ -45,5 +33,4 @@
     :idn/stop-multi-streaming (handle-stop-multi-streaming event)
     :output/status (handle-output-status event)
     
-    ;; Unknown event in this domain
     {}))

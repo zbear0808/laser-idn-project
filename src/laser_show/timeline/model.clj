@@ -40,10 +40,6 @@
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.takes :as takes]))
 
-;; ============================================================
-;; Track Creation
-;; ============================================================
-
 (def track-palette
   "Track colours, assigned round-robin to new tracks (clip colour = track colour)."
   ["#4A90D9" "#E67E22" "#9B59B6" "#2EAD8F" "#D9B84A" "#D9577A" "#6C8CD5" "#7CB342"])
@@ -72,10 +68,6 @@
     :collapsed? false}
    :target (targets/normalize-target target)
    :color color))
-
-;; ============================================================
-;; Track Queries
-;; ============================================================
 
 (defn find-track
   "Find a track by its ID recursively in a tracks vector.
@@ -183,15 +175,11 @@
                     level-tracks))]
     (vec (flatten-level tracks nil))))
 
-;; ============================================================
-;; Clip Timing
-;; ============================================================
-
 (def default-clip-length 4.0)
 
 (def conversion-length 16.0)
 
-(def min-clip-length 0.0625) ;; 1/16 beat
+(def min-clip-length 0.0625)
 
 (defn clamp-tempo
   "bpm as a show's locked tempo, :timeline/tempo-bpm: 20 to 999 BPM."
@@ -336,13 +324,7 @@
   [loop-config new-end snap-opts]
   (clip->loop loop-config (trim-end (loop->clip loop-config) new-end snap-opts)))
 
-;; ============================================================
-;; Document: auto-initialization, normalization, conversion
-;; ============================================================
-
 (defn- target-name
-  "A folder's name for target t: its refs' names (names {ref {:name}}, a
-   zone by its letters), zones first, joined by \" + \"."
   [names t]
   (->> (targets/target-refs t)
        (sort-by (fn [r] (if-let [i (targets/zone-index r)] [0 i ""] [1 0 (str r)])))
@@ -383,7 +365,6 @@
                         items item-targets))))
 
 (defn- mapv-identical
-  "Like mapv, but returns coll itself when f returns every element unchanged."
   [f coll]
   (let [out (mapv f coll)]
     (if (and (vector? coll) (every? true? (map identical? coll out)))
@@ -391,7 +372,6 @@
       out)))
 
 (defn- migrate-track-enabled
-  "D10: the old track checkbox wrote :enabled?; mute is now :muted?."
   [tracks]
   (mapv-identical
    (fn [t]
@@ -406,7 +386,6 @@
    tracks))
 
 (defn- timed-children-span
-  "[start length] covering the group's timed children, or nil."
   [group]
   (let [timed (filter #(and (number? (clip-start %)) (number? (clip-length %))) (:items group []))]
     (when (seq timed)
@@ -433,9 +412,6 @@
       (assoc :track-id default-track-id))))
 
 (defn- normalize-spans
-  "A take's :spans in normal form: each [s e] two finite numbers, s
-   clamped to 0, sorted and merged (takes/merge-spans), none shorter than
-   min-clip-length. spans itself when it already is."
   [spans]
   (if-not (sequential? spans)
     []
@@ -453,8 +429,6 @@
       (if (= out spans) spans out))))
 
 (defn- normalize-take-list
-  "A leaf's :takes: maps with an :id, the first of two with one id, each
-   with normal :spans; takes itself when nothing changes."
   [takes]
   (if-not (sequential? takes)
     []
@@ -470,8 +444,6 @@
         out))))
 
 (defn- normalize-track-takes
-  "C-1 on the track tree: a folder has no :takes; a leaf's are in normal
-   form (normalize-take-list)."
   [tracks]
   (mapv-identical
    (fn [t]
@@ -501,11 +473,6 @@
     (walk {} tracks)))
 
 (defn- normalize-take-keys
-  "C-2's keys on a top-level item, its :track-id final: a :take-id naming
-   no take of its track goes; :take/source only on a main-lane item whose
-   source take is on its track; :timeline/offset only when finite and not
-   0, and never below 0 on an :automation item, whose curve has no value
-   before its own beat 0. take-ids is {leaf-id #{take-id}}."
   [item take-ids]
   (if-not (or (contains? item :take-id) (contains? item :take/source) (contains? item :timeline/offset))
     item
@@ -526,16 +493,12 @@
         item))))
 
 (def ^:private span-tolerance
-  "A lane item's window is covered by a span it passes by less than this:
-   a cut item's end may land a rounding step past its span's."
   1e-9)
 
 (defn- covered? [spans ^double s ^double e]
   (some (fn [[a b]] (and (<= (- (double a) span-tolerance) s) (<= e (+ (double b) span-tolerance)))) spans))
 
 (defn- poking-windows
-  "{[track-id take-id] [[s e] …]} of the lane items no span of their take
-   covers; nil when every one is covered. by-track is takes-by-track."
   [items by-track]
   (reduce (fn [acc item]
             (if-let [k (:take-id item)]
@@ -551,8 +514,6 @@
           items))
 
 (defn- widen-spans
-  "Each take's :spans widened where one of its items pokes out (C-1);
-   tracks itself when none does."
   [tracks items by-track]
   (if-let [windows (poking-windows items by-track)]
     (letfn [(walk [level]
@@ -613,7 +574,6 @@
          (not (identical? items items')) (assoc :items items'))))))
 
 (defn- any-takes?
-  "Does any leaf track on tracks have a take?"
   [tracks]
   (boolean (some #(if (track-group? %) (any-takes? (:items %)) (seq (:takes %))) tracks)))
 
@@ -681,35 +641,7 @@
          (and (seq items) (not (contains? cc :loop)))
          (assoc :loop {:enabled? true :start 0.0 :duration conversion-length}))))))
 
-
-;; ============================================================
-;; Timeline settings
-;; ============================================================
-;;
-;; Optional document keys on a timeline cue:
-;; :timeline/length     beats; nil = the last clip end
-;; :timeline/tempo-bpm  locked tempo; nil = follow the global BPM
-;; :timeline/tc-start   timecode of beat 0, in seconds (default 0)
-;; :timeline/tc-fps     24, 25, 29.97 (drop-frame) or 30 (default 30)
-;; :timeline/chase      the show's sync: nil (Off: played by hand), :mtc to
-;;                      follow incoming MIDI timecode, or :djlink to follow
-;;                      the CDJ that plays its track (rekordbox plan RK-8:
-;;                      needs :show/track and a locked tempo)
-;;
-;; Written by the rekordbox import (laser-show.rekordbox.apply):
-;; :show/track      the recording the show is for, as rekordbox describes it:
-;;                  {:title :artist :duration-ms :isrc :master-id :signature
-;;                   :usb-path :file-size}, every key optional. Never a
-;;                  rekordbox track id (those change per stick)
-;; :show/anchor-ms  track time of show beat 0, in ms (default 0). With a
-;;                  :timeline/tc-start, tc-start - anchor-ms/1000 is the
-;;                  show's timecode slot; :nudge-alignment moves both
-;;
-;; normalize-timeline-cue never touches these keys.
-
-
 (defn- spans-end
-  "The last end of any take span on tracks, or m."
   ^double [^double m tracks]
   (reduce (fn [^double m t]
             (if (track-group? t)
@@ -743,18 +675,7 @@
   [cue]
   (or (:timeline/length cue) (content-end cue)))
 
-
-;; ============================================================
-;; Edits as data: apply-op
-;; ============================================================
-;;
-;; Every committed timeline edit is one {:op ...} map applied by apply-op, so
-;; there's one undo entry per edit with a meaningful label (op-label), and the
-;; edit rules live in one place. Ops on unknown ids leave the cue unchanged.
-
-
 (defn- update-items-by-id
-  "Apply f to each item (at any depth) whose :id is in ids."
   [items ids f]
   (mapv (fn [item]
           (let [item (if (contains? ids (:id item)) (f item) item)]
@@ -764,7 +685,6 @@
         items))
 
 (defn- remove-ids
-  "Remove items (at any depth) whose :id is in ids."
   [items ids]
   (into []
         (comp (remove #(contains? ids (:id %)))
@@ -780,8 +700,6 @@
     cue))
 
 (defn- clips-span
-  "[start end] covering the given clips (missing start = 0, missing length =
-   0), or nil for no clips."
   [clips]
   (when (seq clips)
     (let [start #(double (or (clip-start %) 0.0))]
@@ -789,16 +707,12 @@
        (apply max (map #(or (clip-end %) (start %)) clips))])))
 
 (defn- group-role
-  "A press's :role, or the role of the press that started a recorded clip;
-   nil for an item in no group (a hand-made clip, a recorded BLACKOUT)."
   [item]
   (if (= :press (:type item))
     (:role item)
     (get-in item [:recorded :role])))
 
 (defn- group-key
-  "What the items of one group share, or nil. -0.0 is 0.0 here, as == has
-   it, so the two start one group."
   [item]
   (when-let [role (group-role item)]
     (when-let [start (clip-start item)]
@@ -806,10 +720,6 @@
        (get-in item [:recorded :session]) (get-in item [:recorded :pass])])))
 
 (defn- fx-lane
-  "Where an FX group forms for item: :main on the main lane; on a take lane
-   the take's [:recorded :session] and :pass (takes-recorded, {[track-id
-   take-id] recorded}), so an item on a take that no pass made (a Kept, an
-   inserted or a duplicated take) or on another pass's take joins nothing."
   [item takes-recorded]
   (if-let [k (:take-id item)]
     (let [{:keys [session pass]} (get takes-recorded [(:track-id item) k])]
@@ -818,10 +728,6 @@
     :main))
 
 (defn- fx-key
-  "What an FX item and the press that switched its cell on share (04
-   §7.8), or nil: the role (an FX item's :flash when the held flash
-   switched it on, else :vibe, a vibe change's), the start, the session and
-   the pass, and the lane (fx-lane), on any track."
   [item takes-recorded]
   (let [role (case (:type item)
                :fx (if (= :flash (get-in item [:recorded :by])) :flash :vibe)
@@ -841,9 +747,6 @@
           [[track-id (:id take)] (:recorded take)])))
 
 (defn- grouped
-  "ids and every item's id that shares a key-fn key with one of theirs;
-   with kinds (a set of item :types), only a key that an item of each kind
-   holds forms a group."
   ([ids items key-fn] (grouped ids items key-fn nil))
   ([ids items key-fn kinds]
    (let [keys (into #{} (keep #(when (contains? ids (:id %)) (key-fn %))) items)
@@ -880,27 +783,13 @@
          (grouped items group-key)))))
 
 (defn- move-clips
-  "Move the top-level clips clip-ids by delta beats, or, given start, so
-   the anchor starts there: a start comes from what applies when the op
-   does, so the same op twice moves them once. A press moves with the
-   clips it started (with-partners, Q-T7), and in time an FX item with the
-   press that switched its cell on. With :to-track, a leaf, they land on
-   that track: on its take :to-take when it has one, else on its main
-   lane, with their press-and-clip partners; an FX group's other items
-   move in time with them on their own tracks."
   [cue {:keys [clip-ids delta start to-track to-take anchor-id]} snap-opts]
   (let [ids (with-partners (:items cue []) clip-ids (:tracks cue))
-        ;; What lands on :to-track: the given items and their press-and-clip
-        ;; partners (one track); an FX group's other items, on their own
-        ;; tracks, move in time only
         lands (grouped (set clip-ids) (:items cue []) group-key)
         clips (top-level-clips cue ids)]
     (if (empty? clips)
       cue
       (let [earliest (first (clips-span clips))
-            ;; Snap where the anchor (the dragged clip; default the earliest)
-            ;; lands, then move every clip by the same delta so their offsets
-            ;; are kept. The earliest clip stays at >= 0.
             anchor-start (or (some #(when (= anchor-id (:id %)) (double (or (clip-start %) 0.0))) clips)
                              earliest)
             target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
@@ -921,14 +810,7 @@
                             item))
                         items)))))))
 
-;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md)
-
 (defn- quantize-item
-  "item quantized by opts (quantize/quantize-span on its start and end):
-   moved when its start moves, its children with it, and trimmed when its
-   end does, so an edge that stays keeps its double. A negative
-   :timeline/offset puts where its light starts at start - offset: that
-   edge is quantized, and the whole clip moves with it."
   [item {:keys [ends? pass] :as opts}]
   (if (or (= :automation (:type item)) (nil? (clip-start item)))
     item
@@ -958,9 +840,6 @@
     (and (= 2 (count span)) s e (< (double s) (double e)))))
 
 (defn- quantize-clips
-  "The :quantize op: the top-level clip-ids and their groups quantized on
-   the op's own grid, never the editor's snap. With :pass only starts move,
-   at amount 1 (Record Quantization)."
   [cue {:keys [clip-ids grid amount starts? ends? pass]}]
   (let [opts (cond-> {:grid grid
                       :amount (quantize/clamp-amount amount)
@@ -977,8 +856,6 @@
                   (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) (or items []))))))))
 
 (defn- duplicate-clips
-  "Copies of the top-level clip-ids and their partners (with-partners),
-   right after their span."
   [cue {:keys [clip-ids]}]
   (let [clips (vec (top-level-clips cue (with-partners (:items cue []) clip-ids (:tracks cue))))]
     (if-let [[s e] (clips-span clips)]
@@ -1024,8 +901,6 @@
         [left (chains/deep-copy-item right)]))))
 
 (defn- touches?
-  "Is item in [a b): a mark when its start is, anything else when its
-   window meets it."
   [item a b]
   (let [s (double (or (clip-start item) 0.0))
         e (double (or (clip-end item) s))]
@@ -1034,9 +909,6 @@
       (and (< s (double b)) (> e (double a))))))
 
 (defn- cut-out
-  "The pieces of item outside [a b), in time: the first keeps its id, a
-   second (when the cut is inside it) gets fresh ids; none for a mark that
-   starts inside, or a sliver under min-clip-length."
   [item a b]
   (cond
     (not (touches? item a b)) [item]
@@ -1050,11 +922,6 @@
               right (conj (if left (chains/deep-copy-item right) right))))))
 
 (defn- bare
-  "x without what a copy may differ in from its source: :id at every
-   depth, and at the top its lane, source, timing and live fields. Only
-   :id keys are stripped, so this assumes no item refers to an inner id
-   of its own elsewhere (deep-copy-item would rename that reference too,
-   and it would then differ)."
   [x]
   (walk/postwalk #(if (map? %) (dissoc % :id) %)
                  (dissoc x :take-id :take/source :timeline/start :timeline/duration :timeline/offset
@@ -1079,19 +946,16 @@
             (= (bare cut) (bare copy)))))))
 
 (defn- lane-copy
-  "A fresh copy of item for take k's lane: no source."
   [item k]
   (-> (chains/deep-copy-item item) (assoc :take-id k) (dissoc :take/source)))
 
 (defn- main-copy
-  "A fresh copy of lane item on take k for the main lane, naming it."
   [item k]
   (-> (chains/deep-copy-item item)
       (dissoc :take-id)
       (assoc :take/source {:take-id k :item-id (:id item)})))
 
 (defn- update-takes
-  "cue with f applied to leaf track-id's :takes (a vector)."
   [cue track-id f]
   (update cue :tracks update-items-by-id #{track-id} #(assoc % :takes (f (vec (:takes % []))))))
 
@@ -1099,12 +963,6 @@
   (u/index-where #(= take-id (:id %)) takes))
 
 (defn- lay-down
-  "Take k's lane-items laid onto track-id's main lane over pieces (spans):
-   first the unbacked main-lane items there that keep? accepts are copied,
-   cut to the pieces, into a new Kept take just above k (C-3 step 5); then
-   the main lane is cut out of the pieces, and a copy of each lane item's
-   part in them goes in, naming it (step 6). before is the cue's items
-   before the edit, which say what is backed."
   [cue track-id k pieces lane-items keep? before]
   (let [main? #(and (= track-id (:track-id %)) (nil? (:take-id %)))
         in? (fn [item] (some (fn [[a b]] (touches? item a b)) pieces))
@@ -1207,7 +1065,6 @@
         (normalize-timeline-cue (lay-down cue track-id take-id pieces lane-items (constantly true) before))))))
 
 (defn- split-clips
-  "The :split-clips op: each top-level clip of clip-ids split at :at."
   [cue {:keys [clip-ids at]} snap-opts]
   (if-not (number? at)
     cue
@@ -1218,13 +1075,10 @@
                 (into [] (mapcat #(or (when (contains? ids (:id %)) (split-clip % at)) [%])) (or items [])))))))
 
 (defn- remove-lane-items
-  "cue without track-id's lane items on the takes take-ids accepts."
   [cue track-id take-ids]
   (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) (or items [])))))
 
 (defn- take-op
-  "The take edits (PR-T §8.11) on leaf track-id; cue itself for a folder,
-   an unknown track, or a take that isn't on it."
   [cue {:keys [op track-id take-id] :as o}]
   (let [track (when (leaf? cue track-id) (find-track (:tracks cue []) track-id))
         take (u/seek #(= take-id (:id %)) (:takes track))]
@@ -1334,15 +1188,11 @@
       cue)))
 
 (defn- set-target
-  "The item or track id (at any depth) with target, in normal form; none
-   (nil, [], :inherit) removes it, so it inherits."
   [items id target]
   (let [t (when-not (= :inherit target) (targets/normalize-target target))]
     (update-items-by-id items #{id} #(if (some? t) (assoc % :target t) (dissoc % :target)))))
 
 (defn- update-effects
-  "Apply f to the :effects vector of the op's target: the clip :clip-id
-   (any depth) or, without one, the track or folder :track-id."
   [cue {:keys [clip-id track-id]} f]
   (let [g #(update % :effects (fn [fx] (f (vec (or fx [])))))]
     (cond
@@ -1351,26 +1201,18 @@
       :else cue)))
 
 (defn- move-effect
-  "Move the top-level effect id to index `to` (clamped)."
   [effects id to]
   (if-let [i (u/index-where #(= id (:id %)) effects)]
     (u/insert-at (u/remove-at effects i) to (effects i))
     effects))
 
 (defn- insert-effect
-  "Insert fx at `index` (clamped); without an index, append."
   [effects index fx]
   (if (some? index)
     (u/insert-at effects index fx)
     (conj effects fx)))
 
 (defn- nudge-alignment
-  "Move the music under beat 0 by ms: :show/anchor-ms and, when set,
-   :timeline/tc-start shift by the same amount, so the slot
-   (tc-start - anchor-ms/1000) is kept. The nudge is clamped so neither
-   goes below 0; both then move by the clamped amount. A tc-start that isn't
-   a finite number is no timecode start (as shows/tc-start reads it), so it
-   is left as it is."
   [cue ms]
   (let [anchor (double (or (:show/anchor-ms cue) 0.0))
         tc (cue-timing/finite (:timeline/tc-start cue))
@@ -1389,8 +1231,6 @@
   (case op
     :move-clips (move-clips cue o snap-opts)
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    ;; A :length ends the clip that far from where it starts now, so a
-    ;; Length sent with a Start before a render keeps the length typed
     :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
                       #(trim-end % (if-some [length (:length o)]
                                      (+ (double (or (clip-start %) 0.0)) (double length))
@@ -1412,7 +1252,6 @@
                              (assoc :timeline/start (max 0.0 (snap (or (:start o) 0.0) snap-opts))
                                     :timeline/duration (or (:length o) default-clip-length)))]
                 (update cue :items (fnil conj []) clip))
-    ;; Effect ops target a clip (:clip-id) or a track or folder (:track-id)
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
@@ -1422,10 +1261,7 @@
     :set-effect-enabled (update-effects cue o #(update-items-by-id % #{(:effect-instance-id o)}
                                                                  (fn [fx] (assoc fx :enabled? (boolean (:enabled? o))))))
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
-    ;; A move off its lane, as :move-clips with :to-track and no :to-take
     :set-clip-track (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
-                      ;; The clip and its press-and-clip partners; an FX group's
-                      ;; other items keep their own tracks
                       (let [moved (grouped #{(:clip-id o)} (:items cue []) group-key)]
                         (update cue :items update-items-by-id moved
                                 #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
@@ -1463,7 +1299,6 @@
                  (assoc cue :timeline/chase (:source o))
                  (dissoc cue :timeline/chase))
     :nudge-alignment (nudge-alignment cue (:ms o))
-    ;; The show's own target, already in normal form; none clears it
     :set-cue-target (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target))
     cue))
 
@@ -1480,10 +1315,6 @@
     :duplicate-take :show-takes :set-track-input})
 
 (defn- within-end
-  "loop ending no later than end, which is at least min-clip-length: its
-   start kept and its end at end when that leaves min-clip-length of it,
-   unless moved? (its length kept, it slides back to end at end); else it
-   slides back, at most end long."
   [{:keys [start duration] :as lp} end moved?]
   (let [start (double start)
         duration (double duration)]
@@ -1554,21 +1385,9 @@
                new)))
 
 (def ^:private timing-keys
-  "The keys an op gives a time, a length or a tempo in (and :move-effect its
-   index, :to): each must be nil or a number (finite-numbers?). A new op's
-   timing key goes here, so text there is refused too. Only an op's
-   top-level values are checked: a timing number nested deeper needs the
-   op's own check, as :quantize's :pass :span has (valid-pass?) and
-   :add-take's :take :span (finite-span)."
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
 (defn- finite-numbers?
-  "Is every number at op's top level finite, and each of its timing-keys
-   nil or a number? A NaN or an infinity under any key, :index or :fps as
-   well as the timing-keys (and the times the performance-recording
-   plan's ops keep under keys of their own, :split-clips :at, :comp :end
-   and :quantize :grid), or text where a time belongs, would go into the
-   show as it is, or throw. No op has a non-finite number for a reason."
   [op]
   (and (every? (fn [v] (or (not (number? v)) (cue-timing/finite v))) (vals op))
        (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
@@ -1586,8 +1405,6 @@
    (if-not (finite-numbers? op)
      cue
      (let [cue' (apply-op* cue op (cond-> opts (false? (:snap? op)) (dissoc :snap)))]
-       ;; Ops that find nothing to change may still rebuild maps; return the
-       ;; original so callers can use identical? to detect no-ops
        (if (or (identical? cue' cue) (= cue' cue))
          cue
          (normalize-timeline-cue cue'))))))

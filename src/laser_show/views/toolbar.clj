@@ -11,10 +11,6 @@
             [laser-show.common.util :as u]
             [laser-show.views.components.text :as text]))
 
-
-;; Transport Controls
-
-
 (defn transport-button
   "A transport control button (play/stop/etc).
    Uses style-class for base styling, inline :style only for dynamic active state."
@@ -30,14 +26,10 @@
              :size 12}
    :style-class (if active? "transport-btn-active" "transport-btn")
    :tooltip {:fx/type :tooltip :text tooltip}
-   ;; Mouse-only, as the rest of the toolbar: a click leaves the focus where
-   ;; it was, so Space, R and Escape still reach the Transport menu
-   ;; (keyboard plan 03, D6 A)
    :focus-traversable false
    :on-action on-action})
 
 (defn- cues-text
-  "\"1 cue\", \"4 cues\"."
   [n]
   (text/count-text n "cue" "cues"))
 
@@ -63,10 +55,6 @@
                  :tooltip "Retrigger"
                  :on-action {:event/type :transport/retrigger}
                  :active? false}]}))
-
-
-;; Global Trigger Mode Selector
-
 
 (def trigger-mode-options
   "Options for global trigger mode dropdown."
@@ -104,12 +92,7 @@
                                             {:text (or (:name mode) "Default")})}
                  :on-value-changed {:event/type :timing/set-global-trigger-mode}}]}))
 
-
-;; BPM Controls
-
-
 (defn- parse-bpm
-  "The BPM typed into the field: a number above 0, or nil."
   [text]
   (cue-timing/tempo (parse-double (str/trim text))))
 
@@ -193,10 +176,6 @@
               {:fx/type beat-indicator}
               {:fx/type tap-tempo-button}]})
 
-
-;; Link Sync Controls
-
-
 (defn link-sync-button
   "Connect Carabiner while it isn't connected (one click, as Settings'
    Connect: :timing/carabiner-connect; disabled while that connect waits);
@@ -225,7 +204,6 @@
                                (not carabiner-connected?) :timing/carabiner-connect
                                link-enabled? :timing/toggle-link-sync
                                :else :timing/link-toggle)}}))
-
 
 (defn connection-indicator
   "Visual streaming status indicator (a style class per state): green only
@@ -314,8 +292,6 @@
                                             :idn/stop-multi-streaming
                                             :idn/start-multi-streaming)}}])}))
 
-
-
 (defn toolbar
   "Main toolbar component."
   [{:keys [fx/context]}]
@@ -328,7 +304,7 @@
               {:fx/type bpm-controls}
               {:fx/type link-sync-button}
               {:fx/type :separator :orientation :vertical}
-              {:fx/type :region :h-box/hgrow :always} ;; Spacer
+              {:fx/type :region :h-box/hgrow :always}
               {:fx/type output-held-chip}
               {:fx/type low-fps-chip}
               {:fx/type connection-status}]})

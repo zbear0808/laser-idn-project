@@ -12,11 +12,9 @@
             [laser-show.state.rig-file :as rig-file]))
 
 (def ^:private rig-path
-  "Never written: the effects are only looked at."
   (str (System/getProperty "java.io.tmpdir") "/rig-autosave-test/rig.edn"))
 
 (defn- rigged
-  "A saved show on a rig of two lasers, Laser L in Graphics, with a rig file."
   []
   (-> (domains/build-initial-state)
       (assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :port 7255 :enabled? true :zone-groups [:graphics]
@@ -31,7 +29,6 @@
   (events/handle-event-pipeline (assoc event :state state :time 1000)))
 
 (defn- run
-  "The effects of event, and of what it dispatches inline, the last ones."
   [state event]
   (let [effects (handle state event)]
     (if-let [next-event (:dispatch effects)]
@@ -136,23 +133,13 @@
     (is (= {:text "Your rig file couldn't be read." :level :warning} (dissoc (get-in effects [:state :ui :notice]) :id)))
     (is (= {:state (rigged)} (handle (rigged) {:event/type :rig/startup-notice})) "called bare: nothing")))
 
-
-;; A group only the rig defines comes back with its last member (reactivity
-;; plan 23): its definition goes with the undo step that can bring the
-;; membership back
-
 (def ^:private balcony
-  "A: the rig's copy's definition of a group the open show doesn't define."
   {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
 
 (def ^:private balcony-b
-  "B: a show's group with the same id and name."
   {:id :group-balcony :name "Balcony" :description "Show" :color "#CC4400"})
 
 (defn- balcony-rig
-  "A saved show that doesn't define Balcony, on a rig whose one laser, :p
-   (off), is in it: the rig's copy knows A. The rig file is at path (nil:
-   none), read only with :read-only? true."
   ([] (balcony-rig rig-path))
   ([path & {:keys [read-only?]}]
    (-> (domains/build-initial-state)
@@ -167,7 +154,6 @@
 (defn- stacks [state] [(count (get-in state [:history :undo-stack])) (count (get-in state [:history :redo-stack]))])
 
 (defn- steps
-  "The effects of each event, each on the state the one before left."
   [state events]
   (rest (reductions (fn [effects event] (handle (:state effects) event)) {:state state} events)))
 
@@ -241,7 +227,6 @@
   (let [live (-> (balcony-rig)
                  (update-in [:projectors :p] assoc :enabled? true :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
                  (assoc-in [:backend :streaming :running?] true))
-        ;; One step: a press narrowed Balcony L's area and took it out of Balcony
         edited (:state (last (steps live [{:event/type :history/begin-transaction :label "Edit" :history/gesture-id press}
                                           {:event/type :projectors/drag-safety :projector-id :p :path [:limit]
                                            :coordinates {0 -0.3} :history/gesture-id press}
@@ -261,8 +246,6 @@
         (is (= {:group-balcony balcony} (get-in (write allowed) [:doc :zone-groups])))))))
 
 (def ^:private upstairs
-  "Another group only the rig defines, named Balcony too, with an id of its
-   own."
   {:id :group-balcony-2 :name "Balcony" :description "Upstairs" :color "#88AA22"})
 
 (deftest same-id-show-edit-restores-the-old-rig-definition-test
@@ -297,8 +280,6 @@
         (is (= {:group-balcony balcony} (copy (:state added))))))))
 
 (defn- incoming-zip
-  "What Open reads of a show made on another rig: its laser (off), order and
-   calibration aren't this rig's; groups go into its show's."
   [groups]
   (persistent/project-files
    (-> (domains/build-initial-state)

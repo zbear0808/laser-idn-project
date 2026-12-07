@@ -26,10 +26,6 @@
             [laser-show.state.serialization :as ser]
             [laser-show.animation.modulation :as mod]))
 
-
-;; Clipboard Types
-
-
 (def clipboard-types
   "The types copy writes; a clip of any other type is read as nothing."
   #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid})
@@ -38,13 +34,7 @@
   [type]
   (contains? clipboard-types type))
 
-
-;; Effects as copy keeps them
-
-
 (defn- serialize-effect-params
-  "Convert effect params to pure data configs for serialization.
-   Params should already be config maps - this just ensures they're serializable."
   [params]
   (when params
     (update-vals params
@@ -56,9 +46,6 @@
                      :else v)))))
 
 (defn- serialize-effect-chain
-  "Serialize an effect chain for clipboard.
-   Each effect in the chain has its params serialized, inside groups too; a
-   map without :params (a group) gets none."
   [effects]
   (when effects
     (mapv (fn [effect]
@@ -66,11 +53,6 @@
               (contains? effect :params) (update :params serialize-effect-params)
               (vector? (:items effect)) (update :items serialize-effect-chain)))
           effects)))
-
-
-;; Clips: what copy puts in [:ui :clipboard], its text on the OS
-;; clipboard, and which target takes which clip
-
 
 (def max-system-text-length
   "The longest OS clipboard text read as a clip. A 300-clip timeline cell is
@@ -148,10 +130,6 @@
        (cue-chains/timeline-cue? (:data clip))))
 
 (defn- untimed
-  "items without the keys that place an item on a timeline (:timeline/start,
-   :timeline/duration, :track-id), so pasted into a plain cue they can't make
-   it an inferred timeline. Only the top-level items: a group's own items
-   never carry them."
   [items]
   (mapv #(dissoc % :timeline/start :timeline/duration :track-id) items))
 

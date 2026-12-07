@@ -94,21 +94,18 @@
    "key" [[1 "Fm"] [2 "Am"] [3 "C#m"] [4 "Gm"]]})
 
 (def ^:private playlists
-  ;; id seq name attribute parent
   [[3 1 "Gigs" 1 0]
    [12 1 "Friday" 0 3]
    [13 2 "Saturday" 0 3]
    [14 2 "Warm up" 0 0]])
 
 (def ^:private playlist-content
-  ;; playlist content seq; Friday's rows are out of order on purpose
   [[12 2 3] [12 1 1] [12 3 2]
    [13 3 1] [13 5 2]
    [14 4 1] [14 6 2] [14 7 3]])
 
 (def ^:private histories [[1 1 "HISTORY 001" 0 0] [2 2 "HISTORY 002" 0 0]])
 (def ^:private history-content [[1 2 1] [1 1 2] [2 5 1]])
-
 
 (defn- connect ^Connection [^File file ^String key]
   (.createConnection (.build (.withKey (SQLiteMCSqlCipherConfig/getV4Defaults) key))

@@ -33,19 +33,14 @@
 
 (set! *warn-on-reflection* true)
 
-
 (defn- blank->nil [s]
   (when-not (str/blank? s) s))
 
 (defn- parse-num
-  "A number attribute as a finite double, or nil (\"NaN\" and \"Infinity\"
-   parse, so they are refused here). Accepts a decimal comma."
   [s]
   (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double cue-timing/finite))
 
 (defn- ->long
-  "d (a double) as a long, its fraction dropped, or nil past the long
-   range, where (long d) throws."
   [d]
   (when (<= (double Long/MIN_VALUE) (double d) (double Long/MAX_VALUE))
     (long d)))
@@ -55,10 +50,6 @@
 
 (defn- seconds->ms [s]
   (Math/round (* 1000.0 (double s))))
-
-
-;; ---------------------------------------------------------------------------
-;; Location
 
 (defn location->path
   "The file path of a TRACK Location URL, percent-decoded as UTF-8:
@@ -78,12 +69,7 @@
 (defn- track-key [path]
   (str "x:" path))
 
-
-;; ---------------------------------------------------------------------------
-;; Beat grid
-
 (defn- beats-per-bar
-  "The numerator of a Metro like \"4/4\"; 4 when missing or odd."
   [metro]
   (let [n (some-> metro (str/split #"/") first parse-int)]
     (if (and n (pos? n)) n 4)))
@@ -115,10 +101,6 @@
    :metro (attrs "Metro")
    :battito (parse-int (attrs "Battito"))})
 
-
-;; ---------------------------------------------------------------------------
-;; Parsing
-
 (defn- input-factory ^XMLInputFactory []
   (doto (XMLInputFactory/newInstance)
     (.setProperty XMLInputFactory/SUPPORT_DTD false)
@@ -130,13 +112,10 @@
         (range (.getAttributeCount r))))
 
 (defn- push-to-top
-  "Conj x onto key k of the innermost open NODE."
   [nodes k x]
   (update-in nodes [(dec (count nodes)) k] conj x))
 
 (defn- parse-events
-  "Walks the document once. Returns {:tracks [{:attrs :tempos}] :roots [node]},
-   a node being {:attrs :keys [Key …] :children [node …]}."
   [^XMLStreamReader r]
   (loop [stack [] acc {:tracks [] :roots []} track nil nodes []]
     (if-not (.hasNext r)
@@ -190,7 +169,6 @@
           :else (recur stack acc track nodes))))))
 
 (defn- library-track
-  "[key track] for a COLLECTION TRACK, or nil when it has no Location."
   [{:keys [attrs tempos]}]
   (when-let [path (location->path (attrs "Location"))]
     [(track-key path)
@@ -210,8 +188,6 @@
       :anlz nil}]))
 
 (defn- playlist-tree
-  "The PLAYLISTS NODE tree below ROOT, with ids in document order and each
-   TRACK Key resolved to a track key. Keys that match no track are dropped."
   [roots tracks id->key]
   (let [next-id (volatile! 0)
         resolve-key (fn [key-type k]

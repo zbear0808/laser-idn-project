@@ -5,7 +5,6 @@
             [laser-show.reflection-check :as check]))
 
 (defn- warning
-  "A reflection warning about file at line, as -main finds it: [line kind file]."
   [file line]
   (re-matches check/warning
               (str "Reflection warning, " file ":" line ":5 - call to method x can't be resolved (target class is unknown).")))

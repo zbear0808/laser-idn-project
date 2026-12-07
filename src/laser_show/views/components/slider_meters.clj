@@ -42,7 +42,6 @@
       (.setText text (meter-text label value wired? (get-in snapshot [:automation slot]))))))
 
 (defn- meter
-  "One fader's meter (props: :slot)."
   [{:keys [fx/context slot]}]
   (let [{:keys [wired?] :as data} (fx/sub-ctx context subs/vibe-meter slot)
         id (str "vibe-meter-" (name slot))]

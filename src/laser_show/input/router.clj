@@ -13,8 +13,6 @@
             [laser-show.input.events :as events]
             [laser-show.input.store :as store]))
 
-;; Continuous Input Store Integration
-
 (defn set-continuous-value!
   "Sets a continuous input value in the fast store."
   [source-key value]
@@ -37,24 +35,15 @@
   []
   (store/clear-continuous-values!))
 
-
-
-;; Router State
-
-
 (defonce !router-state
-  (atom {:handlers {}           ; Map of handler-id -> {:pattern handler-fn}
-         :global-handlers {}    ; Handlers that receive all events
-         :learn-listener nil    ; The learn attempt listening now: {:learn-id :binding? :offer}, input.learn's
-         :enabled? true          ; Global enable/disable
-         :event-log []          ; Recent events for debugging
-         :log-enabled false     ; Whether to log events
-         :log-errors true       ; Whether to log handler errors
-         :max-log-size 100}))   ; Max events to keep in log
-
-
-;; Handler Registration
-
+  (atom {:handlers {}
+         :global-handlers {}
+         :learn-listener nil
+         :enabled? true
+         :event-log []
+         :log-enabled false
+         :log-errors true
+         :max-log-size 100}))
 
 (defn register-handler!
   "Registers a handler function for events matching a pattern.
@@ -93,10 +82,6 @@
   []
   (swap! !router-state assoc :handlers {} :global-handlers {}))
 
-
-;; The learn slot (reactivity plan 24)
-
-
 (defn replace-learn-listener!
   "Put next-listener ({:learn-id :binding? :offer}, or nil for none) in the
    learn slot, only if the attempt in it now is expected-id's (nil: the
@@ -114,12 +99,7 @@
   []
   (:learn-id (:learn-listener @!router-state)))
 
-
-;; Event Dispatch
-
-
 (defn- log-event!
-  "Adds event to the event log if logging is enabled."
   [event]
   (when (:log-enabled @!router-state)
     (swap! !router-state 
@@ -132,10 +112,6 @@
                         new-log)))))))
 
 (defn- offered
-  "event, after the learn listener of the snapshot (if any) was offered it:
-   a press marked :learn-only? while that listener's attempt binds a
-   control, whether or not it took the press, and whatever happens to the
-   attempt meanwhile."
   [{:keys [learn-listener log-errors]} event]
   (if-let [{:keys [offer binding?]} learn-listener]
     (do (try
@@ -158,7 +134,6 @@
     (when (and event (:enabled? state))
       (log-event! event)
       (let [routed (offered state event)]
-        ;; Call global handlers first
         (doseq [[_id handler-fn] (:global-handlers state)]
           (try
             (handler-fn routed)
@@ -166,7 +141,6 @@
               (when log-errors?
                 (log/error "Error in global handler:" (.getMessage e))))))
 
-        ;; Call pattern-matched handlers
         (doseq [[_id {:keys [pattern handler]}] (:handlers state)]
           (when (events/matches? routed pattern)
             (try
@@ -182,10 +156,6 @@
   (doseq [event events]
     (dispatch! event)))
 
-
-;; Router Control
-
-
 (defn enable!
   "Enables event routing."
   []
@@ -195,12 +165,6 @@
   "Disables event routing (events will be ignored)."
   []
   (swap! !router-state assoc :enabled? false))
-
-
-
-
-;; Event Logging / Debugging
-
 
 (defn enable-logging!
   "Enables event logging for debugging."
@@ -231,10 +195,6 @@
   "Clears the event log."
   []
   (swap! !router-state assoc :event-log []))
-
-
-;; Convenience Macros and Functions
-
 
 (defn on-note!
   "Registers a handler for note-on events on a specific channel/note.
@@ -267,10 +227,6 @@
   [handler-id source handler-fn]
   (let [pattern (if source {:source source} {})]
     (register-handler! handler-id pattern handler-fn)))
-
-
-;; Handler Info
-
 
 (defn list-handlers
   "Returns a list of all registered handler IDs and their patterns."

@@ -4,7 +4,6 @@
             [laser-show.test-support.walk :as walk]))
 
 (defn- needs-3-then-7
-  "A replay that fails at the step where a 7 comes after a 3."
   [steps]
   (some (fn [i] (when (and (= 7 (nth steps i)) (some #{3} (take i steps))) {:step i :problem "3 then 7"}))
         (range (count steps))))

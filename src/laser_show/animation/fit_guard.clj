@@ -27,9 +27,6 @@
   {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5})
 
 (defn- clamped
-  "v clamped to lo-hi, or default unless v is a finite number. v keeps its
-   type (a file's 30 stays a long), so it is compared with compare, as min
-   and max compare, and a tie keeps v."
   [v lo hi default]
   (if (and (number? v) (Double/isFinite (double v)))
     (let [m (if (neg? (compare hi v)) hi v)]
@@ -63,9 +60,6 @@
      :dim? (flag :dim?)
      :dim-floor (double (clamped (:dim-floor fit) 0.2 1.0 (:dim-floor defaults)))}))
 
-
-;; The budget
-
 (defn budget
   "The most points a frame can have and still draw at min-fps at scan-rate:
    ⌊scan-rate / min-fps⌋, the floor, so a frame thinned to it reaches the
@@ -80,15 +74,11 @@
   (max (long budget)
        (long (Math/ceil (- (* (double (:point-floor settings)) (double n)) 1e-9)))))
 
-
-;; What thinning keeps
-
 (defn- lit? [p] (not (t/blanked? p)))
 
 (def ^:private ^:const same-place 1e-6)
 
 (def ^:private ^:const corner-cos
-  "A turn of more than 45°: the directions in and out have a·b < cos 45°·|a||b|."
   0.7071)
 
 (defn- same-place? [p q]
@@ -104,10 +94,6 @@
        (* corner-cos (Math/sqrt (+ (* ax ax) (* ay ay))) (Math/sqrt (+ (* bx bx) (* by by)))))))
 
 (defn- scan
-  "One pass over frame, a vector, in order: [lit kept], boolean arrays of
-   which points are lit and which thinning must keep (keep-mask). Each
-   point is read once with its neighbours, in one pass of the frame's
-   iterator, so a frame of thousands of points is one walk of its tree."
   [frame]
   (let [n (count frame)
         lit (boolean-array n)
@@ -147,11 +133,6 @@
   (second (scan (vec frame))))
 
 (defn- removable-runs
-  "The indexes of the points thinning may take (lit, and not kept), in
-   frame order: [idx ends]. idx holds them all; ends[r] is the exclusive
-   end in idx of the r-th lit run that has a removable point, so that run's
-   indexes are idx from ends[r-1] (0 for the first) to ends[r]. Primitive
-   arrays: a frame over its budget can have thousands of them."
   [^booleans lit ^booleans kept]
   (let [n (alength lit)
         idx (int-array n)
@@ -170,8 +151,6 @@
             (recur (inc i) m runs start)))))))
 
 (defn- shares
-  "k shared among runs in proportion to counts, by largest remainder (ties
-   in frame order)."
   [k counts]
   (let [k (long k)
         total (long (reduce + counts))
@@ -230,9 +209,6 @@
                 [(nth p 0) (nth p 1) r g b]
                 (assoc p 2 r 3 g 4 b))))
           frame)))
-
-
-;; The guard
 
 (defn guard
   "Spec §8 on one laser's frame at scan-rate (pts/s) with settings
@@ -300,17 +276,10 @@
   [record]
   (assoc record :effect-points (:points record)))
 
-
-;; The record over time
-
 (def ^:private ^:const alpha
-  "The weight of the newest frame: about 10 frames' worth, as the draw rate
-   is smoothed (backend/streaming_engine.clj update-stats)."
   0.1)
 
 (def ^:private ^:const low-margin
-  "Once low, a laser is low until its averaged fps is this much above its
-   minimum (S-6)."
   1.0)
 
 (defn smooth

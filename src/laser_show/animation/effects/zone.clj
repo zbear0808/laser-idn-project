@@ -25,10 +25,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-;; Zone Selection
-
-
 (defn evaluate-zone
   "Get which zone group is selected from effect params.
    
@@ -39,15 +35,7 @@
   [params]
   (:target-zone params :all))
 
-
-;; Zone Selector Effect
-
-
 (defn- no-point-xf
-  "clojure.core/identity, a transducer that adds no step: a zone-stage
-   effect moves frames between places, or picks the map, and a Zone
-   Selector never changed frame data (nothing reads its :target-zone any
-   more); none touches a point."
   [_time-ms _bpm _params _ctx]
   identity)
 
@@ -63,10 +51,6 @@
                 :default :all}]
   :ui-hints {:renderer :zone-selector}
   :apply-transducer no-point-xf})
-
-
-;; Zone pattern and Map cycle (zones plan Z5)
-
 
 (effects/register-effect!
  {:id :zone-pattern

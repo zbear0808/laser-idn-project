@@ -62,8 +62,6 @@
   [state config {:keys [effect-path defaults-map]}]
   (effect-params/reset-params state (params-path config effect-path) defaults-map))
 
-;; Parameter Update Handlers
-
 (defn set-clamp-after [state {:keys [items-path]} {:keys [effect-path effect-instance-id value]}]
   (let [path (into items-path effect-path)
         effect (get-in state path)]
@@ -114,9 +112,6 @@
     state))
 
 (defn- item-parameters
-  "The parameter definitions of item: an effect's, the effect registry's for
-   its :effect-id; a cue item's or a clip's, its preset's (:preset-id);
-   nil for anything else."
   [item]
   (cond
     (:effect-id item) (:parameters (effects/get-effect (:effect-id item)))
@@ -202,10 +197,6 @@
   (if-let [path (chain-helpers/resolve-effect-instance-path state event)]
     (write-color state config path (color-value event))
     state))
-
-
-;; UI Mode Operations
-
 
 (defn ui-mode-key
   "The key an effect's UI modes are kept under in its editor's :ui-modes

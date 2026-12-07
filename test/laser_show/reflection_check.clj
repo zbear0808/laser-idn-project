@@ -41,8 +41,6 @@
           n)))
 
 (defn- load-all
-  "Requires each namespace with *warn-on-reflection* on: {:lines, the
-   compiler's warnings, :failed [[ns exception] …]}."
   [nses]
   (let [err (java.io.StringWriter.)
         failed (binding [*warn-on-reflection* true
@@ -51,12 +49,10 @@
     {:lines (distinct (str/split-lines (str err))) :failed failed}))
 
 (defn- ns-file
-  "The resource path of namespace ns's source, as warnings name it."
   [ns]
   (str (-> (name ns) (str/replace "-" "_") (str/replace "." "/")) ".clj"))
 
 (defn- report
-  "What failed, as lines to print."
   [found failed base]
   (let [hot? #(re-matches hot %)
         counted (remove (fn [[_ kind file]] (or (hot? file) (= kind "Boxed math"))) found)

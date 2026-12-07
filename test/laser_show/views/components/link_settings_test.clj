@@ -8,13 +8,11 @@
             [laser-show.views.components.link-settings :as link-settings]))
 
 (defn- card
-  "The Link card for app state with [:backend :link] merged with link."
   [link]
   (link-settings/link-settings-section
    {:fx/context (fx/create-context (update-in (domains/build-initial-state) [:backend :link] merge link))}))
 
 (defn- node
-  "The description in desc whose :id is id."
   [desc id]
   (first (filter #(and (map? %) (= id (:id %))) (tree-seq coll? seq desc))))
 

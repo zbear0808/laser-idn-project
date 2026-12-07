@@ -31,23 +31,7 @@
   (:import [javafx.scene.control ButtonBase]
            [javafx.scene.input DragEvent MouseEvent TransferMode]))
 
-
-;; Item Button (data-driven, no function props)
-
-
 (defn- item-button
-  "Render a single item button.
-   
-   Props:
-   - :item - The item data map
-   - :item-name-key - Key to get display name (default :name)
-   - :item-id-key - Key to get item ID (default :id)
-   - :event-template - Base event map to merge :item-id into: the click
-     sends the item's id alone, and its handler reads the definition when it
-     runs (reactivity plan 17)
-   - :style-class - CSS class for button (default: \"bank-item-btn\")
-   - :drag-kind - :preset or :effect makes the button a drag source too
-                  (a :bank-item drag, see drag-drop-cell); nil: click only"
   [{:keys [item item-name-key item-id-key event-template style-class drag-kind]}]
   (let [name-key (or item-name-key :name)
         id-key (or item-id-key :id)
@@ -63,16 +47,10 @@
                                                  {:kind drag-kind :id item-id :category (:category item)}
                                                  [TransferMode/COPY])
                                  (.consume e))
-             ;; startDragAndDrop can leave the button armed (pressed look,
-             ;; and the next release would fire it)
              :on-drag-done (fn [^DragEvent e]
                              (dd/end-drag! (.getSource e))
                              (.disarm ^ButtonBase (.getSource e))
                              (.consume e))))))
-
-
-;; Tabbed Bank Component
-
 
 (defn tabbed-bank
   "Generic tabbed item bank with DATA-DRIVEN configuration.
@@ -110,7 +88,6 @@
           item-event-template item-name-key item-id-key button-style-class
           drag-kind empty-text hgap vgap padding fill? hint hint-id]}]
   (let [active (or active-tab (:id (first tab-definitions)))
-        ;; Get items either directly or from category map
         display-items (or items
                          (get items-by-category active)
                          [])
@@ -121,7 +98,6 @@
         empty-msg (or empty-text "No items")
         name-key (or item-name-key :name)
         id-key (or item-id-key :id)
-        ;; Use theme colors
         bg-color (::theme/bg-primary theme/theme)]
     {:fx/type :v-box
      :pref-height (if fill? -1.0 h)

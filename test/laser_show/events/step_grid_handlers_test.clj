@@ -23,7 +23,6 @@
             [laser-show.views.components.step-grid :as grid-view]))
 
 (defn- fresh
-  "A new show, its starter cues and effects, saved, at 120 BPM."
   []
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
@@ -32,13 +31,10 @@
       (history/mark-clean)))
 
 (defn- handle
-  "The pipeline's effects for event on state, at its :time (1000 unless it
-   says)."
   [state event]
   (events/handle-event-pipeline (assoc event :state state :time (or (:time event) 1000))))
 
 (defn- run
-  "state after event through the pipeline, and what it dispatches."
   [state event]
   (let [effects (handle state event)
         s (or (:state effects) state)]
@@ -57,15 +53,12 @@
 (def ^:private cell-target {:domain :effect-chains :entity-key [2 1] :effect-instance-id cell-grid-id})
 
 (defn- grid-pattern
-  "A step grid over A, B, C with steps, as an instance."
   [steps & {:as more}]
   (-> (zp/preset-instance :steps :cue)
       (assoc :id cue-grid-id)
       (update :params merge {:zones [A B C] :steps steps} more)))
 
 (defn- with-grids
-  "fresh, with a grid on the cue at A1 and one in the effects cell B3 ([2 1]),
-   saved."
   ([] (with-grids [[] [] [] []]))
   ([steps]
    (-> (fresh)
@@ -74,27 +67,18 @@
        (history/mark-clean))))
 
 (def ^:private session
-  "The window's session (:editor-id) open opens it in."
   #uuid "00000000-0000-0000-0000-0000000016f0")
 
 (defn- open
-  "state with the step grid window open on target, as its openers ask, in
-   session (or the one given)."
   ([state target] (open state target session))
   ([state target editor-id]
    (run state {:event/type :step-grid/open :target target :editor-id editor-id})))
-
-;; Presses (reactivity plan 16): each has its own id, which its start, its
-;; drags and its end carry, as the grid body sends them
 
 (def ^:private g1 #uuid "00000000-0000-0000-0000-0000000016f1")
 (def ^:private g2 #uuid "00000000-0000-0000-0000-0000000016f2")
 (def ^:private g3 #uuid "00000000-0000-0000-0000-0000000016f3")
 
 (defn- stroke
-  "Press id's event of type on target's grid in session (or :editor-id
-   given): :step-grid/paint-start or :paint on [row step], :paint-end with
-   no cell."
   ([type target id] {:event/type type :editor-id session :target target :history/gesture-id id})
   ([type target id [row step]] (assoc (stroke type target id) :row row :step step)))
 
@@ -103,14 +87,12 @@
 (defn- release [state target id] (run state (stroke :step-grid/paint-end target id)))
 
 (defn- owner-items
-  "The patterns of target's cell: a cue's :zone-patterns, a cell's :items."
   [state {:keys [domain entity-key]}]
   (get-in state (if (= :cue-zone-patterns domain)
                   [:chains :cue-chains entity-key :zone-patterns]
                   [:chains :effect-chains entity-key :items])))
 
 (defn- instance-at
-  "target's instance, by its id, wherever it is in its cell."
   [state {:keys [effect-instance-id] :as target}]
   (let [items (vec (owner-items state target))]
     (some->> (chains/find-path-by-id items effect-instance-id) (chains/get-item-at-path items))))
@@ -122,9 +104,6 @@
 (defn- undo-depth [state] (count (get-in state [:history :undo-stack])))
 
 (defn- undo-label [state] (history/undo-label (:history state)))
-
-
-;; One click, one key: one undo step (08 invariant 1)
 
 (deftest toggle-is-one-undo-step-test
   (let [s0 (open (with-grids) cue-target)
@@ -183,9 +162,6 @@
       (is (= {} (handle s0 (dissoc (stroke :step-grid/paint-start cue-target g1 [0 1]) :history/gesture-id))))
       (is (= {} (handle s0 (assoc (stroke :step-grid/paint-start cue-target g1 [0 1]) :editor-id (random-uuid))))))))
 
-
-;; A cue's pattern and a cell's alike
-
 (deftest edits-reach-a-cue-pattern-and-a-cell-pattern-test
   (doseq [target [cue-target cell-target]]
     (testing (str (:domain target))
@@ -214,9 +190,6 @@
     (is (= [[A B] [A B C] [A C] []] (steps-at (edit {:event/type :step-grid/fill-step :step 1}) cue-target)) "Light every row")
     (doseq [s [(edit {:event/type :step-grid/remove-row :row A}) (edit {:event/type :step-grid/fill-step :step 1})]]
       (is (= "Edit Step Grid" (undo-label s))))))
-
-
-;; Keyframes (08 invariant 9)
 
 (deftest keyframed-pattern-is-not-edited-test
   (let [s0 (-> (with-grids [[A] [] [B] []])
@@ -247,9 +220,6 @@
             s (run s1 {:event/type :step-grid/open :target target})]
         (is (= :chase (:style (params-at s target))))
         (is (true? (get-in s [:ui :dialogs :step-grid-editor :open?])) "the window opens all the same")))))
-
-
-;; Opening the window
 
 (deftest open-makes-a-grid-from-the-pattern-test
   (let [alt-id #uuid "00000000-0000-0000-0000-0000000006d4"
@@ -344,9 +314,6 @@
             (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])) why)
             (is (= (:chains s1) (:chains s)) why)))))))
 
-
-;; Starting points, copy and paste
-
 (deftest step-grid-on-a-show-pattern-test
   (let [u #uuid "6f1c0000-0000-0000-0000-000000000001"
         s0 (-> (fresh) (assoc-in [:chains :shows u] {:editor-type :timeline :items []}) (history/mark-clean))
@@ -401,8 +368,6 @@
         "nothing copied: nothing pasted")))
 
 (deftest step-grid-paste-with-an-empty-slot-asks-for-the-system-clipboard-test
-  ;; Keyboard plan Step 4a (D8 A): with nothing copied in this app, Paste
-  ;; reads the OS clipboard first, then pastes the grid it found
   (let [s0 (-> (with-grids) (assoc-in [:ui :clipboard] nil) (open cue-target))
         effects (handle s0 {:event/type :step-grid/paste :target cue-target})]
     (is (= {:clipboard/read {:then {:event/type :step-grid/paste :target cue-target}}}
@@ -427,9 +392,6 @@
     (is (= 0 (undo-depth s)))
     (is (nil? (get-in s [:ui :notice])) "the Paste button was off: no notice")))
 
-
-;; The cursor
-
 (deftest cursor-moves-and-stays-in-the-grid-test
   (let [s0 (run (with-grids) {:event/type :step-grid/open :target cue-target})
         at #(get-in % [:ui :dialogs :step-grid-editor :cursor])
@@ -450,10 +412,6 @@
       (let [s (-> s0 (move [0 3]) (run {:event/type :step-grid/set-length :target cue-target :n 2}))]
         (is (= [0 1] (at s)))))))
 
-
-;; The window keeps its pattern (reactivity plan 05): it follows the
-;; pattern's id, never the place it had in its cell
-
 (def ^:private P #uuid "00000000-0000-0000-0000-0000000005a1")
 (def ^:private Q #uuid "00000000-0000-0000-0000-0000000005b2")
 (def ^:private G #uuid "00000000-0000-0000-0000-0000000005c3")
@@ -461,14 +419,10 @@
 (defn- cell-key [domain] (if (= :cue-zone-patterns domain) [0 0] [2 1]))
 
 (defn- target-of
-  "The window's target on the pattern id in domain's cell: the cue A1's
-   patterns, or the effects cell B3's items."
   [domain id]
   {:domain domain :entity-key (cell-key domain) :effect-instance-id id})
 
 (defn- two-grids
-  "fresh, saved, with grids P and Q over A, B, C, in that order, among
-   domain's patterns: the cue A1's, or the effects cell B3's."
   [domain p-steps q-steps]
   (let [items [(assoc (grid-pattern p-steps) :id P) (assoc (grid-pattern q-steps) :id Q)]]
     (-> (fresh)
@@ -478,22 +432,16 @@
         (history/mark-clean))))
 
 (defn- set-items
-  "What the effects list or the pattern list sends when it reorders,
-   groups or removes: domain's cell's items, all of them."
   [state domain items]
   (run state {:event/type :chain/set-items :domain domain :entity-key (cell-key domain) :items items}))
 
 (defn- rate-control
-  "The Rate control in the window's real toolbar (views.components.step-grid)
-   on target: its :param-spec and the templates its edits are built from,
-   :on-change-event and :modulator-event-base."
   [state target]
   (let [ctx (fx/create-context state state-core/cache-factory)
         desc (grid-view/toolbar {:fx/context ctx :target target :grid (fx/sub-ctx ctx subs/step-grid target)})]
     (some #(when (and (map? %) (= :rate (:param-key %))) %) (tree-seq coll? seq desc))))
 
 (defn- rate-edit
-  "What the window's Rate slider sends for value (its static change)."
   [state target value]
   (assoc (:on-change-event (rate-control state target)) :param-key :rate :fx/event value))
 
@@ -669,15 +617,9 @@
         (is (not (contains? effects :clipboard/read)))
         (is (= retargeted (or (:state effects) retargeted)))))))
 
-
-;; A press's step ends with the press (reactivity plan 16)
-
 (def ^:private modulated-id #uuid "00000000-0000-0000-0000-0000000016f9")
 
 (defn- with-keyframed-amount
-  "state with an Intensity in the effects cell F4 ([5 3]) whose amount has an
-   inactive modulator while its keyframes are on: what 7b320b3's Modulate
-   switches in one edit (history-handlers-test's fixture)."
   [state]
   (assoc-in state [:chains :effect-chains [5 3]]
             {:active? false
@@ -799,8 +741,6 @@
             (is (= q (instance-at (run changed sample) q-target)) why)))))))
 
 (deftest editor-target-and-gesture-undo-integration-test
-  ;; 00-overview's "05 editor -> 16 history" check: open A, reorder it,
-  ;; paint, close before the mouse-up, receive clock beats, then edit B
   (let [a (target-of :effect-chains P)
         b (target-of :effect-chains Q)
         s0 (open (two-grids :effect-chains [[] [] []] [[] [] []]) a)

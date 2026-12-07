@@ -24,13 +24,9 @@
             [laser-show.views.root :as root])
   (:import [javafx.scene.control Label]))
 
-;; app/create-app makes the JVM's live app instance: retire it, as
-;; app/stop! does
 (use-fixtures :each (fn [f] (try (f) (finally (events/retire!)))))
 
 (defn- with-dev-property
-  "Run f with the laser-show.dev system property set to value (nil clears it),
-   then restore it."
   [value f]
   (let [old (System/getProperty "laser-show.dev")]
     (if value
@@ -42,12 +38,6 @@
                     (System/clearProperty "laser-show.dev"))))))
 
 (defn- built-app
-  "Run app/create-app on ctx-atom with cljfx making its renderer and handler
-   as usual, but without mounting: {:app what create-app returned,
-   :renderers [{:args the options fx/create-renderer got, :renderer what it
-   made}], :mounts [[ref renderer]] (fx/mount-renderer's calls), :async
-   [{:options :handler}] (cljfx.event-handler/wrap-async's agent options and
-   the handler it made)}."
   [ctx-atom]
   (let [renderers (atom [])
         mounts (atom [])
@@ -67,12 +57,6 @@
       {:app (#'app/create-app) :renderers @renderers :mounts @mounts :async @async})))
 
 (defn- through-middleware
-  "What the lifecycle under a renderer's middleware gets, args being the
-   options fx/create-renderer got: a create with context c1, an advance to
-   c2 and a delete, each with the renderer's own options plus ::sentinel.
-   {:calls [[:create desc opts] [:advance component desc opts] [:delete
-   component opts]], :results what the three calls returned, :opts the
-   options given}."
   [args c1 c2]
   (let [calls (atom [])
         delegate (reify lifecycle/Lifecycle
@@ -87,8 +71,6 @@
     {:calls @calls :results [created advanced deleted] :opts opts}))
 
 (defn- watching-dev-factory
-  "Call f. In dev mode, with cljfx.dev/wrap-type->lifecycle recording into
-   made each call's options and the type->lifecycle it returned."
   [made f]
   (if (dev-config/dev-mode?)
     (let [factory (requiring-resolve 'cljfx.dev/wrap-type->lifecycle)
@@ -101,9 +83,6 @@
     (f)))
 
 (defn- watching-lookups
-  "Call f with requiring-resolve recording into looked-up each symbol of
-   laser-show.dev-renderer or cljfx.dev it is asked for, then resolving it
-   with resolve! (default: as usual)."
   ([looked-up f] (watching-lookups looked-up requiring-resolve f))
   ([looked-up resolve! f]
    (with-redefs [requiring-resolve (fn [sym]
@@ -113,12 +92,10 @@
      (f))))
 
 (defn- lifecycles-given
-  "The :fx.opt/type->lifecycle each call in calls (through-middleware's) got."
   [calls]
   (map (comp :fx.opt/type->lifecycle peek) calls))
 
 (defn- app-log
-  "laser-show.app's log entries (with-log) at one of levels."
   [& levels]
   (filter #(and (= "laser-show.app" (str (:logger-ns %))) (some #{(:level %)} levels))
           (log-test/the-log)))
@@ -237,21 +214,14 @@
                   (is (empty? (app-log :info)))
                   (is (every? #(identical? b %) (lifecycles-given calls))))))))))))
 
-
-;; A real renderer from app/create-app, with fixture-parent for the root view
-
-
 (def ^:private view-calls (atom {}))
 
 (defn- fixture-child
-  "The label showing :n. Its description, from fixture-parent, has no props:
-   cljfx gives it its context."
   [{:keys [fx/context]}]
   (swap! view-calls update :child (fnil inc 0))
   {:fx/type :label :text (fx/sub-val context :n)})
 
 (defn- fixture-parent
-  "The fixture's root view: it reads :other, and shows fixture-child."
   [{:keys [fx/context]}]
   (swap! view-calls update :parent (fnil inc 0))
   (fx/sub-val context :other)
@@ -278,8 +248,6 @@
                         {:label label :text (.getText label)})))
             child-calls #(:child @view-calls 0)]
         (try
-          ;; Each context derived after the render before, as the app's
-          ;; writes are: a derived context starts from its parent's cache
           (let [a (shown (render! c0))
                 calls-a (child-calls)
                 c1 (fx/swap-context c0 assoc :other 1)

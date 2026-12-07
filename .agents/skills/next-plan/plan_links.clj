@@ -1,23 +1,3 @@
-;; Pins the links to plans/ in src/, test/ and dev/ to a commit, as
-;; <path>@<sha>, so they still lead somewhere once the plan is deleted
-;; (rule 11 of .agents/rules/planning-guide.md). Run it from the repo root:
-;;
-;;   clj -M .agents/skills/next-plan/plan_links.clj --check
-;;   clj -M .agents/skills/next-plan/plan_links.clj plans/2026-11-16-output-runtime
-;;   clj -M .agents/skills/next-plan/plan_links.clj
-;;
-;; With folder or file arguments it pins every link into them at HEAD's
-;; commit: run it before deleting a plan, with the plan committed. With no
-;; arguments it pins every link whose target is gone, at the commit before the
-;; one that deleted it. --check lists the links and changes nothing.
-;;
-;; A pin keeps any § or text after the path: `plans/x/04 §7` becomes
-;; `plans/x/04@1a2b3c4d §7`. Long (`plans/x/04-name.md`) and short
-;; (`plans/x/04`) doc links both work. Links that already carry @ are left
-;; alone. Listed to fix by hand: links git never had, and links broken across
-;; lines (ending in - or /) that point at a deleted plan or into an argument;
-;; put each on one line and run this again. Read a pinned plan with
-;; `git show <sha>:<path>`. It exits 0 unless an argument is wrong or git fails.
 (require '[clojure.java.io :as io]
          '[clojure.java.shell :as shell]
          '[clojure.string :as str])
@@ -34,16 +14,12 @@
 (defn- short-sha [rev]
   (str/trim (git "rev-parse" "--short=8" rev)))
 
-;; Not preceded by a path character, so `xplans/` and `.agents/plans/` aren't links.
 (def ^:private link-re #"(?<![A-Za-z0-9_./-])plans/[A-Za-z0-9_./-]*")
 
 (defn- line-of [^String s offset]
   (inc (count (filter #(= \newline %) (subs s 0 offset)))))
 
 (defn- links-in
-  "Every plans/ link in the text s: its offsets, the link without trailing
-   dots (they end the sentence), and whether it is pinned or broken. A broken
-   link ends its line with - or /; :joined adds the next line's first word."
   [^String s]
   (let [m (re-matcher link-re s)]
     (loop [acc []]
@@ -79,8 +55,6 @@
   (subs path (inc (or (str/last-index-of path "/") -1))))
 
 (defn- names-doc?
-  "Whether file is the doc a short link (plans/x/04) points at:
-   plans/x/04-name.md."
   [path file]
   (and (some? (parent-dir path))
        (= (parent-dir path) (parent-dir file))
@@ -104,7 +78,6 @@
                  (some #(names-doc? path %) (tree-names rev dir))))))
 
 (defn- deletions
-  "[commit file] for every file git deleted under plans/, newest first."
   []
   (let [out (git "log" "--no-renames" "--diff-filter=D" "--name-only" "--format=@%h" "--" "plans")]
     (loop [[line & more] (str/split-lines out) commit nil acc []]
@@ -115,8 +88,6 @@
         :else (recur more commit (conj acc [commit line]))))))
 
 (defn- deleted-by
-  "The newest commit that deleted path, a file under it, or the doc a short
-   link names."
   [deleted path]
   (some (fn [[commit file]]
           (when (or (= file path)
@@ -126,7 +97,6 @@
         deleted))
 
 (defn- into-target?
-  "Whether a link's path points into target, a plans/ folder or file."
   [path target]
   (or (= path target)
       (str/starts-with? path (str target "/"))
@@ -143,7 +113,6 @@
        sort))
 
 (defn- pin-for
-  "{:sha s} for a link to pin, or {:skip reason} for one to fix by hand."
   [{:keys [path]} targets deleted head]
   (let [from-deletion #(if-let [c (deleted-by deleted path)]
                          (let [sha (short-sha (str c "^"))]
@@ -194,7 +163,6 @@
         found (for [file (source-files)
                     :let [text (slurp file)]
                     l (links-in text)
-                    ;; A bare plans/ mid-line names the folder, not a plan.
                     :when (or (:broken? l) (not= "plans" (:path l)))]
                 (assoc l :file file))
         pinned (filter :pinned? found)
@@ -203,7 +171,6 @@
         decided (keep (fn [l] (when-let [r (pin-for l targets deleted head)] (merge l r))) live)
         to-pin (filter :sha decided)
         by-hand (filter :skip decided)
-        ;; Joined, a broken link reads as one; list it when it would need a pin.
         broken-here (filter (fn [{:keys [joined]}]
                               (if (seq targets)
                                 (some #(into-target? joined %) targets)

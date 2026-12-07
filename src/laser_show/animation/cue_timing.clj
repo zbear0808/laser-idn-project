@@ -14,15 +14,10 @@
    - Phase offset decay: Gradual synchronization to global beat phase"
   (:require [laser-show.common.util :as u]))
 
-
 (def ^:private ^:const snap-threshold
-  "Phase difference threshold below which we snap directly to target.
-   2% of a beat, ~10ms at 120 BPM - imperceptible to humans."
   0.02)
 
 (def ^:private ^:const decay-epsilon
-  "Beats a run may fall short of its :decay-beats and still end: the sum of
-   60 ticks a second misses a whole beat by about 1e-15."
   1e-9)
 
 (defn calculate-beat-phase-correction
@@ -76,8 +71,6 @@
   (positive x))
 
 (defn- with-aligned-target
-  "timing with a :phase-offset-target that glides its effective beats onto
-   the nearest whole beat, the shorter way."
   [{:keys [accumulated-beats phase-offset effective-beats] :as timing}]
   (let [eff-beats (double (or effective-beats
                               (+ (double (or accumulated-beats 0.0))
@@ -89,9 +82,6 @@
            :phase-offset-target (+ current-phase correction))))
 
 (defn- glide-phase
-  "The phase offset after delta-beats: within snap-threshold of the target it
-   snaps there, otherwise it decays toward it, reaching about 63 % of the way
-   every resync-rate beats."
   ^double [^double phase ^double target ^double delta-beats ^double resync-rate]
   (let [diff (- phase target)]
     (if (< (Math/abs diff) snap-threshold)
@@ -138,9 +128,7 @@
      (if last-frame-time
        (let [delta-ms (- current-time-ms last-frame-time)]
          (if (> delta-ms 1000)
-           ;; Skip accumulation, just update timestamp
            (assoc gc :last-frame-time current-time-ms)
-           ;; Normal accumulation with smooth phase decay
            (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
                  new-phase (glide-phase phase-offset' target' delta-beats resync-rate')
                  new-acc-beats (+ (double (or accumulated-beats 0.0)) delta-beats)
@@ -152,7 +140,6 @@
               :phase-offset-target target'
               :effective-beats (+ new-acc-beats new-phase)
               :last-frame-time current-time-ms))))
-       ;; First frame - just initialize timestamp
        (assoc gc
               :last-frame-time current-time-ms
               :phase-offset phase-offset'
@@ -192,7 +179,6 @@
     current-time-ms bpm resync-rate {:keys [enabled? start duration] :as _loop-config} timeline-cfg]
    (cond
      (nil? last-frame-time)
-     ;; First frame - just initialize timestamp
      (assoc ct :last-frame-time current-time-ms)
 
      (or paused? (:ended? ct))
@@ -203,11 +189,8 @@
 
      :else
      (let [delta-ms (- current-time-ms last-frame-time)]
-       ;; Guard against unreasonable deltas
        (if (> delta-ms 1000)
-         ;; Skip accumulation, just update timestamp
          (assoc ct :last-frame-time current-time-ms)
-         ;; Normal accumulation with phase decay
          (let [delta-beats (* delta-ms (/ bpm 60000.0))
                new-phase (if timeline?
                            0.0
@@ -222,7 +205,6 @@
                looping? (and loop-duration (pos? (double loop-duration)))
                length (:length timeline-cfg)
 
-               ;; Wrap beats if we crossed the loop end
                wrapped-beats (if (and looping?
                                       (>= new-accumulated-beats (+ loop-start loop-duration)))
                                (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
@@ -240,7 +222,6 @@
              timeline? (assoc :phase-offset-target 0.0)
              (not= wrapped-beats new-accumulated-beats) (assoc :wrapped? true)
              (or at-end? decayed?) (assoc :ended? true))))))))
-
 
 (defn get-cue-timing-context
   "Build timing context map for modulator evaluation from cue timing state.
@@ -268,7 +249,6 @@
      :effective-beats (+ beats phase)
      :time-ms ms
      :bpm bpm}))
-
 
 (defn get-global-timing-context
   "Build timing context map for global effects from global clock state.
@@ -300,7 +280,6 @@
      :time-ms (double (or accumulated-ms 0.0))
      :bpm bpm}))
 
-
 (defn create-cue-timing-state
   "Create initial timing state for a newly triggered cue.
    
@@ -317,10 +296,9 @@
     {:trigger-time current-time-ms
      :accumulated-beats 0.0
      :accumulated-ms 0.0
-     :phase-offset 0.0              ;; Start at beginning of animation
-     :phase-offset-target target-phase  ;; Drift toward global beat position
+     :phase-offset 0.0
+     :phase-offset-target target-phase
      :last-frame-time current-time-ms}))
-
 
 (defn reset-cue-timing
   "Reset cue timing accumulators to zero (for retrigger).
@@ -338,7 +316,6 @@
              :phase-offset-target 0.0)
       (dissoc :ended? :wrapped?)))
 
-
 (defn reset-global-clock
   "Reset global clock accumulators to zero.
    
@@ -353,14 +330,6 @@
          :phase-offset 0.0
          :phase-offset-target 0.0
          :effective-beats 0.0))
-
-
-;; Starting cues on the :playback map
-;;
-;; App state holds an intent per playing cue; the show clock
-;; (laser-show.animation.show-time) owns the timing and starts it with
-;; start-timing at its next tick.
-
 
 (defn start-timing
   "Fresh timing for a cue started at now-ms, while the global clock is at

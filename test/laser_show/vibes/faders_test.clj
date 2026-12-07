@@ -100,10 +100,6 @@
       (is (not (wired? (assoc-in s [:chains :effect-chains [0 3] :active?] false) :vibe-1 :slider-1)))
       (is (not (wired? (update-in s [:chains :effect-chains] dissoc [0 3]) :vibe-1 :slider-1))))))
 
-
-;; The slots follow the bindings (05 §11): derived from the control learned
-;; for each fader now, never kept
-
 (deftest fader-values-follow-the-bindings-test
   (let [values {[:midi 0 7] 0.3 [:midi 0 9] 0.0 [:osc "/f"] 0.8}]
     (is (= {:slider-1 0.3} (faders/fader-values values {[:midi 0 7] :slider-1})))

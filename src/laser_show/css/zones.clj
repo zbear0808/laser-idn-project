@@ -24,8 +24,7 @@
   (css/register ::zones
     (let [{:keys [bg-interactive text-primary text-secondary text-muted]} theme/semantic-colors
           {:keys [blue orange red border cat-purple]} theme/base-colors]
-      {;; The Target chip: the timeline's zone chip's shape
-       ".target-chip"
+      {".target-chip"
        {:-fx-background-radius 9
         :-fx-border-radius 9
         :-fx-padding [1 7 1 7]
@@ -56,7 +55,6 @@
        ".target-field-label"
        {:-fx-text-fill text-secondary}
 
-       ;; Its menu
        ".target-menu-header"
        {:-fx-opacity 1.0}
        ".target-menu-header .label"
@@ -66,7 +64,6 @@
        ".target-menu-audience .label"
        {:-fx-text-fill orange}
 
-       ;; A grid cell's badge, top right
        ".grid-cell-target-badge"
        {:-fx-background-color (colors/with-alpha "#000000" 0.45)
         :-fx-background-radius 6
@@ -80,8 +77,6 @@
        ".grid-cell-target-badge-inherited .grid-cell-target-badge-text"
        {:-fx-font-weight "normal"}
 
-       ;; A column's number, which sets the column's target: a label, until
-       ;; it is clicked
        ".grid-column-header"
        {:-fx-background-color "transparent"
         :-fx-background-insets 0
@@ -103,7 +98,6 @@
        {:-fx-padding 0
         :-fx-background-color "transparent"}
 
-       ;; The zone map pads
        ".zone-map-pad"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 8
@@ -148,7 +142,6 @@
         :-fx-font-size 12
         :-fx-font-weight "bold"}
 
-       ;; The zones and maps, under the Zone Groups tab's columns
        ".zone-maps-panel"
        {:-fx-padding [10 0 0 0]
         :-fx-border-color [border "transparent" "transparent" "transparent"]
@@ -166,7 +159,6 @@
         :-fx-font-weight "bold"
         :-fx-text-fill text-primary}
 
-       ;; The map editor
        ".zone-map-warning"
        {:-fx-text-fill orange
         :-fx-font-size 11}
@@ -175,12 +167,10 @@
         :-fx-font-size 11
         :-fx-font-weight "bold"}
 
-       ;; Zone patterns (zones plan Z5): the Pattern chip, dim with none
        ".target-chip.pattern-chip.pattern-chip-none"
        {:-fx-background-color "transparent"
         :-fx-border-color border
         :-fx-text-fill text-muted}
-       ;; A lane's places, and a Map cycle's maps
        ".zone-pattern-place"
        {:-fx-background-color (str blue "30")
         :-fx-background-radius 9
@@ -196,7 +186,6 @@
         :-fx-cursor "hand"}
        ".zone-pattern-arrow"
        {:-fx-text-fill text-secondary}
-       ;; The window's hints, Now, the fold line and warnings
        ".zone-pattern-hint"
        {:-fx-text-fill text-muted
         :-fx-font-size 11}
@@ -216,11 +205,9 @@
        {:-fx-text-fill orange}
        ".zone-pattern-warning.zone-pattern-warning-error"
        {:-fx-text-fill red}
-       ;; The ⇄ on a cue's badge
        ".grid-cell-target-badge .grid-cell-pattern-glyph"
        {:-fx-text-fill blue}
 
-       ;; CYCLE, and the map a Map cycle shows now
        ".zone-map-pad.zone-map-pad-dim"
        {:-fx-opacity 0.45}
        ".zone-map-pad.zone-map-pad-small:cycling"
@@ -230,7 +217,6 @@
        {:-fx-background-color (colors/with-alpha cat-purple 0.55)
         :-fx-border-color cat-purple}
 
-       ;; The pattern pads: the map pads' shell
        ".pattern-pad"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 8
@@ -274,8 +260,6 @@
        {:-fx-border-color red
         :-fx-border-width 2}
 
-       ;; The step grid (zones plan Z6): its cells, the cursor, the beat and
-       ;; bar lines under them, the row labels and the step numbers
        ".step-grid-body"
        {:-fx-background-color (colors/with-alpha "#000000" 0.25)}
        ".step-grid-body:focused"
@@ -312,7 +296,6 @@
         :-fx-font-weight "bold"}
        ".step-playhead"
        {:-fx-background-color "transparent"}
-       ;; Its toolbar's buttons: length, Start from, Copy, Paste, Clear
        ".button.step-grid-button"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary

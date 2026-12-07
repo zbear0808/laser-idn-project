@@ -30,30 +30,20 @@
     (is (= 14 (grid-tab/label-size 166 62)))
     (is (= 12 (grid-tab/label-size 166 48)))))
 
-
-;; Which cells an edit describes again (plans/2026-11-23-cljfx-reactivity/35@385b6bac)
-
 (def ^:private described
-  "The cells the two adapters below described, [action-type [col row]] each."
   (atom []))
 
 (defn- cue-cell
-  "The real cue cell at [col row] as a grid row describes it (80×60, 12 px
-   labels), through the context the cache binds; noted in described. A
-   stable fn: the cache keys on it, as on the row's description."
   [context col row]
   (swap! described conj [:trigger-cue [col row]])
   (grid-cell/grid-cell {:fx/context context :col col :row row :size [80 60] :font-size 12}))
 
 (defn- effects-cell
-  "The real effects cell at [col row], as cue-cell."
   [context col row]
   (swap! described conj [:trigger-effect [col row]])
   (grid-cell/effects-cell {:fx/context context :col col :row row :size [80 60] :font-size 12}))
 
 (defn- grids
-  "Both grids' cells in ctx, {[action-type [col row]] description}, and
-   the cells described for them, #{[action-type [col row]]}."
   [ctx]
   (reset! described [])
   (let [descs (into {} (for [[type cell] [[:trigger-cue cue-cell] [:trigger-effect effects-cell]]
@@ -63,12 +53,9 @@
     [descs (set @described)]))
 
 (def ^:private doc
-  "The show the grids are in (reactivity plan 20): what a Learn and a
-   Cancel name."
   #uuid "00000000-0000-0000-0000-0000000035d1")
 
 (def ^:private plain-grids
-  "No cues, no effects, no bindings, both selections on A1."
   (-> (domains/build-initial-state)
       (assoc-in [:chains :cue-chains] {})
       (assoc-in [:chains :effect-chains] {})
@@ -88,8 +75,6 @@
 (defn- bindings [m] #(assoc-in % [:config :input :trigger-map] m))
 
 (defn- learning
-  "A learn attempt (id, l1 unless given) waiting to bind target
-   ([:ui :input-learn :active], reactivity plan 24); nil: none."
   ([target] (learning target l1))
   ([target id]
    #(assoc-in % [:ui :input-learn :active]
@@ -97,13 +82,10 @@
                 {:learn-id id :owner :binding :capture :press :document-id doc :target-action target}))))
 
 (defn- showing
-  "The cells whose description shows k of its display data (:learning?,
-   :has-trigger?)."
   [descs k]
   (set (keep (fn [[cell desc]] (when (get-in desc [:display-data k]) cell)) descs)))
 
 (defn- trigger-items
-  "The Learn, Cancel and Clear items of a cell's menu: {text on-action}."
   [desc]
   (into {}
         (keep (fn [{:keys [text on-action]}]
@@ -112,9 +94,6 @@
         (:context-menu-items desc)))
 
 (defn- walk
-  "Apply each [label f ran seen] of steps in turn, from ctx: in testing
-   label, both grids described exactly the cells ran again, and (observe
-   descs) is seen. The last context."
   [ctx observe steps]
   (reduce (fn [ctx [label f ran seen]]
             (let [ctx' (fx/swap-context ctx f)

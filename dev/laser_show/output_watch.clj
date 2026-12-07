@@ -29,11 +29,9 @@
             [laser-show.state.core :as state]))
 
 (def ^:private temporary-id
-  "The id of the projector watch! adds when it is given none."
   :output-watch)
 
 (def ^:private temporary-projector
-  "An IDN projector as Add Projector makes one: it plays All."
   {:name "Output watch"
    :service-id 0
    :zone-groups []
@@ -42,11 +40,7 @@
    :scan-rate stream/DEFAULT_SCAN_RATE
    :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
-
-;; Where it may run
-
 (defn- refusal
-  "Why watch! won't run here, or nil."
   [projector-id]
   (let [s (state/get-raw-state)
         projector (get-in s [:projectors projector-id])]
@@ -69,8 +63,6 @@
            " driver. Leave out :projector-id to watch a temporary IDN projector."))))
 
 (defn- watched
-  "projectors while watch! runs: the one at id an IDN projector at
-   127.0.0.1:port, enabled; every other one disabled."
   [projectors id port]
   (-> (update-vals projectors #(assoc % :enabled? false))
       (assoc id (-> (get projectors id temporary-projector)
@@ -78,8 +70,6 @@
                     (assoc :host "127.0.0.1" :port port :enabled? true)))))
 
 (defn- check-loopback-only!
-  "Throw unless the only projector the output runtime would stream from
-   projectors is id, at 127.0.0.1:port."
   [projectors id port]
   (let [wanted (output-runtime/wanted projectors)]
     (when-not (and (= [id] (keys wanted))
@@ -88,15 +78,10 @@
       (throw (ex-info "watch!: something other than the loopback DAC would stream; not streaming"
                       {:wanted wanted})))))
 
-
-;; Streaming
-
 (defn- status-of [id]
   (get-in (state/get-raw-state) (conj output-runtime/status-path :projectors id)))
 
 (defn- stream-for!
-  "Turn streaming on, wait ms, and return id's last status seen meanwhile
-   (read every 50 ms; the runtime publishes it at most every 250 ms)."
   [id ms]
   (events/dispatch! {:event/type :idn/start-multi-streaming})
   (let [deadline (+ (System/nanoTime) (* (long ms) 1000000))]
@@ -109,8 +94,6 @@
           seen)))))
 
 (defn- close-pair?
-  "Are the last two of datagrams (the receiver's :received) the channel close
-   and the RT close that end a stream?"
   [datagrams]
   (let [[close rt-close] (wire/decode-all (take-last 2 datagrams))]
     (boolean (and (= hello/CMD_RT_CHANNEL_MESSAGE (:cmd close))
@@ -119,25 +102,15 @@
                   (= hello/CMD_RT_CLOSE (:cmd rt-close))))))
 
 (defn- stop-streaming!
-  "Turn streaming off, then wait (at most 3 s) for id's engine to leave the
-   registry and (at most 1 s more) for its close pair to reach fake."
   [id fake]
   (events/dispatch! {:event/type :idn/stop-multi-streaming})
   (dac/wait-for! #(not (contains? (output-runtime/registry) id)) 3000)
   (dac/wait-for! #(close-pair? @(:received fake)) 1000))
 
-
-;; What arrived
-
 (defn- round1 [x]
   (/ (Math/round (* 10.0 (double x))) 10.0))
 
 (defn- frame-stats
-  "How many frames msgs (idn-mock.wire/decode-all's, in arrival order) hold,
-   their samples, and their rate by arrival: {:frames :points :fps}. A
-   frame is a whole chunk (0x02), or a fragmented one put back together,
-   which the decoder gives the message with its last fragment (Stream
-   §2.1, §6)."
   [msgs]
   (let [frames (filterv :frame? msgs)
         points (mapv (comp count :samples) frames)
@@ -148,9 +121,6 @@
      :fps (when (and secs (pos? secs)) (round1 (/ (dec (count frames)) secs)))}))
 
 (defn- summary
-  "What fake received, for watch!'s result. With datagrams dropped by the
-   :keep cap, what was kept counts from its first message with a
-   configuration, so the check doesn't fault the cut."
   [fake]
   (let [kept @(:received fake)
         dropped (- (long @(:arrived fake)) (count kept))
@@ -163,9 +133,6 @@
            {:violations (wire/check kept :commands #{0x40 0x44})
             :close-arrived? (close-pair? kept)
             :dropped dropped})))
-
-
-;; Public API
 
 (defn watch!
   "Stream one projector to a loopback fake DAC for ms milliseconds, and say

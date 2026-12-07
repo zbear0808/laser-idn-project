@@ -26,18 +26,14 @@
 (defn- report [role] {:event/type :vibe/release :role role :reason :watchdog})
 
 (defn- c-report
-  "The watchdog's report for role's press in state, as due makes it for
-   HIT, ACCENT and FLASH: with the press's pulse id."
   [state role]
   (assoc (report role) :pulse (get-in state [:playback :pulses role :id])))
 
 (defn- c-aged
-  "The show clock's pulse view with role's press held ms."
   [role ms]
   {role {:held? true :ms (double ms)}})
 
 (defn- handle
-  "state after the watchdog's report for role, handled at t."
   [state rep t]
   (:state (engine/release state (assoc rep :time t))))
 

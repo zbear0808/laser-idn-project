@@ -21,8 +21,6 @@
     (quantize/grid-label grid)))
 
 (defn- editor-selection-count
-  "How many items the open timeline editor's show has selected; 0 with no
-   editor open."
   [context]
   (if (fx/sub-ctx context subs/dialog-open? :timeline-cue-editor)
     (let [{:keys [show-id]} (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)]
@@ -42,7 +40,6 @@
               control]})
 
 (defn- setting
-  "desc showing the setting k's value v, each change a :timeline/set-quantize."
   [property k v desc]
   {:fx/type applied-value/applied-control
    :property property

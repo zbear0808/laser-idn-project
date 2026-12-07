@@ -8,13 +8,7 @@
             [laser-show.views.components.grid-cell :as grid-cell]
             [clj-font-awesome.core :as fa]))
 
-
-;; Status Items
-
-
 (def ^:private text-size
-  "The status bar's text size in px: the performer reads it from a step
-   back. The frame times, for developers, keep 11."
   13)
 
 (defn status-item
@@ -49,10 +43,6 @@
                                    :pref-width value-width
                                    :alignment alignment))]})
 
-
-;; Notice
-
-
 (def ^:private notice-looks
   {:error {:icon :circle-exclamation :color css/red}
    :warning {:icon :triangle-exclamation :color css/accent-warning}
@@ -77,15 +67,9 @@
                   {:fx/type :label
                    :id "status-notice-text"
                    :text text
-                   ;; it gives way when the bar is too narrow, as the output's
-                   ;; health does: all of it here
                    :tooltip {:fx/type :tooltip :text text :wrap-text true :max-width 480}
                    :style (str "-fx-text-fill: " (color) "; -fx-font-size: " text-size ";")}]})
     {:fx/type :label :text "" :pref-width 0}))
-
-
-;; What Plays
-
 
 (def ^:private max-named-cues 2)
 
@@ -117,12 +101,7 @@
      :value text}
     {:fx/type :label :text "" :pref-width 0}))
 
-
-;; Frame Stats
-
-
 (defn- format-us
-  "Format microseconds with consistent width (5 digits, right-aligned)."
   [us]
   (format "%5dµs" (long (or us 0))))
 
@@ -168,8 +147,6 @@
                            :monospace? true
                            :size 11}]
                   avg-idn-us
-                  ;; the output loop's time for a frame, whatever its driver
-                  ;; (streaming-engine records it for every one)
                   (conj {:fx/type status-item
                          :label "Send"
                          :value (str (format-us avg-idn-us)
@@ -179,10 +156,6 @@
                          :monospace? true
                          :size 11}))}
       {:fx/type :label :text "" :pref-width 0})))
-
-
-;; Output Health
-
 
 (defn output-health-text
   "How the output does while streaming is on, from the toolbar's connection
@@ -228,10 +201,6 @@
        :tooltip (str/join "\n" (cons text errors))}
       {:fx/type :label :text "" :pref-width 0})))
 
-
-;; Project Status
-
-
 (defn project-status
   "Status showing project dirty state."
   [{:keys [fx/context]}]
@@ -252,10 +221,6 @@
                               "; -fx-font-size: " text-size ";")}]}
       {:fx/type :label :text "" :pref-width 0})))
 
-
-;; Main Status Bar
-
-
 (defn status-bar
   "Main status bar component: the notice and what plays at the left; the
    output's health at the right, with the frame times in dev mode."
@@ -270,7 +235,7 @@
    :alignment :center-left
    :children (cond-> [{:fx/type notice-status}
                       {:fx/type playing-status}
-                      {:fx/type :region :h-box/hgrow :always}] ;; Spacer
+                      {:fx/type :region :h-box/hgrow :always}]
                (fx/sub-ctx context subs/dev-mode?) (conj {:fx/type frame-stats-status})
                true (conj {:fx/type output-health}
                           {:fx/type project-status}))})
