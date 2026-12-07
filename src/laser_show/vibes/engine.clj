@@ -644,15 +644,13 @@
 ;; Auto-advance (laser-show.vibes.rotation): the show clock's reports and
 ;; the Perform tab's switch
 
-(defn- bpm-of [state] (double (or (ex/bpm state) 120.0)))
-
 (defn arm
   "The show clock's :vibe/arm {:from}: the vibe that plays has had its time,
    so the rotation waits for a phrase gap or a FLASH release (:armed), if
    the rotation still says so (rotation/due) and :from still plays. Again, it
    changes nothing."
   [state {:keys [from] :as event}]
-  {:state (if (= {:event/type :vibe/arm :from from} (rotation/due state (event-time event) (bpm-of state)))
+  {:state (if (= {:event/type :vibe/arm :from from} (rotation/due state (event-time event) (ex/bpm state)))
             (assoc-in state [:vibe-runtime :rotation] :armed)
             state)})
 
@@ -667,7 +665,7 @@
         go? (and (some? from)
                  (= from (get-in state [:vibe-runtime :current]))
                  (case reason
-                   :gap (= {:event/type :vibe/advance :reason :gap :from from} (rotation/due state t (bpm-of state)))
+                   :gap (= {:event/type :vibe/advance :reason :gap :from from} (rotation/due state t (ex/bpm state)))
                    :flash (rotation/may-advance? state)
                    false))]
     {:state (if go?

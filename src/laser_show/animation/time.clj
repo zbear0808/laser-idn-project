@@ -145,13 +145,13 @@
    in time-unit: seconds from :accumulated-ms, otherwise beats from
    :accumulated-beats, the raw count without the phase glide. A context
    without accumulators (built by hand) falls back to time-ms - trigger-time,
-   as beats at its BPM."
+   as beats at its :bpm, which it then needs."
   ^double [{:keys [accumulated-beats accumulated-ms time-ms trigger-time bpm]} time-unit]
   (let [fallback-ms (- (double (or time-ms 0.0)) (double (or trigger-time 0.0)))]
     (if (= time-unit :seconds)
       (/ (double (or accumulated-ms fallback-ms)) 1000.0)
       (double (or accumulated-beats
-                  (ms->beats fallback-ms (double (or bpm 120.0))))))))
+                  (ms->beats fallback-ms (double bpm)))))))
 
 
 ;; Once-Mode Progress Calculation

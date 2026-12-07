@@ -44,6 +44,7 @@
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.state.extractors :as ex]
             [laser-show.input.store :as input-store]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.pulses :as pulses]
@@ -168,7 +169,7 @@
    :global-effects (get-active-global-effects state)
    :zone-effects (get-active-zone-effects state)
    :zone-ctx zone-ctx
-   :global-ctx (assoc (cue-timing/get-global-timing-context global-clock (get-in state [:timing :bpm]))
+   :global-ctx (assoc (cue-timing/get-global-timing-context global-clock (ex/bpm state))
                       :input-values input-values
                       :pulses pulses)})
 

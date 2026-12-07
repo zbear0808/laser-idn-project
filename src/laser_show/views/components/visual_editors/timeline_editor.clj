@@ -868,7 +868,7 @@
                {:fx/type :label
                 :id "timeline-tempo"
                 :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
-                :text (format "%.1f BPM" (double (or locked global-bpm 120.0)))}
+                :text (format "%.1f BPM" (double (or locked global-bpm)))}
                {:fx/type :toggle-button
                 :id "timeline-tempo-lock"
                 :style-class ["toggle-button" "tl-toggle"]
