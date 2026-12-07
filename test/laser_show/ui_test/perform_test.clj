@@ -194,10 +194,7 @@
 ;; The tap is ui/mouse-click!, whose release comes after two ui/sync-fx!:
 ;; 140-310 ms on an M1, over 600 ms on the macOS CI runner and 1.8-2.0 s
 ;; at background priority (`taskpolicy -b`), hence taps-stay-taps!.
-;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml) until a
-;; macOS CI run at time scale 4 passes it with taps-stay-taps!; it passes
-;; under `taskpolicy -b` locally (plans/2026-11-07-improvement-review/06-testing-build-tooling.md F9).
-(deftest ^:flaky-mac vibe-pad-tap-switches-and-long-press-locks-test
+(deftest vibe-pad-tap-switches-and-long-press-locks-test
   (let [robot (ui/robot)
         lock-ms (vibe-setting :lock-hold-ms)]
     (taps-stay-taps!)
@@ -391,9 +388,7 @@
 
 (defn- pulse [role] (get-in (app-state) [:playback :pulses role]))
 
-;; ^:flaky-mac: as vibe-pad-tap-switches-and-long-press-locks-test, whose
-;; slow tap this test's VIBE tap shared (plans/2026-11-07-improvement-review/06-testing-build-tooling.md F9).
-(deftest ^:flaky-mac pad-pulse-bar-flashes-on-a-press-test
+(deftest pad-pulse-bar-flashes-on-a-press-test
   (let [robot (ui/robot)
         t0 (System/nanoTime)
         tick! #(show-clock/tick! (+ t0 (* % 1000000)))]

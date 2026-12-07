@@ -154,9 +154,9 @@ flakiness risk, or a convention violation. **Low** = hygiene or developer experi
   by `STOP_JOIN_MS + CLOSE_MS + STATUS_INTERVAL_MS` plus 2 s × the time scale (was 2500 ms). At
   background priority (`taskpolicy -b`, the local reproduction) master's versions failed all three
   and these passed at time scale 4 (Stop took 4.8 s at scale 1, so the not-responding test needs
-  the scale). The owner's call (2026-12-07): land without a CI run, so those three keep
-  `^:flaky-mac` until a nightly or manual macOS run passes them at scale 4 (`clj
-  -M:test-ui:mac-arm:test-ui-headless --list -i :flaky-mac` names them); then drop the tags. Also hardened: the countdown's "0:3[12]" (now 31 s
+  the scale). Landed with the tags on (2026-12-07); since every macOS run skips `:flaky-mac`, they came off on
+  branch `flaky-mac-check`, whose manual run 47890592407 passed all three on the macOS runner at
+  scale 4 (5.3, 3.4 and 2.6 s), and that landed too. Also hardened: the countdown's "0:3[12]" (now 31 s
   up to the seconds gone by) and clipboard's p10 bound (FX thread busy 1 s, bound 500 ms, was
   500/250). Dropped: the branch's looser scan-limited fps assertion, superseded by master's
   engine fix (draw and send smoothed apart); that test keeps its tag until a macOS CI run.)*
