@@ -43,11 +43,13 @@
 ;; Zone Selector Effect
 
 
-(defn- zone-selector-xf
-  "Identity transducer: a selector never changed frame data, and nothing
-   reads its :target-zone any more."
+(defn- no-point-xf
+  "clojure.core/identity, a transducer that adds no step: a zone-stage
+   effect moves frames between places, or picks the map, and a Zone
+   Selector never changed frame data (nothing reads its :target-zone any
+   more); none touches a point."
   [_time-ms _bpm _params _ctx]
-  (map identity))
+  identity)
 
 (effects/register-effect!
  {:id :zone-selector
@@ -60,17 +62,11 @@
                 :type :zone-group-id
                 :default :all}]
   :ui-hints {:renderer :zone-selector}
-  :apply-transducer zone-selector-xf})
+  :apply-transducer no-point-xf})
 
 
 ;; Zone pattern and Map cycle (zones plan Z5)
 
-
-(defn- zone-stage-xf
-  "Identity transducer: a zone-stage effect moves frames between places, or
-   picks the map, and never touches a point."
-  [_time-ms _bpm _params _ctx]
-  (map identity))
 
 (effects/register-effect!
  {:id :zone-pattern
@@ -81,7 +77,7 @@
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
   :apply-zones zone-remap/apply-pattern
-  :apply-transducer zone-stage-xf})
+  :apply-transducer no-point-xf})
 
 (effects/register-effect!
  {:id :zone-map-cycle
@@ -92,4 +88,4 @@
   :parameters zone-patterns/cycle-parameters
   :ui-hints {:renderer :map-cycle}
   :select-map zone-patterns/cycle-pick
-  :apply-transducer zone-stage-xf})
+  :apply-transducer no-point-xf})

@@ -206,11 +206,11 @@
   "How many points build makes of plan, from the counts: every frame's
    points and 2 per join (frames/concatenate-frames' blanking jump)."
   [plan]
-  (let [fs (concat (:L plan) (:whole plan) (:R plan))
-        n (count fs)]
+  (let [buckets [(:L plan) (:whole plan) (:R plan)]
+        n (transduce (map count) + 0 buckets)]
     (if (zero? n)
       0
-      (+ (reduce + (map count fs)) (* 2 (dec n))))))
+      (+ (transduce (comp cat (map count)) + 0 buckets) (* 2 (dec n))))))
 
 (defn fit-region
   "Spec §7: frame fitted into a half, [cx cy s]: each point (x, y) moves to
