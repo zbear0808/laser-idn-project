@@ -113,22 +113,9 @@
   "Draw a draggable point with label."
   [^GraphicsContext gc x y radius color label hover? keyboard-selected?]
   (let [actual-radius (if hover? (+ radius 2) radius)]
-    (when (or hover? keyboard-selected?)
-      (.setFill gc (cc/color color 0.3))
-      (.fillOval gc (- x actual-radius 3) (- y actual-radius 3)
-                 (* 2 (+ actual-radius 3)) (* 2 (+ actual-radius 3))))
-    (.setFill gc (cc/color color))
-    (.fillOval gc (- x actual-radius) (- y actual-radius)
-               (* 2 actual-radius) (* 2 actual-radius))
-    (if keyboard-selected?
-      (do
-        (.setStroke gc cc/ve-key-selected-ring)
-        (.setLineWidth gc 2.5))
-      (do
-        (.setStroke gc cc/ve-handle-ring)
-        (.setLineWidth gc 1.5)))
-    (.strokeOval gc (- x actual-radius) (- y actual-radius)
-                 (* 2 actual-radius) (* 2 actual-radius))
+    (ci/draw-handle! gc x y actual-radius (when (or hover? keyboard-selected?) (cc/color color 0.3)) (cc/color color)
+                     (if keyboard-selected? cc/ve-key-selected-ring cc/ve-handle-ring)
+                     (if keyboard-selected? 2.5 1.5))
     (when label
       (.setFill gc cc/ve-point-label)
       (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
@@ -141,17 +128,12 @@
 (defn- find-closest-point
   "Find the closest point to mouse coordinates within threshold."
   [mx my points width height bounds threshold]
-  (when (seq points)
-    (->> points
-         (map (fn [{:keys [id x y]}]
-                (let [[cx cy] (world-to-canvas x y width height bounds)
-                      dist (Math/sqrt (+ (Math/pow (- mx cx) 2)
-                                         (Math/pow (- my cy) 2)))]
-                  {:id id :dist dist})))
-         (filter #(< (:dist %) threshold))
-         (sort-by :dist)
-         first
-         :id)))
+  (:id (ci/nearest-within threshold
+                          (fn [{:keys [x y]}]
+                            (let [[cx cy] (world-to-canvas x y width height bounds)]
+                              (Math/sqrt (+ (Math/pow (- mx cx) 2)
+                                            (Math/pow (- my cy) 2)))))
+                          points)))
 
 (defn- point-in-polygon?
   "Check if a point (px, py) is inside a polygon using ray casting algorithm."
@@ -241,8 +223,7 @@
       (let [gc (.getGraphicsContext2D canvas)
             points-map (u/map-into :id points)]
         (.clearRect gc 0 0 width height)
-        (.setFill gc cc/ve-bg)
-        (.fillRect gc 0 0 width height)
+        (ci/draw-background! gc width height cc/ve-bg)
         (when show-grid
           (draw-grid gc width height bounds))
         (when show-axes

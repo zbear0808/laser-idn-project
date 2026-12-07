@@ -64,12 +64,6 @@
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the dark background."
-  [^GraphicsContext gc width height]
-  (.setFill gc cc/ve-bg)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-dial-circle
   "Draw the main dial circle."
   [^GraphicsContext gc cx cy radius]
@@ -166,20 +160,8 @@
   [^GraphicsContext gc hx hy hover? dragging?]
   (let [radius (if (or hover? dragging?) (+ handle-radius 2) handle-radius)
         color (if dragging? (:canvas-handle-drag theme/semantic-colors) (:canvas-handle theme/semantic-colors))]
-    ;; Outer glow when hovering
-    (when (or hover? dragging?)
-      (.setFill gc (cc/color color 0.3))
-      (.fillOval gc (- hx radius 3) (- hy radius 3)
-                 (* 2 (+ radius 3)) (* 2 (+ radius 3))))
-    ;; Handle fill
-    (.setFill gc (cc/color color))
-    (.fillOval gc (- hx radius) (- hy radius)
-               (* 2 radius) (* 2 radius))
-    ;; Handle border
-    (.setStroke gc cc/ve-handle-ring)
-    (.setLineWidth gc 1.5)
-    (.strokeOval gc (- hx radius) (- hy radius)
-                 (* 2 radius) (* 2 radius))))
+    (ci/draw-handle! gc hx hy radius (when (or hover? dragging?) (cc/color color 0.3))
+                     (cc/color color) cc/ve-handle-ring 1.5)))
 
 
 ;; Hit Testing
@@ -223,7 +205,7 @@
       (fn [^Canvas canvas angle drag-info]
         (let [gc (.getGraphicsContext2D canvas)
               [hx hy] (angle-to-handle-pos angle cx cy radius)]
-          (draw-background gc width height)
+          (ci/draw-background! gc width height cc/ve-bg)
           (draw-dial-circle gc cx cy radius)
           (draw-angle-marks gc cx cy radius)
           (draw-angle-arc gc cx cy radius angle)
