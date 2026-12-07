@@ -23,7 +23,8 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.state.extractors :as ex]))
 
 
 ;; Styles and their parameters (07 §8.2)
@@ -468,6 +469,6 @@
                                                            :key :style}
                                                           style bar?
                                                           (assoc clock
-                                                                 :bpm (get-in state [:timing :bpm])
+                                                                 :bpm (ex/bpm state)
                                                                  :playing? (boolean (get-in state [:playback :playing?]))))]
     (update state :pattern-pads assoc :style active :pending pending)))

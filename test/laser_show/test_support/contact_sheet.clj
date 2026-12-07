@@ -15,7 +15,6 @@
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as multi-engine]
-            [laser-show.events.handlers.grid :as grid]
             [laser-show.input.store :as input-store]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-maps :as zone-maps]
@@ -217,7 +216,7 @@
 (defn- played-alone
   "state with nothing playing but the cue at playback key k, started from
    its top as a new run: a grid cell's as a press starts it
-   (grid/start-cue, with the :cue press tap reactions follow), a show's as
+   (playback/start-cue, with the :cue press tap reactions follow), a show's as
    the Shows tab's Play does. One that follows timecode or the CDJs is
    started as if it didn't: no timecode or deck plays here. No laser shows
    the test pattern or Identify, which would replace the cue on it."
@@ -228,7 +227,7 @@
                   (update :projector-ui dissoc :calibrating-projector-id :identify))
         run (random-uuid)]
     (if (shows/grid-cell? k)
-      (grid/start-cue state (nth k 0) (nth k 1) {:run run})
+      (playback/start-cue state (nth k 0) (nth k 1) {:run run})
       (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat 0.0}))))
 
 (defn- tick-beats
@@ -248,7 +247,7 @@
    with the tick's input values and presses), or nil when none runs."
   [state global input-values pulses beats]
   (when-let [{:keys [effect]} (zone-patterns/active-cycle state)]
-    (let [ctx (assoc (cue-timing/get-global-timing-context global (double (or (ex/bpm state) 120.0)))
+    (let [ctx (assoc (cue-timing/get-global-timing-context global (ex/bpm state))
                      :input-values input-values
                      :pulses pulses)]
       (zone-patterns/cycle-pick (effects/resolve-effect-params effect ctx) pulses beats
@@ -266,7 +265,7 @@
    the first run's timing at the global tempo with the tick's input values
    (nil with no run). {:cues [{:cell :run :zone-frames} …] :projector-ctx}"
   [state input-values global runs pulses zone-ctx rec]
-  (let [bpm (double (or (ex/bpm state) 120.0))
+  (let [bpm (ex/bpm state)
         render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
         pass (recording/open-pass-quiet state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
@@ -337,7 +336,7 @@
         _ (when-not (and (seq beats) (every? #(and (number? %) (<= 0 %)) beats))
             (throw (ex-info "beats: at least one, none negative" {:beats beats})))
         playing (played-alone state k)
-        ms-per-beat (/ 60000.0 (double (playback/cue-bpm cue (double (or (ex/bpm state) 120.0)))))
+        ms-per-beat (/ 60000.0 (double (playback/cue-bpm cue (ex/bpm state))))
         wanted (set (map double beats))
         input-values (:input-values (faders/tick-inputs (input-store/get-all-continuous-values)
                                                         (get-in state [:config :input :macro-map])))]

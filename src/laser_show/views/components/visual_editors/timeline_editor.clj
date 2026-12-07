@@ -15,6 +15,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
@@ -74,7 +75,7 @@
 
 (defn- draw-lanes! [^GraphicsContext gc {:keys [rows view selected-track-id insert-track-id cue]} width height]
   (let [ruler-h (:ruler-h m)
-        {:keys [enabled? start duration]} (:loop cue)]
+        lp (model/loop-of cue)]
     (.setFill gc cc/tl-bg)
     (.fillRect gc 0 ruler-h width (- height ruler-h))
     (doseq [[i r] (map-indexed vector rows)
@@ -92,9 +93,9 @@
       (when (= insert-track-id (:id r))
         (.setFill gc (cc/color (or (:color r) "#5BA5F5")))
         (.fillRect gc 0 y 3 (:h r))))
-    (when (and enabled? duration)
-      (let [x0 (max 0.0 (layout/beat->x view start))
-            x1 (min (double width) (layout/beat->x view (+ start duration)))]
+    (when-let [[ls le] lp]
+      (let [x0 (max 0.0 (layout/beat->x view ls))
+            x1 (min (double width) (layout/beat->x view le))]
         (when (> x1 x0)
           (.setFill gc cc/tl-loop-tint)
           (.fillRect gc x0 ruler-h (- x1 x0) (- height ruler-h)))))))
@@ -207,9 +208,10 @@
         (if (= kind :bar)
           (do (.setFont gc cc/tl-font-ruler) (.setFill gc cc/tl-ruler-text) (.fillText gc label (+ x 3) 13))
           (do (.setFont gc cc/tl-font-small) (.setFill gc cc/tl-ruler-text-dim) (.fillText gc label (+ x 3) 25)))))
-    (when-let [{:keys [enabled? start duration]} (:loop cue)]
-      (let [x (layout/beat->x view start)
-            w (* (double duration) (double (:zoom view)))]
+    (when-let [[ls le] (model/loop-brace cue)]
+      (let [enabled? (:enabled? (:loop cue))
+            x (layout/beat->x view ls)
+            w (* (- (double le) (double ls)) (double (:zoom view)))]
         (.setFill gc (if enabled? cc/tl-loop-on cc/tl-loop-off))
         (.fillRect gc x band-y w band-h)
         ;; End grips
@@ -727,7 +729,7 @@
    two labels, not the toolbar."
   [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue (or cursor-beat 0.0) global-bpm)
-        approx? (nil? (:timeline/tempo-bpm cue))
+        approx? (nil? (cue-timing/tempo (:timeline/tempo-bpm cue)))
         {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-readout!
@@ -837,7 +839,7 @@
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
-        locked (:timeline/tempo-bpm cue)
+        locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         playing? (= :playing transport)
         cdj? (playback/chases-djlink? cue)
         chasing? (playback/chases? cue)
@@ -868,7 +870,7 @@
                {:fx/type :label
                 :id "timeline-tempo"
                 :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
-                :text (format "%.1f BPM" (double (or locked global-bpm 120.0)))}
+                :text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))}
                {:fx/type :toggle-button
                 :id "timeline-tempo-lock"
                 :style-class ["toggle-button" "tl-toggle"]

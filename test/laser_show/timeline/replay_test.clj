@@ -190,7 +190,14 @@
     (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? false :since-release 0.25 :recent [0.5 1.75]} (hit 1.5 true)))
     (testing "a loop switched off after a wrap looks back no further"
       (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? false :since-release 0.25 :recent [0.5]}
-                  (:hit (at idx 1.5 :wrapped? true :loop (assoc lp :enabled? false)))))))
+                  (:hit (at idx 1.5 :wrapped? true :loop (assoc lp :enabled? false))))))
+    (testing "a loop whose start or duration is ##NaN, ##Inf or text is off (model/loop-of)"
+      (doseq [bad [(assoc lp :start ##NaN) (assoc lp :start ##-Inf) (assoc lp :start "0")
+                   (assoc lp :duration ##NaN) (assoc lp :duration ##Inf) (assoc lp :duration "4")]]
+        (let [idx (index-of (show [(press :a :hit 1.0 0.25) (press :b :hit 3.75 0.25)] :loop bad))]
+          (is (close? {:count 1 :beats 0.5 :ms 250.0 :held? false :since-release 0.25 :recent [0.5]}
+                      (:hit (at idx 1.5 :wrapped? true :loop bad)))
+              (pr-str bad))))))
   (testing "a press before the loop's start counts only the first time round"
     (let [lp {:enabled? true :start 4.0 :duration 4.0}
           idx (index-of (show [(press :a :hit 3.9 0.5) (press :b :hit 7.8 0.1)] :loop lp))]

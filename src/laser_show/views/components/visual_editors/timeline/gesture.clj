@@ -100,12 +100,12 @@
                                 #{id})})))
 
         :loop
-        (let [{:keys [start duration] :or {start 0.0 duration model/default-clip-length}} (:loop cue)]
+        (let [[ls le] (model/loop-brace cue)]
           (merge base
                  (case (:edge hit)
-                   :left {:kind :loop-trim-start :original start}
-                   :right {:kind :loop-trim-end :original (+ start duration)}
-                   {:kind :loop-move :original start})))
+                   :left {:kind :loop-trim-start :original ls}
+                   :right {:kind :loop-trim-end :original le}
+                   {:kind :loop-move :original ls})))
 
         (:lane :empty)
         (assoc base :kind :marquee :additive? (boolean (or shift? shortcut?)))

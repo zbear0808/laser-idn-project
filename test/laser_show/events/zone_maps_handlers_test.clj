@@ -79,10 +79,13 @@
 
 (deftest no-clock-switches-at-once-test
   (doseq [[label state clock] [["the clock thread off" (playing) (clock 16.5 :running? false)]
-                               ["the transport stopped" (assoc-in (playing) [:playback :playing?] false) (clock 16.5)]
-                               ["no tempo" (assoc-in (playing) [:timing :bpm] 0.0) (clock 16.5)]]]
+                               ["the transport stopped" (assoc-in (playing) [:playback :playing?] false) (clock 16.5)]]]
     (testing label
-      (is (= {:active :map/odd-even :pending nil} (zone-map (schedule state :map/odd-even clock)))))))
+      (is (= {:active :map/odd-even :pending nil} (zone-map (schedule state :map/odd-even clock))))))
+  (testing "a tempo of 0 or ##NaN in app state reads as the default (ex/bpm): the next beat; switch-at's own no-tempo case is zone-maps-test's"
+    (doseq [bad [0.0 ##NaN]]
+      (is (= 17.0 (get-in (schedule (assoc-in (playing) [:timing :bpm] bad) :map/odd-even (clock 16.5)) [:zone-map :pending :at-beat]))
+          (pr-str bad)))))
 
 (deftest input-time-backs-the-beats-off-test
   (testing "a key's press counts from when it was played: 150 ms late at 120 BPM is 0.3 beat"

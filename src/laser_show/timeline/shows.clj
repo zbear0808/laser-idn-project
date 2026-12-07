@@ -13,6 +13,8 @@
    mix of the two shapes (it compares :show with a number)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]))
 
@@ -131,6 +133,12 @@
   "Seconds two ranges may share and still not overlap: float slack."
   1e-6)
 
+(defn- locked-bpm
+  "show's locked tempo (:timeline/tempo-bpm) when it is usable
+   (cue-timing/tempo), else nil."
+  [show]
+  (cue-timing/tempo (:timeline/tempo-bpm show)))
+
 (defn tc-range
   "The timecode a show plays over when it follows MTC: {:start :end :fps},
    in plain seconds, [start, end). start is :timeline/tc-start (0.0 when
@@ -138,10 +146,10 @@
    locked tempo. nil without a locked tempo, or when its length is 0. The
    :loop is ignored: a chased show never loops."
   [show]
-  (let [bpm (:timeline/tempo-bpm show)
+  (let [bpm (locked-bpm show)
         len (model/effective-length show)
         start (or (:timeline/tc-start show) 0.0)]
-    (when (and (number? bpm) (pos? bpm) (number? len) (pos? len) (number? start))
+    (when (and bpm (number? len) (pos? len) (number? start))
       (let [s (double start)]
         {:start s
          :end (+ s (tc/beats->seconds len bpm))
@@ -171,13 +179,12 @@
   "Why show can't follow timecode beside others ([id range] pairs, in the
    order to check), or nil."
   [show others]
-  (let [bpm (:timeline/tempo-bpm show)]
-    (if-not (and (number? bpm) (pos? bpm))
-      {:reason :no-bpm}
-      (if-let [r (tc-range show)]
-        (some (fn [[id2 r2]] (when (tc-overlap? r r2) {:reason :overlap :with id2 :range r2}))
-              others)
-        {:reason :empty}))))
+  (if-not (locked-bpm show)
+    {:reason :no-bpm}
+    (if-let [r (tc-range show)]
+      (some (fn [[id2 r2]] (when (tc-overlap? r r2) {:reason :overlap :with id2 :range r2}))
+            others)
+      {:reason :empty})))
 
 (defn timecode-problem
   "Why show id can't follow timecode, checked against every other show that
@@ -224,11 +231,10 @@
    length is 0. It never overlaps anything: a CDJ show is picked by its
    track, not by a timecode range."
   [show]
-  (let [bpm (:timeline/tempo-bpm show)
-        len (model/effective-length show)]
+  (let [len (model/effective-length show)]
     (cond
       (not (has-track? show)) {:reason :no-track}
-      (not (and (number? bpm) (pos? bpm))) {:reason :no-bpm}
+      (not (locked-bpm show)) {:reason :no-bpm}
       (not (and (number? len) (pos? len))) {:reason :empty}
       :else nil)))
 
@@ -305,19 +311,11 @@
 
 ;; The table (plans/2026-11-25-timeline-shows/01@f4086ea1 §3, 06 §4)
 
-(def ^:private fallback-bpm
-  "The tempo an unlocked show is worked out at when no global BPM is given,
-   as tc/show-seconds does."
-  120.0)
-
-(defn- locked-bpm
-  "Show's locked tempo (:timeline/tempo-bpm) when it is a positive number."
-  [show]
-  (let [b (:timeline/tempo-bpm show)]
-    (when (and (number? b) (pos? b)) (double b))))
-
-(defn- usable-bpm [global-bpm]
-  (if (and (number? global-bpm) (pos? global-bpm)) (double global-bpm) fallback-bpm))
+(defn- usable-bpm
+  "global-bpm when it is usable, else cue-timing/default-bpm: rows works
+   out its rows with none on purpose."
+  [global-bpm]
+  (or (cue-timing/tempo global-bpm) cue-timing/default-bpm))
 
 (defn- length-beats [show]
   (let [len (model/effective-length show)]
@@ -526,10 +524,10 @@
 (defn visible-ids
   "The ids of the shows in state's library the Shows table shows, in its
    order: filtered by [:ui :shows] :query and :scope, sorted by its :sort,
-   unlocked durations at [:timing :bpm]. The order subs/visible-show-rows
+   unlocked durations at the BPM (ex/bpm). The order subs/visible-show-rows
    shows, for handlers (next, previous, selection)."
   [state]
   (let [{:keys [query scope] sort-spec :sort} (get-in state [:ui :shows])
-        global-bpm (get-in state [:timing :bpm])
+        global-bpm (ex/bpm state)
         shown (filter-rows (rows (get-in state [:chains :shows])) query scope global-bpm)]
     (mapv :id (sort-rows shown sort-spec global-bpm))))

@@ -37,6 +37,11 @@
       (- 1.0 beat-phase)
       (- beat-phase))))
 
+(def default-bpm
+  "The tempo when none is set or the set one is bad. It lives here, not in
+   state.domains, so the pure dirs can read it without loading state.core."
+  120.0)
+
 (defn finite
   "x as a double when it is a finite number, else nil: how show time reads
    a cue's numbers, which a hand-edited or foreign file can make anything
@@ -46,6 +51,14 @@
     (let [d (double x)]
       (when (Double/isFinite d)
         (if (instance? Double x) x d)))))
+
+(defn tempo
+  "x as a double when it is a usable BPM, finite and positive, else nil:
+   how a tempo from app state, a file or a show's lock is read. A locked
+   tempo of ##Inf, 0 or text is no lock."
+  [x]
+  (when-let [b (finite x)]
+    (when (pos? (double b)) (double b))))
 
 (defn- with-aligned-target
   "timing with a :phase-offset-target that glides its effective beats onto

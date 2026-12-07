@@ -3,12 +3,14 @@
    claims for its focused descendants. Needs the toolkit but no app."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.events.core :as events]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.visual-editors.hue-canvas :as hue]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial]
             [laser-show.views.keys :as keys])
-  (:import [javafx.scene Node Scene]
+  (:import [javafx.event Event]
+           [javafx.scene Node Scene]
            [javafx.scene.control Button CheckBox ComboBox Spinner TextArea TextField]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.scene.layout HBox VBox]
@@ -134,3 +136,24 @@
                              (finally (fx/delete-component view-only)))))]
     (is (= #{:left :right :up :down :tab} before))
     (is (= #{:tab} after) "points can still be selected, but can't be nudged")))
+
+(deftest spatial-arrows-move-the-selected-point-test
+  (let [sent (atom [])
+        press (fn [code]
+                (reset! sent [])
+                (ui/on-fx-thread
+                 #(let [component (fx/create-component
+                                   {:fx/type spatial/spatial-canvas
+                                    :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
+                                    :points [{:id :center :x 0.0 :y 0.0 :color "white"}]
+                                    :on-point-drag {:event/type :chain/update-spatial-params}})]
+                    (try
+                      (Event/fireEvent (fx/instance component)
+                                       (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false false false false))
+                      (finally (fx/delete-component component)))))
+                (map (juxt :x :y) @sent))]
+    (with-redefs [events/dispatch! #(swap! sent conj %)]
+      (is (= [[0.005 0.0]] (press KeyCode/RIGHT)))
+      (is (= [[-0.005 0.0]] (press KeyCode/LEFT)))
+      (is (= [[0.0 0.005]] (press KeyCode/UP)))
+      (is (= [[0.0 -0.005]] (press KeyCode/DOWN))))))

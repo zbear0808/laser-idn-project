@@ -3,8 +3,8 @@
    setting its behaviour."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input]
             [laser-show.input.learn :as learn]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as input-router]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -209,7 +209,7 @@
 ;; One learn attempt, the behaviour shown (reactivity plan 24, case 4)
 
 (defn- app-state [] (state/get-raw-state))
-(defn- attempt [] (input/active-learn (app-state)))
+(defn- attempt [] (learn-attempt/active-learn (app-state)))
 (defn- undo-count [] (count (get-in (app-state) [:history :undo-stack])))
 
 (defn- key-press! [id]
@@ -286,7 +286,7 @@
               (open-trigger-editor! (first cell) (second cell) :cue)
               (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (app-state) [:ui :dialogs :trigger-editor]))))
               (ui/click! robot "#trigger-learn-button")
-              (ui/wait-for! #(= {:type :trigger-cue :target cell} (input/learning-target (app-state))))
+              (ui/wait-for! #(= {:type :trigger-cue :target cell} (learn-attempt/learning-target (app-state))))
               (ui/wait-for! #(= (:learn-id (attempt)) (input-router/learn-listener-id)))
               (let [held (:learn-id (attempt))]
                 (key-press! key-id)

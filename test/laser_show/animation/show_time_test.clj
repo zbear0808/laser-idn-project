@@ -659,6 +659,15 @@
     (is (< (Math/abs (- (get-in rt60 [:global :accumulated-beats]) (get-in rt30 [:global :accumulated-beats]))) 1e-9))
     (is (= 61 (- (:tick rt60) (:tick (:runtime start)))) "one tick per step")))
 
+(deftest a-bad-bpm-plays-at-the-default-test
+  (doseq [bad [##NaN ##Inf "140" 0.0 nil]]
+    (init! {[0 0] circle})
+    (state/swap-state! assoc-in [:timing :bpm] bad)
+    (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+    (let [rt (apply run-at (:runtime start) (map #(* % tick-ms) (range 61)))]
+      (is (close? 2.0 (beats rt [0 0])) (str (pr-str bad) ": 1 s at domains/default-bpm, 120"))
+      (is (close? 2.0 (get-in rt [:global :accumulated-beats])) (pr-str bad)))))
+
 
 ;; Moved from frame_service_test (they called update-timing-accumulators!)
 
@@ -1705,7 +1714,13 @@
         with (b-ticks show-time/initial-runtime (assoc-in state [:recording :session] session) 0.0 500.0)]
     (is (:ended? (get-in without [:runs :r1])) "probe 7: an empty show ends on its first tick")
     (is (not (:ended? (get-in with [:runs :r1]))) "recording, it plays on past its end")
-    (is (< 0.9 (get-in with [:runs :r1 :accumulated-beats])))))
+    (is (< 0.9 (get-in with [:runs :r1 :accumulated-beats])))
+    (testing "a loop switched on with a ##NaN or text start doesn't loop (model/loop-of): it plays on too"
+      (doseq [start [##NaN "0"]]
+        (let [bad (assoc-in state [:chains :shows b-show :loop] {:enabled? true :start start :duration 4.0})
+              rt (b-ticks show-time/initial-runtime (assoc-in bad [:recording :session] session) 0.0 500.0)]
+          (is (not (:ended? (get-in rt [:runs :r1]))) (pr-str start))
+          (is (< 0.9 (get-in rt [:runs :r1 :accumulated-beats])) (pr-str start)))))))
 
 (deftest blackout-restart-resets-no-clock-test
   (let [K (shows/play-key b-show)
