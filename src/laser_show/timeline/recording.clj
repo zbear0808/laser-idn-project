@@ -268,7 +268,7 @@
 (defn- stop-why
   "Why the session ends at this event, or nil (02a §2's last rows)."
   [before after event {:keys [show-id key run chased?]}]
-  (let [show (get-in after (shows/show-path show-id))
+  (let [show (shows/show-at after show-id)
         intent-before (get-in before [:playback :active-cues key])
         intent (get-in after [:playback :active-cues key])]
     (cond
@@ -469,7 +469,7 @@
    the loop off and the show playing or paused, so that start-plan can
    refuse when it is past the brace (punch-refusal)."
   [state show-id]
-  (let [show (get-in state (shows/show-path show-id))]
+  (let [show (shows/show-at state show-id)]
     (boolean (and show (get-in state [:recording :settings :punch?])
                   (nil? (model/loop-of show))
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
@@ -511,7 +511,7 @@
    dark the show counts in and runs undrawn: Record never lights the
    output."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
-  (let [show (get-in state (shows/show-path show-id))
+  (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))
         k (shows/play-key show-id)
         settings (merge default-settings (get-in state [:recording :settings]))
@@ -1891,7 +1891,7 @@
    Capture's mark doesn't count), else 0."
   [state]
   (or (some (fn [{:keys [id show-id seq]}]
-              (let [show (get-in state (shows/show-path show-id))]
+              (let [show (shows/show-at state show-id)]
                 (when (some #(= id (get-in % [:recorded :session])) (mapcat :takes (leaf-tracks (:tracks show))))
                   seq)))
             (rseq (vec (get-in state [:recording :captures]))))
@@ -1912,7 +1912,7 @@
    BPM and the transport never change. :quantize is Record Quantization's
    op when it is on. opts {:id} names the take's :recorded :session."
   [state show-id {:keys [stamps stamped-to tick-beats runs]} {:keys [t id]}]
-  (let [show (get-in state (shows/show-path show-id))
+  (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))]
     (if-let [why (capture-refusal state show rts)]
       {:refusal why}
