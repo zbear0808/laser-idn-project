@@ -23,13 +23,13 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]
+            [laser-show.css.canvas :as cc]
             [laser-show.events.safety-guard :as guard]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input KeyCode]
-           [javafx.scene.paint Color]))
+           [javafx.scene.input KeyCode]))
 
 (def ^:const canvas-size 260)
 (def ^:private ^:const margin 10.0)
@@ -156,40 +156,40 @@
         size (double canvas-size)
         {:keys [limit blocked]} zone
         widening? (:widening? drag)]
-    (.setFill gc (Color/web "#141414"))
+    (.setFill gc cc/safety-bg)
     (.fillRect gc 0 0 size size)
     ;; the -1..1 frame and its middle
-    (.setStroke gc (Color/web "#333333"))
+    (.setStroke gc cc/safety-frame)
     (.setLineWidth gc 1.0)
     (.setLineDashes gc nil)
     (stroke-rect! gc [-1 -1 1 1])
     (.strokeLine gc (->px 0) (->py -1) (->px 0) (->py 1))
     (.strokeLine gc (->px -1) (->py 0) (->px 1) (->py 0))
     ;; the limit
-    (.setFill gc (Color/web "#4CAF5022"))
+    (.setFill gc cc/safety-limit-fill)
     (fill-rect! gc limit)
-    (.setStroke gc (Color/web "#4CAF50"))
+    (.setStroke gc cc/safety-limit)
     (.setLineWidth gc 2.0)
     (when widening? (.setLineDashes gc (double-array [6.0 4.0])))
     (stroke-rect! gc limit)
     (.setLineDashes gc nil)
     ;; blocked areas
     (doseq [[i r] (map-indexed vector blocked)]
-      (.setFill gc (Color/web "#E5393533"))
+      (.setFill gc cc/safety-blocked-fill)
       (fill-rect! gc r)
-      (.setStroke gc (Color/web "#E5393588"))
+      (.setStroke gc cc/safety-blocked-hatch)
       (.setLineWidth gc 1.0)
       (hatch! gc r)
-      (.setStroke gc (Color/web "#E53935"))
+      (.setStroke gc cc/safety-blocked)
       (.setLineWidth gc (if (= i (second (:hover-id drag))) 2.5 1.5))
       (when widening? (.setLineDashes gc (double-array [6.0 4.0])))
       (stroke-rect! gc r)
       (.setLineDashes gc nil)
-      (.setFill gc (Color/web "#E57373"))
+      (.setFill gc cc/safety-blocked-label)
       (.fillText gc (str (inc i)) (+ (->px (r 0)) 3.0) (- (->py (r 1)) 3.0)))
     ;; while a widening waits for its question, the stored zone, faintly
     (when widening?
-      (.setStroke gc (Color/web "#9E9E9E"))
+      (.setStroke gc cc/safety-stored)
       (.setLineWidth gc 1.0)
       (stroke-rect! gc (:limit stored)))))
 

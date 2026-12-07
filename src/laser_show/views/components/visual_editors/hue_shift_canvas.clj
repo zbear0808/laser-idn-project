@@ -16,11 +16,11 @@
     :on-degrees-change {:event/type :chain/update-param ...}}"
   (:require [laser-show.animation.colors :as colors]
             [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.gradient-cache :as grad])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font]))
 
 
@@ -65,26 +65,26 @@
     ;; Input gradient (cached)
     (grad/draw-gradient-strip! gc gradient 0 input-top strip-width strip-height)
 
-    (.setStroke gc (Color/web "#555555"))
+    (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
     (.strokeRect gc 0 input-top strip-width strip-height)
 
-    (.setFill gc (Color/web "#808080"))
+    (.setFill gc cc/ve-label)
     (.setFont gc (Font. "System" 10))
     (.fillText gc "INPUT" (+ strip-width 6) (+ input-top (/ strip-height 2) 4))
 
     ;; Output gradient (shifted, cached)
     (grad/draw-shifted-gradient-strip! gc gradient 0 output-top strip-width strip-height shift-degrees)
 
-    (.setStroke gc (Color/web "#555555"))
+    (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
     (.strokeRect gc 0 output-top strip-width strip-height)
 
-    (.setFill gc (Color/web "#808080"))
+    (.setFill gc cc/ve-label)
     (.fillText gc "OUTPUT" (+ strip-width 6) (+ output-top (/ strip-height 2) 4))
 
     ;; Shift amount label
-    (.setFill gc Color/WHITE)
+    (.setFill gc cc/ve-ink)
     (.setFont gc (Font. "Monospace" 11))
     (let [display-degrees (let [normalized (mod (+ shift-degrees 180.0 36000.0) 360.0)]
                             (- normalized 180.0))
