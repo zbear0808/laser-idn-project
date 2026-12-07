@@ -19,6 +19,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.worker :as worker]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser])
   (:import [java.io File]
@@ -30,7 +31,7 @@
            [java.time.format DateTimeFormatter]
            [java.util Locale]
            [java.util.concurrent ExecutorService Future ScheduledExecutorService ScheduledFuture
-            ThreadFactory TimeUnit TimeoutException]))
+            TimeUnit TimeoutException]))
 
 
 ;; Files beside rig.edn
@@ -257,15 +258,9 @@
   "How long Exit and shutdown wait for the rig writer to finish (flush!)."
   2000)
 
-(defn- daemon-factory [thread-name]
-  (reify ThreadFactory
-    (newThread [_ r]
-      (doto (Thread. ^Runnable r ^String thread-name)
-        (.setDaemon true)))))
-
 (defonce ^{:private true :doc "The rig-writer thread, started on first use."}
   !writer
-  (delay (java.util.concurrent.Executors/newSingleThreadScheduledExecutor (daemon-factory "rig-writer"))))
+  (delay (java.util.concurrent.Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "rig-writer"))))
 
 (defonce ^{:private true :doc "{:path :doc :on-result :then :n :task}: the newest rig not written yet, the nth submitted (!submitted), and what waits for it to be written (submit!'s then)."}
   !pending
