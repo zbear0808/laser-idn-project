@@ -165,17 +165,18 @@
 
 (defn insert-at
   "The vector v with x at index i, the elements from i on one further along;
-   i is clamped to 0..(count v), so past the end appends."
+   i is clamped to 0..(count v), so past the end appends. A plain vector,
+   not a subvec view that would keep v alive."
   [v i x]
   (let [n (count v)
         i (max 0 (min (long i) n))]
-    (into (conj (subvec v 0 i) x) (subvec v i))))
+    (-> (into [] (subvec v 0 i)) (conj x) (into (subvec v i)))))
 
 (defn remove-at
   "The vector v without the element at index i, which must be in range."
   [v i]
   (let [i (long i)]
-    (into (subvec v 0 i) (subvec v (unchecked-inc i)))))
+    (into (into [] (subvec v 0 i)) (subvec v (unchecked-inc i)))))
 
 (defn and-list
   "xs (strings) joined for a sentence: \"a\", \"a and b\", \"a, b and c\";
