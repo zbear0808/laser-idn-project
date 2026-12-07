@@ -16,6 +16,7 @@
      descriptors.
    - The built-in drivers are registered at the end of this namespace."
   (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -435,7 +436,7 @@
     (or (nil? x) (boolean? x) (keyword? x)) x
     (string? x) (cut-status-string x)
     (integer? x) x
-    (number? x) (let [d (double x)] (if (Double/isFinite d) d ::drop))
+    (number? x) (or (cue-timing/finite x) ::drop)
     (> (long depth) MAX_STATUS_DEPTH) ::drop
     (vector? x) (plain-entries (map #(plain-edn % (inc (long depth)))) x)
     (map? x) (into {} (plain-entries (keep (fn [[k v]]

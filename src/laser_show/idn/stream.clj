@@ -7,6 +7,7 @@
    packet format for transmission. Supports configurable bit depths for both
    color (8/16-bit) and position (8/16-bit)."
   (:require [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer ByteOrder]))
@@ -567,8 +568,8 @@
   "rate (pts/s) rounded and clamped to MIN_SCAN_RATE-MAX_SCAN_RATE, or nil
    unless rate is a finite number."
   [rate]
-  (when (and (number? rate) (Double/isFinite (double rate)))
-    (-> (Math/round (double rate))
+  (when-let [r (cue-timing/finite rate)]
+    (-> (Math/round (double r))
         (max MIN_SCAN_RATE)
         (min MAX_SCAN_RATE))))
 
