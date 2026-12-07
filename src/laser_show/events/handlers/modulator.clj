@@ -27,7 +27,6 @@
    nothing ({}); nor, for a field edit, do keyframes on, a stored value of
    another kind or mode, or invalid input."
   (:require
-   [laser-show.common.util :as u]
    [clojure.edn :as edn]
    [clojure.string :as str]
    [clojure.tools.logging :as log]
@@ -35,6 +34,7 @@
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.modulator-defs :as mod-defs]
    [laser-show.animation.modulator-registry :as reg]
+   [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
