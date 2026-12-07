@@ -361,13 +361,12 @@
           zip-filenames))
 
 (defn- opened-bpm
-  "A saved tempo as the show opens with it: domains/default-bpm unless it is
-   a finite positive number. The show clock reads it as a double every
+  "A saved tempo as the show opens with it: cue-timing/default-bpm unless it
+   is a usable one (cue-timing/tempo). The show clock reads it as a double every
    tick: text there would throw in show time's step and stop every laser,
    and ##NaN or ##Inf in its status step (laser-show.services.open-sweep-test)."
   [bpm]
-  (let [b (cue-timing/finite bpm)]
-    (if (and b (pos? (double b))) b domains/default-bpm)))
+  (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
 (defn apply-loaded-project
   "Return state with the show replaced by the loaded zip contents. This

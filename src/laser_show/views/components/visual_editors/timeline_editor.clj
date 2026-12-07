@@ -15,6 +15,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
@@ -728,7 +729,7 @@
    two labels, not the toolbar."
   [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue (or cursor-beat 0.0) global-bpm)
-        approx? (nil? (:timeline/tempo-bpm cue))
+        approx? (nil? (cue-timing/tempo (:timeline/tempo-bpm cue)))
         {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-readout!
@@ -838,7 +839,7 @@
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
-        locked (:timeline/tempo-bpm cue)
+        locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         playing? (= :playing transport)
         cdj? (playback/chases-djlink? cue)
         chasing? (playback/chases? cue)
@@ -869,7 +870,7 @@
                {:fx/type :label
                 :id "timeline-tempo"
                 :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
-                :text (format "%.1f BPM" (double (or locked global-bpm)))}
+                :text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))}
                {:fx/type :toggle-button
                 :id "timeline-tempo-lock"
                 :style-class ["toggle-button" "tl-toggle"]

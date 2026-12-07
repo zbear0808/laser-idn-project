@@ -94,8 +94,7 @@
    default (AGENTS.md, Bad values). The app reads the state's tempo only
    here."
   ^double [state]
-  (let [b (cue-timing/finite (:bpm (timing state)))]
-    (if (and b (pos? (double b))) (double b) cue-timing/default-bpm)))
+  (or (cue-timing/tempo (:bpm (timing state))) cue-timing/default-bpm))
 
 
 ;; Global Clock Extractors

@@ -5,6 +5,7 @@
    See plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.8."
   (:require [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -352,7 +353,7 @@
         take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)
         length (model/effective-length cue)
-        locked (:timeline/tempo-bpm cue)
+        locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         fps (tc/cue-fps cue)
         tc-start (:timeline/tc-start cue 0.0)
         chase (:timeline/chase cue)
