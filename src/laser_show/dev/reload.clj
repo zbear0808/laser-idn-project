@@ -109,8 +109,15 @@
      owners keep them
    - The single application window
    
+   Event handlers take effect at the next event: events.core is reloaded
+   after the handler namespaces it requires, which rebuilds its pipeline,
+   and the app's handler (events/instance-handler) calls ordered-pipeline
+   through its var.
+
    Limitations:
-   - Event handler changes require app restart (handlers captured at app creation)
+   - An effect or co-effect edited in events.core reaches the app only after
+     a remount (app/start-test!): app/create-app gives fx/create-app the
+     effects and co-effects maps by value
    
    Returns:
    - {:success? true :reloaded-count n} on success
@@ -145,7 +152,7 @@
       (log/info "  ✓ Re-render triggered")
       
       (log/info "✅ App reload complete!")
-      (log/info "   Note: Event handler changes require app restart")
+      (log/info "   Note: an edited effect or co-effect needs a remount")
       
       {:success? true :reloaded-count (count namespaces)})
     

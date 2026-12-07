@@ -31,7 +31,7 @@ done
 6. **A feature's logic inside a shared path** (the show clock, the frame service, the menu handlers, the event pipeline's wrappers). Could the feature's namespace hand that path one value instead?
 7. **Pass-throughs and one-implementation seams:** a wrapper fn or re-export namespace that fails the deletion test, or a protocol, multimethod or registry with one implementation and no second one planned.
 8. **Dependency direction:** a pure dir or `subs.clj` requiring `events.handlers.*` or a device namespace, or a test reaching past a module's interface (a `defn-` through `#'`, or a state path the module doesn't own).
-9. **Slop the diff adds:** the deslop skill's Remove list. Here you report it; deslop fixes it.
+9. **Slop the diff adds:** the deslop skill's Remove list. Here you report it; deslop fixes it. Alias drift and printing are the `clojure-practice` skill's §4.
 
 ## Don't flag
 

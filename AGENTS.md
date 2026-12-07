@@ -161,6 +161,7 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `targeted-ui-testing`: which UI tests to run while working, how to write them, and the frame contact sheet.
 - `next-plan`: survey `plans/` and recommend the next plan, phase or step.
 - `review-plan` (also `/review-plan`): parallel read-only reviews of the codebase, by area or through a lens, with each High finding checked, merged into one improvement plan.
+- `clojure-practice`: diagnosing a bug, reloading into a running app, code on the per-frame path, a style-drift review, interrupts and shutdown.
 - `deslop`: clean slop out of a branch's own diff before review (comments, `or` defaults, dead code, copies), keeping what the repo's rules require.
 - `quality-review`: read-only structural review of a branch's diff: files past 1,000 lines, copied checks and readers, decide-and-act tangles, feature logic in shared paths.
 - `architecture-review`: review-plan's architecture lens: deep and shallow modules, the deletion test, churn-first scoping; findings and owner questions, never code.
