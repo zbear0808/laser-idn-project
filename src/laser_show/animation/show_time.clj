@@ -274,7 +274,7 @@
    into at all."
   [state]
   (when-let [{:keys [key show-id]} (recording/session state)]
-    (when-not (get-in state [:chains :shows show-id :loop :enabled?])
+    (when-not (model/loop-of (get-in state [:chains :shows show-id]))
       key)))
 
 (defn- advance-run

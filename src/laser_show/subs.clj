@@ -3275,7 +3275,7 @@
        :approx? (nil? locked)
        :tc-start (if (number? start) (double start) 0.0)
        :fps (tc/cue-fps show)
-       :loop? (boolean (get-in show [:loop :enabled?]))})))
+       :loop? (some? (model/loop-of show))})))
 
 (defn now-playing
   "The show the now-playing bar shows, in this order of choice: the show

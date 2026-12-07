@@ -469,7 +469,7 @@
   [state show-id]
   (let [show (get-in state (shows/show-path show-id))]
     (boolean (and show (get-in state [:recording :settings :punch?])
-                  (not (:enabled? (:loop show)))
+                  (nil? (model/loop-of show))
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
 
 (defn- ruler-label
@@ -517,7 +517,7 @@
         mode (when show (record-mode state show k))
         chased? (= :waiting mode)
         brace (when show (model/loop-brace show))
-        loop-on? (boolean (and brace (:enabled? (:loop show))))
+        loop-on? (some? (model/loop-of show))
         raw-cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
         position (case mode
                    :stopped raw-cursor
