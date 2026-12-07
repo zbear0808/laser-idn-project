@@ -110,7 +110,7 @@ The add-on's driver has a qualified id, `:transport :usb` and `:platforms` for t
 
 ## H13 · An ILDAWaveX16 over ILW (P2)
 
-**Why:** the ILDAWave add-on ([laser-show-ildawave-addon](https://github.com/zbear0808/laser-show-ildawave-addon)) has run only against a fake board that follows the firmware's source, and from the app in test mode on loopback. ILW never replies, so the driver keeps the board's buffer filled from an estimate, and nothing has measured how that holds against a real board's clock. Built from `plans/2026-12-06-ildawave-addon/00-overview.md@5a92ca03`; the contract is the add-on's `docs/ilw-contract.md`.
+**Why:** the ILDAWave add-on ([laser-show-ildawave-addon](https://github.com/zbear0808/laser-show-ildawave-addon)) has run only against a fake board that follows the firmware's source, and from the app in test mode on loopback. ILW never replies, so the driver keeps the board's buffer filled from an estimate, and nothing has measured how that holds against a real board's clock. Built from `plans/2026-12-06-ildawave-addon/00-overview.md@c9c7ffb8`; the contract is the add-on's `docs/ilw-contract.md`.
 
 With the jar installed, at low power, with a beam stop:
 
