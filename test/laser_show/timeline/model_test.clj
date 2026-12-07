@@ -1708,3 +1708,13 @@
               {:start 0.0 :duration 0.0} {:start 0.0 :duration -4.0} {:duration 4.0}
               {:start 1e308 :duration 1e308}]]
     (is (nil? (model/loop-brace {:loop (assoc lp :enabled? true)})) (pr-str lp))))
+
+(deftest track-effects-looks-at-every-level-test
+  (let [fx [{:id :e :effect-id :scale}]
+        tracks [{:id :f :type :group :items [{:id :g :type :group :items [{:id :t :type :track}]}]}]]
+    (is (false? (model/track-effects? tracks)))
+    (is (false? (model/track-effects? [])))
+    (is (true? (model/track-effects? (assoc-in tracks [0 :items 0 :items 0 :effects] fx))) "a track two folders down")
+    (is (true? (model/track-effects? (assoc-in tracks [0 :items 0 :effects] fx))) "a folder inside a folder")
+    (is (true? (model/track-effects? (assoc-in tracks [0 :effects] fx))) "the top folder")
+    (is (false? (model/track-effects? (assoc-in tracks [0 :effects] []))) "an empty chain is none")))
