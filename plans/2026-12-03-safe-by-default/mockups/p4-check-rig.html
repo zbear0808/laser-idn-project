@@ -1,0 +1,153 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../2026-11-21-live-performance-ux/mockups/kit.css">
+<style>
+.hdr { display:flex; align-items:baseline; gap:12px; padding:10px 16px 4px; }
+.hdr .t { font-size:15px; font-weight:700; }
+.rigbar { display:flex; align-items:center; gap:8px; padding:6px 16px; }
+.rigbar > * { flex-shrink:0; }
+.rigbar .count { color:var(--text2); font-size:12px; margin-left:4px; }
+.btn.checkrig { background:#4a3400; border:1px solid var(--orange); color:#ffd28a; }
+.btn.checkrig b { background:var(--orange); color:#111; border-radius:9px; padding:0 6px; margin-left:2px; font-size:11px; }
+.panel { margin:4px 16px 6px; border:1px solid #6b4a00; border-radius:6px; background:#1d1a14; padding:8px 12px; }
+.panel .ph { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+.panel .ph h3 { color:#e0c48a; }
+.prow { display:flex; align-items:center; gap:10px; padding:5px 0; border-top:1px solid #2c2618; font-size:12.5px; }
+.prow .m { width:16px; text-align:center; }
+.prow.warn { color:#ffcf80; }
+.prow.info { color:#c8c8c8; }
+.prow .txt { flex:1; }
+.cards { display:flex; gap:10px; padding:6px 16px 0 136px; }
+.rc { width:196px; background:var(--raised); border:1px solid #3a3a3a; border-radius:6px; padding:6px 8px; font-size:11px; }
+.rc.sel { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset; }
+.rc .top { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; }
+.rc .top .n { color:#A0A0A0; }
+.rc .top .on { margin-left:auto; font-weight:400; display:flex; align-items:center; gap:4px; }
+.rc .addr { color:var(--text2); margin-top:2px; }
+.rc .st { color:var(--text2); margin-top:3px; display:flex; align-items:center; gap:5px; }
+.badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; }
+.bd { height:17px; padding:0 6px; border-radius:3px; display:inline-flex; align-items:center; font-size:10.5px; font-weight:600; background:#333; color:#cfcfcf; border:1px solid #4a4a4a; }
+.bd.warn { background:#3d2a00; color:#ffc966; border-color:var(--orange); }
+.bd.aud { color:#fff; border-color:#E67E22; background:repeating-linear-gradient(45deg, rgba(230,126,34,.55) 0 5px, #3a2410 5px 10px); }
+.thumbrow { display:flex; align-items:center; gap:8px; margin-top:5px; }
+.th { width:44px; height:44px; background:#000; border:1px solid #333; position:relative; }
+.th .lim { position:absolute; border:1px solid #464646; }
+.th .blk { position:absolute; border:1px dashed #6a6a6a; }
+.th svg { position:absolute; inset:0; }
+.th .tp { position:absolute; inset:6px; background:
+  linear-gradient(#ccc,#ccc) 50% 0/1px 100% no-repeat, linear-gradient(#ccc,#ccc) 0 50%/100% 1px no-repeat; border:1px solid #ccc; opacity:.8; }
+.mtr { width:46px; height:6px; border-radius:3px; background:#2f2f2f; overflow:hidden; }
+.mtr i { display:block; height:100%; background:#4caf50; }
+.rows { padding:6px 16px 4px; display:grid; grid-template-columns:120px repeat(4,206px); row-gap:2px; font-size:11px; color:var(--text2); }
+.rows .rn { display:flex; align-items:center; gap:5px; }
+.rows .rn i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+.rows .c { text-align:center; }
+.insp { margin:4px 16px 0; border-top:2px solid #2c2c2c; padding-top:8px; display:grid; grid-template-columns:420px 300px 1fr; gap:24px; }
+.insp h4 { font-size:11px; color:#808080; letter-spacing:.04em; margin-bottom:6px; }
+.kv { display:grid; grid-template-columns:70px 180px; gap:4px 8px; font-size:12px; align-items:center; }
+.kv .f { height:20px; background:var(--interactive); border-radius:3px; padding:0 6px; display:flex; align-items:center; }
+.idl { font-size:11px; color:var(--text2); margin:8px 0 6px; line-height:1.35; }
+.boxes { display:flex; gap:16px; font-size:12.5px; align-items:center; }
+.boxes span { display:flex; align-items:center; gap:6px; }
+.amber { color:var(--orange); font-size:11.5px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:6px; }
+.canvas { width:170px; height:170px; background:#1a2a1a; border:2px solid #3d8b40; position:relative; }
+.canvas .l { position:absolute; border:2px solid #3ddc84; left:10%; top:18%; width:80%; height:44%; background:rgba(61,220,132,.08); }
+.tooltip { position:absolute; background:#2b2b2b; border:1px solid #666; border-radius:4px; padding:6px 8px; font-size:11.5px; color:#eee; width:250px; box-shadow:0 4px 14px rgba(0,0,0,.6); z-index:40; }
+</style></head><body>
+<div class="page">
+  <div class="caption-bar"><b>safe-by-default · Projectors with Check rig open</b><span class="tag">P4 badges and the check</span><span class="tag">P5 one audience switch</span><span class="tag">Truss 2 selected</span></div>
+  <div class="menubar"><span class="logo"></span><span>File</span><span>Edit</span><span>Transport</span><span>View</span><span>Help</span><span class="title">Laser Show</span></div>
+  <div class="toolbar">
+    <span class="tb-btn green">■</span><span class="tb-btn">⟳</span><span class="tb-label">Trigger:</span><span class="tb-field">Default ▾</span>
+    <span class="tb-sep"></span><span class="tb-label">BPM:</span><span class="tb-field mono">120.0</span>
+    <span class="beat"><i class="on"></i><i></i><i></i><i></i></span><span class="tb-btn">TAP</span>
+    <span style="margin-left:auto" class="row center gap8"><span class="dot green"></span><span class="tb-label">Streaming to 4 of 4</span><span class="tb-btn">Stop</span></span>
+  </div>
+  <div class="tabbar"><div class="tab">Grid</div><div class="tab">Vibes</div><div class="tab">Perform</div><div class="tab">Shows</div><div class="tab">Effects</div><div class="tab active">Projectors</div><div class="tab">Zone Groups</div><div class="tab">Settings</div></div>
+
+  <div class="hdr"><span class="t">Projectors</span><span class="hint">Put your lasers in order, left to right. The groups follow the order.</span></div>
+  <div class="rigbar">
+    <span class="btn sm green">Scan</span><span class="btn sm">Add Manual...</span>
+    <span class="btn sm checkrig">Check rig <b>3</b></span>
+    <span class="count">4 outputs · 4 on</span>
+    <span style="margin-left:auto" class="hint">Middle laser: <span class="text2">Used with 3, 5, 7… lasers</span> · Split width: 75%</span>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h3>Rig check</h3><span class="hint">3 things to look at</span><span style="margin-left:auto" class="btn sm ghost">Close</span></div>
+    <div class="prow warn"><span class="m">⚠</span><span class="txt">Truss 2 scans the audience and is in All: every cue on All, Left, Right, Odd and Even reaches it.</span><span class="btn sm">Exclude from All</span></div>
+    <div class="prow warn"><span class="m">⚠</span><span class="txt">Stage Left's safety zone was never set: it can draw anywhere it can reach.</span><span class="btn sm">Set its zone</span><span class="btn sm ghost">Keep the whole range</span></div>
+    <div class="prow warn"><span class="m">⚠</span><span class="txt">Truss 1 is showing the test pattern.</span><span class="btn sm">Hide it</span></div>
+  </div>
+
+  <div class="cards">
+    <div class="rc">
+      <div class="top"><span class="n">1</span>Stage Left<span class="on"><span class="check on"></span>On</span></div>
+      <div class="addr">10.0.0.11</div>
+      <div class="st"><span class="dot green"></span>Streaming · 59.9 fps</div>
+      <div class="badges"><span class="bd warn">Zone: never set</span></div>
+      <div class="thumbrow"><div class="th"><div class="lim" style="inset:1px"></div></div><div class="col gap6"><span class="hint small">Driver frame</span><div class="mtr"><i style="width:12%"></i></div></div><span class="hint small">12%</span></div>
+    </div>
+    <div class="rc">
+      <div class="top"><span class="n">2</span>Stage Right<span class="on"><span class="check on"></span>On</span></div>
+      <div class="addr">10.0.0.12</div>
+      <div class="st"><span class="dot green"></span>Streaming · 59.8 fps</div>
+      <div class="badges"><span class="bd">Zone · 2 blocked</span></div>
+      <div class="thumbrow"><div class="th"><div class="lim" style="left:4px;top:8px;right:4px;bottom:10px"></div><div class="blk" style="left:16px;top:26px;width:12px;height:8px"></div><div class="blk" style="left:30px;top:10px;width:8px;height:6px"></div></div><div class="col gap6"><span class="hint small">Driver frame</span><div class="mtr"><i style="width:12%"></i></div></div><span class="hint small">12%</span></div>
+    </div>
+    <div class="rc">
+      <div class="top"><span class="n">3</span>Truss 1<span class="on"><span class="check on"></span>On</span></div>
+      <div class="addr">10.0.0.13</div>
+      <div class="st"><span class="dot green"></span>Streaming · 60.0 fps</div>
+      <div class="badges"><span class="bd">Zone set</span></div>
+      <div class="thumbrow"><div class="th"><div class="lim" style="left:5px;top:5px;right:5px;bottom:14px"></div><div class="tp" style="inset:6px 6px 15px 6px"></div></div><div class="col gap6"><span class="hint small">Driver frame</span><div class="mtr"><i style="width:9%"></i></div></div><span class="hint small">9%</span></div>
+    </div>
+    <div class="rc sel">
+      <div class="top"><span class="n">4</span>Truss 2<span class="on"><span class="check on"></span>On</span></div>
+      <div class="addr">10.0.0.14</div>
+      <div class="st"><span class="dot green"></span>Streaming · 59.9 fps</div>
+      <div class="badges"><span class="bd aud">Audience</span><span class="bd">Zone set</span></div>
+      <div class="thumbrow"><div class="th"><div class="lim" style="left:4px;top:7px;right:4px;bottom:24px"></div></div><div class="col gap6"><span class="hint small">Driver frame</span><div class="mtr"><i style="width:10%"></i></div></div><span class="hint small">10%</span></div>
+    </div>
+  </div>
+
+  <div class="rows">
+    <span class="rn"><i style="background:#808080"></i>All 🔒</span><span class="c">■</span><span class="c">■</span><span class="c">■</span><span class="c">■</span>
+    <span class="rn"><i style="background:#4A90D9"></i>Left 🔒</span><span class="c" style="color:#4A90D9">■</span><span class="c" style="color:#4A90D9">■</span><span class="c">·</span><span class="c">·</span>
+    <span class="rn"><i style="background:#E67E22"></i>Crowd Scanning</span><span class="c">□</span><span class="c">□</span><span class="c">□</span><span class="c" style="color:#E67E22">■</span>
+    <span class="rn"><i style="background:#9B59B6"></i>Graphics</span><span class="c">□</span><span class="c" style="color:#9B59B6">■</span><span class="c">□</span><span class="c">□</span>
+  </div>
+
+  <div class="insp">
+    <div>
+      <h4>CONFIGURE: Truss 2</h4>
+      <div class="kv"><span class="text2">Name:</span><span class="f">Truss 2</span><span class="text2">Type:</span><b>IDN (ILDA Digital Network)</b><span class="text2">Host:</span><span class="f">10.0.0.14</span></div>
+      <div class="idl">Identity: IP 10.0.0.14 · output 0 (the device sends no unit id, so a new address makes it a new laser)</div>
+      <div class="boxes"><span><span class="check"></span>Graphics</span><span><span class="check on"></span>Scans the audience</span></div>
+      <div class="amber">⚠ This laser is in All, so that's every cue that plays on All. <span class="btn sm">Exclude from All</span></div>
+      <div class="boxes" style="margin-top:6px"><span><span class="check"></span>Exclude from All</span></div>
+    </div>
+    <div>
+      <h4>TEST PATTERN</h4>
+      <div class="row gap8"><span class="btn sm green">Show test pattern</span><span class="btn sm">Identify</span></div>
+      <h4 style="margin-top:12px">CALIBRATION EFFECTS</h4>
+      <div class="list-row small">✓ RGB Curves</div><div class="list-row small" style="margin-top:4px">✓ Corner Pin</div>
+    </div>
+    <div>
+      <h4>SAFETY ZONE</h4>
+      <div class="row gap12"><div class="canvas"><div class="l"></div></div>
+        <div class="col gap6 small text2"><span>Limit x -0.80 to 0.80</span><span>y -0.20 to 0.60</span><span class="btn sm" style="margin-top:6px">+ Add blocked area</span><span class="row gap6"><span class="btn sm">Copy to...</span><span class="btn sm">Mirror to...</span></span></div></div>
+    </div>
+  </div>
+
+  <div class="tooltip" style="left:170px;top:806px">Puts it in Crowd Scanning. Vibes treat every cue that can reach it as an audience cue, and only play it when the vibe allows the audience.</div>
+
+  <span class="callout" style="left:196px;top:202px">1</span>
+  <span class="callout" style="left:896px;top:436px">2</span>
+  <span class="callout" style="left:868px;top:552px">3</span>
+  <span class="callout" style="left:246px;top:724px">4</span>
+  <div class="notes" style="right:16px;top:640px;width:300px">
+    <b>1 Check rig (P4)</b> lists what to fix, each line with its fix. Read only: every button is an event that exists today.<ol style="margin-top:2px"><li value="2"><b>Badges (P4):</b> Audience is hatched; the zone's state; the thumbnail outlines blocked areas.</li><li><b>One switch (P5):</b> Truss 2's Crowd Scanning cell and its box are the same switch.</li><li>Ticking the box put it in Crowd Scanning; the amber offer (Q-Z2-2 A) still does nothing by itself.</li></ol>
+  </div>
+  <div class="status"><span>Playing: <b>B2 Spin star</b> · C1 Left / Right</span><span style="margin-left:auto">Output: 59.8–59.9</span></div>
+</div>
+</body></html>

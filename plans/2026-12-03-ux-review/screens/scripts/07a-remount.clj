@@ -1,0 +1,6 @@
+(events/dispatch! {:event/type :idn/stop-multi-streaming})
+(events/flush!)
+(doseq [d (vals dacs)] (try (fake-dac/stop! d) (catch Exception _)))
+(laser-show.app/start-test!)
+(wait-for main-window 20000)
+(let [w (main-window)] [(.getWidth w) (.getHeight w)])

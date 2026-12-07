@@ -1,0 +1,117 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../2026-11-21-live-performance-ux/mockups/kit.css">
+<script src="../../2026-11-21-live-performance-ux/mockups/kit.js"></script>
+<style>
+.sheet { padding: 18px 24px; display: grid; grid-template-columns: 1280px; gap: 14px; }
+.sec h2 { font-size: 14px; margin-bottom: 8px; }
+.sec .cap { font-size: 11.5px; color: var(--text2); margin: 2px 0 8px; }
+.band { height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 14px; font-size: 13px; border-bottom: 2px solid; white-space: nowrap; width: 1280px; }
+.band.big { height: 34px; font-size: 18px; }
+.band .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; }
+.band .word { font-weight: 800; letter-spacing: .04em; flex: none; }
+.band .text { overflow: hidden; text-overflow: ellipsis; min-width: 120px; flex: 1 1 auto; }
+.band .count { color: #d8d8d8; flex: none; }
+.band .chips { display: flex; gap: 8px; margin-left: auto; flex: none; }
+.band .bchip { height: 20px; padding: 0 9px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; }
+.b-live { background: #12301a; color: #a6e8ad; border-color: #4CAF50; }
+.b-attn { background: #3d2a05; color: #ffc266; border-color: #FF9800; }
+.b-fault { background: #4a1414; color: #ffc0c0; border-color: #fd3636; border-bottom-width: 4px; }
+.b-black { background: #3b1406; color: #ffb08a; border-color: #D55E00; border-bottom-width: 4px; }
+.b-lock { background: #23193a; color: #cdb8ff; border-color: #9B7FE0; }
+.b-off { background: #1b1b1b; color: #b0b0b0; border-color: #505050; }
+.d-green { background: #4CAF50; } .d-amber { background: #FF9800; } .d-red { background: #fd3636; } .d-grey { background: #808080; }
+.chip-learn { border: 1.5px solid #FF9800; color: #ffc266; background: #2a1d05; }
+.chip-lock { border: 1.5px solid #9B7FE0; color: #cdb8ff; background: #23193a; }
+.chip-ok { border: 1.5px solid #505050; color: #9a9a9a; background: #1b1b1b; }
+.chip-problems { border: 1.5px solid #fd3636; color: #ffb3b3; background: #3a1414; }
+.chip-warn { border: 1.5px solid #FF9800; color: #ffc266; background: #2a1d05; }
+.two { display: grid; grid-template-columns: 600px 1fr; gap: 24px; }
+.menu { width: 580px; background: #242424; border: 1px solid #444; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.7); padding: 6px; }
+.prow { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; padding: 8px; align-items: start; }
+.prow + .prow { border-top: 1px solid #333; }
+.prow .pd { width: 9px; height: 9px; border-radius: 5px; margin-top: 4px; }
+.prow .pt { font-size: 12.5px; color: #f0f0f0; line-height: 1.35; }
+.prow .ps { font-size: 11px; color: #9a9a9a; margin-top: 3px; }
+.prow .pa { display: flex; gap: 6px; align-items: center; }
+.prow .when { font-size: 11px; color: #888; }
+.foot { display: flex; justify-content: flex-end; padding: 6px 8px 2px; }
+.tiles { display: flex; gap: 8px; flex-wrap: wrap; }
+.tile { width: 100px; height: 36px; border-radius: 5px; background: #1c1c1c; border: 1.5px solid #3a3a3a; padding: 3px 6px; display: flex; flex-direction: column; justify-content: center; }
+.tile .t1 { font-size: 11px; color: #e6e6e6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .t1 b { color: #a0a0a0; margin-right: 4px; }
+.tile .t2 { font-size: 10.5px; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tile .tdot { width: 7px; height: 7px; border-radius: 4px; display: inline-block; }
+.tile.ring { box-shadow: 0 0 0 1.5px #fff; border-color: #fff; }
+.tile.fault { border-color: #fd3636; border-style: dashed; }
+.tile.attn { border-color: #FF9800; border-style: dashed; }
+.tile.small { width: 58px; }
+.tcap { font-size: 10.5px; color: #8a8a8a; text-align: center; margin-top: 4px; width: 100px; }
+.rigline { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+</style></head><body>
+<div class="page">
+  <div class="caption-bar"><b>H2 · The status band, the problems list and the laser tiles</b><span class="tag">honest-status plan, §7 and §10</span><span class="tag">each band shown at 1280 px</span></div>
+  <div class="sheet">
+    <div class="sec">
+      <h2>The band's states, first rule that holds wins (§7.1)</h2>
+      <div class="col gap6">
+        <div class="band b-black"><span class="dot d-green"></span><span class="word">■ BLACKOUT</span><span class="text">vibe keys off · a grid cue is playing</span><span class="count">Streaming to 4 of 4</span><span class="chips"><span class="bchip chip-problems">⚠ 1 problem ▾</span></span></div>
+        <div class="band b-fault"><span class="dot d-red"></span><span class="word">✕ NO OUTPUT</span><span class="text">Balcony: can't find balcony-laser.invalid on the network (+3)</span><span class="count">0 of 4 streaming · 4 errors</span><span class="chips"><span class="bchip chip-problems">⚠ 4 problems ▾</span></span></div>
+        <div class="band b-attn"><span class="dot d-green"></span><span class="word">OUTPUT OFF</span><span class="text">2 cues held · ▶ resumes them</span><span class="count">Streaming to 4 of 4</span><span class="chips"><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="band b-attn"><span class="dot d-grey"></span><span class="word">NO OUTPUT</span><span class="text">2 cues play, but Stream is off</span><span class="count">Not streaming</span><span class="chips"><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="band b-attn"><span class="dot d-red"></span><span class="word">▲ DEGRADED</span><span class="text" style="text-decoration:underline;text-underline-offset:3px">Balcony: can't find balcony-laser.invalid on the network</span><span class="count">Streaming to 3 of 4 · 1 error</span><span class="chips"><span class="bchip chip-lock">🔒 SHOW LOCK</span><span class="bchip chip-problems">⚠ 2 problems ▾</span></span></div>
+        <div class="band b-attn"><span class="dot d-green"></span><span class="word">▲ DEGRADED</span><span class="text">MIDI: APC40 is gone</span><span class="count">Streaming to 4 of 4</span><span class="chips"><span class="bchip chip-warn">⚠ 1 problem ▾</span></span></div>
+        <div class="band b-off"><span class="dot d-amber"></span><span class="word">STARTING</span><span class="text"></span><span class="count">Streaming to 1 of 2 · 1 starting</span><span class="chips"><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="band b-lock"><span class="dot d-green"></span><span class="word">🔒 SHOW LOCK</span><span class="text">Edits are refused; playing isn't. Unlock it on Perform</span><span class="count">Streaming to 4 of 4</span><span class="chips"><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="band b-live"><span class="dot d-green"></span><span class="word">● LIVE</span><span class="text"></span><span class="count">Streaming to 4 of 4</span><span class="chips"><span class="bchip chip-learn">LEARNING · Cue C2 · press a key or pad ✕</span><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="band b-off"><span class="dot d-grey"></span><span class="word">LASERS OFF</span><span class="text">No laser yet: the scan at 14:02 found none · <span style="color:#4992db">Projectors…</span></span><span class="count">Not streaming</span><span class="chips"><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="band big b-black" style="margin-top:6px"><span class="dot d-green"></span><span class="word">■ BLACKOUT</span><span class="text">vibe keys off</span><span class="count" style="font-size:13px">Streaming to 4 of 4</span><span class="chips"><span class="bchip chip-ok">No problems</span></span></div>
+        <div class="cap">The last one is the Perform tab's size (decision 9): 34 px, 18 px words, read from 2 m. Every other tab gets 28 px and 13 px.</div>
+      </div>
+    </div>
+    <div class="two">
+      <div class="sec">
+        <h2>The problems list (P2): live rows first, then stored ones, newest first</h2>
+        <div class="menu">
+          <div class="prow"><span class="pd" style="background:#fd3636"></span>
+            <div><div class="pt">Balcony: can't find balcony-laser.invalid on the network</div><div class="ps">Check its host name. · java.net.UnknownHostException: balcony-laser.invalid</div></div>
+            <div class="pa"><span class="btn sm">Open card</span><span class="btn sm">Turn off</span></div></div>
+          <div class="prow"><span class="pd" style="background:#FF9800"></span>
+            <div><div class="pt">MIDI: APC40 is gone. Plug it back in: it reconnects by itself.</div><div class="ps">What its keys held has let go.</div></div>
+            <div class="pa"><span class="btn sm">Reconnect</span><span class="btn sm">Forget</span></div></div>
+          <div class="prow"><span class="pd" style="background:#fd3636"></span>
+            <div><div class="pt">ux-tour-broken.zip couldn't be opened: it isn't a zip file, so it isn't a Laser Show project.</div><div class="ps">zip END header not found</div></div>
+            <div class="pa"><span class="when">22:14</span><span class="btn sm">Open…</span><span class="btn sm ghost">✕</span></div></div>
+          <div class="prow"><span class="pd" style="background:#fd3636"></span>
+            <div><div class="pt">Couldn't listen for OSC on port 9000: another program is using it. Pick another port in Settings.</div><div class="ps">java.net.BindException: Address already in use · ×2</div></div>
+            <div class="pa"><span class="when">21:50</span><span class="btn sm">Settings</span><span class="btn sm ghost">✕</span></div></div>
+          <div class="prow"><span class="pd" style="background:#FF9800"></span>
+            <div><div class="pt">Your rig file couldn't be read, so its backup from 3 Dec 14:02 is in use. The broken file was kept as rig-unreadable-2026-12-03-210511.edn.</div></div>
+            <div class="pa"><span class="when">21:05</span><span class="btn sm">Projectors</span><span class="btn sm ghost">✕</span></div></div>
+          <div class="foot"><span class="btn sm ghost">Clear all</span></div>
+        </div>
+      </div>
+      <div class="sec">
+        <h2>Laser tiles (P4), in rig order (§7.5)</h2>
+        <div class="tiles">
+          <div><div class="tile ring"><div class="t1"><b>1</b>Stage Left</div><div class="t2"><span class="tdot d-green"></span><span style="color:#cfe9d0">60 fps</span></div></div><div class="tcap">sending light (ring)</div></div>
+          <div><div class="tile"><div class="t1"><b>2</b>Stage Right</div><div class="t2"><span class="tdot d-green"></span><span style="color:#cfe9d0">60 fps</span></div></div><div class="tcap">streaming, dark</div></div>
+          <div><div class="tile attn ring"><div class="t1"><b>3</b>Truss Center</div><div class="t2"><span class="tdot d-amber"></span><span style="color:#ffc266">14 fps · heavy</span></div></div><div class="tcap">below its minimum</div></div>
+          <div><div class="tile fault"><div class="t1"><b>4</b>Balcony</div><div class="t2"><span class="tdot d-red"></span><span style="color:#ffb3b3">Can't find host</span></div></div><div class="tcap">error</div></div>
+        </div>
+        <div class="tiles" style="margin-top:10px">
+          <div><div class="tile attn"><div class="t1"><b>5</b>Floor L</div><div class="t2"><span class="tdot d-amber"></span><span style="color:#ffc266">Test pattern</span></div></div><div class="tcap">test pattern</div></div>
+          <div><div class="tile"><div class="t1"><b>6</b>Floor R</div><div class="t2"><span class="tdot d-grey"></span><span style="color:#9a9a9a">Off</span></div></div><div class="tcap">not On</div></div>
+          <div><div class="tile"><div class="t1"><b>7</b>Truss 2</div><div class="t2"><span class="tdot d-grey"></span><span style="color:#9a9a9a">Stream off</span></div></div><div class="tcap">Stream off</div></div>
+          <div><div class="tile attn"><div class="t1"><b>8</b>Truss 3</div><div class="t2"><span class="tdot d-amber"></span><span style="color:#ffc266">No answer</span></div></div><div class="tcap">later plan: no reply</div></div>
+        </div>
+        <div class="cap" style="margin-top:10px">Narrow preview: tiles shrink to the number, the dot and the word; the name is in the tooltip.</div>
+        <div class="tiles"><div class="tile small ring"><div class="t1"><b>1</b></div><div class="t2"><span class="tdot d-green"></span>60</div></div><div class="tile small"><div class="t1"><b>2</b></div><div class="t2"><span class="tdot d-green"></span>60</div></div><div class="tile small fault"><div class="t1"><b>3</b></div><div class="t2"><span class="tdot d-red"></span>Error</div></div></div>
+        <h2 style="margin-top:18px">Projectors header after an empty scan (P3)</h2>
+        <div class="rigline"><span class="btn green sm">Scan</span><span class="btn sm">Add Manual…</span></div>
+        <div style="font-size:12px;color:#ddd;margin-top:6px;line-height:1.45;width:560px">Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? Is it on a network this computer is on (en0, en7)? A firewall can block UDP port 7255. Or add it by its address: Add Manual…</div>
+        <h2 style="margin-top:16px">Controllers line, Perform and Settings (P5)</h2>
+        <div style="font-size:13px;color:#b0b0b0">Controllers: MIDI APC40 <span style="color:#4CAF50">●</span> · OSC listening on 9000 · Link 2 peers · <span style="color:#ffc266">MIDI Launchpad gone</span> · CDJs off</div>
+      </div>
+    </div>
+  </div>
+</div></body></html>
