@@ -456,7 +456,8 @@
 
 (defn- go-online!
   "Start beat-link with listeners: {:player-number :warning}, {:error
-   sentence} or {:cancelled? true}."
+   sentence} or {:cancelled? true}. Interrupted (release! past its wait),
+   it is cancelled, the interrupt set again for its caller."
   [session listeners generation]
   (try
     (add-listeners! listeners)
@@ -469,6 +470,7 @@
                    {:player-number n :warning (interfaces-warning (matching-interfaces))})
                {:error could-not-join}))
     (catch InterruptedException _
+      (.interrupt (Thread/currentThread))
       {:cancelled? true})
     (catch Throwable t
       (let [sentence (error-sentence t)]

@@ -215,3 +215,29 @@
       (is (= n @updates) "does not touch controllers while disabled"))
     (gamepad/stop! {:thread t :running running})
     (is (not (.isAlive t)) "stop! ends the poll thread")))
+
+(deftest stop-on-an-interrupted-thread-still-shuts-down-sdl-test
+  (let [quits (atom 0)
+        manager (proxy [com.studiohartman.jamepad.ControllerManager] []
+                  (update [])
+                  (getNumControllers [] 0)
+                  (quitSDLGamepad [] (swap! quits inc)))
+        running (atom true)
+        poll-loop @#'gamepad/poll-loop
+        t (doto (Thread. ^Runnable #(poll-loop manager (fn [_]) (constantly true) running))
+            (.setDaemon true)
+            (.start))
+        done (promise)]
+    (doto (Thread. ^Runnable
+                   (fn []
+                     (.interrupt (Thread/currentThread))
+                     (let [r (try {:value (gamepad/stop! {:thread t :manager manager :running running})}
+                                  (catch Throwable e {:thrown e}))]
+                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
+      (.start))
+    (let [r (deref done 5000 ::timed-out)]
+      (is (not= ::timed-out r))
+      (is (nil? (:thrown r)) "stop! doesn't throw")
+      (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
+    (is (not (.isAlive t)) "the poll thread ended")
+    (is (= 1 @quits) "and SDL was shut down")))
