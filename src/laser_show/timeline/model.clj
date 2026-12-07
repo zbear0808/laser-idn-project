@@ -421,8 +421,8 @@
         length (clip-length item)
         [span-start span-length] (when (and (nil? start) (nil? length) (chains/group? item))
                                    (timed-children-span item))
-        valid-start? (and (number? start) (>= (double start) 0.0))
-        valid-length? (and (number? length) (>= (double length) min-clip-length))]
+        valid-start? (when-let [s (cue-timing/finite start)] (>= (double s) 0.0))
+        valid-length? (when-let [l (cue-timing/finite length)] (>= (double l) min-clip-length))]
     (cond-> item
       (not valid-start?) (assoc :timeline/start (if (number? start)
                                                   0.0
@@ -579,7 +579,7 @@
 
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
-   item gets a numeric start >= 0, a length >= min-clip-length and a :track-id
+   item gets a finite start >= 0, a finite length >= min-clip-length and a :track-id
    that is a leaf track; existing valid timing is never changed. Legacy track
    :enabled? is migrated to :muted?. Takes (C-1 and C-2 of
    docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
@@ -717,8 +717,9 @@
               (spans-end m (:items t))
               (reduce (fn [^double m take]
                         (reduce (fn [^double m sp]
-                                  (let [e (nth sp 1 nil)]
-                                    (if (number? e) (max m (double e)) m)))
+                                  (if-let [e (cue-timing/finite (nth sp 1 nil))]
+                                    (max m (double e))
+                                    m))
                                 m (:spans take)))
                       m (:takes t))))
           m tracks))
