@@ -1,13 +1,13 @@
 # Helper reuse: the shared helpers used where they fit, the copies made one
 
-**Status:** In progress (phase 0 on `helper-reuse/integration`)   **Last verified against:** a42821f7
+**Status:** In progress (lanes A–D and a fix round merged on `helper-reuse/integration`; lane D fix round, then the gate)   **Last verified against:** a42821f7
 **Depends on:** none   **Supersedes:** none   **Related findings:** the four read-only reviews in this folder (`review-01-animation-routing.md`, `review-02-timeline-vibes-backend.md`, `review-03-events-state-input.md`, `review-04-views-css.md`), cited below as 01 A1, 02 B5 …
 
 Tier 1 per lane (no saved format, wire format or API changes; the `state/migration.clj` edit is a move of three private helpers, pinned by `migration-test` and `persistent-test`). The owner approved the reviews' findings on 2026-12-07 with one rule: **type hints stay** (below).
 
 ## Start here
 
-Phase 0 (the shared helpers) is done on `helper-reuse/integration`. The four lanes in §10 fork from it, each building its review's findings in its own files. Next is the lanes, then the integrator's merge and gate (`integrate` skill). Read `brief-lanes.md` first.
+Phase 0, lanes A–D and a fix round (from `merged-review-{A,B,C,Q}.md`) are merged on `helper-reuse/integration`; each lane's as-built note is `asbuilt-<lane>.md`. Next is lane D's fix round (`merged-review-D.md`), then the gate: CI on the branch, the output walk sweep, the scorecard with its baselines lowered (§8), and the land. The owner questions in §9 block nothing.
 
 ## The type-hint rule (the owner's, 2026-12-07)
 
@@ -56,7 +56,7 @@ The shared helpers were missing, private, or broken, so each area wrote its own;
 Per lane, its review's findings, with these decisions made (the reviews' "owner's call" items):
 - **-0.0:** no clamp family is merged across the other. A max/min clamp becomes `Math/clamp`; an `if` clamp becomes `t/clamp-unit`/`t/clamp-coord`. No bits change.
 - **A swap the review marks "not equivalent"** is not made, except the bad-value fixes below.
-- **Bad values (AGENTS.md):** a `number?`/`pos?` guard on a value from a file or device reads through `cue-timing/finite` or `/tempo`, each fix with a failing test first. Included: 02 E1–E7, B7 (not the safety stage); 03 A1–A6; 04 A1–A3, B1. An OSC float that isn't finite (03 A2) is read as an argument the parser can't read is today. The views' rate fix (04 A1, A2) adds no new limit: a rate or offset that isn't a finite number inside the long range is treated as not whole, so the existing non-whole path draws it.
+- **Bad values (AGENTS.md):** a `number?`/`pos?` guard on a value from a file or device reads through `cue-timing/finite` or `/tempo`, each fix with a failing test first. Included: 02 E1–E7, B7 (not the safety stage); 03 A1–A6; 04 A1–A3, B1. An OSC message with a number that isn't finite (03 A2) is dropped: no events (ed2727a3; lane C first read it as an unknown argument, 1.0, which put a fader at full). A timecode start is read by one `shows/tc-start`: 0.0 when missing, nil (no timecode range) when it isn't a finite number (fix round, Q2). The views' rate fix (04 A1, A2) adds no new limit: a rate or offset that isn't a finite number inside the long range is treated as not whole, so the existing non-whole path draws it.
 - **Left as they are (owner's call, see §9):** 01 B `rig/split-width` ±Inf, 01 B/C6 `zone_remap`/`zone_patterns` NaN rate → default, 01 C8 Smart Size's whole-frame buffer, 02 A7 test-only `timing` fns, every safety-stage item.
 
 ## 5. State placement
@@ -86,7 +86,21 @@ Phase 0: `laser-show.common.util-test` (NEW), `worker-test/daemon-thread-test`, 
 
 ## 9. Out of scope / alternatives considered
 
-Refactor in place (rule 12): no module is replaced. Owner questions for later, not blocking: rig split-width ±Inf (01 B), NaN zone-pattern rate → default (01 B, C6), Smart Size's buffer (01 C8), the test-only `timing` fns (02 A7), the safety-stage copies (01 E, 02 B7, 03 safety, 04 E).
+Refactor in place (rule 12): no module is replaced.
+
+Owner questions, none blocking:
+- **QH1.** A zone pattern's saved rate of NaN freezes it at step 0, and ±Inf makes it throw each tick (the per-pattern catch reports it and skips the pattern; merged-review-A nit 2). ★ Read rate and offset through `cue-timing/finite` and take the default, adding both to the open-sweep fixture. Or leave as is.
+- **QH2.** `rig/split-width` of ±Inf clamps to an end today; ★ leave it (it looks deliberate), or take the default 0.75.
+- **QH3.** Smart Size's whole-frame buffer (01 C8): ★ leave it (sharing it costs a vector per frame).
+- **QH4.** Delete the test-only `timing` fns (02 A7), the four unused IDN Hello senders, and `osc/mapping-summary` and `format-address-mapping`? ★ Yes, in one commit after the land.
+- **QH5.** `driver/clamp-scan-rate`, a pass-through to `scan-rate/clamp-to-range`: ★ keep it as the driver API's name.
+- **QH6.** The Link, OSC and MIDI settings dots now take the rig cards' theme colours (#3D8B40, #FF9800, #4992db for #4CAF50, #FFA500, #2196F3). ★ Keep them: one status colour set.
+- **QH7.** An `:int` modulator param's text field throws for a saved value past the long range (1e19). ★ Guard only values outside the long range, keeping 2.5 → "2".
+- **QH8.** A follower whose timecode start or length is text now stays dark with no `:show-clock/run-failed` notice (`timecode-problem` says `:empty`). ★ Report it as a bad start in `timecode-problem`, so the Shows table says why.
+- **QH9.** Should the rest of `pattern-parameters`' `:default`s read from `zone-remap/pattern-defaults`? ★ Yes, when QH1 is done.
+- The safety-stage copies (01 E, 02 B7, 03 safety, 04 E) stay as they are.
+
+Reply all ★, or name the ids you'd change.
 
 ## 10. Lanes and merge order
 
