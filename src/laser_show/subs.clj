@@ -2762,7 +2762,7 @@
     (when (and (= :audience-fx why) cell)
       (let [[col row] cell
             kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context effect-cell-chain col row)))))]
-        (str (char (+ 65 row)) (inc col) (if (contains? kinds :zone-pattern) " (Zone pattern)" " (Map cycle)")
+        (str (u/cell-label col row) (if (contains? kinds :zone-pattern) " (Zone pattern)" " (Map cycle)")
              " can reach the crowd: tick Allow audience cells in this vibe")))))
 
 (defn vibe-pick-label

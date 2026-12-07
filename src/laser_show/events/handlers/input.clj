@@ -18,6 +18,7 @@
    that id, plain data, and changes the status only while it answers the
    latest request: an earlier one's, coming late, changes nothing."
   (:require [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -401,7 +402,7 @@
    CYCLE\"), \"pattern pad Chase\", or its type (\"tap tempo\", \"zone
    step\")."
   [state {:keys [type target role]}]
-  (let [cell (fn [[col row]] (str (char (+ 65 row)) (inc col)))]
+  (let [cell (fn [[col row]] (u/cell-label col row))]
     (cond
       (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
