@@ -270,7 +270,7 @@
 ;; were when there is nothing to do: an unknown vibe, a bad value.
 
 (def palette
-  "The colours new vibes take in turn; the starter vibes have the first two."
+  "The colours new vibes take in turn; the default show's vibes have the first two."
   ["#4A90D9" "#9B59B6" "#E67E22" "#1ABC9C" "#D94A4A" "#F1C40F" "#E91E63" "#4AD94A"])
 
 (defn new-vibe

@@ -88,6 +88,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
@@ -439,6 +440,15 @@
     (run-inline (assoc on-loaded :file-path file-path :contents contents) dispatch)
     (when on-failed
       (run-inline (assoc on-failed :file-path file-path) dispatch))))
+
+(defn- effect-remember-recent
+  "Effect that puts file-path first in recent.edn at path
+   (recent-file/remember!), which the next start reopens. Inline: one short
+   file, as :project/save writes its zip. A write that fails is logged, and
+   the show carries on.
+   Args: {:path :file-path}"
+  [{:keys [path file-path]} _dispatch]
+  (recent-file/remember! path file-path))
 
 (defn- carried-then
   "The event that waited for a rig write (Exit's Try again), from the rig
@@ -1198,6 +1208,7 @@
      (:message nil)
    - :project/save - write project zip to disk, then :project/mark-clean (inline)
    - :project/load - read project zip from disk, then :on-loaded (inline)
+   - :recent/remember - put a show opened or saved first in recent.edn (inline)
    - :rig/write - hand the rig file's contents to the rig writer; :rig/written
      or :rig/write-failed comes back (later, rig-writer thread)
    - :rig/flush - wait for the rig writer to finish what it was given (at
@@ -1252,6 +1263,7 @@
     ;; Project persistence
     :project/save effect-save-project
     :project/load effect-load-project
+    :recent/remember effect-remember-recent
     ;; The rig file
     :rig/write effect-rig-write
     :rig/flush effect-rig-flush
