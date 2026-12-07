@@ -35,7 +35,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 | `experiments/` | One-off experiments the app doesn't load |
 
-**Dependency direction** (kondo errors): only views, css, subs and `app` require UI code; views and the pure dirs (animation, routing, timeline, vibes) don't require device namespaces (`idn.driver`, `output.lsps`, `backend.streaming-engine`, `input.midi` …); the pure dirs don't require `state.core`.
+**Dependency direction** (kondo errors): only views, css, subs and `app` require UI code; views and the pure dirs (animation, routing, timeline, vibes) don't require device namespaces (`idn.driver`, `output.lsps`, `backend.streaming-engine`, `input.midi` …); the pure dirs don't require `state.core`; neither they, nor triggers, djlink, views, css or `subs.clj`, require `events.handlers.*` (a handler calls the domain fn, never the reverse).
 
 ### State
 - **UI reads:** through the component's supplied `:fx/context`: `fx/sub-val` for cheap lookups, `fx/sub-ctx` for derived values. Child components get their own context. See [Reactive state in this app](docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).

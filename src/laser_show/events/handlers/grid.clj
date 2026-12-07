@@ -33,25 +33,6 @@
                :resolved-mode resolved-mode})
     resolved-mode))
 
-(defn start-cue
-  "Start the cue at [col row]: its intent in active-cues, as a new run, which
-   the show clock starts at its next tick, and a :cue pulse for the tap
-   reactions that follow any cue start. Timeline cues start from the top
-   (live use); the timeline editor's Play starts from its cursor. A timeline
-   following MIDI timecode isn't started: the timecode drives it. opts:
-   :decay-beats and :hold? (cue-timing/activate-cue), :run (the run's id,
-   a new random one without)."
-  ([state col row] (start-cue state col row {}))
-  ([state col row {:keys [decay-beats hold? run]}]
-   (let [cue (get-in state [:chains :cue-chains [col row]])]
-     (if (playback/chases? cue)
-       state
-       (-> state
-           (update :playback cue-timing/activate-cue [col row] (or run (random-uuid))
-                   {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
-                    :decay-beats decay-beats :hold? hold?})
-           (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
-
 (defn- untrigger-cue
   "Remove a cue from active-cues. Sets playing? to false if no cues remain."
   [state col row]
@@ -113,9 +94,9 @@
                     (:chasing? intent) {:state (stop-chase state-with-selected [col row] (:chase-id intent))}
                     cue-active? {:state (untrigger-cue state-with-selected col row)}
                     (chase-stopped? state [col row]) {:state (follow-again state-with-selected [col row])}
-                    :else {:state (start-cue state-with-selected col row)})
+                    :else {:state (playback/start-cue state-with-selected col row)})
           ;; :retrigger or any other value - always trigger/restart
-          {:state (start-cue state-with-selected col row)}))
+          {:state (playback/start-cue state-with-selected col row)}))
       ;; Pressing an empty cell just selects it
       {:state state-with-selected})))
 
@@ -125,7 +106,7 @@
    alone: not selected, nothing started."
   [{:keys [col row state]}]
   (if (cue-content? state col row)
-    {:state (start-cue (assoc-in state [:grid :selected-cell] [col row]) col row)}
+    {:state (playback/start-cue (assoc-in state [:grid :selected-cell] [col row]) col row)}
     {:state state}))
 
 (defn- handle-grid-release-cell

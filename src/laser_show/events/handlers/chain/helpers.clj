@@ -1,10 +1,9 @@
 (ns laser-show.events.handlers.chain.helpers
-  "Helper functions for chain operations.
+  "Helper functions for chain operations. Where each domain's chain lives
+   is laser-show.animation.chain-paths.
    
    Contains:
-   - Configuration factory (chain-config)
    - Whether a chain's owner is gone (missing-owner?)
-   - The vector a step grid looks its zone pattern up in (zone-pattern-items-path)
    - Where an effect instance is now (resolve-effect-instance-path), and an
      owner's effects (owner-effects-path)
    - The pipeline step that finds an edit's effect by its instance
@@ -15,52 +14,9 @@
    NOTE: Selection state helpers (get-selected-paths, etc.) were removed as dead code.
    Selection is now handled by the list.clj component using ID-based operations
    with state at [:list-ui component-id]."
-  (:require [laser-show.animation.chains :as chains]
-            [laser-show.timeline.shows :as shows]))
+  (:require [laser-show.animation.chain-paths :as chain-paths]
+            [laser-show.animation.chains :as chains]))
 
-
-(defn chain-config
-  "Create a unified chain configuration for any domain.
-   
-   This is the primary config factory for the new :chains-based architecture.
-   All three chain types use consistent paths under [:chains <domain> <key>].
-   
-   Usage:
-   (chain-config :effect-chains [col row])
-   (chain-config :cue-chains [col row])
-   (chain-config :projector-effects projector-id)
-   
-   Parameters:
-   - domain: One of :effect-chains, :cue-chains, :projector-effects, the
-     timeline editor's :timeline-items (a timeline cue's clips) and
-     :timeline-tracks (its tracks and folders, for track effects), or
-     :cue-zone-patterns (a cue's zone patterns, zones plan Z5: the pattern
-     window edits them as a chain)
-   - entity-key: The key within the domain ([col row] or projector-id). For
-     the domains inside a cue (:timeline-items, :timeline-tracks,
-     :cue-zone-patterns) it is a playback key, a grid cell's [col row] or a
-     show's [:show id], resolved by shows/cue-path
-   
-   Returns: Configuration map with :items-path, :ui-path, :domain, :entity-key"
-  [domain entity-key]
-  (let [base-path (case domain
-                    (:timeline-items :timeline-tracks :cue-zone-patterns) (shows/cue-path entity-key)
-                    [:chains domain entity-key])]
-    {:items-path (conj base-path (case domain
-                                   :timeline-tracks :tracks
-                                   :cue-zone-patterns :zone-patterns
-                                   :items))
-     :metadata-path base-path
-     ;; FLATTENED: Dialog fields live alongside :open?, not under :data
-     :ui-path (case domain
-                :effect-chains [:ui :dialogs :effect-chain-editor]
-                :cue-chains [:ui :dialogs :cue-chain-editor]
-                :projector-effects [:ui :projector-effect-ui-state entity-key]
-                :timeline-items [:ui :dialogs :timeline-cue-editor :effect-ui :items]
-                :timeline-tracks [:ui :dialogs :timeline-cue-editor :effect-ui :tracks]
-                :cue-zone-patterns [:ui :dialogs :zone-pattern-editor])
-     :domain domain
-     :entity-key entity-key}))
 
 (defn missing-owner?
   "Is the owner of domain's entity-key gone: a :projector-effects chain
@@ -72,21 +28,6 @@
   [state domain entity-key]
   (and (= :projector-effects domain)
        (not (contains? (:projectors state) entity-key))))
-
-(defn zone-pattern-items-path
-  "The one vector a step grid looks its zone pattern up in (zones plan Z6),
-   where chain-config keeps it: a cue's :zone-patterns for
-   :cue-zone-patterns (a grid cell's [col row] or a show's [:show id]), an
-   effects cell's :items for :effect-chains. nil for any other domain, or an
-   entity-key of another shape."
-  [domain entity-key]
-  (when (and (contains? #{:cue-zone-patterns :effect-chains} domain)
-             (or (and (vector? entity-key)
-                      (= 2 (count entity-key))
-                      (every? nat-int? entity-key))
-                 (and (= :cue-zone-patterns domain)
-                      (shows/play-key? entity-key))))
-    (:items-path (chain-config domain entity-key))))
 
 (def ^:private direct-domains
   "The domains whose chain holds the effects themselves."
@@ -117,7 +58,7 @@
   (when (and (or (contains? direct-domains domain) (contains? owned-domains domain))
              (some? entity-key)
              (some? effect-instance-id))
-    (let [items (get-in state (:items-path (chain-config domain entity-key)))]
+    (let [items (get-in state (:items-path (chain-paths/chain-config domain entity-key)))]
       (when (sequential? items)
         (if (contains? direct-domains domain)
           (chains/find-path-by-id (vec items) effect-instance-id)
@@ -142,7 +83,7 @@
    => [:chains :cue-chains [0 0] :items 1 :effects]"
   [state {:keys [domain entity-key owner-id]}]
   (when (and (contains? owned-domains domain) (some? entity-key) (some? owner-id))
-    (let [items-path (:items-path (chain-config domain entity-key))
+    (let [items-path (:items-path (chain-paths/chain-config domain entity-key))
           items (get-in state items-path)]
       (when (sequential? items)
         (when-let [owner-path (chains/find-path-by-id (vec items) owner-id)]

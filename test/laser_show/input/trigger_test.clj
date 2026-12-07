@@ -1,6 +1,7 @@
 (ns laser-show.input.trigger-test
   "Unit tests for external trigger mapping, conversion, and learning."
   (:require [clojure.test :refer [deftest testing is]]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.events.handlers.input :as input-handlers]))
@@ -66,7 +67,7 @@
                  :document-id #uuid "00000000-0000-0000-0000-0000000024d1"
                  :fresh-learn-id #uuid "00000000-0000-0000-0000-0000000024e1"}
           started-state (:state (input-handlers/handle start))]
-      (is (= target-action (input-handlers/learning-target started-state)))
+      (is (= target-action (learn-attempt/learning-target started-state)))
       (is (= {} (input-handlers/handle (dissoc start :document-id))) "a Start that names no show starts nothing")
       (is (= {} (input-handlers/handle (dissoc start :fresh-learn-id))) "nor one the pipeline gave no id")
 
@@ -75,7 +76,7 @@
                                              :document-id #uuid "00000000-0000-0000-0000-0000000024d1"
                                              :state started-state})
             canceled-state (:state canceled)]
-        (is (nil? (input-handlers/active-learn canceled-state))))))
+        (is (nil? (learn-attempt/active-learn canceled-state))))))
 
   (testing "Remove trigger removes entry from trigger-map"
     (let [key1 {:source :midi :channel 0 :note 60}

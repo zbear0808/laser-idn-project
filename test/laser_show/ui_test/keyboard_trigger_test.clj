@@ -3,9 +3,9 @@
    the input router and mapper, and the actions the musician actually plays."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
@@ -21,7 +21,7 @@
            [org.testfx.api FxRobot]))
 
 (defn- at [& path] (get-in (state/get-raw-state) path))
-(defn- learning-target [] (input/learning-target (state/get-raw-state)))
+(defn- learning-target [] (learn-attempt/learning-target (state/get-raw-state)))
 
 (defn- start-learn!
   "A learn's Start for target-action, from the show open now, as a view
@@ -47,7 +47,7 @@
         (when (learning-target)
           ;; End the waiting learn, including when a test failed.
           (events/dispatch! (merge {:event/type :input/cancel-learn}
-                                   (select-keys (input/active-learn (state/get-raw-state)) [:learn-id :document-id])))
+                                   (select-keys (learn-attempt/active-learn (state/get-raw-state)) [:learn-id :document-id])))
           (events/flush!))
         (router/unregister-handler! ::key-edges)
         (input-mapper/stop-mapper!)

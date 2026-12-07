@@ -14,13 +14,14 @@
    REPL use events/write-state!.
    
    NOTE: This is the single source of truth for ALL application state."
-  (:require [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
 
 
 ;; Default Constants
 
 
-(def default-bpm 120.0)
+(def default-bpm cue-timing/default-bpm)
 (def default-osc-port 8000)
 (def default-window-width 1200)
 (def default-window-height 800)
@@ -89,7 +90,7 @@
    :automation {:default {}
                 :doc "{show-key #{:look :slider-1 :slider-2}}: which playing shows an operator's input handed back to the live vibe (:look: their recorded look and bed off), and which fader curves a fader move handed back to the live fader, the show clock's copy for the Back to show button (show-time/status-paths, subs/automation-overridden?). Session only: not saved or undone"}
    :pulses {:default {}
-            :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); grid/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
+            :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
    ;; Shared timing settings
    :resync-rate {:default 4.0

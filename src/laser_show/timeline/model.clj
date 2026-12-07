@@ -28,15 +28,14 @@
                            the arm is session state}
    
    Pure: used by event handlers, views, frame-service and persistence.
-   Must not require views, events or state (the pure list tree helpers in
-   events.handlers.list.helpers are the one exception)."
+   Must not require views, events or state."
   (:require [clojure.string]
             [clojure.walk :as walk]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
-            [laser-show.events.handlers.list.helpers :as list-helpers]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.takes :as takes]))
@@ -1321,7 +1320,7 @@
 (defn- move-tracks [cue {:keys [track-ids target-id position]}]
   (let [tracks (:tracks cue [])]
     (if (every? #(find-track tracks %) track-ids)
-      (assoc cue :tracks (list-helpers/move-items tracks (set track-ids) target-id position))
+      (assoc cue :tracks (item-tree/move-items tracks (set track-ids) target-id position))
       cue)))
 
 (defn- set-target

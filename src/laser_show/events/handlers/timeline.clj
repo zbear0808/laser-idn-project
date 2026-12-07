@@ -30,7 +30,7 @@
             [laser-show.events.handlers.djlink :as djlink]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
-            [laser-show.events.handlers.list.helpers :as list-helpers]
+            [laser-show.animation.item-tree :as item-tree]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
@@ -426,7 +426,7 @@
                          (get-in state (conj path :items) []))]
     {:state (cond-> (assoc-in state (conj path :tracks) new-tracks)
               (seq orphan-ids)
-              (-> (update-in (conj path :items) list-helpers/remove-by-ids orphan-ids)
+              (-> (update-in (conj path :items) item-tree/remove-by-ids orphan-ids)
                   (view-assoc show-id :selection
                               (reduce disj (view-get state show-id :selection) orphan-ids))))}))
 
@@ -506,7 +506,7 @@
         new-state (apply-op-to-state state show-id (cond-> {:op :add-clip :clip-id clip-id :preset-id item-id
                                                             :track-id track-id :start (or start cursor 0.0)}
                                                      take-id (assoc :take-id take-id)))
-        clip (list-helpers/find-by-id (get-in new-state (conj (chain-path show-id) :items) []) clip-id)]
+        clip (item-tree/find-by-id (get-in new-state (conj (chain-path show-id) :items) []) clip-id)]
     (if-not clip
       {:state state}
       {:state (-> new-state
@@ -529,7 +529,7 @@
   (if-let [params (when (and (or target-item-id target-track-id)
                              (not (and target-item-id
                                        (contains? takes/no-own-light-types
-                                                  (:type (list-helpers/find-by-id (:items (show-at state show-id) []) target-item-id))))))
+                                                  (:type (item-tree/find-by-id (:items (show-at state show-id) []) target-item-id))))))
                     (effects/get-default-params item-id))]
     (let [result (op-effects state show-id
                              (cond-> {:op :add-effect
@@ -542,7 +542,7 @@
         (update result :state
                 (fn [s]
                   (if target-item-id
-                    (let [clip (list-helpers/find-by-id (get-in s (conj (chain-path show-id) :items) []) target-item-id)]
+                    (let [clip (item-tree/find-by-id (get-in s (conj (chain-path show-id) :items) []) target-item-id)]
                       (-> (view-assoc s show-id :selection #{target-item-id})
                           (select-track-in-sidebar show-id (:track-id clip))))
                     (-> (view-assoc s show-id :selection #{})
