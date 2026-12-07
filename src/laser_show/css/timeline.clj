@@ -160,10 +160,16 @@
        ".tl-record"
        {:-fx-text-fill text-muted
         :-fx-font-size 14}
-       ".tl-record-on"
+       ;; Compound selectors: the registered map's order is not the
+       ;; stylesheet's, so each state must outrank .tl-record by itself.
+       ;; :count-in and :blink come from the show clock's tick (the
+       ;; recording view's redraw-record!), not from app state
+       ".tl-record.tl-record-on"
        {:-fx-text-fill red}
-       ".tl-record-count-in"
+       ".tl-record.tl-record-on:count-in"
        {:-fx-text-fill orange}
+       ".tl-record.tl-record-on:count-in:blink"
+       {:-fx-text-fill text-muted}
 
        ;; Detail panel (bottom): inspector column (300 px) + device chain
        ".tl-detail"

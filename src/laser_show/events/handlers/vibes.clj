@@ -223,7 +223,9 @@
 (def ^:private look-roles
   "The presses that change a look live, and so hand a playing show's
    recorded look and bed back to the live vibe (04 §7.7; the owner's #30:
-   HIT and ACCENT play their pulse over the show and hand nothing back)."
+   HIT and ACCENT play their pulse over the show and hand nothing back).
+   A hand edit to the live look (:effects/toggle-cell, :vibe/toggle-fx)
+   hands nothing back either: the owner's #31 (2026-12-05)."
   #{:flash :vibe})
 
 (defn- touch-look

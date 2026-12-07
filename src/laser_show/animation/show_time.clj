@@ -840,6 +840,9 @@
                  :projector-ctx :composed {pid (delay …)} (frame-service/laser-frames:
                  each laser's composed and fit-guarded frame, which its engine and
                  its preview cell share) :preview (delay …) :render-us
+                 :automation {slot value} (show-clock/show-automation: the value of each
+                 fader slot a playing show's curve drives and no fader move handed back,
+                 for the meters' \"· show\"; nil when none drives one)
                  :recording (the runtime's :recording: a session's passes and
                  stamps, its :state :count-in, :waiting or :recording and
                  :count-in-at, for the editor's overlay and readout; nil without one)}."}

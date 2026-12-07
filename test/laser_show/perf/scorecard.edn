@@ -44,7 +44,10 @@
                   ;; commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,140,028 -> 792,592: its effects and generators box less)
-                  :tick-recording 792592
+                  ;; Lowered by the performance recording audit (R #7),
+                  ;; 2026-12-05 (792,592 -> 784,517): a quiet recording tick
+                  ;; changes only its runtime's :last
+                  :tick-recording 784517
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).

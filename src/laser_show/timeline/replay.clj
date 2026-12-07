@@ -418,11 +418,11 @@
         (loop [stack (list [0 (dec n)])]
           (when-let [[i j] (first stack)]
             (let [i (long i) j (long j)
-                  [xi vi] (pts i) [xj vj] (pts j)
+                  [xi vi] (nth pts i) [xj vj] (nth pts j)
                   xi (double xi) vi (double vi) dx (- (double xj) xi) dv (- (double vj) vi)
                   [far d] (loop [k (inc i) far -1 d 0.0]
                             (if (< k j)
-                              (let [[xk vk] (pts k)
+                              (let [[xk vk] (nth pts k)
                                     line (if (pos? dx) (+ vi (* dv (/ (- (double xk) xi) dx))) vi)
                                     dk (Math/abs (- (double vk) line))]
                                 (if (> dk d) (recur (inc k) k dk) (recur (inc k) far d)))

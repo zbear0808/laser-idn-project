@@ -22,7 +22,6 @@
    tick."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
@@ -33,8 +32,6 @@
 
 
 ;; The blink
-
-(def ^:private blink-class (PseudoClass/getPseudoClass "blink"))
 
 (def ^:private cycling-class (PseudoClass/getPseudoClass "cycling"))
 
@@ -58,12 +55,10 @@
    tick's Map cycle shows its map (zones plan Z5)."
   [^Node node snapshot data]
   (let [{:keys [pending? map-id text name-text]} (if (map? data) data {:pending? data})
-        fresh? (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
-        {cycle-map :map paused? :paused?} (when fresh? (get-in snapshot [:routing :cycle]))
+        tick (clock-view/fresh-tick snapshot)
+        {cycle-map :map paused? :paused?} (when tick (get-in tick [:routing :cycle]))
         cycling? (boolean (and map-id (= map-id cycle-map) (not paused?)))]
-    (.pseudoClassStateChanged node blink-class
-                              (boolean (and pending? fresh?
-                                            (odd? (quot (long (:at-ns snapshot)) blink-half-ns)))))
+    (clock-view/blink! node (and pending? tick (odd? (quot (long (:at-ns tick)) blink-half-ns))))
     (when map-id
       (.pseudoClassStateChanged node cycling-class cycling?)
       (when text (set-mark! node text cycling?))

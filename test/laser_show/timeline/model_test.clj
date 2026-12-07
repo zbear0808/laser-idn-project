@@ -552,7 +552,7 @@
         take-ids (for [t (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks cue)}) k (:takes t)] [(:id t) (:id k)])
         [tk-track tk-id] (or (pick take-ids) [(pick track-ids) :k])
         fresh #(java.util.UUID. 9 (.nextLong rnd))]
-    (case (.nextInt rnd 23)
+    (case (.nextInt rnd 24)
       0 {:op :move-clips :clip-ids (set (take 2 (seeded-shuffle clip-ids))) :delta (beats) :to-track (pick track-ids)}
       1 {:op :trim-start :clip-id (pick clip-ids) :to (beats)}
       2 {:op :trim-end :clip-id (pick clip-ids) :to (beats)}
@@ -581,7 +581,8 @@
       19 {:op :insert-take :track-id (pick track-ids) :take-id (when (.nextBoolean rnd) tk-id)}
       20 {:op :move-take :track-id tk-track :take-id tk-id :to (.nextInt rnd 4)}
       21 {:op :show-takes :track-id tk-track :shown? (.nextBoolean rnd)}
-      22 {:op :move-clips :clip-ids #{(pick clip-ids)} :delta 0.0 :to-track tk-track :to-take tk-id})))
+      22 {:op :move-clips :clip-ids #{(pick clip-ids)} :delta 0.0 :to-track tk-track :to-take tk-id}
+      23 {:op :rename-take :track-id tk-track :take-id tk-id :name (pick ["Verse" "" nil])})))
 
 (deftest apply-op-output-is-normalized-test
   (let [rnd (java.util.Random. 1234)]
@@ -1634,7 +1635,12 @@
             at (fn [id] (some #(when (= id (:id %)) (:timeline/start %)) (:items q)))]
         (is (= [4.25 4.25 4.25] (mapv at [:p3 :v9 :f3])))
         (is (= 0.1 (at :a1)))
-        (is (= 4.2 (at :f3k)) "the lane's original stays")))))
+        (is (= 4.2 (at :f3k)) "the lane's original stays")))
+    (testing "§7.8's #{:c1} row: given #{:c1 :f1} with End on, f1's end lands on 8.0 too"
+      (let [q (model/apply-op cue {:op :quantize :clip-ids #{:c1 :f1} :grid 0.25 :amount 1.0 :starts? true :ends? true})
+            span (fn [id] (some #(when (= id (:id %)) [(:timeline/start %) (+ (:timeline/start %) (:timeline/duration %))]) (:items q)))]
+        (is (= [0.0 8.0] (span :f1)) "its start on the grid already, its end 8.1 to 8.0")
+        (is (= [8.0 8.0] [(first (span :c1)) (first (span :f4))]) "the vibe change and the cell it switched on")))))
 
 (deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
   (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
