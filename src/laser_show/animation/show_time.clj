@@ -265,8 +265,6 @@
                       {}
                       (or (get-in state [:playback :active-cues]) {})))))
 
-(def ^:private no-loop {:enabled? false :start 0.0 :duration 4.0})
-
 (defn- recorded-key
   "The key of the show a recording session records in state, while that
    show doesn't loop: it plays on past its end until the session's last
@@ -283,7 +281,7 @@
   [run state bpm resync-rate now-ms past-end]
   (let [chain (shows/cue-at state (:cell run))]
     (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
-                                  (get chain :loop no-loop)
+                                  (get chain :loop model/empty-loop)
                                   (when (and (:timeline? run) chain)
                                     (if (= past-end (:cell run))
                                       {:length nil}

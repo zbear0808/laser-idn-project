@@ -348,7 +348,8 @@
      :text (if problem (tc-problem-text problem with-title) "")}))
 
 (defn- timeline-section [{:keys [show-id cue global-bpm]}]
-  (let [{:keys [enabled? start duration] :or {start 0.0 duration 4.0}} (:loop cue)
+  (let [enabled? (:enabled? (:loop cue))
+        {:keys [start duration]} (if (model/loop-brace cue) (:loop cue) model/empty-loop)
         clips (remove :take-id (:items cue))
         take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)

@@ -294,6 +294,10 @@
         e (max (+ start min-clip-length) (snap new-end snap-opts))]
     (assoc item :timeline/start start :timeline/duration (- e start))))
 
+(def empty-loop
+  "A show's :loop before it has one: off, the length of a new clip from 0."
+  {:enabled? false :start 0.0 :duration default-clip-length})
+
 (defn loop-brace
   "The loop's brace of show, [start end], read whether the loop is on or
    off: its :start and :duration finite numbers, the duration positive
@@ -1374,7 +1378,7 @@
         (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
 
 (defn- edit-loop [cue f]
-  (update cue :loop #(f (or % {:enabled? false :start 0.0 :duration default-clip-length}))))
+  (update cue :loop #(f (or % empty-loop))))
 
 (defn- apply-op*
   [cue {:keys [op] :as o} {snap-opts :snap}]
