@@ -63,6 +63,9 @@
              ;; never the handler (survey-fixes C). events.helpers is left out
              ;; until tech-debt/02 reshapes what they use of it.
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name handler-free}
+             ;; The input reads subs and views require: kondo sees only direct
+             ;; requires, so these must not load a device for them.
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\]input[/\\\\](learn_attempt|status)\\.clj$" :name ui-input-reads}
              {:pattern "^laser-show\\.(views|css)\\.|^laser-show\\.subs$" :name ui-layer}
              {:pattern "^laser-show\\.state\\.core$" :name app-state}
              {:pattern "^laser-show\\.events\\.handlers($|\\.)" :name handler-layer}
@@ -86,6 +89,8 @@
                      :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/core.clj)"}}}}
   core-code {:linters {:discouraged-namespace {ui-layer {:level :error :message "Only views, css, subs and app require UI code: move the helper to common/ or a pure dir"}}}}
   handler-free {:linters {:discouraged-namespace {handler-layer {:level :error :message "Handler namespaces aren't libraries: move the pure fn to the domain namespace that owns its data (animation, routing, timeline, vibes, triggers, input), and have the handler call it"}}}}
+  ui-input-reads {:linters {:discouraged-namespace {device-io {:level :error :message "subs and views read this: take the status from app state (input.status), not from the device namespace"}
+                                                   handler-layer {:level :error :message "Handler namespaces aren't libraries: move the pure fn to the domain namespace that owns its data (animation, routing, timeline, vibes, triggers, input), and have the handler call it"}}}}
   pure-code {:linters {:discouraged-namespace {app-state {:level :error :message "Pure code takes state as an argument: don't require laser-show.state.core"}
                                                device-io {:level :error :message "Pure code does no device or network I/O"}}}}
   handlers {:linters {:discouraged-var
