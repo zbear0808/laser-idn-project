@@ -205,9 +205,7 @@
      (let [manager (ControllerManager.)
            _ (.initSDLGamepad manager)
            running (atom true)
-           thread (doto (Thread. ^Runnable #(poll-loop manager dispatch-fn enabled-fn running)
-                                 "gamepad-poll")
-                    (.setDaemon true)
+           thread (doto (worker/daemon-thread "gamepad-poll" #(poll-loop manager dispatch-fn enabled-fn running))
                     (.start))
            instance {:manager manager :thread thread :running running}]
        (reset! !instance instance)

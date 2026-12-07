@@ -104,7 +104,7 @@
     (let [was (get-in state [:config :input :trigger-map])]
       {:state (-> state
                   (assoc-in [:config :input :trigger-map]
-                            (u/remove-vals (or was {}) #(library/binds-role? % role)))
+                            ((fnil u/remove-vals {}) was #(library/binds-role? % role)))
                   (engine/release-unbound was (h/current-time-ms event)))})))
 
 (defn- handle-set-show-lock

@@ -14,54 +14,51 @@
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.effect-params :as effect-params]))
 
-;; Effect Parameter Operations (Delegate to effect-params)
-
 (defn- params-path [config effect-path]
   (u/concatv (:items-path config) effect-path [:params]))
 
 (defn handle-add-curve-point
-  "Thin wrapper that delegates to effect-params.
-   Extracts params-path from config and effect-path, then calls effect-params."
+  "effect-params/add-curve-point on the effect at effect-path in config's
+   items."
   [state config {:keys [effect-path channel x y]}]
   (effect-params/add-curve-point state (params-path config effect-path) channel x y))
 
 (defn handle-update-curve-point
-  "Thin wrapper that delegates to effect-params.
-   Extracts params-path from config and effect-path, then calls effect-params."
+  "effect-params/update-curve-point on the effect at effect-path in config's
+   items."
   [state config {:keys [effect-path channel point-idx x y]}]
   (effect-params/update-curve-point state (params-path config effect-path) channel point-idx x y))
 
 (defn handle-remove-curve-point
-  "Thin wrapper that delegates to effect-params.
-   Extracts params-path from config and effect-path, then calls effect-params."
+  "effect-params/remove-curve-point on the effect at effect-path in config's
+   items."
   [state config {:keys [effect-path channel point-idx]}]
   (effect-params/remove-curve-point state (params-path config effect-path) channel point-idx))
 
 (declare ui-mode-key)
 
 (defn handle-set-active-curve-channel
-  "Thin wrapper that delegates to effect-params.
-   Extracts UI path from config and the key the effect's UI modes are kept
-   under (ui-mode-key), then calls effect-params."
+  "effect-params/set-active-curve-channel in config's UI state, under the
+   effect's ui-mode-key."
   [state config {:keys [tab-id] :as event}]
   (let [ui-path (conj (:ui-path config) :ui-modes (ui-mode-key event))]
     (effect-params/set-active-curve-channel state ui-path tab-id)))
 
 (defn handle-update-spatial-params
-  "Thin wrapper that delegates to effect-params.
-   Extracts params-path from config and effect-path, then calls effect-params."
+  "effect-params/update-spatial-params on the effect at effect-path in
+   config's items."
   [state config {:keys [effect-path point-id x y param-map]}]
   (effect-params/update-spatial-params state (params-path config effect-path) point-id x y param-map))
 
 (defn handle-update-scale-params
-  "Thin wrapper that delegates to effect-params.
-   Updates x-scale and y-scale parameters from scale drag operation."
+  "effect-params/update-scale-params on the effect at effect-path in
+   config's items."
   [state config {:keys [effect-path x-scale y-scale]}]
   (effect-params/update-scale-params state (params-path config effect-path) x-scale y-scale))
 
 (defn handle-reset-params
-  "Thin wrapper that delegates to effect-params.
-   Resets effect parameters to their default values."
+  "effect-params/reset-params on the effect at effect-path in config's
+   items."
   [state config {:keys [effect-path defaults-map]}]
   (effect-params/reset-params state (params-path config effect-path) defaults-map))
 

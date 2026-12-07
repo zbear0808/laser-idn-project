@@ -36,11 +36,12 @@
 
 (def ^:private ^:const lut-cache-size 16)
 
-(defonce ^{:private true
-           :doc "[[[r g b] luts] …], newest first: the control points of the
-                 last curves RGB Curves drew with, compared with =, and their
-                 LUTs (channel-luts). Every laser's engine thread shares it; a
-                 race only builds LUTs again."}
+(def ^{:private true
+       :doc "[[[r g b] luts] …], newest first: the control points of the
+             last curves RGB Curves drew with, compared with =, and their
+             LUTs (channel-luts). Every laser's engine thread shares it; a
+             race only builds LUTs again. A def, not a defonce, so a reload
+             of curves.clj starts it empty rather than keep the old LUTs."}
   !lut-cache
   (atom []))
 
