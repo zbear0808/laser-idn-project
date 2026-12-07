@@ -275,3 +275,8 @@
     (doseq [show (vals library)]
       (is (identical? show (model/normalize-timeline-cue show)))
       (is (not (contains? show :id))))))
+
+(deftest every-timecode-problem-has-words-test
+  (doseq [reason [:no-bpm :bad-start :empty]]
+    (is (string? (#'rk/problem-text {} {:reason reason})) (str reason)))
+  (is (= "Its timecode start can't be read." (#'rk/problem-text {} {:reason :bad-start}))))
