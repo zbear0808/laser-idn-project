@@ -47,8 +47,8 @@
 
 (def pattern-defaults
   "What a pattern's parameters are when it doesn't say. routing.zone-patterns
-   has their definitions, whose :rate and :offset defaults are these."
-  {:style :alternate :zones [] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
+   has their definitions, whose :defaults are these."
+  {:style :alternate :zones [:zone/a :zone/b] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
 
 (def cycle-default-rate
@@ -165,9 +165,10 @@
    (with one place, none on odd steps: the picture is hidden then); Chase
    :width places from ring-index along :path (wrapping; with :bounce the
    window bounces inside the lane); Ping-pong a bouncing Chase; Random
-   :width places from scatter-index (:seed); a step grid (:steps, zones plan
-   Z6) the places of l its step lights (grid-step). A Chase, Ping-pong or
-   Random on one place lights it on every step; no place lights nothing."
+   :width places from scatter-index (:seed, the default when it isn't a
+   finite number); a step grid (:steps, zones plan Z6) the places of l its
+   step lights (grid-step). A Chase, Ping-pong or Random on one place
+   lights it on every step; no place lights nothing."
   [style params l step]
   (let [n (count l)
         width (clamp-width (:width params) n)]
@@ -180,7 +181,8 @@
                                 (let [start (ring-index step (inc (- n width)) :bounce)]
                                   (into #{} (subvec l start (+ start width))))
                                 (window l (ring-index step n :loop) width)))
-        :random (window l (scatter-index step n (or (:seed params) 0)) width)
+        :random (let [seed (long (or (cue-timing/finite (:seed params)) (:seed pattern-defaults)))]
+                  (window l (scatter-index step n seed) width))
         :steps (let [lit (set (grid-step params step))]
                  (into #{} (filter lit) l))
         #{}))))
@@ -291,27 +293,23 @@
              (or params {})
              pattern-defaults))
 
-(defn- number-or
-  [x default]
-  (if (number? x) (double x) default))
-
 (defn pattern-rate
   "A zone pattern's :rate as a double, (:rate pattern-defaults) when it
-   isn't a number."
+   isn't a finite number."
   [params]
-  (number-or (:rate params) (:rate pattern-defaults)))
+  (or (cue-timing/finite (:rate params)) (:rate pattern-defaults)))
 
 (defn cycle-rate
   "A Map cycle's :rate as a double, cycle-default-rate when it isn't a
-   number."
+   finite number."
   [params]
-  (number-or (:rate params) cycle-default-rate))
+  (or (cue-timing/finite (:rate params)) cycle-default-rate))
 
 (defn offset
   "A zone pattern's or Map cycle's :offset as a double, (:offset
-   pattern-defaults) when it isn't a number."
+   pattern-defaults) when it isn't a finite number."
   [params]
-  (number-or (:offset params) (:offset pattern-defaults)))
+  (or (cue-timing/finite (:offset params)) (:offset pattern-defaults)))
 
 (defn pattern-step
   "The step pattern params is at, at ctx (step-index of pattern-t)."
