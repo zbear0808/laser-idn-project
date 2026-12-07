@@ -87,8 +87,7 @@
 (defn track-effects?
   "Does any track or folder carry effects?"
   [tracks]
-  (some? (some #(seq (:effects %))
-               (tree-seq #(seq (:items %)) :items {:items tracks}))))
+  (boolean (some #(or (seq (:effects %)) (track-effects? (:items %))) tracks)))
 
 (defn track-group?
   "Returns true if the track is a group/folder."
