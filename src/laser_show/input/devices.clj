@@ -36,6 +36,7 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
+            [laser-show.input.status :as status]
             [laser-show.state.core :as state])
   (:import [java.util.concurrent Executors]))
 
@@ -105,7 +106,7 @@
    connection is the registered one, so a port that outlived its disconnect
    delivers nothing."
   [input-name token]
-  (let [midi-state #(assoc (get-in (state/get-raw-state) [:backend :input :midi])
+  (let [midi-state #(assoc (get-in (state/get-raw-state) (status/midi-path))
                            :connected-devices (if (registered? input-name token) #{input-name} #{}))]
     [(midi/create-midi-handler input-name #(router/dispatch! %) midi-state)
      (midi/create-sysex-handler input-name midi-state)]))
@@ -156,7 +157,7 @@
   "[:backend :input :osc] in app state now: the switch and the address
    mappings the server's handler reads as each message comes."
   []
-  (get-in (state/get-raw-state) [:backend :input :osc]))
+  (get-in (state/get-raw-state) (status/osc-path)))
 
 (defn- start-server!
   "Listen for OSC on request's :port, unless the server listens there

@@ -521,3 +521,11 @@
           (is (= (set (subvec chain-ids 3 9)) (:selected-ids bottom-up)))
           (is (= (nth chain-ids 8) (:last-selected-id bottom-up)))
           (is (= (set (subvec chain-ids 1 6)) (:selected-ids param-all-ids))))))))
+
+(deftest calculate-selection-without-a-selection-yet-test
+  (testing "a list whose state has no :selected-ids yet (a drag or a rename came first) selects into a set"
+    (let [drag-only {:dragging-ids #{id-b}}]
+      (is (= {:selected-ids #{id-a} :last-selected-id id-a}
+             (h/calculate-selection drag-only flat-tree id-a :ctrl)))
+      (is (= #{id-a id-b} (:selected-ids (h/calculate-selection (assoc drag-only :last-selected-id id-a)
+                                                                flat-tree id-b :ctrl-shift)))))))
