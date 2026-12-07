@@ -13,13 +13,18 @@
    owner's lock."
   (:import [java.util.concurrent ExecutorService ThreadFactory TimeUnit]))
 
+(defn daemon-thread
+  "An unstarted daemon Thread named thread-name that runs r."
+  ^Thread [thread-name ^Runnable r]
+  (doto (Thread. r ^String thread-name)
+    (.setDaemon true)))
+
 (defn daemon-factory
   "A ThreadFactory whose threads are daemons named thread-name."
   ^ThreadFactory [thread-name]
   (reify ThreadFactory
     (newThread [_ r]
-      (doto (Thread. ^Runnable r ^String thread-name)
-        (.setDaemon true)))))
+      (daemon-thread thread-name r))))
 
 (defn join-fully
   "Wait up to ms for thread to end, whatever this thread's interrupt
