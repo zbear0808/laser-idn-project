@@ -5,10 +5,8 @@
 
 
 (defn chain-config
-  "Create a unified chain configuration for any domain.
-   
-   This is the primary config factory for the new :chains-based architecture.
-   All three chain types use consistent paths under [:chains <domain> <key>].
+  "The chain configuration of any domain: where its items, the map that
+   holds them and its editor's UI state live.
    
    Usage:
    (chain-config :effect-chains [col row])
@@ -26,7 +24,7 @@
      :cue-zone-patterns) it is a playback key, a grid cell's [col row] or a
      show's [:show id], resolved by shows/cue-path
    
-   Returns: Configuration map with :items-path, :ui-path, :domain, :entity-key"
+   Returns: {:items-path :metadata-path :ui-path :domain :entity-key}"
   [domain entity-key]
   (let [base-path (case domain
                     (:timeline-items :timeline-tracks :cue-zone-patterns) (shows/cue-path entity-key)
@@ -36,7 +34,7 @@
                                    :cue-zone-patterns :zone-patterns
                                    :items))
      :metadata-path base-path
-     ;; FLATTENED: Dialog fields live alongside :open?, not under :data
+     ;; Dialog fields live beside :open?, not under :data
      :ui-path (case domain
                 :effect-chains [:ui :dialogs :effect-chain-editor]
                 :cue-chains [:ui :dialogs :cue-chain-editor]
