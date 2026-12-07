@@ -44,6 +44,9 @@
    ["a spec citation by a section's name stays"
     "(def ctl #{120 123}) ; MIDI 1.0 Channel Mode Messages: All Notes Off 123\n"
     "(def ctl #{120 123}) ; MIDI 1.0 Channel Mode Messages: All Notes Off 123\n"]
+   ["a spec citation that excuses code goes"
+    "(def x 1) ; IDN-Stream §2.1: TODO, a hack for now\n"
+    "(def x 1)\n"]
    ["a plan citation is not a spec citation"
     "(def x 1) ; IDN's discovery (output drivers 01 §5.3)\n"
     "(def x 1)\n"]
@@ -65,6 +68,18 @@
    ["a multi-arity defn- with an attr-map"
     "(defn- f \"d\" {:arglists '([x])} ([x] x) ([x y] y))\n"
     "(defn- f {:arglists '([x])} ([x] x) ([x y] y))\n"]
+   ["a private var's :doc metadata goes, beside another entry"
+    "(defonce ^{:private true :doc \"d\"} !a (atom nil))\n(def ^{:doc \"d\" :private true} b 1)\n"
+    "(defonce ^{:private true} !a (atom nil))\n(def ^{:private true} b 1)\n"]
+   ["a public var's :doc metadata stays"
+    "(def ^{:doc \"d\"} b 1)\n"
+    "(def ^{:doc \"d\"} b 1)\n"]
+   ["a character literal that is an opening bracket isn't joined"
+    "(def v [\\( ; open\n        1])\n"
+    "(def v [\\(\n        1])\n"]
+   ["a blank line left just inside a bracket goes"
+    "(def m\n  {\n   ;; one\n\n   :a 1\n   ;; two\n\n   })\n"
+    "(def m\n  {\n   :a 1\n   })\n"]
    ["a public docstring stays"
     "(defn f \"Does a thing.\" [x] x)\n"
     "(defn f \"Does a thing.\" [x] x)\n"]
@@ -88,6 +103,9 @@
 
 (deftest a-rewrite-that-changes-code-is-caught
   (is (not (sc/same-code? "(def x 1)\n" "(def x 2)\n" false)))
+  (is (not (sc/same-code? "(defn ^:private f [x] x)\n" "(defn f [x] x)\n" false)) "metadata counts")
+  (is (not (sc/same-code? "(defn f [^String x] x)\n" "(defn f [x] x)\n" false)) "a type hint counts")
+  (is (not (sc/same-code? "(def v [1 2])\n" "(def v (1 2))\n" false)) "a vector isn't a list")
   (is (not (sc/same-code? "(defn f \"public\" [x] x)\n" "(defn f [x] x)\n" false))))
 
 (deftest excuse-docstrings-are-found
