@@ -149,13 +149,15 @@
   "The timecode a show plays over when it follows MTC: {:start :end :fps},
    in plain seconds, [start, end). start is :timeline/tc-start (0.0 when
    missing), end start plus its length (model/effective-length) at its
-   locked tempo. nil without a locked tempo, or when its length is 0. The
-   :loop is ignored: a chased show never loops."
+   locked tempo. nil without a locked tempo, when its length is 0, or when
+   the start or the length isn't a finite number. The :loop is ignored: a
+   chased show never loops."
   [show]
   (let [bpm (locked-bpm show)
-        len (model/effective-length show)
-        start (or (:timeline/tc-start show) 0.0)]
-    (when (and bpm (number? len) (pos? len) (number? start))
+        len (cue-timing/finite (model/effective-length show))
+        raw-start (:timeline/tc-start show)
+        start (if (nil? raw-start) 0.0 (cue-timing/finite raw-start))]
+    (when (and bpm len (pos? (double len)) start)
       (let [s (double start)]
         {:start s
          :end (+ s (tc/beats->seconds len bpm))
@@ -237,11 +239,11 @@
    length is 0. It never overlaps anything: a CDJ show is picked by its
    track, not by a timecode range."
   [show]
-  (let [len (model/effective-length show)]
+  (let [len (cue-timing/finite (model/effective-length show))]
     (cond
       (not (has-track? show)) {:reason :no-track}
       (not (locked-bpm show)) {:reason :no-bpm}
-      (not (and (number? len) (pos? len))) {:reason :empty}
+      (not (and len (pos? (double len)))) {:reason :empty}
       :else nil)))
 
 (defn sync-problem
@@ -324,8 +326,9 @@
   (or (cue-timing/tempo global-bpm) cue-timing/default-bpm))
 
 (defn- length-beats [show]
-  (let [len (model/effective-length show)]
-    (if (number? len) (max 0.0 (double len)) 0.0)))
+  (if-let [len (cue-timing/finite (model/effective-length show))]
+    (max 0.0 (double len))
+    0.0))
 
 (defn duration-s
   "How long show plays: {:seconds :approx?}. Its length
@@ -355,7 +358,7 @@
      :length-beats (length-beats show)
      :duration-s (when-not approx? seconds)
      :approx? approx?
-     :tc-start-s (if (number? start) (double start) 0.0)
+     :tc-start-s (or (cue-timing/finite start) 0.0)
      :tc-end-s (:end (tc-range show))
      :fps (tc/cue-fps show)
      :timecode? (= :mtc (:timeline/chase show))
