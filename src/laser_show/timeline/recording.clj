@@ -399,18 +399,25 @@
 (defn- zone-pattern-on? [show]
   (boolean (some chains/item-enabled? (:zone-patterns show))))
 
+(defn- off-tempo
+  "show's locked tempo when it is usable (cue-timing/tempo) and the BPM is
+   more than tempo-tolerance from it, else nil: Record and Capture place
+   what's played at the BPM."
+  [state show]
+  (when-let [locked (cue-timing/tempo (:timeline/tempo-bpm show))]
+    (when (> (Math/abs (- (ex/bpm state) (double locked))) tempo-tolerance)
+      locked)))
+
 (defn- refusal
   "Why Record can't record show, or nil."
   [state show show-id rts]
-  (let [bpm (ex/bpm state)
-        locked (:timeline/tempo-bpm show)]
+  (let [off (off-tempo state show)]
     (cond
       (some-> (session state) :stop) "Finishing the last take."
       (nil? show) "Open a show in the timeline editor to record."
       (empty? rts) "Arm a track to record (Record ▸ Add performance tracks)."
-      (and (not (playback/chases? show)) (number? locked)
-           (> (Math/abs (- bpm (double locked))) tempo-tolerance))
-      (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." (double locked) bpm)
+      (and off (not (playback/chases? show)))
+      (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." off (ex/bpm state))
       (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be recorded into."
       :else (when-not show-id "Open a show in the timeline editor to record."))))
 
@@ -462,7 +469,7 @@
   [state show-id]
   (let [show (get-in state (shows/show-path show-id))]
     (boolean (and show (get-in state [:recording :settings :punch?])
-                  (not (:enabled? (:loop show)))
+                  (nil? (model/loop-of show))
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
 
 (defn- ruler-label
@@ -510,7 +517,7 @@
         mode (when show (record-mode state show k))
         chased? (= :waiting mode)
         brace (when show (model/loop-brace show))
-        loop-on? (boolean (and brace (:enabled? (:loop show))))
+        loop-on? (some? (model/loop-of show))
         raw-cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
         position (case mode
                    :stopped raw-cursor
@@ -1840,15 +1847,15 @@
   "Why Capture can't capture into show, or nil."
   [state show rts]
   (let [bpm (ex/bpm state)
-        locked (:timeline/tempo-bpm show)]
+        off (off-tempo state show)]
     (cond
       (session state) "Stop recording first: Capture keeps what you played without Record."
       (nil? show) "Open a show in the timeline editor to capture."
       (empty? rts) "Arm a track to capture into (Record ▸ Add performance tracks)."
       (playback/chases? show)
       "This show follows the CDJs or timecode, so Capture can't place what you played: record it instead."
-      (and (number? locked) (> (Math/abs (- bpm (double locked))) tempo-tolerance))
-      (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to capture." (double locked) bpm)
+      off
+      (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to capture." off bpm)
       (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be captured into.")))
 
 (defn- press-intervals

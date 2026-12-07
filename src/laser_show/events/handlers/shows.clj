@@ -283,7 +283,7 @@
     (if (and (string? n) (not (str/blank? n))) n "Untitled")))
 
 (defn- bpm-text [bpm]
-  (if (and (number? bpm) (pos? bpm)) (format "%.1f" (double bpm)) ""))
+  (if-let [b (cue-timing/tempo bpm)] (format "%.1f" b) ""))
 
 (defn- tc-start-text [show]
   (tc/format-tc (tc/seconds->tc (or (:timeline/tc-start show) 0.0) (tc/cue-fps show))))
