@@ -33,6 +33,7 @@
             [clojure.walk :as walk]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
@@ -293,6 +294,23 @@
         e (max (+ start min-clip-length) (snap new-end snap-opts))]
     (assoc item :timeline/start start :timeline/duration (- e start))))
 
+(defn loop-brace
+  "The loop's brace of show, [start end], read whether the loop is on or
+   off: its :start and :duration finite numbers, the duration positive
+   (AGENTS.md, Bad values); nil without one."
+  [show]
+  (let [{:keys [start duration]} (:loop show)
+        s (cue-timing/finite start)
+        d (cue-timing/finite duration)]
+    (when (and s d (pos? (double d)))
+      [(double s) (+ (double s) (double d))])))
+
+(defn loop-of
+  "show's loop [start end] while it is on, or nil (loop-brace)."
+  [show]
+  (when (:enabled? (:loop show))
+    (loop-brace show)))
+
 (defn- loop->clip [{:keys [start duration]}]
   {:timeline/start (double (or start 0.0)) :timeline/duration (double (or duration default-clip-length))})
 
@@ -410,9 +428,6 @@
       (and default-track-id (not (contains? leaf-ids (:track-id item))))
       (assoc :track-id default-track-id))))
 
-(defn- finite? [v]
-  (and (number? v) (Double/isFinite (double v))))
-
 (defn- normalize-spans
   "A take's :spans in normal form: each [s e] two finite numbers, s
    clamped to 0, sorted and merged (takes/merge-spans), none shorter than
@@ -422,7 +437,7 @@
     []
     (let [valid (into []
                       (keep (fn [sp]
-                              (when (and (sequential? sp) (= 2 (count sp)) (finite? (first sp)) (finite? (second sp)))
+                              (when (and (sequential? sp) (= 2 (count sp)) (cue-timing/finite (first sp)) (cue-timing/finite (second sp)))
                                 (let [[s e] sp
                                       sp (if (vector? sp) sp [s e])]
                                   (if (neg? (double s)) [0.0 e] sp)))))
@@ -501,7 +516,7 @@
                  item)
           offset (:timeline/offset item)]
       (if (and (contains? item :timeline/offset)
-               (not (and (finite? offset) (not (zero? (double offset)))
+               (not (and (cue-timing/finite offset) (not (zero? (double offset)))
                          (not (and (= :automation (:type item)) (neg? (double offset)))))))
         (dissoc item :timeline/offset)
         item))))
@@ -925,8 +940,8 @@
   (mapv #(quantize-item % opts) items))
 
 (defn- valid-pass? [{[s e :as span] :span}]
-  (and (= 2 (count span)) (number? s) (number? e)
-       (Double/isFinite (double s)) (Double/isFinite (double e)) (< (double s) (double e))))
+  (let [s (cue-timing/finite s) e (cue-timing/finite e)]
+    (and (= 2 (count span)) s e (< (double s) (double e)))))
 
 (defn- quantize-clips
   "The :quantize op: the top-level clip-ids and their groups quantized on
@@ -1111,9 +1126,9 @@
   (contains? (leaf-track-ids (:tracks cue [])) track-id))
 
 (defn- finite-span [[s e :as span]]
-  (when (and (sequential? span) (= 2 (count span))
-             (number? s) (number? e) (Double/isFinite (double s)) (Double/isFinite (double e)))
-    [(max 0.0 (double s)) (double e)]))
+  (let [s (cue-timing/finite s) e (cue-timing/finite e)]
+    (when (and (sequential? span) (= 2 (count span)) s e)
+      [(max 0.0 (double s)) (double e)])))
 
 (defn add-take
   "Write a recording pass {:id :name :span [s e] :mode :replace|:overdub
@@ -1493,8 +1508,7 @@
         {:keys [start duration enabled?] :as lp} (:loop cue)
         old (:loop was)]
     (cond
-      (not (and lp (number? start) (number? duration) (cue-chains/timeline-cue? cue)
-                (> (+ (double start) (double duration)) end)))
+      (not (and (cue-chains/timeline-cue? cue) (some-> (loop-brace cue) second (> end))))
       cue
 
       (< end min-clip-length)
@@ -1548,7 +1562,7 @@
    and :quantize :grid), or text where a time belongs, would go into the
    show as it is, or throw. No op has a non-finite number for a reason."
   [op]
-  (and (every? (fn [v] (or (not (number? v)) (Double/isFinite (double v)))) (vals op))
+  (and (every? (fn [v] (or (not (number? v)) (cue-timing/finite v))) (vals op))
        (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
 
 (defn apply-op

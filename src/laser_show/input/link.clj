@@ -329,7 +329,7 @@
             (let [now-ns (System/nanoTime)
                   ahead-us (* 1000 (long (or (get-in state [:backend :link :latency-ms]) 0)))
                   link-phase (query-phase! q (+ (quot now-ns 1000) ahead-us))
-                  app (show-time/global-beats-at @show-time/!runtime (double (or (ex/bpm state) 120.0)) now-ns)]
+                  app (show-time/global-beats-at @show-time/!runtime (ex/bpm state) now-ns)]
               (when-let [offset (and link-phase app (beat-correction link-phase app))]
                 (dispatch {:event/type :timing/align-to-link-beat :offset offset})))))))
     (catch Throwable t

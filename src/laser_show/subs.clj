@@ -3274,7 +3274,7 @@
        :title (or (fx/sub-ctx context show-title id) "Untitled")
        :artist (when (and (string? artist) (not (str/blank? artist))) artist)
        :length (max 0.0 (double (or (model/effective-length show) 0.0)))
-       :bpm (or locked (if (and (number? global) (pos? global)) (double global) 120.0))
+       :bpm (or locked global)
        :approx? (nil? locked)
        :tc-start (if (number? start) (double start) 0.0)
        :fps (tc/cue-fps show)
