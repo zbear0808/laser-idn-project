@@ -1,6 +1,6 @@
 # Survey follow-ups: what the 2026-12-07 survey fixes left
 
-**Status:** Proposed (2026-12-07)   **Last verified against:** 19d607ef
+**Status:** Proposed (2026-12-07)   **Last verified against:** 8b5b2548
 **Depends on:** none   **Supersedes:** none   **Related findings:** the survey-fixes reviews (`test-results/survey-fixes-review/01–03`, local); the deleted plan `plans/2026-12-07-survey-fixes/` (read it with `git log --diff-filter=D --format=%h -1 -- plans/2026-12-07-survey-fixes/00-overview.md`, then `git show <hash>^:<path>`)
 
 Each item is tier 0 or 1 on its own. None touches the safety stage.
@@ -18,6 +18,8 @@ Answer Q1 and Q2, then take the items in any order. Q2 and item 1 wait until few
 5. **`subs.clj`'s literal MIDI and OSC paths** (around :2120-2186) should become `input.status/midi-path` and `osc-path`.
 6. **`events.helpers` in the handler ban.** Pure dirs and one view still use `current-time-ms`, `ensure-item-fields` and `parse-number-text`. When `tech-debt/02` lands, move those three and add `helpers` to the kondo `handler-free` group.
 7. **`input/learn.clj` requires `handlers.input-mapper`.** `input/` is outside the ban, but it's the same shape: move what it uses.
+
+8. **The output-lifecycle flake** (output lifecycle, so the integrator runs `OUTPUT_WALK_SEEDS=200`). `laser-show.backend.output-lifecycle-test/failing-open-is-reported-and-retried-test` failed in CI runs 47282805385, 47548893075 and 47679873183 (master and nightly), and in 47874941511 and 47884087459 on survey-fixes. It passed 40 of 40 in a loop on an M-series Mac. In 47884087459 the first `:error` status it saw was "The streaming thread ended", not the failed open. `open-session!` retries inside the engine's thread (`streaming_engine.clj` `open-session!`, `run-engine`), so a thread that ended means the engine was stopped or replaced while its open was failing, and the status showed the old engine. Find what stops or restarts it: a sync, the fixture, or a start race. Then decide whether the status should report a replaced engine's ended thread at all. The test now reads one status snapshot (`ef1c2b31`); that removed one symptom but not the cause.
 
 ## Questions for the owner
 
