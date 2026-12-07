@@ -594,7 +594,10 @@
 ;; until it returns, so the send outlasts every read of the card; with a
 ;; 3 s send the macOS CI runner and `taskpolicy -b` read the tooltip after
 ;; it had ended.
-(deftest ^:os-specific not-responding-driver-shows-on-card-test
+;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml) until a
+;; macOS CI run at time scale 4 passes it; locally under `taskpolicy -b` it
+;; passes at scale 4 and not at 1 (plans/2026-11-07-improvement-review/06-testing-build-tooling.md F9).
+(deftest ^:os-specific ^:flaky-mac not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)
         stuck-since (promise)
         rec (rd/recording-driver {:id :test/stuck
