@@ -117,3 +117,58 @@
       (worker/stop! executor 50 #(swap! warned inc)))
     (is (= 1 @warned))
     (is (true? (deref interrupted 5000 false)))))
+
+(defn- worker-interrupt-on-thread
+  "(f) on a new thread, so interrupting it leaves the runner's thread alone:
+   {:value (f) or :thrown, and :interrupted? whether its interrupt flag was
+   set when f returned}, or ::timed-out. before runs first on that thread,
+   handed the thread."
+  [before f]
+  (let [p (promise)
+        t (Thread. ^Runnable
+                   (fn []
+                     (before (Thread/currentThread))
+                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
+                       (deliver p (assoc r :interrupted? (Thread/interrupted))))))]
+    (.start t)
+    {:thread t :result p}))
+
+(defn- worker-interrupt-blocked-task!
+  "Start a task on a new worker that waits until interrupted: the
+   executor, and a promise delivered true when the task is interrupted."
+  []
+  (let [!runtime (atom worker/idle)
+        started (CountDownLatch. 1)
+        interrupted (promise)]
+    (worker/execute! !runtime (worker-dedupe-executor "worker-test")
+                     (fn [_ _]
+                       (.countDown started)
+                       (try (.await (CountDownLatch. 1))
+                            (catch InterruptedException _ (deliver interrupted true)))))
+    (is (.await started 5 TimeUnit/SECONDS))
+    {:executor (:executor (worker/close! !runtime)) :interrupted interrupted}))
+
+(deftest stop-on-an-interrupted-thread-stops-and-keeps-the-interrupt-test
+  (doseq [[what before?] [["interrupted before stop!" true]
+                          ["interrupted while stop! waits" false]]]
+    (testing what
+      (let [{:keys [^ExecutorService executor interrupted]} (worker-interrupt-blocked-task!)
+            warned (atom 0)
+            waiting (CountDownLatch. 1)
+            {:keys [^Thread thread result]}
+            (worker-interrupt-on-thread
+             (fn [^Thread t] (when before? (.interrupt t)))
+             (fn []
+               (.countDown waiting)
+               (worker/stop! executor 10000 #(swap! warned inc))))]
+        (when-not before?
+          (is (.await waiting 5 TimeUnit/SECONDS))
+          (Thread/sleep 50)
+          (.interrupt thread))
+        (let [r (deref result 5000 ::timed-out)]
+          (is (not= ::timed-out r) "stop! stops waiting at the interrupt")
+          (is (nil? (:thrown r)) "and doesn't throw")
+          (is (true? (:interrupted? r)) "the interrupt flag is set again when it returns"))
+        (is (.isShutdown executor))
+        (is (true? (deref interrupted 5000 false)) "the running task is interrupted")
+        (is (zero? @warned) "an interrupt isn't a timeout: no warning")))))
