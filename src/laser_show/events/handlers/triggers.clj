@@ -9,8 +9,9 @@
    (handlers/zone_patterns.clj).
 
    A press keeps what it played as its key's activation, for every source:
-   [:trigger-runtime :activations], by the key as lookup-key names it (MIDI
-   {:source :channel :note}, OSC, gamepad and keyboard {:source :id}). The
+   [:trigger-runtime :activations], by the key as bindings/lookup-key names
+   it (MIDI {:source :channel :note}, OSC, gamepad and keyboard {:source
+   :id}). The
    key's release ends that, whatever the key is bound to by then, and a
    release with none (a learn caught the press, it played nothing, or it
    was retired) ends nothing. A source that can't send its releases any
@@ -21,79 +22,17 @@
    keyboard's and the gamepad's releases still come when they are switched
    off or lose their window or controller, and New or Open forgets every
    activation (state.persistent/reset-session)."
-  (:refer-clojure :exclude [bound?])
   (:require [clojure.tools.logging :as log]
-            [laser-show.input.events :as input-events]
             [laser-show.timeline.shows :as shows]
-            [laser-show.triggers.matcher :as matcher]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
-
-(defn- lookup-key [event]
-  (cond
-    (or (input-events/note-on? event)
-        (input-events/note-off? event))
-    {:source (:source event) :channel (:channel event) :note (:note event)}
-
-    (or (input-events/trigger? event)
-        (input-events/trigger-release? event))
-    {:source (:source event) :id (:id event)}
-
-    :else nil))
-
-(defn- legacy-action [state event]
-  (when-let [key (lookup-key event)]
-    (get-in state [:config :input :trigger-map key])))
-
-(defn- definition-action [state event]
-  (some (fn [[id definition]]
-          (when (and (not (false? (:enabled? definition)))
-                     (matcher/matches? event (or (:match definition)
-                                                 (:input definition))))
-            (assoc (:action definition)
-                   :trigger-id id
-                   :behavior (:behavior definition))))
-        (get-in state [:triggers :definitions] {})))
-
-(defn- configured-action [state input-event]
-  (or (definition-action state input-event)
-      (legacy-action state input-event)))
-
-(defn- pressed? [input-event]
-  (or (input-events/note-on? input-event)
-      (input-events/trigger? input-event)))
-
-(defn- released? [input-event]
-  (or (input-events/note-off? input-event)
-      (input-events/trigger-release? input-event)))
-
-(defn- activation
-  "What the press of key played, until its release: its activation."
-  [state key]
-  (get-in state [:trigger-runtime :activations key]))
-
-(defn- resolve-action
-  "The action an input event plays: a press, the key's binding now; a
-   release, what the key's press played (its activation), whatever the key
-   is bound to now. A learn can send a release without ever having fired a
-   press: then, as for a press that played nothing or was retired, there is
-   nothing to let go, even if the key now has a binding."
-  [state input-event]
-  (if (released? input-event)
-    (some->> (lookup-key input-event) (activation state))
-    (configured-action state input-event)))
-
-(defn bound?
-  "Does this router event resolve to an action? A release belongs to the
-   action of the matching press, even if its binding has since changed."
-  [state input-event]
-  (boolean (resolve-action state input-event)))
 
 (defn- momentary-event
   "Momentary cells and shows play while held: press starts, release stops.
    A show starts from beat 0."
   [{:keys [type target]} input-event]
   (when (vector? target)
-    (let [press? (pressed? input-event)
+    (let [press? (bindings/pressed? input-event)
           [col row] target]
       (case type
         :trigger-cue {:event/type (if press? :grid/activate-cell :grid/release-cell)
@@ -123,7 +62,7 @@
    pipeline's :time is when the event was handled); a vibe-select binding
    selects its vibe on press."
   [{:keys [type role vibe]} input-event]
-  (let [press? (pressed? input-event)
+  (let [press? (bindings/pressed? input-event)
         at (:timestamp input-event)]
     (case type
       :vibe {:event/type (if press? :vibe/press :vibe/release)
@@ -143,36 +82,36 @@
       ;; A zone map pad's key presses the pad, timed by the input; its
       ;; release does nothing (zones plan Z4)
       (= :zone-map type)
-      (when (pressed? input-event)
+      (when (bindings/pressed? input-event)
         {:event/type :zone-map/press :map target :src :input :input-time (:timestamp input-event)})
 
       ;; A pattern pad's key presses the pad, the Zone step key steps the
       ;; patterns that step on it; their releases do nothing (zones plan Z5)
       (= :pattern-pad type)
-      (when (pressed? input-event)
+      (when (bindings/pressed? input-event)
         {:event/type :pattern-pads/press :pad target :src :input :input-time (:timestamp input-event)})
 
       (= :zone-step type)
-      (when (pressed? input-event)
+      (when (bindings/pressed? input-event)
         {:event/type :pattern-pads/step :src :input :input-time (:timestamp input-event)})
 
       ;; Record (performance recording PR-R): a press toggles it, timed by
       ;; the input; its release does nothing
       (= :record type)
-      (when (pressed? input-event)
+      (when (bindings/pressed? input-event)
         {:event/type :recording/toggle :input-time (:timestamp input-event)})
 
       ;; Capture (PR-R R2): a press keeps what was just played; its release
       ;; does nothing
       (= :capture type)
-      (when (pressed? input-event)
+      (when (bindings/pressed? input-event)
         {:event/type :recording/capture :input-time (:timestamp input-event)})
 
       (and (= :momentary (:behavior action))
            (#{:trigger-cue :trigger-effect :toggle-show} type))
       (momentary-event action input-event)
 
-      (pressed? input-event)
+      (bindings/pressed? input-event)
       (case type
         :trigger-cue (when (vector? target)
                        {:event/type :grid/trigger-cell
@@ -202,8 +141,8 @@
       :else nil)))
 
 (defn- update-runtime [state input-event action time]
-  (let [key (lookup-key input-event)
-        press? (pressed? input-event)
+  (let [key (bindings/lookup-key input-event)
+        press? (bindings/pressed? input-event)
         trigger-id (or (:trigger-id action) key)
         state' (assoc-in state [:trigger-runtime :last-input-time] time)
         state'' (if key
@@ -260,7 +199,7 @@
 (defn handle-input
   "A press plays what its key is bound to now and keeps it as the key's
    activation; the key's release ends that, whatever the key is bound to by
-   then, and with no activation ends nothing (resolve-action). A press of a
+   then, and with no activation ends nothing (bindings/bound?). A press of a
    key whose activation still holds what it started (still-holds?: a press
    again with no release between, a repeat) plays nothing, and the release
    ends the first press's action. Any other press plays as a new one: after
@@ -269,10 +208,10 @@
    the cell, BLACKOUT went on), whose stale activation the new one
    replaces."
   [{:keys [state input-event time]}]
-  (let [key (lookup-key input-event)
-        held (some->> key (activation state))]
+  (let [key (bindings/lookup-key input-event)
+        held (some->> key (bindings/activation state))]
     (cond
-      (released? input-event)
+      (bindings/released? input-event)
       (cond
         held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held time)
         ;; The press played nothing: only its bookkeeping goes
@@ -283,7 +222,7 @@
       {}
 
       :else
-      (let [action (configured-action state input-event)]
+      (let [action (bindings/configured-action state input-event)]
         (run-action (cond
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
@@ -291,7 +230,7 @@
                     input-event action time)))))
 
 (defn- key-release
-  "The release of key (a lookup-key) at t, as its source would send it."
+  "The release of key (a bindings/lookup-key) at t, as its source would send it."
   [{:keys [source channel note id] :as key} t]
   (if (contains? key :note)
     {:type :note-off :source source :channel channel :note note :velocity 0.0 :timestamp t}
@@ -340,7 +279,7 @@
   (if-let [definition (get-in state [:triggers :definitions trigger-id])]
     ;; Firing a definition directly does not put a physical key down.
     (let [event (or input-event (:match definition))]
-      (run-action state event (configured-action state event) time))
+      (run-action state event (bindings/configured-action state event) time))
     {:state state}))
 
 (defn handle

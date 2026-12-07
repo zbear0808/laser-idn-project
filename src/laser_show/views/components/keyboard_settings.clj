@@ -3,10 +3,10 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.css.core :as css]
-            [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input-events]
             [laser-show.input.keyboard :as keyboard]
-            [laser-show.subs :as subs])
+            [laser-show.subs :as subs]
+            [laser-show.triggers.bindings :as bindings])
   (:import [javafx.scene.input KeyCode]))
 
 (def ^:private shortcuts
@@ -21,7 +21,7 @@
   (let [bindings {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}
                   :triggers {:definitions (fx/sub-ctx context subs/trigger-definitions)}}]
     (sort (for [[id description] shortcuts
-                :when (triggers/bound? bindings (input-events/trigger :keyboard id :pressed))]
+                :when (bindings/bound? bindings (input-events/trigger :keyboard id :pressed))]
             description))))
 
 (defn keyboard-settings-section [{:keys [fx/context]}]
