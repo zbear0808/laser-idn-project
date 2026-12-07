@@ -21,6 +21,23 @@
       (doto (Thread. ^Runnable r ^String thread-name)
         (.setDaemon true)))))
 
+(defn join-fully
+  "Wait up to ms for thread to end, whatever this thread's interrupt
+   status: an interrupt before or during the wait doesn't cut it short (the
+   caller's release work needs the thread gone, as SDL's shutdown after the
+   gamepad poll thread does), and is set again after it. Unlike
+   streaming-engine's join-within, which ends at an interrupt."
+  [^Thread thread ms]
+  (let [deadline (+ (System/nanoTime) (* 1000000 (long ms)))]
+    (loop [interrupted? (Thread/interrupted)]
+      (let [left-ms (quot (- deadline (System/nanoTime)) 1000000)]
+        (if (and (pos? left-ms) (.isAlive thread))
+          (recur (boolean (or (try (.join thread (long left-ms)) false
+                                   (catch InterruptedException _ true))
+                              interrupted?)))
+          (when interrupted?
+            (.interrupt (Thread/currentThread))))))))
+
 (def idle
   "A runtime that has run nothing yet."
   {:state :idle :generation 0})

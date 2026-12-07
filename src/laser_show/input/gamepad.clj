@@ -8,6 +8,7 @@
    (which the input mapper writes to the fast input store, not the cljfx
    context)."
   (:require [clojure.tools.logging :as log]
+            [laser-show.common.worker :as worker]
             [laser-show.input.events :as events])
   (:import [com.studiohartman.jamepad ControllerManager ControllerIndex ControllerButton ControllerAxis]))
 
@@ -162,8 +163,10 @@
 (defonce ^:private !instance (atom nil))
 
 (defn stop!
-  "Stops the polling thread, waits for it to finish, then shuts down SDL.
-   With no argument, stops the instance started by start!. Idempotent."
+  "Stops the polling thread, waits (up to 1 s) for it to finish, then shuts
+   down SDL, even on an interrupted thread, whose flag is set again when it
+   returns. With no argument, stops the instance started by start!.
+   Idempotent."
   ([]
    (when-let [instance (first (reset-vals! !instance nil))]
      (stop! instance)))
@@ -172,7 +175,7 @@
      (reset! running false))
    (let [stopped? (if thread
                     (do (.interrupt thread)
-                        (.join thread 1000)
+                        (worker/join-fully thread 1000)
                         (not (.isAlive thread)))
                     true)]
      (if (and manager stopped?)
