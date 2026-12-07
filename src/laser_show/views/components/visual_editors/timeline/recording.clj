@@ -28,8 +28,7 @@
             [laser-show.views.components.visual-editors.timeline.draw :as draw])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.paint Color]))
+           [javafx.scene.canvas Canvas GraphicsContext]))
 
 (defn- record-tooltip [status armed show-id]
   (cond
@@ -39,42 +38,45 @@
     (empty? armed) "Arm a track to record (Record ▸ Add performance tracks)"
     :else "Record the armed tracks (F9)"))
 
-(defn- capture-tooltip [status armed]
+(defn- capture-tooltip
+  "Capture's tooltip. It keeps the pads you played, not the look or the
+   faders: the always-on log holds neither (02 §17)."
+  [status armed]
   (cond
     status "Capture keeps what you played without Record: stop recording first"
     (empty? armed) "Arm a track to capture into (Record ▸ Add performance tracks)"
-    :else "Capture: keep what you just played on the armed tracks"))
+    :else "Capture: keep the pads you just played on the armed tracks (the look and the faders only Record takes)"))
+
+(defn- hint
+  "control in a label that shows tip, with the label's id: a disabled
+   control shows no tooltip, so the label says why (as Arm's,
+   timeline.header's arm-button)."
+  [id tip control]
+  {:fx/type :label
+   :id id
+   :content-display :graphic-only
+   :padding 0
+   :tooltip {:fx/type :tooltip :text tip}
+   :graphic control})
 
 (def ^:private count-in-class (PseudoClass/getPseudoClass "count-in"))
 
-(defn counting-in?
-  "Does the recording session session-id count in, by the show clock's
-   tick (snapshot): while its :recording names the session, while that
-   says :count-in; before a tick names it (Record was just pressed, or no
-   clock runs), while the session waits for its count-in's beat
-   count-in-at (subs/recording-status's). App state alone can't say: the
-   session keeps that beat after its count-in. The ● and the Perform tab's
-   ● REC both read it."
-  [snapshot session-id count-in-at]
-  (let [rec (:recording snapshot)]
-    (if (and (some? session-id) (= session-id (:session rec)))
-      (= :count-in (:state rec))
-      (some? count-in-at))))
-
 (defn- redraw-record!
   "The ● from the show clock's tick: :count-in while the session counts in
-   (counting-in?), blinking with the tick's global beats, dark on each
-   beat's second half; steady with no fresh tick."
+   (recording/counting-in?), blinking with the tick's global beats, dark on
+   each beat's second half; steady with no fresh tick."
   [^Node node snapshot {:keys [session-id count-in-at]}]
   (let [rec (:recording snapshot)
-        count-in? (counting-in? snapshot session-id count-in-at)
+        count-in? (recording/counting-in? snapshot session-id count-in-at)
         beats (when (and count-in? (= session-id (:session rec)) (clock-view/fresh-tick snapshot))
                 (:global-beats rec))]
     (.pseudoClassStateChanged node count-in-class count-in?)
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
 (defn record-controls
-  "The ● Record button and the Record ▸ menu for show show-id."
+  "The ● Record button, Capture and the Record ▸ menu for show show-id; the
+   two buttons in labels that say why they are disabled
+   (timeline-record-hint, timeline-record-capture-hint)."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
@@ -82,31 +84,35 @@
         bound? (fx/sub-ctx context subs/record-bound?)
         capture-bound? (fx/sub-ctx context subs/capture-bound?)
         document-id (fx/sub-val context get-in [:project :document-id])
-        recording-here? (= show-id (:show-id status))]
+        recording-here? (= show-id (:show-id status))
+        record-tip (record-tooltip status armed show-id)
+        capture-tip (capture-tooltip status armed)]
     {:fx/type :h-box
      :alignment :center-left
      :spacing 2
      :children
-     [{:fx/type clock-view/ext-clock-redraw
-       :redraw! #'redraw-record!
-       :desc {:fx/type :button
-              :id "timeline-record"
-              :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
-                             (= :recording (:state status)) (conj "tl-record-on"))
-              :focus-traversable false
-              :text "●"
-              :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
-              :tooltip {:fx/type :tooltip :text (record-tooltip status armed show-id)}
-              :user-data (select-keys status [:session-id :count-in-at])
-              :on-action {:event/type :recording/toggle :show-id show-id}}}
-      {:fx/type :button
-       :id "timeline-record-capture"
-       :style-class ["button" "tl-icon-button"]
-       :focus-traversable false
-       :graphic {:fx/type fa/icon :name :history :size 11}
-       :disable (or (some? status) (empty? armed))
-       :tooltip {:fx/type :tooltip :text (capture-tooltip status armed)}
-       :on-action {:event/type :recording/capture :show-id show-id}}
+     [(hint "timeline-record-hint" record-tip
+            {:fx/type clock-view/ext-clock-redraw
+             :redraw! #'redraw-record!
+             :desc {:fx/type :button
+                    :id "timeline-record"
+                    :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
+                                   (= :recording (:state status)) (conj "tl-record-on"))
+                    :focus-traversable false
+                    :text "●"
+                    :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
+                    :tooltip {:fx/type :tooltip :text record-tip}
+                    :user-data (select-keys status [:session-id :count-in-at])
+                    :on-action {:event/type :recording/toggle :show-id show-id}}})
+      (hint "timeline-record-capture-hint" capture-tip
+            {:fx/type :button
+             :id "timeline-record-capture"
+             :style-class ["button" "tl-icon-button"]
+             :focus-traversable false
+             :graphic {:fx/type fa/icon :name :history :size 11}
+             :disable (or (some? status) (empty? armed))
+             :tooltip {:fx/type :tooltip :text capture-tip}
+             :on-action {:event/type :recording/capture :show-id show-id}})
       {:fx/type :menu-button
        :id "timeline-record-menu"
        :style-class ["menu-button" "tl-icon-button"]
@@ -160,16 +166,14 @@
 
 ;; The overlay
 
-(defn- track-color ^Color [hex]
-  (if hex (cc/color hex) cc/tl-text-muted))
-
 (defn- row-targets
   "Where the overlay draws each role's spans: for a routed track's row
    {:row :roles :opts}, opts what the lane canvas gives its main lane's
    items to draw with ({:color :dimmed?}: dimmed when the track is muted or
    a take of it auditioned), and for each folder row above a routed track
    {:row :bars {role [Color …]}}, its summary bars in each such track's
-   colour (a collapsed folder's tracks show only there)."
+   colour (draw/summary-color: a collapsed folder's tracks show only
+   there)."
   [rows routes tracks audition]
   (let [track-roles (reduce-kv (fn [m role ids] (reduce #(update %1 %2 (fnil conj #{}) role) m ids)) {} routes)
         colors (layout/track-colors tracks)
@@ -184,7 +188,7 @@
                     :folder (let [inside (into #{} (map :id) (tree-seq model/track-group? #(:items % []) (:track r)))
                                   bars (reduce-kv (fn [m t roles]
                                                     (if (contains? inside t)
-                                                      (reduce #(update %1 %2 (fnil conj []) (cc/with-alpha (track-color (get colors t)) 0.45)) m roles)
+                                                      (reduce #(update %1 %2 (fnil conj []) (draw/summary-color (get colors t))) m roles)
                                                       m))
                                                   {} track-roles)]
                               (when (seq bars) {:row r :bars bars}))
@@ -206,10 +210,8 @@
     (when (and (< y (double height)) (> (+ y (double (:h row))) (double (:ruler-h layout/metrics))))
       (if bars
         (doseq [span spans
-                ^Color bar (get bars (:role span))
-                :let [[x cy w h] (layout/clip-rect view row span)]]
-          (.setFill gc bar)
-          (.fillRect gc (double x) (double cy) (double w) (double h)))
+                bar (get bars (:role span))]
+          (draw/draw-summary-bar! gc view row span bar))
         (let [mine (filterv #(contains? roles (:role %)) spans)]
           (doseq [span mine]
             (case (:type span)
@@ -222,9 +224,11 @@
   "The overlay: for each pass in order, its quieted rows shaded in replace
    mode, the red band over the open one's rows to the playhead, then its
    spans in view, as the lanes draw them, so a closed pass lies under the
-   open one's shade and band as its written copies will. What it drew is
-   kept on the canvas (::shown)."
-  [^Canvas canvas {:keys [view targets mode]} passes]
+   open one's shade and band as its written copies will: the fold's, and
+   the curves of the faders it records from its samples ({pass {slot
+   [[beat value] …]}}, the clock's). What it drew is kept on the canvas
+   (::shown)."
+  [^Canvas canvas {:keys [view targets mode session]} passes samples]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
         height (.getHeight canvas)
@@ -238,38 +242,59 @@
     (.beginPath gc)
     (.rect gc 0 ruler-h width (- height ruler-h))
     (.clip gc)
-    (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
-                        (when (= :replace mode)
-                          (.setFill gc cc/tl-record-quiet)
-                          (doseq [r rows] (fill-span! gc view r start end width)))
-                        (when open?
-                          (.setFill gc cc/tl-record-band)
-                          (doseq [r rows] (fill-span! gc view r start end width)))
-                        (let [spans (sort-by :timeline/start
-                                             (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end))]
-                          (doseq [t targets] (draw-target! gc view t spans height))
-                          {:pass pass :spans spans}))
-                      passes)]
-      (.restore gc)
-      (.put (.getProperties canvas) ::shown shown))))
+    ;; A draw that throws (a track colour Color/web refuses) would leave the
+    ;; clip open, and the state stack would grow by one every tick
+    (try
+     (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
+                         (when (= :replace mode)
+                           (.setFill gc cc/tl-record-quiet)
+                           (doseq [r rows] (fill-span! gc view r start end width)))
+                         (when open?
+                           (.setFill gc cc/tl-record-band)
+                           (doseq [r rows] (fill-span! gc view r start end width)))
+                         (let [spans (sort-by :timeline/start
+                                              (into (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
+                                                    (map #(assoc % :open? open?))
+                                                    (recording/fader-spans (get samples pass) (:routes session) start end
+                                                                           b0 b1 (:zoom view))))]
+                           (doseq [t targets] (draw-target! gc view t spans height))
+                           {:pass pass :spans spans}))
+                       passes)]
+       (.put (.getProperties canvas) ::shown shown))
+     (finally (.restore gc)))))
+
+(defn- pass-samples
+  "{pass samples} of passes: each one's fader samples in rec (the tick's
+   recording runtime, as it has the pass open, closing or reported), else
+   as known has them (the last redraw's), for a pass the clock has let go
+   of before app state shows it written."
+  [rec passes known]
+  (into {}
+        (map (fn [{:keys [pass]}]
+               [pass (or (get-in rec [:passes pass :samples]) (get-in rec [:reports pass :samples]) (get known pass))]))
+        passes))
 
 (defn- redraw-pass!
   "The overlay from the show clock's tick: the session's passes, folded
    from the cache kept on the canvas with what the clock stamped since,
-   drawn when the tick's recording, the playhead or the props changed."
+   with their faders' samples, drawn when the tick's recording, the
+   playhead or the props changed."
   [^Canvas canvas snapshot {:keys [show-id session] :as data}]
   (let [rec (:recording snapshot)
         playhead (show-time/cue-beats snapshot (shows/play-key show-id))
         props (.getProperties canvas)
-        drawn [playhead (:session rec) (:stamped-to rec) (:current rec) (count (:passes rec)) (count (:reports rec)) data]]
+        drawn [playhead (:session rec) (:stamped-to rec) (:current rec) (count (:passes rec)) (count (:reports rec))
+               (get-in rec [:passes (:current rec) :samples]) data]]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (let [[cache passes] (if session
                              (recording/draw-passes (.get props ::cache) data rec playhead)
-                             [nil []])]
+                             [nil []])
+            samples (pass-samples (when (= (:id session) (:session rec)) rec) passes (.get props ::samples))]
         (.put props ::cache cache)
+        (.put props ::samples samples)
         (if (seq passes)
-          (draw-passes! canvas data passes)
+          (draw-passes! canvas data passes samples)
           (do (.clearRect (.getGraphicsContext2D canvas) 0 0 (.getWidth canvas) (.getHeight canvas))
               (.put props ::shown [])))))))
 

@@ -25,11 +25,12 @@
    FX item for each effect cell of the look (timeline.replay/fx-items), on
    the tracks whose input takes their role (docs/RECORDED_SHOWS.md).
 
-   While a pass records, the editor draws those items as they grow
-   (draw-passes, pass-view-spans), from a fold that gives what pass-takes
-   gives (recording-spans-test checks that they agree), kept from tick to
-   tick and fed only the entries the clock stamped since: a tick costs what
-   is new and what is in view."
+   While a pass records, the editor draws those items as they grow: the
+   log's from a fold that gives what pass-takes gives (draw-passes,
+   pass-view-spans), kept from tick to tick and fed only the entries the
+   clock stamped since, and the faders' curves from the pass's samples
+   (fader-spans), so a tick costs what is new and what is in view.
+   recording-spans-test checks the two against pass-takes."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -45,9 +46,11 @@
 ;; Words
 
 (def roles
-  "The roles a track records, in the order Records ▸ lists them: R1's five
-   and the look (:fx, PR-P P1)."
-  [:hit :accent :flash :vibe :blackout :fx])
+  "The roles a track records, in the order Records ▸ lists them: R1's five,
+   the look (:fx, PR-P P1) and the two faders (:fader-1 and :fader-2, P2;
+   the clock samples them, fader-slots). Records ▸ alone reads it: Add
+   performance tracks makes its own five, and the presses are pulse-roles."
+  [:hit :accent :flash :vibe :blackout :fx :fader-1 :fader-2])
 
 (def role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :fx "Look"
@@ -64,6 +67,20 @@
   {:count-in 1 :overdub? false :punch? false})
 
 (def count-in-choices [0 1 2 4])
+
+(defn counting-in?
+  "Does the recording session session-id count in, by the show clock's
+   tick (snapshot, show-time's): while the tick's :recording names the
+   session, while that says :count-in; before a tick names it (Record was
+   just pressed, or no clock runs), while the session waits for its
+   count-in's beat count-in-at (its [:start :at-global-beat]). App state
+   alone can't say: the session keeps that beat after its count-in. The
+   ●, the Perform tab's ● REC and the editor's readout all read it."
+  [snapshot session-id count-in-at]
+  (let [rec (:recording snapshot)]
+    (if (and (some? session-id) (= session-id (:session rec)))
+      (= :count-in (:state rec))
+      (some? count-in-at))))
 
 (def ^:private max-age-ms
   "How far back an entry is dated at most (02a §3, as zone-maps/press-beats)."
@@ -1199,7 +1216,9 @@
    :cause's stamp, R-2) to the one that switched it off, or the pass's end,
    at the pass's :beat-offset. The faders' samples become :automation
    items (timeline.replay/automation-items), one per fader that moved, under
-   its role (:fader-1, :fader-2)."
+   its role (:fader-1, :fader-2). The overlay folds the same entries
+   (sp-step) and samples (fader-spans) as the pass records: change them
+   with this, as spans-agree-with-pass-takes-test compares the two."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
@@ -1430,9 +1449,11 @@
 (def ^:private span-lag
   "How far before the stamp of an entry logged earlier a pass's stamp can
    lie, in beats: an entry is dated at most max-age-ms back (02a §3), here
-   at 600 BPM. The look's changes are put in beat order this far behind the
-   newest stamp, and the spans are searched this far around the view."
-  (* max-age-ms (/ 600.0 60000.0)))
+   at 999 BPM, a show's fastest locked tempo (model/clamp-tempo); only a
+   global BPM above it, from Link or the toolbar, could go further. The
+   look's changes are put in beat order this far behind the newest stamp,
+   and pass-view-spans searches twice this far around the view."
+  (* max-age-ms (/ 999.0 60000.0)))
 
 (def ^:private span-long
   "A span longer than this many beats (a bed, a long hold or dark) is kept
@@ -1526,10 +1547,19 @@
 
 (defn- sp-step
   "acc with one entry of its pass folded in, at its stamp b, as pass-takes
-   folds it (stamps: the pass's, for an entry's cause)."
+   folds it (stamps: the pass's, for an entry's cause): change the two
+   together, as spans-agree-with-pass-takes-test compares them. The look
+   changes no later stamp can lie before are applied first, so the FX
+   items they close go in ahead of what this entry closes at b, and the
+   spans keep to nearly the order they end in, which pass-view-spans'
+   search needs."
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
         at-cause (double (or (get stamps (:cause entry)) b))
+        ;; A stamp that isn't finite would hold :max, and so the open
+        ;; pass's end, at NaN for the rest of the pass
+        top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
+        acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
         acc (case kind
               :press (-> (sp-close-press acc role b)
                          (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
@@ -1557,9 +1587,8 @@
               :fx-off (-> acc
                           (update :pending conj {:beat at-cause :off #{cell}})
                           (update :look dissoc cell))
-              acc)
-        top (max (double (:max acc)) b)]
-    (sp-commit-looks (assoc acc :max top) (- top span-lag))))
+              acc)]
+    acc))
 
 (defn- sp-carry
   "What acc's pass carries open into the next: pass-takes' carry, in
@@ -1607,9 +1636,10 @@
    open cut at end and :open?: item-like maps {:type :group|:press|:blackout|:fx
    :role :timeline/start :timeline/duration}, a clip's :name and
    :timeline/offset, an FX item's :name and :effects, as the pass's write
-   will make them (pass-takes). It looks only at the spans that end near
-   the view and the few long ones, so it costs what is in view, whatever
-   the pass's length."
+   will make them (pass-takes); the faders' curves aren't in the fold, as
+   fader-spans gives them from the pass's samples. It looks only at the
+   spans that end near the view and the few long ones, so it costs what is
+   in view, whatever the pass's length."
   [acc b0 b1 end]
   (let [b0 (double b0) b1 (double b1)
         margin (* 2.0 span-lag)
@@ -1666,16 +1696,6 @@
           (nil? (get stamps (:seq e))) nil
           :else (recur (inc i) (sp-step acc stamps e (get stamps (:seq e)))))))))
 
-(defn pass-spans
-  "Every span of a pass (report's, as pass-takes gets it, with the
-   session's carry and log), cut at its end: the items its write lays, by
-   pass-view-spans' shape."
-  [sess log report]
-  (let [[s e] (:span report)
-        {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
-                               log Long/MAX_VALUE)]
-    (pass-view-spans acc ##-Inf ##Inf e)))
-
 (defn draw-passes
   "What the timeline editor draws of a session's passes while they record
    (02 §4's overlay): [cache' passes], passes each {:pass :start :end
@@ -1715,7 +1735,8 @@
                           (sp-carry (:acc prev))
                           (carry-of session))
                   c (get-in cache [:passes n])
-                  c (or (when (and c (= carry (:carry c)) (== (double (:start info)) (double (:start c)))
+                  ;; Double/compare, as == never matches a NaN start, which would fold the pass again every tick
+                  c (or (when (and c (= carry (:carry c)) (zero? (Double/compare (double (:start info)) (double (:start c))))
                                    (identical? (:offsets info) (:offsets c)))
                           (sp-advance c (:stamps info) log limit))
                         (sp-fold carry info log limit))
@@ -1726,6 +1747,103 @@
                         :else (double (:max acc)))
                   p {:pass n :start (:start info) :end end :open? (boolean (:open? info)) :acc acc}]
               (recur more p (assoc folds n (assoc c :info (dissoc info :open?) :end end)) (conj out p)))))))))
+
+(defn- finite-sample? [[b v]]
+  (and (number? b) (number? v) (Double/isFinite (double b)) (Double/isFinite (double v))))
+
+(defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
+
+(defn- first-sample-at
+  "The first index of samples (by beat, rising, as the clock takes them)
+   whose beat is b or after."
+  ^long [samples ^double b]
+  (loop [lo 0 hi (count samples)]
+    (if (< lo hi)
+      (let [mid (quot (+ lo hi) 2)]
+        (if (< (double (nth (nth samples mid) 0)) b) (recur (inc mid) hi) (recur lo mid)))
+      lo)))
+
+(def ^:private curve-epsilon
+  "How far a thinned curve may leave its samples: the write's
+   (replay/automation-items' thin-epsilon, about half a 7-bit MIDI step),
+   so the curve drawn as it records is the one written."
+  0.004)
+
+(defn- samples-in-view
+  "The finite samples about [b0 b1], beats: those in it, at most the
+   first, lowest, highest and last of each px-wide column at zoom px a beat
+   (so the line's reach in each column stays), and one each side, so the
+   line runs on past the view's edges; all of them without a finite view."
+  [samples b0 b1 zoom]
+  (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
+    (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
+      (filterv finite-sample? samples)
+      (let [to (min (count samples) (inc (first-sample-at samples b1)))]
+        ;; A column's first goes out when it opens; its lowest, highest and
+        ;; last after it, in their order, when it closes. c0 -1: none open
+        (loop [i (max 0 (dec (first-sample-at samples b0))) col 0 c0 -1 lo -1 lov 0.0 hi -1 hiv 0.0 c1 -1
+               out (transient [])]
+          (let [end? (>= i to)
+                sample (when-not end? (nth samples i))
+                ok? (boolean (and sample (finite-sample? sample)))
+                b (if ok? (double (nth sample 0)) 0.0)
+                v (if ok? (double (nth sample 1)) 0.0)
+                inside? (and ok? (>= b b0) (< b b1))
+                c (if inside? (long (Math/floor (* (- b b0) zoom))) -1)
+                joins? (and inside? (>= c0 0) (== c col))
+                out (if (and (>= c0 0) (not joins?) (or end? ok?))
+                      (let [x (min lo hi) z (max lo hi)]
+                        (cond-> out
+                          (> x c0) (conj! (nth samples x))
+                          (> z x) (conj! (nth samples z))
+                          (> c1 z) (conj! (nth samples c1))))
+                      out)]
+            (cond
+              end? (persistent! out)
+              (not ok?) (recur (inc i) col c0 lo lov hi hiv c1 out)
+              (not inside?) (recur (inc i) 0 -1 -1 0.0 -1 0.0 -1 (conj! out sample))
+              joins? (recur (inc i) col c0 (if (< v lov) i lo) (min v lov) (if (> v hiv) i hi) (max v hiv) i out)
+              :else (recur (inc i) c i i v i v i (conj! out sample)))))))))
+
+(defn fader-spans
+  "The :automation items a pass's fader samples ({slot [[beat value] …]},
+   the clock's, by beat) will make on its write (replay/automation-items),
+   as the editor's overlay draws them while the pass records: for each
+   slot whose role routes takes and whose fader moved, {:type :automation
+   :role :slot :name :timeline/start s :timeline/duration (- end s)
+   :points}, its points thinned as the write thins them (replay/thin), of
+   the samples about [b0 b1] only (samples-in-view, at zoom px a beat), so
+   a redraw costs what is in view: those of the whole pass with an
+   infinite view. end: the pass's end, or the playhead while it is open."
+  [samples routes s end b0 b1 zoom]
+  (let [s (double s)
+        len (- (double end) s)]
+    (if-not (and (seq samples) (some #(contains? routes %) (keys fader-slots)))
+      []
+      (into []
+            (keep (fn [slot]
+                    (let [role (slot-roles slot)
+                          raw (get samples slot)
+                          v0 (when (contains? routes role) (some #(when (finite-sample? %) (double (nth % 1))) raw))]
+                      (when (and v0 (pos? len)
+                                 (some #(and (finite-sample? %) (> (Math/abs (- (double (nth % 1)) (double v0))) 1e-6)) raw))
+                        {:type :automation :role role :slot slot :name (replay/fader-slots slot)
+                         :timeline/start s :timeline/duration len
+                         :points (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)])
+                                       (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon))}))))
+            (sort (keys replay/fader-slots))))))
+
+(defn pass-spans
+  "Every span of a pass (report's, as pass-takes gets it, with the
+   session's carry and log), cut at its end: the items its write lays, by
+   pass-view-spans' shape, the faders' curves among them (fader-spans, from
+   the report's samples)."
+  [sess log report]
+  (let [[s e] (:span report)
+        {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
+                               log Long/MAX_VALUE)]
+    (into (pass-view-spans acc ##-Inf ##Inf e)
+          (fader-spans (:samples report) (:routes sess) s e ##-Inf ##Inf 1.0))))
 
 
 

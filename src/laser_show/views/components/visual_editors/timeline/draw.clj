@@ -2,11 +2,12 @@
   "How the timeline editor draws a lane's items on a canvas: a clip (its
    body, comp regions, name, effect count, an automation item's curve and a
    recorded clip's audience corner), a mark (a press), a recorded BLACKOUT,
-   the hatch where a row's clips overlap, and the outline of a selected or
-   hovered item. The lane canvas (timeline-editor's draw-clips!) and the
-   record overlay (timeline.recording, a pass's items as it records) both
-   draw with these, so a recorded item looks the same before its pass is
-   written and after."
+   the hatch where a row's clips overlap, the outline of a selected or
+   hovered item, and a folder's summary bars. The lane canvas
+   (timeline-editor's draw-clips!) and the record overlay (the editor's
+   visual-editors.timeline.recording/recording-overlay, a pass's items as
+   it records) both draw with these, so a recorded item looks the same
+   before its pass is written and after."
   (:require [laser-show.animation.presets :as presets]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.layout :as layout]
@@ -112,6 +113,24 @@
       (.setFill gc cc/tl-record-mark)
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
     (draw-outline! gc x y w h opts)))
+
+(def ^:private summary-muted
+  "A summary bar's fill for a track with no colour of its own."
+  (cc/with-alpha cc/tl-text-muted 0.45))
+
+(defn summary-color
+  "The fill of a folder's summary bar for an item on a track coloured hex
+   (layout/track-colors'; nil: none): the track's colour at 45 %."
+  ^Color [hex]
+  (if hex (cc/color hex 0.45) summary-muted))
+
+(defn draw-summary-bar!
+  "item's bar on folder row r (its summary of the items inside), in fill
+   (summary-color's)."
+  [^GraphicsContext gc view r item ^Color fill]
+  (let [[x y w h] (layout/clip-rect view r item)]
+    (.setFill gc fill)
+    (.fillRect gc (double x) (double y) (double w) (double h))))
 
 (defn draw-mark!
   "A press: a tick at its start."
