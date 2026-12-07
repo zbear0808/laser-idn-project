@@ -316,7 +316,11 @@
              (or params {})
              defaults))
 
-(defn- number-or [x default]
+(defn number-or
+  "A pattern's or Map cycle's :rate or :offset, x, as a double, or default
+   when x isn't a number: how pattern-step, cycle-pick and the patterns'
+   descriptions read them. NaN and the infinities are numbers here."
+  [x default]
   (if (number? x) (double x) default))
 
 (defn pattern-step
