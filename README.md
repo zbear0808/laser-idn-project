@@ -145,6 +145,18 @@ The timeline editor holds tracks in folders, with clips you can drag, trim and g
 
 ![The timeline editor: three tracks of clips, a clip's effects in the inspector](docs/images/timeline-editor.png)
 
+### Recording a performance
+
+Play the vibe pads or your controller while a show plays, and record what you play into its tracks, much as Ableton records MIDI:
+
+- **Record:** under a track header's **Records**, choose what the track records (HIT, ACCENT, FLASH, VIBE, BLACKOUT, the Look, Fader 1, Fader 2) and arm it, or choose **Record ▸ Add performance tracks**. Press **●** (or F9, or a control you learn in **Record ▸**), with a count-in if you like. Clips grow under the playhead as you play. With the loop on, each pass becomes a take. **Overdub** adds to what's there, and **Punch** records only inside the loop brace.
+- **Takes and comping:** show a track's take lanes, drag a range on a take and press Enter to comp it into the main lane, or try the next and previous take with Ctrl/Cmd+↓ and Ctrl/Cmd+↑. Ctrl/Cmd+E splits a clip at the cursor. Nothing on the main lane is lost: what no take holds goes into a "Kept" take.
+- **Quantize:** Ctrl/Cmd+U quantizes the selection and Ctrl/Cmd+Shift+U opens its settings (grid, triplets, start and end, amount). **Record Quantization**, in the toolbar's Quantize menu, quantizes each pass as it's written.
+- **Capture:** keeps what you just played on the armed tracks as a take, even if you never pressed Record. It keeps the pads, not the look or the faders.
+- **Replay:** a recorded show plays back its presses, its look, its BLACKOUTs and its fader moves. Its look wins until a VIBE or FLASH press, a vibe pad or a vibe select hands it back to you; **Back to show** on the Perform tab returns it. Fader 1's curve only dims the show, and the live Master still applies after it.
+
+What a recorded show saves is in [`docs/RECORDED_SHOWS.md`](docs/RECORDED_SHOWS.md).
+
 From the REPL:
 
 ```clojure
@@ -332,8 +344,6 @@ Possible additions to the timeline editor:
 
 - **Native LTC input** alongside MIDI timecode
 - **Pre-compilation**: Option to pre-render all IDN frames for maximum stability during playback
-- **Live Recording**: Record MIDI/OSC inputs to record triggered cues and modified effect parameters and play them back
-- **Beat Quantization**: Snap cue triggers to beat boundaries when recording to timeline
 
 For more help, see [`QUICKSTART.md`](QUICKSTART.md).
 
