@@ -288,8 +288,8 @@
   [{:keys [projector-id state]}]
   (let [{:keys [hardware chains] :as shown} (opened-show state)
         row (when shown
-              (some #(when (= projector-id (:projector-id %)) %)
-                    (:setup-differs (rig-file/match-report state hardware chains))))]
+              (u/seek #(= projector-id (:projector-id %))
+                      (:setup-differs (rig-file/match-report state hardware chains))))]
     (if (or (nil? row) (:unreadable? row))
       {:state state}
       (let [n (guard/projector-name state projector-id)]

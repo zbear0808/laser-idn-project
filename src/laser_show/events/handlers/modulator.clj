@@ -27,6 +27,7 @@
    nothing ({}); nor, for a field edit, do keyframes on, a stored value of
    another kind or mode, or invalid input."
   (:require
+   [laser-show.common.util :as u]
    [clojure.edn :as edn]
    [clojure.string :as str]
    [clojure.tools.logging :as log]
@@ -186,7 +187,7 @@
 (defn- field-def
   "The definition of key among mod-type's fields (the registry's), or nil."
   [mod-type key]
-  (some #(when (= key (:key %)) %) (reg/get-params mod-type)))
+  (u/seek #(= key (:key %)) (reg/get-params mod-type)))
 
 (defn- field-value
   "The value event sets a field to, given the field's definition (the

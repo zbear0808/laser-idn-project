@@ -208,7 +208,7 @@
    its own effects (not inside an effect group), and its :target-zone, as
    routing read it (zone_effects.clj); nil when it has none."
   [effects]
-  (when-let [fx (first (filter #(and (zone-selector? %) (chains/item-enabled? %)) effects))]
+  (when-let [fx (u/seek #(and (zone-selector? %) (chains/item-enabled? %)) effects)]
     (get-in fx [:params :target-zone])))
 
 (defn- node-z4

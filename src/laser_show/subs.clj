@@ -718,7 +718,7 @@
   "What a cue's editor calls its top-level item id: its own name, else its
    preset's (\"Circle\"), else \"Group\" for a group; nil when it isn't there."
   [chain id]
-  (when-let [item (some #(when (= id (:id %)) %) (:items chain))]
+  (when-let [item (u/seek #(= id (:id %)) (:items chain))]
     (let [n (:name item)]
       (cond
         (and (string? n) (not (str/blank? n))) n
@@ -947,7 +947,7 @@
                :bpm (import-bpm-text (:bpm track))
                :length (import-length-text (:duration-ms track))
                :options options
-               :selected (some #(when (= choice (:choice %)) %) options)
+               :selected (u/seek #(= choice (:choice %)) options)
                :status (import-status row)
                :tempo (when-let [show (get library k)] (rk-apply/tempo-difference show track))
                :sync (import-sync (get prows index) timecode (:timecode preview))}))
@@ -2717,7 +2717,7 @@
    memberships (cell-vibes)."
   [{:keys [vibe slot]} memberships]
   (let [mine (filterv #(= vibe (:vibe %)) memberships)
-        in (some #(when (= slot (:role %)) %) mine)]
+        in (u/seek #(= slot (:role %)) mine)]
     {:in? (some? in)
      :pos (:pos in)
      :roles (into [] (comp (map :role) (remove #{slot})) mine)

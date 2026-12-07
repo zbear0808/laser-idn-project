@@ -6,6 +6,7 @@
    - Parameter update handlers (update-param, update-param-from-text, update-color-param)
    - UI mode operations (set-ui-mode)"
   (:require
+   [laser-show.common.util :as u]
    [clojure.tools.logging :as log]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.presets :as presets]
@@ -140,7 +141,7 @@
    no such item, definition or parameter."
   [state config effect-path param-key]
   (let [item (get-in state (into (:items-path config) effect-path))]
-    (some #(when (= param-key (:key %)) %) (item-parameters item))))
+    (u/seek #(= param-key (:key %)) (item-parameters item))))
 
 (defn param-number
   "value as a parameter of spec holds it: for an :int parameter a finite

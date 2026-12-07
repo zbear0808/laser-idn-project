@@ -521,7 +521,7 @@
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
         id (driver/projector-driver-id p)
-        spec (some #(when (= key (:key %)) %) (:fields (descriptor-of state id)))
+        spec (u/seek #(= key (:key %)) (:fields (descriptor-of state id)))
         {:keys [ok] :as result} (when (and p (not= :idn id) spec) (driver/coerce-field spec value))
         stored (:driver-config p)
         config (driver/stored-config p)

@@ -466,7 +466,7 @@
         role (when (= :vibe (:type target-action)) (:role target-action))
         one-key? (contains? one-key-types (:type target))
         {:keys [queue done] :as wizard} (:wizard attempt)
-        taken (when lookup-key (some #(when (library/binds-role? replaced %) %) done))]
+        taken (when lookup-key (u/seek #(library/binds-role? replaced %) done))]
     (cond
       (or (nil? lookup-key) (not= :press (:capture attempt)))
       (ended state attempt :failed)
