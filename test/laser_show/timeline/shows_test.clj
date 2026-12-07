@@ -555,3 +555,12 @@
     (is (= {:name "Friday"} (shows/show-at state id)))
     (is (nil? (shows/show-at state (random-uuid))))
     (is (nil? (shows/show-at state nil)))))
+
+(deftest a-bad-saved-start-or-length-gives-no-range-test
+  (doseq [bad [##Inf ##-Inf ##NaN]]
+    (testing (str "tc-start " bad)
+      (is (nil? (shows/tc-range (timed 120.0 64.0 bad))))
+      (is (= 0.0 (:tc-start-s (first (shows/rows {1 (timed 120.0 64.0 bad)}))))))
+    (testing (str ":timeline/length " bad)
+      (is (nil? (shows/tc-range (timed 120.0 64.0 0.0 :timeline/length bad))))
+      (is (= {:seconds 0.0 :approx? false} (shows/duration-s (timed 120.0 64.0 0.0 :timeline/length bad) nil))))))
