@@ -17,6 +17,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.timing :as timing]
             [laser-show.output.driver :as driver])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
            [java.io File PushbackReader]
@@ -322,7 +323,7 @@
 ;; Loading (01 §4.2)
 
 (defn- ms-since [start-ns]
-  (quot (- (System/nanoTime) start-ns) 1000000))
+  (timing/nanos->ms (- (System/nanoTime) (long start-ns))))
 
 (defn- move! [^File from ^File to]
   (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))

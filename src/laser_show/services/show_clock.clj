@@ -114,7 +114,7 @@
 (defn- record-render!
   "The profiler sample and the JFR event for one tick's render."
   [cues render-ns global-effects]
-  (let [base-time-us (quot (long render-ns) 1000)
+  (let [base-time-us (timing/nanos->micros (long render-ns))
         effect-count (count (:effects global-effects))]
     (profiler/record-frame-timing! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count})
     (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
@@ -424,8 +424,7 @@
       (forget-run-errors!)
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
-            thread (doto (Thread. ^Runnable #(run-clock running?) "show-clock")
-                     (.setDaemon true))]
+            thread (worker/daemon-thread "show-clock" #(run-clock running?))]
         (reset! !loop {:thread thread :running? running?})
         (show-time/set-clock-running! true)
         (.start thread)
