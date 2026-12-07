@@ -52,6 +52,14 @@
       (when (Double/isFinite d)
         (if (instance? Double x) x d)))))
 
+(defn tempo
+  "x as a double when it is a usable BPM, finite and positive, else nil:
+   how a tempo from app state, a file or a show's lock is read. A locked
+   tempo of ##Inf, 0 or text is no lock."
+  [x]
+  (when-let [b (finite x)]
+    (when (pos? (double b)) (double b))))
+
 (defn- with-aligned-target
   "timing with a :phase-offset-target that glides its effective beats onto
    the nearest whole beat, the shorter way."

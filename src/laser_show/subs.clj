@@ -26,6 +26,7 @@
        ...))"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.clipboard :as clipboard-rules]
             [laser-show.state.extractors :as ex]
             [laser-show.vibes.faders :as faders]
@@ -3205,9 +3206,6 @@
     (when (and (some? player) (= id show-id) (= :djlink (fx/sub-ctx context show-sync id)))
       player)))
 
-(defn- locked-bpm [bpm]
-  (when (and (number? bpm) (pos? bpm)) (double bpm)))
-
 (defn show-cdj-problem
   "Why CDJ show id can't follow the CDJs: {:reason :no-track} without a
    :show/track, {:reason :no-bpm} without a locked tempo; nil when it can,
@@ -3216,7 +3214,7 @@
   (when (= :djlink (fx/sub-ctx context show-sync id))
     (cond
       (empty? (fx/sub-val context get-in [:chains :shows id :show/track])) {:reason :no-track}
-      (nil? (locked-bpm (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))) {:reason :no-bpm}
+      (nil? (cue-timing/tempo (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))) {:reason :no-bpm}
       :else nil)))
 
 (defn- has-show? [state id]
@@ -3233,7 +3231,7 @@
           anchor (fx/sub-val context get-in [:chains :shows id :show/anchor-ms])]
       {:anchor-ms (if (number? anchor) (double anchor) 0.0)
        :track (when (seq track) (select-keys track [:title :artist]))
-       :bpm (locked-bpm (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
+       :bpm (cue-timing/tempo (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
 
 
 ;; Shows: now playing (S5)
@@ -3265,8 +3263,7 @@
    timecode start and rate, and whether it loops. nil when it isn't there."
   [context id]
   (when-let [show (fx/sub-ctx context show-cue id)]
-    (let [locked (:timeline/tempo-bpm show)
-          locked (when (and (number? locked) (pos? locked)) (double locked))
+    (let [locked (cue-timing/tempo (:timeline/tempo-bpm show))
           global (fx/sub-ctx context bpm)
           artist (get-in show [:show/info :artist])
           start (:timeline/tc-start show)]

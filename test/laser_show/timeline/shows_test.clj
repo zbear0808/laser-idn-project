@@ -318,6 +318,11 @@
       (doseq [g [60.0 120.0]]
         (is (= {:seconds 32.0 :approx? false} (shows/duration-s s g))))
       (is (= {:start 3600.0 :end 3632.0 :fps 30} (shows/tc-range s)))))
+  (testing "a locked tempo of ##Inf, 0 or text is no lock (cue-timing/tempo)"
+    (doseq [bad [##Inf 0.0 "128"]]
+      (let [s (timed 128.0 64.0 0.0 :timeline/tempo-bpm bad)]
+        (is (= {:seconds 16.0 :approx? true} (shows/duration-s s 240.0)) (pr-str bad))
+        (is (nil? (shows/tc-range s)) (pr-str bad)))))
   (testing "no global BPM: an unlocked show is worked out at 120"
     (is (= {:seconds 32.0 :approx? true}
            (shows/duration-s (dissoc (timed 128.0 64.0 0.0) :timeline/tempo-bpm) nil)))))
