@@ -12,12 +12,30 @@
    tick, the node's user data (the props it last rendered with) or whether
    the tick is stale changed; with :sample-every-interval? it calls the
    painter with the node's current user data once every :every-ms, whatever
-   the tick does. It skips pulses while the node's window isn't showing."
+   the tick does. It skips pulses while the node's window isn't showing.
+
+   A widget that blinks from the tick (a zone map pad waiting for its beat,
+   Record counting in) sets the :blink pseudo-class, its blink's dark half,
+   with blink!, and shows steady while fresh-tick gives no tick."
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.animation.show-time :as show-time])
   (:import [javafx.animation AnimationTimer]
+           [javafx.css PseudoClass]
            [javafx.scene Node]))
+
+(def ^:private blink-class (PseudoClass/getPseudoClass "blink"))
+
+(defn fresh-tick
+  "snapshot when it is a tick newer than STALE_MS (a clock runs), else nil."
+  [snapshot]
+  (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
+    snapshot))
+
+(defn blink!
+  "node's :blink pseudo-class, a blink's dark half: on while dark?."
+  [^Node node dark?]
+  (.pseudoClassStateChanged node blink-class (boolean dark?)))
 
 (defonce ^:private !running
   ;; Timers started and not stopped yet (running-timers)

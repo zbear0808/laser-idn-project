@@ -206,26 +206,78 @@
           vc (first (filter #(= :vibe-change (:kind %)) (a-log s)))]
       (is (= [:vibe-2 :select false] ((juxt :to :src :pulse?) vc))))))
 
+(defn- look-cause-world
+  "a-fresh-world with looks: vibe-1's FX set Hue [1 3], its flash's Strobe
+   [2 3], vibe-2's FX set Scale [0 3], and Spin [3 3], in no vibe yet; VIBE
+   records the look too."
+  []
+  (-> (a-fresh-world)
+      (assoc-in [:chains :effect-chains [0 3]] {:name "Scale" :items [{:effect-id :scale}] :active? false})
+      (assoc-in [:chains :effect-chains [1 3]] {:name "Hue" :items [{:effect-id :hue-shift}] :active? false})
+      (assoc-in [:chains :effect-chains [2 3]] {:name "Strobe" :items [{:effect-id :intensity}] :active? false})
+      (assoc-in [:chains :effect-chains [3 3]] {:name "Spin" :items [{:effect-id :rotation}] :active? false})
+      (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])
+      (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [[2 3]])
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
+      (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:vibe :fx})))
+
+(defn- look-logged
+  "[kind cell by vibe vibe-name cause] of each look entry event logs on
+   state at wall t: cause is the kind of the entry that caused it, :self
+   when it is its own (02a §2)."
+  [state event t]
+  (let [new (drop (count (a-log state)) (a-log (a-run state event t)))
+        by-seq (into {} (map (juxt :seq identity)) new)]
+    (vec (for [e new :when (#{:fx-on :fx-off} (:kind e))]
+           [(:kind e) (:cell e) (:by e) (:vibe e) (:vibe-name e)
+            (if (= (:cause e) (:seq e)) :self (:kind (by-seq (:cause e))))]))))
+
 (deftest look-set-changes-logged-test
-  (let [w (-> (a-fresh-world)
-              (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})
-              (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
-              (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:vibe :fx})
-              (a-run {:event/type :vibe/select :vibe :vibe-1} 99000))
-        s (-> (a-recording w)
-              (a-run {:event/type :vibe/press :role :vibe} 101000)
-              (a-run {:event/type :vibe/release :role :vibe} 101050))
-        on (first (filter #(= :fx-on (:kind %)) (a-log s)))]
-    (is (= {:cell [0 3] :by :set :vibe :vibe-2 :vibe-name "Lines"} (select-keys on [:cell :by :vibe :vibe-name])))
-    (is (= (:seq (first (filter #(= :vibe-change (:kind %)) (a-log s)))) (:cause on)) "the change's stamp")
-    (let [dark (a-press s :blackout 102000)]
-      (is (= [[0 3] "Lines"] ((juxt :cell :vibe-name) (first (filter #(= :fx-off (:kind %)) (a-log dark)))))))
-    (testing "without a route that takes :fx, no look entries"
-      (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
-                                      {:event/type :vibe/select :vibe :vibe-1} 99000))
-                  (a-run {:event/type :vibe/press :role :vibe} 101000)
-                  (a-run {:event/type :vibe/release :role :vibe} 101050))]
-        (is (not-any? #(#{:fx-on :fx-off} (:kind %)) (a-log s)))))))
+  (let [w (a-run (look-cause-world) {:event/type :vibe/select :vibe :vibe-1} 99000)
+        rec (a-recording w)
+        flash-held (a-press rec :flash 100500)]
+    (testing "the look set when Record starts, each cell with its chain then"
+      (is (= {[1 3] {:by :set :chain (get-in w [:chains :effect-chains [1 3]]) :vibe :vibe-1 :vibe-name "Shapes"}}
+             (get-in rec [:recording :session :look]))))
+    (testing "04 §12.1's causes, each entry naming the vibe the event left current"
+      (doseq [[cause state event expected]
+              [["HIT, which makes the first vibe current" (a-recording (look-cause-world))
+                {:event/type :vibe/press :role :hit :input-time 100500}
+                [[:fx-on [1 3] :set :vibe-1 "Shapes" :press]]]
+               ["FLASH held" rec {:event/type :vibe/press :role :flash :input-time 100500}
+                [[:fx-on [2 3] :flash :vibe-1 "Shapes" :press]]]
+               ["FLASH let go" flash-held {:event/type :vibe/release :role :flash :input-time 100700}
+                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+               ["VIBE" (a-run rec {:event/type :vibe/press :role :vibe} 101950) {:event/type :vibe/release :role :vibe}
+                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+               ["select" rec {:event/type :vibe/select :vibe :vibe-2}
+                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+               ["auto-advance" (update rec :vibe-runtime assoc :rotation :armed :auto? true)
+                {:event/type :vibe/advance :reason :flash :from :vibe-1}
+                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+               ["release-all" flash-held {:event/type :vibe/release-all}
+                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+               ["the watchdog" flash-held
+                {:event/type :vibe/release :role :flash :reason :watchdog :pulse (get-in flash-held [:playback :pulses :flash :id])}
+                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+               ["reconcile, after an edit of the vibe's FX set" rec {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell [3 3]}
+                [[:fx-on [3 3] :set :vibe-1 "Shapes" :self]]]
+               [":effects/toggle-cell off" rec {:event/type :effects/toggle-cell :col 1 :row 3}
+                [[:fx-off [1 3] nil :vibe-1 "Shapes" :self]]]
+               [":effects/toggle-cell on again" (a-run rec {:event/type :effects/toggle-cell :col 1 :row 3} 101000)
+                {:event/type :effects/toggle-cell :col 1 :row 3}
+                [[:fx-on [1 3] :set :vibe-1 "Shapes" :self]]]
+               ["BLACKOUT" rec {:event/type :vibe/press :role :blackout}
+                [[:fx-off [1 3] nil :vibe-1 "Shapes" :blackout]]]
+               ["BLACKOUT's release" (a-press rec :blackout 101000) {:event/type :vibe/press :role :blackout}
+                [[:fx-on [1 3] :set :vibe-1 "Shapes" :blackout]]]]]
+        (is (= expected (look-logged state event 102000)) cause))))
+  (testing "without a route that takes :fx, no look entries"
+    (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
+                                    {:event/type :vibe/select :vibe :vibe-1} 99000))
+                (a-run {:event/type :vibe/press :role :vibe} 101000)
+                (a-run {:event/type :vibe/release :role :vibe} 101050))]
+      (is (not-any? #(#{:fx-on :fx-off} (:kind %)) (a-log s))))))
 
 
 ;; Stamps (02a §3)
@@ -491,6 +543,18 @@
     (is (= "Recorded nothing for HIT: its track is gone." notice))
     (is (seq (:takes (model/find-track (:tracks cue) t-vibe))) "VIBE still records")))
 
+(deftest a-pass-notice-names-the-gone-track-and-the-skipped-cues-test
+  (testing "02 §9 and 02a §5: a pass that drops a role and skips a cue says both"
+    (let [{:keys [world report]} (section-7-2)
+          world (-> world
+                    (update-in [:chains :shows s1] model/apply-op {:op :delete-tracks :track-ids [t-hit]})
+                    ;; Drive · Wash, the bed the change to v2 started (seq 7)
+                    (assoc-in [:recording :log 6 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}])))
+          {:keys [notice]} (recording/write-pass world report)]
+      (is (= (str "Recorded nothing for HIT: its track is gone. "
+                  "1 cue couldn't be copied (a zone pattern or a timeline); its presses are kept.")
+             notice)))))
+
 (deftest voice-clip-moves-nested-windows-test
   (let [c #uuid "00000000-0000-4000-8000-0000000000cc"
         cue {:items [{:type :group :id #uuid "00000000-0000-4000-8000-0000000000cb" :items [{:type :preset :preset-id :circle :id c
@@ -561,6 +625,16 @@
 
 (defn- c-stop [w] (update w :state recording/stop-session {} (+ (:now w) o-ms)))
 
+(defn- c-record-now
+  "w with Record pressed now, the show as it is (playing, or stopped),
+   answered as the clock answers it: its global beats and runs, with a
+   running clock when running? (a count-in needs one)."
+  [w running?]
+  (assoc w :state (:state (recording/start-plan (:state w) s1
+                                                {:beats (show-time/global-beats (:rt w)) :running? running?
+                                                 :now-ms (+ (:now w) o-ms) :runs (:runs (:rt w))}
+                                                {:input-time (+ (:now w) o-ms)}))))
+
 (defn- passes [w] (mapv (juxt :pass :span :ended :loop?) (filter #(= :recording/pass-ended (:event/type %)) (:reports w))))
 
 (defn- spans-close? [expected actual]
@@ -594,6 +668,79 @@
       (is (= [:jump :wrap false false] [ended1 ended2 lp2 lp3]) (pr-str (passes w)))
       (is (< (Math/abs (- 30.0 e1)) 0.05))
       (is (< 22.0 s2 22.1) "the clock wrapped it into the loop: 22.03")))
+  (testing "02 §7.3: no loop, Punch on, brace [16 24); Record from 8.0: [16 24] :punch-out, then nothing until Stop ends the session"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0})
+                             (assoc-in [:recording :settings :punch?] true)))
+                (c-record 8.0) (c-for 10000))]
+      (is (spans-close? [[1 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))
+      (is (some? (get-in w [:state :recording :session])) "the session waits for Stop")
+      (let [w (-> w c-stop (c-for 400))]
+        (is (= 1 (count (passes w))) "no pass after the punch-out")
+        (is (= [false] (map :count-in? (filter #(= :recording/session-ended (:event/type %)) (:reports w))))
+            "Stop ends the session")
+        (is (nil? (get-in w [:state :recording :session]))))))
+  (testing "the loop [16 24) on, Punch on, cursor at 18: each cycle a :wrap pass from the brace's start"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0})
+                             (assoc-in [:recording :settings :punch?] true)))
+                (c-record 18.0) (c-for 9500) c-stop (c-for 400))]
+      (is (spans-close? [[1 [16.0 24.0] :wrap true] [2 [16.0 24.0] :wrap true] [3 [16.0 19.0] :stop false]] (passes w))
+          (pr-str (passes w)))))
+  (let [punch-world #(c-world (-> (a-world)
+                                  (assoc-in [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0})
+                                  (assoc-in [:recording :settings :punch?] true)
+                                  (assoc-in [:ui :timeline-editor s1 :cursor-beat] %)))
+        play #(c-event % {:event/type :timeline/play :show-id s1})]
+    (testing "Punch, the loop off: Record while playing before the brace waits for it"
+      (let [w (-> (punch-world 8.0) play (c-for 1000) (c-record-now false) (c-for 8000))]
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "Record while playing inside the brace records from there"
+      (let [w (-> (punch-world 16.0) play (c-for 1000) (c-record-now false) (c-for 4000))]
+        (is (spans-close? [[1 [18.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "a count-in into the brace: the show starts on the bar line after it, the pass at the brace"
+      (let [w (-> (punch-world 8.0) (update :state assoc-in [:recording :settings :count-in] 1) (c-record-now true))
+            G (get-in w [:state :recording :session :start :at-global-beat])
+            w (c-for w 14000)]
+        (is (number? G) "it counts in")
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "the loop switched on mid-pass: the pass wraps at the brace, each cycle a pass"
+      (let [w (-> (punch-world 8.0) (c-record 8.0) (c-for 6000)
+                  (c-event {:event/type :timeline/toggle-loop :show-id s1}) (c-for 7000) c-stop (c-for 400))]
+        (is (spans-close? [[1 [16.0 24.0] :wrap false] [2 [16.0 24.0] :wrap true] [3 [16.0 18.0] :stop false]] (passes w))
+            (pr-str (passes w)))))
+    (testing "a seek in a Punch session (the reviewer's A3): the pass after the jump opens at the brace, never at the seek's 10"
+      (let [w (-> (punch-world 16.0) (c-record 16.0) (c-for 2000)
+                  (c-event {:event/type :timeline/seek :show-id s1 :beat 10.0}) (c-for 8000))]
+        (is (spans-close? [[1 [16.0 20.0] :jump false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "a seek back after the punch-out arms it again: the next pass opens at the brace"
+      (let [w (-> (punch-world 8.0) (c-record 8.0) (c-for 9000)
+                  (c-event {:event/type :timeline/seek :show-id s1 :beat 12.0}) (c-for 7000))]
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "Stop after the show passed the brace's end but before the tick that sees it: the pass punches out at the brace's end, as that tick would have, not at Stop's beat past it"
+      (let [pos #(get-in % [:rt :runs (get-in % [:state :playback :active-cues [:show s1] :run]) :accumulated-beats])
+            ;; An end between two ticks' beats (23.967 and 24.0)
+            end (+ 16.0 7.99)
+            w (-> (punch-world 8.0) (update :state assoc-in [:chains :shows s1 :loop :duration] 7.99) (c-record 8.0))
+            w (last (take-while #(< (double (or (pos %) 0.0)) end) (iterate c-tick w)))
+            gap (/ (- end (double (pos w))) (/ 120.0 60000.0))
+            w (-> (update w :state recording/stop-session {} (+ (:now w) o-ms (/ (+ gap tick-ms) 2.0))) (c-for 400))
+            [[_ [_ e] ended]] (passes w)]
+        (is (< 4.0 gap (- tick-ms 4.0)) "Stop lands well between the brace's end and the next tick")
+        (is (= :punch-out ended) (pr-str (passes w)))
+        (is (< (Math/abs (- (double e) end)) 1e-9) (pr-str (passes w)))
+        (is (= 1 (count (passes w))))
+        (is (nil? (get-in w [:state :recording :session])) "and Stop ends the session")))
+    (testing "a brace behind the cursor, a zero-length one, or none: Record refuses (start-plan, recording-handlers-test)"
+      (doseq [[cursor brace] [[30.0 {:enabled? false :start 16.0 :duration 8.0}]
+                              [8.0 {:enabled? false :start 16.0 :duration 0.0}]
+                              [8.0 nil]]]
+        (let [state (-> (a-world)
+                        (assoc-in [:chains :shows s1 :loop] brace)
+                        (assoc-in [:recording :settings :punch?] true)
+                        (assoc-in [:ui :timeline-editor s1 :cursor-beat] cursor))]
+          (is (string? (:refusal (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms 0.0} {})))
+              (pr-str [cursor brace]))))))
   (testing "Stop before the pass opens (a count-in): no pass, the session ends"
     (let [w (-> (c-world (a-world))
                 (update :state assoc-in [:recording :settings :count-in] 1)
@@ -623,6 +770,35 @@
         "a session gone: no runtime, no reports")
     (is (some? (reports-at (:rt w) (:now w))))))
 
+(deftest a-quiet-tick-keeps-the-recording-runtime-test
+  (testing "02a §4 and §7: a tick with no boundary, no new entry and no sample changes the recording runtime only by its observation of the show (:last)"
+    (let [[w1 w2] (rest (iterate c-tick (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))))
+          rec1 (:recording (:rt w1))
+          rec2 (:recording (:rt w2))]
+      (is (some? (:current rec2)) "a pass open")
+      (is (not= (:last rec1) (:last rec2)) "the show moved")
+      (is (= #{:last} (set (remove #(identical? (get rec1 %) (get rec2 %)) (keys rec2)))))))
+  (testing "the same with fader 1 recorded and still: its one sample, then nothing new"
+    (let [[w1 w2] (rest (iterate c-tick (-> (c-world (assoc-in (a-world) [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :fader-1}))
+                                            (c-record 8.0) (c-for 1000))))
+          rec1 (:recording (:rt w1))
+          rec2 (:recording (:rt w2))]
+      (is (= 1 (count (get-in rec2 [:passes (:current rec2) :samples :slider-1]))))
+      (is (= #{:last} (set (remove #(identical? (get rec1 %) (get rec2 %)) (keys rec2)))))))
+  (testing "an unwritten report and the list of them are the same objects from tick to tick"
+    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))
+          state (:state w)
+          run (get-in state [:playback :active-cues [:show s1] :run])
+          report {:event/type :recording/pass-ended :session (get-in state [:recording :session :id]) :pass 7 :stamps {}}
+          at (fn [rec i]
+               (recording/clock-step rec state (update-in (:rt w) [:runs run :accumulated-beats] + (* 0.002 tick-ms i))
+                                     {:wall-ms (+ (:now w) (* tick-ms i) o-ms) :now-ms (+ (:now w) (* tick-ms i)) :bpm 120.0}))
+          [rec1 reports1] (at (assoc-in (:recording (:rt w)) [:reports 7] report) 1)
+          [rec2 reports2] (at rec1 2)]
+      (is (= [report] reports1))
+      (is (identical? reports1 reports2))
+      (is (identical? (:reports rec1) (:reports rec2))))))
+
 (deftest chase-episode-change-is-no-boundary-test
   (let [K [:show s1]
         state (-> (a-world)
@@ -646,6 +822,35 @@
     (let [[rec'] (recording/clock-step rec state {:chase {}} {:wall-ms (+ 50.1 o-ms) :now-ms 50.1 :bpm 128.0})]
       (is (= :paused (get-in rec' [:passes 1 :ended])) "the deck stopped playing it"))))
 
+(deftest a-chased-show-ignores-punch-test
+  (testing "the reviewer's two cases: Punch on and a brace the loop left, on a show the CDJs drive; its deck decides, as before Punch read a brace with the loop off"
+    (let [K [:show s1]
+          base (-> (a-world)
+                   (assoc-in [:chains :shows s1 :timeline/chase] :djlink)
+                   (assoc-in [:recording :settings :punch?] true))
+          plan (fn [state] (:state (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms 0.0} {})))
+          r 0.0021333333
+          deck (fn [state from n]
+                 (reduce (fn [[rec _] i]
+                           (let [now (* 16.7 i)]
+                             (recording/clock-step rec state {:chase {K {:accumulated-beats (+ from (* r now)) :chase-id [:doc K 0]}}}
+                                                   {:wall-ms (+ now o-ms) :now-ms now :bpm 128.0})))
+                         [nil []]
+                         (range n)))]
+      (testing "a brace [0 8) and the deck at 32: one pass from 32 that stays open"
+        (let [state (plan (assoc-in base [:chains :shows s1 :loop] {:enabled? false :start 0.0 :duration 8.0}))
+              [rec reports] (deck state 32.0 60)]
+          (is (nil? (get-in state [:recording :session :punch])))
+          (is (= 1 (:current rec)))
+          (is (= 32.0 (get-in rec [:passes 1 :start])))
+          (is (empty? reports) "no :punch-out")))
+      (testing "a brace [16 24) and the deck playing from 8 through it: the pass goes on past 24"
+        (let [state (plan (assoc-in base [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0}))
+              [rec reports] (deck state 8.0 600)]
+          (is (= 1 (:current rec)) "still the first pass, past 24")
+          (is (< 28.0 (double (get-in rec [:last :pos]))))
+          (is (empty? reports)))))))
+
 (deftest beat-offset-at-pass-start-test
   (let [w (-> (c-world (a-world)) (c-for 1000) (c-record 8.0) (c-for 500))
         p (get-in w [:rt :recording :passes 1])]
@@ -665,13 +870,20 @@
                (c-record 8.0))
         w0 (assoc-in w0 [:state :recording :session :master-cell] [0 3])
         step (fn [w faders] (let [now (+ (:now w) tick-ms)
-                                  {:keys [runtime]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
-                              (assoc w :rt runtime :now now)))
+                                  {:keys [runtime reports]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
+                              (-> (assoc w :rt runtime :now now)
+                                  (update :passes-ended (fnil into []) (filter #(= :recording/pass-ended (:event/type %))) reports))))
         w (reduce step w0 (concat (repeat 10 {:slider-1 0.2 :slider-2 0.5}) (repeat 10 {:slider-1 0.2 :slider-2 0.7})))
         samples (get-in w [:rt :recording :passes 1 :samples])]
     (is (= [1.0] (map second (:slider-1 samples))) "slot 1 samples 1.0 while the Master is off, and a still fader once")
     (is (= [0.5 0.7] (map second (:slider-2 samples))))
-    (is (nil? (get-in w [:state :recording :samples])) "nothing in app state")))
+    (is (nil? (get-in w [:state :recording :samples])) "nothing in app state")
+    (testing "the pass closed: each slot ends with its last value at the span's end, a still one with its first and last only"
+      (let [w (reduce step (c-stop w) (repeat 20 {:slider-1 0.2 :slider-2 0.7}))
+            {[_ end] :span ended-samples :samples} (first (:passes-ended w))]
+        (is (number? end) "the pass was reported")
+        (is (= [[1.0 1.0] end] [(map second (:slider-1 ended-samples)) (first (last (:slider-1 ended-samples)))]))
+        (is (= [[0.5 0.7 0.7] end] [(map second (:slider-2 ended-samples)) (first (last (:slider-2 ended-samples)))]))))))
 
 (deftest entries-before-the-first-tick-are-the-first-pass-carry-test
   (testing "a press between Record and the first tick (RECORD_FUZZ seed 85): its ends close the voices open at Record"
@@ -718,6 +930,74 @@
       (is (= 1 (count presses)) (pr-str (passes w)))
       (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the next one's start")
       (is (< 9.7 (:timeline/start p) 10.0) (str "at its beat, just before the seek at about 10: " (:timeline/start p))))))
+
+(deftest a-late-input-before-a-wrap-lands-in-the-pass-it-was-played-in-test
+  (testing "02a §3 rule 4 at a loop's wrap (RECORD_FUZZ seed 106): a FLASH dated 18 ms back, handled just after the wrap, lands at the end of the pass it was played in"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 4.0})
+                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :flash})))
+                (c-record 0.0) c-tick)
+          run (get-in w [:state :playback :active-cues [:show s1] :run])
+          pos #(get-in % [:rt :runs run :accumulated-beats])
+          wrapped (first (filter #(< (double (pos (c-tick %))) (double (pos %))) (iterate c-tick w)))
+          w (c-tick wrapped)
+          after-wrap (double (pos w))
+          played (- (+ (:now w) o-ms) 18.0)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :flash :input-time played} (+ (:now w) o-ms))
+                (c-for 500)
+                (update :state a-run {:event/type :vibe/release :role :flash :input-time (+ (:now w) o-ms 500.0)} (+ (:now w) o-ms 500.0))
+                (c-for 500) c-stop (c-for 400))
+          flash (filter #(and (= :press (:type %)) (= :flash (:role %)) (:take-id %)) (get-in w [:state :chains :shows s1 :items]))
+          [p :as presses] (remove #(get-in % [:press :continued?]) flash)
+          [held] (filter #(get-in % [:press :continued?]) flash)]
+      (is (< after-wrap (* 0.002 18.0)) "the wrap came less than 18 ms before the tick")
+      (is (= 1 (count presses)) (pr-str (passes w)))
+      (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the one the wrap opened")
+      (is (< 3.96 (:timeline/start p) 4.0) (str "at its beat, just before the loop's end: " (:timeline/start p)))
+      (is (= [2 0.0] [(get-in held [:recorded :pass]) (:timeline/start held)]) "held over the wrap, it goes on from pass 2's start"))))
+
+(deftest a-late-input-never-goes-to-a-pass-before-one-logged-ahead-of-it-test
+  (testing "RECORD_FUZZ seed 34: after a wrap a pad's ACCENT goes into pass 2, then, in the same tick, an input's ACCENT dated back across the wrap; by rule 4 alone it went into pass 1, which then held two ACCENT voices at once"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 4.0})
+                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :accent})))
+                (c-record 0.0) c-tick)
+          run (get-in w [:state :playback :active-cues [:show s1] :run])
+          pos #(get-in % [:rt :runs run :accumulated-beats])
+          w (-> w (c-for 1000) (c-event {:event/type :vibe/press :role :accent :src :pad}))
+          wrapped (first (filter #(< (double (pos (c-tick %))) (double (pos %))) (iterate c-tick w)))
+          w (-> (c-tick wrapped) c-tick c-tick)
+          now (+ (:now w) o-ms)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :accent :src :pad} now)
+                (update :state a-run {:event/type :vibe/press :role :accent :input-time (- now 120.0)} now)
+                (c-for 600) c-stop (c-for 400))
+          clips (filter #(and (= :accent (get-in % [:recorded :voice])) (:take-id %)) (get-in w [:state :chains :shows s1 :items]))]
+      (doseq [[n cs] (group-by #(get-in % [:recorded :pass]) clips)
+              :let [sorted (sort-by :timeline/start cs)]
+              [a b] (map vector sorted (rest sorted))]
+        (is (<= (+ (:timeline/start a) (:timeline/duration a)) (+ (:timeline/start b) 1e-9))
+            (str "pass " n ": " (pr-str (mapv (juxt :timeline/start :timeline/duration) sorted)))))
+      (is (= 1 (count (filter #(= 1 (get-in % [:recorded :pass])) clips))) "pass 1: the first ACCENT only, to the loop's end")
+      (is (seq (filter #(= 2 (get-in % [:recorded :pass])) clips)) "the later two in pass 2")))
+  (testing "seed 34 again: Record while playing, a pad's ACCENT in the pass, then an input's ACCENT dated back before the pass began; as the pass's carry it went before the first, which never ended"
+    (let [w (-> (c-world (-> (a-world)
+                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :accent})
+                             (assoc-in [:ui :timeline-editor s1 :cursor-beat] 8.0)))
+                (c-event {:event/type :timeline/play :show-id s1}) (c-for 1000)
+                (c-record-now false))
+          now (+ (:now w) o-ms)
+          w (-> w
+                (update :state a-run {:event/type :vibe/press :role :accent :src :pad} now)
+                (update :state a-run {:event/type :vibe/press :role :accent :input-time (- now 300.0)} now)
+                (c-for 600) c-stop (c-for 400))
+          clips (sort-by :timeline/start (filter #(and (= :accent (get-in % [:recorded :voice])) (:take-id %))
+                                                 (get-in w [:state :chains :shows s1 :items])))]
+      (is (seq clips))
+      (doseq [[a b] (map vector clips (rest clips))]
+        (is (<= (+ (:timeline/start a) (:timeline/duration a)) (+ (:timeline/start b) 1e-9))
+            (pr-str (mapv (juxt :timeline/start :timeline/duration) clips)))))))
 
 (deftest a-voice-never-starts-before-its-last-ended-test
   (testing "RECORD_FUZZ seed 4: a solo flash's release from a late input, dated before the pad's press that ducked the bed"

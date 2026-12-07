@@ -6,8 +6,10 @@
    own cue: no tick may throw, and nothing that darkens every laser
    ([:show-clock], [:routing]) or stops the status and the stuck-key
    watchdog may fail. The fixture is the starter show, the replay fixture's
-   show, a show following timecode and one following a CDJ, all chasing, on
-   a 3-laser rig: a saved field the fixture doesn't hold isn't swept."
+   show (press, FX, BLACKOUT and automation items), the recorded-show
+   fixture's (takes and their spans, lane items, main-lane copies, offsets),
+   a show following timecode and one following a CDJ, all chasing, on a
+   3-laser rig: a saved field the fixture doesn't hold isn't swept."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -28,6 +30,7 @@
             [laser-show.timeline.shows :as shows]))
 
 (def ^:private replay-show #uuid "00000000-0000-4000-8000-0000000005f1")
+(def ^:private recorded-show #uuid "00000000-0000-4000-8000-0000000005ec")
 (def ^:private mtc-show #uuid "00000000-0000-4000-8000-0000000005f2")
 (def ^:private cdj-show #uuid "00000000-0000-4000-8000-0000000005f3")
 (def ^:private session #uuid "00000000-0000-4000-8000-0000000005d1")
@@ -58,12 +61,14 @@
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
                (assoc-in [:chains :shows]
-                         {replay-show (model/normalize-timeline-cue
-                                       (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
-                          mtc-show (timeline {:name "TC" :timeline/chase :mtc :timeline/tc-start 3600.0
-                                              :timeline/tempo-bpm 120.0 :timeline/length 16.0})
-                          cdj-show (timeline {:name "Strobe" :timeline/chase :djlink :timeline/tempo-bpm 128.0
-                                              :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})})
+                         (merge {replay-show (model/normalize-timeline-cue
+                                              (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+                                 mtc-show (timeline {:name "TC" :timeline/chase :mtc :timeline/tc-start 3600.0
+                                                     :timeline/tempo-bpm 120.0 :timeline/length 16.0})
+                                 cdj-show (timeline {:name "Strobe" :timeline/chase :djlink :timeline/tempo-bpm 128.0
+                                                     :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})}
+                                (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
+                                             model/normalize-timeline-cue)))
                (assoc-in [:backend :djlink :session] session))
         ;; The deck plays Strobe, so the CDJ show is matched and driving
         decks {:event/type :djlink/decks :session session :mixer? false :state st :time 0
@@ -71,22 +76,31 @@
                           :caps {:precise? true :metadata? true :beats? true}}}}]
     (:state (events/handle-event-pipeline decks))))
 
-(defn- number-paths [x path]
-  (cond (number? x) [path]
-        (map? x) (mapcat (fn [[k v]] (number-paths v (conj path k))) x)
-        (vector? x) (mapcat (fn [i v] (number-paths v (conj path i))) (range) x)
-        :else []))
+(defn- fold
+  "How a path shape holds a map key: a fixture show's id as it is, being a
+   kind of its own; other ids, cells and numbers folded."
+  [k]
+  (cond (integer? k) :i
+        (#{replay-show recorded-show mtc-show cdj-show} k) k
+        (uuid? k) :id
+        (vector? k) :cell
+        :else k))
 
-(defn- shape
-  "path with its indexes, cells and ids folded, so one leaf stands for all
-   its kind; each fixture show keeps its own id, being a different kind."
-  [path]
-  (mapv #(cond (integer? %) :i
-               (#{replay-show mtc-show cdj-show} %) %
-               (uuid? %) :id
-               (vector? %) :cell
-               :else %)
-        path))
+(defn- number-paths
+  "[shape path] of every number in x at path: shape is path folded so one
+   leaf stands for all its kind (fold), and an element with a :type keeps
+   it and its lane (a take's or the main one), being a kind too: a press's
+   numbers are swept apart from a clip's, a take lane's from the main
+   lane's."
+  [x path shape]
+  (cond (number? x) [[shape path]]
+        (map? x) (mapcat (fn [[k v]] (number-paths v (conj path k) (conj shape (fold k)))) x)
+        (vector? x) (mapcat (fn [i v] (number-paths v (conj path i)
+                                                    (conj shape (if (and (map? v) (keyword? (:type v)))
+                                                                  [(:type v) (contains? v :take-id)]
+                                                                  :i))))
+                            (range) x)
+        :else []))
 
 (defn- play
   "st with every grid cue and every fixture show playing."
@@ -94,7 +108,7 @@
   (reduce (fn [s [k opts]] (update s :playback cue-timing/activate-cue k (random-uuid) opts))
           st
           (concat (for [cell (keys (get-in st [:chains :cue-chains]))] [cell {}])
-                  (for [id [replay-show mtc-show cdj-show]] [(shows/play-key id) {:timeline? true :start-beat 0.0}]))))
+                  (for [id [replay-show recorded-show mtc-show cdj-show]] [(shows/play-key id) {:timeline? true :start-beat 0.0}]))))
 
 (defn- trouble
   "What went wrong playing st for the ticks: the first throw out of a tick,
@@ -118,14 +132,19 @@
     (try
       (let [base (base-state)
             files (persistent/project-files base)
-            leaves (vals (into (sorted-map)
-                               (for [[f data] files p (number-paths data [])]
-                                 [(pr-str (into [f] (shape p))) (into [f] p)])))
+            swept (into (sorted-map)
+                        (for [[f data] files [shape p] (number-paths data [] [])]
+                          [(pr-str (into [f] shape)) (into [f] p)]))
+            leaves (vals swept)
             failures (for [p leaves b bad-values
                            :let [r (trouble (play (persistent/apply-loaded-project base (assoc-in files p b) "/tmp/x.zip")))]
                            :when r]
                        [p b r])]
         (is (< 80 (count leaves)) "the fixture holds the saved numbers")
+        (is (every? (fn [kind] (some #(str/includes? % kind) (keys swept)))
+                    ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]" "[:automation true]"
+                     "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"])
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures))))
       (finally
