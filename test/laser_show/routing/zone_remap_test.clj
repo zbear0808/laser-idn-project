@@ -420,3 +420,18 @@
       (is (= (lit style {:width 4} 1) (lit style {:width 1e30} 1)) (str style ": a width past a long is the whole lane"))
       (is (= (lit style {} 1) (lit style {:width -1e30} 1)) (str style ": one below a long, one place"))
       (is (= (lit style {:width 2} 1) (lit style {:width 2.7} 1)) (str style ": a fraction, its whole part")))))
+
+(deftest a-rate-or-offset-that-isnt-a-finite-number-is-the-default-test
+  (doseq [bad [##NaN ##Inf ##-Inf "2" nil {:type :sine}]]
+    (is (= 1.0 (zr/pattern-rate {:rate bad})) (str "pattern rate " (pr-str bad)))
+    (is (= zr/cycle-default-rate (zr/cycle-rate {:rate bad})) (str "cycle rate " (pr-str bad)))
+    (is (= 0.0 (zr/offset {:offset bad})) (str "offset " (pr-str bad)))
+    (doseq [t [0.0 2.5 7.0]]
+      (is (= (zr/pattern-step {:rate 1.0 :offset 0.0} (ctx t))
+             (zr/pattern-step {:rate bad :offset bad} (ctx t)))
+          (str (pr-str bad) " at beat " t ": steps as the defaults"))
+      (is (= (run {:all P} {:style :chase :zones abcd} t)
+             (run {:all P} {:style :chase :zones abcd :rate bad :offset bad} t))
+          (str (pr-str bad) " at beat " t ": lights as the defaults"))))
+  (is (= 2.5 (zr/pattern-rate {:rate 2.5})) "a finite rate is itself")
+  (is (= -3.0 (zr/offset {:offset -3})) "a whole offset, as a double"))

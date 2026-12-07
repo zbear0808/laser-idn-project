@@ -118,7 +118,21 @@
       (is (= [:map/left-right :map/odd-even :map/left-right]
              (mapv #(zp/cycle-pick (assoc two-maps :step-on :hit :rate 1.0) (when (pos? %) (view %)) 99.0 known-maps) [0 1 2])))))
   (testing "a bad rate or offset (a modulator not resolved) counts as the default"
-    (is (= :map/left-right (zp/cycle-pick (assoc two-maps :rate {:type :sine} :offset nil) nil 2.0 known-maps)))))
+    (is (= :map/left-right (zp/cycle-pick (assoc two-maps :rate {:type :sine} :offset nil) nil 2.0 known-maps))))
+  (testing "a rate or offset that isn't a finite number counts as the default"
+    (doseq [bad [##NaN ##Inf ##-Inf]
+            beats [0.0 3.99 4.0 9.0]]
+      (is (= (zp/cycle-pick two-maps nil beats known-maps)
+             (zp/cycle-pick (assoc two-maps :rate bad :offset bad) nil beats known-maps))
+          (str (pr-str bad) " at beat " beats)))))
+
+(deftest describe-a-rate-that-isnt-a-finite-number-as-the-default-test
+  (doseq [bad [##NaN ##Inf ##-Inf]]
+    (is (= "Chase · every laser · 1 a beat" (zp/describe {:style :chase :zones [:lane/lasers] :rate bad} names))
+        (pr-str bad))
+    (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
+           (zp/describe-cycle {:maps [:map/left-right :map/odd-even] :rate bad} {}))
+        (pr-str bad))))
 
 (defn- fx-cell [active? & effects]
   {:active? active? :items (vec effects)})
