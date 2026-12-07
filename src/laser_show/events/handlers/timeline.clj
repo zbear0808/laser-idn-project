@@ -573,7 +573,7 @@
   (let [cue (show-at state show-id)
         beat (playback/seek-beat cue (or from (view-get state show-id :cursor-beat) 0.0))
         length (model/effective-length cue)]
-    (if (and (not (get-in cue [:loop :enabled?])) (pos? length) (>= beat length))
+    (if (and (nil? (model/loop-of cue)) (pos? length) (>= beat length))
       0.0
       beat)))
 

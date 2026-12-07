@@ -541,7 +541,11 @@
     (testing "started past its end: a looping show at its end, from where its loop takes it; one that doesn't loop from 0"
       (let [looping (assoc-in (transport-state) [:chains :shows u :loop] {:enabled? true :start 4.0 :duration 4.0})]
         (is (= 16.0 (:start-beat (timing-at (after looping {:event/type :timeline/play :from 30.0})))))
-        (is (= 0.0 (:start-beat (timing-at (after (transport-state) {:event/type :timeline/play :from 30.0})))))))))
+        (is (= 0.0 (:start-beat (timing-at (after (transport-state) {:event/type :timeline/play :from 30.0})))))
+        (testing "; a loop switched on with a ##NaN or text start doesn't loop (model/loop-of): from 0"
+          (doseq [start [##NaN "4"]]
+            (let [bad (assoc-in (transport-state) [:chains :shows u :loop] {:enabled? true :start start :duration 4.0})]
+              (is (= 0.0 (:start-beat (timing-at (after bad {:event/type :timeline/play :from 30.0})))) (pr-str start)))))))))
 
 (deftest stop-keeps-cursor-test
   (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 4.0)

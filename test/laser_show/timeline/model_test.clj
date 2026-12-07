@@ -1691,3 +1691,12 @@
                                        {:id :q2 :type :press :role :vibe :track-id :t-vibe :take-id :kV3 :timeline/start 12.0
                                         :timeline/duration 0.0625 :press {:src :pad} :recorded {:session :rec-1 :pass 2}}]))]
       (is (= #{:q1} (model/with-partners (:items cue) #{:q1} (:tracks cue)))))))
+
+(deftest loop-brace-reads-a-usable-loop-only-test
+  (is (= [2.0 6.0] (model/loop-brace {:loop {:enabled? false :start 2.0 :duration 4.0}})) "on or off")
+  (is (= [2.0 6.0] (model/loop-of {:loop {:enabled? true :start 2 :duration 4}})))
+  (is (nil? (model/loop-of {:loop {:enabled? false :start 2.0 :duration 4.0}})))
+  (doseq [lp [{:start ##NaN :duration 4.0} {:start 0.0 :duration ##Inf} {:start "0" :duration 4.0}
+              {:start 0.0 :duration 0.0} {:start 0.0 :duration -4.0} {:duration 4.0}
+              {:start 1e308 :duration 1e308}]]
+    (is (nil? (model/loop-brace {:loop (assoc lp :enabled? true)})) (pr-str lp))))
