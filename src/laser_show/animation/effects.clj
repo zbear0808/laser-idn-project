@@ -267,7 +267,7 @@
    Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
   [keyframe-mod effect-def]
   (let [ks (extract-keyframe-param-keys keyframe-mod)
-        specs (into {} (map (juxt :key identity)) (:parameters effect-def))
+        specs (u/map-into :key (:parameters effect-def))
         raw (sort-by :position (get keyframe-mod :keyframes []))
         keyframes (as-the-editor-shows raw ks specs)
         shown (assoc keyframe-mod :keyframes keyframes)]
@@ -322,7 +322,7 @@
 
 (defn- nan-message [effect-def k]
   (str (:name effect-def) ": "
-       (or (some #(when (= k (:key %)) (:label %)) (:parameters effect-def)) (pr-str k))
+       (or (:label (u/seek #(= k (:key %)) (:parameters effect-def))) (pr-str k))
        " is not a number (NaN), so its points go dark"))
 
 (defn- report-nan-param!

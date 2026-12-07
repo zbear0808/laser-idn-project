@@ -28,6 +28,7 @@
    draws its whole content only, a picture on both halves among it, once,
    and never splits."
   (:require [laser-show.animation.frames :as frames]
+            [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]))
 
 
@@ -123,7 +124,7 @@
   (->> zone-frames
        (keep (fn [[k f]]
                (when (seq f)
-                 (let [entries (into [] (mapcat #(rig/resolve-ref-for routing % pid)) (rig/key-refs k))]
+                 (let [entries (u/mapcatv #(rig/resolve-ref-for routing % pid) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
                       :frame f
@@ -167,7 +168,7 @@
    tagged :right reach it, and it has halves."
   [cues routing pid]
   (boolean (and (get-in routing [:outputs pid :regions])
-                (tagged-apart? (into [] (mapcat #(pictures (:zone-frames %) routing pid)) cues)))))
+                (tagged-apart? (u/mapcatv #(pictures (:zone-frames %) routing pid) cues)))))
 
 
 ;; Plans and frames
@@ -265,7 +266,7 @@
               plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)]
           (cond-> {:frame (or (frames/concatenate-frames (if (== 1 (count plans))
                                                            (pieces (nth plans 0) regions)
-                                                           (into [] (mapcat #(pieces % regions)) plans)))
+                                                           (u/mapcatv #(pieces % regions) plans)))
                               [])
                    :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
             (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true)))))))

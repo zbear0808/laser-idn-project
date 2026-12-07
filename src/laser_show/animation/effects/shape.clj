@@ -1,6 +1,7 @@
 (ns laser-show.animation.effects.shape
   (:require [laser-show.animation.effects :as effects]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -51,7 +52,7 @@
   "[cx cy], the centre of the bounding box of frame's lit points, or of all
    its points when none is lit; [0.0 0.0] for an empty frame."
   [frame]
-  (let [lit (filterv (complement t/blanked?) frame)
+  (let [lit (u/removev t/blanked? frame)
         pts (if (seq lit) lit frame)]
     (if (empty? pts)
       [0.0 0.0]
