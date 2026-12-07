@@ -24,9 +24,39 @@
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.keys :as keys])
   (:import [javafx.event EventHandler]
-           [javafx.scene.canvas Canvas]
+           [javafx.scene.canvas Canvas GraphicsContext]
+           [javafx.scene.paint Paint]
            [javafx.scene.control ContextMenu MenuItem SeparatorMenuItem]
            [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent ScrollEvent TransferMode]))
+
+(defn draw-background!
+  "The whole canvas, width × height, filled with fill."
+  [^GraphicsContext gc width height ^Paint fill]
+  (.setFill gc fill)
+  (.fillRect gc 0 0 width height))
+
+(defn draw-handle!
+  "A round handle at x, y: a glow 3 px past radius (none while glow is nil),
+   the disc in fill, and its ring, ring-width wide, in ring."
+  [^GraphicsContext gc x y radius glow ^Paint fill ^Paint ring ring-width]
+  (when glow
+    (.setFill gc ^Paint glow)
+    (.fillOval gc (- x radius 3) (- y radius 3) (* 2 (+ radius 3)) (* 2 (+ radius 3))))
+  (.setFill gc fill)
+  (.fillOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))
+  (.setStroke gc ring)
+  (.setLineWidth gc ring-width)
+  (.strokeOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius)))
+
+(defn nearest-within
+  "The x in xs whose (dist x) is least and under threshold, the first of
+   equal ones (as sort-by then first); nil for none. dist may return nil
+   for an x it can't place."
+  [threshold dist xs]
+  (first (reduce (fn [[_ best :as acc] x]
+                   (let [d (dist x)]
+                     (if (and d (< d threshold) (or (nil? best) (< d best))) [x d] acc)))
+                 nil xs)))
 
 (defn- dispatch-result!
   "Dispatch event maps from a callback result.

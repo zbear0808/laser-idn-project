@@ -10,38 +10,16 @@
    - Address mappings display
    - Identify OSC input: what a control sends (views/components/identify_input.clj)"
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.commit-field :as commit-field]
-            [laser-show.views.components.identify-input :as identify-input]))
-
-
-;; Status Indicator
-
-
-(defn- status-indicator
-  "Colored circle indicating status."
-  [{:keys [status size]
-    :or {size 8}}]
-  (let [color (case status
-                :running "#4CAF50"
-                :stopped "#808080"
-                "#808080")]
-    {:fx/type :circle
-     :radius (/ size 2)
-     :fill color}))
+            [laser-show.views.components.identify-input :as identify-input]
+            [laser-show.views.components.status-dot :as status-dot]))
 
 
 ;; The Port field
 
 
-(defn- parse-port
-  "The port typed into the Port field, or nil unless it is 1-65535."
-  [text]
-  (let [port (parse-long (str/trim text))]
-    (when (and port (<= 1 port 65535))
-      port)))
 
 
 ;; Address Mapping Row
@@ -141,7 +119,7 @@
                                ;; set now would wait for the next Start
                                :disable server-running?
                                :on-commit (fn [typed]
-                                            (when-let [new-port (parse-port typed)]
+                                            (when-let [new-port (commit-field/parse-port typed)]
                                               {:event/type :input/osc-set-port
                                                :port new-port}))}
                               {:fx/type :button
@@ -161,8 +139,9 @@
                               {:fx/type :h-box
                                :spacing 4
                                :alignment :center-left
-                               :children [{:fx/type status-indicator
-                                           :status (if server-running? :running :stopped)}
+                               :children [{:fx/type status-dot/status-indicator
+                                           :status (if server-running? :running :stopped)
+                                           :size 8}
                                           {:fx/type :label
                                            :id "osc-server-status"
                                            :text (cond

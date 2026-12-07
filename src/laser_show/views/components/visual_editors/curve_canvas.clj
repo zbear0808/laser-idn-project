@@ -7,10 +7,10 @@
    - Draggable points with real-time updates"
   (:require
    [laser-show.animation.effects.curves :as curves]
+   [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 
 
@@ -22,7 +22,7 @@
    Note: Y is inverted (0 at bottom, 1 at top)."
   [value canvas-size padding]
   (let [usable-size (- canvas-size (* 2 padding))
-        clamped-value (max 0.0 (min 1.0 (double value)))]
+        clamped-value (Math/clamp (double value) 0.0 1.0)]
     (+ padding (* clamped-value usable-size))))
 
 (defn- canvas-to-value
@@ -32,7 +32,7 @@
   (let [usable-size (- canvas-size (* 2 padding))
         clamped (max padding (min (- canvas-size padding) pixel))
         normalized (/ (- clamped padding) usable-size)]
-    (max 0.0 (min 1.0 normalized))))
+    (Math/clamp (double normalized) 0.0 1.0)))
 
 (defn- point-to-canvas
   "Convert a curve control point [x y] to canvas coordinates [cx cy].
@@ -49,23 +49,17 @@
   [cx cy width height padding]
   (let [x (canvas-to-value cx width padding)
         y (canvas-to-value (- height cy) height padding)]
-    [(curves/clamp (double x) 0.0 1.0)
-     (curves/clamp (double y) 0.0 1.0)]))
+    [(Math/clamp (double x) 0.0 1.0)
+     (Math/clamp (double y) 0.0 1.0)]))
 
 
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the dark background."
-  [^GraphicsContext gc width height]
-  (.setFill gc Color/BLACK)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-grid
   "Draw grid lines on the canvas."
   [^GraphicsContext gc width height padding]
-  (.setStroke gc (Color/web "#303030"))
+  (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 0.5)
 
   (let [usable-size (- width (* 2 padding))
@@ -83,7 +77,7 @@
 (defn- draw-diagonal
   "Draw the identity reference line (diagonal)."
   [^GraphicsContext gc width height padding]
-  (.setStroke gc (Color/web "#404040"))
+  (.setStroke gc cc/ve-ring)
   (.setLineWidth gc 1.0)
   (.setLineDashes gc (double-array [4.0 4.0]))
   ;; Diagonal from bottom-left (0,0) to top-right (255,255)
@@ -94,7 +88,7 @@
 (defn- draw-axis-labels
   "Draw the axis labels (0.0, 1.0) for normalized values."
   [^GraphicsContext gc width height padding]
-  (.setFill gc (Color/web "#606060"))
+  (.setFill gc cc/ve-label-dim)
   (.setFont gc (Font/font "System" 9.0))
   ;; X-axis labels
   (.fillText gc "0.0" (- padding 8) (+ (- height padding) 12))
@@ -109,7 +103,7 @@
   (when (seq control-points)
     (let [samples (curves/sample-curve-for-display control-points 100)
           canvas-points (mapv #(point-to-canvas % width height padding) samples)]
-      (.setStroke gc (Color/web color))
+      (.setStroke gc (cc/color color))
       (.setLineWidth gc 2.0)
       (.beginPath gc)
       (when-let [[first-x first-y] (first canvas-points)]
@@ -121,23 +115,8 @@
 (defn- draw-control-point
   "Draw a single control point."
   [^GraphicsContext gc x y radius color hover? is-corner?]
-  (let [actual-radius (if hover? (+ radius 2) radius)]
-    ;; Outer glow when hovering
-    (when hover?
-      (.setFill gc (Color/web color 0.3))
-      (.fillOval gc (- x actual-radius 3) (- y actual-radius 3)
-                 (* 2 (+ actual-radius 3)) (* 2 (+ actual-radius 3))))
-
-    ;; Point fill
-    (.setFill gc (Color/web color (if is-corner? 0.8 1.0)))
-    (.fillOval gc (- x actual-radius) (- y actual-radius)
-               (* 2 actual-radius) (* 2 actual-radius))
-
-    ;; Border
-    (.setStroke gc (Color/web "#FFFFFF" 0.8))
-    (.setLineWidth gc (if is-corner? 2.0 1.5))
-    (.strokeOval gc (- x actual-radius) (- y actual-radius)
-                 (* 2 actual-radius) (* 2 actual-radius))))
+  (ci/draw-handle! gc x y (if hover? (+ radius 2) radius) (when hover? (cc/color color 0.3))
+                   (cc/color color (if is-corner? 0.8 1.0)) cc/ve-handle-ring (if is-corner? 2.0 1.5)))
 
 (defn- draw-control-points
   "Draw all control points."
@@ -159,9 +138,9 @@
             ;; Position tooltip above and right of point
             tx (+ cx 10)
             ty (- cy 10)]
-        (.setFill gc (Color/web "#000000" 0.8))
+        (.setFill gc cc/ve-tooltip-bg)
         (.fillRoundRect gc (- tx 4) (- ty 12) 80 16 4 4)
-        (.setFill gc (Color/web "#FFFFFF"))
+        (.setFill gc cc/ve-ink)
         (.setFont gc (Font/font "Consolas" FontWeight/NORMAL 10.0))
         (.fillText gc text tx ty)))))
 
@@ -172,18 +151,13 @@
 (defn- find-closest-point
   "Find the closest control point to mouse coordinates within threshold."
   [mx my control-points width height padding threshold]
-  (when (seq control-points)
-    (let [results
-          (for [[idx [x y]] (map-indexed vector control-points)]
-            (let [[cx cy] (point-to-canvas [x y] width height padding)
-                  dist (Math/sqrt (+ (Math/pow (- mx cx) 2)
-                                     (Math/pow (- my cy) 2)))]
-              {:idx idx :dist dist}))]
-      (->> results
-           (filter #(< (:dist %) threshold))
-           (sort-by :dist)
-           first
-           :idx))))
+  (ci/nearest-within threshold
+                     (fn [idx]
+                       (let [[x y] (nth control-points idx)
+                             [cx cy] (point-to-canvas [x y] width height padding)]
+                         (Math/sqrt (+ (Math/pow (- mx cx) 2)
+                                       (Math/pow (- my cy) 2)))))
+                     (range (count control-points))))
 
 
 ;; Main Canvas Component
@@ -217,7 +191,7 @@
       (fn [^Canvas canvas points drag-info]
         (let [gc (.getGraphicsContext2D canvas)
               hover-idx (:hover-id drag-info)]
-          (draw-background gc width height)
+          (ci/draw-background! gc width height cc/ve-bg)
           (draw-grid gc width height padding)
           (draw-diagonal gc width height padding)
           (draw-axis-labels gc width height padding)

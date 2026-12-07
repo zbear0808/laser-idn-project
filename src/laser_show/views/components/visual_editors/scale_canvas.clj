@@ -10,11 +10,11 @@
    - Keyboard arrow keys for fine adjustment
  
    Refactored to Stateless Interactive Canvas."
-  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.common.util :as u])
+  (:require [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.paint Color]))
+           [javafx.scene.input MouseButton KeyCode]))
 
 
 ;; Constants
@@ -90,16 +90,10 @@
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the dark background."
-  [^GraphicsContext gc width height]
-  (.setFill gc Color/BLACK)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-grid
   "Draw grid lines on the canvas."
   [^GraphicsContext gc width height cx cy]
-  (.setStroke gc (Color/web "#303030"))
+  (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 0.5)
   ;; Vertical grid lines
   (let [step 30]
@@ -114,14 +108,14 @@
 (defn- draw-axes
   "Draw X and Y axes at center."
   [^GraphicsContext gc width height cx cy]
-  (.setStroke gc (Color/web "#505050"))
+  (.setStroke gc cc/ve-axis)
   (.setLineWidth gc 1.5)
   ;; X axis
   (.strokeLine gc 0 cy width cy)
   ;; Y axis
   (.strokeLine gc cx 0 cx height)
   ;; Center point
-  (.setFill gc (Color/web "#707070"))
+  (.setFill gc cc/ve-origin)
   (.fillOval gc (- cx 3) (- cy 3) 6 6))
 
 (defn- draw-rectangle
@@ -141,20 +135,20 @@
         w (Math/abs (- right left))
         h (Math/abs (- bottom top))]
     ;; Fill
-    (.setFill gc (Color/web "#4A6FA5" 0.15))
+    (.setFill gc cc/ve-accent-wash)
     (.fillRect gc x y w h)
     ;; Stroke
-    (.setStroke gc (Color/web "#7AB8FF"))
+    (.setStroke gc cc/ve-accent-light)
     (.setLineWidth gc 2.0)
     (.strokeRect gc x y w h)
     ;; Draw diagonal lines if scale is negative (indicating mirror)
     (when (neg? x-scale)
-      (.setStroke gc (Color/web "#FF6B6B" 0.5))
+      (.setStroke gc cc/ve-mirror)
       (.setLineWidth gc 1.0)
       (.strokeLine gc cx cy (- cx 15) (- cy 10))
       (.strokeLine gc (- cx 15) (- cy 10) (- cx 15) (- cy 5)))
     (when (neg? y-scale)
-      (.setStroke gc (Color/web "#FF6B6B" 0.5))
+      (.setStroke gc cc/ve-mirror)
       (.setLineWidth gc 1.0)
       (.strokeLine gc cx cy (+ cx 10) (- cy 15))
       (.strokeLine gc (+ cx 10) (- cy 15) (+ cx 5) (- cy 15)))))
@@ -170,18 +164,8 @@
                      :x "#4CAF50"     ; Green for X-only
                      :y "#2196F3"     ; Blue for Y-only
                      :both "#FFC107")] ; Yellow for both
-    ;; Outer glow when hovering
-    (when (or is-hover? is-dragging?)
-      (.setFill gc (Color/web base-color 0.3))
-      (.fillOval gc (- x radius 3) (- y radius 3)
-                 (* 2 (+ radius 3)) (* 2 (+ radius 3))))
-    ;; Handle fill
-    (.setFill gc (Color/web base-color (if is-dragging? 1.0 0.9)))
-    (.fillOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))
-    ;; Handle border
-    (.setStroke gc (Color/web "#FFFFFF" 0.8))
-    (.setLineWidth gc 1.5)
-    (.strokeOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))))
+    (ci/draw-handle! gc x y radius (when (or is-hover? is-dragging?) (cc/color base-color 0.3))
+                     (cc/color base-color (if is-dragging? 1.0 0.9)) cc/ve-handle-ring 1.5)))
 
 (defn- draw-handles
   "Draw all 8 handles."
@@ -197,18 +181,13 @@
 (defn- find-closest-handle
   "Find the closest handle to mouse position within threshold."
   [mx my handle-positions threshold]
-  (->> handle-defs
-       (map (fn [{:keys [id]}]
-              (when-let [{:keys [x y]} (get handle-positions id)]
-                (let [dx (- mx x)
-                      dy (- my y)
-                      dist (Math/sqrt (+ (* dx dx) (* dy dy)))]
-                  {:id id :dist dist}))))
-       (filter some?)
-       (filter #(< (:dist %) threshold))
-       (sort-by :dist)
-       first
-       :id))
+  (:id (ci/nearest-within threshold
+                          (fn [{:keys [id]}]
+                            (when-let [{:keys [x y]} (get handle-positions id)]
+                              (let [dx (- mx x)
+                                    dy (- my y)]
+                                (Math/sqrt (+ (* dx dx) (* dy dy))))))
+                          handle-defs)))
 
 
 ;; Scale Calculation from Drag
@@ -286,7 +265,7 @@
               x-half (scale-to-canvas x base-size max-size)
               y-half (scale-to-canvas y base-size max-size)
               handle-positions (calculate-handle-positions x y cx cy base-size max-size)]
-          (draw-background gc width height)
+          (ci/draw-background! gc width height cc/ve-bg)
           (draw-grid gc width height cx cy)
           (draw-axes gc width height cx cy)
           (draw-rectangle gc cx cy x-half y-half x y)

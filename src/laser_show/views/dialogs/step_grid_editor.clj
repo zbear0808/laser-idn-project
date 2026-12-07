@@ -13,6 +13,7 @@
    (\"Step 5 of 8\", \"Not playing\") come from the show clock's newest
    tick, never from app state."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
@@ -31,7 +32,7 @@
   (if (shows/play-key? entity-key)
     (str "Step Grid — Show \"" (if (seq chain-name) chain-name "Untitled") "\" · Zone pattern")
     (let [[col row] entity-key]
-      (str "Step Grid — " (if (= :effect-chains domain) "Effects " "Cue ") (common/cell-label col row)
+      (str "Step Grid — " (if (= :effect-chains domain) "Effects " "Cue ") (u/cell-label col row)
            (when (seq chain-name) (str " \"" chain-name "\""))
            " · Zone pattern"))))
 

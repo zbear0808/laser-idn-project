@@ -2,12 +2,20 @@
   "A text field that applies its text on Enter or when it loses focus, not on
    every keystroke."
   (:require [cljfx.api :as fx]
+            [clojure.string :as str]
             [laser-show.events.core :as events])
   (:import [javafx.animation PauseTransition]
            [javafx.event EventHandler]
            [javafx.scene.control TextField]
            [javafx.scene.input KeyCode KeyCombination KeyCombination$Modifier KeyCodeCombination KeyEvent]
            [javafx.util Duration]))
+
+(defn parse-port
+  "The port typed into a Port field, or nil unless it is 1-65535."
+  [text]
+  (let [port (parse-long (str/trim text))]
+    (when (and port (<= 1 port 65535))
+      port)))
 
 (def ^:private undo-keys
   (KeyCodeCombination. KeyCode/Z (into-array KeyCombination$Modifier [KeyCombination/SHORTCUT_DOWN])))
