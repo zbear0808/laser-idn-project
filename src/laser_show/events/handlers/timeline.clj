@@ -560,6 +560,7 @@
   (case reason
     :no-track "needs a track"
     :no-bpm "needs a BPM"
+    :bad-start "its timecode start can't be read"
     :empty "empty"
     :overlap (str "overlaps '" (shows/title (get shows with)) "'")))
 
@@ -575,6 +576,7 @@
              (case reason
                :no-track "it needs a track"
                :no-bpm "it needs a BPM"
+               :bad-start "its timecode start can't be read"
                :empty "it is empty"
                :overlap (str "it now overlaps '" (shows/title (get shows with)) "' ("
                              (shows/tc-range-text range) ")"))))

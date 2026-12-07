@@ -181,6 +181,7 @@
   [library {:keys [reason with range]}]
   (case reason
     :no-bpm rtc/needs-bpm
+    :bad-start rtc/bad-start
     :empty rtc/empty-show
     :overlap (str "Overlaps '" (shows/title (get library with)) "' (" (shows/tc-range-text range) ")")))
 

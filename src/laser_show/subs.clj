@@ -2791,14 +2791,18 @@
              (fx/sub-val context ex/active-cues)))
 
 (defn show-timecode-problem
-  "Why show show-id can't follow timecode yet (timeline.shows/
-   timecode-problem: {:reason :no-bpm}, {:reason :empty} or {:reason
+  "Why show show-id can't follow timecode (timeline.shows/timecode-problem:
+   {:reason :no-bpm}, {:reason :bad-start}, {:reason :empty} or {:reason
    :overlap :with :range}), for the TC column's ⚠ and the inspector; nil
-   when it can, when it already follows (TS-6 holds for it), or when there
-   is no such show."
+   when it can, or when there is no such show. A show that already follows
+   gets only a :bad-start: every edit keeps TS-6 for it (it is turned off
+   otherwise), but a start that can't be read comes from a file, and leaves
+   it dark."
   [context show-id]
-  (let [library (fx/sub-val context get-in [:chains :shows])]
-    (when-not (= :mtc (get-in library [show-id :timeline/chase]))
+  (let [library (fx/sub-val context get-in [:chains :shows])
+        show (get library show-id)]
+    (if (= :mtc (:timeline/chase show))
+      (when (nil? (shows/tc-start show)) {:reason :bad-start})
       (shows/timecode-problem library show-id))))
 
 (defn- driving-deck

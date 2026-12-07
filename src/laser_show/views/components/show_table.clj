@@ -315,6 +315,7 @@
   [{:keys [reason range]} with-title]
   (case reason
     :no-bpm "needs a BPM"
+    :bad-start "its timecode start can't be read"
     :empty "empty"
     :overlap (str "would overlap '" with-title "' (" (shows/tc-range-text range) ")")))
 
