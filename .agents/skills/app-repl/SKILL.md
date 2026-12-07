@@ -175,6 +175,8 @@ The loopback stand-ins are on the `:dev` classpath: `idn-mock.receiver`, from th
 
 Reload an edited namespace with `(require 'the.ns :reload)`. If checking a stale view or callback, reproduce it **before** remounting; a fresh node or cache can hide the bug. In your own test session, `(laser-show.app/start-test!)` gives you a fresh mount and resets the state to the starter state.
 
+To see a function's locals without editing its file, evaluate a copy of it with a temporary `(def x x)` inside (an inline def), call it, and inspect `x` in the namespace you evaluated it in. Then `ns-unmap` the def and re-evaluate the fn from its file (`:reload`). Never commit an inline def. A thread already running the fn, such as a streaming engine or the show clock, keeps the old version until it next resolves the var.
+
 ## Read app state
 
 ```clojure
@@ -200,6 +202,8 @@ Call `flush!` from the REPL thread: it returns false on timeout or immediately o
 ## Read a library's source
 
 A library's source is in its jar under `~/.m2`: `unzip -p ~/.m2/repository/cljfx/cljfx/<v>/cljfx-<v>.jar cljfx/api.clj` prints a file, and `unzip -l` lists the jar (`<v>` from `deps.edn`). The `-jdk11` jar holds only `cljfx.jdk.platform`, and `cljfx.dev` is in `~/.m2/repository/io/github/cljfx/dev/`.
+
+For a Java class's members, `javap -cp <jar> <class>` (the JDK's own classes need no `-cp`), or `(clojure.reflect/reflect obj-or-class)` in the REPL after `(require 'clojure.reflect)`. For what a macro generates, `(macroexpand-1 '(the-macro ...))`.
 
 ## UI work
 
