@@ -5,6 +5,7 @@
             [cljfx.event-handler :as event-handler]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.tools.logging.test :as log-test]
             [idn-mock.receiver :as dac]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.shape]
@@ -41,7 +42,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
-            [laser-show.views.components.slider-meters :as meters]))
+            [laser-show.views.components.slider-meters :as meters])
+  (:import [java.util.concurrent CountDownLatch]))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 
@@ -119,6 +121,63 @@
         (Thread/sleep 10))
       (is (<= 10 @calls) "ticks keep coming after the one that threw")
       (is (show-clock/running?)))))
+
+(defn- input-clock-thread
+  "The clock's thread while it runs."
+  ^Thread []
+  (:thread @@#'show-clock/!loop))
+
+(defn- input-clock-on-interrupted-thread
+  "Call f on a new thread whose interrupt flag is set first: what it
+   returned or threw, and whether the flag was still set after it (cleared
+   then, so the thread ends clean)."
+  [f]
+  (let [done (promise)]
+    (doto (Thread. ^Runnable
+                   (fn []
+                     (.interrupt (Thread/currentThread))
+                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
+                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
+      (.start))
+    (deref done 5000 ::timed-out)))
+
+(deftest stop-on-an-interrupted-thread-still-stops-test
+  (let [ticked (promise)]
+    (with-redefs [show-clock/tick! (fn [_] (deliver ticked true) (Thread/sleep 50))]
+      (show-clock/start!)
+      (is (deref ticked 2000 false))
+      (let [t (input-clock-thread)
+            r (input-clock-on-interrupted-thread show-clock/stop!)]
+        (is (not= ::timed-out r))
+        (is (nil? (:thrown r)) "stop! doesn't throw")
+        (is (true? (:interrupted? r)) "and leaves the interrupt for its caller")
+        (is (not (show-clock/running?)) "the clock is stopped")
+        (is (not (.isAlive t)) "after its last tick ended"))
+      (show-clock/start!)
+      (is (show-clock/running?) "and starts again")
+      (show-clock/stop!))))
+
+(deftest stop-warns-of-a-tick-that-outlasts-its-wait-test
+  (log-test/with-log
+    (let [stuck (CountDownLatch. 1)
+          ticked (promise)]
+      (with-redefs [show-clock/tick! (fn [_] (deliver ticked true) (.await stuck))]
+        (show-clock/start!)
+        (is (deref ticked 2000 false))
+        (let [t (input-clock-thread)]
+          (try
+            (show-clock/stop!)
+            (is (.isAlive t) "the tick still runs")
+            (is (not (show-clock/running?)) "but the clock counts as stopped")
+            (is (log-test/logged? 'laser-show.services.show-clock :warn #"still"))
+            (is (not (log-test/logged? 'laser-show.services.show-clock :info #"stopped"))
+                "and doesn't say it stopped")
+            (show-clock/start!)
+            (is (show-clock/running?) "so it can start again")
+            (finally
+              (.countDown stuck)
+              (show-clock/stop!)
+              (.join t 2000))))))))
 
 (def ^:private agent-handler
   "The event wiring app/create-app uses: the ordered pipeline on an agent, on

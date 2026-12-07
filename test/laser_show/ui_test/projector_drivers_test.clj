@@ -15,6 +15,7 @@
             [clojure.java.io :as io]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.backend.streaming-engine :as engine]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
@@ -574,20 +575,38 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-rec")))))))
 
-;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml); it failed
-;; there in all 3 runs that got to it (2026-11-23 and 11-24) and passes on
-;; Windows, Linux and locally. Send 5 blocks for 3 s, and the card says
-;; "Driver not responding" only from STUCK_MS (1 s) into it until it returns
-;; (output-runtime/stuck?, published every 250 ms): about 2 s. After the text
-;; shows, assert-fits! and tooltip-of take several ui/sync-fx! each; on the
-;; slow runner that is more than what is left of the 2 s, so the tooltip is
-;; read once the card says "Streaming · … fps" again. Once Stop's 2.5 s
-;; bound, which includes the robot's click and the polling, was missed by
-;; 6 ms too. With the JVM at background priority (`taskpolicy -b`) it fails
-;; locally too: the card's text, its tooltip and Stop's bound.
+(def ^:private stuck-send-ms
+  "How long the stuck send blocks: far longer than the card takes to say so
+   (STUCK_MS, then a status publish) and Stop takes to return
+   (stop-returns-within-ms), on any machine, so both are seen while it is
+   still stuck."
+  30000)
+
+(def ^:private stop-returns-within-ms
+  "Stop gives up on an engine's thread after STOP_JOIN_MS and on its
+   :close! after CLOSE_MS; the rest is the click, a status publish (every
+   STATUS_INTERVAL_MS) and a render, under half a second here and about 1.5 s
+   on the macOS CI runner: 2 s, stretched by ui/time-scale. Well under
+   stuck-send-ms, so a Stop that waited for the send would fail it."
+  (+ engine/STOP_JOIN_MS engine/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
+
+;; The card says "Driver not responding" from STUCK_MS into the stuck send
+;; until it returns, so the send outlasts every read of the card; with a
+;; 3 s send the macOS CI runner and `taskpolicy -b` read the tooltip after
+;; it had ended.
+;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml) until a
+;; macOS CI run at time scale 4 passes it; locally under `taskpolicy -b` it
+;; passes at scale 4 and not at 1 (plans/2026-11-07-improvement-review/06-testing-build-tooling.md F9).
 (deftest ^:os-specific ^:flaky-mac not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)
-        rec (rd/recording-driver {:id :test/stuck :block-send-ms {5 3000}})]
+        stuck-since (promise)
+        rec (rd/recording-driver {:id :test/stuck
+                                  :block-send-ms (fn [i]
+                                                   (when (= 5 i)
+                                                     (deliver stuck-since (System/nanoTime))
+                                                     stuck-send-ms))})
+        ms-stuck #(/ (- (System/nanoTime) @stuck-since) 1e6)]
+    (is (< stop-returns-within-ms (/ stuck-send-ms 2)) "the send stays stuck well past Stop's allowance")
     (with-driver rec
       (fn []
         (events/write-state! assoc :projectors {:rec (driver-projector :test/stuck)})
@@ -595,12 +614,15 @@
         (ui/click! robot "#stream-btn")
         (ui/assert-text! "#projector-status-rec" "Driver not responding")
         (assert-fits! "#projector-status-rec" :rec)
+        (ui/wait-for! #(= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
         (is (= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
         (let [t0 (System/nanoTime)]
           (ui/click! robot "#stream-btn")
           (ui/wait-for! #(and (empty? (output-runtime/registry)) (nil? (ui/query "#projector-status-rec"))))
           (let [ms (/ (- (System/nanoTime) t0) 1e6)]
-            (is (< ms 2500) (str "Stop returned in " (long ms) " ms, while the send is still stuck"))))
+            (is (< (ms-stuck) stuck-send-ms) "Stop returned while the send was still stuck")
+            (is (< ms stop-returns-within-ms)
+                (str "Stop returned in " (long ms) " ms, not within " stop-returns-within-ms))))
         (ui/assert-text! "#stream-btn" "Stream")))))
 
 
