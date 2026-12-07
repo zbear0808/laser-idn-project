@@ -9,7 +9,8 @@
    And the rig file's (09 §6): a write's result, Retry, and the startup
    notice. The writes themselves are asked for by the pipeline
    (handlers/rig_autosave.clj)."
-  (:require [laser-show.events.handlers.rig-autosave :as rig-autosave]
+  (:require [laser-show.common.util :as u]
+            [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
@@ -38,7 +39,7 @@
     (if (and (some #{projector-id} ids) (some #{target} ids) (not= projector-id target) (#{:before :after} side))
       (let [others (filterv #(not= projector-id %) ids)
             at (cond-> (.indexOf ^java.util.List others target) (= :after side) inc)]
-        {:state (with-order state (into (conj (subvec others 0 at) projector-id) (subvec others at)))})
+        {:state (with-order state (u/insert-at others at projector-id))})
       {:state state})))
 
 (defn- handle-nudge-projector
