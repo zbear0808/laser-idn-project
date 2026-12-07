@@ -717,6 +717,20 @@
       (let [w (-> (punch-world 8.0) (c-record 8.0) (c-for 9000)
                   (c-event {:event/type :timeline/seek :show-id s1 :beat 12.0}) (c-for 7000))]
         (is (spans-close? [[1 [16.0 24.0] :punch-out false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
+    (testing "Stop after the show passed the brace's end but before the tick that sees it: the pass punches out at the brace's end, as that tick would have, not at Stop's beat past it"
+      (let [pos #(get-in % [:rt :runs (get-in % [:state :playback :active-cues [:show s1] :run]) :accumulated-beats])
+            ;; An end between two ticks' beats (23.967 and 24.0)
+            end (+ 16.0 7.99)
+            w (-> (punch-world 8.0) (update :state assoc-in [:chains :shows s1 :loop :duration] 7.99) (c-record 8.0))
+            w (last (take-while #(< (double (or (pos %) 0.0)) end) (iterate c-tick w)))
+            gap (/ (- end (double (pos w))) (/ 120.0 60000.0))
+            w (-> (update w :state recording/stop-session {} (+ (:now w) o-ms (/ (+ gap tick-ms) 2.0))) (c-for 400))
+            [[_ [_ e] ended]] (passes w)]
+        (is (< 4.0 gap (- tick-ms 4.0)) "Stop lands well between the brace's end and the next tick")
+        (is (= :punch-out ended) (pr-str (passes w)))
+        (is (< (Math/abs (- (double e) end)) 1e-9) (pr-str (passes w)))
+        (is (= 1 (count (passes w))))
+        (is (nil? (get-in w [:state :recording :session])) "and Stop ends the session")))
     (testing "a brace behind the cursor, a zero-length one, or none: Record refuses (start-plan, recording-handlers-test)"
       (doseq [[cursor brace] [[30.0 {:enabled? false :start 16.0 :duration 8.0}]
                               [8.0 {:enabled? false :start 16.0 :duration 0.0}]

@@ -758,10 +758,17 @@
         stop (:stop sess)
         open (get (:passes rec) (:current rec))]
     (cond
-      ;; The session's stop ends the open pass at the stop's beat
+      ;; The session's stop ends the open pass at the stop's beat; with
+      ;; Punch and the loop off, at the brace's end if the show passed it
+      ;; first, between two ticks, as the next tick would have punched out
       (and open stop)
-      (let [m (entry-ms (:t stop) (wall-offset wall-ms now) now)]
-        (assoc (close-pass rec (max (double (:start open)) (anchor-beat open m)) m :stop now-ms) :stopped? true))
+      (let [m (entry-ms (:t stop) (wall-offset wall-ms now) now)
+            beat (max (double (:start open)) (anchor-beat open m))
+            be (when (nil? (loop-of show)) (second (:punch sess)))]
+        (assoc (if (and be (> beat (double be)) (< (double (:start open)) (double be)))
+                 (close-pass rec be (- m (/ (- beat (double be)) r)) :punch-out now-ms)
+                 (close-pass rec beat m :stop now-ms))
+               :stopped? true))
 
       stop (assoc rec :stopped? true)
 
