@@ -1,13 +1,13 @@
 # Alias drift: one alias per namespace, then kondo keeps it
 
-**Status:** Proposed (2026-12-07)   **Last verified against:** 961dcba0
+**Status:** Ready (decisions answered 2026-12-07; sweep not started)   **Last verified against:** 961dcba0
 **Depends on:** none   **Supersedes:** none   **Related findings:** `.agents/skills/clojure-practice/SKILL.md` §4 (alias drift, printing); no plan in `plans/` covers aliases
 
 Tier 1: it renames aliases and changes no saved file, wire format or lifecycle.
 
 ## Start here
 
-The owner decided on 2026-12-07 not to sweep yet: ux-review, tech-debt, param-automation, ci-macos-timing and survey-fixes are open, and a sweep of 163 files' ns forms would give each of them conflicts. **Schedule it when `scripts/lanes` shows few unmerged branches**, ideally none but the sweep's, then do it in one go on `alias-drift/sweep` (steps in §4). Answer Q1 and Q2 first. Next is Q1.
+The owner decided on 2026-12-07 not to sweep yet: ux-review, tech-debt, param-automation, ci-macos-timing and survey-fixes are open, and a sweep of 163 files' ns forms would give each of them conflicts. **Schedule it when `scripts/lanes` shows few unmerged branches**, ideally none but the sweep's, then do it in one go on `alias-drift/sweep` (steps in §4). Q1 and Q2 are answered (§6), and the owner approved the sweep commit's `Safety-reviewed:` trailer (§4 step 6). Next is step 1, once few branches are open.
 
 ## 1. Current behaviour
 
@@ -159,7 +159,7 @@ Still shared after the sweep, by namespaces with one alias each (not drift, so o
 - **Q1. The IDN reference test.** `test/laser_show/idn/reference_test.clj` aliases `idn.output-config` as `oc`. It is an outside oracle: CI fails any commit that touches it without an `Oracle-change:` trailer (`commit-trailers.yml:41,91`). ★ (a) Leave it out of the sweep and turn the linter off for that one namespace (step 1): it costs one exemption, and the oracle stays untouched. (b) Rename it in its own commit with `Oracle-change: alias only, no literal changed`: it costs a trailer whose meaning gets diluted. Blocks step 1.
 - **Q2. The ⚖ rows** (11). The ★ is the Canonical column as written: it follows the rule, and where the rule is silent it avoids clojure.core names and the aliases of busier namespaces. The costliest alternative is `clojure.walk` (keep `walk` and move `test-support.walk` to `twalk`: 21 files, not 9). Blocks step 1.
 
-Reply all ★, or name the ids you'd change.
+**Answered 2026-12-07 by the owner: all ★.** Q1: (a), `reference_test.clj` stays out of the sweep, with the linter off for that namespace. Q2: the Canonical column as written, all 11 ⚖ rows. Also approved: the `Safety-reviewed: alias renames only; no limit, expected value or stage changed` trailer on the sweep commit, for `safety_test.clj` and `frame_rules_test.clj`.
 
 ## 7. Alternatives considered
 
