@@ -53,6 +53,7 @@
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
+            [laser-show.common.worker :as worker]
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
@@ -435,21 +436,6 @@
 
 (def ^:private stop-wait-ms 1000)
 
-(defn- join-within
-  "Wait up to ms for thread to end, whatever this thread's interrupt
-   status: an interrupt before or during the wait doesn't cut it short, as
-   stop! must know whether the last tick ended, and is set again after it."
-  [^Thread thread ms]
-  (let [deadline (+ (System/nanoTime) (* 1000000 (long ms)))]
-    (loop [interrupted? (Thread/interrupted)]
-      (let [left-ms (quot (- deadline (System/nanoTime)) 1000000)]
-        (if (and (pos? left-ms) (.isAlive thread))
-          (recur (boolean (or (try (.join thread (long left-ms)) false
-                                   (catch InterruptedException _ true))
-                              interrupted?)))
-          (when interrupted?
-            (.interrupt (Thread/currentThread))))))))
-
 (defn stop!
   "Stop the clock thread and wait (up to 1 s) for its last tick, even on an
    interrupted thread, whose flag is set again when it returns. A tick still
@@ -461,7 +447,7 @@
     (when-let [{:keys [^Thread thread running?]} @!loop]
       (reset! running? false)
       (show-time/set-clock-running! false)
-      (join-within thread stop-wait-ms)
+      (worker/join-fully thread stop-wait-ms)
       (reset! !loop nil)
       (if (.isAlive thread)
         (log/warn "Show clock's last tick is still running after" stop-wait-ms
