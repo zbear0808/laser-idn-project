@@ -185,8 +185,7 @@
 (defn- write-points!
   "Write sample points to buffer."
   [^ByteBuffer buf points out-config]
-  (doseq [point points]
-    (idn-stream/write-point! buf point out-config)))
+  (run! #(idn-stream/write-point! buf % out-config) points))
 
 
 ;; Packet Generation Functions

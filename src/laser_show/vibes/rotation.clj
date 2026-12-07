@@ -32,10 +32,12 @@
       (boolean switch))))
 
 (defn- setting
-  "A number from the saved rotation settings, or its default."
+  "A finite number from the saved rotation settings, or its default.
+   Checked here, not with cue-timing/finite, which boxes a saved Long on
+   every tick (due-allocates-nothing-when-idle-test)."
   ^double [rotation-settings k]
   (let [v (get rotation-settings k)]
-    (if (number? v) (double v) (double (get defaults k)))))
+    (if (and (number? v) (Double/isFinite (double v))) (double v) (double (get defaults k)))))
 
 (defn seconds
   "How long a vibe plays before the rotation is armed, in seconds."
