@@ -46,7 +46,7 @@
 (defn- ->py ^double [y] (+ margin (* (/ (- 1.0 (double y)) 2.0) (span))))
 (defn- <-px ^double [px] (- (* 2.0 (/ (- (double px) margin) (span))) 1.0))
 (defn- <-py ^double [py] (- 1.0 (* 2.0 (/ (- (double py) margin) (span)))))
-(defn- clamp1 ^double [v] (max -1.0 (min 1.0 (double v))))
+(defn- clamp1 ^double [v] (Math/clamp (double v) -1.0 1.0))
 
 
 ;; Hit testing and dragging (pure)
