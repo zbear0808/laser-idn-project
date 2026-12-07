@@ -205,6 +205,11 @@
              (:items g)) "children unchanged"))
     (let [g (norm-item {:id :g :type :group :items [{:id :c1}]})]
       (is (= [0.0 4.0] [(:timeline/start g) (:timeline/duration g)]))))
+  (testing "a start or length that is no finite number is 0 and the shortest clip"
+    (doseq [bad [##Inf ##-Inf ##NaN]]
+      (is (= {:id :a :timeline/start 0.0 :timeline/duration model/min-clip-length :track-id :t1}
+             (norm-item {:id :a :timeline/start bad :timeline/duration bad :track-id :t1}))
+          (str bad))))
   (testing "a complete cue is returned identical"
     (let [cue {:editor-type :timeline :tracks norm-tracks
                :items [{:id :a :timeline/start 1.0 :timeline/duration 2.0 :track-id :t1}]}]
@@ -1004,7 +1009,10 @@
                                            (assoc-in [:tracks 1 :takes] [{:id :k :spans [[0.0 8.0]]}])
                                            (assoc :timeline/length 4.0))))
         "a set length wins")
-    (is (= 0.0 (model/content-end {:editor-type :timeline :items [] :tracks []})))))
+    (is (= 0.0 (model/content-end {:editor-type :timeline :items [] :tracks []})))
+    (doseq [bad [##NaN ##Inf "8"]]
+      (is (= 2.0 (model/content-end (assoc-in cue [:tracks 1 :takes] [{:id :k :spans [[0.0 bad]]}])))
+          (str "a span end of " (pr-str bad) " from a file that skipped normalize ends nothing")))))
 
 (deftest loop-fits-a-recorded-span-test
   (let [cue (model/normalize-timeline-cue
