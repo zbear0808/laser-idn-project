@@ -65,28 +65,26 @@
 ;; Chain Flattening
 
 
+(defn- conj-leaves!
+  "acc, a transient vector, with each leaf of items flatten-chain keeps."
+  [acc items]
+  (reduce (fn [acc item]
+            (cond
+              (not (:enabled? item true)) acc
+              (group? item) (conj-leaves! acc (:items item []))
+              :else (conj! acc item)))
+          acc
+          items))
+
 (defn flatten-chain
-  "Flatten a nested chain into a sequence of leaf items for processing.
+  "Flatten a nested chain into a vector of leaf items for processing.
    Respects enabled? flags at both item and group level.
    Groups with enabled?=false have all their items skipped.
    
-   This is used at processing time to get the linear list of items to process."
+   This is used at processing time to get the linear list of items to
+   process: per frame per chain, so it is eager."
   [items]
-  (mapcat
-   (fn [item]
-     (cond
-       ;; Disabled item - skip entirely
-       (not (:enabled? item true))
-       []
-
-       ;; Group - recursively flatten if enabled
-       (group? item)
-       (flatten-chain (:items item []))
-
-       ;; Leaf item - include it
-       :else
-       [item]))
-   items))
+  (persistent! (conj-leaves! (transient []) items)))
 
 
 ;; Path Operations
