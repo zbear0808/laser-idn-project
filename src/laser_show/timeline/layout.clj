@@ -256,9 +256,7 @@
    gives default-detail-height."
   ^double [h]
   (let [[lo hi] detail-height-bounds]
-    (if-let [h (cue-timing/finite h)]
-      (clamp h lo hi)
-      default-detail-height)))
+    (cue-timing/finite-in h (double lo) (double hi) default-detail-height)))
 
 (defn detail-drag-height
   "Detail panel height while its top edge is dragged: the height at the press

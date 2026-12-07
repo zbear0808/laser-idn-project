@@ -24,17 +24,11 @@
    editor's snap value; :record nil is Record Quantization off."
   {:grid :current :amount 1.0 :starts? true :ends? false :record nil})
 
-(defn- positive? [x]
-  (let [x (cue-timing/finite x)]
-    (boolean (and x (pos? (double x))))))
-
 (defn clamp-amount
   "A saved or asked-for quantize :amount as it is used: clamped to [0, 1],
    or 1.0 when it isn't a finite number."
   ^double [x]
-  (if-let [a (cue-timing/finite x)]
-    (Math/clamp (double a) 0.0 1.0)
-    1.0))
+  (cue-timing/finite-in x 0.0 1.0 1.0))
 
 (defn normalize-settings
   "m over default-settings: a :grid that isn't a positive number is
@@ -42,11 +36,11 @@
    number is nil (Off), and :starts? and :ends? are booleans."
   [m]
   (let [{:keys [grid amount starts? ends? record]} (merge default-settings m)]
-    {:grid (if (positive? grid) (double grid) :current)
+    {:grid (or (cue-timing/positive grid) :current)
      :amount (clamp-amount amount)
      :starts? (boolean starts?)
      :ends? (boolean ends?)
-     :record (when (positive? record) (double record))}))
+     :record (cue-timing/positive record)}))
 
 (defn resolve-grid
   "The grid in beats: :current is snap-value, whether or not snap is on."
