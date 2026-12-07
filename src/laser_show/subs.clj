@@ -1961,14 +1961,14 @@
             rows (step-grid/rows params)
             len (step-grid/length params)
             dialog (fx/sub-ctx context dialog-data :step-grid-editor)
-            [r s] (or (when (= target (:target dialog)) (:cursor dialog)) [0 0])]
+            cursor (or (when (= target (:target dialog)) (:cursor dialog)) [0 0])]
         {:id (:id fx)
          :params params
          :grid? (step-grid/grid? (:params fx))
          :rows (mapv (fn [ref] {:ref ref :text (grid-row-text names zone-map ref)}) rows)
          :lit (mapv set (:steps params))
          :length len
-         :cursor [(max 0 (min (dec (max 1 (count rows))) (long r))) (max 0 (min (dec (max 1 len)) (long s)))]
+         :cursor (step-grid/fit-cursor params cursor)
          :keyframes? (true? (get-in fx [:keyframe-modulator :enabled?]))
          :locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
          :lane-note (lane-note names zone-map rows)
