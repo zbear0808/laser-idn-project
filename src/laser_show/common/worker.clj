@@ -70,10 +70,20 @@
   "Shut executor down (nil: nothing to stop): it takes no new task, and
    the ones queued and running get timeout-ms to finish (a request queued
    before close! finds itself not current? and does nothing); past that,
-   (on-timeout) (the owner's warning) and the thread is interrupted."
+   (on-timeout) (the owner's warning) and the thread is interrupted.
+   Interrupting the calling thread, before or during the wait, ends the
+   wait at once: the worker's thread is interrupted, with no (on-timeout)
+   (it isn't a timeout), and stop! returns without throwing, the caller's
+   interrupt flag set again, so a release! still closes what it owns and
+   its caller still sees the interrupt."
   [^ExecutorService executor timeout-ms on-timeout]
   (when executor
     (.shutdown executor)
-    (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
+    (when-not (try
+                (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
+                (catch InterruptedException _
+                  (.shutdownNow executor)
+                  (.interrupt (Thread/currentThread))
+                  true))
       (on-timeout)
       (.shutdownNow executor))))
