@@ -10,6 +10,21 @@
   (doseq [bad [nil ##NaN ##Inf ##-Inf "128" 0.0 -40.0]]
     (is (nil? (ct/tempo bad)) (pr-str bad))))
 
+(deftest positive-is-a-finite-number-above-0-or-nil-test
+  (is (= 0.5 (ct/positive 0.5)))
+  (is (= 3.0 (ct/positive 3)) "a long, as a double")
+  (is (instance? Double (ct/positive 3)))
+  (doseq [bad [nil ##NaN ##Inf ##-Inf "3" 0 0.0 -0.0 -1.0]]
+    (is (nil? (ct/positive bad)) (pr-str bad))))
+
+(deftest finite-in-clamps-a-finite-number-or-gives-the-default-test
+  (is (= 0.25 (ct/finite-in 0.25 0.0 1.0 1.0)))
+  (is (= 1.0 (ct/finite-in 7 0.0 1.0 0.5)) "a long past the top: the top")
+  (is (= 0.0 (ct/finite-in -3.0 0.0 1.0 0.5)) "past the bottom: the bottom")
+  (is (= 9.0 (ct/finite-in ##NaN 0.0 1.0 9.0)) "the default is not clamped")
+  (doseq [bad [nil ##NaN ##Inf ##-Inf "0.5"]]
+    (is (= 0.5 (ct/finite-in bad 0.0 1.0 0.5)) (pr-str bad))))
+
 (defn- timeline-at [beats]
   {:timeline? true :accumulated-beats beats :accumulated-ms 0.0
    :phase-offset 0.0 :phase-offset-target 0.0 :last-frame-time 0})

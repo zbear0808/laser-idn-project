@@ -84,8 +84,8 @@
     :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in the zones"}
     :default :auto :modulatable? true}
    {:key :from :label "From" :type :ref :default :all}
-   {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default 1.0}
-   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default 0.0}
+   {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate zone-remap/pattern-defaults)}
+   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
     :labels (assoc source-words :clock "The beat") :default :clock}
    {:key :clock :label "Count from" :type :choice :choices [:cue :global]
@@ -102,8 +102,8 @@
   "The :zone-map-cycle effect's parameters (07 §8.2): it always counts the
    show's beats."
   [{:key :maps :label "Maps" :type :map-list :default [:map/left-right :map/odd-even]}
-   {:key :rate :label "Every" :type :float :min -8.0 :max 8.0 :default 0.25}
-   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default 0.0}
+   {:key :rate :label "Every" :type :float :min -8.0 :max 8.0 :default zone-remap/cycle-default-rate}
+   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
    {:key :path :label "Path" :type :choice :choices [:loop :bounce] :labels {:loop "Loop" :bounce "There and back"}
     :default :loop}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
@@ -181,8 +181,8 @@
 (defn- rate-text
   "How fast a pattern steps: \"1 a beat\", \"1 every 2 beats\", \"on each
    HIT\", \"2 on each Zone step\", \"still\"; a backwards one says so."
-  [{:keys [rate step-on]}]
-  (let [r (double (zone-remap/number-or rate 1.0))
+  [{:keys [step-on] :as params}]
+  (let [r (double (zone-remap/pattern-rate params))
         a (Math/abs r)
         step-on (or step-on :clock)]
     (cond
@@ -208,8 +208,8 @@
 (defn- cycle-rate-text
   "How long a Map cycle stays on each map: \"a bar each\", \"2 bars each\",
    \"a beat each\", \"2 beats each\", or \"one on each HIT\"."
-  [{:keys [rate step-on]}]
-  (let [r (Math/abs (double (zone-remap/number-or rate 0.25)))
+  [{:keys [step-on] :as params}]
+  (let [r (Math/abs (double (zone-remap/cycle-rate params)))
         beats (when (pos? r) (/ 1.0 r))]
     (cond
       (and step-on (not= :clock step-on)) (str "one on each " (get press-words step-on (name step-on)))
@@ -264,8 +264,8 @@
         ids (into [] (comp (filter known) (distinct)) (:maps params))
         n (count ids)]
     (when (pos? n)
-      (let [rate (zone-remap/number-or (:rate params) 0.25)
-            offset (zone-remap/number-or (:offset params) 0.0)
+      (let [rate (zone-remap/cycle-rate params)
+            offset (zone-remap/offset params)
             t (zone-remap/pattern-t (assoc params :clock :global :restart-on nil) {:beats {:global beats} :pulses pulses})]
         (nth ids (zone-remap/ring-index (zone-remap/step-index offset rate t) n (:path params)))))))
 
@@ -354,12 +354,6 @@
 (defn- laser-count [n]
   (str n (if (= 1 n) " laser" " lasers")))
 
-(defn- and-list [xs]
-  (case (count xs)
-    0 "nothing"
-    1 (first xs)
-    (str (str/join ", " (butlast xs)) " and " (last xs))))
-
 (defn- entry-text
   "One entry of a place [projector region]: a laser, or a half of one; with
    one laser, \"its left half\"."
@@ -386,8 +380,9 @@
         l (zone-remap/lane refs #(known-ref? state %) e)
         place (fn [ref] (targets/ref-name names ref))
         reaches (fn [ref]
-                  (and-list (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
-                                  (rig/resolve-ref routing ref))))
+                  (let [entries (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
+                                      (rig/resolve-ref routing ref))]
+                    (if (seq entries) (u/and-list entries) "nothing")))
         nowhere? #(targets/goes-nowhere? routing %)
         first-reaching (first (remove nowhere? l))]
     (cond
@@ -398,7 +393,7 @@
       (str "This rig (" (laser-count n) "): "
            (if one?
              "its left half, then its right half"
-             (str (and-list (mapv #(rig/projector-name state %) e)) ", left to right"))
+             (str (u/and-list (mapv #(rig/projector-name state %) e)) ", left to right"))
            ".")
       :else
       (str "This rig (" (laser-count n)

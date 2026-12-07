@@ -908,10 +908,9 @@
   (some->> (cue-timing/tempo bpm) (format "%.2f")))
 
 (defn- import-length-text [ms]
-  (when-let [ms (cue-timing/finite ms)]
-    (when (pos? (double ms))
-      (let [s (long (Math/round (/ (double ms) 1000.0)))]
-        (format "%d:%02d" (quot s 60) (rem s 60))))))
+  (when-let [ms (cue-timing/positive ms)]
+    (let [s (long (Math/round (/ (double ms) 1000.0)))]
+      (format "%d:%02d" (quot s 60) (rem s 60)))))
 
 (defn- import-sync
   "The Sync column for a resolved row: {:text :refused?}."
@@ -3261,15 +3260,14 @@
   (when-let [show (fx/sub-ctx context show-cue id)]
     (let [locked (cue-timing/tempo (:timeline/tempo-bpm show))
           global (fx/sub-ctx context bpm)
-          artist (get-in show [:show/info :artist])
-          start (:timeline/tc-start show)]
+          artist (get-in show [:show/info :artist])]
       {:show-id id
        :title (or (fx/sub-ctx context show-title id) "Untitled")
        :artist (when (and (string? artist) (not (str/blank? artist))) artist)
-       :length (max 0.0 (double (or (model/effective-length show) 0.0)))
+       :length (shows/length-beats show)
        :bpm (or locked global)
        :approx? (nil? locked)
-       :tc-start (or (cue-timing/finite start) 0.0)
+       :tc-start (shows/tc-start show)
        :fps (tc/cue-fps show)
        :loop? (some? (model/loop-of show))})))
 

@@ -256,9 +256,7 @@
    gives default-detail-height."
   ^double [h]
   (let [[lo hi] detail-height-bounds]
-    (if-let [h (cue-timing/finite h)]
-      (clamp h lo hi)
-      default-detail-height)))
+    (cue-timing/finite-in h (double lo) (double hi) default-detail-height)))
 
 (defn detail-drag-height
   "Detail panel height while its top edge is dragged: the height at the press
@@ -421,8 +419,8 @@
         s (double (or (model/clip-start item) 0.0))
         e (double (or (model/clip-end item) s))
         origin (- s (double (or (:timeline/offset item) 0.0)))
-        pts (vec (keep (fn [[b v]] (when (and (cue-timing/finite b) (cue-timing/finite v)) [(+ origin (double b)) (double v)]))
-                       (:points item)))
+        pts (into [] (comp (filter model/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
+                  (:points item))
         value-at (fn [beat]
                    (let [beat (double beat)]
                      (cond

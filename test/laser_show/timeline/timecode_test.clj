@@ -17,7 +17,12 @@
     (is (= {:seconds 15.0 :approx? true} (tc/show-seconds {} 32.0 128.0))))
   (testing "a locked tempo of ##Inf, 0 or text is no lock (cue-timing/tempo): the global BPM, approximate"
     (doseq [bad [##Inf 0.0 "120"]]
-      (is (= {:seconds 15.0 :approx? true} (tc/show-seconds {:timeline/tempo-bpm bad} 32.0 128.0)) (pr-str bad)))))
+      (is (= {:seconds 15.0 :approx? true} (tc/show-seconds {:timeline/tempo-bpm bad} 32.0 128.0)) (pr-str bad))))
+  (testing "a tc-start that isn't a finite number counts from 0"
+    (doseq [bad [##NaN ##Inf "3600"]]
+      (is (= {:seconds 5.0 :approx? false}
+             (tc/show-seconds {:timeline/tc-start bad :timeline/tempo-bpm 120.0} 10.0 140.0))
+          (pr-str bad)))))
 
 (deftest drop-frame-roundtrip-test
   (doseq [frame (range 0 (* 11 60 30) 7)]

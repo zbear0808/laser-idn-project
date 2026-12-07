@@ -11,6 +11,7 @@
    The owner keeps its lock, its executor constructor, its log text and what
    its release closes; the fns that change the runtime are called under the
    owner's lock."
+  (:require [laser-show.common.timing :as timing])
   (:import [java.util.concurrent ExecutorService ThreadFactory TimeUnit]))
 
 (defn daemon-thread
@@ -33,9 +34,9 @@
    gamepad poll thread does), and is set again after it. Unlike
    streaming-engine's join-within, which ends at an interrupt."
   [^Thread thread ms]
-  (let [deadline (+ (System/nanoTime) (* 1000000 (long ms)))]
+  (let [deadline (+ (System/nanoTime) (timing/ms->nanos (long ms)))]
     (loop [interrupted? (Thread/interrupted)]
-      (let [left-ms (quot (- deadline (System/nanoTime)) 1000000)]
+      (let [left-ms (timing/nanos->ms (- deadline (System/nanoTime)))]
         (if (and (pos? left-ms) (.isAlive thread))
           (recur (boolean (or (try (.join thread (long left-ms)) false
                                    (catch InterruptedException _ true))
