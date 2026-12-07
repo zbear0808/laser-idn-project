@@ -9,14 +9,14 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.state.templates :as templates]))
+            [laser-show.test-support.starter :as starter]))
 
 (defn- fresh
   "A new show, its starter cues, saved, at 120 BPM and playing."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-effects)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-effects)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:playback :playing?] true)
       (history/mark-clean)))

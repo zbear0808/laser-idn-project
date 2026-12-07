@@ -1,21 +1,21 @@
-(ns laser-show.state.templates-test
+(ns laser-show.test-support.starter-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.frame-service :as fs]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]))
 
 (deftest starter-vibes-name-starter-cues-test
-  (let [cues (templates/create-starter-cue-chains)
-        {:keys [order next-id settings] :as vibes} (templates/create-starter-vibes)
+  (let [cues (starter/create-starter-cue-chains)
+        {:keys [order next-id settings] :as vibes} (starter/create-starter-vibes)
         named (fn [vibe] (concat (get-in vibe [:hit :cells]) (get-in vibe [:accent :cells])
                                  [(get-in vibe [:flash :cue])] (some-> (:bed vibe) vector)))
         state (-> (domains/build-initial-state)
-                  (templates/apply-starter-cue-chains)
-                  (templates/apply-starter-vibes))]
+                  (starter/apply-starter-cue-chains)
+                  (starter/apply-starter-vibes))]
     (is (= [:vibe-1 :vibe-2] order))
     (is (= (set order) (set (keys (:library vibes)))))
     (is (every? #(= % (get-in vibes [:library % :id])) order))
@@ -30,8 +30,8 @@
         (is (= (vec (distinct cells)) (library/playable-cells state vibe cells)) (:name vibe))))
     (testing "applied only while there are no vibes, keeping the settings"
       (let [mine (assoc-in (domains/build-initial-state) [:config :vibes :library] {:mine {:id :mine}})]
-        (is (identical? mine (templates/apply-starter-vibes mine))))
-      (is (= 99 (get-in (templates/apply-starter-vibes
+        (is (identical? mine (starter/apply-starter-vibes mine))))
+      (is (= 99 (get-in (starter/apply-starter-vibes
                          (assoc-in (domains/build-initial-state) [:config :vibes :settings :quick-tap-ms] 99))
                         [:config :vibes :settings :quick-tap-ms]))))))
 
@@ -43,7 +43,7 @@
   {:type :macro :active? true :slot :slider-1 :min 0.0 :max 1.0 :default 1.0})
 
 (deftest starter-effects-test
-  (let [fresh (templates/apply-starter-effects (domains/build-initial-state))
+  (let [fresh (starter/apply-starter-effects (domains/build-initial-state))
         master (get-in fresh [:chains :effect-chains [0 3]])]
     (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "one cell, at [0 3]")
     (is (= ["Master" true] ((juxt :name :active?) master)) "on")
@@ -53,11 +53,11 @@
     (is (= [0 3] (faders/master-at fresh)))
     (testing "applied only while the effects grid is empty: a project's own cells stay as they are"
       (let [mine (assoc-in (domains/build-initial-state) [:chains :effect-chains [2 2]] {:items []})]
-        (is (identical? mine (templates/apply-starter-effects mine)))))))
+        (is (identical? mine (starter/apply-starter-effects mine)))))))
 
 (def ^:private cues
   "The starter cues, in a colour (white would hide a hue shift)."
-  (update-vals (templates/create-starter-cue-chains)
+  (update-vals (starter/create-starter-cue-chains)
                (fn [cue] (update cue :items (partial mapv #(update % :params merge {:red 1.0 :green 0.4 :blue 0.1}))))))
 
 (def ^:private ctx
@@ -107,14 +107,14 @@
       (is (= plain (render (faders/master-cell) {[:midi 0 1] 0.2 [:macro :slider-2] 0.0}))
           "nor does a control's own key, or the other fader")))
   (testing "through the render context the show clock makes from a new project's state"
-    (let [base (-> (domains/build-initial-state) (templates/apply-starter-cue-chains))
+    (let [base (-> (domains/build-initial-state) (starter/apply-starter-cue-chains))
           frames (fn [state]
                    (let [rctx (fs/render-context state {} (show-time/global-clock))]
                      [(get-in rctx [:global-effects :effects])
                       (into {} (for [[pos cue] (get-in state [:chains :cue-chains])]
                                  [pos (fs/generate-frames-by-zone cue ctx rctx)]))]))
           [none plain] (frames base)
-          [effects mastered] (frames (templates/apply-starter-effects base))]
+          [effects mastered] (frames (starter/apply-starter-effects base))]
       (is (nil? none))
       (is (= [:intensity] (mapv :effect-id effects)) "the Master is on")
       (is (< (max-diff plain mastered) 1e-9)))))
@@ -144,7 +144,7 @@
 
 (deftest starter-cues-inherit-test
   (testing "zones plan Z4: the starter cues set no target, so each follows its column and the show, then All"
-    (let [cues (templates/create-starter-cue-chains)]
+    (let [cues (starter/create-starter-cue-chains)]
       (is (= 8 (count cues)))
       (is (not-any? #(contains? % :destination-zone) (vals cues)) "no old destination")
       (is (not-any? #(contains? % :target) (vals cues)))

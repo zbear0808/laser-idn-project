@@ -34,7 +34,7 @@
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
@@ -83,8 +83,8 @@
 
 (defn- world-state []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       ;; A show of its own, so the clock's timecode reports apply (reactivity plan 15)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000f022d")

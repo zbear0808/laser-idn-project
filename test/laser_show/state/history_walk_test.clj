@@ -31,7 +31,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom UUID]))
 
@@ -66,8 +66,8 @@
 
 (defn- world-state []
   (let [s (-> (domains/build-initial-state)
-              (templates/apply-starter-cue-chains)
-              (templates/apply-starter-vibes)
+              (starter/apply-starter-cue-chains)
+              (starter/apply-starter-vibes)
               (assoc-in [:timing :bpm] 120.0)
               (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000fa11d")
               (assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :port 7255 :enabled? true

@@ -16,7 +16,9 @@
   (:require [clojure.java.io :as io]
             [laser-show.app :as app]
             [laser-show.common.timing :as timing]
-            [laser-show.events.core :as events])
+            [laser-show.events.core :as events]
+            [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent])
   (:import [ch.qos.logback.classic LoggerContext]
            [ch.qos.logback.core.joran.util ConfigurationWatchListUtil]
            [java.nio.file Files]
@@ -37,6 +39,7 @@
   (let [dir (.toFile (Files/createTempDirectory "laser-show-jar-smoke" (make-array FileAttribute 0)))]
     (System/setProperty "laser-show.rig-file" (str (io/file dir "rig.edn")))
     (System/setProperty "laser-show.addons-dir" (str (io/file dir "addons")))
+    (System/setProperty "laser-show.recent-file" (str (io/file dir "recent.edn")))
     dir))
 
 (defn- on-fx-thread
@@ -81,8 +84,23 @@
       (throw (ex-info (str "Logback's configuration isn't logback.xml: " config) {})))
     config))
 
+(defn- check-default-show!
+  "Throw unless the default show is read from inside the jar (a jar: URL)
+   and is the show start-test! mounted with no state given. Returns its URL."
+  []
+  (let [url (io/resource (str persistent/default-show-resource "content.edn"))]
+    (when-not (= "jar" (some-> ^java.net.URL url .getProtocol))
+      (throw (ex-info (str "The default show isn't read from the jar: " url) {})))
+    (when-not @persistent/default-show
+      (throw (ex-info "The default show in the jar doesn't read" {})))
+    (when-not (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains])
+                 (get-in (state/get-raw-state) [:chains :cue-chains]))
+      (throw (ex-info "The app didn't start on the default show" {})))
+    url))
+
 (defn- smoke!
-  "0 when the app started from the jar and logs through logback, else 1."
+  "0 when the app started from the jar on the default show read from it,
+   and logs through logback, else 1."
   []
   (let [dir (isolate!)]
     (try
@@ -90,8 +108,10 @@
       (wait-for-main-window!)
       (when-not (app/test-mode?)
         (throw (ex-info "start-test! didn't leave the app in test mode" {})))
-      (let [config (check-logging!)]
+      (let [config (check-logging!)
+            show (check-default-show!)]
         (println "Jar smoke: the main window showed, and the app logs through logback, from" (str config))
+        (println "  It started on the default show, from" (str show))
         (println "  The rig file and the add-ons folder were in" (str dir)))
       0
       (catch Throwable t

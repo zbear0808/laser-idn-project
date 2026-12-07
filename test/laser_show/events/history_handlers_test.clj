@@ -4,7 +4,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.core :as events]
@@ -554,7 +554,7 @@
     (testing "a move takes the whole stored tree, its ids and the vibe that names it, in one step"
       (let [fx #(get-in % [:config :vibes :library :vibe-1 :fx])
             s0 (-> (clean-state)
-                   (templates/apply-starter-vibes)
+                   (starter/apply-starter-vibes)
                    (assoc-in [:chains :effect-chains [2 1]] tree)
                    (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1]])
                    (history/mark-clean))

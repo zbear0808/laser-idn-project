@@ -8,7 +8,7 @@
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]
@@ -23,8 +23,8 @@
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)))
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)))
 
 (deftest playable-cells-skips-empty-and-chasing-test
   (let [state (-> (starter)

@@ -24,7 +24,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.test-support.rigs :as rigs]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
@@ -58,7 +58,7 @@
         st (-> (domains/build-initial-state)
                (merge (select-keys rig [:projectors]))
                (update :zone-groups merge (:zone-groups rig))
-               templates/apply-starter-cue-chains templates/apply-starter-vibes templates/apply-starter-effects
+               starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
