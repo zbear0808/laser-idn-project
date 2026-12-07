@@ -59,3 +59,31 @@ Branch `helper-reuse/views`, forked from `helper-reuse/integration` at 83cb49c2.
 - **Lane A:** `curve_canvas.clj` no longer calls `curves/clamp`. Nothing in `src test dev` calls it now, so it can be deleted.
 - **Lane C:** `events.helpers/finite-number?` copies `cue-timing/finite` (review 04 B1). `subs.clj:1894` `and-words` and `subs.clj:2768` copy `u/and-list` and `u/cell-label`, and so does `events/handlers/input.clj:404`.
 - **Lane B:** `backend/streaming_engine.clj:645` copies `id-text`, and `vibes/library.clj:475` and `:564` copy `cell-label` and `and-list`. Everything outside views can't require `views.components.text`, so each one goes to `u/` or stays where it is.
+
+## Fix round (merged review D, `/tmp/util-audit/merged-review-D.md`)
+
+I merged `helper-reuse/integration` (cde88706) into this branch at 0587a030 with `--no-ff`. There were no conflicts.
+
+| Commit | What |
+|---|---|
+| 0587a030 | merge of `helper-reuse/integration` |
+| 3458dc8e | fix #1: `beat-lines` gives no lines for a rate whose bar (4 × rate) a long can't hold. It reduces the offset mod the bar first, which keeps every residue, so a value that drew lines before draws the same ones |
+| 6604426e | #2, #5: a test of the modulator slider with NaN and Inf for `:int` and `:float` params. The docstring now names the fallback chain: the finite value, then `:default`, then 0.0 |
+| 71362e9e | #3: `status-dot-test` checks the fill for every status the callers send. The colours stay as they are now (the owner's call) |
+| 1007b494 | #4, #6, #7: `whole-long` takes \|x\| < 2^63. The rotate handle and the keyframe zone segments use prebuilt colours (`cc/ve-handle*`, `cc/kf-zone-*`); a one-off probe found all 8 equal to the colours they replaced. The empty OSC section header, the stacked blank lines and `unknown`'s private docstring are gone |
+| 16463b93 | the fix round's `tc-start`: the Shows table shows a muted "—" for a nil `:tc-start-s`. The ruler takes `(shows/tc-start cue)`; `layout/time-ticks` reads nil as 0. The inspector reads `(or (shows/tc-start cue) 0.0)` |
+
+### Tests, red first
+
+- **#1:** `step-grid-test`. `{:rate 3e18}`, `{:rate 5e18 :offset 0}` and `{:rate 1.0 :offset -2^63}` threw "long overflow". Green after. An offset a bar further on draws the same lines.
+- **#2:** `modulator-param-control-test`. On the old `number?` guard, NaN and Inf reached the slider and field as `[NaN "NaN"]` and `[Inf "Infinity"]`, an `:int` param gave "0" for NaN, and threw "Value out of range for long" for ±Inf. Green on the current code.
+- **tc-start:** `inspector-test`: a text `:timeline/tc-start` threw a ClassCastException. `show-table-test`: a nil start showed 00:00:00:00. Green after.
+- **New tests with no red run:** `text-test` (2^63 isn't whole, -2^63 is) and `status-dot-test`.
+- **Unit:** every `laser-show.views.*` and `laser-show.css.*` namespace: 150 tests, green.
+- **TestFX, headless:** all green. Namespaces: `calibration-editor`, `modulator-editor`, `settings`, `rig-report`, `zones`, `rig-strip`, `timeline-editor`, `shows-tab`, `timeline-record`, `step-grid`.
+- **Checks:** kondo on `src test` gives 0 errors and 0 warnings. The reflection check passes.
+
+### Still the owner's
+
+- **Settings dot colours** (#3): the test pins today's theme colours.
+- **The `:int` slider and spinner casts:** a finite saved value past the long range still throws in the `:int` slider's text and the `:int` spinner's bounds (see "Found, not fixed").
