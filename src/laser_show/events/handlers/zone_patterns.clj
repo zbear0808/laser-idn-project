@@ -7,7 +7,7 @@
 
    A cue keeps its patterns in :zone-patterns, a chain of one in v1, so the
    pattern window edits it with the chain, modulator and keyframe events on
-   the :cue-zone-patterns domain (chain/helpers' chain-config).
+   the :cue-zone-patterns domain (chain-paths/chain-config).
 
    A pad's press is a performer's: it reads the show clock (the
    :show-clock/read effect hands it the beats), then switches the style of
