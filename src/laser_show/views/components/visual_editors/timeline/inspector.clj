@@ -362,7 +362,7 @@
       :id "timeline-summary"
       :text (str (count clips) " clips · "
                  (when (pos? take-count) (str take-count (if (= 1 take-count) " take · " " takes · ")))
-                 (if enabled? "loops" (str "stops at beat " (format "%.2f" (double length)))))
+                 (if (model/loop-of cue) "loops" (str "stops at beat " (format "%.2f" (double length)))))
       :style-class "tl-field-value"}
      {:fx/type :grid-pane
       :hgap 8 :vgap 6

@@ -226,13 +226,12 @@
   (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
 
 (defn- wrap-into-loop
-  "Wrap beats into an enabled loop region [start, start + duration)."
-  [beats {:keys [enabled? start duration]}]
-  (let [beats (double beats)
-        start (double (or start 0.0))
-        duration (double (or duration 0.0))]
-    (if (and enabled? (pos? duration) (>= beats (+ start duration)))
-      (+ start (mod (- beats start) duration))
+  "Wrap beats into cue's loop [start, end) while it is on (model/loop-of)."
+  ^double [beats cue]
+  (let [beats (double beats)]
+    (if-let [[s e] (model/loop-of cue)]
+      (let [s (double s) e (double e)]
+        (if (>= beats e) (+ s (mod (- beats s) (- e s))) beats))
       beats)))
 
 (defn- apply-item-effects
@@ -491,7 +490,7 @@
         rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
     (if-let [index (:index replay)]
       (let [beat (:effective-beats timing-ctx)
-            window (wrap-into-loop beat (:loop cue-chain))]
+            window (wrap-into-loop beat cue-chain)]
         (if (replay/dark? index window)
           {:ctx ctx :render-ctx (assoc rc :dark? true)}
           (let [own (replay/pulses-at index beat {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
@@ -616,9 +615,8 @@
                    playing))
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
-         timing-ctx (if-let [loop-config (:loop cue-chain)]
-                      (assoc timing-ctx :window-beats
-                             (wrap-into-loop (:effective-beats timing-ctx 0.0) loop-config))
+         timing-ctx (if (:loop cue-chain)
+                      (assoc timing-ctx :window-beats (wrap-into-loop (:effective-beats timing-ctx 0.0) cue-chain))
                       timing-ctx)
          timeline? (cue-chains/timeline-cue? cue-chain)
          item-zone-maps (u/keepv

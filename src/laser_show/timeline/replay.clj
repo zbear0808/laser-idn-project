@@ -134,11 +134,6 @@
   (let [os (double-array (sort origins))]
     {:starts os :ends os :wrap-ends (double-array (repeat (alength os) Double/NaN)) :holds []}))
 
-(defn- loop-span [cue]
-  (let [{:keys [enabled? start duration]} (:loop cue)]
-    (when (and enabled? (number? start) (number? duration) (pos? (double duration)))
-      [(double start) (+ (double start) (double duration))])))
-
 (def fader-slots
   "The slots an :automation item can automate, and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
@@ -182,7 +177,7 @@
    effects/point-effects and without a Master again, so an edit that put a
    zone pattern or a Master in one plays its other point effects only."
   [cue playing]
-  (let [lp (loop-span cue)
+  (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
         origins (keep cue-origin playing)
         presses (cond-> (into {} (map (fn [[role items]] [role (role-index items lp)])) by-role)
@@ -299,7 +294,7 @@
       {}
       (let [beat (double beat)
             ms-per-beat (/ 60000.0 (double bpm))
-            lp (when wrapped? (loop-span {:loop loop}))
+            lp (when wrapped? (model/loop-of {:loop loop}))
             v (reduce-kv (fn [acc source idx]
                            (if-let [s (source-view source idx beat ms-per-beat lp)]
                              (assoc acc source s)
