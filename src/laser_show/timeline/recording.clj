@@ -1564,7 +1564,8 @@
                           (sp-carry (:acc prev))
                           (carry-of session))
                   c (get-in cache [:passes n])
-                  c (or (when (and c (= carry (:carry c)) (== (double (:start info)) (double (:start c)))
+                  ;; Double/compare, as == never matches a NaN start, which would fold the pass again every tick
+                  c (or (when (and c (= carry (:carry c)) (zero? (Double/compare (double (:start info)) (double (:start c))))
                                    (identical? (:offsets info) (:offsets c)))
                           (sp-advance c (:stamps info) log limit))
                         (sp-fold carry info log limit))
