@@ -91,7 +91,7 @@
 (defn- clamp-position
   "Clamp a position to valid range [0.0, 1.0]."
   ^double [^double pos]
-  (max 0.0 (min 1.0 pos)))
+  (Math/clamp pos 0.0 1.0))
 
 (defn- keyframe-index?
   "Is idx one of keyframe-mod's keyframes: an integer in range (not nil, a

@@ -161,7 +161,7 @@
   [event]
   (let [c (:color event)]
     (when (and (vector? c) (= 3 (count c)) (every? h/finite-number? c))
-      (mapv #(max 0.0 (min 1.0 (double %))) c))))
+      (mapv #(Math/clamp (double %) 0.0 1.0) c))))
 
 (defn write-color
   "state with the item at path (a path under config's :items-path) given
