@@ -1,6 +1,6 @@
 # ILDAWave add-on: phases
 
-**Status:** In progress (answered 2026-12-06). Each phase's Status gets its commits as it's built.
+**Status:** Done (2026-12-06). Each phase's Status gets its commits as it's built.
 
 Paths as in `00-overview.md`. Work in `ADDON/` happens on branches `ildawave-addon/p<n>` of the add-on's repo; P5's host part on `ildawave-addon/p5` here. Each phase runs its own tests on every commit (`clojure -M:dev:test -n <ns>`), and the whole add-on suite once at its end (it is small, loopback only).
 

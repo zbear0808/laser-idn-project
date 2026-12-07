@@ -14,6 +14,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H8 · Beat alignment with Link](#h8--beat-alignment-with-a-real-link-session-p2) | Carabiner and a Link peer such as Live | ☐ |
 | P2 | [H9 · CDJs and a rekordbox stick](#h9--cdjs-and-a-rekordbox-stick-p2) | A rekordbox 7 stick, CDJs on a switch (a CDJ-3000 and an older player if possible) | ☐ |
 | P2 | [H12 · A USB DAC through an add-on](#h12--a-usb-dac-through-an-add-on-p2) | A device-paced USB DAC, its add-on jar (built in its own repo) and a projector; each OS the add-on supports | ☐ |
+| P2 | [H13 · An ILDAWaveX16 over ILW](#h13--an-ildawavex16-over-ilw-p2) | An ILDAWaveX16 V2 (firmware 0.2.0) on Ethernet and Wi-Fi, a projector, the ILDAWave add-on jar | ☐ |
 | P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
 | P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
@@ -106,6 +107,23 @@ The add-on's driver has a qualified id, `:transport :usb` and `:platforms` for t
 7. Quitting is clean: no stuck `output-close-*` thread in a thread dump.
 
 **If not:** `backend/streaming_engine.clj` (`:ready?` and reopen), `output/addons.clj` (loading) and `output/discovery.clj` (Scan).
+
+## H13 · An ILDAWaveX16 over ILW (P2)
+
+**Why:** the ILDAWave add-on ([laser-show-ildawave-addon](https://github.com/zbear0808/laser-show-ildawave-addon)) has run only against a fake board that follows the firmware's source, and from the app in test mode on loopback. ILW never replies, so the driver keeps the board's buffer filled from an estimate, and nothing has measured how that holds against a real board's clock. Built from `plans/2026-12-06-ildawave-addon/00-overview.md@5a92ca03`; the contract is the add-on's `docs/ilw-contract.md`.
+
+With the jar installed, at low power, with a beam stop:
+
+1. Scan lists the board's ILW output ("ILDAWaveX16 AABBCC"), next to its IDN card; turn on the ILW one only. It streams at 25 k and 30 k pts/s, in 8-bit and 16-bit colour.
+2. +x is right and +y is up, with the board's mirror settings off.
+3. Dark (BLACKOUT, an empty cue) goes dark at once; the scanners move to the centre without a jump.
+4. Stop on the board's web page while the show runs: the beam stays dark and the card says "The board isn't taking points…" within about 4 s; Stop and Stream in Laser Show resumes.
+5. Rebooting the board while streaming: output comes back by itself within about 5 s of the board being on the network.
+6. A projector at 30 k against a board limit of 25 k (the board's Scanner rating): the card says "Scan rate lowered to 25000"; no cut lines, and `stream_ilw_dropped` stays 0.
+7. **Clock drift:** one hour of unbroken lit output at 30 k. Note any flicker (an underrun), and the delay against a beat, at the start and the end. The add-on's `docs/ilw-contract.md` E estimates (*unverified*) underruns after about 20 minutes if the board's crystal runs 50 ppm fast.
+8. Wi-Fi: steps 1 and 7 at 8-bit and 64 points a packet.
+
+**If not:** the add-on's `ildawave.ilw.driver` (pacing and the stream cursor), `ildawave.ilw.board-api` (the warnings), and the firmware drafts in the ILDAWave fork's `docs/issue-drafts/ilw/` (branch `ilw/issue-drafts`): 3 is the fix for drift.
 
 ## H2 · Windowed cell drag test (P2)
 

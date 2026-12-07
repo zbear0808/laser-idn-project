@@ -1,6 +1,6 @@
 # ILW v1 as the board reads it, and what the add-on sends
 
-**Status:** In progress (answered 2026-12-06)   **Last verified against:** `3a4b5257` (host); ILDAWaveX16V2 `c545ef3` (firmware 0.2.0)
+**Status:** Done (2026-12-06)   **Last verified against:** `3a4b5257` (host); ILDAWaveX16V2 `c545ef3` (firmware 0.2.0)
 
 The frozen contract for the ILDAWave add-on (`00-overview.md`). Part A is the firmware's behaviour, read from its source: it is an outside fact, so a test that disagrees with it changes the add-on, never this part. Part B is what the add-on promises to send. Part C is the pin.
 
