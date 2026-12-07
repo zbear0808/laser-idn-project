@@ -91,10 +91,10 @@
 (defn show-seconds
   "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's
    tempo. Without a locked tempo (:timeline/tempo-bpm) it's an estimate at
-   the current global BPM, so :approx? is true."
+   global-bpm, so :approx? is true."
   [cue beats global-bpm]
   (let [locked (:timeline/tempo-bpm cue)
-        bpm (or locked global-bpm 120.0)]
+        bpm (or locked global-bpm)]
     {:seconds (+ (double (or (:timeline/tc-start cue) 0.0)) (beats->seconds beats bpm))
      :approx? (nil? locked)}))
 

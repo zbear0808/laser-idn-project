@@ -44,7 +44,6 @@
    changed."
   [^HBox box snapshot {:keys [show-id length bpm approx? tc-start fps loop?]}]
   (let [pos (double (or (show-time/cue-beats snapshot (shows/play-key show-id)) 0.0))
-        bpm (if (and (number? bpm) (pos? bpm)) bpm 120.0)
         elapsed-s (tc/beats->seconds pos bpm)
         children (.getChildren box)
         ^Slider slider (.get children 1)]

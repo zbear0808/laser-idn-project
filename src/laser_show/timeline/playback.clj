@@ -198,14 +198,13 @@
    track time of show beat 0, and latency-ms ([:config :djlink
    :latency-ms]) plays the show that much ahead (RK-10):
      beat = (pos-ms + latency-ms − anchor-ms) × bpm / 60000
-   bpm the show's locked tempo, else global-bpm (120 without). nil without
-   a position."
-  ([cue pos-ms latency-ms] (djlink-beat cue pos-ms latency-ms nil))
-  ([cue pos-ms latency-ms global-bpm]
-   (when (some? pos-ms)
-     (let [ms (- (+ (double pos-ms) (double (or latency-ms 0.0)))
-                 (double (or (:show/anchor-ms cue) 0.0)))]
-       (* ms (/ (double (or (cue-bpm cue global-bpm) 120.0)) 60000.0))))))
+   bpm the show's locked tempo, else global-bpm (cue-bpm). nil without a
+   position."
+  [cue pos-ms latency-ms global-bpm]
+  (when (some? pos-ms)
+    (let [ms (- (+ (double pos-ms) (double (or latency-ms 0.0)))
+                (double (or (:show/anchor-ms cue) 0.0)))]
+      (* ms (/ (double (cue-bpm cue global-bpm)) 60000.0)))))
 
 (defn djlink-position
   "Where the deck driving the lasers is in its track at now-ns, in ms, when

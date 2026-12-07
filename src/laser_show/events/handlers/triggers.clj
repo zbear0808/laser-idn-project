@@ -11,8 +11,7 @@
    A press keeps what it played as its key's activation, for every source:
    [:trigger-runtime :activations], by the key as bindings/lookup-key names
    it (MIDI {:source :channel :note}, OSC, gamepad and keyboard {:source
-   :id}). The
-   key's release ends that, whatever the key is bound to by then, and a
+   :id}). The key's release ends that, whatever the key is bound to by then, and a
    release with none (a learn caught the press, it played nothing, or it
    was retired) ends nothing. A source that can't send its releases any
    more retires its keys' activations (:trigger/retire): a MIDI input

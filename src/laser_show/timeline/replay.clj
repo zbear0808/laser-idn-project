@@ -134,11 +134,6 @@
   (let [os (double-array (sort origins))]
     {:starts os :ends os :wrap-ends (double-array (repeat (alength os) Double/NaN)) :holds []}))
 
-(defn- loop-span [cue]
-  (let [{:keys [enabled? start duration]} (:loop cue)]
-    (when (and enabled? (number? start) (number? duration) (pos? (double duration)))
-      [(double start) (+ (double start) (double duration))])))
-
 (def fader-slots
   "The slots an :automation item can automate, and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
@@ -151,7 +146,7 @@
   [p]
   (and (sequential? p)
        (let [[b v] p]
-         (and (number? b) (number? v) (Double/isFinite (double b)) (Double/isFinite (double v))))))
+         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
 (defn- automation-index
   "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
@@ -182,7 +177,7 @@
    effects/point-effects and without a Master again, so an edit that put a
    zone pattern or a Master in one plays its other point effects only."
   [cue playing]
-  (let [lp (loop-span cue)
+  (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
         origins (keep cue-origin playing)
         presses (cond-> (into {} (map (fn [[role items]] [role (role-index items lp)])) by-role)
@@ -298,8 +293,8 @@
     (if (empty? presses)
       {}
       (let [beat (double beat)
-            ms-per-beat (/ 60000.0 (double (or bpm 120.0)))
-            lp (when wrapped? (loop-span {:loop loop}))
+            ms-per-beat (/ 60000.0 (double bpm))
+            lp (when wrapped? (model/loop-of {:loop loop}))
             v (reduce-kv (fn [acc source idx]
                            (if-let [s (source-view source idx beat ms-per-beat lp)]
                              (assoc acc source s)
@@ -346,7 +341,7 @@
   (let [o (double offset)]
     (if (zero? o)
       timing-ctx
-      (let [ms (* o (/ 60000.0 (double (or (:bpm timing-ctx) 120.0))))]
+      (let [ms (* o (/ 60000.0 (double (:bpm timing-ctx))))]
         (assoc timing-ctx
                :accumulated-beats (+ (double (or (:accumulated-beats timing-ctx) 0.0)) o)
                :effective-beats (+ (double (or (:effective-beats timing-ctx) 0.0)) o)

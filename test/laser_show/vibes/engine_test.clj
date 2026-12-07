@@ -43,6 +43,16 @@
 
 (def ^:private pool-1 #{[0 0] [1 0] [2 0] [3 0]})
 
+(deftest a-bad-bpm-times-the-phrase-gap-at-the-default-test
+  (doseq [bad [##NaN ##Inf "60" nil]]
+    (let [armed (-> (starter)
+                    (assoc-in [:timing :bpm] bad)
+                    (update :vibe-runtime merge {:current :vibe-1 :entered-at 0 :rotation :armed :auto? true
+                                                 :last-hit-at 10000}))
+          at (fn [t] (rt (:state (engine/advance armed {:reason :gap :from :vibe-1 :input-time t})) :current))]
+      (is (= :vibe-1 (at 10900)) (pr-str bad))
+      (is (= :vibe-2 (at 11000)) (str (pr-str bad) ": two beats at domains/default-bpm, 1 s")))))
+
 
 ;; The table, rows 1-12
 
