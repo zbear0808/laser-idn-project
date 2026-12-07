@@ -590,18 +590,11 @@
    stuck-send-ms, so a Stop that waited for the send would fail it."
   (+ engine/STOP_JOIN_MS engine/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
 
-;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml); it failed
-;; there in all 3 runs that got to it (2026-11-23 and 11-24) and passes on
-;; Windows, Linux and locally. Send 5 blocks for 3 s, and the card says
-;; "Driver not responding" only from STUCK_MS (1 s) into it until it returns
-;; (output-runtime/stuck?, published every 250 ms): about 2 s. After the text
-;; shows, assert-fits! and tooltip-of take several ui/sync-fx! each; on the
-;; slow runner that is more than what is left of the 2 s, so the tooltip is
-;; read once the card says "Streaming · … fps" again. Once Stop's 2.5 s
-;; bound, which includes the robot's click and the polling, was missed by
-;; 6 ms too. With the JVM at background priority (`taskpolicy -b`) it fails
-;; locally too: the card's text, its tooltip and Stop's bound.
-(deftest ^:os-specific ^:flaky-mac not-responding-driver-shows-on-card-test
+;; The card says "Driver not responding" from STUCK_MS into the stuck send
+;; until it returns, so the send outlasts every read of the card; with a
+;; 3 s send the macOS CI runner and `taskpolicy -b` read the tooltip after
+;; it had ended.
+(deftest ^:os-specific not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)
         stuck-since (promise)
         rec (rd/recording-driver {:id :test/stuck
