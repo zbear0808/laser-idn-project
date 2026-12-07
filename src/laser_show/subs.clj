@@ -33,12 +33,12 @@
             [laser-show.vibes.reactions :as reactions]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.css.core :as css]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
-            [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.input :as input]
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
@@ -1948,7 +1948,7 @@
    :lane-note (S-5, lane-note) :every-laser-note (S-4, once it became
    zones)}."
   [context {:keys [domain entity-key effect-instance-id] :as target}]
-  (let [items-path (chain-helpers/zone-pattern-items-path domain entity-key)
+  (let [items-path (chain-paths/zone-pattern-items-path domain entity-key)
         fx (when items-path
              (:instance (step-grid/locate-pattern (fx/sub-val context get-in items-path) effect-instance-id)))]
     (when fx

@@ -10,11 +10,7 @@
    and groups are list events, handled by events/handlers/list.clj using
    ID-based operations."
   (:require
-   [laser-show.events.handlers.chain.core :as core]
-   [laser-show.events.handlers.chain.helpers :as helpers]))
+   [laser-show.events.handlers.chain.core :as core]))
 
 ;; Re-export main dispatch router
 (def handle core/handle)
-
-;; Re-export config factory
-(def chain-config helpers/chain-config)
