@@ -60,12 +60,13 @@
             [clojure.tools.logging :as log]
             [beat-carabiner.core :as bc]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.common.worker :as worker]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex])
   (:import [java.io BufferedReader EOFException InputStreamReader OutputStream]
            [java.net InetSocketAddress Socket]
            [java.nio.charset StandardCharsets]
-           [java.util.concurrent ExecutorService RejectedExecutionException ScheduledFuture
+           [java.util.concurrent RejectedExecutionException ScheduledFuture
             ScheduledThreadPoolExecutor ThreadFactory TimeUnit]))
 
 
@@ -202,7 +203,7 @@
    the release!s, so a connect asked for before one can't keep what it
    connects."}
   !runtime
-  (atom {:state :idle :generation 0}))
+  (atom worker/idle))
 
 (defonce ^:private lock (Object.))
 
@@ -212,13 +213,6 @@
    closed?"
   []
   (some? @!connection))
-
-(defn- current?
-  "Is the owner open, with no release! since a connect of generation was
-   asked for?"
-  [generation]
-  (let [{:keys [state] g :generation} @!runtime]
-    (and (not= :closed state) (= generation g))))
 
 (defn- connect-carabiner!
   "Connect to the Carabiner daemon (bc/connect: the one on its port, else
@@ -272,7 +266,7 @@
   (or (let [q @!query] (when (identical? token (:token q)) q))
       (when-let [q (open-query! token)]
         (if (locking lock
-              (when (and (current? generation) (identical? token (:token @!connection)))
+              (when (and (worker/current? !runtime generation) (identical? token (:token @!connection)))
                 (close-query!)
                 (reset! !query q)
                 true))
@@ -328,7 +322,7 @@
    (beat-correction)}. Never throws: a periodic task that did would stop."
   [token dispatch generation]
   (try
-    (when (and (current? generation) (identical? token (:token @!connection)))
+    (when (and (worker/current? !runtime generation) (identical? token (:token @!connection)))
       (let [state (state/get-raw-state)]
         (when (aligning? state)
           (when-let [q (query-connection! token generation)]
@@ -349,7 +343,7 @@
   ([generation delay-ms period-ms f]
    (let [{:keys [^ScheduledThreadPoolExecutor executor]} @!runtime
          task ^Runnable (bound-fn* f)]
-     (when (and executor (current? generation))
+     (when (and executor (worker/current? !runtime generation))
        (try
          (if period-ms
            (.scheduleWithFixedDelay executor task (long delay-ms) (long period-ms) TimeUnit/MILLISECONDS)
@@ -454,8 +448,8 @@
         :connected? (boolean
                      (when connected?
                        (cond
-                         (not (current? generation))
-                         (when (and (= :closed (:state @!runtime)) (not (holds-connection?)))
+                         (not (worker/current? !runtime generation))
+                         (when (and (worker/closed? !runtime) (not (holds-connection?)))
                            (bc/disconnect)
                            (log/info "Carabiner connected after Link was released: disconnected")
                            false)
@@ -471,18 +465,12 @@
    that fails on the way is still answered (connected if the owner holds a
    connection), so nothing waits for it."
   [dispatch generation]
-  (when (current? generation)
+  (when (worker/current? !runtime generation)
     (try
       (connect-now! dispatch generation)
       (catch Throwable t
         (log/error t "Connecting to Carabiner failed")
         (dispatch {:event/type :timing/carabiner-connected :connected? (holds-connection?)})))))
-
-(defn- daemon-factory [thread-name]
-  (reify ThreadFactory
-    (newThread [_ r]
-      (doto (Thread. ^Runnable r ^String thread-name)
-        (.setDaemon true)))))
 
 (defn connect!
   "Queue a connect to Carabiner for the Link thread (the :link/connect
@@ -492,28 +480,21 @@
    (logged) after release!, until open!."
   [_request dispatch]
   (locking lock
-    (if (= :closed (:state @!runtime))
+    (if (worker/closed? !runtime)
       (do (log/warn "Link is released (the app stopped); dropping a connect to Carabiner")
           false)
-      (do
-        (when (= :idle (:state @!runtime))
-          (swap! !runtime assoc
-                 :state :open
-                 :executor (doto (ScheduledThreadPoolExecutor. 1 ^ThreadFactory (daemon-factory "link-carabiner"))
-                             (.setExecuteExistingDelayedTasksAfterShutdownPolicy false)
-                             (.setRemoveOnCancelPolicy true))))
-        (let [{:keys [generation ^ExecutorService executor]} @!runtime]
-          ;; With the asker's bindings, as a future would have them
-          (.execute executor ^Runnable (bound-fn* #(run-connect! dispatch generation)))
-          true)))))
+      (worker/execute! !runtime
+                       #(doto (ScheduledThreadPoolExecutor. 1 ^ThreadFactory (worker/daemon-factory "link-carabiner"))
+                          (.setExecuteExistingDelayedTasksAfterShutdownPolicy false)
+                          (.setRemoveOnCancelPolicy true))
+                       (fn [generation _] (run-connect! dispatch generation))))))
 
 (defn open!
   "Take connects again after release! (app/start!, start-test!): the Link
    thread starts with the next one."
   []
   (locking lock
-    (when (= :closed (:state @!runtime))
-      (swap! !runtime assoc :state :idle))))
+    (worker/open! !runtime)))
 
 (defn release!
   "Remove the listeners, stop the beat checks, close the query connection
@@ -524,16 +505,9 @@
    own close isn't reported (the disconnection listener goes first). Writes
    no app state. Idempotent; nil."
   [timeout-ms]
-  (let [{:keys [^ExecutorService executor]}
-        (locking lock
-          (let [old @!runtime]
-            (reset! !runtime {:state :closed :generation (inc (:generation old))})
-            old))]
-    (when executor
-      (.shutdown executor)
-      (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
-        (log/warn "Link: the connect to Carabiner did not finish within" timeout-ms "ms")
-        (.shutdownNow executor)))
+  (let [{:keys [executor]} (locking lock (worker/close! !runtime))]
+    (worker/stop! executor timeout-ms
+                  #(log/warn "Link: the connect to Carabiner did not finish within" timeout-ms "ms"))
     (when-let [{:keys [listener on-closed] :as conn} (locking lock (first (reset-vals! !connection nil)))]
       (stop-checks! conn)
       (try
