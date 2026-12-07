@@ -38,10 +38,6 @@
 ;; Helpers
 
 
-(defn- show-at [state id]
-  (when (some? id)
-    (get-in state (shows/show-path id))))
-
 (defn- start-show
   "state with show k (a playback key) started from beat 0 as a new run,
    which the show clock starts at its next tick. Like any cue start it
@@ -115,7 +111,7 @@
 
 (defn- handle-open-editor
   [{:keys [show-id state]}]
-  (if (show-at state show-id)
+  (if (shows/show-at state show-id)
     (open-editor state show-id)
     {:state state}))
 
@@ -175,7 +171,7 @@
      gives the tap reactions.
    [:ui :shows :manual] is left alone: a pad plays its own show."
   [{:keys [show-id state]}]
-  (if-let [show (show-at state show-id)]
+  (if-let [show (shows/show-at state show-id)]
     (let [k (shows/play-key show-id)
           intent (get-in state [:playback :active-cues k])]
       {:state (cond
@@ -200,7 +196,7 @@
    ([:ui :shows :manual]) stops, unless timecode drives it; grid cues play
    on. :manual becomes this show."
   [{:keys [show-id state]}]
-  (let [show (show-at state show-id)
+  (let [show (shows/show-at state show-id)
         manual (get-in state [:ui :shows :manual])
         manual-k (when (some? manual) (shows/play-key manual))]
     (cond
@@ -225,7 +221,7 @@
    it again. A show timecode drives is left alone."
   [{:keys [state]}]
   (let [manual (get-in state [:ui :shows :manual])]
-    (if (or (nil? manual) (playback/chases? (show-at state manual)))
+    (if (or (nil? manual) (playback/chases? (shows/show-at state manual)))
       {:state state}
       {:state (stop-show state (shows/play-key manual))})))
 
@@ -257,7 +253,7 @@
                                  (into (filterv wanted visible) (remove (set visible)) (distinct show-ids)))
               (some? show-id) [show-id]
               :else [])]
-    (filterv #(show-at state %) ids)))
+    (filterv #(shows/show-at state %) ids)))
 
 (defn- resolve-show
   "event naming its first show (target-ids) as :show-id: Play and Open in
@@ -277,10 +273,6 @@
   [:title :artist :album :bpm :key :genre :tc-start])
 
 (defn- column-field [column] (if (= :title column) :name column))
-
-(defn- show-name [show]
-  (let [n (:name show)]
-    (if (and (string? n) (not (str/blank? n))) n "Untitled")))
 
 (defn- bpm-text [bpm]
   (if-let [b (cue-timing/tempo bpm)] (format "%.1f" b) ""))
@@ -320,7 +312,7 @@
   [show text]
   (if-let [{:keys [bpm]} (parse-bpm text)]
     {:show (model/apply-op show {:op :set-tempo :bpm bpm})}
-    {:problem (str "'" (show-name show) "': BPM must be a number, e.g. 128")}))
+    {:problem (str "'" (shows/title show) "': BPM must be a number, e.g. 128")}))
 
 (defn- with-tc-start
   "{:show show'} starting at the timecode text (at its own frame rate), or
@@ -329,7 +321,7 @@
   (let [fps (tc/cue-fps show)]
     (if-let [t (tc/parse-tc text fps)]
       {:show (model/apply-op show {:op :set-tc-start :seconds (tc/tc->seconds t fps)})}
-      {:problem (str "'" (show-name show) "': TC start must be a timecode, e.g. 01:00:00:00")})))
+      {:problem (str "'" (shows/title show) "': TC start must be a timecode, e.g. 01:00:00:00")})))
 
 (defn- edited
   "{:show show'} with column set from text, or {:problem text}."
@@ -350,7 +342,7 @@
    the column's undo label; state as it was when nothing changes; a notice
    when text doesn't parse."
   [state id column text]
-  (if-let [show (show-at state id)]
+  (if-let [show (shows/show-at state id)]
     (let [{show' :show problem :problem} (edited show column text)]
       (cond
         problem (h/show-notice state problem :warning)
@@ -385,7 +377,7 @@
   "state editing column of show id, its draft the cell's text."
   [state id column]
   (assoc-in state [:ui :shows :editing]
-            {:show-id id :column column :draft (cell-text (show-at state id) column) :invalid? false}))
+            {:show-id id :column column :draft (cell-text (shows/show-at state id) column) :invalid? false}))
 
 (defn- commit-current
   "Effects that apply the edit in progress and end it; one that doesn't
@@ -403,7 +395,7 @@
    cell's edit (which, refused, stays instead)."
   [state id column]
   (cond
-    (not (and (show-at state id) (some #{column} edit-columns))) {:state state}
+    (not (and (shows/show-at state id) (some #{column} edit-columns))) {:state state}
     (current-edit? state {:show-id id :column column}) {:state state}
     :else (let [effects (commit-current state)]
             (if (:dispatch-later effects)
@@ -435,7 +427,7 @@
     {:state state}
     (let [effects (commit-current state)
           next-col (next-column column then)]
-      (if (or (:dispatch-later effects) (nil? next-col) (nil? (show-at (:state effects) show-id)))
+      (if (or (:dispatch-later effects) (nil? next-col) (nil? (shows/show-at (:state effects) show-id)))
         effects
         (update effects :state start-editing show-id next-col)))))
 
@@ -469,7 +461,7 @@
   (let [ids (target-ids state event)]
     (if (empty? ids)
       {:state state}
-      (let [copies (into {} (map (fn [id] [(random-uuid) (duplicate-of (show-at state id))])) ids)]
+      (let [copies (into {} (map (fn [id] [(random-uuid) (duplicate-of (shows/show-at state id))])) ids)]
         {:state (-> (reduce-kv (fn [s id show] (assoc-in s (shows/show-path id) show)) state copies)
                     (assoc-in [:ui :shows :selected] (set (keys copies))))
          :history/description (str "Duplicate " (n-shows (count ids)))}))))
@@ -485,7 +477,7 @@
       {:state (assoc-in state [:ui :dialogs :confirm]
                         {:open? true
                          :title (if (= 1 n)
-                                  (str "Delete \"" (show-name (show-at state (first ids))) "\"?")
+                                  (str "Delete \"" (shows/title (shows/show-at state (first ids))) "\"?")
                                   (str "Delete " n " shows?"))
                          :message (str (if (= 1 n) "Its timeline, its triggers and its editor go with it."
                                            "Their timelines, triggers and editors go with them.")
@@ -693,7 +685,7 @@
   "Can show id be played by hand: it is there and follows neither timecode
    nor the CDJs?"
   [state id]
-  (let [show (show-at state id)]
+  (let [show (shows/show-at state id)]
     (and (some? show) (not (playback/chases? show)))))
 
 (defn- manual-intent [state manual]
@@ -742,7 +734,7 @@
              (or (nil? show-id) (= show-id manual))
              (by-hand? state manual))
       {:state (update-in state [:playback :active-cues (shows/play-key manual)]
-                         cue-timing/request-seek (playback/seek-beat (show-at state manual) beat) (random-uuid))}
+                         cue-timing/request-seek (playback/seek-beat (shows/show-at state manual) beat) (random-uuid))}
       {:state state})))
 
 (defn- neighbour
@@ -764,7 +756,7 @@
   "⏭ (step 1) and ⏮ (step -1): play the neighbouring show (neighbour)."
   [{:keys [state] :as event} step]
   (let [manual (get-in state [:ui :shows :manual])]
-    (if (and (some? manual) (some? (show-at state manual)) (not (by-hand? state manual)))
+    (if (and (some? manual) (some? (shows/show-at state manual)) (not (by-hand? state manual)))
       {:state state}
       (if-let [id (neighbour state step)]
         (handle-play (assoc event :show-id id))

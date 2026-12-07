@@ -126,12 +126,6 @@
 ;; Edits: one op per committed edit (model/apply-op)
 
 
-(defn- chain-path [show-id] (shows/show-path show-id))
-
-(defn- show-at [state show-id]
-  (when (some? show-id)
-    (get-in state (chain-path show-id))))
-
 (defn- shown-lane-tracks
   "The ids of tracks' leaf tracks whose take lanes are shown."
   [tracks]
@@ -174,12 +168,12 @@
    the op changes nothing or the show isn't there. Shared by
    :timeline/apply-op and the adapters."
   [state show-id op]
-  (if-let [cue (show-at state show-id)]
+  (if-let [cue (shows/show-at state show-id)]
     (let [cue' (model/apply-op cue op {:snap (snap-opts state)})]
       (if (identical? cue cue')
         state
         (-> state
-            (assoc-in (chain-path show-id) cue')
+            (assoc-in (shows/show-path show-id) cue')
             (prune-selection show-id cue'))))
     state))
 
@@ -311,7 +305,7 @@
    undo step labelled \"Comp <take>\"; the state as it is when that changes
    nothing."
   [state show-id track-id take-id start end]
-  (let [cue (show-at state show-id)
+  (let [cue (shows/show-at state show-id)
         new-state (apply-op-to-state state show-id {:op :comp :track-id track-id :take-id take-id
                                                     :start start :end end})]
     (cond-> {:state new-state}
@@ -325,7 +319,7 @@
    :snap? false; one under 1/16 beat selects nothing. A range clears the
    clip selection."
   [{:keys [show-id track-id take-id start end snap? state]}]
-  (let [cue (show-at state show-id)
+  (let [cue (shows/show-at state show-id)
         track (leaf-at cue track-id)
         on-lane? (or (nil? take-id)
                      (and (:takes-shown? track) (take-of cue track-id take-id)))
@@ -344,7 +338,7 @@
    range. The range and its take come from state, and the range stays."
   [{:keys [show-id state]}]
   (let [{:keys [track-id take-id start end]} (view-get state show-id :range)]
-    (if (and take-id (take-of (show-at state show-id) track-id take-id))
+    (if (and take-id (take-of (shows/show-at state show-id) track-id take-id))
       (comp-effects state show-id track-id take-id start end)
       {:state state})))
 
@@ -353,7 +347,7 @@
    take that meets the range into it (takes/swap-take-id); a range on a
    lane moves to that take, one on the main lane stays."
   [{:keys [show-id direction state]}]
-  (let [cue (show-at state show-id)
+  (let [cue (shows/show-at state show-id)
         {:keys [track-id take-id start end] :as sel-range} (view-get state show-id :range)
         track (when sel-range (leaf-at cue track-id))
         k (when (and track (or (nil? take-id) (take-of cue track-id take-id)))
@@ -369,7 +363,7 @@
   [{:keys [show-id track-id take-id state]}]
   (let [{:keys [start end] :as sel-range} (view-get state show-id :range)]
     (if (and sel-range (nil? (:take-id sel-range)) (= track-id (:track-id sel-range))
-             (take-of (show-at state show-id) track-id take-id))
+             (take-of (shows/show-at state show-id) track-id take-id))
       (comp-effects state show-id track-id take-id start end)
       {:state state})))
 
@@ -378,7 +372,7 @@
    track's main lane while the editor shows this show; the same take
    again stops it. UI state, no undo step."
   [{:keys [show-id track-id take-id state]}]
-  (if (take-of (show-at state show-id) track-id take-id)
+  (if (take-of (shows/show-at state show-id) track-id take-id)
     (let [audition (or (view-get state show-id :audition) {})]
       {:state (view-assoc state show-id :audition
                           (if (= take-id (get audition track-id))
@@ -393,7 +387,7 @@
 (defn- handle-toggle-loop
   "Toggle the loop enabled state of the show."
   [{:keys [show-id state]}]
-  (let [enabled? (boolean (get-in state (conj (chain-path show-id) :loop :enabled?)))]
+  (let [enabled? (boolean (get-in state (conj (shows/show-path show-id) :loop :enabled?)))]
     (op-effects state show-id {:op :set-loop :enabled? (not enabled?)})))
 
 
@@ -417,7 +411,7 @@
    are grouped, reordered, deleted, or pasted. Clips on tracks that no
    longer exist are deleted in the same edit (decision D4)."
   [{:keys [show-id items state]}]
-  (let [path (chain-path show-id)
+  (let [path (shows/show-path show-id)
         old-tracks (get-in state (conj path :tracks) [])
         new-tracks (vec items)
         removed (reduce disj (model/leaf-track-ids old-tracks) (model/leaf-track-ids new-tracks))
@@ -470,7 +464,7 @@
    edit, as :cue-chain/set-name does."
   [{:keys [show-id name state]}]
   {:state (-> state
-              (update-in (chain-path show-id) #(if (seq name) (assoc % :name name) (dissoc % :name)))
+              (update-in (shows/show-path show-id) #(if (seq name) (assoc % :name name) (dissoc % :name)))
               (assoc-in [:ui :dialogs :timeline-cue-editor :editing-name?] false))})
 
 (defn- handle-set-cue-target
@@ -506,7 +500,7 @@
         new-state (apply-op-to-state state show-id (cond-> {:op :add-clip :clip-id clip-id :preset-id item-id
                                                             :track-id track-id :start (or start cursor 0.0)}
                                                      take-id (assoc :take-id take-id)))
-        clip (item-tree/find-by-id (get-in new-state (conj (chain-path show-id) :items) []) clip-id)]
+        clip (item-tree/find-by-id (get-in new-state (conj (shows/show-path show-id) :items) []) clip-id)]
     (if-not clip
       {:state state}
       {:state (-> new-state
@@ -529,7 +523,7 @@
   (if-let [params (when (and (or target-item-id target-track-id)
                              (not (and target-item-id
                                        (contains? takes/no-own-light-types
-                                                  (:type (item-tree/find-by-id (:items (show-at state show-id) []) target-item-id))))))
+                                                  (:type (item-tree/find-by-id (:items (shows/show-at state show-id) []) target-item-id))))))
                     (effects/get-default-params item-id))]
     (let [result (op-effects state show-id
                              (cond-> {:op :add-effect
@@ -542,7 +536,7 @@
         (update result :state
                 (fn [s]
                   (if target-item-id
-                    (let [clip (item-tree/find-by-id (get-in s (conj (chain-path show-id) :items) []) target-item-id)]
+                    (let [clip (item-tree/find-by-id (get-in s (conj (shows/show-path show-id) :items) []) target-item-id)]
                       (-> (view-assoc s show-id :selection #{target-item-id})
                           (select-track-in-sidebar show-id (:track-id clip))))
                     (-> (view-assoc s show-id :selection #{})
@@ -558,7 +552,7 @@
 
 
 (defn- unless-chasing [handler {:keys [show-id state] :as event}]
-  (if (playback/chases? (show-at state show-id))
+  (if (playback/chases? (shows/show-at state show-id))
     {:state state}
     (handler event)))
 
@@ -570,7 +564,7 @@
    (playback/seek-beat); at its end, a timeline that doesn't loop starts
    from 0."
   [state show-id from]
-  (let [cue (show-at state show-id)
+  (let [cue (shows/show-at state show-id)
         beat (playback/seek-beat cue (or from (view-get state show-id :cursor-beat) 0.0))
         length (model/effective-length cue)]
     (if (and (nil? (model/loop-of cue)) (pos? length) (>= beat length))
@@ -591,7 +585,7 @@
        (update-in state [:playback :active-cues k]
                   (fn [i]
                     (cond-> (assoc i :paused? false :timeline? true)
-                      (some? from) (cue-timing/request-seek (playback/seek-beat (show-at state show-id) from)
+                      (some? from) (cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) from)
                                                             (random-uuid))))))}))
 
 (defn- handle-pause
@@ -624,7 +618,7 @@
     {:state (cond-> (view-assoc state show-id :cursor-beat beat)
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
-                         cue-timing/request-seek (playback/seek-beat (show-at state show-id) beat) (random-uuid)))}))
+                         cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))
 
 (defn- handle-set-ruler-mode
   "Ruler labels: :bars (bar.beat) or :time (show timecode)."
@@ -901,7 +895,7 @@
    or none named: nothing changes."
   [handler {:keys [state] :as event}]
   (let [show-id (event-show event)]
-    (if (show-at state show-id)
+    (if (shows/show-at state show-id)
       (handler (assoc event :show-id show-id))
       {:state state})))
 

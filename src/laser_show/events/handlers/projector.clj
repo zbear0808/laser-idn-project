@@ -666,10 +666,6 @@
 ;; Removing a projector
 
 
-(defn- projector-label [state projector-id]
-  (let [n (get-in state [:projectors projector-id :name])]
-    (if (and (string? n) (not (str/blank? n))) n (name projector-id))))
-
 (defn- handle-projectors-request-remove
   "Ask before removing a projector (the shared confirm dialog). When cues are
    pinned to it (they name its own group, :auto.laser/<id>), or an effect
@@ -686,7 +682,7 @@
           pinned (zone-groups/pinned-text (count cues) (count cells) (count shows))]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
-                                 :title (str "Remove " (projector-label state projector-id) "?")
+                                 :title (str "Remove " (rig/projector-name state projector-id) "?")
                                  :message (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off."
                                                (when pinned (str " " pinned)))
                                  :confirm-label "Remove"
@@ -743,7 +739,7 @@
                       (update-in [:projector-ui :discovered-devices] drop-discovered-output p))]
       (if owners
         (h/show-notice removed
-                       (str "Removed " (projector-label state projector-id) " · "
+                       (str "Removed " (rig/projector-name state projector-id) " · "
                             (zone-groups/replaced-text state owners target))
                        :info)
         {:state removed}))
