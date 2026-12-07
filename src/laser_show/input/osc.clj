@@ -67,13 +67,18 @@
 
 
 (defn- parse-osc-value
-  "Parses OSC argument value, normalizing to 0.0-1.0 range if numeric. A
-   float that isn't finite reads as an argument of an unknown type does."
+  "Parses OSC argument value, normalizing to 0.0-1.0 range if numeric."
   [arg]
   (cond
     (integer? arg) (/ (double arg) 127.0)
-    (cue-timing/finite arg) (double arg)
+    (number? arg) (double arg)
     :else 1.0))
+
+(defn- bad-number?
+  "Is arg a number that isn't finite (an OSC float NaN or infinity)? A
+   message with one is dropped, so it can't move a fader or press a button."
+  [arg]
+  (and (number? arg) (nil? (cue-timing/finite arg))))
 
 (defn- tap
   "evts, a press, with its release after it at the same timestamp: a
@@ -132,14 +137,17 @@
 
 (defn osc-msg->events
   "Converts an OSC message to unified input events based on address mappings.
-   Returns a sequence of events (may be empty). A message without arguments
+   Returns a sequence of events (may be empty: none for a message with a
+   number that isn't finite). A message without arguments
    presses a button (an unmapped address, a mapped note or trigger) and
    lets go of it at once (tap).
    
    This is a pure function - mappings are passed as parameter."
   [msg address-mappings]
-  (cond-> (message-events msg address-mappings)
-    (empty? (:args msg)) tap))
+  (if (some bad-number? (:args msg))
+    []
+    (cond-> (message-events msg address-mappings)
+      (empty? (:args msg)) tap)))
 
 
 ;; OSC Handler Creation
