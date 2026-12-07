@@ -494,6 +494,18 @@
               (recording/pass-view-spans acc 8.0 12.0 end))
         "its open voice still drawn to it")))
 
+(deftest a-start-that-isnt-finite-is-folded-once-test
+  (let [log [{:seq 1 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
+             {:seq 2 :t 0 :kind :release :role :hit}]
+        {:keys [sess]} (sp-pass-of {:open {} :open-press {} :dark? false :look {}} [])
+        rec {:session sp-rec :current 1 :stamped-to 2
+             :passes {1 {:start ##NaN :start-ms 0.0 :stamps {1 8.5 2 9.0} :offsets {}}}}
+        app {:session sess :log log :written #{}}
+        [cache [p]] (recording/draw-passes nil app rec 10.0)
+        [[_ [p2]] folded] (sp-counting #'recording/sp-step #(recording/draw-passes cache app rec 10.1))]
+    (is (zero? folded) "a tick with nothing new folds nothing, the probe's B4")
+    (is (identical? (:acc p) (:acc p2)) "the cached fold")))
+
 
 ;; On the clock: drawn until written
 
