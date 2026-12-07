@@ -118,3 +118,20 @@
                (:reason (ex-data (try (rx/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e)))))))
       (finally
         (run! #(.delete ^java.io.File %) [secret evil (.toFile dir)])))))
+
+(deftest numbers-that-are-not-finite-read-as-missing-test
+  (let [dir (Files/createTempDirectory "rekordbox-bad-numbers" (make-array FileAttribute 0))
+        f (io/file (.toFile dir) "bad.xml")]
+    (try
+      (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                   "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
+                   "<TRACK TrackID=\"1\" Name=\"x\" Location=\"file://localhost/a.mp3\""
+                   " AverageBpm=\"Infinity\" TotalTime=\"Infinity\" Size=\"NaN\">"
+                   "<TEMPO Inizio=\"Infinity\" Bpm=\"NaN\" Metro=\"4/4\" Battito=\"1\"/>"
+                   "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
+      (let [track (get-in (rx/read-xml f) [:tracks "x:/a.mp3"])]
+        (is (some? track))
+        (is (= {:bpm nil :duration-ms nil :file-size nil :first-beat-ms nil}
+               (select-keys track [:bpm :duration-ms :file-size :first-beat-ms]))))
+      (finally
+        (run! #(.delete ^java.io.File %) [f (.toFile dir)])))))

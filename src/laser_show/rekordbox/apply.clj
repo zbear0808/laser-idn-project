@@ -6,6 +6,7 @@
    random-uuid, the library's ids). Only show-level keys are written: a
    show's :items and :tracks are never changed."
   (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.rekordbox.match :as match]
             [laser-show.rekordbox.timecode :as rtc]
             [laser-show.timeline.model :as model]
@@ -33,14 +34,13 @@
       by hand is kept (3600.12 → 120.0);
    3. the track's first downbeat, :first-beat-ms;
    4. 0.
-   show is nil for a new show."
+   show is nil for a new show. A value that isn't a finite number is skipped."
   [show track]
-  (let [tc-start (:timeline/tc-start show)]
-    (cond
-      (number? (:show/anchor-ms show)) (double (:show/anchor-ms show))
-      (number? tc-start) (/ (Math/round (* 1e6 (mod (double tc-start) 3600.0))) 1000.0)
-      (number? (:first-beat-ms track)) (double (:first-beat-ms track))
-      :else 0.0)))
+  (if-let [anchor (cue-timing/finite (:show/anchor-ms show))]
+    anchor
+    (if-let [tc-start (cue-timing/finite (:timeline/tc-start show))]
+      (/ (Math/round (* 1e6 (mod (double tc-start) 3600.0))) 1000.0)
+      (or (cue-timing/finite (:first-beat-ms track)) 0.0))))
 
 (defn track-length-beats
   "Beats from the anchor to the end of the track at bpm, or nil."
