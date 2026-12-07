@@ -9,6 +9,7 @@
    - Preview grid layout"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.step-grid :as step-grid]))
 
 
@@ -113,7 +114,7 @@
   (let [actual-updates (cond
                          updates updates
                          tab-id {:active-bank-tab tab-id}
-                         :else (into {} (filter (comp dialog-field? key)) event))
+                         :else (u/filter-keys event dialog-field?))
         allowed (get handler-owned dialog-id)
         written (cond-> actual-updates allowed (select-keys allowed))]
     (when (< (count written) (count actual-updates))

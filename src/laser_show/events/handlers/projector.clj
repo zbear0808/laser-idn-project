@@ -28,6 +28,7 @@
    - Test patterns"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.idn.stream :as stream]
@@ -732,8 +733,7 @@
                       (update-in [:chains :projector-effects] dissoc projector-id)
                       (update-in [:ui :projector-effect-ui-state] dissoc projector-id)
                       (update :list-ui dissoc [:projector-effects projector-id])
-                      (update :virtual-projectors
-                              #(into {} (remove (fn [[_ vp]] (= projector-id (:parent-projector-id vp)))) %))
+                      (update :virtual-projectors (fnil u/remove-vals {}) #(= projector-id (:parent-projector-id %)))
                       (update-in [:rig :order] #(filterv (complement #{projector-id}) %))
                       (h/prune-projector-ui)
                       (update-in [:projector-ui :discovered-devices] drop-discovered-output p))]

@@ -329,7 +329,8 @@
   "The keys learned for map's pad go."
   [{:keys [map state]}]
   {:state (update-in state [:config :input :trigger-map]
-                     #(into {} (remove (fn [[_ action]] (and (= :zone-map (:type action)) (= map (:target action))))) %))})
+                     (fnil u/remove-vals {})
+                     (fn [action] (and (= :zone-map (:type action)) (= map (:target action)))))})
 
 
 ;; Public API
