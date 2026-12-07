@@ -14,7 +14,8 @@
    Morphs (in a vibe's FX set), each neutral until its fader first moves;
    where they go, the first empty effect cell, as a tap reaction's
    (vibes.reactions); and whether a vibe wires a fader, for the meters."
-  (:require [laser-show.events.helpers :as h]
+  (:require [laser-show.common.util :as u]
+            [laser-show.events.helpers :as h]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
@@ -85,7 +86,7 @@
      {:kind :colour :menu "Colour" :name "Morph: Colour"
       :effects [{:effect-id :hue-shift :params {:degrees (fader :slider-2 -180.0 180.0 0.5)}}]}]))
 
-(def ^:private by-kind (into {} (map (juxt :kind identity)) morph-templates))
+(def ^:private by-kind (u/map-into :kind morph-templates))
 
 (defn morph-cell
   "An effect cell for the Morph kind, off, with fresh ids, named after the
@@ -123,9 +124,8 @@
   "The effect cell holding a Master, an Intensity whose amount follows fader
    1 (on or off on the effects grid), or nil."
   [state]
-  (first (for [[cell chain] (get-in state [:chains :effect-chains])
-               :when (holds-master? chain)]
-           cell)))
+  (some (fn [[cell chain]] (when (holds-master? chain) cell))
+        (get-in state [:chains :effect-chains])))
 
 (defn master-only?
   "Is chain a Master and nothing more: its one enabled effect an Intensity

@@ -20,6 +20,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
+            [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]))
@@ -99,7 +100,7 @@
                    (-> acc
                        (update :presses conj {:start s :end e})
                        (update :seen conj {:item item :end e :root [:press (count presses)]}))
-                   (if-let [pred (some #(when (and (same-lane? (:item %) item) (near? (double (:end %)) s)) %) (rseq seen))]
+                   (if-let [pred (u/seek #(and (same-lane? (:item %) item) (near? (double (:end %)) s)) (rseq seen))]
                      (let [[kind i] (:root pred)
                            path (if (= :press kind) [:presses i :end] [:holds i :end])]
                        (-> acc
@@ -114,11 +115,10 @@
         [presses holds] (if-let [[ls le] loop-span]
                           (reduce (fn [[ps hs] [hi h]]
                                     (if-let [pred (when (near? (double (:start h)) (double ls))
-                                                    (some #(when (and (same-lane? (:item %) (:item h))
-                                                                      (near? (double (:end %)) (double le))
-                                                                      (= :press (first (:root %))))
-                                                             %)
-                                                          seen))]
+                                                    (u/seek #(and (same-lane? (:item %) (:item h))
+                                                                  (near? (double (:end %)) (double le))
+                                                                  (= :press (first (:root %))))
+                                                            seen))]
                                       [(assoc-in ps [(second (:root pred)) :wrap-end] (:end h))
                                        (assoc-in hs [hi :unwrapped?] true)]
                                       [ps hs]))
@@ -179,9 +179,7 @@
                           :xs (double-array (map first pts))
                           :vs (double-array (map #(clamp01 (second %)) pts))}))))
                  playing)]
-    (into {}
-          (map (fn [[slot es]] [slot (vec (sort-by (juxt :start :order) es))]))
-          (group-by :slot entries))))
+    (update-vals (group-by :slot entries) #(vec (sort-by (juxt :start :order) %)))))
 
 (defn index
   "The replay index of cue (04 §7.2) from playing, the items of it that play
@@ -196,7 +194,7 @@
   (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
         origins (keep cue-origin playing)
-        presses (cond-> (into {} (map (fn [[role items]] [role (role-index items lp)])) by-role)
+        presses (cond-> (update-vals by-role #(role-index % lp))
                   (seq origins) (assoc :cue (cue-index origins)))
         fx (keep-indexed (fn [i item]
                            (when (= :fx (:type item))

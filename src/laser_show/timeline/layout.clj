@@ -10,6 +10,7 @@
        view = {:zoom px-per-beat :scroll-beat b :scroll-y px :width px :height px}
      where :width/:height are the lane canvas size (ruler included)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
@@ -307,7 +308,7 @@
   (let [bpm (double bpm)
         tc-start (double (or tc-start 0.0))
         px-per-s (* (double (:zoom view)) (/ bpm 60.0))
-        major (or (some #(when (>= (* px-per-s %) 70.0) %) time-steps) (peek time-steps))
+        major (or (u/seek #(>= (* px-per-s %) 70.0) time-steps) (peek time-steps))
         minor (cond
                 (>= px-per-s 400.0) (/ 1.0 (double (or fps 30)))
                 (>= (* px-per-s major) 280.0) (/ major 10.0)

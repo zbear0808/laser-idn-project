@@ -17,6 +17,7 @@
    - The built-in drivers are registered at the end of this namespace."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -83,7 +84,7 @@
   [driver]
   (if-not (map? driver)
     ["a driver must be a map"]
-    (let [missing (filterv #(not (contains? driver %)) required-keys)
+    (let [missing (u/removev #(contains? driver %) required-keys)
           has? #(contains? driver %)]
       (cond-> (mapv #(str "missing " %) missing)
         (and (has? :id) (not (keyword? (:id driver))))
@@ -171,7 +172,7 @@
    functions, so it can go into app state. :addon is the add-on that brought
    the driver (its ::addon), nil for a built-in."
   []
-  (into {} (map (fn [[id d]] [id (descriptor d)])) @!drivers))
+  (update-vals @!drivers descriptor))
 
 
 ;; Projectors
