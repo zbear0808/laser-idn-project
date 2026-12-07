@@ -59,6 +59,7 @@
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [beat-carabiner.core :as bc]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.common.worker :as worker]
             [laser-show.state.core :as state]
@@ -83,7 +84,7 @@
 (defn bpm-changed?
   "Is this a usable Link tempo that differs from the previous one?"
   [old-bpm new-bpm]
-  (and (number? new-bpm) (pos? new-bpm) (Double/isFinite (double new-bpm))
+  (and (some? (cue-timing/tempo new-bpm))
        (or (nil? old-bpm)
            (> (Math/abs (- (double new-bpm) (double old-bpm))) bpm-change-threshold))))
 

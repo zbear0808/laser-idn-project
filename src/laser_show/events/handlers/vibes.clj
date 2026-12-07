@@ -26,6 +26,7 @@
    and :vibe/release with :reason :watchdog the show clock's report of a
    stuck key (vibes.watchdog)."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.input :as input]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
@@ -98,12 +99,12 @@
   [{:keys [state role slot] :as event}]
   (if slot
     (let [m (get-in state [:config :input :macro-map])
-          kept (into {} (remove (fn [[_ s]] (= slot s))) m)]
+          kept (u/remove-vals m #(= slot %))]
       {:state (cond-> state (not= (count m) (count kept)) (assoc-in [:config :input :macro-map] kept))})
     (let [was (get-in state [:config :input :trigger-map])]
       {:state (-> state
                   (assoc-in [:config :input :trigger-map]
-                            (into {} (remove (fn [[_ action]] (library/binds-role? action role))) was))
+                            (u/remove-vals (or was {}) #(library/binds-role? % role)))
                   (engine/release-unbound was (h/current-time-ms event)))})))
 
 (defn- handle-set-show-lock
@@ -145,7 +146,7 @@
   "Delete a vibe. When it was the one edited, its neighbour is next."
   [{:keys [state vibe] :as event}]
   (let [order (vec (get-in state [:config :vibes :order]))
-        i (first (keep-indexed #(when (= vibe %2) %1) order))
+        i (u/index-where #(= vibe %) order)
         state' (edit event library/remove-vibe vibe)]
     {:state (cond-> state'
               (and i (= vibe (library/edited-id state)))

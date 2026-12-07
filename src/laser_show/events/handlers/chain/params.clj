@@ -9,35 +9,33 @@
    [clojure.tools.logging :as log]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.presets :as presets]
+   [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.effect-params :as effect-params]))
 
 ;; Effect Parameter Operations (Delegate to effect-params)
 
+(defn- params-path [config effect-path]
+  (u/concatv (:items-path config) effect-path [:params]))
+
 (defn handle-add-curve-point
   "Thin wrapper that delegates to effect-params.
    Extracts params-path from config and effect-path, then calls effect-params."
   [state config {:keys [effect-path channel x y]}]
-  (let [items-path (:items-path config)
-        params-path (vec (concat items-path effect-path [:params]))]
-    (effect-params/add-curve-point state params-path channel x y)))
+  (effect-params/add-curve-point state (params-path config effect-path) channel x y))
 
 (defn handle-update-curve-point
   "Thin wrapper that delegates to effect-params.
    Extracts params-path from config and effect-path, then calls effect-params."
   [state config {:keys [effect-path channel point-idx x y]}]
-  (let [items-path (:items-path config)
-        params-path (vec (concat items-path effect-path [:params]))]
-    (effect-params/update-curve-point state params-path channel point-idx x y)))
+  (effect-params/update-curve-point state (params-path config effect-path) channel point-idx x y))
 
 (defn handle-remove-curve-point
   "Thin wrapper that delegates to effect-params.
    Extracts params-path from config and effect-path, then calls effect-params."
   [state config {:keys [effect-path channel point-idx]}]
-  (let [items-path (:items-path config)
-        params-path (vec (concat items-path effect-path [:params]))]
-    (effect-params/remove-curve-point state params-path channel point-idx)))
+  (effect-params/remove-curve-point state (params-path config effect-path) channel point-idx))
 
 (declare ui-mode-key)
 
@@ -53,25 +51,19 @@
   "Thin wrapper that delegates to effect-params.
    Extracts params-path from config and effect-path, then calls effect-params."
   [state config {:keys [effect-path point-id x y param-map]}]
-  (let [items-path (:items-path config)
-        params-path (vec (concat items-path effect-path [:params]))]
-    (effect-params/update-spatial-params state params-path point-id x y param-map)))
+  (effect-params/update-spatial-params state (params-path config effect-path) point-id x y param-map))
 
 (defn handle-update-scale-params
   "Thin wrapper that delegates to effect-params.
    Updates x-scale and y-scale parameters from scale drag operation."
   [state config {:keys [effect-path x-scale y-scale]}]
-  (let [items-path (:items-path config)
-        params-path (vec (concat items-path effect-path [:params]))]
-    (effect-params/update-scale-params state params-path x-scale y-scale)))
+  (effect-params/update-scale-params state (params-path config effect-path) x-scale y-scale))
 
 (defn handle-reset-params
   "Thin wrapper that delegates to effect-params.
    Resets effect parameters to their default values."
   [state config {:keys [effect-path defaults-map]}]
-  (let [items-path (:items-path config)
-        params-path (vec (concat items-path effect-path [:params]))]
-    (effect-params/reset-params state params-path defaults-map)))
+  (effect-params/reset-params state (params-path config effect-path) defaults-map))
 
 ;; Parameter Update Handlers
 
@@ -140,7 +132,7 @@
    no such item, definition or parameter."
   [state config effect-path param-key]
   (let [item (get-in state (into (:items-path config) effect-path))]
-    (some #(when (= param-key (:key %)) %) (item-parameters item))))
+    (u/seek #(= param-key (:key %)) (item-parameters item))))
 
 (defn param-number
   "value as a parameter of spec holds it: for an :int parameter a finite
@@ -169,7 +161,7 @@
   [event]
   (let [c (:color event)]
     (when (and (vector? c) (= 3 (count c)) (every? h/finite-number? c))
-      (mapv #(max 0.0 (min 1.0 (double %))) c))))
+      (mapv #(Math/clamp (double %) 0.0 1.0) c))))
 
 (defn write-color
   "state with the item at path (a path under config's :items-path) given

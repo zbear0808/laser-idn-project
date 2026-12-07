@@ -10,6 +10,7 @@
    the pure functions below take that map and return it changed."
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.events :as events]))
 
 
@@ -66,12 +67,12 @@
 
 
 (defn- parse-osc-value
-  "Parses OSC argument value, normalizing to 0.0-1.0 range if numeric."
+  "Parses OSC argument value, normalizing to 0.0-1.0 range if numeric. A
+   float that isn't finite reads as an argument of an unknown type does."
   [arg]
   (cond
-    (float? arg) (double arg)
     (integer? arg) (/ (double arg) 127.0)
-    (number? arg) (double arg)
+    (cue-timing/finite arg) (double arg)
     :else 1.0))
 
 (defn- tap
