@@ -176,9 +176,7 @@
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
-      (let [text (if (seq points) "Laser preview" message)]
-        (when (not= text (.getAccessibleText canvas))
-          (.setAccessibleText canvas text))))))
+      (clock-view/set-accessible-text! canvas (if (seq points) "Laser preview" message)))))
 
 
 ;; A rig card's thumbnail: the last driver call that returned normally
@@ -287,10 +285,8 @@
     (when-not (and (= k drawn-key) (identical? points drawn-points))
       (.put props ::drawn {:key k :points points})
       (draw-thumbnail! canvas points limit))
-    (when (not= text (.getAccessibleText canvas))
-      (.setAccessibleText canvas text))
-    (when (not= caption (.getText label))
-      (.setText label caption))
+    (clock-view/set-accessible-text! canvas text)
+    (clock-view/set-text! label caption)
     (let [meter? (not= :off kind)]
       (when (not= meter? (.isVisible slot))
         (.setVisible slot meter?)
