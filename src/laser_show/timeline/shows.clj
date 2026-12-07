@@ -187,19 +187,22 @@
 
 (defn- problem-against
   [show others]
-  (if-not (locked-bpm show)
-    {:reason :no-bpm}
-    (if-let [r (tc-range show)]
-      (some (fn [[id2 r2]] (when (tc-overlap? r r2) {:reason :overlap :with id2 :range r2}))
-            others)
-      {:reason :empty})))
+  (cond
+    (not (locked-bpm show)) {:reason :no-bpm}
+    (nil? (tc-start show)) {:reason :bad-start}
+    :else (if-let [r (tc-range show)]
+            (some (fn [[id2 r2]] (when (tc-overlap? r r2) {:reason :overlap :with id2 :range r2}))
+                  others)
+            {:reason :empty})))
 
 (defn timecode-problem
   "Why show id can't follow timecode, checked against every other show that
    follows MTC, in (str id) order: {:reason :no-bpm} without a locked tempo,
-   {:reason :empty} when its length is 0, {:reason :overlap :with id2
-   :range (tc-range id2's show)} for the first it overlaps; nil when it
-   can (or there is no show id). Whether id itself follows doesn't matter.
+   {:reason :bad-start} when its :timeline/tc-start is set but isn't a
+   finite number (tc-start), {:reason :empty} when its length is 0,
+   {:reason :overlap :with id2 :range (tc-range id2's show)} for the first
+   it overlaps; nil when it can (or there is no show id). Whether id itself
+   follows doesn't matter.
    TS-6 (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.4)."
   [shows id]
   (when-let [show (get shows id)]
@@ -273,8 +276,9 @@
 
 (defn invariant-violations
   "Every breach of TS-6 among the shows that follow MTC, as [[id problem] …]
-   (problem as timecode-problem's): no locked tempo, empty, or overlapping
-   an earlier-starting one; then every show following the CDJs that can't
+   (problem as timecode-problem's): no locked tempo, a start that can't be
+   read, empty, or overlapping an earlier-starting one; then every show
+   following the CDJs that can't
    (djlink-problem: no track, no locked tempo, empty), in (str id) order.
    CDJ shows take no part in the overlap rule. [] when they all hold. For
    tests."

@@ -3001,6 +3001,20 @@
       (is (nil? (problem ctx' b)) "A off: B is free")
       (is (= {:reason :empty} (problem (fx/swap-context ctx' assoc-in [:chains :shows b :items] []) b))))))
 
+(deftest show-timecode-problem-names-a-start-that-cant-be-read-test
+  (let [[a b c] (map #(parse-uuid (str "00000000-0000-0000-0000-0000000000f" %)) (range 5 8))
+        show (fn [start & {:as more}]
+               (merge {:editor-type :timeline :timeline/tempo-bpm 120.0 :timeline/tc-start start :timeline/tc-fps 25
+                       :items [{:id 1 :track-id 1 :timeline/start 0.0 :timeline/duration 8.0}]}
+                      more))
+        ctx (context (assoc-in base-state [:chains :shows] {a (show "1:00")
+                                                            b (show ##NaN :timeline/chase :mtc)
+                                                            c (show 0.0 :timeline/chase :mtc)}))
+        problem #(fx/sub-ctx ctx subs/show-timecode-problem %)]
+    (is (= {:reason :bad-start} (problem a)))
+    (is (= {:reason :bad-start} (problem b)) "following, and dark: the table says why")
+    (is (nil? (problem c)) "following, with a start")))
+
 (def ^:private np-u #uuid "00000000-0000-0000-0000-0000000005b1")
 (def ^:private np-v #uuid "00000000-0000-0000-0000-0000000005b2")
 
@@ -3179,3 +3193,18 @@
       (let [v (fx/sub-ctx ctx subs/now-playing)]
         (is (identical? v (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :djlink :decks 3 :playing?] false)
                                       subs/now-playing)))))))
+
+(deftest show-timecode-problem-names-every-problem-of-a-follower-test
+  (let [[a b c] (map #(parse-uuid (str "00000000-0000-0000-0000-0000000000e" %)) (range 1 4))
+        show (fn [start & {:as more}]
+               (merge {:editor-type :timeline :timeline/tempo-bpm 120.0 :timeline/tc-start start :timeline/tc-fps 25
+                       :timeline/chase :mtc
+                       :items [{:id 1 :track-id 1 :timeline/start 0.0 :timeline/duration 600.0}]}
+                      more))
+        ctx (context (assoc-in base-state [:chains :shows]
+                               {a (show 0.0 :name "A")
+                                b (show 100.0 :name "B")
+                                c (dissoc (show 900.0) :timeline/tempo-bpm)}))
+        problem #(fx/sub-ctx ctx subs/show-timecode-problem %)]
+    (is (= :no-bpm (:reason (problem c))) "a follower a file left with no tempo")
+    (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
