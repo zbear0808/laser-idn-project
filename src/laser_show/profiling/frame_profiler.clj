@@ -11,10 +11,13 @@
    recording never copies.
    
    Overhead is negligible so profiler can be always-on."
-  (:import [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
+  (:import [clojure.lang PersistentQueue]
+           [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
+
+(def ^:private ^:const max-samples 1000)
 
 (defonce ^:private !samples
-  (atom []))
+  (atom PersistentQueue/EMPTY))
 
 (def ^:private ^:const idn-capacity 1000)
 
@@ -48,7 +51,9 @@
                   :effects-time-us effects-time-us
                   :total-time-us (+ base-time-us effects-time-us)
                   :effect-count effect-count}]
-      (swap! !samples (fn [s] (vec (take-last 1000 (conj s sample))))))))
+      (swap! !samples (fn [q]
+                        (let [q (conj (if (instance? PersistentQueue q) q (into PersistentQueue/EMPTY q)) sample)]
+                          (if (> (count q) max-samples) (pop q) q)))))))
 
 (defn record-idn-streaming!
   "Record timing for IDN streaming operation (frame retrieval + packet creation + network send).
@@ -81,7 +86,7 @@
    (get-samples 100) ; last 100 samples
    ```"
   ([]
-   @!samples)
+   (vec @!samples))
   ([n]
    (vec (take-last n @!samples))))
 

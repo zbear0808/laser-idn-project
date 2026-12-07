@@ -110,7 +110,7 @@
 (defn full-frame?
   "Is sysex-data (SysexMessage.getData: the bytes after F0) an MTC full-frame?"
   [sysex-data]
-  (let [d (vec (map #(bit-and (long %) 0xFF) sysex-data))]
+  (let [d (mapv #(bit-and (long %) 0xFF) sysex-data)]
     (and (>= (count d) 8)
          (= 0x7F (d 0))
          (= 0x01 (d 2))
@@ -124,7 +124,7 @@
   [decoder sysex-data now-ns]
   (if-not (full-frame? sysex-data)
     decoder
-    (let [d (vec (map #(bit-and (long %) 0xFF) sysex-data))
+    (let [d (mapv #(bit-and (long %) 0xFF) sysex-data)
           hr (d 4)
           fps (rate-codes (bit-and (bit-shift-right hr 5) 3))
           t {:h (bit-and hr 0x1F) :m (bit-and (d 5) 0x3F) :s (bit-and (d 6) 0x3F)

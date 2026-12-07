@@ -35,6 +35,7 @@
    - Timeline shows colored segments instead of line curves"
   (:require
    [cljfx.api :as fx]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulators :as modulators]
    [laser-show.subs :as subs]
    [laser-show.views.components.applied-value :as applied-value]
@@ -99,9 +100,9 @@
   (let [kind (cond (#{:float :int} type) type
                    (and (nil? type) (number? default)) :float)
         value (if (some? stored-value) stored-value (if (number? default) default 0))]
-    (when (and kind (number? value) (Double/isFinite (double value)))
-      (let [lo (double (if (number? min) min -9999))
-            hi (double (if (number? max) max 9999))
+    (when (and kind (cue-timing/finite value))
+      (let [lo (double (or (cue-timing/finite min) -9999.0))
+            hi (double (or (cue-timing/finite max) 9999.0))
             shown (clojure.core/max lo (clojure.core/min hi (double value)))]
         (if (= :int kind)
           {:fx/type :integer-spinner-value-factory

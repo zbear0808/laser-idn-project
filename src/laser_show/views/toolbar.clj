@@ -2,12 +2,14 @@
   "Toolbar component with transport controls, BPM, beat indicator, and connection status."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
-            [laser-show.common.util :as u]))
+            [laser-show.common.util :as u]
+            [laser-show.views.components.text :as text]))
 
 (defn transport-button
   "A transport control button (play/stop/etc).
@@ -29,7 +31,7 @@
 
 (defn- cues-text
   [n]
-  (str n (if (= 1 n) " cue" " cues")))
+  (text/count-text n "cue" "cues"))
 
 (defn transport-controls
   "Play/Stop/Retrigger controls. Stop is the blackout: it holds the cues in
@@ -92,9 +94,7 @@
 
 (defn- parse-bpm
   [text]
-  (when-let [bpm (parse-double (str/trim text))]
-    (when (and (pos? bpm) (Double/isFinite bpm))
-      bpm)))
+  (cue-timing/tempo (parse-double (str/trim text))))
 
 (defn bpm-display
   "BPM display with editable value. It sets the BPM on Enter or when it

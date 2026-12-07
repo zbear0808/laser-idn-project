@@ -410,3 +410,19 @@
   (is (= {} (ui/handle {:event/type :preview/set-zone-filter :fx/event {:id :left} :state base-state}))
       "the event is gone, like the filter it set: nothing read it")
   (is (not (contains? (get-in base-state [:config :preview]) :zone-group-filter)) "and a new show has none"))
+
+(deftest preview-grid-layout-keeps-cells-and-fills-new-ones-in-turn-test
+  (let [kept [{:target :x} {:target :y}]
+        state (-> base-state
+                  (assoc :zone-groups {})
+                  (assoc-in [:config :preview :grid-cells] kept))
+        cells (get-in (:state (ui/handle {:event/type :preview/set-grid-layout :fx/event "3x3" :state state}))
+                      [:config :preview :grid-cells])]
+    (is (vector? cells))
+    (is (= (into kept (map (fn [t] {:target t}))
+                 [:auto/left :auto/right :auto/center :all :auto/left :auto/right :auto/center])
+           cells))
+    (is (= [{:target nil} {:target :all}]
+           (get-in (:state (ui/handle {:event/type :preview/set-grid-layout :fx/event "2x1"
+                                       :state (assoc-in state [:config :preview :grid-cells] [])}))
+                   [:config :preview :grid-cells])))))

@@ -49,6 +49,7 @@
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
@@ -99,7 +100,7 @@
 
 (defn- record-render!
   [cues render-ns global-effects]
-  (let [base-time-us (quot (long render-ns) 1000)
+  (let [base-time-us (timing/nanos->micros (long render-ns))
         effect-count (count (:effects global-effects))]
     (profiler/record-frame-timing! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count})
     (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
@@ -148,19 +149,15 @@
              :avg-effects-us (:avg-effects-us recent)}
       (:avg-idn-us recent) (merge (select-keys recent [:avg-idn-us :p95-idn-us :max-idn-us])))))
 
-(defn- whole [x] (Math/round (double x)))
-
-(defn- tens [x] (* 10 (Math/round (/ (double x) 10.0))))
-
 (defn- cue-warnings
   [snapshot]
   (not-empty
    (update-vals (compose/cue-warnings (:cues snapshot) (:routing snapshot))
                 (fn [w] (cond-> (-> w
-                                    (update :points tens)
-                                    (update :fps whole)
-                                    (update :min-fps whole))
-                          (:item w) (update-in [:item :points] tens))))))
+                                    (update :points fit-guard/tens)
+                                    (update :fps fit-guard/whole)
+                                    (update :min-fps fit-guard/whole))
+                          (:item w) (update-in [:item :points] fit-guard/tens))))))
 
 (defn- status-step
   [runtime state snapshot mtc-pos now-ms]
@@ -326,8 +323,7 @@
       (forget-run-errors!)
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
-            thread (doto (Thread. ^Runnable #(run-clock running?) "show-clock")
-                     (.setDaemon true))]
+            thread (worker/daemon-thread "show-clock" #(run-clock running?))]
         (reset! !loop {:thread thread :running? running?})
         (show-time/set-clock-running! true)
         (.start thread)

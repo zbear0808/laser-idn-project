@@ -34,6 +34,7 @@
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.modulator-defs :as mod-defs]
    [laser-show.animation.modulator-registry :as reg]
+   [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
@@ -137,7 +138,7 @@
 
 (defn- field-def
   [mod-type key]
-  (some #(when (= key (:key %)) %) (reg/get-params mod-type)))
+  (u/seek #(= key (:key %)) (reg/get-params mod-type)))
 
 (defn- field-value
   [{:keys [type choices]} event]

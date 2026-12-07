@@ -35,9 +35,9 @@
   [params]
   (:target-zone params :all))
 
-(defn- zone-selector-xf
+(defn- no-point-xf
   [_time-ms _bpm _params _ctx]
-  (map identity))
+  identity)
 
 (effects/register-effect!
  {:id :zone-selector
@@ -50,11 +50,7 @@
                 :type :zone-group-id
                 :default :all}]
   :ui-hints {:renderer :zone-selector}
-  :apply-transducer zone-selector-xf})
-
-(defn- zone-stage-xf
-  [_time-ms _bpm _params _ctx]
-  (map identity))
+  :apply-transducer no-point-xf})
 
 (effects/register-effect!
  {:id :zone-pattern
@@ -65,7 +61,7 @@
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
   :apply-zones zone-remap/apply-pattern
-  :apply-transducer zone-stage-xf})
+  :apply-transducer no-point-xf})
 
 (effects/register-effect!
  {:id :zone-map-cycle
@@ -76,4 +72,4 @@
   :parameters zone-patterns/cycle-parameters
   :ui-hints {:renderer :map-cycle}
   :select-map zone-patterns/cycle-pick
-  :apply-transducer zone-stage-xf})
+  :apply-transducer no-point-xf})

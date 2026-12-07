@@ -29,7 +29,9 @@
    ```"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
@@ -243,8 +245,8 @@
             (reg/active-modulator? v) (or (middle v) (kept v))
             (reg/modulated? v) (or (kept v) (middle v))
             :else nil)]
-    (if (and (number? x) (Double/isFinite (double x)))
-      (max 0.0 (min 1.0 (double x)))
+    (if-let [x (cue-timing/finite x)]
+      (Math/clamp (double x) 0.0 1.0)
       1.0)))
 
 (defn- normalized-color
@@ -372,7 +374,7 @@
          :hgap 6
          :vgap 4
          :alignment :center-left
-         :children (conj (vec (map-indexed
+         :children (conj (u/mapv-indexed
                                (fn [i ref]
                                  {:fx/type :h-box
                                   :alignment :center-left
@@ -386,7 +388,7 @@
                                               :style-class ["button" "zone-pattern-place-remove"]
                                               :tooltip {:fx/type :tooltip :text (str "Take " (text ref) " out")}
                                               :on-action (fn [_] (send! (into (subvec refs 0 i) (subvec refs (inc i)))))}]})
-                               refs))
+                               refs)
                          {:fx/type :menu-button
                           :id "zone-pattern-lane-add"
                           :text "+"
@@ -427,7 +429,7 @@
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [ids (refs-of current-value (:default param-spec))
         maps (fx/sub-ctx context subs/zone-maps-list)
-        by-id (into {} (map (juxt :id identity)) maps)
+        by-id (u/map-into :id maps)
         send! #(send-value! on-change-event param-key %)
         map-name #(or (:name (by-id %)) (str (name %) " (missing)"))]
     {:fx/type :h-box
@@ -444,7 +446,7 @@
                  :hgap 6
                  :vgap 4
                  :alignment :center-left
-                 :children (conj (vec (map-indexed
+                 :children (conj (u/mapv-indexed
                                        (fn [i id]
                                          {:fx/type :h-box
                                           :alignment :center-left
@@ -457,7 +459,7 @@
                                                       :focus-traversable false
                                                       :style-class ["button" "zone-pattern-place-remove"]
                                                       :on-action (fn [_] (send! (into (subvec ids 0 i) (subvec ids (inc i)))))}]})
-                                       ids))
+                                       ids)
                                  {:fx/type :menu-button
                                   :id "map-cycle-add"
                                   :text "+"

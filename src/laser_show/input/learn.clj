@@ -18,6 +18,7 @@
    retire! at app stop), its waiter wakes and dispatches nothing. Whatever
    the waiter sends still has to pass the handler's checks."
   (:require [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
             [laser-show.input.router :as router]))
@@ -62,9 +63,9 @@
   (let [!first (atom {})]
     (fn [event]
       (when-let [ks (seq (input-mapper/store-keys event))]
-        (let [v (max 0.0 (min 1.0 (double (or (:value event) 0.0))))
+        (let [v (Math/clamp (double (or (:value event) 0.0)) 0.0 1.0)
               seen (swap! !first (fn [m] (reduce #(cond-> %1 (not (contains? %1 %2)) (assoc %2 v)) m ks)))]
-          (when-let [k (some #(when (>= (Math/abs (- v (double (get seen %)))) fader-travel) %) ks)]
+          (when-let [k (u/seek #(>= (Math/abs (- v (double (get seen %)))) fader-travel) ks)]
             (deliver-capture! gate (assoc event :store-key k))))))))
 
 (defn- listener

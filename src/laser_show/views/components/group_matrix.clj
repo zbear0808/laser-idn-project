@@ -7,22 +7,12 @@
    your rows puts the laser in the group or takes it out (the same event the
    Zone Groups tab sends). A row's name opens the group in the Zone Groups
    tab. Also the middle laser and split width settings beside them."
-  (:require [clojure.string :as str]
+  (:require [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-chips :as zone-chips]))
-
-(defn ref-text
-  "A ref as part of a node id: :all is all, :auto/left auto-left, :graphics
-   graphics, :auto.laser/p1 auto-laser-p1."
-  [ref]
-  (if (keyword? ref)
-    (str/replace (str (when-let [space (namespace ref)] (str space "-")) (name ref)) "." "-")
-    (str ref)))
-
-(defn- id-text [id]
-  (if (keyword? id) (name id) (str id)))
 
 (def ^:private middle-texts
   {:split "Split between Left and Right"
@@ -121,7 +111,7 @@
   [row r show-group]
   (let [locked? (not= :custom (:kind row))]
     {:fx/type :h-box
-     :id (str "rig-row-" (ref-text (:id row)))
+     :id (str "rig-row-" (text/ref-text (:id row)))
      :grid-pane/column 0
      :grid-pane/row r
      :spacing 6
@@ -142,7 +132,7 @@
    matrix is subs/rig-matrix; cards subs/rig-cards (for the names), in the
    same order."
   [matrix cards]
-  (let [names (into {} (map (juxt :id :name)) cards)
+  (let [names (u/map-into :id :name cards)
         first-laser (some-> (first (:columns matrix)) rig/laser-ref)
         selected-laser (some #(when (:selected? %) (rig/laser-ref (:id %))) cards)]
     (-> (vec (mapcat (fn [r row]
@@ -154,12 +144,12 @@
                                  (let [mark (get-in row [:cells id])
                                        event (cell-event row id mark)]
                                    (cond-> {:fx/type :label
-                                            :id (str "rig-cell-" (ref-text (:id row)) "-" (id-text id))
+                                            :id (str "rig-cell-" (text/ref-text (:id row)) "-" (text/id-text id))
                                             :grid-pane/column (inc k)
                                             :grid-pane/row (inc r)
                                             :grid-pane/halignment :center
                                             :text (zone-chips/member-mark mark)
-                                            :tooltip {:fx/type :tooltip :text (cell-tooltip row (get names id (id-text id)) mark)}
+                                            :tooltip {:fx/type :tooltip :text (cell-tooltip row (get names id (text/id-text id)) mark)}
                                             :style (str "-fx-text-fill: " (mark-color row mark) "; -fx-font-size: 13;"
                                                         (when event " -fx-cursor: hand;"))}
                                      event (assoc :on-mouse-clicked event))))

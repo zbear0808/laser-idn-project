@@ -24,6 +24,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]))
 
 (def rule-styles
@@ -79,8 +80,8 @@
     :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in the zones"}
     :default :auto :modulatable? true}
    {:key :from :label "From" :type :ref :default :all}
-   {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default 1.0}
-   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default 0.0}
+   {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate zone-remap/pattern-defaults)}
+   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
     :labels (assoc source-words :clock "The beat") :default :clock}
    {:key :clock :label "Count from" :type :choice :choices [:cue :global]
@@ -97,15 +98,12 @@
   "The :zone-map-cycle effect's parameters (07 §8.2): it always counts the
    show's beats."
   [{:key :maps :label "Maps" :type :map-list :default [:map/left-right :map/odd-even]}
-   {:key :rate :label "Every" :type :float :min -8.0 :max 8.0 :default 0.25}
-   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default 0.0}
+   {:key :rate :label "Every" :type :float :min -8.0 :max 8.0 :default zone-remap/cycle-default-rate}
+   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
    {:key :path :label "Path" :type :choice :choices [:loop :bounce] :labels {:loop "Loop" :bounce "There and back"}
     :default :loop}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
     :labels (assoc source-words :clock "The beat") :default :clock}])
-
-(defn- defaults [parameters]
-  (into {} (map (juxt :key :default)) parameters))
 
 (def presets
   "What each style's preset sets over the defaults: its lane (07 §8.2;
@@ -130,7 +128,7 @@
   [style where]
   {:effect-id :zone-pattern
    :enabled? true
-   :params (merge (defaults pattern-parameters)
+   :params (merge (u/map-into :key :default pattern-parameters)
                   (get presets style)
                   {:style style :clock (if (= :cue where) :cue :global)})})
 
@@ -138,7 +136,7 @@
   "A new Map cycle, as an effect instance (no :id yet): Left / Right, then
    Odd / Even, a bar each."
   []
-  {:effect-id :zone-map-cycle :enabled? true :params (defaults cycle-parameters)})
+  {:effect-id :zone-map-cycle :enabled? true :params (u/map-into :key :default cycle-parameters)})
 
 (defn- number-text [x]
   (let [x (double x)]
@@ -172,8 +170,8 @@
    :zone-step "Zone step"})
 
 (defn- rate-text
-  [{:keys [rate step-on]}]
-  (let [r (if (number? rate) (double rate) 1.0)
+  [{:keys [step-on] :as params}]
+  (let [r (double (zone-remap/pattern-rate params))
         a (Math/abs r)
         step-on (or step-on :clock)]
     (cond
@@ -197,8 +195,8 @@
          " · " (rate-text params))))
 
 (defn- cycle-rate-text
-  [{:keys [rate step-on]}]
-  (let [r (Math/abs (if (number? rate) (double rate) 0.25))
+  [{:keys [step-on] :as params}]
+  (let [r (Math/abs (double (zone-remap/cycle-rate params)))
         beats (when (pos? r) (/ 1.0 r))]
     (cond
       (and step-on (not= :clock step-on)) (str "one on each " (get press-words step-on (name step-on)))
@@ -249,8 +247,8 @@
         ids (into [] (comp (filter known) (distinct)) (:maps params))
         n (count ids)]
     (when (pos? n)
-      (let [rate (if (number? (:rate params)) (:rate params) 0.25)
-            offset (if (number? (:offset params)) (:offset params) 0.0)
+      (let [rate (zone-remap/cycle-rate params)
+            offset (zone-remap/offset params)
             t (zone-remap/pattern-t (assoc params :clock :global :restart-on nil) {:beats {:global beats} :pulses pulses})]
         (nth ids (zone-remap/ring-index (zone-remap/step-index offset rate t) n (:path params)))))))
 
@@ -266,7 +264,7 @@
    :from is where a picture comes from, so it doesn't count."
   [state params]
   (let [inputs (rig/rig-inputs state)
-        lasers (filterv #(not (contains? (:excluded inputs) %)) (:order inputs))]
+        lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
     (zone-remap/lane (:zones params) #(known-ref? state %) lasers)))
 
 (defn- e-lasers
@@ -325,12 +323,6 @@
 (defn- laser-count [n]
   (str n (if (= 1 n) " laser" " lasers")))
 
-(defn- and-list [xs]
-  (case (count xs)
-    0 "nothing"
-    1 (first xs)
-    (str (str/join ", " (butlast xs)) " and " (last xs))))
-
 (defn- entry-text
   [state one? [id region]]
   (let [n (rig/projector-name state id)]
@@ -355,8 +347,9 @@
         l (zone-remap/lane refs #(known-ref? state %) e)
         place (fn [ref] (targets/ref-name names ref))
         reaches (fn [ref]
-                  (and-list (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
-                                  (rig/resolve-ref routing ref))))
+                  (let [entries (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
+                                      (rig/resolve-ref routing ref))]
+                    (if (seq entries) (u/and-list entries) "nothing")))
         nowhere? #(targets/goes-nowhere? routing %)
         first-reaching (first (remove nowhere? l))]
     (cond
@@ -367,7 +360,7 @@
       (str "This rig (" (laser-count n) "): "
            (if one?
              "its left half, then its right half"
-             (str (and-list (mapv #(rig/projector-name state %) e)) ", left to right"))
+             (str (u/and-list (mapv #(rig/projector-name state %) e)) ", left to right"))
            ".")
       :else
       (str "This rig (" (laser-count n)

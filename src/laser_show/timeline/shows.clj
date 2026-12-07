@@ -43,6 +43,12 @@
   [id]
   [:chains :shows id])
 
+(defn show-at
+  "Show id in state, or nil (for a nil id too)."
+  [state id]
+  (when (some? id)
+    (get-in state (show-path id))))
+
 (defn cue-path
   "Where the cue a playback key plays lives: a show's under [:chains
    :shows], anything else under [:chains :cue-chains] (the grid)."
@@ -127,21 +133,39 @@
   [show]
   (cue-timing/tempo (:timeline/tempo-bpm show)))
 
+(defn tc-start
+  "show's timecode start, :timeline/tc-start, in seconds as a double: 0.0
+   when it has none (missing or nil), nil when it is set but isn't a finite
+   number. nil is no timecode start: the show has no timecode range
+   (tc-range) and never chases."
+  [show]
+  (let [v (:timeline/tc-start show)]
+    (if (nil? v)
+      0.0
+      (some-> (cue-timing/finite v) double))))
+
+(defn length-beats
+  "show's length in beats (model/effective-length): 0.0 when it isn't a
+   finite number, and never below 0."
+  ^double [show]
+  (if-let [len (cue-timing/finite (model/effective-length show))]
+    (max 0.0 (double len))
+    0.0))
+
 (defn tc-range
   "The timecode a show plays over when it follows MTC: {:start :end :fps},
-   in plain seconds, [start, end). start is :timeline/tc-start (0.0 when
-   missing), end start plus its length (model/effective-length) at its
-   locked tempo. nil without a locked tempo, or when its length is 0. The
-   :loop is ignored: a chased show never loops."
+   in plain seconds, [start, end). start is tc-start, end start plus its
+   length-beats at its locked tempo. nil without a locked tempo or a
+   tc-start, or when its length is 0. The :loop is ignored: a chased show
+   never loops."
   [show]
   (let [bpm (locked-bpm show)
-        len (model/effective-length show)
-        start (or (:timeline/tc-start show) 0.0)]
-    (when (and bpm (number? len) (pos? len) (number? start))
-      (let [s (double start)]
-        {:start s
-         :end (+ s (tc/beats->seconds len bpm))
-         :fps (tc/cue-fps show)}))))
+        len (length-beats show)
+        start (tc-start show)]
+    (when (and bpm (pos? len) start)
+      {:start start
+       :end (+ (double start) (tc/beats->seconds len bpm))
+       :fps (tc/cue-fps show)})))
 
 (defn tc-overlap?
   "Do ranges a and b ({:start :end}, half-open seconds) overlap by more
@@ -212,12 +236,11 @@
    length is 0. It never overlaps anything: a CDJ show is picked by its
    track, not by a timecode range."
   [show]
-  (let [len (model/effective-length show)]
-    (cond
-      (not (has-track? show)) {:reason :no-track}
-      (not (locked-bpm show)) {:reason :no-bpm}
-      (not (and (number? len) (pos? len))) {:reason :empty}
-      :else nil)))
+  (cond
+    (not (has-track? show)) {:reason :no-track}
+    (not (locked-bpm show)) {:reason :no-bpm}
+    (not (pos? (length-beats show))) {:reason :empty}
+    :else nil))
 
 (defn sync-problem
   "Why show id of library ({id show}) can't take the sync sync (nil, :mtc
@@ -292,10 +315,6 @@
   [global-bpm]
   (or (cue-timing/tempo global-bpm) cue-timing/default-bpm))
 
-(defn- length-beats [show]
-  (let [len (model/effective-length show)]
-    (if (number? len) (max 0.0 (double len)) 0.0)))
-
 (defn duration-s
   "How long show plays: {:seconds :approx?}. Its length
    (model/effective-length) at its locked tempo, or at global-bpm with
@@ -312,8 +331,7 @@
 
 (defn- row [id show]
   (let [info (:show/info show)
-        {:keys [seconds approx?]} (duration-s show nil)
-        start (:timeline/tc-start show)]
+        {:keys [seconds approx?]} (duration-s show nil)]
     {:id id
      :title (text-value (:name show))
      :artist (text-value (:artist info))
@@ -324,7 +342,7 @@
      :length-beats (length-beats show)
      :duration-s (when-not approx? seconds)
      :approx? approx?
-     :tc-start-s (if (number? start) (double start) 0.0)
+     :tc-start-s (tc-start show)
      :tc-end-s (:end (tc-range show))
      :fps (tc/cue-fps show)
      :timecode? (= :mtc (:timeline/chase show))

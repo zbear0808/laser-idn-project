@@ -1,0 +1,89 @@
+(ns laser-show.common.util-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.common.util :as u]))
+
+(deftest seek-test
+  (testing "the first match, from a vector, a seq, a map, a range, a Java list and nil"
+    (is (= 3 (u/seek odd? [2 4 3 5])))
+    (is (= 3 (u/seek odd? (list 2 4 3 5))))
+    (is (= [:b 2] (u/seek (comp even? val) (sorted-map :a 1 :b 2 :c 4))))
+    (is (= 33 (u/seek #(> % 32) (range 100))))
+    (is (= "b" (u/seek #(= "b" %) (java.util.ArrayList. ["a" "b"]))))
+    (is (nil? (u/seek odd? nil))))
+  (testing "nil when nothing matches"
+    (is (nil? (u/seek odd? [2 4 6]))))
+  (testing "stops at the first match"
+    (let [seen (atom [])]
+      (is (= 2 (u/seek (fn [x] (swap! seen conj x) (= 2 x)) [1 2 3 4])))
+      (is (= [1 2] @seen)))))
+
+(deftest index-where-test
+  (is (= 2 (u/index-where odd? [2 4 3 5])))
+  (is (= 2 (u/index-where odd? (list 2 4 3 5))))
+  (is (= 40 (u/index-where #(= 40 %) (vec (range 100)))))
+  (is (nil? (u/index-where odd? [2 4])))
+  (is (nil? (u/index-where odd? [])))
+  (is (nil? (u/index-where odd? nil))))
+
+(deftest insert-at-test
+  (is (= [:x :a :b] (u/insert-at [:a :b] 0 :x)))
+  (is (= [:a :x :b] (u/insert-at [:a :b] 1 :x)))
+  (is (= [:a :b :x] (u/insert-at [:a :b] 2 :x)))
+  (testing "an index outside the vector is clamped to its ends"
+    (is (= [:a :b :x] (u/insert-at [:a :b] 9 :x)))
+    (is (= [:x :a :b] (u/insert-at [:a :b] -3 :x))))
+  (is (= [:x] (u/insert-at [] 0 :x)))
+  (is (vector? (u/insert-at [:a] 1 :x)))
+  (is (instance? clojure.lang.PersistentVector (u/insert-at [:a :b] 1 :x)) "not a subvec view")
+  (is (some? (transient (u/insert-at [:a :b] 1 :x)))))
+
+(deftest remove-at-test
+  (is (= [:b :c] (u/remove-at [:a :b :c] 0)))
+  (is (= [:a :c] (u/remove-at [:a :b :c] 1)))
+  (is (= [:a :b] (u/remove-at [:a :b :c] 2)))
+  (is (vector? (u/remove-at [:a :b] 0)))
+  (is (instance? clojure.lang.PersistentVector (u/remove-at [:a :b :c] 1)) "not a subvec view")
+  (is (thrown? IndexOutOfBoundsException (u/remove-at [:a] 1))))
+
+(deftest and-list-test
+  (is (= "" (u/and-list [])))
+  (is (= "" (u/and-list nil)))
+  (is (= "a" (u/and-list ["a"])))
+  (is (= "a and b" (u/and-list ["a" "b"])))
+  (is (= "a, b and c" (u/and-list ["a" "b" "c"])))
+  (is (= "a, b, c and d" (u/and-list (list "a" "b" "c" "d")))))
+
+(deftest remove-keys-and-vals-test
+  (is (= {:b 2} (u/remove-keys {:a 1 :b 2} #{:a})))
+  (is (= {:a 1} (u/remove-vals {:a 1 :b 2} even?)))
+  (is (= {:a 1} (u/filter-vals {:a 1 :b 2} odd?)))
+  (is (= {:b 2} (u/filter-keys {:a 1 :b 2} #{:b})))
+  (is (nil? (u/remove-vals nil even?))))
+
+(deftest assoc-some-test
+  (is (= {:a 1} (u/assoc-some {} :a 1 :b nil)))
+  (is (= {:a 1 :b false} (u/assoc-some {:a 1} :b false)))
+  (is (= {} (u/assoc-some nil :a nil)))
+  (is (= {:a 1} (u/assoc-some nil :a 1)))
+  (is (thrown? clojure.lang.ExceptionInfo (u/assoc-some {} :a))))
+
+(deftest identity-keeping-updates-test
+  (let [v [{:a 1} {:a 2}]
+        m {:x {:a 1} :y {:a 2}}]
+    (testing "the same object back when nothing changed"
+      (is (identical? v (u/mapv-same identity v)))
+      (is (identical? m (u/update-same m :x identity)))
+      (is (identical? m (u/update-same m :missing (constantly 1))))
+      (is (identical? m (u/update-vals-same m identity))))
+    (testing "a new value when something did"
+      (is (= [{:a 1} {:a 3}] (u/mapv-same #(if (= 2 (:a %)) {:a 3} %) v)))
+      (is (= {:x 1 :y {:a 2}} (u/update-same m :x (constantly 1))))
+      (is (= {:x {:a 1} :y 0} (u/update-vals-same m #(if (= 2 (:a %)) 0 %)))))
+    (testing "update-vals-same leaves anything but a map as it is"
+      (is (nil? (u/update-vals-same nil (constantly 1))))
+      (is (= [1 2] (u/update-vals-same [1 2] (constantly 0)))))))
+
+(deftest ->map-test
+  (let [a 1 b 2]
+    (is (= {:a 1 :b 2} (u/->map a b))))
+  (is (some? (:doc (meta #'u/->map)))))

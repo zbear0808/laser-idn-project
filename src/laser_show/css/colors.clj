@@ -33,15 +33,18 @@
          :a (Integer/parseInt (subs hex 6 8) 16)}
       {:r 0 :g 0 :b 0 :a 255})))
 
+(defn- byte255 [x]
+  (int (min 255 (max 0 x))))
+
 (defn to-hex
   "Convert RGB(A) map to hex string.
    Input: {:r 0-255 :g 0-255 :b 0-255} or {:r :g :b :a}
    Returns: #RRGGBB or #RRGGBBAA if alpha is not 255"
   [{:keys [r g b a]}]
-  (let [r (int (min 255 (max 0 r)))
-        g (int (min 255 (max 0 g)))
-        b (int (min 255 (max 0 b)))
-        a (if a (int (min 255 (max 0 a))) 255)]
+  (let [r (byte255 r)
+        g (byte255 g)
+        b (byte255 b)
+        a (if a (byte255 a) 255)]
     (if (= a 255)
       (format "#%02X%02X%02X" r g b)
       (format "#%02X%02X%02X%02X" r g b a))))

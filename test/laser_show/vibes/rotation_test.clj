@@ -36,9 +36,11 @@
     (is (= {:event/type :vibe/arm :from :vibe-2} (due (world {:current :vibe-2 :entered-at 10000}) 55000)))
     (is (nil? (due (world {:entered-at 10000}) 54999)))
     (is (= arm (due (assoc-in (world) [:config :vibes :settings :rotation :seconds] 30) 30000))))
-  (testing "a project saved before the setting, or with one that is no number: the defaults"
+  (testing "a project saved before the setting, or with one that is no finite number: the defaults"
     (is (= arm (due (update-in (world) [:config :vibes :settings] dissoc :rotation) 45000)))
-    (is (= arm (due (assoc-in (world) [:config :vibes :settings :rotation] {:seconds "45" :pause-beats nil}) 45000)))))
+    (is (= arm (due (assoc-in (world) [:config :vibes :settings :rotation] {:seconds "45" :pause-beats nil}) 45000)))
+    (doseq [bad [##Inf ##NaN]]
+      (is (= arm (due (assoc-in (world) [:config :vibes :settings :rotation :seconds] bad) 45000)) (str bad)))))
 
 (deftest gap-advances-after-the-pause-test
   (let [armed (world {:rotation :armed :last-hit-at 10000})]
@@ -50,6 +52,9 @@
     (testing "and as many as :pause-beats says"
       (is (nil? (due (assoc-in armed [:config :vibes :settings :rotation :pause-beats] 4.0) 11999)))
       (is (= advance (due (assoc-in armed [:config :vibes :settings :rotation :pause-beats] 4.0) 12000))))
+    (testing "a :pause-beats that is no finite number is the default's 2"
+      (doseq [bad [##Inf ##NaN]]
+        (is (= advance (due (assoc-in armed [:config :vibes :settings :rotation :pause-beats] bad) 11000)) (str bad))))
     (testing "no HIT yet: the gap is there"
       (is (= advance (due (world {:rotation :armed}) 45000))))))
 

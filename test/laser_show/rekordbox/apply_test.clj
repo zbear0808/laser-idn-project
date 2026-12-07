@@ -185,3 +185,12 @@
   (testing "a show with no track can't follow: follow-djlink on its own"
     (is (= {:followers [] :refused [{:index 0 :reason apply/needs-track}]}
            (apply/follow-djlink [(row 0 strobe {:show-id :s})] {:s (assoc aligned-show :timeline/tempo-bpm 120.0)})))))
+
+(deftest anchor-skips-numbers-that-are-not-finite-test
+  (testing "a bad anchor or tc-start from a show file falls to the next rule"
+    (is (= 500.0 (apply/anchor-ms {:show/anchor-ms ##NaN :timeline/tc-start 7200.5} strobe)))
+    (is (= 120.0 (apply/anchor-ms {:timeline/tc-start ##Inf} strobe)))
+    (is (= 120.0 (apply/anchor-ms {:timeline/tc-start ##NaN} strobe))))
+  (testing "a bad first downbeat from the track counts as none"
+    (is (= 0.0 (apply/anchor-ms {} (assoc strobe :first-beat-ms ##NaN))))
+    (is (= 0.0 (apply/anchor-ms {} (assoc strobe :first-beat-ms ##-Inf))))))

@@ -115,7 +115,7 @@
   - y: Point y coordinate
   - point-index: Index of current point"
   [base-ctx x y point-index]
-  (merge base-ctx (u/->map x y point-index)))
+  (assoc base-ctx :x x :y y :point-index point-index))
 
 (defn config-requires-per-point?
   "Check if a modulator config requires per-point context.
@@ -161,11 +161,6 @@
       (let [driver (get km :driver :time)]
         (kf/spatial-driver? driver)))))
 
-(defn- get-defaults-for-type
-  [mod-type]
-  (-> (u/map-into :key :default (reg/get-params mod-type))
-      (u/filter-vals some?)))
-
 (defn within
   "v kept inside [lo, hi], either nil for no bound on that side: a number
    past an end is that end, as a double; anything else, NaN included, is v."
@@ -206,7 +201,7 @@
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [defaults (get-defaults-for-type (:type config))
+     (let [defaults (reg/get-defaults (:type config))
            full-config (merge defaults config)
            source (:restart-on full-config)]
        (eval-fn full-config
@@ -265,7 +260,7 @@
    Returns: (fn [^double x ^double y ^long idx] -> double) or nil"
   [config point-count]
   (when-let [compiler (reg/get-compiler (:type config))]
-    (let [defaults (get-defaults-for-type (:type config))
+    (let [defaults (reg/get-defaults (:type config))
           full-config (merge defaults config)
           f (compiler full-config point-count)]
       (if-let [[lo hi] (::bounds config)]

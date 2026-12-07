@@ -12,10 +12,10 @@
    
    Refactored to Stateless Interactive Canvas."
   (:require [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 
 (defn- world-to-canvas
@@ -37,7 +37,7 @@
 
 (defn- draw-grid
   [^GraphicsContext gc width height bounds]
-  (.setStroke gc (Color/web "#303030"))
+  (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 0.5)
   (let [{:keys [x-min x-max y-min y-max]} bounds
         grid-step 0.5]
@@ -51,17 +51,17 @@
 (defn- draw-axes
   [^GraphicsContext gc width height bounds]
   (let [[origin-x origin-y] (world-to-canvas 0 0 width height bounds)]
-    (.setStroke gc (Color/web "#505050"))
+    (.setStroke gc cc/ve-axis)
     (.setLineWidth gc 1.5)
     (.strokeLine gc 0 origin-y width origin-y)
     (.strokeLine gc origin-x 0 origin-x height)
-    (.setFill gc (Color/web "#707070"))
+    (.setFill gc cc/ve-origin)
     (.fillOval gc (- origin-x 3) (- origin-y 3) 6 6)))
 
 (defn- draw-coordinate-labels
   [^GraphicsContext gc width height bounds]
   (let [{:keys [x-min x-max y-min y-max]} bounds]
-    (.setFill gc (Color/web "#808080"))
+    (.setFill gc cc/ve-label)
     (.setFont gc (Font/font "System" 9.0))
     (.fillText gc (format "%.1f" x-min) 5 (- height 5))
     (.fillText gc (format "%.1f" x-max) (- width 35) (- height 5))
@@ -74,7 +74,7 @@
     (when-let [to-point (get points-map to)]
       (let [[x1 y1] (world-to-canvas (:x from-point) (:y from-point) width height bounds)
             [x2 y2] (world-to-canvas (:x to-point) (:y to-point) width height bounds)]
-        (.setStroke gc (Color/web (or color "#4A6FA5")))
+        (.setStroke gc (if color (cc/color color) cc/ve-accent))
         (.setLineWidth gc (or line-width 2))
         (.strokeLine gc x1 y1 x2 y2)))))
 
@@ -88,46 +88,28 @@
       (when (>= (count coords) 3)
         (let [xs (double-array (map first coords))
               ys (double-array (map second coords))]
-          (.setFill gc (Color/web (or color "#4A6FA520")))
+          (.setFill gc (if color (cc/color color) cc/ve-accent-fill))
           (.fillPolygon gc xs ys (count coords)))))))
 
 (defn- draw-point
   [^GraphicsContext gc x y radius color label hover? keyboard-selected?]
   (let [actual-radius (if hover? (+ radius 2) radius)]
-    (when (or hover? keyboard-selected?)
-      (.setFill gc (Color/web color 0.3))
-      (.fillOval gc (- x actual-radius 3) (- y actual-radius 3)
-                 (* 2 (+ actual-radius 3)) (* 2 (+ actual-radius 3))))
-    (.setFill gc (Color/web color))
-    (.fillOval gc (- x actual-radius) (- y actual-radius)
-               (* 2 actual-radius) (* 2 actual-radius))
-    (if keyboard-selected?
-      (do
-        (.setStroke gc (Color/web "#FFFF00" 0.9))
-        (.setLineWidth gc 2.5))
-      (do
-        (.setStroke gc (Color/web "#FFFFFF" 0.8))
-        (.setLineWidth gc 1.5)))
-    (.strokeOval gc (- x actual-radius) (- y actual-radius)
-                 (* 2 actual-radius) (* 2 actual-radius))
+    (ci/draw-handle! gc x y actual-radius (when (or hover? keyboard-selected?) (cc/color color 0.3)) (cc/color color)
+                     (if keyboard-selected? cc/ve-key-selected-ring cc/ve-handle-ring)
+                     (if keyboard-selected? 2.5 1.5))
     (when label
-      (.setFill gc (Color/web "#E0E0E0"))
+      (.setFill gc cc/ve-point-label)
       (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
       (.fillText gc label (+ x actual-radius 5) (- y actual-radius)))))
 
 (defn- find-closest-point
   [mx my points width height bounds threshold]
-  (when (seq points)
-    (->> points
-         (map (fn [{:keys [id x y]}]
-                (let [[cx cy] (world-to-canvas x y width height bounds)
-                      dist (Math/sqrt (+ (Math/pow (- mx cx) 2)
-                                         (Math/pow (- my cy) 2)))]
-                  {:id id :dist dist})))
-         (filter #(< (:dist %) threshold))
-         (sort-by :dist)
-         first
-         :id)))
+  (:id (ci/nearest-within threshold
+                          (fn [{:keys [x y]}]
+                            (let [[cx cy] (world-to-canvas x y width height bounds)]
+                              (Math/sqrt (+ (Math/pow (- mx cx) 2)
+                                            (Math/pow (- my cy) 2)))))
+                          points)))
 
 (defn- point-in-polygon?
   [px py polygon-points]
@@ -205,8 +187,7 @@
       (let [gc (.getGraphicsContext2D canvas)
             points-map (u/map-into :id points)]
         (.clearRect gc 0 0 width height)
-        (.setFill gc Color/BLACK)
-        (.fillRect gc 0 0 width height)
+        (ci/draw-background! gc width height cc/ve-bg)
         (when show-grid
           (draw-grid gc width height bounds))
         (when show-axes

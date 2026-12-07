@@ -132,7 +132,7 @@
   (let [v (h/first-some ms (:fx/event event))
         [lo hi] latency-range]
     (if (number? v)
-      {:state (assoc-in state [:config :djlink :latency-ms] (int (max lo (min hi (long v)))))}
+      {:state (assoc-in state [:config :djlink :latency-ms] (int (Math/clamp (long v) (long lo) (long hi))))}
       {})))
 
 (defn- handle-simulate

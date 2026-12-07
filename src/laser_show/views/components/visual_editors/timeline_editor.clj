@@ -17,6 +17,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -41,7 +42,6 @@
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.control Label]
            [javafx.scene.input DragEvent KeyCode MouseButton MouseEvent ScrollEvent]
            [javafx.scene.layout HBox Region]
            [javafx.scene.text TextAlignment]))
@@ -221,7 +221,7 @@
         (.fillText gc "Add a track to get started" (/ width 2.0) (/ (+ height (:ruler-h m)) 2.0)))
 
     (empty? (:items cue))
-    (let [r (or (first (filter #(= :track (:kind %)) rows)) (first rows))]
+    (let [r (or (u/seek #(= :track (:kind %)) rows) (first rows))]
       (.setTextAlign gc TextAlignment/LEFT)
       (.fillText gc (str "Click or drag a preset from the browser to add it (cursor at bar "
                          (bar-beat-sub (or cursor-beat 0.0)) ")")
@@ -231,7 +231,7 @@
   [^GraphicsContext gc {:keys [rows view]} preview width height]
   (when preview
     (let [ruler-h (:ruler-h m)
-          row-by-id (fn [id] (some #(when (= id (:id %)) %) rows))]
+          row-by-id (fn [id] (u/seek #(= id (:id %)) rows))]
       (.save gc)
       (.beginPath gc)
       (.rect gc 0 ruler-h width (- height ruler-h))
@@ -605,12 +605,10 @@
         [bbs timecode] (readout-texts cue pos global-bpm)
         bbs (or (count-in-text snapshot show-id session-id count-in-at) bbs)
         children (.getChildren box)
-        ^Label bbs-label (.get children 0)
-        ^Label tc-label (.get children 1)]
-    (when (not= bbs (.getText bbs-label))
-      (.setText bbs-label bbs))
-    (when (not= timecode (.getText tc-label))
-      (.setText tc-label timecode))))
+        bbs-label (.get children 0)
+        tc-label (.get children 1)]
+    (clock-view/set-text! bbs-label bbs)
+    (clock-view/set-text! tc-label timecode)))
 
 (defn- readout
   [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
@@ -900,7 +898,7 @@
         transport (fx/sub-ctx context subs/timeline-transport show-id)
         ruler-opts {:mode (:ruler-mode timeline-prefs :bars)
                     :bpm (playback/cue-bpm cue global-bpm)
-                    :tc-start (:timeline/tc-start cue 0.0)
+                    :tc-start (shows/tc-start cue)
                     :fps (tc/cue-fps cue)}
         rows (layout/rows tracks (:items cue))
         content-beats (layout/content-beats cue)

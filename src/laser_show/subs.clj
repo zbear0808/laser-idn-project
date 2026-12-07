@@ -27,6 +27,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard-rules]
             [laser-show.state.extractors :as ex]
             [laser-show.vibes.faders :as faders]
@@ -624,7 +625,7 @@
 
 (defn- item-name
   [chain id]
-  (when-let [item (some #(when (= id (:id %)) %) (:items chain))]
+  (when-let [item (u/seek #(= id (:id %)) (:items chain))]
     (let [n (:name item)]
       (cond
         (and (string? n) (not (str/blank? n))) n
@@ -755,10 +756,10 @@
                                      (when (:folder? p) (walk (:children p) (inc depth)))))
                        nodes))
         histories (:histories library)]
-    (vec (concat (walk (:playlists library) 0)
-                 (when (seq histories)
-                   (cons {:id ::history :name "History" :depth 0 :folder? true :heading? true}
-                         (map #(entry [:history (:id %)] % 1) histories)))))))
+    (u/concatv (walk (:playlists library) 0)
+               (when (seq histories)
+                 (cons {:id ::history :name "History" :depth 0 :folder? true :heading? true}
+                       (map #(entry [:history (:id %)] % 1) histories))))))
 
 (defn rekordbox-import-preview
   "What Apply would do now (rekordbox.apply/preview): the resolved rows,
@@ -797,10 +798,10 @@
           {:choice :skip :name "Skip"})))
 
 (defn- import-bpm-text [bpm]
-  (when (and (number? bpm) (pos? bpm)) (format "%.2f" (double bpm))))
+  (some->> (cue-timing/tempo bpm) (format "%.2f")))
 
 (defn- import-length-text [ms]
-  (when (and (number? ms) (pos? ms))
+  (when-let [ms (cue-timing/positive ms)]
     (let [s (long (Math/round (/ (double ms) 1000.0)))]
       (format "%d:%02d" (quot s 60) (rem s 60)))))
 
@@ -826,7 +827,7 @@
   (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)
         library (or (fx/sub-val context get-in [:chains :shows]) {})
         preview (fx/sub-ctx context rekordbox-import-preview)
-        prows (into {} (map (juxt :index identity)) (:rows preview))]
+        prows (u/map-into :index (:rows preview))]
     (mapv (fn [{:keys [index track choice] :as row}]
             (let [options (import-options row rows library)
                   k (when (map? choice) (:show-id choice))]
@@ -837,7 +838,7 @@
                :bpm (import-bpm-text (:bpm track))
                :length (import-length-text (:duration-ms track))
                :options options
-               :selected (some #(when (= choice (:choice %)) %) options)
+               :selected (u/seek #(= choice (:choice %)) options)
                :status (import-status row)
                :tempo (when-let [show (get library k)] (rk-apply/tempo-difference show track))
                :sync (import-sync (get prows index) timecode (:timecode preview))}))
@@ -1219,7 +1220,7 @@
   (let [entries (rig/ref-entries (rig/rig-inputs {:projectors (fx/sub-val context :projectors)
                                                   :rig (fx/sub-val context :rig)
                                                   :zone-groups (fx/sub-val context :zone-groups)}))]
-    (into {} (map (fn [[ref es]] [ref (count (distinct (map first es)))])) entries)))
+    (update-vals entries #(count (distinct (map first %))))))
 
 (defn zone-group-usage
   "Usage info for a zone group: the projectors and VPs in it, and the cues
@@ -1252,7 +1253,7 @@
 (defn target-groups-by-id
   "target-groups as {id group}."
   [context]
-  (into {} (map (juxt :id identity)) (fx/sub-ctx context target-groups)))
+  (u/map-into :id (fx/sub-ctx context target-groups)))
 
 (defn zone-labels
   "{zone \"text\"}: the zones' labels."
@@ -1563,9 +1564,9 @@
    nor what else a projector or a map holds."
   [context]
   (let [map-id (fx/sub-val context fold-map-id)]
-    {:projectors (into {} (map (fn [[id p]] [id (select-keys p fold-projector-keys)])) (fx/sub-val context :projectors))
+    {:projectors (update-vals (fx/sub-val context :projectors) #(select-keys % fold-projector-keys))
      :rig (select-keys (fx/sub-val context :rig) [:order :middle])
-     :zone-groups (into {} (map (fn [[id g]] [id (select-keys g [:name])])) (fx/sub-val context :zone-groups))
+     :zone-groups (update-vals (fx/sub-val context :zone-groups) #(select-keys % [:name]))
      :zone-maps (if (zone-maps/built-in? map-id)
                   {}
                   {map-id (select-keys (fx/sub-ctx context zone-map map-id) [:name :lanes :overrides :past-lanes])})
@@ -1688,11 +1689,6 @@
     (targets/target-text names zone-map ref)
     (targets/ref-name names ref)))
 
-(defn- and-words [xs]
-  (if (< (count xs) 3)
-    (str/join " and " xs)
-    (str (str/join ", " (butlast xs)) " and " (last xs))))
-
 (defn- lane-note
   [names zone-map rows]
   (let [zones (filter targets/zone-ref? rows)
@@ -1703,11 +1699,11 @@
                       (sort-by (comp targets/zone-index first second))))
         nowhere (sort-by targets/zone-index (filter #(targets/goes-nowhere? zone-map %) zones))
         parts (concat (for [[lane zs] shared]
-                        (str (and-words (map #(targets/zone-name names %) zs))
+                        (str (u/and-list (map #(targets/zone-name names %) zs))
                              (if (next (next zs)) " all go to " " both go to ")
                              (targets/ref-name names lane)))
                       (when (seq nowhere)
-                        [(str (and-words (map #(targets/zone-name names %) nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
+                        [(str (u/and-list (map #(targets/zone-name names %) nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
     (when (seq parts)
       (str (str/join "; " parts) " under " (:name zone-map) "."))))
 
@@ -1718,7 +1714,7 @@
         run? (and (< 2 (count zones)) (= idx (vec (range (first idx) (inc (peek idx)))))
                   (every? #(str/blank? (get-in names [:labels %])) zones))]
     (str "Every laser can't be a row, because the number of lasers changes. It became zones "
-         (if run? (str (first said) "–" (peek said)) (and-words said))
+         (if run? (str (first said) "–" (peek said)) (u/and-list said))
          (if (= :zone/a (first zones))
            ": the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
            ": pick a zone map that sends them where you want."))))
@@ -1748,14 +1744,14 @@
             rows (step-grid/rows params)
             len (step-grid/length params)
             dialog (fx/sub-ctx context dialog-data :step-grid-editor)
-            [r s] (or (when (= target (:target dialog)) (:cursor dialog)) [0 0])]
+            cursor (or (when (= target (:target dialog)) (:cursor dialog)) [0 0])]
         {:id (:id fx)
          :params params
          :grid? (step-grid/grid? (:params fx))
          :rows (mapv (fn [ref] {:ref ref :text (grid-row-text names zone-map ref)}) rows)
          :lit (mapv set (:steps params))
          :length len
-         :cursor [(max 0 (min (dec (max 1 (count rows))) (long r))) (max 0 (min (dec (max 1 len)) (long s)))]
+         :cursor (step-grid/fit-cursor params cursor)
          :keyframes? (true? (get-in fx [:keyframe-modulator :enabled?]))
          :locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
          :lane-note (lane-note names zone-map rows)
@@ -2280,8 +2276,7 @@
       (reactions/reactions (with-modulators context
                              {:config {:vibes {:library {id vibe}}}
                               :chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
-                                       :cue-chains (slot-chains context (into [] (mapcat #(library/slot-cells vibe %))
-                                                                              library/cue-slots))}})
+                                       :cue-chains (slot-chains context (u/mapcatv #(library/slot-cells vibe %) library/cue-slots))}})
                            id)
       {})))
 
@@ -2409,7 +2404,7 @@
 (defn- pick-state
   [{:keys [vibe slot]} memberships]
   (let [mine (filterv #(= vibe (:vibe %)) memberships)
-        in (some #(when (= slot (:role %)) %) mine)]
+        in (u/seek #(= slot (:role %)) mine)]
     {:in? (some? in)
      :pos (:pos in)
      :roles (into [] (comp (map :role) (remove #{slot})) mine)
@@ -2451,7 +2446,7 @@
     (when (and (= :audience-fx why) cell)
       (let [[col row] cell
             kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context effect-cell-chain col row)))))]
-        (str (char (+ 65 row)) (inc col) (if (contains? kinds :zone-pattern) " (Zone pattern)" " (Map cycle)")
+        (str (u/cell-label col row) (if (contains? kinds :zone-pattern) " (Zone pattern)" " (Map cycle)")
              " can reach the crowd: tick Allow audience cells in this vibe")))))
 
 (defn vibe-pick-label
@@ -2639,7 +2634,7 @@
   [context slot]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         id (fx/sub-ctx context vibe-current-id)
-        pool-cells (into [] (mapcat #(library/slot-cells (get library id) %)) library/cue-slots)
+        pool-cells (u/mapcatv #(library/slot-cells (get library id) %) library/cue-slots)
         state {:chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
                         :cue-chains (slot-chains context pool-cells)}
                :config {:vibes {:library library}}}]
@@ -2857,7 +2852,7 @@
   (when (fx/sub-val context has-show? id)
     (let [track (fx/sub-val context get-in [:chains :shows id :show/track])
           anchor (fx/sub-val context get-in [:chains :shows id :show/anchor-ms])]
-      {:anchor-ms (if (number? anchor) (double anchor) 0.0)
+      {:anchor-ms (or (cue-timing/finite anchor) 0.0)
        :track (when (seq track) (select-keys track [:title :artist]))
        :bpm (cue-timing/tempo (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
 
@@ -2881,15 +2876,14 @@
   (when-let [show (fx/sub-ctx context show-cue id)]
     (let [locked (cue-timing/tempo (:timeline/tempo-bpm show))
           global (fx/sub-ctx context bpm)
-          artist (get-in show [:show/info :artist])
-          start (:timeline/tc-start show)]
+          artist (get-in show [:show/info :artist])]
       {:show-id id
        :title (or (fx/sub-ctx context show-title id) "Untitled")
        :artist (when (and (string? artist) (not (str/blank? artist))) artist)
-       :length (max 0.0 (double (or (model/effective-length show) 0.0)))
+       :length (shows/length-beats show)
        :bpm (or locked global)
        :approx? (nil? locked)
-       :tc-start (if (number? start) (double start) 0.0)
+       :tc-start (shows/tc-start show)
        :fps (tc/cue-fps show)
        :loop? (some? (model/loop-of show))})))
 

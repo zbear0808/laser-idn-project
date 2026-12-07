@@ -8,6 +8,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
@@ -176,10 +177,10 @@
          :content {:fx/type :h-box
                    :id "timeline-device-cards"
                    :spacing 6
-                   :children (vec (map-indexed
+                   :children (u/mapv-indexed
                                    (fn [i fx]
                                      {:fx/type effect-card
                                       :fx/key (:id fx i)
                                       :show-id show-id :target target
                                       :idx i :n (count fx-list) :effect fx})
-                                   fx-list))}})]}))
+                                   fx-list)}})]}))

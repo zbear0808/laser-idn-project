@@ -9,6 +9,7 @@
    - Preview grid layout"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.step-grid :as step-grid]))
 
 (defn- handle-ui-set-active-tab
@@ -64,11 +65,11 @@
   (let [actual-updates (cond
                          updates updates
                          tab-id {:active-bank-tab tab-id}
-                         :else (into {} (filter (comp dialog-field? key)) event))
+                         :else (u/filter-keys event dialog-field?))
         allowed (get handler-owned dialog-id)
         written (cond-> actual-updates allowed (select-keys allowed))]
     (when (< (count written) (count actual-updates))
-      (log/warn ":ui/update-dialog-data dropped" (vec (remove (set (keys written)) (keys actual-updates)))
+      (log/warn ":ui/update-dialog-data dropped" (u/removev (set (keys written)) (keys actual-updates))
                 "for the" dialog-id "dialog: only its handlers fill it"))
     {:state (update-in state [:ui :dialogs dialog-id] merge written)}))
 
@@ -117,11 +118,9 @@
                                             zone-group-ids
                                             [:all :auto/left :auto/right :auto/center])))
         total-cells (* cols rows)
-        new-cells (vec (map-indexed
-                        (fn [idx _]
-                          (or (get current-cells idx)
-                              {:target (nth default-zone-ids idx nil)}))
-                        (range total-cells)))]
+        new-cells (mapv (fn [idx target] (or (get current-cells idx) {:target target}))
+                        (range total-cells)
+                        default-zone-ids)]
     (log/debug "Setting preview grid layout:" [cols rows] "cells:" (count new-cells))
     {:state (-> state
                 (assoc-in [:config :preview :grid-layout] [cols rows])

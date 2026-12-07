@@ -40,6 +40,7 @@
    stop-finders!), which tests stub with with-redefs."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.djlink.decks :as decks])
   (:import [java.net BindException NetworkInterface]
@@ -402,7 +403,7 @@
 
 (defn- await-devices!
   [session generation]
-  (let [deadline (+ (System/nanoTime) (* device-wait-ms 1000000))]
+  (let [deadline (+ (System/nanoTime) (timing/ms->nanos device-wait-ms))]
     (loop []
       (cond
         (not (wanted? session generation)) :cancelled

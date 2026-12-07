@@ -3056,6 +3056,14 @@
                     (assoc-in [:timing :bpm] 128.0))]
           (is (= {:bpm 128.0 :approx? true} (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx?]))
               (pr-str bad)))))
+    (testing "a tc-start that isn't a finite number is no timecode start (shows/tc-start): nil"
+      (doseq [bad [##NaN ##-Inf "3600"]]
+        (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :timeline/tc-start] bad)]
+          (is (nil? (:tc-start (fx/sub-ctx (context s) subs/now-playing))) (pr-str bad)))))
+    (testing "a length that isn't a finite number reads as 0 (shows/length-beats)"
+      (doseq [bad [##NaN ##Inf ##-Inf "656"]]
+        (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :timeline/length] bad)]
+          (is (= 0.0 (:length (fx/sub-ctx (context s) subs/now-playing))) (pr-str bad)))))
     (testing ":manual names a show that's gone: nil"
       (is (nil? (np #uuid "00000000-0000-0000-0000-0000000005ff" {})))))
   (testing "a position change inside the intent leaves it identical"
@@ -3138,7 +3146,12 @@
         (is (identical? v (align (fx/swap-context ctx assoc-in [:chains :shows cdj-a :items] [{:id 9}]) cdj-a)))))
     (testing "a nudge changes it"
       (is (= 130.0 (:anchor-ms (align (fx/swap-context ctx assoc-in [:chains :shows cdj-a :show/anchor-ms] 130.0)
-                                      cdj-a)))))))
+                                      cdj-a)))))
+    (testing "an anchor that isn't finite reads as none"
+      (doseq [bad [##NaN ##Inf]]
+        (is (= 0.0 (:anchor-ms (align (fx/swap-context ctx assoc-in [:chains :shows cdj-a :show/anchor-ms] bad)
+                                      cdj-a)))
+            (pr-str bad))))))
 
 (deftest now-playing-cdj-test
   (let [ctx (context (cdj-state))

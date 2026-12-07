@@ -133,18 +133,9 @@
   [params row]
   (if (keyword? row) row (when (integer? row) (get (step-grid/rows params) row))))
 
-(defn- clamp [x lo hi] (max lo (min hi x)))
-
-(defn- fit-cursor
-  [state target [r s]]
-  (let [params (grid-params state target)
-        rows (count (step-grid/rows params))
-        len (step-grid/length params)]
-    [(clamp (long (or r 0)) 0 (max 0 (dec rows))) (clamp (long (or s 0)) 0 (max 0 (dec len)))]))
-
 (defn- set-cursor [state target cell]
   (if (= (address target) (get-in state (conj dialog-path :target)))
-    (assoc-in state (conj dialog-path :cursor) (fit-cursor state target cell))
+    (assoc-in state (conj dialog-path :cursor) (step-grid/fit-cursor (grid-params state target) cell))
     state))
 
 (defn- cursor [state] (get-in state (conj dialog-path :cursor) [0 0]))
@@ -208,7 +199,7 @@
                           (cond-> {:open? true
                                    :target target
                                    :editor-id (or editor-id (random-uuid))
-                                   :cursor (if same? (fit-cursor state' target (cursor state)) [0 0])}
+                                   :cursor (if same? (step-grid/fit-cursor (grid-params state' target) (cursor state)) [0 0])}
                             (and convert? (step-grid/became-zones (get-in fx [:params :zones]) n))
                             (assoc :every-laser (step-grid/became-zones (get-in fx [:params :zones]) n))
                             (and same? (not convert?) (get-in state (conj dialog-path :every-laser)))

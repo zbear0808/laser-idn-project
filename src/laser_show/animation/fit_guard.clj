@@ -14,7 +14,8 @@
    is still below the minimum, it dims. The record says what it did, and
    smooth averages it over about 10 frames for the laser's card and its low
    flag, which a frame nobody sees (no lit point) never sets or clears (S-14)."
-  (:require [laser-show.animation.types :as t]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.types :as t]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -31,6 +32,19 @@
     (let [m (if (neg? (compare hi v)) hi v)]
       (if (pos? (compare lo m)) lo m))
     default))
+
+(defn whole
+  "x rounded to a whole number, for a status that should change only when
+   the load does (fps, percent); nil when x isn't a finite number."
+  [x]
+  (when-let [d (cue-timing/finite x)]
+    (Math/round (double d))))
+
+(defn tens
+  "x rounded to the nearest 10 (point counts), as whole does."
+  [x]
+  (when-let [d (cue-timing/finite x)]
+    (* 10 (Math/round (/ (double d) 10.0)))))
 
 (defn settings
   "A laser's :fit over the defaults, each clamped to its range: :min-fps

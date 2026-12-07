@@ -12,12 +12,12 @@
     :fx/key [unique-id]
     :hue 180.0
     :on-hue-change {:event/type :chain/update-param ...}}"
-  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.views.components.visual-editors.gradient-cache :as gc]
-            [laser-show.common.util :as u])
+  (:require [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci]
+            [laser-show.views.components.visual-editors.gradient-cache :as gc])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font]))
 
 (defn- draw-set-hue-gradient!
@@ -32,7 +32,7 @@
     (let [gradient (gc/get-hsv-gradient! (int w))]
       (gc/draw-gradient-strip! gc gradient 0 gradient-top w gradient-height))
 
-    (.setStroke gc (Color/web "#555555"))
+    (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
     (.strokeRect gc 0 gradient-top w gradient-height)
 
@@ -41,7 +41,7 @@
           triangle-height 10.0
           triangle-half-width 6.0]
 
-      (.setFill gc Color/WHITE)
+      (.setFill gc cc/ve-ink)
       (.beginPath gc)
       (.moveTo gc indicator-x indicator-top)
       (.lineTo gc (- indicator-x triangle-half-width) (+ indicator-top triangle-height))
@@ -49,7 +49,7 @@
       (.closePath gc)
       (.fill gc)
 
-      (.setStroke gc Color/BLACK)
+      (.setStroke gc cc/ve-bg)
       (.setLineWidth gc 1.0)
       (.beginPath gc)
       (.moveTo gc indicator-x indicator-top)
@@ -58,15 +58,15 @@
       (.closePath gc)
       (.stroke gc)
 
-      (.setStroke gc Color/WHITE)
+      (.setStroke gc cc/ve-ink)
       (.setLineWidth gc 2.0)
       (.strokeLine gc indicator-x gradient-top indicator-x gradient-height)
-      (.setStroke gc Color/BLACK)
+      (.setStroke gc cc/ve-bg)
       (.setLineWidth gc 1.0)
       (.strokeLine gc (dec indicator-x) gradient-top (dec indicator-x) gradient-height)
       (.strokeLine gc (inc indicator-x) gradient-top (inc indicator-x) gradient-height)
 
-      (.setFill gc Color/WHITE)
+      (.setFill gc cc/ve-ink)
       (.setFont gc (Font. "Monospace" 10))
       (let [label-text (format "%.0f°" current-hue)
             label-width (* (count label-text) 6)

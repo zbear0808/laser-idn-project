@@ -15,7 +15,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
-            [laser-show.animation.show-time :as show-time]
+            [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
@@ -25,7 +25,8 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
-            [laser-show.views.components.parameter-controls :as param-controls])
+            [laser-show.views.components.parameter-controls :as param-controls]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene.control Labeled]))
 
 (defn- enabled
@@ -44,10 +45,9 @@
   (let [s (:step-on params)] (if (keyword? s) s :clock)))
 
 (defn- number-text [x]
-  (let [x (double x)]
-    (if (== x (Math/rint x))
-      (str (long x))
-      (str/replace (format "%.2f" x) #"0$" ""))))
+  (if-let [n (text/whole-long x)]
+    (str n)
+    (str/replace (format "%.2f" (double x)) #"0$" "")))
 
 (def ^:private press-words
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "vibe change" :any "HIT, ACCENT or FLASH"
@@ -172,7 +172,7 @@
   [style step-on]
   (let [any? (not (some #{style} zone-patterns/styles))
         lit? (or any? (contains? zone-remap/lit-styles style))]
-    (vec (concat [:style :follow-pads?]
+    (u/concatv [:style :follow-pads?]
                  (when-not (= :steps style) [:zones])
                  (when (or any? (= :steps style)) [:steps])
                  (when lit? [:source])
@@ -181,7 +181,7 @@
                  [:offset]
                  (when (or any? (= :chase style)) [:path])
                  (when (or any? (#{:chase :ping-pong :random} style)) [:width])
-                 (when (or any? (= :random style)) [:seed])))))
+                 (when (or any? (= :random style)) [:seed]))))
 
 (defn lane-mode
   "How the Zones row picks the lane: Swap's two places (:pair), else a list."
@@ -230,11 +230,8 @@
   "The Now line from the show clock's newest tick: the pattern's step there,
    while the tick is fresh."
   [^Labeled node snapshot {:keys [id style params lane names]}]
-  (let [step (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
-               (get-in snapshot [:zone-steps id]))
-        text (now-text style params lane step names)]
-    (when (not= text (.getText node))
-      (.setText node text))))
+  (let [step (get-in (clock-view/fresh-tick snapshot) [:zone-steps id])]
+    (clock-view/set-text! node (now-text style params lane step names))))
 
 (def ^:private label-width 90)
 
@@ -258,7 +255,7 @@
    :id (str "zone-pattern-row-" (name k))
    :spacing 10
    :alignment :top-left
-   :children (vec (remove nil? children))})
+   :children (filterv some? children)})
 
 (def ^:private line-height
   26)
@@ -306,7 +303,7 @@
                      {:fx/type :label
                       :id "zone-pattern-grid-text"
                       :text (if (pos? n)
-                              (str n (if (= 1 n) " step" " steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
+                              (str (text/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
                               "No steps yet")
                       :style-class ["label" "label-hint" "zone-pattern-hint"]}]}
          {:fx/type :button

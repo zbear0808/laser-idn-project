@@ -194,7 +194,7 @@
   (let [beats (double beats)]
     (if-let [[s e] (model/loop-of cue)]
       (let [s (double s) e (double e)]
-        (if (>= beats e) (+ s (mod (- beats s) (- e s))) beats))
+        (if (>= beats e) (+ s (u/mod-double (- beats s) (- e s))) beats))
       beats)))
 
 (defn- apply-item-effects
@@ -218,6 +218,22 @@
    routing can reach it.)"}
   concatenate-frames
   frames/concatenate-frames)
+
+(defn- merge-zone-maps
+  [zone-maps]
+  (reduce
+   (fn [acc item-map]
+     (reduce-kv
+      (fn [m zone-id frame]
+        (update m zone-id
+                (fn [existing]
+                  (if existing
+                    (concatenate-frames [existing frame])
+                    frame))))
+      acc
+      item-map))
+   {}
+   zone-maps))
 
 (defn- render-item-tree-by-zone
   [item parent timing-ctx by-track fallback]
@@ -244,19 +260,7 @@
               child-zone-maps (u/keepv
                                #(render-item-tree-by-zone % inherited timing-ctx by-track fallback)
                                children)
-              merged-child-frames (reduce
-                                   (fn [acc child-map]
-                                     (reduce-kv
-                                      (fn [m zone-id frame]
-                                        (update m zone-id
-                                                (fn [existing]
-                                                  (if existing
-                                                    (concatenate-frames [existing frame])
-                                                    frame))))
-                                      acc
-                                      child-map))
-                                   {}
-                                   child-zone-maps)]
+              merged-child-frames (merge-zone-maps child-zone-maps)]
           (reduce-kv
            (fn [acc zone-id sub-frame]
              (let [processed-frame (apply-item-effects sub-frame item timing-ctx)]
@@ -299,22 +303,6 @@
   "Apply the effects grid's chain once per distinct picture in this cue."
   [frames-by-key global-effects global-ctx]
   (map-frames-once frames-by-key #(apply-global-effects-to-frame % global-effects global-ctx)))
-
-(defn- merge-zone-maps
-  [zone-maps]
-  (reduce
-   (fn [acc item-map]
-     (reduce-kv
-      (fn [m zone-id frame]
-        (update m zone-id
-                (fn [existing]
-                  (if existing
-                    (concatenate-frames [existing frame])
-                    frame))))
-      acc
-      item-map))
-   {}
-   zone-maps))
 
 (defn- render-track-tree
   [tracks clip-maps-by-track timing-ctx]
@@ -373,7 +361,7 @@
   [v]
   (when (< (double v) 1.0)
     {:offset 0.0 :cells [:dimmer]
-     :effects [{:effect-id :intensity :enabled? true :params {:amount (-> (double v) (max 0.0) (min 1.0))}}]}))
+     :effects [{:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}}]}))
 
 (defn cue-render
   "What one playing cue's render gets in a tick, {:ctx :render-ctx}: its
@@ -520,7 +508,7 @@
          tracks (:tracks cue-chain)
          items (let [playing (model/playing-items cue-chain {:audition audition :pass pass})]
                  (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
-                   (filterv (complement no-light?) playing)
+                   (u/removev no-light? playing)
                    playing))
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
@@ -544,7 +532,8 @@
                                   leaf-ids (model/leaf-track-ids tracks)]
                               (merge-zone-maps
                                (into [(render-track-tree tracks clips-by-track timing-ctx)]
-                                     (mapcat val (remove #(contains? leaf-ids (key %)) clips-by-track)))))
+                                     (comp (remove #(contains? leaf-ids (key %))) (mapcat val))
+                                     clips-by-track)))
                             (merge-zone-maps item-zone-maps))
          grid-ctx (when (or global-effects (seq zone-effects))
                     (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
@@ -576,7 +565,7 @@
   [routing k]
   (let [refs (rig/key-refs k)]
     (if (and routing (some targets/zone-ref? refs))
-      (distinct (concat refs (keep #(zone-maps/zone-lane routing %) refs)))
+      (into [] (distinct) (concat refs (keep #(zone-maps/zone-lane routing %) refs)))
       refs)))
 
 (defn- ref-frames

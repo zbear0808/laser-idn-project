@@ -22,7 +22,8 @@
             [laser-show.animation.show-time :as show-time])
   (:import [javafx.animation AnimationTimer]
            [javafx.css PseudoClass]
-           [javafx.scene Node]))
+           [javafx.scene Node]
+           [javafx.scene.control Labeled]))
 
 (def ^:private blink-class (PseudoClass/getPseudoClass "blink"))
 
@@ -31,6 +32,18 @@
   [snapshot]
   (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
     snapshot))
+
+(defn set-text!
+  "labeled's text, set only when it changes: a painter runs each refresh."
+  [^Labeled labeled text]
+  (when (not= text (.getText labeled))
+    (.setText labeled text)))
+
+(defn set-accessible-text!
+  "node's accessible text, set only when it changes."
+  [^Node node text]
+  (when (not= text (.getAccessibleText node))
+    (.setAccessibleText node text)))
 
 (defn blink!
   "node's :blink pseudo-class, a blink's dark half: on while dark?."

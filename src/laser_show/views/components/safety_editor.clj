@@ -23,13 +23,14 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]
+            [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
             [laser-show.events.safety-guard :as guard]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input KeyCode]
-           [javafx.scene.paint Color]))
+           [javafx.scene.input KeyCode]))
 
 (def ^:const canvas-size 260)
 (def ^:private ^:const margin 10.0)
@@ -42,7 +43,7 @@
 (defn- ->py ^double [y] (+ margin (* (/ (- 1.0 (double y)) 2.0) (span))))
 (defn- <-px ^double [px] (- (* 2.0 (/ (- (double px) margin) (span))) 1.0))
 (defn- <-py ^double [py] (- 1.0 (* 2.0 (/ (- (double py) margin) (span)))))
-(defn- clamp1 ^double [v] (max -1.0 (min 1.0 (double v))))
+(defn- clamp1 ^double [v] (Math/clamp (double v) -1.0 1.0))
 
 (defn- near-edges
   [[x0 y0 x1 y1] px py]
@@ -134,36 +135,36 @@
         size (double canvas-size)
         {:keys [limit blocked]} zone
         widening? (:widening? drag)]
-    (.setFill gc (Color/web "#141414"))
+    (.setFill gc cc/safety-bg)
     (.fillRect gc 0 0 size size)
-    (.setStroke gc (Color/web "#333333"))
+    (.setStroke gc cc/safety-frame)
     (.setLineWidth gc 1.0)
     (.setLineDashes gc nil)
     (stroke-rect! gc [-1 -1 1 1])
     (.strokeLine gc (->px 0) (->py -1) (->px 0) (->py 1))
     (.strokeLine gc (->px -1) (->py 0) (->px 1) (->py 0))
-    (.setFill gc (Color/web "#4CAF5022"))
+    (.setFill gc cc/safety-limit-fill)
     (fill-rect! gc limit)
-    (.setStroke gc (Color/web "#4CAF50"))
+    (.setStroke gc cc/safety-limit)
     (.setLineWidth gc 2.0)
     (when widening? (.setLineDashes gc (double-array [6.0 4.0])))
     (stroke-rect! gc limit)
     (.setLineDashes gc nil)
     (doseq [[i r] (map-indexed vector blocked)]
-      (.setFill gc (Color/web "#E5393533"))
+      (.setFill gc cc/safety-blocked-fill)
       (fill-rect! gc r)
-      (.setStroke gc (Color/web "#E5393588"))
+      (.setStroke gc cc/safety-blocked-hatch)
       (.setLineWidth gc 1.0)
       (hatch! gc r)
-      (.setStroke gc (Color/web "#E53935"))
+      (.setStroke gc cc/safety-blocked)
       (.setLineWidth gc (if (= i (second (:hover-id drag))) 2.5 1.5))
       (when widening? (.setLineDashes gc (double-array [6.0 4.0])))
       (stroke-rect! gc r)
       (.setLineDashes gc nil)
-      (.setFill gc (Color/web "#E57373"))
+      (.setFill gc cc/safety-blocked-label)
       (.fillText gc (str (inc i)) (+ (->px (r 0)) 3.0) (- (->py (r 1)) 3.0)))
     (when widening?
-      (.setStroke gc (Color/web "#9E9E9E"))
+      (.setStroke gc cc/safety-stored)
       (.setLineWidth gc 1.0)
       (stroke-rect! gc (:limit stored)))))
 
@@ -222,7 +223,7 @@
    :text text
    :min-width :use-pref-size
    :style-class ["button-secondary"]
-   :items (vec (concat
+   :items (u/concatv
                 (for [{other :id other-name :name} others]
                   {:fx/type :menu-item
                    :text (or other-name (name other))
@@ -232,7 +233,7 @@
                    {:fx/type :menu-item
                     :text "Every other projector"
                     :on-action {:event/type :projectors/copy-safety :from projector-id
-                                :to (mapv :id others) :mirror? mirror?}}])))})
+                                :to (mapv :id others) :mirror? mirror?}}]))})
 
 (defn safety-section
   "The SAFETY ZONE section for projector-id. Its numbers can be edited, and
@@ -301,12 +302,13 @@
                 :base [:limit] :id-prefix "safety-limit" :editable? editable? :asking? asking?}
                {:fx/type :v-box
                 :spacing 4
-                :children (vec (for [[i rect] (map-indexed vector (:blocked zone))]
-                                 {:fx/type rect-row :fx/key [:blocked i]
-                                  :projector-id projector-id :rect rect
-                                  :label (str "Blocked " (inc i))
-                                  :base [:blocked i] :row-version rows :id-prefix (str "safety-blocked-" i)
-                                  :editable? editable? :asking? asking? :removable-index i}))}
+                :children (u/mapv-indexed (fn [i rect]
+                                            {:fx/type rect-row :fx/key [:blocked i]
+                                             :projector-id projector-id :rect rect
+                                             :label (str "Blocked " (inc i))
+                                             :base [:blocked i] :row-version rows :id-prefix (str "safety-blocked-" i)
+                                             :editable? editable? :asking? asking? :removable-index i})
+                                          (:blocked zone))}
                {:fx/type :h-box
                 :spacing 6
                 :alignment :center-left

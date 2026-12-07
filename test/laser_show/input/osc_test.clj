@@ -91,3 +91,13 @@
     (is (= [:control-change] (mapv :type evts)))
     (is (= 1 (:control (first evts))))
     (is (= 0.5 (:value (first evts))))))
+
+(deftest a-message-with-a-number-that-is-not-finite-is-dropped-test
+  (let [events-of (fn [path & args]
+                    (osc/osc-msg->events (apply fx/osc-msg path args) osc/default-mappings))]
+    (doseq [bad [Float/NaN Float/POSITIVE_INFINITY Float/NEGATIVE_INFINITY]]
+      (is (instance? Float (first (:args (fx/osc-msg "/fader1" bad)))))
+      (is (= [] (events-of "/fader1" bad)) (str "mapped " bad))
+      (is (= [] (events-of "/push/x" bad)) (str "unmapped " bad))
+      (is (= [] (events-of "/xy/1" (float 0.5) bad)) (str "an XY pad's y " bad)))
+    (is (= [0.5] (mapv :value (events-of "/fader1" (float 0.5)))) "a finite float still reads")))

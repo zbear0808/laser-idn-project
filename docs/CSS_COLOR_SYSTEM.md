@@ -74,6 +74,7 @@ category-colors   the four category colors, by depth and by preset category
 | `:accent-warning` | `:orange` | Warnings, attention needed |
 | `:accent-danger` | `:red` | Destructive actions, errors |
 | `:selection-bg` | `:blue` | Selected items, active state |
+| `:canvas-*`, `:keyframe-*`, `:safety-*` | their own values, or a base one | The visual editors', the keyframe timeline's and the safety editor's canvases, which draw them as `css.canvas`'s `ve-*`, `kf-*` and `safety-*` |
 
 ### Computed Colors (`theme/computed-colors`)
 
@@ -139,6 +140,7 @@ Canvas code uses `laser-show.css.canvas` instead of calling `Color/web` while it
 (.setFill gc (cc/color (css/bg-primary)))           ; a cached Color
 (.setStroke gc (cc/color (css/selection-bg) 0.5))   ; with alpha
 (.setStroke gc cc/tl-playhead)                      ; a timeline token
+(.setStroke gc cc/ve-grid)                          ; a visual editor's grid
 ```
 
 ## Accessor Functions (`laser-show.css.core`)

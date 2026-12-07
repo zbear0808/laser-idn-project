@@ -17,6 +17,8 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.output.driver :as driver])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
            [java.io File PushbackReader]
@@ -109,14 +111,9 @@
     (str (os-names (first p)) " (" (name (second p)) ")")
     (os-names p)))
 
-(defn- join-and [names]
-  (if (< (count names) 2)
-    (str/join names)
-    (str (str/join ", " (butlast names)) " and " (last names))))
-
 (defn- skip-reason [platforms {:keys [os arch]}]
   (str "Not available on " (platform-name [os arch]) "; it supports "
-       (join-and (mapv platform-name platforms))))
+       (u/and-list (mapv platform-name platforms))))
 
 (defn- read-descriptor
   [in label]
@@ -273,7 +270,7 @@
           (recur more (conj done (:id d))))))))
 
 (defn- ms-since [start-ns]
-  (quot (- (System/nanoTime) start-ns) 1000000))
+  (timing/nanos->ms (- (System/nanoTime) (long start-ns))))
 
 (defn- move! [^File from ^File to]
   (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))

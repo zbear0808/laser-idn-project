@@ -134,11 +134,7 @@
       
       :else
       (let [phase' (double phase)
-            after-idx (->> sorted-keyframes
-                          (map-indexed vector)
-                          (filter (fn [[_ kf]] (>= (double (:position kf)) phase')))
-                          first
-                          first)]
+            after-idx (u/index-where #(>= (double (:position %)) phase') sorted-keyframes)]
         (if after-idx
           (let [before-idx (if (zero? (long after-idx)) (dec n) (dec (long after-idx)))]
             [(nth sorted-keyframes before-idx)
@@ -187,11 +183,7 @@
      [(last sorted-keyframes) (last sorted-keyframes)]
      
      :else
-     (let [after-idx (->> sorted-keyframes
-                         (map-indexed vector)
-                         (filter (fn [[_ kf]] (> (double (:position kf)) position)))
-                         first
-                         first)]
+     (let [after-idx (u/index-where #(> (double (:position %)) position) sorted-keyframes)]
        (if after-idx
          [(nth sorted-keyframes (dec (long after-idx)))
           (nth sorted-keyframes after-idx)]
@@ -230,7 +222,7 @@
            
            edge-behavior (get-edge-behavior config)
            
-           sorted-keyframes (sort-by :position keyframes)
+           sorted-keyframes (vec (sort-by :position keyframes))
            
            [before after] (if (= edge-behavior :clamp)
                            (find-surrounding-keyframes-clamped sorted-keyframes position)

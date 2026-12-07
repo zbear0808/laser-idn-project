@@ -30,6 +30,7 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
@@ -70,7 +71,7 @@
 
 (defn- clamp-position
   ^double [^double pos]
-  (max 0.0 (min 1.0 pos)))
+  (Math/clamp pos 0.0 1.0))
 
 (defn- keyframe-index?
   [keyframe-mod idx]
@@ -84,19 +85,11 @@
 
 (defn- normalize-params-for-keyframes
   [params]
-  (into {}
-        (map (fn [[k v]]
-               [k (normalize-param-value v 0.0)]))
-        params))
+  (update-vals params #(normalize-param-value % 0.0)))
 
 (defn- deactivate-all-modulators
   [params]
-  (into {}
-        (map (fn [[k v]]
-               (if (reg/modulated? v)
-                 [k (assoc v :active? false)]
-                 [k v])))
-        params))
+  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
 
 (defn- get-effect-path-for-params
   [config effect-path]
@@ -204,7 +197,7 @@
                         (get-effect-params state config effect-path)))
         new-keyframe {:position clamped-pos :params kf-params :interpolation (:interpolation nearest-kf :linear)}
         new-keyframes (sort-keyframes (conj keyframes new-keyframe))
-        new-idx (.indexOf new-keyframes new-keyframe)]
+        new-idx (.indexOf ^java.util.List new-keyframes new-keyframe)]
     (-> state
         (update-keyframe-modulator config effect-path
                                    assoc
@@ -230,7 +223,7 @@
       (let [updated-keyframe (assoc (nth keyframes keyframe-idx) :position clamped-pos)
             updated-keyframes (sort-keyframes
                                (assoc keyframes keyframe-idx updated-keyframe))
-            new-idx (.indexOf updated-keyframes updated-keyframe)]
+            new-idx (.indexOf ^java.util.List updated-keyframes updated-keyframe)]
         (-> state
             (update-keyframe-modulator config effect-path
                                        assoc
@@ -254,8 +247,7 @@
     (if (and (> (count keyframes) 1)
              (>= keyframe-idx 0)
              (< keyframe-idx (count keyframes)))
-      (let [new-keyframes (vec (concat (subvec keyframes 0 keyframe-idx)
-                                       (subvec keyframes (inc keyframe-idx))))
+      (let [new-keyframes (u/remove-at keyframes keyframe-idx)
             selected (:selected-keyframe keyframe-mod 0)
             new-selected (cond
                            (< selected keyframe-idx) selected

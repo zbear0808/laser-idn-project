@@ -79,8 +79,7 @@
 (defn track-effects?
   "Does any track or folder carry effects?"
   [tracks]
-  (some? (some #(seq (:effects %))
-               (tree-seq #(seq (:items %)) :items {:items tracks}))))
+  (some? (some #(or (seq (:effects %)) (track-effects? (:items %))) tracks)))
 
 (defn track-group?
   "Returns true if the track is a group/folder."
@@ -400,8 +399,8 @@
         length (clip-length item)
         [span-start span-length] (when (and (nil? start) (nil? length) (chains/group? item))
                                    (timed-children-span item))
-        valid-start? (and (number? start) (>= (double start) 0.0))
-        valid-length? (and (number? length) (>= (double length) min-clip-length))]
+        valid-start? (when-let [s (cue-timing/finite start)] (>= (double s) 0.0))
+        valid-length? (when-let [l (cue-timing/finite length)] (>= (double l) min-clip-length))]
     (cond-> item
       (not valid-start?) (assoc :timeline/start (if (number? start)
                                                   0.0
@@ -540,7 +539,7 @@
 
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
-   item gets a numeric start >= 0, a length >= min-clip-length and a :track-id
+   item gets a finite start >= 0, a finite length >= min-clip-length and a :track-id
    that is a leaf track; existing valid timing is never changed. Legacy track
    :enabled? is migrated to :muted?. Takes (C-1 and C-2 of
    docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
@@ -649,8 +648,9 @@
               (spans-end m (:items t))
               (reduce (fn [^double m take]
                         (reduce (fn [^double m sp]
-                                  (let [e (nth sp 1 nil)]
-                                    (if (number? e) (max m (double e)) m)))
+                                  (if-let [e (cue-timing/finite (nth sp 1 nil))]
+                                    (max m (double e))
+                                    m))
                                 m (:spans take)))
                       m (:takes t))))
           m tracks))
@@ -660,6 +660,15 @@
    beats (0 for an empty cue): a show's length counts its takes (Q-T4)."
   [cue]
   (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
+
+(defn finite-point?
+  "Is p a [beat value] point of an :automation item's :points (or a
+   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
+   (NaN < 1.0 is false) and reach the show's content."
+  [p]
+  (and (sequential? p)
+       (let [[b v] p]
+         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
 (defn effective-length
   "Where the timeline ends: :timeline/length when set, else the last clip end."
@@ -833,7 +842,7 @@
 (defn- quantize-clips
   [cue {:keys [clip-ids grid amount starts? ends? pass]}]
   (let [opts (cond-> {:grid grid
-                      :amount (if (number? amount) (-> (double amount) (max 0.0) (min 1.0)) 1.0)
+                      :amount (quantize/clamp-amount amount)
                       :starts? (boolean starts?)
                       :ends? (boolean ends?)}
                pass (assoc :pass pass :amount 1.0 :starts? true :ends? false))]
@@ -950,12 +959,8 @@
   [cue track-id f]
   (update cue :tracks update-items-by-id #{track-id} #(assoc % :takes (f (vec (:takes % []))))))
 
-(defn- insert-at [v i x]
-  (let [i (-> (long i) (max 0) (min (count v)))]
-    (into (conj (subvec v 0 i) x) (subvec v i))))
-
 (defn- take-index [takes take-id]
-  (first (keep-indexed #(when (= take-id (:id %2)) %1) takes)))
+  (u/index-where #(= take-id (:id %)) takes))
 
 (defn- lay-down
   [cue track-id k pieces lane-items keep? before]
@@ -980,7 +985,7 @@
     (cond-> (assoc cue :items (-> cut (into kept) (into copies)))
       (seq kept) (update-takes track-id
                                (fn [takes]
-                                 (insert-at takes (or (take-index takes k) (count takes))
+                                 (u/insert-at takes (or (take-index takes k) (count takes))
                                             {:id kept-id
                                              :name (takes/next-take-name takes "Kept")
                                              :spans (vec pieces)}))))))
@@ -1023,7 +1028,7 @@
                                 (map #(lane-copy % k)))
                           before))
             lane-items (into passed heard)
-            existing (some #(when (= k (:id %)) %) (:takes (find-track (:tracks cue []) track-id)))
+            existing (u/seek #(= k (:id %)) (:takes (find-track (:tracks cue []) track-id)))
             with-take (-> cue
                           (update-takes track-id
                                         (fn [takes]
@@ -1049,7 +1054,7 @@
    or covers nothing of the range."
   [cue track-id take-id range]
   (let [take (when (leaf? cue track-id)
-               (some #(when (= take-id (:id %)) %) (:takes (find-track (:tracks cue []) track-id))))
+               (u/seek #(= take-id (:id %)) (:takes (find-track (:tracks cue []) track-id))))
         pieces (when take
                  (filterv (fn [[a b]] (>= (- (double b) (double a)) min-clip-length))
                           (if range (takes/intersect (:spans take) range) (:spans take))))]
@@ -1071,12 +1076,12 @@
 
 (defn- remove-lane-items
   [cue track-id take-ids]
-  (update cue :items (fn [items] (filterv #(not (and (= track-id (:track-id %)) (contains? take-ids (:take-id %)))) (or items [])))))
+  (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) (or items [])))))
 
 (defn- take-op
   [cue {:keys [op track-id take-id] :as o}]
   (let [track (when (leaf? cue track-id) (find-track (:tracks cue []) track-id))
-        take (some #(when (= take-id (:id %)) %) (:takes track))]
+        take (u/seek #(= take-id (:id %)) (:takes track))]
     (cond
       (nil? track) cue
 
@@ -1091,7 +1096,7 @@
         (let [used (takes/used-take-ids (:items cue []) track-id)
               gone (into #{} (comp (map :id) (remove used)) (:takes track))]
           (-> cue
-              (update-takes track-id (fn [takes] (filterv #(not (contains? gone (:id %))) takes)))
+              (update-takes track-id (fn [takes] (u/removev #(contains? gone (:id %)) takes)))
               (remove-lane-items track-id gone)))
         (if (contains? track :takes)
           (-> cue
@@ -1105,7 +1110,7 @@
       (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) "Take") :spans []}]
         (-> cue
             (update-takes track-id (fn [takes]
-                                     (insert-at takes
+                                     (u/insert-at takes
                                                 (cond
                                                   take-id (if-let [i (take-index takes take-id)] (inc (long i)) (count takes))
                                                   (number? (:index o)) (:index o)
@@ -1123,14 +1128,14 @@
 
       (= op :delete-take)
       (-> cue
-          (update-takes track-id (fn [takes] (filterv #(not= take-id (:id %)) takes)))
+          (update-takes track-id (fn [takes] (u/removev #(= take-id (:id %)) takes)))
           (remove-lane-items track-id #{take-id}))
 
       (= op :move-take)
       (if (number? (:to o))
         (update-takes cue track-id (fn [takes]
-                                 (let [rest (filterv #(not= take-id (:id %)) takes)]
-                                   (insert-at rest (:to o) take))))
+                                 (let [rest (u/removev #(= take-id (:id %)) takes)]
+                                   (u/insert-at rest (:to o) take))))
         cue)
 
       (= op :duplicate-take)
@@ -1141,7 +1146,7 @@
                          (:items cue []))]
         (-> cue
             (update-takes track-id (fn [takes]
-                                     (insert-at takes (inc (long (take-index takes take-id)))
+                                     (u/insert-at takes (inc (long (take-index takes take-id)))
                                                 {:id k :name (takes/next-take-name takes "Take") :spans (:spans take [])})))
             (update :items (fnil into []) copies)))
 
@@ -1197,24 +1202,20 @@
 
 (defn- move-effect
   [effects id to]
-  (if-let [i (first (keep-indexed #(when (= id (:id %2)) %1) effects))]
-    (let [fx (effects i)
-          rest (into (subvec effects 0 i) (subvec effects (inc i)))
-          to (-> (long to) (max 0) (min (count rest)))]
-      (into (conj (subvec rest 0 to) fx) (subvec rest to)))
+  (if-let [i (u/index-where #(= id (:id %)) effects)]
+    (u/insert-at (u/remove-at effects i) to (effects i))
     effects))
 
 (defn- insert-effect
   [effects index fx]
   (if (some? index)
-    (let [i (-> (long index) (max 0) (min (count effects)))]
-      (into (conj (subvec effects 0 i) fx) (subvec effects i)))
+    (u/insert-at effects index fx)
     (conj effects fx)))
 
 (defn- nudge-alignment
   [cue ms]
   (let [anchor (double (or (:show/anchor-ms cue) 0.0))
-        tc (:timeline/tc-start cue)
+        tc (cue-timing/finite (:timeline/tc-start cue))
         floor (cond-> (- anchor) (some? tc) (max (* -1000.0 (double tc))))
         d (max floor (double (or ms 0.0)))]
     (if (zero? d)

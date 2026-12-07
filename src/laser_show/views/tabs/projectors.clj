@@ -32,7 +32,8 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.components.rig-file-status :as rig-file-status]
-            [laser-show.views.components.rig-strip :as rig-strip])
+            [laser-show.views.components.rig-strip :as rig-strip]
+            [laser-show.views.components.text :as text])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.collections MapChangeListener]
@@ -41,12 +42,6 @@
            [javafx.scene.control SplitPane]
            [javafx.scene.input MouseEvent]
            [javafx.scene.layout Region]))
-
-(defn- parse-port
-  [text]
-  (let [port (parse-long (str/trim text))]
-    (when (and port (<= 1 port 65535))
-      port)))
 
 (defn- parse-scan-rate
   [text]
@@ -91,14 +86,14 @@
     :text (str (or port 7255))
     :pref-width 60
     :on-commit (fn [typed]
-                 (when-let [new-port (parse-port typed)]
+                 (when-let [new-port (commit-field/parse-port typed)]
                    {:event/type :projectors/update-settings
                     :projector-id id
                     :updates {:port new-port}}))}])
 
 (defn- humanise-key
   [k]
-  (let [s (-> (if (keyword? k) (name k) (str k))
+  (let [s (-> (text/id-text k)
               (str/replace #"\?$" "")
               (str/replace "-" " "))]
     (str/capitalize s)))

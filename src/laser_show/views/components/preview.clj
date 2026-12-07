@@ -27,7 +27,8 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-chips :as zone-chips]
-            [laser-show.views.components.measured :as measured])
+            [laser-show.views.components.measured :as measured]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Labeled]
@@ -55,8 +56,8 @@
   (and (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
        (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6))))
 
-(defn- clamp01 ^double [^double v]
-  (Math/max 0.0 (Math/min 1.0 v)))
+(defn- as-vector [points]
+  (if (vector? points) points (vec points)))
 
 (defn- draw-background
   [^GraphicsContext gc ^double width ^double height]
@@ -86,7 +87,7 @@
             (if (and (== r0 sr) (== g0 sg) (== b0 sb))
               (do (.strokeLine gc x0 y0 cx cy)
                   (recur (inc i) drawn? cx cy r g b sr sg sb))
-              (do (.setStroke gc (Color/color (clamp01 r0) (clamp01 g0) (clamp01 b0)))
+              (do (.setStroke gc (Color/color (Math/clamp r0 0.0 1.0) (Math/clamp g0 0.0 1.0) (Math/clamp b0 0.0 1.0)))
                   (.strokeLine gc x0 y0 cx cy)
                   (recur (inc i) drawn? cx cy r g b r0 g0 b0)))
             (recur (inc i) drawn? cx cy r g b sr sg sb)))))))
@@ -102,7 +103,7 @@
           (if (and (on-canvas? x y) (lit? r g b))
             (let [same? (and (== r fr) (== g fg) (== b fb))]
               (when-not same?
-                (.setFill gc (Color/color (clamp01 r) (clamp01 g) (clamp01 b))))
+                (.setFill gc (Color/color (Math/clamp r 0.0 1.0) (Math/clamp g 0.0 1.0) (Math/clamp b 0.0 1.0))))
               (.fillOval gc (- (* (+ x 1.0) 0.5 w) 2.0) (- (* (- 1.0 y) 0.5 h) 2.0) 4.0 4.0)
               (if same?
                 (recur (inc i) fr fg fb)
@@ -125,7 +126,7 @@
          height (.getHeight canvas)]
      (draw-background gc width height)
      (if (seq points)
-       (let [points (if (vector? points) points (vec points))]
+       (let [points (as-vector points)]
          (draw-lines! gc points width height)
          (draw-dots! gc points width height))
        (draw-message gc width height message)))))
@@ -156,9 +157,7 @@
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
-      (let [text (if (seq points) "Laser preview" message)]
-        (when (not= text (.getAccessibleText canvas))
-          (.setAccessibleText canvas text))))))
+      (clock-view/set-accessible-text! canvas (if (seq points) "Laser preview" message)))))
 
 (def ^:private limit-color
   (Color/rgb 70 70 70))
@@ -176,7 +175,7 @@
       (.strokeRect gc (* (+ (double x0) 1.0) 0.5 w) (* (- 1.0 (double y1)) 0.5 h)
                    (* (- (double x1) (double x0)) 0.5 w) (* (- (double y1) (double y0)) 0.5 h)))
     (when (seq points)
-      (draw-lines! gc (if (vector? points) points (vec points)) w h))))
+      (draw-lines! gc (as-vector points) w h))))
 
 (def ^:const RETURN_FRESH_MS
   "How long a driver call's normal return keeps a thumbnail fresh: from this
@@ -243,10 +242,8 @@
     (when-not (and (= k drawn-key) (identical? points drawn-points))
       (.put props ::drawn {:key k :points points})
       (draw-thumbnail! canvas points limit))
-    (when (not= text (.getAccessibleText canvas))
-      (.setAccessibleText canvas text))
-    (when (not= caption (.getText label))
-      (.setText label caption))
+    (clock-view/set-accessible-text! canvas text)
+    (clock-view/set-text! label caption)
     (let [meter? (not= :off kind)]
       (when (not= meter? (.isVisible slot))
         (.setVisible slot meter?)
@@ -288,9 +285,7 @@
 
 (defn- zone-id-text
   [zone-id]
-  (if zone-id
-    (str/replace (str (when-let [space (namespace zone-id)] (str space "-")) (name zone-id)) "." "-")
-    "master"))
+  (if zone-id (text/ref-text zone-id) "master"))
 
 (defn zone-selector-popup-item
   "Single item in the zone selector popup menu; a built-in group (locked?)

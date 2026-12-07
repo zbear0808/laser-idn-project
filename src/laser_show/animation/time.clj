@@ -143,7 +143,7 @@
   ^double [context duration time-unit]
   (let [duration' (double (or duration 1.0))]
     (if (pos? duration')
-      (min 1.0 (max 0.0 (/ (elapsed context time-unit) duration')))
+      (Math/clamp (/ (elapsed context time-unit) duration') 0.0 1.0)
       1.0)))
 
 (defn calculate-once-mode-phase-data

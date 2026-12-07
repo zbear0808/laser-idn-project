@@ -41,6 +41,7 @@
    .watchdog), and release-unbound lets go of the roles a key holds when the
    trigger map no longer binds that key to them."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.state.extractors :as ex]
@@ -162,7 +163,7 @@
         flash-wants (set (get-in state [:vibe-runtime :voices :flash :fx]))
         kept (filterv flash-wants mine)]
     (-> (switch-off state (remove flash-wants mine))
-        (update-in [:vibe-runtime :fx-on] #(filterv (complement (set mine)) %))
+        (update-in [:vibe-runtime :fx-on] #(u/removev (set mine) %))
         (cond-> (seq kept) (update-in [:vibe-runtime :voices :flash :fx-on] into kept)))))
 
 (defn- take-fx
@@ -175,7 +176,7 @@
         [state switched] (switch-on state (remove flash-owned wanted))]
     (-> state
         (update-in [:vibe-runtime :fx-on] (fnil into []) (concat taken switched))
-        (cond-> (seq taken) (update-in [:vibe-runtime :voices :flash :fx-on] #(filterv (complement (set taken)) %)))
+        (cond-> (seq taken) (update-in [:vibe-runtime :voices :flash :fx-on] #(u/removev (set taken) %)))
         (cond-> (seq refused) (problem (refusal refused))))))
 
 (defn- leave-look

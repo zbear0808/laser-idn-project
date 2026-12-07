@@ -32,6 +32,7 @@
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
+            [laser-show.common.util :as u]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]))
@@ -579,7 +580,7 @@
                     (remove (comp derived-ref? key))
                     (map (fn [[id g]] (assoc g :id id :kind :custom)))
                     (sort-by (fn [g] [(str/lower-case (str (:name g))) (name (:id g))])))]
-    (vec (concat derived lasers custom))))
+    (u/concatv derived lasers custom)))
 
 (defn- entry-mark [[_ region]]
   (case region :L :left-half :R :right-half :whole))
@@ -601,7 +602,7 @@
                  [id (cond
                        (= :all ref) (or (lacking id) :whole)
                        (auto? ref) (or (lacking id)
-                                       (if-let [entry (some #(when (= id (first %)) %) (get groups ref))]
+                                       (if-let [entry (u/seek #(= id (first %)) (get groups ref))]
                                          (entry-mark entry)
                                          :not-in))
                        (= :each-laser ref) (if (contains? enabled id) :whole :off)

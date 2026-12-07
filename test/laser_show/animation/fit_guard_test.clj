@@ -423,3 +423,12 @@
     (is (= (thinned-as-before keeper-frame 2) (fg/thin keeper-frame 2)) "the keeper frame")
     (is (= [] (fg/thin [] 5)) "no points")
     (is (= (vec (repeat 4 (dark 0.0 0.0))) (fg/thin (repeat 4 (dark 0.0 0.0)) 3)) "dark only: nothing to take")))
+
+(deftest whole-and-tens-read-only-finite-numbers-test
+  (is (= 30 (fg/whole 29.6)))
+  (is (= 30 (fg/whole 30)))
+  (is (= 1240 (fg/tens 1236)))
+  (is (= 1230 (fg/tens 1234.9)))
+  (doseq [bad [nil ##NaN ##Inf ##-Inf "30"]]
+    (is (nil? (fg/whole bad)) (pr-str bad))
+    (is (nil? (fg/tens bad)) (pr-str bad))))

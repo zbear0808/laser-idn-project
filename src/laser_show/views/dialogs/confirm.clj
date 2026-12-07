@@ -16,6 +16,7 @@
    (events/safety_guard.clj ask-review): Cancel, the confirm button and the
    window's close send its :review-id, so they answer that question only."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))
 
@@ -26,7 +27,7 @@
 (defn- choice-row
   [{:keys [choice choice-value]}]
   (let [{:keys [label options]} choice
-        text-of (into {} (map (juxt :value :text)) options)
+        text-of (u/map-into :value :text options)
         values (mapv :value options)]
     {:fx/type :h-box
      :spacing 8

@@ -55,7 +55,10 @@
     (is (= [3.0 6.0 6.0 0.0] (mapv #(playback/seek-beat cue %) [3 6.0 9.5 -1.0]))
         "inside [0, 6], its last clip's end")
     (is (= 32.0 (playback/seek-beat {:timeline/length 32.0 :items []} 40.0)) "a set length")
-    (is (= 0.0 (playback/seek-beat {:items []} 2.0)) "an empty show is 0 beats long")))
+    (is (= 0.0 (playback/seek-beat {:items []} 2.0)) "an empty show is 0 beats long")
+    (doseq [bad [##NaN ##Inf "32"]]
+      (is (= 0.0 (playback/seek-beat {:timeline/length bad :items []} 2.0))
+          (str "a length that isn't a finite number is 0 beats long (shows/length-beats): " (pr-str bad))))))
 
 (deftest editor-and-renderer-agree-test
   (testing "for timeline cues the playhead (accumulated beats) is the rendered position (effective beats)"
@@ -92,6 +95,17 @@
     (is (= 40.0 (beats (chase {} {:state :running :seconds 3620.0}))) "located to 01:00:20:00, then running")
     (is (nil? (beats (chase (chase {} {:state :running :seconds 3620.0}) {:state :running :seconds 3632.0})))
         "beat 64 = the end: deactivated")))
+
+(deftest a-start-that-isnt-a-finite-number-never-chases-test
+  (doseq [bad [##NaN ##Inf ##-Inf "3600"]]
+    (let [cue (assoc chasing-cue :timeline/tc-start bad)]
+      (is (nil? (playback/chase-beat cue 3605.0 140.0)) (pr-str bad))
+      (is (= {} (playback/apply-chase {} {[0 0] cue} {:state :running :seconds 3605.0} 140.0 1000)) (pr-str bad)))))
+
+(deftest a-length-that-isnt-a-finite-number-never-chases-test
+  (doseq [bad [##NaN ##Inf "64"]]
+    (let [cue (assoc chasing-cue :timeline/length bad)]
+      (is (= {} (playback/apply-chase {} {[0 0] cue} {:state :running :seconds 3605.0} 140.0 1000)) (pr-str bad)))))
 
 (deftest apply-chase-follows-global-bpm-without-lock-test
   (is (< (Math/abs (- (* 5.0 (/ 140.0 60.0))
