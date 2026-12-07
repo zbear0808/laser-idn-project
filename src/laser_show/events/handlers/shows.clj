@@ -25,6 +25,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
@@ -493,7 +494,7 @@
    and the timeline middleware of its chase version."
   [state id]
   (let [k (shows/play-key id)
-        targets-it? (fn [[_ v]] (= k (:target v)))]
+        targets-it? (fn [action] (= k (:target action)))]
     (cond-> (-> state
                 (update-in [:chains :shows] dissoc id)
                 (update-in [:playback :chase-stopped] dissoc k)
@@ -503,8 +504,8 @@
       (contains? (get-in state [:playback :active-cues]) k)
       (update :playback cue-timing/deactivate-cue k)
 
-      (some targets-it? (get-in state [:config :input :trigger-map]))
-      (update-in [:config :input :trigger-map] #(into {} (remove targets-it?) %))
+      (some targets-it? (vals (get-in state [:config :input :trigger-map])))
+      (update-in [:config :input :trigger-map] u/remove-vals targets-it?)
 
       (= id (get-in state [:ui :shows :editing :show-id]))
       (assoc-in [:ui :shows :editing] nil)

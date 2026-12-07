@@ -33,7 +33,8 @@
       :caps {:precise? true :metadata? true :beats? true}}
 
    Capabilities come from what a deck actually sends, never from its model
-   name (RK-14): the deck rule, the follow and Settings read :caps only.")
+   name (RK-14): the deck rule, the follow and Settings read :caps only."
+  (:require [laser-show.common.util :as u]))
 
 
 ;; Capabilities
@@ -68,12 +69,11 @@
    lacks; nil with no metadata."
   [metadata signature]
   (when (some? (:title metadata))
-    (into {}
-          (filter (comp some? val))
-          {:title (:title metadata)
-           :artist (:artist metadata)
-           :duration-ms (:duration-ms metadata)
-           :signature signature})))
+    (u/filter-vals {:title (:title metadata)
+                    :artist (:artist metadata)
+                    :duration-ms (:duration-ms metadata)
+                    :signature signature}
+                   some?)))
 
 (defn deck-from-status
   "One deck as the app keeps it (see the ns doc), from a player's status

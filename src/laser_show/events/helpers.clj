@@ -7,6 +7,7 @@
    Note: handlers never set [:project :dirty?]. The event pipeline derives it
    (laser-show.events.handlers.history/wrap-dirty)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard]))
 
 
@@ -249,7 +250,7 @@
   (let [{:keys [active-projector active-virtual-projector calibrating-projector-id identify]} (:projector-ui state)
         projectors (:projectors state)
         gone? (fn [m id] (and (some? id) (not (contains? m id))))
-        kept (into {} (filter #(contains? projectors (key %))) identify)]
+        kept (u/filter-keys identify #(contains? projectors %))]
     (cond-> state
       (gone? projectors active-projector) (assoc-in [:projector-ui :active-projector] nil)
       (gone? (:virtual-projectors state) active-virtual-projector) (assoc-in [:projector-ui :active-virtual-projector] nil)

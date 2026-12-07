@@ -99,12 +99,12 @@
   [{:keys [state role slot] :as event}]
   (if slot
     (let [m (get-in state [:config :input :macro-map])
-          kept (into {} (remove (fn [[_ s]] (= slot s))) m)]
+          kept (u/remove-vals m #(= slot %))]
       {:state (cond-> state (not= (count m) (count kept)) (assoc-in [:config :input :macro-map] kept))})
     (let [was (get-in state [:config :input :trigger-map])]
       {:state (-> state
                   (assoc-in [:config :input :trigger-map]
-                            (into {} (remove (fn [[_ action]] (library/binds-role? action role))) was))
+                            (u/remove-vals (or was {}) #(library/binds-role? % role)))
                   (engine/release-unbound was (h/current-time-ms event)))})))
 
 (defn- handle-set-show-lock
