@@ -48,11 +48,15 @@
   "The styles that trade what is in the lane's places: a bijection."
   #{:shift :swap})
 
-(def ^:private defaults
-  "What a pattern's parameters are when it doesn't say (routing.zone-patterns
-   has their definitions)."
+(def pattern-defaults
+  "What a pattern's parameters are when it doesn't say. routing.zone-patterns
+   has their definitions, whose :rate and :offset defaults are these."
   {:style :alternate :zones [] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
+
+(def cycle-default-rate
+  "A Map cycle's :rate when it doesn't say: a bar each."
+  0.25)
 
 
 ;; Steps
@@ -314,20 +318,37 @@
 (defn- with-defaults [params]
   (reduce-kv (fn [p k v] (if (nil? (get p k)) (assoc p k v) p))
              (or params {})
-             defaults))
+             pattern-defaults))
 
-(defn number-or
-  "A pattern's or Map cycle's :rate or :offset, x, as a double, or default
-   when x isn't a number: how pattern-step, cycle-pick and the patterns'
-   descriptions read them. NaN and the infinities are numbers here."
+(defn- number-or
+  "x as a double, or default when x isn't a number. NaN and the infinities
+   are numbers here."
   [x default]
   (if (number? x) (double x) default))
+
+(defn pattern-rate
+  "A zone pattern's :rate as a double, (:rate pattern-defaults) when it
+   isn't a number."
+  [params]
+  (number-or (:rate params) (:rate pattern-defaults)))
+
+(defn cycle-rate
+  "A Map cycle's :rate as a double, cycle-default-rate when it isn't a
+   number."
+  [params]
+  (number-or (:rate params) cycle-default-rate))
+
+(defn offset
+  "A zone pattern's or Map cycle's :offset as a double, (:offset
+   pattern-defaults) when it isn't a number."
+  [params]
+  (number-or (:offset params) (:offset pattern-defaults)))
 
 (defn pattern-step
   "The step pattern params is at, at ctx (step-index of pattern-t)."
   ^long [params ctx]
   (let [params (with-defaults params)]
-    (step-index (number-or (:offset params) 0.0) (number-or (:rate params) 1.0) (pattern-t params ctx))))
+    (step-index (offset params) (pattern-rate params) (pattern-t params ctx))))
 
 (defn run-pattern
   "One zone pattern (params resolved: effects/resolve-effect-params) on
