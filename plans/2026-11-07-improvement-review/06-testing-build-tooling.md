@@ -144,6 +144,22 @@ flakiness risk, or a convention violation. **Low** = hygiene or developer experi
   neighbour on `ubuntu-latest` can break these.
 - `:152` `^:performance sleep-comparison-test` contains only `println`. No alias excludes
   `:performance`, even though the runner supports `-e :performance`.
+- *(2026-11-23, UI tests: run 45095850634's three macOS failures were tests racing the runner's
+  speed, not timeouts. Master since tagged four of them `^:flaky-mac`, skipped on macOS. Branch
+  `ci-macos-timing`, merged with master 2026-12-07 (as built, not yet run in CI): a VIBE tap
+  stretched past `:lock-hold-ms` (600 ms) locked instead of switching, so the taps run with it
+  raised out of reach and the long press holds for the app's own threshold plus 200 ms (the tap and
+  pulse tests). A 3 s stuck send ended before the card's tooltip was read: it now sticks 30 s, the
+  test waits for the tooltip, checks Stop returned while the send was still stuck, and bounds Stop
+  by `STOP_JOIN_MS + CLOSE_MS + STATUS_INTERVAL_MS` plus 2 s × the time scale (was 2500 ms). At
+  background priority (`taskpolicy -b`, the local reproduction) master's versions failed all three
+  and these passed at time scale 4 (Stop took 4.8 s at scale 1, so the not-responding test needs
+  the scale). The owner's call (2026-12-07): land without a CI run, so those three keep
+  `^:flaky-mac` until a nightly or manual macOS run passes them at scale 4 (`clj
+  -M:test-ui:mac-arm:test-ui-headless --list -i :flaky-mac` names them); then drop the tags. Also hardened: the countdown's "0:3[12]" (now 31 s
+  up to the seconds gone by) and clipboard's p10 bound (FX thread busy 1 s, bound 500 ms, was
+  500/250). Dropped: the branch's looser scan-limited fps assertion, superseded by master's
+  engine fix (draw and send smoothed apart); that test keeps its tag until a macOS CI run.)*
 
 ### F10. Coverage gaps by area — **Med**
 Namespaces in `src/` with no test that `require`s them (computed from the test `:require` forms;
@@ -261,7 +277,14 @@ and `docs/STALE_CLOSURES.md` describes bugs that come from exactly this layer.
   integration steps.
 - Add `timeout-minutes: 30` to the job and `timeout-minutes: 10` to the UI step. *(2026-11-22: raised
   to 40 and 25 when the UI suite reached 296 tests, about 15 min here; the macOS and Windows
-  `ui-tests` job's 20 became 90 and 30, since the macOS runner takes about 60 min. Run 45001123968.)*
+  `ui-tests` job's 20 became 90 and 30, since the macOS runner takes about 60 min. Run 45001123968.
+  2026-11-23: at 314 UI tests the macOS job took 68 min (run 45095850634). Branch `ci-macos-timing`
+  sharded it by namespace; master meanwhile sharded every OS with its own `--shard K/N` (every Nth
+  test), so the branch's runner change and matrix were dropped at the 2026-12-07 merge. What
+  remains: the macOS UI job sets `LASER_SHOW_TEST_TIME_SCALE=4` (matrix `time_scale`; or
+  `-Dlaser-show.test.time-scale`, read once in `ui_test/testfx.clj`): every `wait-for!` timeout,
+  and so every `assert-*`'s, is that many times longer; `ui/scaled-ms` is the same for a test's own
+  margin. It never changes a threshold the app uses. Not yet run in CI.)*
 - Add top-level `permissions: contents: read`. For `ai-code-review.yml`, add
   `pull-requests: write` and pin the action to a commit SHA.
 - Add `concurrency: { group: ${{ github.ref }}, cancel-in-progress: true }`.

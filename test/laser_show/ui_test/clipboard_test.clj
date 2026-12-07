@@ -103,32 +103,39 @@
         (/ (- (System/nanoTime) t0) 1e6)
         (do (Thread/sleep 1) (recur))))))
 
+(def ^:private fx-busy-ms 1000)
+
+(def ^:private not-held-up-ms
+  "Under this, the agent didn't wait for the busy FX thread: half of
+   fx-busy-ms, ample for a slow machine to run a few events (a few ms here)."
+  (quot fx-busy-ms 2))
+
 (defn- behind-a-busy-fx-thread
   "ms until a BPM change queued behind evs lands, with the FX thread busy
-   for 500 ms meanwhile."
+   for fx-busy-ms meanwhile."
   [evs]
-  (Platform/runLater #(Thread/sleep 500))
+  (Platform/runLater #(Thread/sleep (long fx-busy-ms)))
   (let [ms (ms-until-marker! evs)]
     (ui/sync-fx!)
     ms))
 
 (deftest copy-and-paste-do-not-hold-up-other-events-test
-  ;; p10: before Step 4a, 502–535 ms behind a list copy and 502–579 ms
-  ;; behind a list paste
+  ;; p10: before Step 4a, behind an FX thread busy for 500 ms, 502–535 ms
+  ;; behind a list copy and 502–579 ms behind a list paste: the whole wait
   (set-os-text! "")
   (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                      :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
   (flush!)
   (testing "a paste with an empty slot: the read waits for the FX thread, the agent doesn't"
     (is (nil? (slot)))
-    (is (< (behind-a-busy-fx-thread [paste-event]) 250))
+    (is (< (behind-a-busy-fx-thread [paste-event]) not-held-up-ms))
     (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text]))))
   (testing "a copy"
-    (is (< (behind-a-busy-fx-thread [(copy-event)]) 250)))
+    (is (< (behind-a-busy-fx-thread [(copy-event)]) not-held-up-ms)))
   (ui/wait-for! #(= :cue-chain-items (:type (slot))))
   (testing "a paste, the slot holding a clip"
     (let [n (count (cue-items))]
-      (is (< (behind-a-busy-fx-thread [paste-event]) 250))
+      (is (< (behind-a-busy-fx-thread [paste-event]) not-held-up-ms))
       (ui/wait-for! #(= (inc n) (count (cue-items)))))))
 
 
