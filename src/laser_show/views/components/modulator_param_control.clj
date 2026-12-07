@@ -140,7 +140,10 @@
    Props:
    - :param-def - Parameter definition map with :key, :label, :min, :max,
      :default and :type (:float or :int)
-   - :current-value - Current value for this parameter
+   - :current-value - Current value for this parameter. What the controls
+     show is a fallback chain: current-value while it is a finite number (a
+     saved one can be NaN, an infinity or text), else the param's :default,
+     else 0.0
    - :on-change-event - Event template for slider value changes (receives :mod-param-key)
    - :on-text-event - Event template for the text field (receives
      :mod-param-key, :mod-text-field? true, its bounds and the typed :text:

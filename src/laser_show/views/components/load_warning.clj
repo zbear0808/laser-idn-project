@@ -10,10 +10,7 @@
             [laser-show.subs :as subs]
             [laser-show.views.components.text :as text]))
 
-(def ^:private unknown
-  "What a text shows for a number the status left out: fit-guard/whole and
-   tens give nil for a nil, NaN or infinite count."
-  "?")
+(def ^:private unknown "?")
 
 (defn grouped
   "n with a comma between thousands (\"25,000\"), whatever the machine's

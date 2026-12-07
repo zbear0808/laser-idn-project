@@ -47,7 +47,6 @@
 ;; What the text fields take (they commit on Enter or focus loss)
 
 
-
 (defn- parse-scan-rate
   "Points per second typed into the Scan rate field: digits, with spaces or
    commas between them if you like (\"25 000\", \"25,000\"), or thousands with

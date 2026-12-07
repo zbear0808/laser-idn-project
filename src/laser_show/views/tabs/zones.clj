@@ -29,8 +29,6 @@
             [laser-show.views.components.zone-maps-panel :as zone-maps-panel]))
 
 
-
-
 ;; The list (left)
 
 

@@ -95,3 +95,11 @@
   (is (re-find #"^4 clips · 1 take · "
                (:text (field (#'inspector/timeline-section {:show-id show-id :cue take-cue :global-bpm 120.0})
                              "timeline-summary")))))
+
+(deftest a-bad-saved-timecode-start-shows-as-zero-test
+  (let [start-text (fn [c] (:text (field (#'inspector/timeline-section {:show-id show-id :cue c :global-bpm 120.0})
+                                         "timeline-tc-start")))
+        zero (start-text cue)]
+    (is (= zero (start-text (assoc cue :timeline/tc-start "1:00"))) "a text start (shows/tc-start: nil), no throw")
+    (is (= zero (start-text (assoc cue :timeline/tc-start ##NaN))))
+    (is (not= zero (start-text (assoc cue :timeline/tc-start 3600.0))))))
