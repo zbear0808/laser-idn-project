@@ -15,9 +15,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.migration :as migration]))
 
-
-;; The document
-
 (def version
   "The rig file's format. A file with a higher :rig-file/version comes from
    a newer build: it is used, but never written (rig-store/read!)."
@@ -30,14 +27,9 @@
   [[:projectors] [:virtual-projectors] [:rig] [:chains :projector-effects]])
 
 (def ^:private merged-paths
-  "Settings maps among rig-paths: a file's value is merged over the
-   defaults, so a key added after it was written gets its default (as
-   persistent's :merge-defaults?)."
   #{[:rig]})
 
 (defn- listed-groups
-  "The custom groups the rig's projectors and virtual projectors list (never
-   All or an automatic group)."
   [state]
   (into #{}
         (mapcat rig/custom-refs)
@@ -92,13 +84,7 @@
                 (not (identical? (get-in old [:rig-file :group-copy]) (get-in new [:rig-file :group-copy]))))
             (not= (group-copy old) (group-copy new))))))
 
-;; Matching a show's lasers onto this rig
-
 (defn- free-id
-  "A free id for a show's laser p (id) whose id is taken here (taken): for
-   IDN, rig/unique-projector-id from its host and output; for another
-   driver (it has no host), its own id with -2, -3 … (output drivers D2), so
-   the result doesn't depend on when it is worked out."
   [taken id p]
   (if (= :idn (:driver p :idn))
     (rig/unique-projector-id taken (:host p) (:service-id p))
@@ -142,16 +128,12 @@
                                  (pin-map state hardware))))
 
 (defn- rename-keys-in
-  "m with each key in renames ({old new}) at its new key; m when it isn't a
-   map."
   [m renames]
   (if (map? m)
     (reduce-kv (fn [m old new] (if (contains? m old) (-> m (dissoc old) (assoc new (get m old))) m)) m renames)
     m))
 
 (defn- renamed-projector
-  "p with a stable id that names its old id ([:manual driver id], output
-   drivers 01 §5.3) naming the new one."
   [p renames]
   (let [[kind driver id :as sid] (:stable-id p)]
     (if (and (= :manual kind) (contains? renames id))
@@ -182,32 +164,23 @@
                     (fn [vp] (cond-> vp (contains? renames (:parent-projector-id vp)) (update :parent-projector-id renames)))))
           (refs/replace-refs (into {} (map (fn [[old new]] [(rig/laser-ref old) (rig/laser-ref new)])) renames))))))
 
-;; Setting the rig up from a show (09 §7)
-
 (defn set-up?
   "Is the rig set up: is some laser turned on (rig/enabled?)?"
   [state]
   (boolean (some rig/enabled? (vals (:projectors state)))))
 
 (defn- show-lasers
-  "The ids of the lasers a show was made with (the projectors on in its
-   hardware), in its order."
   [hardware]
   (let [projectors (or (:projectors hardware) {})]
     (filterv #(rig/enabled? (get projectors %))
              (rig/effective-order (get-in hardware [:rig :order]) projectors))))
 
 (defn- readable-zone
-  "A show's safety zone through safety/normalize, or ::unreadable."
   [zone]
   (try (safety/normalize zone)
        (catch Exception _ ::unreadable)))
 
 (defn- incoming-safety
-  "A show laser's zone as it comes onto this rig (S-ZR-8): what
-   safety/normalize gives, so it never grows on the way in; one it can't
-   read as it is, so the stage fails closed and the laser stays dark until
-   its zone is set. A laser with no zone keeps none."
   [p]
   (if (contains? p :safety)
     (let [zone (readable-zone (:safety p))]
@@ -215,13 +188,9 @@
     p))
 
 (def ^:private identity-keys
-  "What a laser already on this rig keeps when a show's setup comes onto it:
-   where and what it is here, its output driver and that driver's settings
-   among them (output drivers D2: connection data, like :host and :port)."
   [:host :port :service-id :service-name :unit-id :stable-id :driver :driver-config])
 
 (defn- matched-by-ip
-  "The show's lasers (ids) matched to one here by a [:host …] identity only."
   [state hardware]
   (let [here (set (vals (rig/settled-ids (:projectors state))))
         sids (rig/settled-ids (:projectors hardware))]
@@ -229,7 +198,6 @@
              (show-lasers hardware))))
 
 (defn- unreadable-zones
-  "The show's lasers (ids) whose safety zone safety/normalize can't read."
   [hardware]
   (filterv #(let [p (get-in hardware [:projectors %])]
               (and (contains? p :safety) (= ::unreadable (readable-zone (:safety p)))))
@@ -248,9 +216,6 @@
        :unreadable (mapv name-of (unreadable-zones hardware))})))
 
 (defn- renamed-since
-  "{old-pin new-pin} for the show's lasers whose id here (pins, pin-map's
-   now) isn't the one their pins got when the show was opened (pins-then),
-   as when a scan found one of them in between."
   [pins-then pins]
   (into {}
         (keep (fn [[s r]]
@@ -259,12 +224,6 @@
         pins))
 
 (defn- bring-lasers
-  "state with the lasers ids of a show's hardware (converted) and chains on
-   this rig, each at its id here (pins): one already here keeps its
-   identity-keys (one it doesn't have, such as an IDN laser's :driver, it
-   doesn't take from the show either) and takes everything else from the
-   show; one that isn't is added. Zones come in as incoming-safety gives them; calibration and the
-   virtual projectors on these lasers come too."
   [state hardware chains ids pins]
   (let [brought (set ids)]
     (as-> state s
@@ -303,30 +262,21 @@
         (update :rig merge (select-keys rig-of-show [:middle :split-width]))
         (refs/replace-refs (renamed-since pins-then pins)))))
 
-;; The report (09 §7, §8)
-
 (defn- name-key
-  "A group's name to compare by: no case, no spaces around it; nil when blank."
   [n]
   (let [k (str/lower-case (str/trim (str n)))]
     (when-not (str/blank? k) k)))
 
 (defn- listing
-  "The rig's projectors (ids) that list group."
   [state group]
   (into [] (comp (filter #(some #{group} (rig/custom-refs (val %)))) (map key)) (:projectors state)))
 
 (defn- ref-owners
-  "Who stores each ref in the show: its cues, effect cells and shows
-   (routing.refs/chain-ref-usage)."
   [state]
   (refs/chain-ref-usage (get-in state [:chains :cue-chains]) (get-in state [:chains :effect-chains])
                         (get-in state [:chains :shows])))
 
 (defn- owner-counts
-  "A report row's counts of the owners of ref in usage (ref-owners): how
-   many cues, 0 too, and how many effect cells and shows, each only when
-   there are some."
   [usage ref]
   (let [{:keys [cues effect-cells shows]} (get usage ref)]
     (cond-> {:cues (count cues)}
@@ -337,9 +287,6 @@
   (fn [row] [(or (name-key (:name row)) "") (str (get row k))]))
 
 (defn- groups-without-lasers
-  "The show's groups its cues, effect cells or shows name (usage, ref-owners) that
-   no projector or virtual projector here is in, with this rig's group of
-   the same name, if there is one."
   [state usage]
   (let [listed (listed-groups state)
         rig-groups (sort-by (comp str key) (group-copy state))]
@@ -356,9 +303,6 @@
          vec)))
 
 (defn- missing-pins
-  "The lasers the show's cues, effect cells or shows are pinned to (usage,
-   ref-owners) that aren't on this rig, named as in the show (hardware),
-   with how many of each."
   [state hardware usage]
   (let [show-id (into {} (map (fn [[s r]] [r s])) (pin-map state hardware))]
     (->> (keys usage)
@@ -370,14 +314,10 @@
          vec)))
 
 (defn- strip-ids
-  "Calibration items as compared: without their ids and collapsed flags."
   [items]
   (walk/postwalk #(if (map? %) (dissoc % :id :collapsed?) %) (vec items)))
 
 (defn- setup-differs
-  "The lasers here whose safety zone or calibration the show's differs
-   from: {:projector-id :name :what #{:safety :calibration}}, and
-   :unreadable? when the show's zone can't be read."
   [state hardware chains]
   (let [pins (pin-map state hardware)]
     (into []
@@ -433,9 +373,6 @@
    that isn't here. The report opens after an Open only with one."
   [report]
   (+ (count (:groups-without-lasers report)) (count (:missing-pins report))))
-
-
-;; The report's fixes, each a pure state → state for one button
 
 (defn import-new-lasers
   "state with the show's lasers that aren't on this rig brought on

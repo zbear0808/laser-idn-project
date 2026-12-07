@@ -27,9 +27,6 @@
   [dispatch-fn]
   (reset! *dispatch-fn dispatch-fn))
 
-
-;; --- State Update Helpers ---
-
 (defn store-keys
   "The input store keys an input event writes, for this mapper and a
    fader's learn (input.learn, handlers/input.clj): a MIDI control change's [:midi
@@ -52,35 +49,19 @@
     :else []))
 
 (defn- update-input-value!
-  "Updates a continuous input value in the fast store. A fader's slot isn't
-   written here: the render derives it from the control learned for it
-   (vibes.faders/with-faders), so the mapper reads no app state for a CC.
-   e.g. source-key `[:midi 0 10]` -> value `0.5`"
   [source-key value]
   (store/set-continuous-value! source-key value))
 
 (def ^:private all-notes-off-controls
-  "MIDI's All Sound Off (120) and All Notes Off (123): a controller's way to
-   say every key is up."
-  #{120 123})
+  #{120 123}) ; MIDI 1.0 Channel Mode Messages: All Sound Off 120, All Notes Off 123
 
 (defn- all-notes-off?
-  "Is event a MIDI control change that says every key is up?"
   [{:keys [source control] :as event}]
   (and (= :midi source) (contains? all-notes-off-controls control) (input-events/control-change? event)))
 
-
-;; --- Main Event Processor ---
-
 (defn- process-input-event!
-  "Process a single input event.
-   Must be fast and non-blocking."
   [event]
   (cond
-    ;; Continuous Events. All Notes Off and All Sound Off also let go of
-    ;; every vibe role, keys and pads alike (beyond-vibe engine/mod.rs:291),
-    ;; then retire what MIDI keys hold (a While-held cell lets go): a key's
-    ;; next press plays again, and a note-off that still comes ends nothing
     (input-events/control-change? event)
     (let [val (double (or (:value event) 0.0))]
       (run! #(update-input-value! % val) (store-keys event))
@@ -88,20 +69,14 @@
         (dispatch {:event/type :vibe/release-all :input-time (:timestamp event)})
         (dispatch {:event/type :trigger/retire :source :midi})))
 
-    ;; Discrete triggers are resolved by the normal application event pipeline.
     (or (input-events/note-on? event)
         (input-events/note-off? event)
         (input-events/trigger? event)
         (input-events/trigger-release? event))
     (do
-      ;; Unmapped OSC addresses arrive as triggers carrying their raw value;
-      ;; keep it available to modulators under [:osc path].
       (when (and (= :osc (:source event)) (:path event) (number? (:value event)))
         (update-input-value! [:osc (:path event)]
                              (max 0.0 (min 1.0 (double (:value event))))))
-      ;; A learn's press (the router's mark, keyboard plan K-15) mustn't
-      ;; also fire the key's old binding. A release still goes through, so
-      ;; a key held when the learn started lets go of what it holds.
       (when-not (and (or (input-events/note-on? event) (input-events/trigger? event))
                      (:learn-only? event))
         (if-let [dispatch @*dispatch-fn]
@@ -110,8 +85,6 @@
                      :time (:timestamp event)})
           (log/warn "No application dispatch function configured for input trigger"
                     event))))))
-
-;; --- Lifecycle ---
 
 (defn start-mapper!
   "Registers the global input mapper with the generic event router."

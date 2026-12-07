@@ -17,9 +17,6 @@
   [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
 
 (defn- stream-at!
-  "The datagrams the :idn driver sends for (frame-at t) at each time t of
-   times-ms (ms after it opens), for a projector at ctx's :fps (default 60)
-   and :scan-rate (default 25 000), then its close pair."
   [ctx times-ms frame-at]
   (let [fake (dac/start!)
         clock (atom 0)
@@ -44,24 +41,18 @@
   (filterv #(= 0x02 (:chunk-type %)) (wire/decode-all datagrams)))
 
 (defn- config-frames
-  "Which frames, counted from 0, carried the configuration."
   [datagrams]
   (into [] (keep-indexed (fn [i m] (when (:has-config? m) i))) (frame-messages datagrams)))
 
 (defn- at-60-fps
-  "Frame times in ms at 60 fps, frames from to below to."
   [from to]
   (map #(/ (* % 1000.0) 60) (range from to)))
 
 (defn- drawn-for
-  "A lit frame that takes ms to draw at 1 000 pts/s: ms + 1 samples, the
-   first not timed (Stream §6.2)."
   [ms]
   (into [[-0.5 0.0 0.0 0.0 0.0]] (for [i (range ms)] [(- (/ (double i) ms) 0.5) 0.0 1.0 1.0 1.0])))
 
 (def ^:private jitter-seeds
-  "The seeds of the jittered clock: one, IDN_FUZZ_SEED=<seed>; 1 to n,
-   IDN_FUZZ_SEEDS=<n>; else 1."
   (cond
     (System/getenv "IDN_FUZZ_SEED") [(parse-long (System/getenv "IDN_FUZZ_SEED"))]
     (System/getenv "IDN_FUZZ_SEEDS") (range 1 (inc (parse-long (System/getenv "IDN_FUZZ_SEEDS"))))

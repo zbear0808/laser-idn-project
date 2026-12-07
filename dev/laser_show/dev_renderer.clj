@@ -13,22 +13,9 @@
             [cljfx.lifecycle :as lifecycle]
             [clojure.spec.alpha :as s]))
 
-;; Spec corrections for io.github.cljfx/dev 1.10.6.42. Each still rejects
-;; what cljfx can't render (laser-show.renderer-wiring-test pins both
-;; sides): after a dependency upgrade, drop one and rerun that test to see
-;; whether it is still needed.
-
-;; cljfx.dev checks each child of an ext-many as a description on its own,
-;; with the :fx/key cljfx uses for the child's identity and takes off before
-;; the child gets it (lifecycle/wrap-many), so a keyed child fails as having
-;; an unexpected prop. Check a copy without it; the description itself is
-;; left as it is.
 (s/def :cljfx.ext-many/desc
   (s/coll-of (s/and map? (s/conformer #(dissoc % :fx/key)) :cljfx/desc)))
 
-;; cljfx.dev declares a menu item's :style-class (and a split menu button's)
-;; a string. cljfx takes a string or a collection of strings
-;; (coerce/style-class), as cljfx.dev's own :cljfx/style-class says.
 (s/def :cljfx.composite.menu-item/style-class :cljfx/style-class)
 (s/def :cljfx.composite.split-menu-button/style-class :cljfx/style-class)
 

@@ -15,14 +15,12 @@
             [laser-show.idn.stream :as stream]))
 
 (defn- with-watcher
-  "(f) where dev/ is on the classpath."
   [f]
   (if (io/resource "laser_show/output_watch.clj")
     (f)
     (is (not (dev-config/dev-mode?)) "dev mode, but no dev/ on the classpath")))
 
 (defn- refused
-  "What (watch!) throws: its message, or :watched if it didn't throw."
   []
   (try ((requiring-resolve 'laser-show.output-watch/watch!))
        :watched
@@ -44,7 +42,6 @@
           #(is (nil? ((requiring-resolve 'laser-show.output-watch/refusal) nil))))))))
 
 (defn- line
-  "n points across the middle, the first dark, as the engine sends a lit frame."
   [n]
   (into [[-1.0 0.0 0.0 0.0 0.0]]
         (for [i (range 1 n)] [(- (* 2.0 (/ i (dec n))) 1.0) 0.0 1.0 1.0 1.0])))
@@ -54,8 +51,6 @@
     (fn []
       (let [buf (stream/create-packet-buffer)
             frame-ns (long (/ 1e9 60))
-            ;; [ns message]: a whole frame with the config, a 300-point frame cut
-            ;; into a first fragment and sequels at a 576-octet MTU, a whole one
             fragments (fragmentation/frame->fragmented-packets buf (line 300) 0 17666 16666 :target-mtu 576)
             timed (concat [[0 (stream/frame->packet-with-config buf (line 20) 0 1000 16666)]]
                           (map-indexed (fn [i m] [(+ frame-ns i) m]) fragments)

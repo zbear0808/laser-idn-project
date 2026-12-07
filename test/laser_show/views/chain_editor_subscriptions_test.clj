@@ -13,8 +13,6 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.effects :as effects]
-            ;; The effects the fixtures use, registered as the app's frame
-            ;; service registers them
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
@@ -28,14 +26,7 @@
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Label]))
 
-
-;; What ran
-
-
 (defn- ran
-  "What ran for a step's render: how many bodies in all, how many list
-   editors and sidebars ran for each list (by component id), and the ids of
-   the items whose rows, cards and group headers ran."
   [step]
   {:bodies (count (:ran step))
    :lists (frequencies (map :component-id (h/ran-of step list/list-editor)))
@@ -44,12 +35,7 @@
    :cards (set (map (comp :id :item) (h/ran-of step @#'list/list-item-card)))
    :headers (set (map (comp :id :group) (h/ran-of step @#'list/group-header)))})
 
-
-;; Fixtures
-
-
 (defn- fx-item
-  "An effect named name (its row's label)."
   [id effect-id name]
   {:id id :type :effect :effect-id effect-id :enabled? true :name name
    :params (effects/get-default-params effect-id)})
@@ -58,8 +44,6 @@
   {:id id :type :group :name name :collapsed? false :enabled? true :items items})
 
 (defn- effects-editor-state
-  "The Effects editor open at [0 0], whose chain is items; [1 0] another
-   cell with one effect."
   [items]
   (-> (domains/build-initial-state)
       (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
@@ -70,8 +54,6 @@
   (assoc (cue-chains/create-preset-instance preset-id) :name name))
 
 (defn- cue-editor-state
-  "The Cue Chain Editor open at [0 0], whose cue is items; [1 0] another
-   cue."
   [items]
   (-> (domains/build-initial-state)
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
@@ -87,8 +69,6 @@
   (assoc-in state [:list-ui component-id :selected-ids] ids))
 
 (defn- cell-list
-  "[0 0]'s effects as the Effects editor lists them, its rows not in a
-   scroll pane, so they are in the node tree without a skin."
   [{:keys [fx/context]}]
   {:fx/type list/list-editor
    :items (:items (fx/sub-ctx context subs/effect-cell-chain 0 0) [])
@@ -104,8 +84,6 @@
    :scrollable? false})
 
 (defn- row-nodes
-  "{label {:node :classes}}: the rows (cards and group headers) under root,
-   by the text they show, with their style classes."
   [root]
   (into {}
         (for [^Node n (h/nodes root)
@@ -116,10 +94,6 @@
                                    (.getText ^Label %))
                                 (.getChildrenUnmodifiable ^Parent n))]]
           [label {:node n :classes classes}])))
-
-
-;; Another cell
-
 
 (deftest another-cells-edit-runs-nothing-in-the-open-editors-test
   (testing "the Effects editor on [0 0]"
@@ -155,10 +129,6 @@
         (is (= 5 (:bodies (nth steps 3)))
             "the editor, its list editor and sidebar, and P2's row and card: no row's Target menu either")))))
 
-
-;; Equal inputs, equal descriptions
-
-
 (deftest the-editors-lists-take-equal-descriptions-test
   (testing "the Cue Chain Editor renders for its preset tab: its list doesn't"
     (let [[p1 p2] [(preset :circle "P1") (preset :square "P2")]
@@ -179,14 +149,7 @@
              (dissoc sel :bodies))
           "the preset's effects list is new"))))
 
-
-;; Target menus (follow-up R2)
-
-
 (deftest a-reorder-runs-no-target-menu-test
-  ;; Each row's Target menu and the selected item's Target field sent the
-  ;; item's path in their event, so a reorder gave the moved items' menus
-  ;; and the field new descriptions: they ran again. They send its id
   (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
         ran-for (fn [step]
                   {:menus (set (map :item-id (h/ran-of step @#'cue-editor/item-target-menu)))
@@ -198,10 +161,6 @@
     (is (= {:menus (set (map :id [p1 p2 p3])) :fields #{"target-chip-item" "target-chip-cue"}} first-render)
         "every row's menu, the item's field and the cue's")
     (is (= {:menus #{} :fields #{}} reorder) "a reorder: no menu, no field")))
-
-
-;; Rows
-
 
 (deftest rows-run-for-their-own-changes-test
   (let [[a b g c d x] (repeatedly 6 random-uuid)
@@ -225,7 +184,6 @@
     (is (= #{a b g c d} (:rows first-render)))
     (testing "a selection runs the rows whose selection changed: the row, and the group holding it"
       (is (= [#{a} #{a}] ((juxt :rows :cards) select-a)))
-      ;; A's row is back to a description it had before: cljfx reuses it
       (is (= [#{g c} #{c} #{}] ((juxt :rows :cards :headers) select-c))))
     (testing "an insert runs the new row alone, and the rows below keep their nodes"
       (is (= [#{x} #{x}] ((juxt :rows :cards) insert)))
@@ -240,8 +198,6 @@
           "and those back to a description they had before run nothing"))))
 
 (deftest a-disabled-groups-items-look-disabled-test
-  ;; A group's rows gave its items its state as :effectively-disabled?, and
-  ;; each item read :parent-disabled?
   (let [[a g c d] (repeatedly 4 random-uuid)
         rows (h/mounted (effects-editor-state [(fx-item a :intensity "A")
                                                (assoc (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])

@@ -20,19 +20,14 @@
   (#'inspector/clip-section {:show-id show-id :tracks (:tracks cue)} (first (:items cue))))
 
 (defn- field
-  "The description with :id id somewhere in desc."
   [desc id]
   (some #(when (and (map? %) (= id (:id %))) %) (tree-seq coll? seq desc)))
 
 (defn- sent
-  "The event the field with :id id in desc sends for typed, or nil."
   [desc id typed]
   ((:on-commit (field desc id)) typed))
 
 (deftest clip-start-sends-where-the-clip-starts-test
-  ;; A commit-field commits on Enter and again when it loses the focus: a
-  ;; Tab or a click before the next render sends the same text twice, and
-  ;; a delta worked out from the clip as rendered moved it twice
   (let [event (sent (clip-fields) "timeline-clip-start" "3")
         twice (-> cue (model/apply-op (:op event)) (model/apply-op (:op event)))]
     (is (= [:timeline/apply-op show-id] [(:event/type event) (:show-id event)]))
@@ -40,10 +35,6 @@
     (is (= 4.0 (model/clip-length (first (:items twice)))) "its length kept")))
 
 (deftest number-fields-refuse-what-isnt-a-finite-number-test
-  ;; The field refuses before the model does, so it puts its value back at
-  ;; once. One that sent (parse-double typed) would pass a UI test anyway:
-  ;; the model refuses the op, and commit-field puts the text back after
-  ;; its settle-ms
   (let [timeline (#'inspector/timeline-section {:show-id show-id :cue cue :global-bpm 120.0})
         clip (clip-fields)]
     (doseq [[desc id] [[timeline "timeline-length"] [timeline "timeline-tempo-bpm"]
@@ -58,17 +49,11 @@
     (is (= {:op :set-tempo :bpm 128.0} (:op (sent timeline "timeline-tempo-bpm" "128"))))))
 
 (deftest start-then-length-before-a-render-keeps-the-typed-length-test
-  ;; Both fields send from the same render. A Length that added the start
-  ;; it rendered trimmed a clip that Start had just moved later down to
-  ;; min-clip-length (plans/2026-12-03-improvement-review/lane-e-views.md
-  ;; § 6 #1)
   (let [fields (clip-fields)
         start (sent fields "timeline-clip-start" "3")
         length (sent fields "timeline-clip-length" "2")
         clip (first (:items (-> cue (model/apply-op (:op start)) (model/apply-op (:op length)))))]
     (is (= [3.0 2.0] [(model/clip-start clip) (model/clip-length clip)]))))
-
-;; Takes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §5 inspector)
 
 (def ^:private take-cue
   (-> (model/normalize-timeline-cue

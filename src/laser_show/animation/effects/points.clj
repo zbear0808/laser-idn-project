@@ -26,9 +26,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-;; Decimate
-
 (def ^:private kpps-param
   {:key :kpps :label "Scan rate (kpps)" :type :int :default 25 :min 1 :max 100})
 
@@ -36,11 +33,6 @@
   {:key :fps :label "Target fps" :type :int :default 30 :min 5 :max 120})
 
 (defn- in-range
-  "v clamped to param's :min-:max, or param's :default unless v is a finite
-   number. A modulated value comes in range already
-   (effects/make-effect-transducer); a static one past an end, a file's kpps
-   of 0, works as that end here, and chain-decimate, which reads the static
-   params, predicts the budget the effect keeps."
   ^double [v param]
   (if (and (number? v) (Double/isFinite (double v)))
     (Math/max (double (:min param)) (Math/min (double (:max param)) (double v)))
@@ -59,12 +51,6 @@
       (fit-guard/thin frame (- n budget)))))
 
 (defn- decimate-xf
-  "Decimate's transducer: :kpps and :fps resolved once for the frame. Each
-   pass buffers its points and, when it completes, emits the ones decimate
-   keeps, as partition-all emits its last partition; an effect after it
-   that returns reduced stops the emitting. The buffer is made for each
-   pass, so a chain that falls back to one effect at a time
-   (effects/apply-effect-chain) starts it again with the whole frame."
   [time-ms bpm params ctx]
   (let [{:keys [kpps fps]} (effects/resolve-params-global params time-ms bpm ctx)
         kpps (in-range kpps kpps-param)
@@ -111,7 +97,7 @@
 (effects/register-effect!
  {:id :decimate
   :name "Decimate"
-  :category #{:shape :calibration}  ;; In the bank's Shape tab and a laser's Add Effect menu
+  :category #{:shape :calibration}
   :timing :static
   :parameters [kpps-param fps-param]
   :apply-transducer decimate-xf})

@@ -10,7 +10,6 @@
 (def text "Timecode off for 'A': it needs a BPM")
 
 (defn- merged
-  "merge-notice of text at :warning, its new id fixed to n."
   [effects before]
   (with-redefs [random-uuid (constantly n)]
     (h/merge-notice effects before text :warning)))

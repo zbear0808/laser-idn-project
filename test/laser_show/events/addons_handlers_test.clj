@@ -46,10 +46,6 @@
         (is (= "/Users/zoë/LaserShowProjects/addons" (get-in state [:backend :output :dir])))
         (is (= [] (get-in state [:backend :output :pending-installs])))))))
 
-
-;; Installing and the folder (02 § D3)
-
-
 (defn- state-with-dir []
   (-> (domains/build-initial-state)
       (assoc-in [:backend :output :dir] "/home/zoë/LaserShowProjects/addons")

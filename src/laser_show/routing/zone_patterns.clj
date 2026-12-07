@@ -26,9 +26,6 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.state.extractors :as ex]))
 
-
-;; Styles and their parameters (07 §8.2)
-
 (def rule-styles
   "The styles that work their places out from a rule (zones plan Z5), in
    the menus' order: the ones a pattern pad switches to."
@@ -68,7 +65,6 @@
   zone-remap/effective-style)
 
 (def ^:private source-words
-  "The pulse sources as the pattern editor says them (Phase 4a's words)."
   (dissoc modulators/source-labels :own))
 
 (def pattern-parameters
@@ -144,9 +140,6 @@
   []
   {:effect-id :zone-map-cycle :enabled? true :params (defaults cycle-parameters)})
 
-
-;; What a pattern says of itself
-
 (defn- number-text [x]
   (let [x (double x)]
     (if (== x (Math/rint x))
@@ -154,8 +147,6 @@
       (str/replace (format "%.2f" x) #"0$" ""))))
 
 (defn- lane-place-name
-  "A lane place as a pattern says it: Every laser, anything else by name (a
-   zone by its name, else its letters)."
   [names ref]
   (if (= :lane/lasers ref)
     "every laser"
@@ -181,8 +172,6 @@
    :zone-step "Zone step"})
 
 (defn- rate-text
-  "How fast a pattern steps: \"1 a beat\", \"1 every 2 beats\", \"on each
-   HIT\", \"2 on each Zone step\", \"still\"; a backwards one says so."
   [{:keys [rate step-on]}]
   (let [r (if (number? rate) (double rate) 1.0)
         a (Math/abs r)
@@ -208,8 +197,6 @@
          " · " (rate-text params))))
 
 (defn- cycle-rate-text
-  "How long a Map cycle stays on each map: \"a bar each\", \"2 bars each\",
-   \"a beat each\", \"2 beats each\", or \"one on each HIT\"."
   [{:keys [rate step-on]}]
   (let [r (Math/abs (if (number? rate) (double rate) 0.25))
         beats (when (pos? r) (/ 1.0 r))]
@@ -231,11 +218,7 @@
       (str "Map cycle: " (str/join ", " (map :name ms)) ", " (cycle-rate-text params))
       "Map cycle: no maps")))
 
-
-;; The Map cycle (07 §8.6)
-
 (defn- reading-order
-  "The effects grid's cells, row by row, left to right (vibe Phase 8 §7)."
   [effect-chains]
   (sort-by (fn [[[col row]]] [row col]) effect-chains))
 
@@ -271,12 +254,7 @@
             t (zone-remap/pattern-t (assoc params :clock :global :restart-on nil) {:beats {:global beats} :pulses pulses})]
         (nth ids (zone-remap/ring-index (zone-remap/step-index offset rate t) n (:path params)))))))
 
-
-;; How far a pattern reaches (07 §8.8)
-
 (defn- known-ref?
-  "Does state's rig or show know ref: a zone, or a group or laser
-   (routing.rig/known-ref?)."
   [state ref]
   (or (targets/zone-ref? ref) (rig/known-ref? state ref)))
 
@@ -291,16 +269,11 @@
         lasers (filterv #(not (contains? (:excluded inputs) %)) (:order inputs))]
     (zone-remap/lane (:zones params) #(known-ref? state %) lasers)))
 
-
-;; Warnings (07 §8.8)
-
 (defn- e-lasers
-  "E's ids, in rig order: the lasers a pattern's Every laser runs over."
   [state]
   (rig/e-order (rig/rig-inputs state)))
 
 (defn- routing-now
-  "The routing under the map in use."
   [state]
   (rig/routing (rig/routing-inputs state (zone-maps/effective-map-id state 0.0 nil))))
 
@@ -332,7 +305,6 @@
          grid? (= :steps (:style params))]
      (vec (concat
            (cond
-             ;; A step grid's one row is a rhythm in one zone (zones plan Z6)
              (and grid? (empty? l))
              [{:level :error :text (str subject " needs a zone (it has none)")}]
              (and (not grid?) (< (count l) 2))
@@ -350,9 +322,6 @@
            (when (and (some #{:zone-step} [(:step-on params) (:restart-on params)]) (not (zone-step-learned? state)))
              [{:level :info :text (str subject " steps on the Zone step key, which has no key yet")}]))))))
 
-
-;; How a pattern folds onto the rig (07 §7.1, §8.5)
-
 (defn- laser-count [n]
   (str n (if (= 1 n) " laser" " lasers")))
 
@@ -363,8 +332,6 @@
     (str (str/join ", " (butlast xs)) " and " (last xs))))
 
 (defn- entry-text
-  "One entry of a place [projector region]: a laser, or a half of one; with
-   one laser, \"its left half\"."
   [state one? [id region]]
   (let [n (rig/projector-name state id)]
     (case region
@@ -413,9 +380,6 @@
                               (str (place ref) (when (= ref first-reaching) " is") " " (reaches ref))))
                           l))
            "."))))
-
-
-;; The pattern pads (07 §7.3)
 
 (def pad-ids
   "The pattern pads, in order: As set, Off, then a pad per rule style (a

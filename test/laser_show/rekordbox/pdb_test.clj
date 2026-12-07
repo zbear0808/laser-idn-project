@@ -22,7 +22,6 @@
 (defn- temp-dir []
   (.toFile (Files/createTempDirectory "rekordbox-pdb-test" (make-array FileAttribute 0))))
 
-
 (deftest reads-fixture-playlist-test
   (let [lib (pdb/read-pdb usb-root)]
     (testing "source"
@@ -68,7 +67,6 @@
     (is (nil? (pdb/decode-isrc "")))
     (is (nil? (pdb/decode-isrc "not an isrc")))))
 
-
 (deftest first-downbeat-from-pqtz-test
   (let [lib (pdb/read-pdb usb-root)]
     (doseq [k [demo-1 demo-2]]
@@ -85,8 +83,6 @@
         (is (nil? (:first-beat-ms a)))))))
 
 (deftest offline-signature-is-stable-test
-  ;; Only stable and as recorded: whether it equals a CDJ's
-  ;; SignatureFinder value is R0 k4, which needs hardware.
   (let [lib (pdb/read-pdb usb-root)
         sigs (into {}
                    (map (fn [[k t]] [k (:signature (pdb/track-analysis usb-root t))]))

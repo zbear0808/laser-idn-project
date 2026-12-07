@@ -22,17 +22,17 @@
                    :type :group
                    :target :zone/b
                    :items [{:id "t2"
-                            :type :track} ;; Should inherit :zone/b
+                            :type :track}
                            {:id "t3"
                             :type :track
-                            :target :zone/c}]} ;; Should override to :zone/c
+                            :target :zone/c}]}
                   {:id "g2"
                    :type :group
                    :collapsed? true
                    :target [:graphics :zone/d]
                    :items [{:id "t4"
                             :type :track}]}
-                  {:id "t5" :type :track}] ;; Children hidden, but group row remains
+                  {:id "t5" :type :track}]
           result (model/flatten-visible-tracks tracks)]
 
       (is (= 6 (count result)) "t1, g1, t2, t3, g2, t5")
@@ -54,7 +54,7 @@
   (testing "finds the first non-group track at any depth"
     (let [tracks [{:id "g1"
                    :type :group
-                   :items []} ;; Empty group, should skip
+                   :items []}
                   {:id "g2"
                    :type :group
                    :items [{:id "g3"
@@ -219,7 +219,6 @@
       (is (identical? cue (model/normalize-timeline-cue cue))))))
 
 (def ^:private takes-tracks
-  "PR-T §8.1's tracks: t1 with take k1, t2 with none, in folder f."
   [{:id :f :type :group :items [{:id :t1 :type :track :takes [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}]}
                                 {:id :t2 :type :track}]}])
 
@@ -372,7 +371,6 @@
     (is (nil? (model/parent-track tracks :missing)))))
 
 (defn- legacy-in-timeline-window?
-  "frame_service/in-timeline-window? before Phase 2, copied verbatim."
   [item current-beats]
   (let [start (:timeline/start item)
         duration (:timeline/duration item)]
@@ -390,8 +388,6 @@
           beats [0.0 1.9 2.0 3.0 4.999 5.0 100.0]]
     (is (= (legacy-in-timeline-window? item beats) (model/active-at? item beats))
         (pr-str item beats))))
-
-;; apply-op
 
 (def ^:private q {:snap {:enabled? true :value 0.25}})
 
@@ -447,9 +443,6 @@
         (is (identical? c (model/apply-op c op q)) (pr-str op))))))
 
 (deftest timing-ops-refuse-non-finite-numbers-test
-  ;; Every timing number in a show is finite (improvement review 01 #3): an
-  ;; op that would write NaN, an infinity or a value that isn't a number
-  ;; changes nothing, so it makes no undo step either
   (let [c (-> (op-cue (clip :a 1.0 4.0 :t1))
               (assoc :timeline/tempo-bpm 120.0 :loop {:enabled? false :start 0.0 :duration 4.0})
               model/normalize-timeline-cue)]
@@ -474,9 +467,6 @@
                   {:op :nudge-alignment :ms ##-Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
-      ;; An op performance recording adds keeps a time under its own key
-      ;; (:split-clips :at, :comp :end, :quantize :grid): it can't reopen
-      ;; the hole by being left out of the list. :index and :fps too
       (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
                   {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
                   {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
@@ -496,8 +486,6 @@
       (is (= 1.5 (:timeline/tc-start (model/apply-op c {:op :set-tc-start :seconds 1.5} q)))))))
 
 (deftest move-clips-to-a-start-test
-  ;; The inspector's Start field sends where the clip starts, not a delta
-  ;; from the clip as it rendered: the same op twice moves it once
   (let [c (op-cue (clip :a 1.0 4.0 :t1) (clip :b 6.0 2.0 :t1))
         move #(model/apply-op %1 (merge {:op :move-clips :clip-ids #{:a :b} :anchor-id :b} %2) q)
         starts #(mapv :timeline/start (:items %))]
@@ -508,9 +496,6 @@
     (is (= [1.0 6.0] (starts (move c {:start 6.0 :delta 3.0}))) "a start wins over a delta")))
 
 (deftest trim-end-to-a-length-test
-  ;; The inspector's Length field sends the length typed, and the clip's end
-  ;; is worked out from where it starts when the op applies: a Length
-  ;; committed after a Start, before a render, keeps the length typed
   (let [c (op-cue (clip :a 1.0 4.0 :t1))
         trim #(model/apply-op %1 (merge {:op :trim-end :clip-id :a} %2) q)
         span #(let [a (first (:items %))] [(:timeline/start a) (:timeline/duration a)])]
@@ -713,12 +698,7 @@
           "anything else is Off")
       (is (= "Set Sync" (model/op-label {:op :set-chase :source :djlink}))))))
 
-;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md §7)
-
 (defn- quantize-cue
-  "01 §7's fixture: a HIT press and its clip on lane :k1 of :t-hit, their
-   copies on the main lane, and a hand-made clip on :t2; extra items are
-   added after them."
   [& extra]
   {:editor-type :timeline
    :tracks [{:id :t-hit :type :track :takes [{:id :k1 :name "Take 1" :spans [[8.0 16.0]]}]}
@@ -864,9 +844,6 @@
     (is (= 0.94 (get-in by [:v1 :timeline/duration])))))
 
 (defn- quantize-fuzz-cue
-  "A seeded cue: press and clip pairs from two passes on two lanes of :t1,
-   their main-lane copies, a :blackout and an :automation item, and
-   hand-made clips on :t2."
   [^Random rnd]
   (let [beat #(* 0.01 (.nextInt rnd 3200))
         pairs (for [i (range (+ 2 (.nextInt rnd 6)))
@@ -897,7 +874,6 @@
                       (clip :m2 (beat) 1.5 :t2)))}))
 
 (defn- quantize-item-problems
-  "Invariants 1, 2, 3, 7 and 8 of 01 §7 that op on cue breaks, as strings."
   [cue op]
   (let [cue' (model/apply-op cue op q)
         before (:items cue)
@@ -943,8 +919,6 @@
                                                             {:items items})))]
               (is (empty? problems)
                   (str "QUANTIZE_FUZZ_SEED=" seed " " (pr-str op) ": " problems " items " (pr-str small))))))))))
-
-;; Takes and offsets (plans/2026-12-02-performance-recording/03-takes-and-comping.md §8)
 
 (deftest trim-start-keeps-content-in-place-test
   (let [trim (fn [item to] (let [r (model/trim-start item to nil)]
@@ -1029,7 +1003,6 @@
          (or (seq kvs) [:id id])))
 
 (defn- win
-  "[start end offset] of an item, offset nil when 0, ends rounded to 1e-9."
   [item]
   (let [r #(/ (Math/round (* 1e9 (double %))) 1e9)]
     [(r (:timeline/start item)) (r (+ (:timeline/start item) (:timeline/duration item)))
@@ -1284,7 +1257,6 @@
         (is (= 1 (count (t-takes r))) "without f9, as row 3")))))
 
 (def ^:private comp-cue
-  "§8.4's track: k1 [[0 8]] a1 [1 2) a2 [5 7); k2 [[0 8]] b1 [3 4); main a1c, a2c."
   (let [base (-> (tcue (c :a1 1.0 2.0 :take-id :k1) (c :a2 5.0 7.0 :take-id :k1) (c :b1 3.0 4.0 :take-id :k2)
                        (c :a1c 1.0 2.0 :take/source {:take-id :k1 :item-id :a1})
                        (c :a2c 5.0 7.0 :take/source {:take-id :k1 :item-id :a2}))
@@ -1338,7 +1310,6 @@
         (is (every? #(= :zone/a (:target %)) (main-of r)))))))
 
 (def ^:private edits-cue
-  "§8.11's track: Kept 1, k1 holding v1 and p1, k2 holding v2; main v1c, p1c."
   (model/normalize-timeline-cue
    (-> (tcue (c :v1 1.0 2.0 :take-id :k1) (prs :p1 1.0 1.25 :take-id :k1) (c :v2 3.0 4.0 :take-id :k2)
              (c :v1c 1.0 2.0 :take/source {:take-id :k1 :item-id :v1})
@@ -1467,7 +1438,6 @@
                               :insert-take :duplicate-take :show-takes])))
 
 (def ^:private playing-cue
-  "§8.6's show: t1 with takes k1 and k2, t2 and t3 with none."
   {:editor-type :timeline
    :tracks [{:id :t1 :type :track :takes [{:id :k1 :spans [[0.0 8.0]]} {:id :k2 :spans [[0.0 8.0]]}]}
             {:id :t2 :type :track} {:id :t3 :type :track}]
@@ -1513,8 +1483,6 @@
               "an equal key, an equal result"))))))
 
 (deftest press-goes-with-its-clip-test
-  ;; Q-T7: move, nudge, duplicate and delete carry a press with the clip it
-  ;; started, as Quantize does (01 §7's fixture)
   (let [cue (model/normalize-timeline-cue (quantize-cue))
         op #(model/apply-op cue % q)
         at (fn [c id] (:timeline/start (item-by c id)))]
@@ -1572,11 +1540,7 @@
       (is (not= inner (:focus copy)) "deep-copy-item renames the reference")
       (is (not (model/backed? (:items r) copy)) "so such a copy isn't backed: no item kind does this today"))))
 
-
-;; FX items in Quantize groups (plans/2026-12-02-performance-recording/04 §7.8)
-
 (defn- fx-fixture
-  "§7.8's fixture: all from pass 2 of session rec-1 unless named; grid 0.25."
   []
   (let [p2 {:session :rec-1 :pass 2}
         press (fn [id track role start dur & [take]]

@@ -34,92 +34,45 @@
 (def blocked-events
   "The events the show lock refuses, each a routed event
    (show-lock-test/blocked-events-name-real-events-test)."
-  #{;; A cell that moves or goes breaks the vibes that name it
-    :grid/move-cell :grid/clear-cell :grid/paste-cell
+  #{:grid/move-cell :grid/clear-cell :grid/paste-cell
     :effects/move-cell :effects/clear-cell :effects/paste-cell
     :edit/clear-cell :edit/paste
-    ;; An undo can remove a vibe mid-show
     :edit/undo :edit/redo :history/undo :history/redo
-    ;; They replace the document, or block the agent with file I/O; a
-    ;; chooser's result and a read's are refused with the Open they follow
     :file/new-project :file/open :file/open-result :file/project-loaded :file/save :file/save-as
-    ;; The vibes are fixed for the show: every edit with an undo label
     :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color :vibe/set-energy
     :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/make-from-rows :vibe/clear-control
     :vibe/add-reaction :vibe/add-master :vibe/add-morph
-    ;; Record's learned control, as a vibe key's Clear (recording, a
-    ;; pass's write and the arm go through: 02-record.md §11 S-5)
     :recording/clear-control
-    ;; They rebuild or re-route the engines
     :projectors/add-manual :projectors/submit-manual-form :projectors/update-settings
     :projectors/update-driver-config :projectors/toggle-enabled
     :projectors/toggle-zone-group :projectors/vp-toggle-zone-group :projectors/set-service-enabled
     :projectors/enable-all-by-ip :projectors/enable-device :projectors/request-remove :projectors/remove
     :zone-groups/request-remove :zone-groups/remove
-    ;; The rig's order, middle laser and split width, and what a laser is in
-    ;; (zones plan Z2): they re-route the engines or change which cues reach
-    ;; the audience
     :rig/move-projector :rig/nudge-projector :rig/set-middle :rig/set-split-width
     :projectors/set-enabled :projectors/set-exclude-from-all :projectors/set-tag
-    ;; A show's rig onto this one (zones plan ZR): they rebuild and re-route
-    ;; the engines, change safety zones and calibration, or re-route cues
     :rig/set-up-from-show :rig/import-new-lasers :rig/request-use-show-setup :rig/use-show-setup
     :rig/adopt-group :rig/repin :rig/request-forget :rig/forget-projector
-    ;; A grid column's default target and the show's (zones plan Z4): they
-    ;; re-route every cue that inherits them, and can change which cues
-    ;; reach the audience
     :grid/set-column-target :zones/set-default-target
-    ;; A zone map pad's setting and its keys, as a vibe's options and keys
-    ;; (a press, a key's, a due switch and Use now are a performer's, and go
-    ;; through)
     :zone-map/set-pad-bar :zone-map/clear-control
-    ;; The zones and your maps (zones plan Z4): a map edit re-routes every
-    ;; cue that draws into a zone, and a lane can reach the audience; a
-    ;; zone's label, as a vibe's name. Selecting a map is the tab's, and
-    ;; goes through
     :zones/set-label :zone-maps/create :zone-maps/duplicate :zone-maps/rename :zone-maps/set-lane
     :zone-maps/add-lane :zone-maps/remove-lane :zone-maps/set-override :zone-maps/set-past-lanes
     :zone-maps/request-delete :zone-maps/delete
-    ;; Where a cue, an item, a track or a clip goes (zones plan Z4): as a
-    ;; column's default, it re-routes the cue and can make it reach the
-    ;; audience
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
-    ;; A show's timecode (timeline shows S4) and its sync, Off, Timecode or
-    ;; CDJ (rekordbox plan R5): it starts or stops light, as timecode runs
-    ;; or a deck plays through the show
     :shows/set-timecode :shows/set-sync
-    ;; A show's tempo and TC start move what lights when, and deleting one
-    ;; can stop it mid-show (plans/2026-11-25-timeline-shows@f4086ea1 00 §6); the
-    ;; table's edit of either is refused by commit-edit-refused?
     :shows/set-bpm :shows/set-tc-start :shows/request-delete :shows/delete
-    ;; A cue's zone pattern and a new pattern or Map cycle cell (zones plan
-    ;; Z5): they move pictures between places, as a target does; a pattern
-    ;; pad's setting and its key, as a map pad's. A pad's press, STEP, CYCLE,
-    ;; their keys and a due switch are a performer's, and go through
     :zone-patterns/set-cue-pattern :zone-patterns/new-cell
     :pattern-pads/set-pad-bar :pattern-pads/clear-control
-    ;; A step grid's edits (zones plan Z6): a zone pattern's, as its
-    ;; parameters' are (pattern-edit?). Opening its window, the cursor, Copy
-    ;; and a drag's release (it only lets go) are no edits, and go through
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
     :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
-    ;; An import from rekordbox (rekordbox plan R2-R3): it changes shows'
-    ;; tempo, beat 0 and timecode, so what lights when
     :rekordbox-import/apply})
 
 (def ^:private chain-edit-namespaces
-  "The events that edit an effect's parameters, modulators and keyframes
-   through chain-config's domains."
   #{"chain" "modulator" "keyframe"})
 
 (def ^:private instance-addressed
-  "The events that name their effect by its instance, not by its place: a
-   modulator's toggle and its field edits (reactivity plan 07,
-   chain-helpers/resolve-effect-instance-path), and an effect's colour
-   edits (follow-up N2)."
   #{:modulator/toggle :modulator/update-param :modulator/set-type :modulator/update-static-value
     :chain/update-color-param :keyframe/update-color-param})
 
@@ -166,9 +119,6 @@
     :projectors/add-blocked-area :projectors/remove-blocked-area :projectors/copy-safety})
 
 (def ^:private reviewed-edits
-  "The safety edits whose handler trusts no :confirmed? on the event, only an
-   answer to their own question (safety-guard/review-answer): judged by the
-   change they propose, as a dry run would only ask."
   #{:projectors/set-safety-coordinate :projectors/reset-safety :projectors/drag-safety
     :projectors/remove-blocked-area :projectors/copy-safety})
 
@@ -193,8 +143,6 @@
   (true? (get-in state [:ui :show-lock?])))
 
 (defn- widens-a-zone?
-  "Would event give any projector a larger safety zone? The handler is
-   pure, so it runs once more here."
   [handler {:keys [state] :as event}]
   (let [after (:state (handler event))]
     (boolean (some (fn [id] (safety/widens? (get-in state [:projectors id :safety])
@@ -202,13 +150,6 @@
                    (keys (:projectors after))))))
 
 (defn- reviewed-widening
-  "The state to refuse a reviewed edit from (a coordinate edit, Reset, a
-   drag, a blocked area's removal, a Copy) when the change it proposes now
-   (guard/proposal-widens?) makes a zone larger, outputting or not; else
-   nil. An answer to its own open question is judged by the intent the
-   question asked about, and refused from the state with that question
-   closed, so the dialog doesn't stay open. A stale answer goes on to its
-   handler, which writes nothing."
   [{:keys [state review-id] :as event}]
   (if (some? review-id)
     (when-let [{:keys [intent closed stale?]} (guard/review-answer state event)]
@@ -216,15 +157,10 @@
     (when (guard/proposal-widens? state event) state)))
 
 (defn- answered
-  "state with the question event answers closed when it is the Allow of its
-   own open safety question (guard/review-answer: an Undo's or a Redo's), so
-   a refused answer leaves no dialog open; else state."
   [state event]
   (or (:closed (guard/review-answer state event)) state))
 
 (defn- refuse
-  "state with the notice that the lock refused an event of type: under the
-   switch ([:ui :show-lock-notice] {:text :event}) and on the status bar."
   [state type refused]
   (update (h/show-notice state (notice-text type refused) :warning)
           :state assoc-in [:ui :show-lock-notice] {:text refused :event type}))

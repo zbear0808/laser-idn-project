@@ -39,15 +39,9 @@
 (def ^:private seeds (walk/seeds "EFFECT_FUZZ" [20261201 7 4242]))
 
 (def ^:private trials
-  "Random inputs per effect, preset, modulator and chain, per seed."
   60)
 
-
-;; What is exempt, and why
-
 (def ^:private kept-at-default
-  "Parameter types left at their default: what they hold names something
-   outside the effect, and no point transducer reads it."
   {:map-list "a Map cycle's zone maps: the show clock reads them"
    :ref-list "a zone pattern's zones: the zone stage reads them"
    :step-list "a step grid's steps: the zone stage reads them"
@@ -56,19 +50,10 @@
    :text "an OSC path: it names an input"})
 
 (def ^:private point-count-exemptions
-  "Effects that may change how many points a frame has: their output must
-   be a subsequence of their input (each point as it came in, in order),
-   which keeps every blanked point dark, instead of point for point."
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
 
 (def ^:private range-exemptions
-  "Modulator parameters that, when on, may take the value past [:min,
-   :max]. A Step's glide round carries on from the other end of its
-   circle (pulses/step-value), so it needs none."
   {})
-
-
-;; Random inputs
 
 (defn- one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
@@ -76,7 +61,6 @@
   (+ (double lo) (* (.nextDouble rng) (- (double hi) (double lo)))))
 
 (defn- in-range
-  "Mostly uniform in [lo, hi], now and then exactly an end or the middle."
   ^double [^SplittableRandom rng lo hi]
   (case (.nextInt rng 8)
     0 (double lo)
@@ -85,15 +69,11 @@
     (uniform rng lo hi)))
 
 (defn- curve-points
-  "An RGB curve as its editor keeps one: from x 0 to x 1, x rising, every
-   y in [0, 1]."
   [^SplittableRandom rng]
   (let [xs (sort (distinct (repeatedly (.nextInt rng 4) #(uniform rng 0.01 0.99))))]
     (mapv (fn [x] [x (in-range rng 0.0 1.0)]) (concat [0.0] xs [1.0]))))
 
 (defn- param-value
-  "A random value for a parameter definition within its declared range, or
-   its default for a type kept-at-default lists."
   [^SplittableRandom rng {:keys [type default min max choices]}]
   (case type
     :float (in-range rng min max)
@@ -111,15 +91,10 @@
   (into {} (map (juxt :key #(param-value rng %))) defs))
 
 (defn- user-modulators
-  "The modulator types a user can pick (the :internal one only wraps a
-   keyframe animation)."
   []
   (sort-by :id (reg/all-ui-modulators)))
 
 (defn- random-modulator
-  "A modulator config of a random type, its parameters in their ranges;
-   now and then switched off, holding the value the switch left it
-   (handlers.modulator's toggle: the middle of :min and :max)."
   [^SplittableRandom rng]
   (let [{:keys [id params]} (one-of rng (user-modulators))
         config (assoc (random-params rng params) :type id :active? true)]
@@ -130,8 +105,6 @@
 (defn- modulatable? [{:keys [type]}] (contains? #{:float :int} type))
 
 (defn- effect-params
-  "Random params for an effect: each in its range, and now and then a
-   number following a random modulator."
   [^SplittableRandom rng {:keys [parameters]}]
   (into {} (map (fn [p] [(:key p) (if (and (modulatable? p) (zero? (.nextInt rng 4)))
                                      (random-modulator rng)
@@ -149,9 +122,6 @@
   (vec (repeatedly (one-of rng [0 1 2 3 5 8 13 24 48]) #(random-point rng))))
 
 (defn- pulse-view
-  "Presses as the render's tap reactions see them (pulses/view): a few
-   presses of random sources at random beats, some held, stamped as the show
-   clock stamps them."
   [^SplittableRandom rng]
   (let [clock (fn [beat] {:accumulated-beats beat :accumulated-ms (* beat 500.0)})
         [stamps _ beat] (reduce (fn [[stamps app beat] _]
@@ -167,8 +137,6 @@
     (pulses/view stamps (clock (+ beat (uniform rng 0.0 8.0))))))
 
 (defn- input-values
-  "Values in [0, 1] for the inputs the modulator configs follow (a MIDI CC,
-   an OSC path, a fader), each there two times in three."
   [^SplittableRandom rng configs]
   (into {}
         (keep (fn [{:keys [type channel cc path slot]}]
@@ -178,9 +146,6 @@
         configs))
 
 (defn- timing-ctx
-  "A cue's timing context as the render gives it
-   (cue-timing/get-cue-timing-context), with the tick's presses, and inputs
-   for the modulator configs."
   [^SplittableRandom rng configs]
   (let [bpm (in-range rng 20.0 300.0)
         beats (if (zero? (.nextInt rng 5)) 0.0 (uniform rng 0.0 64.0))
@@ -190,12 +155,8 @@
      :time-ms ms :bpm bpm :pulses (pulse-view rng) :input-values (input-values rng configs)}))
 
 (defn- configs-in
-  "The modulator configs among params' values (and a chain's effects')."
   [params]
   (filter mod/modulator-config? (vals params)))
-
-
-;; The checks: each gives a problem's text, or nil
 
 (defn- finite? [x] (and (number? x) (Double/isFinite (double x))))
 
@@ -221,10 +182,6 @@
 (defn- dark-count [frame] (count (filter t/blanked? frame)))
 
 (defn- frame-problem
-  "What is wrong with out, made from the frame in by an effect or a chain:
-   with points :kept, the same count and each blanked point still dark; for
-   an effect that may thin the frame (:thinned), a subsequence of in; for a
-   chain with one (:thinned-chain), no fewer dark points than came in."
   [in out points]
   (or (points-problem out)
       (case points
@@ -237,8 +194,6 @@
                          (str (dark-count out) " dark points out of " (dark-count in) " that came in")))))
 
 (defn- run-effect
-  "The effect's own transducer on frame, params over its defaults, as the
-   chain builds it (effects/make-effect-transducer, without its catch)."
   [effect-id params frame ctx]
   (let [{:keys [apply-transducer]} (effects/get-effect effect-id)]
     (into [] (apply-transducer (:time-ms ctx) (:bpm ctx) (effects/merge-with-defaults effect-id params)
@@ -275,8 +230,6 @@
     (catch Throwable e {:problem (str preset-id " threw " (.getName (class e)) ": " (.getMessage e))})))
 
 (defn- value-range
-  "[lo hi] a modulator's value may take: between :min and :max, and its
-   palette's values (a Step's :values) when it has any."
   [{:keys [min max values]}]
   (let [vs (concat [min max] values)]
     [(apply clojure.core/min vs) (apply clojure.core/max vs)]))
@@ -302,12 +255,6 @@
     (catch Throwable e {:problem (str (:type config) " threw " (.getName (class e)) ": " (.getMessage e))})))
 
 (defn- reads
-  "[key value] for each value effect-id reads of its parameters on frame:
-   what effects/make-param-resolver's resolvers give it at each point it
-   asks for and what effects/resolve-params-global gives it, its transducer
-   built as the chain builds it (effects/make-effect-transducer). A
-   zone-stage effect's transducer reads nothing: its stage reads
-   effects/resolve-effect-params."
   [effect-id params frame ctx]
   (if (effects/zone-stage-effect? (effects/get-effect effect-id))
     (vec (effects/resolve-effect-params {:effect-id effect-id :params params} ctx))
@@ -334,8 +281,6 @@
            (and (some? hi) (> (double v) (+ (double hi) 1e-9))))))
 
 (defn- param-range-problem
-  "A parameter following a modulator that the effect read outside the range
-   it declares for it."
   [{:keys [effect-id params frame ctx]}]
   (try
     (let [ranges (into {} (keep (fn [{:keys [key min max]}] (when (or (number? min) (number? max)) [key [min max]])))
@@ -347,13 +292,7 @@
         {:problem (str effect-id " read " k " " v ", outside " (ranges k))}))
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
 
-
-;; Trials and shrinking
-
 (defn- shrink-input
-  "input with its frame's points, its params' (or chain's) entries, then
-   its context's input values and presses, cut down while (check input)
-   still fails (test-support.walk/shrink)."
   [check input]
   (let [by (fn [input path as-coll]
              (if (seq (get-in input path))
@@ -368,8 +307,6 @@
         (by [:ctx :pulses] #(into {} %)))))
 
 (defn- first-failure
-  "The first of n inputs (make-input rng) that check finds a problem in, its
-   problem and the input shrunk: {:input :problem :shrunk}, or nil."
   [seed n make-input check]
   (let [rng (SplittableRandom. (long seed))]
     (some (fn [_]
@@ -388,9 +325,6 @@
   (doseq [seed seeds]
     (let [failure (first-failure seed trials make-input check)]
       (is (nil? failure) (when failure (report what seed failure))))))
-
-
-;; The tests
 
 (deftest every-registered-thing-is-checked-test
   (is (<= 20 (count (effects/list-effects))) "every effect namespace loaded")

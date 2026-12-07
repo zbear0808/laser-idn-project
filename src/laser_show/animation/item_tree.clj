@@ -11,12 +11,7 @@
    - Tree: a vector of items and groups, with groups nesting recursively"
   (:require [laser-show.animation.chains :as chains]))
 
-
 (defn- collect-items-in-order
-  "Walk a tree and collect items matching `pred` in document order.
-   If a group matches `pred`, the entire group is collected and its
-   children are not traversed separately to avoid duplicating them as siblings.
-   Returns a vector of items."
   [items pred]
   (reduce
    (fn [acc item]
@@ -27,14 +22,12 @@
    []
    items))
 
-
 (defn collect-by-ids
   "Collect items matching `ids-set` in document order from the tree.
    Returns a vector of items."
   [items ids-set]
   (let [ids-set (set ids-set)]
     (collect-items-in-order items #(contains? ids-set (:id %)))))
-
 
 (defn find-by-id
   "Find a single item by ID in the tree. Returns the item map or nil."
@@ -48,7 +41,6 @@
        :else nil))
    nil
    items))
-
 
 (defn normalize-selected-ids
   "Remove redundant descendant IDs from `selected-ids`.
@@ -66,7 +58,6 @@
            ids)))
      selected-ids
      selected-ids)))
-
 
 (defn calculate-selection
   "Pure calculation of new selection state given current selection state,
@@ -107,10 +98,8 @@
          {:selected-ids new-selected
           :last-selected-id (if valid-anchor? anchor-id item-id)})
 
-       ;; Default to :single
        {:selected-ids #{item-id}
         :last-selected-id item-id}))))
-
 
 (defn remove-by-ids
   "Remove all items with IDs in `ids-set` from the tree.
@@ -134,7 +123,6 @@
      []
      items)))
 
-
 (defn update-by-id
   "Find item with `id` and apply `f` to it. Single recursive walk.
 
@@ -157,7 +145,6 @@
        :else item))
    items))
 
-
 (defn set-item-field
   "Set a field on an item found by ID.
 
@@ -171,18 +158,11 @@
   [items id k v]
   (update-by-id items id #(assoc % k v)))
 
-
 (defn- insert-relative-to-id
-  "Insert `new-items` relative to the item with `target-id`.
-   `position` is :before or :after.
-
-   Walks the tree level by level. When target-id is found at a level,
-   splices new-items before or after it."
   [items target-id position new-items]
   (let [new-items (vec new-items)
         target-here? (some #(= target-id (:id %)) items)]
     (if target-here?
-      ;; Target is at this level — rebuild with splice
       (persistent!
        (reduce
         (fn [acc item]
@@ -193,14 +173,12 @@
             (conj! acc item)))
         (transient [])
         items))
-      ;; Target not at this level — recurse into groups
       (mapv
        (fn [item]
          (if (chains/group? item)
            (update item :items insert-relative-to-id target-id position new-items)
            item))
        items))))
-
 
 (defn insert-after-id
   "Insert `new-items` after the item with `target-id` in the tree.
@@ -214,7 +192,6 @@
   [items target-id new-items]
   (insert-relative-to-id items target-id :after new-items))
 
-
 (defn insert-before-id
   "Insert `new-items` before the item with `target-id` in the tree.
 
@@ -226,7 +203,6 @@
    Returns: Updated tree with new-items inserted before target"
   [items target-id new-items]
   (insert-relative-to-id items target-id :before new-items))
-
 
 (defn insert-into-group
   "Insert `new-items` at the end of a group's children.
@@ -242,9 +218,7 @@
                 (fn [group]
                   (update group :items #(into (vec (or % [])) new-items)))))
 
-
 (defn- descendant-of-any?
-  "Check if target-id is a descendant of any item in source-items."
   [source-items target-id]
   (boolean
    (some
@@ -252,7 +226,6 @@
       (when (chains/group? item)
         (contains? (or (chains/collect-descendant-ids item) #{}) target-id)))
     source-items)))
-
 
 (defn move-items
   "Move items with `source-ids` to `target-id` at `position`.
@@ -280,11 +253,9 @@
    Returns: Updated tree with items moved"
   [items source-ids target-id position]
   (let [normalized-sources (normalize-selected-ids source-ids items)
-        ;; If single item is moved before/after itself, it's a no-op
         self-move? (and (= 1 (count normalized-sources))
                         (contains? normalized-sources target-id)
                         (#{:before :after} position))
-        ;; If target is in sources with relative positioning, keep target as anchor
         effective-sources (if (and (contains? normalized-sources target-id)
                                    (#{:before :after} position))
                             (disj normalized-sources target-id)
@@ -327,17 +298,11 @@
           :else
           (into after-remove items-to-move))))))
 
-
 (defn- find-ids-at-level
-  "Check which of `ids-set` are direct children at a given items level.
-   Returns a set of found IDs."
   [items ids-set]
   (into #{} (comp (map :id) (filter #(contains? ids-set %))) (map identity items)))
 
-
 (defn- items-at-same-level?
-  "Check if all items with given IDs are siblings (at the same nesting level).
-   Returns true if they are, false otherwise."
   [items ids-set]
   (let [ids-here (find-ids-at-level items ids-set)]
     (if (= ids-here ids-set)
@@ -348,7 +313,6 @@
           (when (chains/group? item)
             (items-at-same-level? (:items item []) ids-set)))
         items)))))
-
 
 (defn group-items-by-ids
   "Group selected items into a new group.
@@ -369,7 +333,6 @@
       (letfn [(do-group [items]
                 (let [ids-here (find-ids-at-level items ids-set)]
                   (if (= ids-here ids-set)
-                    ;; All target items are at this level
                     (let [items-to-group (filterv #(contains? ids-set (:id %)) items)
                           new-group (chains/create-group items-to-group)
                           first-idx (reduce-kv
@@ -392,7 +355,6 @@
                                   []
                                   (vec items))]
                       {:items result :group-id (:id new-group)})
-                    ;; Recurse into groups to find the right level
                     (reduce
                      (fn [_ item]
                        (when (chains/group? item)
@@ -408,7 +370,6 @@
                      items))))]
         (do-group items)))))
 
-
 (defn ungroup-by-id
   "Replace a group with its contents (splice children into parent).
 
@@ -421,7 +382,6 @@
   [items group-id]
   (let [found-here? (some #(= group-id (:id %)) items)]
     (if found-here?
-      ;; Group is at this level — splice
       (reduce
        (fn [acc item]
          (if (and (= group-id (:id item)) (chains/group? item))
@@ -429,7 +389,6 @@
            (conj acc item)))
        []
        items)
-      ;; Recurse into groups
       (mapv
        (fn [item]
          (if (chains/group? item)

@@ -6,13 +6,13 @@
 
 (def event-types
   "All supported event types in the system."
-  #{:control-change   ; Continuous controller (knob, fader, etc.)
-    :note-on          ; Note pressed (pad, key)
-    :note-off         ; Note released
-    :trigger          ; Generic trigger (button press, key press)
-    :trigger-release  ; Generic trigger release
-    :program-change   ; Program/preset change
-    :pitch-bend})     ; Pitch bend wheel
+  #{:control-change
+    :note-on
+    :note-off
+    :trigger
+    :trigger-release
+    :program-change
+    :pitch-bend})
 
 (defn control-change
   "Creates a control change event (knob/fader movement).
@@ -79,10 +79,6 @@
    :program program
    :timestamp (System/currentTimeMillis)})
 
-
-;; Event Predicates
-
-
 (defn control-change?
   "Returns true if event is a control change."
   [event]
@@ -133,10 +129,6 @@
   [event]
   (from-source? event :gamepad))
 
-
-;; Event Matching
-
-
 (defn matches?
   "Returns true if event matches the given pattern.
    Pattern is a map where each key-value pair must match the event.
@@ -159,10 +151,6 @@
     :trigger-release [(:source event) :trigger (:id event)]
     :program-change [(:source event) :program-change (:channel event)]
     [(:source event) (:type event)]))
-
-
-;; Value Scaling Utilities
-
 
 (defn midi-to-normalized
   "Converts MIDI value (0-127) to normalized (0.0-1.0)."

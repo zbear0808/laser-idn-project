@@ -49,12 +49,6 @@
 (defonce ^{:private true :doc "Whether start-test! mounted the app (test-mode?)."} *test-mode (atom false))
 
 (defn- default-error-handler
-  "Error handler for cljfx renderer: what a render throws (create-app gives
-   it to fx/create-app as :renderer-error-handler).
-   
-   Logs errors and prints stack trace. In dev mode (laser-show.dev-renderer)
-   the message of an invalid description's error says what is wrong with it
-   and gives the cljfx component stack."
   [^Throwable ex]
   (log/error ex "Error in cljfx renderer:")
   (binding [*out* *err*]
@@ -66,13 +60,6 @@
     (.printStackTrace ex *out*)))
 
 (defn- get-renderer-middleware
-  "fx/create-app's :renderer-middleware for this mount: identity, but in dev
-   mode laser-show.dev-renderer/middleware (dev/, on the :dev classpath
-   only): cljfx.dev's description validation, component stacks in render
-   errors and its F12 inspector, around cljfx's own lifecycles. Only then is
-   the dev namespace looked up, once, here. If it can't be loaded or has no
-   middleware: a warning and identity for this mount. Render errors are the
-   renderer error handler's either way."
   []
   (if-not (dev-config/dev-mode?)
     identity
@@ -96,35 +83,11 @@
         :else identity))))
 
 (defn- agent-error-handler
-  "Error handler for the event processing agent: what the pipeline lets
-   throw. That is a refused or failed state write (the :state effect's,
-   write-state!'s :dev/swap-state, or a follow-up's through :dispatch), an
-   effect key nothing registers (cljfx's wrap-effects: \"Effect … does not
-   exist\"), a co-effect's throw, and under strict events (the tests') any
-   handler's or effect's. Without strict events, those two are said on the
-   status bar instead (events/core.clj with-handler-errors, guard-all).
-   
-   Logs errors and continues processing. The agent will remain usable."
   [agent-ref exception]
   (log/error exception "Error in event processing agent:")
   (.printStackTrace exception *err*))
 
 (defn- create-app
-  "Create the cljfx app with async event processing. cljfx wraps the
-   pipeline (with :state first, events/ordered-pipeline) with our co-effects
-   and effects and runs it on its agent, on the one event thread
-   (events/event-executor, shared by every app instance), so every
-   effect's dispatch queues on that agent. The :fx/context co-effect cljfx
-   would add is switched off: events carry :state instead. Each app is a
-   new app instance (events/new-instance!, for the context init-state!
-   made last): its handler, the one dispatcher of this app, runs the
-   pipeline through events/instance-handler, so once stop! retires it,
-   nothing that comes back to it changes the app after it.
-
-   cljfx makes the renderer, mounted on the context atom, with its own
-   options: its context-aware lifecycles and that handler as the map event
-   handler. What a render throws goes to default-error-handler; in dev mode
-   get-renderer-middleware adds cljfx.dev's validation and inspector."
   []
   (fx/create-app
    (state/get-context-atom)
@@ -137,17 +100,9 @@
    :async-agent-options {:error-handler agent-error-handler
                          :fx/executor events/event-executor}))
 
-
-;; Application Lifecycle
-
-
 (declare stop! exit!)
 
 (defn- load-addons
-  "Load the add-on jars (output.addons/load-all!, plans/2026-11-19-output-drivers/01@639000ae
-   §4.2) from opts' :dir, else the add-ons folder (~/LaserShowProjects/addons),
-   with the rest of opts for load-all!, and log what loaded and how long each
-   took. {:addons [status …] :dir the folder's path}."
   [opts]
   (let [dir (io/file (or (:dir opts) (addons/addons-dir)))
         statuses (addons/load-all! (assoc opts :dir dir))
@@ -158,8 +113,6 @@
     {:addons statuses :dir (.getAbsolutePath dir)}))
 
 (defn- dispatch-drivers-loaded!
-  "Put the registered output drivers' descriptors, the add-ons' statuses and
-   the add-ons folder (load-addons) into app state, through :addons/loaded."
   [{:keys [addons dir]}]
   (events/dispatch! {:event/type :addons/loaded
                      :addons (vec addons)
@@ -167,42 +120,25 @@
                      :dir dir}))
 
 (defn- dispatch-registries-published!
-  "Put the effect and modulator registries' descriptors into app state,
-   through :registries/published (animation.registries), for the effect
-   banks and the tap reactions."
   []
   (events/dispatch! (registries/published-event)))
 
 (defn- starter-state
-  "A fresh document: the default show (persistent/default-show-state, read
-   from resources/default-show/ in a checkout and from the jar alike), with
-   an identity of its own (persistent/begin-document). An empty show when
-   the default show couldn't be read (default-show-notice says so)."
   []
   (-> (domains/build-initial-state)
       (persistent/default-show-state)
       (persistent/begin-document)))
 
 (defn- default-show-notice
-  "What start has to say about the default show: nil, or that it couldn't
-   be read."
   []
   (when (nil? @persistent/default-show)
     persistent/default-show-unreadable-text))
 
 (defn- join-notices
-  "The startup notices that aren't nil, as one notice's text, or nil."
   [& texts]
   (some->> (seq (remove nil? texts)) (str/join " ")))
 
 (defn- load-rig
-  "state on this machine's rig, the file at path (plans/2026-11-19-zones/09):
-   locked for this window if no other has it (else read only, Q-ZR-4), read
-   (rig-store/read!: whatever it holds, the app starts) and applied, the
-   show's groups joined by the rig's (its group copy), and [:rig-file] set.
-   Returns {:state :notice (the read's, for after mounting) :recovered? (the
-   backup is in use: write it to rig.edn at once)}. A read-only window never
-   moves a file aside."
   [state path]
   (let [locked? (rig-store/lock! path)
         {:keys [status doc notice]} (rig-store/read! path {:read-only? (not locked?)})
@@ -213,8 +149,6 @@
                                             :status (if locked? status :locked)
                                             :read-only? read-only?
                                             :written-at (when doc modified)}))
-        ;; The show's groups joined by the rig's, in the saved baseline too,
-        ;; so the show isn't unsaved for it
         join-groups #(update % :zone-groups merge (get-in rigged [:rig-file :group-copy]))]
     (log/info "Rig file" path (name (get-in rigged [:rig-file :status])) (when read-only? "(read only)"))
     {:state (-> rigged join-groups (history/backfill-baseline join-groups))
@@ -252,8 +186,6 @@
                      (str "Couldn't reopen " show-name ": it isn't there. Started on the default show."))})))))
 
 (defn- after-rig-loaded!
-  "Once the window is up: the rig read's notice, and a recovered rig written
-   back to rig.edn (else the next start would find no file and start empty)."
   [{:keys [notice recovered?]}]
   (when notice
     (events/dispatch! {:event/type :rig/startup-notice :text notice :level :warning}))
@@ -272,27 +204,19 @@
    Returns the app instance. Test mode ends first (test-mode?)."
   []
   (reset! *test-mode false)
-  ;; Configure Timbre logging levels (used by beat-carabiner transitive dependency)
-  ;; Suppress DEBUG logs from beat-carabiner (read timeout messages are normal)
   (timbre/merge-config!
-   {:min-level [["beat-carabiner.*" :info]  ;; INFO and above for beat-carabiner
-                ["*" :debug]]})              ;; DEBUG for everything else
+   {:min-level [["beat-carabiner.*" :info]
+                ["*" :debug]]})
 
-  ;; In dev mode: Allow closing windows without exiting JVM (for REPL development)
-  ;; In prod mode: Closing the window exits the application normally
   (when (dev-config/dev-mode?)
     (Platform/setImplicitExit false)
     (log/info "Dev mode: Window close will not exit JVM"))
 
-  ;; The show last opened or saved, else the default show, on this
-  ;; machine's rig: in place before the window mounts, so the startup
-  ;; dispatches below read its switches
   (let [rig (load-rig (starter-state) (persistent/default-rig-file))
         {:keys [reopened? notice] show :state} (startup-show (:state rig) (recent-file/default-path))
         rig (assoc rig
                    :state show
                    :notice (join-notices (:notice rig) notice (when-not reopened? (default-show-notice))))
-        ;; The add-on jars' drivers, registered before the output runtime opens
         loaded-addons (load-addons {})]
     (state/init-state! (:state rig))
 
@@ -305,7 +229,6 @@
 
     (let [app (create-app)]
       (reset! *app app)
-      ;; Wire dispatch! to use app's handler (wrapped with async agent)
       (events/set-dispatch-fn! (:handler app))
       (state/guard-writes! {:allowed? events/on-event-thread? :strict? (dev-config/dev-mode?)})
       (events/set-exit-fn! #(exit!))
@@ -313,32 +236,20 @@
 
     (after-rig-loaded! rig)
 
-    ;; The output drivers and add-ons, as data for the views; before the
-    ;; startup scan, so it sees every driver
     (dispatch-drivers-loaded! loaded-addons)
-    ;; The effects and modulators, as data for the banks and the reactions
     (dispatch-registries-published!))
 
-  ;; After dispatch! reaches the agent, so the clock's reports queue there
   (show-clock/start!)
 
-  ;; Carabiner, unless Auto-connect is off: the Link owner connects on its
-  ;; own thread (input.link), and its status comes back as events
   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
 
-  ;; The CDJ network, if its switch is on: beat-link starts on the djlink
-  ;; thread (input.djlink), and the decks come back as events
   (events/dispatch! {:event/type :djlink/sync})
 
-  ;; Auto-scan for IDN devices on startup
   (log/info "Starting automatic device discovery...")
   (events/dispatch! {:event/type :projectors/scan-network})
 
-  ;; Start fast-path global input mapper for Midi/OSC/Keyboard events
   (input-mapper/start-mapper!)
 
-  ;; Start Gamepad input parsing thread. Events go to the input router (like
-  ;; MIDI/OSC), not the cljfx event pipeline.
   (gamepad/start! router/dispatch!
                   #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
 
@@ -346,9 +257,6 @@
   @*app)
 
 (defn- stop-streaming!
-  "Drain the output runtime: every engine is stopped, so each DAC gets its IDN
-   close packets instead of waiting for its link timeout, and nothing starts
-   an engine again until the app is started again."
   []
   (try
     (output-runtime/drain! 2000)
@@ -356,11 +264,6 @@
       (log/warn "Error stopping streaming engines:" (.getMessage e)))))
 
 (defn- release-devices!
-  "Close the MIDI inputs and the OSC server (input.devices/release!), the
-   Carabiner connection with its status listener (input.link/release!) and
-   the CDJ network (input.djlink/release!): what their owners have open,
-   whatever state says. Each is closed once, in its own try, and nothing is
-   written back: the next start replaces app state."
   []
   (try
     (devices/release! 1000)
@@ -376,11 +279,6 @@
       (log/warn "Error disconnecting from the CDJ network:" (.getMessage e)))))
 
 (defn- stop-rig-file!
-  "Write the rig change still pending, and wait for the write running (at
-   most rig-store/flush-ms), then let go of the rig file's lock, so the next
-   window can write it: after that write, never during it, unless the wait
-   ran out (logged; shutdown doesn't wait any longer). A write's result,
-   reported meanwhile, is queued as an event, behind this one."
   []
   (let [done? (try
                 (rig-store/flush! rig-store/flush-ms)
@@ -428,14 +326,11 @@
     (input-mapper/stop-mapper!)
     (gamepad/stop!)
     (stop-streaming!)
-    ;; Nothing streams now: the next start loads the add-ons again
     (addons/unload-all!)
     (when app
       (events/flush! 1000)
       (release-devices!))
     (events/retire!)
-    ;; A learn attempt's listener and waiter go with the app: whatever it
-    ;; caught is dropped with the app's late events, never sent elsewhere
     (learn/retire!)
     (stop-rig-file!)
     (events/dispose-gesture-alarm!)
@@ -447,8 +342,6 @@
     nil))
 
 (defn- exit!
-  "End the application (the :system/exit effect calls this). In dev mode the JVM
-   and its REPL stay alive; otherwise the process exits."
   []
   (stop!)
   (when-not (dev-config/dev-mode?)
@@ -516,11 +409,6 @@
    flag of this namespace, not app state."
   []
   @*test-mode)
-
-
-
-
-;; Main Entry Point
 
 (defn -main
   "Main entry point for the application.

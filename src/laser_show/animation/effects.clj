@@ -41,20 +41,12 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-;; Timing Modes
-
-
 (def timing-modes
   "Supported timing modes for effects.
    - :static - No time dependency, constant parameters
    - :bpm - Synchronized to global BPM
    - :seconds - Time-based but not beat-synced"
   #{:static :bpm :seconds})
-
-
-;; Effect Categories
-
 
 (def effect-categories
   "Effect categories for organization and UI grouping.
@@ -65,14 +57,9 @@
    - :zone - Routing effects that modify where cues are sent (not frame transforms)"
   #{:shape :color :intensity :calibration :zone})
 
-
-;; Effect Registry
-
-
 (defonce !effect-registry (atom {}))
 
 (defn- valid-category?
-  "Check if category is valid. Can be a single keyword or a set of keywords."
   [category]
   (or (contains? effect-categories category)
       (and (set? category)
@@ -130,8 +117,6 @@
   (vals @!effect-registry))
 
 (defn- effect-in-category?
-  "Check if an effect belongs to a category.
-   Handles both single category keywords and category sets."
   [effect category]
   (let [effect-category (:category effect)]
     (if (set? effect-category)
@@ -143,9 +128,6 @@
    Works with effects that have a single category keyword or a set of categories."
   [category]
   (filterv #(effect-in-category? % category) (list-effects)))
-
-;; Parameter Helpers
-
 
 (defn default-params
   "An effect definition's default parameter values, {key default}: a
@@ -159,21 +141,12 @@
   (when-let [effect-def (get-effect effect-id)]
     (default-params effect-def)))
 
-
-
 (defn merge-with-defaults
   "Merge provided params with defaults for an effect."
   [effect-id params]
   (merge (get-default-params effect-id) params))
 
 (defn- in-declared-ranges
-  "params with what a modulator gives each parameter effect-def declares a
-   :min or :max for kept in that range: a modulator config's value wherever
-   it is evaluated (mod/bounded), and, when from-keyframes? (the values of a
-   keyframe animation), each number now. A switched-off modulator's value
-   is clamped with its modulator (follow-up #5), and a plain number isn't:
-   it is the user's (follow-up #15;
-   plans/2026-12-01-agent-practices-review/00-overview.md@40257272)."
   [params effect-def from-keyframes?]
   (reduce (fn [ps {:keys [key min max]}]
             (let [v (get ps key)]
@@ -184,11 +157,6 @@
                 :else ps)))
           params
           (:parameters effect-def)))
-
-
-
-;; Effect Instance Checking
-
 
 (defn effect?
   "Check if an item is an effect (not a group).
@@ -201,26 +169,12 @@
   "Check if an effect instance is enabled."
   chains/item-enabled?)
 
-
-;; Points stay as 5-element vectors throughout the pipeline!
-;; No normalize/denormalize needed - effects work directly on [x y r g b] vectors.
-;; Use t/X, t/Y, t/R, t/G, t/B constants for indexed access.
-;; Use t/update-point-xy, t/update-point-rgb, t/update-point-all for updates.
-
-
-
-;; Effect Transducer Composition
-
-
 (defn- extract-keyframe-param-keys
-  "Extract all param keys from keyframe configs for spatial drivers.
-   Returns a set of param keys that appear in any keyframe."
   [keyframe-mod]
   (let [keyframes (get keyframe-mod :keyframes [])]
     (into #{} (mapcat (comp keys :params) keyframes))))
 
 (defn- first-of
-  "[v] for the first value of key k in keyframes that is (pred v), or nil."
   [keyframes k pred]
   (some (fn [kf]
           (let [v (get-in kf [:params k])]
@@ -228,15 +182,10 @@
         keyframes))
 
 (defn- numeric-param?
-  "Does the parameter spec declare a number (:float or :int)?"
   [spec]
   (contains? #{:float :int} (:type spec)))
 
 (defn- as-the-editor-shows
-  "keyframes with each of ks that specs declares a number read as the
-   keyframe editor shows it (views.components.parameter-controls): a
-   keyframe's number as it is, and anything else, nothing or text, as the
-   parameter's :default."
   [keyframes ks specs]
   (mapv (fn [kf]
           (update kf :params
@@ -251,18 +200,6 @@
         keyframes))
 
 (defn- create-spatial-keyframe-params
-  "The params a spatial keyframe animation gives effect-def's effect, from
-   its keyframes in position order, as the evaluators read them. A number
-   the effect declares (:float, :int) that some keyframe holds runs along
-   the points, with each keyframe read as the editor shows it (its number,
-   or else the parameter's default: as-the-editor-shows), as a synthetic
-   per-point modulator config, which make-param-resolver evaluates at each
-   point; so does a key the effect doesn't declare that is a number in
-   every keyframe. A declared number that no keyframe holds is left to the
-   effect's default. Any other key, a choice or a flag, which only the
-   effect reads, is its first value (review 03 #7).
-   
-   Returns: Map of {param-key -> unified-keyframe-param-config, or the value}"
   [keyframe-mod effect-def]
   (let [ks (extract-keyframe-param-keys keyframe-mod)
         specs (into {} (map (juxt :key identity)) (:parameters effect-def))
@@ -281,7 +218,6 @@
           ks)))
 
 (def ^:private failed-to-build
-  "Stands in for an effect whose transducer failed to build: it passes points through."
   (map identity))
 
 (defn- effect-error-key [effect-instance]
@@ -308,9 +244,6 @@
       nil)))
 
 (defn- nan-param
-  "The key of effect-instance's first parameter that is NaN, which only a
-   hand-edited file can hold: its value, or one of its modulator's numbers;
-   with its keyframes on, a keyframe's value. nil when none is."
   [effect-instance]
   (let [km (:keyframe-modulator effect-instance)
         params (:params effect-instance)]
@@ -324,13 +257,6 @@
        " is not a number (NaN), so its points go dark"))
 
 (defn- report-nan-param!
-  "Report effect-instance's NaN parameter under [:effect-params id], as a
-   failing effect is under [:effect id], or clear it once there is none.
-   The effect still runs: NaN darkens its points, and the sanitizer drops
-   them (review 03 #16). Not under [:effect id], which the chain clears
-   for every effect that runs. Like that key it is cleared only here, while
-   the effect runs: switched off, deleted or with its cue stopped, it stays
-   reported (output-errors)."
   [effect-instance effect-def]
   (if-let [k (nan-param effect-instance)]
     (oe/report! (param-error-key effect-instance) (nan-message effect-def k))
@@ -338,32 +264,22 @@
       (oe/ok! (param-error-key effect-instance)))))
 
 (defn- timing-of
-  "The timing context in ctx: a frame context's :timing-ctx, or ctx itself
-   when it is a bare timing context."
   [ctx]
   (if (contains? ctx :timing-ctx) (:timing-ctx ctx) ctx))
 
 (defn- mod-context
-  "The modulation context for ctx: the one apply-effect-chain made for the
-   whole chain (:mod-ctx), or else a new one from ctx's timing context, whose
-   own :time-ms and :bpm win over time-ms and bpm."
   [ctx time-ms bpm]
   (if-let [shared (:mod-ctx ctx)]
     @shared
     (mod/make-context (merge {:time-ms time-ms :bpm bpm} (timing-of ctx)))))
 
 (defn- base-context
-  "As mod-context, the per-point base context (:base-ctx) for point-count points."
   [ctx time-ms bpm point-count]
   (if-let [shared (:base-ctx ctx)]
     @shared
     (mod/make-base-context (merge {:time-ms time-ms :bpm bpm :point-count point-count} (timing-of ctx)))))
 
 (defn- frame-context
-  "What every effect of one chain call shares: the frame's point count, the
-   timing context, and the modulation and per-point base contexts, each made
-   on first use, so a chain makes at most one of each and a chain with only
-   static parameters none."
   [point-count timing-ctx]
   {:point-count point-count
    :timing-ctx timing-ctx
@@ -412,8 +328,6 @@
                               keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
                               :else (:params effect-instance))
                 merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
-            ;; merged-params can still hold modulators: the transducer
-            ;; resolves them, once a frame or at each point
             (xf-fn time-ms bpm merged-params
                    (cond-> frame-ctx
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
@@ -423,8 +337,6 @@
             failed-to-build))))))
 
 (defn- effect-transducers
-  "[effect transducer] for each enabled, known effect of the chain, after
-   flattening nested groups."
   [chain frame-ctx]
   (into []
         (keep (fn [effect]
@@ -433,7 +345,6 @@
         (chains/flatten-chain (:effects chain))))
 
 (defn- deferred-xy? [pairs]
-  ;; Unchanged shows need no final per-point pass: each XY stage clamped.
   (some (fn [[effect _]]
           (and (false? (:clamp-after? effect)) (:transforms-xy? (get-effect (:effect-id effect)))))
         pairs))
@@ -459,8 +370,6 @@
     (compose-pairs pairs (deferred-xy? pairs))))
 
 (defn- apply-pairs-one-by-one
-  "Apply each [effect transducer] on its own, skipping (and reporting) each
-   effect that throws."
   [frame pairs clamp-final?]
   (let [out (reduce (fn [frame [effect xf]]
                       (if (identical? xf failed-to-build)
@@ -478,16 +387,9 @@
     (if clamp-final? (mapv t/clamp-point-xy out) out)))
 
 (defn- apply-effects-one-by-one
-  "The fallback of apply-effect-chain: the chain's effects applied one at a
-   time, each one that throws skipped. Without errors, equal to the composed
-   single pass."
   [frame chain frame-ctx]
   (let [pairs (effect-transducers chain frame-ctx)]
     (apply-pairs-one-by-one frame pairs (deferred-xy? pairs))))
-
-
-;; Effect Chain Application
-
 
 (defn apply-effect-chain
   "Apply an effect chain to a frame using transducer composition.
@@ -519,7 +421,6 @@
    (if (or (nil? chain) (empty? (:effects chain)))
      frame
      (let [frame-ctx (frame-context (count frame) timing-ctx)
-           ;; Points stay as 5-element vectors throughout - no conversion needed!
            pairs (effect-transducers chain frame-ctx)
            deferred? (deferred-xy? pairs)
            defer-final! (:defer-final-xy! timing-ctx)
@@ -534,8 +435,6 @@
            out)
          (catch Throwable _
            (apply-pairs-one-by-one frame pairs clamp-final?)))))))
-
-
 
 (defn resolve-params-global
   "Resolve parameters globally (not per-point).
@@ -559,17 +458,7 @@
                        (when (some mod/modulator-config? (vals raw-params))
                          (mod-context frame-ctx-or-timing-ctx time-ms bpm)))))
 
-
-
-
-;; Simplified Per-Point Resolution via Resolver Functions
-
-
 (deftype ConstantNumber [v ^double d]
-  ;; A number's resolver: called as a fn it gives v itself, as constant-
-  ;; resolver's fns do; through IFn$DDLD (at) it gives d with nothing boxed.
-  ;; A deftype, not a reify: a reify form carries its line metadata, so
-  ;; each one made is copied by withMeta
   Fn
   IFn
   (invoke [_ _x _y _idx] v)
@@ -578,11 +467,6 @@
   (invokePrim [_ _x _y _idx] d))
 
 (defn- constant-resolver
-  "A resolver that gives v at every point. Three fixed parameters, not
-   constantly's rest args, so a call puts its arguments in no seq: called
-   once a point per parameter, that seq was most of a static effect's
-   garbage (plans/2026-12-04-frame-copying). A number's is a
-   ConstantNumber, which at reads as a double."
   [v]
   (if (number? v)
     (ConstantNumber. v (double v))
@@ -670,22 +554,17 @@
   (let [param-val (get params param-key)
         point-count (:point-count ctx)]
     (cond
-      ;; Static value (number, keyword, boolean, etc.) - return constant fn
       (not (mod/modulator-config? param-val))
       (constant-resolver param-val)
       
-      ;; Per-point modulator - try compilation first, fall back to interpreter
       (mod/config-requires-per-point? param-val)
       (if-let [compiled-fn (mod/compile-per-point-modulator param-val point-count)]
-        ;; Compiled path: use optimized function directly
         compiled-fn
-        ;; Interpreter fallback: evaluate per point with context
         (let [base-ctx (base-context ctx time-ms bpm point-count)]
           (fn [x y idx]
             (let [point-ctx (mod/with-point-context base-ctx x y idx)]
               (mod/evaluate-modulator param-val point-ctx)))))
       
-      ;; Global modulator - resolve once, return constant fn
       :else
       (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
         (constant-resolver resolved)))))
@@ -693,9 +572,6 @@
 (def resolve-param-fn
   "Alias for make-param-resolver for compatibility with modulation architecture."
   make-param-resolver)
-
-
-;; Zone-stage effects (zones plan Z5, 07 §4.3)
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames
@@ -705,8 +581,6 @@
   (boolean (or (:apply-zones effect-def) (:select-map effect-def))))
 
 (defn- zone-stage?
-  "Is fx (an effect, not a group) a zone-stage one: a zone pattern or a
-   Map cycle?"
   [fx]
   (and (not (chains/group? fx)) (zone-stage-effect? (get-effect (:effect-id fx)))))
 

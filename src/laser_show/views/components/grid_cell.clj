@@ -30,16 +30,7 @@
             [laser-show.views.components.drag-drop-cell :as drag-drop])
   (:import [javafx.scene.input MouseEvent MouseButton]))
 
-
-;; Style Class Builders
-
-
 (defn- build-style-classes
-  "Build style-class vector based on cell state.
-   
-   Base class 'grid-cell' is always included.
-   Cell type adds 'grid-cell-<type>' (e.g., grid-cell-effects).
-   State classes are added based on display-data."
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
   (cond-> ["grid-cell" (str "grid-cell-" (name cell-type))]
     selected? (conj "grid-cell-selected")
@@ -50,10 +41,6 @@
     has-trigger? (conj "grid-cell-has-trigger")
     learning? (conj "grid-cell-learning")))
 
-
-;; Label Functions
-
-
 (defn cell-label
   "Display text for a cue cell.
    Shows custom name if set, otherwise first preset name, or preset count if multiple.
@@ -62,19 +49,13 @@
    still says what it holds."
   [{:keys [name first-preset-id preset-count timeline?]}]
   (cond
-    ;; Custom name takes priority
     (seq name) name
-    ;; No presets
     (nil? first-preset-id) (if timeline? "Timeline" "")
-    ;; Single preset - show preset name
     (= preset-count 1) (-> first-preset-id clojure.core/name (str/replace "-" " "))
-    ;; Multiple presets - show first + count
     :else (str (-> first-preset-id clojure.core/name (str/replace "-" " "))
                " +" (dec preset-count))))
 
-
 (defn- effect-text
-  "An effect as a cell names it: its id in words (:hue-shift -> \"hue shift\")."
   [effect-id]
   (-> effect-id clojure.core/name (str/replace "-" " ")))
 
@@ -97,10 +78,6 @@
   (cond
     (seq effect-lines) (str/join "\n" effect-lines)
     (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
-
-
-;; Generic Grid Cell Component
-
 
 (defn generic-grid-cell
   "Generic grid cell with configurable behavior.
@@ -146,24 +123,21 @@
         has-context-menu? (boolean (seq context-menu-items))
         node {:fx/type :stack-pane
               :id (format "%s-cell-%d-%d" (name cell-type) col row)
-              :pick-on-bounds true  ; Ensure mouse events are captured by parent, not children
+              :pick-on-bounds true
               :min-width width
               :pref-width width
               :min-height height
               :pref-height height
               :style-class style-classes
 
-              ;; Mouse click handler - handle left/right click and double-click
               :on-mouse-clicked (fn [^MouseEvent e]
                                   (let [button (.getButton e)
                                         click-count (.getClickCount e)]
                                     (cond
-                                      ;; Double-click left: open editor directly
                                       (and (= button MouseButton/PRIMARY) (>= click-count 2))
                                       (events/dispatch! (assoc on-right-click
                                                                :col col :row row))
 
-                                      ;; Secondary click when no context menu (fallback)
                                       (and (= button MouseButton/SECONDARY) (not has-context-menu?))
                                       (do
                                         (log/debug "Grid cell right-click"
@@ -174,7 +148,6 @@
                                         (events/dispatch! (assoc on-right-click
                                                                  :col col :row row)))
 
-                                      ;; Single left-click: dispatch click event (trigger / select)
                                       (= button MouseButton/PRIMARY)
                                       (events/dispatch! (assoc on-click :col col :row row)))))
 
@@ -205,17 +178,12 @@
                                                                                 {:fx/type :label
                                                                                  :text "⚡"
                                                                                  :style-class "grid-cell-trigger-indicator"})
-                                                                              ;; too heavy for a laser (zones plan Z3)
                                                                               (when (:warning display-data)
                                                                                 {:fx/type :label
                                                                                  :id (format "%s-cell-warning-%d-%d" (name cell-type) col row)
                                                                                  :text "⚠"
                                                                                  :style-class "grid-cell-warning-indicator"})])})])}
                                   badge])}
-        ;; The drag's four handlers on the one node, or none (cljfx can't take
-        ;; a nil handler): the cell starts a drag only while it holds
-        ;; something, and takes a drop and ends its own drag either way.
-        ;; Re-created each render, so they have current values.
         node (cond-> node
                drag-config
                (assoc :on-drag-detected (drag-drop/make-drag-detected-handler
@@ -241,13 +209,7 @@
         tooltip-text (assoc :tooltip {:fx/type :tooltip :text tooltip-text}))
       node)))
 
-
-;; Cue Grid Cell
-
-
 (defn- cue-tooltip
-  "A cue cell's tooltip: its warning (zones plan Z3), then where it goes
-   (its badge's line, Z4), then its zone pattern (Z5)."
   [{:keys [warning badge-line pattern-line]}]
   (some->> [(load-warning/cue-warning-text warning) badge-line pattern-line]
            (remove str/blank?)
@@ -255,10 +217,6 @@
            (str/join "\n")))
 
 (defn- target-badge
-  "Where the cue goes, top right (zones plan Z4, 06 §8.5): its zones, then
-   📌 and what it pins; dim when all of it is inherited; then ⇄ when a zone
-   pattern moves it (Z5). Mouse-transparent, so its words are in the cell's
-   tooltip."
   [col row {:keys [zones pins inherited? pattern?]}]
   {:fx/type :h-box
    :id (format "grid-cell-badge-%d-%d" col row)
@@ -293,19 +251,13 @@
    - Drop on cell: Move cell content"
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
-        ;; The show a Learn starts in (reactivity plan 24)
         document-id (fx/sub-ctx context subs/document-id)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-cue col row)
         learning? (fx/sub-ctx context subs/cell-learning? :trigger-cue col row)
-        ;; In play while Stop blacks the output out: held, not playing
         held? (and (:active? display-data) (fx/sub-ctx context subs/output-held?))
-        ;; Too heavy for a laser, while it plays (zones plan Z3)
         warning (fx/sub-ctx context subs/cue-warning col row)
-        ;; Where it goes (zones plan Z4): only a badge with a zone reads the
-        ;; map in use, for its tooltip
         badge (fx/sub-ctx context subs/cell-target-badge col row)
-        ;; Its zone pattern (zones plan Z5): ⇄ on the badge, a line in the tooltip
         pattern (fx/sub-ctx context subs/cue-zone-pattern [col row])
         pattern? (and pattern (not (false? (:enabled? pattern))))
         cell-display-data (assoc display-data
@@ -347,7 +299,6 @@
                                      (if learning?
                                        {:fx/type :menu-item
                                         :text "Cancel Learning Trigger"
-                                        ;; Only the cell that waits reads the attempt its Cancel names
                                         :on-action (merge {:event/type :input/cancel-learn}
                                                           (fx/sub-ctx context subs/learn-for-target {:type :trigger-cue :target [col row]}))}
                                        {:fx/type :menu-item
@@ -384,18 +335,10 @@
      :badge (when (or badge pattern?) (target-badge col row (assoc badge :pattern? pattern?)))
      :context-menu-items (into base-menu-items trigger-menu-items)}))
 
-
-;; Effects Grid Cell
-
-
 (def ^:private reaction-groups
-  "The New tap reaction menu's headings, by the role a template follows."
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
 
 (defn- new-reaction-menu
-  "New tap reaction ▸, for an empty effects cell: the templates
-   (vibes.reactions), under the role each follows. A choice makes the cell
-   that reaction (:effects/new-reaction)."
   [col row]
   {:fx/type :menu
    :id "new-reaction-menu"
@@ -415,10 +358,6 @@
                 reactions/templates)})
 
 (defn- new-zone-pattern-menu
-  "New zone pattern ▸, for an empty effects cell (zones plan Z5, 07 §7.2):
-   a rule style, or a Map cycle. The cell becomes it, off, and its editor
-   opens (:zone-patterns/new-cell). A step grid starts from one of them, in
-   that editor (zones plan Z6)."
   [col row]
   {:fx/type :menu
    :id "new-zone-pattern-menu"
@@ -436,9 +375,6 @@
                  :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :map-cycle}})})
 
 (defn- effect-lines
-  "An effects cell's tooltip lines when it stores a zone pattern or a Map
-   cycle (zones plan Z5), on or off: each effect it stores in chain order
-   (subs/stored-effect-cell), those two saying what they do; nil otherwise."
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
     (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
@@ -467,10 +403,8 @@
    - Drop on cell: Move effects"
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
-        ;; The show a Learn starts in (reactivity plan 24)
         document-id (fx/sub-ctx context subs/document-id)
         has-effects? (:has-effects? display-data)
-        ;; Holds anything (effects or groups, on or off): not a slot to fill
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-effect col row)
         learning? (fx/sub-ctx context subs/cell-learning? :trigger-effect col row)
@@ -504,7 +438,6 @@
                                      (if learning?
                                        {:fx/type :menu-item
                                         :text "Cancel Learning Trigger"
-                                        ;; Only the cell that waits reads the attempt its Cancel names
                                         :on-action (merge {:event/type :input/cancel-learn}
                                                           (fx/sub-ctx context subs/learn-for-target {:type :trigger-effect :target [col row]}))}
                                        {:fx/type :menu-item

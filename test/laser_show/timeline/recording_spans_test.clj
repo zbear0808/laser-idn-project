@@ -40,7 +40,6 @@
             :track-id #uuid "00000000-0000-4000-8000-0000000000f0" :timeline/start 0.0 :timeline/duration 32.0}]})
 
 (defn- sp-run
-  "state after event through the pipeline and what it dispatches inline."
   [state event t]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
         s (or (:state effects) state)]
@@ -49,9 +48,6 @@
       s)))
 
 (defn- sp-world
-  "The starter cues and vibes, beds [0 1] (Shapes) and [1 1] (Lines),
-   Lines' look the Scale in [0 3], show s1 open with HIT (and FLASH), VIBE
-   (and BLACKOUT) and LOOK armed, Shapes current."
   []
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
@@ -74,9 +70,6 @@
 (defn- sp-entry [seq t m] (merge {:seq seq :t t} m))
 
 (defn- sp-section-7-2
-  "02 §7.2's session and log, by hand: v1's bed r0 open at the start, a
-   HIT tap at 8.5 decaying to 9.536, the change to v2 at 10.2 (its look's
-   [0 3] on), BLACKOUT at 12.0 and its release at 14.0, Stop at 16.0."
   []
   (let [w (sp-world)
         bed0 (recording/voice-entry w :bed {:cell [0 1] :run :r0})
@@ -109,8 +102,6 @@
      :sess sess :log log :report report}))
 
 (defn- sp-shape
-  "What the lanes draw of an item: its type, start, length, name, offset,
-   how many effects it holds, and an :automation item's slot and points."
   [x]
   [(:type x) (:timeline/start x) (:timeline/duration x) (:name x) (:timeline/offset x) (some-> (:effects x) count)
    (:slot x) (:points x)])
@@ -118,13 +109,10 @@
 (defn- sp-shapes [xs] (sort-by pr-str (map sp-shape xs)))
 
 (defn- sp-by-role
-  "{role shapes} of spans (or pass-takes' :by-role)."
   [by-role]
   (into {} (map (fn [[role xs]] [role (sp-shapes xs)])) by-role))
 
 (defn- sp-on-tracks
-  "{track-id shapes}: spans on the tracks routes sends their roles to,
-   those of leaves only, as the pass's write lays them."
   [spans routes leaves]
   (reduce (fn [m sp]
             (reduce #(update %1 %2 (fnil conj []) (sp-shape sp)) m (filter leaves (get routes (:role sp)))))
@@ -132,8 +120,6 @@
           spans))
 
 (defn- sp-written
-  "{track-id shapes}: what the main lanes of show got from pass n of
-   session sid (its copies)."
   [show sid n]
   (reduce (fn [m it]
             (if (and (:take/source it) (= sid (get-in it [:recorded :session])) (= n (get-in it [:recorded :pass])))
@@ -147,9 +133,6 @@
 (defn- sp-leaves [show]
   (into #{} (comp (filter model/leaf-track?) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items (:tracks show)})))
-
-
-;; A pass's spans are its items
 
 (deftest spans-are-the-items-the-pass-writes-test
   (let [{:keys [world sess log report]} (sp-section-7-2)
@@ -167,9 +150,6 @@
         (is (= (sp-sorted-vals (sp-written show sp-rec 1))
                (sp-sorted-vals (sp-on-tracks spans (:routes sess) (sp-leaves show)))))
         (is (= #{sp-hit sp-vibe sp-look} (set (keys (sp-written show sp-rec 1)))))))))
-
-
-;; Random passes: pass-spans and pass-takes agree
 
 (defn- sp-pick [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
@@ -192,13 +172,6 @@
    :cue (sp-pick rng sp-cues) :vibe :vibe-1 :vibe-name (sp-pick rng ["Shapes" nil]) :target :all})
 
 (defn- sp-random-events
-  "n random events, each [stamp entries]: entries pass-takes takes (presses,
-   releases, voices starting and ending, vibe changes, BLACKOUT, the look's
-   cells), numbered from 1, every entry of an event at its stamp. The
-   stamps rise from 8.0, now and then one dated back, lying less than
-   max-dip beats before the latest (1.9 by default: an input late by up to
-   250 ms is less than 2.5 beats behind at 600 BPM); the first few, and now
-   and then a later one, are logged before the pass opened (nil)."
   ([rng n] (sp-random-events rng n 1.9))
   ([^SplittableRandom rng n max-dip]
    (loop [i 0 sq 1 beat 8.0 top 8.0 runs [] dark? false looks #{} out []]
@@ -247,8 +220,6 @@
                 (conj out [b es])))))))
 
 (defn- sp-random-carry
-  "What a random session carries open into its pass: voices, holds, the
-   dark and look cells."
   [^SplittableRandom rng]
   {:open (into {} (keep (fn [k] (when (sp-chance? rng 0.5)
                                   [(keyword (str "c" k)) (dissoc (sp-voice rng (sp-pick rng [:hit :bed]) (keyword (str "c" k))) :kind)])))
@@ -260,7 +231,6 @@
                (range 2))})
 
 (defn- sp-pass-of
-  "{:sess :log :report} of a carry and events."
   [carry events]
   (let [log (into [] (mapcat second) events)
         stamps (into {} (mapcat (fn [[b es]] (map (fn [e] [(:seq e) b]) es))) events)
@@ -274,9 +244,6 @@
               :offsets (into {} (map (fn [r] [r 3.25])) (keys (:open carry))) :beat-offset 0.0 :samples {}}}))
 
 (defn- sp-random-samples
-  "What the clock sampled of each fader over a pass from 8.0 to e: now and
-   then nothing, one held still, or one moving, a sample now and then not
-   finite, the last at e as the clock's close adds it."
   [^SplittableRandom rng e]
   (into {}
         (keep (fn [slot]
@@ -291,8 +258,6 @@
         [:slider-1 :slider-2]))
 
 (defn- sp-disagreement
-  "Where pass-spans and pass-takes disagree on carry, events and the
-   faders' samples, or nil."
   [carry events samples]
   (let [{:keys [sess log report]} (sp-pass-of carry events)
         report (assoc report :samples samples)
@@ -302,8 +267,6 @@
       {:pass-takes want :pass-spans got})))
 
 (defn- sp-agreement-checks
-  "trials random passes a seed, their late stamps up to max-dip beats
-   behind, each pass-spans against pass-takes; a failure shrunk."
   [trials max-dip]
   (doseq [seed (walk/seeds "RECORD_SPANS_FUZZ" [20261204 7 4242])]
     (let [rng (SplittableRandom. (long seed))]
@@ -326,7 +289,6 @@
   (testing "a late input's stamp can lie 250 ms behind: 4.16 beats at 999 BPM, a show's fastest locked tempo"
     (sp-agreement-checks 40 4.1)))
 
-
 (deftest an-entry-kind-neither-knows-is-ignored-alike-test
   (let [{:keys [sess log report]} (sp-section-7-2)
         odd [{:seq 15 :t 0 :kind :no-such-kind :cell [0 0] :role :hit}
@@ -340,12 +302,7 @@
            (sp-shapes (recording/pass-spans sess log' report')))
         "and so does the overlay's fold")))
 
-
-;; Only what is in view
-
 (defn- sp-long-pass
-  "A ten-minute pass at 120 BPM, a HIT tapped every half beat: about
-   10,000 entries."
   [n]
   (let [cue (assoc sp-shape-cue :name "Hit")
         events (mapv (fn [i]
@@ -379,10 +336,6 @@
             (str "view " [b0 b1]))))))
 
 (defn- sp-with-gaps
-  "events with a gap of 10 to 40 beats, in which nothing is logged, before
-   now and then one of them: its stamp and every later one moved on by it
-   (a nil stamp stays nil), so stamps still lie at most as far before an
-   earlier one as they did."
   [^SplittableRandom rng events]
   (first (reduce (fn [[out off] [b es]]
                    (let [off (if (sp-chance? rng 0.15) (+ (double off) 10.0 (* 30.0 (.nextDouble rng))) off)]
@@ -391,7 +344,6 @@
                  events)))
 
 (defn- sp-acc-of
-  "The fold of the pass of carry and events, closed, and its end."
   [carry events]
   (let [{:keys [sess log report]} (sp-pass-of carry events)
         [_ [{:keys [acc end]}]] (recording/draw-passes nil {:session sess :log log :written #{}}
@@ -401,8 +353,6 @@
     [acc end (:span report)]))
 
 (defn- sp-view-miss
-  "How pass-view-spans of the pass of carry and events, in view [b0 b1],
-   differs from the pass's spans that lie there, or nil."
   [carry events [b0 b1]]
   (let [[acc end] (sp-acc-of carry events)
         all (recording/pass-view-spans acc ##-Inf ##Inf end)
@@ -428,12 +378,7 @@
                        "\ncarry " (pr-str carry) "\nevents, shrunk " (pr-str steps)
                        "\n" (pr-str (sp-view-miss carry steps view)))))))))))
 
-
-;; Folded once, entry by entry
-
 (defn- sp-counting
-  "[what f gives, how many times it called the fold's private fn v] (v
-   wrapped as it is: sp-end returns a primitive double)."
   [v f]
   (let [n (atom 0)
         orig @v
@@ -478,7 +423,6 @@
         (is (some #(and (= :blackout (:type %)) (= 8.0 (:timeline/start %)) (:open? %))
                   (recording/pass-view-spans (:acc p3) 0.0 20.0 1258.3)))))))
 
-
 (deftest a-stamp-that-isnt-finite-leaves-the-open-pass-drawn-test
   (let [cue (assoc sp-shape-cue :name "Hit")
         log [{:seq 1 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
@@ -506,16 +450,11 @@
     (is (zero? folded) "a tick with nothing new folds nothing, the probe's B4")
     (is (identical? (:acc p) (:acc p2)) "the cached fold")))
 
-
-;; On the clock: drawn until written
-
 (def ^:private sp-o-ms 1.0e6)
 
 (def ^:private sp-tick-ms (/ 1000.0 60))
 
 (defn- sp-handle
-  "[state passes-written] after the recording's reports, as their handlers
-   write them."
   [state reports]
   (reduce (fn [[s ws] r]
             (case (:event/type r)
@@ -530,11 +469,6 @@
    :written (get-in state [:recording :written])})
 
 (defn- sp-tick
-  "The world one tick on: show time stepped, what the overlay draws of the
-   tick (before the tick's reports are handled, as the editor draws a tick
-   while the event thread writes it), then the reports written. Each tick
-   keeps {:drawn {pass spans} :listed #{pass} :ends {pass end} :playhead
-   :written #{pass} :state}."
   [{:keys [state rt now cache] :as w}]
   (let [now (+ (double now) sp-tick-ms)
         {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now sp-o-ms)} now)
@@ -558,8 +492,6 @@
 (defn- sp-event [w event] (update w :state sp-run event (+ (:now w) sp-o-ms)))
 
 (defn- sp-recording
-  "A clock world recording s1 from the cursor at cursor, the loop [16 24)
-   on, in mode, from a stopped clock (at once)."
   [mode cursor]
   (let [state (-> (sp-world)
                   (assoc-in [:chains :shows sp-s1 :loop] {:enabled? true :start 16.0 :duration 8.0})
@@ -574,10 +506,6 @@
 (defn- sp-stop [w] (update w :state recording/stop-session {} (+ (:now w) sp-o-ms)))
 
 (defn- sp-performance
-  "A pass from the loop's start, 16, at 120 BPM: a HIT at 17, a vibe change
-   at 18.4 (the bed and its look), BLACKOUT on at 23 and off at 17 after
-   the wrap, a FLASH held from 18.4 to 19.6, a seek to 4 at 20.6 (a jump),
-   a HIT at 5.2, then Stop at 6.8."
   [mode]
   (-> (sp-recording mode 16.0)
       (sp-for 500) (sp-tap :hit)
@@ -614,14 +542,7 @@
           (is (every? (fn [t] (some (fn [{:keys [drawn]}] (some #(contains? (get routes (:role %)) t) (mapcat val drawn))) ticks))
                       [sp-hit sp-vibe sp-look])))))))
 
-
 (defn- sp-three-passes
-  "A session v1's bed r0, a HIT and the look's [0 3] open into, and its log
-   over three passes: pass 1 [8 12) the change to v2 at 10 (r0 and [0 3]
-   off, r2 and [1 3] on), left open; pass 2 [12 16) BLACKOUT at 14 (r2 and
-   [1 3] off), still dark at its end; pass 3 [16 …), open, BLACKOUT's
-   release at 16.5 (r3 and [1 3] on) and the HIT's at 17. Each pass carries
-   into the next a voice, a press, the dark or a look cell."
   []
   (let [w (sp-world)
         chain (get-in w [:chains :effect-chains [0 3]])
@@ -686,13 +607,7 @@
                (spans (p0 3)))
             "and so is pass 3, ended at the playhead")))))
 
-
-
-;; A fader as it records (P2): its curve from the pass's samples
-
 (defn- sp-curve-shape
-  "What the lanes draw of an :automation item: its type, slot, name, start,
-   length and points."
   [x]
   ((juxt :type :slot :name :timeline/start :timeline/duration :points) x))
 
@@ -720,12 +635,9 @@
           "thinned as the write thins it: a sample on the line between its neighbours goes"))))
 
 (def ^:private sp-thin-epsilon
-  "The write's thinning tolerance (replay/automation-items')."
   0.004)
 
 (defn- sp-line-at
-  "points' polyline (beats from s) at beat, flat past its ends, as the
-   lanes draw an :automation item's curve."
   ^double [points s beat]
   (let [b (- (double beat) (double s))
         [b0 v0] (first points)
@@ -746,7 +658,6 @@
 
 (deftest fader-spans-keep-to-what-is-in-view-test
   (let [rng (SplittableRandom. 20261205)
-        ;; Ten minutes at 120 BPM, a sample a tick (60 a second), the fader wandering
         raw (loop [i 0 v 0.5 out (transient [])]
               (if (= i 36000)
                 (persistent! out)
@@ -766,7 +677,6 @@
             [{:keys [points]}] (recording/fader-spans samples routes s e b0 b1 zoom)
             beats (mapv #(+ s (double (first %))) points)
             column #(long (Math/floor (* (- (double %) b0) zoom)))
-            ;; Once a column: the view's samples share them
             reach (memoize
                    (fn [c]
                      (let [l (+ b0 (/ c zoom)) r (+ b0 (/ (inc c) zoom))

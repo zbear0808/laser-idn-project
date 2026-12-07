@@ -42,15 +42,12 @@
   (boolean (some #{title} (ui/window-titles))))
 
 (defn- loaded!
-  "Put the registered drivers' descriptors into app state, as startup does
-   (:addons/loaded), and wait for them."
   []
   (events/dispatch! {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
   (ui/wait-for! #(= (set (keys (driver/descriptors)))
                     (set (keys (get-in (app-state) [:backend :output :drivers]))))))
 
 (defn- with-driver
-  "Run f with rec's driver registered and its descriptor in app state."
   [rec f]
   (driver/register! (:driver rec))
   (try
@@ -77,13 +74,8 @@
 (defn- id-text [id] (name id))
 
 (defn- card-address
-  "What a card says of where its laser is: its address line, and the line
-   under it with another driver's settings."
   [id]
   (str/join " · " (keep #(ui/node-text (str % (id-text id))) ["#rig-card-address-" "#rig-card-address-detail-"])))
-
-
-;; The Add Projector dialog
 
 (deftest add-lsps-projector-test
   (let [robot (ui/robot)]
@@ -140,13 +132,11 @@
   (ui/on-fx-thread #(vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo")))))
 
 (defn- left-x
-  "A node's left edge in its scene, by its layout (a focus ring left out)."
   [selector]
   (let [^javafx.scene.Node n (ui/query selector)]
     (ui/on-fx-thread #(.getMinX (.localToScene n (.getLayoutBounds n))))))
 
 (defn- grid-labels
-  "{text left-edge} of the labels (\"Type:\", \"Name:\" …) in the dialog's grid."
   []
   (ui/on-fx-thread
    #(into {}
@@ -158,13 +148,11 @@
           (.getChildrenUnmodifiable ^javafx.scene.Parent (ui/query "#add-projector-grid")))))
 
 (defn- right-x
-  "A node's right edge in its scene, by its layout."
   [selector]
   (let [^javafx.scene.Node n (ui/query selector)]
     (ui/on-fx-thread #(.getMaxX (.localToScene n (.getLayoutBounds n))))))
 
 (def ^:private choice-descriptor
-  "A driver with a text field and a choice, for the grid's widths."
   {:id :test/choice :name "Choice test" :api 1 :transport :other
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}]
@@ -278,9 +266,6 @@
     (ui/wait-for! #(not (ui/enabled? "#add-projector-confirm-button")))
     (is (nil? (added-lsps)) "nothing was added")))
 
-
-;; A projector's driver settings
-
 (deftest projector-settings-share-one-grid-test
   (let [robot (ui/robot)]
     (events/write-state! #(-> % (assoc :projectors {:bridge bridge
@@ -365,8 +350,6 @@
             (ui/assert-no-node! "#projector-scan-rate-runs-at")))))))
 
 (deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
-  ;; Enter applies the port and leaves the focus in the field, where ⌘Z (Ctrl+Z)
-  ;; was the text field's own undo: the field went back, the projector didn't
   (let [robot (ui/robot)
         config #(get-in (app-state) [:projectors :bridge :driver-config])
         chord! (fn [& keys] (.push robot (into-array javafx.scene.input.KeyCode keys)) (ui/sync-fx!))]
@@ -395,8 +378,6 @@
   (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (ui/query selector) .getTooltip .getText)))
 
 (defn- fits-its-card?
-  "The whole of the text of the label selector finds shows (no \"…\"),
-   inside card id's width."
   [selector id]
   (let [node (ui/query selector)
         [cx0 _ cx1 _] (ui/scene-bounds (ui/query (str "#rig-card-" (id-text id))))
@@ -438,7 +419,6 @@
   (let [robot (ui/robot)
         config #(get-in (app-state) [:projectors :choice :driver-config])
         combo-value #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ComboBox (ui/query "#driver-field-order"))))
-        ;; nil while there is no box: ui/selected? says false for that too
         checked? #(when-let [box (ui/query "#driver-field-fast")]
                     (ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.CheckBox box))))
         notice-id #(get-in (app-state) [:ui :notice :id])]
@@ -499,9 +479,6 @@
       (ui/click! robot "#stream-btn")
       (ui/wait-for! #(nil? (ui/query "#projector-status-nova"))))
     (is (= nova (get-in (app-state) [:projectors :nova])) "kept as it was")))
-
-
-;; What the output driver says, on the card (through the real output runtime)
 
 (defn- driver-projector [driver-id]
   {:name (str "Driver " (name driver-id)) :driver driver-id :driver-config {}
@@ -576,24 +553,11 @@
         (ui/wait-for! #(nil? (ui/query "#projector-status-rec")))))))
 
 (def ^:private stuck-send-ms
-  "How long the stuck send blocks: far longer than the card takes to say so
-   (STUCK_MS, then a status publish) and Stop takes to return
-   (stop-returns-within-ms), on any machine, so both are seen while it is
-   still stuck."
   30000)
 
 (def ^:private stop-returns-within-ms
-  "Stop gives up on an engine's thread after STOP_JOIN_MS and on its
-   :close! after CLOSE_MS; the rest is the click, a status publish (every
-   STATUS_INTERVAL_MS) and a render, under half a second here and about 1.5 s
-   on the macOS CI runner: 2 s, stretched by ui/time-scale. Well under
-   stuck-send-ms, so a Stop that waited for the send would fail it."
   (+ engine/STOP_JOIN_MS engine/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
 
-;; The card says "Driver not responding" from STUCK_MS into the stuck send
-;; until it returns, so the send outlasts every read of the card; with a
-;; 3 s send the macOS CI runner and `taskpolicy -b` read the tooltip after
-;; it had ended.
 (deftest ^:os-specific not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)
         stuck-since (promise)
@@ -622,11 +586,7 @@
                 (str "Stop returned in " (long ms) " ms, not within " stop-returns-within-ms))))
         (ui/assert-text! "#stream-btn" "Stream")))))
 
-
-;; Through the real output path to the LSPS receiver
-
 (defn- circle-cue
-  "A circle of n points, to All."
   [n]
   {:destination-zone {:zone-group-id :all}
    :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
@@ -658,8 +618,6 @@
             (is (every? #(< 100 (:total %)) (lit-frames)) "the circle's points arrive")
             (ui/click! robot "#stream-btn")
             (ui/wait-for! #(some :close? (rx/packets r)))
-            ;; Checked once CLOSE is in: while it streams, the frame being
-            ;; sent may not have all its packets in yet
             (is (= [] (rx/violations (rx/packets r) 1400)) "no L-1…L-3 violations")
             (ui/wait-for! #(nil? (ui/query status-sel)))
             (let [n (count (rx/packets r))]

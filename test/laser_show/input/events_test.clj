@@ -5,10 +5,6 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]))
 
-
-;; Event Creation Tests
-
-
 (deftest control-change-test
   (testing "Creates valid control change event"
     (let [event (events/control-change :midi 0 1 0.5)]
@@ -66,10 +62,6 @@
       (is (= 0 (:channel event)))
       (is (= 5 (:program event))))))
 
-
-;; Event Predicate Tests
-
-
 (deftest predicate-tests
   (testing "control-change?"
     (is (events/control-change? (events/control-change :midi 0 1 0.5)))
@@ -104,10 +96,6 @@
     (is (events/keyboard-event? (events/trigger :keyboard :play :pressed)))
     (is (not (events/keyboard-event? (events/trigger :midi :play :pressed))))))
 
-
-;; Event Matching Tests
-
-
 (deftest matches-test
   (let [event (events/note-on :midi 0 60 1.0)]
 
@@ -130,10 +118,6 @@
     (let [event (events/trigger :keyboard :play :pressed)]
       (is (= [:keyboard :trigger :play] (events/event-id event))))))
 
-
-;; Value Scaling Tests
-
-
 (deftest midi-to-normalized-test
   (testing "Converts MIDI values correctly"
     (is (= 0.0 (events/midi-to-normalized 0)))
@@ -144,7 +128,6 @@
   (testing "Converts normalized values correctly"
     (is (= 0 (events/normalized-to-midi 0.0)))
     (is (= 127 (events/normalized-to-midi 1.0)))
-    ;; 0.5 * 127 = 63.5, truncated to 63
     (is (= 63 (events/normalized-to-midi 0.5)))))
 
 (deftest scale-value-test
@@ -159,9 +142,6 @@
     (is (= 0.0 (events/unscale-value 0.0 0.0 100.0)))
     (is (= 1.0 (events/unscale-value 100.0 0.0 100.0)))
     (is (= 0.5 (events/unscale-value 50.0 0.0 100.0)))))
-
-
-;; MIDI Message Conversion & Normalization Tests
 
 (deftest midi-msg->event-normalization-test
   (testing "MIDI CC messages normalized to 0.0-1.0 float range"
@@ -192,9 +172,6 @@
       (is (= 7 (:control evt-kw)))
       (is (= 1.0 (:value evt-kw))))))
 
-
-;; OSC Message Conversion & Path Preservation Tests
-
 (deftest osc-msg->events-normalization-and-path-test
   (testing "Mapped OSC faders preserve address path and produce normalized control-change"
     (doseq [[raw-val expected] [[0.0 0.0] [0.5 0.5] [1.0 1.0]]]
@@ -219,4 +196,3 @@
         (is (= "/custom/fader" (:id evt)))
         (is (= "/custom/fader" (:path evt)))
         (is (= expected (:value evt)))))))
-

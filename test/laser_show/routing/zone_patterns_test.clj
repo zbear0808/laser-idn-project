@@ -18,13 +18,9 @@
                  {:zone/a "Beams"}))
 
 (defn- lasers
-  "n enabled projectors :p1 … :pn, in that order."
   [n]
   (into {} (for [k (range 1 (inc n))]
              [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k) :enabled? true :zone-groups []}])))
-
-
-;; Presets (07 §8.2)
 
 (deftest presets-are-valid-test
   (let [params-by-key (into {} (map (juxt :key identity)) zp/pattern-parameters)]
@@ -100,9 +96,6 @@
            (zp/describe-cycle {:maps [:map/left-right :map/odd-even] :rate 1.0 :step-on :hit} {})))
     (is (= "Map cycle: no maps" (zp/describe-cycle {:maps [:map/gone]} {})))))
 
-
-;; The Map cycle (07 §8.6)
-
 (def ^:private two-maps {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock})
 
 (def ^:private known-maps [:map/left-right :map/odd-even :map/unison :map/custom-1])
@@ -154,9 +147,6 @@
           "an enabled group's does"))
     (is (nil? (zp/active-cycle {})) "none")))
 
-
-;; Reach (07 §8.8)
-
 (deftest reach-is-the-whole-lane-test
   (let [state {:projectors (assoc (lasers 4) :p5 {:name "Crowd" :host "10.0.0.5" :enabled? true :zone-groups [] :tags #{:crowd-scanning}})
                :zone-groups {:graphics {:name "Graphics"}}}]
@@ -173,9 +163,6 @@
         "the whole lane, whatever the style; :from doesn't count")
     (is (= [:auto/left :graphics] (zp/reach state {:zones [:auto/left :front :graphics :auto/left]})) "unknown and repeated refs go")
     (is (= [:auto/left :auto/right] (zp/reach {:projectors (lasers 1)} {:zones [:lane/lasers]})) "one laser: its halves")))
-
-
-;; Warnings (07 §8.8, as the pattern window says them)
 
 (deftest warnings-test
   (let [state {:projectors (lasers 2)
@@ -241,9 +228,6 @@
       (is (= "This rig (1 laser, Left / Right): Beams is its left half, B its right half, C goes nowhere."
              (zp/fold-text (assoc state :projectors (lasers 1)) {:zones [:zone/a :zone/b :zone/c]} names))))))
 
-
-;; The pattern pads (07 §7.3, spec §9)
-
 (defn- pads-state [& {:as more}]
   (merge {:pattern-pads {:style nil :pending nil} :timing {:bpm 120.0} :playback {:playing? true}} more))
 
@@ -289,11 +273,7 @@
     (testing "a commit lands it"
       (is (= {:style :off :pending nil} (:pattern-pads (zp/commit-style s :off)))))))
 
-
-;; What a pattern's step counts (07 §8.3, S-11)
-
 (defn- press
-  "A pulse view's entry: n presses, the newest beats ago."
   [n beats]
   {:count n :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]})
 

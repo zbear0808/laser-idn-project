@@ -5,7 +5,6 @@
             [laser-show.timeline.timecode :as tc]))
 
 (defn- show
-  "A show at 120 BPM lasting seconds (2 beats a second)."
   [seconds & {:as kv}]
   (merge {:editor-type :timeline :items [] :tracks []
           :timeline/tempo-bpm 120.0 :timeline/length (* 2.0 seconds)}

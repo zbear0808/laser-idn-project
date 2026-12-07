@@ -39,7 +39,6 @@
 (defn- bank-item? [m] (keyword? (:id m)))
 
 (defn- content-string
-  "The string drag-content puts on the dragboard (its only entry)."
   [content]
   (let [[[fmt s]] (seq content)]
     (is (= ["application/x-laser-show-drag+bank-item"] (vec (.getIdentifiers ^javafx.scene.input.DataFormat fmt))))

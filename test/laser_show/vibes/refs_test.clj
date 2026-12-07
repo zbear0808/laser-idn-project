@@ -83,11 +83,8 @@
       (is (= bare (refs/remove-fx bare [0 0]))))))
 
 (deftest restore-fx-follows-the-restored-cells-test
-  ;; Reactivity plan 22: after Undo or Redo the engine's switches are the
-  ;; restored cells' that take their on/off from them
   (let [s (assoc state :vibe-runtime {:fx-on [[2 3] [1 1]]
                                       :voices {:flash {:cell [0 0] :run :r3 :fx [[2 3]] :fx-on [[2 3]] :solo? true}}})
-        ;; Undo of a move [0 3] -> [2 3], and of the cell [1 1]'s creation
         restored (refs/restore-fx s {[0 3] [2 3] [5 5] [5 5]})]
     (is (= [[0 3]] (get-in restored [:vibe-runtime :fx-on])) "[1 1] is gone: let go of")
     (is (= [[[0 3]] [[0 3]]] ((juxt :fx :fx-on) (get-in restored [:vibe-runtime :voices :flash]))) "and the held flash's")
@@ -103,8 +100,6 @@
 (def ^:private k40 {:source :midi :channel 0 :note 40})
 
 (deftest refusal-and-held-keys-follow-an-effect-cell-test
-  ;; Follow-up B8: the vibe's refusal and what a held key switched on name
-  ;; the cell their content is in
   (let [s (-> state
               (assoc-in [:vibe-runtime :problem] {:why :audience-fx :cell [0 0]})
               (assoc-in [:trigger-runtime :activations] {k40 {:type :trigger-effect :target [0 0] :behavior :momentary}
@@ -126,8 +121,6 @@
       (is (= [nil nil] ((juxt problem target) (refs/restore-fx s {[2 3] [1 1]})))))))
 
 (deftest a-replaced-cell-goes-back-to-its-owner-while-it-is-there-test
-  ;; Follow-up B8: restore-fx with the cell a move had replaced, on again
-  ;; (state.history/restore-document), and the step's fx-owners
   (let [on (fn [s cell] (assoc-in s [:chains :effect-chains cell] {:items [] :active? true}))
         s (-> {:vibe-runtime {:current :v :entered-at 10 :fx-on [] :voices {} :held {}}}
               (on [2 3]))

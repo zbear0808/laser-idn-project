@@ -72,8 +72,6 @@
     (if (== 1.0 a) q (+ b (* a (- q b))))))
 
 (defn- next-line
-  "The first line of grid after beat, beat within 1e-9 of a line counting
-   as on it."
   ^double [beat grid]
   (let [g (double grid)]
     (* (inc (Math/floor (/ (+ (double beat) eps) g))) g)))

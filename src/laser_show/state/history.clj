@@ -66,8 +66,6 @@
   [[:collapsed?] [:muted?] [:takes-shown?] [:keyframe-modulator :selected-keyframe]])
 
 (def ^:private document-roots
-  "Top-level state keys that extract-document-state reads from. [:zone-map]
-   isn't one: the map in use is live (zones plan Z4 §5)."
   [:config :timing :grid :projectors :virtual-projectors :zone-groups :rig :chains :zone-maps :zones])
 
 (defn extract-document-state
@@ -94,14 +92,6 @@
   [old-state new-state]
   (every? #(identical? (get old-state %) (get new-state %)) document-roots))
 
-
-;; Document Policy: Comparison
-;;
-;; Comparisons ignore live fields without rebuilding anything: they walk both
-;; values in step and stop at the first identical? pair, so an edit to one
-;; item only compares the path down to that item.
-
-
 (defn- differs?
   [a b]
   (and (not (identical? a b)) (not= a b)))
@@ -110,15 +100,12 @@
   (and (map? x) (contains? x :id)))
 
 (def ^:private live-item-keys
-  "Top-level keys of live-item-paths."
   (into #{} (comp (filter #(= 1 (count %))) (map first)) live-item-paths))
 (def ^:private live-keyframe-keys #{:selected-keyframe})
 
 (declare equiv-ignoring-live?)
 
 (defn- map-equiv?
-  "Map equality ignoring the keys in ignore. Chain items also ignore their
-   live fields (including :selected-keyframe inside :keyframe-modulator)."
   [a b ignore]
   (let [item? (or (chain-item? a) (chain-item? b))
         ignore (if item? (into ignore live-item-keys) ignore)
@@ -142,8 +129,6 @@
     :else (= a b)))
 
 (defn- entry-equiv?
-  "Compare one chain entry (e.g. [:chains :cue-chains [0 0]]). For effect cells
-   :active? is live, and an entry holding nothing but :active? equals no entry."
   [domain a b]
   (if (= domain :effect-chains)
     (let [a (or a {}) b (or b {})]
@@ -152,7 +137,6 @@
     (equiv-ignoring-live? a b)))
 
 (defn- chains-changed?
-  "Did a chain domain that domain? accepts change?"
   [old-chains new-chains domain?]
   (boolean
    (and (not (identical? old-chains new-chains))
@@ -178,7 +162,6 @@
               (into (set (keys old-config)) (keys new-config))))))
 
 (def ^:private rig-chain-domains
-  "The chain domains that are the rig's: the projectors' calibration."
   #{:projector-effects})
 
 (defn show-content-changed?
@@ -216,16 +199,10 @@
    (or (show-content-changed? old-doc new-doc)
        (config-changed? (:config old-doc) (:config new-doc) prefs-config-keys))))
 
-
-;; Document Policy: Restore
-
-
 (defn- chain-items [entry]
   (filter chain-item? (tree-seq coll? seq entry)))
 
 (defn- live-item-index
-  "Map of item :id -> current item, for ids that occur exactly once in entry
-   (duplicate ids are ambiguous, so those items keep the snapshot's values)."
   [entry]
   (let [items (chain-items entry)
         counts (frequencies (map :id items))]
@@ -239,7 +216,6 @@
       kf-mod)))
 
 (defn- graft-live-item
-  "Copy live fields from the current version of an item onto the restored one."
   [restored current]
   (let [item (reduce (fn [m k]
                        (if (contains? current k) (assoc m k (get current k)) (dissoc m k)))
@@ -250,8 +226,6 @@
     (if (map? r-kf)
       (assoc item :keyframe-modulator
              (clamp-selected-keyframe
-              ;; The current selection only means the same keyframe if the
-              ;; keyframes themselves are unchanged
               (if (and (map? c-kf)
                        (contains? c-kf :selected-keyframe)
                        (= (:keyframes c-kf) (:keyframes r-kf)))
@@ -260,7 +234,6 @@
       item)))
 
 (defn- graft-live-entry
-  "Copy live fields from the current entry onto the restored entry."
   [current-entry restored-entry]
   (if (or (nil? current-entry) (identical? current-entry restored-entry) (not (map? restored-entry)))
     restored-entry
@@ -277,25 +250,16 @@
   (not-empty (set (keep :id (:items entry)))))
 
 (defn- holding
-  "The current effect cell that holds exactly the items ids, or nil."
   [current-cells ids]
   (when ids
     (some (fn [[ck e]] (when (= ids (item-id-set e)) ck)) current-cells)))
 
 (defn- taken-by-another?
-  "Does the current cell at k hold another restored cell's content (its
-   items), which a move put there?"
   [current-cells restored-cells k]
   (when-let [ids (item-id-set (get current-cells k))]
     (some (fn [[rk e]] (and (not= rk k) (map? e) (= ids (item-id-set e)))) restored-cells)))
 
 (defn- effect-source
-  "The current effect cell a restored one (k, restored-entry) takes its
-   on/off from, the one with its content: the cell at k while it holds the
-   same items; else the cell that holds them now (it was moved); else the
-   cell at k, edited in place, unless what it holds is another restored
-   cell's (a move put it there in place of k's own: replaced?); otherwise
-   none (nil). restored-cells: every restored effect cell."
   [current-cells restored-cells k restored-entry]
   (let [ids (item-id-set restored-entry)
         here (get current-cells k)]
@@ -304,18 +268,11 @@
         (when (and here (not (taken-by-another? current-cells restored-cells k))) k))))
 
 (defn- replaced?
-  "Did a move put another restored cell's content where restored cell k's
-   was, so k's own is nowhere now (effect-source has none for it, though
-   the cell at k is there)?"
   [current-cells restored-cells k restored-entry]
   (and (some? (get current-cells k))
        (nil? (effect-source current-cells restored-cells k restored-entry))))
 
 (defn- restored-effect-active
-  "On/off state for a restored effect cell: its effect-source's state; for
-   one a move had replaced (replaced?), its own, as the snapshot has it
-   (vibes.refs/restore-fx gives it back to what owned it then, or switches
-   it off when that owner is gone); off otherwise."
   [current-cells restored-cells k restored-entry]
   (if-let [source (effect-source current-cells restored-cells k restored-entry)]
     (boolean (:active? (get current-cells source)))
@@ -408,16 +365,6 @@
                               (:rig-only-group-definitions snapshot)
                               (get-in state [:rig-file :group-copy]))))
 
-
-;; Backfill
-;;
-;; Some events add document content that isn't a user edit (network scan
-;; creating projectors, filling in timeline fields). They return a pure
-;; (fn [document] document) as :history/backfill. Applying it to every stored
-;; snapshot and to the saved baseline means undo/redo never remove that content
-;; and it never counts as an unsaved change.
-
-
 (defn- backfill-snapshot [snapshot f]
   (if snapshot (update snapshot :document-state f) snapshot))
 
@@ -436,9 +383,6 @@
   (if (get-in state [:project :saved-document])
     (update-in state [:project :saved-document] f)
     state))
-
-;; Unsaved Changes
-
 
 (defn mark-clean
   "Record the current document as the saved baseline and clear :dirty?."
@@ -461,9 +405,6 @@
                                  (extract-document-state new-state))))))
 
 (defn- rig-only-definitions
-  "The definitions of the groups state's projectors and virtual projectors
-   are in that its show doesn't define, as the rig's copy has them
-   (rig-file/group-copy): {id definition}, {} for none."
   [state]
   (apply dissoc (rig-file/group-copy state) (keys (:zone-groups state))))
 
@@ -678,4 +619,3 @@
   {:undo-stack []
    :redo-stack []
    :transaction nil})
-

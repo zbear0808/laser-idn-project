@@ -19,31 +19,17 @@
             [laser-show.routing.zone-maps :as zone-maps])
   (:import [javafx.scene.input MouseEvent]))
 
-
-;; The show default
-
 (defn- chosen-target
-  "The target an event sets: its :target, else a picker's choice (the :id of
-   its :fx/event), :inherit meaning none; in normal form."
   [{:keys [fx/event] :as e}]
   (let [t (if (contains? e :target) (:target e) (:id event))]
     (when-not (= :inherit t)
       (targets/normalize-target t))))
 
 (defn- handle-set-default-target
-  "Set the show's default target, [:config :default-target]: what a cue
-   with none of its own, in a column with none, draws to. None is All."
   [{:keys [state] :as event}]
   {:state (assoc-in state [:config :default-target] (chosen-target event))})
 
-
-;; The zones' labels
-
 (defn- shown-zones
-  "The zones state's show has, for a name's check: A and B, every zone its
-   cues, shows, effect cells, column defaults, show default and maps name,
-   the zones with a name, and the next new zone after them (the one the
-   Target menu offers)."
   [state]
   (let [named (into #{:zone/a :zone/b}
                     (filter targets/zone-ref?)
@@ -54,10 +40,6 @@
     (conj all (targets/next-zone all))))
 
 (defn- name-taken
-  "Why text can't be zone's name (zones revisions ZV3, Q-ZV6 A: a show's
-   names are unique, and none is another zone's letters): \"Zone A is
-   already called Beams\" (trimmed, any case), \"A is already a zone\" (a
-   zone the show has, shown-zones); nil when it is free."
   [state zone text]
   (let [k (str/lower-case text)
         labels (get-in state [:zones :labels])
@@ -69,9 +51,6 @@
       (str (targets/zone-letter as-zone) " is already a zone"))))
 
 (defn- handle-set-label
-  "Name zone (\"Beams\"), or take its name away with a blank one. A name
-   another zone has, or another zone's letters (name-taken), is refused
-   with a notice, and nothing else changes."
   [{:keys [zone label state]}]
   (if (targets/zone-ref? zone)
     (let [text (str/trim (str label))
@@ -82,17 +61,12 @@
         :else {:state (assoc-in state [:zones :labels zone] text)}))
     {:state state}))
 
-
-;; Your maps (06 §7.5): the built-ins are derived, never edited
-
 (defn- custom-map
-  "Your map id in state, or nil: a built-in one is never edited."
   [state id]
   (when-not (zone-maps/built-in? id)
     (get-in state [:zone-maps id])))
 
 (defn- unique-name
-  "base, else base 2, base 3…: a name no map of state has."
   [state base]
   (let [taken (set (keep :name (zone-maps/all-maps state)))]
     (first (remove taken (cons base (for [i (iterate inc 2)] (str base " " i)))))))
@@ -101,7 +75,6 @@
   (assoc-in state [:ui :zone-maps :selected] id))
 
 (defn- add-map
-  "state with map m as a new one of yours, selected."
   [state m]
   (let [id (zone-maps/next-custom-id state)]
     (-> state
@@ -109,15 +82,10 @@
         (select-map id))))
 
 (defn- handle-create
-  "A new map, Left / Right's lanes, selected."
   [{:keys [state]}]
   {:state (add-map state {:name (unique-name state "New map") :lanes [:auto/left :auto/right] :overrides {}})})
 
 (defn- handle-duplicate
-  "A copy of any map, built-in or yours, as one of yours: \"Odd / Even
-   copy\", selected, its Past the lanes too (a copy of Unison keeps every
-   zone on All); a copy of Each laser has its lanes as the rig gives them
-   now (rig/rig-map), fixed from then on."
   [{:keys [state] id :map}]
   (if-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
     {:state (add-map state (cond-> {:name (unique-name state (str (:name m) " copy"))
@@ -127,29 +95,23 @@
     {:state state}))
 
 (defn- edit-map
-  "state with (f m & args) for your map id; a built-in or unknown one stays
-   as it is."
   [state id f & args]
   (if (custom-map state id)
     (apply update-in state [:zone-maps id] f args)
     state))
 
 (defn- handle-rename
-  "Rename your map; a blank name changes nothing."
   [{:keys [name state] id :map}]
   (let [text (str/trim (str name))]
     {:state (if (str/blank? text) state (edit-map state id assoc :name text))}))
 
 (defn- lane-ref
-  "What a lane or an override may be: All or a group, one ref in normal
-   form, never a zone (06 §7.5); nil for anything else."
   [t]
   (let [t (targets/normalize-target t)]
     (when (and (keyword? t) (not (targets/zone-ref? t)))
       t)))
 
 (defn- event-ref
-  "The ref an edit sets: :ref, or a Target chip's :target."
   [event]
   (if (contains? event :ref) (:ref event) (:target event)))
 
@@ -157,7 +119,6 @@
   (and (integer? index) (< -1 index (count (get-in state [:zone-maps id :lanes])))))
 
 (defn- handle-set-lane
-  "Lane index of your map goes to the event's ref: All or a group."
   [{:keys [index state] id :map :as event}]
   (let [ref (lane-ref (event-ref event))]
     {:state (if (and ref (lane-index? state id index))
@@ -165,23 +126,16 @@
               state)}))
 
 (defn- handle-add-lane
-  "A lane more for your map: All, until you pick its group."
   [{:keys [state] id :map}]
   {:state (edit-map state id update :lanes #(conj (vec %) :all))})
 
 (defn- handle-remove-lane
-  "Lane index of your map goes; the zones after it move up a lane, and the
-   last lane's zone is past the lanes now."
   [{:keys [index state] id :map}]
   {:state (if (lane-index? state id index)
             (edit-map state id update :lanes (fn [lanes] (let [v (vec lanes)] (into (subvec v 0 index) (subvec v (inc index))))))
             state)})
 
 (defn- handle-set-override
-  "Send zone of your map to the event's ref (All or a group) whatever its
-   lane; nil takes the override away, so the zone goes by its place again
-   (its lane, or past the lanes). With :from, that zone's override moves to
-   zone."
   [{:keys [zone from state] id :map :as event}]
   (let [given (targets/normalize-target (event-ref event))
         ref (lane-ref given)]
@@ -195,9 +149,6 @@
               state)}))
 
 (defn- handle-set-past-lanes
-  "Where the zones past your map's lanes go (zones revisions ZV2): the
-   event's ref, All or a group; nil, nowhere, takes the key away. A
-   built-in map isn't edited, and a zone or a union changes nothing."
   [{:keys [state] id :map :as event}]
   (let [given (targets/normalize-target (if (or (contains? event :ref) (contains? event :target))
                                           (event-ref event)
@@ -209,16 +160,11 @@
               :else state)}))
 
 (defn- map-keys
-  "The trigger-map keys learned for map id's pad."
   [state id]
   (keep (fn [[k action]] (when (and (= :zone-map (:type action)) (= id (:target action))) k))
         (get-in state [:config :input :trigger-map])))
 
 (defn- delete-message
-  "What goes with map id, as its delete asks (06 §6): what deleting the
-   manual map does, its learned keys and its pad setting; else just the
-   question. It counts no Map cycle that lists the map, so it never calls
-   one unused."
   [state id]
   (let [n (count (map-keys state id))
         setting? (some? (get-in state [:config :zone-map-pads id]))
@@ -234,9 +180,6 @@
     (if (seq parts) (str/join " " parts) "Delete this map from the show?")))
 
 (defn- handle-request-delete
-  "Ask before deleting your map (Z0's confirm dialog, as every delete asks):
-   what goes with it, and :zone-maps/delete on yes. A built-in map has no
-   Delete: state stays as it is."
   [{:keys [state] id :map}]
   (if-let [m (custom-map state id)]
     {:state (assoc-in state [:ui :dialogs :confirm]
@@ -249,10 +192,6 @@
     {:state state}))
 
 (defn- handle-delete
-  "Delete your map, its learned keys, its pad setting and a switch waiting
-   for it; while it was in use the show switches to Left / Right. One undo
-   step brings the map, its keys and its setting back, not the switch:
-   [:zone-map :active] is live (06 §5)."
   [{:keys [state] id :map}]
   (if (custom-map state id)
     {:state (cond-> (-> state
@@ -265,16 +204,10 @@
     {:state state}))
 
 (defn- handle-select
-  "The map the Zone Groups tab's editor shows."
   [{:keys [state] id :map}]
   {:state (select-map state id)})
 
-
-;; A switch
-
 (defn- handle-pointer
-  "A pad's mouse or touch: its press presses the map, waiting for the bar
-   with Shift; anything else does nothing (vibes/pointer-action)."
   [{:keys [map fx/event state]}]
   (if (= :press (vibes/pointer-action event))
     {:dispatch {:event/type :zone-map/press :map map
@@ -283,24 +216,16 @@
     {:state state}))
 
 (defn- pad-map?
-  "Is id one a pad presses: a map of state's show, or :cycle (the CYCLE
-   pad, zones plan Z5: it resumes the Map cycle)?"
   [state id]
   (or (= :cycle id) (some? (zone-maps/map-by-id state id))))
 
 (defn- handle-press
-  "A press of map's pad, or of its learned key (:input-time, when it was
-   played): the show clock's beats are read, then :zone-map/schedule. An
-   unknown map changes nothing; :cycle is the CYCLE pad's."
   [{:keys [map bar? input-time state]}]
   (if (pad-map? state map)
     {:show-clock/read {:on-read {:event/type :zone-map/schedule :map map :bar? (boolean bar?) :input-time input-time}}}
     {:state state}))
 
 (defn- handle-schedule
-  "The press, with the show clock read (:clock): at once, on the next beat,
-   or on the next bar with Shift or the pad's setting
-   ([:config :zone-map-pads map :bar?]) (routing.zone-maps/schedule)."
   [{:keys [map bar? input-time clock state]}]
   (if (pad-map? state map)
     {:state (zone-maps/schedule state map
@@ -309,14 +234,10 @@
     {:state state}))
 
 (defn- handle-use-now
-  "The map editor's Use now: an edit, not a performance, so at once (spec
-   §9). An unknown map changes nothing."
   [{:keys [map state]}]
   {:state (if (zone-maps/map-by-id state map) (zone-maps/commit state map) state)})
 
 (defn- handle-set-pad-bar
-  "A pad's \"Switch on the bar\": its presses, and its keys', wait for the
-   next bar."
   [{:keys [map bar? state]}]
   (if map
     {:state (if bar?
@@ -325,13 +246,9 @@
     {:state state}))
 
 (defn- handle-clear-control
-  "The keys learned for map's pad go."
   [{:keys [map state]}]
   {:state (update-in state [:config :input :trigger-map]
                      #(into {} (remove (fn [[_ action]] (and (= :zone-map (:type action)) (= map (:target action))))) %))})
-
-
-;; Public API
 
 (defn handle
   "Dispatch :zones/*, :zone-maps/* and :zone-map/* events."

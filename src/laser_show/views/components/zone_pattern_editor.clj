@@ -28,16 +28,11 @@
             [laser-show.views.components.parameter-controls :as param-controls])
   (:import [javafx.scene.control Labeled]))
 
-
-;; What a pattern says of itself (07 §7.1, §7.2)
-
 (defn- enabled
-  "pattern, unless it is switched off (a disabled one is none)."
   [pattern]
   (when (and (map? pattern) (not (false? (:enabled? pattern)))) pattern))
 
 (defn- style-of
-  "params' style; nil while a modulator picks it."
   [params]
   (let [s (:style params)] (when (keyword? s) s)))
 
@@ -45,7 +40,6 @@
   (vec (distinct (filter keyword? (:zones params)))))
 
 (defn- step-source
-  "What params step on: :clock (the beat), or a press's source."
   [params]
   (let [s (:step-on params)] (if (keyword? s) s :clock)))
 
@@ -66,9 +60,6 @@
   (get zone-patterns/style-names style "Modulated"))
 
 (defn- lane-words
-  "Where a pattern moves things, as its tooltips say it: across every
-   laser, Alternate's and Swap's pairs (\"A ⇄ B\"), else along the lane
-   (\"along A → B → C\")."
   [style refs names]
   (cond
     (= [:lane/lasers] refs) "across every laser"
@@ -83,9 +74,6 @@
     :else "the All picture"))
 
 (defn- moves-words
-  "What a pattern does with what it finds: Shift moves what's in the zones,
-   Swap trades it, the other styles move a picture there or take turns with
-   what's already in them (:source :zones)."
   [style params names]
   (case style
     :shift "Moves what's in the zones"
@@ -116,7 +104,6 @@
           :else (str (steps-text a) " a beat" back))))))
 
 (defn- clock-words
-  "When a pattern on the beat counts from, and what starts it again."
   [params]
   (when (= :clock (step-source params))
     (str (if (= :cue (:clock params)) ", from the cue's start" ", on the show's beats")
@@ -137,7 +124,6 @@
     "None"))
 
 (defn- grid-words
-  "Where a step grid lights things: \"on 8 steps over A B\"."
   [params names]
   (str "on " (count (zone-remap/grid-steps params)) " steps over " (zone-patterns/lane-text :steps (:zones params) names)))
 
@@ -176,9 +162,6 @@
       (= :swap style) (str lane " (what's in them)")
       :else lane)))
 
-
-;; The rows a style uses (07 §7.1)
-
 (defn rows
   "The rows the pattern window shows for style (nil while a modulator picks
    it: every row) stepping on step-on: Moves for the styles that light
@@ -210,9 +193,6 @@
   []
   [:maps :rate :path :step-on :offset])
 
-
-;; How it folds onto this rig (07 §8.5)
-
 (def ^{:arglists '([state params names])
        :doc "routing.zone-patterns/fold-text: how a pattern folds onto state's rig under
    the map in use, the pattern window's ⓘ line."}
@@ -221,9 +201,6 @@
 
 (defn- known? [state ref]
   (or (targets/zone-ref? ref) (rig/known-ref? state ref)))
-
-
-;; Now (07 §7.1): from the snapshot
 
 (defn- now-places [style params l step names]
   (let [say #(targets/ref-name names %)]
@@ -259,9 +236,6 @@
     (when (not= text (.getText node))
       (.setText node text))))
 
-
-;; The rows
-
 (def ^:private label-width 90)
 
 (defn control
@@ -279,8 +253,6 @@
    :label-width label-width})
 
 (defn- row
-  "A row of the window: its control, then what follows it, level with the
-   control's first line (a modulator's settings open below it)."
   [k & children]
   {:fx/type :h-box
    :id (str "zone-pattern-row-" (name k))
@@ -289,7 +261,6 @@
    :children (vec (remove nil? children))})
 
 (def ^:private line-height
-  "A control's first line: a combo box's height."
   26)
 
 (defn- hint [text]
@@ -297,9 +268,6 @@
    :style-class ["label" "label-hint" "zone-pattern-hint"]})
 
 (defn- grid-target
-  "The step grid window's target for the pattern a renderer edits
-   (effect-keys: {:domain :entity-key :effect-instance-id}, the instance
-   whose params it shows; its place and a keyframe's index left out)."
   [effect-keys]
   (select-keys effect-keys [:domain :entity-key :effect-instance-id]))
 
@@ -328,8 +296,6 @@
                        :style-class (cond-> ["step-cell" "step-cell-mini"] (some #{ref} step) (conj "step-cell-on"))}))}))
 
 (defn- mini-grid-row
-  "A step grid's row (zones plan Z6): its small grid, its rows and length
-   in words, and Edit grid… (its own window, Z6-Q5 A)."
   [params effect-keys names]
   (let [n (count (zone-remap/grid-steps params))]
     (row :steps
@@ -352,8 +318,6 @@
           :on-action {:event/type :step-grid/open :target (grid-target effect-keys)}})))
 
 (defn- step-grid-row
-  "Step grid…: the pattern's grid in its own window (zones plan Z6,
-   Z6-Q5 A); a pattern of another style becomes one, its first 8 steps."
   [effect-keys]
   (row :step-grid
        {:fx/type :label :text "Grid" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
@@ -382,7 +346,6 @@
                         :property :selected
                         :address [on-change-event :source c]
                         :value (= c v)
-                        ;; un-ticking is no edit: it ticks again at once
                         :on-change (fn [selected?]
                                      (when selected?
                                        (assoc on-change-event :param-key :source :value c)))
@@ -427,8 +390,6 @@
               :property :selected
               :address [on-change-event :follow-pads?]
               :value (not (false? (:follow-pads? params)))
-              ;; keeps the event, not props, which has this view's context
-              ;; (reactivity plan 33)
               :on-change (fn [on?] (assoc on-change-event :param-key :follow-pads? :value on?))
               :desc {:fx/type :check-box
                      :id "zone-pattern-follow-pads"
@@ -476,11 +437,7 @@
           :wrap-text true
           :style-class ["label" "zone-pattern-warning" (str "zone-pattern-warning-" (name level))]})))}))
 
-
-;; The Map cycle (07 §7.4)
-
 (def ^:private every-rates
-  "The Map cycle's Every choices: a map each 1, 2 beats, 1, 2, 4 bars."
   [1.0 0.5 0.25 0.125 0.0625])
 
 (defn- every-text [step-on rate]
@@ -532,9 +489,6 @@
        :wrap-text true
        :style-class ["label" "zone-pattern-fold"]}]}))
 
-
-;; The Pattern chip (07 §7.1)
-
 (defn pattern-field
   "\"Pattern:\" and the chip, after a cue editor's Target: None or the
    cue's pattern; its menu None, the styles (on a cue with a pattern a style
@@ -568,8 +522,6 @@
                                [{:fx/type :separator-menu-item}
                                 {:fx/type :menu-item
                                  :text "Step grid…"
-                                 ;; The pattern by its id, even while it is off; with none, the cue
-                                 ;; asks for its first
                                  :on-action (if pattern
                                               {:event/type :step-grid/open
                                                :target {:domain :cue-zone-patterns :entity-key cue-key

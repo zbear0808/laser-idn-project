@@ -36,15 +36,11 @@
 (declare finish!)
 
 (defn- listen!
-  "Add listener to observable; a fn that takes it away."
   [^ObservableValue observable ^ChangeListener listener]
   (.addListener observable listener)
   #(.removeListener observable listener))
 
 (defn- end-listeners!
-  "The listeners that end press id on node: the node's focus going (it had
-   it), its window's focus going, the node leaving its scene, the scene
-   leaving its window, the window hiding. A fn that takes them all away."
   [^Node node id]
   (let [end! (fn [reason] (finish! node id reason))
         on-false (fn [reason] (reify ChangeListener
@@ -107,21 +103,15 @@
    :on-deleted (fn [node] (finish! node nil :dispose))
    :desc desc})
 
-
-;; A slider whose drag is one gesture
-
 (defn- primary? [^MouseEvent e] (= MouseButton/PRIMARY (.getButton e)))
 
 (defn- declared
-  "slider's :gesture, as its last render declared it."
   [^Slider slider]
   (.get (.getProperties slider) ::gesture))
 
 (defn- address-of [{:keys [label source-id]}] {:label label :source-id source-id})
 
 (defn- slider-press!
-  "A primary press on slider: one press id, captured before the skin moves
-   the value (an event filter), and its transaction begun."
   [^Slider slider ^MouseEvent e]
   (when (primary? e)
     (let [{:keys [label source-id] :as address} (address-of (declared slider))
@@ -136,19 +126,12 @@
                          :history/gesture-id gesture-id}))))
 
 (defn- slider-release!
-  "A primary release: the press ends after the skin's last value (once the
-   release has gone through the slider)."
   [^Slider slider ^MouseEvent e]
   (when (primary? e)
     (when-let [{:keys [gesture-id]} (capture slider)]
       (Platform/runLater #(finish! slider gesture-id :release)))))
 
 (defn- slider-value!
-  "The slider's value changed while a press is captured, and not by the
-   model's value coming back (set-model-value!): its value event (the
-   :on-value-changed template, with the value) tagged with the press. Any
-   other change (bounds clamping it, or a key's, which slider-key! sends)
-   sends nothing."
   [^Slider slider value]
   (when-not (.get (.getProperties slider) ::echo)
     (when-let [{:keys [gesture-id]} (capture slider)]
@@ -156,8 +139,6 @@
         (events/dispatch! (assoc template :fx/event value :history/gesture-id gesture-id))))))
 
 (defn- slider-key!
-  "A key pressed on the slider with no press captured: once the slider has
-   handled it, its new value, if it moved, as a discrete edit."
   [^Slider slider]
   (when-not (capture slider)
     (let [before (.getValue slider)]
@@ -168,8 +149,6 @@
               (events/dispatch! (assoc template :fx/event after)))))))))
 
 (defn- set-model-value!
-  "The model's value, put on slider (its :value): an echo, never an edit,
-   even mid-press."
   [^Slider slider value]
   (when (some? value)
     (let [props (.getProperties slider)]
@@ -178,10 +157,6 @@
            (finally (.remove props ::echo))))))
 
 (defn- set-gesture!
-  "slider's :gesture, kept in its properties for its listeners. A press
-   still captured for another :label or :source-id (the slider now stands
-   for another control) is retired: it ends, and the rest of its drag
-   sends nothing."
   [^Slider slider gesture]
   (.put (.getProperties slider) ::gesture gesture)
   (when-let [{:keys [gesture-id address]} (capture slider)]
@@ -194,8 +169,6 @@
     :model-value (prop/make (mutator/setter set-model-value!) lifecycle/scalar)}))
 
 (defn- install-slider!
-  "slider's press, release, key and value listeners (installed once: they
-   read the last render's gesture from its properties)."
   [^Slider slider]
   (.addEventFilter slider MouseEvent/MOUSE_PRESSED (reify EventHandler (handle [_ e] (slider-press! slider e))))
   (.addEventFilter slider MouseEvent/MOUSE_RELEASED (reify EventHandler (handle [_ e] (slider-release! slider e))))

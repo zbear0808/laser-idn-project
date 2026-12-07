@@ -14,7 +14,6 @@
   3000)
 
 (def ^:private ^:const flash-ms
-  "Identify's pattern is lit this long, then dark this long."
   250)
 
 (def ^:const min-brightness
@@ -37,7 +36,6 @@
   (let [b (double brightness)] [b b b]))
 
 (defn- line
-  "A lit line from a to b in n steps, starting with a dark point at a."
   [[ax ay] [bx by] n colour]
   (into [[(double ax) (double ay) 0.0 0.0 0.0]]
         (for [i (range (inc n))]
@@ -60,8 +58,6 @@
     (into [] cat (concat lines [circle]))))
 
 (defn- outline
-  "A rectangle's outline, lit along each side in steps, starting dark at its
-   first corner. With dashes, every other step is dark."
   [[x0 y0 x1 y1] steps colour dashes?]
   (let [corners [[x0 y0] [x1 y0] [x1 y1] [x0 y1] [x0 y0]]]
     (into [[(double x0) (double y0) 0.0 0.0 0.0]]

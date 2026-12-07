@@ -61,10 +61,6 @@
   (is (= (:midi-devices runtime-state) (get-in state [:backend :input :midi :devices])))
   (is (= [{:address "10.0.0.9"}] (get-in state [:projector-ui :discovered-devices]))))
 
-
-;; Save / Save As
-
-
 (deftest save-as-result-requests-the-write-test
   (let [result (menu/handle {:event/type :file/save-as-result
                              :file-path test-file
@@ -150,10 +146,6 @@
       (events/event-handler {:event/type :file/save})
       (is (false? (get-in (state/get-raw-state) [:project :dirty?])))
       (is (= 150.0 (get-in (ser/load-from-zip test-file) ["project-metadata.edn" :timing :bpm]))))))
-
-
-;; Open
-
 
 (defn- zip-contents-of [state]
   (persistent/project-files state))
@@ -250,7 +242,6 @@
            (get-in (state/get-raw-state) [:ui :notice :text])))))
 
 (def ^:private png-bytes
-  "A thumbnail's first bytes: binary, and not UTF-8."
   (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
 
 (defn- names-in [^File dir]
@@ -267,8 +258,6 @@
                     "hardware.edn" (pr-str {:zone-groups {:group-b {:id :group-b :name "B's"}}})}
         b-zip! (fn [entries] (str (jar/write-jar! (io/file b-path) entries)))]
     (try
-      ;; Editing A: saved to A.zip, then a cue named twice and one name undone,
-      ;; a cell selected and the report of A's rig kept
       (state/reset-state! (with-runtime document-state))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved"})
@@ -326,10 +315,6 @@
       (finally
         (jar/delete-tree! dir)))))
 
-
-;; New Project
-
-
 (deftest new-project-resets-document-only-test
   (let [current (-> document-state
                     with-runtime
@@ -369,12 +354,7 @@
                                       :state noticed})
                         [:state :ui :notice]))))))
 
-
-;; The show's rig, matched onto this one (zones plan ZR)
-
-
 (def ^:private two-lasers
-  "A show made with Laser L and Laser R, on."
   (-> (domains/build-initial-state)
       (assoc :projectors {:p-l {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true :zone-groups []
                                 :stable-id [:host "10.0.0.5" 1]}
@@ -426,10 +406,6 @@
     (testing "an ℹ row alone doesn't open it"
       (is (false? (get-in (open (assoc-in two-lasers [:projectors :p-l :safety] {:limit [-0.5 -0.5 0.5 0.5]}))
                           [:ui :dialogs :rig-report :open?]))))))
-
-
-;; Unsaved-changes guard (New / Open / Exit ask first when the project is dirty)
-
 
 (defn- confirm-dialog [state]
   (get-in state [:ui :dialogs :unsaved-confirm]))
@@ -572,7 +548,6 @@
 
 (deftest failed-write-does-not-continue-test
   (testing "when the zip can't be written the pending action never runs"
-    ;; a path below an existing *file* can't be created
     (spit test-file "not a zip")
     (let [unwritable (str test-file "/inside.zip")]
       (state/reset-state! (assoc-in document-state [:project :current-file] unwritable))
@@ -597,7 +572,6 @@
                           (events/event-handler {:event/type :file/confirm-save}))]
     (events/set-exit-fn! #(swap! exits conj {:state (state/get-raw-state) :file (persistent/read-project a-path)}))
     (try
-      ;; A.zip saved; then a cue named "#object", unsaved
       (state/reset-state! (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0}))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
@@ -677,10 +651,6 @@
     (is (false? (:open? (confirm-dialog s))))
     (is (false? (get-in s [:project :dirty?])))))
 
-
-;; Exit after the rig file couldn't be written (zones plan ZR)
-
-
 (def ^:private rig-not-saved
   (-> clean-document-state
       (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
@@ -689,8 +659,6 @@
 (deftest exit-after-a-failed-rig-write-asks-first-test
   (let [result (menu/handle {:event/type :file/exit :state rig-not-saved})
         asked (:state result)
-        ;; the show had no unsaved changes when it asked: what Exit may
-        ;; throw away when it comes back (reactivity plan 21)
         parked-exit {:event/type :file/exit :force? true :rig-force? true
                      :authorized {:document-id nil :dirty? false}}]
     (is (not (contains? result :system/exit)) "it doesn't quit yet")
@@ -723,26 +691,18 @@
     (is (= {:system/exit true}
            (menu/handle {:event/type :file/exit :state (assoc-in rig-not-saved [:rig-file :status] :saved)})))))
 
-
-;; Work that belongs to the show it started in (reactivity plan 20)
-
-
 (defn- document-id [state]
   (get-in state [:project :document-id]))
 
 (defn- found-in?
-  "Is x anywhere in data?"
   [x data]
   (boolean (some #(= x %) (tree-seq coll? seq data))))
 
 (defn- rename-cue!
-  "An edit through the pipeline: cue [2 0] named text."
   [text]
   (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name text}))
 
 (defn- chooser-result
-  "The event the chooser event (File > Open or Save As) asks for in state
-   sends back once file-path is picked."
   [event state file-path]
   (assoc (get-in (menu/handle (assoc event :state state)) [:fx/show-file-chooser :on-result])
          :file-path file-path))
@@ -806,8 +766,6 @@
         (jar/delete-tree! dir)))))
 
 (deftest chooser-open-rechecks-a-document-changed-while-choosing-test
-  ;; Before: File > Open asked only before its chooser, so an edit that
-  ;; landed while the chooser was open was thrown away without a question
   (let [^File dir (jar/temp-dir! "open-rechecks")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
@@ -889,10 +847,6 @@
         (jar/delete-tree! dir)))))
 
 (deftest an-open-asked-about-again-waits-for-the-question-open-test
-  ;; Follow-up B12 (b): an Open whose chooser came back once the show had
-  ;; changed asks before replacing it. When the dialog was already asking
-  ;; something else by then (closing the window while choosing), that Open
-  ;; was dropped, only logged
   (let [^File dir (jar/temp-dir! "open-waits")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
@@ -951,8 +905,6 @@
         (jar/delete-tree! dir)))))
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
-  ;; Before: a paste waiting for the OS clipboard pasted into the show New or
-  ;; Open had put there meanwhile
   (let [clip {:type :cue-chain :data {:items [{:type :preset :preset-id :star}]} :copied-at 1}
         show (-> document-state
                  (assoc-in [:project :document-id] (random-uuid))
@@ -1030,9 +982,6 @@
         (events/set-exit-fn! nil)
         (jar/delete-tree! dir)))))
 
-
-;; Remembering the show start reopens (plans/2026-12-04-default-project.md phase 2)
-
 (def ^:private recent-path "test-output/menu-file-handlers-recent.edn")
 
 (deftest open-remembers-the-file-test
@@ -1076,7 +1025,6 @@
       (state/reset-state! (-> document-state
                               (assoc-in [:recent :path] recent-path)
                               (assoc-in [:project :current-file] test-file)))
-      ;; The unsaved-changes dialog's Save, with the Open it parked
       (events/event-handler {:event/type :file/save :then {:event/type :file/open-result :file-path other}})
       (is (= other (get-in (state/get-raw-state) [:project :current-file])) "the parked Open ran")
       (is (= [(abs other) (abs test-file)] (:projects (recent-file/read-file recent-path)))

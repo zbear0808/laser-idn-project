@@ -37,9 +37,6 @@
            [javafx.scene.input Clipboard TransferMode ClipboardContent DataFormat Dragboard MouseEvent DragEvent]
            [javafx.stage Window]))
 
-
-;; Payload
-
 (def ^:private payload-marker :laser-show/drag)
 
 (defn encode-drag-payload
@@ -78,7 +75,6 @@
 (defonce ^:private !formats (atom {}))
 
 (defn- data-format
-  "App-private DataFormat for a drag type, created once per type."
   ^DataFormat [drag-type]
   (or (get @!formats drag-type)
       (let [mime (str "application/x-laser-show-drag+" (subs (str drag-type) 1))
@@ -87,8 +83,6 @@
         fmt)))
 
 (defn- content-of
-  "ClipboardContent carrying the encoded payload under drag-type's private
-   format."
   ^ClipboardContent [drag-type encoded]
   (doto (ClipboardContent.)
     (.put (data-format drag-type) encoded)))
@@ -98,19 +92,12 @@
   ^ClipboardContent [drag-type payload]
   (content-of drag-type (encode-drag-payload drag-type payload)))
 
-
-;; The drag this app started, kept on the scene it started in
-
 (defn- active-drag
-  "The drag started in scene and not ended, {:source :drag-type :encoded
-   :detach!}, or nil."
   [^Scene scene]
   (when scene
     (.get (.getProperties scene) ::active-drag)))
 
 (defn- retire-drag!
-  "End entry, a drag of scene: out of the scene's slot while the slot still
-   holds it, its listeners removed (once, however often it is retired)."
   [^Scene scene entry]
   (when entry
     (let [props (.getProperties scene)]
@@ -119,10 +106,6 @@
     ((:detach! entry))))
 
 (defn- publish-drag!
-  "Make the drag source started the active one of scene, until retire-drag!
-   ends it: end-drag!, the scene's next start, or the listeners added here
-   for the drag's time, for source leaving scene and scene leaving or
-   hiding its window."
   [^Node source ^Scene scene drag-type encoded]
   (let [^Window window (.getWindow scene)
         !entry (volatile! nil)
@@ -154,8 +137,6 @@
         (throw e)))))
 
 (defn- open-dragboard!
-  "The platform's drag-and-drop from source, offering modes: its Dragboard.
-   A start's one native call."
   ^Dragboard [^Node source modes]
   (.startDragAndDrop source (into-array TransferMode modes)))
 
@@ -198,9 +179,6 @@
   (boolean (and db (.hasContent db (data-format drag-type)))))
 
 (defn- origin-drag
-  "The active drag of drag-type that origin (a drag event's gesture source)
-   started, while origin is in that scene and the scene in a showing
-   window; else nil."
   [origin drag-type]
   (when (instance? Node origin)
     (let [scene (.getScene ^Node origin)
@@ -231,10 +209,6 @@
                         :encoded
                         (parse-drag-payload drag-type valid?)))))))
 
-
-;; Drag Source Handlers
-
-
 (defn make-drag-detected-handler
   "Create a drag-detected handler function.
    
@@ -263,10 +237,6 @@
   []
   drag-done)
 
-
-;; Drag Target Handlers
-
-
 (defn make-drag-over-handler
   "Create a drag-over handler function.
    
@@ -279,7 +249,6 @@
     (when (has-payload? (.getDragboard e) drag-type)
       (.acceptTransferModes e (into-array TransferMode [TransferMode/MOVE])))
     (.consume e)))
-
 
 (defn make-drag-dropped-handler
   "Create a drag-dropped handler function.

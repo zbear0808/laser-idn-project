@@ -24,7 +24,6 @@
     (Files/copy (.toPath f) (.toPath target)
                 ^"[Ljava.nio.file.CopyOption;" (into-array [StandardCopyOption/REPLACE_EXISTING]))))
 
-
 (deftest usb-formats-test
   (is (= #{:pdb} (read/usb-formats pdb-stick)))
   (let [stick (fixture/temp-stick!)]
@@ -102,9 +101,6 @@
         (is (= x (read/with-analysis x (:id (first (:playlists x))))))))))
 
 (deftest readers-agree-on-fixture-test
-  ;; The OneLibrary fixture holds collection.xml's tracks (onelibrary-fixture),
-  ;; (its one untitled row is a deliberately bad one), so both readers must
-  ;; give the same titles, artists, BPM and length (±1 s)
   (let [stick (fixture/temp-stick!)]
     (try
       (let [by-title (fn [lib] (into {} (comp (filter :title) (map (juxt :title identity))) (vals (:tracks lib))))

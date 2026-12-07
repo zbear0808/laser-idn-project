@@ -38,9 +38,6 @@
     (ui/on-fx-thread #(some-> button .getTooltip .getText))))
 
 (defn- click-then-rest!
-  "Click selector, then rest the mouse on the status bar, so the button's own
-   tooltip doesn't come up over the window (ui/query looks in the top window
-   only)."
   [robot selector]
   (ui/click! robot selector)
   (ui/hover! robot "#status-bar"))
@@ -88,9 +85,6 @@
 
 (deftest toolbar-and-settings-follow-a-steady-link-tempo-test
   (let [robot (ui/robot)]
-    ;; start-test! never connects to a peer. Supply the service's status
-    ;; only. Not connected, the button offers to connect (not clicked here:
-    ;; no Carabiner is stood in for)
     (ui/assert-enabled! "#link-sync-btn")
     (is (= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
     (events/dispatch! {:event/type :timing/carabiner-connected :connected? true})
@@ -119,14 +113,10 @@
         (events/flush!)))))
 
 (deftest a-dropped-carabiner-connection-shows-disconnected-test
-  ;; Follow-up N5: Carabiner quits while Link is followed; the Link owner
-  ;; hears it (beat-carabiner's disconnection listener) and says so. Carabiner
-  ;; is stood in for: nothing reaches a daemon
   (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
       (let [robot (ui/robot)
             link #(get-in (state/get-raw-state) [:backend :link])]
-        ;; As app/start! asks for it
         (events/dispatch! {:event/type :timing/carabiner-auto-connect})
         (ui/assert-enabled! "#link-sync-btn")
         (click-then-rest! robot "#link-sync-btn")
@@ -156,8 +146,6 @@
           (is (= 2 (input-fixtures/carabiner-calls carabiner :connect))))))))
 
 (deftest the-toolbars-link-button-connects-carabiner-test
-  ;; Not connected (start-test! connects nothing), the toolbar's Link button
-  ;; connects, in one click. Carabiner is stood in for
   (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
       (let [robot (ui/robot)
@@ -176,7 +164,6 @@
       (let [robot (ui/robot)
             gate (promise)
             connect bc/connect]
-        ;; Carabiner slow to answer: an embedded one can take seconds to start
         (with-redefs [bc/connect (fn [] (deref gate 5000 nil) (connect))]
           (try
             (ui/click! robot "#settings-tab")
@@ -230,11 +217,6 @@
       (is (= 123.456 (bpm))))))
 
 (deftest tap-tempo-button-records-taps
-  ;; Every click records a tap: the clicks are more than 100 ms apart, as a
-  ;; faster one is a bounce, which changes nothing (and the wait below would
-  ;; never end). Whether taps add up depends on the gaps between them (a gap
-  ;; over 1.5 s starts a new series; timing-tap-tempo-test covers that with
-  ;; fixed times), and a slow CI machine can take that long between clicks.
   (let [robot (ui/robot)
         taps #(get-in (state/get-raw-state) [:timing :tap :taps])]
     (dotimes [_ 3]
@@ -247,10 +229,6 @@
       (is (every? #(<= 100 % 1500) (map - (rest kept) kept)) "kept taps are 100 ms to 1.5 s apart"))))
 
 (deftest tap-and-the-bpm-field-are-off-while-the-app-follows-links-tempo-test
-  ;; Following Link's tempo, the tempo and the beats are Link's: TAP and the
-  ;; BPM field are disabled, and a tap from a key or a mapped control
-  ;; changes nothing. As in toolbar-and-settings-follow-a-steady-link-tempo-
-  ;; test, only the service's status is supplied
   (let [robot (ui/robot)
         timing #(select-keys (:timing (state/get-raw-state)) [:bpm :tap])]
     (events/dispatch! {:event/type :timing/carabiner-connected :connected? true})
@@ -276,7 +254,6 @@
         (events/flush!)))))
 
 (deftest beat-indicator-moves-on-each-beat-test
-  ;; app/start-test! runs no show clock: tick it by hand, on a fake clock
   (let [t0 (System/nanoTime)
         tick! #(show-clock/tick! (+ t0 (* % 1000000)))
         active #(set (keep (fn [i] (when (ui/has-style-class? (str "#beat-square-" i) "beat-active") i))
@@ -288,25 +265,17 @@
       (ui/wait-for! #(= #{beat} (active)))
       (is (= #{beat} (active)) (str (/ ms 500.0) " beats at 120 BPM")))))
 
-
-;; The streaming status says what the outputs report, not that a drained
-;; lifecycle queue streams (reactivity plan 30)
-
 (defn- indicator-class
-  "The streaming indicator's colour: its status-indicator-* class."
   []
   (some #(when (ui/has-style-class? "#streaming-indicator" %) %)
         ["status-indicator-connected" "status-indicator-connecting" "status-indicator-disconnected"]))
 
 (defn- status-tooltip
-  "The streaming status label's tooltip text, nil without one."
   []
   (let [^Labeled label (ui/query "#streaming-status-label")]
     (ui/on-fx-thread #(some-> label .getTooltip .getText))))
 
 (deftest toolbar-follows-published-start-progress-test
-  ;; Reports as the output runtime publishes them (:output/status), with
-  ;; streaming on and no Stream click: no engine runs, nor the status thread
   (let [projector (fn [n host] {:name n :host host :enabled? true :zone-groups [:all]})
         starting {:state :starting}
         streams {:state :streaming :fps 59.8}
@@ -334,12 +303,6 @@
         (ui/assert-text! "#stream-btn" "Stop")
         (is (= tooltip (status-tooltip)) "the errors, by name; gone once none fails")))))
 
-
-;; Single keys after a click on the toolbar or the tab bar (keyboard plan 03,
-;; D6 A): the buttons and the trigger-mode combo are mouse-only, so a click
-;; leaves the focus where it was, and Space, R and Escape still reach the
-;; Transport menu's accelerators
-
 (defn- playing? [] (true? (get-in (state/get-raw-state) [:playback :playing?])))
 
 (defn- focus-owner []
@@ -350,7 +313,6 @@
     (ui/on-fx-thread #(when o (str (.getSimpleName (class o)) (some->> (.getId ^javafx.scene.Node o) (str "#")))))))
 
 (defn- space-toggles-play!
-  "Space plays, and Space again stops."
   [robot what]
   (testing (str "after " what ", Space plays and stops")
     (ui/press! robot KeyCode/SPACE)
@@ -418,8 +380,6 @@
       (is (instance? TextInputControl (focus-owner))))))
 
 (deftest escape-in-the-bpm-field-stops-the-show-test
-  ;; Escape is the panic key: Stop fires whatever has the focus, a text field
-  ;; too (keyboard plan 03 §7, 05 D10 A)
   (let [robot (ui/robot)]
     (ui/focus! robot "#bpm-input")
     (events/write-state! assoc-in [:playback :playing?] true)
@@ -428,9 +388,6 @@
     (is (= "TextField#bpm-input" (focus-desc)) "the focus stays in the field")))
 
 (deftest a-click-off-the-bpm-field-applies-it-test
-  ;; The buttons don't take the focus (D6 A), so a click on one would leave
-  ;; it in the field, with what was typed not applied and Space typing:
-  ;; a press on something that doesn't take the focus moves it off the field
   (let [robot (ui/robot)
         bpm #(get-in (state/get-raw-state) [:timing :bpm])]
     (doseq [[sel typed] [["#grid-tab" "128"] ["#perform-tab" "131"] ["#tap-tempo-btn" "126"]]]

@@ -21,63 +21,40 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight TextAlignment]))
 
-
-;; Constants
-
-
 (def ^:private handle-radius 8)
-(def ^:private handle-distance-ratio 0.70)  ; Handle at 70% of dial radius
-
-
-;; Angle Calculations
-
+(def ^:private handle-distance-ratio 0.70)
 
 (defn- mouse-to-angle
-  "Calculate angle from mouse position relative to center.
-   Returns angle in degrees, 0° at right, positive counter-clockwise."
   [mx my cx cy]
   (let [dx (- mx cx)
         dy (- my cy)
-        ;; atan2 gives angle from positive X axis, clockwise positive
-        ;; We want counter-clockwise positive, so negate dy
         radians (Math/atan2 (- dy) dx)
         degrees (Math/toDegrees radians)]
     degrees))
 
 (defn- angle-to-handle-pos
-  "Convert angle to handle position on canvas."
   [angle cx cy radius]
   (let [radians (Math/toRadians angle)
         handle-dist (* radius handle-distance-ratio)
-        ;; Positive angles counter-clockwise means negative dy
         hx (+ cx (* handle-dist (Math/cos radians)))
         hy (- cy (* handle-dist (Math/sin radians)))]
     [hx hy]))
 
 (defn- clamp-angle
-  "Clamp angle to -360 to 360 range."
   [angle]
   (u/clamp angle -360.0 360.0))
 
-
-;; Drawing Functions
-
-
 (defn- draw-background
-  "Draw the dark background."
   [^GraphicsContext gc width height]
   (.setFill gc Color/BLACK)
   (.fillRect gc 0 0 width height))
 
 (defn- draw-dial-circle
-  "Draw the main dial circle."
   [^GraphicsContext gc cx cy radius]
-  ;; Outer circle
   (.setStroke gc (Color/web "#404040"))
   (.setLineWidth gc 2.0)
   (.strokeOval gc (- cx radius) (- cy radius) (* 2 radius) (* 2 radius))
 
-  ;; Inner circle (slightly smaller)
   (let [inner-radius (* radius 0.95)]
     (.setStroke gc (Color/web "#303030"))
     (.setLineWidth gc 1.0)
@@ -85,9 +62,7 @@
                  (* 2 inner-radius) (* 2 inner-radius))))
 
 (defn- draw-angle-marks
-  "Draw tick marks and labels at major angles."
   [^GraphicsContext gc cx cy radius]
-  ;; Draw minor ticks every 15°
   (.setStroke gc (Color/web "#303030"))
   (.setLineWidth gc 1.0)
   (doseq [deg (range 0 360 15)]
@@ -101,7 +76,6 @@
             y2 (- cy (* outer-r (Math/sin radians)))]
         (.strokeLine gc x1 y1 x2 y2))))
 
-  ;; Draw major ticks every 30°
   (.setStroke gc (Color/web "#505050"))
   (.setLineWidth gc 1.5)
   (doseq [deg (range 0 360 30)]
@@ -114,29 +88,21 @@
           y2 (- cy (* outer-r (Math/sin radians)))]
       (.strokeLine gc x1 y1 x2 y2)))
 
-  ;; Draw cardinal direction labels (0°, 90°, 180°, 270°)
   (.setFill gc (Color/web "#808080"))
   (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
   (.setTextAlign gc TextAlignment/CENTER)
   (let [label-r (* radius 0.68)]
-    ;; 0° at right
     (.fillText gc "0°" (+ cx label-r) (+ cy 4))
-    ;; 90° at top
     (.fillText gc "90°" cx (- cy label-r -4))
-    ;; 180° at left
     (.fillText gc "180°" (- cx label-r) (+ cy 4))
-    ;; 270° at bottom
     (.fillText gc "270°" cx (+ cy label-r 4))))
 
 (defn- draw-angle-arc
-  "Draw an arc showing the current angle from 0°."
   [^GraphicsContext gc cx cy radius angle]
   (when-not (zero? angle)
     (let [arc-radius (* radius 0.35)
-          ;; JavaFX arc: startAngle is from positive X axis, counter-clockwise positive
-          ;; Our angle is also counter-clockwise positive, so they match
           start-angle 0
-          arc-extent angle]  ; Positive angle = counter-clockwise arc (same as handle)
+          arc-extent angle]
       (.setStroke gc (Color/web "#4A6FA5" 0.6))
       (.setLineWidth gc 3.0)
       (.strokeArc gc (- cx arc-radius) (- cy arc-radius)
@@ -145,7 +111,6 @@
                   javafx.scene.shape.ArcType/OPEN))))
 
 (defn- draw-center-point
-  "Draw the center origin point."
   [^GraphicsContext gc cx cy]
   (.setFill gc (Color/web "#606060"))
   (.fillOval gc (- cx 4) (- cy 4) 8 8)
@@ -154,48 +119,34 @@
   (.strokeOval gc (- cx 4) (- cy 4) 8 8))
 
 (defn- draw-handle-line
-  "Draw line from center to handle."
   [^GraphicsContext gc cx cy hx hy]
   (.setStroke gc (Color/web "#4A6FA5"))
   (.setLineWidth gc 2.0)
   (.strokeLine gc cx cy hx hy))
 
 (defn- draw-handle
-  "Draw the draggable handle."
   [^GraphicsContext gc hx hy hover? dragging?]
   (let [radius (if (or hover? dragging?) (+ handle-radius 2) handle-radius)
         color (if dragging? "#6A9FD5" "#4CAF50")]
-    ;; Outer glow when hovering
     (when (or hover? dragging?)
       (.setFill gc (Color/web color 0.3))
       (.fillOval gc (- hx radius 3) (- hy radius 3)
                  (* 2 (+ radius 3)) (* 2 (+ radius 3))))
-    ;; Handle fill
     (.setFill gc (Color/web color))
     (.fillOval gc (- hx radius) (- hy radius)
                (* 2 radius) (* 2 radius))
-    ;; Handle border
     (.setStroke gc (Color/web "#FFFFFF" 0.8))
     (.setLineWidth gc 1.5)
     (.strokeOval gc (- hx radius) (- hy radius)
                  (* 2 radius) (* 2 radius))))
 
-
-;; Hit Testing
-
-
 (defn- hit-handle?
-  "Check if mouse position is over the handle."
   [mx my hx hy]
   (let [threshold (+ handle-radius 5)
         dx (- mx hx)
         dy (- my hy)
         dist (Math/sqrt (+ (* dx dx) (* dy dy)))]
     (< dist threshold)))
-
-
-;; Main Canvas Component
-
 
 (defn rotate-canvas
   "Circular dial canvas for rotation angle editing.

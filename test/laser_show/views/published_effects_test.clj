@@ -7,8 +7,6 @@
    whose state has the registries published, as app/start! publishes them."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
-            ;; The effects the fixtures use, registered as the app's frame
-            ;; service registers them
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
@@ -29,15 +27,11 @@
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Labeled MenuButton MenuItem ScrollPane SplitPane]))
 
-
 (defn- published
-  "s after :registries/published, the registries as they are now."
   [s]
   (:state (handlers/handle-event (assoc (registries/published-event) :state s))))
 
 (defn- nodes
-  "node and every node under it, with what a skin would put under a scroll
-   pane, a split pane and a label: mounted without a scene, they have none."
   [^Node node]
   (cons node
         (concat (when (instance? ScrollPane node) (some-> ^ScrollPane node .getContent nodes))
@@ -46,9 +40,6 @@
                 (when (instance? Parent node) (mapcat nodes (.getChildrenUnmodifiable ^Parent node))))))
 
 (defn- shown
-  "What root shows: {:texts every label's and button's text, :rows its list
-   rows' names (.chain-item-name), :by-id {id text} of its labels and
-   buttons with an id, a menu button's its items' texts}."
   [root]
   (let [ns (nodes root)
         text #(when (instance? Labeled %) (.getText ^Labeled %))]
@@ -62,9 +53,6 @@
                   ns)}))
 
 (defn- before-and-after
-  "What desc shows mounted on state, the registries published, then after
-   effect-id is re-registered named new-name (its id and parameters the
-   same) and the registries published again. The effect as it was after."
   [state desc effect-id new-name]
   (let [registered (effects/get-effect effect-id)]
     (try
@@ -76,10 +64,6 @@
       (finally
         (effects/register-effect! registered)))))
 
-
-;; Fixtures
-
-
 (defn- scale [id]
   {:id id :type :effect :effect-id :scale :enabled? true :params (effects/get-default-params :scale)})
 
@@ -90,10 +74,7 @@
   {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
    :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
-
 (defn- headers
-  "Which of the parameter editor headers in names each of shown's results
-   shows."
   [results names]
   (mapv #(into #{} (filter (:texts %)) names) results))
 

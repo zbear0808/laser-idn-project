@@ -36,9 +36,6 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]))
 
-
-;; Enabled, excluded, the stored groups
-
 (defn enabled?
   "The engines' rule: a missing :enabled? counts as on."
   [p]
@@ -78,10 +75,6 @@
   (cond->> (custom-refs output)
     (not (excluded? output)) (into [:all])))
 
-
-;; Targets and frame keys (spec 01 §1): routing.targets' (zones plan Z4),
-;; named here too, so Z3's callers read them where they did
-
 (def ^{:arglists '([t])
        :doc "routing.targets/normalize-target: a target in normal form."}
   normalize-target
@@ -96,9 +89,6 @@
        :doc "routing.targets/zone-index: a zone ref's index (:zone/a 0), nil for any other ref."}
   zone-index
   targets/zone-index)
-
-
-;; Display data for the derived refs
 
 (def group-defs
   "Names, colours and descriptions of All and the automatic groups. Each
@@ -144,12 +134,7 @@
                (when-let [id (laser-of ref)] (contains? (:projectors state) id))
                (contains? (:zone-groups state) ref))))
 
-
-;; Stable identity
-
 (defn- usable-unit-id
-  "The unit id as upper-case bytes with single spaces, or nil when it can't
-   tell devices apart: nil, blank, or every byte 00 (or every byte FF)."
   [unit-id]
   (when (string? unit-id)
     (let [tokens (remove str/blank? (str/split (str/upper-case unit-id) #"\s+"))]
@@ -206,11 +191,7 @@
        :device (str "Device " s " · output " o)
        (str "IP " v " · output " s " (the device sends no unit id" why ")")))))
 
-
-;; The order
-
 (defn- ipv4
-  "The four numbers of an IPv4 address, or nil."
   [host]
   (when (string? host)
     (when-let [[_ & parts] (re-matches #"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})" (str/trim host))]
@@ -246,9 +227,6 @@
           (comp (remove (comp placed? key))
                 (map key))
           (sort-by (fn [[id p]] (placement-key id p)) projectors))))
-
-
-;; The rig's inputs and the groups folded from them
 
 (def middle-policies #{:split :both :left :right :none})
 
@@ -292,7 +270,6 @@
 (defn- whole [id] [id nil nil])
 
 (defn- fold
-  "Spec 01 §3: Left, Right, Center, Odd and Even of E."
   [e middle]
   (let [n (count e)
         odd (into [] (comp (take-nth 2) (map whole)) e)
@@ -351,11 +328,7 @@
         (assoc :all (mapv whole (e-order inputs)))
         (into (map (fn [g] [g (members g)])) custom))))
 
-
-;; The routing each tick carries (zones plan Z3, spec 01 §5)
-
 (def ^:private min-box
-  "A safe box narrower or lower than this has no halves (05 S-9)."
   0.05)
 
 (defn region-fits
@@ -398,17 +371,12 @@
    :map map-id})
 
 (defn- halves
-  "region-fits of a projector's safety limit as safety/normalize reads it,
-   or nil when it can't be read: that laser draws no halves, and the safety
-   stage sends it dark (D-29)."
   [p w]
   (try
     (region-fits (:limit (safety/normalize (:safety p))) w)
     (catch Exception _ nil)))
 
 (defn- decimate-of
-  "points/chain-decimate of a laser's calibration chain, or nil when the
-   chain can't be read: the cue warnings count its cues as they are."
   [projector-effects id]
   (try
     (points/chain-decimate (get-in projector-effects [id :items]))
@@ -426,10 +394,6 @@
     (vec (:lanes m))))
 
 (defonce ^:private !each-laser
-  ;; {:projectors :rig :lanes}: the last Each laser lanes computed, for the
-  ;; identity of [:projectors] and [:rig], all E reads, as !refs keeps the
-  ;; refs: a vibe's press reads them for every zone of every cue it checks.
-  ;; The engine threads and the UI share it; a race only recomputes.
   (atom nil))
 
 (defn each-laser-lanes
@@ -541,12 +505,7 @@
     (let [r (routing inputs)]
       [{:inputs inputs :routing r} r])))
 
-
-;; The refs that reach a projector, for the vibes' audience rule (refs-reaching):
-;; no engine reads them, since the engines compose from the tick's routing
-
 (defn- compute-refs
-  "{projector-id [ref …]} of every enabled projector, in join order."
   [state]
   (let [inputs (rig-inputs state)
         groups (auto-groups inputs)
@@ -561,9 +520,6 @@
           (:order inputs))))
 
 (defonce ^:private !refs
-  ;; {:projectors :rig :refs}: the last computed, for the identity of
-  ;; [:projectors] and [:rig]. The engine threads and the UI share it; a race
-  ;; only recomputes.
   (atom nil))
 
 (defn refs-for
@@ -600,9 +556,6 @@
         (mapcat (fn [[id p]] (when (pred p) (reaching state id))))
         (:projectors state)))
 
-
-;; What the pickers list
-
 (defn target-groups
   "Everything a cue can be sent to, in the pickers' order: All; Left, Right,
    Center, Odd, Even; each laser's own group, in rig order (\"(off)\" while
@@ -627,10 +580,6 @@
                     (map (fn [[id g]] (assoc g :id id :kind :custom)))
                     (sort-by (fn [g] [(str/lower-case (str (:name g))) (name (:id g))])))]
     (vec (concat derived lasers custom))))
-
-
-;; How each laser is in a group (the rows under the cards, and the Zone
-;; Groups tab)
 
 (defn- entry-mark [[_ region]]
   (case region :L :left-half :R :right-half :whole))
@@ -680,12 +629,7 @@
                           :cells (ref-marks inputs groups (:id row))))
                  rows)}))
 
-
-;; The scan's matching (04 §4)
-
 (defn- id-safe
-  "text with every character outside [A-Za-z0-9-] made -, so a keyword made
-   of it reads back as EDN."
   [text]
   (str/replace (str text) #"[^A-Za-z0-9-]" "-"))
 
@@ -741,8 +685,6 @@
   [:host (:host p) (output-number (:service-id p))])
 
 (defn- own-id
-  "A projector's identity when it has none stored: the one stable-id gives
-   for IDN, else its manual-stable-id (another driver's has no host)."
   [id p]
   (if (idn? p) (stable-id p) (manual-stable-id (:driver p) id)))
 
@@ -787,8 +729,6 @@
          (str/join ", " (map #(projector-name {:projectors projectors} %) moved)) ".")))
 
 (defn- match-driver-output
-  "Match a driver's validated output by its stable identity. Only its
-   connection config can move; an unknown output reserves a new rig id."
   [projectors by-sid acc [{:keys [driver device-key] :as d} {:keys [output-id driver-config] :as o}]]
   (let [sid [:device driver device-key output-id]]
     (if-let [id (get by-sid sid)]

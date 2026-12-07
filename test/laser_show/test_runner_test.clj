@@ -8,8 +8,8 @@
            [ch.qos.logback.core.read CyclicBufferAppender]
            [java.io File]))
 
-(defn- quick-sample "A var for quiet-report to be told about." [])
-(defn- quick-sample-2 "Another." [])
+(defn- quick-sample [])
+(defn- quick-sample-2 [])
 
 (deftest tests-run-with-strict-events-test
   (is (Boolean/getBoolean strict/property)
@@ -47,8 +47,6 @@
 (def ^:private samples-dir "test/laser_show/runner_samples")
 
 (defn- run-samples
-  "Runs execute on the sample tests with options; [exit-code output], the
-   output with clojure.test's report in it."
   [options]
   (let [exit (volatile! nil)
         out (with-out-str
@@ -134,8 +132,6 @@
     (is (and machine (< machine (str/index-of out "Ran 1 test"))) out)))
 
 (deftest an-error-outside-a-test-prints-its-warnings-test
-  ;; ui-test.fixtures/skip-unmounted throws at :begin-test-var before it
-  ;; reaches quiet-report, then reports the mount's error with no test open
   (let [buffer (doto (CyclicBufferAppender.) (.setMaxSize 20) (.start))
         logger (.getLogger (LoggerContext.) "laser-show.sample")
         warn! (fn [msg] (.doAppend buffer (LoggingEvent. "x" logger Level/WARN msg nil nil)))

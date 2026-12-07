@@ -42,21 +42,13 @@
            [javafx.scene.input MouseEvent]
            [javafx.scene.layout Region]))
 
-
-;; What the text fields take (they commit on Enter or focus loss)
-
-
 (defn- parse-port
-  "The port typed into the Port field, or nil unless it is 1-65535."
   [text]
   (let [port (parse-long (str/trim text))]
     (when (and port (<= 1 port 65535))
       port)))
 
 (defn- parse-scan-rate
-  "Points per second typed into the Scan rate field: digits, with spaces or
-   commas between them if you like (\"25 000\", \"25,000\"), or thousands with
-   a k (\"25k\", \"27.5k\"). nil for anything else."
   [text]
   (let [t (str/lower-case (str/trim text))]
     (if-let [[_ thousands] (re-matches #"(\d+(?:\.\d+)?)\s*k" t)]
@@ -64,12 +56,7 @@
       (when (re-matches #"\d[\d ,]*" t)
         (parse-long (str/replace t #"[ ,]" ""))))))
 
-
-;; Projector Configuration Panel
-
-
 (defn- field-label
-  "A label in the settings' grid, at grid row row."
   [row text]
   {:fx/type :label
    :fx/key [:label row]
@@ -80,8 +67,6 @@
    :style-class ["label-secondary"]})
 
 (defn- idn-cells
-  "An IDN projector's Host and Port, which apply on Enter or focus loss, on
-   grid rows row and row + 2."
   [row {:keys [id host port]}]
   [(field-label row "Host:")
    {:fx/type commit-field/commit-field
@@ -112,8 +97,6 @@
                     :updates {:port new-port}}))}])
 
 (defn- humanise-key
-  "A settings key as a label: :max-packet-bytes → \"Max packet bytes\",
-   :fast? → \"Fast\", :acme/serial → \"Serial\"."
   [k]
   (let [s (-> (if (keyword? k) (name k) (str k))
               (str/replace #"\?$" "")
@@ -127,14 +110,10 @@
     :else (pr-str v)))
 
 (defn- kept-settings-lines
-  "A driver that isn't installed: its kept :driver-config as read-only
-   \"Serial: NV-00123\" lines, in the config's order."
   [config]
   (mapv (fn [[k v]] (str (humanise-key k) ": " (setting-value-text v))) config))
 
 (defn- missing-driver-cells
-  "For a driver that isn't installed, why, and its settings as they are
-   kept, read only (OD-10), across the grid from row row."
   [row driver config]
   [{:fx/type :label
     :fx/key :driver-missing
@@ -160,10 +139,6 @@
     :style-class ["label-secondary"]}])
 
 (defn- connection-cells
-  "The driver's settings from grid row row: IDN's Host and Port, another
-   driver's fields (views/components/driver_fields, each one
-   :projectors/update-driver-config), or for one that isn't installed
-   missing-driver-cells."
   [row projector {:keys [idn? installed? driver fields config]}]
   (cond
     idn? (idn-cells row projector)
@@ -177,11 +152,6 @@
     :else (missing-driver-cells row driver config)))
 
 (defn- runs-at-note
-  "What a projector whose stored scan rate it doesn't run at runs at
-   (scan-rate/of-projector, as its engine and routing do: one above its
-   driver's maximum, or outside the core's 1,000–100,000; one under the
-   driver's minimum runs as stored, decision 32), after the field, which
-   shows the stored rate that typing replaces; why in its tooltip (04 #3)."
   [descriptor runs-at]
   {:fx/type :label
    :id "projector-scan-rate-runs-at"
@@ -195,13 +165,6 @@
    :style-class ["label-warning"]})
 
 (defn- projector-basic-settings
-  "Basic projector settings, their labels and fields in one grid (two grid
-   rows each, as driver-fields/grid-cells, whose second is a field's
-   problem): name, its output driver (read only: it is set when the
-   projector is added, OD-11) and the driver's settings (IDN's host and
-   port, or another driver's fields), scan rate (an edit kept in the
-   driver's range; what it runs at when that isn't the stored rate:
-   runs-at-note), service info."
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
@@ -215,8 +178,6 @@
      :hgap 8
      :vgap 4
      :children (-> [(field-label 0 "Name:")
-                    ;; Each keystroke renames it; once typing stops, a name
-                    ;; the app refused (the show lock) is put back
                     {:fx/type applied-value/applied-control
                      :fx/key :name
                      :grid-pane/row 0
@@ -231,7 +192,6 @@
                             :id "projector-name-field"
                             :pref-width 200
                             :style-class ["text-field-dark"]}}
-                    ;; Its driver: fixed when it was added
                     (field-label 2 "Type:")
                     {:fx/type :label
                      :fx/key :type
@@ -245,7 +205,6 @@
                                :max-width 320}
                      :style-class ["label-bold"]}]
                    (into (connection-cells 4 projector info))
-                   ;; Scan rate: sets how long each frame takes to draw
                    (conj (field-label rate-row "Scan rate:")
                          {:fx/type :h-box
                           :fx/key :scan-rate
@@ -268,7 +227,6 @@
                                               :style-class ["label-secondary"]}]
                                       (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
                                       (conj (runs-at-note descriptor runs-at)))})
-                   ;; Service info (if multi-output device)
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (field-label output-row "Output:")
                            {:fx/type :label
@@ -279,16 +237,7 @@
                                        (when service-name (str " - " service-name)))
                             :style (str "-fx-text-fill: " (css/selection-bg) "; -fx-font-size: 11;")})))}))
 
-
-;; The rig: identity, tags and Exclude from All (plans/2026-11-19-zones/04 §7)
-
-
 (defn- projector-rig-settings
-  "How the rig knows the selected projector (its identity), its tags
-   (Graphics; Scans the audience, which vibes read) and Exclude from All,
-   with an offer to exclude an audience laser that's still in All (Q-Z2-2:
-   nothing happens by itself). A box shows what applies after a refused
-   click too (applied-value)."
   [{:keys [projector]}]
   (let [{:keys [id tags]} projector
         tags (set tags)
@@ -349,19 +298,11 @@
                                          :wrap-text true
                                          :max-width 320}}}))}))
 
-
-;; The fit guard (plans/2026-11-19-zones/05 §7)
-
-
 (defn- parse-whole
-  "A whole number typed into a field, or nil."
   [text]
   (parse-long (str/trim (str text))))
 
 (defn- fit-number-field
-  "A Fit guard number field: shows stored (in the field's units), commits a
-   whole number clamped to lo-hi as (to-value n), or puts the stored one back
-   when that changes nothing."
   [{:keys [id projector-id fit-key stored lo hi to-value disable]}]
   {:fx/type commit-field/commit-field
    :id id
@@ -376,9 +317,6 @@
                        :key fit-key :value (to-value n)}))))})
 
 (defn- fit-guard-section
-  "FIT GUARD: the selected projector's minimum fps, and what it may do below
-   it: draw fewer points (never below a floor), then dim (never below a
-   floor). Each control is one :projectors/set-fit, one undo step."
   [{:keys [projector]}]
   (let [{:keys [id]} projector
         {:keys [min-fps reduce-points? point-floor dim? dim-floor]} (fit-guard/settings (:fit projector))
@@ -427,30 +365,11 @@
                  :min-height :use-pref-size
                  :style-class ["label-hint"]}]}))
 
-
-;; Calibration effect helpers
-
-
 (defn- calibration-effect-label
-  "A projector chain item's label, from labels ({effect-id name} of the
-   calibration effects): its effect's name, or \"Unknown Effect\"."
   [labels item]
   (get labels (:effect-id item) "Unknown Effect"))
 
-
-;; Effect Parameter Editors
-;; Uses shared param-controls with projector-specific event templates
-
-
 (defn- projector-effect-address
-  "The effect of projector-id's calibration chain that the editor's events
-   edit: the projector (the :projector-effects chain's :entity-key) and the
-   effect by its id (:effect-instance-id), which the pipeline finds where
-   it is when an event is handled (chain-helpers/
-   wrap-effect-instance-target), so a reorder or a delete queued ahead of an
-   edit can't move it onto another effect, and one for an effect or a
-   projector that is gone does nothing (follow-up N15). :effect-path is
-   where the editor shows it."
   [projector-id effect-path effect]
   {:domain :projector-effects
    :entity-key projector-id
@@ -458,20 +377,11 @@
    :effect-instance-id (:id effect)})
 
 (defn- make-projector-param-events
-  "Event templates for a projector effect's parameters: the :chain/* param
-   events, as the curves and corner pin editors use, for the effect at
-   address (projector-effect-address).
-   Returns map with :on-change-event and :on-text-event."
   [address]
   {:on-change-event (assoc address :event/type :chain/update-param)
    :on-text-event (assoc address :event/type :chain/update-param-from-text)})
 
 (defn- standard-effect-params-editor
-  "Generic parameter editor using effect registry parameters.
-   
-   Uses param-controls-list to render all parameters from the effect definition.
-   This replaces individual effect-specific editors like rgb-calibration-editor,
-   gamma-correction-editor, axis-flip-editor, and rotation-offset-editor."
   [{:keys [address effect-def params]}]
   (let [{:keys [on-change-event on-text-event]} (make-projector-param-events address)
         params-map (param-controls/params-vector->map (:parameters effect-def []))]
@@ -482,16 +392,6 @@
      :on-text-event on-text-event}))
 
 (defn- effect-parameter-editor
-  "Renders the appropriate editor for a selected effect.
-   Checks for custom ui-hints renderer, falls back to generic params editor.
-   Its definition as published (subs/effect-descriptor). Each of its events
-   names the effect by its id (projector-effect-address).
-   
-   Props:
-   - :projector-id - ID of the projector
-   - :effect-path - The effect's full path in the chain ([1], or [2 :items 0] inside a group)
-   - :effect - The effect map
-   - :ui-state - UI state for this projector (from projector-effect-ui-state sub)"
   [{:keys [fx/context projector-id effect-path effect ui-state]}]
   (let [{:keys [effect-id params]} effect
         effect-def (when effect-id (fx/sub-ctx context subs/effect-descriptor effect-id))
@@ -510,15 +410,12 @@
                    :style-class ["label-bold"]
                    :style "-fx-font-size: 11;"}
                   (cond
-                   ;; Check for custom renderer in ui-hints: rgb-curves
                    (= :rgb-curves renderer-type)
                    {:fx/type custom-renderers/rgb-curves-visual-editor
                     :current-params params
                     :event-template (assoc address :event/type :chain/update-curve-point)
                     :dialog-data ui-state}
                   
-                  ;; Check for custom renderer in ui-hints: corner-pin-2d
-                  ;; Uses standard chain events - same as all other effect param editors
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
                    :params params
@@ -532,16 +429,12 @@
                    :fx-key [:projector projector-id effect-path]
                    :hint-text "Drag corners to adjust output geometry"}
                   
-                  ;; Default: use generic param-controls-list based on effect registry
-                  ;; This replaces individual editors like rgb-calibration-editor,
-                  ;; gamma-correction-editor, axis-flip-editor, rotation-offset-editor
                   effect-def
                   {:fx/type standard-effect-params-editor
                    :address address
                    :effect-def effect-def
                    :params params}
                   
-                  ;; No effect definition found
                   :else
                   {:fx/type :label
                    :text "Unknown effect - no parameters available"
@@ -549,32 +442,19 @@
                  (transform-advanced/control effect-def effect address)])}))
 
 (defn- projector-effects-sidebar
-  "Effect chain sidebar using list-editor with built-in keyboard handling.
-   It reads the chain through the context cljfx gives it, and its list
-   editor gets one of its own the same way.
-   Props:
-   - :projector-id - ID of the projector"
   [{:keys [fx/context projector-id]}]
-  (let [;; Read effects from chains domain, not from projector config
-        effects (fx/sub-ctx context subs/projector-effect-chain projector-id)]
+  (let [effects (fx/sub-ctx context subs/projector-effect-chain projector-id)]
     {:fx/type list/list-editor
      :items (or effects [])
      :component-id [:projector-effects projector-id]
      :items-path [:chains :projector-effects projector-id :items]
-     ;; Each effect's name, as the calibration effects were published, as
-     ;; data with a top-level function: equal from render to render
      :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]
      :on-change-event :chain/set-items
-     ;; Copied and pasted as effects, from its component id
-     ;; (state.clipboard/list-type): its Paste button and ⌘V agree
      :on-change-params {:domain :projector-effects :entity-key projector-id}
      :header-label "EFFECTS"
      :empty-text "No calibration effects\nAdd from menu above"}))
 
 (defn- projector-add-effect-menu
-  "Menu button for adding calibration effects to a projector, each with its
-   defaults, as the calibration effects were published
-   (subs/calibration-effects)."
   [{:keys [fx/context projector-id]}]
   (let [calibration-effects (fx/sub-ctx context subs/calibration-effects)
         menu-items (vec (for [effect-def calibration-effects]
@@ -595,11 +475,6 @@
      :items menu-items}))
 
 (defn- calibration-controls
-  "The TEST PATTERN section for the selected projector: show or hide its test
-   pattern (a grid through its calibration and its safety outline, zones plan
-   Z1), Identify (a 3 s flash), and the pattern's brightness. A short note
-   says why Identify is off, or why the pattern can't be seen (a disabled
-   button shows no tooltip)."
   [{:keys [fx/context projector-id]}]
   (let [calibrating-id (fx/sub-ctx context subs/calibrating-projector-id)
         calibrating? (= calibrating-id projector-id)
@@ -612,8 +487,6 @@
                              (:name projector))
                            (name projector-id))
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
-        ;; One reason at a time: with the pattern on and streaming off, the
-        ;; pattern's note says it for Identify too
         notes (cond
                 (and (not streaming?) calibrating?)
                 [(note "projector-pattern-note" "Not streaming: turn on Stream to see it on the laser")]
@@ -675,9 +548,6 @@
                                  :style "-fx-text-fill: #808080; -fx-font-size: 10;"}]}])))}))
 
 (defn- inspector-column
-  "One of the inspector's columns, in a scroll pane of its own: each one
-   scrolls by itself. width fixes it (its vertical scroll bar inside), or
-   it takes the rest with :h-box/hgrow on its description."
   [{:keys [id width spacing children]}]
   (cond-> {:fx/type :scroll-pane
            :id id
@@ -693,27 +563,17 @@
     width (assoc :min-width width :pref-width width :max-width width)))
 
 (defn- projector-config-panel
-  "The inspector: the selected card's settings, its test pattern and
-   calibration chain, and its safety zone, below the rig strip, in three
-   columns that each scroll by themselves. Uses the self-contained effect
-   chain sidebar with callbacks."
   [{:keys [fx/context]}]
   (let [projector (fx/sub-ctx context subs/active-projector)
         projector-id (:id projector)
-        ;; Get UI state from list-ui domain (where list/list-editor stores selection)
-        ;; Component ID must match what's used in projector-effects-sidebar
         list-component-id (when projector-id [:projector-effects projector-id])
         list-ui-state (when list-component-id
                         (fx/sub-ctx context subs/list-ui-state list-component-id))
         selected-ids (:selected-ids list-ui-state #{})
-        ;; Also get projector-effect-ui-state for UI modes (active curve channel, etc.)
-        ;; This is separate from selection state and used by effect parameter editors
         effect-ui-state (when projector-id
                           (fx/sub-ctx context subs/projector-effect-ui-state projector-id))
-        ;; Read effects from chains domain
         effects (when projector-id
                   (fx/sub-ctx context subs/projector-effect-chain projector-id))
-        ;; Get selected effect for parameter editor (first selected if single select)
         first-selected-id (when (= 1 (count selected-ids))
                             (first selected-ids))
         selected-effect-path (when first-selected-id
@@ -724,10 +584,8 @@
       {:fx/type :h-box
        :min-height 80
        :style (str "-fx-background-color: " (css/bg-primary) ";")
-       :children [;; Left: the projector's own settings
-                  {:fx/type inspector-column
+       :children [{:fx/type inspector-column
                    :id "projector-column-left"
-                   ;; FIT GUARD's rows need 314 px, beside the padding and a scroll bar
                    :width 348
                    :spacing 8
                    :children [{:fx/type :label
@@ -742,7 +600,6 @@
                               {:fx/type :separator}
                               {:fx/type fit-guard-section
                                :projector projector}]}
-                  ;; Middle: its test pattern, its calibration chain, and Remove...
                   {:fx/type inspector-column
                    :id "projector-column-middle"
                    :width 316
@@ -759,8 +616,6 @@
                                           {:fx/type projector-add-effect-menu
                                            :projector-id projector-id}]}
                               {:fx/type projector-effects-sidebar
-                               ;; A fresh list per projector. Not a stale-closure fix: the list
-                               ;; editor reads its target from :user-data when input comes (list.clj)
                                :fx/key projector-id
                                :projector-id projector-id}
                               {:fx/type :separator}
@@ -772,7 +627,6 @@
                                          :text "Remove this projector and its calibration"}
                                :on-action {:event/type :projectors/request-remove
                                            :projector-id projector-id}}]}
-                  ;; Right: the selected effect's editor, and the safety zone (zones plan Z1)
                   {:fx/type inspector-column
                    :id "projector-column-right"
                    :h-box/hgrow :always
@@ -787,7 +641,6 @@
                                    :ui-state effect-ui-state}])
                                [{:fx/type safety-editor/safety-section
                                  :projector-id projector-id}]))}]}
-      ;; No projector selected
       {:fx/type :v-box
        :min-height 80
        :padding 16
@@ -796,26 +649,10 @@
                    :text "Click a card to set it up"
                    :style "-fx-text-fill: #606060; -fx-font-style: italic;"}]})))
 
-
-;; The divider between the strip and the inspector
-
-
 (def ^:private inspector-room
-  "The height the inspector gets before the strip grows past its cards,
-   while a card is selected and the divider hasn't been moved: its right
-   column down to SAFETY ZONE's Copy to… row, with one blocked area: the
-   canvas, and 170 px for the column's padding, the section's title, rows
-   and buttons."
   (+ safety-editor/canvas-size 170.0))
 
 (defn- default-divider
-  "Where split's divider goes while it hasn't been moved, as a position
-   (0-1). With a card selected (:card-selected? in split's :user-data) the
-   inspector gets inspector-room and the strip the rest; with none, the
-   inspector is one line, so it gets its min height and the strip the
-   rest. Either way the strip is no shorter than its cards and no taller
-   than all its rows (the strip's min and max height, which the split pane
-   keeps to). nil before split has a height."
   [^SplitPane split]
   (let [[^Region strip ^Region inspector] (.getItems split)
         thick (or (some-> ^Node (.lookup split ".split-pane-divider") (.prefWidth -1)) 6.0)
@@ -826,28 +663,19 @@
                (.minHeight inspector -1.0))]
     (when (and strip (pos? size))
       (let [strip-height (max (.getMinHeight strip) (min (.getMaxHeight strip) (- size thick room)))]
-        ;; a position is where the divider's middle goes
         (/ (+ strip-height (/ thick 2.0)) size)))))
 
 (defn- moved?
-  "Has the user moved split's divider?"
   [^SplitPane split]
   (true? (.get (.getProperties split) ::moved)))
 
 (defn- follow-default-divider!
-  "Until split's divider is moved, put it at default-divider whenever
-   split's height changes: when it is first laid out, and as the window is
-   resized; whenever the strip's min or max height does, as its cards grow
-   a line or lose one (rig-strip/fit-to-cards!); and when a card is
-   selected or none is (split's :user-data, kept in its properties)."
   [^SplitPane split]
   (let [follow! (fn []
                   (when-not (moved? split)
                     (when-let [position (default-divider split)]
                       (.setDividerPositions split (double-array [position])))))
         on-height (reify ChangeListener (changed [_ _ _ _] (follow!)))
-        ;; the strip's sizes change while it is laid out, where the split
-        ;; pane would put its divider back: after that pass
         on-strip (reify ChangeListener (changed [_ _ _ _] (Platform/runLater follow!)))
         on-user-data (reify MapChangeListener (onChanged [_ _] (follow!)))]
     (.addListener (.heightProperty split) on-height)
@@ -857,7 +685,6 @@
       (.addListener (.maxHeightProperty strip) on-strip))))
 
 (defn- on-divider?
-  "Is node one of split's dividers, or inside one?"
   [split node]
   (loop [n node]
     (cond
@@ -866,11 +693,6 @@
       :else (recur (.getParent ^Node n)))))
 
 (defn- remember-divider
-  "The split pane's event filter: the mouse letting go of the divider (it
-   gets the release of the press that dragged it) is the user moving it, so
-   it stays there, [:rig-ui :divider], and no longer follows the default. A
-   layout pass that moves it, as a resize does, remembers nothing (as
-   views/root.clj remember-split does for the preview's divider)."
   [^Event e]
   (when (= MouseEvent/MOUSE_RELEASED (.getEventType e))
     (let [^SplitPane split (.getSource e)]
@@ -879,13 +701,7 @@
         (events/dispatch! {:event/type :rig/set-divider
                            :position (first (.getDividerPositions split))})))))
 
-
-;; Main Tab
-
-
 (defn- card-selected?
-  "Is a card selected (subs/active-projector)? A boolean, so the tab renders
-   again only when it flips."
   [context]
   (some? (fx/sub-ctx context subs/active-projector)))
 
@@ -912,12 +728,10 @@
                              :id "projectors-subtitle"
                              :text "Put your lasers in order, left to right. The groups follow the order."
                              :style "-fx-text-fill: #808080; -fx-font-size: 11;"}]}
-                ;; The rig file: saved, saving, or why not (zones plan ZR)
                 {:fx/type rig-file-status/rig-file-status}
                 {:fx/type rig-strip/rig-header}
                 {:fx/type fx/ext-on-instance-lifecycle
                  :v-box/vgrow :always
-                 ;; Moved before this split pane was made: it takes the position instead
                  :on-created (fn [split] (when-not divider (follow-default-divider! split)))
                  :desc (cond-> {:fx/type :split-pane
                                 :id "projectors-split"

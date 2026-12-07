@@ -108,13 +108,7 @@
           (input-mapper/stop-mapper!)
           (input-mapper/set-dispatch-fn! nil))))))
 
-
-;; The faders: the macro map ([:config :input :macro-map])
-
 (defn- with-macro-map
-  "(f sent) with the mapper started on app state whose macro map is m (none
-   at all for ::none, as in a project saved before it), the store empty
-   before and after; sent holds what the mapper dispatches to the app."
   [m f]
   (state/init-state! (cond-> (domains/build-initial-state)
                        (= ::none m) (update-in [:config :input] dissoc :macro-map)
@@ -131,7 +125,6 @@
         (store/clear-continuous-values!)))))
 
 (defn- cc
-  "A MIDI CC as the device delivers it: midi-clj's message, through midi/midi-msg->event."
   [channel control value-127]
   (midi/midi-msg->event (fixtures/control-change channel control value-127)))
 
@@ -217,13 +210,7 @@
     (is (= [[:gamepad 1 :right-x]] (input-mapper/store-keys (first (gamepad/diff-controller-states {} {1 {:buttons {} :axes {:right-x 0.9}}}))))
         "a gamepad's axis")))
 
-
-;; All Notes Off and All Sound Off (plans/2026-11-18-vibe-mode/07@f4139d43 §7,
-;; invariant 4): a controller's way to say every key is up
-
 (defn- with-held-roles
-  "(f) with the mapper on app state where a key (note 36) holds HIT and a
-   pad holds ACCENT, every event run through the real handlers."
   [f]
   (state/init-state! (-> (domains/build-initial-state)
                          (starter/apply-starter-cue-chains)
@@ -270,13 +257,7 @@
         (router/dispatch! (input :control-change :source :osc :control 123 :value 0.0))
         (is (= #{:hit :accent} (set (keys (held)))))))))
 
-;; ... and what each MIDI key holds is over (reactivity follow-up B5): the
-;; keys' note-offs may never come, so a key's next press plays again
-
 (defn- with-held-keys
-  "(f) with the mapper on app state where MIDI note 36 holds HIT and note 60
-   holds A1 (While held), both pressed as the device sends them, every event
-   run through the real handlers. HIT plays D1 only, never A1."
   [f]
   (state/init-state! (-> (domains/build-initial-state)
                          (starter/apply-starter-cue-chains)
@@ -335,7 +316,6 @@
   (with-held-keys
     (fn []
       (router/dispatch! (cc 0 123 0))
-      ;; A1 and HIT again, from a click and a pad, while the keys are still down
       (events/event-handler {:event/type :grid/activate-cell :col 0 :row 0})
       (events/event-handler {:event/type :vibe/press :role :hit :src :pad})
       (let [run (a1-run)]

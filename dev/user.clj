@@ -33,15 +33,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]))
 
-
-;; State
-
-
 (defonce ^:private !app-started? (atom false))
-
-
-;; Public API
-
 
 (defn start
   "Start the laser show application."
@@ -51,7 +43,6 @@
     (do
       (println "\n🚀 Starting Laser Show...")
       
-      ;; Load and start the app
       (require 'laser-show.app)
       ((resolve 'laser-show.app/start!))
       
@@ -75,27 +66,15 @@
   
   (println "✅ Stopped."))
 
-
-;; CSS Hot-Reload Support
-
-
 (defonce ^:private !style-watches (atom #{}))
 
 (defn- discover-style-vars
-  "Dynamically discover CSS style vars from laser-show.css.* namespaces.
-   
-   Finds all public vars in CSS namespaces that contain cljfx CSS maps
-   (identified by having a :cljfx.css/url key in their value).
-   
-   Returns a sequence of var objects."
   []
   (let [src-dir (io/file "src")
         css-namespaces (->> (ns-find/find-namespaces-in-dir src-dir)
                             (filter #(str/starts-with? (str %) "laser-show.css."))
-                            ;; Exclude reload namespace itself
                             (remove #{'laser-show.css.reload 'laser-show.css.core}))
         ]
-    ;; Load all CSS namespaces and find vars with :cljfx.css/url
     (doseq [ns-sym css-namespaces]
       (try (require ns-sym) (catch Exception _)))
     (->> css-namespaces
@@ -142,8 +121,6 @@
                        (if url
                          (do
                            (println "🎨 Style updated:" (symbol v))
-                           ;; Its handler bumps [:styles :reload-trigger], so
-                           ;; subs/stylesheet-urls computes the CSS URLs again
                            ((requiring-resolve 'laser-show.events.core/dispatch!)
                             {:event/type :dev/reloaded :kind :styles}))
                          (println "⚠️  Warning: No :cljfx.css/url in" (symbol v)))))))
@@ -185,12 +162,6 @@
           (println "✅ All CSS reloaded!")
           (println "⚠️  Error reloading CSS:" (:error result)))))
     (println "⚠️  App not started. Call (start) first.")))
-
-
-;; cljfx Dev Tools
-;; These functions provide convenient access to cljfx.dev utilities
-;; They require the :dev alias to be active
-
 
 (defn help
   "Look up cljfx types and props documentation.
@@ -242,10 +213,6 @@
     (explain-fn desc)
     (println "⚠️  cljfx.dev not available. Start REPL with: clj -M:dev")))
 
-
-;; Profiling Support
-
-
 (defn profiler-ui
   "Start clj-async-profiler's web UI, to browse and compare the flamegraphs
    it saved (docs/PROFILING.md), at http://localhost:<port>.
@@ -260,11 +227,6 @@
   ([port]
    ((requiring-resolve 'clj-async-profiler.core/serve-ui) port)
    (println (format "🌐 Profiler UI started at http://localhost:%d" port))))
-
-
-;; JFR (Java Flight Recorder) Profiling
-;; Low-overhead continuous profiling for identifying frame spikes
-
 
 (defn jfr-start
   "Start continuous JFR recording for frame profiling.
@@ -318,7 +280,6 @@
   (require 'laser-show.profiling.jfr-profiler)
   ((resolve 'laser-show.profiling.jfr-profiler/start-spike-detection!) threshold-us))
 
-
 (defn jfr-auto-dump
   "Auto-dump recording on spikes.
    Automatically saves JFR when frame exceeds threshold.
@@ -349,10 +310,6 @@
   (require 'laser-show.profiling.jfr-profiler)
   ((resolve 'laser-show.profiling.jfr-profiler/print-recordings)))
 
-
-;; Debug Utilities
-
-
 (defn save-state-debug!
   "Save current application state to an EDN file for debugging.
    
@@ -371,49 +328,37 @@
       ((resolve 'laser-show.state.core/save-state-debug!)))
     (println "⚠️  App not started. Call (start) first.")))
 
-
-;; REPL Quick Reference
-
-
 (comment
-  ;; App lifecycle
-  (start)  ;; Start the app
-  (stop)   ;; Stop the app
+  (start)
+  (stop)
   
-  ;; CSS Hot-Reload
-  (watch-styles!)    ;; Enable automatic watching (eval defs to reload)
-  (reload-styles!)   ;; Force reload ALL CSS at once (edit anything, call this!)
-  (unwatch-styles!)  ;; Disable automatic watching
-  ;; Tip: Edit any CSS file, then call (reload-styles!) - no need to find the def!
+  (watch-styles!)
+  (reload-styles!)
+  (unwatch-styles!)
   
-  ;; cljfx Dev Tools (requires :dev alias)
-  (help)                            ;; List all cljfx types
-  (help :label)                     ;; Show props for :label
-  (help :label :text)               ;; Show details for :text prop
-  (help-ui)                         ;; Open interactive browser
-  (explain-desc {:fx/type :label :text "Hello"})  ;; Validate description
+  (help)
+  (help :label)
+  (help :label :text)
+  (help-ui)
+  (explain-desc {:fx/type :label :text "Hello"})
   
-  ;; Profiling (clj-async-profiler, docs/PROFILING.md)
   (require '[clj-async-profiler.core :as prof])
-  (prof/profile-for 30)                  ;; CPU flamegraph of 30 seconds
-  (prof/profile-for 30 {:event :alloc})  ;; Allocations
-  (profiler-ui 8080)                     ;; Browse them at http://localhost:8080
+  (prof/profile-for 30)
+  (prof/profile-for 30 {:event :alloc})
+  (profiler-ui 8080)
   
-  ;; JFR Profiling (low-overhead continuous profiling)
-  (jfr-start)                       ;; Start continuous recording
-  (jfr-start {:max-age "10m"})      ;; With custom options
-  (jfr-spikes 5000)                 ;; Alert on frames >5ms
-  (jfr-auto-dump 10000)             ;; Auto-save on frames >10ms
-  (jfr-dump)                        ;; Save recording to file
-  (jfr-dump "my-recording.jfr")     ;; Save with custom name
-  (jfr-stop)                        ;; Stop recording
-  (jfr-status)                      ;; Check JFR status
-  (jfr-recordings)                  ;; List saved recordings
+  (jfr-start)
+  (jfr-start {:max-age "10m"})
+  (jfr-spikes 5000)
+  (jfr-auto-dump 10000)
+  (jfr-dump)
+  (jfr-dump "my-recording.jfr")
+  (jfr-stop)
+  (jfr-status)
+  (jfr-recordings)
   
-  ;; Debug
-  (save-state-debug!)               ;; Save app state to timestamped EDN file
+  (save-state-debug!)
 
-  ;; Simulated CDJs (no hardware; Settings → CDJ network shows them)
   (require '[laser-show.input.djlink-sim :as sim])
   (sim/add-deck! 1 {:track {:title "Strobe" :artist "deadmau5" :duration-ms 637000} :bpm 128.0})
   (sim/add-deck! 2 {:model "CDJ-2000NXS2" :caps {:precise? false :metadata? true :beats? true}})

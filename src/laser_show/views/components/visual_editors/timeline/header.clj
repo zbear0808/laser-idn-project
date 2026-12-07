@@ -32,17 +32,14 @@
            [javafx.scene.layout Region]
            [javafx.scene.shape Rectangle]))
 
-
 (defn- apply-op! [show-id op]
   (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op op}))
 
 (defn- track-on-set
-  "The Target event for row r: a choice adds :target."
   [show-id r]
   {:event/type :timeline/set-track-target :show-id show-id :track-id (:id r)})
 
 (defn- target-menu-items
-  "The Target menu for row r (target-control), in the :track scope."
   [{:keys [show-id explain menu-ctx]} r]
   (target-control/menu-items
    (target-control/menu-model (assoc menu-ctx
@@ -52,8 +49,6 @@
    (track-on-set show-id r)))
 
 (defn- records-menu
-  "Records ▸: the roles a leaf track records (performance recording
-   PR-R), one check item each."
   [show-id idx r]
   (let [input (set (get-in r [:track :record :input]))]
     {:fx/type :menu
@@ -72,8 +67,6 @@
   {:event/type :timeline/apply-op :show-id show-id :op op})
 
 (defn- take-menu-items
-  "A leaf track's take lane commands (PR-T §8.11): show or hide its lanes,
-   insert one, and delete the unused or all of them."
   [show-id r]
   (let [track-id (:id r)
         takes? (seq (get-in r [:track :takes]))
@@ -159,8 +152,6 @@
        :min-width 0})))
 
 (defn- target-chip
-  "Row r's Target chip, compact: the names, \"Beams\", \"(Beams)\" when the
-   track inherits it, and \" ⚠\" when a zone goes nowhere."
   [{:keys [show-id explain]} idx r]
   {:fx/type target-control/target-chip
    :id (str "timeline-track-target-" idx)
@@ -176,17 +167,12 @@
 (def ^:private drop-target-class (PseudoClass/getPseudoClass "drop-target"))
 
 (defn- header-drop
-  "The browser drop on this row, or nil. The row's show and track are in its
-   userData (set every render, so they're never stale)."
   [^Node node ^DragEvent e]
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (let [{:keys [show-id track-id]} (.getUserData node)]
       (drop/drop-target payload {:type :header :track-id track-id} {:show-id show-id}))))
 
 (defn- track-list
-  "The list drag-and-drop's command address for the tracks of the show in
-   node's userData (set every render): a row or the column the editor keeps
-   when it shows another show reorders that show's tracks."
   [^Node node]
   (when-let [show-id (:show-id (.getUserData node))]
     {:component-id [:timeline-tracks show-id]
@@ -195,9 +181,6 @@
      :on-change-params {:show-id show-id}}))
 
 (defn- bank-drop-target!
-  "Make a header row a drop target for browser drags. Uses addEventHandler:
-   the setOnDrag* slots belong to the list drag-and-drop (track reorder),
-   and every handler on a node runs. Only :bank-item drags are touched."
   [^Node node]
   (let [on! (fn [^EventType type f]
               (.addEventHandler node type (reify EventHandler (handle [_ e] (f e)))))
@@ -228,10 +211,6 @@
     :else "Arm this track to record"))
 
 (defn- arm-button
-  "Row r's ● Arm (session state): disabled while the track records
-   nothing, and while a session records this show (its routes are fixed
-   when Record starts). A disabled control shows no tooltip, so the hint
-   is on a label around it (timeline-track-arm-hint-<idx>)."
   [{:keys [show-id armed recording?]} idx r]
   (let [input (get-in r [:track :record :input])
         armed? (contains? armed (:id r))
@@ -263,7 +242,6 @@
                      (dnd/setup-drag-source! node track-id address)
                      (dnd/setup-drag-target! node track-id folder? address))
                    (bank-drop-target! node))
-     ;; A graphic-only Label hosts the row: only Controls take :context-menu
      :desc
      {:fx/type :label
       :id (str "timeline-track-header-" idx)
@@ -281,8 +259,6 @@
                      selected? (conj "tl-header-row-selected"))
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
-      ;; The listener keeps the updater and the track, not props, which
-      ;; has the column's context (reactivity plan 33)
       :on-mouse-clicked (fn [^MouseEvent e]
                           (when (= MouseButton/PRIMARY (.getButton e))
                             (if (= 2 (.getClickCount e))
@@ -336,9 +312,6 @@
                                                   :muted? (not (true? (get-in r [:track :muted?])))}))}])}}}))
 
 (defn- take-name-node
-  "A lane header's name, or the field renaming it (:renaming-id [t k]).
-   Unlike a track's, an empty name is sent: :rename-take then removes the
-   take's :name, and the lane shows \"Take n\" by its place again (§8.11)."
   [{:keys [show-id renaming-id swap-state]} r label]
   (if (= renaming-id (:id r))
     {:fx/type :text-field
@@ -398,9 +371,6 @@
               :on-action (op {:op :delete-take})}]}))
 
 (defn- take-header-row
-  "A take lane's header (PR-T §5): its name (double-click renames), the
-   audition toggle and its menu. No drag source and no drop target: a
-   lane is no track."
   [{:keys [show-id swap-state audition] :as props} r]
   (let [{:keys [track-id take-id index lane]} r
         takes (get-in props [:takes-of track-id])
@@ -428,7 +398,6 @@
       [{:fx/type :region
         :min-width 4 :pref-width 4 :max-width 4
         :max-height Double/MAX_VALUE
-        ;; A lane row always has its leaf track's colour (layout/track-colors)
         :style (str "-fx-background-color: " (:color r) "; -fx-opacity: 0.5;")}
        {:fx/type :region
         :min-width (* (:indent-px layout/metrics) (:depth r))

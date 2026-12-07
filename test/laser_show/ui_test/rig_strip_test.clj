@@ -23,13 +23,11 @@
 (defn- app-state [] (state/get-raw-state))
 
 (defn- device
-  "A device as the network scan reports it, with these outputs."
   [address unit-id & service-ids]
   {:address address :host-name "DAC" :unit-id unit-id :port 7255 :status {} :protocol-version {:major 1 :minor 0}
    :services (mapv (fn [s] {:service-id s :name (str "Head " s)}) service-ids) :relays []})
 
 (defn- with-lasers!
-  "Projectors :a :b :c at 10.0.0.1-3, on, so in that order."
   []
   (events/write-state! assoc :projectors
                        (into {} (for [[id n] [[:a 1] [:b 2] [:c 3]]]
@@ -38,7 +36,6 @@
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}}]))))
 
 (defn- shown-order
-  "The ids of the cards on the strip, left to right."
   []
   (->> (ui/query-all ".rig-card")
        (map (fn [^Node n] [(first (ui/scene-bounds n)) (str/replace-first (ui/on-fx-thread #(.getId n)) "rig-card-" "")]))
@@ -48,17 +45,12 @@
 (defn- order [] (get-in (app-state) [:rig :order]))
 
 (defn- key-press!
-  "A key pressed on the strip, as the keyboard sends it while the strip has
-   the focus (the headless robot can't hold Alt)."
   [code & {:keys [alt?]}]
   (let [strip (ui/query "#rig-strip")]
     (ui/on-fx-thread #(Event/fireEvent strip (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false false (boolean alt?) false)))
     (ui/sync-fx!)))
 
 (defn- ticked
-  "Whether the check box selector finds is ticked, read on the FX thread:
-   true or false, nil when there is none (ui/selected? says false for a
-   missing node too)."
   [selector]
   (when-let [box (ui/query selector)]
     (ui/on-fx-thread #(.isSelected ^CheckBox box))))
@@ -72,23 +64,18 @@
   (ui/wait-for! #(= locked? (true? (get-in (app-state) [:ui :show-lock?])))))
 
 (defn- refused!
-  "Wait for a new notice (not the one with id before) that the lock refused
-   an event of type, and return its id."
   [before type]
   (ui/wait-for! #(and (some? (notice-id)) (not= before (notice-id))
                       (= type (get-in (app-state) [:ui :show-lock-notice :event]))))
   (notice-id))
 
 (defn- attempt!
-  "(act!), then wait for the lock's new refusal of an event of type."
   [type act!]
   (let [before (notice-id)]
     (act!)
     (refused! before type)))
 
 (defn- shown
-  "The value the control selector finds shows, read on the FX thread (nil
-   when there is none)."
   [selector]
   (when-let [node (ui/query selector)]
     (ui/on-fx-thread #(condp instance? node
@@ -101,7 +88,6 @@
     (events/dispatch! {:event/type :projectors/scan-complete
                        :devices [(device "10.0.0.10" "AA" 1) (device "10.0.0.9" "BB" 1 2) (device "10.0.0.2" "CC" 1)]})
     (ui/click! robot "#projectors-tab")
-    ;; by IP as numbers: .9 before .10
     (ui/wait-for! #(= [:projector-10-0-0-2-1 :projector-10-0-0-9-1 :projector-10-0-0-9-2 :projector-10-0-0-10-1]
                       (shown-order)))
     (ui/assert-text! "#rig-card-number-projector-10-0-0-2-1" "–")
@@ -225,9 +211,6 @@
     (ui/wait-for! #(not (ui/enabled? "#rig-move-right-button")))
     (ui/assert-enabled! "#rig-move-left-button")))
 
-
-;; The group rows under the cards
-
 (defn- mark [row id] (ui/node-text (str "#rig-cell-" row "-" (name id))))
 
 (deftest ^:os-specific rows-follow-the-order-test
@@ -283,7 +266,6 @@
     (events/write-state! assoc-in [:projectors :c :enabled?] false)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(= "□" (mark "graphics" :a)))
-    ;; The rows are under the cards: at 1200 × 800 the strip shows the cards
     (ui/scroll-into-view! "#rig-cell-graphics-a")
     (ui/click! robot "#rig-cell-graphics-a")
     (ui/wait-for! #(= [:graphics] (groups :a)))
@@ -324,9 +306,6 @@
     (ui/click! robot "#rig-row-auto-left")
     (ui/wait-for! #(= :zones (get-in (app-state) [:ui :active-tab])))
     (is (= :auto/left (get-in (app-state) [:zone-group-ui :selected-group])))))
-
-
-;; The inspector: identity, tags, Exclude from All
 
 (deftest audience-tag-offers-exclude-from-all-test
   (let [robot (ui/robot)
@@ -376,8 +355,6 @@
       (ui/press! robot KeyCode/ESCAPE))))
 
 (deftest arrows-reach-the-strip-from-its-own-controls-test
-  ;; Keyboard plan 03: real key presses through the scene. A card's On box
-  ;; or a ◀ ▶ button with the focus doesn't keep ← → from the strip
   (let [robot (ui/robot)
         selected #(get-in (app-state) [:projector-ui :active-projector])
         focus-owner-id #(ui/on-fx-thread (fn [] (some-> ^Node (ui/query "#rig-strip") .getScene .getFocusOwner .getId)))]
@@ -395,10 +372,6 @@
         (ui/press! robot (if (= :c expected) KeyCode/RIGHT KeyCode/LEFT))
         (ui/wait-for! #(= expected (selected)))))
     (is (every? #(get-in (app-state) [:projectors % :enabled?]) [:a :b :c]) "no On box changed")))
-
-
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the control shows
-;; what applies
 
 (deftest locked-on-box-shows-the-applied-value-test
   (let [robot (ui/robot)
@@ -432,8 +405,6 @@
         (is (not (get-in (app-state) [:project :dirty?])) "a rig edit: the show is still saved")))))
 
 (deftest late-accepted-on-edit-wins-after-native-settle-test
-  ;; The box's wait is no answer: an edit that applies after it still wins.
-  ;; The setter is held on the event thread, never the FX thread
   (let [robot (ui/robot)
         enabled? #(get-in (app-state) [:projectors :a :enabled?])
         entered (promise)
@@ -520,7 +491,6 @@
           (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser B")
           (ui/wait-for! #(true? (ticked "#projector-tag-crowd-scanning")))
           (is (= controls (applied-value/attached-count)) "the same boxes, bound to Laser B"))
-        ;; Laser A's wait is over by now
         (Thread/sleep (+ applied-value/settle-ms 100))
         (is (true? (ticked "#projector-tag-crowd-scanning")) "Laser B's, after Laser A's wait too")
         (is (true? (ticked "#projector-tag-graphics")))

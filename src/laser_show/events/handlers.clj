@@ -49,23 +49,23 @@
     (case domain
       "grid" (grid/handle event)
       "effects" (effects/handle event)
-      "effect-chain" (effects/handle event)  ; Effect chain bank events -> effects handler
+      "effect-chain" (effects/handle event)
       "cue-chain" (cue-chain/handle event)
       "projectors" (projectors/handle event)
-      "rig" (rig/handle event)  ; The rig strip: the order, the middle laser, the split width
+      "rig" (rig/handle event)
       "zone-groups" (zone-groups/handle event)
-      "zones" (zone-maps/handle event)  ; The show default target, zone labels
-      "zone-maps" (zone-maps/handle event)  ; Your zone maps
-      "zone-map" (zone-maps/handle event)  ; A map switch: pads, their timing and keys
-      "zone-patterns" (zone-patterns/handle event)  ; A cue's zone pattern, a new pattern cell
-      "pattern-pads" (zone-patterns/handle event)  ; The pattern pads, STEP, their timing and keys
-      "step-grid" (step-grid/handle event)  ; A zone pattern's step grid (zones plan Z6)
+      "zones" (zone-maps/handle event)
+      "zone-maps" (zone-maps/handle event)
+      "zone-map" (zone-maps/handle event)
+      "zone-patterns" (zone-patterns/handle event)
+      "pattern-pads" (zone-patterns/handle event)
+      "step-grid" (step-grid/handle event)
       "timing" (timing/handle event)
-      "transport" (timing/handle event)  ; Transport grouped with timing
-      "show-clock" (timing/handle event)  ; What the show clock reports back
-      "automation" (timing/handle event)  ; Back to show: a playing show's recorded look again
+      "transport" (timing/handle event)
+      "show-clock" (timing/handle event)
+      "automation" (timing/handle event)
       "ui" (ui/handle event)
-      "preview" (ui/handle event)  ; Preview settings (grid layout, cells) -> UI handler
+      "preview" (ui/handle event)
       "project" (project/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)
@@ -78,19 +78,18 @@
       "list" (list/handle event)
       "modulator" (modulator/handle event)
       "keyframe" (keyframe/handle event)
-      "input" (input/handle event)  ; MIDI and OSC input management
-      "djlink" (djlink/handle event)  ; The CDJ network (Pro DJ Link) connection
-      "rekordbox-import" (rekordbox-import/handle event)  ; File → Import from rekordbox…
+      "input" (input/handle event)
+      "djlink" (djlink/handle event)
+      "rekordbox-import" (rekordbox-import/handle event)
       "trigger" (triggers/handle event)
-      "vibe" (vibes/handle event)  ; Vibe mode's five roles
-      "timeline" (timeline/handle event)  ; Timeline editor operations
-      "shows" (shows/handle event)  ; The timeline show library, playing shows by hand
-      "recording" (recording/handle event)  ; Recording the vibe pads into a show (performance recording PR-R)
+      "vibe" (vibes/handle event)
+      "timeline" (timeline/handle event)
+      "shows" (shows/handle event)
+      "recording" (recording/handle event)
       "history" (history/handle event)
-      "addons" (addons/handle event)  ; Output drivers and add-ons
-      "registries" (registries/handle event)  ; The effect and modulator registries, as data
-      "dev" (dev/handle event)  ; Tooling: events/flush!, events/write-state!, the dev reloads
-      ;; Unknown domain
+      "addons" (addons/handle event)
+      "registries" (registries/handle event)
+      "dev" (dev/handle event)
       (do
         (log/error "Unknown event domain:" domain "type:" type)
         {}))))

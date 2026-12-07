@@ -21,8 +21,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-
 (def ^:const max-8bit 255)
 (def ^:const max-16bit 65535)
 
@@ -40,9 +38,6 @@
    (/ (double g) max-8bit)
    (/ (double b) max-8bit)])
 
-
-;; Normalized <-> 16-bit conversions
-
 (defn normalized->16bit
   "Convert normalized [r g b] (0.0-1.0) to 16-bit [r g b] (0-65535)."
   [[r g b]]
@@ -57,13 +52,7 @@
    (/ (double g) max-16bit)
    (/ (double b) max-16bit)])
 
-
-;;; HSV Color Conversion (Normalized Output)
-
-
-
 (defn- pick
-  "a, b or c, as k is 0, 1 or 2."
   ^double [^long k ^double a ^double b ^double c]
   (if (== k 0) a (if (== k 1) b c)))
 
@@ -128,23 +117,11 @@
   (let [r (double r) g (double g) b (double b)]
     [(hsv-hue r g b) (hsv-saturation r g b) (hsv-value r g b)]))
 
-
-
-
-;;; Rainbow Color Generation (Normalized)
-
-
-
 (defn rainbow-normalized
   "Get a rainbow color based on position (0.0 to 1.0).
    Returns normalized [r g b] vector (0.0-1.0)."
   [position]
   (hsv->normalized (* (double position) 360.0) 1.0 1.0))
-
-
-;;; Color Interpolation (Normalized)
-
-
 
 (defn lerp-color-normalized
   "Linear interpolation between two normalized colors.
@@ -156,13 +133,6 @@
     [(+ r1' (* (- r2' r1') t'))
      (+ g1' (* (- g2' g1') t'))
      (+ b1' (* (- b2' b1') t'))]))
-
-
-
-;;; Oklab Color Space Conversions
-;;; Perceptually uniform color space by Björn Ottosson
-
-
 
 (defn srgb->linear
   "Convert sRGB component to linear RGB."

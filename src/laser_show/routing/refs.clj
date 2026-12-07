@@ -38,12 +38,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.routing.targets :as targets]))
 
-
-;; Identity-keeping updates
-
-
 (defn- mapv-same
-  "mapv f over v, but v itself when f changes no element."
   [f v]
   (if (empty? v)
     v
@@ -51,7 +46,6 @@
       (if (every? true? (map identical? v v')) v v'))))
 
 (defn- update-same
-  "update m k f when m has k, keeping m when f returns the identical value."
   [m k f]
   (if (contains? m k)
     (let [old (get m k)
@@ -59,25 +53,13 @@
       (if (identical? old new) m (assoc m k new)))
     m))
 
-
-;; One reference
-
-
 (defn- replaced
-  "[found? new] for id in smap ({old new})."
   [smap id]
   (if (and (some? id) (contains? smap id))
     [true (get smap id)]
     [false id]))
 
-
-;; A target (zones plan Z4): one ref, or a union
-
-
 (defn- rewrite-target
-  "Target t with each ref smap names re-pointed, a ref cleared (nil) taken
-   out, in normal form again: [:graphics :zone/a] cleared of :graphics is
-   :zone/a, and of every ref nil. t itself when it names nothing in smap."
   [t smap]
   (let [refs (targets/target-refs t)]
     (if (some #(and (some? %) (contains? smap %)) refs)
@@ -85,8 +67,6 @@
       t)))
 
 (defn- rewrite-target-key
-  "m's target at k re-pointed (rewrite-target), the key removed when no ref
-   is left, so it inherits."
   [m k smap]
   (if (contains? m k)
     (let [old (get m k)
@@ -97,14 +77,9 @@
         :else (assoc m k new)))
     m))
 
-
-;; Items, groups, clips, tracks and folders
-
-
 (declare rewrite-nodes)
 
 (defn- rewrite-node
-  "An item, group, clip, track or folder: its :target and its children."
   [node smap]
   (-> node
       (rewrite-target-key :target smap)
@@ -117,23 +92,13 @@
   (concat (targets/target-refs (:target node))
           (mapcat node-refs (:items node))))
 
-
-;; Zone patterns (zones plans Z5, Z6): the refs their own fields store
-
 (def ^:private pattern-tokens
-  "What a pattern's fields hold that is no ref: Every laser in a lane,
-   Everything the cue draws as a source."
   #{:lane/lasers :any})
 
 (defn- pattern-ref? [x]
   (and (keyword? x) (not (contains? pattern-tokens x))))
 
 (defn- pattern-params
-  "[[path params] …]: every stored parameter map of the zone patterns in
-   items (a chain root: a cue's :zone-patterns, an effect cell's :items),
-   path from the root: each pattern's :params and each of its keyframes',
-   through chain groups, on or off. Nothing else is looked into: not a
-   point effect, a Map cycle, a value that is a map."
   [items]
   (letfn [(walk [prefix items]
             (when (sequential? items)
@@ -156,8 +121,6 @@
     (vec (walk [] items))))
 
 (defn- param-sites
-  "The refs one parameter map stores, paths from it: each direct ref of
-   :zones (:lane), :from (:source), each direct ref of a step (:lit)."
   [{:keys [zones from steps]}]
   (concat
    (when (sequential? zones)
@@ -171,23 +134,16 @@
                                  steps)))))
 
 (defn- pattern-ref-sites
-  "Every ref the zone patterns in items (a chain root) store, and where:
-   [{:path (from the root) :role :lane|:source|:lit :ref} …]. What a pattern
-   names, not where it sends pictures (zone-patterns/reach): a source, an
-   unknown ref, a pattern or keyframe that is off count."
   [items]
   (into []
         (mapcat (fn [[path params]] (map #(update % :path (partial into path)) (param-sites params))))
         (pattern-params items)))
 
 (defn- pattern-refs
-  "The set of refs the zone patterns in items (a chain root) store."
   [items]
   (into #{} (map :ref) (pattern-ref-sites items)))
 
 (defn- re-pointed
-  "ref under replacements: itself when they don't name it (or it is no
-   ref), ::cleared for nil."
   [replacements ref]
   (if (and (pattern-ref? ref) (contains? replacements ref))
     (let [new (get replacements ref)]
@@ -198,20 +154,16 @@
   (and (pattern-ref? ref) (contains? replacements ref) (not= ref (get replacements ref))))
 
 (defn- in-form
-  "xs as a vector, or as a list when coll is one."
   [coll xs]
   (if (vector? coll) (vec xs) (apply list xs)))
 
 (defn- same-or
-  "coll when xs holds the same elements in the same order, else xs in
-   coll's form."
   [coll xs]
   (if (and (= (count coll) (count xs)) (every? true? (map identical? coll xs)))
     coll
     (in-form coll xs)))
 
 (defn- each-ref-once
-  "xs with each ref once, the first kept; anything else where it is."
   [xs]
   (let [seen (volatile! #{})]
     (filterv #(or (not (pattern-ref? %))
@@ -219,19 +171,12 @@
              xs)))
 
 (defn- re-pointed-seq
-  "A lane or a step with its refs re-pointed, one lookup per ref, a cleared
-   one out, then each ref once; xs itself when replacements move none of
-   its refs."
   [xs replacements]
   (if (some #(moves? replacements %) xs)
     (same-or xs (each-ref-once (remove #{::cleared} (map #(re-pointed replacements %) xs))))
     xs))
 
 (defn- rewrite-params
-  "One parameter map with its refs re-pointed (map-pattern-refs). A lane
-   that moves puts every step's lights in its new order; a map without a
-   lane (a sparse keyframe's) keeps its steps' order. params itself when
-   nothing moves."
   [params replacements]
   (let [{:keys [zones steps from]} params
         zones' (if (sequential? zones) (re-pointed-seq zones replacements) zones)
@@ -251,8 +196,6 @@
       (not (or (= ::cleared from') (identical? from from'))) (assoc :from from'))))
 
 (defn- assoc-at
-  "coll with v at k: a map's key, or a vector's or a list's index (a list
-   stays one)."
   [coll k v]
   (if (or (map? coll) (vector? coll))
     (assoc coll k v)
@@ -264,16 +207,6 @@
     (assoc-at coll k v)))
 
 (defn- map-pattern-refs
-  "items (a chain root) with the refs its zone patterns store re-pointed by
-   replacements {old new}, at pattern-ref-sites' sites and nowhere else:
-   an absent key keeps a ref, nil clears it, one lookup per original ref (a
-   swap swaps). A lane keeps its order and each ref once, a merged one at
-   the first place it had; its steps keep their length and rests, each one
-   its lights once, in the lane's new order; a cleared ref leaves them, and
-   the last place cleared leaves :zones []. A step without a lane in its
-   map (a sparse keyframe's) is re-pointed in place. A cleared :from goes
-   (the default, All). Vectors stay vectors and lists lists; items itself
-   when nothing moves."
   [items replacements]
   (if (empty? replacements)
     items
@@ -282,10 +215,6 @@
                 (if (identical? params params') items (assoc-path items path params'))))
             items
             (pattern-params items))))
-
-
-;; Cues
-
 
 (defn cue-refs
   "The set of refs cue's own data names in any place, its zone patterns'
@@ -321,7 +250,6 @@
         effect-chains))
 
 (defn- ref-usage
-  "chain-ref-usage, each entry starting as owners."
   [owners cue-chains effect-chains shows]
   (let [add (fn [usage k cell refs]
               (reduce (fn [usage ref] (update usage ref #(update (or % owners) k conj cell))) usage refs))
@@ -362,12 +290,7 @@
       (update-same :tracks #(rewrite-nodes % smap))
       (update-same :zone-patterns #(map-pattern-refs % smap))))
 
-
-;; The places
-
-
 (defn- update-vals-same
-  "m with f applied to each value, m itself when nothing changes."
   [m f]
   (reduce-kv (fn [acc k v]
                (let [v' (f v)]

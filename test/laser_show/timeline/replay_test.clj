@@ -49,7 +49,6 @@
 (defn- show [items & {:as more}]
   (model/normalize-timeline-cue (merge {:editor-type :timeline :tracks [{:id :t :type :track}] :items items} more)))
 
-
 (deftest old-show-has-no-index-test
   (testing "R-6: a show with no press, :fx, :automation or :blackout item and no recorded clip has no index"
     (let [old (show [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
@@ -85,14 +84,9 @@
     (testing ":ms at the show's tempo"
       (is (close? 100.0 (:ms (:hit (replay/pulses-at idx 1.1 {:bpm 60.0}))))))))
 
-
-;; Before a wrap, a show's view is what the live stamps give for the same
-;; presses pressed at their beats (§7.3, the probe's sweep)
-
 (def ^:private fuzz-seeds (walk/seeds "REPLAY_FUZZ" [20261204 11 97]))
 
 (defn- random-presses
-  "[[source start dur] …]: up to 7 presses a source, apart."
   [^Random r]
   (vec (for [source [:hit :accent :flash :vibe :cue]
              :let [n (.nextInt r 8)]
@@ -112,8 +106,6 @@
                           presses))))
 
 (defn- live-view
-  "The same presses pressed live: pulses/stamp at each press and release, in
-   order, then pulses/view at beat, the pulse clock at 120 BPM."
   [presses beat]
   (let [events (sort-by (juxt first #(if (= :release (second %)) 0 1))
                         (for [[i [source start dur]] (map-indexed vector presses)
@@ -153,7 +145,6 @@
               (println (str "REPLAY FUZZ FAILURE, seed " seed " (REPLAY_FUZZ_SEED=" seed "): " (pr-str failure)
                             "\nPresses: " (pr-str presses) "\nShrunk: " (pr-str shrunk)))
               (str "seed " seed)))))))
-
 
 (deftest continued-holds-and-unpulsed-vibe-changes-test
   (let [p0 (press :p0 :flash 2.0 0.5)
@@ -255,9 +246,6 @@
     (is (= [3.0] (origins (vec (model/split-clip v2 2.75)))) "split at 2.75: only the half holding 3.0")
     (is (= [] (origins [(assoc v2 :timeline/duration 0.5)])) "its end dragged back to 3.0: nothing")))
 
-
-;; The look
-
 (defn- effect-ids [chain] (mapv :effect-id (:effects chain)))
 
 (deftest look-at-a-beat-test
@@ -321,9 +309,6 @@
     (is (every? #(and (= :fx (:type %)) (= 3.0 (:fx/beat-offset %)) (uuid? (:id %))) items))
     (is (not= :e1 (get-in (first items) [:effects 0 :id])) "the effects copied, with fresh ids")))
 
-
-;; P2: faders (04 §7.6)
-
 (deftest automation-at-a-beat-test
   (testing "§7.6's table on F: a1, a2 (offset 2) and a3 (later, over a1)"
     (let [idx (index-of (fixture))]
@@ -378,9 +363,6 @@
     (is (= points (replay/thin samples 0.004)) (pr-str samples))))
 
 (defn- fader-moves
-  "Seeded fader samples, one a tick at 120 BPM, with changes under 1e-6
-   dropped as R1's capture drops them: holds, slow sweeps, jitter and
-   throws (a value jumping in a tick or two)."
   [seed]
   (let [r (Random. (long seed))
         n (+ 2 (.nextInt r 600))]
@@ -398,7 +380,6 @@
           (recur (inc i) v' out))))))
 
 (defn- worst-miss
-  "The largest |sample − the thinned curve at its beat|."
   [samples points]
   (let [idx (index-of (show [{:id :a :type :automation :slot :slider-1 :track-id :t :points points
                               :timeline/start 0.0 :timeline/duration 1e6}]))]
@@ -469,9 +450,6 @@
   (testing "nothing sampled, an empty span: no item"
     (is (= [] (replay/automation-items {} {:span [0.0 4.0] :session :s :pass 1})))
     (is (= [] (replay/automation-items {:slider-1 [[0.0 0.0] [1.0 1.0]]} {:span [2.0 2.0] :session :s :pass 1})))))
-
-
-;; The golden: the view, the look's cells and the faders at 0, 1/4 … 16 beats
 
 (defn- golden-row [idx beat]
   {:beat beat

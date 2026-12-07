@@ -9,7 +9,6 @@
             [laser-show.views.dialogs.common :as common]))
 
 (defn- cell-trigger-editor-content
-  "Main content of the trigger editor dialog."
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
         {:keys [col row cell-mode] :or {cell-mode :cue}} dialog-data
@@ -28,12 +27,10 @@
      :id "trigger-editor-dialog"
      :spacing 12
      :padding 16
-     ;; Not dialog-content: its -fx-spacing 0 would win over the 12
      :style-class ["container-primary"]
      :pref-width 440
      :children
-     [;; Header
-      {:fx/type :v-box
+     [{:fx/type :v-box
        :spacing 4
        :style-class "dialog-header"
        :children
@@ -44,7 +41,6 @@
          :text (str "Target: " cell-label)
          :style-class "label-secondary"}]}
 
-      ;; Embedded Trigger Bank
       {:fx/type :v-box
        :v-box/vgrow :always
        :children
@@ -57,7 +53,6 @@
          :behavior behavior
          :document-id document-id}]}
 
-      ;; Footer
       {:fx/type :h-box
        :alignment :center-right
        :padding {:top 8}
@@ -71,9 +66,6 @@
                      :dialog-id :trigger-editor}}]}]}))
 
 (defn- cell-trigger-editor-sized
-  "The content, in a window sized to it (common/fit-window-to-content!): each
-   binding adds a row, and each platform's fonts and title bar take their own
-   height."
   [_]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created common/fit-window-to-content!

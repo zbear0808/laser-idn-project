@@ -4,30 +4,18 @@
             [clojure.string :as str]
             [laser-show.idn.hello :as idn]))
 
-
-;; Test Fixtures - Pre-defined byte arrays for testing
-
-
-;; Valid scan response: command=0x11, struct-size=40 (Hello §4.1.2: 4 octets, a
-;; 16-octet unit ID and a 20-octet host name; a real device's says 40, see
-;; reference-test), version=2.5, status=0x91 (malfunction+occupied+realtime)
-;; Hostname "TestDAC" starts at byte 24
 (def valid-scan-response
-  (byte-array [0x11 0x00 0x00 0x00   ; header (command 0x11)
-               40 0x25 0x91 0x00     ; struct-size=40, version=2.5, status=0x91, reserved
-               0x00 0x00 0x00 0x00   ; bytes 8-11
-               0x00 0x00 0x00 0x00   ; bytes 12-15
-               0x00 0x00 0x00 0x00   ; bytes 16-19
-               0x00 0x00 0x00 0x00   ; bytes 20-23
-               0x54 0x65 0x73 0x74   ; "Test" (bytes 24-27)
-               0x44 0x41 0x43 0x00   ; "DAC\0" (bytes 28-31)
-               0x00 0x00 0x00 0x00   ; padding (bytes 32-35)
-               0x00 0x00 0x00 0x00   ; padding (bytes 36-39)
-               0x00 0x00 0x00 0x00])); padding (bytes 40-43)
-
-
-;; Packet Header Tests
-
+  (byte-array [0x11 0x00 0x00 0x00
+               40 0x25 0x91 0x00
+               0x00 0x00 0x00 0x00
+               0x00 0x00 0x00 0x00
+               0x00 0x00 0x00 0x00
+               0x00 0x00 0x00 0x00
+               0x54 0x65 0x73 0x74
+               0x44 0x41 0x43 0x00
+               0x00 0x00 0x00 0x00
+               0x00 0x00 0x00 0x00
+               0x00 0x00 0x00 0x00]))
 
 (deftest packet-header-test
   (testing "Creates and parses headers correctly"
@@ -73,10 +61,6 @@
     (is (= "40 00 01 02" (idn/bytes-to-hex (byte-array [0x40 0x00 0x01 0x02]))))
     (is (= "FF" (idn/bytes-to-hex (byte-array [-1]))))
     (is (= "" (idn/bytes-to-hex (byte-array 0))))))
-
-
-;; Scan Response Parsing Tests
-
 
 (deftest parse-scan-response-test
   (testing "Parses valid scan response"
@@ -125,16 +109,12 @@
              (select-keys (idn/parse-scan-response b) [:struct-size :host-name :protocol-version]))))))
 
 (defn- map-entry-octets
-  "A service map entry (Hello §4.2.3): service ID, type, flags, relay
-   number, the name padded to 20 octets with zeros, then extra octets."
   [[service-id service-type flags relay-number name] extra]
   (let [name-octets (.getBytes ^String name "UTF-8")]
     (concat [service-id service-type flags relay-number] name-octets
             (repeat (- 20 (count name-octets)) 0) extra)))
 
 (defn- service-map-reply
-  "A service map response (Hello §4.2.2) to request 1: struct size 4,
-   entry-size, then the relay and service entries."
   [entry-size relays services & {:keys [extra] :or {extra []}}]
   (byte-array (map unchecked-byte
                    (concat [0x13 0x00 0x00 0x01 4 entry-size (count relays) (count services)]
@@ -187,10 +167,6 @@
                     idn/receive-packet (fn [& _] (let [[r] @replies] (swap! replies rest) r))]
         (is (= ["TestDAC"] (mapv :host-name (idn/discover-devices "127.255.255.255" 100))))))))
 
-
-;; Wrap Channel Message Tests
-
-
 (deftest wrap-channel-message-test
   (testing "Wraps message with header"
     (idn/reset-sequence-counter!)
@@ -226,10 +202,6 @@
           (is (< per-call (* 2 (+ 4 (alength msg))))
               (str per-call " bytes allocated per call")))))))
 
-
-;; Socket Tests
-
-
 (deftest create-udp-socket-test
   (testing "Creates functional socket"
     (let [socket (idn/create-udp-socket)]
@@ -240,10 +212,6 @@
       (try
         (is (pos? (.getLocalPort socket)))
         (finally (.close socket))))))
-
-
-;; DAC Registry Tests
-
 
 (deftest dac-registry-test
   (testing "Register, update, and unregister DACs"
@@ -271,10 +239,6 @@
     (idn/clear-dac-registry!)
     (is (empty? (idn/list-dacs)))))
 
-
-;; Per-DAC Sequence Counter Tests
-
-
 (deftest dac-sequence-counter-test
   (testing "Independent sequence counters per DAC"
     (idn/reset-all-dac-sequences!)
@@ -296,10 +260,6 @@
     (is (= 0 (idn/get-dac-sequence :wrap-test)))
     (is (= 1 (idn/get-dac-sequence :wrap-test)))))
 
-
-;; Available DACs Filter Tests
-
-
 (deftest get-available-dacs-test
   (testing "Filters DACs by status"
     (idn/clear-dac-registry!)
@@ -318,6 +278,3 @@
     
     (let [available (set (idn/get-available-dacs {:exclude-occupied true}))]
       (is (not (contains? available :occupied))))))
-
-;; Network send tests (send-to-dac!, send-to-all-dacs!) have been moved to
-;; test/integration/idn_hello_test.clj since they send actual UDP packets.

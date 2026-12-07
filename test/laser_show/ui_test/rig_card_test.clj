@@ -31,9 +31,6 @@
 (def ^:dynamic *rec* nil)
 
 (defn- with-recording-driver
-  "Each test streams to its own recording driver, registered, with its
-   descriptor in app state as startup puts it; afterwards the output runtime
-   is drained and opened again, and the driver unregistered."
   [f]
   (let [rec (rd/recording-driver {:id :test/card})]
     (driver/register! (:driver rec))
@@ -50,21 +47,18 @@
 (use-fixtures :each fixtures/with-app with-recording-driver)
 
 (defn- laser
-  "Laser A on the recording driver, on, at 25,000 pts/s."
   [& {:as opts}]
   (merge {:name "Laser A" :driver :test/card :driver-config {} :enabled? true :zone-groups []
           :exclude-from-all? false :scan-rate 25000}
          opts))
 
 (defn- circle-cue
-  "A cue of one circle of n points (a dark one and n - 1 lit), on All."
   [n]
   {:destination-zone {:zone-group-id :all}
    :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
             :params {:num-points (dec n)}}]})
 
 (defn- play!
-  "cue at [7 3], playing."
   [cue]
   (events/write-state! assoc-in [:chains :cue-chains [7 3]] cue)
   (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
@@ -77,12 +71,10 @@
   (ui/wait-for! #(= :streaming (:state (status)))))
 
 (defn- said
-  "What a canvas says it shows (its accessible text)."
   [selector]
   (ui/on-fx-thread #(.getAccessibleText ^Node (ui/query selector))))
 
 (defn- lit-columns
-  "The columns of a canvas's lit pixels (brighter than its grey outline)."
   [selector]
   (let [^Node node (ui/query selector)
         width (long (ui/on-fx-thread #(.getWidth (.getLayoutBounds node))))]
@@ -94,7 +86,6 @@
           (ui/node-pixels selector))))
 
 (defn- meter-shown?
-  "Is laser A's load meter there and shown?"
   []
   (and (some? (ui/query "#rig-card-load-a")) (ui/visible? "#rig-card-meter-a")))
 
@@ -142,16 +133,7 @@
           (is (= "Not streaming" (said "#rig-card-thumbnail-a")))
           (is (empty? (lit-columns "#rig-card-thumbnail-a"))))))))
 
-
-;; The thumbnail's samples, by hand (reactivity plan 18)
-
 (defn- with-sampled-thumbnails
-  "Call (f m) with every clock widget's timer made meanwhile driven by hand,
-   m's (pulse! ms) delivering one pulse at ms to each started one on the FX
-   thread (:timers), what a thumbnail reads set by the test ((observe! id
-   observation), else :off), the clock it reads it on too ((at-ms! ms)),
-   and its reads (:reads, the ids) and paints (:paints, [limit width height
-   points]) counted."
   [f]
   (let [timers (atom #{})
         reads (atom [])
@@ -181,7 +163,6 @@
                                                  (.handle t (* (long ms) 1000000)))))})))))
 
 (defn- returned
-  "An engine's observation of a driver call that returned frame at ms."
   ([frame ms] (returned frame ms :normal))
   ([frame ms source]
    {:run-token 1 :session-token 2 :knowledge :returned
@@ -192,8 +173,6 @@
 (def ^:private right-line [[0.2 0.0 1.0 1.0 1.0] [0.8 0.0 1.0 1.0 1.0]])
 
 (deftest thumbnail-expires-and-recovers-with-a-frozen-tick-test
-  ;; One tick and one app status, never changed; the card's own samples and
-  ;; the clock of the returns move on their own (plan 18, example 3)
   (let [robot (ui/robot)
         frozen {:engines 1 :wanted 1 :pending? false :projectors {:a {:state :streaming :fps 60.0}}}]
     (events/write-state! #(-> %
@@ -240,9 +219,6 @@
           (is (= frozen (get-in (state/get-raw-state) [:backend :streaming :status])) "nor the status"))))))
 
 (defn- card-thumbnail-in-a-shown-window?
-  "Whether the node at selector is in a showing window. A clock widget's
-   timer starts with its node but skips pulses until then, so a test's one
-   pulse sent before it would be lost."
   [selector]
   (boolean (some-> ^Node (ui/query selector) .getScene .getWindow .isShowing)))
 
@@ -258,7 +234,6 @@
       (fn [{:keys [pulse! observe! at-ms! timers reads paints]}]
         (observe! :a (returned left-line 0))
         (observe! :b (assoc (returned right-line 0) :run-token 3 :session-token 4))
-        ;; The returns stay fresh: the pulses' times only space the samples
         (at-ms! 10)
         (testing "on a row of its own, in a window of its own"
           (let [base (clock-view/running-timers)

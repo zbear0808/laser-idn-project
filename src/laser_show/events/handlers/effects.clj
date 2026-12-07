@@ -23,27 +23,15 @@
            [laser-show.vibes.reactions :as reactions]
            [laser-show.vibes.refs :as refs]))
 
-
-;; Cell-Level Operations
-
-
 (defn- handle-effects-toggle-cell
-  "Toggle an effects cell on/off. A Map cycle switched on carries on if a
-   map pad paused it (zones plan Z5).
-   
-   If :fx/event is provided (from checkbox :on-selected-changed), use that value directly.
-   Otherwise (from grid cell click), toggle the current state."
   [{:keys [col row state] :as event}]
-  (let [;; Check if explicit value was provided (from checkbox)
-        explicit-value (get event :fx/event)
+  (let [explicit-value (get event :fx/event)
         cell (get-in state [:chains :effect-chains [col row]])
         current-active (:active? cell false)
-        ;; Use explicit value if provided, otherwise toggle
         new-active (if (some? explicit-value)
                      explicit-value
                      (not current-active))]
     (if (nil? cell)
-      ;; Nothing to switch on in an empty cell
       {:state (assoc-in state [:effects :selected-cell] [col row])}
       {:state (cond-> (-> state
                           (assoc-in [:chains :effect-chains [col row] :active?] new-active)
@@ -51,7 +39,6 @@
                 (true? new-active) (zone-maps/resume-cycle [[col row]]))})))
 
 (defn- handle-effects-clear-cell
-  "Clear all effects from a cell, and the triggers and vibes that named it."
   [{:keys [col row state]}]
   {:state (-> state
               (update-in [:chains :effect-chains] dissoc [col row])
@@ -59,8 +46,6 @@
               (refs/remove-fx [col row]))})
 
 (defn- handle-effects-copy-cell
-  "Copy an effects cell to the clipboard, and its EDN to the OS clipboard
-   (:clipboard/write)."
   [{:keys [col row state] :as event}]
   (h/handle-copy-to-clipboard state
                               [:chains :effect-chains [col row]]
@@ -68,9 +53,6 @@
                               (h/current-time-ms event)))
 
 (defn- handle-effects-paste-cell
-  "Paste the clipboard's effects cell (h/with-clipboard: the OS clipboard
-   first while nothing is copied in this app), every effect with a new id
-   (chains/fresh-ids)."
   [{:keys [col row] :as event}]
   (h/handle-paste-from-clipboard event
                                  [:chains :effect-chains [col row]]
@@ -78,11 +60,6 @@
                                  chains/fresh-ids))
 
 (defn- handle-effects-move-cell
-  "Move an effects cell from one position to another, as a whole: its
-   effects and groups, ids, flags, name and switch, replacing what was
-   there. Trigger-map bindings and vibes that named it follow. A source
-   that holds nothing by the time the drop is handled (no cell, or one with
-   no items left, chains/stored-effect-content) moves nothing."
   [{:keys [from-col from-row to-col to-row state]}]
   (let [cell-data (get-in state [:chains :effect-chains [from-col from-row]])]
     (if (:has-content? (chains/stored-effect-content (:items cell-data)))
@@ -95,11 +72,6 @@
       {:state state})))
 
 (defn- handle-effects-new-reaction
-  "An empty effects cell (none, or one with no items left: a group or a
-   disabled effect is content, chains/stored-effect-content) becomes the
-   tap reaction kind (vibes.reactions), switched on: the Grid-tab way in,
-   without vibes. The Strobe, meant to be on only while FLASH is held,
-   starts off."
   [{:keys [col row kind state]}]
   (if-let [cell (and (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
                      (reactions/reaction-cell kind nil))]
@@ -111,15 +83,7 @@
                 (assoc-in [:effects :selected-cell] [col row]))}
     {:state state}))
 
-
-
-;; Effect Chain Editor Lifecycle
-
-
 (defn- handle-effect-chain-open-editor
-  "Open the effect chain editor for a specific cell with rename mode off.
-   Optionally accepts :initial-tab.
-   Uses :list/auto-select-single-item to auto-select if only 1 effect exists."
   [{:keys [col row state initial-tab]}]
   {:state (-> state
               (update-in [:ui :dialogs :effect-chain-editor] merge
@@ -133,25 +97,13 @@
               :items-path [:chains :effect-chains [col row] :items]}})
 
 (defn- handle-effect-chain-set-name
-  "Set the custom name for an effect chain.
-   Clears name if empty string provided."
   [{:keys [col row name state]}]
   (let [name-path [:chains :effect-chains [col row] :name]]
     {:state (-> state
                 (assoc-in name-path (when (seq name) name))
                 (assoc-in [:ui :dialogs :effect-chain-editor :editing-name?] false))}))
 
-
-;; Effect Bank (data-driven event from effect-chain editor)
-
-
 (defn- handle-effect-chain-add-effect-from-bank
-  "Add the effect :item-id to the effect chain at [col row] from the effect
-   bank, with its definition's defaults as they are when the click is
-   handled (effects/get-default-params: the bank's event carries the id
-   alone, reactivity plan 17); an id no effect has adds nothing.
-   
-   Auto-selects the newly added effect for better UX."
   [{:keys [col row item-id state]}]
   (if-let [params-map (effects/get-default-params item-id)]
     (let [new-effect (h/ensure-item-fields {:effect-id item-id
@@ -170,10 +122,6 @@
                   :item-id new-effect-id
                   :mode :single}})
     {:state state}))
-
-
-;; Public API
-
 
 (defn handle
   "Dispatch effects events to their handlers.
@@ -200,5 +148,4 @@
     
     :effect-chain/add-effect-from-bank (handle-effect-chain-add-effect-from-bank event)
     
-    ;; Unknown event in this domain
     {}))

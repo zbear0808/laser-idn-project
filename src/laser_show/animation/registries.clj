@@ -18,9 +18,6 @@
             [laser-show.animation.modulator-registry :as modulators]))
 
 (defn- descriptor
-  "A registration without its functions (an effect's :apply-transducer,
-   :apply-zones and :select-map, a modulator's :evaluator): data, for app
-   state."
   [registration]
   (into {} (remove (comp fn? val)) registration))
 

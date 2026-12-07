@@ -19,8 +19,6 @@
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})))
 
 (defn- run
-  "state after event through the pipeline, then each event it dispatches,
-   as the agent would."
   [state event]
   (let [effects (events/handle-event-pipeline (merge {:time 0} event {:state state}))
         s (or (:state effects) state)]
@@ -79,21 +77,15 @@
           (is (= 0 (undo-count s)))
           (is (false? (get-in s [:project :dirty?]))))))))
 
-
-;; Auto-advance (Phase 6, plans/2026-11-18-vibe-mode/06@f4139d43 §7, "What the handlers
-;; do"): 45 s, then a gap of 2 beats at 120 BPM
-
 (defn- rt [state & ks] (get-in state (into [:vibe-runtime] ks)))
 
 (defn- press-release
-  "state after role's press at t and its release 50 ms later."
   [state role t]
   (-> state
       (run {:event/type :vibe/press :role role :input-time t})
       (run {:event/type :vibe/release :role role :input-time (+ t 50)})))
 
 (defn- auto-on
-  "The starter vibes with AUTO on, and Shapes entered by a HIT at 1000."
   []
   (-> (starter)
       (run {:event/type :vibe/set-auto :auto? true})
@@ -103,7 +95,6 @@
 (def ^:private gap {:event/type :vibe/advance :reason :gap :from :vibe-1})
 
 (defn- armed
-  "auto-on, armed by the show clock's report 46 s in."
   []
   (run (auto-on) (assoc arm :time 46000)))
 
@@ -269,13 +260,7 @@
         "invariant 6: one algorithm, which leaves out the bounce at 1505 for both")
     (is (= (get-in by-button [:timing :tap]) (get-in by-hit [:timing :tap])))))
 
-
-;; The Perform tab's pads (Phase 2)
-
 (defn- mouse
-  "A mouse event of type as JavaFX delivers it: the primary button unless
-   :button, :synthesized? when JavaFX made it from a touch, :popup? for a
-   press that opens the context menu (a Ctrl-click on macOS)."
   [type & {:keys [button synthesized? popup?] :or {button MouseButton/PRIMARY}}]
   (MouseEvent. type 10.0 10.0 10.0 10.0 button 1 false false false false
                (= MouseButton/PRIMARY button) false (= MouseButton/SECONDARY button)
@@ -288,8 +273,6 @@
    :released [TouchEvent/TOUCH_RELEASED TouchPoint$State/RELEASED]})
 
 (defn- touch
-  "The event a pad gets for the touch point id (in state) that went down on
-   it, in an event set with the other points, given as id state pairs."
   [id state & others]
   (let [point (fn [[id state]] (TouchPoint. (int id) (second (touch-kinds state)) 10.0 10.0 10.0 10.0 nil nil))
         this (point [id state])]
@@ -297,13 +280,10 @@
                  1 false false false false)))
 
 (defn- pointer
-  "What a pad's pointer event dispatches (nil: nothing)."
   [state role e]
   (:dispatch (handlers/handle-event {:event/type :vibe/pointer :role role :fx/event e :state state})))
 
 (defn- pad-presses
-  "[state sent]: the state after the pads' pointer events ([role event]
-   pairs) and the presses and releases they sent, through the pipeline."
   [state role-events]
   (reduce (fn [[s sent] [role e]]
             (if-let [event (pointer s role e)]
@@ -399,11 +379,7 @@
     (is (= "Clear Control" (history/undo-label (:history s1))) "an undoable edit, labelled")
     (is (true? (get-in s1 [:project :dirty?])))))
 
-
-;; The Vibes tab's edits (Phase 3)
-
 (def ^:private edits
-  "Each edit event, with what changes the starter vibes, and its undo label."
   [[{:event/type :vibe/add} "Add Vibe"]
    [{:event/type :vibe/duplicate :vibe :vibe-1} "Duplicate Vibe"]
    [{:event/type :vibe/remove :vibe :vibe-2} "Delete Vibe"]
@@ -510,9 +486,6 @@
         (is (on? s2))
         (is (not (on? (run s2 {:event/type :vibe/select :vibe :vibe-2}))))))))
 
-
-;; Tap reactions (Phase 4, plans/2026-11-18-vibe-mode/04@f4139d43 §7)
-
 (deftest add-reaction-uses-the-first-empty-effect-cell-test
   (let [s0 (history/mark-clean (starter))
         s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
@@ -578,17 +551,12 @@
       (is (true? (get-in s1 [:chains :effect-chains [1 3] :active?])))
       (is (= [[1 3]] (get-in s1 [:vibe-runtime :fx-on])) "the FX set's, so leaving Shapes switches it off"))))
 
-
-;; Zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11 §12)
-
 (def ^:private three-lasers
-  "p1, p2 and p3, on and in All, left to right."
   {:p1 {:name "Laser 1" :host "10.0.0.1" :zone-groups [] :enabled? true}
    :p2 {:name "Laser 2" :host "10.0.0.2" :zone-groups [] :enabled? true}
    :p3 {:name "Laser 3" :host "10.0.0.3" :zone-groups [] :enabled? true}})
 
 (defn- playing
-  "starter on projectors, with Shapes playing (selected), saved."
   [projectors]
   (-> (starter)
       (assoc :projectors projectors)
@@ -596,7 +564,6 @@
       (history/mark-clean)))
 
 (defn- new-cell
-  "The effect cell a reaction made on starter takes: [0 3] is taken."
   [state]
   (get-in state [:chains :effect-chains [1 3]]))
 
@@ -686,9 +653,6 @@
       (is (true? (:active? (new-cell hop))))
       (is (false? (:active? (new-cell swap))))
       (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint swap))))))
-
-
-;; The faders (Phase 5, plans/2026-11-18-vibe-mode/05@f4139d43)
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -801,9 +765,6 @@
         (is (= master (get-in s [:chains :effect-chains [0 3]])))
         (is (= (:chains s) (:chains (run s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
 
-
-;; Safety (plans/2026-11-18-vibe-mode/07@f4139d43)
-
 (deftest clear-control-lets-go-of-a-held-role-test
   (testing "the key that holds HIT is cleared: its release would reach nothing, so HIT lets go now (04 §11)"
     (let [hit {:source :midi :channel 0 :note 36}
@@ -855,11 +816,6 @@
         (testing "ticked again: nothing starts by itself, the next press may pick them"
           (is (= #{[4 0]} (active (run s {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})))))))))
 
-
-;; Undo and Redo (reactivity plan 22): what the vibe switched on stays the
-;; vibe's wherever a restore takes the cell's on/off, so the next vibe and
-;; Save switch it off; what was switched on by hand stays the user's
-
 (def ^:private scale-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000a1" :effect-id :scale}] :active? false})
 (def ^:private hue-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000b1" :effect-id :hue-shift}] :active? false})
 
@@ -870,20 +826,16 @@
   {:event/type :effects/move-cell :from-col from-col :from-row from-row :to-col to-col :to-row to-row})
 
 (defn- switched-on
-  "The effect cells that are on."
   [state]
   (into #{} (keep (fn [[cell e]] (when (:active? e) cell))) (get-in state [:chains :effect-chains])))
 
 (defn- saved-on
-  "cell's on/off in the show Save writes (persistent/project-files)."
   [state cell]
   (get-in (persistent/project-files state) ["content.edn" :chains :effect-chains cell :active?]))
 
 (defn- next-vibe [state] (run state {:event/type :vibe/select :vibe :vibe-1 :input-time 5000}))
 
 (defn- lines-owns-a
-  "Lines (vibe-2) playing, saved: its FX set is the effect cell A, which it
-   switched on; [1 3] is on by hand."
   []
   (-> (starter)
       (assoc-in [:chains :effect-chains cell-a] scale-cell)
@@ -963,11 +915,6 @@
     (is (false? (saved-on undone cell-a)))
     (is (= #{} (switched-on (run undone {:event/type :vibe/release :role :flash :input-time 2000})))
         "FLASH let go of switches it off")))
-
-;; Follow-up B8: a move onto a cell that had its own. Restore took the
-;; replaced cell's on/off and owner from the cell at its key, which held
-;; the moved one: after Undo both were the vibe's, and the replaced cell
-;; came back on or off as the moved one was
 
 (def ^:private rotation-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000c1" :effect-id :rotation}] :active? false})
 

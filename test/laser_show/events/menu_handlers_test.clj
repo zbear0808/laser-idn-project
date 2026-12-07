@@ -112,10 +112,7 @@
       (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
       (is (history/derive-dirty (:state event) (:state result))))))
 
-
 (deftest edit-copy-on-an-empty-cell-keeps-the-clipboard-test
-  ;; p14: before Step 4b Edit > Copy on an empty cell stored {:type :cue-chain
-  ;; :data nil}, and Edit > Paste of it emptied the cell it was pasted on
   (let [clip {:type :cue-chain :data {:items [{:preset-id :star}]} :copied-at 1}
         state (-> sample-state-with-cues
                   (assoc-in [:grid :selected-cell] [5 2])
@@ -126,9 +123,6 @@
     (let [state (assoc-in sample-state-with-cues [:ui :clipboard] {:type :cue-chain :data nil :copied-at 1})
           result (menu/handle {:event/type :edit/paste :state state :time 9})]
       (is (= {:items [{:preset-id :circle}]} (get-in result [:state :chains :cue-chains [0 0]]))))))
-
-
-;; The View menu and the removed stubs (dialog shell plan 02 §9)
 
 (deftest toggle-preview-hides-and-restores-test
   (let [toggle #(:state (menu/handle {:event/type :view/toggle-preview :state %}))

@@ -23,7 +23,6 @@
 (set! *warn-on-reflection* true)
 
 (def ^:private sources
-  "Each source and the code the encoder dispatches on."
   {:x 0 :y 1 :r 2 :g 3 :b 4 :i 5 :dark? 6 :zero 7 :lit? 8})
 
 (def ^:private source-order [:x :y :r :g :b :i :dark? :lit? :zero])
@@ -31,8 +30,6 @@
 (def ^:private colour-sources #{:r :g :b :i})
 
 (def ^:private types
-  "Each type: its width in bytes, whether it is signed, and its full
-   scale: 2^(n-1) - 1 when signed, 2^n - 1 when not."
   {:s8 {:width 1 :signed? true :scale 127}
    :s16 {:width 2 :signed? true :scale 32767}
    :u8 {:width 1 :signed? false :scale 255}
@@ -43,24 +40,17 @@
 
 (defn- names [ks] (str/join " " (map str ks)))
 
-
-;; Scaling
-
 (defn- clamp
-  "lo below lo, hi above hi, else v (NaN and -0.0 too). Ifs, not a cond: a
-   cond's :else is (if :else v nil), an Object, which would box v."
   ^double [^double v ^double lo ^double hi]
   (if (< v lo) lo (if (> v hi) hi v)))
 
 (defn- round-away
-  "v rounded to the nearest whole number, halves away from zero."
   ^long [^double v]
   (if (neg? v)
     (- (long (Math/floor (- 0.5 v))))
     (long (Math/floor (+ v 0.5)))))
 
 (defn- xy-code
-  "x or y as a type with full scale scale, signed when signed is 1."
   ^long [^double v ^long signed ^double scale]
   (let [v (clamp v -1.0 1.0)]
     (if (== 1 signed)
@@ -90,9 +80,6 @@
     (when signed?
       (throw (ex-info (str "a colour can't be signed: " type) {:type type})))
     (colour-code (double c) (double scale))))
-
-
-;; Layouts
 
 (defn- field-problems [i field]
   (if-not (and (vector? field) (= 2 (count field)))
@@ -146,11 +133,7 @@
   ^long [compiled]
   (:bytes-per-point compiled))
 
-
-;; Encoding
-
 (defn- put-value!
-  "Write v's low width bytes (1 or 2) at buf's position."
   [^ByteBuffer buf ^long v ^long width ^long little]
   (if (== 1 width)
     (.put buf (unchecked-byte v))

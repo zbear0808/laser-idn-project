@@ -77,10 +77,6 @@
   [before after]
   (into {} (map (fn [id] [id (get-in after [:projectors id :safety])])) (growing before after)))
 
-
-;; The safety versions
-
-
 (def ^:private versions-path [:projector-ui :safety-versions])
 
 (defn geometry-version
@@ -100,8 +96,6 @@
   (inc (get-in state (conj versions-path :serial) 0)))
 
 (defn- stamp
-  "state with projector-id's geometry version, and with rows? its rows
-   version too, the next serial."
   [state projector-id rows?]
   (let [n (next-serial state)]
     (-> state
@@ -111,11 +105,6 @@
                       rows? (assoc :rows n))))))
 
 (defn- restamp
-  "new-state with the versions of the projectors whose zone changed from
-   state moved on, by event type: a coordinate edit or a drag keeps the
-   rows, as does a change that leaves the blocked areas as they were; any
-   other change to them moves them on, and so does a projector that wasn't
-   there. One that is gone loses its entry."
   [state new-state type]
   (let [old (:projectors state)
         new (:projectors new-state)]
@@ -160,23 +149,16 @@
         effects
         (assoc effects :state (restamp state new-state type))))))
 
-
-;; A coordinate field's edit and Reset (plans/2026-11-23-cljfx-reactivity/08@385b6bac),
-;; a drag on the canvas, a blocked area's removal and a Copy (follow-up B3)
-
-
 (def zone-changed-text
   "What the Allow of a safety question whose zones changed since it asked
    says: it wrote nothing."
   "Safety zone changed; review the edit again")
 
 (defn- readable
-  "zone normalized, or nil when it can't be read."
   [zone]
   (try (safety/normalize zone) (catch clojure.lang.ExceptionInfo _ nil)))
 
 (defn- coordinate-value?
-  "Is v a number a coordinate can be: finite, in -1..1?"
   [v]
   (and (number? v) (Double/isFinite (double v)) (<= -1.0 (double v) 1.0)))
 
@@ -187,9 +169,6 @@
   (and (vector? path) (= :blocked (first path))))
 
 (defn- with-coordinate
-  "zone (normalized) with the number at path set to v: path exactly
-   [:limit k] or [:blocked i k], k 0..3 and i one of zone's rows. nil for
-   any other path."
   [zone path v]
   (when (vector? path)
     (let [[what i k] path]
@@ -201,7 +180,6 @@
         (assoc-in zone [:blocked i k] v)))))
 
 (defn- rect-path?
-  "Is path exactly [:limit], or [:blocked i] with i one of zone's rows?"
   [zone path]
   (and (vector? path)
        (or (= [:limit] path)
@@ -310,7 +288,6 @@
       (boolean (and proposal (not same?) (safety/widens? before after))))))
 
 (defn- versions
-  "{projector-id geometry-version} of ids in state."
   [state ids]
   (into {} (map (fn [id] [id (geometry-version state id)])) ids))
 

@@ -25,8 +25,6 @@
            [javafx.scene.control CheckBox Labeled MenuButton MenuItem]))
 
 (defn- with-input-mapper
-  "start-test! doesn't start the input mapper (app.clj:252); Learn all's
-   notes go through it, as a controller's do."
   [tests]
   (input-mapper/set-dispatch-fn! events/dispatch!)
   (input-mapper/start-mapper!)
@@ -54,12 +52,10 @@
   (ui/assert-visible! "#vibe-editor"))
 
 (defn- texts
-  "The texts of the nodes matching selector, in scene order."
   [selector]
   (mapv #(.getText ^Labeled %) (ui/query-all selector)))
 
 (defn- with-effect-cell
-  "The app with an effect cell at cell, off."
   [cell]
   (events/write-state! assoc-in [:chains :effect-chains cell]
                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]}))
@@ -69,7 +65,6 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn- note-key [n] {:source :midi :channel 0 :note n})
-
 
 (deftest vibes-tab-shows-the-vibes-and-edits-the-first-test
   (let [robot (ui/robot)]
@@ -219,10 +214,6 @@
       (is (false? (rt :blackout?)) "BLACKOUT's own key didn't black the room out"))))
 
 (deftest old-learn-callback-cannot-disarm-next-step-test
-  ;; Case 2 (reactivity plan 24 §7): before, HIT's router callback
-  ;; delivered, then unregistered the one shared key, so once Learn all had
-  ;; begun ACCENT's learn, the late unregister took ACCENT's listener away:
-  ;; the wizard waited for ACCENT with no listener
   (let [robot (ui/robot)
         entered (promise)
         resume (promise)
@@ -235,7 +226,6 @@
                  (input-router/dispatch! (note :note-off n)))]
     (with-redefs [learn/deliver-capture! (fn [gate event]
                                            (deliver-capture gate event)
-                                           ;; HIT's callback: delivered, not returned yet
                                            (when (= 1 (swap! deliveries inc))
                                              (deliver entered true)
                                              (deref resume 5000 nil)))]
@@ -245,7 +235,6 @@
         (ui/wait-for! #(and (= {:type :vibe :role :hit} (learning-target))
                             (= (:learn-id (attempt)) (input-router/learn-listener-id))))
         (let [hit-attempt (:learn-id (attempt))
-              ;; A controller's thread: its note 36 goes to HIT's listener
               input-thread (future (input-router/dispatch! (note :note-on 36)))]
           (is (deref entered 2000 false) "HIT's callback delivered, and is held before it returns")
           (ui/wait-for! #(and (= {:type :vibe :role :accent} (learning-target))
@@ -371,7 +360,6 @@
     (ui/assert-text! "#vibe-name-field" "Lines")
     (ui/click! robot "#perform-tab")
     (ui/assert-text! "#vibe-header-name" "LINES")
-    ;; A busy machine can't stretch the click into a hold, which cuts the cue
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (ui/mouse-click! robot "#vibe-pad-hit")
     (ui/wait-for! #(#{[5 0] [7 0]} (rt :voices :hit :cell)))))
@@ -392,8 +380,6 @@
     (is (false? (get-in (app-state) [:project :dirty?])) "deleted and put back: as saved")))
 
 (defn- menu-button-texts
-  "The texts of the items of the menu button found by selector, separators
-   left out."
   [selector]
   (let [^MenuButton menu (first (ui/query-all selector))]
     (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getText item))) (.getItems menu)))))
@@ -413,7 +399,6 @@
         "HIT's templates, and the one that follows any of the three (the hop greyed: the starter show has no laser)")
     (ui/click! robot "#vibe-tap-menu-hit")
     (ui/click! robot "#vibe-tap-punch-size")
-    ;; A new project's Master holds [0 3] (05 §7), so the first empty cell is [1 3]
     (ui/wait-for! #(= [[1 3]] (fx)))
     (is (= "Shapes · Punch size" (get-in (app-state) [:chains :effect-chains [1 3] :name])) "the first empty effect cell")
     (ui/wait-for! #(fx-on? [1 3]))
@@ -440,7 +425,6 @@
       (ui/wait-for! #(some #{"Shapes · Punch size listens to HIT, which has no key yet"} (texts ".vibe-lint-row"))))))
 
 (defn- greyed?
-  "Is the item with id of the menu button found by selector greyed out?"
   [selector id]
   (let [^MenuButton menu (first (ui/query-all selector))]
     (ui/on-fx-thread #(.isDisable ^MenuItem (some (fn [^MenuItem item] (when (= id (.getId item)) item)) (.getItems menu))))))
@@ -466,7 +450,6 @@
                (menu-button-texts "#vibe-tap-menu-accent")))
         (ui/click! robot "#vibe-tap-menu-accent")
         (ui/click! robot "#vibe-tap-zone-swap")
-        ;; A new project's Master holds [0 3] (05 §7), so the first empty cell is [1 3]
         (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
         (is (= "Shapes · Zone swap" (get-in (app-state) [:chains :effect-chains [1 3] :name])))
         (is (= [:zone-pattern] (mapv :effect-id (get-in (app-state) [:chains :effect-chains [1 3] :items]))))
@@ -484,11 +467,7 @@
         (is (not (fx-on? [2 3])))
         (ui/assert-text! "#vibe-reactions-flash" "Zone chase")))))
 
-
-;; V8 B: nothing vibe-related on the Grid tab or the Effects tab
-
 (defn- style-classes-under
-  "Every style class of node and the nodes under it."
   [^Node node]
   (ui/on-fx-thread
    #(letfn [(walk [^Node n]
@@ -498,8 +477,6 @@
       (vec (walk node)))))
 
 (defn- menu-texts
-  "The texts of the menu of the grid cell found by selector (on the label
-   that holds it), separators left out."
   [selector]
   (let [cell (first (ui/query-all selector))]
     (ui/on-fx-thread #(->> (.getItems (.getContextMenu ^Labeled (.getParent cell)))
@@ -526,9 +503,6 @@
       (is (not-any? vibe-text? (menu-texts "#effects-cell-1-0")))
       (is (not-any? vibe-text? (texts "#effects-cell-1-0 .label"))))))
 
-
-;; The lint badge (plans/2026-11-18-vibe-mode/07@f4139d43)
-
 (deftest vibes-tab-label-counts-lint-errors-test
   (let [robot (ui/robot)
         tab-text #(.getText ^Labeled (first (ui/query-all "#vibes-tab")))]
@@ -540,21 +514,14 @@
     (events/dispatch! {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [0 0]})
     (ui/wait-for! #(= "Vibes" (tab-text)))))
 
-
-;; A refused edit (plans/2026-11-23-cljfx-reactivity/13@385b6bac): the control shows
-;; what applies
-
 (defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
 
 (defn- ticked
-  "Whether the check box selector finds is ticked, on the FX thread; nil
-   when there is none (ui/selected? says false for a missing node too)."
   [selector]
   (when-let [box (ui/query selector)]
     (ui/on-fx-thread #(.isSelected ^CheckBox box))))
 
 (defn- attempt!
-  "(act!), then wait for the show lock's new refusal of an event of type."
   [type act!]
   (let [before (notice-id)]
     (act!)
@@ -612,8 +579,6 @@
         (is (= depth (count (undo-stack))))))))
 
 (deftest applied-boxes-go-with-their-node-test
-  ;; A box's listener and timer belong to its node: Solo's go with its slot,
-  ;; and another vibe's box replaces the last one's
   (let [robot (ui/robot)]
     (open-vibes! robot)
     (ui/click! robot "#vibe-slot-flash-cue")

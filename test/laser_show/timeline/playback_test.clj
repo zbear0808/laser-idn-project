@@ -36,9 +36,6 @@
       "only timeline cues lock their tempo"))
 
 (deftest cue-bpm-ignores-a-tempo-that-isnt-a-number-test
-  ;; Only the editor's :set-tempo holds the tempo to 20-999 (model/apply-op);
-  ;; a hand-edited or foreign file can hold anything, and the show clock
-  ;; divides by it every tick
   (testing "review 03 #4: a locked tempo that isn't a positive finite number plays at the global BPM"
     (doseq [bad ["fast" "120" :fast [120.0] {} 0 0.0 -120.0 ##NaN ##Inf ##-Inf]]
       (is (= 140.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm bad} 140.0)) (pr-str bad))))
@@ -71,8 +68,6 @@
                         t0 steps)
               ctx (ct/get-cue-timing-context t bpm)]
           (is (= (:accumulated-beats t) (:effective-beats ctx))))))))
-
-;; MTC chase (Phase 5)
 
 (def ^:private chasing-cue
   {:editor-type :timeline :timeline/chase :mtc :timeline/tc-start 3600.0 :timeline/tempo-bpm 120.0
@@ -141,21 +136,16 @@
       (is (nil? (playback/source-version (assoc-in state [:chains :cue-chains [:show u]] chasing-cue) [:show u2]))
           "a show key never reads the grid's cues"))))
 
-;; Following the CDJs (rekordbox plan R5, 00 §7 "CDJ position → show beat")
-
 (def ^:private s1 #uuid "00000000-0000-0000-0000-0000000000c1")
 (def ^:private s2 #uuid "00000000-0000-0000-0000-0000000000c2")
 
 (def ^:private cdj-show
-  "bpm 128, anchor 120 ms, length 512 beats (00 §7)."
   {:editor-type :timeline :timeline/chase :djlink :timeline/tempo-bpm 128.0 :show/anchor-ms 120
    :show/track {:title "Strobe" :artist "deadmau5"} :timeline/length 512.0 :items []})
 
 (def ^:private t-ns 5000000000)
 
 (defn- djlink
-  "The tick's CDJ inputs: deck 2 driving show s1, its entry pos, read at
-   now-ns."
   ([pos] (djlink pos t-ns 0))
   ([pos now-ns latency-ms]
    {:positions {2 pos} :driving 2 :show-key [:show s1] :latency-ms latency-ms :now-ns now-ns}))

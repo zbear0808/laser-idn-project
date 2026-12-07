@@ -13,12 +13,7 @@
             [laser-show.views.components.identify-input :as identify-input]
             [clojure.string :as str]))
 
-
-;; Status Indicator
-
-
 (defn- status-indicator
-  "Colored circle indicating status."
   [{:keys [status size]
     :or {size 8}}]
   (let [color (case status
@@ -29,12 +24,7 @@
      :radius (/ size 2)
      :fill color}))
 
-
-;; Device Row
-
-
 (defn- midi-device-row
-  "Single MIDI device row with connect/disconnect button."
   [{:keys [device-name connected?]}]
   {:fx/type :h-box
    :spacing 10
@@ -56,13 +46,7 @@
                                          :input/midi-connect-device)
                            :device-name device-name}}]})
 
-
-;; Channel Filter Input
-
-
 (defn- parse-channel-filter
-  "Parse channel filter text into a set of channel numbers.
-   Returns nil if empty, or a set of integers."
   [text]
   (when (and text (not (str/blank? text)))
     (try
@@ -76,14 +60,8 @@
         nil))))
 
 (defn- format-channel-filter
-  "Format channel filter set as comma-separated string, \"\" for none: the
-   field's :text is a string (dev mode's validation rejects nil)."
   [channels]
   (str/join ", " (sort channels)))
-
-
-;; MIDI Settings Section
-
 
 (defn midi-settings-section
   "MIDI configuration section for settings tab."
@@ -102,8 +80,7 @@
                  "-fx-border-radius: 8; "
                  "-fx-border-width: 1;")
      :children
-     [;; Section Header
-      {:fx/type :h-box
+     [{:fx/type :h-box
        :spacing 8
        :alignment :center-left
        :children [{:fx/type :label
@@ -119,7 +96,6 @@
                                                        :input/midi-disable
                                                        :input/midi-enable)}}]}
       
-      ;; Device Discovery Section
       {:fx/type :v-box
        :spacing 8
        :children [{:fx/type :h-box
@@ -149,7 +125,6 @@
                                              "-fx-font-style: italic; "
                                              "-fx-padding: 8;")}])}]}
       
-      ;; Channel Filter
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
@@ -174,7 +149,6 @@
                                :style (str "-fx-text-fill: " (css/text-muted) "; "
                                            "-fx-font-size: 10;")}]}]}
       
-      ;; Identify an input: what a control sends, binding nothing
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
@@ -183,7 +157,6 @@
                   {:fx/type identify-input/identify-input
                    :source :midi}]}
       
-      ;; Auto-connect button
       {:fx/type :h-box
        :spacing 8
        :children [{:fx/type :region :h-box/hgrow :always}

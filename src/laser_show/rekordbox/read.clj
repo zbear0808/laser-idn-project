@@ -18,7 +18,6 @@
             [laser-show.rekordbox.xml :as xml])
   (:import [java.io File]))
 
-
 (defn usb-formats
   "The libraries on the stick mounted at usb-root: a subset of
    #{:pdb :onelibrary}, empty when it has none."
@@ -28,7 +27,6 @@
     (.isFile (File. (str usb-root) ^String onelibrary/db-path)) (conj :onelibrary)))
 
 (defn- read-one
-  "[library nil] or [nil sentence] for one of a stick's libraries."
   [what f]
   (try
     [(f) nil]
@@ -60,7 +58,6 @@
   (case kind
     :usb (read-usb path)
     :xml (xml/read-xml path)))
-
 
 (defn- playlist-keys [library playlist-id]
   (distinct (:tracks (match/find-playlist library playlist-id))))

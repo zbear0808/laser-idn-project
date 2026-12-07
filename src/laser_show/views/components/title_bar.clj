@@ -19,10 +19,6 @@
   (:import [javafx.scene.layout HeaderBar]
            [javafx.scene.image Image]))
 
-
-;; HeaderBar Lifecycle (JavaFX 28 Feature)
-
-
 (def header-bar-props
   "Property map for HeaderBar component.
    
@@ -36,7 +32,6 @@
       :right [:setter lifecycle/dynamic]
       :left-system-padding [:setter lifecycle/scalar]
       :right-system-padding [:setter lifecycle/scalar])
-    ;; Backward-compatibility aliases for earlier drafts (:leading -> :left, :trailing -> :right)
     {:leading (prop/make (mutator/setter (fn [^HeaderBar hb val] (.setLeft hb val)))
                          lifecycle/dynamic)
      :trailing (prop/make (mutator/setter (fn [^HeaderBar hb val] (.setRight hb val)))
@@ -54,12 +49,7 @@
     :ctor []
     :props header-bar-props))
 
-
-;; Menu Item Definitions
-
-
 (defn- file-menu-items
-  "Create File menu items with dynamic state."
   [context]
   (let [dirty? (fx/sub-ctx context subs/project-dirty?)]
     [{:fx/type :menu-item
@@ -99,11 +89,8 @@
       :on-action {:event/type :file/exit}}]))
 
 (defn- edit-menu-items
-  "Create Edit menu items."
   [context]
-  (let [;; Paste pastes onto the active tab's selected cell: on when the
-        ;; clipboard holds that kind of cell, or nothing yet (D13 B)
-        paste-target (case (fx/sub-ctx context subs/active-tab) :grid :cue-chain :effects :effects-cell nil)
+  (let [paste-target (case (fx/sub-ctx context subs/active-tab) :grid :cue-chain :effects :effects-cell nil)
         can-paste? (and paste-target (fx/sub-ctx context subs/can-paste? paste-target))
         can-undo? (fx/sub-ctx context subs/can-undo?)
         can-redo? (fx/sub-ctx context subs/can-redo?)
@@ -144,8 +131,6 @@
       :on-action {:event/type :edit/clear-cell}}]))
 
 (defn- transport-menu-items
-  "Create Transport menu items. One item plays or stops: Stop is the
-   blackout (Play resumes the cues it holds)."
   [context]
   (let [playing? (fx/sub-ctx context subs/playing?)]
     [{:fx/type :menu-item
@@ -153,8 +138,6 @@
       :accelerator [:space]
       :on-action {:event/type (if playing? :transport/stop :transport/play)}}
      
-     ;; Not shown: Escape stops, as it did. A menu item's shortcut works while
-     ;; the item is enabled, shown or not
      {:fx/type :menu-item
       :text "Stop (blackout)"
       :visible false
@@ -169,8 +152,6 @@
       :on-action {:event/type :transport/retrigger}}]))
 
 (defn- view-menu-items
-  "Create View menu items. Both are checked while they're on; the tabs that
-   never show the preview still don't with Show Preview on."
   [context]
   [{:fx/type :check-menu-item
     :text "Show Preview"
@@ -185,7 +166,6 @@
     :on-action {:event/type :view/fullscreen}}])
 
 (defn- help-menu-items
-  "Create Help menu items."
   [context]
   (let [idn-logging? (boolean (fx/sub-val context get-in [:debug :idn-stream-logging?]))
         zone-routing-debug? (boolean (fx/sub-val context get-in [:debug :zone-routing-debug?]))
@@ -215,7 +195,6 @@
        :on-action {:event/type :help/toggle-zone-routing-debug}}]
      
      (concat
-      ;; Dev-only: these need tools.namespace and the src/ tree
       (when dev-mode?
         [{:fx/type :menu-item
           :text "Reload Styles"
@@ -232,10 +211,6 @@
        {:fx/type :menu-item
         :text "Save State Debug..."
         :on-action {:event/type :help/save-state-debug}}]))))
-
-
-;; Menu Components
-
 
 (defn- file-menu
   [{:keys [fx/context]}]
@@ -292,10 +267,6 @@
              :style-class "menu-label"}
    :items (help-menu-items context)})
 
-
-;; Icon Loading
-
-
 (def app-icon
   "Lazy-loaded application icon image.
    Loads the laser warning square icon from resources."
@@ -305,7 +276,6 @@
       (Image.)))
 
 (defn- app-icon-view
-  "Application icon component - laser warning square."
   [{:keys [fx/context]}]
   {:fx/type :image-view
    :image app-icon
@@ -313,12 +283,7 @@
    :fit-height 20
    :preserve-ratio true})
 
-
-;; Menu Bar Component
-
-
 (defn- menu-bar
-  "Internal menu bar component with all application menus and icon."
   [{:keys [fx/context]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -335,21 +300,12 @@
                        {:fx/type view-menu}
                        {:fx/type help-menu}]}]})
 
-
-;; Title Component
-
-
 (defn- window-title
-  "Window title component showing project name and dirty indicator."
   [{:keys [fx/context]}]
   (let [{:keys [title]} (fx/sub-ctx context subs/project-status)]
     {:fx/type :label
      :text title
      :style-class "window-title"}))
-
-
-;; Public API
-
 
 (defn header-view
   "Application header component.

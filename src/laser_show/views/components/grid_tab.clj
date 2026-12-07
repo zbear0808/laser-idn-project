@@ -18,29 +18,16 @@
             [laser-show.css.core :as css]
             [laser-show.views.components.measured :as measured]))
 
-
-;; Sizes
-;;
-;; The columns share the grid's width and the rows its height, but a cell is
-;; never taller than wide (a pad, not a column) and never smaller than 64×48.
-;; The area keeps what the smallest cells need as its minimum, so the split
-;; pane can't make the tab too narrow to show all the columns.
-
-
 (def ^:private gap
-  "Space between cells."
   4)
 
 (def ^:private padding
-  "Space around the cells."
   8)
 
 (def ^:private letters-width
-  "Width of the row letters' column."
   24)
 
 (def ^:private numbers-height
-  "Height of the column numbers' row."
   22)
 
 (def ^:private min-cell [64 48])
@@ -68,7 +55,6 @@
   (-> (min w (* 4/3 h)) double (/ 6.0) Math/round (max 12) (min 16)))
 
 (defn- min-area-size
-  "[width height] a cols × rows grid of the smallest cells needs."
   [cols rows]
   (let [[w h] min-cell]
     [(+ letters-width (* 2 padding) (* cols w) (* (dec cols) gap))
@@ -76,10 +62,6 @@
 
 (defn- font-style [px]
   (str "-fx-font-size: " px "px;"))
-
-
-;; Grid Row Component
-
 
 (defn grid-row
   "A single row of grid cells.
@@ -100,10 +82,6 @@
                   :row row
                   :size size
                   :font-size font-size}))})
-
-
-;; Grid Component
-
 
 (defn grid
   "Grid of cells.
@@ -126,10 +104,6 @@
                     :cell-component cell-component
                     :size size
                     :font-size font-size}))}))
-
-
-;; Grid Header
-
 
 (defn grid-header
   "Header above the grid with column numbers, each as wide as its column.
@@ -164,10 +138,6 @@
                       :style-class ["label-secondary"]
                       :style (font-style font-size)})))}))
 
-
-;; Grid with Row Labels
-
-
 (defn grid-with-labels
   "Grid with row labels on the left, each as high as its row.
    
@@ -185,7 +155,7 @@
                              (for [row (range rows)]
                                {:fx/type :label
                                 :id (str "grid-row-letter-" row)
-                                :text (str (char (+ 65 row))) ;; A, B, C, D...
+                                :text (str (char (+ 65 row)))
                                 :pref-width letters-width
                                 :min-height h
                                 :pref-height h
@@ -197,13 +167,7 @@
                  :size size
                  :font-size font-size}]}))
 
-
-;; Grid Area
-
-
 (defn- grid-area
-  "The column numbers, the row letters and the cells, sized for the area
-   the tab gives them (:width and :height, from measured/measured)."
   [{:keys [fx/context cell-component column-component width height]}]
   (let [[cols rows] (fx/sub-ctx context subs/grid-size)
         [w h :as size] (cell-size cols rows width height)
@@ -221,10 +185,6 @@
                  :cell-component cell-component
                  :size size
                  :font-size font-size}]}))
-
-
-;; Generic Grid Tab
-
 
 (defn generic-grid-tab
   "Complete grid tab with header, hint text, and cell grid.
@@ -256,7 +216,6 @@
                :id "grid-hint"
                :text hint-text
                :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")}
-              ;; Always there, shown or not: the measured area keeps its place
               {:fx/type :label
                :id "grid-empty-hint"
                :text (or empty-hint "")

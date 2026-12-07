@@ -38,7 +38,6 @@
   (.pseudoClassStateChanged node blink-class (boolean dark?)))
 
 (defonce ^:private !running
-  ;; Timers started and not stopped yet (running-timers)
   (atom 0))
 
 (defn running-timers
@@ -51,9 +50,6 @@
   (some-> node .getScene .getWindow .isShowing))
 
 (defn- pulse-timer
-  "What gives a clock widget its pulses: an AnimationTimer calling (handle!
-   pulse-ns) on the FX thread once per pulse while it is started. Tests
-   replace it to deliver the pulses themselves."
   ^AnimationTimer [handle!]
   (proxy [AnimationTimer] []
     (handle [pulse-ns]
@@ -77,8 +73,6 @@
                                 (or (.getId node) (.getSimpleName (class node))))))))
         timer (pulse-timer
                (if sample?
-                 ;; Every sample counts for the interval, whether it changed
-                 ;; anything or not; a late pulse is one sample, never a catch-up
                  (fn [pulse-ns]
                    (when (and (showing? node) (due? pulse-ns))
                      (vreset! last-at pulse-ns)

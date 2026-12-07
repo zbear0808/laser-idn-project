@@ -21,7 +21,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- spinner
-  "A spinner showing value, its factory's desc factory."
   [value factory]
   {:fx/type applied-value/applied-control
    :property :value
@@ -43,7 +42,6 @@
                                                                 (fx/advance-component c (spinner value factory))
                                                                 (fx/create-component (spinner value factory))))))
                   (ui/sync-fx!))]
-    ;; The app sends nothing on: whatever the spinner sends is the only edit
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
       (render! 3 whole)
       (let [^Spinner node (fx/instance @component)

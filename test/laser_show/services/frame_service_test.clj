@@ -21,7 +21,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.faders :as faders]))
-;; Test Fixtures
 
 (defn setup-test-state
   "Set up test state before each test"
@@ -30,11 +29,6 @@
   (f))
 
 (use-fixtures :each setup-test-state)
-
-
-;; Frames by zone don't depend on the preview: when its zone filter applied
-;; to IDN streaming, a cue routed elsewhere got nil frames (BUG-2026-01-25-2).
-
 
 (def ^:private test-timing-ctx
   {:accumulated-beats 2.0
@@ -82,12 +76,6 @@
       (is (nil? (:right result)) ":right should not have a frame")
       (is (nil? (:center result)) ":center should not have a frame"))))
 
-;; The preview from a tick's rendered cues (preview-data)
-;;
-;; BUG-2026-02-06: cue-destinations was missing cues with non-default zone
-;; routing because the single preview-zone filter excluded them entirely.
-
-
 (def ^:private track-1 #uuid "10000000-0000-0000-0000-000000000000")
 (def ^:private track-2 #uuid "20000000-0000-0000-0000-000000000000")
 
@@ -97,8 +85,6 @@
    :items [{:type :preset :preset-id preset-id :track-id track-id :enabled? true :effects []}]})
 
 (defn- rendered
-  "[{:cell :zone-frames}] for cells and their chains, rendered at beat 2 as
-   the show clock renders a tick."
   [& cells-and-chains]
   (mapv (fn [[cell chain]]
           {:cell cell
@@ -108,7 +94,6 @@
 (defn- two-cues []
   (rendered [5 0] (chain-to :all :circle track-1)
             [6 0] (chain-to :left :square track-2)))
-
 
 (deftest test-cue-destinations-includes-all-active-cues
   (testing "cue-destinations includes ALL active cues regardless of zone routing"
@@ -138,11 +123,6 @@
           per-cue (keep #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
       (is (= (frame-service/concatenate-frames (vec per-cue)) (:points (frame-service/preview-data cues)))))))
 
-
-;; Zone-frames: zone-id -> points across all cues, so a preview cell for a
-;; zone shows what an engine on that zone gets
-
-
 (deftest test-zone-frames-single-active-cue
   (testing "Single active cue produces zone-frames entry for its destination zone"
     (let [[cue] (rendered [5 0] (chain-to :all :circle track-1))
@@ -169,7 +149,6 @@
     (let [{:keys [ref-frames cue-destinations]} (frame-service/preview-data (two-cues))]
       (is (= (set (keys ref-frames)) (into #{} cat (vals cue-destinations)))))))
 
-
 (defn- render-with-tracks [tracks]
   (frame-service/generate-frames-by-zone
    {:editor-type :timeline
@@ -189,8 +168,6 @@
 (deftest muted-folder-mutes-children-test
   (is (empty? (render-with-tracks [{:id :f :type :group :muted? true
                                     :items [{:id :t1 :type :track} {:id :t2 :type :track}]}]))))
-
-;; Phase 4: timeline playback
 
 (defn- timeline-cue [extra]
   (merge {:editor-type :timeline
@@ -234,8 +211,6 @@
       (is (< (Math/abs (- (* 1.25 rest-width) (width (hit 0.5)))) 1e-9) "half a beat on: half way back")
       (is (< (Math/abs (- rest-width (width (hit 2.0)))) 1e-9) "at rest again"))))
 
-;; Takes and offsets (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9)
-
 (defn- beats-ctx [beats]
   {:accumulated-beats beats :effective-beats beats :phase-offset 0.0
    :accumulated-ms (* beats 500.0) :time-ms (* beats 500.0) :bpm 120.0 :trigger-time 0})
@@ -260,8 +235,6 @@
         (is (seq (render item 1.0)))
         (doseq [b [1.0 1.75 3.5 4.9]]
           (is (= (render item b) (render trimmed b)) (str "from 1, the untrimmed clip's frames: " b)))))))
-
-;; Track and folder effects
 
 (defn- render-at [cue beats]
   (frame-service/generate-frames-by-zone
@@ -304,7 +277,6 @@
         cue (timeline-cue {:tracks [{:id :t :type :track :effects [saw]}]
                            :items [(clip-at 0.0)]})
         t0 (System/currentTimeMillis)
-        ;; Started and advanced the way the app does it, so the context is the app's
         width-at (fn [ms]
                    (let [t (reduce (fn [t now] (ct/update-cue-timing t now 120.0 1.0 {:enabled? false} {:length 64.0}))
                                    (ct/start-timing t0 0.0 {:timeline? true :start-beat 0.0})
@@ -318,12 +290,7 @@
     (is (< (Math/abs (- 0.5 (width-at 1000))) 0.01) "2 beats into 4: half")
     (is (< (width-at 3000) 0.01) "done: held at 0")))
 
-
-;; Zones plan Z3: the effects grid runs once per distinct picture (spec 01
-;; §6.1), and frame keys are targets in normal form (§1)
-
 (def ^:private grid-scale
-  "An effects-grid chain: half as wide."
   {:effects [{:id :grid-scale :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 1.0}}]})
 
 (def ^:private grid-ctx
@@ -332,7 +299,6 @@
 (defn- square [x] [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]])
 
 (defn- counting-chains
-  "(f) with effects/apply-effect-chain counted; [result calls]."
   [f]
   (let [calls (atom 0)
         apply-chain effects/apply-effect-chain]
@@ -449,8 +415,6 @@
         (is (identical? prepared (:input-values ctx)) "not looked up again")))))
 
 (deftest frame-keys-ignore-the-map-test
-  ;; zones plan Z4, invariant 2: frame keys name zones, never lanes, so a
-  ;; map switch re-routes the same frames (the routing resolves the zones)
   (let [item (fn [id t] {:id id :type :preset :preset-id :square :enabled? true :effects [] :target t})
         cue {:items [(item :a :zone/a) (item :b [:zone/b :graphics]) (item :c nil)]}
         render (fn [active]
@@ -476,10 +440,6 @@
     (is (= [[:ring {:all 100}] [:box {:auto/left (count (:auto/left plain))}] [:grp {:auto/right (count (:auto/right plain))}]]
            (:item-points (meta asked)))
         "each top-level item's points by key, in order: the circle's 99 and its dark first point; none for one that is off")))
-
-
-;; The preview of a tick (zones plan Z3): what is sent to each group, and
-;; what each laser draws
 
 (deftest preview-ref-frames-follow-ref-membership-test
   (let [a (square 0.0) b (square 0.4) c (square -0.4)
@@ -537,35 +497,26 @@
     (testing "without routing: none"
       (is (= {} (:projector-frames (frame-service/preview-data cues)))))))
 
-
-;; Zones plan Z5: the zone stage in the render (07 §4.4, §8.7, §8.9)
-
 (defn- pattern-fx
-  "A zone pattern effect instance: its preset for style, with more params."
   [id style where & {:as more}]
   (-> (zone-patterns/preset-instance style where)
       (assoc :id id)
       (update :params merge more)))
 
 (defn- circle-cue
-  "A cue drawing one circle into its own target (nil: All), with patterns."
   [& patterns]
   {:items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]
    :zone-patterns (vec patterns)})
 
 (defn- at-beats
-  "A cue's timing context at beats, 120 BPM."
   [beats]
   {:accumulated-beats beats :effective-beats beats :phase-offset 0.0 :accumulated-ms (* 500.0 beats)
    :time-ms (* 500.0 beats) :bpm 120.0})
 
 (def ^:private every-ref-ctx
-  "The stage's rig context: every ref known, three lasers."
   {:known? (constantly true) :lasers [:p1 :p2 :p3]})
 
 (defn- render-with
-  "The cue's frames at cue beats and global beats, the effects grid's zone
-   patterns (cells [{:cell :effect}]) and point chain."
   [cue cue-beats global-beats & {:keys [cells global-effects zone-ctx pulses]}]
   (frame-service/generate-frames-by-zone
    cue (cond-> (at-beats cue-beats) pulses (assoc :pulses pulses))
@@ -786,9 +737,6 @@
     (is (= (render (only #{:a :b}) {}) (render cue {:pass {:tracks #{} :bed? true}})) "bed clips quiet while :bed?")
     (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
         "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))
-
-
-;; A show's recorded look (performance recording 04 §7.5)
 
 (defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
 

@@ -7,7 +7,6 @@
   (:require [laser-show.input.status :as status]))
 
 (def ^:private binding-owners
-  "The owners of an attempt that binds a control into the show."
   #{:binding :trigger-editor :learn-all})
 
 (defn active-learn

@@ -8,13 +8,11 @@
             [laser-show.views.components.osc-settings :as osc-settings]))
 
 (defn- card
-  "The OSC card for app state with [:backend :input :osc] merged with osc."
   [osc]
   (osc-settings/osc-settings-section
    {:fx/context (fx/create-context (update-in (domains/build-initial-state) [:backend :input :osc] merge osc))}))
 
 (defn- node
-  "The description in desc whose :id is id."
   [desc id]
   (first (filter #(and (map? %) (= id (:id %))) (tree-seq coll? seq desc))))
 
@@ -38,8 +36,6 @@
         "listening: the port is the server's, so it can't be edited")))
 
 (deftest the-status-says-where-the-server-listens-test
-  ;; Reactivity follow-up B13: the port set for the next Start can differ
-  ;; from the one the server listens on, after a programmatic change
   (let [status #(:text (node (card %) "osc-server-status"))]
     (is (= "Listening on port 9000" (status {:port 9100 :server-running? true :enabled? true :listening-port 9000}))
         "the device worker's answer, not the port set since")

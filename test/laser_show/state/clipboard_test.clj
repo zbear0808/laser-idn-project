@@ -32,7 +32,6 @@
          (clipboard/cell-clip :effects-cell {:items [effect] :active? true} 7))))
 
 (deftest an-empty-cell-makes-no-clip-test
-  ;; Step 4b: an empty cell copies nothing, so a paste never empties a cell
   (doseq [cell [nil {} {:items []} {:items [] :active? true} {:tracks [] :items []}]]
     (is (nil? (clipboard/cell-clip :cue-chain cell 7)) (pr-str cell)))
   (is (some? (clipboard/cell-clip :cue-chain {:editor-type :timeline :tracks [{:id :t1}]} 7))

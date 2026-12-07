@@ -13,8 +13,6 @@
            [org.slf4j.spi SLF4JServiceProvider]))
 
 (defn- slf4j-providers
-  "The class names of the SLF4J providers on the classpath, as SLF4J's own
-   ServiceLoader finds them, without making any of them."
   []
   (mapv #(.getName (.type ^ServiceLoader$Provider %))
         (iterator-seq (.iterator (.stream (ServiceLoader/load SLF4JServiceProvider))))))

@@ -10,10 +10,6 @@
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))
 
-
-;; Color Presets
-
-
 (def color-presets
   "Predefined colors for zone groups."
   [{:id :gray    :color "#808080" :name "Gray"}
@@ -27,12 +23,7 @@
    {:id :pink    :color "#E91E63" :name "Pink"}
    {:id :teal    :color "#009688" :name "Teal"}])
 
-
-;; Color Picker
-
-
 (defn- color-swatch
-  "A clickable color swatch."
   [{:keys [color selected? on-click]}]
   {:fx/type :region
    :pref-width 28
@@ -45,7 +36,6 @@
    :on-mouse-clicked on-click})
 
 (defn- color-picker
-  "Grid of color swatches with custom hex input."
   [{:keys [selected-color dialog-id]}]
   {:fx/type :v-box
    :spacing 8
@@ -83,13 +73,7 @@
                            :style (str "-fx-background-color: " (or selected-color "#808080") "; "
                                       "-fx-background-radius: 4;")}]}]})
 
-
-;; Dialog Content
-
-
 (defn- zone-group-editor-content
-  "Content of the zone group editor dialog, in the theme's classes like the
-   Add Projector dialog (views/dialogs/add_projector_manual.clj)."
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-group-editor)
         editing? (:editing? dialog-data)
@@ -110,8 +94,7 @@
                  :style-class ["label-secondary"]}
                 {:fx/type :v-box
                  :spacing 12
-                 :children [;; Name field
-                            {:fx/type :v-box
+                 :children [{:fx/type :v-box
                              :spacing 4
                              :children [{:fx/type :label
                                          :text "Name"
@@ -124,7 +107,6 @@
                                          :on-text-changed {:event/type :ui/update-dialog-data
                                                            :dialog-id :zone-group-editor
                                                            :updates {:name :fx/event}}}]}
-                            ;; Description field
                             {:fx/type :v-box
                              :spacing 4
                              :children [{:fx/type :label
@@ -138,11 +120,9 @@
                                          :on-text-changed {:event/type :ui/update-dialog-data
                                                            :dialog-id :zone-group-editor
                                                            :updates {:description :fx/event}}}]}
-                            ;; Color picker
                             {:fx/type color-picker
                              :selected-color color-value
                              :dialog-id :zone-group-editor}]}
-                ;; Buttons
                 {:fx/type :h-box
                  :spacing 8
                  :alignment :center-right
@@ -167,10 +147,6 @@
                                            :name name-value
                                            :description description-value
                                            :color color-value})}]}]}))
-
-
-;; Dialog Window
-
 
 (defn zone-group-editor-dialog
   "The zone group editor dialog window."

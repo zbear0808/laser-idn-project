@@ -10,7 +10,6 @@
   (:import [javafx.scene.input KeyCode]))
 
 (def ^:private shortcuts
-  "Only keys with an overridable shortcut, as named by the keyboard policy."
   (for [^KeyCode code (KeyCode/values)
         :let [id (keyboard/key-id (.name code))
               {:keys [label]} (keyboard/builtin-shortcut id)]

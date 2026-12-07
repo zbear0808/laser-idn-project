@@ -39,8 +39,6 @@
     :else "Record the armed tracks (F9)"))
 
 (defn- capture-tooltip
-  "Capture's tooltip. It keeps the pads you played, not the look or the
-   faders: the always-on log holds neither (02 §17)."
   [status armed]
   (cond
     status "Capture keeps what you played without Record: stop recording first"
@@ -48,9 +46,6 @@
     :else "Capture: keep the pads you just played on the armed tracks (the look and the faders only Record takes)"))
 
 (defn- hint
-  "control in a label that shows tip, with the label's id: a disabled
-   control shows no tooltip, so the label says why (as Arm's,
-   timeline.header's arm-button)."
   [id tip control]
   {:fx/type :label
    :id id
@@ -62,9 +57,6 @@
 (def ^:private count-in-class (PseudoClass/getPseudoClass "count-in"))
 
 (defn- redraw-record!
-  "The ● from the show clock's tick: :count-in while the session counts in
-   (recording/counting-in?), blinking with the tick's global beats, dark on
-   each beat's second half; steady with no fresh tick."
   [^Node node snapshot {:keys [session-id count-in-at]}]
   (let [rec (:recording snapshot)
         count-in? (recording/counting-in? snapshot session-id count-in-at)
@@ -163,17 +155,7 @@
                       :disable (not capture-bound?)
                       :on-action {:event/type :recording/clear-control :action :capture}}])}]}))
 
-
-;; The overlay
-
 (defn- row-targets
-  "Where the overlay draws each role's spans: for a routed track's row
-   {:row :roles :opts}, opts what the lane canvas gives its main lane's
-   items to draw with ({:color :dimmed?}: dimmed when the track is muted or
-   a take of it auditioned), and for each folder row above a routed track
-   {:row :bars {role [Color …]}}, its summary bars in each such track's
-   colour (draw/summary-color: a collapsed folder's tracks show only
-   there)."
   [rows routes tracks audition]
   (let [track-roles (reduce-kv (fn [m role ids] (reduce #(update %1 %2 (fnil conj #{}) role) m ids)) {} routes)
         colors (layout/track-colors tracks)
@@ -196,7 +178,6 @@
           rows)))
 
 (defn- fill-span!
-  "A band over row r from beat a to b, the row's height."
   [^GraphicsContext gc view r a b width]
   (let [x0 (max 0.0 (double (layout/beat->x view a)))
         x1 (min (double width) (double (layout/beat->x view b)))]
@@ -204,7 +185,6 @@
       (.fillRect gc x0 (layout/row-y view r) (- x1 x0) (double (:h r))))))
 
 (defn- draw-target!
-  "spans (a pass's, in view, by start) on one target of row-targets."
   [^GraphicsContext gc view {:keys [row roles opts bars]} spans height]
   (let [y (double (layout/row-y view row))]
     (when (and (< y (double height)) (> (+ y (double (:h row))) (double (:ruler-h layout/metrics))))
@@ -221,20 +201,12 @@
           (draw/draw-overlaps! gc view row mine))))))
 
 (defn- draw-passes!
-  "The overlay: for each pass in order, its quieted rows shaded in replace
-   mode, the red band over the open one's rows to the playhead, then its
-   spans in view, as the lanes draw them, so a closed pass lies under the
-   open one's shade and band as its written copies will: the fold's, and
-   the curves of the faders it records from its samples ({pass {slot
-   [[beat value] …]}}, the clock's). What it drew is kept on the canvas
-   (::shown)."
   [^Canvas canvas {:keys [view targets mode session]} passes samples]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
         height (.getHeight canvas)
         ruler-h (double (:ruler-h layout/metrics))
         [b0 b1] (layout/visible-beat-range view)
-        ;; A mark's tick reaches half its width before its start
         half-mark (/ (/ (double (:mark-px layout/metrics)) 2.0) (double (:zoom view)))
         rows (into [] (comp (filter :roles) (map :row)) targets)]
     (.clearRect gc 0 0 width height)
@@ -242,8 +214,6 @@
     (.beginPath gc)
     (.rect gc 0 ruler-h width (- height ruler-h))
     (.clip gc)
-    ;; A draw that throws (a track colour Color/web refuses) would leave the
-    ;; clip open, and the state stack would grow by one every tick
     (try
      (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
                          (when (= :replace mode)
@@ -264,10 +234,6 @@
      (finally (.restore gc)))))
 
 (defn- pass-samples
-  "{pass samples} of passes: each one's fader samples in rec (the tick's
-   recording runtime, as it has the pass open, closing or reported), else
-   as known has them (the last redraw's), for a pass the clock has let go
-   of before app state shows it written."
   [rec passes known]
   (into {}
         (map (fn [{:keys [pass]}]
@@ -275,10 +241,6 @@
         passes))
 
 (defn- redraw-pass!
-  "The overlay from the show clock's tick: the session's passes, folded
-   from the cache kept on the canvas with what the clock stamped since,
-   with their faders' samples, drawn when the tick's recording, the
-   playhead or the props changed."
   [^Canvas canvas snapshot {:keys [show-id session] :as data}]
   (let [rec (:recording snapshot)
         playhead (show-time/cue-beats snapshot (shows/play-key show-id))

@@ -27,8 +27,6 @@
 (defonce !profiler-enabled
   (atom true))
 
-;; Recording
-
 (defn record-frame-timing!
   "Record timing for a frame. Adds timestamp and calculates total automatically.
    
@@ -69,8 +67,6 @@
             {:timestamp-ms (System/currentTimeMillis)
              :idn-time-us idn-time-us}))))
 
-;; Query Functions
-
 (defn get-samples
   "Get raw timing samples.
    
@@ -110,24 +106,12 @@
      (into [] (keep #(.get idn-ring (int (rem (long %) idn-capacity))))
            (range (- recorded k) recorded)))))
 
-
-;; Statistics
-
 (defn- calculate-percentile
-  "Calculate a percentile from a sorted sequence of numbers.
-   
-   Parameters:
-   - sorted-values: Sorted sequence of numbers
-   - p: Percentile (0.0 to 1.0, e.g., 0.95 for p95)
-   
-   Returns: Percentile value or nil if no values"
   [sorted-values p]
   (when (seq sorted-values)
     (let [n (count sorted-values)
           index (long (* p (dec n)))]
       (nth sorted-values index))))
-
-
 
 (defn get-recent-stats
   "Get statistics for the N most recent samples.
@@ -153,7 +137,6 @@
             avg-base (/ (reduce + base-times) (count base-times))
             avg-effects (/ (reduce + effects-times) (count effects-times))
             
-            ;; IDN streaming stats (optional, may not have samples)
             idn-times (mapv :idn-time-us idn-samples)
             idn-stats (when (seq idn-times)
                         (let [sorted-idn (sort idn-times)]
@@ -170,6 +153,3 @@
            :avg-base-us avg-base
            :avg-effects-us avg-effects}
           idn-stats)))))
-
-
-

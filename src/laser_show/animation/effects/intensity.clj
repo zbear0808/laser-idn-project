@@ -7,8 +7,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-
 (defn- intensity-xf [time-ms bpm params ctx]
   (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
     (effects/map-points
@@ -30,7 +28,6 @@
                 :max 3.0}]
   :apply-transducer intensity-xf})
 
-
 (defn- blackout-xf [time-ms bpm params ctx]
   (let [resolved (effects/resolve-params-global params time-ms bpm ctx)
         enabled (:enabled resolved)]
@@ -49,8 +46,6 @@
                 :type :bool
                 :default false}]
   :apply-transducer blackout-xf})
-
-
 
 (defn- threshold-xf [time-ms bpm params ctx]
   (let [get-threshold (effects/make-param-resolver :threshold params time-ms bpm ctx)]
@@ -76,11 +71,7 @@
                 :max 1.0}]
   :apply-transducer threshold-xf})
 
-
-
 (defn- calculate-fade
-  "Calculate fade value based on wave shape.
-   t is normalized distance from head (0.0 at head, 1.0 at tail end)."
   ^double [wave-shape ^double t]
   (case wave-shape
     :linear (- 1.0 t)
@@ -89,33 +80,21 @@
     (- 1.0 t)))
 
 (defn- trace-fade-xf
-  "Transducer for trace-fade (comet trail) effect.
-   Creates a traveling bright head with a fading tail through point sequence.
-   
-   The cycle extends beyond 1.0 to (1.0 + tail-length) so the entire trail
-   passes through before looping. This ensures the frame goes completely
-   blank before the next cycle starts."
   [time-ms bpm params ctx]
-  (let [;; Resolve modulatable parameters
-        get-period (effects/make-param-resolver :period params time-ms bpm ctx)
+  (let [get-period (effects/make-param-resolver :period params time-ms bpm ctx)
         get-tail-length (effects/make-param-resolver :tail-length params time-ms bpm ctx)
         get-min (effects/make-param-resolver :min-brightness params time-ms bpm ctx)
 
-        ;; Get timing context
         timing-ctx (:timing-ctx ctx)
 
-        ;; Static params (not modulatable per-point)
         time-unit (get params :time-unit :beats)
         wave-shape (get params :wave-shape :exp)
         direction (get params :direction :forward)
         point-count (long (or (:point-count ctx) 1))
 
-        ;; Calculate time value based on time-unit
         time-value (double
                     (if (= time-unit :seconds)
-                      ;; For seconds, use accumulated-ms or time-ms
                       (/ (double (or (:accumulated-ms timing-ctx) time-ms 0.0)) 1000.0)
-                      ;; For beats, use effective-beats
                       (double (or (:effective-beats timing-ctx)
                                   (when (and time-ms bpm (pos? (double bpm)))
                                     (time/ms->beats time-ms bpm))
@@ -123,43 +102,29 @@
 
     (effects/map-points
      (fn [^long idx pt]
-       (let [;; Resolve per-point modulatable params
-             period (effects/at get-period pt idx)
+       (let [period (effects/at get-period pt idx)
              tail-length (effects/at get-tail-length pt idx)
              min-val (effects/at get-min pt idx)
 
-             ;; Total cycle length: head travels from 0 to (1 + tail-length)
-             ;; This ensures tail fully passes the last point before looping
              cycle-length (+ 1.0 tail-length)
 
-             ;; Calculate head position (0.0 to cycle-length, then wraps)
-             ;; Normalize so the user-specified period represents entire cycle duration
              head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
 
-             ;; Calculate this point's position in sequence (0.0 to 1.0)
              pos (/ (double idx) (max 1.0 (dec (double point-count))))
 
-             ;; For reverse direction, flip the point positions
              effective-pos (double (if (= direction :reverse)
                                      (- 1.0 pos)
                                      pos))
 
-             ;; Calculate distance from head (no wrap-around)
-             ;; Distance is how far behind the head this point is
              distance (- head-pos effective-pos)
 
-             ;; Calculate intensity based on distance and tail-length
-             ;; Point is visible if 0 <= distance <= tail-length
-             ;; Peak brightness is always 1.0
              intensity (if (and (>= distance 0.0)
                                 (<= distance tail-length))
-                         (let [;; A modulator can take the tail to 0: then only the head is in it
-                               t (if (pos? tail-length) (/ distance tail-length) 0.0)
+                         (let [t (if (pos? tail-length) (/ distance tail-length) 0.0)
                                fade (calculate-fade wave-shape t)]
                            (+ min-val (* (- 1.0 min-val) fade)))
                          min-val)
 
-             ;; Apply intensity to RGB
              r (double (pt t/R))
              g (double (pt t/G))
              b (double (pt t/B))]

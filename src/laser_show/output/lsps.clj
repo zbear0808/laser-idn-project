@@ -60,8 +60,6 @@
 (def ^:private compiled-layout (sf/compile-layout point-layout))
 
 (def ^:private close-lock-ms
-  "How long close! waits for a send in progress before it gives up on it
-   (01 §1.4 C-4); well inside the core's CLOSE_MS (500)."
   100)
 
 (def fields
@@ -75,9 +73,6 @@
 
 (def ^:private defaults
   {:port DEFAULT_PORT :max-packet-bytes DEFAULT_MAX_PACKET_BYTES})
-
-
-;; Packets
 
 (defn- put-header!
   [^ByteBuffer buf flags sq frame-no total index n duration-us]
@@ -93,7 +88,6 @@
     (.putInt (unchecked-int duration-us))))
 
 (defn- next-sequence!
-  "This packet's sequence number; the session's moves on, wrapping at 16 bits."
   ^long [session]
   (let [[sq _] (swap-vals! (:next-sequence session) #(bit-and (inc (long %)) 0xFFFF))]
     sq))
@@ -108,11 +102,7 @@
     (.setLength packet (.position buf))
     (.send ^DatagramSocket (:socket session) packet)))
 
-
-;; The driver
-
 (defn- check-config
-  "config with its defaults, or throws when it can't be used."
   [config]
   (let [{:keys [host port max-packet-bytes] :as config} (merge defaults config)
         host (when (string? host) (str/trim host))]

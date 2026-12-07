@@ -4,9 +4,6 @@
   (:require [laser-show.animation.generators :as gen]
             [laser-show.common.util :as u]))
 
-;; Parameter Types
-
-
 (defn float-param
   "Define a float parameter."
   [key label default min-val max-val]
@@ -28,16 +25,6 @@
   [{:key :red :label label :type :float :default r :min 0.0 :max 1.0 :color-group? true}
    {:key :green :label (str label " G") :type :float :default g :min 0.0 :max 1.0 :color-group? true}
    {:key :blue :label (str label " B") :type :float :default b :min 0.0 :max 1.0 :color-group? true}])
-
-
-;; Built-in Presets
-;; Each preset defines:
-;;   :id - unique identifier
-;;   :name - display name
-;;   :category - grouping category
-;;   :parameters - parameter definitions with defaults
-;;   :generator - function that takes params map and returns LaserFrame
-
 
 (def preset-circle
   {:id :circle
@@ -115,9 +102,6 @@
                      [(float-param :length "Length" 1.0 0.1 2.0)
                       (int-param :num-points "Point Count" 64 3 256)])
    :generator gen/horizontal-line-frame})
-
-;; Preset Registry
-
 
 (def all-presets
   "Vector of all available presets."

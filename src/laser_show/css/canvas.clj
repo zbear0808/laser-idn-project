@@ -9,7 +9,6 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 
-
 (defn- web ^Color [hex] (Color/web hex))
 
 (defn- web-a ^Color [hex alpha] (Color/web hex (double alpha)))
@@ -39,7 +38,6 @@
     (+ (* 0.2126 (lin (.getRed c)))
        (* 0.7152 (lin (.getGreen c)))
        (* 0.0722 (lin (.getBlue c))))))
-
 
 (let [{:keys [bg-base blue orange red text-muted]} theme/base-colors
       {:keys [text-primary text-secondary]} theme/semantic-colors]
@@ -73,11 +71,9 @@
   (def tl-ghost-text (web "#5A5A5A"))
   (def tl-past-end (web-a "#000000" 0.35))
   (def tl-end-marker (web-a "#FFFFFF" 0.4))
-  ;; A recording pass as it records (performance recording PR-R)
   (def tl-record-band (web-a red 0.12))
   (def tl-record-mark (web red))
   (def tl-record-quiet (web-a bg-base 0.3))
-  ;; Take lanes and comping (performance recording PR-T)
   (def tl-take-lane (web bg-base))
   (def tl-comp-highlight (web text-primary))
   (def tl-range (web-a blue 0.22))

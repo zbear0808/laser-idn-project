@@ -47,18 +47,8 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]))
 
-
-;; Routing Debug Logging
-;;
-;; We use an atom to throttle logging so we don't flood the console
-;; Logging is controlled by dev-config/idn-stream-logging? (disabled by default)
-
 (def ^:private routing-log-counter (atom 0))
-(def ^:const ROUTING_LOG_INTERVAL 300) ;; Log routing info every N frames, counted over all projectors (~5 seconds at 60fps with one)
-
-
-;; Frame Provider Creation
-
+(def ^:const ROUTING_LOG_INTERVAL 300)
 
 (defn engine-inputs
   "What the engines take from app state for one tick, from state, the
@@ -84,11 +74,6 @@
      :wall-ms wall-ms}))
 
 (defn- report-skips!
-  "A calibration effect that throws is skipped and the rest of the chain runs
-   (effects/apply-effect-chain reports it under [:effect id]). Say so under
-   [:calibration projector-id], naming the skipped effects (\"Corner Pin
-   skipped\"), so the projector's status line shows it; clear it once none is
-   skipped. Costs nothing while no output error is failing."
   [projector-id projector-effects]
   (when (output-errors/failing?)
     (let [errors (output-errors/snapshot)
@@ -103,10 +88,6 @@
         (output-errors/ok! [:calibration projector-id])))))
 
 (defn- apply-projector-effects
-  "Apply a projector's calibration effects, items (its chain from the tick's
-   [:chains :projector-effects projector-id :items], engine-inputs), to a
-   frame at timing-ctx (the snapshot's projector context). These include RGB
-   curves, corner-pin calibration, Decimate, etc. Reads no state."
   [frame projector-id items timing-ctx]
   (let [projector-effects (or items [])]
     (if (seq projector-effects)
@@ -121,29 +102,19 @@
       frame)))
 
 (defn- chain-of
-  "The tick's calibration chain for projector-id (engine-inputs)."
   [inputs projector-id]
   (get-in inputs [:projector-effects projector-id :items]))
 
 (defn- stalled
-  "Why a projector sends an empty frame instead of the snapshot's."
   [snapshot now-ns]
   (ex-info "Show clock stalled"
            {:stale-ms (quot (- (long now-ns) (long (:at-ns snapshot))) 1000000)}))
 
 (defn- stamp
-  "frame with the snapshot's {:tick :at-ns}, so the engine knows which tick it sends."
   [snapshot frame]
   (with-meta frame (select-keys snapshot [:tick :at-ns])))
 
 (defn- guard-safety
-  "The last stage of every frame a projector sends: (f zone)'s frame inside
-   the projector's safety zone from the tick (inputs, engine-inputs;
-   animation.safety, zones plan Z1). Reading and normalizing the zone, f and
-   apply-safety are one step: if anything in it throws, a zone that can't be
-   read included, the projector sends an empty frame and [:safety
-   projector-id] says why (it fails closed). Either way the frame carries the
-   snapshot's {:tick :at-ns}."
   [inputs projector-id snapshot f]
   (try
     (let [zone (safety/normalize (get-in inputs [:projectors projector-id :safety]))
@@ -155,10 +126,6 @@
       (stamp snapshot []))))
 
 (defn- test-pattern-mode
-  "Is projector-id showing the test pattern at the tick's wall clock
-   (inputs' :wall-ms): :identify-on or :identify-off while Identify flashes
-   (:identify id, until its end time), else :calibrate while it is the
-   calibrating projector, else nil. Identify wins while it flashes."
   [inputs projector-id]
   (let [until (get-in inputs [:identify projector-id])
         now-ms (:wall-ms inputs)]
@@ -170,9 +137,6 @@
       :calibrate)))
 
 (defn- test-pattern-frame
-  "The test pattern (animation.test-pattern): the grid through the projector
-   effects, the safety outline on top in output space, at the calibration
-   brightness, then the safety stage, all from the tick (inputs)."
   [inputs projector-id snapshot]
   (let [brightness (:brightness inputs 0.1)]
     (guard-safety inputs projector-id snapshot
@@ -185,52 +149,19 @@
 (declare show-frame)
 
 (defn- projector-frame
-  "The projector's frame for the show clock's tick in snapshot, from the
-   snapshot alone: what it draws of the tick's cues, composed from the
-   snapshot's routing, then its projector effects at the first cue's timing
-   (show-frame). While it shows the test pattern (calibration or Identify),
-   the pattern instead, even with nothing playing; dark during BLACKOUT and
-   in Identify's dark halves. Its calibration, safety zone, test pattern,
-   Identify and BLACKOUT are the tick's (:engine-inputs, engine-inputs), so
-   the same snapshot always gives the same frame. Nil before the first tick,
-   for a laser the tick doesn't know, while nothing is playing and when none
-   of the cues reach it. Its safety zone comes last (guard-safety): it clips
-   what the projector effects made, and if it fails the projector sends an
-   empty frame. The frame carries the snapshot's {:tick :at-ns} as metadata,
-   so the engine knows which tick it sends."
   [projector-id snapshot]
   (let [inputs (:engine-inputs snapshot)]
     (when (contains? (:projectors inputs) projector-id)
       (let [pattern (test-pattern-mode inputs projector-id)]
         (cond
-          ;; BLACKOUT darkens the test pattern, and only the pattern
           (and pattern (:blackout? inputs)) (stamp snapshot [])
           (= :identify-off pattern) (stamp snapshot [])
-          ;; Even with nothing playing; it skips the render, so the effects grid
-          ;; (the Master included) never touches it
           pattern (test-pattern-frame inputs projector-id snapshot)
           (:playing? snapshot) (show-frame inputs projector-id snapshot))))))
 
 (defn- show-frame
-  "What the projector draws of the show: its frame composed from the tick's
-   cues and routing (routing.compose/projector-frame), then the fit guard
-   (animation.fit-guard, with the routing's scan rate and fit settings for
-   it), both the tick's :composed delay for it (frame-service/laser-frames,
-   shared with the preview; worked out here when a snapshot has no
-   :composed, such as a hand-made one), then its projector effects and its
-   safety zone, both the tick's (inputs). The delay is forced before the
-   safety stage, so a throw in it is the provider's, as compose's was. The frame carries the guard's record, with how many halves it
-   drew, as :fit. When the projector effects change the point count
-   (Decimate), the record counts what they left (fit-guard/recount): what
-   reaches the safety stage, before the crossing points it may add. A laser
-   whose calibration chain has an enabled Decimate (the routing's
-   :decimate-budget, from the same tick's chains) meters that count whether
-   Decimate changed it or not (fit-guard/drawn). Nil when none of the cues
-   reach it."
   [inputs projector-id snapshot]
   (let [routing (:routing snapshot)
-        ;; Only a snapshot with no :composed works it out here: a laser
-        ;; missing from a tick's :composed is one nothing reaches
         {guarded :frame record :fit :keys [regions no-room?]}
         (if-some [composed (:composed snapshot)]
           (some-> (get composed projector-id) deref)
@@ -257,28 +188,6 @@
                                     no-room? (assoc :no-room? true)))))))
 
 (defn- create-projector-frame-provider
-  "Create a frame provider function for a specific projector or virtual projector.
-   
-   The frame provider takes the show clock's newest tick (show-time/latest),
-   and sends an empty frame, reporting \"Show clock stalled\", for one older
-   than show-time/STALE_MS on the engine's clock. Otherwise its frame
-   (projector-frame) comes from the tick alone:
-   1. Composes what this projector draws from the tick's cues and routing
-   2. Draws fewer points, then dims, below its minimum fps (the fit guard):
-      1 and 2 are the tick's :composed delay, shared with the preview
-   3. Applies the tick's projector calibration effects (color curves + corner-pin)
-   4. Clips it to the tick's safety zone
-   So a keepalive resend of the same tick sends the same frame.
-   
-   The fit guard's record on the frame (:fit) is averaged over the frames it
-   makes (fit-guard/smooth, kept here: one provider per engine, called only
-   on its thread), so the card's load and low flag don't flicker. What the
-   card's thumbnail shows is what the engine's driver was passed and
-   returned from (streaming-engine/thumbnail), not what this produced.
-   
-   The preview is built from the same tick, so it shows what the engines send.
-   
-   Returns a zero-arity function that returns a LaserFrame or nil."
   [projector-id]
   (let [smoothed (volatile! nil)]
     (fn []
@@ -297,10 +206,6 @@
           (output-errors/report! [:provider projector-id] e)
           (vreset! smoothed nil)
           nil)))))
-
-
-;; Engine Management
-
 
 (defn create-engine-for-projector
   "Create a streaming engine for a specific projector, sending through its

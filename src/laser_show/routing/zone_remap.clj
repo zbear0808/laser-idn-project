@@ -34,9 +34,6 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]))
 
-
-;; Styles
-
 (def lit-styles
   "The styles that light some of the lane's places each step: they move a
    picture there (copying it when several are lit), or keep only what is
@@ -48,13 +45,8 @@
   #{:shift :swap})
 
 (def ^:private defaults
-  "What a pattern's parameters are when it doesn't say (routing.zone-patterns
-   has their definitions)."
   {:style :alternate :zones [] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
-
-
-;; Steps
 
 (defn step-index
   "The step a pattern is at: ⌊offset + rate·t + 1e-9⌋ (vibe Phase 8: the
@@ -116,9 +108,6 @@
     live
     (:style params)))
 
-
-;; Lanes
-
 (defn lane
   "A pattern's places, in order (vibe Phase 8's lane, over refs): refs, with
    the token :lane/lasers (\"Every laser, left to right\", Z5-Q4 A) put as
@@ -140,7 +129,6 @@
   (max 1 (min (long n) (long (if (number? width) width 1)))))
 
 (defn- window
-  "width places of l from start, wrapping."
   [l start width]
   (let [n (count l)]
     (into #{} (map #(nth l (mod (+ (long start) (long %)) n))) (range width))))
@@ -205,12 +193,7 @@
         :swap (if (odd? (long step)) {(nth l 0) (nth l 1) (nth l 1) (nth l 0)} {})
         {}))))
 
-
-;; Re-keying
-
 (defn- join
-  "One frame of fs (in order), each object once: the frame itself when only
-   one is left, else their blanking join."
   [fs]
   (let [once (reduce (fn [acc f] (if (some #(identical? % f) acc) acc (conj acc f))) [] fs)]
     (if (= 1 (count once))
@@ -247,8 +230,6 @@
   (boolean (some #{ref} (targets/key-refs k))))
 
 (defn- move-fn
-  "move: each key that holds from (every key for :any) becomes (k − {from})
-   ∪ lit, nil when nothing is left."
   [from lit]
   (fn [k]
     (let [refs (targets/key-refs k)]
@@ -258,8 +239,6 @@
         :else k))))
 
 (defn- gate-fn
-  "gate: the lane's places that aren't lit leave each key, nil when nothing
-   is left; a key with no lane place stays."
   [l lit]
   (let [in-lane (set l)]
     (fn [k]
@@ -269,7 +248,6 @@
           k)))))
 
 (defn- permute-fn
-  "permute: each moved lane place for its image."
   [perm]
   (fn [k]
     (let [refs (targets/key-refs k)]
@@ -278,9 +256,6 @@
         k))))
 
 (defn- moves-the-picture?
-  "Does a lit style move :from's picture (:source :picture, or :auto with a
-   key that holds it), or keep what is in the zones (:zones, or :auto
-   without)?"
   [{:keys [source from]} frames]
   (case source
     :picture true
@@ -290,8 +265,6 @@
       (boolean (some #(holds? % from) (keys frames))))))
 
 (defn- key-fn
-  "The key function of a pattern playing style at step on lane l, or nil
-   when it leaves every key alone (a step grid with no steps too)."
   [style params l step frames]
   (cond
     (or (empty? frames) (empty? l)) nil

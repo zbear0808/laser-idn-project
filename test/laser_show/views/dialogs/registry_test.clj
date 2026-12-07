@@ -35,7 +35,6 @@
         "a loaded show without hardware data can still have a missing pin to report")))
 
 (deftest rig-report-counts-shows-test
-  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6: the report reads [:chains :shows] too
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         loaded (-> (domains/build-initial-state)
                    (assoc-in [:chains :shows id] {:editor-type :timeline :target :auto.laser/missing :tracks [] :items []})

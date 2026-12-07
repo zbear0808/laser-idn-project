@@ -15,8 +15,6 @@
             [clojure.core.cache :as cache]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
-            ;; The effects the fixtures use, registered as the app's frame
-            ;; service registers them
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.zone]
@@ -49,18 +47,7 @@
            [javafx.scene.control Button ComboBox Label]
            [javafx.stage Stage]))
 
-
-;; The probe's parent and child
-
-
 (defn- parent-child
-  "The probe's parent and child, the child's label showing what it read.
-   The parent reads :n and gives its child, by mode, its own context as
-   :fx/context (:direct), that only inside a :props map (:nested), or none
-   (:injected); the child reads :stable. From {:n 0 :stable 1}: updates
-   changes of :n, then :stable 2 alone, on an LRU of capacity. {:calls the
-   child's runs [after its first render, after the updates, after :stable]
-   :reachable cache atoms after the updates :text the label's at the end}."
   [mode updates capacity]
   (let [calls (atom 0)
         child (fn [{:keys [fx/context]}]
@@ -103,26 +90,17 @@
           (is (= [1 1 2] (:calls (peek runs))))
           (is (= ["2" "2" "2"] (mapv :text runs))))))))
 
-
-;; The Effects editor
-
-
 (defn- initial-state
-  "A new app state with the registries published, as app/start! publishes
-   them: the editors show an effect's definition as published (follow-up
-   R1)."
   []
   (assoc-in (domains/build-initial-state) [:backend :registries] (registries/descriptors)))
 
 (def ^:private effects-editor
-  "The Effects editor's content, as its window shows it."
   {:fx/type @#'effect-editor/effect-chain-editor-content})
 
 (defn- intensity [id]
   {:id id :type :effect :effect-id :intensity :enabled? true :params {:amount 0.75}})
 
 (defn- effects-editor-state
-  "The Effects editor open at [0 0], whose chain is items."
   [items]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
@@ -146,13 +124,7 @@
                         {:reachable (h/reachable-cache-atoms ctx)
                          :shows (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)})))))))
 
-
-;; Every child description of the plan's inventory
-
-
 (defn- cue-editor-state
-  "The Cue Chain Editor open at [0 0]: an open group g holding preset p,
-   p selected and being renamed, and its effect e selected."
   [g p e]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false})
@@ -164,8 +136,6 @@
       (selected [:item-effects 0 0] #{e})))
 
 (defn- keyframed-zone-selector
-  "A Zone Selector (a custom renderer) with keyframes on, at 0 and 1, both
-   All, the first selected."
   [id]
   {:id id :type :effect :effect-id :zone-selector :enabled? true :params {:target-zone :all}
    :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 0
@@ -177,8 +147,6 @@
    :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- projectors-state
-  "Projector :p1 selected, in memory (and :p2, to copy its zone to), its
-   calibration chain one Axis Transform c, selected."
   [c]
   (-> (initial-state)
       (assoc :projectors {:p1 (projector 1) :p2 (projector 2)})
@@ -191,8 +159,6 @@
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000001")
 
 (defn- timeline-state
-  "The Timeline Editor open on show show-id: its one clip, selected, has an
-   Intensity effect."
   [clip effect]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id show-id})
@@ -203,8 +169,6 @@
       (assoc-in [:ui :timeline-editor show-id :selection] #{clip})))
 
 (def ^:private modulatable-choice
-  "A choice that may follow a modulator (zones plan Z5), in the controls
-   list of the parameter editors."
   {:fx/type mod-param/modulatable-param-controls-list
    :params-map {:style {:key :style :label "Style" :type :choice :modulatable? true
                         :choices [:alternate :chase] :default :alternate}}
@@ -214,7 +178,6 @@
    :modulator-event-base {:domain :effect-chains :entity-key [0 0] :effect-path [0]}})
 
 (defn- address-on
-  "The command address on root's list editor node id (reactivity plan 04)."
   [root id]
   (::list/address (.getUserData ^Node (node-by-id root id))))
 
@@ -360,13 +323,7 @@
       (is (= #{:style} (set (map :param-key choices))))
       (is (= none found)))))
 
-
-;; A child whose description stays the same still follows what it reads
-
-
 (defn- zone-pickers
-  "What each zone picker under root offers (ids) and shows (the id): the
-   Zone Selector's, beside its \"Target Zone:\", and the keyframe Value's."
   [root]
   (let [shown (fn [^ComboBox c] (when c {:ids (set (map :id (.getItems c))) :value (:id (.getValue c))}))
         selector (some (fn [n]

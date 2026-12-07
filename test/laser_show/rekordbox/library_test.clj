@@ -19,7 +19,6 @@
 (deftest track-key-test
   (is (= "t:/Contents/a/b.mp3" (library/track-key "/Contents/a/b.mp3"))))
 
-
 (def ^:private strobe-key "t:/Contents/deadmau5/Strobe.mp3")
 (def ^:private only-pdb-key "t:/Contents/x/OnlyPdb.mp3")
 (def ^:private only-onelib-key "t:/Contents/x/OnlyOnelib.mp3")

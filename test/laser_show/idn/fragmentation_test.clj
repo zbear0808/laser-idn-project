@@ -5,23 +5,14 @@
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as idn-stream]))
 
-
-;; Test Fixtures
-
-
-(def standard-config output-config/standard-config)  ; 16-bit XY, 8-bit RGB (8 bytes/pt with NOP padding)
-(def default-config output-config/default-config)    ; 16-bit XY, 16-bit RGB (10 bytes/pt)
-(def compact-config output-config/compact-config)    ; 8-bit XY, 8-bit RGB (6 bytes/pt with NOP padding)
+(def standard-config output-config/standard-config)
+(def default-config output-config/default-config)
+(def compact-config output-config/compact-config)
 
 (defn make-test-frame
   "Create a test frame with n points."
   [n]
   (vec (repeat n [0.0 0.0 1.0 1.0 1.0])))
-
-
-;; The contract's fragments (plans/2026-12-02-idn-conformance/00-overview.md@40257272,
-;; C1): five points at 8/8, a 44-octet MTU, a first fragment of 2 samples and
-;; one sequel of 3. Expected octets are literals from Stream §2.1, §2.2, §6
 
 (def ^:private c1-frame
   [[-1.0 -1.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0] [0.5 0.5 1.0 0.0 0.0]
@@ -58,8 +49,6 @@
            (unsigned-octets (second (c1-fragments)))))))
 
 (defn- data-section-octets
-  "A channel message's octets after its header and, unless it is a sequel
-   fragment, its configuration (Stream §2.1, §2.2)."
   [^bytes message]
   (let [octets (unsigned-octets message)
         config? (and (< (octets 3) 0xC0) (bit-test (octets 2) 6))]
@@ -101,10 +90,6 @@
               (sut/calculate-max-points-per-fragment config :target-mtu mtu :sequel? true)])
           (str (output-config/config-name config) ", MTU " mtu)))))
 
-
-;; calculate-max-points-per-fragment Tests
-
-
 (deftest calculate-max-points-per-fragment-test
   (testing "Standard config (16-bit XY, 8-bit RGB = 8 bytes/pt with NOP padding)"
     (let [max-first (sut/calculate-max-points-per-fragment
@@ -114,9 +99,7 @@
                       standard-config
                       :target-mtu 1400
                       :sequel? true)]
-      ;; The first fragment has the config and chunk headers, a sequel neither
       (is (< max-first max-sequel))
-      ;; Should be reasonable values (around 180-198 for standard config)
       (is (> max-first 150))
       (is (< max-first 250))))
   
@@ -125,7 +108,6 @@
                    default-config
                    :target-mtu 1400
                    :sequel? true)]
-      ;; Should be lower than standard due to larger point size
       (is (> max-pts 100))
       (is (< max-pts 180))))
   
@@ -134,18 +116,13 @@
                    compact-config
                    :target-mtu 1400
                    :sequel? true)]
-      ;; Should be higher due to smaller point size
       (is (> max-pts 200))))
   
   (testing "Minimum points enforced"
     (let [max-pts (sut/calculate-max-points-per-fragment 
                    standard-config
-                   :target-mtu 50)] ; Very small MTU
+                   :target-mtu 50)]
       (is (>= max-pts sut/MIN_POINTS_PER_FRAGMENT)))))
-
-
-;; needs-fragmentation? Tests
-
 
 (deftest needs-fragmentation-test
   (testing "Small frame doesn't need fragmentation"
@@ -170,10 +147,6 @@
           frame (make-test-frame (inc max-pts))]
       (is (sut/needs-fragmentation? frame standard-config)))))
 
-
-;; fragment-count Tests
-
-
 (deftest fragment-count-test
   (testing "Single fragment for small frames"
     (is (= 1 (sut/fragment-count 100 standard-config))))
@@ -187,15 +160,9 @@
       (is (> count-1000 count-500))))
   
   (testing "Different configs affect fragment count"
-    ;; Default config has larger points (10 bytes vs 8 bytes)
-    ;; so it should need more fragments
     (let [count-standard (sut/fragment-count 1000 standard-config)
           count-default (sut/fragment-count 1000 default-config)]
       (is (> count-default count-standard)))))
-
-
-;; split-frame-into-fragments Tests
-
 
 (deftest split-frame-into-fragments-test
   (testing "Small frame returns single fragment"
@@ -214,7 +181,6 @@
     (let [frame (make-test-frame 500)
           fragments (sut/split-frame-into-fragments frame standard-config)]
       (when (> (count fragments) 1)
-        ;; First fragment has config overhead, sequel fragments don't
         (is (< (count (first fragments))
                (count (second fragments)))))))
   
@@ -233,10 +199,6 @@
     (let [frame (make-test-frame 1000)
           fragments (sut/split-frame-into-fragments frame standard-config)]
       (is (> (count fragments) 2)))))
-
-
-;; frame->fragmented-packets Tests
-
 
 (deftest frame->fragmented-packets-test
   (let [buf (idn-stream/create-packet-buffer)
@@ -291,10 +253,6 @@
         (is (= (concat (repeat (- (count packets) 2) false) [true]) (map :last-fragment? infos)))
         (is (not-any? :has-config? infos) "a sequel carries no configuration")))))
 
-
-;; fragmentation-stats Tests
-
-
 (deftest fragmentation-stats-test
   (testing "Stats for small frame"
     (let [frame (make-test-frame 100)
@@ -310,12 +268,7 @@
       (is (= 500 (:point-count stats)))
       (is (:needs-fragmentation? stats))
       (is (> (:fragment-count stats) 1))
-      ;; Sum of points per fragment should equal total
       (is (= 500 (reduce + (:points-per-fragment stats)))))))
-
-
-;; Packet Validation Tests
-
 
 (deftest packet-validation-test
   (let [buf (idn-stream/create-packet-buffer)
@@ -341,13 +294,8 @@
                      :output-config standard-config
                      :target-mtu 1400)]
         (doseq [pkt packets]
-          ;; IDN packet + 4 bytes for IDN-Hello header should fit
           (is (<= (+ (alength pkt) sut/IDN_HELLO_HEADER_SIZE) 1400)
               (str "Packet too large: " (alength pkt) " bytes")))))))
-
-
-;; Edge Cases
-
 
 (deftest edge-cases-test
   (testing "Empty frame"
@@ -379,8 +327,6 @@
   
   (testing "Custom MTU affects fragmentation"
     (let [frame (make-test-frame 300)
-          ;; With default MTU (1400), might not need fragmentation
           stats-default (sut/fragmentation-stats frame standard-config :target-mtu 1400)
-          ;; With smaller MTU (500), should need more fragments
           stats-small (sut/fragmentation-stats frame standard-config :target-mtu 500)]
       (is (>= (:fragment-count stats-small) (:fragment-count stats-default))))))

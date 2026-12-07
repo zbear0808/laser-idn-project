@@ -54,8 +54,6 @@
 (deftest failed-write-keeps-the-file-test
   (with-dir
     (fn [^File dir]
-      ;; A folder with a file in it where recent.edn goes: the move can't
-      ;; replace it
       (let [path (str (io/file dir "recent.edn"))]
         (.mkdirs (io/file path))
         (spit (io/file path "kept") "x")

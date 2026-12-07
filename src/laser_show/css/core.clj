@@ -30,11 +30,6 @@
             [laser-show.css.shows :as shows]
             [laser-show.css.rekordbox-import :as rekordbox-import]))
 
-
-
-;; Stylesheet URL Functions
-
-
 (defn all-stylesheet-urls
   "Returns a vector of all CSS stylesheet URLs.
    Include this in your scene's :stylesheets prop.
@@ -73,8 +68,6 @@
   "Elevated surfaces (cards, dialogs)."
   [] (:bg-elevated theme/semantic-colors))
 
-
-
 (defn text-primary
   "Primary text color for main content."
   [] (:text-primary theme/semantic-colors))
@@ -87,11 +80,9 @@
   "Muted text color for hints and placeholder text."
   [] (:text-muted theme/semantic-colors))
 
-
 (defn border-default
   "Default border color."
   [] (:border-default theme/semantic-colors))
-
 
 (defn accent-success
   "Success/positive action color (green)."

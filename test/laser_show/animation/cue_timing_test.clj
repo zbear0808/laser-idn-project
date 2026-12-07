@@ -15,7 +15,6 @@
    :phase-offset 0.0 :phase-offset-target 0.0 :last-frame-time 0})
 
 (defn- tick
-  "Advance by delta-beats at bpm (120 unless given)."
   ([t delta-beats cfg loop] (tick t delta-beats cfg loop 120.0))
   ([t delta-beats cfg loop bpm]
    (ct/update-cue-timing t (long (* delta-beats (/ 60000.0 bpm))) bpm 4.0 loop cfg)))
@@ -40,8 +39,6 @@
       (is (= 16.0 (:accumulated-beats r))))))
 
 (deftest a-loop-that-isnt-numbers-is-off-test
-  ;; A hand-edited or foreign file's loop; the show clock adds its start
-  ;; and duration every tick
   (let [step (fn [lp] (:accumulated-beats (tick (timeline-at 3.0) 1.0 {:length 16.0} lp)))]
     (is (== 0.0 (step {:enabled? true :start 0.0 :duration 4.0})) "a loop over beats 0-4 takes 3 + 1 back to 0")
     (testing "review 03 #4: one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
@@ -202,14 +199,12 @@
       "nil keys leave the intent as before"))
 
 (defn- plain-at
-  "A plain run at beats, last ticked at time 0."
   [beats extra]
   (merge {:accumulated-beats beats :accumulated-ms 0.0 :phase-offset 0.0
           :phase-offset-target 0.0 :last-frame-time 0}
          extra))
 
 (defn- after
-  "The run delta-beats after its last tick, at bpm (120 unless given)."
   ([t delta-beats] (after t delta-beats 120.0))
   ([t delta-beats bpm]
    (ct/update-cue-timing t (+ (:last-frame-time t) (* delta-beats (/ 60000.0 bpm))) bpm 4.0 no-loop)))

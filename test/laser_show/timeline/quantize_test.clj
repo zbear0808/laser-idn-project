@@ -94,8 +94,6 @@
      :opts (cond-> {:grid grid :amount amount :starts? starts? :ends? ends?} pass (assoc :pass pass))}))
 
 (defn- span-problems
-  "Invariants 3, 4, 5, 6 and 10 of 01 §7 that a case and a second case on
-   another start break, as strings."
   [{[start end :as span] :span opts :opts} other-start]
   (let [{:keys [grid amount starts? pass]} opts
         [s' e' :as got] (quantize/quantize-span span opts)

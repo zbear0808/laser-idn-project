@@ -20,7 +20,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- f-bounds
-  "[x y width height] of a rectangle, or of a window."
   [x]
   (if (instance? Window x)
     (let [^Window w x] [(.getX w) (.getY w) (.getWidth w) (.getHeight w)])
@@ -40,14 +39,10 @@
     (is (false? (history/derive-dirty s s)) "the saved baseline has that size too, so the show isn't unsaved for it")))
 
 (defn- f-nested-test!
-  "A test var named sym in ns whose body is f."
   [ns sym f]
   (intern ns (with-meta sym {:test f}) (fn [])))
 
 (defn- f-run-nested
-  "Run vars as clojure.test runs a namespace's tests, each under with-app,
-   and return what they reported, but the passes: [{:type :var :actual}],
-   :var the test that was running."
   [vars]
   (let [reports (atom [])]
     (binding [t/report (fn [m]
@@ -67,21 +62,17 @@
                                #(do (Platform/runLater (fn [] (throw (ex-info "f-thrown in its test" {}))))
                                     (ui/sync-fx!)
                                     (is true)))
-        ;; A thread with no handler of its own, as the show clock's or an
-        ;; engine's: its exception goes to the JVM's default handler, TestFX's
         dies (f-nested-test! nested 'f-a-thread-dies
                              #(do (doto (Thread. ^Runnable (fn [] (throw (ex-info "f-uncaught on another thread" {}))))
                                     (.start)
                                     (.join))
                                   (is true)))
-        ;; A robot's click: TestFX would throw what it still held here
         clicks (f-nested-test! nested 'f-clicks-after-it
                                #(do (ui/click! (ui/robot) "#effects-tab")
                                     (ui/wait-for! (fn [] (= :effects (get-in (state/get-raw-state) [:ui :active-tab]))))))
         shot (io/file "test-results/laser-show/ui-test/fixtures-test/f-nested/f-throws-on-the-fx-thread.png")]
     (io/delete-file shot true)
     (try
-      ;; Thrown before the tests start: none of theirs
       (Platform/runLater (fn [] (throw (ex-info "f-thrown before the tests" {}))))
       (ui/sync-fx!)
       (let [reports (f-run-nested [throws dies clicks])]
@@ -125,7 +116,6 @@
 
 (deftest a-later-fixture-that-throws-after-a-failed-mount-is-reported-too-test
   (let [nested (create-ns 'laser-show.ui-test.fixtures-test.f-later)
-        ;; As rig_card_test's with-recording-driver, which waits on app state
         needs-the-app (fn [f]
                         (if (app/test-mode?)
                           (f)
@@ -141,7 +131,6 @@
     (try
       (let [reports (with-redefs [app/start-test! (fn [& args]
                                                     (if (= 1 (swap! calls inc))
-                                                      ;; As start-test! does first: no app is left mounted
                                                       (do (app/stop!)
                                                           (throw (ex-info "f-thrown by the mount, again" {})))
                                                       (apply start-test! args)))]

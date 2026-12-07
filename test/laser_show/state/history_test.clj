@@ -45,7 +45,6 @@
       (is (= [8 4] (get-in d [:grid :size])))
       (is (= "Main" (get-in d [:projectors :proj-1 :name])))
       (is (= 1 (count (get-in d [:chains :cue-chains [0 0] :items]))))
-      ;; Runtime fields must NOT be in document state
       (is (not (contains? d :playback)))
       (is (not (contains? d :backend)))
       (is (not (contains? d :ui)))
@@ -161,8 +160,6 @@
 (def ^:private balcony {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
 
 (deftest snapshot-carries-only-listed-rig-only-definitions-test
-  ;; Reactivity plan 23: the definitions an undo step needs to bring a
-  ;; membership back, beside its document
   (let [graphics {:id :graphics :name "Graphics" :color "#9B59B6"}
         rigged (-> sample-state
                    (assoc-in [:zone-groups :graphics] graphics)
@@ -174,7 +171,6 @@
                                                   :all {:id :all :name "Everything"}
                                                   :auto/left {:id :auto/left :name "Left"}}}))
         snapshot (history/make-snapshot {:state rigged :description "Remove Projector"})
-        ;; Since: the member removed, the copy kept to what is listed
         removed (-> rigged
                     (update :projectors dissoc :proj-1)
                     (assoc-in [:rig-file :group-copy] {}))
@@ -213,7 +209,6 @@
 
 (deftest restore-document-grafts-live-item-fields-by-id-test
   (let [snapshot-doc (doc sample-state)
-        ;; Since the snapshot: the group was collapsed, then moved behind a new item
         current (-> sample-state
                     (assoc-in [:chains :effect-chains [1 0] :items]
                               [{:id #uuid "33333333-3333-3333-3333-333333333333" :type :effect}
@@ -307,8 +302,6 @@
     (is (nil? (:transaction (history/begin-transaction {} sample-state {:label "x" :source-id [:slider :size]}))))))
 
 (deftest transaction-source-scoping-test
-  ;; Reactivity plan 16: a press owns the transaction by its id; the control
-  ;; (:source-id) is only described
   (let [h1 (history/begin-transaction {} sample-state {:label "A" :gesture-id press-a :source-id [:slider :a] :now 0})
         edited (edit-content sample-state)]
     (testing "two presses on the same control get two baselines: a new press seals the open one first"
@@ -365,8 +358,6 @@
                    (doc (assoc-in sample-state [:chains :effect-chains [7 7]] {:active? true}))))))))
 
 (deftest effect-cell-sources-are-where-restore-takes-on-off-test
-  ;; Reactivity plan 22: the live state that names effect cells (the vibes'
-  ;; switches) follows them by the same cells
   (let [x {:id #uuid "55555555-5555-5555-5555-5555555555a1" :effect-id :scale}
         y {:id #uuid "55555555-5555-5555-5555-5555555555b1" :effect-id :hue-shift}
         z {:id #uuid "55555555-5555-5555-5555-5555555555c1" :effect-id :rotation}
@@ -374,8 +365,6 @@
         snapshot-doc (doc (cells {[0 0] {:active? false :items [x]}
                                   [1 0] {:active? false :items [y]}
                                   [2 0] {:active? false :items [z]}}))
-        ;; Since: [0 0] moved to [3 0], [1 0] cleared, [2 0] given another
-        ;; effect, both switched on
         current (cells {[3 0] {:active? true :items [x]}
                         [2 0] {:active? true :items [y z]}})]
     (is (= {[0 0] [3 0] [2 0] [2 0]} (history/effect-cell-sources current snapshot-doc))
@@ -385,14 +374,10 @@
         "their on/off is what restore-document grafts")))
 
 (deftest a-cell-a-move-replaced-comes-back-with-its-own-switch-test
-  ;; Follow-up B8: the cell at a replaced cell's key holds the moved one's
-  ;; content; the replaced cell took its on/off (and the vibe engine its
-  ;; owner) from there too
   (let [x {:id #uuid "55555555-5555-5555-5555-5555555555a2" :effect-id :scale}
         y {:id #uuid "55555555-5555-5555-5555-5555555555b2" :effect-id :hue-shift}
         cells #(assoc-in sample-state [:chains :effect-chains] %)
         before (cells {[0 0] {:active? true :items [x]} [1 0] {:active? false :items [y]}})
-        ;; Since: [0 0] moved onto [1 0]
         moved (cells {[1 0] {:active? true :items [x]}})
         undone (history/restore-document moved (doc before))]
     (is (= {[0 0] [1 0]} (history/effect-cell-sources moved (doc before)))
@@ -539,11 +524,6 @@
           (is (true? (history/undoable-changed? (doc clean) (doc edit))))
           (is (true? (history/derive-dirty clean edit))))))))
 
-
-;; Timeline shows (plans/2026-11-25-timeline-shows/04@f4086ea1 §4.1): [:chains :shows]
-;; is one more chain domain, so it is undoable, unsaved show content with no
-;; change to history, and a track's :muted? stays live
-
 (def ^:private show-id #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private track-id #uuid "00000000-0000-0000-0000-0000000000f1")
 (def ^:private clip-id #uuid "00000000-0000-0000-0000-0000000000c1")
@@ -575,7 +555,6 @@
 
 (deftest restore-grafts-show-track-mute-test
   (let [snapshot-doc (doc with-show)
-        ;; Since the snapshot: the track was muted, then the clip moved
         current (-> with-show
                     (assoc-in [:chains :shows show-id :tracks 0 :muted?] true)
                     (assoc-in [:chains :shows show-id :items 0 :timeline/start] 8.0))
@@ -588,7 +567,6 @@
 (def ^:private takes-track-id #uuid "55555555-5555-5555-5555-555555555555")
 
 (deftest takes-shown-is-a-live-field-test
-  ;; plans/2026-12-02-performance-recording/03-takes-and-comping.md P-7, P-13
   (let [track {:id takes-track-id :type :track :name "HIT"}
         with-show (assoc-in sample-state [:chains :shows takes-show-id] {:editor-type :timeline :tracks [track] :items []})
         path [:chains :shows takes-show-id :tracks 0]

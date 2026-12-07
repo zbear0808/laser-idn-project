@@ -29,8 +29,6 @@
 (def ^:private linux {:os :linux :arch :x86-64})
 
 (defn- with-system-properties
-  "(f) with the system properties props set (nil clears one), then the old
-   values back."
   [props f]
   (let [old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))
         put! (fn [m] (doseq [[k v] m]
@@ -46,7 +44,6 @@
     dir))
 
 (defn- unload-addons!
-  "Unregister every add-on driver and close its classloader."
   []
   (doseq [d (driver/registered) :when (::driver/addon d)]
     (driver/unregister! (:id d))
@@ -72,7 +69,6 @@
         (reset! !dirs [])))))
 
 (defn- load!
-  "load-all! on dir as a Mac on Apple Silicon, without classpath descriptors."
   [dir & {:as opts}]
   (addons/load-all! (merge {:dir dir :platform mac-arm :classpath-loader nil} opts)))
 
@@ -87,8 +83,6 @@
        "and laser-show must be a provided dependency, not bundled"))
 
 (defn- wait-for!
-  "Call pred every few ms until it returns truthy or timeout-ms passes.
-   Returns pred's value, or nil on timeout."
   [pred timeout-ms]
   (let [deadline (+ (System/nanoTime) (* (long timeout-ms) 1000000))]
     (loop []
@@ -98,15 +92,10 @@
             (recur))))))
 
 (defn- sample-descriptor
-  "The sample's descriptor with extra keys, as text."
   [extra]
   (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0" :api 1
                   :drivers ['laser-show-test-addon.sample.driver/driver]}
                  extra)))
-
-
-
-;; Loading
 
 (deftest loads-driver-from-jar-test
   (let [dir (temp-dir!)
@@ -249,10 +238,6 @@
     (is (= :test/sample (::driver/addon (driver/lookup :test/sample-stream))))))
 
 (deftest broken-namespace-fails-the-same-after-a-restart-test
-  ;; app/stop! then start-test! in one JVM (a dev REPL, the UI tests) loads
-  ;; the folder again: the namespace whose load threw was left in Clojure's
-  ;; loaded libs, so require skipped it and the reason became "No such
-  ;; namespace"
   (let [dir (temp-dir!)
         broken (jar/build! dir "broken")
         reason (str "Could not load " (jar/fixture-ns broken "sample.driver") ": This add-on is broken on purpose")]
@@ -414,9 +399,6 @@
       (is (= #{(::driver/loader d)} (set (map :loader @calls))) "with the add-on's loader as its context classloader")
       (is (= #{"2 points"} (set (map :description @calls))))
       (is (loaded? built "sample.helper") "its helper was required on the streaming thread, from the jar"))))
-
-
-;; Cross-platform (01 §4.4)
 
 (deftest addons-dir-is-built-from-user-home-test
   (let [home (temp-dir!)]

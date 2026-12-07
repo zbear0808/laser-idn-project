@@ -32,16 +32,8 @@
            [java.nio.file Paths]
            [java.util.function Consumer]))
 
-
-;; Forward declarations for functions used before definition
 (declare stop-recording!)
 (declare stop-spike-detection!)
-
-
-
-;; Configuration
-
-
 
 (def ^:private output-dir "./profiling-results/jfr")
 
@@ -49,31 +41,17 @@
 (def ^:private default-max-size "100m")
 
 (defn- ensure-output-dir!
-  "Ensure the JFR output directory exists."
   []
   (let [dir (io/file output-dir)]
     (when-not (.exists dir)
       (.mkdirs dir)
       (log/info "Created JFR output directory:" output-dir))))
 
-
-
-;; Recording State
-
-
-
 (defonce ^:private !recording (atom nil))
 (defonce ^:private !stream (atom nil))
 (defonce ^:private !spike-callback (atom nil))
 
-
-
-;; Size Parsing
-
-
-
 (defn- parse-size
-  "Parse size string like '100m' or '1g' to bytes."
   [size-str]
   (let [s (str size-str)
         multiplier (case (last s)
@@ -87,7 +65,6 @@
     (* (Long/parseLong num-str) multiplier)))
 
 (defn- parse-duration
-  "Parse duration string like '5m' or '1h' to Duration."
   [duration-str]
   (let [s (str duration-str)
         unit (case (last s)
@@ -99,12 +76,6 @@
                   s
                   (subs s 0 (dec (count s))))]
     (Duration/parse (str "PT" num-str unit))))
-
-
-
-;; Recording Management
-
-
 
 (defn start-recording!
   "Start a continuous JFR recording.
@@ -225,12 +196,6 @@
        (println "⚠️  No active recording. Call (start-recording!) first.")
        nil))))
 
-
-
-;; Spike Detection
-
-
-
 (defn start-spike-detection!
   "Start real-time monitoring for frame latency spikes.
    
@@ -279,7 +244,6 @@
                   (.enable "laser_show.FrameGeneration")
                   (.onEvent "laser_show.FrameGeneration" event-consumer))]
      
-     ;; Start stream in background thread
      (future
        (try
          (.start stream)
@@ -351,12 +315,6 @@
        (println (format "🤖 Auto-dump enabled (threshold: %d µs, cooldown: %d sec)"
                         threshold-us cooldown-sec))))))
 
-
-
-;; Status and Information
-
-
-
 (defn status
   "Get current JFR profiler status.
    
@@ -427,12 +385,6 @@
           (println (format "   %s (%s MB) - %s" file size-mb modified))))
       (println "📁 No JFR recordings found in" output-dir))))
 
-
-
-;; JFR Event Emission (Clojure API for Java events)
-
-
-
 (def ^:private frame-event-method
   (delay
     (try
@@ -482,7 +434,6 @@
                                 (int effect-count)
                                 (int point-count)]))
       (catch Exception _
-        ;; Silently ignore if events not registered (e.g., JFR not started)
         nil))))
 
 (defn emit-effect-chain-event!
@@ -535,4 +486,3 @@
                                 (str target-host)]))
       (catch Exception _
         nil))))
-

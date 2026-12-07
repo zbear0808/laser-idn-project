@@ -3,20 +3,14 @@
             [clojure.java.io :as io]))
 
 (def lib 'laser-idn-project/laser-show)
-;; Single source of truth for the app version, also read by
-;; .github/workflows/release.yml for jpackage --app-version. jpackage needs a
-;; numeric x.y.z whose first number is > 0 (macOS rejects 0.x).
 (def version (.trim ^String (slurp "VERSION")))
 (def class-dir "target/classes")
-(def jfr-class-dir "classes")  ;; For JFR event classes used during dev
+(def jfr-class-dir "classes")
 (def uber-file (format "target/%s-%s-standalone.jar" (name lib) version))
 
-;; Base basis without platform - used for compile-java during dev
 (def basis (delay (b/create-basis {:project "deps.edn"})))
 
 (defn- make-platform-basis
-  "Create a basis with platform-specific JavaFX dependencies.
-   platform should be :win, :mac, or :linux"
   [platform]
   (b/create-basis {:project "deps.edn" :aliases [platform]}))
 
@@ -34,10 +28,8 @@
   (println "Compiling Java JFR event classes...")
   (let [java-src "java"
         out-dir jfr-class-dir]
-    ;; Create output directory if needed
     (.mkdirs (io/file out-dir))
     
-    ;; Use javac to compile
     (b/javac {:src-dirs [java-src]
               :class-dir out-dir
               :basis @basis
@@ -73,7 +65,6 @@
   (clean nil)
   
   (let [platform-basis (make-platform-basis platform)]
-    ;; Compile Java JFR event classes first (required before Clojure compilation)
     (println "Compiling Java JFR event classes...")
     (b/javac {:src-dirs ["java"]
               :class-dir class-dir

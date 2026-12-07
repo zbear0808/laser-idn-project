@@ -35,24 +35,14 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font]))
 
-
-;; Frame Drawing
-;;
-;; One indexed pass over the frame for the lines and one for the dots, on the
-;; tick's point vectors: no seqs or maps per point, and a new Color only when
-;; the colour changes (review 01 M2). The cells redraw on every tick.
-
-
 (def ^:private grid-color (Color/rgb 40 40 40))
 
 (def ^:private message-color (Color/rgb 80 80 80))
 
 (def ^:private message-font
-  ;; A Font needs the FX toolkit, so it's made on first use
   (delay (Font. "System" 14.0)))
 
 (defn- value
-  "Point p's i-th value, or NaN if it isn't a number."
   ^double [p ^long i]
   (let [v (nth p i nil)]
     (if (number? v) (double v) Double/NaN)))
@@ -61,8 +51,6 @@
   (and (Double/isFinite x) (Double/isFinite y)))
 
 (defn- lit?
-  "Is a colour drawn: every channel finite and one of them lit? A point whose
-   channels are all below 1e-6 is blanked (as t/blanked?)."
   [^double r ^double g ^double b]
   (and (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
        (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6))))
@@ -80,16 +68,14 @@
   (.strokeLine gc (/ width 2) 0 (/ width 2) height))
 
 (defn- draw-lines!
-  "Each segment between two drawn points, in the colour of the first, as the
-   laser draws it."
   [^GraphicsContext gc points ^double w ^double h]
   (.setLineWidth gc 2.0)
   (let [n (count points)]
     (loop [i 0
-           before? false            ; was the point before drawn?
-           x0 0.0 y0 0.0            ; where it is on the canvas
-           r0 0.0 g0 0.0 b0 0.0     ; its colour
-           sr -1.0 sg -1.0 sb -1.0] ; the stroke colour set last
+           before? false
+           x0 0.0 y0 0.0
+           r0 0.0 g0 0.0 b0 0.0
+           sr -1.0 sg -1.0 sb -1.0]
       (when (< i n)
         (let [p (nth points i)
               x (value p 0) y (value p 1) r (value p 2) g (value p 3) b (value p 4)
@@ -106,11 +92,10 @@
             (recur (inc i) drawn? cx cy r g b sr sg sb)))))))
 
 (defn- draw-dots!
-  "A dot on each drawn point, in its colour, on top of the lines."
   [^GraphicsContext gc points ^double w ^double h]
   (let [n (count points)]
     (loop [i 0
-           fr -1.0 fg -1.0 fb -1.0] ; the fill colour set last
+           fr -1.0 fg -1.0 fb -1.0]
       (when (< i n)
         (let [p (nth points i)
               x (value p 0) y (value p 1) r (value p 2) g (value p 3) b (value p 4)]
@@ -161,11 +146,6 @@
       :else (get-in preview [:ref-frames target] []))))
 
 (defn- redraw-cell!
-  "A preview cell's canvas from the tick in snapshot (clock-view): what its
-   target shows (cell-points), or every zone for the master view (target
-   nil). It draws only when that differs from what it drew last: while
-   nothing plays, or a cue's frame doesn't change, the canvas isn't touched.
-   The canvas's accessible text says what it shows."
   [^Canvas canvas snapshot {:keys [target width height]}]
   (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime))))
         preview (when-not stale? (some-> snapshot :preview deref))
@@ -180,19 +160,10 @@
         (when (not= text (.getAccessibleText canvas))
           (.setAccessibleText canvas text))))))
 
-
-;; A rig card's thumbnail: the last driver call that returned normally
-;; (zones plan Z3; reactivity plan 18). What it can say is that frame and
-;; when the call returned: no device reports what it received or drew.
-
 (def ^:private limit-color
-  "The safety limit's outline: dim, so it never reads as light."
   (Color/rgb 70 70 70))
 
 (defn- draw-thumbnail!
-  "points (the frame a driver was passed, in its output space) on canvas,
-   on black, inside the grey outline of the configured safety limit [x0 y0
-   x1 y1] (none for nil)."
   [^Canvas canvas points limit]
   (let [gc (.getGraphicsContext2D canvas)
         w (.getWidth canvas)
@@ -213,8 +184,6 @@
   250)
 
 (def ^:private thumbnail-looks
-  "Each kind of thumbnail presentation's caption and its canvas's accessible
-   text."
   {:frame {:caption "Driver frame" :text "Last successful driver call: frame"}
    :empty {:caption "Empty frame" :text "Last successful driver call: empty frame"}
    :empty-retry {:caption "Empty (retry)" :text "Last successful driver call: empty recovery frame"}
@@ -223,7 +192,6 @@
    :off {:caption "Not streaming" :text "Not streaming"}})
 
 (def ^:private thumbnail-tooltip
-  "What a thumbnail's caption says it shows."
   "Frame passed to the last driver call that returned normally. Device delivery is not reported.")
 
 (defn thumbnail-presentation
@@ -259,24 +227,12 @@
            :owner (when (map? observation) [run-token session-token]))))
 
 (defn- thumbnail-parts
-  "The canvas, the caption and the meter slot of a thumbnail row
-   (output-thumbnail). A Parent's children aren't a list nth reads."
   [^Pane row]
   (let [children (.getChildren row)
         info (.getChildren ^Pane (.get children 1))]
     [(.get children 0) (.get info 0) (.get info 1)]))
 
 (defn- redraw-thumbnail!
-  "One sample of a rig card's thumbnail row (output-thumbnail): its
-   projector's observation, read once, then the time, and from that one
-   presentation (thumbnail-presentation) the canvas, its accessible text,
-   the caption and the meter slot. The canvas is drawn again only when what
-   it shows changed: the projector, the owner, the kind, the limit, the
-   canvas's size, and the very frame shown (identical?), so a fresh return
-   of the same frame keeps it fresh without a repaint. Expiry is decided
-   here, when it is read; nothing is cleared at the source. The caption's
-   text and the meter slot's visibility (none while off) are this
-   painter's alone."
   [^Pane row _snapshot {:keys [projector-id limit]}]
   (let [observation (output-runtime/thumbnail-observation projector-id)
         {:keys [kind caption text points owner]} (thumbnail-presentation observation (timing/nanotime))
@@ -330,15 +286,7 @@
                                     :id (str "rig-card-meter-" id)
                                     :children (if meter [meter] [])}]}]}}))
 
-
-;; Zone Selector Components
-
-
 (defn- zone-id-text
-  "A ref as part of a node id: its namespace and name, dots and slashes as
-   dashes (:auto/left is auto-left, :auto.laser/p1 auto-laser-p1), so the
-   automatic Left and a kept \"Left (manual)\" (:left) don't share one;
-   master for the master view, so it isn't All's."
   [zone-id]
   (if zone-id
     (str/replace (str (when-let [space (namespace zone-id)] (str space "-")) (name zone-id)) "." "-")
@@ -373,8 +321,6 @@
                           :style "-fx-text-fill: #4AD94A; -fx-font-size: 11;"})])})
 
 (def ^:private zone-fill
-  "A zone's colour in the picker and on its cell (zones have none of their
-   own)."
   "#4992db")
 
 (defn- popup-header [text]
@@ -404,7 +350,6 @@
                 :selected? (= target current)
                 :locked? locked?})]
     {:fx/type :v-box
-     ;; Use translate-y to position below the label
      :style "-fx-background-color: #2D2D2D; -fx-padding: 4; -fx-background-radius: 4; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 8, 0, 0, 2); -fx-translate-y: 22;"
      :on-mouse-exited {:event/type :preview/close-zone-selector}
      :children (let [zones? (some #(= :zone (:kind %)) rows)]
@@ -412,7 +357,6 @@
                        (keep (fn [{:keys [kind text target]}]
                                (case kind
                                  :master (item nil text "#808080" false)
-                                 ;; ZONES heads the zones the show uses, when it uses any
                                  :header (if (str/starts-with? text "ZONES")
                                            (when zones? (popup-header "ZONES"))
                                            (popup-header text))
@@ -442,10 +386,6 @@
               {:fx/type :label
                :text "▼"
                :style "-fx-text-fill: #808080; -fx-font-size: 8;"}]})
-
-
-;; Preview Grid Components
-
 
 (def ^:private zone-label-height 20)
 
@@ -502,12 +442,9 @@
                                                  :cell-index cell-index
                                                  :zone-name zone-name
                                                  :zone-color zone-color}
-                                                ;; Overlay dropdown menu when open
                                                 (when popup-open?
                                                   {:fx/type zone-selector-popup
                                                    :cell-index cell-index})])})
-                         ;; Draws the show clock's newest tick on each screen
-                         ;; refresh; the cell re-renders only for its own props
                          {:fx/type clock-view/ext-clock-redraw
                           :redraw! #'redraw-cell!
                           :desc {:fx/type :canvas

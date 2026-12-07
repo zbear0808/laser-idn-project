@@ -13,21 +13,13 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 
-
-;; Coordinate Transformations
-
-
 (defn- value-to-canvas
-  "Convert normalized curve value (0.0-1.0) to canvas pixel coordinate.
-   Note: Y is inverted (0 at bottom, 1 at top)."
   [value canvas-size padding]
   (let [usable-size (- canvas-size (* 2 padding))
         clamped-value (max 0.0 (min 1.0 (double value)))]
     (+ padding (* clamped-value usable-size))))
 
 (defn- canvas-to-value
-  "Convert canvas pixel coordinate to normalized curve value (0.0-1.0).
-   Note: Y is inverted (0 at bottom, 1 at top)."
   [pixel canvas-size padding]
   (let [usable-size (- canvas-size (* 2 padding))
         clamped (max padding (min (- canvas-size padding) pixel))
@@ -35,35 +27,24 @@
     (max 0.0 (min 1.0 normalized))))
 
 (defn- point-to-canvas
-  "Convert a curve control point [x y] to canvas coordinates [cx cy].
-   Y is inverted for display (0 at bottom)."
   [[x y] width height padding]
   (let [cx (value-to-canvas x width padding)
         cy (- height (value-to-canvas y height padding))]
     [cx cy]))
 
 (defn- canvas-to-point
-  "Convert canvas coordinates [cx cy] to curve control point [x y].
-   Y is inverted from display (0 at bottom).
-   Returns normalized values (0.0-1.0)."
   [cx cy width height padding]
   (let [x (canvas-to-value cx width padding)
         y (canvas-to-value (- height cy) height padding)]
     [(curves/clamp (double x) 0.0 1.0)
      (curves/clamp (double y) 0.0 1.0)]))
 
-
-;; Drawing Functions
-
-
 (defn- draw-background
-  "Draw the dark background."
   [^GraphicsContext gc width height]
   (.setFill gc Color/BLACK)
   (.fillRect gc 0 0 width height))
 
 (defn- draw-grid
-  "Draw grid lines on the canvas."
   [^GraphicsContext gc width height padding]
   (.setStroke gc (Color/web "#303030"))
   (.setLineWidth gc 0.5)
@@ -71,40 +52,32 @@
   (let [usable-size (- width (* 2 padding))
         grid-count 8
         step (/ usable-size grid-count)]
-    ;; Vertical grid lines
     (doseq [i (range (inc grid-count))]
       (let [x (+ padding (* i step))]
         (.strokeLine gc x padding x (- height padding))))
-    ;; Horizontal grid lines
     (doseq [i (range (inc grid-count))]
       (let [y (+ padding (* i step))]
         (.strokeLine gc padding y (- width padding) y)))))
 
 (defn- draw-diagonal
-  "Draw the identity reference line (diagonal)."
   [^GraphicsContext gc width height padding]
   (.setStroke gc (Color/web "#404040"))
   (.setLineWidth gc 1.0)
   (.setLineDashes gc (double-array [4.0 4.0]))
-  ;; Diagonal from bottom-left (0,0) to top-right (255,255)
   (.strokeLine gc padding (- height padding)
                (- width padding) padding)
   (.setLineDashes gc nil))
 
 (defn- draw-axis-labels
-  "Draw the axis labels (0.0, 1.0) for normalized values."
   [^GraphicsContext gc width height padding]
   (.setFill gc (Color/web "#606060"))
   (.setFont gc (Font/font "System" 9.0))
-  ;; X-axis labels
   (.fillText gc "0.0" (- padding 8) (+ (- height padding) 12))
   (.fillText gc "1.0" (- width padding 10) (+ (- height padding) 12))
-  ;; Y-axis labels
   (.fillText gc "0.0" (- padding 20) (- height padding))
   (.fillText gc "1.0" (- padding 20) (+ padding 4)))
 
 (defn- draw-curve
-  "Draw the smooth curve through control points."
   [^GraphicsContext gc width height padding control-points color]
   (when (seq control-points)
     (let [samples (curves/sample-curve-for-display control-points 100)
@@ -119,28 +92,23 @@
       (.stroke gc))))
 
 (defn- draw-control-point
-  "Draw a single control point."
   [^GraphicsContext gc x y radius color hover? is-corner?]
   (let [actual-radius (if hover? (+ radius 2) radius)]
-    ;; Outer glow when hovering
     (when hover?
       (.setFill gc (Color/web color 0.3))
       (.fillOval gc (- x actual-radius 3) (- y actual-radius 3)
                  (* 2 (+ actual-radius 3)) (* 2 (+ actual-radius 3))))
 
-    ;; Point fill
     (.setFill gc (Color/web color (if is-corner? 0.8 1.0)))
     (.fillOval gc (- x actual-radius) (- y actual-radius)
                (* 2 actual-radius) (* 2 actual-radius))
 
-    ;; Border
     (.setStroke gc (Color/web "#FFFFFF" 0.8))
     (.setLineWidth gc (if is-corner? 2.0 1.5))
     (.strokeOval gc (- x actual-radius) (- y actual-radius)
                  (* 2 actual-radius) (* 2 actual-radius))))
 
 (defn- draw-control-points
-  "Draw all control points."
   [^GraphicsContext gc width height padding control-points color hover-idx]
   (doseq [[idx [x y]] (map-indexed vector control-points)]
     (let [[cx cy] (point-to-canvas [x y] width height padding)
@@ -149,14 +117,11 @@
       (draw-control-point gc cx cy 5 color hover? is-corner?))))
 
 (defn- draw-coordinate-tooltip
-  "Draw coordinate tooltip near hover point (showing normalized values)."
   [^GraphicsContext gc width height padding control-points hover-idx]
   (when hover-idx
     (when-let [[x y] (nth control-points hover-idx nil)]
       (let [[cx cy] (point-to-canvas [x y] width height padding)
-            ;; Display as normalized floats with 3 decimal places
             text (format "(%.3f, %.3f)" (double x) (double y))
-            ;; Position tooltip above and right of point
             tx (+ cx 10)
             ty (- cy 10)]
         (.setFill gc (Color/web "#000000" 0.8))
@@ -165,12 +130,7 @@
         (.setFont gc (Font/font "Consolas" FontWeight/NORMAL 10.0))
         (.fillText gc text tx ty)))))
 
-
-;; Hit Testing
-
-
 (defn- find-closest-point
-  "Find the closest control point to mouse coordinates within threshold."
   [mx my control-points width height padding threshold]
   (when (seq control-points)
     (let [results
@@ -184,10 +144,6 @@
            (sort-by :dist)
            first
            :idx))))
-
-
-;; Main Canvas Component
-
 
 (defn curve-canvas
   "Canvas component for editing 1D brightness transfer curves.
@@ -204,13 +160,12 @@
     :or {width 280 height 280 color "#FFFFFF"}}]
 
   (let [padding 25
-        ;; Ensure we always have valid points for rendering
         points (or control-points [[0.0 0.0] [1.0 1.0]])]
 
     (ci/interactive-canvas
      {:width width
       :height height
-      :value points  ; Pass points as the state value
+      :value points
       :cursor "crosshair"
 
       :render!
@@ -229,21 +184,16 @@
       (fn [mx my button points drag-info]
         (let [hit-idx (find-closest-point mx my points width height padding 12)]
           (cond
-            ;; Right-click on point - remove it
             (and (= button MouseButton/SECONDARY) hit-idx)
             (let [n (count points)
                   is-corner? (or (= hit-idx 0) (= hit-idx (dec n)))]
               (when (and (not is-corner?) on-remove-point)
-                ;; Dispatch remove event - global state will update 
-                ;; and re-render component in next cycle
                 {:dispatch (assoc on-remove-point :point-idx hit-idx)}))
 
-            ;; Left-click on point - start drag
             (and (= button MouseButton/PRIMARY) hit-idx)
             {:drag-start true
              :drag-id hit-idx}
 
-            ;; Left-click on empty space - add new point
             (and (= button MouseButton/PRIMARY) (nil? hit-idx))
             (let [[x y] (canvas-to-point mx my width height padding)]
               (when on-add-point
@@ -257,11 +207,9 @@
               n (count points)
               is-corner? (or (= point-idx 0) (= point-idx (dec n)))
               [x y] (canvas-to-point mx my width height padding)
-              ;; Corner points: can only move Y (X is fixed at 0.0 or 1.0)
               final-x (if is-corner?
                         (first (nth points point-idx))
                         x)]
-          ;; Dispatch update event
           (when on-update-point
             {:dispatch (assoc on-update-point
                               :point-idx point-idx
@@ -273,4 +221,3 @@
         (let [hover-idx (find-closest-point mx my points width height padding 12)]
           {:hover-id hover-idx
            :cursor (if hover-idx "hand" "crosshair")}))})))
-

@@ -9,8 +9,6 @@
      reload")
 
 (defn- handle-published
-  "Store what is registered: :effects {id descriptor} and :modulators {type
-   descriptor}, in place of what was."
   [{:keys [effects modulators state]}]
   {:state (update-in state [:backend :registries] assoc
                      :effects (or effects {})

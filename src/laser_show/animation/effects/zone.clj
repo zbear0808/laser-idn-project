@@ -25,10 +25,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-
-;; Zone Selection
-
-
 (defn evaluate-zone
   "Get which zone group is selected from effect params.
    
@@ -39,13 +35,7 @@
   [params]
   (:target-zone params :all))
 
-
-;; Zone Selector Effect
-
-
 (defn- zone-selector-xf
-  "Identity transducer: a selector never changed frame data, and nothing
-   reads its :target-zone any more."
   [_time-ms _bpm _params _ctx]
   (map identity))
 
@@ -62,13 +52,7 @@
   :ui-hints {:renderer :zone-selector}
   :apply-transducer zone-selector-xf})
 
-
-;; Zone pattern and Map cycle (zones plan Z5)
-
-
 (defn- zone-stage-xf
-  "Identity transducer: a zone-stage effect moves frames between places, or
-   picks the map, and never touches a point."
   [_time-ms _bpm _params _ctx]
   (map identity))
 

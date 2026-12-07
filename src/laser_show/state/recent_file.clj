@@ -37,7 +37,6 @@
       property)))
 
 (defn- absolute
-  "file-path made absolute and normalized, so one show is one entry."
   [file-path]
   (str (.normalize (.toAbsolutePath (.toPath (io/file file-path))))))
 

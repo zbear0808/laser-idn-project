@@ -28,15 +28,12 @@
                            (finally (show-time/reset-runtime!)))))
 
 (def ^:private ctx
-  "A cue 4 beats into its run, at 120 BPM, nothing pressed."
   {:accumulated-beats 4.0 :effective-beats 4.0 :phase-offset 0.0 :accumulated-ms 2000.0 :time-ms 2000.0 :bpm 120.0})
 
 (defn- press [source beats]
   {source {:count 1 :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}})
 
 (defn- render
-  "The starter cues' frames by zone, through the effects of cell as the
-   effects grid's active chain (none without), at timing context c."
   ([cell] (render cell ctx))
   ([cell c]
    (into {}
@@ -45,7 +42,6 @@
                                                    :global-ctx c})]))))
 
 (defn- max-diff
-  "The largest difference between two renders, point by point, over x y r g b."
   [a b]
   (apply max 0.0 (for [[pos zones] a
                        [zone frame] zones
@@ -54,8 +50,6 @@
                    (Math/abs (- (double (p i)) (double (q i)))))))
 
 (defn- scaled
-  "A render with every point's x and y times k (kept within -1..1, as the
-   effects keep them), or its colour times k (rgb?)."
   [r k & {:keys [rgb?]}]
   (let [clamp #(max -1.0 (min 1.0 (double %)))]
     (update-vals r (fn [zones]
@@ -65,9 +59,6 @@
                                                     [x y (* k cr) (* k cg) (* k cb)]
                                                     [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
                                                 frame)))))))
-
-
-;; The templates
 
 (deftest every-template-is-valid-test
   (is (= [:punch-size :pump :step-colour :step-spin :zone-hop :flip :scatter :zone-swap :zone-shift
@@ -118,9 +109,6 @@
     (is (< (max-diff plain (at 0.5)) 1e-9) "back at half a beat")
     (is (< (max-diff plain (render punch (assoc ctx :pulses (press :accent 0.0)))) 1e-9) "ACCENT isn't HIT")))
 
-
-;; Where a reaction goes
-
 (deftest first-empty-effect-cell-test
   (let [s (starter)]
     (is (= [0 3] (reactions/first-empty-effect-cell s)) "the bottom row first, out of the way")
@@ -149,9 +137,6 @@
     (is (= "Shapes · Strobe" (get-in s [:chains :effect-chains [0 3] :name])))
     (is (false? (get-in s [:chains :effect-chains [0 3] :active?])) "off until FLASH is held")))
 
-
-;; Fade in, through the show clock (invariant 7)
-
 (defn- brightness [snapshot]
   (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot)
                       [_ frame] zone-frames
@@ -179,9 +164,6 @@
         (is (< (brightness dip) 1e-9) "the first frame after the switch is dark: cell and pulse in the same tick")
         (is (< (Math/abs (- (* 0.5 full) (brightness half))) (* 1e-6 full)) "half a beat on: half")
         (is (< (Math/abs (- full (brightness back))) (* 1e-6 full)) "a beat on: full")))))
-
-
-;; Which cells react to which role
 
 (deftest reactions-index-test
   (let [env (fn [source] {:type :envelope :source source :min 1.0 :max 1.25})
@@ -225,10 +207,7 @@
                                                         :items [{:effect-id :scale :params {:x-scale (env :accent)}}]}]}))
           "through a group"))))
 
-;; Zone patterns that step on a press (zones plan Z5, 07 §4.7, S-10)
-
 (defn- pattern-cell
-  "An effects cell, off, holding a Chase across every laser with params."
   [cell-name & {:as params}]
   {:name cell-name :active? false
    :items [(update (zone-patterns/preset-instance :chase :cell) :params merge params)]})
@@ -269,7 +248,6 @@
     (is (nil? (reactions/roles-of :zone-step)) "like a cue start, no role's")
     (is (= {} (reactions/reactions s :vibe-1)) "so no role's tap reaction")))
 
-
 (deftest own-reactions-leave-the-grid-out-test
   (let [s (-> (starter)
               (reactions/add-to-vibe :vibe-1 :punch-size)
@@ -282,12 +260,7 @@
            (reactions/reactions s :vibe-1 {:own? true}))
         "its own cells only: its FX set, its flash effects and its cues (the Vibes tab and its lint)")))
 
-
-;; Zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11 §12): zone
-;; patterns that step on a press
-
 (def ^:private three-lasers
-  "p1, p2 and p3, on and in All, left to right (by their addresses)."
   {:p1 {:name "Laser 1" :host "10.0.0.1" :zone-groups [] :enabled? true}
    :p2 {:name "Laser 2" :host "10.0.0.2" :zone-groups [] :enabled? true}
    :p3 {:name "Laser 3" :host "10.0.0.3" :zone-groups [] :enabled? true}})
@@ -295,29 +268,22 @@
 (defn- on-lasers [projectors] (assoc (starter) :projectors projectors))
 
 (defn- scanning
-  "projectors with id tagged as scanning the audience, and more of its keys."
   [projectors id & {:as more}]
   (update projectors id merge {:tags #{:crowd-scanning}} more))
 
 (def ^:private all-cue
-  "A cue drawing a circle into All."
   {:items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]})
 
 (def ^:private zones-cue
-  "A cue drawing a circle into zone A and a square into zone B."
   {:items [{:id :x :type :preset :preset-id :circle :enabled? true :effects [] :target :zone/a}
            {:id :y :type :preset :preset-id :square :enabled? true :effects [] :target :zone/b}]})
 
 (defn- presses
-  "A pulse view of n presses of source, the newest beats ago."
   ([source n] (presses source n 0.5))
   ([source n beats]
    {source {:count n :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}}))
 
 (defn- staged
-  "cue's frames by place through the zone patterns of cell (a reaction's,
-   as the effects grid runs it) on state's rig, at the show's beats, with
-   pulses (a pulse view; nil for no press)."
   [state cell cue beats pulses]
   (let [c (cond-> (assoc ctx :accumulated-beats beats :effective-beats beats) pulses (assoc :pulses pulses))]
     (fs/generate-frames-by-zone cue c {:zone-effects (mapv (fn [fx] {:cell [1 3] :effect fx}) (:items cell))

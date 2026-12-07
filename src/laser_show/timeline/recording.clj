@@ -43,9 +43,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]))
 
-
-;; Words
-
 (def roles
   "The roles a track records, in the order Records ▸ lists them: R1's five,
    the look (:fx, PR-P P1) and the two faders (:fader-1 and :fader-2, P2;
@@ -84,7 +81,6 @@
       (some? count-in-at))))
 
 (def ^:private max-age-ms
-  "How far back an entry is dated at most (02a §3, as zone-maps/press-beats)."
   250.0)
 
 (def ^:private vibe-change-length 0.0625)
@@ -94,7 +90,6 @@
 (def ^:private tempo-tolerance 0.05)
 
 (def ^:private chase-jump-beats
-  "A chased show more than this from where its anchor puts it jumped."
   0.05)
 
 (def ^:private anchor-tolerance 1e-6)
@@ -110,11 +105,7 @@
   (let [s (session state)]
     (boolean (and s (nil? (:stop s))))))
 
-
-;; The routes: which tracks record which role
-
 (defn- leaf-tracks
-  "Every leaf track of tracks, top to bottom."
   [tracks]
   (filterv model/leaf-track?
            (rest (tree-seq #(model/track-group? %) #(:items % []) {:type :group :items tracks}))))
@@ -151,9 +142,6 @@
            :blackout? (contains? routes :blackout)}]
     (when (or (seq (:tracks q)) (:fx? q) (seq (:slots q)) (:bed? q) (:blackout? q))
       q)))
-
-
-;; The event side: the log
 
 (defn- vibe-name [state id]
   (get-in state [:config :vibes :library id :name]))
@@ -264,7 +252,6 @@
     (vec (concat presses change releases blackout ends starts offs ons))))
 
 (defn- stop-why
-  "Why the session ends at this event, or nil (02a §2's last rows)."
   [before after event {:keys [show-id key run chased?]}]
   (let [show (get-in after (shows/show-path show-id))
         intent-before (get-in before [:playback :active-cues key])
@@ -283,14 +270,9 @@
   120000)
 
 (def ^:private capture-slack-ms
-  "The always-on log is cut back to the window only once its oldest entry
-   is this much older, so the cut runs once in a while, not per event."
   10000)
 
 (defn- number-entries
-  "entries numbered from seq0 at time t, each voice start and look cell
-   given its cause: the event's press or vibe change, else its release,
-   else its BLACKOUT entry, else itself (02a §2)."
   [entries seq0 t]
   (let [numbered (into [] (map-indexed (fn [i e] (assoc e :seq (+ (long seq0) (long i)) :t t))) entries)
         cause (or (some #(when (#{:press :vibe-change} (:kind %)) (:seq %)) numbered)
@@ -300,7 +282,6 @@
           numbered)))
 
 (defn- live-after
-  "live ({run cell}) with numbered's voice starts and ends applied."
   [live numbered]
   (reduce (fn [m e]
             (case (:kind e)
@@ -311,13 +292,10 @@
           numbered))
 
 (defn- live-cells
-  "{run cell} of the voices playing in state."
   [state]
   (update-vals (live-voices state) :cell))
 
 (defn- trim-to-window
-  "log without the entries older than the capture window before t, once
-   its oldest is capture-slack-ms past it."
   [log t]
   (let [cut (- (double t) (double capture-window-ms))
         oldest (:t (first log))]
@@ -326,9 +304,6 @@
       log)))
 
 (defn- jump-entries
-  "{:kind :jump :key k} for each show whose intent got a new seek or a new
-   run in this event: its beats jumped, so Capture can't line up what was
-   played before it with where the show is now."
   [before after]
   (let [ca (get-in after [:playback :active-cues])
         cb (get-in before [:playback :active-cues])]
@@ -340,11 +315,6 @@
         {:kind :jump :key k}))))
 
 (defn- capture-always
-  "after with what the event did logged while no session exists (R2's
-   always-on log, 02a §6): the same entries as a pass's but the look's,
-   plus a :jump for a show that seeked or restarted, the open voices kept at [:recording :capture-live], and the log cut
-   back to the capture window. after itself when the event changed neither
-   the playback nor the vibe engine, or logged nothing."
   [before after event t]
   (if (and (identical? (:playback before) (:playback after))
            (identical? (:vibe-runtime before) (:vibe-runtime after)))
@@ -391,25 +361,18 @@
                                   (assoc-in [:session :live] (live-after (:live sa) numbered)))))
               why (assoc-in [:recording :session :stop] {:t t :why why}))))))))
 
-
-;; Record starts (02 §7.1)
-
 (defn- bar-floor ^double [x] (* 4.0 (Math/floor (/ (double x) 4.0))))
 
 (defn- zone-pattern-on? [show]
   (boolean (some chains/item-enabled? (:zone-patterns show))))
 
 (defn- off-tempo
-  "show's locked tempo when it is usable (cue-timing/tempo) and the BPM is
-   more than tempo-tolerance from it, else nil: Record and Capture place
-   what's played at the BPM."
   [state show]
   (when-let [locked (cue-timing/tempo (:timeline/tempo-bpm show))]
     (when (> (Math/abs (- (ex/bpm state) (double locked))) tempo-tolerance)
       locked)))
 
 (defn- refusal
-  "Why Record can't record show, or nil."
   [state show show-id rts]
   (let [off (off-tempo state show)]
     (cond
@@ -437,8 +400,6 @@
       (+ (double line) (* 4.0 (double (or n 0)))))))
 
 (defn- zone-maps-press-beats
-  "The global beats a press counts from: clock's, backed off to its
-   input's time, at most 250 ms (routing.zone-maps/press-beats's rule)."
   [{:keys [beats now-ms]} input-time bpm]
   (when (number? beats)
     (if (and (number? input-time) (number? now-ms))
@@ -447,9 +408,6 @@
       (double beats))))
 
 (defn- record-mode
-  "How Record finds show at key k in state: :waiting (the clock chases it),
-   :paused, :playing, or :stopped (a show held by the transport's Stop
-   counts as stopped, in the dark too)."
   [state show k]
   (let [intent (get-in state [:playback :active-cues k])
         playing? (true? (get-in state [:playback :playing?]))
@@ -473,18 +431,12 @@
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
 
 (defn- ruler-label
-  "beat as the ruler labels the beat it is in: 7 for a bar's first beat,
-   6.3 for its third."
   [beat]
   (let [b (long (Math/floor (+ (double beat) 1e-9)))
         in-bar (inc (mod b 4))]
     (if (= 1 in-bar) (str (inc (quot b 4))) (str (inc (quot b 4)) "." in-bar))))
 
 (defn- punch-refusal
-  "Why Record with Punch on can record nothing, or nil (the integrator's
-   ruling on 02 §7.3, 2026-12-05): the show has no usable brace, or the
-   loop is off and playback is at or past the brace's end (position: the
-   cursor, or a playing show's beat)."
   [brace loop-on? position]
   (cond
     (nil? brace) "Punch records only inside the loop brace, and this show has none: set the loop, or turn Punch off."
@@ -590,19 +542,11 @@
           (and counting? (= run (get-in state [:playback :active-cues key :run])))
           (update :playback cue-timing/deactivate-cue key))))))
 
-
-;; The clock side (02a §3, §4)
-
 (defn- rate
-  "The show's beats per ms."
   ^double [show bpm]
   (/ (double (playback/cue-bpm show bpm)) 60000.0))
 
 (defn- observe
-  "Where the session's show is in runtime rt at this tick, now-ms, with the
-   restart request's id then: {:pos :run :seek-id :paused? :ms :restart-id}
-   ({:pos :chase-id :ms :restart-id} for a chased show), or nil (no run
-   yet, or its chase stopped). The next tick reads it as :last."
   [state rt {:keys [key chased?]} now-ms]
   (let [restart-id (-> state :playback :requests :restart :id)]
     (if chased?
@@ -615,8 +559,6 @@
            :paused? (:paused? run) :ms now-ms :restart-id restart-id})))))
 
 (defn- anchor-beat
-  "The beat at m on pass's anchors: the latest one at or before m (the
-   first for an earlier m)."
   ^double [{:keys [anchors]} ^double m]
   (let [[am ap ar] (loop [i (dec (count anchors))]
                      (cond
@@ -626,7 +568,6 @@
     (+ (double ap) (* (- m (double am)) (double ar)))))
 
 (defn- entry-ms
-  "An entry's time on the clock's base: at most 250 ms back, never ahead."
   ^double [t o now-ms]
   (let [now (double now-ms)]
     (if (and (number? t) (number? o))
@@ -660,9 +601,6 @@
       :else {:beat nil :pass nil})))
 
 (defn- trim-anchors
-  "anchors less those older than the latest one from before max-age-ms ago,
-   which an entry can still be dated back to (02a §3); anchors itself when
-   none goes, as on most ticks."
   [anchors now-ms]
   (let [cut (- (double now-ms) max-age-ms)]
     (if (or (< (count anchors) 2) (>= (double (nth (nth anchors 1) 0)) cut))
@@ -672,7 +610,6 @@
         (if (seq older) (into [(peek older)] newer) newer)))))
 
 (defn- open-pass
-  "rec with pass n open at beat start, moment start-ms."
   [rec n start start-ms r {:keys [at-loop-start? offsets beat-offset]}]
   (-> rec
       (assoc-in [:passes n] {:start (double start) :start-ms (double start-ms) :at-loop-start? (boolean at-loop-start?)
@@ -682,9 +619,6 @@
       (assoc :current n :next (inc (long n)) :nil-stamps {})))
 
 (defn- close-pass
-  "rec with its open pass closed at beat end, moment end-ms, as ended, at
-   the tick now-ms. It stays :closing? (stamps can still land in it) until
-   report-closed reports it."
   [rec end end-ms ended now-ms]
   (let [n (:current rec)
         p (get-in rec [:passes n])]
@@ -695,9 +629,6 @@
         (assoc :current nil))))
 
 (defn- run-offsets
-  "{run own-beats} at moment ms of the session's live vibe cue runs in rt,
-   their own beats (accumulated plus phase offset, as their modulators see
-   them) less what they played since ms."
   [rt live bpm now-ms ms]
   (let [back (* (- (double now-ms) (double ms)) (/ (double bpm) 60000.0))]
     (into {}
@@ -711,33 +642,20 @@
      (* (- (double now-ms) (double ms)) (/ (double bpm) 60000.0))))
 
 (defn- opening
-  "The extras a pass opening at ms gets: its voices' offsets and the beat
-   offset between the global clock and the show."
   [rt sess bpm now-ms ms start]
   {:offsets (run-offsets rt (:live sess) bpm now-ms ms)
    :beat-offset (- (global-at rt bpm now-ms ms) (double start))})
 
 (defn- restart-moved?
-  "Did a restart that resets the clocks come since the tick before: a new
-   :restart id whose :keep isn't :all (BLACKOUT's while recording)."
   [state last]
   (let [restart (-> state :playback :requests :restart)]
     (and (some? last) (not= (:id restart) (:restart-id last)) (not= :all (:keep restart)))))
 
 (defn- wall-offset
-  "o, the wall clock less the clock's now-ms (02a §3), or nil without a
-   wall clock."
   [wall-ms now-ms]
   (when (number? wall-ms) (- (double wall-ms) (double now-ms))))
 
 (defn- punch-opens
-  "rec with a pass opened as Punch lets one open, only inside the brace
-   (02 §7.3; the integrator's ruling, 2026-12-05): with dated?, the show
-   having played to within 100 ms past the brace's start, at that start,
-   dated back to when the show was there; otherwise where the show is
-   (a jump, or a seek before the run started, put it inside). rec itself
-   while the show is outside the brace: before it, the pass waits for it;
-   past it, for a seek back."
   [rec rt sess show bpm now-ms pos r dated?]
   (let [[bs be] (:punch sess)
         now (double now-ms)
@@ -755,10 +673,6 @@
       :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))))
 
 (defn- boundary
-  "rec with this tick's boundary found: its open pass closed (a wrap, a
-   jump, a punch-out, a pause, the session's stop) and the next one opened,
-   or the first one opened (02a §4); rec itself on a tick with none. With
-   Punch, a pass opens only inside the brace (punch-opens)."
   [rec state rt sess obs show bpm now-ms wall-ms]
   (let [now (double now-ms)
         r (rate show bpm)
@@ -766,9 +680,6 @@
         stop (:stop sess)
         open (get (:passes rec) (:current rec))]
     (cond
-      ;; The session's stop ends the open pass at the stop's beat; with
-      ;; Punch and the loop off, at the brace's end if the show passed it
-      ;; first, between two ticks, as the next tick would have punched out
       (and open stop)
       (let [m (entry-ms (:t stop) (wall-offset wall-ms now) now)
             beat (max (double (:start open)) (anchor-beat open m))
@@ -780,7 +691,6 @@
 
       stop (assoc rec :stopped? true)
 
-      ;; An open pass, and the show
       open
       (let [pos (:pos obs)]
         (cond
@@ -820,7 +730,6 @@
 
           :else rec))
 
-      ;; No pass open: one opens when the show is there
       (nil? obs) rec
 
       :else
@@ -830,9 +739,6 @@
         (cond
           (:punch sess) (punch-opens rec rt sess show bpm now-ms pos r true)
 
-          ;; A seek before the run started can put it far past the
-          ;; punch-in: then the pass opens where the show is, as after a
-          ;; jump
           (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
           (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos))
 
@@ -852,9 +758,6 @@
           :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))))))
 
 (defn- re-anchor
-  "The open pass's anchors kept on the show's line: a new one, at the tick
-   before, when the show left it (a tempo change, a stall, a chase source
-   setting the position); rec itself when they stay as they are."
   [rec obs show bpm now-ms]
   (let [n (:current rec)
         p (get (:passes rec) n)
@@ -871,14 +774,11 @@
           (assoc rec :passes (assoc (:passes rec) n (assoc p :anchors anchors'))))))))
 
 (defn- new-entries
-  "The log's entries above rec's :stamped-to, oldest first."
   [log stamped-to]
   (let [st (long stamped-to)]
     (reverse (take-while #(> (long (:seq %)) st) (rseq (or (not-empty log) []))))))
 
 (defn- stamp-new
-  "rec with every new entry of log stamped into its pass (or as nil); rec
-   itself when the log has nothing past :stamped-to."
   [rec log wall-ms now-ms]
   (let [last-seq (:seq (peek log))]
     (if (or (nil? last-seq) (<= (long last-seq) (long (:stamped-to rec 0))))
@@ -886,9 +786,6 @@
       (let [o (wall-offset wall-ms now-ms)]
         (reduce (fn [rec {:keys [seq t]}]
                   (let [{:keys [beat pass]} (stamp rec t o now-ms)]
-                    ;; One before the open pass's start (logged before it
-                    ;; opened, stamped at the tick that opened it) is that
-                    ;; pass's carry, as nil; with none open, the next one's
                     (-> (cond
                           (some? beat) (-> (assoc-in rec [:passes pass :stamps seq] beat)
                                            (update :pass-floor (fnil max 0) pass))
@@ -905,8 +802,6 @@
       v)))
 
 (defn- add-sample
-  "samples with slot at value v at beat, unless that is within 1e-6 of its
-   last value (02a §4: a still fader keeps its first and last only)."
   [samples slot beat v]
   (let [pts (get samples slot [])
         last-pt (peek pts)]
@@ -915,8 +810,6 @@
       (assoc samples slot (conj pts [(double beat) (double v)])))))
 
 (defn- close-samples
-  "samples with each of slots' last value again at end, the pass's end,
-   unless it was sampled there already."
   [samples slots end]
   (reduce (fn [s slot]
             (let [pts (get s slot [])
@@ -928,9 +821,6 @@
           slots))
 
 (defn- sample-faders
-  "rec with the recorded faders sampled at this tick's beat in the open
-   pass (and the last sample of a pass closing now at its end); rec itself
-   when no route takes a fader, or no sample is new."
   [rec state sess obs faders]
   (let [routes (:routes sess)
         slots (cond-> []
@@ -961,11 +851,6 @@
    :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)})
 
 (defn- report-closed
-  "rec with a report made once for each closed pass whose entries can't
-   come any more: max-age-ms after it closed, since an input is dated at
-   most that far back (02a §3), so one played before a wrap or a jump but
-   logged after it still lands in the pass it was played in. Each report
-   is kept in :reports, and its pass forgotten but its span."
   [rec sess now-ms]
   (reduce-kv (fn [rec n p]
                (if (and (:closing? p) (>= (- (double now-ms) (double (:closed-at p now-ms))) max-age-ms))
@@ -977,8 +862,6 @@
              (:passes rec)))
 
 (defn- drop-written
-  "reports less those of passes app state has written (written holds
-   [session pass]); reports itself when it has none."
   [reports written session-id]
   (let [written? (fn [n] (and (number? n) (contains? written [session-id n])))]
     (if (reduce-kv (fn [_ n _] (if (written? n) (reduced true) false)) false reports)
@@ -986,7 +869,6 @@
       reports)))
 
 (defn- report-list
-  "reports to send, the passes' in pass order, then the session's end."
   [reports]
   (into (mapv val (sort-by key (filter (comp number? key) reports)))
         (keep (fn [[k r]] (when-not (number? k) r)))
@@ -1000,7 +882,6 @@
     (str "-" (quot (dec beats) 4) "." (inc (mod (dec beats) 4)))))
 
 (defn- live-state
-  "What the editor shows of the session: :count-in, :waiting or :recording."
   [rec sess obs]
   (cond
     (:current rec) :recording
@@ -1019,7 +900,6 @@
    at the show, and in the count-in :global-beats, the beats it counts. nil
    and no reports once no session exists."
   [rec0 state rt {:keys [wall-ms now-ms bpm faders]}]
-  ;; Keyword lookups, not get-in, which allocates a seq of its path each tick
   (let [sess (-> state :recording :session)]
     (if (nil? sess)
       [nil []]
@@ -1040,8 +920,6 @@
                   (assoc-in rec [:reports :ended] {:event/type :recording/session-ended :session (:id sess)
                                                    :count-in? (and (empty? (:closed-ms rec)) (nil? obs))})
                   rec)
-            ;; Only a write changes [:recording :written], and a report is
-            ;; made before its pass can be written
             written (-> state :recording :written)
             rec (if (identical? written (:written-seen rec))
                   rec
@@ -1069,19 +947,10 @@
       (when (= (:id sess) (:session rec))
         (pass-quiet sess)))))
 
-
-;; Capture's global stamps (R2, 02a §6): the clock side
-
 (defn- restart-id-of [state]
   (-> state :playback :requests :restart :id))
 
 (defn- capture-stamp-new
-  "cap with every entry of log above its :stamped-to stamped with the
-   global clock's beat at its time (02a §3's dating), all but those older
-   than max-age-ms when fresh? (the first tick after the clock or a
-   session started: they come from before it), none below floor when one
-   is given (a restart's tick: the reset beat). Stamps of entries the log
-   cut away go."
   [cap log rt state wall-ms now-ms fresh? floor]
   (let [now (double now-ms)
         o (when (number? wall-ms) (- (double wall-ms) now))
@@ -1110,14 +979,11 @@
    a session exists (its log is the session's). A tick with nothing new
    returns cap itself, allocating nothing."
   [cap state rt wall-ms now-ms]
-  ;; Keyword lookups, not get-in, which allocates a seq of its path each tick
   (when (nil? (-> state :recording :session))
     (let [log (-> state :recording :log)
           last-seq (:seq (peek log))
           restart-id (restart-id-of state)]
       (cond
-        ;; None yet, or a log whose seqs went back below what was stamped
-        ;; (a new document's): start afresh
         (or (nil? cap) (and last-seq (< (long last-seq) (long (:stamped-to cap)))))
         (capture-stamp-new {:stamps (sorted-map) :stamped-to 0 :restart-id restart-id}
                            log rt state wall-ms now-ms true nil)
@@ -1141,12 +1007,7 @@
    :tick-beats (double (get-in rt [:global :effective-beats] 0.0))
    :runs (:runs rt)})
 
-
-;; From a pass to items (02a §5)
-
 (defn- copyable?
-  "Can a clip carry cue's pictures (S-1): not one with its own zone
-   patterns on, nor a grid timeline."
   [cue]
   (and (map? cue) (not (zone-pattern-on? cue)) (not (cue-chains/timeline-cue? cue))))
 
@@ -1178,7 +1039,6 @@
   {:open (:open sess {}) :press (:open-press sess {}) :dark? (boolean (:dark? sess)) :look (:look sess {})})
 
 (defn- apply-pre
-  "The carry with an entry from before the pass opened applied."
   [carry {:keys [kind run role on?] :as e}]
   (case kind
     :voice-start (assoc-in carry [:open run] (dissoc e :seq :t))
@@ -1191,7 +1051,6 @@
     carry))
 
 (defn- look-change
-  "A replay/fx-items change of a look cell's entry at beat."
   [beat {:keys [cell by chain vibe vibe-name]}]
   {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by (or by :set)
    :vibe vibe :vibe-name vibe-name})
@@ -1244,10 +1103,6 @@
                           :press (-> (close-press acc role b)
                                      (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
                           :release (close-press acc role b)
-                          ;; A voice never starts before the last of its kind
-                          ;; ended in this pass: a late input dated back past
-                          ;; an earlier event (a MIDI release behind a pad's
-                          ;; press) would overlap the two
                           :voice-start (if (contains? (:voices acc) run)
                                          acc
                                          (let [start (double (or (get stamps (:cause entry)) b))
@@ -1307,10 +1162,6 @@
     (parse-long d)))
 
 (defn- take-plan
-  "{track-id {:id :name}}: the takes the pass goes on, one name for all
-   (04 §11.14): the takes reusable-take finds, when every recorded track
-   has one and all came from one earlier pass; else new ones named one
-   more than the highest take number on those tracks."
   [show track-ids start]
   (let [by-id (into {} (map (juxt :id identity)) (leaf-tracks (:tracks show)))
         items (:items show [])
@@ -1326,12 +1177,6 @@
   (assoc item :id (random-uuid)))
 
 (defn- lay-takes
-  "show with by-role's items laid as takes on the leaf tracks routes
-   names (02 §7.2): one add-take per track, in track order, with the take
-   plan-of gives the tracks (plan-of [show order]), its takes shown and its
-   length raised to the span's end when it had one shorter. A role whose
-   tracks are all gone is dropped. {:show :order :per-track :plan
-   :dropped}; :show nil without show."
   [show routes by-role [s e] {:keys [mode recorded quiet plan-of]}]
   (let [leaves (when show (leaf-tracks (:tracks show)))
         leaf-ids (into #{} (map :id) leaves)
@@ -1362,8 +1207,6 @@
     {:show show' :order order :per-track per-track :plan plan :dropped dropped}))
 
 (defn- quantize-op
-  "Record Quantization's op for the items laid (per-track) and their
-   main-lane copies in show, on grid, inside span (01 §4)."
   [show per-track grid span loop?]
   (let [lane-ids (into #{} (comp (mapcat val) (map :id)) per-track)]
     {:op :quantize
@@ -1437,36 +1280,24 @@
         (update :playback cue-timing/deactivate-cue (:key sess))))))
 
 (def ^:private span-lag
-  "How far before the stamp of an entry logged earlier a pass's stamp can
-   lie, in beats: an entry is dated at most max-age-ms back (02a §3), here
-   at 999 BPM, a show's fastest locked tempo (model/clamp-tempo); only a
-   global BPM above it, from Link or the toolbar, could go further. The
-   look's changes are put in beat order this far behind the newest stamp,
-   and pass-view-spans searches twice this far around the view."
   (* max-age-ms (/ 999.0 60000.0)))
 
 (def ^:private span-long
-  "A span longer than this many beats (a bed, a long hold or dark) is kept
-   apart from the rest, which are then found by where they end."
   8.0)
 
 (defn- sp-voice
-  "An open voice as pass-takes keeps it, with what its clip is named."
   [entry start offset]
   {:entry entry :role (:role entry) :voice (:voice entry) :start (double start) :offset (double offset)
    :clip? (copyable? (:cue entry))
    :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name (:cue entry) (:cell entry)))})
 
 (defn- sp-look-info
-  "A look cell's FX item as replay/fx-items makes it: its name and point
-   effects (none: no item)."
   [cell {:keys [chain vibe-name]}]
   (let [n (or (not-empty (:name chain)) (str "Cell " (inc (long (first cell))) "." (inc (long (second cell)))))]
     {:name (if (not-empty vibe-name) (str vibe-name " · " n) n)
      :effects (replay/look-effects (:items chain))}))
 
 (defn- sp-add
-  "acc with a closed span: kept apart when long."
   [acc span]
   (if (> (double (:timeline/duration span)) span-long)
     (update acc :long conj span)
@@ -1499,16 +1330,11 @@
     acc))
 
 (defn- sp-look-change
-  "acc with a look change applied in beat order, as replay/fx-items does:
-   the cells it switches off or on again closed at its beat, then those it
-   switches on opened there."
   [acc {:keys [beat on off]}]
   (let [acc (reduce #(sp-close-cell %1 %2 beat) acc (concat off (keys on)))]
     (reduce-kv (fn [acc cell info] (assoc-in acc [:fx cell] (assoc info :start (double beat)))) acc on)))
 
 (defn- sp-commit-looks
-  "acc with its look changes up to beat limit applied, in beat order: a
-   later entry's stamp can't lie before limit."
   [acc limit]
   (let [pending (:pending acc)]
     (if (empty? pending)
@@ -1519,9 +1345,6 @@
           (-> (reduce sp-look-change acc due) (assoc :pending (vec later))))))))
 
 (defn- sp-start
-  "The spans of a pass opening at s, nothing yet: what carry ({:open :press
-   :dark? :look}, carry-of's) holds open, from s, voices with their
-   offsets."
   [carry s offsets]
   (let [s (double s)]
     {:max s
@@ -1536,18 +1359,9 @@
      :long []}))
 
 (defn- sp-step
-  "acc with one entry of its pass folded in, at its stamp b, as pass-takes
-   folds it (stamps: the pass's, for an entry's cause): change the two
-   together, as spans-agree-with-pass-takes-test compares them. The look
-   changes no later stamp can lie before are applied first, so the FX
-   items they close go in ahead of what this entry closes at b, and the
-   spans keep to nearly the order they end in, which pass-view-spans'
-   search needs."
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
         at-cause (double (or (get stamps (:cause entry)) b))
-        ;; A stamp that isn't finite would hold :max, and so the open
-        ;; pass's end, at NaN for the rest of the pass
         top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
         acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
         acc (case kind
@@ -1581,8 +1395,6 @@
     acc))
 
 (defn- sp-carry
-  "What acc's pass carries open into the next: pass-takes' carry, in
-   carry-of's shape."
   [acc]
   {:open (update-vals (:voices acc) :entry)
    :press (update-vals (:presses acc) #(select-keys % [:src :vibe]))
@@ -1590,8 +1402,6 @@
    :look (:look acc)})
 
 (defn- sp-cut
-  "The spans acc's pass would add, its open look changes applied and what
-   is still open cut at end, each of those :open?."
   [acc end]
   (let [end (double end)
         looked (reduce sp-look-change (assoc acc :short [] :long [] :pending []) (sort-by :beat (:pending acc)))
@@ -1611,9 +1421,6 @@
   (+ (double (:timeline/start span)) (double (:timeline/duration span))))
 
 (defn- sp-first-ending-after
-  "The first index of spans (in the order they closed) whose end is x or
-   after, as a search on ends that nearly rise finds it: every span before
-   it ends before x plus the lag."
   ^long [spans ^double x]
   (loop [lo 0 hi (count spans)]
     (if (< lo hi)
@@ -1653,7 +1460,6 @@
     (persistent! (reduce (fn [out span] (cond-> out (in? span) (conj! span))) out (sp-cut acc end)))))
 
 (defn- sp-log-after
-  "The first index of log whose :seq is above sq (seqs rise along it)."
   ^long [log ^long sq]
   (loop [lo 0 hi (count log)]
     (if (< lo hi)
@@ -1662,9 +1468,6 @@
       lo)))
 
 (defn- sp-fold
-  "A pass's spans folded from the start: carry with the pass's entries
-   stamped before it (nil) applied, then those of log up to seq limit in
-   seq order, as pass-takes takes them."
   [carry {:keys [start stamps offsets]} log limit]
   (let [es (filterv #(and (<= (long (:seq %)) (long limit)) (contains? stamps (:seq %))) log)
         acc (sp-start (reduce apply-pre carry (filter #(nil? (get stamps (:seq %))) es)) start offsets)]
@@ -1672,9 +1475,6 @@
      :acc (reduce (fn [acc e] (if-let [b (get stamps (:seq e))] (sp-step acc stamps e b) acc)) acc es)}))
 
 (defn- sp-advance
-  "c (a pass's fold) with log's entries of its pass above its :upto, up to
-   limit, folded in; nil when one of them was stamped before the pass
-   opened (it changes what the pass carries: fold it again)."
   [{:keys [upto] :as c} stamps log limit]
   (if (>= (long upto) (long limit))
     c
@@ -1725,7 +1525,6 @@
                           (sp-carry (:acc prev))
                           (carry-of session))
                   c (get-in cache [:passes n])
-                  ;; Double/compare, as == never matches a NaN start, which would fold the pass again every tick
                   c (or (when (and c (= carry (:carry c)) (zero? (Double/compare (double (:start info)) (double (:start c))))
                                    (identical? (:offsets info) (:offsets c)))
                           (sp-advance c (:stamps info) log limit))
@@ -1744,8 +1543,6 @@
 (defn- clamp01 ^double [v] (-> (double v) (max 0.0) (min 1.0)))
 
 (defn- first-sample-at
-  "The first index of samples (by beat, rising, as the clock takes them)
-   whose beat is b or after."
   ^long [samples ^double b]
   (loop [lo 0 hi (count samples)]
     (if (< lo hi)
@@ -1754,23 +1551,14 @@
       lo)))
 
 (def ^:private curve-epsilon
-  "How far a thinned curve may leave its samples: the write's
-   (replay/automation-items' thin-epsilon, about half a 7-bit MIDI step),
-   so the curve drawn as it records is the one written."
   0.004)
 
 (defn- samples-in-view
-  "The finite samples about [b0 b1], beats: those in it, at most the
-   first, lowest, highest and last of each px-wide column at zoom px a beat
-   (so the line's reach in each column stays), and one each side, so the
-   line runs on past the view's edges; all of them without a finite view."
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
     (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
       (filterv finite-sample? samples)
       (let [to (min (count samples) (inc (first-sample-at samples b1)))]
-        ;; A column's first goes out when it opens; its lowest, highest and
-        ;; last after it, in their order, when it closes. c0 -1: none open
         (loop [i (max 0 (dec (first-sample-at samples b0))) col 0 c0 -1 lo -1 lov 0.0 hi -1 hiv 0.0 c1 -1
                out (transient [])]
           (let [end? (>= i to)
@@ -1835,16 +1623,10 @@
     (into (pass-view-spans acc ##-Inf ##Inf e)
           (fader-spans (:samples report) (:routes sess) s e ##-Inf ##Inf 1.0))))
 
-
-
-;; Capture (R2, 02 §15): what was played without Record, as a take
-
 (def ^:private phrase-gap-beats
-  "Two bars without a press end a phrase."
   8.0)
 
 (defn- capture-refusal
-  "Why Capture can't capture into show, or nil."
   [state show rts]
   (let [bpm (ex/bpm state)
         off (off-tempo state show)]
@@ -1859,9 +1641,6 @@
       (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be captured into.")))
 
 (defn- press-intervals
-  "[[start end seq] …], in global beats, of the presses among es (stamped,
-   in seq order): HIT, ACCENT and FLASH held to their release (or now), a
-   vibe change from a key, a pad or a select, BLACKOUT on and off."
   [es stamps now-beat]
   (loop [[e & more] es held {} out []]
     (if (nil? e)
@@ -1876,9 +1655,6 @@
           (recur more held out))))))
 
 (defn- phrase-start
-  "The global beat the last phrase of intervals starts at: they join while
-   less than two bars lie between one's end and the next's start. nil for
-   none."
   [intervals]
   (when (seq intervals)
     (let [[i0 & more] (sort-by first intervals)]
@@ -1890,9 +1666,6 @@
                      more)))))
 
 (defn- capture-mark
-  "The highest seq a Capture still in a show took: the newest of
-   [:recording :captures] whose take is still in its show (an undone
-   Capture's mark doesn't count), else 0."
   [state]
   (or (some (fn [{:keys [id show-id seq]}]
               (let [show (get-in state (shows/show-path show-id))]
@@ -1921,8 +1694,6 @@
     (if-let [why (capture-refusal state show rts)]
       {:refusal why}
       (let [log (get-in state [:recording :log])
-            ;; What was logged after the clock's last tick is at its beat:
-            ;; the log then agrees with the voices playing now
             stamps (if (number? stamped-to)
                      (into (or stamps {})
                            (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) (double (or tick-beats 0.0))])))
@@ -1930,7 +1701,6 @@
                      (or stamps {}))
             cut (- (double t) (double capture-window-ms))
             es (filterv #(contains? stamps (:seq %)) log)
-            ;; One from before the window counts only for what it left open
             in-window? #(or (not (number? (:t %))) (>= (double (:t %)) cut))
             captured-to (capture-mark state)
             g-now (reduce max (double (or tick-beats 0.0)) (map #(double (get stamps (:seq %))) es))
@@ -1957,9 +1727,6 @@
                                                    [(:seq x) (when (and (>= b s) (in-window? x)) b)])))
                                  es)
                 starts (into {} (keep #(when (= :voice-start (:kind %)) [(:run %) %])) es)
-                ;; A voice playing now whose start the log holds unstamped
-                ;; (before the clock's last restart) is no carry either: its
-                ;; start is on another count
                 logged (into #{} (keep #(when (= :voice-start (:kind %)) (:run %))) log)
                 open (into {} (remove (fn [[r _]] (contains? logged r))) (live-voices state))
                 first-dark (some #(when (= :blackout (:kind %)) %) es)
@@ -1982,9 +1749,6 @@
                 mode (if (:overdub? settings) :overdub :replace)
                 {show' :show :keys [order per-track]}
                 (lay-takes show rts by-role [s e]
-                           ;; Capture logs no look and samples no fader, so an
-                           ;; overdub must not count the show's own look or
-                           ;; curves as unheard and move them to a Kept take
                            {:mode mode :quiet (some-> (pass-quiet {:routes rts :mode mode})
                                                       (assoc :fx? false :slots #{}))
                             :recorded {:session cap-id :pass 1}
@@ -2001,7 +1765,6 @@
                                      (fn [cs] (vec (take-last kept-captures
                                                               (conj (vec cs)
                                                                     {:id cap-id :show-id show-id
-                                                                     ;; the highest seq inside the take
                                                                      :seq (reduce max captured-to
                                                                                   (keep (fn [[sq b]] (when (and b (< (double b) e)) sq))
                                                                                         show-beats))}))))))

@@ -19,15 +19,13 @@
                   text-primary text-muted border-subtle border-default
                   accent-info accent-success accent-danger accent-warning]} theme/semantic-colors]
       
-      {;; Toolbar
-       ".toolbar"
+      {".toolbar"
        {:-fx-background-color bg-primary
         :-fx-padding ["8px" "16px"]
         :-fx-spacing 24
         :-fx-border-color border-subtle
         :-fx-border-width ["1px" "0px" "1px" "0px"]}
        
-       ;; Panel containers
        ".panel-primary"
        {:-fx-background-color bg-primary
         :-fx-border-color border-subtle
@@ -49,7 +47,6 @@
         :-fx-border-radius 4
         :-fx-background-radius 4}
        
-       ;; Connection Status Indicator
        ".status-indicator"
        {:-fx-background-radius 5}
        
@@ -62,7 +59,6 @@
        ".status-indicator-connecting"
        {:-fx-background-color accent-warning}
        
-       ;; Stop holds the cues: the output is blacked out (views/toolbar.clj)
        ".output-held-chip"
        {:-fx-background-color accent-warning
         :-fx-background-radius 8
@@ -71,8 +67,6 @@
         :-fx-font-size 11
         :-fx-font-weight "bold"}
        
-       ;; A laser still below its minimum fps after the fit guard; a click
-       ;; opens its card (views/toolbar.clj, zones plan Z3)
        ".low-fps-chip"
        {:-fx-background-color accent-warning
         :-fx-background-radius 8
@@ -82,13 +76,10 @@
         :-fx-font-weight "bold"
         :-fx-cursor "hand"}
        
-       ;; A rig card whose laser is below its minimum fps
-       ;; (views/components/rig_strip.clj)
        ".rig-card-low"
        {:-fx-border-color accent-warning
         :-fx-border-width 2}
        
-       ;; A rig card's load meter: green, amber from 80%, red past 100%
        ".load-meter-track"
        {:-fx-background-color bg-subtle
         :-fx-background-radius 3}
@@ -103,7 +94,6 @@
        ".load-meter.load-meter-over"
        {:-fx-background-color accent-danger}
        
-       ;; A link in the toolbar (its style class replaces .hyperlink's)
        ".toolbar-link"
        {:-fx-text-fill accent-info
         :-fx-font-size 11
@@ -112,7 +102,6 @@
         ":hover"
         {:-fx-underline true}}
        
-       ;; Beat Indicator
        ".beat-indicator"
        {:-fx-padding ["0" "4px"]}
        

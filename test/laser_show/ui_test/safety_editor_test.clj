@@ -21,8 +21,6 @@
 (defn- zone [] (get-in (app-state) [:projectors :a :safety]))
 
 (defn- with-projector!
-  "Projector :a, selected, with zone; :running? sets the stream on (the
-   projector then counts as outputting: enabled, with a host)."
   [zone & {:keys [running?]}]
   (events/write-state! #(-> %
                             (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :service-id 1
@@ -32,7 +30,6 @@
                             (assoc-in [:backend :streaming :running?] (boolean running?)))))
 
 (defn- px
-  "The canvas pixel of model x (the editor's 260 px canvas, 10 px margin)."
   [x]
   (+ 10.0 (* (/ (+ x 1.0) 2.0) 240.0)))
 
@@ -40,8 +37,6 @@
   (+ 10.0 (* (/ (- 1.0 y) 2.0) 240.0)))
 
 (defn- mouse-event!
-  "Fire one primary-button mouse event at node's local (x, y), as a real
-   mouse sends it, on the FX thread this runs on."
   [^Node node event-type x y]
   (let [scene (.localToScene node (double x) (double y))
         screen (.localToScreen node (double x) (double y))]
@@ -52,31 +47,23 @@
                                   false false false nil))))
 
 (defn- fire-canvas!
-  "Fire one primary-button mouse event at the canvas's local (x, y), as a
-   real mouse sends it (headless, a robot drag loses its button)."
   [event-type x y]
   (let [^Node node (ui/query "#safety-canvas")]
     (ui/on-fx-thread #(mouse-event! node event-type x y))
     (ui/sync-fx!)))
 
 (defn- fire-press-and-drag!
-  "Press on the canvas at (x0, y0) and drag to (x1, y1) in four moves,
-   still holding the button."
   [[x0 y0] [x1 y1]]
   (fire-canvas! MouseEvent/MOUSE_PRESSED x0 y0)
   (doseq [i (range 1 5)]
     (fire-canvas! MouseEvent/MOUSE_DRAGGED (+ x0 (* (- x1 x0) (/ i 4.0))) (+ y0 (* (- y1 y0) (/ i 4.0))))))
 
 (defn- fire-canvas-drag!
-  "Press on the canvas at (x0, y0), drag to (x1, y1) and release."
   [from [x1 y1 :as to]]
   (fire-press-and-drag! from to)
   (fire-canvas! MouseEvent/MOUSE_RELEASED x1 y1))
 
 (defn- in-one-render!
-  "(f find) on the FX thread in one go, find being (fn [selector] node) in
-   the main window: no render runs in between, so every field f commits
-   commits from the same render."
   [f]
   (let [window (ui/main-window)]
     (ui/on-fx-thread #(let [^Parent root (.getRoot (.getScene window))]
@@ -84,7 +71,6 @@
     (ui/sync-fx!)))
 
 (defn- enter!
-  "Type text into field and press Enter (its action), on the FX thread."
   [^TextField field text]
   (.setText field text)
   (Event/fireEvent field (ActionEvent.)))
@@ -134,8 +120,6 @@
     (is (= [-0.2 0.2] [y0 y1]))))
 
 (deftest a-field-and-a-drag-from-one-render-both-stay-test
-  ;; Follow-up B3: a drag sends the numbers it moves, never the zone it was
-  ;; drawn with, so a field's edit that lands after that render stays
   (with-projector! {:limit [-0.8 -0.8 0.8 0.8] :blocked []})
   (ui/click! (ui/robot) "#projectors-tab")
   (ui/wait-for! #(some? (ui/query "#safety-canvas")))
@@ -157,8 +141,6 @@
     (ui/assert-text! "#safety-limit-x0" "-0.60")))
 
 (deftest a-drag-out-asks-and-its-allow-gives-only-that-zone-test
-  ;; Follow-up B3: the drag's question is one of its own; its Allow applies
-  ;; only to the zone it asked about
   (let [robot (ui/robot)
         question "Allow light in a larger area?"]
     (with-projector! {:limit [-0.8 -0.8 0.8 0.8] :blocked []} :running? true)
@@ -208,8 +190,6 @@
       (is (= 0.5 (get-in (zone) [:limit 2]))))))
 
 (deftest two-coordinate-commits-from-one-render-test
-  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §1: each field sends its own
-  ;; coordinate, so a second commit from the same render keeps the first
   (let [undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (with-projector! {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
     (ui/click! (ui/robot) "#projectors-tab")
@@ -238,8 +218,6 @@
       (is (= 4 (undo-depth))))))
 
 (deftest blocked-area-fields-commit-from-one-render-test
-  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §7 example 2, after the rows moved:
-  ;; a blocked area's fields send the layout the editor shows now
   (let [robot (ui/robot)]
     (with-projector! {:limit [-0.5 -0.5 0.5 0.5]
                       :blocked [[-0.45 -0.45 -0.35 -0.35] [-0.2 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]]})
@@ -293,8 +271,6 @@
     (ui/wait-for! #(ui/enabled? "#projector-identify-button"))))
 
 (deftest locked-coordinate-allows-shrinking-and-restores-a-refused-widening-test
-  ;; plans/2026-11-23-cljfx-reactivity/13@385b6bac §7: the show lock lets a zone get
-  ;; smaller and refuses a larger one; the field shows what is stored
   (let [robot (ui/robot)
         notice-id #(get-in (app-state) [:ui :notice :id])
         undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
@@ -324,8 +300,6 @@
         (is (= depth (undo-depth)) "no undo step")))))
 
 (deftest unreadable-coordinate-fields-require-reset-test
-  ;; plans/2026-11-23-cljfx-reactivity/08@385b6bac §7 example 5: a zone that can't be
-  ;; read is drawn as the whole range, but only Reset replaces it
   (let [robot (ui/robot)
         bad {:limit [0 0]}
         fields ["#safety-limit-x0" "#safety-limit-y0" "#safety-limit-x1" "#safety-limit-y1"]

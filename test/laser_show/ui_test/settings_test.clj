@@ -28,7 +28,6 @@
   (ui/assert-visible! "#osc-server-button"))
 
 (defn- texts
-  "The texts of the labels and buttons on the Settings tab."
   []
   (let [nodes (ui/on-fx-thread
                #(vec (tree-seq (fn [n] (instance? Parent n))
@@ -37,7 +36,6 @@
     (set (keep #(when (instance? Labeled %) (ui/on-fx-thread (fn [] (.getText ^Labeled %)))) nodes))))
 
 (defn- button
-  "The button on the Settings tab whose text is text, or nil."
   [text]
   (ui/on-fx-thread
    #(->> (tree-seq (fn [n] (instance? Parent n))
@@ -47,14 +45,11 @@
          first)))
 
 (defn- fire!
-  "Fire the button whose text is text, as a click does. Fired, not clicked:
-   the card can be below the tab's scrolled view."
   [text]
   (ui/wait-for! #(some? (button text)))
   (ui/on-fx-thread #(.fire ^Button (button text))))
 
 (defn- fill-hex
-  "A region's background colour as #RRGGBB, with its CSS applied, or nil."
   [selector]
   (let [^Region region (first (ui/query-all selector))]
     (ui/on-fx-thread
@@ -113,7 +108,6 @@
     (is (= "#505050" (fill-hex "#midi-disconnect-all-button")) "Auto-Connect's look")))
 
 (deftest refresh-and-connect-go-through-the-device-worker-test
-  ;; The device worker lists one fake input; nothing real is opened
   (let [pad (input-fixtures/midi-source "Pad")
         midi-status #(get-in (state/get-raw-state) [:backend :input :midi])]
     (with-redefs [midi/list-devices (constantly [pad])]
@@ -160,19 +154,12 @@
       (events/write-state! update-in [:backend :input :osc] assoc :server-running? true :enabled? true)
       (ui/wait-for! #(= "Stop Server" (button-text "#osc-server-button")))
       (is (= "#7F4C00" (fill-hex "#osc-server-button")) "a button, not bare text")
-      ;; Fired, not clicked: the card can be below the tab's scrolled view
       (ui/on-fx-thread #(.fire ^Button (first (ui/query-all "#osc-server-button"))))
       (ui/wait-for! #(false? (:server-running? (osc))))
       (is (false? (:enabled? (osc))))
       (ui/wait-for! #(= "Start Server" (button-text "#osc-server-button"))))))
 
-
-;; The OSC port field and Start Server (reactivity plan 09)
-
 (defn- with-fake-osc-server
-  "(f opened): f with the device worker's server stood in for at
-   osc/open-server! and close-server! (no socket), the ports opened in
-   opened. Whatever f leaves listening is stopped while they stand in."
   [f]
   (let [opened (atom [])]
     (with-redefs [osc-input/open-server! (fn [port _handler] (swap! opened conj port) {::port port})
@@ -193,8 +180,6 @@
         (open-settings!)
         (ui/fill! robot "#osc-port-field" "9100")
         (is (= 9000 (:port (osc))) "typed, not applied yet")
-        ;; A click takes the focus first: the field applies what it shows
-        ;; before the button's action
         (ui/scroll-into-view! "#osc-server-button")
         (ui/click! robot "#osc-server-button")
         (ui/wait-for! #(:server-running? (osc)))
@@ -207,13 +192,9 @@
 (defn- status-text [] (ui/node-text "#osc-server-status"))
 
 (deftest the-status-shows-where-the-server-listens-test
-  ;; Reactivity follow-up B13: a port set while listening (programmatically:
-  ;; the field is disabled then) waits for the next Start, which moves the
-  ;; server there (input.devices)
   (with-fake-osc-server
     (fn [opened]
       (open-settings!)
-      ;; Fired, not clicked: the card can be below the tab's scrolled view
       (ui/on-fx-thread #(.fire ^Button (first (ui/query-all "#osc-server-button"))))
       (ui/wait-for! #(= "Listening on port 9000" (status-text)))
       (events/dispatch! {:event/type :input/osc-set-port :port 9100})
@@ -252,22 +233,16 @@
         (is (= 9300 (:port (osc))))
         (is (nil? (get-in (state/get-raw-state) [:ui :notice])))))))
 
-
-;; Identify MIDI input / Identify OSC input (reactivity plan 24, case 1)
-
 (defn- identify-text [source] (ui/node-text (str "#" (name source) "-identify-button")))
 (defn- waiting? [source] (ui/visible? (str "#" (name source) "-identify-waiting")))
 (defn- result-text [source] (ui/node-text (str "#" (name source) "-identify-result")))
 
 (defn- identify! [source]
-  ;; Fired, not clicked: the card can be below the tab's scrolled view
   (ui/on-fx-thread #(.fire ^Button (ui/query (str "#" (name source) "-identify-button")))))
 
 (defn- probe [] (get-in (state/get-raw-state) [:ui :input-learn :active]))
 
 (defn- devices-up!
-  "MIDI with an input connected and OSC listening, as the device worker
-   reports them (no device or socket)."
   []
   (events/write-state! #(-> %
                             (assoc-in [:backend :input :midi :connected-devices] #{"Pad"})

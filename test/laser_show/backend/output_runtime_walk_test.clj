@@ -91,33 +91,20 @@
     :else (range 1 11)))
 
 (def ^:private ^:const SETTLE_MS
-  "How long a wait may take to settle: a Stop of three stuck engines
-   (STOP_JOIN_MS + 3 CLOSE_MS), a sync after it, and the reopens and retries
-   (REOPEN_MS) of the faults that hit them, with room for a loaded machine."
   10000)
 
 (def ^:private recording
-  "The projectors on recording drivers, and their drivers' ids."
   {:a :test/walk-a :b :test/walk-b})
-
-
-;; The world: per seed, two fake DACs, the recording drivers, app state and
-;; what the walk keeps
 
 (defn- problem! [world message]
   (swap! (:problems world) conj message))
 
 (defn- take-fault!
-  "The fault the walk left for projector id's next call of kind (:open-fail
-   :open-block :send-throw :send-block :close-block, or [:send-throw i] for
-   send i's own after its block), taken: only that call gets it."
   [world id kind]
   (let [[old] (swap-vals! (:faults world) dissoc [id kind])]
     (get old [id kind])))
 
 (defn- block!
-  "An injected block: wait ms, or until (cancelled?) says true when given,
-   counted in :blocked while it lasts (settle! waits for none)."
   [world ms cancelled?]
   (swap! (:blocked world) inc)
   (try
@@ -128,7 +115,6 @@
       (swap! (:blocked world) dec))))
 
 (defn- fault-data
-  "The ex-data a fault of kind throws with."
   [kind]
   (case kind
     :plain {}
@@ -136,23 +122,13 @@
     :busy {:busy? true :holder "Walk test"}))
 
 (defn- b-lit?
-  "Is point p lit: a colour above 1e-6 (docs/OUTPUT_DRIVERS.md §1.1)?"
   [[_ _ r g b]]
   (or (< 1e-6 (double r)) (< 1e-6 (double g)) (< 1e-6 (double b))))
 
 (defn- walk-driver
-  "A recording driver with a Port field for projector id, whose calls take
-   the walk's faults (take-fault!). :opened holds the sessions an open
-   returned; :reopens, for each session a send's {:reopen? true} ended, how
-   long the call log was then; :b-sends, for each session, every send in
-   order as [points outcome], outcome :ok, :error, or :reopen for an error
-   with {:reopen? true}; :b-lit-at, for each session, when (System/nanoTime)
-   a send with a lit point last returned."
   [world id]
   (let [rec (rd/recording-driver
              {:id (recording id)
-              ;; The walk reads the calls, not the frames: keep one lit
-              ;; frame, not all of them
               :keep 1
               :fail-open? (fn [_] (take-fault! world id :open-fail))
               :on-open (fn [_ _ {:keys [cancelled?]}]
@@ -160,10 +136,6 @@
                            (block! world ms (when gives-up? cancelled?))
                            (when (and gives-up? (cancelled?))
                              (throw (ex-info "test: open gave up" {})))))
-              ;; It blocks itself, so that the block is counted. A block that
-              ;; ends in an error leaves it for this very send (i), which
-              ;; asks :fail-send? next: a late error, if the engine was
-              ;; stopped meanwhile
               :block-send-ms (fn [i]
                                (when-let [{:keys [ms then]} (take-fault! world id :send-block)]
                                  (block! world ms nil)
@@ -215,9 +187,6 @@
        :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
 
 (defn- tracking-start!
-  "start! that keeps each engine it started, and its thread, in :engines,
-   and notes a start while another engine of the projector still runs
-   (Phase 4 invariant 1)."
   [world start!]
   (fn [engine]
     (when (some (fn [{e :engine}] (and (= (:id e) (:id engine)) (se/running? e))) @(:engines world))
@@ -227,9 +196,6 @@
       started)))
 
 (defn- reported-by-its-engine!
-  "Invariant 5, as it happens: what goes under [:engine id], an error or its
-   end, comes only from id's engine in the registry, on its own thread. A
-   stopped run reports nothing (streaming-engine/report-error!)."
   [world k]
   (when (and (vector? k) (= :engine (first k)))
     (let [id (second k)
@@ -239,8 +205,6 @@
                              ", not by " id "'s engine in the registry"))))))
 
 (defn- timed-stop-all!
-  "stop-all! that notes one taking longer than STOP_JOIN_MS plus CLOSE_MS
-   for each engine it stopped, and 300 ms (invariant 6)."
   [world stop-all!]
   (fn [engines]
     (let [t0 (System/nanoTime)
@@ -251,25 +215,15 @@
       stopped)))
 
 (defn- walk-setup
-  "How a walk starts, from seed: each projector's frame rate, which its
-   engines keep to the end, and whether a show clock ticks. From a
-   SplittableRandom of its own: java.util.Random's first draws hardly change
-   from one seed to the next."
   [seed]
   (let [r (SplittableRandom. (long seed))]
     {:fps (into (sorted-map) (for [id [:a :b :i]] [id (nth [60 10 3 1] (.nextInt r 4))]))
      :clock? (.nextBoolean r)}))
 
 (def ^:private b-lit-line
-  "What the walk's one cue draws, to All: 50 lit points across the middle."
   (mapv (fn [i] [(- (/ i 49.0) 0.5) 0.0 1.0 1.0 1.0]) (range 50)))
 
 (defn- b-lit-tick
-  "[cache tick]: the tick the show clock would publish now for one cue
-   drawing b-lit-line to All (services/show_clock.clj tick!): the routing
-   from app state as it is now, the cached one while nothing it reads
-   changed (rig/cached-routing with cache), and what the engines take from
-   the same state (multi-engine/engine-inputs), for :a, :b and :i."
   [cache]
   (let [state (state/get-raw-state)
         [cache routing] (rig/cached-routing cache (rig/routing-inputs state nil))]
@@ -280,10 +234,6 @@
             :engine-inputs (me/engine-inputs state (System/currentTimeMillis))}]))
 
 (defn- start-walk-clock!
-  "A thread that publishes a tick every 16 ms (b-lit-tick), as the show
-   clock would, while :clock-on? holds and :paused-until (System/nanoTime)
-   has passed, until :clock-done? is set. It publishes under :clock-lock,
-   so no tick comes after the clock stops (set-walk-clock!)."
   ^Thread [world]
   (let [lock (:clock-lock world)
         cache (volatile! nil)]
@@ -300,10 +250,6 @@
       (.start))))
 
 (defn- set-walk-clock!
-  "Start or stop the walk's show clock. Stopped, it leaves no tick behind,
-   as before it first ran (app/start-test!), so the engines pace themselves
-   and the frame providers draw nothing instead of reporting a stalled
-   clock."
   [world on?]
   (let [lock (:clock-lock world)]
     (locking lock
@@ -313,13 +259,6 @@
         (show-time/reset-runtime!)))))
 
 (defn- with-world
-  "(f world) on a fresh world: two fake DACs, the walk's recording drivers
-   registered, app state with :a, :b and :i enabled and streaming off, the
-   runtime open, and setup's (walk-setup): each projector's engines at its
-   frame rate, and the show clock ticking or not. Afterwards the runtime is
-   drained, every engine the walk started stopped, its blocks waited out,
-   the clock stopped, and the drivers and the DACs gone. With timing?,
-   stop-all! is timed too."
   [timing? setup f]
   (let [dacs [(dac/start!) (dac/start!)]
         world {:dacs dacs
@@ -373,11 +312,7 @@
           (run! driver/unregister! (vals recording))
           (run! dac/stop! dacs))))))
 
-
-;; Steps
-
 (defn- next-step
-  "A random step, from rng alone: a seed always walks the same steps."
   [^Random rng]
   (let [r (.nextInt rng 100)
         pick #(nth % (.nextInt rng (count %)))
@@ -398,7 +333,6 @@
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000]) :interrupt (pick [nil :before :during])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
-      ;; It draws nothing more from the seed: a seed's other steps don't depend on it
       (< r 92) {:step :color-depth}
       :else {:step :wait})))
 
@@ -406,11 +340,6 @@
   (events/event-handler event))
 
 (defn- drain-on-a-thread!
-  "drain! timeout-ms on a thread of its own, so the walk's thread keeps its
-   interrupt flag: interrupted :before it calls drain! (by itself), or
-   :during, 10 ms into it (by the walk), or not (nil). Returns {:threw
-   throwable-or-nil :flag? whether its flag was set when drain! returned},
-   read only once any interrupt was sent."
   [timeout-ms interrupt]
   (let [entered? (atom false)
         sent? (atom (not= :during interrupt))
@@ -434,14 +363,6 @@
     @result))
 
 (defn- run-step!
-  "Take step: an event through the pipeline, a fault left for the next
-   call it names, drain! and open! again, a pause in the clock's ticks
-   (nothing without a clock), the clock started if it is stopped and stopped
-   if it runs, the IDN projector's colour depth set to 12 if it is 8 and to
-   8 if it is 12, or nothing (a wait). Notes drain! throwing, losing an
-   interrupt, leaving an engine in the registry or a projector wanted, or
-   (with :timing?) taking longer than its timeout plus STOP_JOIN_MS,
-   CLOSE_MS for each projector, and 300 ms."
   [world {:keys [step id kind ms timeout-ms interrupt] :as s}]
   (case step
     :stream (dispatch! {:event/type :idn/start-multi-streaming})
@@ -482,9 +403,6 @@
     :clock (set-walk-clock! world (not @(:clock-on? world)))
     :wait nil))
 
-
-;; Settling
-
 (defn- streaming? []
   (true? (get-in (state/get-raw-state) [:backend :streaming :running?])))
 
@@ -492,16 +410,12 @@
   (some #(identical? engine (:engine %)) (vals registry)))
 
 (defn- b-cant-build
-  "{id message} of the wanted projectors (want, output-runtime/wanted) whose
-   engine can't be built, and what their status says instead: the IDN
-   projector at a colour depth of 12 (04 #6, #15)."
   [projectors want]
   (if (and (contains? want :i) (= 12 (get-in projectors [:i :output-config :color-bit-depth])))
     {:i "IDN colour bit depth must be 8 or 16, not 12"}
     {}))
 
 (defn- unsettled
-  "What the runtime is still doing, or nil once it has settled."
   [world]
   (let [registry (output-runtime/registry)
         status (output-runtime/status)
@@ -525,9 +439,6 @@
       status (str "streaming is off, but the status is " (pr-str status)))))
 
 (defn- settle!
-  "Wait up to SETTLE_MS until the runtime is settled twice 100 ms apart, so
-   a fault taken just then has had its effect. nil once it is, else what it
-   still did."
   [world]
   (let [deadline (+ (System/nanoTime) (* SETTLE_MS 1000000))]
     (loop []
@@ -538,12 +449,7 @@
           (< (System/nanoTime) deadline) (do (Thread/sleep 10) (recur))
           :else why)))))
 
-
-;; The invariants
-
 (defn- closed-ports
-  "Source ports whose last two messages at fake are a channel close and an
-   RT close."
   [fake]
   (->> (dac/messages fake)
        (group-by :port)
@@ -556,7 +462,6 @@
        set))
 
 (defn- unclosed
-  "Senders at each fake DAC that haven't sent their close pair: [[n ports] …]."
   [world]
   (keep-indexed (fn [n fake]
                   (let [open (remove (closed-ports fake) (dac/senders fake))]
@@ -564,14 +469,11 @@
                 (:dacs world)))
 
 (defn- local-port
-  "The source port of IDN engine e's session, nil without one."
   [e]
   (when-let [^DatagramSocket socket (:socket @(:session e))]
     (.getLocalPort socket)))
 
 (defn- check-off
-  "Invariant 1: nothing in the registry, nothing sent for 300 ms, every IDN
-   sender closed."
   [world]
   (let [sent #(into (mapv (fn [rec] (count (filter (fn [[kind]] (= :send kind)) @(:calls rec))))
                           (vals (:recs world)))
@@ -587,11 +489,6 @@
        (str "inv 1: streaming is off, but fake DAC " n "'s senders " ports " sent no close pair")))))
 
 (defn- check-on
-  "Invariant 2: the registry holds exactly the wanted projectors whose
-   engine can be built, each with a running engine, its thread alive,
-   built from the projector's fingerprint and config; one that can't be
-   built (b-cant-build) has none, and its status says why; no other engine
-   runs; every IDN sender but the running engine's has sent its close pair."
   [world]
   (let [projectors (:projectors (state/get-raw-state))
         want (output-runtime/wanted projectors)
@@ -629,10 +526,6 @@
 (defn- kinds-of [calls] (mapv (comp first second) calls))
 
 (defn- check-sessions
-  "Invariant 3 for rec, the driver of projector id: a session closed at most
-   once, and sent nothing after its close or its :reopen? error; every
-   session opened closed once, but current (the running engine's), which
-   isn't."
   [id rec current]
   (let [by-session (group-by (comp :session meta second) (map-indexed vector @(:calls rec)))
         reopened @(:reopens rec)]
@@ -654,7 +547,6 @@
        (str "inv 3: " id "'s session " s (when (= s current) ", the running one,") " was closed " closes " times")))))
 
 (defn- live-objects
-  "Threads, sockets and engines anywhere in app state."
   []
   (filter #(or (instance? Thread %)
                (instance? DatagramSocket %)
@@ -662,10 +554,6 @@
           (tree-seq coll? seq (state/get-raw-state))))
 
 (defn- check-threads
-  "Invariant 4: each recording-driver call ran where C-7 says (:open,
-   :send-frame! and :on-error on output-streaming-<id>, :close! on
-   output-close-<id>), never on output-lifecycle; app state holds no
-   thread, socket or engine."
   [world]
   (concat
    (for [[id rec] (:recs world)
@@ -678,8 +566,6 @@
      ["inv 4: app state holds a thread, socket or engine"])))
 
 (defn- check-status
-  "Invariant 5: a projector the status says streams has a running engine
-   whose live thread opened a session and tried a frame within STUCK_MS."
   []
   (let [status (output-runtime/status)
         registry (output-runtime/registry)
@@ -699,8 +585,6 @@
                  :else "tried no frame within STUCK_MS")))))
 
 (defn- b-idn-lit-since?
-  "Did a frame with a lit sample from source port port reach a fake DAC
-   after since (System/nanoTime)?"
   [world port since]
   (some (fn [fake]
           (some (fn [{p :port samples :samples}]
@@ -710,21 +594,9 @@
         (:dacs world)))
 
 (def ^:private ^:const B_LIGHT_MS
-  "How long a streaming projector may take to send light once a check
-   starts. With the clock on, a lit frame comes within a tick or a
-   keepalive (200 ms or less, under :pause-ticks too); this leaves room for
-   a send block (up to 1.5 s) or a reopen (REOPEN_MS, then an open block)
-   left by the last step and taken after the runtime settled, and for a
-   loaded machine."
   5000)
 
 (defn- b-check-light
-  "Invariant 2's light, while the walk's clock ticks: every wanted
-   projector whose engine can be built sends a lit frame after the check
-   starts, within B_LIGHT_MS, so one that went dark before it fails: a
-   recording driver from its running engine's session (:b-lit-at; current
-   gives the session's number), IDN from its engine's source port
-   (b-idn-lit-since?)."
   [world current]
   (let [projectors (:projectors (state/get-raw-state))
         want (output-runtime/wanted projectors)
@@ -742,11 +614,6 @@
            (str "inv 2: the walk's clock ticks, but " id " sent no lit frame within " B_LIGHT_MS " ms")))))
 
 (defn- b-check-dark-after-error
-  "Invariant 7 for rec, the driver of projector id (C-2): in each session,
-   a send that threw an error without :reopen? is followed by a send of
-   [], the blanking frame, whether that one goes out or not; unless the
-   session got no send after it (it ended, or the blanking frame is still
-   to come)."
   [id rec]
   (for [[s sends] (sort-by key @(:b-sends rec))
         :let [points (loop [[[n outcome] & more] sends
@@ -759,8 +626,6 @@
     (str "inv 7: " id "'s session " s " was sent " points " points after a send that threw, not [] (C-2)")))
 
 (defn- check
-  "Invariants 1-5 and 7 on the settled runtime (6 is the timing test's): []
-   when they hold."
   [world]
   (let [on? (streaming?)
         current (fn [id]
@@ -776,18 +641,13 @@
      (mapcat (fn [[id rec]] (b-check-dark-after-error id rec)) (:recs world)))))
 
 (defn- stream-rules
-  "What reached the fake DACs and breaks the IDN stream rules."
   [world]
   (for [[n fake] (map-indexed vector (:dacs world))
         :let [found (dac/violations fake :commands #{0x40 0x44})]
         :when (seq found)]
     (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
 
-
-;; The walk
-
 (defn- calls-summary
-  "rec's calls, {session [kind …]}, with a run of one kind as [kind n]."
   [rec]
   (into (sorted-map)
         (map (fn [[s calls]]
@@ -796,7 +656,6 @@
         (group-by (comp :session meta) @(:calls rec))))
 
 (defn- held
-  "What the runtime holds, for a failure's report."
   [world]
   {:streaming? (streaming?)
    :registry (into (sorted-map)
@@ -811,9 +670,6 @@
   (first (reset-vals! (:problems world) [])))
 
 (defn- walk
-  "nil, or {:seed :setup :step :problems :steps :held} for the first step
-   after which an invariant fails. The seed picks the setup (walk-setup) and
-   the steps: step 0 is Stream, then come steps random ones."
   [seed timing?]
   (let [rng (Random. (long seed))
         setup (walk-setup seed)]
@@ -824,8 +680,6 @@
                                    [(str "the runtime did not settle within " SETTLE_MS " ms: " why)]
                                    (check world)))
               failure (fn [step problems taken]
-                        ;; Every problem worked out now, while the world is as
-                        ;; the check found it: the report prints after the teardown
                         {:seed seed :setup setup :step step :problems (vec problems) :steps taken :held (held world)})]
           (loop [i 0
                  taken []]
@@ -844,7 +698,6 @@
                 (Thread/sleep gap-ms)
                 (run-step! world step)
                 (if-let [problems (seq (concat (taken-problems! world)
-                                               ;; :color-depth's draws come out of :wait's share, so it keeps their check points
                                                (when (#{:wait :color-depth} (:step step)) (settle-and-check))))]
                   (failure i problems taken)
                   (recur (inc i) taken))))))))))

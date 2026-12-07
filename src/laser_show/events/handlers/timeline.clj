@@ -37,15 +37,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]))
 
-
-;; Helpers
-
-
-;; UI state: per show at [:ui :timeline-editor show-id] (selection, cursor),
-;; editor-wide prefs at [:ui :timeline-prefs] (snap, add panel, inspector),
-;; and the track sidebar's list state at [:list-ui [:timeline-tracks show-id]].
-;; The viewport (zoom, scroll) is view-local state in the editor.
-
 (def default-view
   "Per-show editor view state. Zoom and scroll are view-local in the editor."
   {:selection #{} :cursor-beat 0.0})
@@ -84,24 +75,14 @@
              :last-selected-id track-id))
 
 (defn- event-show
-  "The show id of the event, or of the open timeline editor when the event
-   doesn't say (view events from controls that only know the editor). nil
-   when neither names one."
   [{:keys [show-id state]}]
   (or show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])))
 
 (defn- snap-opts
-  "Current snap settings in the shape model/snap expects."
   [state]
   (prefs-get state [:snap]))
 
-
-;; View Controls
-
-
 (defn- handle-set-snap
-  "Configure snap-to-grid settings: :enabled? (or a boolean :fx/event),
-   :toggle? to flip it, and :value (beats)."
   [{:keys [enabled? toggle? value state] :as event}]
   (let [{current-enabled? :enabled? current-value :value} (snap-opts state)
         fx-enabled? (let [e (:fx/event event)] (when (boolean? e) e))]
@@ -112,19 +93,12 @@
                           :value (or value current-value)})}))
 
 (defn- handle-toggle-inspector
-  "Show or hide the inspector (an editor preference)."
   [{:keys [state]}]
   {:state (prefs-assoc state [:inspector-open?] (not (prefs-get state [:inspector-open?])))})
 
 (defn- handle-set-detail-height
-  "Height of the editor's bottom detail panel (an editor preference). The
-   view dispatches it once per resize drag, on release."
   [{:keys [height state]}]
   {:state (prefs-assoc state [:detail-height] (layout/clamp-detail-height height))})
-
-
-;; Edits: one op per committed edit (model/apply-op)
-
 
 (defn- chain-path [show-id] (shows/show-path show-id))
 
@@ -133,19 +107,12 @@
     (get-in state (chain-path show-id))))
 
 (defn- shown-lane-tracks
-  "The ids of tracks' leaf tracks whose take lanes are shown."
   [tracks]
   (into #{}
         (comp (filter #(and (model/leaf-track? %) (:takes-shown? %) (seq (:takes %)))) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
 (defn- prune-selection
-  "Drop what no longer names something the editor shows: selected clip
-   ids that are gone or on a hidden lane, so Delete never removes what no
-   row shows; a range on a take that's gone or hidden, or on a track
-   that's gone; an audition of a take that's gone or hidden. Runs after
-   an op, not after an undo (PR-T P-13): an audition's readers go through
-   takes/audible."
   [state show-id cue]
   (let [items (:items cue [])
         tracks (:tracks cue [])
@@ -184,31 +151,22 @@
     state))
 
 (defn- op-effects
-  "Effects for an edit: the new state, labelled for undo."
   [state show-id op]
   (let [new-state (apply-op-to-state state show-id op)]
     (cond-> {:state new-state}
       (not (identical? state new-state)) (assoc :history/description (model/op-label op)))))
 
 (defn- handle-apply-op
-  "Apply one edit op ({:op ...}, see model/apply-op) to show :show-id.
-   One undo entry, labelled by model/op-label: an event's own
-   :history/description doesn't replace it."
   [{:keys [show-id op state]}]
   (if (contains? model/op-types (:op op))
     (op-effects state show-id op)
     (do (log/warn "Unknown timeline op:" (:op op))
         {:state state})))
 
-
-;; Quantize (plans/2026-12-02-performance-recording/01-quantize.md)
-
 (defn- quantize-prefs [state]
   (quantize/normalize-settings (prefs-get state [:quantize])))
 
 (defn- quantize-selection
-  "state's show show-id with its selection quantized by the prefs, as one
-   undo step; the grid :current is the snap value, magnet on or off."
   [state show-id]
   (let [selection (view-get state show-id :selection)
         {:keys [grid amount starts? ends?]} (quantize-prefs state)]
@@ -219,14 +177,10 @@
                                  :amount amount :starts? starts? :ends? ends?}))))
 
 (defn- handle-quantize-selection
-  "⌘U: quantize the show's selected items and their groups."
   [{:keys [show-id state]}]
   (quantize-selection state show-id))
 
 (defn- handle-apply-quantize-settings
-  "Quantize Settings' Quantize: the editor's show's selection, then the
-   window closes. Only while the editor is open: its dialog data keeps the
-   last show after it closes, and a hidden show isn't edited."
   [{:keys [show-id state]}]
   (if (get-in state [:ui :dialogs :timeline-cue-editor :open?])
     (update (quantize-selection state show-id) :state
@@ -234,9 +188,6 @@
     {:state state}))
 
 (defn- handle-set-quantize
-  "Change the Quantize settings, a session pref: whichever of :grid
-   :amount :starts? :ends? :record the event has (quantize/normalize-
-   settings)."
   [{:keys [state] :as event}]
   (let [given (select-keys event [:grid :amount :starts? :ends? :record])]
     {:state (prefs-assoc state [:quantize]
@@ -246,16 +197,7 @@
   [{:keys [state]}]
   {:state (assoc-in state [:ui :dialogs :quantize-settings :open?] true)})
 
-
-;; Selection
-
-
 (defn- handle-select-items
-  "Update selection state.
-   Modes:
-   - :replace - Set selection to exactly these IDs (and clear the range)
-   - :add     - Add IDs to existing selection
-   - :toggle  - Toggle each ID in/out of selection"
   [{:keys [show-id ids mode state]}]
   (let [current (view-get state show-id :selection)
         id-set (set ids)
@@ -271,13 +213,11 @@
               (= :replace (or mode :replace)) (update-in (view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
-  "Clear all selected items, and the range."
   [{:keys [show-id state]}]
   {:state (-> (view-assoc state show-id :selection #{})
               (update-in (view-path show-id) dissoc :range))})
 
 (defn- handle-delete-selection
-  "Delete the selected clips. No-op when nothing is selected."
   [{:keys [show-id state]}]
   (let [selection (view-get state show-id :selection)]
     (if (empty? selection)
@@ -285,19 +225,13 @@
       (op-effects state show-id {:op :delete-clips :clip-ids selection}))))
 
 (defn- handle-select-track
-  "Set the currently selected track ID."
   [{:keys [show-id track-id state]}]
   {:state (select-track-in-sidebar state show-id track-id)})
 
 (defn- handle-set-cursor-beat
-  "Set the timeline cursor beat position, snapping if enabled."
   [{:keys [show-id beat state]}]
   (let [snapped (max 0.0 (model/snap (or beat 0.0) (snap-opts state)))]
     {:state (view-assoc state show-id :cursor-beat snapped)}))
-
-
-;; Takes and comping (plans/2026-12-02-performance-recording/03-takes-and-comping.md §7)
-
 
 (defn- leaf-at [cue track-id]
   (let [t (model/find-track (:tracks cue []) track-id)]
@@ -307,9 +241,6 @@
   (some #(when (= take-id (:id %)) %) (:takes (leaf-at cue track-id))))
 
 (defn- comp-effects
-  "Comp take take-id of track-id onto its main lane over [start end], one
-   undo step labelled \"Comp <take>\"; the state as it is when that changes
-   nothing."
   [state show-id track-id take-id start end]
   (let [cue (show-at state show-id)
         new-state (apply-op-to-state state show-id {:op :comp :track-id track-id :take-id take-id
@@ -320,10 +251,6 @@
              (str "Comp " (takes/take-name (:takes (leaf-at cue track-id)) take-id))))))
 
 (defn- handle-select-range
-  "Select [start end] on a lane: the take :take-id's of leaf :track-id,
-   while its lanes show, or with no :take-id its main lane. Snapped unless
-   :snap? false; one under 1/16 beat selects nothing. A range clears the
-   clip selection."
   [{:keys [show-id track-id take-id start end snap? state]}]
   (let [cue (show-at state show-id)
         track (leaf-at cue track-id)
@@ -340,8 +267,6 @@
       {:state state})))
 
 (defn- handle-comp-range
-  "Enter: comp the range's take onto its track's main lane over the
-   range. The range and its take come from state, and the range stays."
   [{:keys [show-id state]}]
   (let [{:keys [track-id take-id start end]} (view-get state show-id :range)]
     (if (and take-id (take-of (show-at state show-id) track-id take-id))
@@ -349,9 +274,6 @@
       {:state state})))
 
 (defn- handle-swap-take
-  "⌘↓ (:direction :next) and ⌘↑ (:prev): comp the next or the previous
-   take that meets the range into it (takes/swap-take-id); a range on a
-   lane moves to that take, one on the main lane stays."
   [{:keys [show-id direction state]}]
   (let [cue (show-at state show-id)
         {:keys [track-id take-id start end] :as sel-range} (view-get state show-id :range)
@@ -364,8 +286,6 @@
       {:state state})))
 
 (defn- handle-comp-take-into-range
-  "A click on a take lane while its track has a main-lane range: comp that
-   take into the range (Live 21.6)."
   [{:keys [show-id track-id take-id state]}]
   (let [{:keys [start end] :as sel-range} (view-get state show-id :range)]
     (if (and sel-range (nil? (:take-id sel-range)) (= track-id (:track-id sel-range))
@@ -374,9 +294,6 @@
       {:state state})))
 
 (defn- handle-audition-take
-  "Audition take :take-id of :track-id: that lane plays in place of the
-   track's main lane while the editor shows this show; the same take
-   again stops it. UI state, no undo step."
   [{:keys [show-id track-id take-id state]}]
   (if (take-of (show-at state show-id) track-id take-id)
     (let [audition (or (view-get state show-id :audition) {})]
@@ -386,36 +303,18 @@
                             (assoc audition track-id take-id)))})
     {:state state}))
 
-
-;; Loop
-
-
 (defn- handle-toggle-loop
-  "Toggle the loop enabled state of the show."
   [{:keys [show-id state]}]
   (let [enabled? (boolean (get-in state (conj (chain-path show-id) :loop :enabled?)))]
     (op-effects state show-id {:op :set-loop :enabled? (not enabled?)})))
 
-
-;; Clip timing
-
-
 (defn- handle-nudge-selection
-  "Move all selected clips by delta-beats (arrow keys). Bursts coalesce."
   [{:keys [show-id delta-beats state]}]
   (let [selection (view-get state show-id :selection)]
     (assoc (op-effects state show-id {:op :move-clips :clip-ids selection :delta delta-beats})
            :history/coalesce-key [:timeline/nudge-selection show-id])))
 
-
-;; Tracks
-
-
 (defn- handle-update-tracks
-  "Replaces the entire tracks vector of the show.
-   This is the callback fired by the `list-editor` component when tracks
-   are grouped, reordered, deleted, or pasted. Clips on tracks that no
-   longer exist are deleted in the same edit (decision D4)."
   [{:keys [show-id items state]}]
   (let [path (chain-path show-id)
         old-tracks (get-in state (conj path :tracks) [])
@@ -431,75 +330,47 @@
                               (reduce disj (view-get state show-id :selection) orphan-ids))))}))
 
 (defn- handle-set-track-muted
-  "Mute or unmute a track or folder (a muted folder mutes everything in it).
-   :muted? is a live field (state.history/live-item-paths): not undoable and
-   not an unsaved change, but saved with the project."
   [{:keys [show-id track-id muted? state]}]
   (op-effects state show-id {:op :set-track-muted :track-id track-id :muted? muted?}))
 
 (defn- handle-set-track-target
-  "Set or clear (nil, :inherit) the target of a track or folder (zones plan
-   Z4)."
   [{:keys [show-id track-id target state]}]
   (op-effects state show-id {:op :set-track-target :id track-id :target target}))
 
 (defn- handle-set-clip-target
-  "Set or clear (nil, :inherit) a clip's own target (zones plan Z4)."
   [{:keys [show-id item-id target state]}]
   (op-effects state show-id {:op :set-clip-target :id item-id :target target}))
 
 (defn- handle-add-track
-  "Append a track and select it. Optional :target sets where its clips go;
-   without it the track inherits (its folder's, or the show's)."
   [{:keys [show-id target state]}]
   (let [track-id (random-uuid)
         effects (op-effects state show-id {:op :add-track :track-id track-id :target target})]
     (update effects :state select-track-in-sidebar show-id track-id)))
 
 (defn- handle-add-folder
-  "Append a track folder. Optional :target sets where its tracks' clips go."
   [{:keys [show-id target state]}]
   (op-effects state show-id {:op :add-folder :target target}))
 
-
-;; The footer: the show's name and target
-
-
 (defn- handle-set-name
-  "Set the show's :name; \"\" (or none) removes it. Ends the dialog's name
-   edit, as :cue-chain/set-name does."
   [{:keys [show-id name state]}]
   {:state (-> state
               (update-in (chain-path show-id) #(if (seq name) (assoc % :name name) (dissoc % :name)))
               (assoc-in [:ui :dialogs :timeline-cue-editor :editing-name?] false))})
 
 (defn- handle-set-cue-target
-  "Set the show's own target (:target), in normal form; :inherit or none
-   clears it, so the show follows the show default, then All. A show has no
-   grid column."
   [{:keys [show-id target state]}]
   (op-effects state show-id {:op :set-cue-target
                              :target (when-not (= :inherit target) (targets/normalize-target target))}))
 
-
-;; Add Panel (preset/effect addition from timeline)
-
-
 (defn- handle-toggle-add-panel
-  "Toggle the bottom add-content panel open/closed."
   [{:keys [state]}]
   {:state (prefs-assoc state [:add-panel :open?] (not (prefs-get state [:add-panel :open?])))})
 
 (defn- handle-set-add-panel-tab
-  "Set the active tab in the add panel's preset or effect bank.
-   :panel is :preset or :effect, :tab-id is the category keyword."
   [{:keys [panel tab-id state]}]
   {:state (prefs-assoc state [:add-panel (if (= panel :effect) :effect-tab :preset-tab)] tab-id)})
 
 (defn- handle-add-preset-to-track
-  "Add a preset clip at :start (default: the cursor) on :track-id (resolved
-   to a leaf; default: the first leaf), on its take :take-id when given.
-   Moves the cursor to the clip's end and selects the new clip."
   [{:keys [show-id item-id track-id take-id start state]}]
   (let [clip-id (random-uuid)
         cursor (view-get state show-id :cursor-beat)
@@ -516,15 +387,6 @@
        :history/description "Add Clip"})))
 
 (defn- handle-add-effect-to-timeline-item
-  "Add the effect :item-id to the clip :target-item-id, or the track or
-   folder :target-track-id, with its definition's default params as they
-   are when the event is handled (effects/get-default-params: a bank click
-   or drop carries the id alone, reactivity plan 17). Optional :index
-   inserts at that position instead of appending. :select-target? (drops
-   from the browser) also selects the target, as pressing it on the canvas
-   would. No target, an id no effect has, or an item that makes no light
-   of its own but an :fx item (a press, a curve, a blackout): nothing
-   happens."
   [{:keys [show-id item-id target-item-id target-track-id index select-target? state]}]
   (if-let [params (when (and (or target-item-id target-track-id)
                              (not (and target-item-id
@@ -550,13 +412,6 @@
         result))
     {:state state}))
 
-
-;; Transport: play / pause / stop / seek one show.
-;; These only touch [:playback ...] and the per-show cursor, so they're never
-;; undo steps and never mark the project unsaved. The show plays under its
-;; playback key, (shows/play-key show-id).
-
-
 (defn- unless-chasing [handler {:keys [show-id state] :as event}]
   (if (playback/chases? (show-at state show-id))
     {:state state}
@@ -566,9 +421,6 @@
   (get-in state [:playback :active-cues (shows/play-key show-id)]))
 
 (defn- start-beat
-  "Where Play starts: :from, else the cursor, inside the show
-   (playback/seek-beat); at its end, a timeline that doesn't loop starts
-   from 0."
   [state show-id from]
   (let [cue (show-at state show-id)
         beat (playback/seek-beat cue (or from (view-get state show-id :cursor-beat) 0.0))
@@ -578,10 +430,6 @@
       beat)))
 
 (defn- handle-play
-  "Play show :show-id from :from (default: the cursor), as a new run.
-   Paused: resume (seeking to :from if given). Playing: seek to :from.
-   A seek stops at the show's ends (playback/seek-beat). The show clock
-   does the moving; this only writes the intent."
   [{:keys [show-id from state]}]
   (let [k (shows/play-key show-id)]
     {:state
@@ -595,14 +443,12 @@
                                                             (random-uuid))))))}))
 
 (defn- handle-pause
-  "Pause or resume the playing show. No-op when it isn't playing."
   [{:keys [show-id state]}]
   {:state (if (active-timing state show-id)
             (update-in state [:playback :active-cues (shows/play-key show-id) :paused?] not)
             state)})
 
 (defn- handle-toggle-play
-  "Play/pause button and Space: pause while playing, otherwise play."
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
     (if (and timing (not (:paused? timing)))
@@ -610,15 +456,10 @@
       (handle-play (dissoc event :from)))))
 
 (defn- handle-stop
-  "Stop the show. The cursor stays where it is."
   [{:keys [show-id state]}]
   {:state (update state :playback cue-timing/deactivate-cue (shows/play-key show-id))})
 
 (defn- handle-seek
-  "Move the cursor to :beat; a playing (or paused) show jumps there too, at
-   the show clock's next tick, but no further than its ends
-   (playback/seek-beat), so a paused one seeked past its end waits at its
-   end. The cursor may stay past the end, where a lane press can put it."
   [{:keys [show-id beat state]}]
   (let [beat (max 0.0 (double (or beat 0.0)))]
     {:state (cond-> (view-assoc state show-id :cursor-beat beat)
@@ -627,23 +468,15 @@
                          cue-timing/request-seek (playback/seek-beat (show-at state show-id) beat) (random-uuid)))}))
 
 (defn- handle-set-ruler-mode
-  "Ruler labels: :bars (bar.beat) or :time (show timecode)."
   [{:keys [mode state]}]
   {:state (prefs-assoc state [:ruler-mode] (if (= mode :time) :time :bars))})
 
-
-;; Pipeline middleware
-
-
 (defn- restores-history?
-  "Undo/redo restore a snapshot exactly; normalizing it again could differ
-   from the saved baseline (e.g. a fresh track id)."
   [{:keys [event/type]}]
   (or (#{:edit/undo :edit/redo} type)
       (= "history" (some-> type namespace))))
 
 (defn- versioned
-  "state with the cue at cell following timecode as the next version."
   [state cell]
   (let [n (get-in state [:playback :chase-sources :next] 1)]
     (-> state
@@ -651,11 +484,6 @@
         (assoc-in [:playback :chase-sources :next] (inc n)))))
 
 (defn- unversioned
-  "state with no version for cell, whose cue is gone or doesn't follow
-   timecode, and without the chase marker there that still followed the old
-   one, stopped as any cue stops (cue-timing/deactivate-cue: the last one
-   stops the transport). Another intent there (a run the same edit started
-   or moved in) stays."
   [state cell]
   (cond-> state
     (contains? (get-in state [:playback :chase-sources :cells]) cell)
@@ -665,14 +493,10 @@
     (update :playback cue-timing/deactivate-cue cell)))
 
 (def ^:private cue-domains
-  "Where the cues that can follow timecode live, each with the playback key
-   of one of its entries: the library's shows, and the grid's cues (an older
-   file's grid timeline still plays from its cell)."
   [[[:chains :shows] shows/play-key]
    [[:chains :cue-chains] identity]])
 
 (defn- followers
-  "{playback key 0} for every cue in state that follows timecode."
   [state]
   (into {}
         (for [[path key-of] cue-domains
@@ -715,8 +539,6 @@
             cue-domains)))
 
 (defn- normalize-domain
-  "after with the timelines of the cue domain at path the event changed
-   normalized (model/normalize-timeline-cues); identical when none needs it."
   [before after path]
   (let [old (get-in before path)
         new (get-in after path)]
@@ -728,9 +550,6 @@
           (assoc-in after path normalized))))))
 
 (defn- fit-loops
-  "after with each timeline at path that the event changed keeping its
-   switched-on loop inside it (model/loops-inside); identical when none
-   needs it."
   [before after path]
   (let [old (get-in before path)
         new (get-in after path)]
@@ -742,7 +561,6 @@
           (assoc-in after path trimmed))))))
 
 (defn- turn-off-reason
-  "Why a show's sync went off, after its title: \"needs a BPM\"…"
   [shows {:keys [reason with]}]
   (case reason
     :no-track "needs a track"
@@ -751,10 +569,6 @@
     :overlap (str "overlaps '" (shows/title (get shows with)) "'")))
 
 (defn- turn-off-text
-  "The notice for the shows whose sync an edit turned off: off is
-   invalid-sync-ids' [[id problem] …], shows the library before the
-   turn-off (07 §4.2). Timecode alone reads \"Timecode off\", the CDJs
-   alone \"CDJ sync off\", a mix \"Sync off\"."
   [shows off]
   (let [sources (set (map (fn [[id]] (get-in shows [id :timeline/chase])) off))
         what (cond (= #{:mtc} sources) "Timecode off"
@@ -774,11 +588,6 @@
                                off))))))
 
 (defn- turn-off-invalid
-  "TS-6 and RK-8 after an edit: [library' off], library' the library (new)
-   with the sync turned off for each show the edit changed (not identical?
-   to old's) that now can't keep it (a timecode show overlapping another,
-   or lost its BPM or length; a CDJ show that lost its track, BPM or
-   length), off those as invalid-sync-ids' pairs."
   [old new]
   (if (identical? old new)
     [new []]
@@ -840,31 +649,20 @@
             (h/merge-notice effects' before (turn-off-text library off) :warning)
             effects'))))))
 
-
-;; Public API
-
-
 (def ^:private show-handlers
-  "The events that address a show, by type: each runs with the event's
-   :show-id (event-show), and only when that show is there."
-  {;; Selection
-   :timeline/select-items handle-select-items
+  {:timeline/select-items handle-select-items
    :timeline/clear-selection handle-clear-selection
    :timeline/delete-selection handle-delete-selection
    :timeline/select-track handle-select-track
    :timeline/set-cursor-beat handle-set-cursor-beat
 
-   ;; Item timing
    :timeline/nudge-selection handle-nudge-selection
 
-   ;; Loop timing
    :timeline/toggle-loop handle-toggle-loop
 
-   ;; Edits as data
    :timeline/apply-op handle-apply-op
    :timeline/quantize-selection handle-quantize-selection
 
-   ;; Takes and comping
    :timeline/select-range handle-select-range
    :timeline/comp-range handle-comp-range
    :timeline/swap-take handle-swap-take
@@ -872,15 +670,12 @@
    :timeline/audition-take handle-audition-take
    :timeline/apply-quantize-settings handle-apply-quantize-settings
 
-   ;; Transport. A show following MIDI timecode ignores them: the timecode
-   ;; drives it
    :timeline/play (partial unless-chasing handle-play)
    :timeline/pause (partial unless-chasing handle-pause)
    :timeline/toggle-play (partial unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 
-   ;; Track CRUD
    :timeline/update-tracks handle-update-tracks
    :timeline/set-track-muted handle-set-track-muted
    :timeline/add-track handle-add-track
@@ -888,17 +683,13 @@
    :timeline/set-track-target handle-set-track-target
    :timeline/set-clip-target handle-set-clip-target
 
-   ;; Add panel
    :timeline/add-preset-to-track handle-add-preset-to-track
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
 
-   ;; The footer
    :timeline/set-name handle-set-name
    :timeline/set-cue-target handle-set-cue-target})
 
 (defn- handle-show-event
-  "Run handler on the event's show (event-show). A show that isn't there,
-   or none named: nothing changes."
   [handler {:keys [state] :as event}]
   (let [show-id (event-show event)]
     (if (show-at state show-id)
@@ -913,7 +704,6 @@
   (if-let [handler (show-handlers type)]
     (handle-show-event handler event)
     (case type
-      ;; View controls and editor preferences: no show
       :timeline/set-snap (handle-set-snap event)
       :timeline/toggle-inspector (handle-toggle-inspector event)
       :timeline/set-detail-height (handle-set-detail-height event)
@@ -923,7 +713,6 @@
       :timeline/set-quantize (handle-set-quantize event)
       :timeline/open-quantize-settings (handle-open-quantize-settings event)
 
-      ;; Unknown event in this domain
       (do
         (log/warn "Unknown timeline event:" type)
         {}))))

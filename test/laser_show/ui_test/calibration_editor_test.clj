@@ -26,7 +26,6 @@
 (defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn- node
-  "The first node matching selector in any window."
   ^Node [selector]
   (first (ui/query-all selector)))
 
@@ -39,8 +38,6 @@
             :b-curve-points [[0.0 0.0] [1.0 1.0]]}})
 
 (defn- show-chain!
-  "Laser A on the Projectors tab, selected, with items as its calibration
-   chain and the effect id selected in it; once ready? holds."
   [items id ready?]
   (events/write-state! #(-> %
                             (assoc :projectors {:a {:name "Laser A" :host "10.0.0.1" :port 7255 :service-id 1
@@ -53,27 +50,19 @@
   (ui/wait-for! ready?))
 
 (defn- set-chain!
-  "What the chain's list sends for a reorder or a delete: laser A's new
-   items. FX thread, so what follows in the same turn is queued behind it."
   [items]
   (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key :a :items items}))
 
 (defn- type-into!
-  "Type text into field and press Enter (commit-field commits on its
-   action). FX thread."
   [^TextField field text]
   (.setText field text)
   (.fireEvent field (ActionEvent.)))
 
 (defn- curve-canvas
-  "The selected RGB Curves' canvas (the safety zone's is the right column's
-   other one)."
   ^Canvas []
   (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (ui/query-all "#projector-column-right Canvas")))
 
 (defn- click-canvas!
-  "A primary click (press, release) at canvas-local (x, y), away from the
-   curve's points: it adds one there. FX thread."
   [^Canvas canvas x y]
   (let [scene (.localToScene canvas (double x) (double y))
         screen (.localToScreen canvas (double x) (double y))]
@@ -89,7 +78,6 @@
     (show-chain! [(decimate a) (decimate b)] a #(some? (node "#param-kpps-field")))
     (let [before (undo-depth)
           field (node "#param-kpps-field")]
-      ;; The list's reorder, then A's Scan rate typed, in one turn
       (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
                             (type-into! field "40")))
       (is (ui/wait-for! #(= 40 (get-in (effect a) [:params :kpps]))) "A's, now second")
@@ -102,7 +90,6 @@
     (show-chain! [(curves c1) (curves c2)] c1 #(some? (curve-canvas)))
     (let [before (undo-depth)
           canvas (curve-canvas)]
-      ;; The list's reorder, then a click on C1's red curve, in one turn
       (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
                             (click-canvas! canvas 140 200)))
       (is (ui/wait-for! #(= 3 (count (get-in (effect c1) [:params :r-curve-points])))) "a point on C1's, now second")

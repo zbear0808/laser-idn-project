@@ -86,20 +86,12 @@
                           clojure.lang.ExceptionInfo
                           #"outside the event pipeline"))))
 
-
-;; Snapshot reads (reactivity plan 32): one map, read when the caller
-;; decides, with no subscription and no cache access. Only a view's own
-;; :fx/context makes a render dependency. cljfx's fx/sub-val on the same
-;; root is the oracle for which map a root holds.
-
 (defn- legacy-reads
-  "The deprecated readers: [(get-state) (get-in-state path)]."
   [path]
   #_{:clj-kondo/ignore [:deprecated-var]}
   [(state/get-state) (state/get-in-state path)])
 
 (defn- adapter-error
-  "What root-context->snapshot throws for x, or nil."
   [x]
   (try (state/root-context->snapshot x) nil
        (catch clojure.lang.ExceptionInfo e e)))
@@ -163,13 +155,11 @@
 (def ^:private leaf-evaluations (atom 0))
 
 (defn- counted-bpm
-  "A direct subscription (fx/sub-val's f) that counts its evaluations."
   [m]
   (swap! leaf-evaluations inc)
   (get-in m [:timing :bpm]))
 
 (deftest snapshot-reads-leave-the-subscription-cache-alone-test
-  ;; A cache of one entry: anything else that uses it evicts the leaf
   (with-redefs [state/cache-factory #(cache/lru-cache-factory % :threshold 1)]
     (state/init-state! {:timing {:bpm 120.0}}))
   (reset! leaf-evaluations 0)
@@ -187,8 +177,6 @@
     (is (= 1 (evaluations)) "the replaced map came from the kept old root without using its cache")))
 
 (defn- global-bpm
-  "The control: a memoized selector reading BPM from the global snapshot
-   instead of the context it is given, so it records no dependency."
   [_context]
   (second (legacy-reads [:timing :bpm])))
 

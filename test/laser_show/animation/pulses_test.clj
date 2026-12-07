@@ -7,7 +7,6 @@
             [laser-show.animation.show-time :as show-time]))
 
 (defn- clock
-  "A pulse clock at beats, 120 BPM."
   [beats]
   {:accumulated-beats beats :accumulated-ms (* 500.0 beats)})
 
@@ -17,18 +16,13 @@
    (and (number? actual) (< (Math/abs (- (double expected) (double actual))) tolerance))))
 
 (defn- stamps-at
-  "The stamps after each [app-pulses beats] step, in order."
   [& steps]
   (reduce (fn [stamps [app beats]] (pulses/stamp stamps app (clock beats))) {} steps))
 
 (defn- pulse
-  "What an effect sees of a press beats ago: the view of one press of source."
   [beats & {:keys [held? since-release count recent] :or {count 1}}]
   {:count count :beats beats :ms (* 500.0 beats) :held? (boolean held?)
    :since-release since-release :recent (or recent [beats])})
-
-
-;; The stamps (§7, "What the clock stamps")
 
 (deftest stamp-new-press-test
   (is (= {:hit {:id 1 :count 1 :press-beat 10.0 :press-ms 5000.0 :held? true :release-beat nil :recent [10.0]}}
@@ -91,9 +85,6 @@
           "the press one tick older, nothing else")
       (is (= 0.0 (get-in rt1 [:pulse-clock :phase-offset-target])) "no align or shift reached the pulse clock"))))
 
-
-;; What effects see
-
 (deftest view-ages-test
   (let [s (stamps-at [{:hit {:id 1 :held? true}} 10.0] [{:hit {:id 1 :held? false}} 10.2])
         {:keys [count beats ms held? since-release recent]} (:hit (pulses/view s (clock 10.5)))]
@@ -138,9 +129,6 @@
   (testing "a source app state no longer has (a new project) is forgotten"
     (is (= {} (pulses/stamp (stamps-at [{:hit {:id 3 :held? false}} 1.0]) {} (clock 2.0))))))
 
-
-;; Restart on (§7, "Restart on")
-
 (deftest rebase-test
   (let [ctx {:accumulated-beats 9.0 :effective-beats 9.25 :accumulated-ms 4500.0 :time-ms 4500.0
              :phase-offset 0.25 :bpm 120.0 :pulses {:hit (pulse 0.5) :vibe (pulse 2.0 :count 3)}}]
@@ -167,9 +155,6 @@
     (is (= 1.0 (pulses/step-value {:min -1.0 :max 1.0 :steps 2 :order :down} nil)) "Flip: as it is")
     (is (close? 0.0 (pulses/step-value {:min -0.4 :max 0.4 :steps 9 :order :scatter} nil)) "Scatter: centred")
     (is (= 1.0 (pulses/energy {:min 1.0 :max 1.4 :rise 0.25 :fall 0.25} nil)))))
-
-
-;; Envelope (§7)
 
 (deftest envelope-examples-test
   (let [punch {:min 1.0 :max 1.25 :attack 0.0 :release 0.5 :curve :exp :hold? false}
@@ -198,11 +183,7 @@
     (is (close? 1.0 (pulses/envelope fade-in (pulse 1.0))))
     (is (close? 1.0 (pulses/envelope fade-in (pulse 4.0))))))
 
-
-;; Step (§7)
-
 (defn- steps
-  "The Step's value at counts 0 to 8, 1 beat after each press (no glide)."
   [cfg]
   (mapv #(pulses/step-value cfg (when (pos? %) (pulse 1.0 :count %))) (range 9)))
 
@@ -253,11 +234,7 @@
         (is (not-any? true? (map = idx (rest idx))) (str n " steps"))
         (is (every? #(< -1 % n) idx))))))
 
-
-;; Energy (§7)
-
 (defn- taps
-  "The view of n presses every gap beats, the newest age beats ago."
   [n gap age]
   (let [recent (mapv #(+ age (* gap %)) (range n))]
     (pulse age :count n :recent recent)))
@@ -274,9 +251,6 @@
     (is (close? 1.4 (pulses/energy cfg (taps 12 0.25 0.0))) "and later: full")
     (testing "a press after a long pause starts again from rest, as the first did"
       (is (close? 1.1 (pulses/energy cfg (pulse 0.0 :count 2 :recent [0.0 8.0])))))))
-
-
-;; The Zone step key (zones plan Z5, 07 §4.2): one more source
 
 (deftest zone-step-is-stamped-and-viewed-test
   (is (= [:hit :accent :flash :vibe :any :cue :zone-step] pulses/sources))

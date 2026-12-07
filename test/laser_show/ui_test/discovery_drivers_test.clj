@@ -33,28 +33,21 @@
 (defn- app-state [] (state/get-raw-state))
 
 (def ^:private idn-calls
-  "The args IDN's (replaced) discovery was called with."
   (atom []))
 
 (def ^:private nova-devices
-  "What the fake :acme/nova driver's :discover returns next."
   (atom []))
 
 (def ^:private fakes
-  "The ids of the drivers with :discover that a test registered."
   (atom #{}))
 
 (defn- loaded!
-  "Put the registered drivers' descriptors into app state, as startup does
-   (:addons/loaded), and wait for them."
   []
   (events/dispatch! {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
   (ui/wait-for! #(= (set (keys (driver/descriptors)))
                     (set (keys (get-in (app-state) [:backend :output :drivers]))))))
 
 (defn- register-fake!
-  "Register driver (a fake whose :discover only returns data) and put its
-   descriptor into app state."
   [d]
   (driver/register! d)
   (swap! fakes conj (:id d))
@@ -68,8 +61,6 @@
          :discover (fn [_] @nova-devices)))
 
 (defn- with-fake-discovery
-  "Each fixture: IDN's discovery and the interface list replaced, nova
-   registered, and every driver with :discover checked to be a fake."
   [f]
   (reset! idn-calls [])
   (reset! nova-devices [])
@@ -88,13 +79,11 @@
 (use-fixtures :each fixtures/with-app with-fake-discovery)
 
 (defn- only-fakes-discover!
-  "Scan only when nothing but the fakes can discover."
   []
   (let [real (remove #(contains? @fakes (:id %)) (filter :discover (driver/registered)))]
     (assert (empty? real) (str "a real :discover is registered: " (mapv :id real)))))
 
 (defn- scan!
-  "Press Scan on the Projectors tab and wait for the scan to end."
   [robot]
   (only-fakes-discover!)
   (ui/click! robot "#projectors-tab")
@@ -114,14 +103,11 @@
 (defn- enabled? [id] (get-in (app-state) [:projectors id :enabled?]))
 
 (defn- menu-item-text
-  "The text of the open menu's item found by selector (the labels inside
-   its container)."
   [selector]
   (let [^Node node (ui/query selector)]
     (ui/on-fx-thread
      #(some (fn [n] (when (instance? Labeled n) (not-empty (.getText ^Labeled n))))
             (tree-seq (fn [n] (instance? Parent n)) (fn [^Parent p] (seq (.getChildrenUnmodifiable p))) node)))))
-
 
 (deftest driver-device-can-be-enabled-test
   (let [robot (ui/robot)
@@ -200,12 +186,7 @@
     (ui/wait-for! #(some? (ui/query (card :projector-acme-nova-NV-1-0))))
     (is (contains? (:projectors (app-state)) :projector-acme-nova-NV-1-0) "what the others found is still added")))
 
-
-;; Through the real output path
-
 (defn- found-lsps
-  "A driver that streams as LSPS does (lsps/driver's functions) and whose
-   :discover finds one device at port: the loopback receiver."
   [port]
   (assoc lsps/driver
          :id :test/found-lsps :name "Found LSPS (test)" :short-name "Found"
@@ -213,7 +194,6 @@
                              :outputs [{:output-id 0 :driver-config {:host "127.0.0.1" :port port}}]}])))
 
 (defn- circle-cue
-  "A circle of n points, to All."
   [n]
   {:destination-zone {:zone-group-id :all}
    :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
@@ -243,8 +223,6 @@
          (is (every? #(< 100 (:total %)) (lit-frames)) "the circle's points arrive")
          (ui/click! robot "#stream-btn")
          (ui/wait-for! #(some :close? (rx/packets r)))
-         ;; Checked once CLOSE is in: while it streams, the frame being sent
-         ;; may not have all its packets in yet
          (is (= [] (rx/violations (rx/packets r) 1400)) "no L-1…L-3 violations")
          (ui/assert-text! "#stream-btn" "Stream")
          (let [n (count (rx/packets r))]

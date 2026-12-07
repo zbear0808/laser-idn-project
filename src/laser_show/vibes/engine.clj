@@ -51,17 +51,11 @@
             [laser-show.vibes.watchdog :as watchdog])
   (:import [java.util UUID]))
 
-
-;; Cues and effect cells
-
 (defn- live?
-  "Does the voice's cue still play the run it started?"
   [state {:keys [cell run]}]
   (and (some? run) (= run (get-in state [:playback :active-cues cell :run]))))
 
 (defn- start
-  "[run state]: the cue at cell started as a new run, its id the next of the
-   runtime's counter at time t."
   [state [col row] opts t]
   (let [n (long (get-in state [:vibe-runtime :started] 0))
         run (UUID. (long t) n)]
@@ -70,16 +64,12 @@
              (playback/start-cue col row (assoc opts :run run)))]))
 
 (defn- stop-voice
-  "state with the voice's cue stopped, if it still plays the voice's run."
   [state voice]
   (if (and voice (live? state voice))
     (update state :playback cue-timing/deactivate-cue (:cell voice))
     state))
 
 (defn- forget-stale
-  "Voices whose cue no longer plays their run (it ended, was stopped, cleared
-   or started again by something else) are forgotten. The flash's keeps what
-   it switched on until its release, without its cue."
   [state]
   (reduce-kv (fn [s role voice]
                (cond
@@ -93,8 +83,6 @@
   (filterv #(get-in state [:chains :effect-chains %]) (distinct cells)))
 
 (defn- switch-on
-  "[state cells]: those of cells that were off, now on. A Map cycle among
-   them carries on if a map pad paused it (zones plan Z5)."
   [state cells]
   (let [[state on] (reduce (fn [[s on] cell]
                              (if (get-in s [:chains :effect-chains cell :active?])
@@ -116,16 +104,11 @@
   (assoc-in state [:vibe-runtime :problem] p))
 
 (defn- refusal
-  "The problem a vibe reports when it left effect cells off because they
-   can send pictures to the crowd (zones plan Z5, library/playable-fx): the
-   first of refused, or nil."
   [refused]
   (when-let [cell (first refused)]
     {:why :audience-fx :cell cell}))
 
 (defn- good-press
-  "The problem after a press that played: none, but a cell the vibe left
-   off stays said until the vibe changes."
   [p]
   (when (= :audience-fx (:why p)) p))
 
@@ -136,18 +119,12 @@
   (when cell
     (first (library/playable-cells state vibe [cell]))))
 
-
-;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04@f4139d43)
-
 (defn- pulse-press
-  "role's pulse after a press from src: the next id, held."
   [state role src]
   (update-in state [:playback :pulses role]
              (fn [{:keys [id]}] {:id (inc (or id 0)) :held? true :src src})))
 
 (defn- pulse-release
-  "role's pulse let go, if it is held: by whichever press, and whether or not
-   the engine holds the role (a press that played nothing)."
   [state role]
   (if (get-in state [:playback :pulses role :held?])
     (update-in state [:playback :pulses role] #(-> % (assoc :held? false) (dissoc :src)))
@@ -164,38 +141,22 @@
            (= src (get-in state [:playback :pulses role :src])))))
 
 (defn- pulse-goes?
-  "Does role's pulse go when only's holds are let go of without their
-   release (every source's with nil): its press was only's, and no other
-   source's hold on role remains? A pulse stays with another source's hold,
-   which the watchdog times by it, and another source's pulse stays for
-   that source's release: a pad's press that played nothing while an input
-   held the role keeps its pulse when the input's hold goes, until the
-   pad's release (handlers/vibes.clj, pad-holds?), or, when the pad was let
-   go of while the input held (that release sends nothing), until the
-   role's next press or release, or the watchdog."
   [state only role]
   (or (nil? only)
       (and (= only (get-in state [:playback :pulses role :src]))
            (contains? #{nil only} (get-in state [:vibe-runtime :held role :src])))))
 
 (defn- release-pulses
-  "state with the pulses of HIT, ACCENT and FLASH (with roles, of those
-   roles) that go when only's holds go (pulse-goes?; every one with nil)."
   ([state only] (release-pulses state only nil))
   ([state only roles]
    (reduce (fn [s role] (cond-> s (pulse-goes? s only role) (pulse-release role)))
            state
            (cond->> [:hit :accent :flash] roles (filter roles)))))
 
-
-;; Entering and leaving a vibe's look: its bed and its FX set
-
 (defn- ends-with-the-look? [role {:keys [mode]}]
   (or (= :bed role) (= :sustain mode)))
 
 (defn- release-fx
-  "The FX set gives cells back: those it switched on (:fx-on) go off, and
-   one the held flash asked for stays on, now the flash's."
   [state cells]
   (let [mine (filterv (set cells) (get-in state [:vibe-runtime :fx-on]))
         flash-wants (set (get-in state [:vibe-runtime :voices :flash :fx]))
@@ -205,11 +166,6 @@
         (cond-> (seq kept) (update-in [:vibe-runtime :voices :flash :fx-on] into kept)))))
 
 (defn- take-fx
-  "vibe's FX set takes cells (those that exist and it may switch on,
-   library/playable-fx): switched on, or taken over from the held flash
-   that switched them on. One already on otherwise stays as it is, and
-   isn't the set's to switch off. One it may not switch on (it can send
-   pictures to the crowd, zones plan Z5) stays off, and is the problem."
   [state vibe cells]
   (let [flash-owned (set (get-in state [:vibe-runtime :voices :flash :fx-on]))
         existing (existing-fx state cells)
@@ -223,9 +179,6 @@
         (cond-> (seq refused) (problem (refusal refused))))))
 
 (defn- leave-look
-  "Stop the bed and the :sustain voices, forget those a solo flash stepped
-   aside, and switch off the FX set's effect cells (one the held flash asked
-   for stays on, now the flash's)."
   [state]
   (let [{:keys [voices duck fx-on]} (:vibe-runtime state)]
     (-> (reduce-kv (fn [s role voice]
@@ -238,8 +191,6 @@
         (assoc-in [:vibe-runtime :duck] (into {} (remove #(ends-with-the-look? (key %) (val %))) duck)))))
 
 (defn- start-bed
-  "The vibe's bed started (kept for its release while a solo flash is held),
-   unless its cell plays already: that cue isn't the vibe's to stop."
   [state vibe t]
   (let [cell (playable state vibe (:bed vibe))]
     (cond
@@ -249,8 +200,6 @@
               (assoc-in state [:vibe-runtime :voices :bed] {:cell cell :run run})))))
 
 (defn- enter-look
-  "Switch on the vibe's FX set (a cell the held flash switched on becomes the
-   set's) and start its bed. Nothing during blackout."
   [state vibe t]
   (if (get-in state [:vibe-runtime :blackout?])
     state
@@ -258,14 +207,11 @@
         (start-bed vibe t))))
 
 (defn- restart-rotation
-  "The vibe runtime with the vibe's time (the rotation's :seconds) counted
-   from t: an armed change is called off, a lock stays."
   [vibe-runtime t]
   (cond-> (assoc vibe-runtime :entered-at t)
     (= :armed (:rotation vibe-runtime)) (assoc :rotation :active)))
 
 (defn- switch-to
-  "state with vibe id current from t: the old look left, the new one entered."
   [state id t]
   (if (= id (get-in state [:vibe-runtime :current]))
     state
@@ -274,10 +220,6 @@
         (enter-look (library/vibe state id) t))))
 
 (defn- change-vibe
-  "switch-to for a change of the vibe (a VIBE tap, :vibe/select, an
-   auto-advance), which pulses :vibe when the vibe does change, outside
-   blackout. A press making the first vibe current (ensure-current) isn't
-   one."
   [state id t]
   (cond-> (switch-to state id t)
     (and (not= id (get-in state [:vibe-runtime :current]))
@@ -285,20 +227,13 @@
     (update-in [:playback :pulses :vibe :id] (fnil inc 0))))
 
 (defn- ensure-current
-  "state whose :current names a vibe: the first of :order, entered at t, when
-   it names none (nothing current yet, or the vibe was undone or deleted)."
   [state t]
   (let [id (library/current-id state)]
     (if (and id (not= id (get-in state [:vibe-runtime :current])))
       (switch-to state id t)
       state)))
 
-
-;; HIT and ACCENT
-
 (defn- pick
-  "[cell state]: the next of pool from the bag for the vibe's role, made the
-   first time with the press's time as its seed."
   [state vibe-id role pool select t]
   (let [k [vibe-id role]
         bag0 (get-in state [:vibe-runtime :bags k])
@@ -308,8 +243,6 @@
     [cell (assoc-in state [:vibe-runtime :bags k] (cond-> b refill? (update :n inc)))]))
 
 (defn- play-next
-  "state with the next of pool picked and started as role's voice, a :decay
-   one held until its release."
   [state vibe-id role pool select mode beats t]
   (let [[cell state] (pick state vibe-id role pool select t)
         [run state] (start state cell (if (= :decay mode)
@@ -319,12 +252,6 @@
     (assoc-in state [:vibe-runtime :voices role] {:cell cell :run run :mode mode})))
 
 (defn- with-tap
-  "effects with HIT's tap of the tempo (V3) at the press's time t, on every
-   HIT press, whatever it plays, unless the setting is off, Link sync is
-   on, or a recording session exists ([:recording :session], counting in,
-   waiting or recording): every HIT is a tap, and busking would move the
-   BPM and the beat squares off the show's bars (performance recording
-   02-record.md §11 R-1)."
   [effects state role t]
   (cond-> effects
     (and (= :hit role)
@@ -334,12 +261,6 @@
     (assoc :dispatch {:event/type :timing/tap-tempo :input-time t})))
 
 (defn- press-pool
-  "{:state :dispatch?} for a HIT or ACCENT press: the role's last cue stops
-   and the next of its pool starts (:decay held until the release). While a
-   solo flash is held nothing is picked, so no press spends a turn of the
-   bag: a :decay press is lost, and a :gate or :sustain one picks when the
-   flash lets go (restore-ducked). HIT taps the tempo either way, even when
-   it plays nothing."
   [state role t src]
   (let [state (ensure-current state t)
         id (library/current-id state)
@@ -365,9 +286,6 @@
                   state role t)))))
 
 (defn- release-pool
-  "A HIT or ACCENT release (cut? for release-all): a :decay voice let go
-   before :quick-tap-ms decays on, held longer it stops now; :gate stops,
-   :sustain stays until replaced. The mode is the one its press played."
   [state role t cut?]
   (let [{:keys [at]} (get-in state [:vibe-runtime :held role])
         state (-> (forget-stale state)
@@ -388,14 +306,7 @@
       (-> (stop-voice state voice)
           (update-in [:vibe-runtime :voices] dissoc role)))))
 
-
-;; FLASH
-
 (defn- restore-ducked
-  "When the solo flash lets go: what it stepped aside starts again where
-   nothing else plays now, and a HIT or ACCENT pressed while it was held
-   picks and plays now, as the current vibe has the role (not a :decay one;
-   a :gate one is still held, or its release dropped it)."
   [state t]
   (let [id (library/current-id state)
         vibe (library/vibe state id)]
@@ -415,7 +326,6 @@
                (get-in state [:vibe-runtime :duck]))))
 
 (defn- let-go-of-flash
-  "The flash's cue stopped and the effect cells it switched on switched off."
   [state]
   (let [voice (get-in state [:vibe-runtime :voices :flash])]
     (-> (stop-voice state voice)
@@ -423,21 +333,16 @@
         (update-in [:vibe-runtime :voices] dissoc :flash))))
 
 (defn- let-go-of-flash-key
-  "FLASH's hold over: the flash let go of."
   [state]
   (-> (forget-stale state)
       (let-go-of-flash)
       (update-in [:vibe-runtime :held] dissoc :flash)))
 
 (defn- release-flash
-  "A FLASH release: the flash let go of, and what it stepped aside started
-   again."
   [state t]
   (restore-ducked (let-go-of-flash-key state) t))
 
 (defn- duck
-  "A solo flash's press: the other voices stop; :decay ones are done, the
-   others start again at its release."
   [state]
   (reduce (fn [s role]
             (let [voice (get-in s [:vibe-runtime :voices role])]
@@ -449,9 +354,6 @@
           [:hit :accent :bed]))
 
 (defn- press-flash
-  "A FLASH press: the flash cue held (alone with :solo?) and the flash's
-   effect cells on. A second press without a release lets the first go;
-   what a solo flash stepped aside waits for the last release."
   [state t src]
   (let [state (ensure-current state t)
         vibe (library/current-vibe state)
@@ -476,20 +378,13 @@
                          (update :problem (fn [p] (or refused (good-press p))))))
             (cond-> (not solo?) (restore-ducked t)))))))
 
-
-;; VIBE and BLACKOUT
-
 (defn- toggle-lock
-  "A VIBE hold: the rotation locked, or unlocked with the vibe's time
-   counted from t."
   [state t]
   (if (= :locked (get-in state [:vibe-runtime :rotation]))
     (update state :vibe-runtime #(-> % (assoc :rotation :active) (restart-rotation t)))
     (assoc-in state [:vibe-runtime :rotation] :locked)))
 
 (defn- release-vibe
-  "A VIBE tap switches to the next vibe; a hold of :lock-hold-ms or more
-   locks or unlocks the rotation."
   [state t]
   (let [{:keys [at]} (get-in state [:vibe-runtime :held :vibe])
         state (update-in state [:vibe-runtime :held] dissoc :vibe)]
@@ -500,12 +395,6 @@
       (toggle-lock state t))))
 
 (defn- toggle-blackout
-  "On: every voice stops, holds clear (the pulses' too, though nothing
-   pulses), effect cells off, and the transport stops, in this write and
-   by :transport/stop {:reason :blackout}, whose restart resets no clock
-   while a recording session exists (02-record.md §11 S-2). Off: the
-   current vibe's bed and FX set come back, its time counts from t, and it
-   plays."
   [state t]
   (if (get-in state [:vibe-runtime :blackout?])
     (let [state (assoc-in state [:vibe-runtime :blackout?] false)
@@ -521,13 +410,8 @@
                   (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
                   (release-pulses nil)
                   (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on [])
-                  ;; In this write, not only :transport/stop's: a tick between
-                  ;; the two would draw a show or grid cue still playing (F-3)
                   (assoc-in [:playback :playing?] false))
        :dispatch {:event/type :transport/stop :reason :blackout}})))
-
-
-;; The events
 
 (defn- event-time [event]
   (or (:input-time event) (h/current-time-ms event)))
@@ -551,10 +435,6 @@
               {:state state}))))
 
 (defn- let-go-of-hold
-  "role's hold over without its key's release (release-all, a stuck key):
-   HIT and ACCENT stop now unless they sustain, FLASH lets go, and a held
-   VIBE neither switches nor locks: a key that stuck mustn't change the
-   look."
   [state role t]
   (case role
     (:hit :accent) (release-pool state role t true)
@@ -562,10 +442,6 @@
     (update-in state [:vibe-runtime :held] dissoc role)))
 
 (defn- let-go-of-stuck
-  "The show clock's :vibe/release {:reason :watchdog} (vibes.watchdog): role
-   let go of as release-all lets go, its pulse too, and :problem says the
-   key stuck, while the watchdog still finds it stuck at the event's time;
-   a report that came late, or again, changes nothing."
   [state {:keys [role] :as event}]
   (let [t (event-time event)]
     (if (watchdog/stuck? state event t)
@@ -640,10 +516,6 @@
                       was))]
     (:state (release-all state {:only :input :roles (into #{} (filter lost?) library/roles) :time t}))))
 
-
-;; Auto-advance (laser-show.vibes.rotation): the show clock's reports and
-;; the Perform tab's switch
-
 (defn arm
   "The show clock's :vibe/arm {:from}: the vibe that plays has had its time,
    so the rotation waits for a phrase gap or a FLASH release (:armed), if
@@ -686,13 +558,7 @@
               (get-in state [:vibe-runtime :current]) (update state :vibe-runtime restart-rotation (event-time event))
               :else state)}))
 
-
-;; Edits (the Vibes tab, events/handlers/vibes.clj)
-
 (defn- refresh-fx
-  "The FX set from was's cells to vibe's (those each may switch on, so
-   Allow audience cells counts): those it lost given back, those it gained
-   taken."
   [state was vibe]
   (let [before (library/playable-fx state was (existing-fx state (:fx was)))
         after (library/playable-fx state vibe (existing-fx state (:fx vibe)))]
@@ -701,9 +567,6 @@
         (take-fx vibe (remove (set before) after)))))
 
 (defn- refresh-bed
-  "The bed started again when the cue it should play changed from was's to
-   vibe's (another cell, or the audience rule): the old one stopped, also
-   where a solo flash keeps it waiting, and the new one started."
   [state was vibe t]
   (if (= (playable state was (:bed was)) (playable state vibe (:bed vibe)))
     state
@@ -713,10 +576,6 @@
         (start-bed vibe t))))
 
 (defn- refresh-audience
-  "The voices whose cue vibe may no longer play now that was's audience
-   rule changed (Allow audience cells unticked, V6): HIT's and ACCENT's
-   stop, and the flash's cue stops while its effect cells stay on until
-   FLASH is let go. The bed is refresh-bed's."
   [state was vibe]
   (reduce (fn [s role]
             (let [{:keys [cell] :as voice} (get-in s [:vibe-runtime :voices role])]

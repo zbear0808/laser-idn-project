@@ -18,7 +18,6 @@
 (def library (delay (read/read-source {:kind :xml :path xml-path})))
 
 (defn- playlist-id
-  "The id of the XML fixture's playlist called title."
   [title]
   (let [walk (fn walk [ps] (some #(if (= title (:name %)) (:id %) (walk (:children %))) ps))]
     (walk (:playlists @library))))
@@ -38,7 +37,6 @@
   (handlers/handle-event (assoc event :state state)))
 
 (defn- step
-  "state after event's handler (no effects run)."
   [state event]
   (or (:state (handle state event)) state))
 
@@ -50,8 +48,6 @@
 (defn- dialog [state] (get-in state rk/dialog-path))
 
 (defn- opened-on-xml
-  "The dialog open, its XML read (the read's result handed back as the
-   effect would), and playlist title picked."
   [state title]
   (let [s (step state {:event/type :rekordbox-import/open})
         r (handle s {:event/type :rekordbox-import/source-chosen :kind :xml :file-path xml-path})
@@ -186,7 +182,6 @@
                            [:rows 0 :choice]))))))
 
 (def ^:private long-show
-  "An hour and five minutes at 120 BPM, following timecode from 02:00:00:00."
   {:name "Long Set" :editor-type :timeline :items [] :tracks []
    :timeline/tempo-bpm 120.0 :timeline/length (* 2.0 3900) :timeline/chase :mtc :timeline/tc-start 7200.0})
 
@@ -260,8 +255,6 @@
 (deftest copy-offset-list-test
   (let [s (opened-on-xml (base) "Friday")
         r (handle s {:event/type :rekordbox-import/copy-offset-list})]
-    ;; Brightest Lights' TEMPO starts on beat 3 at 0.050 s: its first
-    ;; downbeat is two beats later at 122 BPM, 1.034 s
     (is (= (str "01:00:00:03  Strobe (Original Mix) — deadmau5\n"
                 "02:00:00:06  Innerbloom (What So Not Remix) — RÜFÜS DU SOL\n"
                 "03:00:01:01  Brightest Lights (feat. POLIÇA) — Lane 8")

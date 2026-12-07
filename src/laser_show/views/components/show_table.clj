@@ -43,13 +43,7 @@
            [javafx.scene.layout Region]
            [javafx.util Callback Duration]))
 
-
-;; Columns and their sort keys
-
-
 (def ^:private sort-keys
-  "Each sortable column's key in [:ui :shows :sort] (a row key,
-   timeline.shows/sort-columns)."
   {:sync :timecode? :title :title :artist :artist :album :album :bpm :bpm :key :key :genre :genre
    :duration :duration-s :tc-start :tc-start-s :tc-end :tc-end-s})
 
@@ -70,13 +64,7 @@
     (when (and id (str/starts-with? id column-prefix))
       (keyword (subs id (count column-prefix))))))
 
-
-;; The three extensions (06 §4.1, probe apply-sort!, apply-rows!, apply-selection!)
-
-
 (defn- apply-sort!
-  "Show the sort {:column :dir} (a sort key): that column alone in the sort
-   order, with that direction."
   [^TableView table {:keys [column dir]}]
   (let [id (some-> (column-of-sort column) column-id)]
     (when-let [^TableColumn col (some #(when (= id (.getId ^TableColumn %)) %) (.getColumns table))]
@@ -89,8 +77,6 @@
    {:applied-sort (prop/make (mutator/setter apply-sort!) lifecycle/scalar)}))
 
 (defn- apply-rows!
-  "The table's items as rows: the same ids in the same order → .set only
-   the rows that aren't identical; else setAll."
   [^TableView table rows]
   (let [items (.getItems table)]
     (if (and (= (count items) (count rows))
@@ -106,9 +92,6 @@
    {:rows (prop/make (mutator/setter apply-rows!) lifecycle/scalar)}))
 
 (defn- apply-selection!
-  "Select the rows whose ids are in ids, unless JavaFX shows exactly those.
-   The value carries the rows too, so it runs again after every rows
-   change."
   [^TableView table {:keys [ids]}]
   (let [sm (.getSelectionModel table)
         idx (vec (keep-indexed (fn [i r] (when (contains? ids (:id r)) i)) (.getItems table)))]
@@ -122,12 +105,9 @@
    {:selection (prop/make (mutator/setter apply-selection!) lifecycle/scalar)}))
 
 (def ^:private accept-sort
-  "The sort policy: accept, sort nothing. The rows come sorted."
   (reify Callback (call [_ _] true)))
 
 (defn- on-sort
-  "A header click: send the sort JavaFX now shows, as plain data. The third
-   click on a column empties the sort order: :column nil."
   [^SortEvent e]
   (let [^TableView table (.getSource e)
         ^TableColumn col (first (.getSortOrder table))]
@@ -136,16 +116,10 @@
                        :dir (when col (if (= TableColumn$SortType/DESCENDING (.getSortType col)) :desc :asc))})))
 
 (defn- on-selected-rows
-  "JavaFX's selection after a gesture (click, ⌘-click, Shift-click, arrows)."
   [rows]
   (events/dispatch! {:event/type :shows/select :show-ids (into [] (keep :id) rows)}))
 
-
-;; Cells
-
-
 (defn- duration-text
-  "\"5:20\", or \"1:02:05\" past an hour."
   [seconds]
   (let [s (long (Math/floor (double seconds)))
         h (quot s 3600) m (mod (quot s 60) 60) sec (mod s 60)]
@@ -162,7 +136,6 @@
    :style-class (if style ["label" style] ["label"])})
 
 (defn- shown
-  "[text style] column shows for row."
   [column row]
   (let [v (get row column)]
     (case column
@@ -175,14 +148,10 @@
       [(or v "") nil])))
 
 (defn- typed-text?
-  "Is the field the scene's focus owner: is the user typing in it? (Not
-   Node.isFocused, which also needs the window to have the OS focus.)"
   [^TextInputControl f]
   (identical? f (some-> f .getScene .getFocusOwner)))
 
 (defn- apply-draft-text!
-  "The edit field's text from the draft, unless the user is typing in it:
-   its own text is newer than a render that lags the event queue (06 P4)."
   [^TextField f text]
   (when (and (not= text (.getText f)) (not (typed-text? f)))
     (.setText f text)
@@ -199,11 +168,6 @@
           :else (recur (.getParent n)))))
 
 (defn- focus-field!
-  "Give the edit field the focus, the caret at the end (or all its text
-   selected, for a new show's title), once it is still in a scene. Taking
-   it from a field a cell rebuild removed makes the main window give the
-   focus to its layout on the next runLater (views/root.clj
-   take-focus-from-removed-owners!), so it asks once more after that."
   [^TextField f]
   (let [take! #(when (and (.getScene f) (not (.get (.getProperties f) ::done)))
                  (.requestFocus f)
@@ -217,8 +181,6 @@
            (take!)))))))
 
 (defn- refocus-on-refusal!
-  "A commit refused (the draft doesn't parse) leaves the field: take the
-   focus back, which Enter gave the table."
   [^TextField f refused]
   (when (pos? (long (or refused 0)))
     (.remove (.getProperties f) ::done)
@@ -229,9 +191,6 @@
    {:refused (prop/make (mutator/setter refocus-on-refusal!) lifecycle/scalar)}))
 
 (defn- finish-edit!
-  "Leave the field with event: the table takes the focus first, so the
-   keys go on working once the field goes, and the field's own focus loss
-   commits nothing more."
   [^TextField f event]
   (.put (.getProperties f) ::done true)
   (some-> (enclosing-table f) .requestFocus)
@@ -247,20 +206,10 @@
       nil)))
 
 (defn- detaches
-  "How many times the field has left its scene."
   ^long [^TextField f]
   (long (or (.get (.getProperties f) ::detaches) 0)))
 
 (defn- edit-field-created!
-  "The edit field's lifetime: the focus once its skin exists (a field
-   focused before then has its text all selected when the skin comes, so
-   the first key would replace the draft: probe d2), and again whenever a
-   cell rebuild puts it back in its scene; its keys; and a commit when the
-   focus goes elsewhere in its scene. A field a cell rebuild takes out
-   commits nothing, as it loses the focus: it, or its replacement, takes
-   the focus back. JavaFX gives the table the focus from a cell it
-   rebuilds, so a focus going to the table commits nothing: a press in the
-   table does (commit-on-press!)."
   [^TextField f]
   (if (.getSkin f)
     (focus-field! f)
@@ -287,8 +236,6 @@
                                 owner (some-> scene .getFocusOwner)
                                 {:keys [show-id column]} (.getUserData f)]
                             (when (and scene owner (not (identical? owner f))
-                                       ;; the table takes the focus from a cell it
-                                       ;; rebuilds; a press in it commits instead
                                        (not (identical? owner (enclosing-table f)))
                                        (= n0 (detaches f))
                                        (not (.get (.getProperties f) ::done)))
@@ -297,9 +244,6 @@
                                                  :show-id show-id :column column}))))))))))
 
 (defn- edit-field
-  "The one text field, in the cell being edited: its text is the draft
-   (subs/show-edit-draft, read here only, so a keystroke runs this body and
-   no other), red-bordered while it doesn't parse."
   [{:keys [fx/context show-id column]}]
   (let [{:keys [invalid? select? refused]} (fx/sub-ctx context subs/show-editing)]
     {:fx/type fx/ext-on-instance-lifecycle
@@ -318,12 +262,9 @@
                           :on-text-changed {:event/type :shows/edit-draft :show-id show-id :column column}}}}}))
 
 (def ^:private no-row
-  "A cell JavaFX shows without a row (between two items): nothing."
   {})
 
 (defn- text-cell
-  "A text column's cell: its label, or the edit field while it is the one
-   being edited."
   [column row]
   (if (nil? (:id row))
     no-row
@@ -334,8 +275,6 @@
                   (cell-label (:id row) column text style)))}))
 
 (defn- approx-duration
-  "An unlocked show's duration at the global BPM, \"≈2:08\": it subscribes
-   to the BPM itself, so a tempo change runs these cells, not the rows."
   [{:keys [fx/context id beats]}]
   (let [bpm (fx/sub-ctx context subs/bpm)]
     (cell-label id :duration (str "≈" (duration-text (tc/beats->seconds beats bpm))) "shows-cell-approx")))
@@ -349,10 +288,6 @@
               (cell-label (:id row) :duration (duration-text (or (:duration-s row) 0.0)) nil))}))
 
 (defn- status-cell
-  "▶ while the show plays by hand; while a chase drives it, TC, or CDJ n
-   for a CDJ show (n the deck that plays its track, subs/show-cdj-deck).
-   A CDJ show the driving deck holds says CDJ n even before its beat 0. It
-   reads subs/show-row-status, not the rows."
   [{:keys [fx/context show-id]}]
   (let [status (get (fx/sub-ctx context subs/show-row-status) show-id)
         deck (fx/sub-ctx context subs/show-cdj-deck show-id)
@@ -373,8 +308,6 @@
   (if (nil? (:id row)) no-row {:text nil :graphic {:fx/type status-cell :show-id (:id row)}}))
 
 (defn- problem-text
-  "The ⚠'s tooltip for a timecode problem (subs/show-timecode-problem's),
-   with-title the title of the show it would overlap."
   [{:keys [reason range]} with-title]
   (case reason
     :no-bpm "needs a BPM"
@@ -382,9 +315,6 @@
     :overlap (str "would overlap '" with-title "' (" (shows/tc-range-text range) ")")))
 
 (defn- tc-problem
-  "⚠ while show-id can't follow timecode (subs/show-timecode-problem): its
-   own subscription, so the rows hold no problem and stay apart from the
-   other shows."
   [{:keys [fx/context show-id]}]
   (if-let [problem (fx/sub-ctx context subs/show-timecode-problem show-id)]
     (let [with-title (when-let [w (:with problem)]
@@ -402,9 +332,6 @@
     :no-bpm "Needs a BPM"))
 
 (defn- sync-problem
-  "The Sync column's ⚠: a CDJ show's reason it can't follow the CDJs
-   (subs/show-cdj-problem), else why the show can't follow timecode
-   (tc-problem). Each its own subscription, so the rows hold no problem."
   [{:keys [fx/context show-id]}]
   (if-let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
     {:fx/type :label
@@ -422,8 +349,6 @@
    :djlink "CDJ: follows the CDJ that plays its track (Settings → CDJ network)"})
 
 (defn- sync-cell
-  "Off · TC · CDJ: :shows/set-sync for its row, showing what applies (a
-   refused choice unselects itself, 07 §4.10), and its ⚠."
   [{:keys [fx/context show-id]}]
   {:fx/type :h-box
    :alignment :center-left
@@ -466,7 +391,6 @@
          more))
 
 (def ^:private columns
-  "The columns, in order: [ref description]."
   [[:status (column :status "▶" 64 status-cell-desc :min-width 64 :max-width 64 :resizable false)]
    [:sync (column :sync "Sync" 112 sync-cell-desc :min-width 112 :max-width 112 :resizable false)]
    [:title (column :title "Title" 220 describe-title :min-width 120)]
@@ -483,12 +407,7 @@
   "{ref description} of every column, for tests."
   (into {} columns))
 
-
-;; Rows
-
-
 (defn- picked-cell
-  "The table cell under mouse event e, or nil."
   ^TableCell [^MouseEvent e]
   (loop [n (some-> e .getPickResult .getIntersectedNode)]
     (cond (nil? n) nil
@@ -509,8 +428,6 @@
       (.stop t))))
 
 (def ^:private slow-click-ms
-  "How long after a click on the only selected row its cell starts
-   editing, unless a double-click or a key comes first."
   500)
 
 (defn- start-slow-click!
@@ -524,9 +441,6 @@
     (.play t)))
 
 (defn- row-clicked
-  "A click on a row: a double-click plays it; a plain single click on a
-   text cell of the row that was the only one selected before the press
-   starts editing that cell, slowly (06 §4.2)."
   [^MouseEvent e]
   (let [^TableRow row (.getSource e)
         id (:id (.getItem row))
@@ -543,8 +457,6 @@
         nil))))
 
 (defn- row-desc
-  "A row: its id, its menu (whose events say :from-row, as a row can't see
-   the selection) and its clicks."
   [{:keys [id]}]
   (if (nil? id)
     {}
@@ -568,20 +480,10 @@
                           {:fx/type :menu-item :text "Delete…"
                            :on-action {:event/type :shows/request-delete :from-row id}}]}}))
 
-
-;; Keys and presses (06 §4.2)
-
-
 (def ^:private claimed-keys
-  "The bare keys the table acts on, or JavaFX does: a keyboard trigger on
-   one of them doesn't fire while the table has the focus."
   #{:space :enter :delete :back_space :f2 :up :down})
 
 (defn- table-key-event
-  "The event key press e asks for while the table has the focus and nobody
-   types, or nil. Space is the now-playing bar's ⏯, not the transport (07
-   §4.9; the TableView would swallow it); Delete is the table's, not Edit >
-   Clear Cell's."
   [^KeyEvent e]
   (let [code (.getCode e)
         shortcut? (.isShortcutDown e)
@@ -603,8 +505,6 @@
           :else (recur (.getParent ^Node n)))))
 
 (defn- commit-on-press!
-  "A press in the table outside the edit field commits the edit (as the
-   field's focus loss does when the focus goes out of the table)."
   [^TableView table ^MouseEvent e]
   (when-let [^TextField f (.lookup table "#shows-edit-field")]
     (when-not (or (in-text-input? e) (.get (.getProperties f) ::done))
@@ -613,10 +513,6 @@
         (events/dispatch! {:event/type :shows/commit-edit :show-id show-id :column column})))))
 
 (defn- install-table-keys!
-  "The table's keys (claim-keys!, and a filter that acts while the focus is
-   in the table and nobody types) and its press record for the slow click:
-   which row was pressed, and whether it was the only one selected before
-   the press (a filter runs before the behaviour selects)."
   [^TableView table]
   (keys/claim-keys! table claimed-keys)
   (.addEventFilter table KeyEvent/KEY_PRESSED
@@ -637,14 +533,7 @@
                                {:row-id id
                                 :sole? (and (some? id) (= 1 (count selected)) (= id (:id (first selected))))}))))))
 
-
-;; The table
-
-
 (defn- table-items
-  "The table's items: the visible rows, the one being edited marked with
-   the column (::editing). A subscription of its own, so a render for
-   another reason (the selection) keeps the same row maps."
   [context]
   (let [rows (fx/sub-ctx context subs/visible-show-rows)
         {:keys [show-id column]} (fx/sub-ctx context subs/show-editing)]
@@ -653,8 +542,6 @@
       rows)))
 
 (defn- placeholder
-  "What the table shows without rows: an empty library, or a search that
-   matches nothing."
   [{:keys [fx/context]}]
   (let [{:keys [total]} (fx/sub-ctx context subs/show-table-status)
         {:keys [query]} (fx/sub-ctx context subs/show-table-ui)]

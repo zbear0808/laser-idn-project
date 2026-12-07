@@ -139,19 +139,13 @@
       (is (= 0.42 (get-in (persistent/apply-loaded-project moved (persistent/project-files s) "/tmp/show.zip")
                           [:rig-ui :divider]))))))
 
-
-;; The rig file's set-up and report (plans/2026-11-19-zones/09 §6)
-
 (def ^:private show-hardware
-  "A show made with Laser A (the same unit as :a here) and Laser D, which
-   isn't here."
   {:projectors {:a {:name "Laser A (show)" :host "10.0.0.1" :enabled? true :zone-groups [:graphics]
                     :stable-id [:host "10.0.0.1" 0] :safety {:limit [-0.8 -0.8 0.8 0.8] :blocked []}}
                 :d {:name "Laser D" :host "10.0.0.4" :enabled? true :zone-groups [] :stable-id [:host "10.0.0.4" 0]}}
    :rig {:order [:d :a] :middle :both :split-width 0.75}})
 
 (defn- asking-to-set-up
-  "rig-state with every laser off, and the set-up question open for a show."
   [hardware]
   (-> (rig-state)
       (update :projectors update-vals #(assoc % :enabled? false))
@@ -178,8 +172,7 @@
       (is (identical? s (handle s {:event/type :rig/set-up-from-show}))))))
 
 (deftest set-up-asks-before-widening-a-live-laser-test
-  (let [;; Laser A turned on and streaming since the question came up, with a small zone
-        live (-> (asking-to-set-up (assoc-in show-hardware [:projectors :a :safety] {:limit [-1.0 -1.0 1.0 1.0] :blocked []}))
+  (let [live (-> (asking-to-set-up (assoc-in show-hardware [:projectors :a :safety] {:limit [-1.0 -1.0 1.0 1.0] :blocked []}))
                  (assoc-in [:projectors :a :enabled?] true)
                  (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
                  (assoc-in [:backend :streaming :running?] true))
@@ -193,9 +186,6 @@
         "allowed, it applies")))
 
 (deftest set-up-allows-only-the-zones-it-asked-about-test
-  ;; Follow-up N8: the set-up question's Allow came back as a bare
-  ;; :confirmed? true, which applied whatever the set-up gave by then: a
-  ;; larger safety zone than the one it asked about, or another laser's
   (let [live (-> (asking-to-set-up (assoc-in show-hardware [:projectors :a :safety] {:limit [-1.0 -1.0 1.0 1.0] :blocked []}))
                  (assoc-in [:projectors :a :enabled?] true)
                  (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
@@ -229,13 +219,7 @@
         (is (= [-0.5 -0.5 0.5 0.5] (limit again)))
         (is (true? (get-in again [:ui :dialogs :confirm :open?])))))))
 
-
-;; The report's buttons
-
 (defn- reporting
-  "rig-state (all on) with friday.zip's show open: its Graphics group, with
-   no laser here, used by a cue; a cue pinned to Laser D, which isn't here;
-   and Laser A's own, larger, zone."
   []
   (-> (rig-state)
       (assoc-in [:projectors :a :zone-groups] [:group-gfx])
@@ -332,9 +316,6 @@
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
 
 (deftest repin-patterns-is-one-show-edit-test
-  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue names Balcony, a laser
-  ;; of the show that isn't here; an inactive effect cell's pattern does, in
-  ;; its lane and in a keyframe
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
                                       :stable-id [:host "10.0.0.66" 0]}}
                   :rig {:order [:gone]}}
@@ -371,12 +352,7 @@
       (is (empty? (missing redone)))
       (is (true? (get-in redone [:project :dirty?]))))))
 
-
-;; Forget this laser… (09 §7, Q-ZR-6)
-
 (defn- run-through
-  "The pipeline's effects for event and for what it dispatches inline, the
-   last ones."
   [state event]
   (let [effects (pipeline state event)]
     (if-let [next-event (:dispatch effects)]

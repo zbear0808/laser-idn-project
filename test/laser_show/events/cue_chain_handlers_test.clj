@@ -17,17 +17,12 @@
    [laser-show.views.components.list :as list-comp]
    [laser-show.state.domains :refer [build-initial-state]]))
 
-
-;; Test Fixtures
-
-
 (def base-state
   "Base state using actual app initial state structure."
   (build-initial-state))
 
 (def sample-state-with-item
   "State with a single cue chain item."
-  ;; FLATTENED: Dialog fields live alongside :open?, not under :data
   (-> base-state
       (assoc-in [:chains :cue-chains [0 0]]
                 {:items [{:preset-id :circle
@@ -40,7 +35,6 @@
 
 (def sample-state-with-effect
   "State with a cue chain item that has an RGB curves effect."
-  ;; FLATTENED: Dialog fields live alongside :open?, not under :data
   (-> base-state
       (assoc-in [:chains :cue-chains [0 0]]
                 {:items [{:preset-id :circle
@@ -56,7 +50,6 @@
 
 (def sample-state-with-spatial-effect
   "State with a cue chain item that has a spatial effect."
-  ;; FLATTENED: Dialog fields live alongside :open?, not under :data
   (-> base-state
       (assoc-in [:chains :cue-chains [0 0]]
                 {:items [{:preset-id :circle
@@ -67,16 +60,9 @@
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? false :col 0 :row 0})
       (assoc-in [:cue-chain-editor :cell] [0 0])))
 
-
-;; Curve Point Addition Tests (using chain/handle with :chain/* events)
-
-
 (deftest handle-add-curve-point-basic
   (testing "Adding curve point to middle of curve"
-    (let [;; For cue chain item effects, effect-path is relative to items
-          ;; Full path: items -> [0] -> :effects -> [0]
-          ;; So effect-path = [0 :effects 0]
-          event {:event/type :chain/add-curve-point
+    (let [event {:event/type :chain/add-curve-point
                  :domain :cue-chains
                  :entity-key [0 0]
                  :effect-path [0 :effects 0]
@@ -90,7 +76,6 @@
       (is (= [0.0 0.0] (first new-points)))
       (is (= [0.5 0.25] (second new-points)))
       (is (= [1.0 1.0] (last new-points)))
-      ;; Should maintain sort order
       (is (= new-points (sort-by first new-points))))))
 
 (deftest handle-add-curve-point-sorting
@@ -124,10 +109,6 @@
           final-points (get-in state2 [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :b-curve-points])]
       (is (= [[0.0 0.0] [0.2 0.4] [0.4 0.2] [1.0 1.0]] final-points)))))
 
-
-;; Curve Point Update Tests
-
-
 (deftest handle-update-curve-point-middle
   (testing "Updating middle curve point"
     (let [initial-state (assoc-in sample-state-with-effect
@@ -156,7 +137,6 @@
                  :state initial-state}
           result (chain/handle event)
           new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      ;; X should remain 0.0, only Y changes
       (is (= [0.0 0.4] (first new-points))))))
 
 (deftest handle-update-curve-point-corner-right
@@ -172,7 +152,6 @@
                  :state initial-state}
           result (chain/handle event)
           new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      ;; X should remain 1.0, only Y changes
       (is (= [1.0 0.6] (last new-points))))))
 
 (deftest handle-update-curve-point-resorting
@@ -188,12 +167,7 @@
                  :state initial-state}
           result (chain/handle event)
           new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      ;; Point should move to maintain sort order
       (is (= [[0.0 0.0] [0.5 0.5] [0.6 0.25] [0.75 0.75] [1.0 1.0]] new-points)))))
-
-
-;; Curve Point Removal Tests
-
 
 (deftest handle-remove-curve-point-middle
   (testing "Removing middle curve point"
@@ -223,7 +197,6 @@
                  :state initial-state}
           result (chain/handle event)
           new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      ;; Points should remain unchanged
       (is (= [[0.0 0.0] [0.5 0.5] [1.0 1.0]] new-points)))))
 
 (deftest handle-remove-curve-point-corner-right
@@ -239,12 +212,7 @@
                  :state initial-state}
           result (chain/handle event)
           new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      ;; Points should remain unchanged
       (is (= [[0.0 0.0] [0.5 0.5] [1.0 1.0]] new-points)))))
-
-
-;; Spatial Parameter Update Tests
-
 
 (deftest handle-update-spatial-params-center
   (testing "Updating center point spatial parameters"
@@ -299,17 +267,11 @@
                  :param-map param-map
                  :state sample-state-with-spatial-effect}
           result (chain/handle event)]
-      ;; State should remain unchanged
       (is (= 0.0 (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :x])))
       (is (= 0.0 (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :y]))))))
 
-
-;; Add Preset Tests (still using cue-chain/handle)
-
-
 (deftest handle-add-preset-to-empty-cell
   (testing "Adding preset to empty cell creates cell"
-    ;; FLATTENED: Dialog fields live alongside :open?, not under :data
     (let [event {:event/type :cue-chain/add-preset
                  :col 0
                  :row 0
@@ -319,7 +281,6 @@
                          :project {:dirty? false}}}
           result (cue-chain/handle event)
           items (get-in result [:state :chains :cue-chains [0 0] :items])
-          ;; Process the dispatch event to apply selection
           dispatch-result (when-let [dispatch-event (:dispatch result)]
                             (list/handle (assoc dispatch-event :state (:state result))))
           final-state (if dispatch-result (:state dispatch-result) (:state result))
@@ -328,7 +289,6 @@
       (is (= 1 (count items)))
       (is (= :circle (:preset-id (first items))))
       (is (history/derive-dirty (:state event) (:state result)))
-      ;; Should auto-select the new preset (ID-based selection in list-ui)
       (is (= #{new-item-id} selected-ids)))))
 
 (deftest handle-add-preset-to-existing-cell
@@ -340,7 +300,6 @@
                  :state sample-state-with-item}
           result (cue-chain/handle event)
           items (get-in result [:state :chains :cue-chains [0 0] :items])
-          ;; Process the dispatch event to apply selection
           dispatch-result (when-let [dispatch-event (:dispatch result)]
                             (list/handle (assoc dispatch-event :state (:state result))))
           final-state (if dispatch-result (:state dispatch-result) (:state result))
@@ -349,12 +308,7 @@
       (is (= 2 (count items)))
       (is (= :circle (:preset-id (first items))))
       (is (= :wave (:preset-id (second items))))
-      ;; Should auto-select the newly added preset (ID-based selection in list-ui)
       (is (= #{new-item-id} selected-ids)))))
-
-
-;; The effect bank (reactivity plan 17): a click carries the effect's id, and
-;; the handler reads its definition when it runs
 
 (deftest add-effect-from-bank-reads-the-registry-test
   (let [scale (registry/get-effect :scale)
@@ -377,14 +331,7 @@
         (registry/register-effect! scale)))
     (is (= {:state state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")))
 
-
-;; Remove Item Tests (using cue-chain/handle with :cue-chain/set-item-effects)
-;; Note: Removing effects from cue chain items is done via the list component
-;; which calls :cue-chain/set-item-effects with the updated effects array.
-
-
 (def ^:private with-effect
-  "sample-state-with-effect, its item Circle by its id."
   (assoc-in sample-state-with-effect [:chains :cue-chains [0 0] :items 0 :id] :circle))
 
 (deftest handle-set-item-effects
@@ -411,12 +358,7 @@
       (is (empty? (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects])))
       (is (history/derive-dirty (:state event) (:state result))))))
 
-
-;; Targets (zones plan Z4): one :target on the cue, its items and groups
-
-
 (def ^:private with-items
-  "The cue at [0 0]: Circle, then the group Pair holding Star."
   (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items]
             [{:type :preset :id :circle :preset-id :circle :params {:size 100} :effects []}
              {:type :group :id :pair :name "Pair" :items [{:type :preset :id :star :preset-id :star :params {}}]}]))
@@ -471,25 +413,17 @@
     (is (= {:state sample-state-with-item} (set-target {:col 4})) "a cell with no cue: nothing")
     (is (= {:state base-state} (cue-chain/handle {:event/type :cue-chain/set-target :state base-state})))))
 
-
-;; A preset's parameters (follow-up N10): by the item's id, as its target
-
-
 (def ^:private presets
-  "The cue at [0 0]: Circle, Square, then the group Pair holding Star."
   (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items]
             [{:type :preset :id :circle :preset-id :circle :params {:radius 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}
              {:type :preset :id :square :preset-id :square :params {:size 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}
              {:type :group :id :pair :name "Pair" :items [{:type :preset :id :star :preset-id :star :params {:spikes 5}}]}]))
 
 (defn- preset-edit
-  "What the preset editor sends for item-id of the cue at [col row], of
-   type (:cue-chain/update-preset-param, -param-from-text, update-preset-color)."
   [state type item-id & {:as more}]
   (cue-chain/handle (merge {:event/type type :col 0 :row 0 :item-id item-id :state state} more)))
 
 (defn- params-of
-  "The params of the preset item-id of the cue at [0 0] in state."
   [state item-id]
   (let [items (get-in state [:chains :cue-chains [0 0] :items])]
     (:params (some #(when (= item-id (:id %)) %) (tree-seq map? #(concat (:items %)) {:items items})))))
@@ -539,19 +473,11 @@
         (is (= 0.3 (:radius (params-of after :circle))))
         (is (= "Edit Preset" (history/undo-label (:history after))))))))
 
-
-;; An item's effects (follow-up N14): its effects list's changes and the
-;; effect bank's adds name the item by its id, as its target and its
-;; preset's parameters do (R2, N10)
-
-
 (def ^:private fx-a {:id :fx-a :effect-id :intensity :enabled? true :params {:amount 1.0}})
 (def ^:private fx-b {:id :fx-b :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}})
 (def ^:private fx-c {:id :fx-c :effect-id :intensity :enabled? true :params {:amount 0.5}})
 
 (def ^:private with-item-effects
-  "The cue at [0 0]: Circle with the effects A and B, Square with C, then
-   the group Pair holding Star, which has none; saved."
   (-> sample-state-with-item
       (assoc-in [:chains :cue-chains [0 0] :items]
                 [{:type :preset :id :circle :preset-id :circle :params {} :effects [fx-a fx-b]}
@@ -561,15 +487,11 @@
       (history/mark-clean)))
 
 (defn- effects-of
-  "The ids of the effects of the item or group item-id of the cue at [0 0]
-   in state."
   [state item-id]
   (let [items (get-in state [:chains :cue-chains [0 0] :items])]
     (some #(when (= item-id (:id %)) (mapv :id (:effects %))) (tree-seq map? #(concat (:items %)) {:items items}))))
 
 (defn- run
-  "state after event and what it dispatches inline, through the pipeline
-   (events/handle-event-pipeline), as the agent runs them."
   [state event]
   (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
         s (or (:state effects) state)]
@@ -578,8 +500,6 @@
       s)))
 
 (defn- item-effects-event
-  "An input in the item effects list of the cue at [0 0] while it shows the
-   effects of item-id, with the address the cue chain editor gives it."
   [type item-id & {:as more}]
   (merge {:event/type type :component-id [:item-effects 0 0]
           :items-path {:domain :cue-chains :entity-key [0 0] :owner-id item-id}
@@ -649,24 +569,13 @@
                          {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle :item-id :rotation}]]
             (is (= {} (events/handle-event-pipeline (assoc event :state gone :time 1000))) (str (:event/type event)))))))))
 
-
-;; The selected effect's editor (follow-up N14): its edits name the effect
-;; by its instance and its item by its id (:effect-instance-id, :owner-id),
-;; which the pipeline finds where they are (chain-helpers/
-;; wrap-effect-instance-target)
-
-
 (defn- effect-of
-  "The effect effect-id of the item item-id of the cue at [0 0] in state."
   [state item-id effect-id]
   (let [items (get-in state [:chains :cue-chains [0 0] :items])
         item (some #(when (= item-id (:id %)) %) (tree-seq map? #(concat (:items %)) {:items items}))]
     (some #(when (= effect-id (:id %)) %) (:effects item))))
 
 (deftest item-effect-edits-find-their-effect-test
-  ;; The editor rendered A at [0 :effects 0] (Circle first, A its first
-  ;; effect) and B at [0 :effects 1]. Since, Circle is last with its
-  ;; effects [B A], and Square's C is where A was
   (let [moved (-> with-item-effects
                   (update-in [:chains :cue-chains [0 0] :items] (fn [[c s p]] [s p (update c :effects (comp vec reverse))]))
                   (history/mark-clean))

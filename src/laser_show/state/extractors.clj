@@ -17,7 +17,6 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]))
 
-
 (defn resolve-items-path
   "Resolve canonical path in state to the items vector for a component-id."
   [component-id]
@@ -40,7 +39,6 @@
 
     :else nil))
 
-
 (defn chain-items
   "Extract raw chain items vector from state at items-path or component-id."
   [state path-or-component-id]
@@ -48,18 +46,15 @@
     (nil? path-or-component-id)
     []
 
-    ;; Already a collection of item maps
     (and (vector? path-or-component-id)
          (seq path-or-component-id)
          (map? (first path-or-component-id)))
     path-or-component-id
 
-    ;; Direct path in state
     (and (vector? path-or-component-id)
          (contains? state (first path-or-component-id)))
     (get-in state path-or-component-id [])
 
-    ;; Component-id that maps to a path in state
     :else
     (if-let [p (resolve-items-path path-or-component-id)]
       (get-in state p [])
@@ -67,14 +62,12 @@
         (get-in state path-or-component-id [])
         []))))
 
-
 (defn chain-ordered-ids
   "Extract ordered vector of item IDs from state for a given items-path or component-id.
    Returns an eager vector of UUIDs in visual document order."
   [state path-or-component-id]
   (let [items (chain-items state path-or-component-id)]
     (chains/collect-all-ids items)))
-
 
 (defn config [state]
   (:config state))
@@ -96,19 +89,11 @@
   ^double [state]
   (or (cue-timing/tempo (:bpm (timing state))) cue-timing/default-bpm))
 
-
-;; Global Clock Extractors
-
-
 (defn beat-index
   "The beat in the bar, 0-3, as the show clock last reported it
    (:show-clock/status)."
   [state]
   (get-in state [:timing :beat-index] 0))
-
-
-;; Playback Extractors
-
 
 (defn playback [state]
   (:playback state))
@@ -133,7 +118,6 @@
 (defn grid-size [state]
   (:size (grid state)))
 
-
 (defn ui [state]
   (:ui state))
 
@@ -146,29 +130,20 @@
 (defn dialogs [state]
   (:dialogs (ui state)))
 
-;; Projectors Extractors
-
-
 (defn projectors
   "Get the projectors map (projector-id -> config).
    The :projectors domain IS the map directly (no :items nesting)."
   [state]
   (:projectors state))
 
-;; Alias for backwards compatibility - projectors domain IS the items map now
 (defn projectors-items [state]
   (projectors state))
-
 
 (defn backend [state]
   (:backend state))
 
 (defn streaming-data [state]
   (:streaming (backend state)))
-
-
-;; Link Extractors
-
 
 (defn link-data [state]
   (:link (backend state)))
@@ -190,10 +165,6 @@
 
 (defn link-bpm [state]
   (:link-bpm (link-data state)))
-
-
-
-;; Project Extractors
 
 (defn project [state]
   (:project state))

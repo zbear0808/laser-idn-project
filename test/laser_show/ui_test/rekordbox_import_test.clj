@@ -27,7 +27,6 @@
 (defn- dialog [] (get-in (st) [:ui :dialogs :rekordbox-import]))
 
 (defn- file-item
-  "The File menu's item with this text."
   ^MenuItem [text]
   (let [^MenuButton menu (first (ui/query-all "#file-menu"))]
     (ui/on-fx-thread #(some (fn [^MenuItem item] (when (= text (.getText item)) item))
@@ -41,8 +40,6 @@
   (ui/wait-for! #(some? (ui/query "#rekordbox-import-dialog"))))
 
 (defn- choose!
-  "As the chooser answering with path: the dialog reads it (the real
-   :rekordbox/read), until it is done."
   [kind path]
   (events/dispatch! {:event/type :rekordbox-import/source-chosen :kind kind :file-path path})
   (events/flush!)
@@ -59,7 +56,6 @@
     (ui/wait-for! #(seq (:rows (dialog))))))
 
 (defn- show-titles
-  "The titles the Shows table lists, in its order."
   []
   (ui/on-fx-thread #(mapv :title (.getItems ^TableView (ui/query "#shows-table")))))
 
@@ -85,7 +81,6 @@
       (ui/wait-for! #(= :back-to-back (get-in (dialog) [:timecode :scheme])))
       (ui/select! robot "#rekordbox-sync-gap" "5")
       (ui/wait-for! #(= 5 (get-in (dialog) [:timecode :gap-s])))
-      ;; Strobe ends at 01:10:37; + 5 s, rounded up to 01:11:00, plus Innerbloom's 211 ms
       (ui/wait-for! #(= "01:11:00:06" (ui/node-text "#rekordbox-row-1-sync")))
       (ui/click! robot "#rekordbox-sync-hour-per-track")
       (ui/wait-for! #(= "02:00:00:06" (ui/node-text "#rekordbox-row-1-sync")))
@@ -119,7 +114,6 @@
       (ui/wait-for! #(empty? (show-titles))))))
 
 (defn- position
-  "Where the show clock has the cue playing under playback key k."
   [k]
   (get (show-time/positions @show-time/!runtime) k))
 

@@ -30,9 +30,6 @@
   (:require [laser-show.animation.frames :as frames]
             [laser-show.routing.rig :as rig]))
 
-
-;; The order of keys
-
 (defn- ref-order [ref]
   (if-let [i (rig/zone-index ref)]
     [0 i "" ""]
@@ -47,12 +44,10 @@
    So the order never depends on the order of the keys in a cue's map."
   [k]
   (if (vector? k)
-    ;; ref by ref: [r1 [r2 [r3 nil]]] compares as a list would
     [1 (reduce (fn [tail r] [(ref-order r) tail]) nil (rseq k))]
     [0 (ref-order k)]))
 
 (defn- compare-refs
-  "(compare (ref-order a) (ref-order b)), without building either tuple."
   ^long [a b]
   (let [ia (rig/zone-index a)
         ib (rig/zone-index b)
@@ -95,13 +90,7 @@
     (sort (fn [x y] (compare-keys (kf x) (kf y))) coll)
     coll))
 
-
-;; Contributions and pictures
-
 (defn- region-of
-  "Spec §6 step 2: the whole laser (nil) when any region is; both halves
-   (:both) when one is, or when they hold :L and :R; otherwise their one
-   half."
   [regions]
   (cond
     (some nil? regions) nil
@@ -109,7 +98,6 @@
     :else (first regions)))
 
 (defn- agreed
-  "The side every entry has, or nil."
   [sides]
   (let [[s & more] (distinct sides)]
     (when-not more s)))
@@ -152,8 +140,6 @@
   (merge-pictures (contributions zone-frames routing pid)))
 
 (defn- tagged-apart?
-  "Is there, among pictures, a whole one tagged :left and a different one
-   tagged :right?"
   [pictures]
   (let [tagged (filter #(and (nil? (:region %)) (:side %)) pictures)
         lefts (filterv #(= :left (:side %)) tagged)
@@ -169,13 +155,7 @@
   (boolean (and (get-in routing [:outputs pid :regions])
                 (tagged-apart? (into [] (mapcat #(pictures (:zone-frames %) routing pid)) cues)))))
 
-
-;; Plans and frames
-
 (defn- plan-of
-  "pictures in their buckets, one on both halves in :L and in :R; with no
-   halves (regions nil), that one goes in whole, and the ones for a half
-   are left out."
   [pictures regions split?]
   (reduce (fn [plan {:keys [frame region side]}]
             (if (= :both region)
@@ -226,13 +206,6 @@
           frame)))
 
 (defn- pieces
-  "plan's frames in the order build joins them: :L's each fitted into fits'
-   left half, the whole ones as they are, :R's each fitted into its right;
-   a half with no fit is left out. A fit moves every point, and the dark
-   points of a jump with the points they are at, so fitting each frame and
-   joining them makes the points that joining and then fitting does, and
-   the frames of all of a laser's cues can be joined at once. A plan with
-   nothing on either half gives its :whole itself, uncopied."
   [plan fits]
   (if (and (empty? (:L plan)) (empty? (:R plan)))
     (:whole plan)
@@ -278,14 +251,7 @@
     (plan-points (plan-of (pictures zone-frames routing pid) (:regions out) false))
     0))
 
-
-;; Cue warnings (spec §8)
-
 (defn- heaviest-item
-  "{:id :points} of the top-level item of zone-frames' :item-points
-   metadata ([[item-id {key points}] …], an edited cue's) with the most
-   points on pid, counting the keys that reach it, one on both of its
-   halves twice (it is drawn in each); nil without the counts."
   [zone-frames routing pid]
   (let [halves? (some? (get-in routing [:outputs pid :regions]))
         times (memoize (fn [k]
@@ -304,14 +270,6 @@
             (:item-points (meta zone-frames)))))
 
 (defn- decimate-settings
-  "What to set the laser's Decimate to when it keeps a cue's count and the
-   laser is still under its minimum, in the whole numbers Decimate takes:
-   :kpps, the laser's scan rate in kpps rounded down, when Decimate's is over
-   it (at the laser's or under, the laser draws at Decimate's target or
-   faster); :fps, the minimum rounded up, when Decimate's target is under
-   it; or both. Rounded so, neither can leave the laser under its minimum.
-   {} when neither is off, as Decimate can't leave the laser under its
-   minimum then, or without Decimate's numbers."
   [{:keys [scan-rate fit decimate-kpps decimate-fps]}]
   (let [min-fps (double (:min-fps fit))]
     (cond-> {}

@@ -19,7 +19,6 @@
             [laser-show.views.components.trigger-bank :as trigger-bank]))
 
 (defn- control-row
-  "One control (props: :role)."
   [{:keys [fx/context role]}]
   (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-control role)
         learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
@@ -64,8 +63,6 @@
   (str/upper-case (name role)))
 
 (defn- learn-all
-  "Learn all, or while it runs, the key it waits for and Cancel (for the
-   attempt it shows)."
   [{:keys [fx/context]}]
   (let [{:keys [role step of refused]} (fx/sub-ctx context subs/vibe-wizard)
         running? (some? role)
@@ -100,8 +97,6 @@
                  :on-action (merge {:event/type :vibe/wizard-cancel} learn)}]}))
 
 (defn- fader-row
-  "One fader (props: :slot): the control learned for it, Learn (Cancel
-   while it waits for a control to move) and Clear."
   [{:keys [fx/context slot]}]
   (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-fader-control slot)
         learn (fx/sub-ctx context subs/learn-for-target {:type :macro :slot slot})
@@ -143,8 +138,6 @@
                  :on-action {:event/type :vibe/clear-control :slot slot}}]}))
 
 (defn- fader-buttons
-  "Add master intensity (not while there is a Master, or no effect cell is
-   free), and Add Morph ▸ Size, Spin, Colour for the vibe edited."
   [{:keys [fx/context]}]
   (let [{:keys [master free? vibe vibe-name]} (fx/sub-ctx context subs/vibe-fader-actions)]
     {:fx/type :flow-pane

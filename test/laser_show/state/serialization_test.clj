@@ -11,10 +11,6 @@
            [java.util Arrays]
            [java.util.zip CRC32]))
 
-
-;; Basic Round-trip Tests
-
-
 (deftest basic-round-trip-test
   (testing "Map round-trip"
     (let [data {:type :cue :data {:name "test"}}]
@@ -23,10 +19,6 @@
   (testing "Vector round-trip"
     (let [data [:item1 :item2 :item3]]
       (is (= data (-> data ser/serialize ser/deserialize))))))
-
-
-;; Data Structure Validation Tests
-
 
 (deftest deserialize-returns-valid-structures-test
   (testing "Deserialize returns map"
@@ -38,10 +30,6 @@
     (let [result (ser/deserialize "[1 2 3]")]
       (is (sequential? result))
       (is (= [1 2 3] result)))))
-
-
-;; Type Validation Tests (Application-specific)
-
 
 (deftest type-check-validation-test
   (testing "Accept correct type"
@@ -103,10 +91,6 @@
       (is (some? result))
       (is (= effect result)))))
 
-
-;; File Operations (Basic Smoke Tests)
-
-
 (deftest file-operations-test
   (let [test-file "test-serialization.edn"
         test-data {:type :projector :id :proj-1 :host "192.168.1.100"}]
@@ -115,16 +99,10 @@
       (is (ser/save-to-file! test-file test-data))
       (is (= test-data (ser/load-from-file test-file))))
     
-    ;; Cleanup
     (when (.exists (io/file test-file))
       (.delete (io/file test-file)))))
 
-
-;; A project zip, read strictly (plans/2026-11-23-cljfx-reactivity/02@385b6bac)
-
-
 (defn- little-endian
-  "n as size (2 or 4) little-endian bytes."
   ^bytes [n size]
   (let [buffer (.order (ByteBuffer/allocate size) ByteOrder/LITTLE_ENDIAN)]
     (if (= 2 size)
@@ -133,10 +111,6 @@
     (.array buffer)))
 
 (defn- stored-zip
-  "The bytes of a zip of entries, each [name text] or [name text crc],
-   stored (not compressed) and written field by field: unlike
-   java.util.zip's writer, it takes a name twice and a CRC-32 that doesn't
-   match the text."
   ^bytes [entries]
   (let [out (ByteArrayOutputStream.)
         fields! (fn [& values-and-sizes]
@@ -147,7 +121,6 @@
                                name-bytes (.getBytes ^String entry-name "UTF-8")
                                crc (or crc (.getValue (doto (CRC32.) (.update data))))
                                offset (.size out)]
-                           ;; Local header: version 1.0, no flags, stored, no time
                            (fields! 0x04034b50 4, 10 2, 0 2, 0 2, 0 2, 0 2, crc 4, (alength data) 4,
                                     (alength data) 4, (alength name-bytes) 2, 0 2)
                            (.writeBytes out name-bytes)
@@ -165,26 +138,19 @@
     (.toByteArray out)))
 
 (def ^:private empty-show
-  "content.edn's text of a show with both grids empty."
   "{:chains {:cue-chains {} :effect-chains {}}}")
 
 (def ^:private duplicate-content-zip
-  "A zip with content.edn twice, a different show in each: which one is the
-   project's is ambiguous. A map of entries can't hold the name twice, and
-   java.util.zip refuses to write it."
   (stored-zip [["content.edn" empty-show]
                ["content.edn" "{:chains {:cue-chains {[0 0] {:items []}} :effect-chains {}}}"]]))
 
 (def ^:private png-bytes
-  "A thumbnail's first bytes: binary, and not UTF-8."
   (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
 
 (defn- read-strict [path]
   (ser/load-from-zip path :strict? true :filenames #{"content.edn" "hardware.edn"}))
 
 (defn- refusal
-  "The ex-data of what read-strict throws for the zip at path, or ::read
-   when it reads."
   [path]
   (try
     (read-strict path)

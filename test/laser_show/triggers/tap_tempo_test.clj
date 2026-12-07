@@ -5,7 +5,6 @@
             [laser-show.triggers.tap-tempo :as tap]))
 
 (defn- taps
-  "The tap tempo after a tap at each of times (ms), from state (a new one)."
   ([times] (taps (tap/make) times))
   ([state times] (reduce tap/tap state times)))
 

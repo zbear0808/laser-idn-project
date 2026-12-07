@@ -22,9 +22,6 @@
    :event-template event-template})
 
 (defn- rendered
-  "What the editor shows for params, mounted on a context of its own:
-   {:swatch [r g b] (0-255) :labels [\"R: …\" \"G: …\" \"B: …\"] :picker
-   [r g b] (0.0-1.0)}."
   [params]
   (h/mounted (domains/build-initial-state) h/unbounded (desc params) []
              (fn [{:keys [root]}]
@@ -39,8 +36,6 @@
                   :picker [(.getRed c) (.getGreen c) (.getBlue c)]}))))
 
 (def ^:private shapes
-  "[what params swatch labels]: each shape a channel can hold, and what
-   the editor shows for it."
   [["numbers" {:red 1.0 :green 0.5 :blue 0.0} [255 127 0] ["R: 100%" "G: 50%" "B: 0%"]]
    ["nothing there: full" {} [255 255 255] ["R: 100%" "G: 100%" "B: 100%"]]
    ["a modulator that is off: its static value"

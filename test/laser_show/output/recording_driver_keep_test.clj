@@ -6,12 +6,10 @@
             [laser-show.output.recording-driver :as rd]))
 
 (defn- frame
-  "A one-point frame numbered i."
   [i]
   [[(double i) 0.0 0.0 0.0 0.0]])
 
 (defn- send-frames!
-  "Open the driver and send it frames 0..n-1, as an engine would."
   [{:keys [driver]} n]
   (let [session ((:open driver) {} {})]
     (doseq [i (range n)]

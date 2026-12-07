@@ -2,10 +2,6 @@
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.common.timing :as timing]))
 
-
-;; High-Resolution Time Tests
-
-
 (deftest nanotime-test
   (testing "nanotime returns increasing values"
     (let [t1 (timing/nanotime)
@@ -27,18 +23,6 @@
           t2 (timing/nanotime-ms)]
       (is (>= (- t2 t1) 10) "Should measure at least 10ms"))))
 
-
-;; Precise Sleep Tests
-;;
-;; Tests tagged ^:timing assert sub-millisecond wall-clock precision. They
-;; depend on OS timer resolution and machine load (e.g. Windows' ~15.6 ms
-;; default timer tick makes the coarse Thread/sleep phase overshoot), so they
-;; are excluded from :test and run via `clj -M:<platform>:test-timing`.
-;; A failure there on Windows is a real pacing issue in
-;; precise-sleep-until, tracked by the output-pipeline plan; don't loosen these
-;; budgets to make it pass.
-
-
 (deftest precise-sleep-until-never-early-test
   (testing "precise-sleep-until never returns before the target time"
     (dotimes [_ 5]
@@ -49,7 +33,7 @@
 (deftest ^:timing precise-sleep-until-accuracy-test
   (testing "precise-sleep-until accuracy within 1ms"
     (let [start (timing/nanotime)
-          target (+ start 10000000) ; 10ms from now
+          target (+ start 10000000)
           _ (timing/precise-sleep-until target)
           actual (timing/nanotime)
           error-us (quot (- actual target) 1000)]
@@ -59,7 +43,7 @@
 (deftest ^:timing precise-sleep-nanos-test
   (testing "precise-sleep-nanos sleeps for correct duration"
     (let [start (timing/nanotime)
-          duration 5000000 ; 5ms
+          duration 5000000
           _ (timing/precise-sleep-nanos duration)
           elapsed (- (timing/nanotime) start)
           error (- elapsed duration)]
@@ -69,7 +53,7 @@
 (deftest precise-sleep-us-test
   (testing "precise-sleep-us sleeps for microseconds"
     (let [start (timing/nanotime)
-          duration-us 1000 ; 1ms
+          duration-us 1000
           _ (timing/precise-sleep-us duration-us)
           elapsed-us (quot (- (timing/nanotime) start) 1000)]
       (is (>= elapsed-us duration-us)
@@ -118,10 +102,6 @@
     (testing "deadlines keep their own grid, whatever the clock's origin"
       (is (= (+ -5000 interval) (timing/next-deadline -5000 (ms->ns 2) interval))))))
 
-
-;; Measurement Tests
-
-
 (deftest measure-nanos-test
   (testing "measure-nanos captures execution time"
     (let [{:keys [result nanos]} (timing/measure-nanos #(Thread/sleep 5))]
@@ -137,10 +117,6 @@
   (testing "measure-ms returns milliseconds"
     (let [{:keys [ms]} (timing/measure-ms #(Thread/sleep 5))]
       (is (>= ms 5) "Should measure at least 5ms"))))
-
-
-;; FPS Conversion Tests
-
 
 (deftest fps-interval-nanos-test
   (testing "FPS to nanosecond interval conversion"
@@ -163,10 +139,6 @@
     (is (< (Math/abs (- (timing/interval-us->fps (timing/fps->interval-us 60)) 60)) 0.01))
     (is (< (Math/abs (- (timing/interval-ms->fps (timing/fps->interval-ms 120)) 120)) 0.01))))
 
-
-;; Integration Tests
-
-
 (deftest ^:timing precise-timing-loop-test
   (testing "precise-sleep-until maintains consistent intervals"
     (let [fps 30
@@ -174,7 +146,6 @@
           num-frames 10
           timestamps (atom [])]
       
-      ;; Simulate streaming loop
       (loop [next-frame-time (+ (timing/nanotime) interval-nanos)
              frame-count 0]
         (when (< frame-count num-frames)
@@ -182,27 +153,19 @@
           (timing/precise-sleep-until next-frame-time)
           (recur (+ next-frame-time interval-nanos) (inc frame-count))))
       
-      ;; Calculate intervals between frames and compare to expected interval
       (let [intervals (mapv (fn [[t1 t2]] (- t2 t1))
                             (partition 2 1 @timestamps))
-            ;; Calculate deviation from expected interval (not from mean)
             deviations (mapv #(Math/abs (double (- % interval-nanos))) intervals)
             max-deviation (apply max deviations)]
         
-        ;; Max deviation from expected interval should be less than 1ms
         (is (< max-deviation 1000000)
             (str "Max deviation from expected interval: " 
                  (quot max-deviation 1000) "μs, expected <1000μs"))))))
-
-
-;; Performance Comparison Test (for documentation)
-
 
 (deftest ^:performance sleep-comparison-test
   (testing "Compare Thread/sleep vs precise-sleep"
     (println "\n=== Sleep Precision Comparison ===")
     
-    ;; Test Thread/sleep precision
     (let [results (atom [])]
       (dotimes [_ 10]
         (let [start (timing/nanotime)
@@ -213,7 +176,6 @@
       (let [avg-error-us (long (quot (/ (reduce + @results) (count @results)) 1000))]
         (println (format "Thread/sleep(10ms) average error: %dμs" avg-error-us))))
     
-    ;; Test precise-sleep precision
     (let [results (atom [])]
       (dotimes [_ 10]
         (let [start (timing/nanotime)

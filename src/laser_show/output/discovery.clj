@@ -24,8 +24,6 @@
    :timeout-ms every driver's :discover gets."
   3000)
 
-;; Broadcast addresses (1D's G10)
-
 (defn- interface-data [^NetworkInterface ni]
   (try
     {:name (.getName ni) :up? (.isUp ni) :loopback? (.isLoopback ni)
@@ -33,7 +31,7 @@
                                   (when (instance? Inet4Address (.getAddress a))
                                     (some-> (.getBroadcast a) .getHostAddress))))
                        (.getInterfaceAddresses ni))}
-    (catch SocketException _ nil))) ; an interface can disappear during enumeration
+    (catch SocketException _ nil)))
 
 (defn interfaces
   "This machine's network interfaces, in NetworkInterface order, as data:
@@ -56,14 +54,7 @@
         (comp (filter :up?) (remove :loopback?) (keep #(first (filter string? (:broadcasts %)))) (distinct))
         interfaces))
 
-
-;; IDN
-
 (defn- idn-devices
-  "IDN's discovery (IDN-Hello: a broadcast, then each device's service
-   map), each device as the rest of the app knows it, with :driver :idn. A
-   name field of zeros reads as \"\" (Hello §4.1.2, §4.2.3): a unit without a
-   name is named after its address, and a service without one has no :name."
   [{:keys [broadcast-address timeout-ms]}]
   (log/info (format "Scanning network for IDN devices (broadcast: %s)..." broadcast-address))
   (let [devices (mapv (fn [device]
@@ -83,11 +74,7 @@
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))
     devices))
 
-
-;; A driver's devices (01 §5.3's shape)
-
 (defn- plain?
-  "Is x plain data that app state and the rig file keep as it is?"
   [x]
   (cond
     (or (nil? x) (boolean? x) (string? x) (keyword? x) (symbol? x) (char? x)
@@ -112,7 +99,6 @@
             (str "two outputs have :output-id " id))))
 
 (defn- device-problem
-  "Why device can't be used, or nil."
   [{:keys [device-key name outputs] :as device}]
   (cond
     (not (map? device)) "left out a device that isn't a map"
@@ -122,7 +108,6 @@
             (str "left out device " device-key ": " why))))
 
 (defn- usable-device
-  "device with only the keys the core reads, and :driver."
   [id device]
   (cond-> {:driver id
            :device-key (:device-key device)
@@ -130,9 +115,6 @@
     (:name device) (assoc :name (:name device))))
 
 (defn- driver-devices
-  "{:devices :warnings} of what a driver's :discover returned: the devices
-   the core can use, tagged with :driver, and a warning for each one left
-   out (a bad shape, or a key a device before it has)."
   [id label found]
   (when-not (or (nil? found) (sequential? found))
     (throw (ex-info ":discover returned something other than a list of devices" {})))
@@ -150,9 +132,6 @@
                 found)]
     {:devices devices :warnings warnings}))
 
-
-;; Running the discoverers
-
 (defn- start-discoverer [{:keys [id name discover] :as d} opts deadline]
   (future
     (let [result (try
@@ -161,7 +140,6 @@
                         (if (= :idn id) {:devices found} (driver-devices id name found))))
                    (catch Throwable t
                      {:error (or (not-empty (ex-message t)) (.getName (class t)))}))]
-      ;; Even if another future was collected first, don't accept a late result.
       (if (<= (System/nanoTime) (long deadline)) result ::timeout))))
 
 (defn- collect-result [job deadline timeout-ms label]
