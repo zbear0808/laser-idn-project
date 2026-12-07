@@ -430,9 +430,6 @@
       (and default-track-id (not (contains? leaf-ids (:track-id item))))
       (assoc :track-id default-track-id))))
 
-(defn- finite? [v]
-  (and (number? v) (Double/isFinite (double v))))
-
 (defn- normalize-spans
   "A take's :spans in normal form: each [s e] two finite numbers, s
    clamped to 0, sorted and merged (takes/merge-spans), none shorter than
@@ -442,7 +439,7 @@
     []
     (let [valid (into []
                       (keep (fn [sp]
-                              (when (and (sequential? sp) (= 2 (count sp)) (finite? (first sp)) (finite? (second sp)))
+                              (when (and (sequential? sp) (= 2 (count sp)) (cue-timing/finite (first sp)) (cue-timing/finite (second sp)))
                                 (let [[s e] sp
                                       sp (if (vector? sp) sp [s e])]
                                   (if (neg? (double s)) [0.0 e] sp)))))
@@ -521,7 +518,7 @@
                  item)
           offset (:timeline/offset item)]
       (if (and (contains? item :timeline/offset)
-               (not (and (finite? offset) (not (zero? (double offset)))
+               (not (and (cue-timing/finite offset) (not (zero? (double offset)))
                          (not (and (= :automation (:type item)) (neg? (double offset)))))))
         (dissoc item :timeline/offset)
         item))))
@@ -945,8 +942,8 @@
   (mapv #(quantize-item % opts) items))
 
 (defn- valid-pass? [{[s e :as span] :span}]
-  (and (= 2 (count span)) (number? s) (number? e)
-       (Double/isFinite (double s)) (Double/isFinite (double e)) (< (double s) (double e))))
+  (let [s (cue-timing/finite s) e (cue-timing/finite e)]
+    (and (= 2 (count span)) s e (< (double s) (double e)))))
 
 (defn- quantize-clips
   "The :quantize op: the top-level clip-ids and their groups quantized on
@@ -1131,9 +1128,9 @@
   (contains? (leaf-track-ids (:tracks cue [])) track-id))
 
 (defn- finite-span [[s e :as span]]
-  (when (and (sequential? span) (= 2 (count span))
-             (number? s) (number? e) (Double/isFinite (double s)) (Double/isFinite (double e)))
-    [(max 0.0 (double s)) (double e)]))
+  (let [s (cue-timing/finite s) e (cue-timing/finite e)]
+    (when (and (sequential? span) (= 2 (count span)) s e)
+      [(max 0.0 (double s)) (double e)])))
 
 (defn add-take
   "Write a recording pass {:id :name :span [s e] :mode :replace|:overdub
@@ -1567,7 +1564,7 @@
    and :quantize :grid), or text where a time belongs, would go into the
    show as it is, or throw. No op has a non-finite number for a reason."
   [op]
-  (and (every? (fn [v] (or (not (number? v)) (Double/isFinite (double v)))) (vals op))
+  (and (every? (fn [v] (or (not (number? v)) (cue-timing/finite v))) (vals op))
        (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
 
 (defn apply-op

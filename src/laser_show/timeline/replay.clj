@@ -146,7 +146,7 @@
   [p]
   (and (sequential? p)
        (let [[b v] p]
-         (and (number? b) (number? v) (Double/isFinite (double b)) (Double/isFinite (double v))))))
+         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
 (defn- automation-index
   "{slot [{:start :end :offset :xs :vs} …]} of the playing :automation
