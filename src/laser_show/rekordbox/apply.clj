@@ -13,19 +13,12 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
-(defn- present [s]
-  (when (some? s)
-    (let [v (str/trim (str s))]
-      (when-not (str/blank? v) v))))
-
 (defn track-bpm
   "The track's BPM as a show's tempo (model/clamp-tempo), or nil when it has
    none: not a number, not positive, NaN or an infinity (an XML's
    AverageBpm=\"Infinity\" reads as one, rekordbox/xml.clj)."
   [track]
-  (let [b (:bpm track)]
-    (when (and (number? b) (pos? (double b)) (Double/isFinite (double b)))
-      (model/clamp-tempo b))))
+  (some-> (cue-timing/tempo (:bpm track)) model/clamp-tempo))
 
 (defn anchor-ms
   "Track time of show beat 0, in ms (RK-5, Q-3), first that applies:
@@ -53,7 +46,7 @@
 (defn show-info
   "{:artist :album :key :genre} from the track, trimmed, blanks left out."
   [track]
-  (into {} (keep (fn [k] (when-let [v (present (get track k))] [k v]))) [:artist :album :key :genre]))
+  (into {} (keep (fn [k] (when-let [v (match/present (get track k))] [k v]))) [:artist :album :key :genre]))
 
 (defn tempo-difference
   "{:show-bpm :track-bpm} when the show's locked tempo and the track's BPM
@@ -75,9 +68,9 @@
         bpm (track-bpm track)
         length (track-length-beats track anchor bpm)
         info (show-info track)
-        file (some-> (present (:usb-path track)) (str/split #"/") last)]
+        file (some-> (match/present (:usb-path track)) (str/split #"/") last)]
     (model/normalize-timeline-cue
-     (cond-> (assoc (shows/new-show {:name (or (present (:title track)) file)})
+     (cond-> (assoc (shows/new-show {:name (or (match/present (:title track)) file)})
                     :show/track (match/track-identity track)
                     :show/anchor-ms anchor)
        bpm (assoc :timeline/tempo-bpm bpm)
