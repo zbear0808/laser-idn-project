@@ -10,11 +10,11 @@
    - Keyboard arrow keys for fine adjustment
  
    Refactored to Stateless Interactive Canvas."
-  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.common.util :as u])
+  (:require [laser-show.common.util :as u]
+            [laser-show.css.canvas :as cc]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.paint Color]))
+           [javafx.scene.input MouseButton KeyCode]))
 
 
 ;; Constants
@@ -93,13 +93,13 @@
 (defn- draw-background
   "Draw the dark background."
   [^GraphicsContext gc width height]
-  (.setFill gc Color/BLACK)
+  (.setFill gc cc/ve-bg)
   (.fillRect gc 0 0 width height))
 
 (defn- draw-grid
   "Draw grid lines on the canvas."
   [^GraphicsContext gc width height cx cy]
-  (.setStroke gc (Color/web "#303030"))
+  (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 0.5)
   ;; Vertical grid lines
   (let [step 30]
@@ -114,14 +114,14 @@
 (defn- draw-axes
   "Draw X and Y axes at center."
   [^GraphicsContext gc width height cx cy]
-  (.setStroke gc (Color/web "#505050"))
+  (.setStroke gc cc/ve-axis)
   (.setLineWidth gc 1.5)
   ;; X axis
   (.strokeLine gc 0 cy width cy)
   ;; Y axis
   (.strokeLine gc cx 0 cx height)
   ;; Center point
-  (.setFill gc (Color/web "#707070"))
+  (.setFill gc cc/ve-origin)
   (.fillOval gc (- cx 3) (- cy 3) 6 6))
 
 (defn- draw-rectangle
@@ -141,20 +141,20 @@
         w (Math/abs (- right left))
         h (Math/abs (- bottom top))]
     ;; Fill
-    (.setFill gc (Color/web "#4A6FA5" 0.15))
+    (.setFill gc cc/ve-accent-wash)
     (.fillRect gc x y w h)
     ;; Stroke
-    (.setStroke gc (Color/web "#7AB8FF"))
+    (.setStroke gc cc/ve-accent-light)
     (.setLineWidth gc 2.0)
     (.strokeRect gc x y w h)
     ;; Draw diagonal lines if scale is negative (indicating mirror)
     (when (neg? x-scale)
-      (.setStroke gc (Color/web "#FF6B6B" 0.5))
+      (.setStroke gc cc/ve-mirror)
       (.setLineWidth gc 1.0)
       (.strokeLine gc cx cy (- cx 15) (- cy 10))
       (.strokeLine gc (- cx 15) (- cy 10) (- cx 15) (- cy 5)))
     (when (neg? y-scale)
-      (.setStroke gc (Color/web "#FF6B6B" 0.5))
+      (.setStroke gc cc/ve-mirror)
       (.setLineWidth gc 1.0)
       (.strokeLine gc cx cy (+ cx 10) (- cy 15))
       (.strokeLine gc (+ cx 10) (- cy 15) (+ cx 5) (- cy 15)))))
@@ -172,14 +172,14 @@
                      :both "#FFC107")] ; Yellow for both
     ;; Outer glow when hovering
     (when (or is-hover? is-dragging?)
-      (.setFill gc (Color/web base-color 0.3))
+      (.setFill gc (cc/color base-color 0.3))
       (.fillOval gc (- x radius 3) (- y radius 3)
                  (* 2 (+ radius 3)) (* 2 (+ radius 3))))
     ;; Handle fill
-    (.setFill gc (Color/web base-color (if is-dragging? 1.0 0.9)))
+    (.setFill gc (cc/color base-color (if is-dragging? 1.0 0.9)))
     (.fillOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))
     ;; Handle border
-    (.setStroke gc (Color/web "#FFFFFF" 0.8))
+    (.setStroke gc cc/ve-handle-ring)
     (.setLineWidth gc 1.5)
     (.strokeOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))))
 

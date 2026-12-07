@@ -83,7 +83,42 @@
      :accent-danger  red          ; Destructive actions, errors
      
      ;; Selection/Active state - unified blue
-     :selection-bg   blue}))
+     :selection-bg   blue
+
+     :canvas-bg            "#000000"
+     :canvas-grid          "#303030"
+     :canvas-ring          "#404040"
+     :canvas-axis          border
+     :canvas-label         text-muted
+     :canvas-label-dim     hover
+     :canvas-origin        "#707070"
+     :canvas-outline       "#555555"
+     :canvas-accent        "#4A6FA5"
+     :canvas-accent-fill   "#4A6FA520"
+     :canvas-accent-light  "#7AB8FF"
+     :canvas-handle        "#4CAF50"
+     :canvas-handle-drag   "#6A9FD5"
+     :canvas-mirror        "#FF6B6B"
+     :canvas-key-selected  "#FFFF00"
+     :canvas-point-label   "#E0E0E0"
+     :keyframe-playhead    "#FFD700"
+     :keyframe-selected    "#00BFFF"
+     :keyframe-marker      "#AAAAAA"
+     :keyframe-bar         "#2A2A2A"
+     :keyframe-bar-border  "#444444"
+     :keyframe-tick-label  "#888888"
+     :keyframe-zone-all    "#888888"
+     :keyframe-zone-other  "#666666"
+     :keyframe-segment-border "#333333"
+     :safety-bg            "#141414"
+     :safety-frame         "#333333"
+     :safety-limit         "#4CAF50"
+     :safety-limit-fill    "#4CAF5022"
+     :safety-blocked       "#E53935"
+     :safety-blocked-fill  "#E5393533"
+     :safety-blocked-hatch "#E5393588"
+     :safety-blocked-label "#E57373"
+     :safety-stored        "#9E9E9E"}))
 
 
 

@@ -7,10 +7,10 @@
    - Draggable points with real-time updates"
   (:require
    [laser-show.animation.effects.curves :as curves]
+   [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight]))
 
 
@@ -59,13 +59,13 @@
 (defn- draw-background
   "Draw the dark background."
   [^GraphicsContext gc width height]
-  (.setFill gc Color/BLACK)
+  (.setFill gc cc/ve-bg)
   (.fillRect gc 0 0 width height))
 
 (defn- draw-grid
   "Draw grid lines on the canvas."
   [^GraphicsContext gc width height padding]
-  (.setStroke gc (Color/web "#303030"))
+  (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 0.5)
 
   (let [usable-size (- width (* 2 padding))
@@ -83,7 +83,7 @@
 (defn- draw-diagonal
   "Draw the identity reference line (diagonal)."
   [^GraphicsContext gc width height padding]
-  (.setStroke gc (Color/web "#404040"))
+  (.setStroke gc cc/ve-ring)
   (.setLineWidth gc 1.0)
   (.setLineDashes gc (double-array [4.0 4.0]))
   ;; Diagonal from bottom-left (0,0) to top-right (255,255)
@@ -94,7 +94,7 @@
 (defn- draw-axis-labels
   "Draw the axis labels (0.0, 1.0) for normalized values."
   [^GraphicsContext gc width height padding]
-  (.setFill gc (Color/web "#606060"))
+  (.setFill gc cc/ve-label-dim)
   (.setFont gc (Font/font "System" 9.0))
   ;; X-axis labels
   (.fillText gc "0.0" (- padding 8) (+ (- height padding) 12))
@@ -109,7 +109,7 @@
   (when (seq control-points)
     (let [samples (curves/sample-curve-for-display control-points 100)
           canvas-points (mapv #(point-to-canvas % width height padding) samples)]
-      (.setStroke gc (Color/web color))
+      (.setStroke gc (cc/color color))
       (.setLineWidth gc 2.0)
       (.beginPath gc)
       (when-let [[first-x first-y] (first canvas-points)]
@@ -124,17 +124,17 @@
   (let [actual-radius (if hover? (+ radius 2) radius)]
     ;; Outer glow when hovering
     (when hover?
-      (.setFill gc (Color/web color 0.3))
+      (.setFill gc (cc/color color 0.3))
       (.fillOval gc (- x actual-radius 3) (- y actual-radius 3)
                  (* 2 (+ actual-radius 3)) (* 2 (+ actual-radius 3))))
 
     ;; Point fill
-    (.setFill gc (Color/web color (if is-corner? 0.8 1.0)))
+    (.setFill gc (cc/color color (if is-corner? 0.8 1.0)))
     (.fillOval gc (- x actual-radius) (- y actual-radius)
                (* 2 actual-radius) (* 2 actual-radius))
 
     ;; Border
-    (.setStroke gc (Color/web "#FFFFFF" 0.8))
+    (.setStroke gc cc/ve-handle-ring)
     (.setLineWidth gc (if is-corner? 2.0 1.5))
     (.strokeOval gc (- x actual-radius) (- y actual-radius)
                  (* 2 actual-radius) (* 2 actual-radius))))
@@ -159,9 +159,9 @@
             ;; Position tooltip above and right of point
             tx (+ cx 10)
             ty (- cy 10)]
-        (.setFill gc (Color/web "#000000" 0.8))
+        (.setFill gc cc/ve-tooltip-bg)
         (.fillRoundRect gc (- tx 4) (- ty 12) 80 16 4 4)
-        (.setFill gc (Color/web "#FFFFFF"))
+        (.setFill gc cc/ve-ink)
         (.setFont gc (Font/font "Consolas" FontWeight/NORMAL 10.0))
         (.fillText gc text tx ty)))))
 
