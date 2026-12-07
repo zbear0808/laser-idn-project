@@ -8,6 +8,8 @@
   ;; Two lanes' same-named private test helpers silently replaced each other
   ;; (c08ca5ab, 8ea4862f; agent practices 14).
   :redefined-var {:level :error}
+  ;; case compares against the symbol KeyCode/LEFT, not the enum, so the spatial canvas's arrows never moved a point.
+  :case-symbol-test {:level :error}
   :redundant-fn-wrapper {:level :warning}
   :redundant-call {:level :warning}
   :redundant-let-binding {:level :warning}

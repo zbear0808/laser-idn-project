@@ -367,14 +367,11 @@
 
           ;; ARROWS: Move selected point
           (and selected-id (#{KeyCode/LEFT KeyCode/RIGHT KeyCode/UP KeyCode/DOWN} code))
-          (let [dx (case code
-                     KeyCode/LEFT (- step)
-                     KeyCode/RIGHT step
-                     0.0)
-                dy (case code
-                     KeyCode/UP step
-                     KeyCode/DOWN (- step)
-                     0.0)]
+          (let [[dx dy] (condp = code
+                          KeyCode/LEFT [(- step) 0.0]
+                          KeyCode/RIGHT [step 0.0]
+                          KeyCode/UP [0.0 step]
+                          KeyCode/DOWN [0.0 (- step)])]
             (when-let [point (get points-map selected-id)]
               (let [new-x (+ (:x point) dx)
                     new-y (+ (:y point) dy)
