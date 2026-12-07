@@ -371,7 +371,9 @@
    Props:
    - :param-key - Parameter key (e.g., :x-scale)
    - :param-spec - Parameter specification {:min :max :default :type :label ...}
-   - :current-value - Current value (number or modulator config map)
+   - :current-value - Current value (number or modulator config map). Its
+     static value shows as the first of: the value when it is a finite number,
+     the param's :default, 0.0
    - :on-change-event - Event template for static value changes
    - :on-text-event - Event template for the text field, which adds
      :param-key, :min, :max, :is-int? and the typed :text
@@ -386,7 +388,9 @@
         is-modulated? (reg/active-modulator? current-value)
         has-inactive-modulator? (and (reg/modulated? current-value)
                                      (not (reg/active-modulator? current-value)))
-        static-value (reg/get-static-value current-value (:default param-spec))
+        static-value (or (cue-timing/finite (reg/get-static-value current-value (:default param-spec)))
+                         (:default param-spec)
+                         0.0)
         display-label (or label (name param-key))
         label-w (or label-width 80)
         is-int? (= :int (:type param-spec))

@@ -45,16 +45,17 @@
     (get-in desc [:children 0 :children 2 :children 1 :text])))
 
 (deftest an-int-field-past-the-long-range-doesnt-throw-test
-  (testing "QH7: inside the long range, the whole part as today"
+  (testing "inside the long range, the whole part"
     (is (= [2.5 "2"] (hr-views-slider-shows {:type :int :default 1} 2.5)))
     (is (= [-2.5 "-2"] (hr-views-slider-shows {:type :int :default 1} -2.5)))
     (is (= "2" (hf-status-static-field-text {:type :int} 2.5)))
     (is (= "3000000000" (hf-status-static-field-text {:type :int} 3e9)) "past the int range, inside the long's"))
-  (testing "QH7: past it, the value as a number, no throw"
+  (testing "past it, the value as a number, no throw"
     (is (= [1e19 "1.0E19"] (hr-views-slider-shows {:type :int :default 1} 1e19)))
     (is (= [-1e19 "-1.0E19"] (hr-views-slider-shows {:type :int :default 1} -1e19)))
-    (is (= "1.0E19" (hf-status-static-field-text {:type :int} 1e19)))
-    (is (= "Infinity" (hf-status-static-field-text {:type :int} ##Inf)))
-    (is (= "-Infinity" (hf-status-static-field-text {:type :int} ##-Inf)))
-    (is (= "NaN" (hf-status-static-field-text {:type :int} ##NaN))))
-  (is (= "2.50" (hf-status-static-field-text {:type :float} 2.5)) "a :float field as it was"))
+    (is (= "1.0E19" (hf-status-static-field-text {:type :int} 1e19))))
+  (testing "a saved static value that isn't finite shows the param's default"
+    (doseq [bad [##Inf ##-Inf ##NaN]]
+      (is (= "1" (hf-status-static-field-text {:type :int} bad)) (str ":int " bad))
+      (is (= "1.00" (hf-status-static-field-text {:type :float} bad)) (str ":float " bad))))
+  (is (= "2.50" (hf-status-static-field-text {:type :float} 2.5)) "a :float field: two decimals"))
