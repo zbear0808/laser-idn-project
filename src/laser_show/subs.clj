@@ -33,13 +33,13 @@
             [laser-show.vibes.reactions :as reactions]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.css.core :as css]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
-            [laser-show.events.handlers.chain.helpers :as chain-helpers]
-            [laser-show.events.handlers.input :as input]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.refs :as refs]
@@ -197,13 +197,13 @@
   (fx/sub-val context get-in [:project :document-id]))
 
 (defn- binding-learn
-  "The learn waiting to bind a control (handlers.input/binding-attempt):
+  "The learn waiting to bind a control (learn-attempt/binding-attempt):
    {:target :learn-id :document-id}, or nil."
   [context]
-  (fx/sub-val context input/binding-attempt))
+  (fx/sub-val context learn-attempt/binding-attempt))
 
 (defn input-learning-target
-  "The target of the learn waiting to bind a control (handlers.input/
+  "The target of the learn waiting to bind a control (learn-attempt/
    learn-target: {:type :target}, {:type :role}, {:type :slot}), or nil."
   [context]
   (:target (fx/sub-ctx context binding-learn)))
@@ -1948,7 +1948,7 @@
    :lane-note (S-5, lane-note) :every-laser-note (S-4, once it became
    zones)}."
   [context {:keys [domain entity-key effect-instance-id] :as target}]
-  (let [items-path (chain-helpers/zone-pattern-items-path domain entity-key)
+  (let [items-path (chain-paths/zone-pattern-items-path domain entity-key)
         fx (when items-path
              (:instance (step-grid/locate-pattern (fx/sub-val context get-in items-path) effect-instance-id)))]
     (when fx
@@ -2151,9 +2151,9 @@
    :available? (the source can send one now: MIDI on with an input
    connected, OSC on and listening)}."
   [context source]
-  {:learn-id (fx/sub-val context input/identify-id source)
+  {:learn-id (fx/sub-val context learn-attempt/identify-id source)
    :result (fx/sub-val context get-in [:ui :input-learn :settings source])
-   :available? (fx/sub-val context input/source-available? source)})
+   :available? (fx/sub-val context learn-attempt/source-available? source)})
 
 (defn osc-config
   "Get the complete OSC configuration.
@@ -2197,10 +2197,10 @@
 
 (defn trigger-editor-behavior
   "The behaviour the trigger editor shows for the cell target, :momentary
-   or :follow (handlers.input/cell-behavior: the learn's waiting for it,
+   or :follow (learn-attempt/cell-behavior: the learn's waiting for it,
    else its first binding's, else the editor's choice)."
   [context target]
-  (fx/sub-val context input/cell-behavior target))
+  (fx/sub-val context learn-attempt/cell-behavior target))
 
 (def ^:private cell-action-types
   "The actions that trigger a grid cell: a cue cell, an effects cell."
@@ -2931,7 +2931,7 @@
 (defn- learn-all-attempt
   "The learn attempt of Learn all while it waits, or nil."
   [state]
-  (let [attempt (input/active-learn state)]
+  (let [attempt (learn-attempt/active-learn state)]
     (when (= :learn-all (:owner attempt))
       (select-keys attempt [:target-action :wizard]))))
 

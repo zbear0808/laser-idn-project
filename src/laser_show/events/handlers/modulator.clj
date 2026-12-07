@@ -30,6 +30,7 @@
    [clojure.edn :as edn]
    [clojure.string :as str]
    [clojure.tools.logging :as log]
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.modulator-defs :as mod-defs]
    [laser-show.animation.modulator-registry :as reg]
@@ -52,7 +53,7 @@
    it does nothing ({})."
   [{:keys [state domain entity-key param-key param-spec] enabled? :fx/event :as event}]
   (if-let [effect-path (chain-helpers/resolve-effect-instance-path state event)]
-    (let [config (chain-helpers/chain-config domain entity-key)
+    (let [config (chain-paths/chain-config domain entity-key)
           effect (get-in state (into (:items-path config) effect-path))
           value (get-in effect [:params param-key])
           configured? (mod/modulator-config? value)
@@ -95,7 +96,7 @@
    effect's keyframes are on (they set its parameters then)."
   [{:keys [state domain entity-key param-key] :as event}]
   (when-let [effect-path (chain-helpers/resolve-effect-instance-path state event)]
-    (let [config (chain-helpers/chain-config domain entity-key)
+    (let [config (chain-paths/chain-config domain entity-key)
           effect (get-in state (into (:items-path config) effect-path))
           params (:params effect)]
       (when (and (map? params)

@@ -4,11 +4,11 @@
    whether a press belongs to the router or to the focused editor."
   (:require [cljfx.api :as fx]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input]
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.views.keys :as keys])
   (:import [javafx.beans.value ChangeListener]
            [javafx.event EventHandler]
@@ -52,7 +52,7 @@
                           ;; Don't search user-defined matchers on key-up, repeat,
                           ;; or while the user is typing into a control.
                           :bound? (and enabled? (= :pressed phase) (nil? owner) (nil? learning)
-                                       (not typing?) (not claimed?) (triggers/bound? s event))})]
+                                       (not typing?) (not claimed?) (bindings/bound? s event))})]
     (when consume? (.consume e))
     (when cancel-learn?
       (events/dispatch! (merge {:event/type :input/cancel-learn} (select-keys attempt [:learn-id :document-id]))))
