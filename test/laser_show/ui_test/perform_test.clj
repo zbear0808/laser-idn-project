@@ -26,6 +26,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
+            [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions])
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk.quantum WindowStage]
@@ -181,29 +182,40 @@
       (is (events/flush!))
       (is (= 1 (rt :started)) "one cue picked"))))
 
-;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml); it failed
-;; there in 3 of 5 runs (2026-11-22 to 11-24) and passes on Windows, Linux and
-;; locally. The VIBE pad's tap is ui/mouse-click!: the release comes after
-;; two ui/sync-fx! (5 trips to the FX thread and 10 ms sleeps each), and the
-;; engine times the press on the event thread: held :lock-hold-ms (600) or
-;; longer, it locks the rotation instead of switching
-;; (vibes.engine/release-vibe). That gap is 140-310 ms on an M1, and the
-;; runner runs these tests about 4x slower, so there it is often over 600 ms:
-;; the tap locks and the wait for :vibe-2 after it times out. With the JVM
-;; at background priority (`taskpolicy -b`) the gap is 1.8-2.0 s and the
-;; test fails the same way locally.
+(defn- vibe-setting [k] (k (library/settings (app-state))))
+
+(defn- taps-stay-taps!
+  "A VIBE press held :lock-hold-ms (600 ms) or more locks instead of
+   switching, and a busy machine can stretch a click's press and release
+   that far apart (the macOS CI runner did): raise it out of reach."
+  []
+  (events/write-state! assoc-in [:config :vibes :settings :lock-hold-ms] 60000))
+
+;; The tap is ui/mouse-click!, whose release comes after two ui/sync-fx!:
+;; 140-310 ms on an M1, over 600 ms on the macOS CI runner and 1.8-2.0 s
+;; at background priority (`taskpolicy -b`), hence taps-stay-taps!.
+;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml) until a
+;; macOS CI run at time scale 4 passes it with taps-stay-taps!; it passes
+;; under `taskpolicy -b` locally (plans/2026-11-07-improvement-review/06-testing-build-tooling.md F9).
 (deftest ^:flaky-mac vibe-pad-tap-switches-and-long-press-locks-test
-  (let [robot (ui/robot)]
+  (let [robot (ui/robot)
+        lock-ms (vibe-setting :lock-hold-ms)]
+    (taps-stay-taps!)
     (open-perform! robot)
     (ui/mouse-click! robot "#vibe-pad-vibe")
     (ui/wait-for! #(= :vibe-2 (rt :current)))
     (ui/assert-text! "#vibe-header-name" "LINES")
     (ui/wait-for! #(ui/has-style-class? "#vibe-chip-vibe-2" "vibe-chip-current"))
     (ui/assert-text! "#vibe-pad-vibe-now" "→ Shapes")
+    (is (not= :locked (rt :rotation)))
     (testing "a long press locks the rotation and keeps the vibe"
+      ;; The app's own threshold again; the press counts from when its event
+      ;; is handled (seen below as :held), so the sleep is a lower bound on
+      ;; the hold however slow the machine
+      (events/write-state! assoc-in [:config :vibes :settings :lock-hold-ms] lock-ms)
       (ui/press-node! robot "#vibe-pad-vibe")
       (ui/wait-for! #(some? (rt :held :vibe)))
-      (Thread/sleep 800)
+      (Thread/sleep (+ lock-ms 200))
       (ui/release-node! robot "#vibe-pad-vibe")
       (ui/wait-for! #(= :locked (rt :rotation)))
       (is (= :vibe-2 (rt :current)))
@@ -325,8 +337,13 @@
     (ui/assert-visible! "#vibe-countdown")
     (ui/assert-text! "#vibe-countdown" "ACTIVE 0:00 / 0:45")
     (testing "it counts the vibe's time"
-      (vibe-runtime! {:current :vibe-1 :entered-at (- (System/currentTimeMillis) 31500)})
-      (ui/wait-for! #(re-matches #"ACTIVE 0:3[12] / 0:45" (str (ui/node-text "#vibe-countdown")))))
+      ;; drawn at the wall clock's now when it renders, which a slow machine
+      ;; can do seconds later: 31 s, or as many more as have gone by
+      (let [entered-at (- (System/currentTimeMillis) 31500)
+            shown-secs #(some->> (ui/node-text "#vibe-countdown") (re-matches #"ACTIVE 0:(\d\d) / 0:45") second parse-long)]
+        (vibe-runtime! {:current :vibe-1 :entered-at entered-at})
+        (ui/wait-for! #(when-let [s (shown-secs)]
+                         (<= 31 s (quot (- (System/currentTimeMillis) entered-at) 1000))))))
     (testing "a session's choice: no undo step, nothing unsaved"
       (is (empty? (get-in (app-state) [:history :undo-stack])))
       (is (false? (get-in (app-state) [:project :dirty?]))))
@@ -374,16 +391,13 @@
 
 (defn- pulse [role] (get-in (app-state) [:playback :pulses role]))
 
-;; ^:flaky-mac: CI's macOS runner skips this (build-and-test.yml); it failed
-;; there in the last 2 of 5 runs (2026-11-22 to 11-24) and passes on Windows,
-;; Linux and locally. Same cause as vibe-pad-tap-switches-and-long-press-
-;; locks-test: on the slow runner the VIBE tap is held longer than
-;; :lock-hold-ms, so it locks instead of changing the vibe, and the wait for
-;; its pulse times out.
+;; ^:flaky-mac: as vibe-pad-tap-switches-and-long-press-locks-test, whose
+;; slow tap this test's VIBE tap shared (plans/2026-11-07-improvement-review/06-testing-build-tooling.md F9).
 (deftest ^:flaky-mac pad-pulse-bar-flashes-on-a-press-test
   (let [robot (ui/robot)
         t0 (System/nanoTime)
         tick! #(show-clock/tick! (+ t0 (* % 1000000)))]
+    (taps-stay-taps!)
     (open-perform! robot)
     (tick! 0)
     (is (= 0.0 (opacity "#vibe-pad-hit-pulse")) "dark before any press")
