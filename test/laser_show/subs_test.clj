@@ -3193,3 +3193,18 @@
       (let [v (fx/sub-ctx ctx subs/now-playing)]
         (is (identical? v (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :djlink :decks 3 :playing?] false)
                                       subs/now-playing)))))))
+
+(deftest show-timecode-problem-names-every-problem-of-a-follower-test
+  (let [[a b c] (map #(parse-uuid (str "00000000-0000-0000-0000-0000000000e" %)) (range 1 4))
+        show (fn [start & {:as more}]
+               (merge {:editor-type :timeline :timeline/tempo-bpm 120.0 :timeline/tc-start start :timeline/tc-fps 25
+                       :timeline/chase :mtc
+                       :items [{:id 1 :track-id 1 :timeline/start 0.0 :timeline/duration 600.0}]}
+                      more))
+        ctx (context (assoc-in base-state [:chains :shows]
+                               {a (show 0.0 :name "A")
+                                b (show 100.0 :name "B")
+                                c (dissoc (show 900.0) :timeline/tempo-bpm)}))
+        problem #(fx/sub-ctx ctx subs/show-timecode-problem %)]
+    (is (= :no-bpm (:reason (problem c))) "a follower a file left with no tempo")
+    (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
