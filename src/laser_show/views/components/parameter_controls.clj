@@ -29,6 +29,7 @@
    ```"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
@@ -258,8 +259,8 @@
             (reg/active-modulator? v) (or (middle v) (kept v))
             (reg/modulated? v) (or (kept v) (middle v))
             :else nil)]
-    (if (and (number? x) (Double/isFinite (double x)))
-      (max 0.0 (min 1.0 (double x)))
+    (if-let [x (cue-timing/finite x)]
+      (Math/clamp (double x) 0.0 1.0)
       1.0)))
 
 (defn- normalized-color
