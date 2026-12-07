@@ -41,7 +41,6 @@
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.control Label]
            [javafx.scene.input DragEvent KeyCode MouseButton MouseEvent ScrollEvent]
            [javafx.scene.layout HBox Region]
            [javafx.scene.text TextAlignment]))
@@ -715,12 +714,10 @@
         [bbs timecode] (readout-texts cue pos global-bpm)
         bbs (or (count-in-text snapshot show-id session-id count-in-at) bbs)
         children (.getChildren box)
-        ^Label bbs-label (.get children 0)
-        ^Label tc-label (.get children 1)]
-    (when (not= bbs (.getText bbs-label))
-      (.setText bbs-label bbs))
-    (when (not= timecode (.getText tc-label))
-      (.setText tc-label timecode))))
+        bbs-label (.get children 0)
+        tc-label (.get children 1)]
+    (clock-view/set-text! bbs-label bbs)
+    (clock-view/set-text! tc-label timecode)))
 
 (defn- readout
   "Position readout: bar.beat.sub and show timecode, from the playhead while

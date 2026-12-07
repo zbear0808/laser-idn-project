@@ -14,7 +14,6 @@
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -222,8 +221,7 @@
   "The step the pattern id is on in the newest tick, while it is fresh;
    nil while it doesn't play (its cue stopped, its cell off)."
   [snapshot id]
-  (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
-    (get-in snapshot [:zone-steps id])))
+  (get-in (clock-view/fresh-tick snapshot) [:zone-steps id]))
 
 (defn now-text
   "The window's Now line: \"Step 5 of 8\" for step (mod length), or \"Not
@@ -271,9 +269,7 @@
 (defn redraw-now!
   "The Now line from the newest tick (now-text)."
   [^Labeled node snapshot {:keys [id length]}]
-  (let [text (now-text (playing-step snapshot id) length)]
-    (when (not= text (.getText node))
-      (.setText node text))))
+  (clock-view/set-text! node (now-text (playing-step snapshot id) length)))
 
 (defn now-line
   "\"Step 5 of 8\" while the pattern plays, \"Not playing\" while it

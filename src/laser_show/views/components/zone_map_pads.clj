@@ -44,8 +44,7 @@
   [^Labeled l base mark?]
   (when (string? base)
     (let [text (if mark? (str "↻ " base) base)]
-      (when (not= text (.getText l))
-        (.setText l text)))))
+      (clock-view/set-text! l text))))
 
 (defn redraw-blink!
   "A pad a switch waits for blinks at 4 Hz from the newest tick's time; with

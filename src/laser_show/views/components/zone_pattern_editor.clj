@@ -15,7 +15,6 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
@@ -253,11 +252,8 @@
   "The Now line from the show clock's newest tick: the pattern's step there,
    while the tick is fresh."
   [^Labeled node snapshot {:keys [id style params lane names]}]
-  (let [step (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
-               (get-in snapshot [:zone-steps id]))
-        text (now-text style params lane step names)]
-    (when (not= text (.getText node))
-      (.setText node text))))
+  (let [step (get-in (clock-view/fresh-tick snapshot) [:zone-steps id])]
+    (clock-view/set-text! node (now-text style params lane step names))))
 
 
 ;; The rows
