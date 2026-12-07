@@ -11,34 +11,36 @@
 ;; CI's first Linux run confirms them. Frame-copying phases 2-4 (effects
 ;; that box nothing but a point's numbers, the safety stage's clip, the
 ;; encoder) lower the ones they beat, :encode among them, on macOS arm64
-;; alone. A metric fails above 115 %
+;; alone. Helper-reuse (2026-12-07: defaults cached at registration, eager
+;; keyframe searches, run! in the encoder) lowered every metric, on macOS
+;; arm64 alone. A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
 ;; commit.
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
- :bytes-per-call {:chain-1fx 115394
-                  :chain-4fx 512674
+ :bytes-per-call {:chain-1fx 114202
+                  :chain-4fx 505474
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
                   ;; again by phase 2 (Corner Pin's resolvers unboxed)
-                  :calibration 140826
+                  :calibration 138834
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
-                  :encode 24554
-                  :tick 2950143
+                  :encode 22554
+                  :tick 2910637
                   ;; One show of four tracks and 200 clips, no takes
                   ;; (performance recording PR-T §9): counted on macOS arm64
                   ;; only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
-                  :tick-show-plain 626484
+                  :tick-show-plain 616867
                   ;; The same show with three takes a track (PR-T §9): counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (742,625 -> 650,237: its effects and generators box less)
-                  :tick-show-takes 650237
+                  :tick-show-takes 640616
                   ;; The plain show with a recording session open (PR-R 02a
                   ;; §7): counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
@@ -47,7 +49,7 @@
                   ;; Lowered by the performance recording audit (R #7),
                   ;; 2026-12-05 (792,592 -> 784,517): a quiet recording tick
                   ;; changes only its runtime's :last
-                  :tick-recording 784517
+                  :tick-recording 774300
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
@@ -60,21 +62,21 @@
                   ;; 2,005,965 -> 1,999,053
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,999,053 -> 743,211: its effects and generators box less)
-                  :tick-show 743211
+                  :tick-show 731554
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log (PR-R R2): counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (719,640 -> 626,485: its effects and generators box less)
-                  :tick-capture 626485
+                  :tick-capture 616866
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,
                   ;; 2026-12-04 (a laser's lone picture uncopied: 12,570 ->
                   ;; 10,466, the other three 2,104 B each)
-                  :projector-frame 10466
-                  :projector-frame-blocked 40346
-                  :projector-frame-pin 149106
+                  :projector-frame 10098
+                  :projector-frame-blocked 39978
+                  :projector-frame-pin 147642
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
-                  :projector-frame-limit 100810}}
+                  :projector-frame-limit 100442}}
