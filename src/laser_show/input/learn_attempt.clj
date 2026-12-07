@@ -4,7 +4,7 @@
    Settings can identify a source now. Pure reads, for views and
    subscriptions as well as handlers/input.clj, which writes the attempt;
    laser-show.input.learn runs its listener."
-  (:require [laser-show.input.midi :as midi]))
+  (:require [laser-show.input.status :as status]))
 
 (def ^:private binding-owners
   "The owners of an attempt that binds a control into the show."
@@ -51,9 +51,9 @@
    input connected, OSC on with its server listening?"
   [state source]
   (case source
-    :midi (let [m (get-in state [:backend :input :midi])]
-            (and (midi/enabled? m) (boolean (seq (:connected-devices m)))))
-    :osc (let [o (get-in state [:backend :input :osc])]
+    :midi (let [m (get-in state (status/midi-path))]
+            (and (status/midi-enabled? m) (boolean (seq (:connected-devices m)))))
+    :osc (let [o (get-in state (status/osc-path))]
            (and (true? (:enabled? o)) (true? (:server-running? o))))
     false))
 

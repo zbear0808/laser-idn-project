@@ -77,12 +77,40 @@
 - **No frame contact sheet.**
   - The moves change no render code: `start-cue` writes intent to state, and `item-tree` and `chain-paths` are edit-time.
   - `contact-sheet-test` itself passed with `playback/start-cue`.
-- **`input.learn-attempt` requires `input.midi`** for `midi/enabled?`, in `source-available?`.
-  - kondo lists `input.midi` as `device-io`, so subs still reaches it, now through `learn-attempt` and before through `handlers.input`.
-  - Inlining `(:enabled? m true)` would copy midi's default, and the input tests call `midi/enabled?` directly.
+- ~~`input.learn-attempt` requires `input.midi`~~: fixed in round 1, below.
 
 ## What's left
 
 - AGENTS.md's dependency-direction line could add "and none of them, nor subs, require `events.handlers.*`". This lane doesn't own AGENTS.md (see the reply).
 - `input/learn.clj` requires `handlers.input-mapper`. `input/` is outside this rule.
 - The `events.helpers` uses listed above wait for tech-debt/02.
+
+## Fix round 1 (after the merge of `survey-fixes/integration` at `ef1c2b31`, merge commit `c4fde595`)
+
+| Commit | Subject |
+|---|---|
+| `400699ee` | refactor(input): MIDI and OSC status paths and the MIDI switch move to input.status |
+| `6242745b` | lint: input.learn-attempt and input.status can't require a device or a handler |
+| `d9047f89` | refactor(animation): item-tree drops its section headers and its :or |
+
+- **NEW `input.status`** (pure, requires nothing) holds `midi-path`, `osc-path` and `midi-enabled?`, which is `(:enabled? m true)`.
+  - The input handler drops its private path fns and calls these; `input.devices` reads through the two paths; `learn-attempt` uses all three and no longer requires `input.midi`.
+  - `midi/enabled?` is deleted. `input-test` now calls `status/midi-enabled?`.
+  - Edges: `subs` → `learn-attempt` → `input.midi` becomes `subs` → `learn-attempt` → `input.status`. `subs` no longer reaches `input.midi` at all.
+- **kondo:** NEW `ui-input-reads` filename group (`input/learn_attempt.clj`, `input/status.clj`) bans `device-io` and `handler-layer`.
+  - kondo reads only direct requires, so `ui-code`'s `device-io` ban on `subs` can't see this route; the two namespaces subs reaches through carry the ban themselves.
+  - Red on scratch copies in `/tmp` (deleted afterwards): `learn_attempt.clj` requiring `input.midi` and `handlers.input`, and `status.clj` requiring `input.osc`, gave 3 errors. Clean on `src test`.
+- **`item-tree`:**
+  - the six section-header comments are gone, and the file ends with a newline;
+  - `calculate-selection`'s `:or {selected-ids #{}}` becomes one read, `(set (:selected-ids current-selection))`, documented in its docstring. A list's state can exist without `:selected-ids` (a drag or a rename writes it first), and without that read a ctrl-click would `conj` onto nil and store a list.
+  - NEW `item-tree-test/calculate-selection-without-a-selection-yet-test` pins this. It went green on the old `:or` code first.
+  - Every stored `:selected-ids` is already a set (`list.clj:109`, `timeline.clj:83`), so the read changes nothing.
+- `chain/helpers.clj` drops the "were removed as dead code" note from its docstring.
+- **Tests, all green:**
+  - unit: `item-tree`, `list-handlers`, `handlers.input`, `input-mapper`, `input.trigger`, `midi`, `devices`, `osc`, `subs`, `show-clock` (290 tests, 2888 assertions);
+  - UI, headless: `settings-test`, `keyboard-trigger-test`, `trigger-editor-test` (38 tests), plus the 10 learn tests by name;
+  - kondo on `src test`: 0 errors and 0 warnings; the reflection check passes.
+- **Not changed:**
+  - `input.midi`'s listeners (`create-midi-handler`, `create-sysex-handler`) still test `(:enabled? midi-state)`, which is off when the key is missing, where `midi-enabled?` is on. App state always has the key (`midi/initial-state`, `domains`), so the two agree in the app. Switching the listeners would change what a map without the key does, so it's left for the owner.
+  - The `[:backend :input :midi|:osc …]` literals in `subs.clj` (around :2120-2186) are lane B's file during its fix round; they could use `status/midi-path` and `status/osc-path` later.
+  - `animation/chain_paths.clj` stays where it is, as asked.

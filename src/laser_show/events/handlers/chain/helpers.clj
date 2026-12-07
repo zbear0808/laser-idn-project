@@ -9,11 +9,7 @@
    - The pipeline step that finds an edit's effect by its instance
      (wrap-effect-instance-target)
    
-   This module has NO dependencies on other chain sub-modules to avoid cycles.
-   
-   NOTE: Selection state helpers (get-selected-paths, etc.) were removed as dead code.
-   Selection is now handled by the list.clj component using ID-based operations
-   with state at [:list-ui component-id]."
+   This module has NO dependencies on other chain sub-modules to avoid cycles."
   (:require [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]))
 
