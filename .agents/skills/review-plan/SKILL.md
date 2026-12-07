@@ -10,7 +10,7 @@ Run a parallel, read-only improvement review of this codebase (Clojure + cljfx/J
 Optional focus from the user (or from next-plan): areas, an extra focus, or a lens.
 - Empty: review all six areas below.
 - Areas named: run only those. Any other text is an extra focus that every agent weighs.
-- **A lens** (tech debt, UX from different users' views, redundant tests, a library's patterns, a speed concern): split the agents by the lens's perspectives instead of the areas, keep the shared instructions, and name the files `01-<perspective>.md`….
+- **A lens** (tech debt, architecture (the `architecture-review` skill sets its agents and rules), UX from different users' views, redundant tests, a library's patterns, a speed concern): split the agents by the lens's perspectives instead of the areas, keep the shared instructions, and name the files `01-<perspective>.md`….
 
 ## Setup
 

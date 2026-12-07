@@ -73,6 +73,7 @@ You review, audit, research or plan for another agent in this repo. AGENTS.md is
   - for each new assertion, name the source change that would make it fail;
   - new session or runtime state: what do New, Open and undo do to it, including runtime atoms such as `show-time/!runtime`?
   - a UI check after an interaction outside `ui/wait-for!`, and a check that nothing changed made once with a bare `is` right after the action, where it passes before the change could arrive.
+- In a review of a branch's whole diff, also apply the `quality-review` skill's checks (structure, copies, `or` defaults, slop) and its don't-flag list.
 - Each finding: file:line at the commit you read, what's wrong, why it matters, a fix, a severity (blocker / should-fix / nit unless the brief names another scale), and *Read* or *Ran*.
 - Write the report file early and add to it as you go.
 - Reply: findings or results, most severe first; then the verdict line your brief asks for; then the report path. With a report file, the reply is a summary under 3,500 characters (paseo cuts at 4,000).
