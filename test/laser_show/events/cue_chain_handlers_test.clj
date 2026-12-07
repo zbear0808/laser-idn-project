@@ -12,7 +12,7 @@
    [laser-show.events.handlers.history :as history-handlers]
    [laser-show.state.history :as history]
    [laser-show.events.handlers.cue-chain :as cue-chain]
-   [laser-show.events.handlers.chain :as chain]
+   [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.list :as list]
    [laser-show.views.components.list :as list-comp]
    [laser-show.state.domains :refer [build-initial-state]]))

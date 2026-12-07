@@ -9,6 +9,7 @@
    - params: Parameter operations, UI mode"
   (:require
    [clojure.tools.logging :as log]
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.events.handlers.chain.helpers :as helpers]
    [laser-show.events.handlers.chain.params :as params]))
 
@@ -22,7 +23,7 @@
    function for it."
   [{:keys [event/type domain entity-key state] :as event}] 
   (log/trace "chain/handle ENTER - type:" type "domain:" domain "entity-key:" entity-key)
-  (let [config (helpers/chain-config domain entity-key)]
+  (let [config (chain-paths/chain-config domain entity-key)]
     (case type
       :chain/set-items
       (do

@@ -12,8 +12,8 @@
    (with-items-path, follow-up N14)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.item-tree :as item-tree]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
-            [laser-show.events.handlers.list.helpers :as helpers]
             [laser-show.events.helpers :as h]
             [laser-show.state.extractors :as ex]
             [laser-show.state.clipboard :as clipboard]
@@ -71,11 +71,11 @@
                      :last-selected-id (or last-id-override (:last-selected-id current-state))}
 
                     (#{:single :ctrl} mode)
-                    (helpers/calculate-selection current-state nil item-id mode)
+                    (item-tree/calculate-selection current-state nil item-id mode)
 
                     :else
                     (let [all-ids (resolve-ordered-ids event state)]
-                      (helpers/calculate-selection current-state all-ids item-id mode)))
+                      (item-tree/calculate-selection current-state all-ids item-id mode)))
         state-with-selection (update-in state [:list-ui component-id] merge new-state)
         ;; If this is a cue-chain component, clear the item-effects selection
         ;; The item-effects list shows effects for the selected cue item, so
@@ -131,7 +131,7 @@
                            selected-ids
                            #{item-id})
         dragging-ids (if (seq items)
-                       (helpers/normalize-selected-ids initial-dragging items)
+                       (item-tree/normalize-selected-ids initial-dragging items)
                        initial-dragging)
         new-selected (if (contains? selected-ids item-id)
                        selected-ids
@@ -170,7 +170,7 @@
                           :drop-target-id nil
                           :drop-position nil}]
     (if (and (seq dragging-ids) (seq items))
-      (let [new-items (helpers/move-items items dragging-ids target-id drop-position)]
+      (let [new-items (item-tree/move-items items dragging-ids target-id drop-position)]
         {:state (update-in state [:list-ui component-id] merge clear-drag-state)
          :dispatch (assoc on-change-params
                           :event/type on-change-event
@@ -232,8 +232,8 @@
   (let [items (get-in state items-path [])
         selected-ids (get-in state [:list-ui component-id :selected-ids] #{})]
     (if (seq selected-ids)
-      (let [normalized-ids (helpers/normalize-selected-ids selected-ids items)
-            new-items (helpers/remove-by-ids items normalized-ids)
+      (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)
+            new-items (item-tree/remove-by-ids items normalized-ids)
             cleared-state (assoc-in state [:list-ui component-id]
                                     {:selected-ids #{}
                                      :last-selected-id nil
@@ -255,8 +255,8 @@
   (let [items (get-in state items-path [])
         selected-ids (get-in state [:list-ui component-id :selected-ids] #{})
         clip (when (seq selected-ids)
-               (let [normalized-ids (helpers/normalize-selected-ids selected-ids items)
-                     selected-items (helpers/collect-by-ids items normalized-ids)]
+               (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)
+                     selected-items (item-tree/collect-by-ids items normalized-ids)]
                  (clipboard/list-clip (clipboard/list-type component-id)
                                       (chains/deep-copy-items selected-items)
                                       (h/current-time-ms event))))]
@@ -276,10 +276,10 @@
   [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
   (let [items (get-in state items-path [])
         selected-ids (get-in state [:list-ui component-id :selected-ids] #{})
-        normalized-ids (when (seq selected-ids) (helpers/normalize-selected-ids selected-ids items))
+        normalized-ids (when (seq selected-ids) (item-tree/normalize-selected-ids selected-ids items))
         clip (when (seq normalized-ids)
                (clipboard/list-clip (clipboard/list-type component-id)
-                                    (chains/deep-copy-items (helpers/collect-by-ids items normalized-ids))
+                                    (chains/deep-copy-items (item-tree/collect-by-ids items normalized-ids))
                                     (h/current-time-ms event)))]
     (if clip
       {:state (-> state
@@ -290,7 +290,7 @@
        :clipboard/write clip
        :dispatch (assoc on-change-params
                         :event/type on-change-event
-                        :items (helpers/remove-by-ids items normalized-ids)
+                        :items (item-tree/remove-by-ids items normalized-ids)
                         :history/description "Cut Item(s)")}
       {:state state})))
 
@@ -314,7 +314,7 @@
                                 ;; presets and groups from an older build route as there
                                 (= list-type :cue-chain-items) migration/items-z4)
                new-items (if last-selected-id
-                           (helpers/insert-after-id items last-selected-id items-to-paste)
+                           (item-tree/insert-after-id items last-selected-id items-to-paste)
                            (into (vec items) items-to-paste))
                pasted-ids (set (map :id items-to-paste))
                last-pasted-id (:id (last items-to-paste))
@@ -336,8 +336,8 @@
   (let [items (get-in state items-path [])
         selected-ids (get-in state [:list-ui component-id :selected-ids] #{})]
     (if (and (seq items) (seq selected-ids))
-      (let [normalized-ids (helpers/normalize-selected-ids selected-ids items)]
-        (if-let [{:keys [items group-id]} (helpers/group-items-by-ids items normalized-ids)]
+      (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)]
+        (if-let [{:keys [items group-id]} (item-tree/group-items-by-ids items normalized-ids)]
           {:state (assoc-in state [:list-ui component-id]
                             {:selected-ids #{group-id}
                              :last-selected-id group-id
@@ -380,7 +380,7 @@
   "Ungroup a folder, splicing its contents into the parent."
   [{:keys [component-id items-path item-id on-change-event on-change-params state]}]
   (let [items (get-in state items-path [])
-        new-items (helpers/ungroup-by-id items item-id)]
+        new-items (item-tree/ungroup-by-id items item-id)]
     (if (not= items new-items)
       {:state (assoc-in state [:list-ui component-id]
                         {:selected-ids #{}
@@ -397,7 +397,7 @@
   "Toggle collapse/expand state of a group."
   [{:keys [items-path item-id on-change-event on-change-params state]}]
   (let [items (get-in state items-path [])
-        new-items (helpers/update-by-id items item-id #(update % :collapsed? not))]
+        new-items (item-tree/update-by-id items item-id #(update % :collapsed? not))]
     {:state state
      :dispatch (assoc on-change-params
                       :event/type on-change-event
@@ -409,7 +409,7 @@
   "Commit rename and update item name."
   [{:keys [component-id items-path item-id new-name on-change-event on-change-params state]}]
   (let [items (get-in state items-path [])
-        new-items (helpers/set-item-field items item-id :name new-name)
+        new-items (item-tree/set-item-field items item-id :name new-name)
         new-state (assoc-in state [:list-ui component-id :renaming-id] nil)]
     {:state new-state
      :dispatch (assoc on-change-params
@@ -422,7 +422,7 @@
   "Set enabled/disabled state for an item."
   [{:keys [items-path item-id enabled? on-change-event on-change-params state]}]
   (let [items (get-in state items-path [])
-        new-items (helpers/set-item-field items item-id :enabled? enabled?)]
+        new-items (item-tree/set-item-field items item-id :enabled? enabled?)]
     {:state state
      :dispatch (assoc on-change-params
                       :event/type on-change-event

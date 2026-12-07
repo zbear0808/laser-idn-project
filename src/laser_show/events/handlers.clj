@@ -16,7 +16,7 @@
    [laser-show.events.handlers.files :as project]
    [laser-show.events.handlers.connection :as connection]
    [laser-show.events.handlers.menu :as menu]
-   [laser-show.events.handlers.chain :as chain]
+   [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.list :as list]
    [laser-show.events.handlers.modulator :as modulator]
    [laser-show.events.handlers.keyframe :as keyframe]

@@ -1,6 +1,7 @@
 (ns laser-show.timeline.playback
   "Playback helpers for timeline cues, used by the show clock
-   (laser-show.animation.show-time) and the render. Pure.
+   (laser-show.animation.show-time) and the render, and how a press starts
+   any cue (start-cue). Pure.
    
    - A timeline may lock its own tempo (:timeline/tempo-bpm); otherwise it
      follows the global BPM like any cue.
@@ -90,6 +91,25 @@
    alone?"
   [cue]
   (and (cue-chains/timeline-cue? cue) (contains? #{:mtc :djlink} (:timeline/chase cue))))
+
+(defn start-cue
+  "Start the cue at [col row]: its intent in active-cues, as a new run, which
+   the show clock starts at its next tick, and a :cue pulse for the tap
+   reactions that follow any cue start. Timeline cues start from the top
+   (live use); the timeline editor's Play starts from its cursor. A timeline
+   following MIDI timecode isn't started: the timecode drives it. opts:
+   :decay-beats and :hold? (cue-timing/activate-cue), :run (the run's id,
+   a new random one without)."
+  ([state col row] (start-cue state col row {}))
+  ([state col row {:keys [decay-beats hold? run]}]
+   (let [cue (get-in state [:chains :cue-chains [col row]])]
+     (if (chases? cue)
+       state
+       (-> state
+           (update :playback cue-timing/activate-cue [col row] (or run (random-uuid))
+                   {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
+                    :decay-beats decay-beats :hold? hold?})
+           (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
 
 (defn source-version
   "Which version of the cue the playback key k plays in state

@@ -29,10 +29,10 @@
    DEBUG: Set log level to DEBUG for this namespace to see keyframe operations."
   (:require
    [clojure.tools.logging :as log]
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
-   [laser-show.events.handlers.chain :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]))
 
@@ -44,7 +44,7 @@
   "Get the full path to the keyframe modulator for an effect.
    
    Parameters:
-   - config: Chain config from chain/chain-config
+   - config: Chain config from chain-paths/chain-config
    - effect-path: Path to effect within chain
    
    Returns: Full path vector to :keyframe-modulator"
@@ -523,7 +523,7 @@
   [{:keys [event/type domain entity-key effect-path state] :as event}]
   (log/trace "keyframe/handle - type:" type "domain:" domain "entity-key:" entity-key
              "effect-path:" effect-path)
-  (let [config (chain/chain-config domain entity-key)]
+  (let [config (chain-paths/chain-config domain entity-key)]
     (case type
       ;; Time-based keyframe events (modulator at :keyframe-modulator)
       :keyframe/toggle-enabled

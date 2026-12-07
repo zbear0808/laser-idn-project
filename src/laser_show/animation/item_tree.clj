@@ -1,4 +1,4 @@
-(ns laser-show.events.handlers.list.helpers
+(ns laser-show.animation.item-tree
   "Pure helper functions for ID-based tree manipulation.
 
    All functions operate on item trees (nested vectors of maps with :id fields)
@@ -98,8 +98,8 @@
                        (vec items-or-ids)
                        (chains/collect-all-ids items-or-ids))
              anchor-id (or last-selected-id item-id)
-             anchor-idx (.indexOf all-ids anchor-id)
-             target-idx (.indexOf all-ids item-id)
+             anchor-idx (.indexOf ^java.util.List all-ids anchor-id)
+             target-idx (.indexOf ^java.util.List all-ids item-id)
              valid-anchor? (>= anchor-idx 0)
              valid-target? (>= target-idx 0)
              range-ids (if (and valid-anchor? valid-target?)
