@@ -16,6 +16,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.shows :as shows]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.watchdog :as watchdog]))
 
 (deftest legacy-cue-trigger-dispatches-grid-event
@@ -48,7 +49,7 @@
                            [:e nil]]]             ; unbound
       (testing (str id)
         (let [event (input-events/trigger :keyboard id :pressed)]
-          (is (= (some? expected) (triggers/bound? state event)))
+          (is (= (some? expected) (bindings/bound? state event)))
           (is (= expected (get-in (triggers/handle-input {:state state :input-event event :time 1})
                                   [:dispatch :event/type]))))))))
 
@@ -122,7 +123,7 @@
         release (keyboard-edge playing :j :released)
         stopped (:state (handlers/handle-event (assoc (:dispatch release) :state (:state release))))]
     (is (contains? (get-in playing [:playback :active-cues]) [0 0]))
-    (is (triggers/bound? playing (input-events/trigger :keyboard :j :released)))
+    (is (bindings/bound? playing (input-events/trigger :keyboard :j :released)))
     (is (= [:grid/release-cell :cue] [(get-in release [:dispatch :event/type])
                                       (get-in release [:dispatch :source-trigger :trigger-id])]))
     (is (not (contains? (get-in stopped [:playback :active-cues]) [0 0])))
@@ -154,7 +155,7 @@
                            ["no action matched the press" (merge unbound-down bound)]]]
       (testing label
         (let [release (keyboard-edge state :a :released)]
-          (is (false? (triggers/bound? state (input-events/trigger :keyboard :a :released))))
+          (is (false? (bindings/bound? state (input-events/trigger :keyboard :a :released))))
           (is (nil? (:dispatch release)))
           (is (no-trigger-holds? (:state release))))))))
 
