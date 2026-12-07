@@ -302,6 +302,7 @@
   [{:keys [reason range]} with-title]
   (case reason
     :no-bpm "Lock the tempo to follow timecode."
+    :bad-start "Its timecode start can't be read: set it again to follow timecode."
     :empty "Add clips or set a length to follow timecode."
     :overlap (str "Overlaps '" with-title "' (" (shows/tc-range-text range) ").")))
 

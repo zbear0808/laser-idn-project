@@ -573,3 +573,20 @@
       (is (= {:reason :empty}
              (shows/djlink-problem (timed 120.0 64.0 0.0 :timeline/length bad :show/track {:title "A"})))
           "a CDJ show of no finite length is empty"))))
+
+(deftest a-start-that-cant-be-read-is-a-bad-start-test
+  (doseq [bad [##Inf ##-Inf ##NaN "3600"]]
+    (testing (str "tc-start " (pr-str bad))
+      (is (= {:reason :bad-start} (shows/timecode-problem {u1 (timed 120.0 64.0 bad)} u1)))
+      (is (= {:reason :bad-start} (shows/timecode-problem {u1 (timed 120.0 64.0 bad :items [])} u1))
+          "before :empty")
+      (is (= {:reason :no-bpm} (shows/timecode-problem {u1 (dissoc (timed 120.0 64.0 bad) :timeline/tempo-bpm)} u1))
+          "the BPM is checked first")
+      (is (= [[u1 {:reason :bad-start}]] (shows/invalid-timecode-ids {u1 (on (timed 120.0 64.0 bad))} #{u1})))
+      (is (= [[u1 {:reason :bad-start}]] (shows/invalid-sync-ids {u1 (on (timed 120.0 64.0 bad))} #{u1})))
+      (is (= [[u1 {:reason :bad-start}]] (shows/invariant-violations {u1 (on (timed 120.0 64.0 bad))})))
+      (is (= {:reason :bad-start} (shows/sync-problem {u1 (timed 120.0 64.0 bad)} u1 :mtc)))
+      (is (nil? (shows/sync-problem {u1 (cdj (timed 120.0 64.0 bad))} u1 :djlink))
+          "a CDJ show has no timecode start to read")))
+  (is (nil? (shows/timecode-problem {u1 (dissoc (timed 120.0 64.0 0.0) :timeline/tc-start)} u1))
+      "no start is 0.0, not a bad one"))

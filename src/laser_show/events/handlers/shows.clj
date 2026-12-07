@@ -469,6 +469,7 @@
              (case reason
                :no-track " needs a track. Import it from rekordbox first."
                :no-bpm (if (= :djlink sync) " needs a BPM to follow the CDJs" " needs a BPM to follow timecode")
+               :bad-start " has a timecode start that can't be read"
                :empty " is empty"
                :overlap (str " overlaps " (name-of with) " (" (shows/tc-range-text range) ")"))))
       (str (count refused) " shows not enabled: "
@@ -477,6 +478,7 @@
                                       (case reason
                                         :no-track "needs a track"
                                         :no-bpm "needs a BPM"
+                                        :bad-start "its timecode start can't be read"
                                         :empty "empty"
                                         :overlap (str "overlaps " (name-of with)))
                                       ")"))
