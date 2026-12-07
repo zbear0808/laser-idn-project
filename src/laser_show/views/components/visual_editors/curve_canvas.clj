@@ -56,12 +56,6 @@
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the dark background."
-  [^GraphicsContext gc width height]
-  (.setFill gc cc/ve-bg)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-grid
   "Draw grid lines on the canvas."
   [^GraphicsContext gc width height padding]
@@ -121,23 +115,8 @@
 (defn- draw-control-point
   "Draw a single control point."
   [^GraphicsContext gc x y radius color hover? is-corner?]
-  (let [actual-radius (if hover? (+ radius 2) radius)]
-    ;; Outer glow when hovering
-    (when hover?
-      (.setFill gc (cc/color color 0.3))
-      (.fillOval gc (- x actual-radius 3) (- y actual-radius 3)
-                 (* 2 (+ actual-radius 3)) (* 2 (+ actual-radius 3))))
-
-    ;; Point fill
-    (.setFill gc (cc/color color (if is-corner? 0.8 1.0)))
-    (.fillOval gc (- x actual-radius) (- y actual-radius)
-               (* 2 actual-radius) (* 2 actual-radius))
-
-    ;; Border
-    (.setStroke gc cc/ve-handle-ring)
-    (.setLineWidth gc (if is-corner? 2.0 1.5))
-    (.strokeOval gc (- x actual-radius) (- y actual-radius)
-                 (* 2 actual-radius) (* 2 actual-radius))))
+  (ci/draw-handle! gc x y (if hover? (+ radius 2) radius) (when hover? (cc/color color 0.3))
+                   (cc/color color (if is-corner? 0.8 1.0)) cc/ve-handle-ring (if is-corner? 2.0 1.5)))
 
 (defn- draw-control-points
   "Draw all control points."
@@ -172,18 +151,13 @@
 (defn- find-closest-point
   "Find the closest control point to mouse coordinates within threshold."
   [mx my control-points width height padding threshold]
-  (when (seq control-points)
-    (let [results
-          (for [[idx [x y]] (map-indexed vector control-points)]
-            (let [[cx cy] (point-to-canvas [x y] width height padding)
-                  dist (Math/sqrt (+ (Math/pow (- mx cx) 2)
-                                     (Math/pow (- my cy) 2)))]
-              {:idx idx :dist dist}))]
-      (->> results
-           (filter #(< (:dist %) threshold))
-           (sort-by :dist)
-           first
-           :idx))))
+  (ci/nearest-within threshold
+                     (fn [idx]
+                       (let [[x y] (nth control-points idx)
+                             [cx cy] (point-to-canvas [x y] width height padding)]
+                         (Math/sqrt (+ (Math/pow (- mx cx) 2)
+                                       (Math/pow (- my cy) 2)))))
+                     (range (count control-points))))
 
 
 ;; Main Canvas Component
@@ -217,7 +191,7 @@
       (fn [^Canvas canvas points drag-info]
         (let [gc (.getGraphicsContext2D canvas)
               hover-idx (:hover-id drag-info)]
-          (draw-background gc width height)
+          (ci/draw-background! gc width height cc/ve-bg)
           (draw-grid gc width height padding)
           (draw-diagonal gc width height padding)
           (draw-axis-labels gc width height padding)

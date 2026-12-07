@@ -50,12 +50,6 @@
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the canvas background."
-  [^GraphicsContext gc ^double width ^double height]
-  (.setFill gc cc/kf-bg)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-timeline-bar
   "Draw the timeline bar background and border."
   [^GraphicsContext gc ^double width ^double height]
@@ -208,16 +202,9 @@
   (let [marker-y (+ padding-top 9)]
     (when (and (seq keyframes)
                (< (Math/abs (- my marker-y)) threshold))
-      (let [results
-            (for [[idx kf] (map-indexed vector keyframes)]
-              (let [kf-x (position-to-x (:position kf) width)
-                    dist (Math/abs (- mx kf-x))]
-                {:idx idx :dist dist}))]
-        (->> results
-             (filter #(< (:dist %) threshold))
-             (sort-by :dist)
-             first
-             :idx)))))
+      (ci/nearest-within threshold
+                         (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
+                         (range (count keyframes))))))
 
 (defn- find-keyframe-segment
   "Find the keyframe segment that contains the mouse x coordinate."
@@ -268,7 +255,7 @@
     (fn [^Canvas canvas keyframes drag-info]
       (let [gc (.getGraphicsContext2D canvas)
             hover-idx (:hover-id drag-info)]
-        (draw-background gc width height)
+        (ci/draw-background! gc width height cc/kf-bg)
         (draw-timeline-bar gc width height)
         (when (= param-type :zone-group-id)
           (draw-step-segments gc (u/->map width keyframes selected-idx param-key zone-groups)))

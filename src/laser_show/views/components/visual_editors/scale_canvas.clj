@@ -90,12 +90,6 @@
 ;; Drawing Functions
 
 
-(defn- draw-background
-  "Draw the dark background."
-  [^GraphicsContext gc width height]
-  (.setFill gc cc/ve-bg)
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-grid
   "Draw grid lines on the canvas."
   [^GraphicsContext gc width height cx cy]
@@ -170,18 +164,8 @@
                      :x "#4CAF50"     ; Green for X-only
                      :y "#2196F3"     ; Blue for Y-only
                      :both "#FFC107")] ; Yellow for both
-    ;; Outer glow when hovering
-    (when (or is-hover? is-dragging?)
-      (.setFill gc (cc/color base-color 0.3))
-      (.fillOval gc (- x radius 3) (- y radius 3)
-                 (* 2 (+ radius 3)) (* 2 (+ radius 3))))
-    ;; Handle fill
-    (.setFill gc (cc/color base-color (if is-dragging? 1.0 0.9)))
-    (.fillOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))
-    ;; Handle border
-    (.setStroke gc cc/ve-handle-ring)
-    (.setLineWidth gc 1.5)
-    (.strokeOval gc (- x radius) (- y radius) (* 2 radius) (* 2 radius))))
+    (ci/draw-handle! gc x y radius (when (or is-hover? is-dragging?) (cc/color base-color 0.3))
+                     (cc/color base-color (if is-dragging? 1.0 0.9)) cc/ve-handle-ring 1.5)))
 
 (defn- draw-handles
   "Draw all 8 handles."
@@ -197,18 +181,13 @@
 (defn- find-closest-handle
   "Find the closest handle to mouse position within threshold."
   [mx my handle-positions threshold]
-  (->> handle-defs
-       (map (fn [{:keys [id]}]
-              (when-let [{:keys [x y]} (get handle-positions id)]
-                (let [dx (- mx x)
-                      dy (- my y)
-                      dist (Math/sqrt (+ (* dx dx) (* dy dy)))]
-                  {:id id :dist dist}))))
-       (filter some?)
-       (filter #(< (:dist %) threshold))
-       (sort-by :dist)
-       first
-       :id))
+  (:id (ci/nearest-within threshold
+                          (fn [{:keys [id]}]
+                            (when-let [{:keys [x y]} (get handle-positions id)]
+                              (let [dx (- mx x)
+                                    dy (- my y)]
+                                (Math/sqrt (+ (* dx dx) (* dy dy))))))
+                          handle-defs)))
 
 
 ;; Scale Calculation from Drag
@@ -286,7 +265,7 @@
               x-half (scale-to-canvas x base-size max-size)
               y-half (scale-to-canvas y base-size max-size)
               handle-positions (calculate-handle-positions x y cx cy base-size max-size)]
-          (draw-background gc width height)
+          (ci/draw-background! gc width height cc/ve-bg)
           (draw-grid gc width height cx cy)
           (draw-axes gc width height cx cy)
           (draw-rectangle gc cx cy x-half y-half x y)
