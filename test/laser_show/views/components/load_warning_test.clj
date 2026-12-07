@@ -87,4 +87,17 @@
 (deftest kpps-text-test
   (is (= "25" (#'lw/kpps 25000)))
   (is (= "27.5" (#'lw/kpps 27500)))
-  (is (= "Infinity" (#'lw/kpps ##Inf)) "a scan rate a long can't hold reads as a fraction, no throw"))
+  (is (= "?" (#'lw/kpps ##Inf)) "a scan rate that isn't finite is unknown, no throw")
+  (is (= "1.0E22" (#'lw/kpps 1e25)) "one a long can't hold reads as a fraction"))
+
+(deftest a-number-the-status-left-out-reads-as-a-question-mark-test
+  (testing "fit-guard/whole and tens give nil for a nil, NaN or infinite count: ? in its place, no throw"
+    (is (= "?" (lw/grouped nil)))
+    (is (= "?" (lw/grouped ##NaN)))
+    (is (= "? points a frame. ? fit 20 fps at ? pts/s"
+           (lw/meter-tooltip (load :points-in nil :budget nil :scan-rate nil))))
+    (is (= "⚠ ~? points: about 12 fps on Laser C (? kpps). Most points: Circle (?). Simplify it, or lower Laser C's minimum."
+           (lw/cue-line-text {:laser "Laser C" :points nil :fps 12 :min-fps 20 :scan-rate nil
+                              :item {:id :x :points nil} :item-name "Circle"})))
+    (is (= "Too heavy for Laser C: about 14 fps (minimum 20)\nLaser C's Decimate keeps ~? points: set its scan rate to 12 kpps, or lower Laser C's minimum."
+           (lw/cue-warning-text {:laser "Laser C" :points nil :fps 14 :min-fps 20 :scan-rate nil :decimate {:kpps 12}})))))
