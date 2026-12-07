@@ -418,7 +418,8 @@
 (defn start!
   "Start the clock thread, with show time reset (a stopped app keeps no
    positions) and the runs' output errors forgotten with it. Does nothing
-   if it is running."
+   if it is running. It doesn't wait for a tick the last stop! left running
+   (and warned of): that tick can overlap the new clock's first."
   []
   (locking lock
     (when-not @!loop
@@ -432,14 +433,37 @@
         (.start thread)
         (log/info "Show clock started at" TICK_HZ "ticks a second")))))
 
+(def ^:private stop-wait-ms 1000)
+
+(defn- join-within
+  "Wait up to ms for thread to end, whatever this thread's interrupt
+   status: an interrupt before or during the wait doesn't cut it short, as
+   stop! must know whether the last tick ended, and is set again after it."
+  [^Thread thread ms]
+  (let [deadline (+ (System/nanoTime) (* 1000000 (long ms)))]
+    (loop [interrupted? (Thread/interrupted)]
+      (let [left-ms (quot (- deadline (System/nanoTime)) 1000000)]
+        (if (and (pos? left-ms) (.isAlive thread))
+          (recur (boolean (or (try (.join thread (long left-ms)) false
+                                   (catch InterruptedException _ true))
+                              interrupted?)))
+          (when interrupted?
+            (.interrupt (Thread/currentThread))))))))
+
 (defn stop!
-  "Stop the clock thread and wait (up to 1 s) for its last tick. Does nothing
+  "Stop the clock thread and wait (up to 1 s) for its last tick, even on an
+   interrupted thread, whose flag is set again when it returns. A tick still
+   running after that is warned of and left to end by itself; the clock
+   counts as stopped either way, so start! can start it again. Does nothing
    if it isn't running."
   []
   (locking lock
     (when-let [{:keys [^Thread thread running?]} @!loop]
       (reset! running? false)
       (show-time/set-clock-running! false)
-      (.join thread 1000)
+      (join-within thread stop-wait-ms)
       (reset! !loop nil)
-      (log/info "Show clock stopped"))))
+      (if (.isAlive thread)
+        (log/warn "Show clock's last tick is still running after" stop-wait-ms
+                  "ms; leaving it to end by itself")
+        (log/info "Show clock stopped")))))
