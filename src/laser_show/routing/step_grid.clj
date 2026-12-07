@@ -14,6 +14,7 @@
    A grid is found by its pattern's id (locate-pattern), wherever the
    pattern is now among its cell's: never by the place it had."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]))
 
@@ -180,8 +181,7 @@
       (let [j (max 0 (min (dec (count rs)) (+ i (long delta))))]
         (if (= i j)
           params
-          (let [others (into (subvec rs 0 i) (subvec rs (inc i)))]
-            (normalize (assoc params :zones (into (conj (subvec others 0 j) ref) (subvec others j))))))))))
+          (normalize (assoc params :zones (u/insert-at (u/remove-at rs i) j ref))))))))
 
 (defn fill-row
   "ref's row lit on every every-th step from the first (every 1, 2 or 4:
