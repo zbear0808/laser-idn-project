@@ -63,6 +63,8 @@ Open `.jfr` files with [JDK Mission Control](https://jdk.java.net/jmc/).
 2. Use async-profiler to find hot code: `(prof/profile-for 30)`, then open the flamegraph
 3. Or use JFR for timeline correlation with GC/JIT events
 
+Before changing per-frame code, read the `clojure-practice` skill's "Code on the frame path" (`.agents/skills/clojure-practice/SKILL.md`): count bytes with the scorecard first, then time.
+
 ## Output Locations
 
 - Flamegraphs: `./profiling-results/clj-async-profiler/results/`
