@@ -15,7 +15,6 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
-            [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
@@ -34,6 +33,7 @@
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
             [laser-show.views.components.visual-editors.timeline.device-chain :as device-chain]
+            [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
             [laser-show.views.components.visual-editors.timeline.header :as header]
@@ -43,7 +43,6 @@
            [javafx.scene.control Label]
            [javafx.scene.input DragEvent KeyCode MouseButton MouseEvent ScrollEvent]
            [javafx.scene.layout HBox Region]
-           [javafx.scene.paint Color]
            [javafx.scene.text TextAlignment]))
 
 
@@ -57,17 +56,6 @@
 ;; Drawing helpers
 ;; ============================================================
 
-
-(defn- crisp
-  "Pixel-snap a coordinate so 1 px lines are sharp."
-  ^double [x]
-  (+ (Math/floor (double x)) 0.5))
-
-(defn- clip-label [clip]
-  (or (:name clip)
-      (:name (presets/presets-by-id (:preset-id clip)))
-      (some-> (:preset-id clip) name)
-      ""))
 
 (defn- bar-beat-sub
   "Musical position readout \"bar.beat.sixteenth\" (1-based, 4/4)."
@@ -120,133 +108,7 @@
     (doseq [{:keys [x kind]} ticks
             :when (and (<= 0 x width) (or (not= kind :sub) sub-wide?))]
       (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
-      (.strokeLine gc (crisp x) ruler-h (crisp x) height))))
-
-(defn- draw-hatch!
-  "45° hatch over [x y w h] (overlapping clip spans)."
-  [^GraphicsContext gc x y w h]
-  (.save gc)
-  (.beginPath gc)
-  (.rect gc x y w h)
-  (.clip gc)
-  (.setStroke gc cc/tl-hatch)
-  (.setLineWidth gc 1.0)
-  (loop [i (- (double x) (double h))]
-    (when (< i (+ x w))
-      (.strokeLine gc i (+ y h) (+ i h) y)
-      (recur (+ i 6.0))))
-  (.restore gc))
-
-(defn- draw-outline!
-  [^GraphicsContext gc x y w h {:keys [selected? hover?]}]
-  (cond
-    selected? (do (.setStroke gc cc/tl-selection)
-                  (.setLineWidth gc 2.0)
-                  (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2)))
-    hover? (do (.setStroke gc cc/tl-hover)
-               (.setLineWidth gc 1.0)
-               (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
-
-(defn- draw-clip!
-  "A clip's body, its comp regions (regions, [[a b] …] beats) bright, its
-   name; the part before its origin (a negative offset) hollow, as it
-   draws nothing there; an :automation item's curve over it."
-  [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
-  (let [[x y w h] (layout/clip-rect view r clip)
-        ^Color base (cc/color (or color "#808080"))
-        body (cc/with-alpha base (if dimmed? 0.30 0.75))
-        body (if (:selected? opts) (.brighter body) body)
-        bright (cc/with-alpha base 0.75)
-        top (if dimmed? (cc/with-alpha base 0.45) base)
-        offset (double (or (:timeline/offset clip) 0.0))
-        hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
-    (.setFill gc body)
-    (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)
-    (when (pos? hollow-w)
-      (.setStroke gc top)
-      (.setLineWidth gc 1.0)
-      (.setLineDashes gc (double-array [3.0 3.0]))
-      (.strokeRect gc (crisp x) (crisp y) (dec hollow-w) (dec h))
-      (.setLineDashes gc (double-array 0)))
-    (doseq [[a b] regions
-            :let [x0 (max (double x) (layout/beat->x view a))
-                  x1 (min (+ (double x) (double w)) (layout/beat->x view b))]
-            :when (> x1 x0)]
-      (.setFill gc bright)
-      (.fillRect gc x0 y (- x1 x0) h)
-      (.setFill gc cc/tl-comp-highlight)
-      (.fillRect gc x0 (- (+ y h) 2) (- x1 x0) 2))
-    (.setFill gc top)
-    (.fillRect gc x y w 2)
-    (when (= :automation (:type clip))
-      (let [pts (layout/automation-points view r clip)]
-        (when (seq pts)
-          (.setStroke gc cc/tl-curve)
-          (.setLineWidth gc 1.5)
-          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts)))))
-    (when (> w 24)
-      (.save gc)
-      (.beginPath gc)
-      (.rect gc (+ x 4) y (- w 8) h)
-      (.clip gc)
-      (.setFont gc cc/tl-font-clip)
-      (.setTextAlign gc TextAlignment/LEFT)
-      (.setFill gc (cond
-                     dimmed? cc/tl-text-muted
-                     (< (cc/luminance body) 0.5) cc/tl-text-light
-                     :else cc/tl-text-dark))
-      (.fillText gc (clip-label clip) (+ x 6) (+ y (/ h 2.0) 4))
-      (when-let [n (not-empty (:effects clip))]
-        (.setFont gc cc/tl-font-small)
-        (.setTextAlign gc TextAlignment/RIGHT)
-        (.fillText gc (str "fx " (count n)) (+ x w -6) (+ y (/ h 2.0) 4)))
-      (.restore gc))
-    ;; A recorded clip that can reach the audience now (Q-R9): a red
-    ;; corner, whatever else marks it
-    (when audience?
-      (.setFill gc cc/tl-record-mark)
-      (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
-    (draw-outline! gc x y w h opts)))
-
-(defn- draw-mark!
-  "A press: a tick at its start."
-  [^GraphicsContext gc view r item {:keys [dimmed? color] :as opts}]
-  (let [[x y w h] (layout/mark-rect view r item)]
-    (.setFill gc (cc/with-alpha (if color (cc/color color) cc/tl-text-muted) (if dimmed? 0.45 1.0)))
-    (.fillRect gc x y w h)
-    (.setFill gc cc/tl-mark)
-    (.fillRect gc (+ x (/ (double w) 2.0) -0.5) y 1.0 h)
-    (draw-outline! gc x y w h opts)))
-
-(defn- draw-blackout!
-  "A recorded BLACKOUT: a dark band over its window."
-  [^GraphicsContext gc view r item opts]
-  (let [[x y w h] (layout/clip-rect view r item)]
-    (.setFill gc cc/tl-blackout)
-    (.fillRect gc x y w h)
-    (.setStroke gc cc/tl-mark)
-    (.setLineWidth gc 1.0)
-    (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))
-    (draw-outline! gc x y w h opts)))
-
-(defn- draw-overlaps!
-  "Hatch spans where clips on the same track row overlap (they all play).
-   A press sits on the clip it started, a curve or a blackout over the
-   light: their overlaps aren't two clips playing at once."
-  [^GraphicsContext gc view r clips]
-  (let [clips (remove #(contains? takes/no-own-light-types (:type %)) clips)
-        spans (->> clips
-                   (keep (fn [c] (when-let [e (model/clip-end c)] [(double (model/clip-start c)) e])))
-                   (sort-by first)
-                   vec)
-        [_ y _ h] (when (seq clips) (layout/clip-rect view r (first clips)))]
-    (doseq [i (range (count spans))
-            j (range (inc i) (count spans))
-            :let [[s1 e1] (spans i) [s2 e2] (spans j)
-                  s (max s1 s2) e (min e1 e2)]
-            :when (< s e)]
-      (let [x0 (layout/beat->x view s) x1 (layout/beat->x view e)]
-        (draw-hatch! gc x0 y (- x1 x0) h)))))
+      (.strokeLine gc (draw/crisp x) ruler-h (draw/crisp x) height))))
 
 (defn- range-row?
   "Is sel ({:track-id :take-id :start :end}, a range) on row r: a track
@@ -268,8 +130,8 @@
     (.fillRect gc x0 y (- x1 x0) (:h r))
     (.setStroke gc cc/tl-marquee-stroke)
     (.setLineWidth gc 1.0)
-    (.strokeLine gc (crisp x0) y (crisp x0) (+ y (:h r)))
-    (.strokeLine gc (crisp x1) y (crisp x1) (+ y (:h r)))))
+    (.strokeLine gc (draw/crisp x0) y (draw/crisp x0) (+ y (:h r)))
+    (.strokeLine gc (draw/crisp x1) y (draw/crisp x1) (+ y (:h r)))))
 
 (defonce ^:private comp-regions-cache
   ;; [items track-ids regions]: the last show drawn, so a redraw that
@@ -304,10 +166,8 @@
             :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
       (if (= :folder (:kind r))
         ;; Summary bars: every descendant clip in its track's colour
-        (doseq [c (:summary-clips r) :when (visible? c)
-                :let [[x cy w h] (layout/clip-rect view r c)]]
-          (.setFill gc (cc/color (get colors (:track-id c) "#808080") 0.45))
-          (.fillRect gc x cy w h))
+        (doseq [c (:summary-clips r) :when (visible? c)]
+          (draw/draw-summary-bar! gc view r c (draw/summary-color (get colors (:track-id c)))))
         (let [lane? (= :take (:kind r))
               track-id (if lane? (:track-id r) (:id r))
               auditioned (get audition track-id)
@@ -324,10 +184,10 @@
                               :audience? (contains? audience-ids (:id c))
                               :regions lane-regions}]]
             (case (:type c)
-              :press (draw-mark! gc view r c opts)
-              :blackout (draw-blackout! gc view r c opts)
-              (draw-clip! gc view r c opts)))
-          (draw-overlaps! gc view r (filter visible? (:clips r)))
+              :press (draw/draw-mark! gc view r c opts)
+              :blackout (draw/draw-blackout! gc view r c opts)
+              (draw/draw-clip! gc view r c opts)))
+          (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
           (when (range-row? sel-range r)
             (draw-range! gc view r sel-range)))))
     (.restore gc)))
@@ -341,7 +201,7 @@
     (doseq [{:keys [x kind label]} ticks :when (<= -40 x width)]
       (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
       (let [tick (case kind :bar (- ruler-h 4) :beat 8 4)]
-        (.strokeLine gc (crisp x) (- band-y tick) (crisp x) band-y))
+        (.strokeLine gc (draw/crisp x) (- band-y tick) (draw/crisp x) band-y))
       (when label
         (.setTextAlign gc TextAlignment/LEFT)
         (if (= kind :bar)
@@ -371,9 +231,9 @@
         (when (>= x 0)
           (.setStroke gc cc/tl-end-marker)
           (.setLineWidth gc 1.0)
-          (.strokeLine gc (crisp x) 0 (crisp x) height)
+          (.strokeLine gc (draw/crisp x) 0 (draw/crisp x) height)
           (.setFill gc cc/tl-end-marker)
-          (.fillRect gc (- (crisp x) 3) 4 6 14))))))
+          (.fillRect gc (- (draw/crisp x) 3) 4 6 14))))))
 
 (defn- draw-empty-state! [^GraphicsContext gc {:keys [rows view cue cursor-beat]} width height]
   (.setFont gc cc/tl-font-hint)
@@ -413,7 +273,7 @@
           (.setLineWidth gc 2.0)
           (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2))))
       (when-let [{:keys [row-id start length]} (:ghost preview)]
-        (let [x (crisp (layout/beat->x view start))]
+        (let [x (draw/crisp (layout/beat->x view start))]
           (.setStroke gc cc/tl-snap-guide)
           (.setLineWidth gc 1.0)
           (.strokeLine gc x ruler-h x height)
@@ -424,7 +284,7 @@
               (.fillRect gc cx cy cw ch)
               (.setStroke gc (cc/color hex))
               (.setLineDashes gc (double-array [4.0 3.0]))
-              (.strokeRect gc (crisp cx) (crisp cy) (dec cw) (dec ch))))))
+              (.strokeRect gc (draw/crisp cx) (draw/crisp cy) (dec cw) (dec ch))))))
       (.restore gc))))
 
 (defn- render-lanes!
@@ -445,7 +305,7 @@
     (draw-empty-state! gc value width height)
     (draw-ruler! gc value ticks width)
     (when-let [b (:scrub-beat value)]
-      (let [x (crisp (layout/beat->x (:view value) b))]
+      (let [x (draw/crisp (layout/beat->x (:view value) b))]
         (.setStroke gc cc/tl-cursor)
         (.setLineWidth gc 1.0)
         (.strokeLine gc x 0 x height)))
@@ -454,7 +314,7 @@
       (.fillRect gc x y w h)
       (.setStroke gc cc/tl-marquee-stroke)
       (.setLineWidth gc 1.0)
-      (.strokeRect gc (crisp x) (crisp y) w h))))
+      (.strokeRect gc (draw/crisp x) (draw/crisp y) w h))))
 
 
 ;; ============================================================
@@ -735,7 +595,7 @@
         height (.getHeight canvas)
         ruler-h (:ruler-h m)]
     (.clearRect gc 0 0 width height)
-    (let [x (crisp (layout/beat->x view (or cursor-beat 0.0)))]
+    (let [x (draw/crisp (layout/beat->x view (or cursor-beat 0.0)))]
       (when (<= 0 x width)
         (.save gc)
         (.setStroke gc cc/tl-cursor)
@@ -833,22 +693,25 @@
 
 (defn- count-in-text
   "Record's count-in as negative bars (recording/count-in-label), from the
-   tick's beats, while the tick's recording session counts in for show-id;
-   else nil."
-  [snapshot show-id]
-  (let [{:keys [state count-in-at key global-beats]} (:recording snapshot)]
-    (when (and (= :count-in state) (number? count-in-at) (number? global-beats) (= key (shows/play-key show-id)))
-      (recording/count-in-label (- (double count-in-at) (double global-beats))))))
+   tick's beats, while the tick names app state's session (session-id) and
+   it counts in for show-id (recording/counting-in?, as the ● and ● REC
+   read it); else nil."
+  [snapshot show-id session-id count-in-at]
+  (let [{:keys [session key global-beats] :as rec} (:recording snapshot)
+        at (:count-in-at rec)]
+    (when (and (some? session-id) (= session-id session) (= key (shows/play-key show-id))
+               (recording/counting-in? snapshot session-id count-in-at) (number? at) (number? global-beats))
+      (recording/count-in-label (- (double at) (double global-beats))))))
 
 (defn- redraw-readout!
   "The readout's labels from the show clock's tick (clock-view): the
    playhead's position while the tick has one for the cue, else the
    cursor's, which is also what cljfx renders; Record's count-in as
    negative bars while it counts in."
-  [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm]}]
+  [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm session-id count-in-at]}]
   (let [pos (or (show-time/cue-beats snapshot (shows/play-key show-id)) cursor-beat 0.0)
         [bbs timecode] (readout-texts cue pos global-bpm)
-        bbs (or (count-in-text snapshot show-id) bbs)
+        bbs (or (count-in-text snapshot show-id session-id count-in-at) bbs)
         children (.getChildren box)
         ^Label bbs-label (.get children 0)
         ^Label tc-label (.get children 1)]
@@ -859,17 +722,20 @@
 
 (defn- readout
   "Position readout: bar.beat.sub and show timecode, from the playhead while
-   playing, else the cursor. It follows the show clock's newest tick itself,
-   so playback changes two labels, not the toolbar."
-  [{:keys [show-id cue cursor-beat global-bpm]}]
+   playing, else the cursor, and Record's count-in while the session counts
+   in. It follows the show clock's newest tick itself, so playback changes
+   two labels, not the toolbar."
+  [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue (or cursor-beat 0.0) global-bpm)
-        approx? (nil? (:timeline/tempo-bpm cue))]
+        approx? (nil? (:timeline/tempo-bpm cue))
+        {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-readout!
      :desc {:fx/type :h-box
             :alignment :center-left
             :spacing 6
-            :user-data {:show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
+            :user-data {:show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm
+                        :session-id session-id :count-in-at count-in-at}
             :children [{:fx/type :label
                         :id "timeline-readout"
                         :style-class "tl-readout"

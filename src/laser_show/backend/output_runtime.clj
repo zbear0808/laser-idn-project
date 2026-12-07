@@ -25,11 +25,12 @@
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as engine]
+            [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
-            ThreadFactory TimeUnit]))
+            TimeUnit]))
 
 (def ^:const STATUS_INTERVAL_MS 250)
 
@@ -362,23 +363,17 @@
 
 ;; Commands
 
-(defn- daemon-factory [thread-name]
-  (reify ThreadFactory
-    (newThread [_ r]
-      (doto (Thread. ^Runnable r ^String thread-name)
-        (.setDaemon true)))))
-
 (defn- ensure-started!
   "Start the lifecycle and status threads if the runtime isn't open yet
    (call with lock held). Returns the runtime map."
   []
   (when (= :idle (:state @!runtime))
-    (let [ticker (Executors/newSingleThreadScheduledExecutor (daemon-factory "output-status"))]
+    (let [ticker (Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "output-status"))]
       (.scheduleWithFixedDelay ticker ^Runnable publish-status!
                                STATUS_INTERVAL_MS STATUS_INTERVAL_MS TimeUnit/MILLISECONDS)
       (swap! !runtime assoc
              :state :open
-             :executor (Executors/newSingleThreadExecutor (daemon-factory "output-lifecycle"))
+             :executor (Executors/newSingleThreadExecutor (worker/daemon-factory "output-lifecycle"))
              :ticker ticker)))
   @!runtime)
 

@@ -302,16 +302,19 @@
   (boolean (some seq (vals (fx/sub-val context get-in [:playback :automation])))))
 
 (defn recording-status
-  "The recording session for the Record button, ● REC and the readout:
-   {:state :count-in|:recording|:stopping :show-id :name}, or nil. The
-   show clock's finer state (:waiting, the count-in's end) is in its
-   snapshot (show-time's :recording), which the overlay reads itself."
+  "The recording session for the Record button, ● REC, the readout and
+   the track headers: {:state :recording|:stopping :session-id :show-id :name
+   :count-in-at}, or nil. :count-in-at is G, the global beat a session
+   Record started from a stop starts its show on (nil without one), which
+   it keeps after its count-in: whether it counts in now only the show
+   clock's tick can say (show-time's snapshot :recording :state;
+   recording/counting-in? reads it), as it does the session's :waiting."
   [context]
-  (when-let [{:keys [show-id stop start]} (fx/sub-val context get-in [:recording :session])]
-    {:state (cond stop :stopping
-                  (:at-global-beat start) :count-in
-                  :else :recording)
+  (when-let [{:keys [id show-id stop start]} (fx/sub-val context get-in [:recording :session])]
+    {:state (if stop :stopping :recording)
+     :session-id id
      :show-id show-id
+     :count-in-at (:at-global-beat start)
      :name (shows/title (fx/sub-val context get-in [:chains :shows show-id]))}))
 
 (defn armed-tracks
