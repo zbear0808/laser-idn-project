@@ -94,12 +94,12 @@
         :last-selected-id item-id}
 
        (:shift :ctrl-shift)
-       (let [^java.util.List all-ids (if (and (coll? items-or-ids) (not-any? map? items-or-ids))
-                                       (vec items-or-ids)
-                                       (chains/collect-all-ids items-or-ids))
+       (let [all-ids (if (and (coll? items-or-ids) (not-any? map? items-or-ids))
+                       (vec items-or-ids)
+                       (chains/collect-all-ids items-or-ids))
              anchor-id (or last-selected-id item-id)
-             anchor-idx (.indexOf all-ids anchor-id)
-             target-idx (.indexOf all-ids item-id)
+             anchor-idx (.indexOf ^java.util.List all-ids anchor-id)
+             target-idx (.indexOf ^java.util.List all-ids item-id)
              valid-anchor? (>= anchor-idx 0)
              valid-target? (>= target-idx 0)
              range-ids (if (and valid-anchor? valid-target?)
