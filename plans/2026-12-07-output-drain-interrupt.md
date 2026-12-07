@@ -1,6 +1,6 @@
 # drain! on an interrupted thread still closes every engine
 
-**Status:** In progress (lane `interrupts/output-runtime`; built, awaiting the integrator's 200-seed sweep)   **Last verified against:** 961dcba0
+**Status:** In progress (lane `interrupts/output-runtime`; built in 99329b16, awaiting the integrator's 200-seed sweep)   **Last verified against:** 961dcba0
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 Tier 2 (the engine lifecycle: stop). **Owner question:** must files, add-ons or bridges made before this change still work? It doesn't apply: no saved file, add-on API, driver contract (C-1…C-11) or wire format changes.
