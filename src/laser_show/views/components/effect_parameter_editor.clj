@@ -30,6 +30,7 @@
     :dialog-data dialog-data}"
   (:require
 
+   [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
    [laser-show.views.components.effect-param-ui :as effect-param-ui]
    [laser-show.views.components.transform-advanced :as transform-advanced]))
@@ -46,7 +47,7 @@
    returns (concat item-path [:effects] effect-path)"
   [domain item-path effect-path]
   (if (#{:cue-chains :timeline-items :timeline-tracks} domain)
-    (vec (concat item-path [:effects] effect-path))
+    (u/concatv item-path [:effects] effect-path)
     (vec effect-path)))
 
 

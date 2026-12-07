@@ -7,7 +7,8 @@
    driver map, which has the same :capabilities. So the routing can
    require it without loading the drivers, which output.driver registers
    when it loads (04 #3)."
-  (:require [laser-show.idn.stream :as stream]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.idn.stream :as stream]))
 
 (defn- bound
   "A :capabilities :scan-rate bound as a whole number, truncated as
@@ -16,7 +17,7 @@
    range; nil unless it is a finite number: it then counts for nothing
    (lane B review fix 1)."
   [b]
-  (when (and (number? b) (Double/isFinite (double b)))
+  (when-let [b (cue-timing/finite b)]
     (long (Math/min (double stream/MAX_SCAN_RATE) (Math/max (double stream/MIN_SCAN_RATE) (double b))))))
 
 (defn- range-of

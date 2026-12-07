@@ -36,28 +36,9 @@
    Rewrites keep the identity of everything they don't change, so a state
    where nothing names the old id comes back identical?."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]))
 
-
-;; Identity-keeping updates
-
-
-(defn- mapv-same
-  "mapv f over v, but v itself when f changes no element."
-  [f v]
-  (if (empty? v)
-    v
-    (let [v' (mapv f v)]
-      (if (every? true? (map identical? v v')) v v'))))
-
-(defn- update-same
-  "update m k f when m has k, keeping m when f returns the identical value."
-  [m k f]
-  (if (contains? m k)
-    (let [old (get m k)
-          new (f old)]
-      (if (identical? old new) m (assoc m k new)))
-    m))
 
 
 ;; One reference
@@ -108,10 +89,10 @@
   [node smap]
   (-> node
       (rewrite-target-key :target smap)
-      (update-same :items #(rewrite-nodes % smap))))
+      (u/update-same :items #(rewrite-nodes % smap))))
 
 (defn- rewrite-nodes [nodes smap]
-  (mapv-same #(rewrite-node % smap) nodes))
+  (u/mapv-same #(rewrite-node % smap) nodes))
 
 (defn- node-refs [node]
   (concat (targets/target-refs (:target node))
@@ -202,7 +183,7 @@
   [coll xs]
   (if (vector? coll) (vec xs) (apply list xs)))
 
-(defn- same-or
+(defn- same-elements-or
   "coll when xs holds the same elements in the same order, else xs in
    coll's form."
   [coll xs]
@@ -224,7 +205,7 @@
    its refs."
   [xs replacements]
   (if (some #(moves? replacements %) xs)
-    (same-or xs (each-ref-once (remove #{::cleared} (map #(re-pointed replacements %) xs))))
+    (same-elements-or xs (each-ref-once (remove #{::cleared} (map #(re-pointed replacements %) xs))))
     xs))
 
 (defn- rewrite-params
@@ -240,9 +221,9 @@
         step' (fn [step]
                 (if (sequential? step)
                   (let [s (re-pointed-seq step replacements)]
-                    (if rank (same-or step (sort-by #(get rank % Long/MAX_VALUE) s)) s))
+                    (if rank (same-elements-or step (sort-by #(get rank % Long/MAX_VALUE) s)) s))
                   step))
-        steps' (if (sequential? steps) (same-or steps (map step' steps)) steps)
+        steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)
         from' (re-pointed replacements from)]
     (cond-> params
       (not (identical? zones zones')) (assoc :zones zones')
@@ -358,25 +339,17 @@
 (defn- rewrite-cue [cue smap]
   (-> cue
       (rewrite-target-key :target smap)
-      (update-same :items #(rewrite-nodes % smap))
-      (update-same :tracks #(rewrite-nodes % smap))
-      (update-same :zone-patterns #(map-pattern-refs % smap))))
+      (u/update-same :items #(rewrite-nodes % smap))
+      (u/update-same :tracks #(rewrite-nodes % smap))
+      (u/update-same :zone-patterns #(map-pattern-refs % smap))))
 
 
 ;; The places
 
 
-(defn- update-vals-same
-  "m with f applied to each value, m itself when nothing changes."
-  [m f]
-  (reduce-kv (fn [acc k v]
-               (let [v' (f v)]
-                 (if (identical? v v') acc (assoc acc k v'))))
-             m m))
-
 (defn- update-in-same [m path f]
   (if (seq path)
-    (update-same m (first path) #(update-in-same % (rest path) f))
+    (u/update-same m (first path) #(update-in-same % (rest path) f))
     (f m)))
 
 (def ref-places
@@ -388,40 +361,40 @@
   [{:kind :cue-chains
     :replace (fn [state smap]
                (update-in-same state [:chains :cue-chains]
-                               #(update-vals-same % (fn [cue] (when cue (rewrite-cue cue smap))))))}
+                               #(u/update-vals-same % (fn [cue] (when cue (rewrite-cue cue smap))))))}
    {:kind :shows
     :replace (fn [state smap]
                (update-in-same state [:chains :shows]
-                               #(update-vals-same % (fn [show] (when show (rewrite-cue show smap))))))}
+                               #(u/update-vals-same % (fn [show] (when show (rewrite-cue show smap))))))}
    {:kind :effect-chains
     :replace (fn [state smap]
                (update-in-same state [:chains :effect-chains]
-                               #(update-vals-same % (fn [cell] (if (map? cell) (update-same cell :items (fn [items] (map-pattern-refs items smap))) cell)))))}
+                               #(u/update-vals-same % (fn [cell] (if (map? cell) (u/update-same cell :items (fn [items] (map-pattern-refs items smap))) cell)))))}
    {:kind :preview-cells
     :replace (fn [state smap]
                (update-in-same state [:config :preview :grid-cells]
                                (fn [cells]
-                                 (mapv-same (fn [cell]
+                                 (u/mapv-same (fn [cell]
                                               (let [[found? new] (replaced smap (get cell :target))]
                                                 (if (and found? (contains? cell :target)) (assoc cell :target new) cell)))
                                             cells))))}
    {:kind :column-targets
     :replace (fn [state smap]
                (update-in-same state [:grid]
-                               #(if (map? %) (update-same % :column-targets (fn [cols] (reduce-kv (fn [acc col _] (rewrite-target-key acc col smap)) cols cols))) %)))}
+                               #(if (map? %) (u/update-same % :column-targets (fn [cols] (reduce-kv (fn [acc col _] (rewrite-target-key acc col smap)) cols cols))) %)))}
    {:kind :default-target
     :replace (fn [state smap]
                (update-in-same state [:config]
-                               #(if (map? %) (update-same % :default-target (fn [t] (rewrite-target t smap))) %)))}
+                               #(if (map? %) (u/update-same % :default-target (fn [t] (rewrite-target t smap))) %)))}
    {:kind :zone-maps
     :replace (fn [state smap]
-               (update-same state :zone-maps
-                            #(update-vals-same % (fn [m]
+               (u/update-same state :zone-maps
+                            #(u/update-vals-same % (fn [m]
                                                    (if (map? m)
                                                      (-> m
-                                                         (update-same :lanes (fn [lanes] (mapv-same (fn [lane] (rewrite-target lane smap)) lanes)))
-                                                         (update-same :overrides (fn [o] (reduce-kv (fn [acc zone _] (rewrite-target-key acc zone smap)) o o)))
-                                                         (update-same :past-lanes (fn [ref] (rewrite-target ref smap))))
+                                                         (u/update-same :lanes (fn [lanes] (u/mapv-same (fn [lane] (rewrite-target lane smap)) lanes)))
+                                                         (u/update-same :overrides (fn [o] (reduce-kv (fn [acc zone _] (rewrite-target-key acc zone smap)) o o)))
+                                                         (u/update-same :past-lanes (fn [ref] (rewrite-target ref smap))))
                                                      m)))))}])
 
 (defn replace-refs

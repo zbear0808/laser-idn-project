@@ -548,3 +548,40 @@
         "a closed editor")
     (is (nil? (shows/audition-at (assoc-in state [:ui :timeline-editor u1 :audition] {}) (shows/play-key u1))) "no audition")
     (is (nil? (shows/audition-at state [0 0])) "a grid cell")))
+
+(deftest show-at-reads-a-show-by-id-test
+  (let [id (random-uuid)
+        state (assoc-in {} (shows/show-path id) {:name "Friday"})]
+    (is (= {:name "Friday"} (shows/show-at state id)))
+    (is (nil? (shows/show-at state (random-uuid))))
+    (is (nil? (shows/show-at state nil)))))
+
+(deftest tc-start-reads-a-finite-start-or-none-test
+  (is (= 3600.0 (shows/tc-start {:timeline/tc-start 3600.0})))
+  (is (= 12.0 (shows/tc-start {:timeline/tc-start 12})) "a long reads as a double")
+  (is (instance? Double (shows/tc-start {:timeline/tc-start 12})))
+  (is (= 0.0 (shows/tc-start {})) "no start: 0")
+  (is (= 0.0 (shows/tc-start {:timeline/tc-start nil})) "a nil start: 0")
+  (doseq [bad [##Inf ##-Inf ##NaN "3600"]]
+    (is (nil? (shows/tc-start {:timeline/tc-start bad})) (pr-str bad))))
+
+(deftest length-beats-reads-a-finite-length-or-0-test
+  (is (= 64.0 (shows/length-beats (timed 120.0 64.0 0.0))))
+  (is (= 16.0 (shows/length-beats (timed 120.0 64.0 0.0 :timeline/length 16))))
+  (is (= 0.0 (shows/length-beats (timed 120.0 64.0 0.0 :timeline/length -4.0))) "never below 0")
+  (doseq [bad [##Inf ##-Inf ##NaN "16"]]
+    (is (= 0.0 (shows/length-beats (timed 120.0 64.0 0.0 :timeline/length bad))) (pr-str bad))))
+
+(deftest a-bad-saved-start-or-length-gives-no-range-test
+  (doseq [bad [##Inf ##-Inf ##NaN "3600"]]
+    (testing (str "tc-start " (pr-str bad))
+      (is (nil? (shows/tc-range (timed 120.0 64.0 bad))))
+      (is (= {:tc-start-s nil :tc-end-s nil}
+             (select-keys (first (shows/rows {1 (timed 120.0 64.0 bad)})) [:tc-start-s :tc-end-s]))
+          "the row has no timecode range, start and end alike"))
+    (testing (str ":timeline/length " bad)
+      (is (nil? (shows/tc-range (timed 120.0 64.0 0.0 :timeline/length bad))))
+      (is (= {:seconds 0.0 :approx? false} (shows/duration-s (timed 120.0 64.0 0.0 :timeline/length bad) nil)))
+      (is (= {:reason :empty}
+             (shows/djlink-problem (timed 120.0 64.0 0.0 :timeline/length bad :show/track {:title "A"})))
+          "a CDJ show of no finite length is empty"))))

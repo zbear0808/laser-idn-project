@@ -36,11 +36,11 @@
 
 (defn seek-beat
   "Where a seek of timeline cue to beat lands, or a start there: inside [0,
-   length] (model/effective-length). The show clock ends a timeline at its
+   length] (shows/length-beats). The show clock ends a timeline at its
    end only while it runs, so a paused one seeked past its end waits at its
    end."
   [cue beat]
-  (max 0.0 (min (double (model/effective-length cue)) (double beat))))
+  (max 0.0 (min (shows/length-beats cue) (double beat))))
 
 (defn clip-timing-ctx
   "The cue's timing context made local to a clip: beats and ms count its
@@ -134,10 +134,12 @@
     :else [:other intent]))
 
 (defn chase-beat
-  "Timeline beat for show time `seconds`: beat 0 sits at :timeline/tc-start."
+  "Timeline beat for show time `seconds`: beat 0 sits at shows/tc-start. nil
+   when the cue has no timecode start."
   [cue seconds global-bpm]
-  (tc/seconds->beats (- (double seconds) (double (or (:timeline/tc-start cue) 0.0)))
-                     (cue-bpm cue global-bpm)))
+  (when-let [start (shows/tc-start cue)]
+    (tc/seconds->beats (- (double seconds) (double start))
+                       (cue-bpm cue global-bpm))))
 
 (defn- chase-at
   "pb with the chased cue k active at beat (started there when it isn't
@@ -159,7 +161,7 @@
 (defn- inside?
   "Is beat inside the cue's window, [0, length)?"
   [cue beat]
-  (and (some? beat) (>= (double beat) 0.0) (< (double beat) (double (model/effective-length cue)))))
+  (and (some? beat) (>= (double beat) 0.0) (< (double beat) (shows/length-beats cue))))
 
 (defn apply-chase
   "Set every timeline following MIDI timecode in cues, a {key cue} map (a

@@ -66,6 +66,12 @@
                        {u (dissoc a-show :timeline/tempo-bpm)})
           [r0] (fx/sub-ctx ctx subs/rekordbox-import-rows)]
       (is (= {:text "Needs a BPM." :refused? true} (:sync r0)))))
+  (testing "a BPM or length that isn't finite shows as none"
+    (let [bad-row (fn [track] (assoc (first rows) :track track))
+          ctx (context {:open? true :rows [(bad-row {:title "x" :bpm ##Inf :duration-ms ##Inf})
+                                           (assoc (bad-row {:title "y" :bpm ##NaN :duration-ms ##NaN}) :index 1)]}
+                       {u a-show})]
+      (is (= [[nil nil] [nil nil]] (mapv (juxt :bpm :length) (fx/sub-ctx ctx subs/rekordbox-import-rows))))))
   (testing "follow the CDJs"
     (let [ctx (context {:open? true :rows rows :timecode {:scheme :djlink}} {u a-show})
           [r0] (fx/sub-ctx ctx subs/rekordbox-import-rows)]

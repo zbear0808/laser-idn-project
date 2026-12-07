@@ -102,8 +102,7 @@
    makes both when it renders, so a tick builds no string."
   [^Labeled label snapshot {:keys [session-id count-in-at text count-in-text]}]
   (let [text (if (and count-in-text (recording/counting-in? snapshot session-id count-in-at)) count-in-text text)]
-    (when (not= text (.getText label))
-      (.setText label text))))
+    (clock-view/set-text! label text)))
 
 (defn- rec-label
   "● REC and the show a recording session records (COUNT-IN while it

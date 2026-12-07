@@ -291,3 +291,12 @@
     (is (nil? (sg/locate-pattern [(dissoc q :id)] nil)) "no id finds nothing, not an item without one")
     (is (nil? (sg/locate-pattern [(assoc q :id :q)] :q)) "an id that isn't a UUID")
     (is (nil? (sg/locate-pattern nil p-id)))))
+
+(deftest fit-cursor-keeps-the-cursor-inside-the-grid-test
+  (let [params {:zones [:a :b :c] :steps [[] [] [] []]}]
+    (is (= 4 (sg/length params)) "the fixture's length")
+    (is (= [1 2] (sg/fit-cursor params [1 2])))
+    (is (= [2 3] (sg/fit-cursor params [7 9])))
+    (is (= [0 0] (sg/fit-cursor params [-1 -5])))
+    (is (= [0 0] (sg/fit-cursor params [nil nil])))
+    (is (= [0 0] (sg/fit-cursor {:zones [] :steps []} [3 3])))))

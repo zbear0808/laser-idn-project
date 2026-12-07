@@ -12,16 +12,10 @@
            [javafx.scene Parent]
            [javafx.scene.input KeyCode KeyEvent]))
 
-(defn cell-label
-  "A grid cell's name, as the grid's row letters and column numbers read:
-   \"A1\" for [0 0], \"D8\" for col 7, row 3. A nil col or row counts as 0."
-  [col row]
-  (u/cell-label col row))
-
 (defn default-name
   "A chain's name until it has its own: \"Cell A1\"."
   [col row]
-  (str "Cell " (cell-label col row)))
+  (str "Cell " (u/cell-label col row)))
 
 (defn window-title
   "\"Cue Chain Editor - Intro (Cell A1)\", or \"Cue Chain Editor - Cell A1\"
@@ -138,17 +132,17 @@
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
                        :root content}
                 on-key (assoc :on-key-pressed on-key))]
-    (cond-> {:fx/type :stage
-             :showing (fx/sub-ctx context subs/dialog-open? dialog-id)
-             :title title
-             :modality modality
-             :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
-             :scene (if (= :none modality) (key-triggers/wrap-scene scene claimed-keys) scene)}
-      (some? resizable) (assoc :resizable resizable)
-      width (assoc :width width)
-      height (assoc :height height)
-      min-width (assoc :min-width min-width)
-      min-height (assoc :min-height min-height))))
+    (u/assoc-some {:fx/type :stage
+                   :showing (fx/sub-ctx context subs/dialog-open? dialog-id)
+                   :title title
+                   :modality modality
+                   :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
+                   :scene (if (= :none modality) (key-triggers/wrap-scene scene claimed-keys) scene)}
+                  :resizable resizable
+                  :width width
+                  :height height
+                  :min-width min-width
+                  :min-height min-height)))
 
 
 (defn fit-window-to-content!

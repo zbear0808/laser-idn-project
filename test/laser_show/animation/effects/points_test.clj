@@ -212,6 +212,9 @@
   (is (= 416 (points/chain-budget [(decimate) (scale 0.5) (decimate :fps 60)])) "several: the smallest")
   (is (= [208 33] [(points/chain-budget [(decimate :fps 500)]) (points/chain-budget [(decimate :kpps 0)])])
       "clamped as the effect clamps them: 120 fps, 1 kpps")
+  (doseq [bad [##NaN ##Inf ##-Inf "40" nil]]
+    (is (= 833 (points/chain-budget [(decimate :kpps bad)]) (points/chain-budget [(decimate :fps bad)]))
+        (str (pr-str bad) ": not a finite number, the default")))
   (testing "modulated: at its default"
     (is (= 833 (points/chain-budget [(decimate :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})])))
     (is (= 1333 (points/chain-budget [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))

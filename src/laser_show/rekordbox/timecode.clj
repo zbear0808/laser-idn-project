@@ -16,6 +16,7 @@
    tc-overlap?, timecode-problem), so the import and the Shows tab's TC
    column refuse the same shows."
   (:require [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
@@ -105,7 +106,7 @@
   (:out (reduce (fn [{:keys [kept] :as acc} c]
                   (if (:reason c)
                     (update acc :out conj c)
-                    (if-let [other (first (filter #(shows/tc-overlap? c %) kept))]
+                    (if-let [other (u/seek #(shows/tc-overlap? c %) kept)]
                       (update acc :out conj (assoc c :reason (overlap-reason other fps)))
                       (-> acc (update :kept conj c) (update :out conj c)))))
                 {:kept external :out []}

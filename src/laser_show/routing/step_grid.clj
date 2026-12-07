@@ -14,6 +14,7 @@
    A grid is found by its pattern's id (locate-pattern), wherever the
    pattern is now among its cell's: never by the place it had."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]))
 
@@ -44,6 +45,15 @@
   "How many steps a grid has."
   [params]
   (count (zone-remap/grid-steps params)))
+
+(defn fit-cursor
+  "The cursor [row step] moved inside the grid params is, as longs; a nil
+   row or step is 0."
+  [params [r s]]
+  (let [last-row (max 0 (dec (count (rows params))))
+        last-step (max 0 (dec (long (length params))))]
+    [(max 0 (min last-row (long (or r 0))))
+     (max 0 (min last-step (long (or s 0))))]))
 
 (defn grid?
   "Is params a step grid with steps (a pattern of style Steps that has some)?"
@@ -171,8 +181,7 @@
       (let [j (max 0 (min (dec (count rs)) (+ i (long delta))))]
         (if (= i j)
           params
-          (let [others (into (subvec rs 0 i) (subvec rs (inc i)))]
-            (normalize (assoc params :zones (into (conj (subvec others 0 j) ref) (subvec others j))))))))))
+          (normalize (assoc params :zones (u/insert-at (u/remove-at rs i) j ref))))))))
 
 (defn fill-row
   "ref's row lit on every every-th step from the first (every 1, 2 or 4:

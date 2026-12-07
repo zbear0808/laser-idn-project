@@ -172,3 +172,11 @@
         (is (.isShutdown executor))
         (is (true? (deref interrupted 5000 false)) "the running task is interrupted")
         (is (zero? @warned) "an interrupt isn't a timeout: no warning")))))
+
+(deftest daemon-thread-test
+  (let [ran (promise)
+        t (worker/daemon-thread "helper-reuse-daemon" #(deliver ran true))]
+    (is (.isDaemon t))
+    (is (= "helper-reuse-daemon" (.getName t)))
+    (.start t)
+    (is (true? (deref ran 1000 false)))))

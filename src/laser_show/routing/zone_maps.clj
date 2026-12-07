@@ -20,6 +20,8 @@
    as an event. Every switch lands through commit."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]))
 
@@ -40,7 +42,7 @@
    {:id :map/unison :name "Unison" :lanes [:all] :past-lanes :all :overrides {} :built-in? true}
    {:id :map/each-laser :name "Each laser" :lanes [] :each-laser? true :overrides {} :built-in? true}])
 
-(def ^:private built-in-by-id (into {} (map (juxt :id identity)) built-ins))
+(def ^:private built-in-by-id (u/map-into :id built-ins))
 
 (defn built-in?
   "Is id a built-in map's?"
@@ -131,17 +133,20 @@
   "The global beat a press at beats lands on, or nil for at once: within
    window-s after a beat (or a bar, bar?) it is that one, now; otherwise the
    next one. With no clock (clock? false: the clock thread off, or the
-   transport stopped) or no tempo (bpm not positive), at once. The pads'
-   callers pass ex/bpm, which is always positive, so no tempo comes only
-   from a caller that passes its own bpm."
+   transport stopped), no tempo (bpm not a finite positive number) or no
+   beats (not a finite number), at once. The pads' callers pass ex/bpm,
+   which is always positive, so no tempo comes only from a caller that
+   passes its own bpm."
   [{:keys [beats bpm bar? clock?]}]
-  (when (and clock? (number? bpm) (pos? (double bpm)) (number? beats))
-    (let [unit (double (if bar? beats-per-bar 1))
-          t (/ (double beats) unit)
-          window (/ (* window-s (double bpm)) 60.0 unit)
-          fraction (- t (Math/floor t))]
-      (when (> fraction window)
-        (* unit (Math/ceil t))))))
+  (let [bpm (cue-timing/tempo bpm)
+        beats (cue-timing/finite beats)]
+    (when (and clock? bpm beats)
+      (let [unit (double (if bar? beats-per-bar 1))
+            t (/ (double beats) unit)
+            window (/ (* window-s (double bpm)) 60.0 unit)
+            fraction (- t (Math/floor t))]
+        (when (> fraction window)
+          (* unit (Math/ceil t)))))))
 
 (defn press-beats
   "The beats a press counts from: clock's :beats, backed off to its
@@ -150,7 +155,7 @@
   [{:keys [beats now-ms input-time]} bpm]
   (let [beats (double (or beats 0.0))]
     (if (and (number? input-time) (number? now-ms) (number? bpm))
-      (let [age (max 0.0 (min max-input-age-ms (- (double now-ms) (double input-time))))]
+      (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 (double max-input-age-ms))]
         (- beats (/ (* (double bpm) age) 60000.0)))
       beats)))
 

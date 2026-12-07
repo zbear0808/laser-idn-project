@@ -225,3 +225,8 @@
         (println (format "precise-sleep-ms(10ms) average error: %dμs" avg-error-us))))
     
     (println "=================================\n")))
+
+(deftest ms-and-nanos-convert-test
+  (is (= 5000000 (timing/ms->nanos 5)))
+  (is (= 5 (timing/nanos->ms 5999999)))
+  (is (= 0 (timing/nanos->ms 999999))))

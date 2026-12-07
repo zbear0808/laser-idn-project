@@ -1,13 +1,14 @@
 (ns laser-show.animation.effects.shape
   (:require [laser-show.animation.effects :as effects]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
 
 (defn- scale-xf [time-ms bpm params ctx]
-  (let [clamp? (:clamp-after? ctx true)
+  (let [clamp? (effects/clamp-after? ctx)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
         get-y-scale (effects/make-param-resolver :y-scale params time-ms bpm ctx)]
     (effects/map-points
@@ -51,7 +52,7 @@
   "[cx cy], the centre of the bounding box of frame's lit points, or of all
    its points when none is lit; [0.0 0.0] for an empty frame."
   [frame]
-  (let [lit (filterv (complement t/blanked?) frame)
+  (let [lit (u/removev t/blanked? frame)
         pts (if (seq lit) lit frame)]
     (if (empty? pts)
       [0.0 0.0]
@@ -72,7 +73,7 @@
    The centre needs the whole frame, so each pass buffers its points and
    emits them scaled when it completes, as Decimate does."
   [time-ms bpm params ctx]
-  (let [clamp? (:clamp-after? ctx true)
+  (let [clamp? (effects/clamp-after? ctx)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
         get-y-scale (effects/make-param-resolver :y-scale params time-ms bpm ctx)]
     (fn [rf]
@@ -133,7 +134,7 @@
   :apply-transducer smart-size-xf})
 
 (defn- translate-xf [time-ms bpm params ctx]
-  (let [clamp? (:clamp-after? ctx true)
+  (let [clamp? (effects/clamp-after? ctx)
         get-x (effects/make-param-resolver :x params time-ms bpm ctx)
         get-y (effects/make-param-resolver :y params time-ms bpm ctx)]
     (effects/map-points
@@ -170,7 +171,7 @@
   :apply-transducer translate-xf})
 
 (defn- rotation-xf [time-ms bpm params ctx]
-  (let [clamp? (:clamp-after? ctx true)
+  (let [clamp? (effects/clamp-after? ctx)
         get-angle (effects/make-param-resolver :angle params time-ms bpm ctx)]
     (effects/map-points
      (fn [^long idx pt]
@@ -212,7 +213,7 @@
    - bl (bottom-left): maps from (-1, -1)
    - br (bottom-right): maps from (1, -1)"
   [time-ms bpm params ctx]
-  (let [clamp? (:clamp-after? ctx true)
+  (let [clamp? (effects/clamp-after? ctx)
         get-tl-x (effects/make-param-resolver :tl-x params time-ms bpm ctx)
         get-tl-y (effects/make-param-resolver :tl-y params time-ms bpm ctx)
         get-tr-x (effects/make-param-resolver :tr-x params time-ms bpm ctx)
@@ -310,7 +311,7 @@
 
 
 (defn- lens-distortion-xf [time-ms bpm params ctx]
-  (let [clamp? (:clamp-after? ctx true)
+  (let [clamp? (effects/clamp-after? ctx)
         get-k1 (effects/make-param-resolver :k1 params time-ms bpm ctx)
         get-k2 (effects/make-param-resolver :k2 params time-ms bpm ctx)]
     (effects/map-points

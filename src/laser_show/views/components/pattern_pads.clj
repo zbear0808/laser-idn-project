@@ -16,7 +16,6 @@
    learn or clear its control. A pad never takes the keyboard focus."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
@@ -49,9 +48,7 @@
 (defn- keys-text
   "A pad's controls; a row of nine pads leaves room for a short hint."
   [bindings]
-  (if (seq bindings)
-    (str/join " · " (map trigger-bank/binding-label bindings))
-    "Right-click to learn"))
+  (trigger-bank/bindings-text bindings "Right-click to learn"))
 
 (defn- tooltip [id bindings]
   (str (tooltips id) (when (seq bindings) (str " · " (keys-text bindings)))))
@@ -181,11 +178,8 @@
   "STEP's count: the Zone step key's presses in the newest tick's pulse
    view (0 before the first), while the tick is fresh."
   [^Labeled node snapshot _]
-  (let [n (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
-            (get-in snapshot [:pulses :zone-step :count]))
-        text (str (or n 0))]
-    (when (not= text (.getText node))
-      (.setText node text))))
+  (let [n (get-in (clock-view/fresh-tick snapshot) [:pulses :zone-step :count])]
+    (clock-view/set-text! node (str (or n 0)))))
 
 (defn- pulse
   "A bar that flashes on each press of the Zone step key (vibe-pads/redraw-pulse!)."
