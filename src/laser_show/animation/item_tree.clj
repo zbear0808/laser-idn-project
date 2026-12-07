@@ -94,9 +94,9 @@
         :last-selected-id item-id}
 
        (:shift :ctrl-shift)
-       (let [all-ids (if (and (coll? items-or-ids) (not-any? map? items-or-ids))
-                       (vec items-or-ids)
-                       (chains/collect-all-ids items-or-ids))
+       (let [^java.util.List all-ids (if (and (coll? items-or-ids) (not-any? map? items-or-ids))
+                                       (vec items-or-ids)
+                                       (chains/collect-all-ids items-or-ids))
              anchor-id (or last-selected-id item-id)
              anchor-idx (.indexOf all-ids anchor-id)
              target-idx (.indexOf all-ids item-id)
