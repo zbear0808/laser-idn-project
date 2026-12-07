@@ -182,6 +182,7 @@
               "-Djava.awt.headless=true"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
                                                       :git/sha "dfb30dd"}
+                rewrite-clj/rewrite-clj {:mvn/version "1.1.49"}
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
@@ -222,6 +223,7 @@
               "-Djava.awt.headless=true"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
                                                       :git/sha "dfb30dd"}
+                rewrite-clj/rewrite-clj {:mvn/version "1.1.49"}
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
@@ -247,6 +249,7 @@
               "-Dlogback.configurationFile=test-resources/logback-test.xml"]
    :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
                                                       :git/sha "dfb30dd"}
+                rewrite-clj/rewrite-clj {:mvn/version "1.1.49"}
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
@@ -256,6 +259,11 @@
                "--skip-dir" "test/laser_show/ui_test"
                "-i" ":timing"
                "-i" ":performance"]}
+
+  :strip-comments
+  {:extra-paths ["test"]
+   :extra-deps {rewrite-clj/rewrite-clj {:mvn/version "1.1.49"}}
+   :main-opts ["-m" "laser-show.test-support.source-comments"]}
 
   ;; Linter. Use: clj -M:kondo --lint src test dev
   :kondo
