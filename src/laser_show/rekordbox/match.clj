@@ -76,7 +76,9 @@
     (let [v (str/upper-case (str/replace (str s) #"[\s-]" ""))]
       (when-not (str/blank? v) v))))
 
-(defn- present [s]
+(defn present
+  "s as trimmed text, or nil when it is nil or blank."
+  [s]
   (when (some? s)
     (let [v (str/trim (str s))]
       (when-not (str/blank? v) v))))
