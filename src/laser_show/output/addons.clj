@@ -18,6 +18,7 @@
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.output.driver :as driver])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
            [java.io File PushbackReader]
@@ -121,14 +122,9 @@
     (str (os-names (first p)) " (" (name (second p)) ")")
     (os-names p)))
 
-(defn- join-and [names]
-  (if (< (count names) 2)
-    (str/join names)
-    (str (str/join ", " (butlast names)) " and " (last names))))
-
 (defn- skip-reason [platforms {:keys [os arch]}]
   (str "Not available on " (platform-name [os arch]) "; it supports "
-       (join-and (mapv platform-name platforms))))
+       (u/and-list (mapv platform-name platforms))))
 
 
 ;; Descriptors (01 §4.1)

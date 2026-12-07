@@ -19,6 +19,7 @@
    them."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
@@ -165,8 +166,8 @@
   [state groups params]
   (some (fn [id]
           (when-let [m (rig/rig-map state (zone-maps/map-by-id state id))]
-            (when-let [ref (some #(when (contains? groups %) %)
-                                 (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)]))]
+            (when-let [ref (u/seek #(contains? groups %)
+                                   (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)]))]
               [m ref])))
         (:maps params)))
 
@@ -293,10 +294,7 @@
     [(keyword (str "vibe-" n)) n (assoc vibes :next-id (inc n))]))
 
 (defn- index-of [xs x]
-  (first (keep-indexed #(when (= x %2) %1) xs)))
-
-(defn- insert-at [v i x]
-  (into (conj (subvec v 0 i) x) (subvec v i)))
+  (u/index-where #(= x %) xs))
 
 (defn- append-id [vibes id]
   (update vibes :order #(conj (vec %) id)))
@@ -318,7 +316,7 @@
           order (vec (:order vibes))]
       (-> vibes
           (assoc-in [:library copy] (assoc vibe :id copy :name (str (:name vibe) " copy")))
-          (assoc :order (insert-at order (inc (or (index-of order id) (dec (count order)))) copy))))
+          (assoc :order (u/insert-at order (inc (or (index-of order id) (dec (count order)))) copy))))
     vibes))
 
 (defn remove-vibe
@@ -328,7 +326,7 @@
   (if (or (get-in vibes [:library id]) (index-of (:order vibes) id))
     (-> vibes
         (update :library dissoc id)
-        (update :order #(filterv (complement #{id}) %)))
+        (update :order #(u/removev #{id} %)))
     vibes))
 
 (defn move-vibe
@@ -336,8 +334,8 @@
   [vibes id to]
   (let [order (vec (:order vibes))]
     (if (and (index-of order id) (integer? to))
-      (let [others (filterv #(not= id %) order)]
-        (assoc vibes :order (insert-at others (max 0 (min to (count others))) id)))
+      (let [others (u/removev #(= id %) order)]
+        (assoc vibes :order (u/insert-at others (max 0 (min to (count others))) id)))
       vibes)))
 
 (defn- edit-vibe
@@ -374,7 +372,7 @@
   "cells without cell if it is there, else with it at the end."
   [cells cell]
   (if (some #{cell} cells)
-    (filterv #(not= cell %) cells)
+    (u/removev #(= cell %) cells)
     (conj (vec cells) cell)))
 
 (defn set-single
@@ -472,7 +470,7 @@
 (defn- cell-name
   "A cell as the grid's row letters and column numbers name it: \"A1\"."
   [[col row]]
-  (str (char (+ 65 row)) (inc col)))
+  (u/cell-label col row))
 
 (defn- heard-roles
   "The controls a key is bound to."
@@ -511,10 +509,10 @@
    nil for none."
   [state groups params]
   (let [inputs (rig/rig-inputs state)
-        lasers (filterv #(not (contains? (:excluded inputs) %)) (:order inputs))]
+        lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
     (some (fn [place]
             (when-let [ref (cond
-                             (= :lane/lasers place) (some #(when (contains? groups %) %) (map rig/laser-ref lasers))
+                             (= :lane/lasers place) (u/seek #(contains? groups %) (map rig/laser-ref lasers))
                              (targets/zone-ref? place) (some #(let [lane (targets/zone-lane % place)]
                                                                 (when (contains? groups lane) lane))
                                                              (rig-maps state))
@@ -543,7 +541,7 @@
                   (let [[audience] (some #(place-audience state groups (:params %)) (cue-patterns cue))]
                     (str "its zone pattern" (when audience (str " (" (rig/ref-name state audience) ")"))))
                   (targets/zone-ref? ref)
-                  (let [m (first (filter #(contains? groups (targets/zone-lane % ref)) (rig-maps state)))]
+                  (let [m (u/seek #(contains? groups (targets/zone-lane % ref)) (rig-maps state))]
                     (str "Zone " (targets/zone-name (fx-names state) ref) " (the " (:name m) " map sends it to "
                          (rig/ref-name state (targets/zone-lane m ref)) ")"))
                   :else
@@ -558,10 +556,9 @@
    E, which go\", a zone by its name."
   [names zones]
   (let [said (mapv #(targets/zone-name names %) zones)]
-    (case (count said)
-      1 (str "Zone " (first said) ", which goes")
-      2 (str "Zones " (first said) " and " (second said) ", which go")
-      (str "Zones " (str/join ", " (pop said)) " and " (peek said) ", which go"))))
+    (if (= 1 (count said))
+      (str "Zone " (first said) ", which goes")
+      (str "Zones " (u/and-list said) ", which go"))))
 
 (defn- nowhere-rows
   "A lint row for the zones the cue at cell draws into (cue-refs) that go

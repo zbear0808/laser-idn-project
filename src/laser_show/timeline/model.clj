@@ -1087,12 +1087,8 @@
   [cue track-id f]
   (update cue :tracks update-items-by-id #{track-id} #(assoc % :takes (f (vec (:takes % []))))))
 
-(defn- insert-at [v i x]
-  (let [i (-> (long i) (max 0) (min (count v)))]
-    (into (conj (subvec v 0 i) x) (subvec v i))))
-
 (defn- take-index [takes take-id]
-  (first (keep-indexed #(when (= take-id (:id %2)) %1) takes)))
+  (u/index-where #(= take-id (:id %)) takes))
 
 (defn- lay-down
   "Take k's lane-items laid onto track-id's main lane over pieces (spans):
@@ -1123,7 +1119,7 @@
     (cond-> (assoc cue :items (-> cut (into kept) (into copies)))
       (seq kept) (update-takes track-id
                                (fn [takes]
-                                 (insert-at takes (or (take-index takes k) (count takes))
+                                 (u/insert-at takes (or (take-index takes k) (count takes))
                                             {:id kept-id
                                              :name (takes/next-take-name takes "Kept")
                                              :spans (vec pieces)}))))))
@@ -1166,7 +1162,7 @@
                                 (map #(lane-copy % k)))
                           before))
             lane-items (into passed heard)
-            existing (some #(when (= k (:id %)) %) (:takes (find-track (:tracks cue []) track-id)))
+            existing (u/seek #(= k (:id %)) (:takes (find-track (:tracks cue []) track-id)))
             with-take (-> cue
                           (update-takes track-id
                                         (fn [takes]
@@ -1192,7 +1188,7 @@
    or covers nothing of the range."
   [cue track-id take-id range]
   (let [take (when (leaf? cue track-id)
-               (some #(when (= take-id (:id %)) %) (:takes (find-track (:tracks cue []) track-id))))
+               (u/seek #(= take-id (:id %)) (:takes (find-track (:tracks cue []) track-id))))
         pieces (when take
                  (filterv (fn [[a b]] (>= (- (double b) (double a)) min-clip-length))
                           (if range (takes/intersect (:spans take) range) (:spans take))))]
@@ -1216,14 +1212,14 @@
 (defn- remove-lane-items
   "cue without track-id's lane items on the takes take-ids accepts."
   [cue track-id take-ids]
-  (update cue :items (fn [items] (filterv #(not (and (= track-id (:track-id %)) (contains? take-ids (:take-id %)))) (or items [])))))
+  (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) (or items [])))))
 
 (defn- take-op
   "The take edits (PR-T §8.11) on leaf track-id; cue itself for a folder,
    an unknown track, or a take that isn't on it."
   [cue {:keys [op track-id take-id] :as o}]
   (let [track (when (leaf? cue track-id) (find-track (:tracks cue []) track-id))
-        take (some #(when (= take-id (:id %)) %) (:takes track))]
+        take (u/seek #(= take-id (:id %)) (:takes track))]
     (cond
       (nil? track) cue
 
@@ -1238,7 +1234,7 @@
         (let [used (takes/used-take-ids (:items cue []) track-id)
               gone (into #{} (comp (map :id) (remove used)) (:takes track))]
           (-> cue
-              (update-takes track-id (fn [takes] (filterv #(not (contains? gone (:id %))) takes)))
+              (update-takes track-id (fn [takes] (u/removev #(contains? gone (:id %)) takes)))
               (remove-lane-items track-id gone)))
         (if (contains? track :takes)
           (-> cue
@@ -1252,7 +1248,7 @@
       (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) "Take") :spans []}]
         (-> cue
             (update-takes track-id (fn [takes]
-                                     (insert-at takes
+                                     (u/insert-at takes
                                                 (cond
                                                   take-id (if-let [i (take-index takes take-id)] (inc (long i)) (count takes))
                                                   (number? (:index o)) (:index o)
@@ -1270,14 +1266,14 @@
 
       (= op :delete-take)
       (-> cue
-          (update-takes track-id (fn [takes] (filterv #(not= take-id (:id %)) takes)))
+          (update-takes track-id (fn [takes] (u/removev #(= take-id (:id %)) takes)))
           (remove-lane-items track-id #{take-id}))
 
       (= op :move-take)
       (if (number? (:to o))
         (update-takes cue track-id (fn [takes]
-                                 (let [rest (filterv #(not= take-id (:id %)) takes)]
-                                   (insert-at rest (:to o) take))))
+                                 (let [rest (u/removev #(= take-id (:id %)) takes)]
+                                   (u/insert-at rest (:to o) take))))
         cue)
 
       (= op :duplicate-take)
@@ -1288,7 +1284,7 @@
                          (:items cue []))]
         (-> cue
             (update-takes track-id (fn [takes]
-                                     (insert-at takes (inc (long (take-index takes take-id)))
+                                     (u/insert-at takes (inc (long (take-index takes take-id)))
                                                 {:id k :name (takes/next-take-name takes "Take") :spans (:spans take [])})))
             (update :items (fnil into []) copies)))
 
@@ -1349,19 +1345,15 @@
 (defn- move-effect
   "Move the top-level effect id to index `to` (clamped)."
   [effects id to]
-  (if-let [i (first (keep-indexed #(when (= id (:id %2)) %1) effects))]
-    (let [fx (effects i)
-          rest (into (subvec effects 0 i) (subvec effects (inc i)))
-          to (-> (long to) (max 0) (min (count rest)))]
-      (into (conj (subvec rest 0 to) fx) (subvec rest to)))
+  (if-let [i (u/index-where #(= id (:id %)) effects)]
+    (u/insert-at (u/remove-at effects i) to (effects i))
     effects))
 
 (defn- insert-effect
   "Insert fx at `index` (clamped); without an index, append."
   [effects index fx]
   (if (some? index)
-    (let [i (-> (long index) (max 0) (min (count effects)))]
-      (into (conj (subvec effects 0 i) fx) (subvec effects i)))
+    (u/insert-at effects index fx)
     (conj effects fx)))
 
 (defn- nudge-alignment
