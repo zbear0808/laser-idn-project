@@ -43,7 +43,7 @@ This launches a graphical interface.
 1. The **Grid** tab is the performer's screen: 8 × 4 pads, one cue each (a new project starts with a row of shapes). Click a pad to play it and again to stop it; the preview beside the grid shows what goes out.
 2. Double-click a pad, or right-click it and choose Edit Cue... (Create Cue on an empty pad), to pick its presets and effects. Drag a pad onto another to move it.
 3. In **Projectors**, click **Scan Network** to find the IDN projectors on your network and tick **On** on the cards of the outputs to use (found ones start off), or **Add Manual...** to type one's address. Drag the cards into the order the lasers stand in, left to right: Left, Right, Center and the other automatic groups follow that order. Then select a card and draw its **Safety Zone**: drag the green limit and add red blocked areas where the light must never go; with Stream on, **Show test pattern** draws the zone on the laser so you can check it.
-4. Click **Stream** in the toolbar to send the show to the enabled projectors. Stop (Space) blacks the output out and keeps the cues; Play brings them back.
+4. Click **Stream** in the toolbar to send the show to the enabled projectors. **Stop** blacks the output out and keeps the cues; **Play** brings them back. Space is the default Play/Stop shortcut unless you've bound it to another action.
 
 The **Perform** tab has five big pads for playing vibe mode from across the room.
 
@@ -54,7 +54,7 @@ Vibe mode plays your cues with five keys and two faders (see [Vibe Mode](README.
 1. **Make cues on the Grid tab.**
 2. **Add a vibe** on the Vibes tab (**New vibe**), or click **One per grid row** for a vibe from each row of the grid that has cues. Name it after a feel, and pick its colour and energy.
 3. **Put HIT cues in every vibe:** pick a slot above the grid picker (HIT, ACCENT, FLASH cue, BED, FX set, FLASH effects) and click cells to put them in or take them out. 3–6 cues for HIT, one to three bigger ones for ACCENT.
-4. **Learn the five controls:** click **Learn all**, then press the keys for HIT, ACCENT, FLASH, VIBE and BLACKOUT on your controller, in that order. Under FADERS, click **Learn** for Intensity (and Morph) and move the fader.
+4. **Learn the five controls:** click **Learn all**, then press a keyboard key or controller button for HIT, ACCENT, FLASH, VIBE and BLACKOUT, in that order. Under FADERS, click **Learn** for Intensity (and Morph) and move the fader. Keyboard keys bind to pads and cues, not faders.
 5. Optionally, add **Tap reactions** to a role (a Punch on HIT, a Swell on FLASH…), and **Add Morph to** the vibe to give fader 2 something to do in it.
 6. On the **Perform** tab, click **Stream** in the toolbar and play:
    - **HIT** and **ACCENT**: a tap plays a cue that decays after a beat or two; hold to keep it until you let go.
@@ -71,17 +71,17 @@ If you use VS Code with Calva, starting a REPL should automatically launch the a
 
 ### Start a REPL for Interactive Development
 
-The aliases are composable - combine them as needed:
+The aliases are composable - combine them as needed. `:repl` comes last, so its nREPL server starts instead of the app; connect your editor and run `(start)`:
 
 ```bash
 # Basic development (Windows)
-clj -M:dev:jfr:laser-show:win
+clj -M:win:dev:jfr:laser-show:repl
 
-# Development (macOS)
-clj -M:dev:jfr:laser-show:mac
+# Development (macOS; use :mac-arm on Apple Silicon)
+clj -M:mac:dev:jfr:laser-show:repl
 
 # Development (Linux)
-clj -M:dev:jfr:laser-show:linux
+clj -M:linux:dev:jfr:laser-show:repl
 
 # REPL-only (no app, just nREPL server - needs platform)
 clj -M:win:repl
@@ -92,6 +92,7 @@ clj -M:win:repl
 - **`:laser-show`** - JVM opts (ZGC, native-access) + main entry point
 - **`:dev`** - Dev mode flag, async-profiler support, extra dev dependencies
 - **`:jfr`** - Java Flight Recorder continuous recording (5min rolling buffer)
+- **`:repl`** - nREPL server for your editor; without it, `:laser-show` starts the app with no REPL
 
 ### VS Code with Calva
 
@@ -110,13 +111,14 @@ clj -M:win:repl
 For performance analysis, see [docs/PROFILING.md](docs/PROFILING.md).
 
 **Quick JFR profiling:**
-1. Start with `:jfr` alias: `clj -M:dev:laser-show:jfr:win` (use your platform alias)
+1. Start with the `:jfr` alias: `clj -M:win:dev:jfr:laser-show:repl` (use your platform alias)
 2. Open JDK Mission Control and connect to the running JVM
-3. The "continuous" recording is already running with 5-minute history
-4. Dump recordings from REPL:
+3. The "continuous" recording is already running with 5-minute history; save it from Mission Control, or with `jcmd <pid> JFR.dump name=continuous filename=my-recording.jfr`
+4. Or record from the REPL: this is a recording of its own, not the `:jfr` alias's, and the dump goes to `profiling-results/jfr/`
    ```clojure
    (require '[laser-show.profiling.jfr-profiler :as jfr])
-   (jfr/dump-recording "my-recording.jfr")
+   (jfr/start-recording!)
+   (jfr/dump-recording! "my-recording.jfr")
    ```
 
 ### Running Tests

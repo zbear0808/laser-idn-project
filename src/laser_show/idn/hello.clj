@@ -4,7 +4,8 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log])
   (:import [java.net DatagramSocket DatagramPacket InetAddress]
-           [java.nio ByteBuffer ByteOrder]))
+           [java.nio ByteBuffer ByteOrder]
+           [java.nio.charset StandardCharsets]))
 
 ;; IDN-Hello Protocol Constants
 
@@ -63,10 +64,10 @@
 (defn create-udp-socket
   "Creates a UDP socket for sending IDN messages.
    Optionally binds to a specific port."
-  ([]
+  (^DatagramSocket []
    (DatagramSocket.))
-  ([port]
-   (DatagramSocket. port)))
+  (^DatagramSocket [port]
+   (DatagramSocket. (int port))))
 
 (defn send-packet-to
   "Sends a byte array as a UDP datagram to an already-resolved address.
@@ -323,10 +324,10 @@
      - :sequence - Sequence number (default auto-increment)
    
    Returns: byte array with IDN-Hello header + IDN-Stream message"
-  ([idn-stream-message]
+  (^bytes [idn-stream-message]
    (wrap-channel-message idn-stream-message {}))
-  ([^bytes idn-stream-message {:keys [client-group sequence]
-                               :or {client-group 0}}]
+  (^bytes [^bytes idn-stream-message {:keys [client-group sequence]
+                                      :or {client-group 0}}]
    (let [seq-num (or sequence (swap! sequence-counter #(bit-and (inc %) 0xFFFF)))
          header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group seq-num)
          result (byte-array (+ 4 (alength idn-stream-message)))]
@@ -345,51 +346,79 @@
 
 (defn parse-packet-header
   "Parses the 4-byte IDN-Hello packet header from received data.
-   Returns a map with :command, :client-group, and :sequence"
-  [data]
+   Returns a map with :command (one octet) and :sequence (16 bits), both
+   unsigned (Hello §2.1), :client-group and :payload."
+  [^bytes data]
   (when (>= (count data) 4)
     (let [buf (ByteBuffer/wrap data)]
       (.order buf ByteOrder/BIG_ENDIAN)
-      {:command (.get buf)
+      {:command (bit-and (.get buf) 0xFF)
        :client-group (bit-and (.get buf) 0x0F)
-       :sequence (.getShort buf)
+       :sequence (bit-and (.getShort buf) 0xFFFF)
        :payload (when (> (count data) 4)
                   (java.util.Arrays/copyOfRange data 4 (count data)))})))
 
+(defn- name-text
+  "The text of a name field, length octets at offset in data: UTF-8 up to the
+   first 0x00, or all of them when there is none. Hello §4.1.2 and §4.2.3
+   give names as non-terminated strings padded with binary zeros."
+  ^String [^bytes data offset length]
+  (let [start (long offset)
+        end (+ start (long length))
+        stop (loop [i start]
+               (if (and (< i end) (not (zero? (aget data i))))
+                 (recur (inc i))
+                 i))]
+    (String. data (int start) (int (- stop start)) StandardCharsets/UTF_8)))
+
+(def ^:private ^:const scan-response-size
+  "Octets of the scan response struct (Hello §4.1.2): struct size, version,
+   status, a reserved octet, a 16-octet unit ID and a 20-octet host name."
+  40)
+
 (defn parse-scan-response
   "Parses a scan response packet to extract device information.
-   Returns a map with device details including unitID, hostname, protocol version, and status."
-  [data]
-  (when (>= (count data) 40)  ; 4 byte header + 36 byte scan response minimum
-    (let [buf (ByteBuffer/wrap data 4 (- (count data) 4))  ; Skip header, length is remaining bytes
-          _ (.order buf ByteOrder/BIG_ENDIAN)
-          struct-size (.get buf)
-          protocol-version (.get buf)
-          major-version (bit-shift-right (bit-and protocol-version 0xF0) 4)
-          minor-version (bit-and protocol-version 0x0F)
-          status (.get buf)
-          _ (.get buf)  ; Reserved byte
-          unit-id-bytes (byte-array 16)
-          _ (.get buf unit-id-bytes)
-          host-name-bytes (byte-array 20)
-          _ (.get buf host-name-bytes)]
-      {:struct-size struct-size
-       :protocol-version {:major major-version :minor minor-version}
-       :status {:malfunction (bit-test status 7)
-                :offline (bit-test status 6)
-                :excluded (bit-test status 5)
-                :occupied (bit-test status 4)
-                :realtime (bit-test status 0)}
-       :unit-id (bytes-to-hex unit-id-bytes)
-       :host-name (str/trim (String. host-name-bytes "UTF-8"))})))
+   Returns a map with device details including unitID, hostname, protocol
+   version, and status, or nil unless the struct is Hello §4.1.2's 40 octets
+   or more and all of it arrived (its size SHALL be checked). A longer one, a
+   later version's, is read for the fields §4.1.2 has."
+  [^bytes data]
+  (let [struct-size (when (and data (> (alength data) 4)) (bit-and (aget data 4) 0xFF))]
+    (when (and struct-size
+               (<= scan-response-size (long struct-size))
+               (<= (+ 4 (long struct-size)) (alength data)))
+      (let [buf (ByteBuffer/wrap data 5 (dec scan-response-size))
+            _ (.order buf ByteOrder/BIG_ENDIAN)
+            protocol-version (.get buf)
+            major-version (bit-shift-right (bit-and protocol-version 0xF0) 4)
+            minor-version (bit-and protocol-version 0x0F)
+            status (.get buf)
+            _ (.get buf)  ; Reserved byte
+            unit-id-bytes (byte-array 16)
+            _ (.get buf unit-id-bytes)]
+        {:struct-size struct-size
+         :protocol-version {:major major-version :minor minor-version}
+         :status {:malfunction (bit-test status 7)
+                  :offline (bit-test status 6)
+                  :excluded (bit-test status 5)
+                  :occupied (bit-test status 4)
+                  :realtime (bit-test status 0)}
+         :unit-id (bytes-to-hex unit-id-bytes)
+         :host-name (name-text data 24 20)}))))
 
 
 ;; Service Map Response Parsing
 ;; Per IDN-Hello spec section 4.2
 
 
+(def ^:private ^:const service-map-entry-size
+  "Octets of a service map entry (Hello §4.2.3): service ID, type, flags,
+   relay number and a 20-octet name."
+  24)
+
 (defn- parse-service-map-entry
- "Parse a single service map entry (24 bytes per entry).
+ "Parse a single service map entry, entry-size octets at offset: the 24 of
+  Hello §4.2.3, and a later version's fields after them, which are skipped.
   
   Entry structure:
   - Octet 0: Service ID (1-255 for services, 0 for relays)
@@ -398,25 +427,24 @@
   - Octet 3: Relay Number (0 = root service, 1-255 = relay reference)
   - Octet 4-23: Name (20 bytes UTF-8, null-padded)"
  [^bytes data offset entry-size]
- (when (>= (- (alength data) offset) entry-size)
-   (let [buf (ByteBuffer/wrap data offset entry-size)]
+ (when (>= (- (alength data) (long offset)) (long entry-size))
+   (let [buf (ByteBuffer/wrap data (int offset) service-map-entry-size)]
      (.order buf ByteOrder/BIG_ENDIAN)
      (let [service-id (bit-and (.get buf) 0xFF)
            service-type (bit-and (.get buf) 0xFF)
            flags (.get buf)
-           relay-number (bit-and (.get buf) 0xFF)
-           ;; Name is 20 bytes in standard entry size of 24
-           name-length (- entry-size 4)
-           name-bytes (byte-array name-length)
-           _ (.get buf name-bytes)]
+           relay-number (bit-and (.get buf) 0xFF)]
        {:service-id service-id
         :service-type service-type
         :flags {:default-service (bit-test flags 0)}
         :relay-number relay-number
-        :name (str/trim (String. name-bytes "UTF-8"))}))))
+        :name (name-text data (+ (long offset) 4) 20)}))))
 
 (defn parse-service-map-response
- "Parse a service map response packet to extract available services.
+ "Parse a service map response packet to extract available services, or nil
+  unless its header is Hello §4.2.2's 4 octets or more, its entries §4.2.3's
+  24 or more (when there are any) and all of them arrived (both sizes SHALL
+  be checked).
   
   Response structure:
   - Octet 0-3: IDN-Hello header
@@ -433,8 +461,8 @@
   - :flags - {:default-service true/false}
   - :relay-number - 0 for root services, or relay table index
   - :name - Human-readable service name"
- [data]
- (when (>= (count data) 8)  ; 4 byte header + 4 byte response header minimum
+ [^bytes data]
+ (when (and data (>= (alength data) 8))  ; 4 byte header + 4 byte response header minimum
    (let [buf (ByteBuffer/wrap data 4 4)
          _ (.order buf ByteOrder/BIG_ENDIAN)
          struct-size (bit-and (.get buf) 0xFF)
@@ -444,21 +472,17 @@
          ;; Calculate table offsets
          header-end (+ 4 struct-size)  ; After IDN-Hello header + response header
          relay-table-end (+ header-end (* relay-count entry-size))]
-     (when (>= (count data) (+ relay-table-end (* service-count entry-size)))
+     (when (and (<= 4 struct-size)
+                (or (zero? (+ relay-count service-count)) (<= service-map-entry-size entry-size))
+                (>= (alength data) (+ relay-table-end (* service-count entry-size))))
        {:struct-size struct-size
         :entry-size entry-size
         :relay-count relay-count
         :service-count service-count
         :relays (vec (for [i (range relay-count)]
-                       (parse-service-map-entry
-                         (byte-array data)
-                         (+ header-end (* i entry-size))
-                         entry-size)))
+                       (parse-service-map-entry data (+ header-end (* i entry-size)) entry-size)))
         :services (vec (for [i (range service-count)]
-                         (parse-service-map-entry
-                           (byte-array data)
-                           (+ relay-table-end (* i entry-size))
-                           entry-size)))}))))
+                         (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
 
 
 ;; Service Type Constants (from IDN-Stream spec)
@@ -472,10 +496,12 @@
 (def ^:const SERVICE_TYPE_MIDI 0x08)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
 (def ^:const SERVICE_TYPE_AUDIO 0x84)
+(def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
 (def service-type-names
   "Human-readable names for IDN service types"
   {0x00 "Void/Unknown"
+   0x01 "Laser Projector (before IDN-Stream rev 002)"
    0x04 "Generic UART Interface"
    0x05 "Generic DMX512 Interface"
    0x08 "Generic MIDI Interface"
@@ -539,7 +565,7 @@
    Returns true if sent successfully, false if DAC not found."
   ([dac-id socket idn-stream-message]
    (send-to-dac! dac-id socket idn-stream-message {}))
-  ([dac-id socket idn-stream-message {:keys [log-fn]}]
+  ([dac-id socket ^bytes idn-stream-message {:keys [log-fn]}]
    (if-let [dac (get-dac dac-id)]
      (let [{:keys [address port client-group]} dac
            seq-num (get-dac-sequence dac-id)
@@ -620,16 +646,20 @@
          (if-let [response (receive-packet socket 1024 1000)]
            (do
              (log/debug (format "Received response from %s:%d"
-                               (.getHostAddress (:address response))
+                               (.getHostAddress ^InetAddress (:address response))
                                (:port response)))
              (let [header (parse-packet-header (:data response))]
                (if (= (:command header) CMD_SCAN_RESPONSE)
-                 (let [device-info (parse-scan-response (:data response))
-                       full-info (assoc device-info
-                                        :address (.getHostAddress (:address response))
-                                        :port (:port response))]
-                   (log/debug "Device info:" device-info)
-                   (recur (conj devices full-info)))
+                 (if-let [device-info (parse-scan-response (:data response))]
+                   (let [full-info (assoc device-info
+                                          :address (.getHostAddress ^InetAddress (:address response))
+                                          :port (:port response))]
+                     (log/debug "Device info:" device-info)
+                     (recur (conj devices full-info)))
+                   (do
+                     (log/debug "Left out a scan response too short for its struct:"
+                                (bytes-to-hex (:data response)))
+                     (recur devices)))
                  (recur devices))))
            devices))
        (finally
@@ -694,7 +724,8 @@
    Returns {:relays [...] :services [...]} or nil if no response.
    Each service entry contains:
    - :service-id - Unique service identifier (1-255)
-   - :service-type - Type of service (1 = laser output)
+   - :service-type - Type of service: 0x80 for a laser output, 0x01 from a
+     unit made before IDN-Stream rev 002 (filter-laser-services)
    - :name - Human-readable service name
    - :flags - {:default-service true/false}"
   ([host]
@@ -707,11 +738,11 @@
        (if-let [response (receive-packet socket 1024 timeout-ms)]
          (do
            (log/debug (format "Received response from %s:%d, length=%d bytes"
-                             (.getHostAddress (:address response))
+                             (.getHostAddress ^InetAddress (:address response))
                              (:port response)
                              (:length response))) 
            (let [header (parse-packet-header (:data response))
-                 cmd-byte (bit-and (:command header) 0xFF)]
+                 cmd-byte (:command header)]
              (log/debug (format "Header: command=0x%02X, client-group=%d, sequence=%d"
                                cmd-byte
                                (:client-group header)
@@ -736,13 +767,20 @@
          (.close socket))))))
 
 (defn filter-laser-services
-  "Filter services to only include laser output services (type 1).
+  "The laser outputs among services: type 0x80, IDN-Stream rev 002's
+   standard laser projector (Stream §1.2), and type 0x01. Hello §4.2.3 leaves
+   service types to IDN-Stream, which first defined them in rev 002 (§7.2);
+   units made before then report 0x01, the number of the Laser Projector
+   Graphic service mode (Stream §2.2), and Wireshark's dissector reads the
+   field with the service mode names too. Other types (void, DMX512, audio …)
+   are left out.
    
    - services: Vector of service maps from enumerate-device-services
    
    Returns filtered vector of laser output services."
   [services]
-  (filterv #(= (:service-type %) SERVICE_TYPE_LASER_OUTPUT) services))
+  (filterv #(contains? #{SERVICE_TYPE_LASER_OUTPUT SERVICE_TYPE_LASER_OUTPUT_PRE_REV002} (:service-type %))
+           services))
 
 (defn discover-devices-with-services
   "Discover devices and enumerate their services in one operation.
@@ -847,8 +885,7 @@
       (try
         ;; Send channel messages with incrementing sequence numbers
         (dotimes [i 10]
-          (send-rt-channel-message socket "192.168.1.100" i 0 nil)
-          (Thread/sleep 100))
+          (send-rt-channel-message socket "192.168.1.100" i 0 nil))
         
         ;; Close the connection gracefully
         (send-rt-close socket "192.168.1.100" 10 0)

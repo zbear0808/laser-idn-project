@@ -7,9 +7,12 @@
    State is stored directly in [:list-ui component-id]
    
    Item operations (delete, copy, paste, group, etc.) read items from state
-   using :items-path to avoid stale closure issues."
+   using :items-path to avoid stale closure issues. An item effects list's
+   :items-path names its item by its id instead of its place
+   (with-items-path, follow-up N14)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
+            [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.list.helpers :as helpers]
             [laser-show.events.helpers :as h]
             [laser-show.state.extractors :as ex]
@@ -21,10 +24,10 @@
 
 
 (defn- resolve-items
-  "Resolve items directly from event :items, :items-path, :on-change-params, or :component-id."
-  [{:keys [items items-path on-change-params component-id]} state]
-  (or items
-      (when items-path
+  "Resolve items from the state: at :items-path, or in the chain
+   :on-change-params or :component-id names."
+  [{:keys [items-path on-change-params component-id]} state]
+  (or (when items-path
         (get-in state items-path))
       (when-let [{:keys [domain entity-key]} on-change-params]
         (get-in state [:chains domain entity-key :items]))
@@ -34,12 +37,11 @@
 
 
 (defn- resolve-ordered-ids
-  "Resolve ordered vector of item IDs from event or state."
-  [{:keys [all-ids items items-path on-change-params component-id] :as event} state]
-  (or all-ids
-      (when (seq items)
-        (chains/collect-all-ids items))
-      (when items-path
+  "Resolve the ordered vector of item IDs from the state, never from the
+   event: IDs a render read can be another list's, or older (reactivity
+   plan 04)."
+  [{:keys [items-path on-change-params component-id] :as event} state]
+  (or (when items-path
         (let [extracted (ex/chain-ordered-ids state items-path)]
           (when (seq extracted) extracted)))
       (when-let [{:keys [domain entity-key]} on-change-params]
@@ -56,7 +58,7 @@
   "Handle item selection with different modes (single/ctrl/shift/ctrl-shift).
    
    Supports pre-computed ranges via :selected-ids-override, or computes
-   ranges directly from ordered IDs via subscription, items-path, or component-id.
+   ranges from the list's current items: items-path, or component-id.
    
    When selecting in a cue-chain component, also clears the item-effects
    selection since the selected cue item changed and old effects selection
@@ -88,10 +90,21 @@
                       state-with-selection)]
     {:state state-final}))
 
+(defn- handle-select-for-menu
+  "The :context mode of :list/select-item, for a right-click or a row's
+   menu asked for: nothing changes while the selection has item-id (a
+   right-click in a multi-selection keeps it, and the item effects selected
+   in it), else item-id is selected alone. By the selection when it is
+   handled, so after the clicks before it (follow-up B1)."
+  [{:keys [component-id item-id state] :as event}]
+  (if (contains? (get-in state [:list-ui component-id :selected-ids]) item-id)
+    {:state state}
+    (handle-select-item (assoc event :mode :single))))
+
 (defn- handle-select-all
-  "Select all items in the component."
-  [{:keys [component-id all-ids state] :as event}]
-  (let [ids (or all-ids (resolve-ordered-ids event state))]
+  "Select all items in the component: the list's items in the state."
+  [{:keys [component-id state] :as event}]
+  (let [ids (resolve-ordered-ids event state)]
     {:state (update-in state [:list-ui component-id]
                        merge {:selected-ids (set ids)
                               :last-selected-id (first ids)})}))
@@ -420,7 +433,7 @@
 ;; Public API
 
 
-(defn handle
+(defn- handle-list-event
   "Dispatch list events to their handlers.
    
    Accepts events with :event/type in the :list/* namespace.
@@ -457,7 +470,9 @@
   [{:keys [event/type] :as event}]
   (case type
     ;; Selection
-    :list/select-item (handle-select-item event)
+    :list/select-item (if (= :context (:mode event))
+                        (handle-select-for-menu event)
+                        (handle-select-item event))
     :list/select-all (handle-select-all event)
     :list/clear-selection (handle-clear-selection event)
 
@@ -487,4 +502,28 @@
     :list/auto-select-single-item (handle-auto-select-single-item event)
 
     ;; Unknown event in this domain
+    {}))
+
+(defn- with-items-path
+  "event, its :items-path where the list's items are when it is handled. A
+   path stays as it is. The cue chain editor's item effects list names its
+   item instead, {:domain :entity-key :owner-id} (chain-helpers/
+   owner-effects-path): a reorder, an insert or a delete can move the item
+   before an input in its list is handled (follow-up N14). That becomes the
+   path to the item's :effects where the item is now, the address kept as
+   :items-owner, so a paste that waits for the OS clipboard finds them
+   again when it goes on; nil once the item is gone."
+  [{:keys [items-path items-owner state] :as event}]
+  (if-let [owner (or items-owner (when (map? items-path) items-path))]
+    (when-let [path (chain-helpers/owner-effects-path state owner)]
+      (assoc event :items-path path :items-owner owner))
+    event))
+
+(defn handle
+  "Handle a list event (handle-list-event) with its list's items where they
+   are now (with-items-path): an event in an item's effects list for an
+   item that is gone does nothing ({})."
+  [event]
+  (if-let [event (with-items-path event)]
+    (handle-list-event event)
     {}))

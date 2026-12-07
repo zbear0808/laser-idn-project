@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.rig-report-test
+(ns ^:os-specific laser-show.ui-test.rig-report-test
   "The rig file on screen (plans/2026-11-19-zones/09 §7): the Projectors
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
@@ -12,7 +12,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
@@ -38,9 +38,9 @@
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
-      (templates/apply-starter-effects)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
+      (starter/apply-starter-effects)
       (history/mark-clean)))
 
 (defn- start-with-rig!
@@ -67,13 +67,15 @@
 
 (defn- show-zip!
   "Write a show to this test's folder as name, made on the rig of lasers
-   ({id projector}) with cues (cue-chains); return its path."
-  [name lasers cues & {:keys [groups]}]
+   ({id projector}) with cues (cue-chains), and effects (effect-chains);
+   return its path."
+  [name lasers cues & {:keys [groups effects]}]
   (let [path (str (io/file *dir* name))
         show (cond-> (-> (domains/build-initial-state)
                          (assoc :projectors lasers)
                          (assoc-in [:chains :cue-chains] cues))
-               groups (update :zone-groups merge groups))]
+               groups (update :zone-groups merge groups)
+               effects (assoc-in [:chains :effect-chains] effects))]
     (persistent/write-project! path (persistent/project-files show))
     path))
 
@@ -168,6 +170,23 @@
   (rig-store/write! (rig-path) rig-doc)
   (start-with-rig!))
 
+(deftest cancel-on-top-of-rig-report-keeps-the-report-open-test
+  (let [robot (ui/robot)
+        id :projector-10-0-0-5-1
+        show (show-zip! "graphics.zip"
+                        {id (assoc (laser "Laser L" "10.0.0.5") :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})}
+                        {[0 0] {:items [] :target :graphics}})]
+    (start-on-laser-l!)
+    (open! show)
+    (ui/click! robot "#rig-report-use-show-projector-10-0-0-5-1")
+    (ui/assert-text! "#confirm-title" "Replace Laser L's safety zone with the show's?")
+    (is (ui/visible? "#rig-report-title") "the report stays mounted underneath its question")
+    (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
+    (ui/wait-for! #(not (ui/visible? "#confirm-title")))
+    (ui/assert-text! "#rig-report-title" "graphics.zip on this rig")
+    (ui/click! robot "#rig-report-close")
+    (ui/wait-for! #(not (ui/visible? "#rig-report-title")))))
+
 (deftest report-choose-lasers-opens-the-group-test
   (let [robot (ui/robot)
         show (show-zip! "graphics.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")}
@@ -200,7 +219,33 @@
                       (mapv (fn [cell] (get-in (app-state) [:chains :cue-chains cell :target])) [[0 0] [1 0]])))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-projector-10-0-0-9-1")))
     (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")
-    (is (= "Re-pin Cues" (get-in (app-state) [:history :undo-stack 0 :description])))))
+    (is (= "Re-pin References" (get-in (app-state) [:history :undo-stack 0 :description])))))
+
+(deftest effect-only-missing-pin-is-visible-and-repairable-test
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: the show's only warning is an
+  ;; inactive effect cell's pattern, pinned to Balcony, which isn't on this rig
+  (let [robot (ui/robot)
+        keyframes #(get-in (app-state) [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes])
+        show (show-zip! "balcony.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
+                                       :gone (laser "Balcony" "10.0.0.66")}
+                        {}
+                        :effects {[2 1] {:active? false
+                                         :items [{:id (random-uuid) :effect-id :zone-pattern :enabled? true
+                                                  :params {:zones [:zone/f :auto.laser/gone]}
+                                                  :keyframe-modulator {:enabled? true
+                                                                       :keyframes [{:position 0.0
+                                                                                    :params {:steps [[:zone/c] [:auto.laser/gone] []]}}]}}]}})]
+    (start-on-laser-l!)
+    (open! show)
+    (ui/assert-text! "#rig-report-title" "balcony.zip on this rig")
+    (ui/assert-text! "#rig-report-pin-gone" "⚠ Balcony, which isn't on this rig, is referenced by 1 effect cell.")
+    (ui/click! robot "#rig-report-pin-to-gone")
+    (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
+    (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:zone/c] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
+    (is (= [:zone/f :auto.laser/projector-10-0-0-5-1] (get-in (app-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
+    (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
+    (is (false? (get-in (app-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
+    (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")))
 
 
 ;; Closing the window after the rig file couldn't be written

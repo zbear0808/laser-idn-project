@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.dev
-  "Tooling events, for tests, the REPL and the dev reloads (plans/2026-11-20-state-integrity/
-   02-direct-state-writes.md §4). Pure.
+  "Tooling events, for tests, the REPL and the dev reloads
+   (plans/2026-11-20-state-integrity/02-direct-state-writes.md@307e4001 §4). Pure.
 
    - :dev/flush {:promise p}: events/flush!'s marker; its effect delivers p
      once every event queued before it has been handled

@@ -1,7 +1,7 @@
 # Zones: model and routing spec (the contract every phase follows)
 
 **Written:** 2026-11-19   **Written for commit:** `f9fc352` (`master`)
-**Status:** Proposed. It records D-1 to D-32 (`00-overview.md` §2). Each phase doc (`02`–`09`) implements part of this spec. If a phase finds the code disagrees with the spec, it says so in its "Spec questions" section. It doesn't quietly drift.
+**Status:** Built: `00-overview.md:4` says Z0–Z6 and ZR, the phases that implement it, are done on `master`. It records D-1 to D-32 (`00-overview.md` §2). Each phase doc (`02`–`09`) implements part of this spec. If a phase finds the code disagrees with the spec, it says so in its "Spec questions" section. It doesn't quietly drift.
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks anything that doesn't exist yet.
 
@@ -25,7 +25,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 | `:auto/left`, `:auto/right`, `:auto/center`, `:auto/odd`, `:auto/even` | folded from the rig order (§3) | derived, never saved |
 | `:auto.laser/<name of projector-id>` | that one projector, whole | derived |
 | a custom group id (`:graphics`, `:crowd`, `:left` after migration…) | the projectors that list it in `:zone-groups`, whole | as today |
-| `:zone/<letters>` | that zone's lane in the effective map (§4), then the lane ref | ids only. Optional labels in `[:zones :labels]` |
+| `:zone/<letters>` | that zone's lane in the effective map (§4), then the lane ref | ids only. Optional names in `[:zones :labels]`, unique in a show, which the UI shows in place of the letters (Q-Z6 B, `plans/2026-12-03-zones-revisions.md` ZV3); the place, not the name, picks the lane |
 
 **Normal form of a target.** `nil`, one keyword, or a vector of 2 or more **distinct** keywords sorted by `(juxt namespace name)`. Frame keys are targets in normal form, so two items with the same target merge (by concatenation, as today).
 
@@ -86,10 +86,11 @@ The general rule:
   |---|---|---|
   | `:map/left-right` (**default**) | Left / Right | `[:auto/left :auto/right]` |
   | `:map/odd-even` | Odd / Even | `[:auto/odd :auto/even]` |
-  | `:map/unison` | Unison | `[:all]` |
+  | `:map/unison` | Unison | `[:all]`, and Past the lanes All |
+  | `:map/each-laser` | Each laser | E's lasers' own refs, left to right (one laser: its halves), from the rig (`rig/map-lanes`; Q-ZV4 A, `plans/2026-12-03-zones-revisions.md` ZV4) |
 
-- **Custom maps** are saved with the show in `[:zone-maps id]`. Their lanes can be any refs except zones (a zone never maps to a zone). Overrides send one zone somewhere else.
-- **Resolving a zone.** Zone `i` (`a` is 0, `z` is 25, `aa` is 26, and so on) resolves to `(get overrides zone (nth lanes (mod i (count lanes))))`. So zones **wrap** over the lanes. Under Left / Right, A → Left, B → Right, C → Left, D → Right. Empty lanes resolve to nothing, and the map editor warns about it.
+- **Custom maps** are saved with the show in `[:zone-maps id]`. Their lanes can be any refs except zones (a zone never maps to a zone). Overrides send one zone somewhere else, and `:past-lanes` (Past the lanes) is where the zones past the lanes go: a ref, or none (nowhere).
+- **Resolving a zone.** Zone `i` (`a` is 0, `z` is 25, `aa` is 26, and so on) resolves to its override, else lane `i` while the map has one, else the map's `:past-lanes`, else nothing (`targets/zone-lane`). Zones **don't wrap** (Q-Z1 C, `plans/2026-12-03-zones-revisions.md` ZV2; they wrapped until then). Under Left / Right, A → Left, B → Right, C and D → nothing; under Unison every zone → All. Empty lanes and zones that go nowhere resolve to nothing, and the map editor, the Target chip and menu, the pattern window and the vibe lint say so.
 - **The active map** is `[:zone-map :active]` (default `:map/left-right`). It is **live**: it isn't undoable and doesn't mark the show unsaved, like an effect cell's `:active?` (`state/history.clj:14-22`). It is saved with the show, so the show reopens on the map last used (D-14).
 - **A pending switch** is `[:zone-map :pending] {:map id :at-beat b}`, runtime only (§9).
 - **The effective map** at a tick is chosen in this order:
@@ -121,15 +122,15 @@ For projector P and one cue's frames `{k → f}`:
 1. **Paths.** For each key k (a target), the entries for P are the union of `(:refs routing)[ref]` over every ref in k, filtered to P. If there are none, skip k.
 2. **The region of k on P:**
    - if any entry is whole (region nil), the whole laser;
-   - otherwise, if the entries include both `:L` and `:R`, the whole laser (both halves of one laser means all of it);
+   - otherwise, if the entries include both `:L` and `:R`, **both halves** (`:both`): the picture is drawn once in each half (Q-Z2 B, `plans/2026-12-03-zones-revisions.md` ZV1; it was the whole laser, once, until then);
    - otherwise, that one region.
 
    A side tag (the `:both` middle) is kept only if every entry carries the same one.
 3. **Each key once.** A key is one contribution, however many of its refs reach P. This is the "**same stream, many paths → once**" rule.
-4. **Each picture once.** Contributions whose frames are `identical?` merge into one, and their regions merge as in step 2. This is "**same picture, many keys → once**". The frame service guarantees the identity: a render placed under several keys (a pattern copy, for example) is **the same object**, and the per-key global point effects run once per distinct input object, with the result shared (§6.1).
+4. **Each picture once.** Contributions whose frames are `identical?` merge into one, and their regions merge as in step 2 (a whole one wins; a half each is both halves). This is "**same picture, many keys → once**", once in each region it is in. The frame service guarantees the identity: a render placed under several keys (a pattern copy, for example) is **the same object**, and the per-key global point effects run once per distinct input object, with the result shared (§6.1).
 5. **Auto-split** (only for `:middle :both`). This is decided for P **across all of the tick's cues** (Z3 S-1, Q-Z3-1 A). If any of P's contributions is tagged `:left` and another is tagged `:right`, **and their frames differ**, the `:left` contributions use `:L` and the `:right` ones use `:R`. Otherwise they stay whole (D-27).
 6. **Composition.**
-   - Contributions go into buckets in the order **`:L`, whole, `:R`**.
+   - Contributions go into buckets in the order **`:L`, whole, `:R`**; one on both halves goes into `:L` and into `:R`. On a laser whose safe area has no room for halves (Z3 S-9), it goes in whole, once.
    - Inside a bucket, keys are sorted: zone refs by index, then the other single refs by `(juxt namespace name)`, then vector keys.
    - Each bucket's frames are concatenated. The `:L` and `:R` buckets are fitted into their regions (§7).
    - The buckets are joined with blanking (`frame-service/concatenate-frames`, `services/frame_service.clj:195-217`).
@@ -150,14 +151,14 @@ A projector therefore has at most **2 regions** (`:L` and `:R`) plus whole conte
 |---|---|---|---|
 | a | 1 laser, map Left / Right | the All picture, alternating A ↔ B (Z5) | the picture in `:L`, then in `:R`, then `:L`… |
 | b | 1 laser, Left / Right | track 1 → A (circle), track 2 → B (wave), both lit | circle fitted in `:L`, wave fitted in `:R`: two regions |
-| c | 1 laser, Left / Right | one item → `[:zone/a :zone/b]` | the item once, whole (both halves of one laser) |
+| c | 1 laser, Left / Right | one item → `[:zone/a :zone/b]` | the item once in each half, in `:L` and in `:R` (Q-Z2 B) |
 | d | P is in All and in Graphics | item 1 → `:all`, item 2 → `:graphics` | both, overlaid (different pictures) |
 | e | P is in All and in Graphics | one item → `[:all :graphics]` | once (one key) |
 | f | 3 lasers, `:middle :split` | track 1 → A, track 2 → B | p1: A whole. p2: A in `:L`, B in `:R`. p3: B whole |
 | g | 3 lasers, `:middle :both` | as f | p2: A in `:L`, B in `:R` (they differ, so it auto-splits) |
 | h | 3 lasers, `:middle :both` | only track 1 → A | p2: A whole |
 | i | any rig, map Unison | track 1 → A, track 2 → B | every laser: A and B overlaid, whole (as an old show on `:all` does today) |
-| j | 2 lasers, Left / Right | 4 zones A–D, all lit | p1: A + C overlaid. p2: B + D overlaid (wrap) |
+| j | 2 lasers, Left / Right | 4 zones A–D, all lit | p1: A. p2: B. C and D go nowhere (Q-Z1 C; they wrapped, A + C and B + D overlaid, until zones revisions ZV2) |
 
 ## 7. Fitting into a region (D-2)
 
@@ -266,13 +267,13 @@ Old data is converted on load in `state/persistent.clj` (`apply-loaded-project`,
 1. **Safety is last.** Only `sanitize-frame` and the encoder run after it. `sanitize-frame` only drops bad points, adds a dark first point and doubles a lone point, so it can't light anything (Z1 S-Z1-5). Safety fails closed. No effect, map, pattern or override can skip it.
 2. **No zone setup means everything plays everywhere.** On the default rig with no targets, every enabled projector draws every cue, once. That's today's default.
 3. **Old shows look the same.** A project with no zones, maps or patterns routes and renders exactly as before, after migration. A fixture test checks each case in §11. **The one deliberate exception:** a reference to an *empty* built-in Left, Right or Center used to reach nothing, and now reaches the automatic group of that name (Z2 S-2).
-4. **Each key once, each picture once.** A projector draws each (cue, key) at most once, and each identical frame at most once per cue.
+4. **Each key once, each picture once, in each region.** A projector draws each (cue, key) at most once in each of `:L`, whole and `:R`, and each identical frame at most once in each per cue. A key on both halves is drawn once in each (Q-Z2 B); one with a whole entry once, whole.
 5. **At most two regions** (`:L`, `:R`) per projector, plus whole content.
 6. **Routing comes from the snapshot,** so the engines and the preview agree on every tick.
 7. **Automatic groups are derived.** They are never saved and always match the rig.
 8. **One render per cue per tick.** There is no render per projector. Fitting, guarding and safety are per-projector transforms of frames already rendered.
 9. **The resolver is pure.** The same inputs give the same output. The preview simulator (later) is this function with an invented rig.
-10. **Unison is every zone → All.**
+10. **Unison is every zone → All** (its one lane, then its Past the lanes, All).
 
 ## 14. Rules added by the re-checks (2026-11-19)
 
@@ -284,5 +285,5 @@ These came from the phase docs' spec questions after they were re-checked at HEA
 | R2 | **A show's safety zone comes in only through `safety/normalize`** (ZR's import, "use the show's setup"). A zone that can't be read leaves that laser dark, never at the full area | ZR S-ZR-8, Z1 S-Z1-7 |
 | R3 | **A dark frame** (a Master at 0, a strobe's dark half: no lit point) **leaves the LOW flag as it was.** The fit guard can't thin it, and its fps says nothing about the content | Z3 S-14 |
 | R4 | **A zone map switch is not a pulse.** BLACKOUT doesn't hold a map pad back. BLACKOUT stops the transport, so a pad pressed then switches at once (§9) | Z4 SQ-12 |
-| R5 | **Deleting a group that a map lane names:** the lane takes the delete's re-target (All by default). With "Nothing", the lane is left **empty**, not removed, so the zones after it keep their lanes mid-show. An override naming the group is dropped | Z4 SQ-13 (it replaces the "lane is removed" wording first written in 06) |
+| R5 | **Deleting a group that a map lane names:** the lane takes the delete's re-target (All by default). With "Nothing", the lane is left **empty**, not removed, so the zones after it keep their lanes mid-show. An override naming the group is dropped. A Past the lanes naming it takes the re-target too; with "Nothing" it is nil, so the zones past the lanes go nowhere (zones revisions ZV2) | Z4 SQ-13 (it replaces the "lane is removed" wording first written in 06) |
 

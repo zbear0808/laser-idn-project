@@ -1,5 +1,5 @@
 (ns laser-show.output.sample-format
-  "The point encoder (plans/2026-11-19-output-drivers/01 §2): a driver
+  "The point encoder (plans/2026-11-19-output-drivers/01@639000ae §2): a driver
    describes its sample layout as data and frames are encoded into a
    java.nio.ByteBuffer.
 
@@ -46,10 +46,11 @@
 
 ;; Scaling
 
-(defn- clamp ^double [^double v ^double lo ^double hi]
-  (cond (< v lo) lo
-        (> v hi) hi
-        :else v))
+(defn- clamp
+  "lo below lo, hi above hi, else v (NaN and -0.0 too). Ifs, not a cond: a
+   cond's :else is (if :else v nil), an Object, which would box v."
+  ^double [^double v ^double lo ^double hi]
+  (if (< v lo) lo (if (> v hi) hi v)))
 
 (defn- round-away
   "v rounded to the nearest whole number, halves away from zero."

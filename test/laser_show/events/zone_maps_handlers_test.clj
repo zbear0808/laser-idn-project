@@ -218,6 +218,74 @@
             (is (= :map/unison (get-in sel [:ui :zone-maps :selected])))
             (is (= (history/undo-label (:history s6)) (history/undo-label (:history sel))))))))))
 
+(deftest zone-names-are-unique-test
+  (let [named (run (fresh) {:event/type :zones/set-label :zone :zone/a :label "Beams"})]
+    (testing "zones revisions ZV3 (§7.3): a name another zone has, trimmed and in any case, is refused with a notice"
+      (let [s (run named {:event/type :zones/set-label :zone :zone/b :label "  beams "})]
+        (is (= {:zone/a "Beams"} (get-in s [:zones :labels])) "nothing else changes")
+        (is (= "Zone A is already called Beams" (get-in s [:ui :notice :text])))
+        (is (= (history/undo-label (:history named)) (history/undo-label (:history s))) "no undo step")))
+    (testing "and so is another zone's letters"
+      (let [s (run (fresh) {:event/type :zones/set-label :zone :zone/b :label "a"})]
+        (is (= {} (get-in s [:zones :labels])))
+        (is (= "A is already a zone" (get-in s [:ui :notice :text]))))
+      (is (= "C is already a zone" (get-in (run named {:event/type :zones/set-label :zone :zone/b :label "c"}) [:ui :notice :text]))
+          "C, the next new zone, too")
+      (is (= "D is already a zone"
+             (get-in (run (assoc-in named [:grid :column-targets 0] :zone/d) {:event/type :zones/set-label :zone :zone/b :label "D"})
+                     [:ui :notice :text]))
+          "D, which the show uses"))
+    (testing "a zone may keep its own name in another case, or its own letters"
+      (is (= {:zone/a "BEAMS"} (get-in (run named {:event/type :zones/set-label :zone :zone/a :label "BEAMS"}) [:zones :labels])))
+      (is (= {:zone/a "Beams" :zone/b "B"} (get-in (run named {:event/type :zones/set-label :zone :zone/b :label "B"}) [:zones :labels]))))
+    (testing "a name no other zone has, and a long one that only looks like letters, are set; a blank one clears"
+      (is (= {:zone/a "Beams" :zone/b "Fans"} (get-in (run named {:event/type :zones/set-label :zone :zone/b :label "Fans"}) [:zones :labels])))
+      (is (= {} (get-in (run named {:event/type :zones/set-label :zone :zone/a :label " "}) [:zones :labels]))))))
+
+(deftest set-past-lanes-test
+  (let [s1 (run (fresh) {:event/type :zone-maps/create})
+        id (get-in s1 [:ui :zone-maps :selected])]
+    (testing "zones revisions ZV2 (§6): where the zones past your map's lanes go, All or a group"
+      (let [s2 (run s1 {:event/type :zone-maps/set-past-lanes :map id :target :all})]
+        (is (= :all (get-in s2 [:zone-maps id :past-lanes])))
+        (is (= "Edit Zone Map" (history/undo-label (:history s2))) "an undo step")
+        (is (true? (get-in s2 [:project :dirty?])) "unsaved")
+        (is (= :graphics (get-in (run s2 {:event/type :zone-maps/set-past-lanes :map id :fx/event {:id :graphics}})
+                                 [:zone-maps id :past-lanes]))
+            "from the chip's menu, a group in normal form")
+        (testing "nil: nowhere again, and the key goes"
+          (let [s3 (run s2 {:event/type :zone-maps/set-past-lanes :map id :target nil})]
+            (is (not (contains? (get-in s3 [:zone-maps id]) :past-lanes)))
+            (is (= "Edit Zone Map" (history/undo-label (:history s3))))))
+        (testing "an undo takes it back"
+          (is (nil? (get-in (run s2 {:event/type :edit/undo}) [:zone-maps id :past-lanes]))))
+        (testing "a zone, a union or a built-in map: nothing"
+          (is (= (:zone-maps s2) (:zone-maps (run s2 {:event/type :zone-maps/set-past-lanes :map id :target :zone/b}))))
+          (is (= (:zone-maps s2) (:zone-maps (run s2 {:event/type :zone-maps/set-past-lanes :map id :target [:all :graphics]}))))
+          (is (= (:zone-maps s2) (:zone-maps (run s2 {:event/type :zone-maps/set-past-lanes :map :map/left-right :target :all}))))
+          (is (nil? (get-in (run s2 {:event/type :zone-maps/set-past-lanes :map :map/left-right :target :all})
+                            [:zone-maps :map/left-right]))
+              "Left / Right stays derived"))))))
+
+(deftest duplicate-copies-past-lanes-test
+  (testing "zones revisions ZV2: a copy keeps where the zones past the lanes go"
+    (let [u (run (fresh) {:event/type :zone-maps/duplicate :map :map/unison})
+          u-id (get-in u [:ui :zone-maps :selected])]
+      (is (= {:name "Unison copy" :lanes [:all] :past-lanes :all :overrides {}} (get-in u [:zone-maps u-id]))
+          "a copy of Unison sends every zone to All, as Unison does")
+      (let [s (run (assoc-in u [:zone-maps u-id :past-lanes] :graphics) {:event/type :zone-maps/duplicate :map u-id})]
+        (is (= :graphics (get-in s [:zone-maps :map/custom-2 :past-lanes])) "and of yours"))
+      (is (not (contains? (get-in (run (fresh) {:event/type :zone-maps/duplicate :map :map/left-right}) [:zone-maps :map/custom-1])
+                          :past-lanes))
+          "Left / Right has none, nor does its copy")))
+  (testing "zones revisions ZV4: a copy of Each laser has the lasers it has now, as its lanes"
+    (let [rig (assoc (fresh) :projectors (into {} (for [k [1 2 3]]
+                                                    [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                            :enabled? true :zone-groups []}])))
+          s (run rig {:event/type :zone-maps/duplicate :map :map/each-laser})]
+      (is (= {:name "Each laser copy" :lanes [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] :overrides {}}
+             (get-in s [:zone-maps :map/custom-1]))))))
+
 (deftest delete-map-asks-first-test
   (let [s (-> (with-sweep)
               (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 48}] {:type :zone-map :target :map/custom-1})
@@ -233,11 +301,19 @@
     (is (= {:event/type :zone-maps/delete :map :map/custom-1} (:confirm-event dialog)))
     (is (:danger? dialog))
     (testing "what else goes with it"
-      (is (= "Nothing else uses it." (message (with-sweep))))
-      (is (= "It's the zone map in use: the show switches to Left / Right." (message (assoc-in (with-sweep) [:zone-map :active] :map/custom-1))))
+      (is (= "Delete this map from the show?" (message (with-sweep))))
+      (is (= "If this is still the manual map, deleting it selects Left / Right and pauses a running Map cycle."
+             (message (assoc-in (with-sweep) [:zone-map :active] :map/custom-1))))
       (is (= "Its learned key goes too." (message (assoc-in (with-sweep) [:config :input :trigger-map {:source :midi :channel 0 :note 48}]
                                                             {:type :zone-map :target :map/custom-1}))))
-      (is (= "Its pad setting goes too." (message (assoc-in (with-sweep) [:config :zone-map-pads :map/custom-1 :bar?] true)))))
+      (is (= "Its pad setting goes too." (message (assoc-in (with-sweep) [:config :zone-map-pads :map/custom-1 :bar?] true))))
+      (testing "a map a running Map cycle lists, with no key or pad setting: the check counts no cycle, so it never says unused"
+        (let [listed (message (assoc-in (with-sweep) [:chains :effect-chains [1 1]]
+                                        {:active? true :items [(-> (zone-patterns/cycle-instance)
+                                                                   (assoc :id :c1)
+                                                                   (assoc-in [:params :maps] [:map/left-right :map/custom-1]))]}))]
+          (is (= "Delete this map from the show?" listed))
+          (is (not (re-find #"(?i)nothing else|unused" listed))))))
     (testing "a built-in map has no Delete"
       (is (not (get-in (run s {:event/type :zone-maps/request-delete :map :map/odd-even}) [:ui :dialogs :confirm :open?]))))
     (testing "yes deletes it, in one undo step"
@@ -309,7 +385,21 @@
   (testing "pressing the map that is active pauses on it too: the cycle's pick was in use"
     (let [s (run (with-cycle) {:event/type :zone-map/schedule :map :map/unison :clock (clock 16.04)})]
       (is (= :map/unison (get-in s [:zone-map :active])))
-      (is (paused? s)))))
+      (is (paused? s))))
+  (testing "Use now on the manual map itself takes over, whatever the cycle picked (plans/2026-11-23-cljfx-reactivity/29@385b6bac §7)"
+    (let [slot #(select-keys (:zone-map %) [:active :pending :cycle-paused?])
+          taken (run (with-cycle) {:event/type :zone-maps/use-now :map :map/unison})
+          waiting (run taken {:event/type :zone-map/schedule :map :cycle :clock (clock 7.5 :id 7)})
+          again (run waiting {:event/type :zone-maps/use-now :map :map/unison})
+          late (run again {:event/type :show-clock/zone-map-due :id 7 :map :cycle})]
+      (is (= {:id 7 :map :cycle :at-beat 8.0 :bar? false} (get-in waiting [:zone-map :pending])) "then CYCLE waits for beat 8")
+      (doseq [[label s] [["Use now" taken]
+                         ["Use now again, with CYCLE waiting: it no longer waits" again]
+                         ["the waiting CYCLE's report, come late" late]]]
+        (testing label
+          (is (= {:active :map/unison :pending nil :cycle-paused? true} (slot s)))
+          (is (empty? (get-in s [:history :undo-stack])) "live: no undo step")
+          (is (false? (get-in s [:project :dirty?])) "not unsaved"))))))
 
 (deftest cycle-pad-resumes-test
   (let [paused (run (with-cycle) {:event/type :zone-maps/use-now :map :map/left-right})]

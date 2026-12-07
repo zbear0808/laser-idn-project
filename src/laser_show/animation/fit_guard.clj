@@ -16,6 +16,9 @@
    flag, which a frame nobody sees (no lit point) never sets or clears (S-14)."
   (:require [laser-show.animation.types :as t]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def defaults
   "A laser's fit settings when it has none (D-18): a minimum of 20 fps, fewer
    points below it but never under 60% of them, and no dimming unless it is
@@ -23,10 +26,13 @@
   {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5})
 
 (defn- clamped
-  "v clamped to lo-hi, or default unless v is a finite number."
+  "v clamped to lo-hi, or default unless v is a finite number. v keeps its
+   type (a file's 30 stays a long), so it is compared with compare, as min
+   and max compare, and a tie keeps v."
   [v lo hi default]
   (if (and (number? v) (Double/isFinite (double v)))
-    (max lo (min hi v))
+    (let [m (if (neg? (compare hi v)) hi v)]
+      (if (pos? (compare lo m)) lo m))
     default))
 
 (defn settings
@@ -83,6 +89,40 @@
     (< (+ (* ax bx) (* ay by))
        (* corner-cos (Math/sqrt (+ (* ax ax) (* ay ay))) (Math/sqrt (+ (* bx bx) (* by by)))))))
 
+(defn- scan
+  "One pass over frame, a vector, in order: [lit kept], boolean arrays of
+   which points are lit and which thinning must keep (keep-mask). Each
+   point is read once with its neighbours, in one pass of the frame's
+   iterator, so a frame of thousands of points is one walk of its tree."
+  [frame]
+  (let [n (count frame)
+        lit (boolean-array n)
+        kept (boolean-array n)
+        last-i (dec n)]
+    (when (pos? n)
+      (let [it (.iterator ^java.util.List frame)
+            first-p (.next it)]
+        (loop [i 0
+               prev nil
+               p first-p
+               prev-lit? false
+               p-lit? (lit? first-p)]
+          (let [next (when (< i last-i) (.next it))
+                next-lit? (boolean (and (< i last-i) (lit? next)))]
+            (aset lit i (boolean p-lit?))
+            (aset kept i (boolean
+                          (or (not p-lit?)
+                              (zero? i)
+                              (= i last-i)
+                              (not prev-lit?)
+                              (not next-lit?)
+                              (same-place? p prev)
+                              (same-place? p next)
+                              (corner? prev p next))))
+            (when (< i last-i)
+              (recur (inc i) p next p-lit? next-lit?))))))
+    [lit kept]))
+
 (defn keep-mask
   "Which points of frame thinning must keep, as a boolean array: every
    blanked point; the first and last point of each lit run (a maximal
@@ -90,64 +130,72 @@
    to 1e-6); and corners, where the line turns by more than 45° (against the
    original neighbours). A colour change isn't kept."
   ^booleans [frame]
-  (let [frame (vec frame)
-        n (count frame)
-        mask (boolean-array n)]
-    (dotimes [i n]
-      (let [p (nth frame i)]
-        (aset mask i
-              (boolean
-               (or (not (lit? p))
-                   (zero? i)
-                   (= i (dec n))
-                   (let [prev (nth frame (dec i))
-                         next (nth frame (inc i))]
-                     (or (not (lit? prev))
-                         (not (lit? next))
-                         (same-place? p prev)
-                         (same-place? p next)
-                         (corner? prev p next))))))))
-    mask))
+  (second (scan (vec frame))))
 
 (defn- removable-runs
-  "The indexes of the points mask doesn't keep, a vector for each lit run,
-   in frame order."
-  [frame ^booleans mask]
-  (let [n (count frame)]
-    (loop [i 0 run (transient []) runs (transient [])]
+  "The indexes of the points thinning may take (lit, and not kept), in
+   frame order: [idx ends]. idx holds them all; ends[r] is the exclusive
+   end in idx of the r-th lit run that has a removable point, so that run's
+   indexes are idx from ends[r-1] (0 for the first) to ends[r]. Primitive
+   arrays: a frame over its budget can have thousands of them."
+  [^booleans lit ^booleans kept]
+  (let [n (alength lit)
+        idx (int-array n)
+        ends (int-array n)]
+    (loop [i 0 m 0 runs 0 start 0]
       (if (= i n)
-        (persistent! (cond-> runs (pos? (count run)) (conj! (persistent! run))))
-        (if (lit? (nth frame i))
-          (recur (inc i) (if (aget mask i) run (conj! run i)) runs)
-          (recur (inc i) (transient [])
-                 (cond-> runs (pos? (count run)) (conj! (persistent! run)))))))))
+        [idx (java.util.Arrays/copyOf ends (int (if (> m start) (do (aset ends runs (int m)) (inc runs)) runs)))]
+        (if (aget lit i)
+          (if (aget kept i)
+            (recur (inc i) m runs start)
+            (do (aset idx m (int i))
+                (recur (inc i) (inc m) runs start)))
+          (if (> m start)
+            (do (aset ends runs (int m))
+                (recur (inc i) m (inc runs) m))
+            (recur (inc i) m runs start)))))))
 
 (defn- shares
   "k shared among runs in proportion to counts, by largest remainder (ties
    in frame order)."
   [k counts]
-  (let [total (reduce + counts)
-        base (mapv #(quot (* k %) total) counts)
-        rems (mapv #(rem (* k %) total) counts)
-        extra (set (take (- k (reduce + base))
+  (let [k (long k)
+        total (long (reduce + counts))
+        base (mapv #(quot (* k (long %)) total) counts)
+        rems (mapv #(rem (* k (long %)) total) counts)
+        extra (set (take (- k (long (reduce + base)))
                          (sort-by (fn [i] [(- (long (rems i))) i]) (range (count counts)))))]
-    (into [] (map-indexed (fn [i b] (if (extra i) (inc b) b))) base)))
+    (into [] (map-indexed (fn [i b] (if (extra i) (inc (long b)) b))) base)))
 
 (defn- thin-with
-  [frame ^booleans mask k]
+  [frame k]
   (let [frame (vec frame)
-        runs (removable-runs frame mask)
-        total (reduce + (map count runs))
+        n (count frame)
+        [lit kept] (scan frame)
+        [^ints idx ^ints ends] (removable-runs lit kept)
+        runs (alength ends)
+        total (if (pos? runs) (long (aget ends (dec runs))) 0)
         k (min (long k) total)]
     (if (<= k 0)
       frame
-      (let [gone (boolean-array (count frame))]
-        (doseq [[run q] (map vector runs (shares k (mapv count runs)))
-                :let [c (count run)]]
-          (dotimes [j c]
-            (when (> (quot (* (inc j) q) c) (quot (* j q) c))
-              (aset gone (long (nth run j)) true))))
-        (into [] (keep-indexed (fn [i p] (when-not (aget gone i) p))) frame)))))
+      (let [gone (boolean-array n)
+            qs (shares k (mapv (fn [r] (let [r (long r)] (- (aget ends r) (if (zero? r) 0 (long (aget ends (dec r)))))))
+                               (range runs)))
+            it (.iterator ^java.util.List frame)]
+        (loop [r 0 start 0]
+          (when (< r runs)
+            (let [end (long (aget ends r))
+                  c (- end start)
+                  q (long (nth qs r))]
+              (dotimes [j c]
+                (when (> (quot (* (inc j) q) c) (quot (* j q) c))
+                  (aset gone (aget idx (+ start j)) true)))
+              (recur (inc r) end))))
+        (loop [i 0 out (transient [])]
+          (if (< i n)
+            (let [p (.next it)]
+              (recur (inc i) (if (aget gone i) out (conj! out p))))
+            (persistent! out)))))))
 
 (defn thin
   "frame with up to k of the points keep-mask doesn't keep taken out, all of
@@ -156,7 +204,7 @@
    evenly along it: of a run's c removable points with share q, the j-th
    goes when ⌊(j+1)·q/c⌋ > ⌊j·q/c⌋. Always a subsequence of frame."
   [frame k]
-  (thin-with frame (keep-mask frame) k))
+  (thin-with frame k))
 
 (defn dim
   "frame with r, g and b times factor; dark points stay dark."
@@ -185,12 +233,12 @@
   (let [{:keys [min-fps reduce-points? dim? dim-floor]} settings
         r (double scan-rate)
         n (count frame)
-        b (budget r min-fps)
-        fps (fn [k] (when (pos? k) (/ r k)))
+        b (long (budget r min-fps))
+        fps (fn [^long k] (when (pos? k) (/ r k)))
         record (fn [points dim-pct]
                  {:points-in n :points points :budget b :min-fps min-fps :scan-rate scan-rate
                   :est-fps (fps n) :guard-fps (fps points)
-                  :reduced-pct (if (pos? n) (* 100.0 (/ (- n points) (double n))) 0.0)
+                  :reduced-pct (if (pos? n) (* 100.0 (/ (- n (long points)) (double n))) 0.0)
                   :dim-pct dim-pct})
         dark? (not-any? lit? frame)]
     (cond
@@ -198,7 +246,7 @@
       (<= n b) {:frame frame :fit (record n 0.0)}
       :else
       (let [thinned (if reduce-points?
-                      (let [k (- n (target-points n b settings))]
+                      (let [k (- n (long (target-points n b settings)))]
                         (if (pos? k) (thin frame k) frame))
                       frame)
             points (count thinned)
@@ -206,7 +254,7 @@
             factor (when (and dim? (< guard-fps (double min-fps)))
                      (max (double dim-floor) (/ guard-fps (double min-fps))))]
         {:frame (if factor (dim thinned factor) thinned)
-         :fit (record points (if factor (* 100.0 (- 1.0 factor)) 0.0))}))))
+         :fit (record points (if factor (* 100.0 (- 1.0 (double factor))) 0.0))}))))
 
 (defn recount
   "guard's record for a frame that something after the guard left with
@@ -271,7 +319,7 @@
             (assoc record :low? false :samples 0)))
         (let [avg (fn [k] (let [v (double (get record k))]
                             (if averaged? (+ (* (- 1.0 alpha) (double (get prev k))) (* alpha v)) v)))
-              guard-fps (avg :guard-fps)
+              guard-fps (double (avg :guard-fps))
               min-fps (double (:min-fps record))]
           (assoc record
                  :est-fps (avg :est-fps)
@@ -280,3 +328,6 @@
                          (< guard-fps (+ min-fps low-margin))
                          (< guard-fps min-fps))
                  :samples (inc samples)))))))
+
+(set! *warn-on-reflection* false)
+(set! *unchecked-math* false)

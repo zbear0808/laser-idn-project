@@ -2,11 +2,11 @@
   "Dialog for adding a projector by hand: its Type (the installed output
    drivers, IDN first), then IDN's own Host and Port, or the chosen driver's
    fields (views/components/driver_fields). Add stays off until they can be
-   used (subs/add-manual-form)."
+   used (subs/add-manual-form). Add sends no values: its handler
+   (:projectors/submit-manual-form) adds what the form holds when it runs."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
-            [laser-show.css.core :as css]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.dialogs.common :as common]))
 
@@ -139,6 +139,7 @@
                  :spacing 8
                  :alignment :center-right
                  :children [{:fx/type :button
+                             :id "add-projector-cancel-button"
                              :text "Cancel"
                              :style-class ["button-secondary"]
                              :on-action {:event/type :ui/close-dialog
@@ -148,15 +149,8 @@
                              :text "Add Projector"
                              :style-class ["button-primary"]
                              :disable (not can-add?)
-                             :on-action (if idn?
-                                          {:event/type :projectors/add-manual
-                                           :name (if (str/blank? name-value) host-value name-value)
-                                           :host host-value
-                                           :port (try (Integer/parseInt port-value) (catch Exception _ 7255))}
-                                          {:event/type :projectors/add-manual
-                                           :driver driver
-                                           :name (when-not (str/blank? name-value) name-value)
-                                           :driver-config inputs})}]}]}))
+                             ;; No values: the handler adds the form as it is then
+                             :on-action {:event/type :projectors/submit-manual-form}}]}]}))
 
 (defn- add-projector-content
   "The form, in a window sized to it (common/fit-window-to-content!): another
@@ -172,14 +166,8 @@
 
 (defn add-projector-manual-dialog
   "The add projector dialog window."
-  [{:keys [fx/context]}]
-  (let [open? (fx/sub-ctx context subs/dialog-open? :add-projector-manual)
-        stylesheets (css/dialog-stylesheet-urls)]
-    {:fx/type :stage
-     :showing open?
-     :title "Add Projector"
-     :modality :none
-     :on-close-request {:event/type :ui/close-dialog :dialog-id :add-projector-manual}
-     :scene {:fx/type :scene
-             :stylesheets stylesheets
-             :root {:fx/type add-projector-content}}}))
+  [_]
+  {:fx/type common/dialog-stage
+   :dialog-id :add-projector-manual
+   :title "Add Projector"
+   :content {:fx/type add-projector-content}})

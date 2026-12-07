@@ -35,10 +35,6 @@
       (let [[_ proj-id] component-id]
         [:chains :projector-effects proj-id :items])
 
-      :timeline-cue-chain
-      (let [[_ col row] component-id]
-        [:chains :cue-chains [col row] :items])
-
       nil)
 
     :else nil))
@@ -115,8 +111,8 @@
   (:playing? (playback state)))
 
 (defn active-cues
-  "Get the map of active cues.
-   Returns {[col row] {:trigger-time :accumulated-beats ...} ...}"
+  "Get the map of active cues: {key intent}, a key a grid cell [col row] or
+   a show [:show id] (timeline.shows/play-key)."
   [state]
   (or (:active-cues (playback state)) {}))
 
@@ -179,8 +175,12 @@
     (and (:carabiner-connected? data)
          (:link-enabled? data))))
 
-(defn link-sync-enabled? [state]
-  (:sync-enabled? (link-data state)))
+(defn link-sync-enabled?
+  "Is Link currently allowed to set the app tempo? The BPM-sync preference
+   is kept when Link itself is turned off."
+  [state]
+  (let [{:keys [link-enabled? sync-enabled?]} (link-data state)]
+    (and link-enabled? sync-enabled?)))
 
 (defn link-bpm [state]
   (:link-bpm (link-data state)))

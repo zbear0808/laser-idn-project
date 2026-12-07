@@ -21,17 +21,21 @@
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
             [laser-show.views.components.parameter-controls :as param-controls]
+            [laser-show.views.components.transform-advanced :as transform-advanced]
             [laser-show.views.components.safety-editor :as safety-editor]
             [laser-show.views.components.list :as list]
+            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.components.rig-file-status :as rig-file-status]
             [laser-show.views.components.rig-strip :as rig-strip])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
+           [javafx.collections MapChangeListener]
            [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control SplitPane]
@@ -172,18 +176,38 @@
                                                   :projector-id (:id projector)}})
     :else (missing-driver-cells row driver config)))
 
+(defn- runs-at-note
+  "What a projector whose stored scan rate it doesn't run at runs at
+   (scan-rate/of-projector, as its engine and routing do: one above its
+   driver's maximum, or outside the core's 1,000–100,000; one under the
+   driver's minimum runs as stored, decision 32), after the field, which
+   shows the stored rate that typing replaces; why in its tooltip (04 #3)."
+  [descriptor runs-at]
+  {:fx/type :label
+   :id "projector-scan-rate-runs-at"
+   :text (str "runs at " runs-at)
+   :tooltip {:fx/type :tooltip
+             :text (str "Its output driver goes up to " (scan-rate/clamp descriptor stream/MAX_SCAN_RATE)
+                        " pts/s, and no projector runs outside " stream/MIN_SCAN_RATE "–" stream/MAX_SCAN_RATE
+                        ", so this one runs at " runs-at ". A rate typed here is kept in the driver's range.")
+             :wrap-text true
+             :max-width 320}
+   :style-class ["label-warning"]})
+
 (defn- projector-basic-settings
   "Basic projector settings, their labels and fields in one grid (two grid
    rows each, as driver-fields/grid-cells, whose second is a field's
    problem): name, its output driver (read only: it is set when the
    projector is added, OD-11) and the driver's settings (IDN's host and
-   port, or another driver's fields), scan rate (kept in the driver's
-   range), service info."
+   port, or another driver's fields), scan rate (an edit kept in the
+   driver's range; what it runs at when that isn't the stored rate:
+   runs-at-note), service info."
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
         descriptor (fx/sub-ctx context subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
+        runs-at (scan-rate/of-projector descriptor scan-rate)
         rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
         output-row (+ 2 rate-row)]
     {:fx/type :grid-pane
@@ -191,17 +215,22 @@
      :hgap 8
      :vgap 4
      :children (-> [(field-label 0 "Name:")
-                    {:fx/type :text-field
+                    ;; Each keystroke renames it; once typing stops, a name
+                    ;; the app refused (the show lock) is put back
+                    {:fx/type applied-value/applied-control
                      :fx/key :name
                      :grid-pane/row 0
                      :grid-pane/column 1
-                     :id "projector-name-field"
-                     :text (or name "")
-                     :pref-width 200
-                     :style-class ["text-field-dark"]
-                     :on-text-changed {:event/type :projectors/update-settings
-                                       :projector-id id
-                                       :updates {:name :fx/event}}}
+                     :property :text
+                     :address [:projector id :name]
+                     :value (or name "")
+                     :on-change (fn [typed] {:event/type :projectors/update-settings
+                                             :projector-id id
+                                             :updates {:name typed}})
+                     :desc {:fx/type :text-field
+                            :id "projector-name-field"
+                            :pref-width 200
+                            :style-class ["text-field-dark"]}}
                     ;; Its driver: fixed when it was added
                     (field-label 2 "Type:")
                     {:fx/type :label
@@ -224,19 +253,21 @@
                           :grid-pane/column 1
                           :spacing 8
                           :alignment :center-left
-                          :children [{:fx/type commit-field/commit-field
-                                      :id "projector-scan-rate-field"
-                                      :text (str stored-rate)
-                                      :pref-width 80
-                                      :on-commit (fn [typed]
-                                                   (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
-                                                     (when (and rate (not= rate stored-rate))
-                                                       {:event/type :projectors/update-settings
-                                                        :projector-id id
-                                                        :updates {:scan-rate rate}})))}
-                                     {:fx/type :label
-                                      :text "pts/s"
-                                      :style-class ["label-secondary"]}]})
+                          :children (cond-> [{:fx/type commit-field/commit-field
+                                              :id "projector-scan-rate-field"
+                                              :text (str stored-rate)
+                                              :pref-width 80
+                                              :on-commit (fn [typed]
+                                                           (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
+                                                             (when (and rate (not= rate stored-rate))
+                                                               {:event/type :projectors/update-settings
+                                                                :projector-id id
+                                                                :updates {:scan-rate rate}})))}
+                                             {:fx/type :label
+                                              :text "pts/s"
+                                              :style-class ["label-secondary"]}]
+                                      (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
+                                      (conj (runs-at-note descriptor runs-at)))})
                    ;; Service info (if multi-output device)
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (field-label output-row "Output:")
@@ -256,18 +287,22 @@
   "How the rig knows the selected projector (its identity), its tags
    (Graphics; Scans the audience, which vibes read) and Exclude from All,
    with an offer to exclude an audience laser that's still in All (Q-Z2-2:
-   nothing happens by itself)."
+   nothing happens by itself). A box shows what applies after a refused
+   click too (applied-value)."
   [{:keys [projector]}]
   (let [{:keys [id tags]} projector
         tags (set tags)
         excluded? (true? (:exclude-from-all? projector))
         tag-box (fn [tag text tip]
-                  {:fx/type :check-box
-                   :id (str "projector-tag-" (name tag))
-                   :text text
-                   :selected (contains? tags tag)
-                   :tooltip {:fx/type :tooltip :text tip :wrap-text true :max-width 320}
-                   :on-selected-changed {:event/type :projectors/set-tag :projector-id id :tag tag :on? :fx/event}})]
+                  {:fx/type applied-value/applied-control
+                   :property :selected
+                   :address [:projector id :tags tag]
+                   :value (contains? tags tag)
+                   :on-change (fn [on?] {:event/type :projectors/set-tag :projector-id id :tag tag :on? on?})
+                   :desc {:fx/type :check-box
+                          :id (str "projector-tag-" (name tag))
+                          :text text
+                          :tooltip {:fx/type :tooltip :text tip :wrap-text true :max-width 320}}})]
     {:fx/type :v-box
      :spacing 6
      :children (cond-> [{:fx/type :label
@@ -300,15 +335,19 @@
                                     :style-class ["button-secondary"]
                                     :on-action {:event/type :projectors/set-exclude-from-all :projector-id id :exclude? true}}]})
                  true
-                 (conj {:fx/type :check-box
-                        :id "projector-exclude-from-all"
-                        :text "Exclude from All"
-                        :selected excluded?
-                        :tooltip {:fx/type :tooltip
-                                  :text "Cues that go to All won't play here, and neither will Left, Right, Center, Odd or Even. It still plays its own group and your groups."
-                                  :wrap-text true
-                                  :max-width 320}
-                        :on-selected-changed {:event/type :projectors/set-exclude-from-all :projector-id id :exclude? :fx/event}}))}))
+                 (conj {:fx/type applied-value/applied-control
+                        :property :selected
+                        :address [:projector id :exclude-from-all?]
+                        :value excluded?
+                        :on-change (fn [exclude?] {:event/type :projectors/set-exclude-from-all
+                                                   :projector-id id :exclude? exclude?})
+                        :desc {:fx/type :check-box
+                               :id "projector-exclude-from-all"
+                               :text "Exclude from All"
+                               :tooltip {:fx/type :tooltip
+                                         :text "Cues that go to All won't play here, and neither will Left, Right, Center, Odd or Even. It still plays its own group and your groups."
+                                         :wrap-text true
+                                         :max-width 320}}}))}))
 
 
 ;; The fit guard (plans/2026-11-19-zones/05 §7)
@@ -392,35 +431,40 @@
 ;; Calibration effect helpers
 
 
-(defn- get-calibration-effects
-  "Get all registered calibration effects from the effect registry."
-  []
-  (effects/list-effects-by-category :calibration))
-
-(defn- calibration-effect-labels
-  "Dynamically build map of calibration effect IDs to display labels."
-  []
-  (u/map-into :id :name (get-calibration-effects)))
+(defn- calibration-effect-label
+  "A projector chain item's label, from labels ({effect-id name} of the
+   calibration effects): its effect's name, or \"Unknown Effect\"."
+  [labels item]
+  (get labels (:effect-id item) "Unknown Effect"))
 
 
 ;; Effect Parameter Editors
 ;; Uses shared param-controls with projector-specific event templates
 
 
+(defn- projector-effect-address
+  "The effect of projector-id's calibration chain that the editor's events
+   edit: the projector (the :projector-effects chain's :entity-key) and the
+   effect by its id (:effect-instance-id), which the pipeline finds where
+   it is when an event is handled (chain-helpers/
+   wrap-effect-instance-target), so a reorder or a delete queued ahead of an
+   edit can't move it onto another effect, and one for an effect or a
+   projector that is gone does nothing (follow-up N15). :effect-path is
+   where the editor shows it."
+  [projector-id effect-path effect]
+  {:domain :projector-effects
+   :entity-key projector-id
+   :effect-path effect-path
+   :effect-instance-id (:id effect)})
+
 (defn- make-projector-param-events
   "Event templates for a projector effect's parameters: the :chain/* param
-   events, as the curves and corner pin editors use, at the effect's full
-   path in the chain (an effect inside a group is the one edited).
+   events, as the curves and corner pin editors use, for the effect at
+   address (projector-effect-address).
    Returns map with :on-change-event and :on-text-event."
-  [projector-id effect-path]
-  {:on-change-event {:event/type :chain/update-param
-                     :domain :projector-effects
-                     :entity-key projector-id
-                     :effect-path effect-path}
-   :on-text-event {:event/type :chain/update-param-from-text
-                   :domain :projector-effects
-                   :entity-key projector-id
-                   :effect-path effect-path}})
+  [address]
+  {:on-change-event (assoc address :event/type :chain/update-param)
+   :on-text-event (assoc address :event/type :chain/update-param-from-text)})
 
 (defn- standard-effect-params-editor
   "Generic parameter editor using effect registry parameters.
@@ -428,8 +472,8 @@
    Uses param-controls-list to render all parameters from the effect definition.
    This replaces individual effect-specific editors like rgb-calibration-editor,
    gamma-correction-editor, axis-flip-editor, and rotation-offset-editor."
-  [{:keys [projector-id effect-path effect-def params]}]
-  (let [{:keys [on-change-event on-text-event]} (make-projector-param-events projector-id effect-path)
+  [{:keys [address effect-def params]}]
+  (let [{:keys [on-change-event on-text-event]} (make-projector-param-events address)
         params-map (param-controls/params-vector->map (:parameters effect-def []))]
     {:fx/type param-controls/param-controls-list
      :params-map params-map
@@ -440,36 +484,37 @@
 (defn- effect-parameter-editor
   "Renders the appropriate editor for a selected effect.
    Checks for custom ui-hints renderer, falls back to generic params editor.
+   Its definition as published (subs/effect-descriptor). Each of its events
+   names the effect by its id (projector-effect-address).
    
    Props:
    - :projector-id - ID of the projector
    - :effect-path - The effect's full path in the chain ([1], or [2 :items 0] inside a group)
    - :effect - The effect map
    - :ui-state - UI state for this projector (from projector-effect-ui-state sub)"
-  [{:keys [projector-id effect-path effect ui-state]}]
+  [{:keys [fx/context projector-id effect-path effect ui-state]}]
   (let [{:keys [effect-id params]} effect
-        effect-def (when effect-id (effects/get-effect effect-id))
+        effect-def (when effect-id (fx/sub-ctx context subs/effect-descriptor effect-id))
         effect-name (or (:name effect-def)
                         (when effect-id (name effect-id))
                         "Unknown Effect")
-        renderer-type (get-in effect-def [:ui-hints :renderer])]
+        renderer-type (get-in effect-def [:ui-hints :renderer])
+        address (projector-effect-address projector-id effect-path effect)]
     {:fx/type :v-box
      :spacing 8
      :padding 8
      :style-class ["panel-elevated"]
-     :children [{:fx/type :label
-                 :text (str "Edit: " effect-name)
-                 :style-class ["label-bold"]
-                 :style "-fx-font-size: 11;"}
-                (cond
+     :children (filterv some?
+                 [{:fx/type :label
+                   :text (str "Edit: " effect-name)
+                   :style-class ["label-bold"]
+                   :style "-fx-font-size: 11;"}
+                  (cond
                    ;; Check for custom renderer in ui-hints: rgb-curves
                    (= :rgb-curves renderer-type)
                    {:fx/type custom-renderers/rgb-curves-visual-editor
                     :current-params params
-                    :event-template {:event/type :chain/update-curve-point
-                                     :domain :projector-effects
-                                     :entity-key projector-id
-                                     :effect-path effect-path}
+                    :event-template (assoc address :event/type :chain/update-curve-point)
                     :dialog-data ui-state}
                   
                   ;; Check for custom renderer in ui-hints: corner-pin-2d
@@ -477,18 +522,13 @@
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
                    :params params
-                   :event-template {:event/type :chain/update-spatial-params
-                                    :domain :projector-effects
-                                    :entity-key projector-id
-                                    :effect-path effect-path}
-                   :reset-event {:event/type :chain/reset-params
-                                 :domain :projector-effects
-                                 :entity-key projector-id
-                                 :effect-path effect-path
-                                 :defaults-map {:tl-x -1.0 :tl-y 1.0
-                                                :tr-x 1.0 :tr-y 1.0
-                                                :bl-x -1.0 :bl-y -1.0
-                                                :br-x 1.0 :br-y -1.0}}
+                   :event-template (assoc address :event/type :chain/update-spatial-params)
+                   :reset-event (assoc address
+                                       :event/type :chain/reset-params
+                                       :defaults-map {:tl-x -1.0 :tl-y 1.0
+                                                      :tr-x 1.0 :tr-y 1.0
+                                                      :bl-x -1.0 :bl-y -1.0
+                                                      :br-x 1.0 :br-y -1.0})
                    :fx-key [:projector projector-id effect-path]
                    :hint-text "Drag corners to adjust output geometry"}
                   
@@ -497,8 +537,7 @@
                   ;; gamma-correction-editor, axis-flip-editor, rotation-offset-editor
                   effect-def
                   {:fx/type standard-effect-params-editor
-                   :projector-id projector-id
-                   :effect-path effect-path
+                   :address address
                    :effect-def effect-def
                    :params params}
                   
@@ -506,27 +545,25 @@
                   :else
                   {:fx/type :label
                    :text "Unknown effect - no parameters available"
-                   :style "-fx-text-fill: #808080; -fx-font-style: italic;"})]}))
+                   :style "-fx-text-fill: #808080; -fx-font-style: italic;"})
+                 (transform-advanced/control effect-def effect address)])}))
 
 (defn- projector-effects-sidebar
   "Effect chain sidebar using list-editor with built-in keyboard handling.
+   It reads the chain through the context cljfx gives it, and its list
+   editor gets one of its own the same way.
    Props:
-   - :fx/context - Context for subscriptions
-   - :projector-id - ID of the projector
-   - :selected-ids - Set of selected item IDs"
+   - :projector-id - ID of the projector"
   [{:keys [fx/context projector-id]}]
   (let [;; Read effects from chains domain, not from projector config
-        effects (fx/sub-ctx context subs/projector-effect-chain projector-id)
-        ;; Build label map from calibration effects
-        labels (calibration-effect-labels)]
+        effects (fx/sub-ctx context subs/projector-effect-chain projector-id)]
     {:fx/type list/list-editor
-     :fx/context context  ;; Required for list-sidebar to subscribe to list-ui-state
      :items (or effects [])
      :component-id [:projector-effects projector-id]
      :items-path [:chains :projector-effects projector-id :items]
-     ;; Custom label function that looks up effect-id in calibration-effect-labels
-     :get-item-label (fn [item]
-                       (get labels (:effect-id item) "Unknown Effect"))
+     ;; Each effect's name, as the calibration effects were published, as
+     ;; data with a top-level function: equal from render to render
+     :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]
      :on-change-event :chain/set-items
      ;; Copied and pasted as effects, from its component id
      ;; (state.clipboard/list-type): its Paste button and ⌘V agree
@@ -535,14 +572,15 @@
      :empty-text "No calibration effects\nAdd from menu above"}))
 
 (defn- projector-add-effect-menu
-  "Menu button for adding calibration effects to a projector.
-   Dynamically builds menu from registered calibration effects."
-  [{:keys [projector-id]}]
-  (let [calibration-effects (get-calibration-effects)
+  "Menu button for adding calibration effects to a projector, each with its
+   defaults, as the calibration effects were published
+   (subs/calibration-effects)."
+  [{:keys [fx/context projector-id]}]
+  (let [calibration-effects (fx/sub-ctx context subs/calibration-effects)
         menu-items (vec (for [effect-def calibration-effects]
                           (let [effect-id (:id effect-def)
                                 effect-name (:name effect-def)
-                                default-params (effects/get-default-params effect-id)]
+                                default-params (effects/default-params effect-def)]
                             {:fx/type :menu-item
                              :id (str "projector-add-effect-" (name effect-id))
                              :text effect-name
@@ -710,7 +748,6 @@
                    :width 316
                    :spacing 8
                    :children [{:fx/type calibration-controls
-                               :fx/context context
                                :projector-id projector-id}
                               {:fx/type :separator}
                               {:fx/type :h-box
@@ -722,10 +759,10 @@
                                           {:fx/type projector-add-effect-menu
                                            :projector-id projector-id}]}
                               {:fx/type projector-effects-sidebar
-                               :fx/key projector-id  ;; Force recreation when projector changes to avoid stale closures
-                               :fx/context context
-                               :projector-id projector-id
-                               :selected-ids selected-ids}
+                               ;; A fresh list per projector. Not a stale-closure fix: the list
+                               ;; editor reads its target from :user-data when input comes (list.clj)
+                               :fx/key projector-id
+                               :projector-id projector-id}
                               {:fx/type :separator}
                               {:fx/type :button
                                :id "projector-remove-button"
@@ -749,7 +786,6 @@
                                    :effect selected-effect
                                    :ui-state effect-ui-state}])
                                [{:fx/type safety-editor/safety-section
-                                 :fx/context context
                                  :projector-id projector-id}]))}]}
       ;; No projector selected
       {:fx/type :v-box
@@ -766,24 +802,30 @@
 
 (def ^:private inspector-room
   "The height the inspector gets before the strip grows past its cards,
-   while the divider hasn't been moved: its right column down to SAFETY
-   ZONE's Copy to… row, with one blocked area: the canvas, and 170 px for
-   the column's padding, the section's title, rows and buttons."
+   while a card is selected and the divider hasn't been moved: its right
+   column down to SAFETY ZONE's Copy to… row, with one blocked area: the
+   canvas, and 170 px for the column's padding, the section's title, rows
+   and buttons."
   (+ safety-editor/canvas-size 170.0))
 
 (defn- default-divider
   "Where split's divider goes while it hasn't been moved, as a position
-   (0-1): the inspector gets inspector-room and the strip the rest, no
-   shorter than its cards and no taller than all its rows (the strip's min
-   and max height, which the split pane keeps to). nil before split has a
-   height."
+   (0-1). With a card selected (:card-selected? in split's :user-data) the
+   inspector gets inspector-room and the strip the rest; with none, the
+   inspector is one line, so it gets its min height and the strip the
+   rest. Either way the strip is no shorter than its cards and no taller
+   than all its rows (the strip's min and max height, which the split pane
+   keeps to). nil before split has a height."
   [^SplitPane split]
-  (let [^Region strip (first (.getItems split))
+  (let [[^Region strip ^Region inspector] (.getItems split)
         thick (or (some-> ^Node (.lookup split ".split-pane-divider") (.prefWidth -1)) 6.0)
         insets (.getInsets split)
-        size (- (.getHeight split) (.getTop insets) (.getBottom insets))]
+        size (- (.getHeight split) (.getTop insets) (.getBottom insets))
+        room (if (or (:card-selected? (.getUserData split) true) (nil? inspector))
+               inspector-room
+               (.minHeight inspector -1.0))]
     (when (and strip (pos? size))
-      (let [strip-height (max (.getMinHeight strip) (min (.getMaxHeight strip) (- size thick inspector-room)))]
+      (let [strip-height (max (.getMinHeight strip) (min (.getMaxHeight strip) (- size thick room)))]
         ;; a position is where the divider's middle goes
         (/ (+ strip-height (/ thick 2.0)) size)))))
 
@@ -795,8 +837,9 @@
 (defn- follow-default-divider!
   "Until split's divider is moved, put it at default-divider whenever
    split's height changes: when it is first laid out, and as the window is
-   resized; and whenever the strip's min or max height does, as its cards
-   grow a line or lose one (rig-strip/fit-to-cards!)."
+   resized; whenever the strip's min or max height does, as its cards grow
+   a line or lose one (rig-strip/fit-to-cards!); and when a card is
+   selected or none is (split's :user-data, kept in its properties)."
   [^SplitPane split]
   (let [follow! (fn []
                   (when-not (moved? split)
@@ -805,8 +848,10 @@
         on-height (reify ChangeListener (changed [_ _ _ _] (follow!)))
         ;; the strip's sizes change while it is laid out, where the split
         ;; pane would put its divider back: after that pass
-        on-strip (reify ChangeListener (changed [_ _ _ _] (Platform/runLater follow!)))]
+        on-strip (reify ChangeListener (changed [_ _ _ _] (Platform/runLater follow!)))
+        on-user-data (reify MapChangeListener (onChanged [_ _] (follow!)))]
     (.addListener (.heightProperty split) on-height)
+    (.addListener (.getProperties split) on-user-data)
     (when-let [^Region strip (first (.getItems split))]
       (.addListener (.minHeightProperty strip) on-strip)
       (.addListener (.maxHeightProperty strip) on-strip))))
@@ -838,13 +883,21 @@
 ;; Main Tab
 
 
+(defn- card-selected?
+  "Is a card selected (subs/active-projector)? A boolean, so the tab renders
+   again only when it flips."
+  [context]
+  (some? (fx/sub-ctx context subs/active-projector)))
+
 (defn projectors-tab
   "The Projectors tab: the rig strip on top (views/components/rig_strip), the
    selected card's inspector below, and a divider between them to drag: it
    stays where it is left for the session ([:rig-ui :divider]); until then
-   the inspector gets the room its safety zone needs (default-divider)."
+   the inspector gets the room its safety zone needs while a card is
+   selected, and the strip its rows while none is (default-divider)."
   [{:keys [fx/context]}]
-  (let [divider (fx/sub-val context get-in [:rig-ui :divider])]
+  (let [divider (fx/sub-val context get-in [:rig-ui :divider])
+        selected? (fx/sub-ctx context card-selected?)]
     {:fx/type :v-box
      :style (str "-fx-background-color: " (css/bg-primary) ";")
      :padding 16
@@ -870,6 +923,7 @@
                                 :id "projectors-split"
                                 :orientation :vertical
                                 :style (str "-fx-background-color: " (css/bg-primary) "; -fx-padding: 0;")
+                                :user-data {:card-selected? selected?}
                                 :event-filter remember-divider
                                 :items [{:fx/type rig-strip/rig-strip}
                                         {:fx/type projector-config-panel}]}

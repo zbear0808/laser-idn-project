@@ -2,21 +2,25 @@
   "The step grid window (zones plan Z6, 08 §7): opened from a cue's pattern
    (its Pattern chip, its pattern window) and from an effects cell's, to
    click, drag or type a pattern, with each row's zone and where it goes."
-  (:require [clojure.string :as str]
+  (:require [cljfx.api :as fx]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
+            [laser-show.subs :as subs]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.shortcuts :as shortcuts]
-            [laser-show.views.components.step-grid :as step-grid])
+            [laser-show.views.components.step-grid :as step-grid]
+            [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control ButtonBase Control Labeled Menu MenuButton MenuItem]
-           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]))
+           [javafx.scene.control ButtonBase Control Labeled MenuButton MenuItem]
+           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
+           [javafx.stage Stage Window WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -27,8 +31,10 @@
 (def ^:private B :zone/b)
 (def ^:private C :zone/c)
 
-(def ^:private cue-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]})
-(def ^:private cell-target {:domain :effect-chains :entity-key [3 1] :effect-path [0]})
+(def ^:private cue-target
+  {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
+(def ^:private cell-target
+  {:domain :effect-chains :entity-key [3 1] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6b2"})
 
 (defn- cue-params [] (get-in (app-state) [:chains :cue-chains [0 0] :zone-patterns 0 :params]))
 (defn- cell-params [] (get-in (app-state) [:chains :effect-chains [3 1] :items 0 :params]))
@@ -45,7 +51,7 @@
                              (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
                              (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                                        [(-> (zone-patterns/preset-instance :steps :cue)
-                                            (assoc :id #uuid "00000000-0000-0000-0000-00000000a6a1")
+                                            (assoc :id (:effect-instance-id cue-target))
                                             (update :params merge extra))])))))
 
 (defn- open-grid! [target]
@@ -160,13 +166,13 @@
                          [(-> (zone-patterns/preset-instance :alternate :cue)
                               (assoc :id #uuid "00000000-0000-0000-0000-00000000a6a2")
                               (assoc-in [:params :zones] [A B C :zone/d]))])
-    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:col 0 :row 0}})
+    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
     (ui/wait-for! #(some? (ui/query "#zone-pattern-step-grid")))
     (ui/click! (ui/robot) "#zone-pattern-step-grid")
     (ui/wait-for! #(window-open? cue-title))
     (ui/wait-for! #(= :steps (:style (cue-params))))
     (is (= (vec (take 8 (cycle [[A C] [B :zone/d]]))) (steps)))
-    (ui/assert-text! "#step-row-3" "D → Right")))
+    (ui/assert-text! "#step-row-3" "D → nothing ⚠")))
 
 (deftest opens-from-an-effect-cell-test
   (events/write-state! assoc-in [:chains :effect-chains [3 1]]
@@ -181,12 +187,79 @@
     (is (= [A B] (:zones (cell-params))) "no laser on: at least 2")
     (is (= [[A] [B] [A] [B] [A] [B] [A] [B]] (:steps (cell-params))) "a Chase's first 8 steps")
     (ui/assert-text! "#step-grid-every-laser-note"
-                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: pick a zone map that sends them where you want."))
+                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."))
   (testing "a click on the cell's grid edits the cell's pattern"
     (let [[x y] (cell-centre 1 0)]
       (fire-grid! MouseEvent/MOUSE_PRESSED x y)
       (fire-grid! MouseEvent/MOUSE_RELEASED x y))
     (ui/wait-for! #(= [A B] (first (:steps (cell-params)))))))
+
+
+;; The pattern it opened on (reactivity plan 05): the window follows the
+;; pattern's id, never the place it had in its cell
+
+(defn- chip
+  "The chip button that says text (an editor's Visual | Numeric), in any
+   window."
+  ^ButtonBase [text]
+  (let [nodes (ui/query-all ".chip")]
+    (ui/on-fx-thread #(some (fn [n] (when (and (instance? ButtonBase n) (= text (.getText ^Labeled n))) n)) nodes))))
+
+(defn- fire-chip! [text]
+  (ui/wait-for! #(some? (chip text)))
+  (let [b (chip text)]
+    (ui/on-fx-thread #(.fire b)))
+  (ui/sync-fx!))
+
+(deftest ^:os-specific open-window-follows-pattern-through-reorder-and-removal-test
+  (let [p-id #uuid "00000000-0000-0000-0000-00000000a6c1"
+        q-id #uuid "00000000-0000-0000-0000-00000000a6c2"
+        p (-> (zone-patterns/preset-instance :steps :cell) (assoc :id p-id)
+              (update :params merge {:zones [A B] :steps [[A] [] [] []]}))
+        q (-> (zone-patterns/preset-instance :steps :cell) (assoc :id q-id)
+              (update :params merge {:zones [A B] :steps [[] [B] [] []]}))
+        title "Step Grid — Effects B4 \"Run\" · Zone pattern"
+        items #(get-in (app-state) [:chains :effect-chains [3 1] :items])
+        steps-of (fn [id] (some #(when (= id (:id %)) (get-in % [:params :steps])) (items)))
+        set-items! #(events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [3 1] :items %})]
+    (events/write-state! assoc-in [:chains :effect-chains [3 1]] {:name "Run" :active? false :items [p q]})
+    (events/dispatch! {:event/type :effect-chain/open-editor :col 3 :row 1})
+    (events/dispatch! {:event/type :list/select-item :component-id [:effect-chain 3 1] :item-id p-id :mode :single})
+    (testing "Numeric's Edit grid… opens P's grid"
+      (fire-chip! "Numeric")
+      (fire! "#zone-pattern-edit-grid")
+      (ui/wait-for! #(window-open? title))
+      (ui/wait-for! #(some? (body)))
+      (is (= {:domain :effect-chains :entity-key [3 1] :effect-instance-id p-id}
+             (get-in (app-state) [:ui :dialogs :step-grid-editor :target])))
+      (ui/wait-for! #(lit-cell? 0 0))
+      (is (not (lit-cell? 1 1)) "P's cells, not Q's"))
+    (testing "the effects list puts Q first: the window still shows P"
+      (set-items! [q p])
+      (ui/wait-for! #(= [q-id p-id] (mapv :id (items))))
+      (ui/wait-for! #(and (lit-cell? 0 0) (not (lit-cell? 1 1)))))
+    (testing "its keys edit P where it is now; Q stays as it was"
+      (key! KeyCode/RIGHT)
+      (key! KeyCode/SPACE)
+      (ui/wait-for! #(= [[A] [A] [] []] (steps-of p-id)))
+      (ui/wait-for! #(lit-cell? 0 1))
+      (is (= q (first (items)))))
+    (testing "and so does a click"
+      (let [[x y] (cell-centre 1 2)]
+        (fire-grid! MouseEvent/MOUSE_PRESSED x y)
+        (fire-grid! MouseEvent/MOUSE_RELEASED x y))
+      (ui/wait-for! #(= [[A] [A] [B] []] (steps-of p-id)))
+      (ui/wait-for! #(lit-cell? 1 2))
+      (is (= q (first (items)))))
+    (testing "P removed: the window says so, with no grid, and Close"
+      (set-items! [q])
+      (ui/wait-for! #(= [q-id] (mapv :id (items))))
+      (ui/assert-text! "#step-grid-missing" "This pattern is no longer in this cell.")
+      (is (nil? (body)) "no grid to edit")
+      (is (ui/enabled? "#step-grid-close"))
+      (is (= [q] (items)) "Q, in P's old place, untouched")
+      (fire! "#step-grid-close")
+      (ui/wait-for! #(not (window-open? title))))))
 
 
 ;; The mouse
@@ -207,7 +280,7 @@
       (ui/wait-for! #(= [A] (first (steps)))))
     (ui/wait-for! #(not (lit-cell? 1 0)))))
 
-(deftest drag-paints-a-row-test
+(deftest ^:os-specific drag-paints-a-row-test
   (grid-on-a1! {:zones [A B C] :steps (vec (repeat 9 []))})
   (open-grid! cue-target)
   (testing "a press on an unlit cell lights every cell the drag crosses (Z6-Q3 A)"
@@ -226,7 +299,7 @@
       (fire-grid! MouseEvent/MOUSE_RELEASED x1 y0)
       (ui/wait-for! #(= [[] [] [] [] [B] [] [] [] []] (steps))))))
 
-(deftest undo-reverts-a-drag-test
+(deftest ^:os-specific undo-reverts-a-drag-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! cue-target)
   (let [[x0 y0] (cell-centre 0 1)
@@ -244,9 +317,135 @@
       (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [A] []] (steps))))))
 
 
+;; A press is one gesture (reactivity plan 16)
+
+(defn- record-dispatches!
+  "(f) with every event the views send through events/dispatch! recorded
+   in sent too (the grid body's are), still dispatched."
+  [sent f]
+  (let [dispatch events/dispatch!]
+    (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
+      (f))))
+
+(defn- undo-count [] (count (get-in (app-state) [:history :undo-stack])))
+
+(defn- open-press [] (get-in (app-state) [:history :transaction :gesture-id]))
+
+(defn- grid-stage
+  "The step grid's window, while it shows."
+  ^Stage []
+  (ui/on-fx-thread #(some (fn [^Window w] (when (and (instance? Stage w) (.isShowing w) (= cue-title (.getTitle ^Stage w))) w))
+                          (vec (Window/getWindows)))))
+
+(defn- lose-window-focus!
+  "What the OS does when another window takes the focus: stage's focused
+   goes false. Headless, every stage keeps it, so this is the platform's
+   own setter (com.sun.javafx.stage.WindowHelper)."
+  [^Stage stage]
+  (ui/on-fx-thread
+   #(let [setter (.getMethod (Class/forName "com.sun.javafx.stage.WindowHelper") "setFocused"
+                             (into-array Class [Window Boolean/TYPE]))]
+      (.invoke setter nil (object-array [stage false]))))
+  (ui/sync-fx!))
+
+(deftest intra-cell-motion-dispatches-nothing-test
+  (grid-on-a1! {:steps (vec (repeat 8 []))})
+  (open-grid! cue-target)
+  (let [sent (atom [])
+        [x y] (cell-centre 0 1)]
+    (record-dispatches!
+     sent
+     #(do
+        (fire-grid! MouseEvent/MOUSE_PRESSED x y)
+        (ui/wait-for! (fn [] (= [A] (nth (steps) 1))))
+        (reset! sent [])
+        (dotimes [i 100]
+          (fire-grid! MouseEvent/MOUSE_DRAGGED (+ x (- (mod i 9) 4)) (+ y (- (mod i 7) 3))))
+        (is (= [] @sent) "100 motions inside one cell: not one event")
+        (doseq [k [2 3 4 5]]
+          (fire-grid! MouseEvent/MOUSE_DRAGGED (first (cell-centre 0 k)) y))
+        (fire-grid! MouseEvent/MOUSE_RELEASED (first (cell-centre 0 5)) y)
+        (is (= [:step-grid/paint :step-grid/paint :step-grid/paint :step-grid/paint :step-grid/paint-end]
+               (mapv :event/type @sent))
+            "one paint for each new cell, then the end")
+        (is (apply = (map :history/gesture-id @sent)) "all the press's own")))
+    (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [] []] (steps)))
+    (ui/wait-for! #(every? (fn [k] (lit-cell? 0 k)) [1 2 3 4 5]))
+    (ui/wait-for! #(nil? (open-press)))
+    (is (= 1 (undo-count)) "one undo step")
+    (events/dispatch! {:event/type :edit/undo})
+    (ui/wait-for! #(= (vec (repeat 8 [])) (steps)))
+    (ui/wait-for! #(not (lit-cell? 0 3)))))
+
+(deftest interrupted-press-finishes-once-test
+  (grid-on-a1! {:zones [A B C] :steps (vec (repeat 8 []))})
+  (let [sent (atom [])
+        ends #(filterv (fn [e] (= :step-grid/paint-end (:event/type e))) @sent)
+        held! (fn [row step]
+                ;; Pressed on [row step] and dragged onto the next cell; no release
+                (let [[x y] (cell-centre row step)]
+                  (fire-grid! MouseEvent/MOUSE_PRESSED x y)
+                  (fire-grid! MouseEvent/MOUSE_DRAGGED (first (cell-centre row (inc step))) y)
+                  (ui/wait-for! #(some? (open-press)))
+                  (open-press)))
+        sealed! (fn [n]
+                  (ui/wait-for! #(and (nil? (open-press)) (= n (undo-count)))))
+        lit-pair? (fn [row step] (and (lit-cell? row step) (lit-cell? row (inc step))))]
+    (record-dispatches!
+     sent
+     #(do
+        (testing "the footer's Close"
+          (open-grid! cue-target)
+          (held! 0 0)
+          (fire! "#step-grid-close")
+          (ui/wait-for! (fn [] (not (window-open? cue-title))))
+          (sealed! 1)
+          (is (= [[A] [A]] (subvec (steps) 0 2)) "what the press painted stays"))
+        (testing "the window's own close request: consumed, then closed by its state"
+          (open-grid! cue-target)
+          (held! 0 2)
+          (let [stage (grid-stage)]
+            (ui/on-fx-thread (fn [] (Event/fireEvent stage (WindowEvent. stage WindowEvent/WINDOW_CLOSE_REQUEST)))))
+          (ui/wait-for! (fn [] (not (window-open? cue-title))))
+          (sealed! 2))
+        (testing "the focus moving within the window ends the press; the window stays"
+          (open-grid! cue-target)
+          (held! 0 4)
+          (ui/on-fx-thread (fn [] (.requestFocus ^Node (ui/query "#step-grid-close"))))
+          (sealed! 3)
+          (is (window-open? cue-title))
+          (ui/wait-for! (fn [] (lit-pair? 0 4))))
+        (testing "another window taking the focus ends it too"
+          (held! 1 0)
+          (lose-window-focus! (grid-stage))
+          (sealed! 4)
+          (is (window-open? cue-title))
+          (ui/wait-for! (fn [] (lit-pair? 1 0))))
+        (testing "and so does the body going, with no close at all"
+          (held! 1 2)
+          (events/write-state! assoc-in [:ui :dialogs :step-grid-editor :open?] false)
+          (ui/wait-for! (fn [] (not (window-open? cue-title))))
+          (sealed! 5))
+        (testing "each press sent its end once"
+          (is (= 5 (count (ends))))
+          (is (= 5 (count (distinct (map :history/gesture-id (ends)))))))
+        (testing "an old end, delivered after a reopen and a new press, ends nothing"
+          (let [old-end (first (ends))]
+            (open-grid! cue-target)
+            (let [new-press (held! 2 0)]
+              (events/dispatch! old-end)
+              (events/flush!)
+              (is (= new-press (open-press)) "the new press is still open")
+              (fire-grid! MouseEvent/MOUSE_RELEASED (first (cell-centre 2 1)) (second (cell-centre 2 1)))
+              (sealed! 6))))))
+    (is (= (vec (repeat 6 "Edit Step Grid")) (mapv :description (get-in (app-state) [:history :undo-stack])))
+        "six presses, six steps")
+    (is (= [[A B C] [A B C] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
+
+
 ;; The keys
 
-(deftest keyboard-moves-and-toggles-test
+(deftest ^:os-specific keyboard-moves-and-toggles-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! cue-target)
   (ui/focus! (ui/robot) "#step-grid-body")
@@ -314,7 +513,7 @@
   (testing "+ Row adds the next zone letter"
     (fire! "#step-grid-add-row")
     (ui/wait-for! #(= [A B C] (:zones (cue-params))))
-    (ui/assert-text! "#step-row-2" "C → Left"))
+    (ui/assert-text! "#step-row-2" "C → nothing ⚠"))
   (testing "its menu: any zone, group or laser"
     (let [items (menu-items "#step-grid-add-row")]
       (is (not-any? #{"Every laser, left to right"} (map item-text items)) "Every laser can't be a row")
@@ -344,12 +543,12 @@
   (fire! "#step-grid-clear")
   (ui/wait-for! #(= (vec (repeat 8 [])) (steps))))
 
-(deftest copy-and-paste-between-grids-test
+(deftest ^:os-specific copy-and-paste-between-grids-test
   (grid-on-a1!)
   (events/write-state! assoc-in [:chains :effect-chains [3 1]]
                        {:active? false
                         :items [(-> (zone-patterns/preset-instance :steps :cell)
-                                    (assoc :id #uuid "00000000-0000-0000-0000-00000000a6b2")
+                                    (assoc :id (:effect-instance-id cell-target))
                                     (update :params merge {:zones [C] :steps [[C] [] [C] []]}))]})
   (open-grid! cue-target)
   (testing "the tooltips name the keys as the platform writes them"
@@ -379,8 +578,8 @@
   (open-grid! cue-target)
   (ui/assert-text! "#step-row-0" "A → Left")
   (ui/assert-text! "#step-row-1" "B → Right")
-  (ui/assert-text! "#step-row-2" "C → Left")
-  (ui/assert-text! "#step-grid-wrap-note" "A and C both go to Left under Left / Right.")
+  (ui/assert-text! "#step-row-2" "C → nothing ⚠")
+  (ui/assert-text! "#step-grid-lane-note" "C goes nowhere under Left / Right.")
   (testing "the map switches, and so do the rows"
     (events/write-state! assoc-in [:zone-map :active] :map/odd-even)
     (ui/assert-text! "#step-row-0" "A → Odd")
@@ -388,7 +587,39 @@
   (testing "while the pattern's keyframes are on, the grid is greyed out and says why"
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :keyframe-modulator] {:enabled? true :keyframes []})
     (ui/assert-text! "#step-grid-guard" "This pattern's keyframes are on. Switch them off to edit its grid.")
-    (is (ui/on-fx-thread #(.isDisabled (body))))))
+    (is (ui/on-fx-thread #(.isDisabled (body)))))
+  (testing "a pattern that isn't a grid yet, Every laser over three lasers: rows A, B and C, and the fold says where they
+            go. Each window asks the fold for the lane it shows, the same one after each rate (reactivity plan 37)"
+    (let [lanes (atom [])
+          sub-ctx fx/sub-ctx
+          hints #(let [nodes (ui/query-all ".zone-pattern-hint")]
+                   (ui/on-fx-thread (fn [] (into [] (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n)))) nodes))))
+          step-grid-fold "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3; C goes nowhere."
+          pattern-fold "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right."]
+      (with-redefs [fx/sub-ctx (fn [context f & args]
+                                 (when (= f subs/pattern-fold) (swap! lanes conj (first args)))
+                                 (apply sub-ctx context f args))]
+        (events/write-state! #(-> %
+                                  (assoc :projectors (into {} (for [k (range 1 4)]
+                                                                [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
+                                                                                        :enabled? true :zone-groups []}])))
+                                  (assoc-in [:zone-map :active] :map/left-right)
+                                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
+                                            [(assoc (zone-patterns/preset-instance :chase :cue) :id (:effect-instance-id cue-target))])))
+        (ui/assert-text! "#step-grid-fold" step-grid-fold)
+        (ui/assert-text! "#step-row-0" "A → Left")
+        (ui/assert-text! "#step-row-1" "B → Right")
+        (ui/assert-text! "#step-row-2" "C → nothing ⚠")
+        (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+        (ui/wait-for! #(= pattern-fold (text-anywhere "#zone-pattern-fold")))
+        (doseq [[rate words] [[0.5 "1 step every 2 beats"] [0.25 "1 step every 4 beats"] [2.0 "2 steps a beat"]]]
+          (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :rate] rate)
+          (ui/wait-for! #(= 2 (count (filter #{words} (hints)))))))
+      (is (= step-grid-fold (text-anywhere "#step-grid-fold")))
+      (is (= pattern-fold (text-anywhere "#zone-pattern-fold")))
+      (is (<= 6 (count @lanes)) "each window, at each rate")
+      (is (= #{[:zone/a :zone/b :zone/c] [:lane/lasers]} (set @lanes)) "the grid's rows, and the pattern's lane: never params")
+      (is (every? vector? @lanes)))))
 
 
 ;; The playhead and the pattern window's small grid (08 §7)
@@ -442,7 +673,7 @@
 
 (deftest pattern-window-shows-a-small-grid-test
   (grid-on-a1! {:zones [A B C] :steps [[A] [] [B C] []]})
-  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:col 0 :row 0}})
+  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
   (ui/wait-for! #(some? (ui/query "#zone-pattern-mini-grid")))
   (testing "a small read-only grid in place of Zones, with Edit grid…"
     (is (nil? (ui/query "#zone-pattern-row-zones")) "the rows are the grid's")
@@ -455,7 +686,7 @@
   (ui/wait-for! #(window-open? cue-title))
   (ui/wait-for! #(lit-cell? 2 2)))
 
-(deftest keys-reach-the-grid-through-its-window-test
+(deftest ^:os-specific keys-reach-the-grid-through-its-window-test
   ;; Keyboard plan 03: real key presses, through the window's scene, with the
   ;; focus on the grid body (key! above fires them at the body)
   (let [robot (ui/robot)
@@ -464,6 +695,9 @@
     (grid-on-a1! {:steps (vec (repeat 8 []))})
     (open-grid! cue-target)
     (ui/focus! robot "#step-grid-body")
+    (let [claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene (body))) id)))]
+      (is (every? claims? [:space :right :back_space :end]) "the focused grid keeps its editing keys")
+      (is (not-any? claims? [:c :v :r]) "Copy and Paste are chords; bare letters can trigger"))
     (push! KeyCode/RIGHT)
     (ui/wait-for! #(= [0 1] (cursor)))
     (push! KeyCode/SPACE)

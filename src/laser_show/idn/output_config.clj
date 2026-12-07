@@ -10,8 +10,7 @@
    
    The default configuration is 16-bit for both color and position (maximum precision).
    Use standard-config for ISP-DB25 compatibility (8-bit color, 16-bit XY)."
-  (:require [laser-show.animation.types :as t]
-            [laser-show.common.util :as u]))
+  (:require [laser-show.animation.types :as t]))
 
 
 ;; Bit Depth Constants
@@ -96,30 +95,40 @@
 ;; Value Conversion Functions
 
 
+(defn- clamp
+  "v within lo and hi as u/clamp has a double: lo below, hi above, else v
+   itself (NaN and -0.0 too), on primitives."
+  ^double [^double v ^double lo ^double hi]
+  (if (< v lo) lo (if (> v hi) hi v)))
+
 (defn normalized->output-xy
   "Convert normalized coordinate (-1.0 to 1.0) to output format.
    
    Per IDN-Stream spec Section 3.4.7, X/Y values are signed.
    For 16-bit: maps to -32767 to 32767 (signed)
-   For 8-bit: maps to -127 to 127 (signed, -1.0->-127, 0.0->0, 1.0->127)"
-  [value bit-depth]
-  (let [clamped (u/clamp (double value) -1.0 1.0)]
+   For 8-bit: maps to -127 to 127 (signed, -1.0->-127, 0.0->0, 1.0->127)
+   NaN gives 0. The value and the result are primitives, so the encoder's
+   calls box nothing."
+  ^long [^double value bit-depth]
+  (let [clamped (clamp value -1.0 1.0)]
     (if (= bit-depth BIT_DEPTH_16)
       ;; 16-bit signed: -1.0 -> -32767, 0.0 -> 0, 1.0 -> 32767
-      (short (* clamped 32767))
+      (long (* clamped 32767))
       ;; 8-bit signed: -1.0 -> -127, 0.0 -> 0, 1.0 -> 127
-      (int (Math/rint (* clamped 127.0))))))
+      (long (Math/rint (* clamped 127.0))))))
 
 (defn normalized->output-color
   "Convert normalized color (0.0 to 1.0) to output format.
    
    For 16-bit: maps to 0 to 65535
-   For 8-bit: maps to 0 to 255"
-  [value bit-depth]
-  (let [clamped (u/clamp (double value) 0.0 1.0)]
+   For 8-bit: maps to 0 to 255
+   NaN gives 0. The value and the result are primitives, so the encoder's
+   calls box nothing."
+  ^long [^double value bit-depth]
+  (let [clamped (clamp value 0.0 1.0)]
     (if (= bit-depth BIT_DEPTH_16)
-      (int (* clamped 65535))
-      (int (* clamped 255)))))
+      (long (* clamped 65535))
+      (long (* clamped 255)))))
 
 
 ;; Point Conversion
@@ -133,7 +142,8 @@
    - :y - Y coordinate in output format
    - :r - Red in output format
    - :g - Green in output format
-   - :b - Blue in output format"
+   - :b - Blue in output format
+   Each a Long (the conversions give primitive longs)."
   [point {:keys [color-bit-depth xy-bit-depth]}]
   {:x (normalized->output-xy (point t/X) xy-bit-depth)
    :y (normalized->output-xy (point t/Y) xy-bit-depth)

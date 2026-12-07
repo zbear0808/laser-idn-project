@@ -323,6 +323,22 @@
     ;; Empty params
     (is (not (mod/any-param-requires-per-point? {})))))
 
+(deftest keyframe-modulator-requires-per-point-test
+  (let [effect (fn [modulator]
+                 {:effect-id :set-color
+                  :params {:red 1.0}
+                  :keyframe-modulator (merge {:keyframes [{:position 0.0 :params {:red 0.0}}
+                                                          {:position 1.0 :params {:red 1.0}}]}
+                                             modulator)})]
+    (testing "a spatial driver needs each point's position"
+      (is (true? (mod/keyframe-modulator-requires-per-point? (effect {:enabled? true :driver :pos-x})))))
+    (testing "a time driver doesn't, named or by default"
+      (is (false? (mod/keyframe-modulator-requires-per-point? (effect {:enabled? true :driver :time :period 1.0}))))
+      (is (false? (mod/keyframe-modulator-requires-per-point? (effect {:enabled? true})))))
+    (testing "nor does a switched-off modulator, or none"
+      (is (not (mod/keyframe-modulator-requires-per-point? (effect {:enabled? false :driver :point-index}))))
+      (is (not (mod/keyframe-modulator-requires-per-point? {:effect-id :set-color :params {:red 1.0}}))))))
+
 
 ;; Position-Based Modulator Tests
 
@@ -595,7 +611,7 @@
 ;; Once mode through the app's own path: a grid cue started at the wall-clock
 ;; time, its timing advanced like the preview tick, the context from
 ;; get-cue-timing-context, the effect through apply-effect-chain
-;; (plans/2026-11-17-modulator-time-base.md §7)
+;; (plans/2026-11-17-modulator-time-base.md@779b0cf8 §7)
 
 (defn- cue-timing
   "The timing of a grid cue started at the wall-clock time t0 and played for ms
@@ -1004,11 +1020,28 @@
       (is (approx= 10.0 (eval-midi config {:input-values {}})))
       (is (approx= 10.0 (eval-midi config {})))
 
-      ;; Fallback between 0-based and 1-based channels
-      (let [config-ch1 {:type :midi :channel 1 :cc 1 :min 10.0 :max 50.0}
-            config-ch0 {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}]
+      ;; Channel 1 is MIDI channel 1, the store's 0, with no fallback
+      ;; between the two (midi-channel-is-the-editors-channel-test)
+      (let [config-ch1 {:type :midi :channel 1 :cc 1 :min 10.0 :max 50.0}]
         (is (approx= 50.0 (eval-midi config-ch1 {:input-values {[:midi 0 1] 1.0}})))
-        (is (approx= 50.0 (eval-midi config-ch0 {:input-values {[:midi 1 1] 1.0}})))))))
+        (is (approx= 10.0 (eval-midi config-ch1 {:input-values {[:midi 1 1] 1.0}})) "MIDI channel 2 is another channel")))))
+
+(deftest midi-channel-is-the-editors-channel-test
+  ;; The editor offers Channel 1-16 (modulators.clj's midi-params), and the
+  ;; input store keys a CC by midi-clj's channel, 0-15 (input.midi, the
+  ;; input mapper): Channel n is the store's n - 1
+  (let [eval-midi (get mod-eval/modulator-evaluators :midi)
+        cc (fn [channel] {:type :midi :channel channel :cc 7 :min 0.0 :max 1.0})]
+    (doseq [[channel input why]
+            [[1 {[:midi 0 7] 0.8} "review 03 #5: Channel 1 follows MIDI channel 1"]
+             [2 {[:midi 1 7] 0.8 [:midi 2 7] 0.3} "Channel 2 follows MIDI channel 2, not 3"]
+             [16 {[:midi 15 7] 0.8} "Channel 16 follows MIDI channel 16"]
+             [1 {[:midi 0 7] 0.8 [:midi 1 7] 0.3} "Channel 1 follows MIDI channel 1, not 2"]
+             [0 {[:midi 0 7] 0.8} "a hand-made :channel 0 reads MIDI channel 1, so old files still work"]]]
+      (is (approx= 0.8 (eval-midi (cc channel) {:input-values input}) 1e-9) why))
+    (testing "nothing on its own channel: its :min, whatever another channel sends"
+      (is (approx= 0.0 (eval-midi (cc 2) {:input-values {[:midi 2 7] 0.8 [:midi 0 7] 0.8}}) 1e-9))
+      (is (approx= 0.0 (eval-midi (cc 16) {:input-values {[:midi 16 7] 0.8}}) 1e-9)))))
 
 (deftest osc-modulator-evaluation-test
   (testing "OSC modulator evaluation with path and channel/control routing"
@@ -1078,7 +1111,7 @@
 
 
 
-;; Tap reactions: presses reach modulators (plans/2026-11-18-vibe-mode/04 §7)
+;; Tap reactions: presses reach modulators (plans/2026-11-18-vibe-mode/04@f4139d43 §7)
 
 (defn- with-press
   "ctx with source pressed (or switched) beats ago, the count-th time."
@@ -1162,7 +1195,7 @@
           (is (= before (at (assoc cfg :restart-on :own) pressed)) (str (:type cfg) " with :own")))))))
 
 
-;; The faders (plans/2026-11-18-vibe-mode/05 §7): a Fader follows a slot of
+;; The faders (plans/2026-11-18-vibe-mode/05@f4139d43 §7): a Fader follows a slot of
 ;; the input store, which the input mapper writes for the control learned
 
 (deftest macro-reads-its-slot-test
@@ -1212,3 +1245,27 @@
   (testing "a Step following it steps on each of its presses"
     (is (= 2.0 (mod/resolve-param {:type :step :active? true :source :zone-step :min 0.0 :max 3.0 :steps 4}
                                   (mod/make-context {:time-ms 0.0 :bpm 120.0 :pulses {:zone-step {:count 2 :beats 0.1}}}))))))
+
+
+;; A parameter's declared range (modulation/within, modulation/bounded)
+
+(deftest within-keeps-a-number-inside-its-range-test
+  (is (= [5.0 -5.0 2.5] (mapv #(mod/within % -5.0 5.0) [7.5 -7.5 2.5])) "an end, as a double; inside, as it is")
+  (is (= 3 (mod/within 3 0.0 5.0)) "inside, a long is left a long")
+  (testing "a range with one side"
+    (is (= [-100.0 5.0] (mapv #(mod/within % nil 5.0) [-100.0 7.5])) "no min")
+    (is (= [100.0 -5.0] (mapv #(mod/within % -5.0 nil) [100.0 -7.5])) "no max")
+    (is (= 42.0 (mod/within 42.0 nil nil)) "neither"))
+  (testing "what isn't a number passes through"
+    (is (Double/isNaN (double (mod/within ##NaN -5.0 5.0))) "NaN: the sanitiser drops a point it reaches")
+    (is (= [:chase nil "8"] (mapv #(mod/within % -5.0 5.0) [:chase nil "8"])))))
+
+(deftest a-bounded-modulator-is-clamped-wherever-it-is-evaluated-test
+  (let [ctx (mod/make-context {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
+        cc (fn [hi] {:type :midi :channel 1 :cc 7 :min 0.0 :max hi})]
+    (is (= 10.0 (mod/evaluate-modulator (cc 10.0) ctx)) "unbound, as it gives")
+    (is (= 5.0 (mod/evaluate-modulator (mod/bounded (cc 10.0) nil 5.0) ctx)))
+    (is (= 5.0 (mod/resolve-param (mod/bounded (assoc (cc 10.0) :active? false :value 8.0) 0.0 5.0) ctx))
+        "a switched-off one's value too")
+    (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1) 0.5 0.0 0))
+        "compiled per point: pos-x 7.5 at x 0.5")))

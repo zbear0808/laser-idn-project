@@ -1,18 +1,18 @@
 (ns laser-show.vibes.faders-test
   "laser-show.vibes.faders: the Master and Morph templates, where they go,
-   and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05 §7)."
+   and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.vibes.faders :as faders]))
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
-      (templates/apply-starter-effects)))
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
+      (starter/apply-starter-effects)))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -120,3 +120,20 @@
         (is (= values (faders/with-faders stale {})) "nothing learned: no slot")
         (is (= values (faders/with-faders stale {[:midi 0 5] :slider-1})) "learned on a control that hasn't moved"))
       (is (identical? values (faders/with-faders values {})) "nothing to derive: the same map, no garbage a tick"))))
+
+(deftest tick-inputs-share-one-lookup-test
+  (testing "reactivity plan 27 §7 cases 4 and 5: the meters' levels and the modulators' input values, together"
+    (is (= {:faders {:slider-1 0.75}
+            :input-values {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.75}}
+           (faders/tick-inputs {[:gamepad 0 :trigger-left] 0.75} {[:gamepad 0 :trigger-left] :slider-1})))
+    (is (= {:faders {} :input-values {[:gamepad 0 :trigger-left] 0.75}}
+           (faders/tick-inputs {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.0} {}))
+        "nothing learned: no level, and the store's stale slot gone")
+    (is (= {:faders {:slider-1 0.0} :input-values {[:midi 0 7] 0.0 [:macro :slider-1] 0.0}}
+           (faders/tick-inputs {[:midi 0 7] 0.0} {[:midi 0 7] :slider-1}))
+        "a fader at 0 is a level")
+    (let [values {[:midi 0 7] 0.3}]
+      (is (identical? values (:input-values (faders/tick-inputs values nil))) "a project from before the faders: the same map")
+      (is (= (faders/with-faders values {[:midi 0 7] :slider-1})
+             (:input-values (faders/tick-inputs values {[:midi 0 7] :slider-1})))
+          "with-faders is its :input-values"))))

@@ -21,11 +21,16 @@
    [laser-show.events.handlers.modulator :as modulator]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.events.handlers.input :as input]
+   [laser-show.events.handlers.djlink :as djlink]
+   [laser-show.events.handlers.rekordbox-import :as rekordbox-import]
    [laser-show.events.handlers.triggers :as triggers]
    [laser-show.events.handlers.vibes :as vibes]
    [laser-show.events.handlers.timeline :as timeline]
+   [laser-show.events.handlers.recording :as recording]
+   [laser-show.events.handlers.shows :as shows]
    [laser-show.events.handlers.history :as history]
    [laser-show.events.handlers.addons :as addons]
+   [laser-show.events.handlers.registries :as registries]
    [laser-show.events.handlers.dev :as dev]))
 
 (defn handle-event
@@ -58,8 +63,9 @@
       "timing" (timing/handle event)
       "transport" (timing/handle event)  ; Transport grouped with timing
       "show-clock" (timing/handle event)  ; What the show clock reports back
+      "automation" (timing/handle event)  ; Back to show: a playing show's recorded look again
       "ui" (ui/handle event)
-      "preview" (ui/handle event)  ; Preview settings (zone filter) -> UI handler
+      "preview" (ui/handle event)  ; Preview settings (grid layout, cells) -> UI handler
       "project" (project/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)
@@ -73,12 +79,16 @@
       "modulator" (modulator/handle event)
       "keyframe" (keyframe/handle event)
       "input" (input/handle event)  ; MIDI and OSC input management
+      "djlink" (djlink/handle event)  ; The CDJ network (Pro DJ Link) connection
+      "rekordbox-import" (rekordbox-import/handle event)  ; File → Import from rekordbox…
       "trigger" (triggers/handle event)
       "vibe" (vibes/handle event)  ; Vibe mode's five roles
       "timeline" (timeline/handle event)  ; Timeline editor operations
-      "timeline-cue-editor" (timeline/handle event)  ; Timeline open with initialization
+      "shows" (shows/handle event)  ; The timeline show library, playing shows by hand
+      "recording" (recording/handle event)  ; Recording the vibe pads into a show (performance recording PR-R)
       "history" (history/handle event)
       "addons" (addons/handle event)  ; Output drivers and add-ons
+      "registries" (registries/handle event)  ; The effect and modulator registries, as data
       "dev" (dev/handle event)  ; Tooling: events/flush!, events/write-state!, the dev reloads
       ;; Unknown domain
       (do

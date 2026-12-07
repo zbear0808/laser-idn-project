@@ -183,13 +183,51 @@
                  (assoc-in [:projectors :a :enabled?] true)
                  (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
                  (assoc-in [:backend :streaming :running?] true))
-        asked (handle live {:event/type :rig/set-up-from-show})]
+        asked (handle live {:event/type :rig/set-up-from-show})
+        allow (get-in asked [:ui :dialogs :confirm :confirm-event])]
     (is (= (:projectors live) (:projectors asked)) "nothing changes yet")
     (is (= "Allow light in a larger area?" (get-in asked [:ui :dialogs :confirm :title])))
-    (is (= {:event/type :rig/set-up-from-show :confirmed? true} (get-in asked [:ui :dialogs :confirm :confirm-event])))
-    (is (= [-1.0 -1.0 1.0 1.0] (get-in (handle asked {:event/type :rig/set-up-from-show :confirmed? true})
-                                       [:projectors :a :safety :limit]))
-        "confirmed, it applies")))
+    (is (= {:event/type :rig/set-up-from-show :confirmed? true} (dissoc allow :review-id)))
+    (is (some? (:review-id allow)) "a question of its own (follow-up N8)")
+    (is (= [-1.0 -1.0 1.0 1.0] (get-in (handle asked allow) [:projectors :a :safety :limit]))
+        "allowed, it applies")))
+
+(deftest set-up-allows-only-the-zones-it-asked-about-test
+  ;; Follow-up N8: the set-up question's Allow came back as a bare
+  ;; :confirmed? true, which applied whatever the set-up gave by then: a
+  ;; larger safety zone than the one it asked about, or another laser's
+  (let [live (-> (asking-to-set-up (assoc-in show-hardware [:projectors :a :safety] {:limit [-1.0 -1.0 1.0 1.0] :blocked []}))
+                 (assoc-in [:projectors :a :enabled?] true)
+                 (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
+                 (assoc-in [:backend :streaming :running?] true))
+        run #(:state (pipeline %1 %2))
+        asked (run live {:event/type :rig/set-up-from-show})
+        allow (get-in asked [:ui :dialogs :confirm :confirm-event])
+        limit #(get-in % [:projectors :a :safety :limit])
+        steps #(mapv :description (get-in % [:history :undo-stack]))]
+    (testing "unchanged: the Allow applies, once"
+      (let [allowed (run asked allow)]
+        (is (= [-1.0 -1.0 1.0 1.0] (limit allowed)))
+        (is (false? (get-in allowed [:ui :dialogs :confirm :open?])))
+        (is (= ["Set Up Rig From Show"] (steps allowed)) "one undo step")
+        (let [again (run allowed allow)]
+          (is (= [(:projectors allowed) (steps allowed)] [(:projectors again) (steps again)]) "the same Allow again: nothing"))))
+    (testing "Laser A's zone changed while it asks: refused, with its notice"
+      (let [changed (run asked {:event/type :projectors/add-blocked-area :projector-id :a})
+            refused (run changed allow)]
+        (is (= 1 (count (get-in changed [:projectors :a :safety :blocked]))) "a smaller area, at once")
+        (is (= (:projectors changed) (:projectors refused)) "nothing written")
+        (is (false? (get-in refused [:ui :dialogs :confirm :open?])) "the question closes")
+        (is (= "Safety zone changed; review the edit again" (get-in refused [:ui :notice :text])))))
+    (testing "the show's zone for it changed while it asks: refused too"
+      (let [changed (assoc-in asked [:ui :dialogs :rig-report :hardware :projectors :a :safety :limit] [-0.9 -0.9 0.9 0.9])
+            refused (run changed allow)]
+        (is (= [-0.5 -0.5 0.5 0.5] (limit refused)))
+        (is (= "Safety zone changed; review the edit again" (get-in refused [:ui :notice :text])))))
+    (testing ":confirmed? true alone is no permission: it asks"
+      (let [again (run live {:event/type :rig/set-up-from-show :confirmed? true})]
+        (is (= [-0.5 -0.5 0.5 0.5] (limit again)))
+        (is (true? (get-in again [:ui :dialogs :confirm :open?])))))))
 
 
 ;; The report's buttons
@@ -222,15 +260,24 @@
         (is (= [-0.8 -0.8 0.8 0.8] (get-in used [:projectors :a :safety :limit])))
         (is (= ["Use Show's Setup"] (mapv :description (get-in used [:history :undo-stack]))))
         (is (false? (get-in used [:project :dirty?])))))
-    (testing "while A outputs, the larger area asks again (Z1's rule, D-28), and only then applies"
+    (testing "while A outputs, the larger area asks again (Z1's rule, D-28), in a question of its own, and only
+              its Allow applies"
       (let [live (assoc-in s [:backend :streaming :running?] true)
-            again (handle live {:event/type :rig/use-show-setup :projector-id :a})]
+            again (handle live {:event/type :rig/use-show-setup :projector-id :a})
+            allow (get-in again [:ui :dialogs :confirm :confirm-event])]
         (is (= [-0.5 -0.5 0.5 0.5] (get-in again [:projectors :a :safety :limit])) "nothing yet")
         (is (= "Allow light in a larger area?" (get-in again [:ui :dialogs :confirm :title])))
-        (is (= {:event/type :rig/use-show-setup :projector-id :a :confirmed? true}
-               (get-in again [:ui :dialogs :confirm :confirm-event])))
-        (is (= [-0.8 -0.8 0.8 0.8] (get-in (handle again {:event/type :rig/use-show-setup :projector-id :a :confirmed? true})
-                                           [:projectors :a :safety :limit])))))
+        (is (= {:event/type :rig/use-show-setup :confirmed? true} (dissoc allow :review-id)))
+        (is (= [-0.8 -0.8 0.8 0.8] (get-in (handle again allow) [:projectors :a :safety :limit])))
+        (is (= [-0.5 -0.5 0.5 0.5] (get-in (handle live {:event/type :rig/use-show-setup :projector-id :a :confirmed? true})
+                                           [:projectors :a :safety :limit]))
+            ":confirmed? true alone: no permission, it asks")
+        (testing "; A's zone changed while it asks: refused, with its notice"
+          (let [changed (:state (pipeline again {:event/type :projectors/add-blocked-area :projector-id :a}))
+                refused (:state (pipeline changed allow))]
+            (is (= (get-in changed [:projectors :a :safety]) (get-in refused [:projectors :a :safety])))
+            (is (false? (get-in refused [:ui :dialogs :confirm :open?])))
+            (is (= "Safety zone changed; review the edit again" (get-in refused [:ui :notice :text])))))))
     (testing "a shrinking zone on a live laser applies at once"
       (let [live (-> s
                      (assoc-in [:backend :streaming :running?] true)
@@ -254,7 +301,7 @@
     (testing "Pin them to… and Send them to All: the show's, unsaved"
       (let [repinned (run s {:event/type :rig/repin :from :auto.laser/d :to :auto.laser/b})]
         (is (= :auto.laser/b (get-in repinned [:chains :cue-chains [1 0] :target])))
-        (is (= "Re-pin Cues" (last-label repinned)))
+        (is (= "Re-pin References" (last-label repinned)))
         (is (true? (get-in repinned [:project :dirty?]))))
       (is (= :all (get-in (run s {:event/type :rig/repin :from :auto.laser/d :to :all})
                           [:chains :cue-chains [1 0] :target]))))
@@ -283,6 +330,46 @@
         (doseq [type [:rig/adopt-group :rig/repin :rig/add-groups-to-show :rig/import-new-lasers :rig/use-show-setup
                       :rig/request-use-show-setup :rig/open-report :rig/choose-lasers]]
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
+
+(deftest repin-patterns-is-one-show-edit-test
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.5: no cue names Balcony, a laser
+  ;; of the show that isn't here; an inactive effect cell's pattern does, in
+  ;; its lane and in a keyframe
+  (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
+                                      :stable-id [:host "10.0.0.66" 0]}}
+                  :rig {:order [:gone]}}
+        pattern {:id "zp" :effect-id :zone-pattern :enabled? true
+                 :params {:zones [:zone/f :auto.laser/gone]}
+                 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:steps [[:zone/c] [:auto.laser/gone] []]}}]}}
+        s (-> (rig-state)
+              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [pattern]})
+              (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
+              (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
+                                                    :hardware hardware :chains {} :pins {:gone :gone}})
+              (history/mark-clean))
+        missing #(:missing-pins (rig-file/match-report % hardware {}))
+        fields (fn [st] [(get-in st [:chains :effect-chains [2 1] :items 0 :params])
+                         (get-in st [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes 0 :params])])
+        effects (pipeline s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
+        repinned (:state effects)
+        undone (:state (pipeline repinned {:event/type :history/undo}))
+        redone (:state (pipeline undone {:event/type :history/redo}))]
+    (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1}] (missing s)))
+    (testing "Pin it to… B: the lane and the keyframe, in one undo step, an unsaved show edit and no rig write"
+      (is (= [{:zones [:zone/f :auto.laser/b]} {:steps [[:zone/c] [:auto.laser/b] []]}] (fields repinned)))
+      (is (empty? (missing repinned)) "the row goes")
+      (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
+      (is (true? (get-in repinned [:project :dirty?])))
+      (is (nil? (:rig/write effects)))
+      (is (false? (get-in repinned [:chains :effect-chains [2 1] :active?])) "the cell stays off"))
+    (testing "Undo: the fields and the row as they were, and clean"
+      (is (= (fields s) (fields undone)))
+      (is (= (missing s) (missing undone)))
+      (is (false? (get-in undone [:project :dirty?]))))
+    (testing "Redo: repaired again"
+      (is (= (fields repinned) (fields redone)))
+      (is (empty? (missing redone)))
+      (is (true? (get-in redone [:project :dirty?]))))))
 
 
 ;; Forget this laser… (09 §7, Q-ZR-6)
@@ -322,7 +409,7 @@
     (testing "with cues pinned to it, the same choice Z2's remove gives (04 S-13)"
       (let [pinned (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target :auto.laser/c})
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
-        (is (= {:key :retarget-to :label "Send its cues to:"} (select-keys (:choice asked) [:key :label])))
+        (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))
         (is (= :all (:choice-value asked)))
         (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue is pinned to it."
                (:message asked)))

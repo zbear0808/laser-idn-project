@@ -1,0 +1,3 @@
+{:deps {com.cnuernber/ham-fisted {:mvn/version "3.038"}}
+ :aliases {:fcj {:extra-paths ["scratch/classes"]}
+           :dtype {:extra-deps {cnuernber/dtype-next {:mvn/version "11.027"}}}}}

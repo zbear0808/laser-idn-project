@@ -17,8 +17,17 @@
   (testing "the window position stays absolute (looping cues pass :window-beats)"
     (is (= 2.0 (:window-beats (playback/clip-timing-ctx {:effective-beats 18.5 :window-beats 2.0}
                                                         {:timeline/start 0.0} 120.0)))))
-  (testing "before the clip starts, local time is 0"
-    (is (= 0.0 (:effective-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 8.0} 120.0))))))
+  (testing "before the clip starts, its own time is below 0, where it isn't drawn"
+    (is (= -5.0 (:effective-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 8.0} 120.0))))))
+
+(deftest clip-timing-ctx-offset-test
+  (let [ctx (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 2.0 :timeline/offset 2.0} 120.0)]
+    (is (= 3.0 (:effective-beats ctx)) "beat 3 of a clip at 2 with offset 2: own beat 3")
+    (is (= 3.0 (:accumulated-beats ctx)))
+    (is (= 1500.0 (:time-ms ctx)))
+    (is (= 3.0 (:window-beats ctx)) "the window stays absolute"))
+  (is (= -0.5 (:effective-beats (playback/clip-timing-ctx {:effective-beats 0.5} {:timeline/start 0.0 :timeline/offset -1.0} 120.0)))
+      "a negative offset: empty space before the content"))
 
 (deftest cue-bpm-locked-vs-follow-test
   (is (= 100.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 100.0} 140.0)))
@@ -26,9 +35,30 @@
   (is (= 140.0 (playback/cue-bpm {:editor-type :cue-chain :timeline/tempo-bpm 100.0} 140.0))
       "only timeline cues lock their tempo"))
 
+(deftest cue-bpm-ignores-a-tempo-that-isnt-a-number-test
+  ;; Only the editor's :set-tempo holds the tempo to 20-999 (model/apply-op);
+  ;; a hand-edited or foreign file can hold anything, and the show clock
+  ;; divides by it every tick
+  (testing "review 03 #4: a locked tempo that isn't a positive finite number plays at the global BPM"
+    (doseq [bad ["fast" "120" :fast [120.0] {} 0 0.0 -120.0 ##NaN ##Inf ##-Inf]]
+      (is (= 140.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm bad} 140.0)) (pr-str bad))))
+  (testing "a number that is one is the tempo, as a double"
+    (is (= 100.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 100} 140.0)))
+    (is (= 0.5 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 1/2} 140.0))))
+  (testing "and so the chase and the CDJ beat play it at the global BPM too: a minute is 140 beats"
+    (is (< (Math/abs (- 140.0 (playback/chase-beat {:editor-type :timeline :timeline/tempo-bpm "fast"} 60.0 140.0))) 1e-9))
+    (is (< (Math/abs (- 140.0 (playback/djlink-beat {:editor-type :timeline :timeline/tempo-bpm ##NaN} 60000 0 140.0))) 1e-9))))
+
 (deftest timeline-cfg-test
   (is (= {:length 6.0} (playback/timeline-cfg {:items [{:timeline/start 2.0 :timeline/duration 4.0}]})))
   (is (= {:length 32.0} (playback/timeline-cfg {:timeline/length 32.0 :items []}))))
+
+(deftest seek-beat-test
+  (let [cue {:items [{:timeline/start 2.0 :timeline/duration 4.0}]}]
+    (is (= [3.0 6.0 6.0 0.0] (mapv #(playback/seek-beat cue %) [3 6.0 9.5 -1.0]))
+        "inside [0, 6], its last clip's end")
+    (is (= 32.0 (playback/seek-beat {:timeline/length 32.0 :items []} 40.0)) "a set length")
+    (is (= 0.0 (playback/seek-beat {:items []} 2.0)) "an empty show is 0 beats long")))
 
 (deftest editor-and-renderer-agree-test
   (testing "for timeline cues the playhead (accumulated beats) is the rendered position (effective beats)"
@@ -80,3 +110,133 @@
               [2 0] {:editor-type :cue-chain :timeline/chase :mtc :items []}}]
     (is (= pb (playback/apply-chase pb cues {:state :running :seconds 3605.0} 120.0 0)))
     (is (= pb (playback/apply-chase pb cues {:state :stopped :seconds nil} 120.0 0)))))
+
+(deftest intent-owner-and-source-version-test
+  (testing "who holds a cell, in the words the chase reports and their handler share (reactivity plan 15)"
+    (is (= :none (playback/intent-owner nil)))
+    (is (= [:run :r] (playback/intent-owner {:run :r :timeline? true :start-beat 0.0})))
+    (is (= [:chase :k] (playback/intent-owner {:chasing? true :timeline? true :chase-id :k})))
+    (is (= [:chase nil] (playback/intent-owner {:chasing? true :timeline? true})) "a marker with no episode")
+    (is (= [:other {:timeline? true}] (playback/intent-owner {:timeline? true})) "anything else isn't :none"))
+  (testing "a cue's version while it follows timecode"
+    (let [state {:chains {:cue-chains {[0 0] chasing-cue
+                                       [1 0] (dissoc chasing-cue :timeline/chase)
+                                       [2 0] chasing-cue}}
+                 :playback {:chase-sources {:next 8 :cells {[0 0] 7 [1 0] 6}}}}]
+      (is (= [7 nil 0 nil] (map #(playback/source-version state %) [[0 0] [1 0] [2 0] [3 0]]))
+          "its own; none for an ordinary cue or an empty cell; 0 for a follower no edit versioned"))))
+
+(deftest source-version-reads-show-keys-test
+  (testing "a show's version, by its playback key (plans/2026-11-25-timeline-shows/03@f4086ea1 §10)"
+    (let [u #uuid "00000000-0000-0000-0000-000000000001"
+          u2 #uuid "00000000-0000-0000-0000-000000000002"
+          state {:chains {:shows {u chasing-cue}}
+                 :playback {:chase-sources {:cells {[:show u] 5}}}}]
+      (is (= 5 (playback/source-version state [:show u])))
+      (is (= 0 (playback/source-version (assoc-in state [:playback :chase-sources :cells] {}) [:show u]))
+          "a follower no edit versioned")
+      (is (nil? (playback/source-version (update-in state [:chains :shows u] dissoc :timeline/chase) [:show u]))
+          "not following")
+      (is (nil? (playback/source-version state [:show u2])) "no such show")
+      (is (nil? (playback/source-version (assoc-in state [:chains :cue-chains [:show u]] chasing-cue) [:show u2]))
+          "a show key never reads the grid's cues"))))
+
+;; Following the CDJs (rekordbox plan R5, 00 §7 "CDJ position → show beat")
+
+(def ^:private s1 #uuid "00000000-0000-0000-0000-0000000000c1")
+(def ^:private s2 #uuid "00000000-0000-0000-0000-0000000000c2")
+
+(def ^:private cdj-show
+  "bpm 128, anchor 120 ms, length 512 beats (00 §7)."
+  {:editor-type :timeline :timeline/chase :djlink :timeline/tempo-bpm 128.0 :show/anchor-ms 120
+   :show/track {:title "Strobe" :artist "deadmau5"} :timeline/length 512.0 :items []})
+
+(def ^:private t-ns 5000000000)
+
+(defn- djlink
+  "The tick's CDJ inputs: deck 2 driving show s1, its entry pos, read at
+   now-ns."
+  ([pos] (djlink pos t-ns 0))
+  ([pos now-ns latency-ms]
+   {:positions {2 pos} :driving 2 :show-key [:show s1] :latency-ms latency-ms :now-ns now-ns}))
+
+(defn- dj-chase
+  ([pb inputs] (dj-chase pb {[:show s1] cdj-show} inputs))
+  ([pb cues inputs] (playback/apply-djlink-chase pb cues inputs 120.0 1000)))
+
+(defn- show-beats [pb id] (get-in pb [:active-cues [:show id] :accumulated-beats]))
+
+(defn- near? [expected actual]
+  (and (number? actual) (< (Math/abs (- (double expected) (double actual))) 1e-3)))
+
+(deftest djlink-beat-test
+  (testing "00 §7, every row: bpm 128, anchor 120 ms, length 512"
+    (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0)) "{:ms 60120 :playing? true}, latency 0")
+    (let [entry {:ms 60120 :at-ns t-ns :pitch 1.06 :playing? true}
+          inputs (djlink entry (+ t-ns 100000000) 0)]
+      (is (near? 60226.0 (playback/djlink-position inputs)) "100 ms after t at +6 %: 106 ms on")
+      (is (near? 128.226 (playback/djlink-beat cdj-show (playback/djlink-position inputs) 0)))
+      (is (near? 128.226 (show-beats (dj-chase {} inputs) s1)) "the chase sets it there"))
+    (is (near? 128.085 (playback/djlink-beat cdj-show 60120 40)) "latency 40 ms plays ahead")
+    (is (near? -0.149 (playback/djlink-beat cdj-show 50 0)) "before beat 0")
+    (is (nil? (playback/djlink-position (djlink {:ms 90000 :at-ns t-ns :playing? false}))) "paused: no position"))
+  (testing "no locked tempo: the global BPM, as any cue"
+    (is (near? 120.0 (playback/djlink-beat (dissoc cdj-show :timeline/tempo-bpm) 60120 0 120.0))))
+  (testing "no anchor: beat 0 at the track's start"
+    (is (near? 128.0 (playback/djlink-beat (dissoc cdj-show :show/anchor-ms) 60000 0))))
+  (is (nil? (playback/djlink-beat cdj-show nil 0)) "no position, no beat"))
+
+(deftest djlink-before-beat-zero-inactive-test
+  (is (nil? (show-beats (dj-chase {} (djlink {:ms 50 :at-ns t-ns :playing? true})) s1)) "beat −0.149")
+  (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :playing? true}))]
+    (is (near? 128.0 (show-beats pb s1)))
+    (is (true? (get-in pb [:active-cues [:show s1] :chasing?])))
+    (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 100 :at-ns t-ns :playing? true})))
+        "a jump back before beat 0 lets go")
+    (is (= {:active-cues {}} (dj-chase pb (djlink {:ms (+ 120 240000) :at-ns t-ns :playing? true})))
+        "beat 512, the end: inactive"))
+  (is (near? 0.0 (show-beats (dj-chase {} (djlink {:ms 120 :at-ns t-ns :playing? true})) s1)) "beat 0 is inside"))
+
+(deftest djlink-paused-inactive-test
+  (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :playing? true}))]
+    (is (some? (show-beats pb s1)))
+    (testing "Q-6: paused, cueing or stopped is dark"
+      (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 60120 :at-ns t-ns :playing? false}))))
+      (is (= {:active-cues {}} (dj-chase pb (assoc (djlink nil) :positions {}))) "no position entry")
+      (is (= {:active-cues {}} (dj-chase pb (assoc (djlink {:ms 60120 :at-ns t-ns :playing? true}) :driving nil :show-key nil)))
+          "no deck drives")
+      (is (= {:active-cues {}} (dj-chase pb nil)) "no CDJ inputs at all"))))
+
+(deftest only-driving-deck-show-active-test
+  (let [cues {[:show s1] cdj-show [:show s2] (assoc cdj-show :show/track {:title "Other"})}
+        playing {:ms 60120 :at-ns t-ns :playing? true}
+        on-2 {:positions {1 playing 2 playing} :driving 2 :show-key [:show s1] :latency-ms 0 :now-ns t-ns}
+        pb (dj-chase {} cues on-2)]
+    (is (= #{[:show s1]} (set (keys (:active-cues pb)))) "only the driving deck's show, though both decks play")
+    (testing "Q-1: the master moves to deck 1, whose show is s2"
+      (let [pb' (dj-chase pb cues (assoc on-2 :driving 1 :show-key [:show s2]))]
+        (is (= #{[:show s2]} (set (keys (:active-cues pb')))))))
+    (testing "the driving deck's show doesn't follow the CDJs: nothing"
+      (is (empty? (:active-cues (dj-chase {} {[:show s1] (assoc cdj-show :timeline/chase :mtc)} on-2))))))
+  (testing "other cues are untouched, the timecode ones too"
+    (let [pb {:active-cues {[0 0] {:accumulated-beats 3.0} [:show s2] {:accumulated-beats 4.0}}}]
+      (is (= pb (dj-chase pb {[0 0] chasing-cue [:show s2] (dissoc cdj-show :timeline/chase)}
+                          (djlink {:ms 60120 :at-ns t-ns :playing? true})))))))
+
+(deftest latency-test
+  (let [entry {:ms 60120 :at-ns t-ns :playing? true}]
+    (is (near? 128.085 (show-beats (dj-chase {} (djlink entry t-ns 40)) s1)) "+40 ms: ahead")
+    (is (near? (- 128.0 (/ (* 40 128.0) 60000)) (show-beats (dj-chase {} (djlink entry t-ns -40)) s1)) "−40 ms: behind")
+    (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns nil)) s1)) "none set: 0")))
+
+(deftest chases-test
+  (is (every? playback/chases? [chasing-cue cdj-show]))
+  (is (not (playback/chases? (dissoc cdj-show :timeline/chase))))
+  (is (not (playback/chases? {:editor-type :cue-chain :timeline/chase :djlink})) "only timelines")
+  (is (playback/chases-djlink? cdj-show))
+  (is (not (playback/chases-djlink? chasing-cue)))
+  (is (not (playback/chases-mtc? cdj-show)))
+  (testing "a CDJ show has a version, as a timecode one"
+    (is (= 3 (playback/source-version {:chains {:shows {s1 cdj-show}}
+                                       :playback {:chase-sources {:cells {[:show s1] 3}}}}
+                                      [:show s1])))))

@@ -24,12 +24,12 @@
    - Correlate with GC pauses and JIT compilation events"
   (:require [clojure.tools.logging :as log]
             [clojure.java.io :as io])
-  (:import [jdk.jfr Configuration FlightRecorder Recording]
+  (:import [jdk.jfr Configuration Recording]
            [jdk.jfr.consumer RecordingStream RecordedEvent]
            [java.time Duration]
            [java.time.format DateTimeFormatter]
            [java.time LocalDateTime]
-           [java.nio.file Path Paths]
+           [java.nio.file Paths]
            [java.util.function Consumer]))
 
 

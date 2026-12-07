@@ -8,6 +8,7 @@
   (:require [laser-show.events.helpers :as h]
             [laser-show.animation.chains :as chains]
             [laser-show.state.migration :as migration]
+            [laser-show.state.clipboard :as clipboard]
             [laser-show.routing.targets :as targets]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
@@ -43,7 +44,7 @@
   ([state col row] (start-cue state col row {}))
   ([state col row {:keys [decay-beats hold? run]}]
    (let [cue (get-in state [:chains :cue-chains [col row]])]
-     (if (playback/chases-mtc? cue)
+     (if (playback/chases? cue)
        state
        (-> state
            (update :playback cue-timing/activate-cue [col row] (or run (random-uuid))
@@ -56,32 +57,74 @@
   [state col row]
   (update state :playback cue-timing/deactivate-cue [col row]))
 
+(defn- cue-content?
+  "Does [col row] hold a cue now, by the rule its cell shows
+   (cue-chains/grid-content): a timeline, or a preset? Only then can a
+   press start it."
+  [state col row]
+  (:has-content? (cue-chains/grid-content (get-in state [:chains :cue-chains [col row]]))))
+
+(defn- stop-chase
+  "state with the cue at cell, which timecode drives as the show clock's
+   episode k (its marker), stopped as any cue stops (untrigger-cue: the
+   last one stops the transport, another leaves it as it is), for that
+   episode only ([:playback :chase-stopped]): the clock doesn't take it
+   over again while k lasts, and a new episode plays (follow-up B7)."
+  [state [col row :as cell] k]
+  (cond-> (untrigger-cue state col row)
+    (some? k) (assoc-in [:playback :chase-stopped cell] k)))
+
+(defn- chase-stopped?
+  "Is the cue at cell one that follows timecode and that a press stopped
+   for an episode (stop-chase)?"
+  [state cell]
+  (and (contains? (get-in state [:playback :chase-stopped]) cell)
+       (playback/chases? (get-in state [:chains :cue-chains cell]))))
+
+(defn- follow-again
+  "state with the cue at cell following timecode again: its stop let go
+   of, so the show clock takes it over at its next tick while timecode runs
+   inside it."
+  [state cell]
+  (update-in state [:playback :chase-stopped] dissoc cell))
+
 (defn- handle-grid-trigger-cell
-  "Trigger a grid cell from external input (MIDI/OSC).
-   Respects cue trigger mode (:toggle or :retrigger)."
+  "Press the cell at [col row]: a single primary click on it, or a bound
+   input's press that isn't momentary. The press names the cell, not what
+   the cell showed: it selects the cell, then what the cell holds as the
+   press is handled (cue-content?) decides. A cue there is started or
+   stopped by its trigger mode (resolve-trigger-mode): :toggle stops it
+   while in play and starts it otherwise, :retrigger starts it as a new run.
+   A cue that follows timecode toggles too: one the show clock chases stops
+   until timecode enters it again (stop-chase), and one stopped so follows
+   again (follow-again). Without a cue there, playback stays as it is."
   [{:keys [col row state]}]
-  (let [has-content? (boolean (get-in state [:chains :cue-chains [col row]]))
-        state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
-    (if has-content?
+  (let [state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
+    (if (cue-content? state col row)
       (let [trigger-mode (resolve-trigger-mode state-with-selected col row)
+            intent (get-in state-with-selected [:playback :active-cues [col row]])
             cue-active? (contains? (get-in state-with-selected [:playback :active-cues]) [col row])]
-        (log/info "External trigger cell:"
+        (log/info "Grid cell pressed:"
                   {:col col :row row
                    :trigger-mode trigger-mode
                    :cue-active? cue-active?})
         (case trigger-mode
-          :toggle (if cue-active?
-                    {:state (untrigger-cue state-with-selected col row)}
-                    {:state (start-cue state-with-selected col row)})
+          :toggle (cond
+                    (:chasing? intent) {:state (stop-chase state-with-selected [col row] (:chase-id intent))}
+                    cue-active? {:state (untrigger-cue state-with-selected col row)}
+                    (chase-stopped? state [col row]) {:state (follow-again state-with-selected [col row])}
+                    :else {:state (start-cue state-with-selected col row)})
           ;; :retrigger or any other value - always trigger/restart
           {:state (start-cue state-with-selected col row)}))
-      ;; Triggering an empty cell just selects it
+      ;; Pressing an empty cell just selects it
       {:state state-with-selected})))
 
 (defn- handle-grid-activate-cell
-  "Start a cue regardless of trigger mode (momentary press)."
+  "Start a cue regardless of trigger mode (momentary press), selecting its
+   cell, when the cell holds one now (cue-content?). An empty cell is left
+   alone: not selected, nothing started."
   [{:keys [col row state]}]
-  (if (get-in state [:chains :cue-chains [col row]])
+  (if (cue-content? state col row)
     {:state (start-cue (assoc-in state [:grid :selected-cell] [col row]) col row)}
     {:state state}))
 
@@ -96,39 +139,6 @@
   "Select a cell in the grid without triggering playback."
   [{:keys [col row state]}]
   {:state (assoc-in state [:grid :selected-cell] [col row])})
-
-(defn- handle-grid-cell-clicked
-  "Handle grid cell click - dispatches to trigger or select.
-   
-   Trigger modes:
-   - :toggle - Click ON to start, click OFF to stop
-   - :retrigger - Always start/restart the cue
-   
-   Note: Button detection is handled in grid_cell.clj before dispatching.
-   This handler receives only single left-clicks."
-  [{:keys [col row has-content? state]}]
-  (let [state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
-    (if has-content?
-      (let [trigger-mode (resolve-trigger-mode state-with-selected col row)
-            cue-active? (contains? (get-in state-with-selected [:playback :active-cues]) [col row])]
-        (log/info "Grid cell clicked:"
-                  {:col col :row row
-                   :trigger-mode trigger-mode
-                   :cue-active? cue-active?})
-        (case trigger-mode
-          :toggle (if cue-active?
-                    (do
-                      (log/info "Toggle mode: Turning OFF cue" {:col col :row row})
-                      {:state (untrigger-cue state-with-selected col row)})
-                    (do
-                      (log/info "Toggle mode: Turning ON cue" {:col col :row row})
-                      {:state (start-cue state-with-selected col row)}))
-          ;; :retrigger or any other value - always trigger/restart
-          (do
-            (log/info "Retrigger mode: Always triggering cue" {:col col :row row})
-            {:state (start-cue state-with-selected col row)})))
-      ;; Left click on empty - select
-      {:state state-with-selected})))
 
 (defn- handle-grid-move-cell
   "Move a cell's cue chain from one position to another, preserving any active
@@ -168,23 +178,34 @@
    clipboard first while nothing is copied in this app). A cue copied from an
    older build is converted as an old show is when it opens
    (state.migration/cue-z4), so it routes the same, and everything in it
-   gets a new id (chains/fresh-ids), so two cells never share one."
+   gets a new id (chains/fresh-ids), so two cells never share one. A
+   timeline (clipboard/timeline-clip?) is refused with a notice: the grid
+   never holds one (timeline-shows plan TS-3). The cell stays as it was, and
+   the slot keeps an adopted read, so no undo step comes of it."
   [{:keys [col row] :as event}]
-  (h/handle-paste-from-clipboard event
-                                 [:chains :cue-chains [col row]]
-                                 :cue-chain
-                                 (comp chains/fresh-ids migration/cue-z4)))
+  (h/with-clipboard event
+    (fn [state clip]
+      (cond
+        (clipboard/timeline-clip? clip)
+        (h/show-notice state "Timeline shows live in the Shows tab. Paste it there with New Show from Cue." :info)
+
+        (clipboard/accepts? clip :cue-chain)
+        {:state (assoc-in state [:chains :cue-chains [col row]]
+                          ((comp chains/fresh-ids migration/cue-z4) (clipboard/payload clip :cue-chain)))}
+
+        :else nil))))
 
 (defn- handle-grid-clear-cell
-  "Clear a cell's cue chain, and the triggers and vibes that named it."
+  "Clear a cell's cue chain, and the triggers and vibes that named it. A cue
+   playing there stops as any cue stops (cue-timing/deactivate-cue): the
+   last one stops the transport, another leaves it as it is."
   [{:keys [col row state]}]
   {:state (-> state
               (update-in [:chains :cue-chains] dissoc [col row])
               (update-in [:config :input :trigger-map] refs/remove-trigger-targets [col row] :trigger-cue)
               (refs/remove-cue [col row])
-              (cond-> (= (get-in state [:playback :active-cell]) [col row])
-                (assoc-in [:playback :active-cell] nil))
-              (update-in [:playback :active-cues] dissoc [col row]))})
+              (cond-> (contains? (get-in state [:playback :active-cues]) [col row])
+                (update :playback cue-timing/deactivate-cue [col row])))})
 
 (defn- handle-grid-set-column-target
   "Set or clear (nil) column col's default target (zones plan Z4), in normal
@@ -198,14 +219,11 @@
     {:state state}))
 
 (defn- handle-grid-open-cell-editor
-  "Open the appropriate editor for a cell based on its cue configuration.
-   Dispatches :timeline-cue-editor/open for timeline cues,
-   or :cue-chain/open-editor for standard cues."
-  [{:keys [col row state]}]
-  (let [cue-chain (get-in state [:chains :cue-chains [col row]])]
-    {:dispatch (if (cue-chains/timeline-cue? cue-chain)
-                 {:event/type :timeline-cue-editor/open :col col :row row}
-                 {:event/type :cue-chain/open-editor :col col :row row})}))
+  "Open the cue chain editor for a cell (:cue-chain/open-editor). The grid
+   holds no timelines (timeline-shows plan TS-3): they open from the Shows
+   tab."
+  [{:keys [col row]}]
+  {:dispatch {:event/type :cue-chain/open-editor :col col :row row}})
 
 
 ;; Public API
@@ -220,7 +238,8 @@
     :grid/trigger-cell (handle-grid-trigger-cell event)
     :grid/activate-cell (handle-grid-activate-cell event)
     :grid/release-cell (handle-grid-release-cell event)
-    :grid/cell-clicked (handle-grid-cell-clicked event)
+    ;; A click's old name, the same press: the :has-content? it carried is ignored
+    :grid/cell-clicked (handle-grid-trigger-cell event)
     :grid/select-cell (handle-grid-select-cell event)
     :grid/open-cell-editor (handle-grid-open-cell-editor event)
     :grid/move-cell (handle-grid-move-cell event)

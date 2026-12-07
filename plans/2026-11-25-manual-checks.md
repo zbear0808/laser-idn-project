@@ -1,0 +1,168 @@
+# Manual checks owed: real hardware, a display, a Link peer
+
+**Status:** Open (each check needs equipment the test suites don't have) · **Written:** 2026-11-25, against `f1f553d9` (`master`)
+**Supersedes:** `plans/2026-11-24-reactivity-follow-ups.md`, deleted: everything else on it is done (merges `4c5eae64`, `385b6bac`, `9b0758d9`, `b875b628`) · **Related:** H1, H10 and H11 carry the checks the keyboard, output-runtime and zones plans still owe (copied in on 2026-12-01). Each cites its source as `<path>@17e72eab`, which still resolves after a plan is deleted. H9 and H12 carry the rekordbox and output-drivers plans' checks (2026-12-02), cited at `@639000ae`.
+
+None of these can be proved by the unit or headless UI suites. Each needs a projector and an IDN DAC, a desktop where test windows may open, a GPU, or a second Link peer. Paths are under `src/laser_show/` unless stated otherwise. Priorities: **P1** can aim light wrongly or mislead during a show; **P2** is wrong but recoverable; **P3** is cost or cleanup.
+
+## Checklist
+
+| P | Check | Needs | Done |
+|---|---|---|---|
+| P1 | [H1 · Projector and DAC](#h1--projector-and-dac-p1) | An IDN DAC with a projector (three or four of them for parts of step 3) | ☐ |
+| P1 | [H5 · Right-click selection](#h5--right-click-selection-on-a-real-display-p1) | macOS and Windows desktops | ☐ |
+| P2 | [H8 · Beat alignment with Link](#h8--beat-alignment-with-a-real-link-session-p2) | Carabiner and a Link peer such as Live | ☐ |
+| P2 | [H9 · CDJs and a rekordbox stick](#h9--cdjs-and-a-rekordbox-stick-p2) | A rekordbox 7 stick, CDJs on a switch (a CDJ-3000 and an older player if possible) | ☐ |
+| P2 | [H12 · A USB DAC through an add-on](#h12--a-usb-dac-through-an-add-on-p2) | A device-paced USB DAC, its add-on jar (built in its own repo) and a projector; each OS the add-on supports | ☐ |
+| P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
+| P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
+| P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
+| P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
+
+H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
+
+## H1 · Projector and DAC (P1)
+
+**Why:** the output path is tested against a loopback fake DAC only. The repairs changed what is reported and sent on it, and nothing automated proves light reaches a projector. Nothing the zones plan built has been seen on a laser either.
+
+1. **Frame timing on a DAC** (`plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hardware check, before release"):
+   - Compare a 10-point square with a 3000-point frame: small frames repeat, big ones slow down rather than distort, and the status line's fps matches what is drawn.
+   - Log the DAC's acknowledge replies. Every 0.5 s, send one channel message with an acknowledge request (0x41) and log the reply (0x47, Hello §6.3). The reply carries the DAC's own latency estimate, its link quality and its error flags (SeqErr, BPErr, LAErr, OVErr, MCLErr). No flag set means the DAC accepts the timestamps, sequence numbers and frame sizes. The app doesn't do this yet: `idn/hello.clj` has `send-rt-channel-message-with-ack`, and nothing reads the reply.
+   - 1000-point frames at 25 000 pts/s (drawn at 25 fps, sent at 60): a change shows within about one frame (40 ms). That means the DAC drops older frames rather than queueing them (Stream §3.3). The status line's fps and the show clock's latency both assume it.
+   - Quit the app, and separately kill the JVM, while streaming: the projector goes dark within 1 s (Hello §7.2).
+   - Two shapes in one frame: the jump between them stays dark, with no line along it. Each jump gets 2 blank points (`concatenate-frames` in `animation/frames.clj`).
+   - Record the DAC model and firmware here.
+2. **Hidden window** (no DAC needed; `plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hidden-window check, before a show"): stream for a minute with the app hidden and watch each projector's fps on its status line. On Windows, minimize the app, then cover it with a full-screen app; on macOS, put a full-screen app in front. The fps stays as it was with the app in front. Every pacing number so far is from macOS with the app in front, and two things may lower it:
+   - on Windows, `LockSupport/parkNanos` rounds to whole milliseconds and depends on the process's timer resolution. JavaFX raises that to 1 ms, but Windows 11 may not honour it for a hidden window;
+   - on macOS, App Nap throttles the timers of background apps.
+
+   The show clock's `STALE_MS` (250 ms, `animation/show_time.clj`) is settled after this check.
+3. **Zones on real projectors.** They are built in code only, and each phase still owes its look on a laser (`plans/2026-11-19-zones/00-overview.md@17e72eab`, its status line and §4):
+   - **Z1 · Safety zones** (`plans/2026-11-19-zones/03-phase-z1-safety.md@17e72eab` §9, §13). At low brightness, at 25 and 40 kpps, draw a blocked area. Sweep a line through it, and play a shape that jumps across it. Nothing lights inside the area, and no light bleeds into it where the beam comes back on. The test pattern and Identify work. What bleeds in decides `edge-dwell`, so note it at each rate.
+   - **Z3 · Split lasers and the fit guard** (`plans/2026-11-19-zones/05-phase-z3-routing-core.md@17e72eab` §8, §9, §13; R-1 in `plans/2026-11-19-zones/00-overview.md@17e72eab` §7, first in `plans/2026-11-19-zones-needs/07-plan.md@17e72eab` §8). At 25 and 40 kpps:
+     - one laser, with a cue whose first track draws a circle into Left and whose second draws a wave into Right: the circle shows in the left half and the wave in the right, both inside the safety limit. The two images don't flicker or look dim (R-1);
+     - a 3,000-point cue with Draw fewer points below it (FIT GUARD, Projectors tab) on and off, then with the Master pulled down and up again: the laser's card stays as it was while the show is dark;
+     - Identify still works.
+   - **Z4 · Zone maps** (`plans/2026-11-19-zones/06-phase-z4-zones-maps-targets.md@17e72eab` §7, §13). At 25 and 40 kpps, play a cue that draws into zones A and B. Under Left / Right, A lands on the lasers in Left and B on those in Right; under Odd / Even, on Odd and Even; under Unison, both on every laser. Press a map pad while the show plays: the lasers switch on the next beat, and until then the pad blinks amber and says "next beat".
+   - **Z5 · Zone patterns** (`plans/2026-11-19-zones/07-phase-z5-zone-patterns.md@17e72eab` §13). At 25 and 40 kpps: Alternate on one laser puts the picture in its left half, then its right, in turn; a Chase runs it across three lasers in order; a Map cycle on the bar changes the map at each bar. None of them flickers.
+   - **Z6 · Step grid** (`plans/2026-11-19-zones/08-phase-z6-step-grid.md@17e72eab` §8, §13). A grid with rows A, B and C and 8 steps, A · rest · B · rest · A B · rest · C · A B C, at 2 steps a beat under Left / Right. On one laser, A lights the left half, B the right half, A B the whole laser once, and C the left half again; a rest is dark. On four lasers, A lights the left two, B the right two, and A B all four, once each. Then step it by HIT (Step on: HIT): it moves on each HIT and holds between them.
+   - **11 · Zone tap reactions**, vibe Phase 8 (`plans/2026-11-19-zones/11-vibe-phase8-zone-effects.md@17e72eab` §12, §13). With three lasers and a cue drawn into All, Zone hop moves the picture to the next laser on each HIT; it sits on the first until the first HIT. Under Left / Right, with a cue drawn into zones A and B, Zone swap trades what A and B draw on each ACCENT, and the next ACCENT trades it back. Zone chase runs the All picture across the lasers, one a beat, while FLASH is held. Each FLASH starts it from the first laser, and it's off once FLASH is let go.
+4. **The IDN config after an outage** (follow-up N11): while streaming, unplug the DAC's network or power-cycle it, then reconnect. The projector shows the stream again, drawn right, without restarting output (`idn/driver.clj` `send-frame!`: a send that fails leaves the channel config due for the next frame).
+
+**If not:** start from the source named in each step. For step 2, on Windows call `SetProcessInformation` with `PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION` (through FFM; the app already enables native access), and on macOS set `NSAppSleepDisabled` in the bundle's `Info.plist`. For Z1, light that bleeds in means `edge-dwell` (1 sample now, `animation/safety.clj`) is too short; if one count doesn't suit both rates or every projector, it becomes a time or a per-projector setting. For step 4, `send-frame!` and `should-resend-config?`.
+
+## H5 · Right-click selection on a real display (P1)
+
+**Why:** the fix (`views/components/list.clj`, `select-for-menu!`) is defensive. The headless robot can't show how a real platform orders the press, the menu and the click: on macOS and Linux the menu opens on the press and its window can take the release, and on Windows the menu comes after the click.
+
+On macOS and on Windows, in the item list of a Cue Chain Editor (open one from a cue cell on the grid; each row has a Target ▸ menu), with at least two items:
+
+1. Select row A, then right-click row B, which isn't selected. B becomes the selection (highlighted, with its settings in the middle section), and Target ▸ sets B's target, not A's.
+2. On macOS, Control-click B instead: the same, and B stays selected rather than toggling off.
+3. Select A and B together, then right-click B: both stay selected.
+
+**If not:** `select-for-menu!` and `setup-click-handler!` in `views/components/list.clj`.
+
+## H8 · Beat alignment with a real Link session (P2)
+
+**Why:** "Align beats with Link" is tested against an in-process fake Carabiner only. Real clock domains, network jitter and Carabiner's own answers are unverified.
+
+**Setup:** Carabiner (the app starts its embedded one if none is running) and a Link peer such as Ableton Live with Link on and its metronome playing.
+
+1. **Connect:** Settings → Ableton Link → Connect Carabiner, or click the toolbar's Link button while it says "Carabiner not connected — click to connect".
+2. **Follow:** click the toolbar's Link button once to enable Link and again for Sync BPM. Check that "Align beats with Link" is on (Settings → Sync Settings).
+3. **Beats:** for a minute, watch the toolbar's beat indicator against Live's metronome. Each beat lands with Live's click.
+4. **Latency:** set Settings → Advanced → Latency compensation to +100 ms. The app's beats move about 100 ms ahead of Live's. Set it back to 0.
+5. **Tempo change:** change Live's tempo, for example 120 → 128. The app's BPM follows and its beats line up again within about a second.
+6. **TAP and BPM locked:** while following, TAP and the BPM field are disabled, and a tap from a key or a mapped MIDI/OSC control changes nothing. Turn Sync BPM off: both work again.
+7. **Reconnect** (with a Carabiner you started yourself): quit it. The toolbar shows "Carabiner not connected — click to connect", and Link turns off. Start Carabiner again and click the button: it connects, and steps 2–3 work again.
+
+Bars don't need to line up, only beats (bar sync is parked, below).
+
+**If not:** `input/link.clj` (`check-beat!`, `beat-correction`, `aligning?`), `:timing/align-to-link-beat` in `events/handlers/timing.clj`, and `show-time/global-beats-at` in `animation/show_time.clj`.
+
+## H9 · CDJs and a rekordbox stick (P2)
+
+**Why:** the rekordbox readers ran on public and generated fixtures, and the CDJ follow on simulated decks (`plans/2026-11-25-rekordbox-cdj-sync@639000ae`). Nothing automated proves a real stick reads the same, or that a real deck drives a show in time. Details are in that plan's `02-phases.md@639000ae`: R0 (probes k2, k4–k6) and R5 ("Done when"). The software gaps it left are `plans/2026-12-02-cdj-follow-gaps.md`.
+
+1. **A real stick** written by rekordbox 7 (both libraries): File → Import from rekordbox… lists its playlists and History; titles, BPM and lengths match rekordbox. Note whether OneLibrary's `content.length` is seconds or ms, and what `masterDbId`/`masterContentId` hold (k2).
+2. **Signature (k4):** a track imported from the stick, then loaded on a CDJ, is matched by signature (the import row says "Matched by signature" on a second import after the deck has played it, or compare `pdb/track-analysis` with `SignatureFinder` from the REPL).
+3. **Follow (R5):** a matched track playing on a CDJ plays its show at the right beat; ±8 % pitch stays in step; moving Master switches shows; on a CDJ-3000 a hot-cue jump moves the show at once; pause goes dark. Record the position jitter (k5) and the latency setting that looks right.
+4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
+5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
+
+## H12 · A USB DAC through an add-on (P2)
+
+**Why:** every output driver other than IDN has run against loopback receivers and recording drivers only. Nothing has proved the add-on path on USB hardware, or a device-paced DAC's `:ready?` (`plans/2026-11-19-output-drivers/02-phases.md@639000ae` D5). The add-on is built in its own repo (OD-8); this repo only fixes what it shows is missing or wrong in the contract (`docs/OUTPUT_DRIVERS.md`), `laser-show.output.api` or the loader, and bumps `api-version` if a fix breaks API 1.
+
+The add-on's driver has a qualified id, `:transport :usb` and `:platforms` for the OSes it ships native libraries for; `:discover` lists devices by the SDK's vendor and product ids, `:ready?` reads the device's status, and `:capabilities` (points per frame, scan-rate range) come from the SDK. At low brightness, on each OS the add-on supports:
+
+1. The jar loads from the add-ons folder (Settings → Add-ons lists it as loaded).
+2. Scan finds the device.
+3. It streams at 25k and 30k pts/s.
+4. Stop goes dark within about one frame.
+5. Unplugging it while streaming gives an error status, and other projectors are unaffected.
+6. Plugging it back in and pressing Scan resumes.
+7. Quitting is clean: no stuck `output-close-*` thread in a thread dump.
+
+**If not:** `backend/streaming_engine.clj` (`:ready?` and reopen), `output/addons.clj` (loading) and `output/discovery.clj` (Scan).
+
+## H2 · Windowed cell drag test (P2)
+
+**Why:** only a real window can start a platform drag, so the headless suite skips this test (it logs "Skipping native-cell-drag-clears-on-drop-and-escape-test").
+
+Run, on a machine where windows may open (it moves the mouse, so leave it alone while it runs; `:win` on Windows):
+
+```
+clj -M:test-ui:mac-arm -v laser-show.ui-test.grid-test/native-cell-drag-clears-on-drop-and-escape-test
+```
+
+It passes with 0 failures.
+
+## H10 · Held keys and window focus (P2)
+
+**Why:** keyboard triggers are tested with the headless robot only. It can't hold a key long enough for the OS to repeat it, or give the focus to another app. A lost release would leave a momentary cue playing after you let go. These are the two manual checks in `plans/2026-11-13-keyboard-focus-window-lifecycle/05-phase5-keyboard-triggers.md@17e72eab` §8, and its §10 says they weren't done.
+
+On a macOS desktop, bind a key first: right-click a cue cell, choose **Configure Triggers...**, choose **While held (momentary)**, click **Learn Next Input** and press **1**. Close the editor, and make sure no text field (such as BPM) has the focus.
+
+1. **A held key:** hold 1 for a few seconds, long enough for the key to repeat. The cue starts once, plays while you hold, and stops when you let go. It doesn't restart while held.
+2. **Focus to another app:** hold 1, and while holding it, click another app's window. Then let go. The cue stops as soon as the app loses the focus. Click back into the app: the cue stays stopped, and 1 plays it again as before.
+
+**If not:** `views/key_triggers.clj` (each window's held keys, `release-all!` and its focus listener) and `decide` in `input/keyboard.clj`.
+
+## H11 · Quit with unsaved changes on macOS (P2)
+
+**Why:** ⌘Q should ask about unsaved changes, as the window's close button does. That was read from the JavaFX jar, not tried with a real keypress: ⌘Q sends every window the same close request, then tells macOS not to end the process (`plans/2026-11-13-keyboard-focus-window-lifecycle/01-phase1-unsaved-guard.md@17e72eab` §8, §10).
+
+On a macOS desktop, start the app with `clj -M:mac-arm:laser-show` (`:mac` on an Intel Mac), not from a dev REPL, so a confirmed exit quits.
+
+1. Edit the show (a cue or the grid, not the rig, which saves itself) and press ⌘Q. The question "Save changes to … before closing?" opens, as it does for the close button.
+2. Click **Cancel**. The app keeps running, with your edit.
+3. Press ⌘Q again and click **Don't Save**. The app quits.
+
+**If not:** the main window's `:on-close-request` in `views/root.clj`, and `:file/exit` in `events/handlers/menu.clj`.
+
+## H6 · GPU memory after start/stop (P3)
+
+**Why:** each app start/stop cycle leaves about 15 MB of JavaFX ScrollPane viewport-cache images held softly. On the heap they are freed under memory pressure, so they aren't an app leak. On the GPU pipelines they may be textures that heap pressure never frees (OpenJFX JDK-8395377).
+
+On a real display, start and stop the app many times from its REPL (20 or more), showing every tab each time, and watch the app's GPU memory: on Windows, Task Manager → Details, the Dedicated GPU memory column; on macOS, the app's Memory in Activity Monitor. `-Dprism.verbose=true` prints which pipeline is in use. The figure levels off after a few cycles; it doesn't grow by about 15 MB each time.
+
+**If not:** report it against JDK-8395377 with the pipeline and the figures. JavaFX holds those images, not the app.
+
+## Done since the follow-ups list
+
+- **H7 · CI cache keys:** confirmed on CI run 45714179659 (2026-11-25). Each job restored its own key, for example `Linux-clojure-test-ui-dev-…` and `Linux-clojure-test-build-…`.
+
+## Parked (not now)
+
+- **Bar/downbeat sync with Link.** Skipped for now: beat alignment covers what matters. Bar alignment would ask `phase-at-time <µs> 4` on the same query connection, and needs a rule for when to move the bars.
+
+## Decided (no work)
+
+- **Taps and typed BPMs while following Link's tempo** (Link on with Sync BPM): they do nothing, from the TAP button and the BPM field (both disabled then), a tap key, a mapped MIDI/OSC control or HIT. The tempo and the beats are Link's (`events/handlers/timing.clj`, `views/toolbar.clj`).
+- **Undo of a cue move while the cue plays:** the cue stops playing. A rare edge case.
+- **An Exit queued behind the unsaved-changes question** does nothing if the answer replaced the show (New or Open); a queued Open still opens its file.
+- **Whole-grid selectors left on purpose:** `vibe-meter`'s effects side, `vibe-reactions`, `checklist-world`, `effect-ref-inputs`, `zone-group-usage`, `vibe-fader-actions`. They were measured, and narrowing them would need a second copy of their rules.
+- **UI tests can't start a real Carabiner:** the shared `with-app` fixture refuses `bc/connect`, and a stand-in with no port opens no query connection. Tests that need Link use the fakes in `test/laser_show/input/fixtures.clj`.
+- **`new-tick-goes-out-without-the-minimum-gap-test` is a timing test** (`^:timing`): the normal unit run skips it, `clj -M:mac-arm:test-timing new-tick-goes-out` runs it, and CI doesn't.

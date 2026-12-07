@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.discovery-drivers-test
-  "Scan finds every driver's devices (plans/2026-11-19-output-drivers 02 §
+  "Scan finds every driver's devices (plans/2026-11-19-output-drivers@639000ae 02 §
    D4): a driver's :discover is run by Scan, each output it finds becomes a
    card on the rig strip, a later scan that doesn't find it says so, the
    card menu turns on every output of its device, a discoverer that fails
@@ -241,9 +241,11 @@
          (ui/wait-for! #(<= 5 (count (lit-frames))))
          (ui/wait-for! #(str/starts-with? (str (ui/node-text (str "#projector-status-" (name id)))) "Streaming"))
          (is (every? #(< 100 (:total %)) (lit-frames)) "the circle's points arrive")
-         (is (= [] (rx/violations (rx/packets r) 1400)) "no L-1…L-3 violations")
          (ui/click! robot "#stream-btn")
          (ui/wait-for! #(some :close? (rx/packets r)))
+         ;; Checked once CLOSE is in: while it streams, the frame being sent
+         ;; may not have all its packets in yet
+         (is (= [] (rx/violations (rx/packets r) 1400)) "no L-1…L-3 violations")
          (ui/assert-text! "#stream-btn" "Stream")
          (let [n (count (rx/packets r))]
            (Thread/sleep 300)

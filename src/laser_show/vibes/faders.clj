@@ -1,16 +1,16 @@
 (ns laser-show.vibes.faders
-  "The two faders (plans/2026-11-18-vibe-mode/05): 1 Intensity, a master
+  "The two faders (plans/2026-11-18-vibe-mode/05@f4139d43): 1 Intensity, a master
    dimmer, and 2 Morph, whatever the vibe that plays wires to it. A fader is
    a slot, :slider-1 or :slider-2, and a Fader modulator ({:type :macro
    :slot}) on any parameter follows it. Where a fader is comes from the
    control learned for it ([:config :input :macro-map], handlers/input.clj)
-   at each tick: fader-values, which the render (frame-service/
-   render-context) and the Perform tab's meters (the snapshot's :faders)
-   share. Nothing keeps a copy, so a slot never outlives its binding (05
-   §11).
+   at each tick: tick-inputs, whose one lookup (fader-values) the Map
+   cycle, the render (show-clock, frame-service/render-context-with-inputs)
+   and the Perform tab's meters (the snapshot's :faders) share. Nothing
+   keeps a copy, so a slot never outlives its binding (05 §11).
 
    Here too: the cells that wire them in one click, the Master (an
-   effects-grid cell, at [0 3] in a new project, state.templates) and the
+   effects-grid cell, at [0 3] in the default show, resources/default-show/) and the
    Morphs (in a vibe's FX set), each neutral until its fader first moves;
    where they go, the first empty effect cell, as a tap reaction's
    (vibes.reactions); and whether a vibe wires a fader, for the meters."
@@ -38,14 +38,26 @@
              {}
              macro-map))
 
+(defn tick-inputs
+  "What one read of the input store (raw, its values) gives a tick, with
+   the faders looked up once in macro-map (fader-values): {:faders {slot
+   value}, for the meters, :input-values raw as the Fader modulators read
+   it, each fader's value at [:macro slot] and no other [:macro slot],
+   whatever the store holds}. The show clock makes it once a tick, for the
+   Map cycle, every cue and the meters alike."
+  [raw macro-map]
+  (let [levels (fader-values raw macro-map)]
+    {:faders levels
+     :input-values (reduce-kv (fn [m slot v] (assoc m [:macro slot] v))
+                              (apply dissoc raw slot-keys)
+                              levels)}))
+
 (defn with-faders
-  "input-values as the Fader modulators read them: each fader's value
-   (fader-values) at [:macro slot], and no other [:macro slot], whatever
-   the store holds."
+  "input-values as the Fader modulators read them (tick-inputs'
+   :input-values): each fader's value (fader-values) at [:macro slot], and
+   no other [:macro slot], whatever the store holds."
   [input-values macro-map]
-  (reduce-kv (fn [m slot v] (assoc m [:macro slot] v))
-             (apply dissoc input-values slot-keys)
-             (fader-values input-values macro-map)))
+  (:input-values (tick-inputs input-values macro-map)))
 
 (defn- fader
   "A Fader modulator: lo..hi as the fader on slot goes 0..1, at default
@@ -96,13 +108,23 @@
   [chain slot]
   (boolean (some #(some (partial follows? slot) (vals (:params %))) (reactions/effects-in chain))))
 
+(defn master-effect?
+  "Is effect a Master: an Intensity whose amount follows fader 1?"
+  [effect]
+  (and (= :intensity (:effect-id effect))
+       (follows? :slider-1 (get-in effect [:params :amount]))))
+
+(defn holds-master?
+  "Does chain (an effect cell) hold a Master among its enabled effects?"
+  [chain]
+  (boolean (some master-effect? (reactions/effects-in chain))))
+
 (defn master-at
   "The effect cell holding a Master, an Intensity whose amount follows fader
    1 (on or off on the effects grid), or nil."
   [state]
   (first (for [[cell chain] (get-in state [:chains :effect-chains])
-               :when (some #(and (= :intensity (:effect-id %)) (follows? :slider-1 (get-in % [:params :amount])))
-                           (reactions/effects-in chain))]
+               :when (holds-master? chain)]
            cell)))
 
 (defn master-only?
@@ -110,9 +132,7 @@
    whose amount follows fader 1, as a new project's has it?"
   [chain]
   (let [[effect & more] (reactions/effects-in chain)]
-    (boolean (and effect (empty? more)
-                  (= :intensity (:effect-id effect))
-                  (follows? :slider-1 (get-in effect [:params :amount]))))))
+    (boolean (and effect (empty? more) (master-effect? effect)))))
 
 (defn add-master
   "state with a Master in the first empty effect cell (reactions/

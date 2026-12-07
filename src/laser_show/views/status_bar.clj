@@ -90,21 +90,27 @@
 (def ^:private max-named-cues 2)
 
 (defn playing-list
-  "\"A1 circle · A2 square · +2\": the first max-named-cues of the cues
-   that play (subs/playing-cues, in grid order) by cell and by the name on
-   their cell, then how many more. nil when nothing plays."
-  [cues]
-  (when (seq cues)
-    (let [named (for [{:keys [col row] :as cue} (take max-named-cues cues)]
-                  (str/trim (str (common/cell-label col row) " " (grid-cell/cell-label cue))))
-          more (- (count cues) max-named-cues)]
-      (str/join " · " (cond-> (vec named)
-                        (pos? more) (conj (str "+" more)))))))
+  "\"A1 circle · A2 square · ♪ One More Time · +2\": the first
+   max-named-cues of what plays, the grid cues (subs/playing-cues, in grid
+   order) by cell and by the name on their cell, then the shows
+   (subs/playing-shows) as \"♪ \" and their title, then how many more. nil
+   when nothing plays."
+  ([cues] (playing-list cues nil))
+  ([cues shows]
+   (let [names (concat (for [{:keys [col row] :as cue} cues]
+                         (str/trim (str (common/cell-label col row) " " (grid-cell/cell-label cue))))
+                       (for [{:keys [title]} shows]
+                         (str "♪ " title)))]
+     (when (seq names)
+       (let [more (- (count names) max-named-cues)]
+         (str/join " · " (cond-> (vec (take max-named-cues names))
+                           (pos? more) (conj (str "+" more)))))))))
 
 (defn playing-status
   "What plays (playing-list). Held cues don't play: nothing draws them."
   [{:keys [fx/context]}]
-  (if-let [text (playing-list (fx/sub-ctx context subs/playing-cues))]
+  (if-let [text (playing-list (fx/sub-ctx context subs/playing-cues)
+                              (fx/sub-ctx context subs/playing-shows))]
     {:fx/type status-item
      :id "status-playing"
      :label "Playing"
@@ -182,9 +188,14 @@
   "How the output does while streaming is on, from the toolbar's connection
    status (subs/connection-status) and each projector's output status
    ([:backend :streaming :status :projectors]): the frame rate the projectors
-   draw (the slowest and the fastest) and how many fail. nil while streaming
-   is off or has nothing to stream, which the toolbar says."
-  [{:keys [running? state errors]} projectors]
+   draw (the slowest and the fastest) and how many fail, also while others
+   still start (:mixed). While none streams yet or the outputs change
+   (:starting), and while an error comes as an engine is retired
+   (:retiring?: any report can be the old engine's, so no rate is read),
+   what the toolbar says (\"Starting…\", \"Updating outputs…\", \"Updating
+   outputs… · 1 error\"). nil while streaming is off or has nothing to
+   stream, which the toolbar says."
+  [{:keys [running? state status-text errors retiring?]} projectors]
   (let [rates (sort (keep (fn [{s :state fps :fps}] (when (= :streaming s) fps)) (vals projectors)))
         rate (when (seq rates)
                (let [low (double (first rates))
@@ -195,11 +206,10 @@
         failing (when (seq errors)
                   (str (count errors) (if (= 1 (count errors)) " error" " errors")))]
     (when running?
-      (case state
-        :starting "Starting…"
-        (:streaming :error) (or (not-empty (str/join " · " (remove nil? [rate failing])))
-                                "Starting…")
-        nil))))
+      (cond
+        (or (= :starting state) (and (= :error state) retiring?)) status-text
+        (#{:streaming :mixed :error} state) (or (not-empty (str/join " · " (remove nil? [rate failing])))
+                                                "Starting…")))))
 
 (defn output-health
   "The output's health (output-health-text): the first thing to give way

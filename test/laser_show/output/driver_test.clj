@@ -1,5 +1,5 @@
 (ns laser-show.output.driver-test
-  "The output driver registry and its checks (plans/2026-11-19-output-drivers/01
+  "The output driver registry and its checks (plans/2026-11-19-output-drivers/01@639000ae
    §1, §5.2, §5.4): validation, registering, the pure-data descriptors, the
    config a projector's driver opens with, and the context classloader."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -172,6 +172,24 @@
   (is (= :acme/nova (driver/projector-driver-id {:driver :acme/nova})))
   (is (= :idn (driver/projector-driver-id {:host "10.0.0.5"}))))
 
+(deftest config-that-cant-be-built-says-why-test
+  (let [error-of #(try (driver/projector-config %) nil (catch clojure.lang.ExceptionInfo e e))]
+    (testing "lane B review fix 7: a :driver-config that isn't a map, refused in words, not merge's ClassCastException"
+      (doseq [config ["port=1" [:port 1] 5]]
+        (let [error (error-of {:driver :test/stream :driver-config config})]
+          (is (= (str "Output driver :test/stream's settings must be a map, not " (pr-str config)) (ex-message error)))
+          (is (= {:driver :test/stream} (ex-data error)))))
+      (is (= [:test/stream {:port 7266 :max-packet-bytes 1400}]
+             (driver/projector-config {:driver :test/stream :driver-config nil}))
+          "nil is none: the defaults"))
+    (testing "an IDN bit depth that isn't 8 or 16 says which"
+      (doseq [[output-config message] [[{:color-bit-depth 12} "IDN colour bit depth must be 8 or 16, not 12"]
+                                       [{:xy-bit-depth 10} "IDN XY bit depth must be 8 or 16, not 10"]
+                                       [{:color-bit-depth "16"} "IDN colour bit depth must be 8 or 16, not \"16\""]]]
+        (let [error (error-of {:host "10.0.0.5" :output-config output-config})]
+          (is (= message (ex-message error)) (pr-str output-config))
+          (is (= {:driver :idn} (ex-data error))))))))
+
 (deftest with-loader-sets-and-restores-context-classloader-test
   (let [thread (Thread/currentThread)
         before (.getContextClassLoader thread)
@@ -262,8 +280,13 @@
 
 (deftest clamp-scan-rate-test
   (let [narrow {:capabilities {:scan-rate {:min 5000 :max 30000 :default 40000}}}]
-    (is (= [5000 30000 20000 20000] (mapv #(driver/clamp-scan-rate narrow %) [2000 40000 20000 20000.4])))
+    (is (= [5000 30000 20000 20000] (mapv #(driver/clamp-scan-rate narrow %) [2000 40000 20000 20000.4]))
+        "an edit is kept in the whole range, its minimum too, as on master: decision 32 leaves edits alone")
     (is (= [1000 100000] (mapv #(driver/clamp-scan-rate nil %) [500 200000])) "without one, the core's range")
+    (is (= 29999 (driver/clamp-scan-rate {:capabilities {:scan-rate {:max 29999.7}}} 60000))
+        "a fractional bound truncated, as on master, so never above it")
+    (is (= 60000 (driver/clamp-scan-rate {:capabilities {:scan-rate '(1000 30000 5)}} 60000))
+        "a range that isn't a map (a list of odd length) counts for nothing, and doesn't throw")
     (is (nil? (driver/clamp-scan-rate narrow "fast")))
     (is (nil? (driver/clamp-scan-rate narrow ##NaN)))
     (is (= 30000 (driver/default-scan-rate narrow)) "its default, in its range")

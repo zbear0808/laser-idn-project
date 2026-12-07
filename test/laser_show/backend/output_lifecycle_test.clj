@@ -2,22 +2,22 @@
   "Multi-engine streaming started and stopped through the event pipeline, with
    projectors pointed at the fake DAC. The engines live in the output runtime
    (backend/output_runtime.clj); these tests replay the races of probes p4-p7
-   and check its invariants (plans/2026-11-16-output-runtime/04 §7)."
+   and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
+            [idn-mock.receiver :as dac]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.points]
+            [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.animation.types :as t]
             [laser-show.app :as app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.animation.show-time :as show-time]
-            [laser-show.animation.types :as t]
-            [laser-show.animation.fit-guard :as fit-guard]
-            [laser-show.animation.effects :as effects]
-            [laser-show.animation.effects.points]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
-            [laser-show.idn.fake-dac :as dac]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -35,13 +35,13 @@
 
 (defn- with-fake-dac
   "Each test streams to its own fake DAC; afterwards everything that arrived
-   is checked against the stream rules (fake-dac/check)."
+   is checked against the stream rules (idn-mock.wire/check)."
   [f]
   (let [fake (dac/start!)]
     (try
       (binding [*dac* fake] (f))
       (finally
-        (let [found (dac/violations fake)]
+        (let [found (dac/violations fake :commands #{0x40 0x44})]
           (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
         (dac/stop! fake)))))
 
@@ -296,7 +296,7 @@
             "the other projector kept its engine")
         (is (= 1 (count (closed-ports))) "only A's first engine was closed here"))
       (is (stop-streaming!))
-      (is (empty? (dac/violations other)) "the new address got a valid stream too")
+      (is (empty? (dac/violations other :commands #{0x40 0x44})) "the new address got a valid stream too")
       (finally
         (dac/stop! other)))))
 
@@ -310,7 +310,7 @@
     (dispatch! {:event/type :projectors/update-settings :projector-id :a :updates {:name "Renamed"}})
     (testing "zones plan Z3: nor do the fit guard, the safety limit or the rig's order"
       (dispatch! {:event/type :projectors/set-fit :projector-id :a :key :min-fps :value 30})
-      (dispatch! {:event/type :projectors/set-safety :projector-id :a :safety {:limit [-0.5 -0.5 0.5 0.5]}})
+      (dispatch! {:event/type :projectors/set-safety-coordinate :projector-id :a :path [:limit 0] :value -0.5})
       (dispatch! {:event/type :rig/move-projector :projector-id :a :target :b :side :before}))
     (is (= [:all :left] (get-in (state/get-raw-state) [:projectors :a :zone-groups])))
     (is (= 30 (get-in (state/get-raw-state) [:projectors :a :fit :min-fps])))
@@ -358,8 +358,8 @@
         watch-key ::status-writes]
     (add-watch (state/get-context-atom) watch-key
                (fn [_ _ old new]
-                 (when-not (= (get-in (:cljfx.context/m old) [:backend :streaming :status])
-                              (get-in (:cljfx.context/m new) [:backend :streaming :status]))
+                 (when-not (= (get-in (state/root-context->snapshot old) [:backend :streaming :status])
+                              (get-in (state/root-context->snapshot new) [:backend :streaming :status]))
                    (swap! writes inc))))
     (try
       (with-redefs-fn {#'idn-driver/target-address! (unresolvable "unresolvable.test")}
@@ -414,8 +414,8 @@
           watch-key ::load-writes]
       (add-watch (state/get-context-atom) watch-key
                  (fn [_ _ old new]
-                   (when-not (= (get-in (:cljfx.context/m old) [:backend :streaming :status])
-                                (get-in (:cljfx.context/m new) [:backend :streaming :status]))
+                   (when-not (= (get-in (state/root-context->snapshot old) [:backend :streaming :status])
+                                (get-in (state/root-context->snapshot new) [:backend :streaming :status]))
                      (swap! writes inc))))
       (try
         (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
@@ -522,9 +522,9 @@
                          (deref release 3000 nil))
                        nil)
                      #'se/send-frame!
-                     (fn [engine frame n]
+                     (fn [engine frame & more]
                        (swap! send-threads conj (.getName (Thread/currentThread)))
-                       (send-frame! engine frame n))}
+                       (apply send-frame! engine frame more))}
       (fn []
         (try
           (dispatch! {:event/type :idn/start-multi-streaming})
@@ -710,7 +710,7 @@
     (is (empty? (output-runtime/registry)))))
 
 
-;; Drivers (plans/2026-11-19-output-drivers/01 §1.4, §5.5; 02 D1)
+;; Drivers (plans/2026-11-19-output-drivers/01@639000ae §1.4, §5.5; 02 D1)
 
 (defn- with-driver
   "Run f with rec's driver registered."
@@ -779,6 +779,59 @@
     (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "the projector is kept as it is (OD-10)")
     (is (stop-streaming!))))
 
+(deftest one-bad-projector-starts-the-others-test
+  (testing "04 #6: a projector whose engine can't be built fails alone, and says why"
+    (let [rec (rd/recording-driver {:id :test/odd-config})
+          create me/create-engine-for-projector]
+      (with-driver rec
+        (fn []
+          ;; The sync tries them in this order: the three bad ones before B
+          (init-with-projectors! (array-map :a (assoc-in (projector 1 true) [:output-config :color-bit-depth] 12)
+                                            :c (driver-projector :test/odd-config "port=1")
+                                            :d (projector 3 true)
+                                            :b (projector 2 true)))
+          (with-redefs [me/create-engine-for-projector (fn [id p]
+                                                         (if (= :d id)
+                                                           (throw (IllegalStateException. "test: no engine for D"))
+                                                           (create id p)))]
+            (dispatch! {:event/type :idn/start-multi-streaming})
+            (is (wait-for-senders! 1) "B streams")
+            (is (wait-settled!)))
+          (is (= #{:b} (set (keys (output-runtime/registry)))) "only B has an engine")
+          (is (= #{2} (set (map :channel-id (dac/frames *dac* :since-ns (dac/ms-ago 150))))))
+          (is (dac/wait-for! #(= :streaming (get-in (output-runtime/status) [:projectors :b :state])) 3000))
+          (let [status (:projectors (output-runtime/status))]
+            (is (= {:state :error :error "IDN colour bit depth must be 8 or 16, not 12"} (:a status)))
+            (is (= {:state :error :error "Output driver :test/odd-config's settings must be a map, not \"port=1\""} (:c status))
+                "lane B review fix 7: a :driver-config that isn't a map is refused in words")
+            (is (= {:state :error :error "java.lang.IllegalStateException: test: no engine for D"} (:d status))
+                "any other throwable: its class and message"))
+          (is (not-any? #(= :open (first %)) @(:calls rec)) "C's driver is never opened")
+          (is (stop-streaming!)))))))
+
+(deftest unknown-bit-depth-is-reported-test
+  (testing "04 #15: an IDN bit depth that isn't 8 or 16 is a message, not an assertion, and says which"
+    (doseq [[output-config message] [[{:color-bit-depth 12 :xy-bit-depth 16} "IDN colour bit depth must be 8 or 16, not 12"]
+                                     [{:color-bit-depth 8 :xy-bit-depth 12} "IDN XY bit depth must be 8 or 16, not 12"]]]
+      (let [error (try (driver/projector-config {:host "10.0.0.5" :output-config output-config}) nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+        (is (= message (ex-message error)) (pr-str output-config))
+        (is (= {:driver :idn} (ex-data error))))))
+  (testing "streaming, the card says so, and the projector streams once it is set back"
+    (init-with-projectors! {:a (assoc-in (projector 1 true) [:output-config :xy-bit-depth] 12)})
+    (dispatch! {:event/type :idn/start-multi-streaming})
+    (is (wait-settled!))
+    (is (dac/wait-for! #(= {:state :error :error "IDN XY bit depth must be 8 or 16, not 12"}
+                           (get-in (state/get-raw-state) [:backend :streaming :status :projectors :a]))
+                       3000)
+        (pr-str (get-in (state/get-raw-state) [:backend :streaming :status])))
+    (is (empty? (output-runtime/registry)))
+    (dispatch! {:event/type :projectors/update-settings :projector-id :a
+                :updates {:output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+    (is (wait-for-senders! 1))
+    (is (dac/wait-for! #(= :streaming (get-in (output-runtime/status) [:projectors :a :state])) 3000))
+    (is (stop-streaming!))))
+
 (deftest driver-config-change-restarts-the-engine-test
   (let [rec (assoc-in (rd/recording-driver {:id :test/config}) [:driver :fields]
                       [{:key :port :label "Port" :type :int :min 1 :max 65535}])
@@ -804,6 +857,12 @@
           (is (= a-ports (senders-lately)) "the other projector kept its engine")
           (is (= #{} (closed-ports)) "and wasn't closed"))
         (is (stop-streaming!))))))
+
+(deftest a-thread-not-yet-started-is-starting-not-ended-test
+  (let [e (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :unstarted)]
+    (reset! (:thread e) (Thread. ^Runnable (fn [])))
+    (is (= {:state :starting} (#'output-runtime/engine-status e {} :unstarted))
+        "start! sets :thread before the thread starts; a status read in between isn't an ended thread")))
 
 (deftest failing-open-is-reported-and-retried-test
   (let [rec (rd/recording-driver {:id :test/flaky :fail-open? #{0 1}})
@@ -1077,3 +1136,42 @@
                             1000))))
       (finally
         (rx/stop! receiver)))))
+
+
+;; drain! during a Stop that outlasts its wait (plans/2026-12-01-agent-practices-review/09@40257272 §5)
+
+(deftest drain-during-a-slow-stop-closes-every-session-test
+  (testing "four engines whose sends block 1.5 s and whose :close! blocks 600 ms: their Stop takes
+            about 3 s (STOP_JOIN_MS, then CLOSE_MS per close), and drain! 2000 gives up on it"
+    (let [slow? (atom true)
+          rec (rd/recording-driver {:id :test/slow-stop
+                                    :block-send-ms (fn [_] (when @slow? 1500))
+                                    :block-close-ms 600})
+          ids [:s1 :s2 :s3 :s4]
+          sessions-of (fn [kind] (map (comp :session meta) (calls-of kind rec)))]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! (zipmap ids (repeat (driver-projector :test/slow-stop {}))))
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(= #{0 1 2 3} (set (sessions-of :send))) 3000) "each engine is in a blocked send")
+          (let [entered (promise)
+                stop-all! se/stop-all!]
+            (with-redefs [se/stop-all! (fn [engines]
+                                         (deliver entered true)
+                                         (stop-all! engines))]
+              (dispatch! {:event/type :idn/stop-multi-streaming})
+              (is (deref entered 3000 false) "the Stop is under way")
+              (output-runtime/drain! 2000)))
+          (is (= #{} (set (keys (output-runtime/registry)))) "drain! leaves no engine in the registry")
+          (is (= [0 1 2 3] (sort (sessions-of :open))))
+          (is (dac/wait-for! #(= {0 1 1 1 2 1 3 1} (frequencies (sessions-of :close))) 1000)
+              (str "one :close per :open: " (pr-str (frequencies (sessions-of :close)))))
+          (reset! slow? false)
+          (testing "after open!, Stream starts every projector again"
+            (output-runtime/open!)
+            (dispatch! {:event/type :idn/start-multi-streaming})
+            (is (wait-settled!))
+            (is (= 8 (count @*started*)) "four new engines")
+            (is (= (set ids) (set (keep (fn [[id {e :engine}]] (when (se/running? e) id))
+                                        (output-runtime/registry))))
+                "running, one for each projector")))))))

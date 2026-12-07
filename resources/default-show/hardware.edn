@@ -1,0 +1,18 @@
+;; The default show: what start and File > New open (state.persistent/default-show).
+;; Written by (laser-show.default-show/export!) from a show made in the app.
+;; laser-show.state.persistent-test/default-show-round-trips-test fails when
+;; it differs from what this build writes: export it again then.
+{:projectors {},
+ :virtual-projectors {},
+ :zone-groups
+ {:graphics
+  {:id :graphics,
+   :name "Graphics",
+   :description "Graphics-specific projectors",
+   :color "#9B59B6"},
+  :crowd
+  {:id :crowd,
+   :name "Crowd Scanning",
+   :description "Audience scanning projectors",
+   :color "#E67E22"}},
+ :rig {:order [], :middle :split, :split-width 0.75}}

@@ -319,10 +319,10 @@ One laser `:p1` at 25 kpps, example b: track 1 (circle, 33 points) → `:auto/le
 |---|---|---|---|---|
 | a | 1 laser. A under `:auto/left`, next tick under `:auto/right` (the A ↔ B pattern itself is Z5) | A fitted in L, then in R: 33 | | |
 | b | 1 laser. Track 1 → `:auto/left` (A), track 2 → `:auto/right` (B) | A in L, B in R: 99 | | |
-| c | 1 laser. One key `[:auto/left :auto/right]` (A) | A whole, once: 33 | | |
+| c | 1 laser. One key `[:auto/left :auto/right]` (A) | A in L and in R: 68 (Q-Z2 B, zones revisions ZV1; Z3 built it whole, once: 33) | | |
 | d | p1 in All and Graphics. Item 1 → `:all` (A), item 2 → `:graphics` (B) | A then B, whole: 99 | | |
 | e | as d. One key `[:all :graphics]` (A) | A once: 33 (v22: the same frame under two keys sent 68) | | |
-| – | 1 laser. The same frame object under `:auto/left` and `:auto/right` (step 4) | A once, whole: 33 | | |
+| – | 1 laser. The same frame object under `:auto/left` and `:auto/right` (step 4) | A once in each half: 68 (ZV1; Z3 built it once, whole: 33) | | |
 | f | 3 lasers, `:split`. Track 1 → `:auto/left` (A), track 2 → `:auto/right` (B) | A: 33 | A in L, B in R: 99 | B: 64 |
 | g | 3 lasers, `:both`. As f | A: 33 | A in L, B in R (auto-split): 99 | B: 64 |
 | h | 3 lasers, `:both`. Only track 1 lit | A: 33 | A whole: 33 | nothing |
@@ -386,7 +386,7 @@ Pure tests come first. The fixtures to reuse:
   - `old-show-draws-the-same-points-test` (invariant 7): with one key per cue, the result equals today's extract-and-combine frame; with two keys, the same points in another order;
   - `composition-invariants-test`, seeded: each key once; at most 2 regions; the count is the distinct frames' points plus 2 per join; the frame stays the same when the keys are reordered;
   - `cue-warnings-name-the-worst-laser-test`, `cue-warnings-name-the-heaviest-item-test`;
-  - written in Z4, named here: `example-i-unison-draws-every-zone-everywhere-test`, `example-j-zones-wrap-over-two-lanes-test`.
+  - written in Z4, named here: `example-i-unison-draws-every-zone-everywhere-test`, `example-j-zones-past-two-lanes-are-dark-test` (`example-j-zones-wrap-over-two-lanes-test` until zones revisions ZV2).
 - `laser-show.animation.fit-guard-test` (NEW): `under-budget-is-the-same-frame-test`, `budget-and-target-points-test` (the table in §8, S-5 included), `thinning-keeps-blanking-ends-dwell-and-corners-test`, `thinning-spreads-evenly-along-a-run-test`, `thinning-shares-the-cut-across-runs-test`, `floor-stops-the-thinning-test`, `dim-only-when-allowed-and-still-low-test`, `reduce-off-keeps-every-point-test`, `settings-are-clamped-test` (a value of the wrong type too), `smooth-averages-and-low-has-hysteresis-test`, `dark-frames-leave-low-as-it-was-test` (S-14: lit frames at the minimum with every other one dark, as a Strobe gives, never turn it on), and the seeded `guard-invariants-test` (invariant 6).
 - `laser-show.services.frame-service-test` (existing):
   - NEW: `global-effects-run-once-per-distinct-frame-test` (it counts `effects/apply-effect-chain` calls and checks that both keys hold one result object), `distinct-frames-are-not-shared-test`, `frame-keys-are-normal-targets-test`, `item-points-only-when-asked-test`, `preview-ref-frames-follow-ref-membership-test`, `preview-projector-frames-are-what-the-engine-composes-test`;

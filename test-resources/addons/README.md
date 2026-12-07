@@ -3,7 +3,7 @@
 Sources for the add-on jars that `test/laser_show/output/addons_test.clj`,
 `test/laser_show/events/core_test.clj` and
 `test/laser_show/ui_test/addons_settings_test.clj` build with
-`laser-show.output.jar-builder` (plans/2026-11-19-output-drivers/02 § D3).
+`laser-show.output.jar-builder` (plans/2026-11-19-output-drivers/02@639000ae § D3).
 They are test fixtures only: never built or shipped as add-ons (OD-8).
 
 **This folder must not be on any classpath** (no alias in `deps.edn` has

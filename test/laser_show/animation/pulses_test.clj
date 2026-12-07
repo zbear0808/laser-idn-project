@@ -1,7 +1,7 @@
 (ns laser-show.animation.pulses-test
   "laser-show.animation.pulses: the stamps the show clock makes of presses,
    what effects see of them, Restart on, and the Envelope, Step and Energy
-   maths (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md §7)."
+   maths (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]))
@@ -237,7 +237,14 @@
         "from 180 down to 0"))
   (testing "a palette on a circle of 360: hues glide the short way"
     (is (close? 345.0 (pulses/step-value {:values [330 0] :wrap? true :order :up :glide 1.0} (pulse 0.5 :count 3)))
-        "from 330 on to 0 (= 360) through 345, not back through 165")))
+        "from 330 on to 0 (= 360) through 345, not back through 165"))
+  (testing "a glide round that passes an end of the Step's circle carries on from its other end"
+    (let [hue {:min -180.0 :max 180.0 :steps 4 :order :down :wrap? true :glide 1.0}]
+      (is (close? -180.0 (pulses/step-value hue (pulse 0.0 :count 4))) "Hue Shift's Step from -180 down to 90")
+      (is (close? 135.0 (pulses/step-value hue (pulse 0.5 :count 4))) "half way, -225 is 135: the same hue")
+      (is (close? 90.0 (pulses/step-value hue (pulse 1.0 :count 4)))))
+    (is (close? 30.9375 (pulses/step-value {:values [315.0 45.0] :wrap? true :order :up :glide 1.0} (pulse 0.75 :count 3)))
+        "a palette's circle starts at :min, 0: from 315 up to 45, 390.9375 is 30.9375")))
 
 (deftest scatter-never-repeats-test
   (testing "invariant 6: 3 or more steps never give the same position twice in a row"
@@ -289,3 +296,24 @@
     (is (= 2 (get-in view [:any :count])) ":any is HIT, ACCENT and FLASH, not the Zone step key")
     (is (= 5 (get-in view [:zone-step :count])))
     (is (nil? (:any (pulses/view (stamps-at [{:zone-step {:id 5}} 4.0]) (clock 4.0)))) "the Zone step key alone makes no :any")))
+
+(deftest join-views-test
+  (testing "04 §7.4: a show's own view joined with the live one, on the show's frames"
+    (let [live {:hit {:count 40 :beats 2.0 :ms 1000.0 :held? false :since-release 1.9 :recent [2.0 2.5]}
+                :vibe {:count 1 :beats 9.0 :ms 4500.0 :held? false :since-release nil :recent [9.0]}}
+          show {:hit {:count 2 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.2]}
+                :cue {:count 2 :beats 0.2 :ms 100.0 :held? false :since-release nil :recent [0.2 2.2]}}
+          joined (pulses/join-views live show)]
+      (is (= {:count 42 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.0 2.2 2.5]} (:hit joined))
+          "the newer press's ages, the counts added, the recent ages merged")
+      (is (= (:vibe live) (:vibe joined)) "live only: as it is")
+      (is (= (:cue show) (:cue joined)) "the show's only: the show's")
+      (is (= {:count 42 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.0 2.2 2.5]} (:any joined))
+          ":any made again from the joined HIT, ACCENT and FLASH")
+      (is (identical? live (pulses/join-views live {})))
+      (is (identical? live (pulses/join-views live nil)))
+      (testing "the recent ages keep the newest 16"
+        (let [r (pulses/join-views {:hit {:count 10 :beats 0.0 :recent (vec (range 10))}}
+                                   {:hit {:count 10 :beats 0.5 :recent (mapv #(+ 0.5 %) (range 10))}})]
+          (is (= 16 (count (get-in r [:hit :recent]))))
+          (is (= (take 16 (sort (concat (range 10) (map #(+ 0.5 %) (range 10))))) (get-in r [:hit :recent]))))))))

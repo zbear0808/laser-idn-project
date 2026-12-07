@@ -4,7 +4,8 @@
    Provides UI for assigning MIDI, OSC, or Keyboard inputs to trigger
    the current cue or effect cell."
   (:require [clojure.string :as str]
-            [laser-show.common.util :as u])
+            [laser-show.common.util :as u]
+            [laser-show.input.keyboard :as keyboard])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -37,14 +38,36 @@
 
 (defn binding-label
   "A trigger-map key as the user knows the control: \"MIDI Ch 1 Note 36\",
-   \"OSC /x\", \"Key :space\", or the key itself."
+   \"OSC /x\", \"Key Space\", or the key itself."
   [trigger-key]
   (case (:source trigger-key)
     :midi (str "MIDI Ch " (inc (or (:channel trigger-key) 0))
                " Note " (:note trigger-key))
     :osc (str "OSC " (:id trigger-key))
-    :keyboard (str "Key " (:id trigger-key))
+    :keyboard (str "Key " (keyboard/label (:id trigger-key)))
     (str trigger-key)))
+
+(defn- binding-row [{:keys [source id] :as trigger-key}]
+  (let [shortcut (when (= :keyboard source) (keyboard/builtin-shortcut id))]
+    {:fx/type :h-box
+     :fx/key trigger-key
+     :spacing 10
+     :alignment :center-left
+     :children [{:fx/type :v-box
+                 :h-box/hgrow :always
+                 :spacing 2
+                 :children (cond-> [{:fx/type :label
+                                     :text (binding-label trigger-key)
+                                     :style-class ["label" "trigger-item-label"]}]
+                             shortcut (conj {:fx/type :label
+                                             :text (str "Overrides built-in shortcut: " (:label shortcut))
+                                             :wrap-text true
+                                             :style-class "label-secondary"}))}
+                {:fx/type :button
+                 :id (str "trigger-remove-" (hash trigger-key))
+                 :text "Remove"
+                 :style-class "button-danger"
+                 :on-action {:event/type :input/remove-trigger :trigger-key trigger-key}}]}))
 
 (defn fader-label
   "An input store key learned for a fader as the user knows the control:
@@ -65,15 +88,18 @@
    - :col, :row - Cell coordinates
    - :cell-mode - :cue or :effects (default: :cue)
    - :trigger-map - Map of input-key -> target-action
-   - :learning-target - Current learning target action (or nil)
-   - :chosen-behavior - The behaviour picked for the next learned binding
-     (or nil), shown while the cell has no bindings"
-  [{:keys [col row cell-mode trigger-map learning-target chosen-behavior]
+   - :learn - The learn waiting for this cell, as its Cancel names it
+     ({:learn-id :document-id}), or nil
+   - :behavior - The behaviour shown (:follow or :momentary,
+     subs/trigger-editor-behavior): a waiting learn's, else the cell's
+     first binding's, else the editor's choice
+   - :document-id - The open show's, sent with Learn and the choice"
+  [{:keys [col row cell-mode trigger-map learn behavior document-id]
     :or {cell-mode :cue}}]
   (let [target-type (if (= cell-mode :effects) :trigger-effect :trigger-cue)
         target-label (if (= cell-mode :effects) "effect" "cue")
         current-target {:type target-type :target [col row]}
-        learning? (= learning-target current-target)
+        learning? (some? learn)
         ;; Find triggers that map to this specific cell eagerly
         cell-triggers (into []
                             (keep (fn [[k v]]
@@ -81,16 +107,6 @@
                                                (= (:target v) [col row]))
                                       k)))
                             trigger-map)
-        current-action (some (fn [[_ action]]
-                               (when (and (= (:type action) target-type)
-                                            (= (:target action) [col row]))
-                                 action))
-                             trigger-map)
-        ;; A :retrigger, :toggle, :quantized-decay or :one-shot binding from
-        ;; an older project follows the cue's mode, so it shows as that
-        behavior (if (= :momentary (if current-action (:behavior current-action) chosen-behavior))
-                   :momentary
-                   :follow)
         options (behavior-options cell-mode)
         option (u/seek #(= behavior (:id %)) options)]
     {:fx/type :v-box
@@ -104,7 +120,7 @@
 
       {:fx/type :label
        :text (str "Map inputs to trigger this " target-label " cell")
-       :style-class "description-text"}
+       :style-class "label-secondary"}
 
       ;; Mapped Triggers List
       (if (seq cell-triggers)
@@ -113,24 +129,7 @@
          :spacing 5
          :children
          (u/concatv
-          (mapv (fn [trigger-key]
-                  (let [label (binding-label trigger-key)]
-                    {:fx/type :h-box
-                     :spacing 10
-                     :alignment :center-left
-                     :children
-                     [{:fx/type :label
-                       :text label
-                       :style-class "trigger-item-label"}
-                      {:fx/type :region
-                       :h-box/hgrow :always}
-                      {:fx/type :button
-                       :id (str "trigger-remove-" (hash trigger-key))
-                       :text "Remove"
-                       :style-class "button-danger"
-                       :on-action {:event/type :input/remove-trigger
-                                   :trigger-key trigger-key}}]}))
-                cell-triggers)
+          (mapv binding-row cell-triggers)
           [{:fx/type :button
             :id "trigger-clear-all"
             :text "Clear All Triggers"
@@ -154,7 +153,8 @@
          :items options
          :converter option-name
          :on-value-changed {:event/type :input/update-cell-trigger-action
-                            :target-action current-target}}]}
+                            :target-action current-target
+                            :document-id document-id}}]}
 
       {:fx/type :label
        :id "trigger-behavior-description"
@@ -169,15 +169,18 @@
          :children
          [{:fx/type :label
            :text "Waiting for input..."
-           :style-class "status-text"}
+           :style-class "label-primary"}
           {:fx/type :button
            :id "trigger-cancel-learn-button"
            :text "Cancel Learning"
            :style-class "button-danger"
-           :on-action {:event/type :input/cancel-learn}}]}
+           :on-action (merge {:event/type :input/cancel-learn} learn)}]}
         {:fx/type :button
          :id "trigger-learn-button"
          :text "Learn Next Input"
          :style-class "button-primary"
+         ;; The cell, not a behaviour: the handler reads the one shown now
          :on-action {:event/type :input/start-learn
-                     :target-action (assoc current-target :behavior behavior)}})]}))
+                     :owner :trigger-editor
+                     :target-action current-target
+                     :document-id document-id}})]}))

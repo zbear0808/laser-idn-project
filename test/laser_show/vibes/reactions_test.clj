@@ -1,7 +1,7 @@
 (ns laser-show.vibes.reactions-test
   "laser-show.vibes.reactions: the tap reaction templates, where a new one
    goes, and which cells react to which role
-   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md §7)."
+   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
@@ -11,7 +11,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.library :as library]
@@ -19,8 +19,8 @@
 
 (defn- starter []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)))
 
 (use-fixtures :each (fn [f]
@@ -346,7 +346,7 @@
         (is (= (str "Groove · " cell-name) (:name (reactions/reaction-cell kind "Groove"))))
         (is (= #{role} (reactions/listens-to (reactions/reaction-cell kind nil))) "its role hears it (Z5 S-10)"))))
   (testing "their places (§12.3): Every laser for the moves, zones for the trades"
-    (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b :zone/c :zone/d]
+    (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b]
             :zone-chase [:lane/lasers]}
            (into {} (for [t reactions/templates :when (reactions/zone-reaction? t)]
                       [(:kind t) (get-in t [:effects 0 :params :zones])]))))
@@ -409,7 +409,8 @@
 (deftest zone-swap-and-shift-on-each-accent-test
   (let [s (on-lasers three-lasers)
         {X :zone/a Y :zone/b} (fs/generate-frames-by-zone zones-cue ctx {})
-        at (fn [kind n] (staged s (reactions/reaction-cell kind nil) zones-cue 4.0 (presses :accent n)))]
+        at (fn [kind n] (staged s (reactions/reaction-cell kind nil (when (= :zone-shift kind) [:zone/a :zone/b :zone/c :zone/d]))
+                                zones-cue 4.0 (presses :accent n)))]
     (testing "the swap: the 1st ACCENT trades A and B (Left and Right under Left / Right), the 2nd trades them back"
       (is (= {:zone/a Y :zone/b X} (at :zone-swap 1)))
       (is (= {:zone/a X :zone/b Y} (at :zone-swap 2)))
@@ -419,6 +420,8 @@
       (is (= {:zone/c X :zone/d Y} (at :zone-shift 2)))
       (is (= {:zone/d X :zone/a Y} (at :zone-shift 3)))
       (is (= {:zone/a X :zone/b Y} (at :zone-shift 4)) "a whole turn"))
+    (testing "the template's own places, A and B (Q-ZV4 A): on two places a shift trades them, as the swap does"
+      (is (= {:zone/a Y :zone/b X} (staged s (reactions/reaction-cell :zone-shift nil) zones-cue 4.0 (presses :accent 1)))))
     (testing "HIT isn't ACCENT"
       (is (= {:zone/a X :zone/b Y} (staged s (reactions/reaction-cell :zone-swap nil) zones-cue 4.0 (presses :hit 1)))))))
 
@@ -445,7 +448,7 @@
       (is (= [:lane/lasers] (lane three-lasers :zone-hop)))
       (is (= [:lane/lasers] (lane three-lasers :zone-chase)))
       (is (= [:zone/a :zone/b] (lane three-lasers :zone-swap)))
-      (is (= [:zone/a :zone/b :zone/c :zone/d] (lane three-lasers :zone-shift)))
+      (is (= [:zone/a :zone/b] (lane three-lasers :zone-shift)) "A and B, which every map has lanes for (Q-ZV4 A)")
       (is (nil? (lane three-lasers :punch-size)) "a point effect has no places"))
     (testing "a laser in All that scans the audience: the lasers that are on and in All and don't, left to right"
       (is (= [:auto.laser/p1 :auto.laser/p3] (lane (scanning three-lasers :p2) :zone-hop)))

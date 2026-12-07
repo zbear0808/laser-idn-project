@@ -6,7 +6,8 @@
    written. Silent, idempotent, and every projector draws what it drew
    before, but for content aimed at an empty built-in (04 S-2). Then zones
    plan Z4's rows (06 §8.3): every way a show routed becomes a :target, and
-   the Zone Selector goes."
+   the Zone Selector goes. Last, retired-keys drops the preview's zone
+   filter, which nothing reads."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.grid :as grid]
@@ -43,7 +44,7 @@
                         :vp-2 {:name "VP 2" :parent-projector-id :projector-10-0-0-7-1 :zone-groups [:graphics]}}
    :zone-groups (assoc old-zone-groups :group-balcony {:id :group-balcony :name "Balcony" :color "#123456"})})
 
-(defn- selector [id zone & keyframe-zones]
+(defn- old-selector [id zone & keyframe-zones]
   (cond-> {:id id :effect-id :zone-selector :enabled? false :params {:target-zone zone}}
     (seq keyframe-zones) (assoc :keyframe-modulator {:enabled? true
                                                      :keyframes (mapv (fn [z] {:position 0.0 :params {:target-zone z}})
@@ -61,7 +62,7 @@
                    :items [{:id "c1" :type :preset :preset-id :circle :zone-group-id :center}]}]}
    [2 0] {:name "Selector"
           :items [{:id "i3" :type :preset :preset-id :circle
-                   :effects [(selector "z1" :left :center :graphics)]}]}
+                   :effects [(old-selector "z1" :left :center :graphics)]}]}
    [3 0] {:name "Mine" :destination-zone {:zone-group-id :group-balcony} :items []}})
 
 (def ^:private old-preview
@@ -73,7 +74,7 @@
   (-> (domains/build-initial-state)
       (merge old-hardware)
       (assoc-in [:chains :cue-chains] old-cues)
-      (assoc-in [:chains :effect-chains] {[0 3] {:items [(selector "z2" :center)]}})
+      (assoc-in [:chains :effect-chains] {[0 3] {:items [(old-selector "z2" :center)]}})
       (assoc-in [:config :preview] old-preview)))
 
 (def ^:private migrated (migration/zones-z2 old-state old-hardware))
@@ -113,7 +114,8 @@
   (is (= :auto/center (get-in migrated [:chains :effect-chains [0 3] :items 0 :params :target-zone])) "an effect cell's")
   (is (= [nil :auto/left :right :auto/center] (mapv :zone-group-id (get-in migrated [:config :preview :grid-cells])))
       "the preview's cells")
-  (is (= :auto/left (get-in migrated [:config :preview :zone-group-filter])) "and its filter"))
+  (is (= :left (get-in migrated [:config :preview :zone-group-filter]))
+      "its old zone filter is no ref place, so Z2 leaves it: retired-keys drops it (retired-keys-test)"))
 
 (deftest built-ins-with-members-become-manual-test
   (is (= (assoc (:right old-zone-groups) :name "Right (manual)") (get-in migrated [:zone-groups :right]))
@@ -345,3 +347,64 @@
         pasted (grid/handle {:event/type :grid/paste-cell :col 3 :row 1 :state state})]
     (is (= section-8-3-after (get-in pasted [:state :chains :cue-chains [3 1]]))
         "a cue copied from an older build routes the same here")))
+
+(deftest retired-keys-test
+  (testing "the preview's zone-group filter goes: nothing reads it"
+    (let [state (migration/retired-keys old-state)]
+      (is (= :left (get-in old-state [:config :preview :zone-group-filter])))
+      (is (= (dissoc old-preview :zone-group-filter) (get-in state [:config :preview]))
+          "the rest of the preview as it was")))
+  (testing "a show without one comes back identical"
+    (let [once (migration/retired-keys old-state)
+          fresh (domains/build-initial-state)]
+      (is (identical? once (migration/retired-keys once)) "twice is once")
+      (is (identical? fresh (migration/retired-keys fresh)) "a new show has none")
+      (is (= {} (migration/retired-keys {})))
+      (is (= {:config {:preview nil}} (migration/retired-keys {:config {:preview nil}}))))))
+
+
+;; Zone patterns in a show with old hardware (plans/2026-11-23-cljfx-reactivity/28@385b6bac §4.5)
+
+(deftest mixed-show-converts-only-declared-pattern-refs-test
+  (let [cue-pattern {:id "zp" :effect-id :zone-pattern :enabled? true
+                     :params {:style :steps :zones [:left :right :zone/a] :from :left
+                              :steps [[:left] [:left :right] []] :step-on :hit}
+                     :keyframe-modulator {:enabled? true :restart-on :left
+                                          :keyframes [{:position 0.0 :params {:from :right}}]}}
+        cell-pattern {:id "cp" :effect-id :zone-pattern :enabled? true
+                      :params {:zones [:right :left] :from :right}
+                      :keyframe-modulator {:enabled? false
+                                           :keyframes [{:position 0.0 :params {:steps [[:left] [:right]]}}
+                                                       {:position 1.0 :params {:from :left}}]}}
+        anchor {:id "an" :effect-id :scale :enabled? true :params {:anchor :left}}
+        cycle {:id "mc" :effect-id :zone-map-cycle :enabled? true :params {:maps [:left :map/odd-even]}}
+        state (-> (domains/build-initial-state)
+                  (merge old-hardware)
+                  (assoc-in [:chains :cue-chains] {[0 0] {:items [{:id "i1" :type :preset :preset-id :circle
+                                                                   :effects [(zone-sel "z1" :left)]}]
+                                                          :zone-patterns [cue-pattern]}})
+                  (assoc-in [:chains :effect-chains] {[1 1] {:active? false
+                                                             :items [(zone-sel "z2" :left) cell-pattern anchor cycle]}}))
+        convert #(-> % (migration/zones-z2-show old-hardware) (migration/zones-z4))
+        once (convert state)
+        cue (get-in once [:chains :cue-chains [0 0]])
+        cell (get-in once [:chains :effect-chains [1 1] :items])]
+    (testing "the empty built-in Left is the automatic Left in every place, source and step; Right (manual) stays"
+      (is (= {:style :steps :zones [:auto/left :right :zone/a] :from :auto/left
+              :steps [[:auto/left] [:auto/left :right] []] :step-on :hit}
+             (get-in cue [:zone-patterns 0 :params])))
+      (is (= [{:position 0.0 :params {:from :right}}] (get-in cue [:zone-patterns 0 :keyframe-modulator :keyframes])))
+      (is (= {:zones [:right :auto/left] :from :right} (:params (first cell))))
+      (is (= [{:position 0.0 :params {:steps [[:auto/left] [:right]]}} {:position 1.0 :params {:from :auto/left}}]
+             (get-in (first cell) [:keyframe-modulator :keyframes])))
+      (is (= "Right (manual)" (get-in once [:zone-groups :right :name])))
+      (is (not (contains? (:zone-groups once) :left))))
+    (testing "the old Zone Selector: the item's target now, and gone; the effects grid's goes"
+      (is (= :auto/left (get-in cue [:items 0 :target])))
+      (is (= [] (get-in cue [:items 0 :effects])))
+      (is (= ["cp" "an" "mc"] (mapv :id cell))))
+    (testing "the same keyword where no pattern stores a place stays"
+      (is (= anchor (second cell)) "another effect's params")
+      (is (= cycle (nth cell 2)) "a Map cycle's maps are map ids")
+      (is (= :left (get-in cue [:zone-patterns 0 :keyframe-modulator :restart-on])) "a keyframe animation's setting"))
+    (is (= once (convert once)) "converting again changes nothing")))

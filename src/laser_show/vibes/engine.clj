@@ -2,7 +2,7 @@
   "Vibe mode's five buttons on the current vibe (laser-show.vibes.library):
    HIT and ACCENT play the next cue of their pool, FLASH holds the big
    moment, VIBE switches (a tap) or locks (a hold), BLACKOUT kills everything
-   until pressed again (plans/2026-11-18-vibe-mode/00-overview.md §4).
+   until pressed again (plans/2026-11-18-vibe-mode/00-overview.md@f4139d43 §4).
 
    Pure: press, release, select and release-all take state and the event
    ({:role :input-time :time :src}, {:vibe}, {:only}) and return {:state}
@@ -26,6 +26,11 @@
    release, and every vibe change one of :vibe ([:playback :pulses], which
    the show clock stamps for tap reactions, laser-show.animation.pulses),
    whether or not the press plays anything. Nothing pulses during blackout.
+   When release-all or release-unbound lets go of a source's holds, a pulse
+   goes only if its press was that source's and no other source's hold on
+   its role remains (pulse-goes?): while the engine holds a role its pulse
+   is held, so the watchdog, which times HIT, ACCENT and FLASH by their
+   pulses, times every hold of them.
 
    With auto-advance on (laser-show.vibes.rotation), the vibe also changes
    by itself: arm and advance follow the show clock's reports, a FLASH
@@ -132,7 +137,7 @@
     (first (library/playable-cells state vibe [cell]))))
 
 
-;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04)
+;; Pulses: what tap reactions follow (plans/2026-11-18-vibe-mode/04@f4139d43)
 
 (defn- pulse-press
   "role's pulse after a press from src: the next id, held."
@@ -148,15 +153,39 @@
     (update-in state [:playback :pulses role] #(-> % (assoc :held? false) (dissoc :src)))
     state))
 
+(defn holds?
+  "Does a press from src hold role in state: the engine's hold is src's, or
+   role's pulse is held and src's (src pressed it last, and that press
+   played nothing)? A key's press is a repeat while its source holds the
+   role so (events/handlers/triggers.clj, still-holds?)."
+  [state role src]
+  (or (= src (get-in state [:vibe-runtime :held role :src]))
+      (and (true? (get-in state [:playback :pulses role :held?]))
+           (= src (get-in state [:playback :pulses role :src])))))
+
+(defn- pulse-goes?
+  "Does role's pulse go when only's holds are let go of without their
+   release (every source's with nil): its press was only's, and no other
+   source's hold on role remains? A pulse stays with another source's hold,
+   which the watchdog times by it, and another source's pulse stays for
+   that source's release: a pad's press that played nothing while an input
+   held the role keeps its pulse when the input's hold goes, until the
+   pad's release (handlers/vibes.clj, pad-holds?), or, when the pad was let
+   go of while the input held (that release sends nothing), until the
+   role's next press or release, or the watchdog."
+  [state only role]
+  (or (nil? only)
+      (and (= only (get-in state [:playback :pulses role :src]))
+           (contains? #{nil only} (get-in state [:vibe-runtime :held role :src])))))
+
 (defn- release-pulses
-  "Every role's pulse that a press from only held (all with nil) let go."
-  [state only]
-  (reduce (fn [s role]
-            (if (or (nil? only) (= only (get-in s [:playback :pulses role :src])))
-              (pulse-release s role)
-              s))
-          state
-          [:hit :accent :flash]))
+  "state with the pulses of HIT, ACCENT and FLASH (with roles, of those
+   roles) that go when only's holds go (pulse-goes?; every one with nil)."
+  ([state only] (release-pulses state only nil))
+  ([state only roles]
+   (reduce (fn [s role] (cond-> s (pulse-goes? s only role) (pulse-release role)))
+           state
+           (cond->> [:hit :accent :flash] roles (filter roles)))))
 
 
 ;; Entering and leaving a vibe's look: its bed and its FX set
@@ -291,13 +320,17 @@
 
 (defn- with-tap
   "effects with HIT's tap of the tempo (V3) at the press's time t, on every
-   HIT press, whatever it plays, unless the setting is off or Link sync is
-   on."
+   HIT press, whatever it plays, unless the setting is off, Link sync is
+   on, or a recording session exists ([:recording :session], counting in,
+   waiting or recording): every HIT is a tap, and busking would move the
+   BPM and the beat squares off the show's bars (performance recording
+   02-record.md §11 R-1)."
   [effects state role t]
   (cond-> effects
     (and (= :hit role)
          (:hit-taps-tempo? (library/settings state))
-         (not (ex/link-sync-enabled? state)))
+         (not (ex/link-sync-enabled? state))
+         (nil? (get-in state [:recording :session])))
     (assoc :dispatch {:event/type :timing/tap-tempo :input-time t})))
 
 (defn- press-pool
@@ -468,8 +501,11 @@
 
 (defn- toggle-blackout
   "On: every voice stops, holds clear (the pulses' too, though nothing
-   pulses), effect cells off, and the transport stops. Off: the current
-   vibe's bed and FX set come back, its time counts from t, and it plays."
+   pulses), effect cells off, and the transport stops, in this write and
+   by :transport/stop {:reason :blackout}, whose restart resets no clock
+   while a recording session exists (02-record.md §11 S-2). Off: the
+   current vibe's bed and FX set come back, its time counts from t, and it
+   plays."
   [state t]
   (if (get-in state [:vibe-runtime :blackout?])
     (let [state (assoc-in state [:vibe-runtime :blackout?] false)
@@ -484,8 +520,11 @@
       {:state (-> (reduce stop-voice state (vals voices))
                   (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
                   (release-pulses nil)
-                  (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on []))
-       :dispatch {:event/type :transport/stop}})))
+                  (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on [])
+                  ;; In this write, not only :transport/stop's: a tick between
+                  ;; the two would draw a show or grid cue still playing (F-3)
+                  (assoc-in [:playback :playing?] false))
+       :dispatch {:event/type :transport/stop :reason :blackout}})))
 
 
 ;; The events
@@ -570,36 +609,36 @@
             state)})
 
 (defn release-all
-  "Let go of every held role whose :src is only (all with nil): HIT and
-   ACCENT stop now unless they sustain, FLASH lets go, and a held VIBE
-   neither switches nor locks (:vibe/release-all). The pulses those
-   presses held, and those of presses that played nothing, are let go too."
-  [state {:keys [only] :as event}]
+  "Let go of every held role whose :src is only (all with nil), and with
+   :roles (a set) only those roles: HIT and ACCENT stop now unless they
+   sustain, FLASH lets go, and a held VIBE neither switches nor locks
+   (:vibe/release-all; :roles is the trigger runtime's, for the keys of an
+   input that can't send their releases any more, events/handlers/
+   triggers.clj). A role's pulse goes when its press was only's and no
+   other source's hold on the role remains (pulse-goes?)."
+  [state {:keys [only roles] :as event}]
   (let [t (event-time event)
-        roles (sort-by #(= :flash %)
-                       (for [[role {:keys [src]}] (get-in state [:vibe-runtime :held])
-                             :when (or (nil? only) (= only src))]
-                         role))]
-    {:state (reduce #(let-go-of-hold %1 %2 t) (release-pulses state only) roles)}))
+        roles-held (sort-by #(= :flash %)
+                            (for [[role {:keys [src]}] (get-in state [:vibe-runtime :held])
+                                  :when (and (or (nil? only) (= only src))
+                                             (or (nil? roles) (contains? roles role)))]
+                              role))]
+    {:state (reduce #(let-go-of-hold %1 %2 t) (release-pulses state only roles) roles-held)}))
 
 (defn release-unbound
-  "state with each role a key holds (:src :input: the engine's hold, or the
-   pulse of a press that played nothing) let go of, as release-all lets go,
-   when the trigger map lost a binding of that role since was (the trigger
-   map before an edit): a learn moved the role to another key, or Clear took
-   it, so that key's release would reach nothing. A pad's hold stays: its
-   release still comes."
+  "state with the input's holds of each role the trigger map lost a binding
+   of since was (the trigger map before an edit) let go of now, as
+   release-all lets go of them for an input's keys (:only :input, :roles):
+   a learn moved the role to another key, or Clear took it. That key keeps
+   its activation, so its release still comes as the role's :vibe/release
+   (events/handlers/triggers.clj, resolve-action) and ends whatever holds
+   the role by then. A pad's hold stays: its release still comes."
   [state was t]
   (let [now (get-in state [:config :input :trigger-map])
         lost? (fn [role]
                 (some (fn [[k action]] (and (library/binds-role? action role) (not (library/binds-role? (get now k) role))))
                       was))]
-    (reduce (fn [s role]
-              (cond-> s
-                (= :input (get-in s [:playback :pulses role :src])) (pulse-release role)
-                (= :input (get-in s [:vibe-runtime :held role :src])) (let-go-of-hold role t)))
-            state
-            (sort-by #(= :flash %) (filter lost? library/roles)))))
+    (:state (release-all state {:only :input :roles (into #{} (filter lost?) library/roles) :time t}))))
 
 
 ;; Auto-advance (laser-show.vibes.rotation): the show clock's reports and

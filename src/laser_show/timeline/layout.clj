@@ -11,6 +11,7 @@
      where :width/:height are the lane canvas size (ruler included)."
   (:require [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
 
@@ -25,7 +26,9 @@
    :loop-band-h 6
    :summary-h 8
    :clip-inset-y 3
-   :indent-px 14})
+   :indent-px 14
+   :take-h 30
+   :mark-px 6})
 
 (def zoom-bounds {:min 2.0 :max 400.0})
 
@@ -48,25 +51,61 @@
 (defn- sort-clips [clips]
   (vec (sort-by #(double (or (model/clip-start %) 0.0)) clips)))
 
+(defn- take-rows
+  "The lane rows under leaf track row r, from y: one per take, top to
+   bottom, while its lanes are shown."
+  [r takes by-lane y {:keys [take-h row-gap]}]
+  (let [t (:id r)]
+    (loop [[take & more] takes
+           j 0
+           y y
+           out []]
+      (if-not take
+        out
+        (recur more (inc j) (+ y take-h row-gap)
+               (conj out {:id [t (:id take)]
+                          :kind :take
+                          :track-id t
+                          :take-id (:id take)
+                          :take take
+                          :lane j
+                          :index (:index r)
+                          :depth (inc (long (:depth r)))
+                          :y y
+                          :h take-h
+                          :color (:color r)
+                          :muted? (:muted? r)
+                          :clips (sort-clips (get by-lane [t (:id take)]))
+                          :summary-clips []}))))))
+
 (defn rows
   "Display rows for the tracks tree, top to bottom:
-   [{:id :kind (:track | :folder) :depth :y :h :track :color :muted?
-     :target :target-inherited? :clips :summary-clips}]
-   :clips are the clips on a track row (by start). Folder rows carry every
-   descendant clip as :summary-clips; a collapsed folder hides its children.
-   :target is the effective target (its own, else its folder's; nil = the
-   cue's), :target-inherited? whether it isn't the row's own (zones plan Z4)."
+   [{:id :kind (:track | :folder | :take) :index :depth :y :h :track :color
+     :muted? :target :target-inherited? :clips :summary-clips}]
+   :index is a track or folder row's place among the track and folder rows,
+   so header ids don't shift when lanes show. :clips are a track row's
+   main-lane clips (by start). Under a leaf track whose :takes-shown? is
+   set comes a row per take, {:id [t k] :kind :take :track-id t :take-id k
+   :take take :lane j :index (the track's) :depth :y :h :color :muted?
+   :clips (that take's items)}. Folder rows carry every descendant main-lane
+   clip as :summary-clips; a collapsed folder hides its children. :target
+   is the effective target (its own, else its folder's; nil = the cue's),
+   :target-inherited? whether it isn't the row's own (zones plan Z4)."
   ([tracks clips] (rows tracks clips metrics))
-  ([tracks clips {:keys [track-h folder-h row-gap]}]
-   (let [by-track (group-by :track-id clips)
+  ([tracks clips {:keys [track-h folder-h row-gap] :as mx}]
+   (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
+         by-track (group-by :track-id main-items)
+         by-lane (group-by (juxt :track-id :take-id) lane-items)
          colors (track-colors tracks)
          muted (model/muted-track-ids tracks)
+         mx (merge metrics mx)
          descendant-clips (fn [folder]
                             (sort-clips
                              (mapcat #(get by-track (:id %))
                                      (tree-seq model/track-group? #(:items % []) folder))))]
      (loop [todo (map (fn [t] [t 0 nil]) tracks)
             y 0
+            index 0
             out []]
        (if-let [[track depth parent-target] (first todo)]
          (let [folder? (model/track-group? track)
@@ -75,6 +114,7 @@
                target (or own parent-target)
                row {:id (:id track)
                     :kind (if folder? :folder :track)
+                    :index index
                     :depth depth
                     :y y
                     :h h
@@ -85,10 +125,23 @@
                     :target-inherited? (nil? own)
                     :clips (if folder? [] (sort-clips (get by-track (:id track))))
                     :summary-clips (if folder? (descendant-clips track) [])}
+               lanes (when (and (not folder?) (:takes-shown? track) (seq (:takes track)))
+                       (take-rows row (:takes track) by-lane (+ y h row-gap) mx))
                children (when (and folder? (not (:collapsed? track)))
-                          (map (fn [c] [c (inc depth) target]) (:items track [])))]
-           (recur (concat children (rest todo)) (+ y h row-gap) (conj out row)))
+                          (map (fn [c] [c (inc depth) target]) (:items track [])))
+               out (into (conj out row) lanes)]
+           (recur (concat children (rest todo))
+                  (let [r (peek out)] (+ (:y r) (:h r) row-gap))
+                  (inc index)
+                  out))
          out)))))
+
+(defn visible-item-ids
+  "The ids of the items rows show: each track and lane row's clips and
+   each folder row's summary clips (a collapsed folder's tracks'). Hidden
+   lanes' items are on no row. What Select All selects (PR-T P-12)."
+  [rows]
+  (into #{} (comp (mapcat #(concat (:clips %) (:summary-clips %))) (map :id)) rows))
 
 (defn content-height
   "Height of all rows (content px)."
@@ -96,12 +149,12 @@
   (if-let [r (peek rows)] (+ (:y r) (:h r)) 0))
 
 (defn content-beats
-  "Scrollable length in beats: the last clip or loop end (at least 16), plus 16."
+  "Scrollable length in beats: the last clip, take span or loop end (at
+   least 16), plus 16."
   [cue]
-  (let [clip-end (reduce max 0.0 (keep model/clip-end (:items cue)))
-        {:keys [enabled? start duration]} (:loop cue)
+  (let [{:keys [enabled? start duration]} (:loop cue)
         loop-end (if enabled? (+ (double (or start 0.0)) (double (or duration 0.0))) 0.0)]
-    (+ 16.0 (max 16.0 clip-end loop-end))))
+    (+ 16.0 (max 16.0 (model/content-end cue) loop-end))))
 
 
 ;; ============================================================
@@ -335,6 +388,61 @@
       [(+ x 1.0) (+ top (/ (- (:h row) summary-h) 2.0)) w summary-h]
       [(+ x 1.0) (+ top clip-inset-y) w (- (:h row) (* 2 clip-inset-y))])))
 
+(defn mark?
+  "Is item a mark (an instant, drawn as a tick: takes/mark-types)?"
+  [item]
+  (contains? takes/mark-types (:type item)))
+
+(defn mark-rect
+  "[x y w h] of a mark (a press) in a row: a tick :mark-px wide centred on
+   its start, as tall as a clip."
+  [view row item]
+  (let [{:keys [mark-px clip-inset-y]} metrics
+        x (beat->x view (or (model/clip-start item) 0.0))
+        top (row-y view row)]
+    [(- x (/ (double mark-px) 2.0)) (+ top clip-inset-y) (double mark-px) (- (:h row) (* 2 clip-inset-y))]))
+
+(defn item-rect
+  "Where item is drawn and hit in row: mark-rect for a mark, else
+   clip-rect."
+  [view row item]
+  (if (and (mark? item) (not= :folder (:kind row)))
+    (mark-rect view row item)
+    (clip-rect view row item)))
+
+(defn automation-points
+  "An :automation item's curve in canvas coordinates [[x y] …]: its
+   [own-beat value] :points placed at origin + beat (origin = start −
+   offset), value 0 at the clip's bottom and 1 at its top, cut to the
+   item's window (the value at each edge interpolated)."
+  [view row item]
+  (let [[_ cy _ ch] (clip-rect view row item)
+        s (double (or (model/clip-start item) 0.0))
+        e (double (or (model/clip-end item) s))
+        origin (- s (double (or (:timeline/offset item) 0.0)))
+        pts (vec (keep (fn [[b v]] (when (and (number? b) (number? v)) [(+ origin (double b)) (double v)]))
+                       (:points item)))
+        value-at (fn [beat]
+                   (let [beat (double beat)]
+                     (cond
+                       (empty? pts) nil
+                       (<= beat (double (first (first pts)))) (second (first pts))
+                       (>= beat (double (first (peek pts)))) (second (peek pts))
+                       :else (some (fn [[[b0 v0] [b1 v1]]]
+                                     (when (<= (double b0) beat (double b1))
+                                       (if (== (double b0) (double b1))
+                                         (double v1)
+                                         (+ (double v0) (* (- (double v1) (double v0))
+                                                           (/ (- beat (double b0)) (- (double b1) (double b0))))))))
+                                   (partition 2 1 pts)))))
+        ->xy (fn [[b v]] [(beat->x view b)
+                          (+ (double cy) (* (double ch) (- 1.0 (-> (double v) (max 0.0) (min 1.0)))))])]
+    (if (or (empty? pts) (<= e s))
+      []
+      (mapv ->xy (concat [[s (value-at s)]]
+                         (filter (fn [[b]] (< s (double b) e)) pts)
+                         [[e (value-at e)]])))))
+
 (defn clip-draw-order
   "A row's clips in draw order: by start, selected clips last (on top)."
   [row selection]
@@ -370,7 +478,9 @@
    {:type :ruler :beat b}          the rest of the ruler
    {:type :clip :clip c :row-idx i :row r :edge e}
                                    e is :left/:right/:center; summary bars
-                                   on folder rows are always :center
+                                   on folder rows are always :center, and
+                                   so is a mark (a press), hit before the
+                                   row's other clips
    {:type :lane :row-idx i :row r :beat b}
    {:type :empty :beat b}          below the last row"
   [rows cue view x y selection]
@@ -391,11 +501,18 @@
           :else
           {:type :ruler :beat beat}))
       (if-let [[idx row] (row-at rows view y)]
-        (or (some (fn [clip]
-                    (let [[cx cy cw ch] (clip-rect view row clip)]
-                      (when (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch)))
-                        {:type :clip :clip clip :row-idx idx :row row
-                         :edge (if (= :folder (:kind row)) :center (edge-of x cx cw))})))
-                  (rseq (clip-draw-order row (or selection #{}))))
-            {:type :lane :row-idx idx :row row :beat beat})
+        (let [inside? (fn [[cx cy cw ch]] (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch))))
+              folder? (= :folder (:kind row))
+              order (rseq (clip-draw-order row (or selection #{})))
+              {marks true clips false} (group-by #(boolean (and (not folder?) (mark? %))) order)]
+          (or (some (fn [m] (when (inside? (mark-rect view row m))
+                              {:type :clip :clip m :row-idx idx :row row :edge :center}))
+                    marks)
+              (some (fn [clip]
+                      (let [[cx _ cw _ :as rect] (clip-rect view row clip)]
+                        (when (inside? rect)
+                          {:type :clip :clip clip :row-idx idx :row row
+                           :edge (if folder? :center (edge-of x cx cw))})))
+                    clips)
+              {:type :lane :row-idx idx :row row :beat beat}))
         {:type :empty :beat beat}))))

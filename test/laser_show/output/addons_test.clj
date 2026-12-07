@@ -1,5 +1,5 @@
 (ns laser-show.output.addons-test
-  "Loading output drivers from add-on jars (plans/2026-11-19-output-drivers/01
+  "Loading output drivers from add-on jars (plans/2026-11-19-output-drivers/01@639000ae
    §4, 02 § D3): the descriptor, the checks and their statuses, all or
    nothing per add-on, the classloaders, installing over a loaded jar, and
    the cross-platform rules (01 §4.4), which run on macOS, Windows and Linux

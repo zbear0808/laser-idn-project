@@ -5,7 +5,11 @@
    - All critical state is saved
    - Files are organized correctly
    - Load/save round-trips work"
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn]
+            [clojure.walk]
+            [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.output.jar-builder :as jar]
+            [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -13,9 +17,14 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
-            [laser-show.state.templates :as templates]
+            [laser-show.test-support.starter :as starter]
+            [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
-            [clojure.java.io :as io]))
+            [clojure.java.io :as io])
+  (:import [clojure.lang ExceptionInfo]
+           [java.io File IOException]
+           [java.nio.file AtomicMoveNotSupportedException Files]
+           [javafx.event ActionEvent]))
 
 
 ;; Test Fixtures
@@ -115,6 +124,7 @@
       (testing "content includes all chain types"
         (let [paths (get-in mapping [:content :paths])]
           (is (some #(= (:path %) [:chains :cue-chains]) paths))
+          (is (some #(= {:path [:chains :shows] :owner :show} %) paths) "the timeline show library")
           (is (some #(= (:path %) [:chains :effect-chains]) paths))
           (is (some #(= (:path %) [:chains :projector-effects]) paths)))))))
 
@@ -221,6 +231,21 @@
       (is (= original-projector (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
           "and the zip's copy of the projector, as it was"))))
 
+(deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
+  ;; The show clock reads [:timing :bpm] every tick as a double: text there
+  ;; would throw in show time's step, and ##NaN in its status step
+  ;; (laser-show.services.open-sweep-test)
+  (let [files (persistent/project-files (test-state))
+        opened (fn [bpm] (get-in (persistent/apply-loaded-project
+                                  (domains/build-initial-state)
+                                  (assoc-in files ["project-metadata.edn" :timing :bpm] bpm)
+                                  test-project-file)
+                                 [:timing :bpm]))]
+    (doseq [bad [##NaN ##Inf ##-Inf "140" nil 0.0 -90.0]]
+      (is (= domains/default-bpm (opened bad)) (pr-str bad)))
+    (is (= 140.0 (opened 140.0)))
+    (is (= 128.0 (opened 128)) "a whole number opens as a double")))
+
 (deftest rig-is-saved-with-the-hardware-test
   (let [rig {:order [:p2 :p1] :middle :both :split-width 0.6}
         here {:order [:p9] :middle :none :split-width 0.9}
@@ -238,19 +263,26 @@
     (testing "File > New keeps the rig"
       (is (identical? (:rig saved) (:rig (persistent/new-project-state saved)))))))
 
-(deftest old-show-loads-clean-test
+(defn- pre-z2-show-files
+  "A show's files as a build from before zones Z2 saved them: hardware with
+   no :rig, the six built-in groups, a projector listing All and Left, a cue
+   and preview cells routed by :zone-group-id."
+  []
   (let [old-groups {:all {:id :all :name "All" :color "#808080"} :left {:id :left :name "Left" :color "#4A90D9"}
                     :right {:id :right :name "Right" :color "#D94A4A"} :center {:id :center :name "Center" :color "#4AD94A"}
-                    :graphics {:id :graphics :name "Graphics" :color "#9B59B6"} :crowd {:id :crowd :name "Crowd Scanning" :color "#E67E22"}}
-        files (-> (persistent/project-files (domains/build-initial-state))
-                  (update "hardware.edn" dissoc :rig)
-                  (assoc-in ["hardware.edn" :zone-groups] old-groups)
-                  (assoc-in ["hardware.edn" :projectors] {:p {:name "L" :host "10.0.0.5" :service-id 1 :enabled? true
-                                                              :unit-id "0A 1B" :zone-groups [:all :left]}})
-                  (assoc-in ["content.edn" :chains :cue-chains] {[0 0] {:items [{:id "i" :type :preset :preset-id :circle
-                                                                                :zone-group-id :center}]}})
-                  (assoc-in ["project-metadata.edn" :config :preview :grid-cells]
-                            [{:zone-group-id nil} {:zone-group-id :left} {:zone-group-id :right} {:zone-group-id :center}]))
+                    :graphics {:id :graphics :name "Graphics" :color "#9B59B6"} :crowd {:id :crowd :name "Crowd Scanning" :color "#E67E22"}}]
+    (-> (persistent/project-files (domains/build-initial-state))
+        (update "hardware.edn" dissoc :rig)
+        (assoc-in ["hardware.edn" :zone-groups] old-groups)
+        (assoc-in ["hardware.edn" :projectors] {:p {:name "L" :host "10.0.0.5" :service-id 1 :enabled? true
+                                                    :unit-id "0A 1B" :zone-groups [:all :left]}})
+        (assoc-in ["content.edn" :chains :cue-chains] {[0 0] {:items [{:id "i" :type :preset :preset-id :circle
+                                                                      :zone-group-id :center}]}})
+        (assoc-in ["project-metadata.edn" :config :preview :grid-cells]
+                  [{:zone-group-id nil} {:zone-group-id :left} {:zone-group-id :right} {:zone-group-id :center}]))))
+
+(deftest old-show-loads-clean-test
+  (let [files (pre-z2-show-files)
         loaded (persistent/apply-loaded-project (domains/build-initial-state) files "old.zip")]
     (is (= {} (:projectors loaded)) "the show's projectors are a copy: this rig's stay (none here)")
     (is (= #{:left :graphics :crowd} (set (keys (:zone-groups loaded)))) "All is built in; the empty Right and Center went")
@@ -264,12 +296,37 @@
         (is (= (select-keys loaded [:projectors :zone-groups :rig :chains]) (select-keys again [:projectors :zone-groups :rig :chains])))
         (is (= (get-in loaded [:config :preview]) (get-in again [:config :preview])))))))
 
+(deftest old-show-loses-the-preview-zone-filter-test
+  (testing "the old fixture shows hold :zone-group-filter :all, and open without it, clean"
+    (doseq [show ["preview" "starter"]
+            :let [loaded (legacy/open-show show)]]
+      (is (= :all (get-in (legacy/show-file show) ["project-metadata.edn" :config :preview :zone-group-filter]))
+          (str show ": the file has it"))
+      (is (not (contains? (get-in loaded [:config :preview]) :zone-group-filter)) show)
+      (is (seq (get-in loaded [:config :preview :grid-cells])) (str show ": the rest of the preview stays"))
+      (is (= (history/extract-document-state loaded) (get-in loaded [:project :saved-document]))
+          (str show ": dropped before the saved baseline was taken, so opening it isn't an unsaved change"))))
+  (testing "one naming a built-in that Z2 converts goes too, and a save writes none"
+    (let [files (assoc-in (pre-z2-show-files) ["project-metadata.edn" :config :preview :zone-group-filter] :left)
+          loaded (persistent/apply-loaded-project (domains/build-initial-state) files "old.zip")]
+      (is (not (contains? (get-in loaded [:config :preview]) :zone-group-filter)))
+      (is (= [nil :left :auto/right :auto/center] (mapv :target (get-in loaded [:config :preview :grid-cells]))))
+      (is (not (contains? (get-in (persistent/project-files loaded) ["project-metadata.edn" :config :preview])
+                          :zone-group-filter))))))
+
 (deftest test-obsolete-domains-removed
   (testing "Obsolete domains are not in registered domains"
     (let [domains (state/get-registered-domains)]
       (is (not (contains? domains :cues)))
       (is (not (contains? domains :cue-lists)))
       (is (not (contains? domains :effect-registry))))))
+
+;; Timeline show ids (plans/2026-11-25-timeline-shows@f4086ea1)
+
+(def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
+(def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
+(def ^:private track-1 #uuid "00000000-0000-0000-0000-0000000000f1")
+(def ^:private track-2 #uuid "00000000-0000-0000-0000-0000000000f2")
 
 (deftest load-normalizes-timeline-cues-and-stays-clean-test
   (let [track-id #uuid "33333333-3333-3333-3333-333333333333"
@@ -287,12 +344,161 @@
       (is (= 4.0 (get-in cue [:items 0 :timeline/duration])))
       (is (= track-id (get-in cue [:items 0 :track-id])))
       (is (true? (get-in cue [:tracks 0 :muted?])) "old disabled track becomes muted")
-      (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))))
+      (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
+    (testing "an untimed show in the library opens normalized, and clean (timeline shows plan 04 §4.2)"
+      (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
+        (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+        (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
+                                                      (persistent/read-project test-project-file)
+                                                      test-project-file)
+              show (get-in loaded [:chains :shows u1])]
+          (is (= "Untimed" (:name show)))
+          (is (= 0.0 (get-in show [:items 0 :timeline/start])))
+          (is (= 4.0 (get-in show [:items 0 :timeline/duration])))
+          (is (= track-id (get-in show [:items 0 :track-id])))
+          (is (true? (get-in show [:tracks 0 :muted?])) "old disabled track becomes muted")
+          (is (false? (get-in loaded [:project :dirty?])) "normalized before the saved baseline")
+          (is (empty? (get-in loaded [:history :undo-stack]))))))))
+
+;; Timeline shows (plans/2026-11-25-timeline-shows/04@f4086ea1 §4.2, §8)
+
+(def ^:private library
+  "Two shows as the library holds them: normalized, with :show/info, and a
+   muted track."
+  {u1 {:name "One More Time" :editor-type :timeline
+       :show/info {:artist "Daft Punk" :album "Discovery" :key "F#m" :genre "House"}
+       :timeline/tempo-bpm 122.7 :timeline/tc-start 3600.0 :timeline/tc-fps 25 :timeline/chase :mtc
+       :tracks [{:id track-1 :type :track :name "Track 1" :muted? true}]
+       :items [{:id #uuid "00000000-0000-0000-0000-0000000000c1" :type :preset :preset-id :circle
+                :track-id track-1 :timeline/start 0.0 :timeline/duration 16.0}]}
+   u2 {:name "Around the World" :editor-type :timeline
+       :show/info {:artist "Daft Punk"}
+       :tracks [{:id track-2 :type :track :name "Track 1"}]
+       :items []}})
+
+(deftest shows-survive-save-and-load-test
+  (let [saved (-> (test-state)
+                  (assoc-in [:chains :shows] library)
+                  history/mark-clean)
+        files (persistent/project-files saved)]
+    (is (= library (get-in files ["content.edn" :chains :shows])) "in content.edn, beside the grids")
+    (is (persistent/write-project! test-project-file files) "#uuid keys print and read back")
+    (is (= files (persistent/read-project test-project-file)))
+    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
+                                                  (persistent/read-project test-project-file)
+                                                  test-project-file)]
+      (is (= library (get-in loaded [:chains :shows])))
+      (is (every? uuid? (keys (get-in loaded [:chains :shows]))))
+      (is (true? (get-in loaded [:chains :shows u1 :tracks 0 :muted?])) "a track's mute is saved, though it is live")
+      (is (false? (get-in loaded [:project :dirty?])))
+      (is (empty? (get-in loaded [:history :undo-stack]))))
+    (testing "an older file, without the library: none, and clean"
+      (let [old (update-in files ["content.edn" :chains] dissoc :shows)
+            loaded (persistent/apply-loaded-project saved old "old.zip")]
+        (is (not (contains? (get-in old ["content.edn" :chains]) :shows)))
+        (is (= {} (get-in loaded [:chains :shows])) "the old show's library goes")
+        (is (false? (get-in loaded [:project :dirty?])))))))
+
+(def ^:private recorded-show-file
+  "Every saved key of the performance recording plans' contract
+   (docs/RECORDED_SHOWS.md): one library show, {show-id show}."
+  "test-resources/recorded-shows/recorded-show.edn")
+
+(deftest recorded-show-round-trips-test
+  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
+        saved (-> (test-state)
+                  (assoc-in [:chains :shows] recorded)
+                  history/mark-clean)]
+    (is (= 1 (count recorded)))
+    (doseq [[id show] recorded]
+      (is (identical? show (model/normalize-timeline-cue show)) (str id ": in normal form")))
+    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
+                                                  (persistent/read-project test-project-file)
+                                                  test-project-file)]
+      (is (= recorded (get-in loaded [:chains :shows])) "saved and opened, every key as it was")
+      (is (false? (get-in loaded [:project :dirty?])) "clean")
+      (is (empty? (get-in loaded [:history :undo-stack])) "no undo entry")
+      (doseq [[id show] (get-in loaded [:chains :shows])]
+        (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
+
+(deftest recorded-show-holds-the-record-keys-test
+  (testing "the shared fixture holds every key the record phase writes (02-record.md §0), so its round trip pins them"
+    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
+          leaves (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})
+          items (:items show)
+          of-type (fn [t] (filter #(= t (:type %)) items))]
+      (is (some #(set? (get-in % [:record :input])) leaves) "a track's :record :input, a set of roles")
+      (is (some #(contains? #{:wrap :jump :stop :punch-out :paused} (get-in % [:recorded :ended]))
+                (mapcat :takes leaves))
+          "a take's :recorded with how its pass ended")
+      (is (some #(every? (set (keys (:recorded %))) [:role :voice :cell :vibe :session :pass :allow-audience?])
+                (of-type :group))
+          "a voice clip's :recorded, every key")
+      (is (some :target (of-type :group)) "a voice clip's resolved :target")
+      (is (some #(get-in % [:press :continued?]) (of-type :press)) "a hold carried over")
+      (is (some #(and (= :vibe (:role %)) (contains? (:press %) :to) (contains? (:press %) :from)) (of-type :press))
+          "a vibe change")
+      (is (some #(false? (get-in % [:press :pulse?])) (of-type :press)) "a vibe change that pulsed nothing live")
+      (is (some #(and (= #{:session :pass} (set (keys (:recorded %)))) (number? (:timeline/duration %)))
+                (of-type :blackout))
+          "a recorded BLACKOUT, a span with its session and pass"))))
+
+(deftest recorded-show-holds-the-replay-shapes-test
+  (testing "the shared fixture's :fx and :automation items have 04 §7.1's shapes, and docs/RECORDED_SHOWS.md names them (P1.1)"
+    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
+          of-type (fn [t] (filter #(= t (:type %)) (:items show)))
+          doc (slurp "docs/RECORDED_SHOWS.md")]
+      (is (some #(and (string? (:name %)) (vector? (:effects %)) (vector? (:fx/cell %)) (number? (:fx/beat-offset %))
+                      (= #{:vibe :by :session :pass} (set (keys (:recorded %))))
+                      (contains? #{:set :flash} (get-in % [:recorded :by])))
+                (of-type :fx))
+          "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
+      (is (some #(and (contains? #{:slider-1 :slider-2} (:slot %)) (string? (:name %))
+                      (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) (:points %))
+                      (apply <= (map first (:points %)))
+                      (= #{:session :pass} (set (keys (:recorded %)))))
+                (of-type :automation))
+          "an automation item: a slot, ascending [own beat, value] points, :recorded {:session :pass}")
+      (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
+        (is (.contains ^String doc k) (str "the contract doc names " k))))))
+
+(deftest takes-shown-is-saved-test
+  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
+        [id show] (first recorded)
+        hit (get-in show [:tracks 0 :items 0])
+        saved (-> (test-state) (assoc-in [:chains :shows] recorded) history/mark-clean)]
+    (is (true? (:takes-shown? hit)))
+    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (let [loaded (open (domains/build-initial-state) test-project-file)]
+      (is (true? (get-in loaded [:chains :shows id :tracks 0 :items 0 :takes-shown?])) "saved, though it is live")
+      (is (false? (get-in loaded [:project :dirty?]))))))
+
+(deftest session-reset-keeps-show-search-test
+  (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"
+    (let [busy (-> (test-state)
+                   (assoc-in [:chains :shows] library)
+                   (assoc-in [:ui :shows] {:query "daft" :scope :artist :sort {:column :bpm :dir :desc}
+                                           :selected #{u1} :editing {:show-id u1 :column :title :text "One"}
+                                           :manual u1})
+                   (assoc-in [:ui :timeline-editor] {u1 {:selection #{} :cursor-beat 4.0}}))
+          expected {:query "daft" :scope :artist :sort {:column :bpm :dir :desc}
+                    :selected #{} :editing nil :manual nil}]
+      (is (= {:query "" :scope :all :sort {:column :title :dir :asc} :selected #{} :editing nil :manual nil}
+             (get-in (domains/build-initial-state) [:ui :shows])) "the defaults")
+      (doseq [[label s] [["New" (persistent/new-project-state busy)]
+                         ["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]]]
+        (testing label
+          (is (= expected (get-in s [:ui :shows])))
+          (is (= {} (get-in s [:ui :timeline-editor])))))
+      (testing "nothing set yet: the defaults"
+        (is (= (get-in (domains/build-initial-state) [:ui :shows])
+               (get-in (persistent/new-project-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
 
 (defn- with-starter-vibes []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)))
+      (starter/apply-starter-cue-chains)
+      (starter/apply-starter-vibes)))
 
 (deftest vibes-survive-save-and-load-test
   (let [saved (-> (with-starter-vibes)
@@ -316,7 +522,7 @@
 (deftest new-project-has-starter-vibes-test
   (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
-    (is (= (templates/create-starter-vibes) (get-in fresh [:config :vibes])))
+    (is (= (starter/create-starter-vibes) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest session-reset-clears-vibe-runtime-test
@@ -352,7 +558,7 @@
                                                                      test-project-file)))))))
 
 
-;; The faders (plans/2026-11-18-vibe-mode/05)
+;; The faders (plans/2026-11-18-vibe-mode/05@f4139d43)
 
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
@@ -365,7 +571,7 @@
 (deftest macro-map-survives-save-and-load-test
   (let [m {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
         saved (-> (with-starter-vibes)
-                  (templates/apply-starter-effects)
+                  (starter/apply-starter-effects)
                   (assoc-in [:config :input :macro-map] m))]
     (is (persistent/write-project! test-project-file (persistent/project-files saved)))
     (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
@@ -388,19 +594,37 @@
 (deftest session-reset-clears-the-vibes-tab-selection-test
   (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session (03 §10)"
     (let [busy (-> (with-starter-vibes)
-                   (assoc-in [:ui :vibes] {:selected :vibe-2 :slot :fx :wizard {:queue [:accent] :done [:hit]}}))
+                   (assoc-in [:ui :vibes] {:selected :vibe-2 :slot :fx}))
           initial (get-in (domains/build-initial-state) [:ui :vibes])]
-      (is (= {:selected nil :slot :hit :wizard nil} initial))
+      (is (= {:selected nil :slot :hit} initial))
       (is (= initial (get-in (persistent/new-project-state busy) [:ui :vibes])) "File > New")
       (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :vibes]))
           "File > Open"))))
+
+(deftest session-reset-ends-learning-test
+  (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh (reactivity plan 24)"
+    (let [busy (-> (with-starter-vibes)
+                   (persistent/begin-document)
+                   (assoc-in [:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
+                                                          :owner :learn-all :capture :press
+                                                          :target-action {:type :vibe :role :accent}
+                                                          :wizard {:queue [:accent] :done [:hit]}}
+                                                 :settings {:midi {:status :timeout}}}))
+          initial (get-in (domains/build-initial-state) [:ui :input-learn])]
+      (is (= {:active nil :settings {}} initial))
+      (is (= initial (get-in (persistent/new-project-state busy) [:ui :input-learn])) "File > New")
+      (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :input-learn]))
+          "File > Open")
+      (is (not (re-find #"input-learn|learn-id" (pr-str (persistent/project-files busy)))) "and none of it is saved"))))
 
 (deftest open-and-new-stop-the-test-pattern-test
   (let [testing-pattern (-> (laser-show.state.domains/build-initial-state)
                             (assoc-in [:projector-ui :calibrating-projector-id] :p)
                             (assoc-in [:projector-ui :identify :p] 12345))]
     (doseq [[label after] [["New" (persistent/new-project-state testing-pattern)]
-                           ["Open" (persistent/apply-loaded-project testing-pattern {} "/tmp/show.zip")]]]
+                           ["Open" (persistent/apply-loaded-project testing-pattern
+                                                                    {"content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
+                                                                    "/tmp/show.zip")]]]
       (is (nil? (get-in after [:projector-ui :calibrating-projector-id])) label)
       (is (= {} (get-in after [:projector-ui :identify])) label))))
 
@@ -566,8 +790,9 @@
         (is (= nova-laser (get-in set-up [:projectors :projector-acme-nova-NV-00123-0])))))))
 
 (deftest zone-data-survives-save-and-load-test
-  (testing "zones plan Z4: your maps, the zones' labels, the grid's column defaults and the show's"
-    (let [maps {:map/custom-1 {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}}}
+  (testing "zones plan Z4: your maps (with Past the lanes, zones revisions ZV2), the zones' labels, the grid's column defaults and the show's"
+    (let [maps {:map/custom-1 {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}
+                               :past-lanes :graphics}}
           show (-> (domains/build-initial-state)
                    (assoc :zone-maps maps)
                    (assoc-in [:zones :labels] {:zone/a "Beams"})
@@ -608,7 +833,11 @@
     (testing "loading it is no unsaved change, and no undo step"
       (let [loaded (persistent/apply-loaded-project (domains/build-initial-state) files "s.zip")]
         (is (false? (get-in loaded [:project :dirty?])))
-        (is (empty? (get-in loaded [:history :undo-stack])))))))
+        (is (empty? (get-in loaded [:history :undo-stack])))))
+    (testing "zones revisions ZV4: a show on Each laser reopens on it"
+      (let [each (persistent/project-files (assoc-in show [:zone-map :active] :map/each-laser))]
+        (is (= {:active :map/each-laser} (get-in each ["project-metadata.edn" :zone-map])))
+        (is (= :map/each-laser (get-in (persistent/apply-loaded-project (domains/build-initial-state) each "e.zip") [:zone-map :active])))))))
 
 (deftest pending-switch-is-not-saved-test
   (let [show (assoc-in (domains/build-initial-state) [:zone-map :pending] {:id 1 :map :map/unison :at-beat 8.0 :bar? false})
@@ -634,7 +863,7 @@
         cycle {:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :zone-map-cycle :enabled? true
                :params {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock}}
         show (-> (domains/build-initial-state)
-                 (templates/apply-starter-cue-chains)
+                 (starter/apply-starter-cue-chains)
                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cycle]})
                  (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
@@ -644,6 +873,64 @@
     (is (= [cycle] (get-in loaded [:chains :effect-chains [2 1] :items])))
     (is (= {:random {:bar? true}} (get-in loaded [:config :pattern-pads])) "a pad's setting is the show's")
     (is (false? (get-in loaded [:project :dirty?])))))
+
+(defn- pinned-patterns
+  "plans/2026-11-23-cljfx-reactivity/28@385b6bac §7.1's pattern fields, every pin
+   to pin: a cue's step grid (a rest first and last), an effect cell's
+   pattern in a group, a base source and two sparse keyframes."
+  [pin]
+  {:cue [{:id #uuid "00000000-0000-0000-0000-0000000000b1" :effect-id :zone-pattern :enabled? false
+          :params {:style :steps :from pin :zones [:zone/c pin] :steps [[] [:zone/c pin] [pin] []]}}]
+   :cell [{:id #uuid "00000000-0000-0000-0000-0000000000b2" :type :group :enabled? false
+           :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :zone-pattern :enabled? true
+                    :params {:from pin}
+                    :keyframe-modulator {:enabled? false
+                                         :keyframes [{:position 0.0 :params {:zones [pin]}}
+                                                     {:position 1.0 :params {:steps [[pin] []]}}]}}]}]})
+
+(defn- with-pinned-patterns [state pin]
+  (let [{:keys [cue cell]} (pinned-patterns pin)]
+    (-> state
+        (assoc-in [:chains :cue-chains [2 0]] {:items [{:type :preset :id #uuid "00000000-0000-0000-0000-0000000000b4" :preset-id :circle}]
+                                               :zone-patterns cue})
+        (assoc-in [:chains :effect-chains [2 0]] {:active? false :items cell}))))
+
+(deftest pattern-pins-round-trip-across-rigs-test
+  (let [rig-a (-> (domains/build-initial-state)
+                  (assoc :projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1
+                                                             :unit-id unit-l :stable-id [:unit unit-l 1] :enabled? true
+                                                             :zone-groups [] :exclude-from-all? false}})
+                  (history/mark-clean))
+        pin-a :auto.laser/projector-10-0-0-5-1
+        pin-b :auto.laser/projector-10-0-0-57-1
+        zip (fn [n] (doto (java.io.File/createTempFile (str "pattern-pins-" n) ".zip") (.deleteOnExit)))
+        [zip-1 zip-2] [(zip 1) (zip 2)]
+        patterns (fn [s] {:cue (get-in s [:chains :cue-chains [2 0] :zone-patterns])
+                          :cell (get-in s [:chains :effect-chains [2 0] :items])})
+        opened-clean (fn [here loaded label]
+                       (doseq [path rig-paths]
+                         (is (identical? (get-in here path) (get-in loaded path)) (str label ": " path " is this machine's")))
+                       (is (empty? (get-in loaded [:history :undo-stack])) label)
+                       (is (false? (get-in loaded [:project :dirty?])) (str label ": renamed before the baseline")))]
+    (try
+      (is (some? (save! (with-pinned-patterns rig-a pin-a) (str zip-1))) "made on rig A, where Laser L is .5")
+      (let [rig-b (on-a-rig)
+            on-b (open rig-b (str zip-1))]
+        (testing "opened on rig B, where the same unit is .57: both grids, every keyframe, order and rests kept"
+          (is (= (pinned-patterns pin-b) (patterns on-b)))
+          (opened-clean rig-b on-b "on B"))
+        (is (some? (save! on-b (str zip-2))) "saved again on B: its copy of the rig is B's now")
+        (testing "reopened on B: as it was"
+          (let [again (open rig-b (str zip-2))]
+            (is (= (pinned-patterns pin-b) (patterns again)))
+            (opened-clean rig-b again "again on B")))
+        (testing "and opened on A again: back on the unit's id there"
+          (let [back (open rig-a (str zip-2))]
+            (is (= (pinned-patterns pin-a) (patterns back)))
+            (opened-clean rig-a back "back on A"))))
+      (finally
+        (.delete zip-1)
+        (.delete zip-2)))))
 
 (deftest pattern-pads-are-not-saved-test
   (let [show (-> (domains/build-initial-state)
@@ -667,3 +954,247 @@
         (is (= {:style nil :pending nil} (:pattern-pads s)) "As set again")
         (is (false? (get-in s [:zone-map :cycle-paused?])))
         (is (nil? (get-in s [:playback :pulses :zone-step])) "the Zone step key's count starts again")))))
+
+
+;; Only a readable show opens, and a save replaces the file only once what it
+;; wrote reads back (plans/2026-11-23-cljfx-reactivity/02@385b6bac)
+
+(def ^:private empty-grids
+  "content.edn of a show with both grids empty."
+  {:chains {:cue-chains {} :effect-chains {}}})
+
+(def ^:private png-bytes
+  "A thumbnail's first bytes: binary, and not UTF-8."
+  (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
+
+(defn- names-in [^File dir]
+  (set (.list dir)))
+
+(defn- file-bytes [path]
+  (vec (Files/readAllBytes (.toPath (io/file path)))))
+
+(deftest checked-project-files-test
+  (let [good (persistent/project-files (test-state))
+        refused (fn [files]
+                  (try
+                    (persistent/checked-project-files files)
+                    ::accepted
+                    (catch ExceptionInfo e
+                      (select-keys (ex-data e) [:member :path]))))]
+    (is (identical? good (persistent/checked-project-files good)) "a show comes back as it is")
+    (is (= ::accepted (refused {"content.edn" empty-grids})) "content.edn alone")
+    (is (= ::accepted (refused (assoc good "thumbnail.png" png-bytes))) "another member isn't looked at")
+    (testing "content.edn is required, and holds a show"
+      (doseq [[label files path]
+              [["missing" (dissoc good "content.edn") []]
+               ["nil" (assoc good "content.edn" nil) []]
+               ["a vector" (assoc good "content.edn" []) []]
+               ["no :chains" (assoc good "content.edn" {:zone-maps {}}) [:chains]]
+               ["no effects grid" (update-in good ["content.edn" :chains] dissoc :effect-chains) [:chains :effect-chains]]
+               ["cues in a vector" (assoc-in good ["content.edn" :chains :cue-chains] []) [:chains :cue-chains]]
+               ["a cell that isn't [col row]" (assoc-in good ["content.edn" :chains :cue-chains :a] {:items []}) [:chains :cue-chains :a]]
+               ["a cell that isn't a map" (assoc-in good ["content.edn" :chains :effect-chains [0 1]] [:scale]) [:chains :effect-chains [0 1]]]
+               ["items that aren't maps" (assoc-in good ["content.edn" :chains :cue-chains [0 0] :items] [:circle]) [:chains :cue-chains [0 0] :items]]
+               ["zone maps that aren't a map" (assoc-in good ["content.edn" :zone-maps] [:map/custom-1]) [:zone-maps]]
+               ["calibration that isn't a map" (assoc-in good ["content.edn" :chains :projector-effects] []) [:chains :projector-effects]]
+               ["shows in a vector" (assoc-in good ["content.edn" :chains :shows] []) [:chains :shows]]
+               ["a show id that isn't a uuid" (assoc-in good ["content.edn" :chains :shows] {"abc" {:editor-type :timeline}}) [:chains :shows "abc"]]
+               ["a show that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 [:x]}) [:chains :shows u1]]
+               ["a show that isn't a timeline" (assoc-in good ["content.edn" :chains :shows] {u1 {:name "x"}}) [:chains :shows u1 :editor-type]]
+               ["a show's items that aren't maps" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :items [:circle]}}) [:chains :shows u1 :items]]
+               ["a show's tracks that aren't maps" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :tracks {:a 1}}}) [:chains :shows u1 :tracks]]
+               ["a show's info that isn't text" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info {:artist 3}}}) [:chains :shows u1 :show/info]]
+               ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
+        (is (= {:member "content.edn" :path path} (refused files)) label)))
+    (testing "shows (timeline shows plan 04 §7.2): absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
+      (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent: a file from before the library")
+      (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
+      (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows]
+                                           {u1 {:editor-type :timeline :items [{:id "c" :timeline/start -4}]}})))
+          "clip timing is normalize-timeline-cue's, and item ids may be strings")
+      (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows]
+                                           {u1 {:editor-type :timeline :show/info {:artist "Daft Punk" :album "Discovery"}
+                                                :tracks [{:id track-1 :type :track}] :items []}})))))
+    (testing "the others may be missing; one that is there is a map, with a map (or nothing) at its paths"
+      (is (= ::accepted (refused (dissoc good "hardware.edn" "project-metadata.edn"))))
+      (is (= ::accepted (refused (update good "hardware.edn" dissoc :rig :zone-groups))) "an old one's paths default")
+      (doseq [[label files member path]
+              [["hardware.edn nil" (assoc good "hardware.edn" nil) "hardware.edn" []]
+               ["hardware.edn a string" (assoc good "hardware.edn" "{:projectors {}}") "hardware.edn" []]
+               ["groups in a vector" (assoc-in good ["hardware.edn" :zone-groups] [:graphics]) "hardware.edn" [:zone-groups]]
+               ["settings in a vector" (assoc-in good ["project-metadata.edn" :config] []) "project-metadata.edn" [:config]]
+               ["timing a number" (assoc-in good ["project-metadata.edn" :timing] 120.0) "project-metadata.edn" [:timing]]]]
+        (is (= {:member member :path path} (refused files)) label)))
+    (testing "apply-loaded-project checks first, so what isn't a show replaces nothing"
+      (is (thrown? ExceptionInfo (persistent/apply-loaded-project (test-state) {"project-metadata.edn" {}} "x.zip"))))))
+
+(deftest checked-open-accepts-old-and-empty-shows-test
+  (let [^File dir (jar/temp-dir! "checked-open")
+        zip-of! (fn [file-name files]
+                  (let [path (str (io/file dir file-name))]
+                    (is (ser/save-to-zip! path files) "written as an older build wrote it")
+                    path))]
+    (try
+      (testing "the six shows from before zones Z4"
+        (doseq [show legacy/show-names]
+          (testing show
+            (let [files (legacy/show-file show)
+                  read (persistent/read-project (zip-of! (str show ".zip") files))
+                  opened (persistent/apply-loaded-project (legacy/rig-state) read (str show ".zip"))]
+              (is (= files read) "read as written")
+              (is (= (history/extract-document-state (legacy/open-show show)) (history/extract-document-state opened))
+                  "and opened as legacy-shows-test opens it")
+              (is (false? (get-in opened [:project :dirty?])))
+              (is (empty? (get-in opened [:history :undo-stack])))))))
+      (testing "one from before zones Z2: its hardware has no :rig"
+        (let [files (pre-z2-show-files)
+              read (persistent/read-project (zip-of! "pre-z2.zip" files))
+              opened (persistent/apply-loaded-project (domains/build-initial-state) read "old.zip")]
+          (is (= files read))
+          (is (= (history/extract-document-state (persistent/apply-loaded-project (domains/build-initial-state) files "old.zip"))
+                 (history/extract-document-state opened))
+              "opened as old-show-loads-clean-test opens it")
+          (is (= "Left (manual)" (get-in opened [:zone-groups :left :name])))
+          (is (false? (get-in opened [:project :dirty?])))))
+      (testing "content.edn alone, both grids empty, beside a thumbnail: an empty show, the rest as a new one has it"
+        (let [path (str (jar/write-jar! (io/file dir "empty.zip") {"content.edn" (pr-str empty-grids)
+                                                                    "thumbnail.png" png-bytes}))
+              read (persistent/read-project path)
+              here (test-state)
+              opened (persistent/apply-loaded-project here read path)]
+          (is (= {"content.edn" empty-grids} read))
+          (is (= {} (get-in opened [:chains :cue-chains])))
+          (is (= {} (get-in opened [:chains :effect-chains])))
+          (is (= 120.0 (get-in opened [:timing :bpm])) "test-state's 140 BPM was the old show's")
+          (is (= (get-in (domains/build-initial-state) [:grid :size]) (get-in opened [:grid :size])))
+          (is (identical? (:projectors here) (:projectors opened)) "this machine's rig stays")
+          (is (= path (get-in opened [:project :current-file])))
+          (is (false? (get-in opened [:project :dirty?])))))
+      (finally
+        (jar/delete-tree! dir)))))
+
+(deftest rejected-save-preserves-existing-archive-test
+  (let [^File dir (jar/temp-dir! "rejected-save")
+        path (str (io/file dir "A.zip"))
+        good (persistent/project-files (test-state))
+        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))]
+    (try
+      (is (persistent/write-project! path good))
+      (let [saved-bytes (file-bytes path)
+            saved (persistent/read-project path)
+            kept? (fn [label]
+                    (is (= saved-bytes (file-bytes path)) (str label ": A.zip's bytes as they were"))
+                    (is (= saved (persistent/read-project path)) (str label ": and its show"))
+                    (is (= #{"A.zip"} (names-in dir)) (str label ": no temporary file left")))]
+        (is (= good saved) "a save reads back as written")
+        (testing "a Java object in any member"
+          (doseq [[member at] [["project-metadata.edn" [:config :cue :on-enter]]
+                               ["hardware.edn" [:projectors :test-proj :handle]]
+                               ["content.edn" [:chains :effect-chains [0 0] :items 0 :params :amount]]]]
+            (is (false? (persistent/write-project! path (assoc-in newer (into [member] at) (ActionEvent.)))) member)
+            (kept? member)))
+        (testing "a member left out"
+          (is (false? (persistent/write-project! path (dissoc newer "hardware.edn"))))
+          (kept? "without hardware.edn"))
+        (testing "a writer that fails, having written half a file"
+          (with-redefs [ser/save-to-zip! (fn [zip-path _files & _]
+                                           (spit zip-path "PK half a zip")
+                                           (throw (IOException. "No space left on device")))]
+            (is (false? (persistent/write-project! path newer))))
+          (kept? "the write threw")
+          (with-redefs [ser/save-to-zip! (fn [zip-path _files & _]
+                                           (spit zip-path "PK half a zip")
+                                           false)]
+            (is (false? (persistent/write-project! path newer))))
+          (kept? "the write said it failed"))
+        (testing "a writer that says it wrote the show, but wrote another, readable one"
+          (let [save-to-zip! ser/save-to-zip!]
+            (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
+                                             (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
+              (is (false? (persistent/write-project! path newer)))))
+          (kept? "read back as another show"))
+        (testing "the move onto A.zip fails"
+          (let [moves (atom 0)]
+            (with-redefs-fn {#'persistent/publish-project! (fn [& _]
+                                                             (swap! moves inc)
+                                                             (throw (AtomicMoveNotSupportedException. "A.zip.tmp" "A.zip" "can't replace it in one step")))}
+              #(is (false? (persistent/write-project! path newer))))
+            (is (= 1 @moves) "written and read back: it got as far as the move"))
+          (kept? "the move failed"))
+        (testing "Save As to a new file, refused: there is still no file"
+          (let [b (str (io/file dir "B.zip"))]
+            (is (false? (persistent/write-project! b (assoc-in newer ["content.edn" :chains :cue-chains [0 0] :items 0 :params :size] (Object.)))))
+            (is (not (.exists (io/file b))))
+            (kept? "B.zip refused")))
+        (testing "a save that reads back replaces A.zip"
+          (is (persistent/write-project! path newer))
+          (is (= newer (persistent/read-project path)))
+          (is (= #{"A.zip"} (names-in dir)))))
+      (finally
+        (jar/delete-tree! dir)))))
+
+
+;; The default show (plans/2026-12-04-default-project.md)
+
+(deftest default-show-reads-from-the-classpath-test
+  (is (= "file" (.getProtocol ^java.net.URL (io/resource (str persistent/default-show-resource "content.edn"))))
+      "a checkout: resources/ is on the classpath (deps.edn :paths)")
+  (let [show (persistent/read-default-show)]
+    (is (= #{"content.edn" "project-metadata.edn" "hardware.edn"} (set (keys show))))
+    (is (= show @persistent/default-show))))
+
+(deftest default-show-reads-from-a-jar-test
+  (let [dir (jar/temp-dir! "default-show-jar")]
+    (try
+      (let [members (for [m (keys @persistent/default-show)
+                          :let [entry (str persistent/default-show-resource m)]]
+                      [entry (slurp (io/resource entry))])
+            file (jar/write-jar! (io/file dir "app.jar") (into {} members))]
+        ;; No parent: only the jar's entries can be found, not the checkout's
+        (with-open [loader (java.net.URLClassLoader. (into-array java.net.URL [(.toURL (.toURI file))]) nil)]
+          (let [url (.getResource loader (str persistent/default-show-resource "content.edn"))]
+            (is (= "jar" (.getProtocol url)) "found inside the jar")
+            (is (= @persistent/default-show
+                   (persistent/read-default-show #(.getResource loader ^String %)))
+                "the jar's show is the checkout's"))))
+      (finally (jar/delete-tree! dir)))))
+
+(deftest default-show-round-trips-test
+  (is (= @persistent/default-show
+         (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state))))
+      "resources/default-show/ isn't what this build writes for it: run (laser-show.default-show/export!) on it (dev/laser_show/default_show.clj)"))
+
+(deftest default-show-has-no-file-and-is-clean-test
+  (let [s (persistent/default-show-state (-> (domains/build-initial-state)
+                                             (assoc-in [:project :current-file] "/old.zip")))]
+    (is (nil? (get-in s [:project :current-file])) "Save asks where: the jar is never written")
+    (is (false? (get-in s [:project :dirty?])))
+    (is (empty? (get-in s [:history :undo-stack])))
+    (is (seq (get-in s [:chains :cue-chains])))))
+
+(deftest default-show-is-the-starter-test
+  (let [no-ids #(clojure.walk/postwalk (fn [x] (if (and (map? x) (uuid? (:id x))) (dissoc x :id) x)) %)
+        show (persistent/default-show-state (domains/build-initial-state))
+        fixture (starter/starter-state)]
+    (doseq [path [[:chains :cue-chains] [:chains :effect-chains] [:config :vibes] [:zone-groups]]]
+      (is (= (no-ids (get-in fixture path)) (no-ids (get-in show path))) (str path)))))
+
+(deftest unreadable-default-show-starts-empty-test
+  (is (nil? (persistent/read-default-show (constantly nil))) "no content.edn: nothing to open")
+  (is (nil? (persistent/read-default-show
+             #(when (= % (str persistent/default-show-resource "content.edn"))
+                (.toURL (.toURI (doto (File/createTempFile "content" ".edn") (spit "{:chains")))))))
+      "a member cut short")
+  (let [s (persistent/default-show-state (-> (domains/build-initial-state)
+                                             (assoc-in [:chains :cue-chains [0 0]] {:items []}))
+                                         nil)]
+    (is (= {} (get-in s [:chains :cue-chains])) "an empty show")
+    (is (false? (get-in s [:project :dirty?])))))
+
+(deftest new-keeps-the-rig-and-its-groups-test
+  (let [rigged (-> (domains/build-initial-state)
+                   (assoc-in [:projectors :p1] {:name "Left" :zone-groups [:mine]})
+                   (assoc-in [:zone-groups :mine] {:id :mine :name "Mine"}))
+        fresh (persistent/new-project-state rigged)]
+    (is (= (:projectors rigged) (:projectors fresh)) "the rig stays")
+    (is (= {:id :mine :name "Mine"} (get-in fresh [:zone-groups :mine])) "its lasers' groups come into the new show")))

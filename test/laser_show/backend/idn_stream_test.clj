@@ -104,15 +104,11 @@
 
 (deftest service-config-tags-test
   (testing "Default tags match ISP-DB25 compatibility (Section 3.4.10/3.4.11)"
-    ;; 7 descriptor tags for X(16-bit), Y(16-bit), R, G, B
-    ;; Plus TAG_NOP for sample padding (8 tags = 16 bytes = 4 words)
-    (let [expected-tags [stream/TAG_X stream/TAG_PRECISION
-                         stream/TAG_Y stream/TAG_PRECISION
-                         stream/TAG_COLOR_RED
-                         stream/TAG_COLOR_GREEN
-                         stream/TAG_COLOR_BLUE
-                         stream/TAG_NOP]]  ; NOP padding byte per Section 3.4.5
-      (is (= expected-tags stream/default-graphic-tags))))
+    ;; X and Y with 16-bit precision, red 638 nm, green 532 nm, blue 460 nm
+    ;; (Stream §3.4.5, §3.4.7, §3.4.10; IDNTAG_* in Wireshark's packet-idn.c),
+    ;; then NOP for the eighth octet (§3.4.5). Literal words, so a wrong
+    ;; constant can't pass by agreeing with itself (agent practices 07 §2)
+    (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/default-graphic-tags)))
 
   (testing "Tags are written correctly to packet"
     (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
@@ -123,10 +119,28 @@
       (.order read-buf ByteOrder/BIG_ENDIAN)
       (.position read-buf tags-offset)
 
-      (is (= stream/TAG_X (.getShort read-buf)) "First tag should be X")
-      (is (= stream/TAG_PRECISION (.getShort read-buf)) "Second tag should be PRECISION")
-      (is (= stream/TAG_Y (.getShort read-buf)) "Third tag should be Y")
-      (is (= stream/TAG_PRECISION (.getShort read-buf)) "Fourth tag should be PRECISION"))))
+      (is (= 0x4200 (.getShort read-buf)) "First tag should be X")
+      (is (= 0x4010 (.getShort read-buf)) "Second tag should be PRECISION")
+      (is (= 0x4210 (.getShort read-buf)) "Third tag should be Y")
+      (is (= 0x4010 (.getShort read-buf)) "Fourth tag should be PRECISION"))))
+
+(deftest tag-words-on-the-wire-test
+  (testing "every output config's tag array, as words on the wire (Stream §2.2: SCWC 32-bit words from octet 12)"
+    (doseq [[config words] [[output-config/default-config
+                             [0x4200 0x4010 0x4210 0x4010 0x527E 0x4010 0x5214 0x4010 0x51CC 0x4010]]
+                            [output-config/standard-config
+                             [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000]]
+                            [output-config/compact-config
+                             [0x4200 0x4210 0x527E 0x5214 0x51CC 0x4000]]
+                            [(output-config/make-config 16 8)
+                             [0x4200 0x4210 0x527E 0x4010 0x5214 0x4010 0x51CC 0x4010]]]]
+      (let [packet (stream/frame->packet-with-config (stream/create-packet-buffer)
+                                                     [(t/make-point 0 0 0 0 0) (t/make-point 0.5 0.5 1.0 1.0 1.0)]
+                                                     0 1000 33333 :output-config config)
+            scwc (get-byte packet 8)]
+        (is (= (count words) (* 2 scwc)) (output-config/config-name config))
+        (is (= words (mapv #(bit-and (get-short packet (+ 12 (* 2 %))) 0xFFFF) (range (* 2 scwc))))
+            (output-config/config-name config))))))
 
 
 ;; Frame Samples Data Chunk Tests (Section 6.2)
@@ -276,6 +290,26 @@
 
       (let [cfl (get-byte packet 9)]
         (is (bit-test cfl 1) "Close flag should be set")))))
+
+
+;; Sequel fragments (Section 2.1: on chunk types 0xC0-0xFF, CCLF marks the last fragment)
+
+
+(deftest parse-sequel-header-test
+  (testing "a sequel's CCLF bit says it is the last fragment, and no configuration is read from it"
+    (let [sequel (fn [cnl] (byte-array (map unchecked-byte [0x00 0x14 cnl 0xC0 0x00 0x00 0x10 0x01
+                                                             0x03 0x01 0x01 0x02 0x40 0x40 0xFF 0x00
+                                                             0x00 0x00 0x7F 0x7F])))]
+      (is (= {:has-config? false :last-fragment? true :chunk-type 0xC0 :timestamp 4097}
+             (select-keys (stream/packet-info (sequel 0xC0)) [:has-config? :last-fragment? :chunk-type :timestamp :config])))
+      (is (= {:has-config? false :last-fragment? false}
+             (select-keys (stream/packet-info (sequel 0x80)) [:has-config? :last-fragment? :config])))))
+  (testing "a whole chunk's CCLF bit still says a configuration follows"
+    (let [whole (stream/frame->packet-with-config (stream/create-packet-buffer)
+                                                  [(t/make-point 0 0 0 0 0) (t/make-point 0.5 0 1 1 1)]
+                                                  0 1000 33333)]
+      (is (= {:has-config? true :config {:scwc 5 :flags 0x01 :service-id 0 :service-mode 0x02}}
+             (select-keys (stream/packet-info whole) [:has-config? :last-fragment? :config]))))))
 
 
 ;; Timestamp Wrapping Tests (Section 2.1 - "Wraps must be taken care of on consumer side")
@@ -431,7 +465,7 @@
       (is (= 24 (stream/packet-size-without-config 2 config)) "2 points: 8 + 4 + 12 = 24"))))
 
 
-;; Frame duration from the scan rate (plans/2026-11-16-output-runtime/05 §7)
+;; Frame duration from the scan rate (plans/2026-11-16-output-runtime/05@aa01c324 §7)
 
 
 (deftest scan-duration-examples-test

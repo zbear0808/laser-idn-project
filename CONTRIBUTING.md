@@ -27,7 +27,7 @@ If you're new to Clojure, here are some helpful resources:
 
 ## Development Setup
 
-See [QUICKSTART.md](QUICKSTART.md) for project-specific setup instructions.
+See [QUICKSTART.md](QUICKSTART.md) for project-specific setup instructions. The code conventions, the lint and test commands, and the rules coding agents follow are in [AGENTS.md](AGENTS.md).
 
 ## Editor Setup
 

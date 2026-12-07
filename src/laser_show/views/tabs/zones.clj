@@ -20,9 +20,9 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.css.core :as css]
-            [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
+            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.group-matrix :as group-matrix]
             [laser-show.views.components.zone-chips :as zone-chips]
             [laser-show.views.components.zone-maps-panel :as zone-maps-panel]))
@@ -162,7 +162,8 @@
 
 (defn- laser-item
   "One laser of the group, in rig order: its place, its name, its mark, and
-   a box where a click changes something."
+   a box where a click changes something. A box shows what applies after a
+   refused click too (applied-value)."
   [{:keys [group laser]}]
   (let [{:keys [id position mark]} laser
         event (member-event group laser)]
@@ -189,14 +190,21 @@
                                  :style (str "-fx-font-size: 15; -fx-text-fill: "
                                              (if (#{:whole :left-half :right-half :member} mark) (:color group) "#808080") ";")}]
                          event (conj (if (= :all (:kind group))
-                                       {:fx/type :check-box
-                                        :selected (= :whole mark)
-                                        :on-selected-changed (fn [in-all?]
-                                                               (events/dispatch! {:event/type :projectors/set-exclude-from-all
-                                                                                  :projector-id id :exclude? (not in-all?)}))}
-                                       {:fx/type :check-box
-                                        :selected (= :member mark)
-                                        :on-selected-changed event})))}
+                                       ;; ticked: in All
+                                       {:fx/type applied-value/applied-control
+                                        :property :selected
+                                        :address [:all id]
+                                        :value (= :whole mark)
+                                        :on-change (fn [in-all?] {:event/type :projectors/set-exclude-from-all
+                                                                  :projector-id id :exclude? (not in-all?)})
+                                        :desc {:fx/type :check-box}}
+                                       ;; a click toggles it, once
+                                       {:fx/type applied-value/applied-control
+                                        :property :selected
+                                        :address [(:id group) id]
+                                        :value (= :member mark)
+                                        :on-change (fn [_] event)
+                                        :desc {:fx/type :check-box}})))}
       event (assoc :on-mouse-clicked event))))
 
 (defn- vp-item
@@ -211,7 +219,12 @@
      :padding 6
      :style "-fx-cursor: hand;"
      :on-mouse-clicked event
-     :children [{:fx/type :check-box :selected (:member? vp) :on-selected-changed event}
+     :children [{:fx/type applied-value/applied-control
+                 :property :selected
+                 :address [(:id group) (:id vp)]
+                 :value (:member? vp)
+                 :on-change (fn [_] event)
+                 :desc {:fx/type :check-box}}
                 {:fx/type :label :text (:name vp) :style-class ["label-bold"]}]}))
 
 (defn- members-panel
@@ -286,25 +299,35 @@
 
 
 (defn cue-usage-text
-  "\"Used by 3 cues\", \"Used by 1 cue\" or \"Used by no cues\"."
-  [n]
-  (case (long n)
-    0 "Used by no cues"
-    1 "Used by 1 cue"
-    (str "Used by " n " cues")))
+  "\"Used by 3 cues\", \"Used by 1 cue\" or \"Used by no cues\"; with
+   shows, \"Used by 3 cues and 1 show\" or \"Used by 2 shows\"."
+  ([n] (cue-usage-text n 0))
+  ([n shows]
+   (let [n (long n) shows (long shows)
+         cues (case n 1 "1 cue" (str n " cues"))
+         shows-text (if (= 1 shows) "1 show" (str shows " shows"))]
+     (cond
+       (and (zero? n) (zero? shows)) "Used by no cues"
+       (zero? shows) (str "Used by " cues)
+       (zero? n) (str "Used by " shows-text)
+       :else (str "Used by " cues " and " shows-text)))))
 
 (defn usage-text
   "A group's details line (zones plan Z4, 06 §7.5, §8.7): \"Used by 3
    cues\", \"Used by 3 cues · 9 more through Zone A\", \"Used by 9 cues
-   through Zones A, C\", \"Used by no cues\"; usage is subs/ref-usage."
-  [{:keys [direct through zones]}]
+   through Zones Beams, C\" (a zone by its name, names: routing.targets/names,
+   zones revisions ZV3), \"Used by no cues\", \"Used by 3 cues and 1 show\";
+   usage is subs/ref-usage, whose :shows says how many are shows."
+  [names {:keys [direct through zones shows]}]
   (let [direct (long (or direct 0))
         through (long (or through 0))
-        via (str (if (next zones) "Zones " "Zone ") (str/join ", " (map targets/zone-letter zones)))]
+        direct-shows (long (or (:direct shows) 0))
+        through-shows (long (or (:through shows) 0))
+        via (str (if (next zones) "Zones " "Zone ") (str/join ", " (map #(targets/zone-name names %) zones)))]
     (cond
-      (zero? through) (cue-usage-text direct)
-      (zero? direct) (str (cue-usage-text through) " through " via)
-      :else (str (cue-usage-text direct) " · " through " more through " via))))
+      (zero? through) (cue-usage-text (- direct direct-shows) direct-shows)
+      (zero? direct) (str (cue-usage-text (- through through-shows) through-shows) " through " via)
+      :else (str (cue-usage-text (- direct direct-shows) direct-shows) " · " through " more through " via))))
 
 (def ^:private kind-texts
   {:all "built in" :auto "automatic" :laser "one laser" :custom "your group"})
@@ -336,7 +359,7 @@
                   {:fx/type :separator}
                   {:fx/type :label
                    :id "zone-group-cue-usage"
-                   :text (usage-text usage)
+                   :text (usage-text (fx/sub-ctx context subs/names-ctx) usage)
                    :style-class ["label-secondary"]}
                   {:fx/type :region :v-box/vgrow :always}
                   (if (= :custom (:kind group))

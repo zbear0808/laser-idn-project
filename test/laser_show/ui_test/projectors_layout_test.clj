@@ -1,14 +1,16 @@
 (ns laser-show.ui-test.projectors-layout-test
   "The Projectors tab's layout (plans/2026-11-19-zones/13): at 1200 × 800 a
    selected laser's settings, test pattern and safety zone show without
-   scrolling; each inspector column scrolls on its own; the divider between
-   the rig strip and the inspector stays where it is dragged, for the
-   session."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+   scrolling; with no laser selected the rig strip shows all its rows; each
+   inspector column scrolls on its own; the divider between the rig strip
+   and the inspector stays where it is dragged, for the session."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.keys :as keys])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Labeled ScrollPane]
            [javafx.scene.input KeyCode]
@@ -43,6 +45,21 @@
   (ui/wait-for! #(ui/on-fx-thread (fn [] (let [scene (.getScene (ui/main-window))]
                                            (and (== w (.getWidth scene)) (== h (.getHeight scene)))))))
   (ui/sync-fx!))
+
+(deftest editor-key-claims-follow-focus-on-the-projectors-tab-test
+  (let [robot (ui/robot)
+        candidates [:left :right :up :down :delete :back_space :escape :space :c]]
+    (with-lasers!)
+    (ui/click! robot "#projectors-tab")
+    (doseq [[selector expected] [["#rig-card-enable-a" #{:left :right}]
+                                 ["#list-editor-projector-effects-a #chain-new-group" #{:delete :escape}]
+                                 ["#rig-strip-scroll" #{}]
+                                 ["#safety-canvas" #{}]]]
+      (ui/focus! robot selector)
+      (is (= expected
+             (ui/on-fx-thread #(let [owner (.getFocusOwner (.getScene (ui/main-window)))]
+                                 (into #{} (filter (partial keys/claims? owner)) candidates))))
+          selector))))
 
 (defn- eventually
   "Wait up to 2 s for pred, then go on either way: the assertions after it
@@ -94,7 +111,7 @@
    "#projector-calibration-button" "#projector-identify-button" "#projector-add-effect-menu" "#projector-remove-button"
    "#safety-canvas" "#safety-limit-x0" "#safety-blocked-0-x0" "#safety-add-blocked-button" "#safety-reset-button"])
 
-(deftest setting-up-a-laser-needs-no-scrolling-test
+(deftest ^:os-specific setting-up-a-laser-needs-no-scrolling-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -111,7 +128,7 @@
                                            "#rig-cell-all-a" "#rig-cell-auto-left-b"])]
         (is (shown? selector) selector)))))
 
-(deftest fit-guard-shows-whole-test
+(deftest ^:os-specific fit-guard-shows-whole-test
   (testing "FIT GUARD's boxes, \"never below\" and % show whole, not cut to …"
     (with-lasers!)
     (ui/click! (ui/robot) "#projectors-tab")
@@ -139,7 +156,7 @@
                                                    :b-curve-points [[0.0 0.0] [1.0 1.0]]}}])
                               (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})))))
 
-(deftest each-column-scrolls-on-its-own-test
+(deftest ^:os-specific each-column-scrolls-on-its-own-test
   (let [robot (ui/robot)
         top #(second (ui/scene-bounds (ui/query %)))
         scrolled? (fn [selector] (ui/on-fx-thread #(let [^ScrollPane pane (ui/query selector)]
@@ -165,7 +182,7 @@
 
 (defn- near? [a b] (< (Math/abs (- (double a) (double b))) 2.0))
 
-(deftest a-card-that-grows-is-never-cut-test
+(deftest ^:os-specific a-card-that-grows-is-never-cut-test
   (testing "a status that wraps to three lines and a driver's line make a card taller: the strip follows it, and goes back"
     (with-lasers!)
     (ui/click! (ui/robot) "#projectors-tab")
@@ -191,7 +208,37 @@
       (eventually #(near? before (height "#rig-strip-scroll")))
       (is (near? before (height "#rig-strip-scroll")) "the inspector gets its room back"))))
 
-(deftest dragged-divider-stays-for-the-session-test
+(deftest ^:os-specific strip-shows-its-rows-while-no-laser-is-selected-test
+  ;; Improvement review 01 #6: with no card selected the inspector is one
+  ;; line, yet the strip kept the room a selected laser's safety zone takes,
+  ;; and at 1000 × 860 its rows stopped at Left
+  (let [robot (ui/robot)
+        row-selectors #(ui/on-fx-thread
+                        (fn [] (into [] (keep (fn [^Node n]
+                                                (when-let [id (.getId n)]
+                                                  (when (str/starts-with? id "rig-row-") (str "#" id)))))
+                                     (.getChildrenUnmodifiable ^Parent (ui/query "#rig-strip")))))]
+    (events/write-state! #(assoc % :projectors {:a (laser 1 :name "Laser A")
+                                                :b (laser 2 :name "Laser B")
+                                                :c (laser 3 :name "Laser C")}))
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(some? (ui/query "#rig-row-all")))
+    (at-window-size! 1000 860)
+    (let [strip (conj (row-selectors) "#rig-add-group-button")]
+      (testing "no laser selected: the strip shows every row, and + Group"
+        (is (< 4 (count strip)) (pr-str strip))
+        (eventually #(every? shown? strip))
+        (doseq [selector strip]
+          (is (shown? selector) selector)))
+      (testing "a card clicked: its settings and its safety zone get their room again"
+        (ui/click! robot "#rig-card-a")
+        (ui/wait-for! #(= "CONFIGURE: Laser A" (ui/node-text "#projector-config-title")))
+        (let [setting-up ["#rig-card-a" "#projector-config-title" "#safety-canvas" "#safety-add-blocked-button"]]
+          (eventually #(every? shown? setting-up))
+          (doseq [selector setting-up]
+            (is (shown? selector) selector)))))))
+
+(deftest ^:os-specific dragged-divider-stays-for-the-session-test
   (let [robot (ui/robot)
         divider #(ui/query "#projectors-split > .split-pane-divider")
         stored #(get-in (app-state) [:rig-ui :divider])]
@@ -223,7 +270,7 @@
           (eventually #(near? dragged (height "#rig-strip-scroll")))
           (is (near? dragged (height "#rig-strip-scroll"))))))))
 
-(deftest projector-chain-delete-after-focus-moves-to-its-copy-button-test
+(deftest ^:os-specific projector-chain-delete-after-focus-moves-to-its-copy-button-test
   ;; Keyboard plan 03 §7: in the main window a list button with the focus
   ;; let Delete fall through to Edit > Clear Cell, which does nothing here,
   ;; and the list ignored it. The Copy button gets the focus without a click,

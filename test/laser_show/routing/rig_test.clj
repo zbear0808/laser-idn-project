@@ -119,7 +119,7 @@
     (is (= {:auto/left [(w 1)] :auto/right [(w 3)] :auto/center [(w 1) (w 3)] :auto/odd [(w 1)] :auto/even [(w 3)]}
            (select-keys groups five))
         "the others fold without it (D-33)")
-    (is (= [(w 2)] (:auto.laser/p2 groups)) "it keeps its own group")
+    (is (= [(w 2)] (get groups :auto.laser/p2)) "it keeps its own group")
     (is (= [(w 1) (w 3)] (:all (rig/ref-entries (rig/rig-inputs state)))))
     (is (= [:auto.laser/p2] (rig/refs-for state :p2)))
     (is (= [:graphics :auto.laser/p2]
@@ -191,6 +191,19 @@
     (testing "an equal state that isn't identical computes the same refs"
       (is (= refs (rig/refs-for (update state :projectors #(into {} %)) :p1))))))
 
+(deftest each-laser-lanes-are-cached-by-identity-test
+  (let [state (rig-state 3)
+        lanes (rig/each-laser-lanes state)]
+    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] lanes))
+    (is (identical? lanes (rig/each-laser-lanes (assoc state :chains {:cue-chains {}} :zone-groups {:front {}})))
+        "nothing but the projectors and [:rig] counts")
+    (is (identical? lanes (:lanes (rig/rig-map state {:id :map/each-laser :lanes [] :each-laser? true}))))
+    (testing "a reorder or a laser turned off gives the new lanes"
+      (is (= [:auto.laser/p2 :auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:rig :order] [:p2 :p1 :p3]))))
+      (is (= [:auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:projectors :p2 :enabled?] false)))))
+    (is (= {:lanes [:auto/left]} (rig/rig-map state {:lanes [:auto/left]})) "any other map as it is")
+    (is (nil? (rig/rig-map state nil)))))
+
 (deftest refs-for-disabled-is-nil-test
   (let [state (rig-state 2 :disabled #{2})]
     (is (nil? (rig/refs-for state :p2)) "a laser that is off draws nothing")
@@ -251,6 +264,37 @@
   (is (= :projector-10-0-0-5-1-3 (rig/unique-projector-id {:projector-10-0-0-5-1 {} :projector-10-0-0-5-1-2 {}}
                                                           "10.0.0.5" 1))))
 
+(deftest projector-ids-read-back-for-any-host-test
+  ;; Follow-up B2: an IPv6 host's colons made a keyword the EDN reader can't
+  ;; read, so a show or rig file with that projector couldn't be read back
+  (testing "IPv4 hosts and names keep the ids they had"
+    (is (= [:projector-10-0-0-5-1 :projector-192-168-1-100-0 :projector-a-1-2]
+           [(rig/projector-id "10.0.0.5" 1) (rig/projector-id "192.168.1.100" nil) (rig/projector-id "a-1" 2)])))
+  (testing "every other character of a host is made -"
+    (is (= [:projector-fe80--1-0 :projector-2001-db8--5-2 :projector-fe80--1-en0-1 :projector-FE80-0-0-0-1-2-3-4-0]
+           [(rig/projector-id "fe80::1" nil) (rig/projector-id "2001:db8::5" 2) (rig/projector-id "fe80::1%en0" 1)
+            (rig/projector-id "FE80:0:0:0:1:2:3:4" 0)])))
+  (testing "they read back, the old ones didn't"
+    (doseq [host ["fe80::1" "2001:db8::5" "fe80::1%en0" "10.0.0.5" "laser one"]]
+      (is (rig/readable-id? (rig/projector-id host 0)) host))
+    (is (not (rig/readable-id? (keyword "projector-fe80::1-0"))))
+    (is (not (rig/readable-id? (keyword "projector-laser one-0"))) "it reads back as :projector-laser"))
+  (testing "made unique as before"
+    (is (= :projector-fe80--1-0-2 (rig/unique-projector-id #{:projector-fe80--1-0} "fe80::1" 0)))))
+
+(deftest readable-renames-test
+  (is (= {} (rig/readable-renames {:projector-10-0-0-5-1 {} :p1 {}})) "every id reads back: nothing to rename")
+  (is (= {(keyword "projector-fe80::1-0") :projector-fe80--1-0
+          (keyword "projector-2001:db8::5-2") :projector-2001-db8--5-2}
+         (rig/readable-renames {(keyword "projector-fe80::1-0") {} (keyword "projector-2001:db8::5-2") {} :p1 {}}))
+      "each as projector-id makes its id now")
+  (is (= {(keyword "projector-fe80::1-0") :projector-fe80--1-0-2}
+         (rig/readable-renames {(keyword "projector-fe80::1-0") {} :projector-fe80--1-0 {}}))
+      "never another projector's id")
+  (is (= {(keyword "projector-fe80::1-0") :projector-fe80--1-0 (keyword "projector-fe80;;1-0") :projector-fe80--1-0-2}
+         (rig/readable-renames #{(keyword "projector-fe80::1-0") (keyword "projector-fe80;;1-0")}))
+      "nor one another's"))
+
 (deftest match-discovered-test
   (testing "a move: the same unit and output at a new address"
     (let [projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1
@@ -309,6 +353,23 @@
       (is (= {:projector-10-0-0-5-1 [:unit unit-l 1] :projector-10-0-0-6-1 [:host "10.0.0.6" 1]}
              (rig/settled-ids (assoc-in projectors [:projector-10-0-0-6-1 :enabled?] false)))
           "neither on: the smaller id keeps it"))))
+
+(deftest match-discovered-ipv6-test
+  ;; Follow-up B2
+  (testing "a new laser at an IPv6 address gets an id that reads back"
+    (let [{:keys [new]} (rig/match-discovered {} [(device "fe80::1" unit-l 1) (device "2001:db8::5" nil 0)])]
+      (is (= [:projector-fe80--1-1 :projector-2001-db8--5-0] (mapv :id new)))
+      (is (every? rig/readable-id? (map :id new)))))
+  (testing "a known unit that moves to another IPv6 address keeps its projector"
+    (let [projectors {:projector-fe80--1-1 {:name "Laser L" :host "fe80::1" :service-id 1 :stable-id [:unit unit-l 1]}}]
+      (is (= {:moves {:projector-fe80--1-1 {:host "fe80::2" :port 7255}} :upgrades {} :new []
+              :notices ["Laser L moved to fe80::2 (same unit)."]}
+             (rig/match-discovered projectors [(device "fe80::2" unit-l 1)])))))
+  (testing "one known by its IPv6 address is found there, whatever its id"
+    (let [old (keyword "projector-fe80::1-0")]
+      (is (= {:moves {} :upgrades {} :new [] :notices []}
+             (rig/match-discovered {old {:name "Laser L" :host "fe80::1" :stable-id [:host "fe80::1" 0]}}
+                                   [(device "fe80::1" nil)]))))))
 
 (defn- driver-device [driver key & outputs]
   {:driver driver :device-key key :name (str "Nova " key)
@@ -502,6 +563,47 @@
     (is (close-fits? {:L [-0.2 0.0 0.5] :R [0.2 0.0 0.5]} (get-in outputs [:p1 :regions])) "from its safety limit")
     (is (close-fits? {:L [-0.25 0.0 0.75] :R [0.25 0.0 0.75]} (get-in outputs [:p3 :regions])) "the whole range without one")))
 
+(deftest routing-scan-rate-keeps-to-the-drivers-range-test
+  (testing "04 #3: each laser's scan rate lowered to its driver's maximum ([:backend :output :drivers]), as its engine's is; one under its minimum stays (decision 32)"
+    (let [drivers {:idn {:capabilities {:scan-rate {:min 1000 :max 100000 :default 25000}}}
+                   :test/slow {:capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}}
+                   :test/fast {:capabilities {:scan-rate {:min 30000 :max 40000 :default 35000}}}}
+          state (-> (rig-state 5)
+                    (update-in [:projectors :p1] assoc :driver :test/slow :scan-rate 60000)
+                    (update-in [:projectors :p2] assoc :driver :test/slow :scan-rate 10)
+                    (update-in [:projectors :p3] assoc :driver :test/fast)
+                    (assoc-in [:projectors :p4 :scan-rate] 60000)
+                    (update-in [:projectors :p5] assoc :driver :acme/nova :scan-rate 200000)
+                    (assoc-in [:backend :output :drivers] drivers))
+          rates #(mapv (fn [id] (get-in (routing-of %) [:outputs id :scan-rate])) [:p1 :p2 :p3 :p4 :p5])]
+      (is (= [30000 1000 25000 60000 100000] (rates state))
+          "P4's 60,000 at its driver's 30,000; 10 at the core's 1,000; none at 25,000, which stays under the fast driver's minimum of 30,000 (decision 32); IDN's 60,000 as it is; a driver that isn't installed, the core's 1,000-100,000")
+      (is (= 20000 (nth (rates (assoc-in state [:projectors :p3 :scan-rate] 20000)) 2))
+          "decision 32: a rate stored under the driver's minimum runs as it is")
+      (is (= [60000 1000 25000 60000 100000] (rates (update state :backend dissoc :output)))
+          "with no descriptors in state, the core's range only")
+      (testing "cached-routing follows the descriptors"
+        (let [[cache r] (rig/cached-routing nil (rig/routing-inputs state nil))
+              raised (assoc-in state [:backend :output :drivers :test/slow :capabilities :scan-rate :max] 50000)
+              [_ r'] (rig/cached-routing cache (rig/routing-inputs raised nil))]
+          (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs state nil)))) "the same ones: the same routing")
+          (is (= 50000 (get-in r' [:outputs :p1 :scan-rate])) "new ones: worked out again")))
+      (testing "review fix 1: a maximum outside the core's stays inside 1,000-100,000, as the engine does; a bound that isn't finite counts for nothing, and never stops the routing"
+        (let [odd {:test/high {:capabilities {:scan-rate {:min 120000 :max 200000}}}
+                   :test/low {:capabilities {:scan-rate {:min 100 :max 500}}}
+                   :test/inf {:capabilities {:scan-rate {:min ##Inf :max 1e30}}}
+                   :test/nan {:capabilities {:scan-rate {:min ##NaN :max ##NaN}}}
+                   :test/list {:capabilities {:scan-rate '(1000 30000 5)}}}
+              state (-> (rig-state 5)
+                        (update-in [:projectors :p1] assoc :driver :test/high :scan-rate 60000)
+                        (update-in [:projectors :p2] assoc :driver :test/low :scan-rate 60000)
+                        (update-in [:projectors :p3] assoc :driver :test/inf :scan-rate 60000)
+                        (update-in [:projectors :p4] assoc :driver :test/nan :scan-rate 60000)
+                        (update-in [:projectors :p5] assoc :driver :test/list :scan-rate 60000)
+                        (assoc-in [:backend :output :drivers] odd))]
+          (is (= [60000 1000 60000 60000 60000] (mapv #(get-in (routing-of state) [:outputs % :scan-rate]) [:p1 :p2 :p3 :p4 :p5]))
+              "120,000-200,000: 60,000 as it is, its minimum counting for nothing (decision 32); 100-500 at the core's 1,000; an infinite minimum and a NaN range left out, and a maximum of 1e30 lowers nothing; a range that isn't a map (a list of odd length) counts for nothing"))))))
+
 (defn- decimate [fps] {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps fps}})
 
 (deftest outputs-carry-each-lasers-decimate-budget-test
@@ -653,14 +755,24 @@
       (is (= (rig/resolve-ref r :all) (rig/resolve-ref r zone)) (name zone)))
     (is (= [(w 1) (w 2)] (rig/resolve-ref r :zone/a)) "All: the lasers that aren't excluded")))
 
-(deftest wrapped-zones-share-a-lane-test
+(deftest zones-past-the-lanes-reach-nothing-test
   (let [r (zone-routing (rig-state 2) :map/left-right)]
-    (is (= (rig/resolve-ref r :zone/a) (rig/resolve-ref r :zone/c) (rig/resolve-ref r :zone/e) [(w 1)]) "A, C, E: Left")
-    (is (= (rig/resolve-ref r :zone/b) (rig/resolve-ref r :zone/d) [(w 2)]) "B, D: Right")
-    (testing "one laser: the zones take its halves"
+    (is (= [(w 1)] (rig/resolve-ref r :zone/a)) "A: Left")
+    (is (= [(w 2)] (rig/resolve-ref r :zone/b)) "B: Right")
+    (is (= [] (rig/resolve-ref r :zone/c) (rig/resolve-ref r :zone/d) (rig/resolve-ref r :zone/e))
+        "C, D, E past the two lanes: nothing (Q-Z1 C)")
+    (testing "one laser: A and B take its halves, the rest nothing"
       (let [one (zone-routing (rig-state 1) :map/left-right)]
-        (is (= [[:p1 :L nil]] (rig/resolve-ref one :zone/a) (rig/resolve-ref one :zone/c)))
-        (is (= [[:p1 :R nil]] (rig/resolve-ref one :zone/b)))))))
+        (is (= [[:p1 :L nil]] (rig/resolve-ref one :zone/a)))
+        (is (= [[:p1 :R nil]] (rig/resolve-ref one :zone/b)))
+        (is (= [] (rig/resolve-ref one :zone/c)))))
+    (testing "the routing carries the map's Past the lanes"
+      (let [state (assoc (rig-state 2) :zone-maps {:map/custom-1 {:name "Rest on All" :lanes [:auto/left] :past-lanes :all}})
+            r (zone-routing state :map/custom-1)]
+        (is (= :all (:past-lanes r)))
+        (is (= [(w 1) (w 2)] (rig/resolve-ref r :zone/b) (rig/resolve-ref r :zone/q)))
+        (is (nil? (:past-lanes (zone-routing (rig-state 2) :map/left-right))) "Left / Right has none")
+        (is (= :all (:past-lanes (zone-routing (rig-state 2) :map/unison))) "Unison's is All")))))
 
 (deftest resolve-ref-callers-see-zones-test
   (let [state (rig-state 2)
@@ -674,3 +786,57 @@
       (let [heavy (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))
             warned (compose/cue-warnings [{:cell [0 0] :zone-frames {:zone/b heavy}}] (zone-routing state :map/left-right))]
         (is (= :p2 (get-in warned [[0 0] :projector])) "B is on the right laser")))))
+
+(def ^:private odd-map
+  "A map of one's own with every way a zone can go: A on Left (a lane), B
+   on a lane that is nil, C on a lane that is a zone (both nowhere), D on
+   Graphics, E overridden to Right, G overridden to a zone (nowhere), and
+   the rest past the lanes, to Odd."
+  {:name "Odd one" :lanes [:auto/left nil :zone/a :graphics]
+   :overrides {:zone/e :auto/right :zone/g :zone/b} :past-lanes :auto/odd})
+
+(defn- with-groups [state]
+  (-> state
+      (assoc-in [:projectors :p1 :zone-groups] [:graphics])
+      (assoc-in [:projectors :p4 :zone-groups] [:graphics :crowd])
+      (assoc :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}})))
+
+(deftest resolve-ref-for-is-resolve-ref-for-one-laser-test
+  (testing "every ref, zone (A-Z, AA-AD) and laser of several rigs and maps: :by-laser gives what filtering every entry gave (plans/2026-12-04-frame-copying)"
+    (doseq [[what state map-id] [["three, the middle split" (rig-state 3) :map/left-right]
+                                 ["three, the middle in both" (rig-state 3 :middle :both) :map/odd-even]
+                                 ["one laser, its halves" (rig-state 1) :map/left-right]
+                                 ["four, one excluded, one off, Unison (AA-AD past its lanes)" (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison]
+                                 ["five, groups, Each laser" (with-groups (rig-state 5)) :map/each-laser]
+                                 ["one laser, Each laser (its halves)" (rig-state 1) :map/each-laser]
+                                 ["four, one excluded, one off, Each laser" (rig-state 4 :excluded #{2} :disabled #{4}) :map/each-laser]
+                                 ["five, groups, a map with an override, a nil lane and a zone for a lane"
+                                  (assoc (with-groups (rig-state 5)) :zone-maps {:map/custom-9 odd-map}) :map/custom-9]]
+            :let [r (rig/routing (rig/routing-inputs state map-id))
+                  zones (concat (map #(keyword "zone" (str (char (+ 97 %)))) (range 26))
+                                (map #(keyword "zone" (str "a" (char (+ 97 %)))) (range 4)))
+                  refs (concat (keys (:refs r)) zones [:nobody])]]
+      (testing what
+        (is (contains? r :by-laser))
+        (doseq [ref refs
+                p (concat (keys (:outputs r)) [:p99])]
+          (is (= (filterv #(= p (nth % 0)) (rig/resolve-ref r ref)) (rig/resolve-ref-for r ref p)) (pr-str ref p))))))
+  (testing "the paths those reach"
+    (let [r (rig/routing (rig/routing-inputs (assoc (with-groups (rig-state 5)) :zone-maps {:map/custom-9 odd-map}) :map/custom-9))
+          unison (rig/routing (rig/routing-inputs (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison))
+          each-one (rig/routing (rig/routing-inputs (rig-state 1) :map/each-laser))]
+      (is (= [(w 1)] (rig/resolve-ref-for r :zone/a :p1)) "a lane")
+      (is (= [] (rig/resolve-ref-for r :zone/b :p1) (rig/resolve-ref-for r :zone/c :p1) (rig/resolve-ref-for r :zone/g :p1))
+          "a nil lane, a zone for a lane, an override to a zone: nowhere")
+      (is (= [(w 1)] (rig/resolve-ref-for r :zone/d :p1)) "Graphics")
+      (is (= [(w 5)] (rig/resolve-ref-for r :zone/e :p5)) "an override, to Right")
+      (is (= [(w 3)] (rig/resolve-ref-for r :zone/f :p3) (rig/resolve-ref-for r :zone/zz :p3)) "past the lanes, to Odd")
+      (is (= [(w 3)] (rig/resolve-ref-for unison :zone/ad :p3)) "Unison past its lane: All")
+      (is (= [[:p1 :L nil]] (rig/resolve-ref-for each-one :zone/a :p1)) "Each laser on one laser: its left half")
+      (is (= [[:p1 :R nil]] (rig/resolve-ref-for each-one :zone/b :p1)) "and its right")))
+  (testing "a routing made by hand, with no :by-laser: its entries filtered"
+    (let [hand {:refs {:all [(w 1) (w 2)] :graphics [[:p2 :L nil] (w 3)]} :lanes [:graphics] :overrides {}}]
+      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :graphics :p2)))
+      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :zone/a :p2)) "a zone through its lane")
+      (is (= [] (rig/resolve-ref-for hand :zone/b :p2)) "past the lanes: nowhere")
+      (is (= [] (rig/resolve-ref-for hand :nobody :p1))))))

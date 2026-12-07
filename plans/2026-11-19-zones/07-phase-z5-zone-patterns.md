@@ -1,5 +1,7 @@
 # Phase Z5: zone patterns on cues and effect cells, the Map cycle, pattern pads
 
+**Revised by** `plans/2026-12-03-zones-revisions.md` (2026-12-03: zones past a map's lanes go nowhere, Q-Z1 C; a target naming both halves of a laser draws in each, Q-Z2 B; zones read by their names, Q-Z6 B; the Each laser map). Where this doc and that plan differ, the plan is what's built.
+
 **Written:** 2026-11-19   **Written for commit:** `f178f56` (`master`; first written at `739bd74`, then re-verified here: `src/` is as vibe Phase 5 left it in `9f5d78a`, after vibe Phase 4b (`f5a4f84`), 4a (`6715fb4`) and UX Phase 3 (`b9b9d55`), and `test/` as `43fa00d` left it; every line below is at that source). Z2–Z4 edit several of these files first, so **re-check every path and line at HEAD before starting.**
 **Status:** **Done in code, on `master`** (`1d3d3b8`..`376d5f6`, 2026-11-20; as built in §13). Still owed: the checks on a real projector.   **Needs:** Z4 (`06`), and through it Z3's routing and "each picture once" (`05`) and Z2's rig (`04`). Vibe Phase 8a has **not** landed (`routing/` holds only `zone_effects.clj` at `f178f56`), so Z5 builds the stage Phase 8 designed, over refs. If 8a lands first, Z5 extends it instead (§3). Vibe **Phase 4 has landed** (4a `6715fb4`, 4b `f5a4f84`): pulses, Restart on, the Envelope, Step and Energy modulators, and tap reactions with `listens-to`. So patterns step on its pulses from the start (§4.2), and the names below are as built (`plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md` (in git history at `8b4b7d7`) §10–11). Vibe **Phase 5 has landed** too (`9f5d78a`): its Fader modulator can drive a pattern's rate, offset or style (§8.3), and a new project's Master cell is a point effect, outside the zone stage (§7.2). V10 is answered A (2026-11-20; `11-vibe-phase8-zone-effects.md` §11), as this doc plans.
 **Implements spec** (`01-model-and-routing-spec.md`): §4 (the Map cycle in the effective map, and its pause: S-2), §5 (the order within a tick: S-3), §6.1 (pattern copies: S-1), §6.2 a, §9 (pattern-pad switches), invariants 1, 3, 4, 8 and 10. S-1 to S-3 started in this doc and are now in the spec. Overview §6 (vibe Phase 8), and D-4, D-5, D-11, D-16, D-19, D-25, D-26.   **Size:** ~4.5 d
@@ -204,7 +206,7 @@ No handler reads the clock: `:show-clock/read` hands it the beats (Z4's SQ-3). T
                                 │   Chase       across every laser      │
                                 │   Ping-pong   across every laser      │
                                 │   Random      across every laser      │
-                                │   Shift       A → B → C → D           │
+                                │   Shift       A → B                   │
                                 │   Swap        A ⇄ B (what's in them)  │
                                 │ ───────────────────────────────────── │
                                 │   Edit pattern…                       │
@@ -373,7 +375,7 @@ So Phase 8's invariant 1 becomes: *a remap changes no point and no colour. It mo
 
 ### 8.5 Folding onto the rig
 
-The cue draws only its All picture P. Lanes wrap (D-25), the middle laser splits (spec §3), and each place set is one key (§8.4).
+The cue draws only its All picture P. A zone past the lanes goes nowhere (Q-Z1 C; Z5 built them wrapping, D-25), the middle laser splits (spec §3), and each place set is one key (§8.4).
 
 **Alternate over A–D** (A C on even steps, B D on odd ones):
 
@@ -385,7 +387,7 @@ The cue draws only its All picture P. Lanes wrap (D-25), the middle laser splits
 | 4 | p1, p2 | p3, p4 | p1, p3 | p2, p4 | all four |
 | 5 | p1, p2, p3's left half | p3's right half, p4, p5 | p1, p3, p5 | p2, p4 | all five |
 
-**Chase over A–D** lights A, B, C, D in turn. Under Left / Right that's Left, Right, Left, Right, and under Odd / Even it's Odd, Even, Odd, Even: per laser, the Alternate table again, with steps 0 and 2 as "even" and 1 and 3 as "odd". Under Unison every laser draws P on every step.
+**Chase over A–D** lights A, B, C, D in turn. Under Left / Right that's Left, Right, dark, dark (C and D go nowhere, zones revisions §7.2), and under Odd / Even it's Odd, Even, dark, dark: per laser, the Alternate table again for steps 0 ("even") and 1 ("odd"). Under Unison every laser draws P on every step.
 
 **Chase across Every laser** (`:lane/lasers`) doesn't use zones, so the map doesn't matter:
 
@@ -463,7 +465,7 @@ The pattern window shows the same warnings, without the vibe's name (`zone-patte
 
 1. **A remap changes no point and no colour** (§8.4). Every point out belongs to an input frame that wasn't hidden, or is a join's jump point.
 2. **No pattern, no change.** With no pattern on the cue, none in an active cell and no Map cycle, `generate-frames-by-zone` returns what it returned before Z5, and the stage returns the same map object (Phase 8 invariant 2, spec invariant 3).
-3. **Each picture once.** After the stage, no frame object is under two keys unless it already was, and no join holds one object twice. So a laser draws a copy once (spec invariant 4).
+3. **Each picture once.** After the stage, no frame object is under two keys unless it already was, and no join holds one object twice. So a laser draws a copy once in each region it reaches (spec invariant 4): on both halves of one laser, once in each (Q-Z2 B, zones revisions ZV1).
 4. **Cuts only.** Keys change only at step boundaries. No point is ever between two zones.
 5. **Deterministic.** The same frames, params, `t`, counts and routing give the same output, whatever the order of the keys in the map.
 6. **Order:** the cue's patterns, then the cells' in reading order, then the point effects. Spec invariant 8 holds: there is one render per cue per tick, and neither the stage nor the cycle renders.
@@ -496,7 +498,7 @@ Fixtures: the cues and setup of `test/laser_show/routing/zone_routing_integratio
 - `laser-show.state.persistent-test`: `cue-patterns-survive-save-and-load-test`, `pattern-pads-are-not-saved-test`, `session-reset-clears-pads-and-pause-test`. `laser-show.state.history-test`: `pattern-switch-is-not-undoable-test`.
 - `laser-show.vibes.library-test` (`with-projector`, `:48-50`): `audience-fx-test` (§8.8's table), `cue-pattern-reach-is-audience-test`, `lint-zone-pattern-rows-test`, and beside Phase 4b's `lint-effects-only-role-is-info-test` (`:315`) and `lint-reaction-on-an-unbound-role-test` (`:346`), `lint-counts-a-pattern-on-hit-test`. `laser-show.vibes.engine-test`: `audience-pattern-cell-is-not-switched-on-test`, `allowed-audience-cell-switches-on-test`, `refused-cell-is-reported-test`, `manual-toggle-is-not-blocked-test`.
 - `laser-show.subs-test`: `pattern-pad-sub-test`, `zone-patterns-in-use-test`, `vibe-pick-fx-blocks-audience-cells-test`. NEW `laser-show.views.components.zone-pattern-editor-test`: `chip-text-test`, `rows-per-style-test`.
-- UI, NEW `laser-show.ui-test.zone-patterns-test`: `footer-chip-adds-a-pattern-test`, `pattern-window-shows-the-fold-test`, `offset-takes-a-modulator-test`, `effects-zone-tab-lists-pattern-and-cycle-test`, `item-bank-has-no-zone-tab-test`, `pattern-pad-switches-test` (no clock thread in `start-test!`: at once), `pending-pattern-pad-blinks-test`, `pattern-pad-learns-a-note-test`, `step-pad-steps-a-pattern-test`, `cycle-pad-resumes-test`. `perform-test`: `pattern-row-shows-when-patterns-are-used-test` (under Phase 5's meter row). `main-window-test/cue-chain-editor-footer-fits-test` (`:179-199`) still fits with the chip, and `cue-chain-editor-footer-says-what-it-does-test` (`:201-215`) finds the chip's tooltip.
+- UI, NEW `laser-show.ui-test.zone-patterns-test`: `footer-chip-adds-a-pattern-test`, `pattern-window-shows-the-fold-test`, `offset-takes-a-modulator-test`, `effects-zone-tab-lists-pattern-and-cycle-test`, `item-bank-has-no-zone-tab-test`, `pattern-pad-switches-test` (no clock thread in `start-test!`: at once), `pending-pattern-pad-says-it-waits-test` (was `pending-pattern-pad-blinks-test`), `pattern-pad-learns-a-note-test`, `step-pad-steps-a-pattern-test`, `cycle-pad-resumes-test`. `perform-test`: `pattern-row-shows-when-patterns-are-used-test` (under Phase 5's meter row). `main-window-test/cue-chain-editor-footer-fits-test` (`:179-199`) still fits with the chip, and `cue-chain-editor-footer-says-what-it-does-test` (`:201-215`) finds the chip's tooltip.
 - Probe z5 (Z3's `plans/2026-11-19-zones/probes/zones_probes_test.clj`): the stage on 1,000-point frames with one cue pattern and three cell patterns.
 
 Run: `clj -M:mac-arm:test zone-remap zone-patterns zone-maps effects frame-service compose show-clock pulses modulation reactions zone-patterns-handlers zone-maps-handlers triggers handlers.input history persistent library engine subs zone-pattern-editor`, then `clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.zone-patterns-test`, then `-n` for `perform-test`, `grid-test`, `main-window-test` and `modulator-editor-test`, then both full suites (the `targeted-ui-testing` skill).
@@ -526,7 +528,7 @@ About 4.5 days. If it runs long, `:width`, `:seed` and the choice modulator can 
 - **Patterns on items, groups and tracks**: later. D-5 puts them on cues and cells, and a cue's `:zone-patterns` list already runs in order.
 - **Per-cue pattern pads** (a pad that switches one cue's pattern): Z5-Q1 B/C. **A Hold pad** that freezes the step: later; Off keeps content where it was drawn.
 - **The rig simulator** ("Preview on: 1, 2, 3 lasers", needs `06`): later. The fold line names this rig, and `rig/routing` with an invented rig is the simulator's core (spec invariant 9).
-- **Center-out, time-share and other fold policies** (needs `06`): Center-out is one of Z6's grid starting points. Time-share isn't needed: at most two regions (D-1), and the lanes wrap (D-25).
+- **Center-out, time-share and other fold policies** (needs `06`): Center-out is one of Z6's grid starting points. Time-share isn't needed: at most two regions (D-1), and a zone past the lanes goes nowhere (Q-Z1 C).
 - **One effect per style** (Phase 8's three): rejected. A pad and a modulator couldn't switch the style, and Z6's grid would be a fourth effect. Phase 8's ids stay only if 8a lands first.
 - **Copies as one object under several keys** (spec §6.1's first wording, before it took S-1): rejected, because a join breaks the identity (§8.4). Z3's sharing stays, as a second line of defence.
 - **Latest takes precedence between pads and the cycle** (Z5-Q2 B), or the cycle always winning (C): see Z5-Q2.
@@ -744,4 +746,4 @@ Trial merges with `git merge-tree`, which writes no branch and no worktree. The 
 - **Probe z3's left / right setup** still writes `:zone-group-id` on its items, which nothing reads since Z4, so it now measures both pictures on All.
 - **A param map of more than eight parameters lost its order:** `params-vector->map` built a hash map, so any effect's numeric list past eight came out in hash order. It builds an array map now.
 - **`:chain/update-param` reads `:fx/event` before `:value`,** so a menu item's event map can't set a value: the new controls dispatch from a function.
-- **No clock thread in `start-test!`:** a pad's press switches at once there, so `pending-pattern-pad-blinks-test` blinks under `fixtures/with-clock`, as Z4's does.
+- **No clock thread in `start-test!`:** a pad's press switches at once there, so `pending-pattern-pad-blinks-test` blinked under `fixtures/with-clock`, as Z4's did, until 2026-12-01: both blink checks were dropped then (they polled the 4 Hz blink and failed on slow runners), and the test is now `pending-pattern-pad-says-it-waits-test`.

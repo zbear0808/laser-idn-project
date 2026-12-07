@@ -13,7 +13,9 @@
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.pulses :as pulses]
-   [laser-show.common.util :as u]))
+   [laser-show.common.util :as u])
+  (:import
+   [clojure.lang IFn$DDLLD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -215,18 +217,15 @@
 
 (defn- eval-midi
   "Evaluate MIDI CC modulator.
-   Reads from generic input-values (already normalized to 0.0-1.0)."
+   Reads from generic input-values (already normalized to 0.0-1.0). Its
+   :channel is the editor's, 1-16 (modulators.clj's midi-params); the
+   store keys a CC by midi-clj's channel, 0-15 (input.midi, the input
+   mapper), so Channel n reads the store's n - 1, and a hand-made 0 reads
+   the store's 0, MIDI channel 1 (review 03 #5)."
   [{:keys [channel cc min max] :or {min 0.0 max 1.0}} {:keys [input-values]}]
-  (let [ch (or channel 0)
+  (let [ch (if (number? channel) (clojure.core/max 0 (dec (long channel))) 0)
         cc-num (or cc 0)
-        val (or (get input-values [:midi ch cc-num])
-                ;; Support 1-based channel fallback if ch is 1
-                (when (and (number? ch) (== (long ch) 1))
-                  (get input-values [:midi 0 cc-num]))
-                ;; Support 0-based channel fallback if ch is 0
-                (when (and (number? ch) (zero? (long ch)))
-                  (get input-values [:midi 1 cc-num]))
-                0.0)
+        val (or (get input-values [:midi ch cc-num]) 0.0)
         cc-val (double val)
         range-v (- (double max) (double min))]
     (+ (double min) (* cc-val range-v))))
@@ -453,7 +452,14 @@
 
 
 ;; Per-Point Modulator Compilers
-;; These functions pre-compute constants and return optimized (fn [x y idx] -> value)
+;; These functions pre-compute constants and return optimized
+;; (fn ^double [^double x ^double y ^long idx]), an IFn$DDLD, which an effect
+;; calls with nothing boxed (effects/at)
+
+(defn- constant-fn
+  "The compiled fn that gives v at every point."
+  [^double v]
+  (fn ^double [^double _x ^double _y ^long _idx] v))
 
 
 (defn compile-pos-x
@@ -532,7 +538,7 @@
               t' (if wrap? (u/fmod t 1.0) t)]
           (+ min-v (* t' range-v))))
       ;; Edge case: no points - return min
-      (constantly min-v))))
+      (constant-fn min-v))))
 
 (defn compile-angle
   "Compile angle modulator to optimized per-point function.
@@ -606,7 +612,7 @@
                            (clojure.core/min 1.0 (/ dist max-dist)))))
 
                      ;; Default
-                     (constantly 0.0))
+                     (fn ^double [^double _x ^double _y ^long _idx ^long _pc] 0.0))
 
             ;; Pre-extract positions array for fast lookup
             positions (double-array (map :position sorted-keyframes))
@@ -620,46 +626,44 @@
             interp-modes (mapv #(or (:interpolation %) :linear) sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
-          (let [position (double (pos-fn x y idx point-count'))
+          (let [position (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')
                 first-pos (aget positions 0)
                 last-pos (aget positions (dec n))]
 
-            (cond
+            ;; Nested ifs, not cond: cond's :else would box the value
+            (if (<= position first-pos)
               ;; Before first keyframe - clamp to first
-              (<= position first-pos)
               (aget param-values 0)
+              (if (>= position last-pos)
+                ;; After last keyframe - clamp to last
+                (aget param-values (dec n))
 
-              ;; After last keyframe - clamp to last
-              (>= position last-pos)
-              (aget param-values (dec n))
+                ;; Find surrounding keyframes
+                (let [after-idx (loop [i (int 0)]
+                                  (if (>= i n)
+                                    nil
+                                    (if (> (aget positions i) position)
+                                      i
+                                      (recur (inc i)))))
+                      before-idx (long (if after-idx (dec (long after-idx)) (dec n)))
 
-              :else
-              ;; Find surrounding keyframes
-              (let [after-idx (loop [i (int 0)]
-                                (if (>= i n)
-                                  nil
-                                  (if (> (aget positions i) position)
-                                    i
-                                    (recur (inc i)))))
-                    before-idx (long (if after-idx (dec (long after-idx)) (dec n)))
+                      ;; Calculate interpolation factor
+                      p1 (aget positions before-idx)
+                      p2 (aget positions (long (or after-idx 0)))
+                      range-val (- p2 p1)
+                      t (if (zero? range-val) 0.0 (/ (- position p1) range-val))
 
-                    ;; Calculate interpolation factor
-                    p1 (aget positions before-idx)
-                    p2 (aget positions (long (or after-idx 0)))
-                    range-val (- p2 p1)
-                    t (if (zero? range-val) 0.0 (/ (- position p1) range-val))
+                      ;; Apply interpolation curve
+                      curved-t (interp/apply-interpolation t (nth interp-modes before-idx))
 
-                    ;; Apply interpolation curve
-                    curved-t (interp/apply-interpolation t (nth interp-modes before-idx))
+                      ;; Get values
+                      v1 (aget param-values before-idx)
+                      v2 (aget param-values (long (or after-idx 0)))]
 
-                    ;; Get values
-                    v1 (aget param-values before-idx)
-                    v2 (aget param-values (long (or after-idx 0)))]
-
-                (interp/interpolate-value v1 v2 curved-t))))))
+                  (interp/interpolate-value v1 v2 curved-t)))))))
 
       ;; No keyframes - return constant 0.0
-      (constantly 0.0))))
+      (constant-fn 0.0))))
 
 
 ;; Modulator Compilers Registry

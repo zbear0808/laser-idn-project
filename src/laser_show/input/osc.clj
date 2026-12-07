@@ -2,9 +2,12 @@
   "OSC input handler using overtone/osc-clj.
    Converts OSC messages to standardized input events.
    
-   This module provides pure functions for OSC state management.
-   State is passed as a parameter and returned as output.
-   Actual state storage is managed by the application state in domains.clj."
+   It also builds the handler the server hands its messages to, and opens
+   and closes the server (open-server!, close-server!):
+   laser-show.input.devices, which owns it, calls those on its worker
+   thread. App state ([:backend :input :osc]) holds plain data only (the
+   switch, the port, the address mappings, whether the server listens);
+   the pure functions below take that map and return it changed."
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
             [laser-show.input.events :as events]))
@@ -71,11 +74,21 @@
     (number? arg) (double arg)
     :else 1.0))
 
-(defn osc-msg->events
-  "Converts an OSC message to unified input events based on address mappings.
-   Returns a sequence of events (may be empty).
-   
-   This is a pure function - mappings are passed as parameter."
+(defn- tap
+  "evts, a press, with its release after it at the same timestamp: a
+   message without arguments, a bang (QLab's default, and Companion's
+   action without arguments), is a tap, as no release follows it
+   (plans/2026-12-03-improvement-review/05 QW1). The release carries no
+   :value: a bang has none to give. A press with an argument that no
+   release follows (Companion's /x 1) still holds until a release comes."
+  [[press :as evts]]
+  (cond
+    (events/note-on? press) (conj evts (assoc press :type :note-off :velocity 0.0))
+    (events/trigger? press) (conj evts (-> press (assoc :type :trigger-release :state :released) (dissoc :value)))
+    :else evts))
+
+(defn- message-events
+  "The events of an OSC message, by the address mappings."
   [msg address-mappings]
   (let [address (:path msg)
         args (:args msg)
@@ -106,8 +119,8 @@
                   :path address)]
           
           []))
-      ;; Unmapped address: always a trigger keyed by the address (see
-      ;; plans/v3/plan-grid-trigger-v2.md §1.4), so any button can be learned.
+      ;; Unmapped address: always a trigger keyed by the address, so any
+      ;; button can be learned.
       ;; The numeric value rides along so the input mapper can store it under
       ;; [:osc address] for modulators; no shared CC number is invented.
       (let [first-arg (first args)
@@ -115,6 +128,17 @@
         [(assoc (events/trigger :osc address (if (pos? value) :pressed :released))
                 :path address
                 :value value)]))))
+
+(defn osc-msg->events
+  "Converts an OSC message to unified input events based on address mappings.
+   Returns a sequence of events (may be empty). A message without arguments
+   presses a button (an unmapped address, a mapped note or trigger) and
+   lets go of it at once (tap).
+   
+   This is a pure function - mappings are passed as parameter."
+  [msg address-mappings]
+  (cond-> (message-events msg address-mappings)
+    (empty? (:args msg)) tap))
 
 
 ;; OSC Handler Creation
@@ -137,55 +161,42 @@
             (dispatch-fn event)))))))
 
 
-;; Server Management (state transformations with side effects)
+;; Server Management (side effects: the device worker's, input.devices)
 
 
-(defn start-server
-  "Starts the OSC server on the specified port.
-   Returns updated state map.
-   
-   Note: This function performs side effects (opens network socket)."
-  ([osc-state dispatch-fn get-state-fn]
-   (start-server osc-state (:port osc-state 9000) dispatch-fn get-state-fn))
-  ([osc-state port dispatch-fn get-state-fn]
-   (try
-     ;; Close existing server if any
-     (when-let [existing (:server osc-state)]
-       (try
-         (o/osc-close existing)
-         (catch Exception _)))
-     
-     (let [server (o/osc-server port)
-           handler (create-osc-handler dispatch-fn get-state-fn)]
-       ;; Use osc-listen to catch ALL messages (no pattern matching)
-       ;; This avoids the issue with wildcard patterns not being allowed
-       (o/osc-listen server handler :laser-show-handler)
-       
-       (log/info "OSC server started on port" port)
-       (-> osc-state
-           (assoc :server server)
-           (assoc :port port)
-           (assoc :server-running? true)))
-     (catch Exception e
-       (log/error "Error starting OSC server:" (.getMessage e))
-       (assoc osc-state :server-running? false)))))
+(def ^:private listener-key
+  "The key of the server's listener (create-osc-handler's)."
+  :laser-show-handler)
 
-(defn stop-server
-  "Stops the OSC server.
-   Returns updated state map."
-  [osc-state]
-  (when-let [server (:server osc-state)]
+(defn close-server!
+  "Removes our listener from server, then closes it. Each step is attempted
+   independently."
+  [server]
+  (try
+    (o/osc-rm-listener server listener-key)
+    (catch Exception e
+      (log/warn "Error removing the OSC listener:" (.getMessage e))))
+  (try
+    (o/osc-close server)
+    (catch Exception e
+      (log/warn "Error closing the OSC server:" (.getMessage e))))
+  (log/info "OSC server stopped")
+  server)
+
+(defn open-server!
+  "Opens an OSC server on port (a socket) with one listener for every
+   message, handler (create-osc-handler): osc-listen catches all of them,
+   as a wildcard pattern isn't allowed. Returns the server; throws when the
+   port won't open."
+  [port handler]
+  (let [server (o/osc-server port)]
     (try
-      ;; Remove the listener before closing
-      (o/osc-rm-listener server :laser-show-handler)
-      (catch Exception _))
-    (try
-      (o/osc-close server)
-      (catch Exception _))
-    (log/info "OSC server stopped"))
-  (-> osc-state
-      (assoc :server nil)
-      (assoc :server-running? false)))
+      (o/osc-listen server handler listener-key)
+      (catch Exception e
+        (close-server! server)
+        (throw e)))
+    (log/info "OSC server started on port" port)
+    server))
 
 (defn server-running?
   "Returns true if OSC server is running."
@@ -233,61 +244,6 @@
   (:address-mappings osc-state {}))
 
 
-;; Dynamic Handler Registration
-
-
-(defn register-handler
-  "Registers a specific OSC handler for an address pattern.
-   The handler receives the raw OSC message.
-   Returns updated state."
-  [osc-state handler-id address-pattern handler-fn]
-  (when-let [server (:server osc-state)]
-    (o/osc-handle server address-pattern handler-fn))
-  (assoc-in osc-state [:handlers handler-id] 
-            {:pattern address-pattern :handler handler-fn}))
-
-(defn unregister-handler
-  "Removes a registered OSC handler.
-   Returns updated state."
-  [osc-state handler-id]
-  (when-let [server (:server osc-state)]
-    (when-let [{:keys [pattern]} (get-in osc-state [:handlers handler-id])]
-      (o/osc-rm-handler server pattern)))
-  (update osc-state :handlers dissoc handler-id))
-
-
-;; OSC Learn (pure functions for state)
-
-
-(defn start-learn
-  "Starts OSC learn mode.
-   Returns updated state with promise in :learn-mode.
-   
-   The caller should:
-   1. Store the returned state  
-   2. Register a global handler to listen for OSC events
-   3. When event received, deliver to the promise and call cancel-learn"
-  [osc-state]
-  (let [p (promise)]
-    (assoc osc-state :learn-mode p)))
-
-(defn cancel-learn
-  "Cancels OSC learn mode.
-   Returns updated state with :learn-mode set to nil."
-  [osc-state]
-  (assoc osc-state :learn-mode nil))
-
-(defn learning?
-  "Returns true if OSC learn mode is active."
-  [osc-state]
-  (boolean (:learn-mode osc-state)))
-
-(defn get-learn-promise
-  "Returns the learn mode promise, or nil if not learning."
-  [osc-state]
-  (:learn-mode osc-state))
-
-
 ;; Enable/Disable (pure functions)
 
 
@@ -313,38 +269,14 @@
 
 
 (def initial-state
-  "Default OSC state structure."
+  "Default OSC state structure: plain data (the server is the device
+   worker's, input.devices). Settings' identify of an input is a learn
+   attempt (handlers/input.clj), not OSC state."
   {:enabled? false
-   :server nil
    :server-running? false
    :port 9000
-   :address-mappings {}
-   :handlers {}
-   :learn-mode nil})
-
-(defn init
-  "Initializes OSC state with default mappings.
-   Optionally starts the server.
-   Returns initialized state."
-  ([osc-state]
-   (init osc-state false 9000 nil nil))
-  ([osc-state start-server?]
-   (init osc-state start-server? 9000 nil nil))
-  ([osc-state start-server? port dispatch-fn get-state-fn]
-   (let [state (-> osc-state
-                   load-default-mappings
-                   enable)]
-     (if start-server?
-       (start-server state port dispatch-fn get-state-fn)
-       state))))
-
-(defn shutdown
-  "Shuts down OSC system.
-   Returns cleaned up state."
-  [osc-state]
-  (-> osc-state
-      stop-server
-      disable))
+   :requests {}
+   :address-mappings {}})
 
 
 ;; Utility Functions

@@ -1,15 +1,17 @@
 (ns laser-show.ui-test.setup-dialogs-test
   "Setup controls whose value arrives as the event's :fx/event: the Add
-   Projector dialog, the zone group editor, a projector's name, a discovered
-   output's checkbox and the calibration brightness slider. A discovered
-   device with one output, or none, shows in the device list. The Add
-   Projector dialog closes after Add, and the projector panel's Port: label
+   Projector dialog, the zone group editor, a projector's name and the
+   calibration brightness slider. The Add Projector dialog reopens blank
+   after Add, Cancel or window close, and the projector panel's Port: label
    shows whole."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui]))
+            [laser-show.ui-test.testfx :as ui])
+  (:import [javafx.scene Node Parent Scene]
+           [javafx.scene.control Button Labeled TextField]
+           [javafx.stage WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -28,12 +30,6 @@
                                                     :enabled? true :zone-groups [] :exclude-from-all? false
                                                     :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
                             (assoc-in [:projector-ui :active-projector] :a))))
-
-(defn- device
-  "A discovered device as the network scan reports it, with these services."
-  [address host-name services]
-  {:address address :host-name host-name :unit-id "unit" :port 7255 :status {}
-   :protocol-version "1.0" :services services :relays []})
 
 (deftest add-projector-by-hand-test
   (let [robot (ui/robot)
@@ -55,6 +51,38 @@
     (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :enabled? true}
            (select-keys (added) [:name :host :port :enabled?])))))
 
+(defn- no-selection-shown?
+  "Does the inspector show its no-selection text?"
+  []
+  (let [labels (ui/query-all ".label")]
+    (ui/on-fx-thread #(boolean (some (fn [^Labeled l] (= "Click a card to set it up" (.getText l))) labels)))))
+
+(deftest undo-of-add-shows-no-projector-test
+  ;; Reactivity plan 14: Undo takes the projector away, and the inspector
+  ;; doesn't keep a phantom of it
+  (let [robot (ui/robot)]
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! no-selection-shown?)
+    (ui/click! robot "#projectors-add-manual-button")
+    (ui/wait-for! #(window-showing? "Add Projector"))
+    (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
+    (ui/fill! robot "#add-projector-name-field" "Stage left")
+    (ui/wait-for! #(= "Stage left" (get-in (app-state) [:ui :dialogs :add-projector-manual :name])))
+    (ui/click! robot "#add-projector-confirm-button")
+    (ui/assert-text! "#projector-config-title" "CONFIGURE: Stage left")
+    (let [id (get-in (app-state) [:projector-ui :active-projector])]
+      (events/dispatch! {:event/type :edit/undo})
+      (ui/wait-for! #(empty? (:projectors (app-state))))
+      (ui/wait-for! no-selection-shown?)
+      (ui/assert-no-node! "#projector-config-title")
+      (ui/assert-no-node! "#projector-name-field")
+      (is (nil? (get-in (app-state) [:projector-ui :active-projector])))
+      (testing "Redo brings its card back, and nothing is selected"
+        (events/dispatch! {:event/type :edit/redo})
+        (ui/wait-for! #(seq (ui/query-all (str "#rig-card-enable-" (name id)))))
+        (is (no-selection-shown?))
+        (ui/assert-no-node! "#projector-config-title")))))
+
 (deftest add-projector-closes-after-add-test
   (let [robot (ui/robot)
         with-host #(filterv (fn [p] (= "10.0.0.8" (:host p))) (vals (:projectors (app-state))))]
@@ -72,6 +100,64 @@
       (ui/wait-for! #(window-showing? "Add Projector"))
       (ui/assert-text! "#add-projector-host-field" "")
       (ui/assert-disabled! "#add-projector-confirm-button"))))
+
+(deftest add-twice-before-a-render-adds-the-host-typed-last-once-test
+  ;; Reactivity plan 09 (Add): Add sends no values, so a host typed after the
+  ;; button last rendered counts, and a second click finds the dialog closed
+  (let [robot (ui/robot)
+        hosts #(map :host (vals (:projectors (app-state))))]
+    (ui/click! robot "#projectors-tab")
+    (ui/click! robot "#projectors-add-manual-button")
+    (ui/wait-for! #(window-showing? "Add Projector"))
+    (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
+    (ui/assert-enabled! "#add-projector-confirm-button")
+    (let [before (count (hosts))
+          field (ui/query "#add-projector-host-field")
+          ^Scene scene (ui/on-fx-thread #(.getScene ^Node field))]
+      ;; no render between the typing and the two clicks
+      (ui/on-fx-thread #(let [^Parent root (.getRoot scene)
+                              ^Button add (.lookup root "#add-projector-confirm-button")]
+                          (.setText ^TextField (.lookup root "#add-projector-host-field") "10.0.0.6")
+                          (.fire add)
+                          (.fire add)))
+      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (ui/wait-for! #(some #{"10.0.0.6"} (hosts)))
+      (is (events/flush!))
+      (is (= 1 (count (filter #{"10.0.0.6"} (hosts)))) "one projector, with the host typed last")
+      (is (not-any? #{"10.0.0.5"} (hosts)) "none with the host the button showed")
+      (is (= (inc before) (count (hosts)))))))
+
+(deftest add-projector-cancel-clears-the-form-test
+  (let [robot (ui/robot)
+        form #(get-in (app-state) [:ui :dialogs :add-projector-manual])
+        open-blank! (fn []
+                      (ui/click! robot "#projectors-add-manual-button")
+                      (ui/wait-for! #(window-showing? "Add Projector"))
+                      (ui/assert-text! "#add-projector-name-field" "")
+                      (ui/assert-text! "#add-projector-host-field" "")
+                      (ui/assert-text! "#add-projector-port-field" "7255")
+                      (ui/assert-disabled! "#add-projector-confirm-button"))]
+    (ui/click! robot "#projectors-tab")
+    (open-blank!)
+    (testing "Cancel discards the name and connection details"
+      (ui/fill! robot "#add-projector-name-field" "Stage left")
+      (ui/fill! robot "#add-projector-host-field" "10.0.0.9")
+      (ui/fill! robot "#add-projector-port-field" "7300")
+      (ui/wait-for! #(= {:name "Stage left" :host "10.0.0.9" :port "7300"}
+                        (select-keys (form) [:name :host :port])))
+      (ui/click! robot "#add-projector-cancel-button")
+      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (open-blank!))
+    (testing "the window's close button also discards the driver and its fields"
+      (ui/select! robot "#add-projector-driver-combo" ":lsps")
+      (ui/fill! robot "#driver-field-host" "127.0.0.5")
+      (ui/wait-for! #(= "127.0.0.5" (get-in (form) [:driver-config :host])))
+      (let [button (ui/query "#add-projector-cancel-button")]
+        (ui/on-fx-thread #(let [window (.getWindow (.getScene button))]
+                            (.fireEvent window (WindowEvent. window WindowEvent/WINDOW_CLOSE_REQUEST)))))
+      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (open-blank!)
+      (ui/wait-for! #(nil? (:driver-config (form)))))))
 
 (deftest create-zone-group-test
   (let [robot (ui/robot)
@@ -150,22 +236,6 @@
     (ui/wait-for! #(= "Port:" (ui/shown-text (ui/query "#projector-port-label"))))
     (is (= "Port:" (ui/shown-text (ui/query "#projector-port-label"))) "not \"P…\"")))
 
-(deftest untick-a-discovered-output-disables-it-test
-  (let [robot (ui/robot)
-        enabled? (fn [service-id] (get-in (app-state) [:projectors (keyword (str "projector-10-0-0-5-" service-id)) :enabled?]))]
-    (events/dispatch! {:event/type :projectors/scan-complete
-                       :devices [(device "10.0.0.5" "Two-head DAC" [{:service-id 1 :name "Head A"}
-                                                                    {:service-id 2 :name "Head B"}])]})
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-visible! "#rig-card-enable-projector-10-0-0-5-1")
-    (is (false? (enabled? 1)) "a discovered output starts disabled")
-    (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
-    (ui/wait-for! #(true? (enabled? 1)))
-    (ui/uncheck! robot "#rig-card-enable-projector-10-0-0-5-1")
-    (ui/wait-for! #(false? (enabled? 1)))
-    (is (false? (enabled? 1)))
-    (is (false? (enabled? 2)) "the other output is untouched")))
-
 (deftest calibration-brightness-slider-test
   (let [robot (ui/robot)
         brightness #(get-in (app-state) [:projector-ui :calibration-brightness])]
@@ -177,22 +247,6 @@
     (ui/slide! robot "#calibration-brightness-slider" 0.4)
     (ui/wait-for! #(= 0.4 (brightness)))
     (ui/assert-text! "#calibration-brightness-label" "40%")))
-
-(deftest single-output-device-renders-test
-  (let [robot (ui/robot)
-        enabled? #(get-in (app-state) [:projectors :projector-10-0-0-6-1 :enabled?])]
-    (events/dispatch! {:event/type :projectors/scan-complete
-                       :devices [(device "10.0.0.6" "One-head DAC" [{:service-id 1 :name "Head"}])
-                                 (device "10.0.0.7" "Bare DAC" [])]})
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-visible! "#rig-card-projector-10-0-0-6-1")
-    (ui/assert-visible! "#rig-card-projector-10-0-0-7-0")
-    (ui/assert-visible! "#rig-card-enable-projector-10-0-0-7-0")
-    (ui/check! robot "#rig-card-enable-projector-10-0-0-6-1")
-    (ui/wait-for! #(true? (enabled?)))
-    (ui/uncheck! robot "#rig-card-enable-projector-10-0-0-6-1")
-    (ui/wait-for! #(false? (enabled?)))
-    (is (false? (enabled?)))))
 
 (deftest delete-group-asks-and-retargets-test
   (let [robot (ui/robot)
@@ -254,6 +308,24 @@
                                       {:selected-ids #{#uuid "00000000-0000-0000-0000-0000000000a2"}
                                        :last-selected-id #uuid "00000000-0000-0000-0000-0000000000a2"}))))
 
+(deftest calibration-clamping-is-an-advanced-per-transform-setting-test
+  (let [robot (ui/robot)
+        pane "#transform-advanced-00000000-0000-0000-0000-0000000000a2"
+        box "#clamp-after-transform-00000000-0000-0000-0000-0000000000a2"
+        path [:chains :projector-effects :a :items 1]]
+    (with-calibration-chains!)
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(some? (ui/query pane)))
+    (is (false? (ui/on-fx-thread #(.isExpanded ^javafx.scene.control.TitledPane (ui/query pane)))))
+    (ui/scroll-into-view! pane)
+    (ui/click! robot (str pane " > .title"))
+    (ui/assert-selected! box)
+    (ui/scroll-into-view! box)
+    (ui/click! robot box)
+    (ui/wait-for! #(false? (get-in (app-state) (conj path :clamp-after?))))
+    (is (false? (get-in (app-state) (conj path :params :mirror-x?))) "other Axis Transform settings stay put")
+    (is (not (get-in (app-state) [:project :dirty?])) "calibration belongs to the rig, not the show")))
+
 (deftest axis-transform-boxes-stick-test
   (let [robot (ui/robot)
         param #(get-in (app-state) [:chains :projector-effects :a :items 1 :params %])]
@@ -270,7 +342,7 @@
     (is (= :rgb-curves (get-in (app-state) [:chains :projector-effects :a :items 0 :effect-id]))
         "and the chain is still two effects")))
 
-(deftest copy-an-effect-to-another-projector-test
+(deftest ^:os-specific copy-an-effect-to-another-projector-test
   (let [robot (ui/robot)
         b-effects #(mapv :effect-id (get-in (app-state) [:chains :projector-effects :b :items]))]
     (with-calibration-chains!)
@@ -359,4 +431,3 @@
       (ui/wait-for! #(some? (window-titled "Cue Chain Editor")))
       (ui/wait-for! #(some? (labeled-in (window-titled "Cue Chain Editor") "Decimate")))
       (is (ui/has-style-class? "#shape-tab" "tab-btn-active") "the tab it shows"))))
-

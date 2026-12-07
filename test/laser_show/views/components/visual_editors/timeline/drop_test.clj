@@ -22,7 +22,9 @@
 
 (def ^:private view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 400})
 
-(def ^:private opts {:col 0 :row 0 :tracks (:tracks cue) :snap {:enabled? true :value 0.25}})
+(def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000001")
+
+(def ^:private opts {:show-id show-id :tracks (:tracks cue) :snap {:enabled? true :value 0.25}})
 
 (def ^:private square {:laser-show/drag :bank-item :kind :preset :id :square :category :geometric})
 (def ^:private scale {:laser-show/drag :bank-item :kind :effect :id :scale :category :shape})
@@ -35,8 +37,8 @@
 
 (defn- drop-at [payload x y] (drop/drop-target payload (hit x y) opts))
 
-(def ^:private add-clip {:event/type :timeline/add-preset-to-track :col 0 :row 0 :item-id :square})
-(def ^:private add-fx {:event/type :timeline/add-effect-to-item :col 0 :row 0 :item-id :scale})
+(def ^:private add-clip {:event/type :timeline/add-preset-to-track :show-id show-id :item-id :square})
+(def ^:private add-fx {:event/type :timeline/add-effect-to-item :show-id show-id :item-id :scale})
 
 (deftest preset-on-lane-snaps-start-test
   (is (= {:event (assoc add-clip :track-id :t2 :start 8.25)
@@ -139,3 +141,38 @@
     (is (nil? (on-chain {:kind :clip :entity clip-a} nil)) "needs an index")
     (is (nil? (drop/drop-target square {:type :chain :target {:kind :clip :entity clip-a} :index 0} opts))
         "presets don't go in the chain")))
+
+;; Take lanes (plans/2026-12-02-performance-recording/03-takes-and-comping.md §9 T2).
+;; :t2 shows its take :k1, a lane row at y 137-167 holding :la [0 2) and a
+;; press, a curve and a blackout, all on :t2's main lane row.
+
+(def ^:private lane-cue
+  {:editor-type :timeline
+   :tracks [{:id :f :type :group :items [{:id :t1 :type :track}]}
+            {:id :t2 :type :track :takes-shown? true :takes [{:id :k1 :spans [[0.0 8.0]]}]}]
+   :items [clip-a
+           {:id :la :type :preset :preset-id :square :track-id :t2 :take-id :k1 :timeline/start 0.0 :timeline/duration 2.0}
+           {:id :p :type :press :track-id :t2 :timeline/start 3.0 :timeline/duration 0.4}
+           {:id :c :type :automation :track-id :t2 :timeline/start 6.0 :timeline/duration 2.0}
+           {:id :b :type :blackout :track-id :t2 :timeline/start 10.0 :timeline/duration 2.0}
+           {:id :x :type :fx :track-id :t2 :effects [] :timeline/start 14.0 :timeline/duration 2.0}]})
+
+(def ^:private lane-rows (layout/rows (:tracks lane-cue) (:items lane-cue)))
+
+(defn- lane-drop [payload x y]
+  (drop/drop-target payload
+                    (assoc (layout/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
+                    (assoc opts :tracks (:tracks lane-cue))))
+
+(deftest preset-drop-on-a-lane-row-test
+  (is (= {:event (assoc add-clip :track-id :t2 :take-id :k1 :start 8.0)
+          :preview {:ghost {:row-id [:t2 :k1] :start 8.0 :length 4.0}}}
+         (lane-drop square 400 150)))
+  (is (= [:t2 :k1] ((juxt :track-id :take-id) (:event (lane-drop square 50 150)))) "on a lane item too"))
+
+(deftest effect-drop-on-a-no-light-item-is-refused-test
+  (doseq [[what x] [["a press" 150] ["a curve" 350] ["a blackout" 550]]]
+    (is (nil? (lane-drop scale x 118)) what))
+  (is (= :x (get-in (lane-drop scale 750 118) [:event :target-item-id])) "an :fx item takes it")
+  (is (nil? (lane-drop scale 400 150)) "a lane row's background")
+  (is (= :la (get-in (lane-drop scale 50 150) [:event :target-item-id])) "a lane item takes it"))

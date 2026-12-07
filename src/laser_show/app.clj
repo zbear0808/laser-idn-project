@@ -13,27 +13,31 @@
    (-main)   - Main entry point"
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.tools.logging :as log]
             [taoensso.timbre :as timbre]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.state.templates :as templates]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
+            [laser-show.animation.registries :as registries]
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
             [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.devices :as devices]
+            [laser-show.input.djlink :as djlink]
+            [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.input.gamepad :as gamepad]
-            [laser-show.input.midi :as midi]
-            [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.dev-config :as dev-config]
             [clojure.pprint :as pprint])
@@ -42,11 +46,15 @@
 
 (defonce ^{:private true :doc "The cljfx app instance."} *app (atom nil))
 
+(defonce ^{:private true :doc "Whether start-test! mounted the app (test-mode?)."} *test-mode (atom false))
+
 (defn- default-error-handler
-  "Error handler for cljfx renderer.
+  "Error handler for cljfx renderer: what a render throws (create-app gives
+   it to fx/create-app as :renderer-error-handler).
    
-   Logs errors and prints stack trace. In dev mode, cljfx.dev provides
-   enhanced error messages with component stacks, which are stored in ex-data."
+   Logs errors and prints stack trace. In dev mode (laser-show.dev-renderer)
+   the message of an invalid description's error says what is wrong with it
+   and gives the cljfx component stack."
   [^Throwable ex]
   (log/error ex "Error in cljfx renderer:")
   (binding [*out* *err*]
@@ -57,35 +65,44 @@
     (println "Stack trace:")
     (.printStackTrace ex *out*)))
 
-(defn- get-type->lifecycle
-  "Returns the type->lifecycle function based on dev mode.
-   
-   In dev mode: Uses cljfx.dev/type->lifecycle for validation and better errors
-                on keyword types only. Function components use standard context-aware
-                lifecycle to ensure proper context propagation.
-   In prod mode: Uses standard cljfx lifecycle lookup"
+(defn- get-renderer-middleware
+  "fx/create-app's :renderer-middleware for this mount: identity, but in dev
+   mode laser-show.dev-renderer/middleware (dev/, on the :dev classpath
+   only): cljfx.dev's description validation, component stacks in render
+   errors and its F12 inspector, around cljfx's own lifecycles. Only then is
+   the dev namespace looked up, once, here. If it can't be loaded or has no
+   middleware: a warning and identity for this mount. Render errors are the
+   renderer error handler's either way."
   []
-  (let [std-lifecycle #(or (fx/keyword->lifecycle %)
-                           (fx/fn->lifecycle-with-context %))]
-    (if (dev-config/dev-mode?)
-      (if-let [dev-lifecycle (try
-                               @(requiring-resolve 'cljfx.dev/type->lifecycle)
-                               (catch Throwable t
-                                 (log/warn t "Could not load cljfx.dev tools; falling back to standard lifecycle")
-                                 nil))]
-        (do
-          (log/info "🔧 Dev mode enabled - cljfx dev tools active (Press F12 for inspector)")
-          (fn [type]
-            (if (keyword? type)
-              (dev-lifecycle type)
-              (fx/fn->lifecycle-with-context type))))
-        (do
-          (log/info "🔧 Dev mode enabled - using standard cljfx lifecycle")
-          std-lifecycle))
-      std-lifecycle)))
+  (if-not (dev-config/dev-mode?)
+    identity
+    (let [middleware (try
+                       (requiring-resolve 'laser-show.dev-renderer/middleware)
+                       (catch Throwable t
+                         (log/warn t "Dev mode: could not load laser-show.dev-renderer (dev/ and cljfx.dev, the :dev alias);"
+                                   "rendering without cljfx.dev validation or the F12 inspector")
+                         ::not-loaded))]
+      (cond
+        (var? middleware)
+        (do (log/info "🔧 Dev mode: renderer middleware laser-show.dev-renderer/middleware,"
+                      "cljfx.dev validation (F12 opens its inspector)")
+            @middleware)
+
+        (nil? middleware)
+        (do (log/warn "Dev mode: laser-show.dev-renderer has no middleware;"
+                      "rendering without cljfx.dev validation or the F12 inspector")
+            identity)
+
+        :else identity))))
 
 (defn- agent-error-handler
-  "Error handler for the event processing agent.
+  "Error handler for the event processing agent: what the pipeline lets
+   throw. That is a refused or failed state write (the :state effect's,
+   write-state!'s :dev/swap-state, or a follow-up's through :dispatch), an
+   effect key nothing registers (cljfx's wrap-effects: \"Effect … does not
+   exist\"), a co-effect's throw, and under strict events (the tests') any
+   handler's or effect's. Without strict events, those two are said on the
+   status bar instead (events/core.clj with-handler-errors, guard-all).
    
    Logs errors and continues processing. The agent will remain usable."
   [agent-ref exception]
@@ -98,16 +115,25 @@
    and effects and runs it on its agent, on the one event thread
    (events/event-executor, shared by every app instance), so every
    effect's dispatch queues on that agent. The :fx/context co-effect cljfx
-   would add is switched off: events carry :state instead."
+   would add is switched off: events carry :state instead. Each app is a
+   new app instance (events/new-instance!, for the context init-state!
+   made last): its handler, the one dispatcher of this app, runs the
+   pipeline through events/instance-handler, so once stop! retires it,
+   nothing that comes back to it changes the app after it.
+
+   cljfx makes the renderer, mounted on the context atom, with its own
+   options: its context-aware lifecycles and that handler as the map event
+   handler. What a render throws goes to default-error-handler; in dev mode
+   get-renderer-middleware adds cljfx.dev's validation and inspector."
   []
   (fx/create-app
    (state/get-context-atom)
-   :event-handler events/ordered-pipeline
+   :event-handler (events/instance-handler (events/new-instance!))
    :co-effects (assoc events/co-effects :fx/context (constantly nil))
    :effects events/effects
    :desc-fn (fn [_] {:fx/type root/root-view})
-   :opts {:fx.opt/type->lifecycle (get-type->lifecycle)}
-   :error-handler default-error-handler
+   :renderer-middleware (get-renderer-middleware)
+   :renderer-error-handler default-error-handler
    :async-agent-options {:error-handler agent-error-handler
                          :fx/executor events/event-executor}))
 
@@ -118,7 +144,7 @@
 (declare stop! exit!)
 
 (defn- load-addons
-  "Load the add-on jars (output.addons/load-all!, plans/2026-11-19-output-drivers/01
+  "Load the add-on jars (output.addons/load-all!, plans/2026-11-19-output-drivers/01@639000ae
    §4.2) from opts' :dir, else the add-ons folder (~/LaserShowProjects/addons),
    with the rest of opts for load-all!, and log what loaded and how long each
    took. {:addons [status …] :dir the folder's path}."
@@ -140,14 +166,34 @@
                      :drivers (driver/descriptors)
                      :dir dir}))
 
+(defn- dispatch-registries-published!
+  "Put the effect and modulator registries' descriptors into app state,
+   through :registries/published (animation.registries), for the effect
+   banks and the tap reactions."
+  []
+  (events/dispatch! (registries/published-event)))
+
 (defn- starter-state
-  "A fresh starter document: the starter cues, vibes and the Master."
+  "A fresh document: the default show (persistent/default-show-state, read
+   from resources/default-show/ in a checkout and from the jar alike), with
+   an identity of its own (persistent/begin-document). An empty show when
+   the default show couldn't be read (default-show-notice says so)."
   []
   (-> (domains/build-initial-state)
-      (templates/apply-starter-cue-chains)
-      (templates/apply-starter-vibes)
-      (templates/apply-starter-effects)
-      (history/mark-clean)))
+      (persistent/default-show-state)
+      (persistent/begin-document)))
+
+(defn- default-show-notice
+  "What start has to say about the default show: nil, or that it couldn't
+   be read."
+  []
+  (when (nil? @persistent/default-show)
+    persistent/default-show-unreadable-text))
+
+(defn- join-notices
+  "The startup notices that aren't nil, as one notice's text, or nil."
+  [& texts]
+  (some->> (seq (remove nil? texts)) (str/join " ")))
 
 (defn- load-rig
   "state on this machine's rig, the file at path (plans/2026-11-19-zones/09):
@@ -175,6 +221,36 @@
      :notice notice
      :recovered? (and (= :recovered status) (not read-only?))}))
 
+(defn startup-show
+  "The show start opens on state (the default show on this machine's rig):
+   the first show in recent.edn at recent-path, opened as File > Open opens
+   it (menu/prepare-open: this rig stays, its rig report as Open gives it),
+   else state as it is. [:recent :path] is set either way, so what is
+   opened or saved next is remembered. {:state :reopened? :notice}: the
+   notice, when the show recent.edn names couldn't be opened, says so; the
+   file keeps it, so a drive not plugged in this time works next time."
+  [state recent-path]
+  (let [state (assoc-in state [:recent :path] recent-path)
+        file-path (first (:projects (recent-file/read-file recent-path)))]
+    (if-not file-path
+      {:state state :reopened? false}
+      (let [there? (.exists (io/file file-path))
+            opened (when-let [contents (when there? (persistent/read-project file-path))]
+                     (try
+                       (menu/prepare-open state contents file-path)
+                       (catch Exception e
+                         (log/error "Can't reopen" file-path "-" (ex-message e))
+                         nil)))
+            show-name (.getName (io/file file-path))]
+        (if opened
+          (do (log/info "Reopened" file-path)
+              {:state opened :reopened? true})
+          {:state state
+           :reopened? false
+           :notice (if there?
+                     (str "Couldn't reopen " show-name ". Started on the default show.")
+                     (str "Couldn't reopen " show-name ": it isn't there. Started on the default show."))})))))
+
 (defn- after-rig-loaded!
   "Once the window is up: the rig read's notice, and a recovered rig written
    back to rig.edn (else the next start would find no file and start empty)."
@@ -184,31 +260,18 @@
   (when recovered?
     (events/dispatch! {:event/type :rig/retry-write})))
 
-(defn- connect-link!
-  "Connect to the Carabiner daemon unless [:backend :link :auto-connect?] is
-   false: on this thread (it blocks as link/connect-carabiner! does), then
-   the result goes to app state through :timing/carabiner-connected, queued
-   like every other event, so an event in flight can't undo it."
-  []
-  (let [link-state (get-in (state/get-raw-state) [:backend :link])]
-    (when (:auto-connect? link-state true)
-      (let [{:keys [carabiner-connected? listener]}
-            (link/connect-carabiner! link-state events/dispatch! #(get-in (state/get-raw-state) [:backend :link]))]
-        (events/dispatch! (cond-> {:event/type :timing/carabiner-connected
-                                   :connected? (boolean carabiner-connected?)}
-                            listener (assoc :listener listener)))
-        (when carabiner-connected?
-          (log/info "Carabiner daemon connected (Link available via UI button)"))))))
-
 (defn start!
   "Start the laser show application.
    
    Initializes state on this machine's rig (its file, ~/LaserShowProjects/rig.edn),
+   on the show last opened or saved (~/LaserShowProjects/recent.edn,
+   startup-show), else the default show,
    loads the add-on jars (~/LaserShowProjects/addons) before the output
    runtime opens, creates renderer, and mounts the UI.
    Auto-scans for IDN devices on startup, matched against the loaded rig.
-   Returns the app instance."
+   Returns the app instance. Test mode ends first (test-mode?)."
   []
+  (reset! *test-mode false)
   ;; Configure Timbre logging levels (used by beat-carabiner transitive dependency)
   ;; Suppress DEBUG logs from beat-carabiner (read timeout messages are normal)
   (timbre/merge-config!
@@ -221,14 +284,23 @@
     (Platform/setImplicitExit false)
     (log/info "Dev mode: Window close will not exit JVM"))
 
-  ;; A fresh starter document on this machine's rig
+  ;; The show last opened or saved, else the default show, on this
+  ;; machine's rig: in place before the window mounts, so the startup
+  ;; dispatches below read its switches
   (let [rig (load-rig (starter-state) (persistent/default-rig-file))
+        {:keys [reopened? notice] show :state} (startup-show (:state rig) (recent-file/default-path))
+        rig (assoc rig
+                   :state show
+                   :notice (join-notices (:notice rig) notice (when-not reopened? (default-show-notice))))
         ;; The add-on jars' drivers, registered before the output runtime opens
         loaded-addons (load-addons {})]
     (state/init-state! (:state rig))
 
     (output-runtime/open!)
     (output-runtime/install-shutdown-hook!)
+    (devices/open!)
+    (link/open!)
+    (djlink/open!)
     (rig-store/install-shutdown-hook!)
 
     (let [app (create-app)]
@@ -243,12 +315,20 @@
 
     ;; The output drivers and add-ons, as data for the views; before the
     ;; startup scan, so it sees every driver
-    (dispatch-drivers-loaded! loaded-addons))
+    (dispatch-drivers-loaded! loaded-addons)
+    ;; The effects and modulators, as data for the banks and the reactions
+    (dispatch-registries-published!))
 
   ;; After dispatch! reaches the agent, so the clock's reports queue there
   (show-clock/start!)
 
-  (connect-link!)
+  ;; Carabiner, unless Auto-connect is off: the Link owner connects on its
+  ;; own thread (input.link), and its status comes back as events
+  (events/dispatch! {:event/type :timing/carabiner-auto-connect})
+
+  ;; The CDJ network, if its switch is on: beat-link starts on the djlink
+  ;; thread (input.djlink), and the decks come back as events
+  (events/dispatch! {:event/type :djlink/sync})
 
   ;; Auto-scan for IDN devices on startup
   (log/info "Starting automatic device discovery...")
@@ -276,52 +356,71 @@
       (log/warn "Error stopping streaming engines:" (.getMessage e)))))
 
 (defn- release-devices!
-  "Close what state lists: the MIDI ports and the OSC server, and the
-   Carabiner connection when it is connected. Each is closed once, in its
-   own try, and nothing is written back: the next start replaces app state."
-  [state]
-  (when-let [{:keys [midi osc]} (get-in state [:backend :input])]
-    (try
-      (midi/disconnect-all midi)
-      (catch Exception e
-        (log/warn "Error releasing MIDI ports:" (.getMessage e))))
-    (try
-      (osc/stop-server osc)
-      (catch Exception e
-        (log/warn "Error stopping the OSC server:" (.getMessage e)))))
-  (when (get-in state [:backend :link :carabiner-connected?])
-    (try
-      (link/disconnect-carabiner! (get-in state [:backend :link]))
-      (catch Exception e
-        (log/warn "Error disconnecting from Carabiner:" (.getMessage e))))))
-
-(defn- stop-rig-file!
-  "Write the rig change still pending (within 2 s), then let go of the rig
-   file's lock, so the next window can write it."
+  "Close the MIDI inputs and the OSC server (input.devices/release!), the
+   Carabiner connection with its status listener (input.link/release!) and
+   the CDJ network (input.djlink/release!): what their owners have open,
+   whatever state says. Each is closed once, in its own try, and nothing is
+   written back: the next start replaces app state."
   []
   (try
-    (rig-store/flush! 2000)
+    (devices/release! 1000)
     (catch Exception e
-      (log/warn "Error writing the rig file:" (.getMessage e))))
-  (rig-store/unlock!))
+      (log/warn "Error releasing the MIDI inputs and the OSC server:" (.getMessage e))))
+  (try
+    (link/release! 1000)
+    (catch Exception e
+      (log/warn "Error disconnecting from Carabiner:" (.getMessage e))))
+  (try
+    (djlink/release! 1000)
+    (catch Exception e
+      (log/warn "Error disconnecting from the CDJ network:" (.getMessage e)))))
+
+(defn- stop-rig-file!
+  "Write the rig change still pending, and wait for the write running (at
+   most rig-store/flush-ms), then let go of the rig file's lock, so the next
+   window can write it: after that write, never during it, unless the wait
+   ran out (logged; shutdown doesn't wait any longer). A write's result,
+   reported meanwhile, is queued as an event, behind this one."
+  []
+  (let [done? (try
+                (rig-store/flush! rig-store/flush-ms)
+                (catch Exception e
+                  (log/warn "Error writing the rig file:" (.getMessage e))
+                  false))]
+    (when-not done?
+      (log/warn "Letting go of the rig file's lock with its last write unfinished"))
+    (rig-store/unlock!)))
 
 (defn stop!
   "Stop the mounted cljfx application and release application-owned services:
    the UI, the show clock, the input mapper, the gamepad poller, the
    streaming engines (the output runtime is drained), the add-ons' drivers
-   (unregistered, their jars closed), input devices, the Carabiner link and
-   the rig file (its pending change written, its lock let go). dispatch!
+   (unregistered, their jars closed), input devices, the Carabiner link,
+   the CDJ network (input.djlink/release!),
+   a learn attempt's listener and waiter (input.learn/retire!), the rig
+   file (its pending change written and the write running finished, then
+   its lock let go: stop-rig-file!) and the open press's deadline
+   wake-up (events/dispose-gesture-alarm!). dispatch!
    falls back to the synchronous handler afterwards, and the write guard
-   start! or start-test! installed is removed.
+   start! or start-test! installed is removed. Test mode ends first
+   (test-mode?).
 
-   It writes nothing to app state. The devices are closed from one read,
-   after the events already queued have run (within 1 s; on the event
-   thread, as on Quit, it can't wait for them and doesn't), and only by the
-   call that claimed the app, so each is closed once.
+   It writes nothing to app state. The devices are closed after the events
+   already queued have run (within 1 s; on the event thread, as on Quit, it
+   can't wait for them and doesn't), and only by the call that claimed the
+   app, so each is closed once: the MIDI inputs and the OSC server by their
+   owner (input.devices/release!, which takes no request until the next
+   start), the Carabiner connection by its own (input.link/release!,
+   likewise). Then the app instance
+   is retired (events/retire!), before the rig file's last write: what
+   comes back to it later (that write's result, Exit after its wait for the
+   rig, a scan, a learn, an event still running) is dropped, so it can't
+   change an app started after it.
 
    This is intentionally idempotent so UI fixtures can safely call it from
    `finally` blocks after a failed startup or test."
   []
+  (reset! *test-mode false)
   (let [[app] (reset-vals! *app nil)]
     (when-let [{:keys [renderer]} app]
       (fx/unmount-renderer (state/get-context-atom) renderer))
@@ -333,8 +432,13 @@
     (addons/unload-all!)
     (when app
       (events/flush! 1000)
-      (release-devices! (state/get-raw-state)))
+      (release-devices!))
+    (events/retire!)
+    ;; A learn attempt's listener and waiter go with the app: whatever it
+    ;; caught is dropped with the app's late events, never sent elsewhere
+    (learn/retire!)
     (stop-rig-file!)
+    (events/dispose-gesture-alarm!)
     (events/set-exit-fn! nil)
     (events/set-dispatch-fn! nil)
     (state/guard-writes! nil)
@@ -373,7 +477,10 @@
    machine's) and without classpath descriptors. Either way :addons/loaded
    says which folder Settings → Add-ons shows and installs into: that one,
    else output.addons/addons-dir (a temp folder in tests, test_runner.clj).
-   initial-state nil is the starter state."
+   :registries/published puts the effects and modulators in app state, as
+   app/start! does. initial-state nil is the default show (starter-state).
+
+   Once the app is mounted, test-mode? is true, until start! or stop!."
   ([]
    (start-test! (starter-state)))
   ([initial-state]
@@ -389,13 +496,26 @@
      (state/init-state! (:state rig))
      (show-time/reset-runtime!)
      (output-runtime/open!)
+     (devices/open!)
+     (link/open!)
+     (djlink/open!)
      (let [app (create-app)]
        (reset! *app app)
        (events/set-dispatch-fn! (:handler app))
        (state/guard-writes! {:allowed? events/on-event-thread? :strict? true})
        (dispatch-drivers-loaded! loaded-addons)
+       (dispatch-registries-published!)
        (after-rig-loaded! rig)
+       (reset! *test-mode true)
        app))))
+
+(defn test-mode?
+  "Whether the app running now is one start-test! mounted, which starts no
+   hardware, network or background service. True from the end of
+   start-test! until start! or stop! begins; false before any start. A
+   flag of this namespace, not app state."
+  []
+  @*test-mode)
 
 
 

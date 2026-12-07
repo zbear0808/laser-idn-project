@@ -93,7 +93,7 @@
    TAG_COLOR_RED          ; Red, 8-bit
    TAG_COLOR_GREEN        ; Green, 8-bit
    TAG_COLOR_BLUE         ; Blue, 8-bit
-   TAG_NOP])              ; NOP padding byte for even tag count             ; Padding for 32-bit alignment
+   TAG_NOP])              ; NOP padding byte for even tag count
 
 (def tags-16bit-xy-16bit-color
   "High precision: 16-bit XY, 16-bit RGB"
@@ -110,7 +110,7 @@
    TAG_COLOR_RED          ; Red, 8-bit
    TAG_COLOR_GREEN        ; Green, 8-bit
    TAG_COLOR_BLUE         ; Blue, 8-bit
-   TAG_NOP])              ; NOP padding byte for even tag count             ; Padding (5 bytes -> 6 for alignment)
+   TAG_NOP])              ; NOP padding byte for even tag count
 
 (def tags-8bit-xy-16bit-color
   "High color: 8-bit XY, 16-bit RGB (8 bytes per sample, even tag count)"
@@ -118,7 +118,7 @@
    TAG_Y                          ; Y, 8-bit
    TAG_COLOR_RED TAG_PRECISION    ; Red, 16-bit
    TAG_COLOR_GREEN TAG_PRECISION  ; Green, 16-bit
-   TAG_COLOR_BLUE TAG_PRECISION]) ; Blue, 16-bit                 ; Padding for alignment
+   TAG_COLOR_BLUE TAG_PRECISION]) ; Blue, 16-bit
 
 ;; Default tags (for backward compatibility)
 (def default-graphic-tags tags-16bit-xy-8bit-color)
@@ -294,14 +294,15 @@
    - x, y: -1.0 to 1.0
    - r, g, b: 0.0 to 1.0
    
-   Output format depends on config bit depths."
+   Output format depends on config bit depths. Each value reaches its
+   conversion as a primitive double, so a point of Doubles boxes nothing."
   [^ByteBuffer buf point output-config]
   (let [{:keys [color-bit-depth xy-bit-depth]} output-config
-        x-out (output-config/normalized->output-xy (point t/X) xy-bit-depth)
-        y-out (output-config/normalized->output-xy (point t/Y) xy-bit-depth)
-        r-out (output-config/normalized->output-color (point t/R) color-bit-depth)
-        g-out (output-config/normalized->output-color (point t/G) color-bit-depth)
-        b-out (output-config/normalized->output-color (point t/B) color-bit-depth)]
+        x-out (output-config/normalized->output-xy (double (point t/X)) xy-bit-depth)
+        y-out (output-config/normalized->output-xy (double (point t/Y)) xy-bit-depth)
+        r-out (output-config/normalized->output-color (double (point t/R)) color-bit-depth)
+        g-out (output-config/normalized->output-color (double (point t/G)) color-bit-depth)
+        b-out (output-config/normalized->output-color (double (point t/B)) color-bit-depth)]
     ;; Write XY
     (if (= xy-bit-depth 16)
       (do (.putShort buf (short x-out))
@@ -358,7 +359,7 @@
    - opts: Optional map with:
      - :service-id - Target service ID (default 0)
      - :service-mode - Service mode (default GRAPHIC_DISCRETE)
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :close? - Set close flag (default false)
      - :single-scan? - Draw frame only once (default false)
    
@@ -403,7 +404,7 @@
    - timestamp-us: Timestamp in microseconds
    - duration-us: Frame duration in microseconds
    - opts: Optional map with:
-     - :output-config - OutputConfig for bit depth (default 8-bit color, 16-bit XY)
+     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
      - :single-scan? - Draw frame only once (default false)
    
    Returns: byte array ready to send"
@@ -463,7 +464,9 @@
    
    CNL byte structure:
    - Bit 7: Always 1 for channel messages
-   - Bit 6: CCLF (config present)
+   - Bit 6: CCLF: a configuration follows, except on a sequel fragment
+     (chunk type 0xC0-0xFF), which can't have one; there it marks the last
+     fragment, :last-fragment? (Section 2.1)
    - Bits 5-0: Channel ID"
   [^bytes packet]
   (when (>= (alength packet) 8)
@@ -472,13 +475,15 @@
       (let [total-size (bit-and (.getShort buf) 0xFFFF)
             cnl-byte (bit-and (.get buf) 0xFF)
             chunk-type (bit-and (.get buf) 0xFF)
-            timestamp (.getInt buf)]
-        {:total-size total-size
-         :is-channel-msg? (bit-test cnl-byte 7)  ; Bit 7: always 1 for channel messages
-         :has-config? (bit-test cnl-byte 6)      ; Bit 6: CCLF (config present)
-         :channel-id (bit-and cnl-byte 0x3F)
-         :chunk-type chunk-type
-         :timestamp timestamp}))))
+            timestamp (.getInt buf)
+            sequel? (>= chunk-type CHUNK_TYPE_FRAME_SAMPLES_SEQUEL)]
+        (cond-> {:total-size total-size
+                 :is-channel-msg? (bit-test cnl-byte 7)  ; Bit 7: always 1 for channel messages
+                 :has-config? (and (not sequel?) (bit-test cnl-byte 6))
+                 :channel-id (bit-and cnl-byte 0x3F)
+                 :chunk-type chunk-type
+                 :timestamp timestamp}
+          sequel? (assoc :last-fragment? (bit-test cnl-byte 6)))))))
 
 (defn parse-channel-config-header
   "Parse channel configuration header from byte array at given offset.
@@ -487,7 +492,7 @@
   (when (>= (alength packet) (+ offset 4))
     (let [buf (ByteBuffer/wrap packet)]
       (.order buf ByteOrder/BIG_ENDIAN)
-      (.position buf offset)
+      (.position buf (int offset))
       {:scwc (bit-and (.get buf) 0xFF)
        :flags (bit-and (.get buf) 0xFF)
        :service-id (bit-and (.get buf) 0xFF)

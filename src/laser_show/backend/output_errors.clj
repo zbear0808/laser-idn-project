@@ -9,8 +9,19 @@
    Keys: [:engine id], [:provider projector-id], [:projector-effects
    projector-id], [:calibration projector-id] (a calibration effect was
    skipped: the message names it), [:item-effects item-id],
-   [:global-effects], [:effect instance-id], [:render cell], [:routing] (the
-   show clock's resolver, routing.rig), [:show-clock]."
+   [:global-effects], [:effect instance-id], [:effect-params instance-id]
+   (a parameter is NaN: the effect runs, its points go dark), [:render
+   cell], [:run cell] (a cue the show clock couldn't step, or a follower it
+   couldn't chase, reported while its source runs: :show-clock/run-failed;
+   forgotten when the clock starts), [:routing] (the show clock's resolver, routing.rig),
+   [:show-clock-status] (its status step), [:vibe-step] (auto-advance and
+   the stuck-key watchdog), [:show-clock].
+
+   Only the next success of what a key names clears it, so the keys of an
+   effect or a cue whose code stops running, [:effect id], [:effect-params
+   id], [:item-effects id] and [:render cell] (an effect switched off or
+   deleted, its cue stopped), stay failing until the app restarts: failing?
+   stays true, and the log never says they recovered."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]))
 
@@ -77,6 +88,15 @@
         (log/info (format "Output error %s recovered after %d %s"
                           (pr-str key) (:count entry)
                           (if (= 1 (:count entry)) "failure" "failures")))))))
+
+(defn forget!
+  "Forget key's failure without logging: what failed is gone, and the key
+   isn't its any more (a streaming engine's next run takes [:engine id]
+   over). Nothing for a key that isn't failing."
+  [key]
+  (when (contains? @errors key)
+    (swap! errors dissoc key))
+  nil)
 
 (defn failing?
   "True if any key is failing."

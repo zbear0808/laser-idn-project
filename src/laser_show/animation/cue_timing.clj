@@ -37,6 +37,16 @@
       (- 1.0 beat-phase)
       (- beat-phase))))
 
+(defn finite
+  "x as a double when it is a finite number, else nil: how show time reads
+   a cue's numbers, which a hand-edited or foreign file can make anything
+   (review 03 #4). A Double is returned as it is."
+  [x]
+  (when (number? x)
+    (let [d (double x)]
+      (when (Double/isFinite d)
+        (if (instance? Double x) x d)))))
+
 (defn- with-aligned-target
   "timing with a :phase-offset-target that glides its effective beats onto
    the nearest whole beat, the shorter way."
@@ -136,10 +146,15 @@
    
    Timeline cues (:timeline? true) have no phase glide (phase stays 0, so
    accumulated = effective beats), don't move while :paused?, and without an
-   enabled loop stop at :length with :ended? true. A cue with :decay-beats
+   enabled loop stop at :length with :ended? true. A paused or ended one past
+   :length moves to it: the show clock passes each tick's length, so a show
+   made shorter under its playhead, by any edit, is caught here. A cue with :decay-beats
    (vibe mode) ends with :ended? true once its accumulated beats reach them
    while :hold? is false. Missing accumulators and phase keys count as 0, and
-   a missing resync-rate as 4 beats.
+   a missing resync-rate as 4 beats. A loop whose start or duration isn't a
+   finite number (finite) counts as switched off. A run that wraps into its
+   loop is marked :wrapped? true until a seek or a reset (a show's replay
+   looks back across the seam only then: timeline.replay/pulses-at).
    
    Returns: Updated cue timing state"
   ([ct current-time-ms bpm resync-rate loop-config]
@@ -153,7 +168,10 @@
      (assoc ct :last-frame-time current-time-ms)
 
      (or paused? (:ended? ct))
-     (assoc ct :last-frame-time current-time-ms)
+     (let [length (:length timeline-cfg)]
+       (cond-> (assoc ct :last-frame-time current-time-ms)
+         (and timeline? (number? length) (> (double (or accumulated-beats 0.0)) (double length)))
+         (assoc :accumulated-beats (double length))))
 
      :else
      (let [delta-ms (- current-time-ms last-frame-time)]
@@ -171,14 +189,16 @@
                                         (double (or resync-rate 4.0))))
 
                new-accumulated-beats (+ (or accumulated-beats 0.0) delta-beats)
-               looping? (and enabled? (pos? duration))
+               loop-start (when enabled? (finite start))
+               loop-duration (when loop-start (finite duration))
+               looping? (and loop-duration (pos? (double loop-duration)))
                length (:length timeline-cfg)
 
                ;; Wrap beats if we crossed the loop end
                wrapped-beats (if (and looping?
-                                      (>= new-accumulated-beats (+ start duration)))
-                               (let [overshoot (- new-accumulated-beats (+ start duration))]
-                                 (+ start (mod overshoot duration)))
+                                      (>= new-accumulated-beats (+ loop-start loop-duration)))
+                               (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
+                                 (+ loop-start (mod overshoot loop-duration)))
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
@@ -190,6 +210,7 @@
                           :phase-offset new-phase
                           :last-frame-time current-time-ms)
              timeline? (assoc :phase-offset-target 0.0)
+             (not= wrapped-beats new-accumulated-beats) (assoc :wrapped? true)
              (or at-end? decayed?) (assoc :ended? true))))))))
 
 
@@ -287,7 +308,7 @@
              :accumulated-ms 0.0
              :phase-offset 0.0
              :phase-offset-target 0.0)
-      (dissoc :ended?)))
+      (dissoc :ended? :wrapped?)))
 
 
 (defn reset-global-clock
@@ -333,26 +354,35 @@
    (:active-cues playback) and set :playing?. Timeline cues (:timeline? true)
    say where to start (:start-beat). With :decay-beats the run ends after
    that many beats once :hold? is false (vibe mode: a press holds it, its
-   release lets it go). The intent holds no position: the show clock starts
-   the run's timing at its next tick."
-  [playback cell run-id {:keys [timeline? start-beat decay-beats hold?]}]
+   release lets it go). With :at-global-beat G (Record's count-in) the run
+   waits for the global clock to reach G. The intent holds no position: the
+   show clock starts the run's timing at its next tick (or at G)."
+  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat]}]
   (-> playback
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
                                       timeline? (assoc :timeline? true
                                                        :start-beat (double (or start-beat 0.0)))
                                       decay-beats (assoc :decay-beats (double decay-beats))
-                                      (some? hold?) (assoc :hold? (boolean hold?))))
+                                      (some? hold?) (assoc :hold? (boolean hold?))
+                                      (number? at-global-beat) (assoc :at-global-beat (double at-global-beat))))
       (assoc :playing? true
              :active-cell cell)))
 
 (defn deactivate-cue
-  "Stop the cue at cell. :playing? is false once no cue remains."
+  "Stop the cue at cell: its intent leaves (:active-cues playback), the
+   others stay as they are. Removing the last one sets :playing? false;
+   while others remain :playing? is left as it was, so removing a cue never
+   starts a stopped transport (Stop holds the rest). If cell had the focus
+   (:active-cell) it moves to the first remaining cell, nil after the last.
+   No intent at cell: playback unchanged."
   [playback cell]
-  (let [remaining (dissoc (:active-cues playback) cell)]
-    (cond-> (assoc playback
-                   :active-cues remaining
-                   :playing? (boolean (seq remaining)))
-      (= (:active-cell playback) cell) (assoc :active-cell (first (keys remaining))))))
+  (let [cues (:active-cues playback)]
+    (if-not (contains? cues cell)
+      playback
+      (let [remaining (dissoc cues cell)]
+        (cond-> (assoc playback :active-cues remaining)
+          (empty? remaining) (assoc :playing? false)
+          (= (:active-cell playback) cell) (assoc :active-cell (first (keys remaining))))))))
 
 (defn request-seek
   "The intent, asking the show clock to move its run to beat. id names the
@@ -360,9 +390,20 @@
   [intent beat id]
   (assoc intent :seek {:id id :beat (max 0.0 (double beat))}))
 
+(defn position-ids
+  "{:restart :seek}: the ids of the last requests that moved the cue at
+   cell, the transport's restart (Stop, Retrigger) and the cell's own seek,
+   each nil before the first. The show clock puts them in each end it
+   reports, from the state it stepped from; the end's handler compares them
+   with its own state's, so the end of a position that a later restart or
+   seek replaced stops nothing."
+  [playback cell]
+  {:restart (get-in playback [:requests :restart :id])
+   :seek (get-in playback [:active-cues cell :seek :id])})
+
 (defn seek
-  "Move a cue's position to beat (clears :ended?)."
+  "Move a cue's position to beat (clears :ended? and :wrapped?)."
   [cue-timing beat]
   (-> cue-timing
       (assoc :accumulated-beats (max 0.0 (double beat)))
-      (dissoc :ended?)))
+      (dissoc :ended? :wrapped?)))

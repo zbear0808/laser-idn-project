@@ -1,5 +1,5 @@
-(ns laser-show.ui-test.addons-settings-test
-  "Settings → Add-ons (plans/2026-11-19-output-drivers/02 § D3): what loaded
+(ns ^:os-specific laser-show.ui-test.addons-settings-test
+  "Settings → Add-ons (plans/2026-11-19-output-drivers/02@639000ae § D3): what loaded
    from the add-ons folder at startup, Install add-on… and Open add-ons
    folder; app/start! loading the add-ons before the startup scan; and an
    add-on's driver added in Add Manual (its Type combo and driver fields)
@@ -255,7 +255,7 @@
                                            (swap! order conj [:dispatch (:event/type event)
                                                               (select-keys event [:addons :drivers :dir])]))
                         show-clock/start! (fn [])
-                        link/connect-carabiner! (fn [link-state _ _] link-state)
+                        link/connect! (fn [_ _] true)
                         input-mapper/start-mapper! (fn [])
                         gamepad/start! (fn [& _])]
             (app/start!)

@@ -285,6 +285,8 @@
       (is (= "The maps Crowd sweep and Wide use it."
              (:message (ask {:map/custom-1 sweep
                              :map/custom-2 {:name "Wide" :lanes [:auto/left] :overrides {:zone/c :graphics}}}))))
+      (is (= "The map Rest uses it." (:message (ask {:map/custom-1 {:name "Rest" :lanes [:auto/left] :past-lanes :graphics}})))
+          "zones revisions ZV2: its Past the lanes too")
       (is (= "2 cues, the map Crowd sweep and 1 projector use it."
              (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony
                                           :state (assoc balcony-state :zone-maps {:map/custom-1 (assoc sweep :lanes [:group-balcony])})})
@@ -314,8 +316,8 @@
     (is (= {:target :graphics} (get-in state [:config :preview :grid-cells 1])))
     (is (= #{} (refs/cues-using (get-in state [:chains :cue-chains]) :group-balcony)))
     (is (nil? (get-in state [:zone-group-ui :selected-group])))
-    (is (= "Deleted Balcony · 2 cues now go to Graphics" (get-in state [:ui :notice :text])))
-    (is (= "Deleted Balcony · 2 cues now go to All"
+    (is (= "Deleted Balcony · references in 2 cues now name Graphics" (get-in state [:ui :notice :text])))
+    (is (= "Deleted Balcony · references in 2 cues now name All"
            (get-in (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony :state balcony-state})
                    [:state :ui :notice :text]))
         "All by its name, though no group stores it")))
@@ -326,7 +328,7 @@
                                              :retarget-to target :state balcony-state}))]
       (is (= target (get-in state [:chains :cue-chains [0 0] :items 0 :target])) (str target))
       (is (= target (get-in state [:chains :cue-chains [1 2] :target])))
-      (is (= (str "Deleted Balcony · 2 cues now go to " text) (get-in state [:ui :notice :text]))
+      (is (= (str "Deleted Balcony · references in 2 cues now name " text) (get-in state [:ui :notice :text]))
           "named as the pickers name it")))
   (testing "a laser that isn't there is no target: All"
     (is (= :all (get-in (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
@@ -338,11 +340,79 @@
                                            :retarget-to :inherit :state balcony-state}))]
     (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target)))
     (is (not (contains? (get-in state [:chains :cue-chains [1 2]]) :target)))
-    (is (= "Deleted Balcony · 2 cues now inherit" (get-in state [:ui :notice :text]))))
+    (is (= "Deleted Balcony · references in 2 cues cleared: targets inherit, patterns drop it" (get-in state [:ui :notice :text]))))
   (testing "nil means Nothing too"
     (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :retarget-to nil :state balcony-state}))]
       (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target))))))
+
+(deftest effect-only-group-use-offers-and-applies-clear-test
+  ;; plans/2026-11-23-cljfx-reactivity/28@385b6bac: only a pattern nested in an effect
+  ;; group names the group, in a place, its source, a step and a keyframe
+  (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
+                :params {:style :steps :zones [:zone/a :group-balcony] :from :group-balcony
+                         :steps [[:group-balcony] [:zone/a] []]}
+                :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:steps [[:group-balcony] []]}}]}}
+        state (-> base-state
+                  (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#FF0000"})
+                  (assoc-in [:chains :effect-chains [1 1]] {:active? false :items [{:id "g" :type :group :items [nested]}]}))
+        dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony :state state})
+                       [:state :ui :dialogs :confirm])
+        removed (fn [target] (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
+                                                          :retarget-to target :state state})))
+        pattern-of (fn [s] (get-in s [:chains :effect-chains [1 1] :items 0 :items 0]))]
+    (testing "the question counts the effect cell, offers where its references go, and lists no cue"
+      (is (= "1 effect cell uses it." (:message dialog)))
+      (is (nil? (:details dialog)))
+      (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
+      (is (= :all (:choice-value dialog)))
+      (is (= {:value :inherit :text "Clear references"} (peek (get-in dialog [:choice :options])))))
+    (testing "cleared: the pattern drops the place, its lights and its source"
+      (let [s (removed :inherit)]
+        (is (= {:style :steps :zones [:zone/a] :steps [[] [:zone/a] []]} (:params (pattern-of s))))
+        (is (= [{:position 0.0 :params {:steps [[] []]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
+        (is (= "Deleted Balcony · references in 1 effect cell cleared: targets inherit, patterns drop it"
+               (get-in s [:ui :notice :text])))
+        (is (identical? (get-in state [:chains :cue-chains]) (get-in s [:chains :cue-chains])) "no cue changes")))
+    (testing "replaced: the same fields name the other group"
+      (let [s (removed :graphics)]
+        (is (= {:style :steps :zones [:zone/a :graphics] :from :graphics :steps [[:graphics] [:zone/a] []]}
+               (:params (pattern-of s))))
+        (is (= [{:position 0.0 :params {:steps [[:graphics] []]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
+        (is (= "Deleted Balcony · references in 1 effect cell now name Graphics" (get-in s [:ui :notice :text])))))))
+
+(deftest delete-counts-shows-test
+  ;; plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6: a show in the library names a
+  ;; group as a cue does
+  (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
+        state (assoc-in balcony-state [:chains :shows id]
+                        {:editor-type :timeline :name "Encore"
+                         :tracks [{:id "t1" :type :track :target :group-balcony}]
+                         :items [{:id "c" :type :preset :preset-id :circle :track-id "t1"}]})
+        dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony :state state})
+                       [:state :ui :dialogs :confirm])]
+    (is (= "2 cues, 1 show and 1 projector use it." (:message dialog)))
+    (is (= "A1 Intro · C2 Drop" (:details dialog)) "the details list the cues")
+    (testing "a show alone asks where its references go"
+      (let [only (-> state
+                     (assoc-in [:chains :cue-chains] {})
+                     (assoc-in [:projectors test-projector-id :zone-groups] [:all]))
+            dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony :state only})
+                           [:state :ui :dialogs :confirm])]
+        (is (= "1 show uses it." (:message dialog)))
+        (is (= :retarget-to (get-in dialog [:choice :key])))))
+    (testing "deleting re-points the show, and the notice counts it"
+      (let [s (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
+                                           :retarget-to :graphics :state state}))]
+        (is (= :graphics (get-in s [:chains :shows id :tracks 0 :target])))
+        (is (= "Deleted Balcony · references in 2 cues and 1 show now name Graphics" (get-in s [:ui :notice :text])))))
+    (testing "the texts"
+      (is (= "2 cues, 1 effect cell and 1 show" (zone-groups/owners-text 2 1 1)))
+      (is (= "2 cues" (zone-groups/owners-text 2 0)))
+      (is (= "1 show is pinned to it." (zone-groups/pinned-text 0 0 1)))
+      (is (= "1 cue and 2 shows are pinned to it." (zone-groups/pinned-text 1 0 2)))
+      (is (= "1 effect cell and 1 show refer to it." (zone-groups/pinned-text 0 1 1)))
+      (is (nil? (zone-groups/pinned-text 0 0 0))))))
 
 (deftest retarget-to-a-missing-group-is-all-test
   (doseq [target [:no-such-group :group-balcony]]

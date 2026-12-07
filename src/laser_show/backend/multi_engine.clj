@@ -12,13 +12,14 @@
      (show-time/latest)
    - Each engine wakes on the tick (show-time/frame-signal) and its frame
      provider, on the engine's own thread:
-     1. Composes the projector's frame from the snapshot's cues and routing
-        (routing/compose.clj): each key and each picture once, Left and Right
-        fitted into its halves
-     2. Below the projector's minimum fps, the fit guard draws fewer points,
-        then dims if it may (animation/fit_guard.clj)
-     3. Applies projector calibration effects (color curves + corner-pin)
-     4. Clips it to the projector's safety zone
+     1. Takes the projector's frame composed from the snapshot's cues and
+        routing (routing/compose.clj: each key and each picture once, Left
+        and Right fitted into its halves) and, below its minimum fps, fit
+        guarded (animation/fit_guard.clj: fewer points, then dimmed if it
+        may): the snapshot's :composed (frame-service/laser-frames), which
+        the preview's laser cell reads too, so whichever asks first pays
+     2. Applies projector calibration effects (color curves + corner-pin)
+     3. Clips it to the projector's safety zone
    
    No engine reads app state: each tick brings the routing and everything
    else a frame takes (engine-inputs: each laser's calibration and safety
@@ -44,7 +45,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.output.driver :as driver]
-            [laser-show.routing.compose :as compose]))
+            [laser-show.output.scan-rate :as scan-rate]))
 
 
 ;; Routing Debug Logging
@@ -53,7 +54,7 @@
 ;; Logging is controlled by dev-config/idn-stream-logging? (disabled by default)
 
 (def ^:private routing-log-counter (atom 0))
-(def ^:const ROUTING_LOG_INTERVAL 300) ;; Log routing info every N frames (~5 seconds at 60fps)
+(def ^:const ROUTING_LOG_INTERVAL 300) ;; Log routing info every N frames, counted over all projectors (~5 seconds at 60fps with one)
 
 
 ;; Frame Provider Creation
@@ -67,15 +68,20 @@
    :blackout? :wall-ms}. The maps are state's own (the very
    :projector-effects the routing's Decimate budgets come from,
    rig/routing-inputs), so a frame's chain, zone and budget are one state's.
-   Pure."
+   The test pattern's :brightness is clamped as the handler clamps it
+   (test-pattern/clamp-brightness), so state written around the handler
+   can't make the pattern brighter; one that isn't a finite number is nil,
+   and the pattern then fails dark (guard-safety). Pure."
   [state wall-ms]
-  {:projectors (:projectors state)
-   :projector-effects (get-in state [:chains :projector-effects])
-   :calibrating (get-in state [:projector-ui :calibrating-projector-id])
-   :brightness (get-in state [:projector-ui :calibration-brightness] 0.1)
-   :identify (get-in state [:projector-ui :identify])
-   :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
-   :wall-ms wall-ms})
+  (let [brightness (get-in state [:projector-ui :calibration-brightness] 0.1)]
+    {:projectors (:projectors state)
+     :projector-effects (get-in state [:chains :projector-effects])
+     :calibrating (get-in state [:projector-ui :calibrating-projector-id])
+     :brightness (when (and (number? brightness) (Double/isFinite (double brightness)))
+                   (test-pattern/clamp-brightness brightness))
+     :identify (get-in state [:projector-ui :identify])
+     :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
+     :wall-ms wall-ms}))
 
 (defn- report-skips!
   "A calibration effect that throws is skipped and the rest of the chain runs
@@ -209,8 +215,11 @@
   "What the projector draws of the show: its frame composed from the tick's
    cues and routing (routing.compose/projector-frame), then the fit guard
    (animation.fit-guard, with the routing's scan rate and fit settings for
-   it), then its projector effects and its safety zone, both the tick's
-   (inputs). The frame carries the guard's record, with how many halves it
+   it), both the tick's :composed delay for it (frame-service/laser-frames,
+   shared with the preview; worked out here when a snapshot has no
+   :composed, such as a hand-made one), then its projector effects and its
+   safety zone, both the tick's (inputs). The delay is forced before the
+   safety stage, so a throw in it is the provider's, as compose's was. The frame carries the guard's record, with how many halves it
    drew, as :fit. When the projector effects change the point count
    (Decimate), the record counts what they left (fit-guard/recount): what
    reaches the safety stage, before the crossing points it may add. A laser
@@ -220,18 +229,22 @@
    reach it."
   [inputs projector-id snapshot]
   (let [routing (:routing snapshot)
-        {:keys [frame regions no-room?]} (compose/projector-frame (:cues snapshot) routing projector-id)
+        ;; Only a snapshot with no :composed works it out here: a laser
+        ;; missing from a tick's :composed is one nothing reaches
+        {guarded :frame record :fit :keys [regions no-room?]}
+        (if-some [composed (:composed snapshot)]
+          (some-> (get composed projector-id) deref)
+          (frame-service/laser-frame (:cues snapshot) routing projector-id))
         log-count (swap! routing-log-counter inc)]
     (when (and (dev-config/idn-stream-logging?)
                (zero? (mod log-count ROUTING_LOG_INTERVAL)))
-      (log/debug (format "Zone routing [%s]: active-cues=%d, composed-points=%s, regions=%s"
+      (log/debug (format "Zone routing [%s]: active-cues=%d, guarded-points=%s, regions=%s"
                          projector-id
                          (count (:cues snapshot))
-                         (if frame (count frame) "nil")
+                         (if guarded (count guarded) "nil")
                          regions)))
-    (when frame
-      (let [{:keys [scan-rate fit decimate-budget]} (get-in routing [:outputs projector-id])
-            {guarded :frame record :fit} (fit-guard/guard frame scan-rate fit)
+    (when guarded
+      (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
             items (chain-of inputs projector-id)
             out (guard-safety inputs projector-id snapshot
@@ -251,16 +264,17 @@
    than show-time/STALE_MS on the engine's clock. Otherwise its frame
    (projector-frame) comes from the tick alone:
    1. Composes what this projector draws from the tick's cues and routing
-   2. Draws fewer points, then dims, below its minimum fps (the fit guard)
+   2. Draws fewer points, then dims, below its minimum fps (the fit guard):
+      1 and 2 are the tick's :composed delay, shared with the preview
    3. Applies the tick's projector calibration effects (color curves + corner-pin)
    4. Clips it to the tick's safety zone
    So a keepalive resend of the same tick sends the same frame.
    
    The fit guard's record on the frame (:fit) is averaged over the frames it
    makes (fit-guard/smooth, kept here: one provider per engine, called only
-   on its thread), so the card's load and low flag don't flicker. What it
-   produced is kept for the card's thumbnail (show-time/record-output!), nil
-   after an error.
+   on its thread), so the card's load and low flag don't flicker. What the
+   card's thumbnail shows is what the engine's driver was passed and
+   returned from (streaming-engine/thumbnail), not what this produced.
    
    The preview is built from the same tick, so it shows what the engines send.
    
@@ -278,12 +292,10 @@
               fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
               frame (cond-> frame fit (vary-meta assoc :fit fit))]
           (output-errors/ok! [:provider projector-id])
-          (show-time/record-output! projector-id frame)
           frame)
         (catch Throwable e
           (output-errors/report! [:provider projector-id] e)
           (vreset! smoothed nil)
-          (show-time/record-output! projector-id nil)
           nil)))))
 
 
@@ -292,15 +304,20 @@
 
 (defn create-engine-for-projector
   "Create a streaming engine for a specific projector, sending through its
-   output driver with the config driver/projector-config gives it.
+   output driver with the config driver/projector-config gives it, at its
+   scan rate lowered to its driver's maximum (scan-rate/of-projector), as
+   its routing has it (04 #3, decision 32).
    
    Args:
    - projector-id: The projector's ID keyword
    - projector: The projector configuration map
    
    Returns: A streaming engine instance (not started), or nil for an IDN
-   projector whose host is invalid. Throws \"Output driver :acme/nova is not
-   installed\" for a driver the registry doesn't have (OD-10).
+   projector whose host is invalid. Throws an ex-info with :driver when its
+   config can't be built (driver/projector-config): \"Output driver
+   :acme/nova is not installed\" for a driver the registry doesn't have
+   (OD-10), one for settings that aren't a map, \"IDN colour bit depth must
+   be 8 or 16, not 12\".
    
    NOTE: service-id targets the physical laser output on multi-head DACs.
    Each projector entry represents one service/output on the device."
@@ -316,7 +333,7 @@
                           projector-id driver-id (pr-str (dissoc config :output-config))))
         (engine/create-driver-engine output-driver config frame-provider
                                      :id projector-id
-                                     :scan-rate (:scan-rate projector)
+                                     :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
                                      :frame-signal show-time/frame-signal)))))
 
 (defn create-engines

@@ -2,36 +2,53 @@
   "Timeline inspector: the properties column at the left of the bottom detail
    panel. Shows the selected clip, clips, track or folder, or the timeline
    when nothing is selected; their effects sit next to it (device-chain).
-   See plans/2026-11-08-timeline-rework/05-visual-design.md §3.8."
+   See plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.8."
   (:require [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
+            [laser-show.events.helpers :as h]
             [laser-show.subs :as subs]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
-            [laser-show.views.components.target-control :as target-control])
-  (:import [javafx.scene.control TextField]))
+            [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.show-sync :as show-sync]
+            [laser-show.views.components.target-control :as target-control]))
 
 
-(defn- apply-op! [col row op]
-  (events/dispatch! {:event/type :timeline/apply-op :col col :row row :op op}))
+(defn- op-event [show-id op]
+  {:event/type :timeline/apply-op :show-id show-id :op op})
+
+(defn- apply-op! [show-id op]
+  (events/dispatch! (op-event show-id op)))
 
 (defn- title [text] {:fx/type :label :id "timeline-inspector-title" :text text :style-class "tl-inspector-title"})
 (defn- field-label [text] {:fx/type :label :text text :style-class "tl-field-label"})
 
+(def ^:private field-classes
+  "A TextField's own style classes, which commit-field's default would
+   replace, and the padding with them."
+  ["text-input" "text-field"])
+
 (defn- beats-field
-  "Text field in beats; Enter commits (on-commit beats)."
-  [{:keys [id value on-commit]}]
-  (let [commit! (fn [^TextField tf]
-                  (when-let [v (parse-double (.getText tf))]
-                    (when (not= v (double value)) (on-commit v))))]
-    {:fx/type :text-field
+  "A commit-field showing value in beats: Enter, or leaving the field,
+   applies what was typed as the event (event-for beats), read as a finite
+   number no lower than floor (h/parse-number-text). Text that isn't one,
+   or the value it shows already, puts the value back."
+  [{:keys [id value floor event-for]}]
+  (let [value (double (or value 0.0))]
+    {:fx/type commit-field/commit-field
      :id id
-     :text (format "%.2f" (double (or value 0.0)))
+     :text (format "%.2f" value)
      :pref-width 80
-     :on-action (fn [e] (commit! (.getSource e)))}))
+     :style-class field-classes
+     :on-commit (fn [typed]
+                  (when-let [beats (h/parse-number-text typed floor nil false)]
+                    (when (not= beats value)
+                      (event-for beats))))}))
 
 (defn- leaf-tracks [tracks]
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
@@ -39,6 +56,8 @@
 (defn selection-target
   "What the detail panel and the effect browser act on:
    {:kind :clip :entity clip :path p}     one selected clip (p within :items)
+   {:kind k :entity item :path p}         one press, curve or blackout: k is
+                                          :press, :automation or :blackout
    {:kind :clips :ids ids}                several clips
    {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks)
    {:kind :timeline}                      nothing selected"
@@ -50,7 +69,11 @@
                   {:kind kind :entity (get-in coll path) :path path}
                   {:kind :timeline}))]
     (cond
-      (= 1 (count selection)) (found :clip items (first selection))
+      (= 1 (count selection))
+      (let [{:keys [entity] :as t} (found :clip items (first selection))]
+        (if (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity)))
+          (assoc t :kind (:type entity))
+          t))
       (> (count selection) 1) {:kind :clips :ids selection}
       selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
@@ -63,35 +86,53 @@
   [{:keys [kind entity ids]}]
   (case kind
     :clip (clip-name entity)
+    :press "Press"
+    :automation (:name entity "Automation")
+    :blackout "Blackout"
     :clips (str (count ids) " clips")
     :track (:name entity (if (model/track-group? entity) "Folder" "Track"))
     "Timeline"))
 
+(defn- take-text
+  "\"On Take 2\" for a lane item, \"From Take 2\" for a main-lane copy of
+   a take still on its track, else nil."
+  [track clip]
+  (let [ts (:takes track)]
+    (if-let [k (:take-id clip)]
+      (some->> (takes/take-name ts k) (str "On "))
+      (some->> (get-in clip [:take/source :take-id]) (takes/take-name ts) (str "From ")))))
+
 (defn- clip-section
-  [{:keys [col row tracks explain]} clip]
+  [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
-        leaves (leaf-tracks tracks)]
-    [(title "CLIP")
+        leaves (leaf-tracks tracks)
+        take-label (take-text track clip)]
+    [(title (if (= :fx (:type clip)) "FX" "CLIP"))
      {:fx/type :label
       :text (clip-name clip)
       :style-class "tl-inspector-name"}
+     (if take-label
+       {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"}
+       {:fx/type :region :managed false})
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
                  (assoc (beats-field {:id "timeline-clip-start"
                                       :value (model/clip-start clip)
-                                      :on-commit (fn [v]
-                                                   (apply-op! col row {:op :move-clips :clip-ids #{(:id clip)}
-                                                                       :delta (- v (model/clip-start clip))
-                                                                       :snap? false}))})
+                                      :floor 0.0
+                                      :event-for (fn [v]
+                                                   (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
+                                                                      :anchor-id (:id clip) :start v
+                                                                      :snap? false}))})
                         :grid-pane/row 0 :grid-pane/column 1)
                  (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
                  (assoc (beats-field {:id "timeline-clip-length"
                                       :value (model/clip-length clip)
-                                      :on-commit (fn [v]
-                                                   (apply-op! col row {:op :trim-end :clip-id (:id clip)
-                                                                       :to (+ (model/clip-start clip) v)
-                                                                       :snap? false}))})
+                                      :floor model/min-clip-length
+                                      :event-for (fn [v]
+                                                   (op-event show-id {:op :trim-end :clip-id (:id clip)
+                                                                      :length v
+                                                                      :snap? false}))})
                         :grid-pane/row 1 :grid-pane/column 1)]}
      (field-label "Track")
      {:fx/type :combo-box
@@ -102,25 +143,70 @@
       :cell-factory {:fx/cell-type :list-cell :describe (fn [t] {:text (:name t "Track")})}
       :on-value-changed (fn [t]
                           (when (and t (not= (:id t) (:track-id clip)))
-                            (apply-op! col row {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-     {:fx/type target-control/target-field
+                            (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
+     ;; An :fx item draws nothing of its own: its effects change the look
+     (if (= :fx (:type clip))
+       {:fx/type :region :managed false}
+       {:fx/type target-control/target-field
       :id "target-chip-clip"
       :from-id "target-from-clip"
       :scope :clip
       :own (:target clip)
       :inherited (get-in explain [:item-inherits (:id clip)])
-      :on-set {:event/type :timeline/set-clip-target :col col :row row :item-id (:id clip)}
-      :tooltip "Where this clip goes"}]))
+      :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
+      :tooltip "Where this clip goes"})]))
 
-(defn- clips-section [{:keys [col row]} clip-ids]
+(defn- timing-grid
+  "Start and Length fields for item (rows of field-label and beats-field)."
+  [show-id item length-label]
+  {:fx/type :grid-pane
+   :hgap 8 :vgap 6
+   :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-start"
+                                   :value (model/clip-start item)
+                                   :floor 0.0
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :move-clips :clip-ids #{(:id item)}
+                                                                   :anchor-id (:id item) :start v
+                                                                   :snap? false}))})
+                     :grid-pane/row 0 :grid-pane/column 1)
+              (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-length"
+                                   :value (model/clip-length item)
+                                   :floor model/min-clip-length
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :trim-end :clip-id (:id item)
+                                                                   :length v
+                                                                   :snap? false}))})
+                     :grid-pane/row 1 :grid-pane/column 1)]})
+
+(defn- no-light-section
+  "A press (its role, start and held length), a curve (its name and
+   slot) or a blackout (start and length): no target, no effects."
+  [{:keys [show-id tracks]} kind item]
+  (let [take-label (take-text (model/find-track tracks (:track-id item)) item)]
+    (cond-> [(title (case kind :press "PRESS" :automation "AUTOMATION" "BLACKOUT"))]
+      (= :press kind)
+      (conj {:fx/type :label :id "timeline-press-role" :style-class "tl-inspector-name"
+             :text (str "Role: " (some-> (:role item) name))})
+      (= :automation kind)
+      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
+            {:fx/type :label :id "timeline-automation-slot" :style-class "tl-field-value"
+             :text (str "Slot: " (some-> (:slot item) name))})
+      take-label
+      (conj {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"})
+      (not= :automation kind)
+      (conj (timing-grid show-id item (if (= :press kind) "Held" "Length"))))))
+
+(defn- clips-section [{:keys [show-id]} clip-ids]
   [(title "CLIPS")
    {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}
    {:fx/type :button
     :text "Delete"
     :style-class "button-secondary"
-    :on-action {:event/type :timeline/delete-selection :col col :row row}}])
+    :on-action {:event/type :timeline/delete-selection :show-id show-id}}])
 
-(defn- track-section [{:keys [col row explain]} track]
+(defn- track-section [{:keys [show-id explain]} track]
   (let [folder? (model/track-group? track)]
     (cond-> [(title (if folder? "FOLDER PROPERTIES" "TRACK PROPERTIES"))
              {:fx/type :label :text (:name track (if folder? "Folder" "Track")) :style-class "tl-inspector-name"}
@@ -130,14 +216,14 @@
               :scope :track
               :own (:target track)
               :inherited (get-in explain [:track-inherits (:id track)])
-              :on-set {:event/type :timeline/set-track-target :col col :row row :track-id (:id track)}
+              :on-set {:event/type :timeline/set-track-target :show-id show-id :track-id (:id track)}
               :tooltip (if folder?
                          "Where this folder's clips go, unless a track or a clip in it sets its own"
                          "Where this track's clips go, unless a clip sets its own")}
              {:fx/type :check-box
               :text "Muted"
               :selected (true? (:muted? track))
-              :on-selected-changed (fn [m] (apply-op! col row {:op :set-track-muted :track-id (:id track) :muted? m}))}]
+              :on-selected-changed (fn [m] (apply-op! show-id {:op :set-track-muted :track-id (:id track) :muted? m}))}]
       (not folder?)
       (into [(field-label "Colour")
              {:fx/type :flow-pane
@@ -146,17 +232,8 @@
                                 {:fx/type :button
                                  :style-class (cond-> ["tl-swatch"] (= hex (:color track)) (conj "tl-swatch-selected"))
                                  :style (str "-fx-background-color: " hex ";")
-                                 :on-action (fn [_] (apply-op! col row {:op :set-track-color :track-id (:id track) :color hex}))})
+                                 :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id track) :color hex}))})
                               model/track-palette)}]))))
-
-(defn- text-commit-field
-  "Text field committing (on-commit text) on Enter."
-  [{:keys [id text on-commit pref-width]}]
-  {:fx/type :text-field
-   :id id
-   :text text
-   :pref-width (or pref-width 110)
-   :on-action (fn [e] (on-commit (.getText ^TextField (.getSource e))))})
 
 (defn- fps-name [f] (if (tc/drop-frame? f) "29.97 DF" (str f)))
 
@@ -177,29 +254,102 @@
              (str "Incoming " (fps-name incoming) " fps, timeline set to " (fps-name fps) " fps")
              "")}))
 
-(defn- chase-toggle [col row chase]
-  {:fx/type :h-box
-   :children [{:fx/type :toggle-button
-               :id "timeline-chase-off"
-               :text "Off"
-               :style-class ["toggle-button" "tl-toggle" "tl-segment"]
-               :focus-traversable false
-               :selected (nil? chase)
-               :on-action (fn [_] (apply-op! col row {:op :set-chase :source nil}))}
-              {:fx/type :toggle-button
-               :id "timeline-chase-mtc"
-               :text "MTC"
-               :style-class ["toggle-button" "tl-toggle" "tl-segment"]
-               :focus-traversable false
-               :selected (= :mtc chase)
-               :tooltip {:fx/type :tooltip
-                         :text (str "Follow MIDI timecode from the connected MIDI inputs. Beat 0 sits at "
-                                    "'Starts at'; the timeline plays while timecode runs inside it.")}
-               :on-action (fn [_] (apply-op! col row {:op :set-chase :source :mtc}))}]})
+(def ^:private chase-tooltips
+  {:mtc (str "Follow MIDI timecode from the connected MIDI inputs. Beat 0 sits at "
+             "'Starts at'; the timeline plays while timecode runs inside it.")
+   :djlink (str "Follow the CDJ that plays this show's track (Settings → CDJ network). "
+                "Beat 0 sits at the track time under Alignment. Needs a track and a locked tempo.")})
 
-(defn- timeline-section [{:keys [col row cue global-bpm]}]
+(defn- chase-toggle
+  "Off, MTC and CDJ: :shows/set-sync for the show (it may refuse one), each
+   showing what applies, so a refused choice unselects itself (07 §4.11).
+   A click on the one already selected is no edit."
+  [show-id chase]
+  (show-sync/sync-segments {:show-id show-id
+                            :sync chase
+                            :ids {nil "timeline-chase-off" :mtc "timeline-chase-mtc" :djlink "timeline-chase-djlink"}
+                            :texts {nil "Off" :mtc "MTC" :djlink "CDJ"}
+                            :tooltips chase-tooltips}))
+
+(defn- cdj-problem-hint
+  "#timeline-cdj-problem: why a CDJ show can't follow the CDJs
+   (subs/show-cdj-problem), hidden when it can or isn't one."
+  [{:keys [fx/context show-id]}]
+  (let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
+    {:fx/type :label
+     :id "timeline-cdj-problem"
+     :style-class "tl-warning"
+     :wrap-text true
+     :visible (some? problem)
+     :managed (some? problem)
+     :text (case (:reason problem)
+             :no-track "Needs a track to follow the CDJs: import it from rekordbox (File menu)."
+             :no-bpm "Lock the tempo to follow the CDJs."
+             "")}))
+
+(defn- alignment-section
+  "Alignment: the track time of beat 0 (:show/anchor-ms) and the track the
+   show is bound to, with the nudges (subs/show-alignment)."
+  [{:keys [fx/context show-id]}]
+  (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context subs/show-alignment show-id)]
+    {:fx/type :v-box
+     :spacing 4
+     :children [(field-label "Alignment")
+                {:fx/type :label
+                 :id "timeline-alignment-anchor"
+                 :style-class "shows-anchor"
+                 :text (str "Beat 0 at " (show-sync/anchor-text anchor-ms))}
+                {:fx/type :label
+                 :id "timeline-alignment-track"
+                 :style-class (if track "shows-track" "tl-field-label")
+                 :wrap-text true
+                 :text (if track (show-sync/track-text track) "No track")}
+                {:fx/type :label
+                 :id "timeline-alignment-hint"
+                 :style-class "tl-field-label"
+                 :wrap-text true
+                 :visible (nil? track)
+                 :managed (nil? track)
+                 :text "Import from rekordbox (File menu) to bind one"}
+                (show-sync/nudge-buttons {:id-prefix "timeline-nudge" :show-id show-id :bpm bpm})
+                {:fx/type :label
+                 :id "timeline-nudge-beat-hint"
+                 :style-class "tl-field-label"
+                 :wrap-text true
+                 :visible (nil? bpm)
+                 :managed (nil? bpm)
+                 :text "Lock the tempo to nudge by a beat."}]}))
+
+(defn- tc-problem-text
+  "Why the show can't follow timecode, as the inspector says it, with-title
+   the title of the show it would overlap."
+  [{:keys [reason range]} with-title]
+  (case reason
+    :no-bpm "Lock the tempo to follow timecode."
+    :empty "Add clips or set a length to follow timecode."
+    :overlap (str "Overlaps '" with-title "' (" (shows/tc-range-text range) ").")))
+
+(defn- tc-problem-hint
+  "#timeline-tc-problem: why the show can't follow timecode yet
+   (subs/show-timecode-problem), hidden when it can or does, and for a CDJ
+   show (cdj-problem-hint)."
+  [{:keys [fx/context show-id]}]
+  (let [problem (when-not (= :djlink (fx/sub-ctx context subs/show-sync show-id))
+                  (fx/sub-ctx context subs/show-timecode-problem show-id))
+        with-title (when-let [w (:with problem)]
+                     (shows/title (fx/sub-val context get-in [:chains :shows w])))]
+    {:fx/type :label
+     :id "timeline-tc-problem"
+     :style-class "tl-warning"
+     :wrap-text true
+     :visible (some? problem)
+     :managed (some? problem)
+     :text (if problem (tc-problem-text problem with-title) "")}))
+
+(defn- timeline-section [{:keys [show-id cue global-bpm]}]
   (let [{:keys [enabled? start duration] :or {start 0.0 duration 4.0}} (:loop cue)
-        clips (:items cue)
+        clips (remove :take-id (:items cue))
+        take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)
         length (model/effective-length cue)
         locked (:timeline/tempo-bpm cue)
@@ -209,38 +359,42 @@
         cell (fn [r c node] (assoc node :grid-pane/row r :grid-pane/column c))]
     [(title "TIMELINE")
      {:fx/type :label
+      :id "timeline-summary"
       :text (str (count clips) " clips · "
+                 (when (pos? take-count) (str take-count (if (= 1 take-count) " take · " " takes · ")))
                  (if enabled? "loops" (str "stops at beat " (format "%.2f" (double length)))))
       :style-class "tl-field-value"}
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Length"))
-                 (cell 0 1 (beats-field {:id "timeline-length" :value length
-                                         :on-commit #(apply-op! col row {:op :set-length :beats % :snap? false})}))
+                 (cell 0 1 (beats-field {:id "timeline-length" :value length :floor model/min-clip-length
+                                         :event-for #(op-event show-id {:op :set-length :beats % :snap? false})}))
                  (cell 0 2 {:fx/type :button
                             :id "timeline-length-auto"
                             :text "Auto"
                             :disable (nil? explicit)
                             :style-class ["button" "tl-icon-button"]
                             :tooltip {:fx/type :tooltip :text "End at the last clip"}
-                            :on-action (fn [_] (apply-op! col row {:op :set-length :beats nil}))})
+                            :on-action (fn [_] (apply-op! show-id {:op :set-length :beats nil}))})
                  (cell 1 0 (field-label "Tempo"))
                  (cell 1 1 (if locked
                              (beats-field {:id "timeline-tempo-bpm" :value locked
-                                           :on-commit #(apply-op! col row {:op :set-tempo :bpm %})})
+                                           :event-for #(op-event show-id {:op :set-tempo :bpm %})})
                              {:fx/type :label :text (format "follows %.1f" (double (or global-bpm 120.0)))
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
                             :text (if locked "Follow" "Lock")
                             :style-class ["button" "tl-icon-button"]
-                            :on-action (fn [_] (apply-op! col row {:op :set-tempo :bpm (when-not locked global-bpm)}))})
+                            :on-action (fn [_] (apply-op! show-id {:op :set-tempo :bpm (when-not locked global-bpm)}))})
                  (cell 2 0 (field-label "Starts at"))
-                 (cell 2 1 (text-commit-field
-                            {:id "timeline-tc-start"
-                             :text (tc/format-tc (tc/seconds->tc tc-start fps))
-                             :on-commit (fn [text]
-                                          (when-let [t (tc/parse-tc text fps)]
-                                            (apply-op! col row {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))}))
+                 (cell 2 1 {:fx/type commit-field/commit-field
+                            :id "timeline-tc-start"
+                            :text (tc/format-tc (tc/seconds->tc tc-start fps))
+                            :pref-width 110
+                            :style-class field-classes
+                            :on-commit (fn [text]
+                                         (when-let [t (tc/parse-tc text fps)]
+                                           (op-event show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))})
                  (cell 3 0 (field-label "Frame rate"))
                  (cell 3 1 {:fx/type :combo-box
                             :id "timeline-tc-fps"
@@ -250,28 +404,25 @@
                             :cell-factory {:fx/cell-type :list-cell
                                            :describe (fn [f] {:text (fps-name f)})}
                             :on-value-changed (fn [f] (when (and f (not= f fps))
-                                                        (apply-op! col row {:op :set-tc-fps :fps f})))})
-                 (cell 4 0 (field-label "Follow timecode"))
-                 (cell 4 1 (assoc (chase-toggle col row chase) :grid-pane/column-span 2))]}
+                                                        (apply-op! show-id {:op :set-tc-fps :fps f})))})
+                 (cell 4 0 (field-label "Follow"))
+                 (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}
-     {:fx/type :label
-      :text "Tempo isn't locked: the timecode maps to beats at the global BPM."
-      :style-class "tl-warning"
-      :wrap-text true
-      :visible (boolean (and chase (not locked)))
-      :managed (boolean (and chase (not locked)))}
+     {:fx/type tc-problem-hint :show-id show-id}
+     {:fx/type cdj-problem-hint :show-id show-id}
+     {:fx/type alignment-section :show-id show-id}
      {:fx/type :check-box
       :text "Loop"
       :selected (boolean enabled?)
-      :on-selected-changed (fn [on] (apply-op! col row {:op :set-loop :enabled? on}))}
+      :on-selected-changed (fn [on] (apply-op! show-id {:op :set-loop :enabled? on}))}
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Loop start"))
-                 (cell 0 1 (beats-field {:id "timeline-loop-start" :value start
-                                         :on-commit #(apply-op! col row {:op :set-loop :start (max 0.0 %)})}))
+                 (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
+                                         :event-for #(op-event show-id {:op :set-loop :start %})}))
                  (cell 1 0 (field-label "Loop length"))
-                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration
-                                         :on-commit #(apply-op! col row {:op :set-loop :duration (max model/min-clip-length %)})}))]}
+                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor model/min-clip-length
+                                         :event-for #(op-event show-id {:op :set-loop :duration %})}))]}
      {:fx/type :label
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
                  "so beats map to fixed times. Click or drag the ruler to move the cursor; Space plays from it.")
@@ -279,8 +430,8 @@
       :style-class "tl-field-label"}]))
 
 (defn inspector
-  "Props: :col :row :cue :tracks :explain (how the cue's levels resolve:
-   subs/cue-target-explain) :target (selection-target) :global-bpm"
+  "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
+   resolve: subs/show-target-explain) :target (selection-target) :global-bpm"
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"
@@ -292,6 +443,7 @@
              :style-class "tl-inspector"
              :children (case (:kind target)
                          :clip (clip-section props (:entity target))
+                         (:press :automation :blackout) (no-light-section props (:kind target) (:entity target))
                          :clips (clips-section props (:ids target))
                          :track (track-section props (:entity target))
                          (timeline-section props))}})

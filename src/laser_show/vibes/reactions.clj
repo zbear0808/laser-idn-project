@@ -1,6 +1,6 @@
 (ns laser-show.vibes.reactions
   "Tap reactions: effect cells that move with the presses
-   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md §7). A reaction is
+   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7). A reaction is
    an ordinary effect cell whose modulators follow a role's press (the
    :pulse types, or Restart on), made in one click from a template: in a
    vibe's FX set (add-to-vibe, :vibe/add-reaction) or straight onto the
@@ -9,7 +9,7 @@
    The zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11 §12) are
    zone patterns (routing.zone-patterns) that step on the press itself: Zone
    hop and Zone chase move the All picture across every laser, Zone swap
-   and Zone shift trade what is drawn into zones A and B (A to D). A new
+   and Zone shift trade what is drawn into zones A and B. A new
    one's places keep clear of the audience (lane), and one the rig has too
    few places for isn't made (zone-hint).
 

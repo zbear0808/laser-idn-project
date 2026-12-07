@@ -5,7 +5,6 @@
    apply to the cell as a whole."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
-            [laser-show.css.core :as css]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.dialogs.common :as common]))
 
@@ -14,8 +13,11 @@
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
         {:keys [col row cell-mode] :or {cell-mode :cue}} dialog-data
+        target {:type (if (= cell-mode :effects) :trigger-effect :trigger-cue) :target [col row]}
         trigger-map (fx/sub-ctx context subs/input-trigger-map)
-        learning-target (fx/sub-ctx context subs/input-learning-target)
+        learn (fx/sub-ctx context subs/learn-for-target target)
+        behavior (fx/sub-ctx context subs/trigger-editor-behavior target)
+        document-id (fx/sub-ctx context subs/document-id)
         cell-label (if (= cell-mode :effects)
                      (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)]
                        (or (:name display-data) "Effect Chain"))
@@ -51,8 +53,9 @@
          :row row
          :cell-mode cell-mode
          :trigger-map trigger-map
-         :learning-target learning-target
-         :chosen-behavior (:behavior dialog-data)}]}
+         :learn learn
+         :behavior behavior
+         :document-id document-id}]}
 
       ;; Footer
       {:fx/type :h-box
@@ -79,16 +82,10 @@
 (defn cell-trigger-editor-dialog
   "The cell trigger editor dialog window."
   [{:keys [fx/context]}]
-  (let [open? (fx/sub-ctx context subs/dialog-open? :trigger-editor)
-        dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
+  (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
         {:keys [col row cell-mode] :or {cell-mode :cue}} dialog-data
-        mode-title (if (= cell-mode :effects) "Effect Cell" "Cue Cell")
-        stylesheets (css/dialog-stylesheet-urls)]
-    {:fx/type :stage
-     :showing open?
+        mode-title (if (= cell-mode :effects) "Effect Cell" "Cue Cell")]
+    {:fx/type common/dialog-stage
+     :dialog-id :trigger-editor
      :title (str "Triggers — " mode-title " " (common/cell-label col row))
-     :modality :none
-     :on-close-request {:event/type :ui/close-dialog :dialog-id :trigger-editor}
-     :scene {:fx/type :scene
-             :stylesheets stylesheets
-             :root {:fx/type cell-trigger-editor-sized}}}))
+     :content {:fx/type cell-trigger-editor-sized}}))

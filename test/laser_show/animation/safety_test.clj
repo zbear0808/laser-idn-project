@@ -2,7 +2,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
-            [laser-show.idn.frame-rules :as rules]))
+            [laser-show.idn.frame-rules :as rules]
+            [laser-show.test-support.walk :as walk]))
 
 (defn- d [x y] [x y 0.0 0.0 0.0])
 (defn- w [x y] [x y 1.0 1.0 1.0])
@@ -150,12 +151,83 @@
 (defn- colour [out k]
   (when (< -1 k (count out)) (subvec (out k) 2 5)))
 
-(defn- check-zones! [check]
-  (let [rng (java.util.Random. 20261119)]
-    (dotimes [_ 2000]
-      (let [s (safety/normalize (random-zone rng))
-            frame (random-frame rng)]
-        (check s frame (safety/apply-safety s frame))))))
+(def ^:private d-safety-seeds
+  "The seeds check-zones! runs: SAFETY_FUZZ_SEED=<seed> for one,
+   SAFETY_FUZZ_SEEDS=<n> for 1 to n, else the one it has always run
+   (changing it, or the count, needs the owner's yes: AGENTS.md, Safety
+   Stage)."
+  (walk/seeds "SAFETY_FUZZ" [20261119]))
+
+(defn- d-fails?
+  "Run f, its assertions reported as ever, and say whether one failed."
+  [f]
+  (let [failed? (volatile! false)
+        report clojure.test/report]
+    (binding [clojure.test/report (fn [m]
+                                    (when (#{:fail :error} (:type m)) (vreset! failed? true))
+                                    (report m))]
+      (f))
+    @failed?))
+
+(defn- d-first-failure
+  "The first report of an assertion of check that fails on zone and frame,
+   caught rather than reported, or nil: the shrinker's replay."
+  [check zone frame]
+  (let [failure (volatile! nil)]
+    (binding [clojure.test/report (fn [m]
+                                    (when (and (#{:fail :error} (:type m)) (nil? @failure))
+                                      (vreset! failure m)))]
+      (try
+        (check zone frame (safety/apply-safety zone frame))
+        (catch Throwable e
+          (vreset! failure {:type :error :expected nil :actual e}))))
+    @failure))
+
+(defn- d-case-steps
+  "A case as the steps walk/shrink cuts: its zone's blocked areas, then its
+   frame's points."
+  [zone frame]
+  (into (mapv #(vector :blocked %) (:blocked zone)) (map #(vector :point %)) frame))
+
+(defn- d-case
+  "[zone frame] of the steps left, the zone on limit."
+  [limit steps]
+  [(safety/normalize {:limit limit :blocked (into [] (keep (fn [[kind v]] (when (= :blocked kind) v))) steps)})
+   (into [] (keep (fn [[kind v]] (when (= :point kind) v))) steps)])
+
+(defn- d-print-shrunk!
+  "Print the case that failed, shrunk to the fewest blocked areas and
+   points that still fail the same assertion, with its seed and number."
+  [check seed i zone frame]
+  (let [first-failure (d-first-failure check zone frame)
+        replay (fn [steps] (let [[z f] (d-case (:limit zone) steps)] (d-first-failure check z f)))
+        {:keys [steps failure]} (walk/shrink (d-case-steps zone frame) replay
+                                             {:same? #(= (:expected %1) (:expected %2))})
+        [z f] (d-case (:limit zone) steps)]
+    (println (str "SAFETY FUZZ FAILURE, seed " seed " (SAFETY_FUZZ_SEED=" seed "), case " i " of 2000: "
+                  (pr-str (:expected first-failure))
+                  "\nShrunk to " (count (:blocked z)) " blocked areas and " (count f) " points"
+                  (if failure
+                    (str ", failing with: " (pr-str (:expected failure)))
+                    ", which didn't fail again when replayed")
+                  ":\n" (pr-str {:zone z :frame f})))))
+
+(defn- check-zones!
+  "check, a fn of [zone frame out] that makes its own assertions, on 2,000
+   seeded random zones and frames and what apply-safety makes of them, for
+   each of d-safety-seeds. The first case of a seed that fails is printed
+   shrunk (d-print-shrunk!), with the seed that runs it again."
+  [check]
+  (doseq [seed d-safety-seeds]
+    (let [rng (java.util.Random. (long seed))
+          shrunk? (volatile! false)]
+      (dotimes [i 2000]
+        (let [s (safety/normalize (random-zone rng))
+              frame (random-frame rng)]
+          (when (and (d-fails? #(check s frame (safety/apply-safety s frame)))
+                     (not @shrunk?))
+            (vreset! shrunk? true)
+            (d-print-shrunk! check seed i s frame)))))))
 
 (deftest nothing-lit-outside-test
   (check-zones!

@@ -1,0 +1,20 @@
+== round 2, lock taken 23:47:09 after waiting 600 s; 1-min load 4.88 (under 6)
+23:47  up 38 days,  3:54, 2 users, load averages: 4.88 5.84 13.31
+CPU usage: 14.83% user, 13.13% sys, 72.3% idle 
+31923   0.0 01-09:15:42 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+61043   0.0       06:38 /bin/zsh +o nomatch -c sleep 420; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+69192   0.0       00:00 grep java
+fx before start 23:47:09 load 4.88
+fx before end   23:47:31 load 4.57 exit 0
+fx after start 23:47:31 load 4.57
+fx after end   23:47:51 load 4.45 exit 0
+busy before start 23:47:51 load 4.45
+busy before end   23:48:07 load 4.55 exit 0
+busy after start 23:48:07 load 4.55
+busy after end   23:48:22 load 6.41 exit 0
+== round 2, lock released 23:48:22, held 73 s
+23:48  up 38 days,  3:55, 2 users, load averages: 6.41 5.94 12.71
+CPU usage: 16.66% user, 14.10% sys, 69.23% idle 
+31923   0.0 01-09:16:56 /opt/homebrew/opt/openjdk@25/bin/java -XX:-OmitStackTraceInFastThrow -Djavafx.enablePreview=true
+69635   0.0       00:42 /bin/zsh +o nomatch -c sleep 300; ls /Users/zubair/.paseo/worktrees/10kfsslo/fcb2-after/scratch/
+72233   0.0       00:00 grep java
