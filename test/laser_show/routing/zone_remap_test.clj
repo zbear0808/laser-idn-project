@@ -435,3 +435,10 @@
           (str (pr-str bad) " at beat " t ": lights as the defaults"))))
   (is (= 2.5 (zr/pattern-rate {:rate 2.5})) "a finite rate is itself")
   (is (= -3.0 (zr/offset {:offset -3})) "a whole offset, as a double"))
+
+(deftest a-seed-that-isnt-a-finite-number-is-the-default-test
+  (let [lit (fn [params k] (set (zr/lit-set :random params abcd k)))]
+    (doseq [seed [##NaN ##Inf ##-Inf "7" nil]
+            k (range 6)]
+      (is (= (lit {} k) (lit {:seed seed} k)) (str (pr-str seed) " at step " k ": as no seed")))
+    (is (= (lit {:seed 2} 1) (lit {:seed 2.7} 1)) "a fraction, its whole part")))
