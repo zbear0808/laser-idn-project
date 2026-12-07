@@ -61,6 +61,7 @@
             [beat-carabiner.core :as bc]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex])
@@ -329,7 +330,7 @@
           (when-let [q (query-connection! token generation)]
             (let [now-ns (System/nanoTime)
                   ahead-us (* 1000 (long (or (get-in state [:backend :link :latency-ms]) 0)))
-                  link-phase (query-phase! q (+ (quot now-ns 1000) ahead-us))
+                  link-phase (query-phase! q (+ (timing/nanos->micros now-ns) ahead-us))
                   app (show-time/global-beats-at @show-time/!runtime (ex/bpm state) now-ns)]
               (when-let [offset (and link-phase app (beat-correction link-phase app))]
                 (dispatch {:event/type :timing/align-to-link-beat :offset offset})))))))
