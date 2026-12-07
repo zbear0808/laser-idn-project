@@ -15,11 +15,6 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 
-(defn clamp
-  "Clamp value to [min-val, max-val] range."
-  ^double [^double value ^double min-val ^double max-val]
-  (Math/min max-val (Math/max min-val value)))
-
 (defn- catmull-rom-segment
   "Calculate Catmull-Rom spline segment between p1 and p2.
    Uses p0 and p3 as control points for tangent calculation.
