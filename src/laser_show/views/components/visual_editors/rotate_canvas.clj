@@ -16,7 +16,6 @@
    Refactored to Stateless Interactive Canvas."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
-            [laser-show.css.theme :as theme]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton KeyCode]
@@ -158,10 +157,10 @@
 (defn- draw-handle
   "Draw the draggable handle."
   [^GraphicsContext gc hx hy hover? dragging?]
-  (let [radius (if (or hover? dragging?) (+ handle-radius 2) handle-radius)
-        color (if dragging? (:canvas-handle-drag theme/semantic-colors) (:canvas-handle theme/semantic-colors))]
-    (ci/draw-handle! gc hx hy radius (when (or hover? dragging?) (cc/color color 0.3))
-                     (cc/color color) cc/ve-handle-ring 1.5)))
+  (let [radius (if (or hover? dragging?) (+ handle-radius 2) handle-radius)]
+    (ci/draw-handle! gc hx hy radius
+                     (when (or hover? dragging?) (if dragging? cc/ve-handle-drag-glow cc/ve-handle-glow))
+                     (if dragging? cc/ve-handle-drag cc/ve-handle) cc/ve-handle-ring 1.5)))
 
 
 ;; Hit Testing
