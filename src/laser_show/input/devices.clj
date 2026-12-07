@@ -32,11 +32,12 @@
      the first request, so tests without an app can use it."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
+            [laser-show.common.worker :as worker]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state])
-  (:import [java.util.concurrent ExecutorService Executors ThreadFactory TimeUnit]))
+  (:import [java.util.concurrent Executors]))
 
 
 ;; What is open
@@ -53,7 +54,7 @@
            :doc "{:state :idle|:open|:closed :generation n :executor}: n counts
    the release!s, so a request made before one can't keep what it opens."}
   !runtime
-  (atom {:state :idle :generation 0}))
+  (atom worker/idle))
 
 (defonce ^:private lock (Object.))
 
@@ -64,20 +65,13 @@
   (let [{:keys [midi osc]} @!registry]
     {:midi (set (keys midi)) :osc (:port osc)}))
 
-(defn- current?
-  "Is the runtime open, with no release! since a request of generation was
-   made?"
-  [generation]
-  (let [{:keys [state] g :generation} @!runtime]
-    (and (not= :closed state) (= generation g))))
-
 (defn- keep!
   "Put a port just opened into the registry ((f registry)), unless release!
    came since the request of generation was made. True if it went in; else
    the caller closes it."
   [generation f]
   (locking lock
-    (when (current? generation)
+    (when (worker/current? !runtime generation)
       (swap! !registry f)
       true)))
 
@@ -212,17 +206,11 @@
   "Run request unless release! came since it was queued, and send its
    result through dispatch."
   [request dispatch generation]
-  (when (current? generation)
+  (when (worker/current? !runtime generation)
     (try
       (dispatch (perform request generation))
       (catch Throwable t
         (log/error t "Input device request failed:" (:op request))))))
-
-(defn- daemon-factory [thread-name]
-  (reify ThreadFactory
-    (newThread [_ r]
-      (doto (Thread. ^Runnable r ^String thread-name)
-        (.setDaemon true)))))
 
 (defn submit!
   "Queue request for the worker thread: {:op … :request-id …}, :op one of
@@ -232,18 +220,12 @@
    open!."
   [request dispatch]
   (locking lock
-    (if (= :closed (:state @!runtime))
+    (if (worker/closed? !runtime)
       (do (log/warn "Input devices are released (the app stopped); dropping" (:op request))
           false)
-      (do
-        (when (= :idle (:state @!runtime))
-          (swap! !runtime assoc
-                 :state :open
-                 :executor (Executors/newSingleThreadExecutor (daemon-factory "input-devices"))))
-        (let [{:keys [generation ^ExecutorService executor]} @!runtime]
-          ;; With the asker's bindings, as a future would have them
-          (.execute executor ^Runnable (bound-fn* #(run-request! request dispatch generation)))
-          true)))))
+      (worker/execute! !runtime
+                       #(Executors/newSingleThreadExecutor (worker/daemon-factory "input-devices"))
+                       (fn [generation _] (run-request! request dispatch generation))))))
 
 
 ;; Open / release
@@ -253,8 +235,7 @@
    starts with the next one."
   []
   (locking lock
-    (when (= :closed (:state @!runtime))
-      (swap! !runtime assoc :state :idle))))
+    (worker/open! !runtime)))
 
 (defn release!
   "Close every MIDI input and the OSC server, once, on this thread, whatever
@@ -262,16 +243,9 @@
    gets up to timeout-ms to finish (a port it opens now is closed at once,
    not kept), and later requests are dropped until open!. Idempotent; nil."
   [timeout-ms]
-  (let [{:keys [^ExecutorService executor]}
-        (locking lock
-          (let [old @!runtime]
-            (reset! !runtime {:state :closed :generation (inc (:generation old))})
-            old))]
-    (when executor
-      (.shutdown executor)
-      (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
-        (log/warn "Input devices: the running request did not finish within" timeout-ms "ms")
-        (.shutdownNow executor)))
+  (let [{:keys [executor]} (locking lock (worker/close! !runtime))]
+    (worker/stop! executor timeout-ms
+                  #(log/warn "Input devices: the running request did not finish within" timeout-ms "ms"))
     (let [[{:keys [midi osc]} _] (reset-vals! !registry nothing-open)]
       (run! midi/close-input! (vals midi))
       (some-> osc :server osc/close-server!)
