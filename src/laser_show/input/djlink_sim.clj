@@ -27,10 +27,7 @@
   "A CDJ-3000's: exact positions, metadata, beats."
   {:precise? true :metadata? true :beats? true})
 
-(defonce ^{:private true
-           :doc "The simulation while it runs: {:session :dispatch :snapshot (as
-   input.djlink's) :sent (what was sent last) :caps {player caps}
-   :tracks {player n}}, or nil."}
+(defonce ^{:private true}
   !sim
   (atom nil))
 

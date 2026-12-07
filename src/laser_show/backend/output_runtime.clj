@@ -69,17 +69,15 @@
 
 (defonce ^:private !registry (atom {}))
 
-(defonce ^{:private true
-           :doc "{:state :idle|:open|:closed, :executor, :ticker, :dispatch}"}
+(defonce ^{:private true}
   !runtime
   (atom {:state :idle}))
 
-(defonce ^{:private true :doc "Commands not yet run: [:sync projectors] or [:stop]."}
+(defonce ^{:private true}
   !queue
   (atom []))
 
-(defonce ^{:private true
-           :doc "{:wanted {id fingerprint} (nil = stopped), :failed {id message}, :busy? bool}"}
+(defonce ^{:private true}
   !intent
   (atom {:wanted nil :failed {} :busy? false}))
 

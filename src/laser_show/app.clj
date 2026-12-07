@@ -44,9 +44,9 @@
   (:import [javafx.application Platform])
   (:gen-class))
 
-(defonce ^{:private true :doc "The cljfx app instance."} *app (atom nil))
+(defonce ^{:private true} *app (atom nil))
 
-(defonce ^{:private true :doc "Whether start-test! mounted the app (test-mode?)."} *test-mode (atom false))
+(defonce ^{:private true} *test-mode (atom false))
 
 (defn- default-error-handler
   [^Throwable ex]

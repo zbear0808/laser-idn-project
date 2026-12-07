@@ -42,15 +42,11 @@
 
 (def ^:private nothing-open {:midi {} :osc nil})
 
-(defonce ^{:private true
-           :doc "{:midi {input-name midi-in} :osc {:server :port}}: every port
-   open. A midi-in (midi/open-input!'s) has the :token its handlers check."}
+(defonce ^{:private true}
   !registry
   (atom nothing-open))
 
-(defonce ^{:private true
-           :doc "{:state :idle|:open|:closed :generation n :executor}: n counts
-   the release!s, so a request made before one can't keep what it opens."}
+(defonce ^{:private true}
   !runtime
   (atom worker/idle))
 

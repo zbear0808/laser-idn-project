@@ -95,43 +95,31 @@
     (str "More than one network interface sees the CDJs (" (str/join ", " interface-names)
          "). Use only one: with several, positions and tracks can be unreliable.")))
 
-(defonce ^{:private true
-           :doc "{player {:ms :at-ns :pitch :playing? :reverse? :precise?}}: each
-   player's latest track position, as beat-link's TrackPositionListener
-   last reported it (or the simulated decks). :at-ns is System/nanoTime."}
+(defonce ^{:private true}
   !positions
   (atom {}))
 
-(defonce ^{:private true
-           :doc "What the listeners heard (laser-show.djlink.decks's snapshot)."}
+(defonce ^{:private true}
   !snapshot
   (atom decks/empty-snapshot))
 
-(defonce ^{:private true
-           :doc "What the coalescer sent last: {:decks :mixer? :devices}, or nil."}
+(defonce ^{:private true}
   !sent
   (atom nil))
 
-(defonce ^{:private true
-           :doc "{:state :idle|:open|:closed :generation n :executor}: n counts the
-   release!s, so a request made before one can't keep what it starts."}
+(defonce ^{:private true}
   !runtime
   (atom worker/idle))
 
-(defonce ^{:private true
-           :doc "The connection while beat-link runs: {:session :dispatch :listeners
-   :coalescer}, or nil."}
+(defonce ^{:private true}
   !active
   (atom nil))
 
-(defonce ^{:private true
-           :doc "The session the latest request wants online, or nil after a
-   :stop: a :start still waiting for devices gives up when it changes."}
+(defonce ^{:private true}
   !wanted
   (atom nil))
 
-(defonce ^{:private true
-           :doc "True while the simulated decks feed [:backend :djlink]."}
+(defonce ^{:private true}
   !simulated
   (atom false))
 

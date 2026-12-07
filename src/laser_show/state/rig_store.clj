@@ -164,11 +164,11 @@
         (try (Files/deleteIfExists (.toPath tmp)) (catch Exception _))
         {:error (reason e)}))))
 
-(defonce ^{:private true :doc "{lock-file-path {:channel :lock}}: the locks this process holds."}
+(defonce ^{:private true}
   !held
   (atom {}))
 
-(defonce ^{:private true :doc "The lock-file path of the session's lock (lock!), or nil."}
+(defonce ^{:private true}
   !session
   (atom nil))
 
@@ -235,15 +235,15 @@
   "How long Exit and shutdown wait for the rig writer to finish (flush!)."
   2000)
 
-(defonce ^{:private true :doc "The rig-writer thread, started on first use."}
+(defonce ^{:private true}
   !writer
   (delay (java.util.concurrent.Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "rig-writer"))))
 
-(defonce ^{:private true :doc "{:path :doc :on-result :then :n :task}: the newest rig not written yet, the nth submitted (!submitted), and what waits for it to be written (submit!'s then)."}
+(defonce ^{:private true}
   !pending
   (atom nil))
 
-(defonce ^{:private true :doc "How many rigs submit! was given: the newest one's :n."}
+(defonce ^{:private true}
   !submitted
   (atom 0))
 
