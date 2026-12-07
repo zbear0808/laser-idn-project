@@ -355,11 +355,12 @@
 (defn- chase-each
   "pb, the chase's {:active-cues …}, with each cue of cues that follows
    (follows?) chased by chase-cues on its own, given a map of that cue
-   alone: one that throws, at a value in it no coercion takes (a
-   :timeline/tc-start typed as text, a length or an anchor that isn't a
-   number), goes dark, its key in failed with why, and the others are
-   chased as ever (review 03 #4). It is reported while its source runs:
-   with timecode stopped, its deck paused or another deck driving,
+   alone: one that throws, at a value in it no coercion takes (an anchor
+   that isn't a number; a start or a length that isn't one is read as none,
+   shows/tc-start and shows/length-beats), goes dark, its key in failed
+   with why, and the others are chased as ever (review 03 #4). It is
+   reported while its source runs: with timecode stopped, its deck paused
+   or another deck driving,
    chase-cues reads no beat from it (playback/apply-chase,
    apply-djlink-chase), so nothing throws. Its report then says it goes on
    again, the log says it recovered, and its source's next start logs it
