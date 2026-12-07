@@ -8,10 +8,9 @@
    <paths…>`."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
-            [clojure.walk :as walk]
             [rewrite-clj.node :as n]
             [rewrite-clj.zip :as z])
-  (:import [clojure.lang LineNumberingPushbackReader LispReader$Resolver]
+  (:import [clojure.lang IMeta LineNumberingPushbackReader LispReader$Resolver]
            [java.io File StringReader]
            [java.util.regex Pattern]))
 
@@ -39,7 +38,7 @@
    `IDN-Stream §2.1:` or `MIDI 1.0 Channel Mode Messages:`, the one kind that
    stays."
   [text]
-  (boolean (re-find spec-citation text)))
+  (boolean (and (re-find spec-citation text) (not (re-find workaround-text text)))))
 
 (defn workaround-text?
   "True when a docstring excuses code as temporary."
@@ -92,6 +91,27 @@
                  (string-node? (z/node doc)))
         doc))))
 
+(defn- meta-chain [name-node-loc]
+  (when (= :meta (n/tag (z/node name-node-loc)))
+    (let [[m target] (children-locs name-node-loc)]
+      (cons m (meta-chain target)))))
+
+(defn- private-meta-doc-entries
+  [loc]
+  (when (= :list (n/tag (z/node loc)))
+    (let [[op nm] (children-locs loc)
+          op-sym (some-> op z/node n/sexpr)]
+      (when (and (symbol? op-sym) (or (doc-ops op-sym) (= 'defonce op-sym)) nm
+                 (or (= 'defn- op-sym) (private-name? (z/node nm))))
+        (for [m (meta-chain nm)
+              :when (= :map (n/tag (z/node m)))
+              :let [entries (partition 2 (children-locs m))]
+              [i [k v]] (map-indexed vector entries)
+              :when (= :doc (n/sexpr (z/node k)))]
+          {:key k :value v
+           :prev (when (pos? i) (second (nth entries (dec i))))
+           :next (when (< (inc i) (count entries)) (first (nth entries (inc i))))})))))
+
 (defn- comment-block? [loc]
   (and (= :list (n/tag (z/node loc)))
        (= 'comment (some-> (first (children-locs loc)) z/node n/sexpr))))
@@ -134,15 +154,25 @@
                             first)]
     [from (or next-start to)]))
 
+(defn- meta-doc-cut [starts {:keys [key value prev next]}]
+  (cond next [(first (span starts key)) (first (span starts next))]
+        prev [(second (span starts prev)) (second (span starts value))]
+        :else [(first (span starts key)) (second (span starts value))]))
+
 (defn- skip-whitespace [^String s pos]
   (loop [i (long pos)]
     (if (and (< i (count s)) (Character/isWhitespace (.charAt s (int i))))
       (recur (inc i))
       i)))
 
+(defn- after-opener? [^String s from]
+  (and (pos? (long from))
+       (#{\( \[ \{} (.charAt s (dec (long from))))
+       (not (and (> (long from) 1) (= \\ (.charAt s (- (long from) 2)))))))
+
 (defn- join-after-opener
   [^String s [from to :as cut]]
-  (if (and (pos? (long from)) (#{\( \[ \{} (.charAt s (dec (long from)))))
+  (if (after-opener? s from)
     [from (skip-whitespace s to)]
     cut))
 
@@ -206,6 +236,8 @@
                        indent (subs text (inc (.lastIndexOf text "\n")))]
                    (cond (and (zero? (long from)) (pos? newlines)) [from to indent]
                          (and (= (long to) (count s)) (pos? newlines)) [from to "\n"]
+                         (and (> newlines 1) (after-opener? s from)) [from to (str "\n" indent)]
+                         (and (> newlines 1) (#{\) \] \}} (.charAt s (int to)))) [from to (str "\n" indent)]
                          (> newlines 2) [from to (str "\n\n" indent)])))))))
 
 (defn- collapse-blank-lines [^String s]
@@ -238,9 +270,12 @@
                                   (concat (map #(comment-cut s (span starts %)) (comment-locs all))
                                           (map #(line-range s (span starts %)) blocks))))
         starts2 (line-starts first-pass)
-        docs (keep #(when (top-level? %) (private-docstring-loc %)) (locs first-pass))]
+        tops (filter top-level? (locs first-pass))
+        docs (keep private-docstring-loc tops)
+        meta-docs (mapcat private-meta-doc-entries tops)]
     (collapse-blank-lines
-     (apply-cuts first-pass (merge-cuts (map #(docstring-cut first-pass starts2 %) docs))))))
+     (apply-cuts first-pass (merge-cuts (concat (map #(docstring-cut first-pass starts2 %) docs)
+                                                (map #(meta-doc-cut starts2 %) meta-docs)))))))
 
 (defn- row-of [loc] (first (z/position loc)))
 
@@ -256,6 +291,8 @@
        {:kind :comment :line (row-of loc) :text (str/trim (n/string (z/node loc)))})
      (for [loc tops :let [doc (private-docstring-loc loc)] :when doc]
        {:kind :private-docstring :line (row-of doc) :text (n/sexpr (z/node doc))})
+     (for [loc tops {:keys [value]} (private-meta-doc-entries loc)]
+       {:kind :private-docstring :line (row-of value) :text (str (n/sexpr (z/node value)))})
      (when-not keep-blocks?
        (for [loc tops :when (comment-block? loc)]
          {:kind :comment-block :line (row-of loc) :text (first (str/split-lines (n/string (z/node loc))))}))
@@ -287,24 +324,32 @@
         (let [form (read {:eof eof :read-cond :preserve} rdr)]
           (if (identical? eof form) acc (recur (conj acc form))))))))
 
-(defn- comparable [form]
-  (walk/postwalk (fn [x]
-                   (cond (instance? Pattern x) (list 'regex (str x))
-                         (and (double? x) (Double/isNaN x)) 'NaN
-                         (symbol? x) (symbol (namespace x) (str/replace (name x) #"__\d+" "__N"))
-                         :else x))
-                 form))
+(defn- comparable [x]
+  (let [v (cond (instance? Pattern x) (list 'regex (str x))
+                (and (double? x) (Double/isNaN (double x))) 'NaN
+                (symbol? x) (symbol (namespace x) (str/replace (name x) #"__\d+" "__N"))
+                (seq? x) (list* 'list (map comparable x))
+                (vector? x) (list* 'vector (map comparable x))
+                (map? x) (list 'map (into {} (map (fn [[k v]] [(comparable k) (comparable v)])) x))
+                (set? x) (list 'set (into #{} (map comparable) x))
+                :else x)
+        m (when (instance? IMeta x) (not-empty (dissoc (meta x) :line :column)))]
+    (if m (list 'meta (comparable m) v) v)))
 
 (defn- private-def? [form]
   (and (seq? form)
-       (contains? doc-ops (first form))
-       (let [[op nm doc & more] form]
-         (and (symbol? nm) (string? doc) (seq more)
-              (or (= 'defn- op) (:private (meta nm)))))))
+       (contains? (conj doc-ops 'defonce) (first form))
+       (let [[op nm] form]
+         (and (symbol? nm) (or (= 'defn- op) (:private (meta nm)))))))
 
 (defn- expected-form [form]
   (if (private-def? form)
-    (concat (take 2 form) (drop 3 form))
+    (let [[op nm doc & more] form
+          nm (vary-meta nm dissoc :doc)]
+      (with-meta (if (and (doc-ops op) (string? doc) (seq more))
+                   (list* op nm more)
+                   (list* op nm (drop 2 form)))
+        (meta form)))
     form))
 
 (defn same-code?
