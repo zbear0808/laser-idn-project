@@ -580,6 +580,39 @@
         (Thread/sleep 250)
         (is (= asked (count (:received @server))) "and no check runs after it")))))
 
+(defn- input-clock-on-interrupted-thread
+  "Call f on a new thread whose interrupt flag is set first: what it
+   returned or threw, and whether the flag was still set after it (cleared
+   then, so the thread ends clean)."
+  [f]
+  (let [done (promise)]
+    (doto (Thread. ^Runnable
+                   (fn []
+                     (.interrupt (Thread/currentThread))
+                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
+                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
+      (.start))
+    (deref done 5000 ::timed-out)))
+
+(deftest release-on-an-interrupted-thread-still-closes-everything-test
+  (testing "with a beat check waiting on Carabiner's answer, the thread that releases is interrupted"
+    (with-link-beats {:ahead 0.0 :hold? true}
+      (fn [{:keys [server carabiner]}]
+        (is (eventually? #(seq (:received @server))) "a check's query, its answer held")
+        (let [r (input-clock-on-interrupted-thread #(link/release! 1000))]
+          (is (not= ::timed-out r))
+          (is (nil? (:thrown r)) "release! doesn't throw")
+          (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
+        (is (= [1 1 1] (mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect]))
+            "its listeners removed, and disconnected")
+        (is (not (link/holds-connection?)))
+        (is (nil? @@#'link/!query) "the query connection is taken out")
+        (deliver (:hold @server) true)
+        (is (eventually? #(= (:clients @server) (:closed @server))) "and closed")
+        (let [asked (count (:received @server))]
+          (Thread/sleep 250)
+          (is (= asked (count (:received @server))) "and no check runs after it"))))))
+
 (deftest a-stopped-apps-late-beat-correction-is-dropped-test
   ;; The answer comes back after the app that connected was replaced: its
   ;; correction goes to that app's dispatcher (reactivity plan 19), which

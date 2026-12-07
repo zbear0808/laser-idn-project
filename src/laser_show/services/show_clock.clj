@@ -53,6 +53,7 @@
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
+            [laser-show.common.worker :as worker]
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
@@ -418,7 +419,8 @@
 (defn start!
   "Start the clock thread, with show time reset (a stopped app keeps no
    positions) and the runs' output errors forgotten with it. Does nothing
-   if it is running."
+   if it is running. It doesn't wait for a tick the last stop! left running
+   (and warned of): that tick can overlap the new clock's first."
   []
   (locking lock
     (when-not @!loop
@@ -432,14 +434,22 @@
         (.start thread)
         (log/info "Show clock started at" TICK_HZ "ticks a second")))))
 
+(def ^:private stop-wait-ms 1000)
+
 (defn stop!
-  "Stop the clock thread and wait (up to 1 s) for its last tick. Does nothing
+  "Stop the clock thread and wait (up to 1 s) for its last tick, even on an
+   interrupted thread, whose flag is set again when it returns. A tick still
+   running after that is warned of and left to end by itself; the clock
+   counts as stopped either way, so start! can start it again. Does nothing
    if it isn't running."
   []
   (locking lock
     (when-let [{:keys [^Thread thread running?]} @!loop]
       (reset! running? false)
       (show-time/set-clock-running! false)
-      (.join thread 1000)
+      (worker/join-fully thread stop-wait-ms)
       (reset! !loop nil)
-      (log/info "Show clock stopped"))))
+      (if (.isAlive thread)
+        (log/warn "Show clock's last tick is still running after" stop-wait-ms
+                  "ms; leaving it to end by itself")
+        (log/info "Show clock stopped")))))
