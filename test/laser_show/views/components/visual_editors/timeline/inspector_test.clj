@@ -88,3 +88,9 @@
     (is (= zero (start-text (assoc cue :timeline/tc-start "1:00"))) "a text start (shows/tc-start: nil), no throw")
     (is (= zero (start-text (assoc cue :timeline/tc-start ##NaN))))
     (is (not= zero (start-text (assoc cue :timeline/tc-start 3600.0))))))
+
+(deftest every-timecode-problem-has-words-test
+  (doseq [reason [:no-bpm :bad-start :empty]]
+    (is (string? (#'inspector/tc-problem-text {:reason reason} nil)) (str reason)))
+  (is (= "Its timecode start can't be read: set it again to follow timecode."
+         (#'inspector/tc-problem-text {:reason :bad-start} nil))))

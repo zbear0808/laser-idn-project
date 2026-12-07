@@ -95,6 +95,13 @@
   [on-change-event key]
   (str "modulator-" (some-> (:param-key on-change-event) name) "-" (name key)))
 
+(defn- int-text
+  [v]
+  (let [d (double v)]
+    (if (and (<= (double Long/MIN_VALUE) d) (< d (double Long/MAX_VALUE)))
+      (str (long d))
+      (str d))))
+
 (defn- modulator-param-slider
   [{:keys [param-def current-value on-change-event on-text-event]}]
   (let [{:keys [key label min max default type]} param-def
@@ -126,7 +133,7 @@
                 {:fx/type param-controls/number-field
                  :id (str (param-id on-change-event key) "-field")
                  :text (if is-int?
-                         (str (long value))
+                         (int-text value)
                          (format "%.2f" (double value)))
                  :pref-width 50
                  :style "-fx-font-size: 10; -fx-padding: 2 4;"
@@ -441,7 +448,7 @@
                                                    {:fx/type param-controls/number-field
                                                     :id (str "param-" (name param-key) "-field")
                                                     :text (if is-int?
-                                                            (str (int static-value))
+                                                            (int-text static-value)
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
                                                     :style "-fx-background-color: #404040; -fx-text-fill: white; -fx-font-size: 10; -fx-padding: 2 4;"
