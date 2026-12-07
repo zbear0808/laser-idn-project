@@ -81,12 +81,15 @@
         (is (= :active (rt s' :rotation)) "a minute is a hold, but a stuck key doesn't lock")
         (is (= (rt s :current) (rt s' :current)) "nor switch")
         (is (= {:role :vibe :why :stuck-key} (rt s' :problem)))))
-    (testing "the limit is the project's :max-hold-secs; one that is no positive number is 60"
+    (testing "the limit is the project's :max-hold-secs; one that is no finite positive number is 60"
       (let [at (fn [secs] (assoc-in held [:config :vibes :settings :max-hold-secs] secs))]
         (is (= [(c-report held :hit)] (watchdog/due (at 10) 11000 (c-aged :hit 10000))))
         (is (nil? (watchdog/due (at 10) 11000 (c-aged :hit 9999))))
         (is (nil? (watchdog/due (at "10") 11000 (c-aged :hit 10000))))
         (is (nil? (watchdog/due (at 0) 11000 (c-aged :hit 10000))))
+        (doseq [bad [##Inf ##NaN]]
+          (is (= [(c-report held :hit)] (watchdog/due (at bad) 61000 (c-aged :hit 60000)))
+              (str bad " from a hand-edited file is no limit: the default")))
         (is (= [(c-report held :hit)] (watchdog/due (update-in held [:config :vibes :settings] dissoc :max-hold-secs) 61000 (c-aged :hit 60000)))
             "a project saved before the setting")))))
 

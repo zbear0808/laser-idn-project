@@ -139,10 +139,12 @@
   (is (= 420.5 (layout/clamp-detail-height 420.5)))
   (is (= 160.0 (layout/clamp-detail-height 50)))
   (is (= 600.0 (layout/clamp-detail-height 9999)))
-  (testing "anything that isn't a number gives the default"
+  (testing "anything that isn't a finite number gives the default"
     (is (= 300.0 (layout/clamp-detail-height nil)))
     (is (= 300.0 (layout/clamp-detail-height "400")))
-    (is (= 300.0 (layout/clamp-detail-height ##NaN)))))
+    (is (= 300.0 (layout/clamp-detail-height ##NaN)))
+    (is (= 300.0 (layout/clamp-detail-height ##Inf)))
+    (is (= 300.0 (layout/clamp-detail-height ##-Inf)))))
 
 (deftest detail-drag-height-test
   ;; args: height at the press, pointer y at the press, pointer y now, lanes height at the press
@@ -267,7 +269,12 @@
     (is (= [200.0 400.0] [(ffirst pts) (first (peek pts))]) "cut to its window, beats 4 to 8")
     (is (< (Math/abs (- 0.5 (value (first pts)))) 1e-9) "it starts at its own beat 4, half way up")
     (is (< (Math/abs (- 1.0 (value (peek pts)))) 1e-9) "and ends at its own beat 8")
-    (is (= [] (layout/automation-points v0 row (dissoc item :points))))))
+    (is (= [] (layout/automation-points v0 row (dissoc item :points))))
+    (testing "a point that isn't two finite numbers is no point"
+      (doseq [bad [[8.0 ##NaN] [##NaN 1.0] [8.0 ##Inf] [##Inf 1.0]]]
+        (let [pts (layout/automation-points v0 row (assoc-in item [:points 1] bad))]
+          (is (seq pts))
+          (is (every? (fn [[x y]] (and (Double/isFinite x) (Double/isFinite y))) pts) (pr-str bad)))))))
 
 (deftest visible-item-ids-with-lanes-test
   (is (= #{:a :b :c :la :lb} (layout/visible-item-ids (layout/rows take-tracks take-items)))

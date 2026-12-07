@@ -438,6 +438,13 @@
         (finally
           (remove-watch (state/get-context-atom) watch-key))))))
 
+(deftest load-rounds-only-finite-numbers-test
+  (testing "review 02 B5: a fit record's number that isn't finite is nil, not 0 or Long/MAX_VALUE"
+    (is (= {:points-in nil :points 1800 :budget nil :min-fps 20 :scan-rate 25000 :est-fps nil :guard-fps nil
+            :reduced-pct 40 :dim-pct nil :regions 0}
+           (#'output-runtime/load-of {:points-in ##NaN :points 1804 :budget nil :min-fps 20.4 :scan-rate 25000
+                                      :est-fps ##Inf :guard-fps ##-Inf :reduced-pct 39.6 :dim-pct ##NaN})))))
+
 (deftest status-load-counts-what-decimate-left-test
   (testing "Q-D-1 B: with Decimate in a laser's calibration chain, its meter counts what Decimate left; without, what the laser is asked for"
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
