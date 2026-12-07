@@ -140,7 +140,7 @@
    both have it. In order of each picture's first key."
   [contribs]
   (reduce (fn [acc c]
-            (if-let [i (first (keep-indexed (fn [i m] (when (identical? (:frame m) (:frame c)) i)) acc))]
+            (if-let [i (u/index-where #(identical? (:frame %) (:frame c)) acc)]
               (update acc i (fn [m] {:keys (into (:keys m) (:keys c))
                                      :frame (:frame m)
                                      :region (region-of [(:region m) (:region c)])
