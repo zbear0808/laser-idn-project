@@ -248,7 +248,7 @@
    with the tick's input values and presses), or nil when none runs."
   [state global input-values pulses beats]
   (when-let [{:keys [effect]} (zone-patterns/active-cycle state)]
-    (let [ctx (assoc (cue-timing/get-global-timing-context global (double (or (ex/bpm state) 120.0)))
+    (let [ctx (assoc (cue-timing/get-global-timing-context global (ex/bpm state))
                      :input-values input-values
                      :pulses pulses)]
       (zone-patterns/cycle-pick (effects/resolve-effect-params effect ctx) pulses beats
@@ -266,7 +266,7 @@
    the first run's timing at the global tempo with the tick's input values
    (nil with no run). {:cues [{:cell :run :zone-frames} …] :projector-ctx}"
   [state input-values global runs pulses zone-ctx rec]
-  (let [bpm (double (or (ex/bpm state) 120.0))
+  (let [bpm (ex/bpm state)
         render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
         pass (recording/open-pass-quiet state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
@@ -337,7 +337,7 @@
         _ (when-not (and (seq beats) (every? #(and (number? %) (<= 0 %)) beats))
             (throw (ex-info "beats: at least one, none negative" {:beats beats})))
         playing (played-alone state k)
-        ms-per-beat (/ 60000.0 (double (playback/cue-bpm cue (double (or (ex/bpm state) 120.0)))))
+        ms-per-beat (/ 60000.0 (double (playback/cue-bpm cue (ex/bpm state))))
         wanted (set (map double beats))
         input-values (:input-values (faders/tick-inputs (input-store/get-all-continuous-values)
                                                         (get-in state [:config :input :macro-map])))]

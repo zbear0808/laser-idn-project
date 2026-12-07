@@ -298,7 +298,7 @@
     (if (empty? presses)
       {}
       (let [beat (double beat)
-            ms-per-beat (/ 60000.0 (double (or bpm 120.0)))
+            ms-per-beat (/ 60000.0 (double bpm))
             lp (when wrapped? (loop-span {:loop loop}))
             v (reduce-kv (fn [acc source idx]
                            (if-let [s (source-view source idx beat ms-per-beat lp)]
@@ -346,7 +346,7 @@
   (let [o (double offset)]
     (if (zero? o)
       timing-ctx
-      (let [ms (* o (/ 60000.0 (double (or (:bpm timing-ctx) 120.0))))]
+      (let [ms (* o (/ 60000.0 (double (:bpm timing-ctx))))]
         (assoc timing-ctx
                :accumulated-beats (+ (double (or (:accumulated-beats timing-ctx) 0.0)) o)
                :effective-beats (+ (double (or (:effective-beats timing-ctx) 0.0)) o)

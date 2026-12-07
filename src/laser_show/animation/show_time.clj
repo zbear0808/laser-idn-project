@@ -256,7 +256,7 @@
    their position, the rest go. Cues driven by timecode are the chase's."
   [runtime state now-ms]
   (let [{:keys [runs global]} runtime
-        g (global-now global (double (or (ex/bpm state) 120.0)) now-ms)]
+        g (global-now global (ex/bpm state) now-ms)]
     (assoc runtime :runs
            (reduce-kv (fn [acc k intent]
                         (if (or (nil? (:run intent)) (chased? intent (shows/cue-at state k)) (waits? runs intent g))
@@ -679,7 +679,7 @@
    runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
    episode: step reads no clock and makes no random id."
   [runtime state inputs now-ms]
-  (let [bpm (double (or (ex/bpm state) 120.0))
+  (let [bpm (ex/bpm state)
         rt (-> runtime
                (apply-requests (get-in state [:playback :requests]))
                (reconcile-runs state now-ms)

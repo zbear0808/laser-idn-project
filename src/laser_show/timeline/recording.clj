@@ -36,6 +36,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.routing.targets :as targets]
+            [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
@@ -401,7 +402,7 @@
 (defn- refusal
   "Why Record can't record show, or nil."
   [state show show-id rts]
-  (let [bpm (double (or (get-in state [:timing :bpm]) 120.0))
+  (let [bpm (ex/bpm state)
         locked (:timeline/tempo-bpm show)]
     (cond
       (some-> (session state) :stop) "Finishing the last take."
@@ -529,7 +530,7 @@
     (if-let [why (or (refusal state show show-id rts)
                      (when (and (:punch? settings) (not chased?)) (punch-refusal brace loop-on? position)))]
       {:refusal why}
-      (let [bpm (double (or (get-in state [:timing :bpm]) 120.0))
+      (let [bpm (ex/bpm state)
             playing? (true? (get-in state [:playback :playing?]))
             punch (when (and (:punch? settings) (not chased?)) brace)
             cursor (if (and loop-on? (or (< raw-cursor (first brace)) (>= raw-cursor (second brace))))
@@ -1037,7 +1038,6 @@
                   {:session (:id sess) :key (:key sess) :passes {} :current nil :next 1
                    :stamped-to (dec (long (:seq0 sess 1))) :reports {} :nil-stamps {}})
             show (-> state :chains :shows (get (:show-id sess)))
-            bpm (or bpm 120.0)
             obs (when show (observe state rt sess now-ms))
             rec (if show (boundary rec state rt sess obs show bpm now-ms wall-ms) (cond-> rec (:stop sess) (assoc :stopped? true)))
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
@@ -1096,7 +1096,7 @@
   (let [now (double now-ms)
         o (when (number? wall-ms) (- (double wall-ms) now))
         g (double (get-in rt [:global :effective-beats] 0.0))
-        r (/ (double (or (get-in state [:timing :bpm]) 120.0)) 60000.0)
+        r (/ (ex/bpm state) 60000.0)
         stamps (reduce (fn [stamps {:keys [seq t]}]
                          (if (and fresh? (number? t) o (> (- now (- (double t) (double o))) max-age-ms))
                            stamps
@@ -1856,7 +1856,7 @@
 (defn- capture-refusal
   "Why Capture can't capture into show, or nil."
   [state show rts]
-  (let [bpm (double (or (get-in state [:timing :bpm]) 120.0))
+  (let [bpm (ex/bpm state)
         locked (:timeline/tempo-bpm show)]
     (cond
       (session state) "Stop recording first: Capture keeps what you played without Record."

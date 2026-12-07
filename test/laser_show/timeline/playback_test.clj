@@ -171,20 +171,20 @@
 
 (deftest djlink-beat-test
   (testing "00 §7, every row: bpm 128, anchor 120 ms, length 512"
-    (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0)) "{:ms 60120 :playing? true}, latency 0")
+    (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0 120.0)) "{:ms 60120 :playing? true}, latency 0")
     (let [entry {:ms 60120 :at-ns t-ns :pitch 1.06 :playing? true}
           inputs (djlink entry (+ t-ns 100000000) 0)]
       (is (near? 60226.0 (playback/djlink-position inputs)) "100 ms after t at +6 %: 106 ms on")
-      (is (near? 128.226 (playback/djlink-beat cdj-show (playback/djlink-position inputs) 0)))
+      (is (near? 128.226 (playback/djlink-beat cdj-show (playback/djlink-position inputs) 0 120.0)))
       (is (near? 128.226 (show-beats (dj-chase {} inputs) s1)) "the chase sets it there"))
-    (is (near? 128.085 (playback/djlink-beat cdj-show 60120 40)) "latency 40 ms plays ahead")
-    (is (near? -0.149 (playback/djlink-beat cdj-show 50 0)) "before beat 0")
+    (is (near? 128.085 (playback/djlink-beat cdj-show 60120 40 120.0)) "latency 40 ms plays ahead")
+    (is (near? -0.149 (playback/djlink-beat cdj-show 50 0 120.0)) "before beat 0")
     (is (nil? (playback/djlink-position (djlink {:ms 90000 :at-ns t-ns :playing? false}))) "paused: no position"))
   (testing "no locked tempo: the global BPM, as any cue"
     (is (near? 120.0 (playback/djlink-beat (dissoc cdj-show :timeline/tempo-bpm) 60120 0 120.0))))
   (testing "no anchor: beat 0 at the track's start"
-    (is (near? 128.0 (playback/djlink-beat (dissoc cdj-show :show/anchor-ms) 60000 0))))
-  (is (nil? (playback/djlink-beat cdj-show nil 0)) "no position, no beat"))
+    (is (near? 128.0 (playback/djlink-beat (dissoc cdj-show :show/anchor-ms) 60000 0 120.0))))
+  (is (nil? (playback/djlink-beat cdj-show nil 0 120.0)) "no position, no beat"))
 
 (deftest djlink-before-beat-zero-inactive-test
   (is (nil? (show-beats (dj-chase {} (djlink {:ms 50 :at-ns t-ns :playing? true})) s1)) "beat −0.149")

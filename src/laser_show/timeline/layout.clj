@@ -304,7 +304,7 @@
    minor ticks between, frame ticks at >= 400 px per second.
    opts: {:bpm :tc-start :fps}. Labels are mm:ss (h:mm:ss past an hour)."
   [view {:keys [bpm tc-start fps]}]
-  (let [bpm (double (or bpm 120.0))
+  (let [bpm (double bpm)
         tc-start (double (or tc-start 0.0))
         px-per-s (* (double (:zoom view)) (/ bpm 60.0))
         major (or (some #(when (>= (* px-per-s %) 70.0) %) time-steps) (peek time-steps))

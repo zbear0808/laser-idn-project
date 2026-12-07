@@ -337,8 +337,7 @@
   "An unlocked show's duration at the global BPM, \"≈2:08\": it subscribes
    to the BPM itself, so a tempo change runs these cells, not the rows."
   [{:keys [fx/context id beats]}]
-  (let [bpm (fx/sub-ctx context subs/bpm)
-        bpm (if (and (number? bpm) (pos? bpm)) bpm 120.0)]
+  (let [bpm (fx/sub-ctx context subs/bpm)]
     (cell-label id :duration (str "≈" (duration-text (tc/beats->seconds beats bpm))) "shows-cell-approx")))
 
 (defn- duration-cell [row]
