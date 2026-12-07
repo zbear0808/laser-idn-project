@@ -27,6 +27,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard-rules]
             [laser-show.state.extractors :as ex]
             [laser-show.vibes.faders :as faders]
@@ -1892,11 +1893,6 @@
     (targets/target-text names zone-map ref)
     (targets/ref-name names ref)))
 
-(defn- and-words [xs]
-  (if (< (count xs) 3)
-    (str/join " and " xs)
-    (str (str/join ", " (butlast xs)) " and " (last xs))))
-
 (defn- lane-note
   "Where the rows go under zone-map when it isn't each to a lane of its own
    (S-5): the rows that share a lane, \"A and C both go to Left\" (not
@@ -1912,11 +1908,11 @@
                       (sort-by (comp targets/zone-index first second))))
         nowhere (sort-by targets/zone-index (filter #(targets/goes-nowhere? zone-map %) zones))
         parts (concat (for [[lane zs] shared]
-                        (str (and-words (map #(targets/zone-name names %) zs))
+                        (str (u/and-list (map #(targets/zone-name names %) zs))
                              (if (next (next zs)) " all go to " " both go to ")
                              (targets/ref-name names lane)))
                       (when (seq nowhere)
-                        [(str (and-words (map #(targets/zone-name names %) nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
+                        [(str (u/and-list (map #(targets/zone-name names %) nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
     (when (seq parts)
       (str (str/join "; " parts) " under " (:name zone-map) "."))))
 
@@ -1931,7 +1927,7 @@
         run? (and (< 2 (count zones)) (= idx (vec (range (first idx) (inc (peek idx)))))
                   (every? #(str/blank? (get-in names [:labels %])) zones))]
     (str "Every laser can't be a row, because the number of lasers changes. It became zones "
-         (if run? (str (first said) "–" (peek said)) (and-words said))
+         (if run? (str (first said) "–" (peek said)) (u/and-list said))
          (if (= :zone/a (first zones))
            ": the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
            ": pick a zone map that sends them where you want."))))
