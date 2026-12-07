@@ -119,6 +119,24 @@
       (finally
         (run! #(.delete ^java.io.File %) [secret evil (.toFile dir)])))))
 
+(deftest numbers-past-the-long-range-read-as-missing-test
+  (let [dir (Files/createTempDirectory "rekordbox-huge-numbers" (make-array FileAttribute 0))
+        f (io/file (.toFile dir) "huge.xml")]
+    (try
+      (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                   "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
+                   "<TRACK TrackID=\"1\" Name=\"x\" Location=\"file://localhost/a.mp3\""
+                   " AverageBpm=\"120\" TotalTime=\"200\" Size=\"1e300\">"
+                   "<TEMPO Inizio=\"0.1\" Bpm=\"120\" Metro=\"1e300/4\" Battito=\"1e300\"/>"
+                   "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
+      (let [track (get-in (rx/read-xml f) [:tracks "x:/a.mp3"])]
+        (is (some? track) "read-xml reads the file rather than throw out of (long 1e300)")
+        (is (= {:file-size nil :first-beat-ms 100.0}
+               (select-keys track [:file-size :first-beat-ms]))
+            "no size; a bar of 4 and the section's own beat, as for a missing Metro and Battito"))
+      (finally
+        (run! #(.delete ^java.io.File %) [f (.toFile dir)])))))
+
 (deftest numbers-that-are-not-finite-read-as-missing-test
   (let [dir (Files/createTempDirectory "rekordbox-bad-numbers" (make-array FileAttribute 0))
         f (io/file (.toFile dir) "bad.xml")]
