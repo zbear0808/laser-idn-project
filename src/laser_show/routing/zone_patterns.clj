@@ -24,6 +24,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]))
 
 
@@ -108,9 +109,6 @@
    {:key :step-on :label "Step on" :type :choice :choices step-sources
     :labels (assoc source-words :clock "The beat") :default :clock}])
 
-(defn- defaults [parameters]
-  (into {} (map (juxt :key :default)) parameters))
-
 (def presets
   "What each style's preset sets over the defaults: its lane (07 §8.2;
    Shift over A and B, which every built-in map has lanes for, Q-ZV4 A); a
@@ -134,7 +132,7 @@
   [style where]
   {:effect-id :zone-pattern
    :enabled? true
-   :params (merge (defaults pattern-parameters)
+   :params (merge (u/map-into :key :default pattern-parameters)
                   (get presets style)
                   {:style style :clock (if (= :cue where) :cue :global)})})
 
@@ -142,7 +140,7 @@
   "A new Map cycle, as an effect instance (no :id yet): Left / Right, then
    Odd / Even, a bar each."
   []
-  {:effect-id :zone-map-cycle :enabled? true :params (defaults cycle-parameters)})
+  {:effect-id :zone-map-cycle :enabled? true :params (u/map-into :key :default cycle-parameters)})
 
 
 ;; What a pattern says of itself
@@ -184,7 +182,7 @@
   "How fast a pattern steps: \"1 a beat\", \"1 every 2 beats\", \"on each
    HIT\", \"2 on each Zone step\", \"still\"; a backwards one says so."
   [{:keys [rate step-on]}]
-  (let [r (if (number? rate) (double rate) 1.0)
+  (let [r (double (zone-remap/number-or rate 1.0))
         a (Math/abs r)
         step-on (or step-on :clock)]
     (cond
@@ -211,7 +209,7 @@
   "How long a Map cycle stays on each map: \"a bar each\", \"2 bars each\",
    \"a beat each\", \"2 beats each\", or \"one on each HIT\"."
   [{:keys [rate step-on]}]
-  (let [r (Math/abs (if (number? rate) (double rate) 0.25))
+  (let [r (Math/abs (double (zone-remap/number-or rate 0.25)))
         beats (when (pos? r) (/ 1.0 r))]
     (cond
       (and step-on (not= :clock step-on)) (str "one on each " (get press-words step-on (name step-on)))
@@ -266,8 +264,8 @@
         ids (into [] (comp (filter known) (distinct)) (:maps params))
         n (count ids)]
     (when (pos? n)
-      (let [rate (if (number? (:rate params)) (:rate params) 0.25)
-            offset (if (number? (:offset params)) (:offset params) 0.0)
+      (let [rate (zone-remap/number-or (:rate params) 0.25)
+            offset (zone-remap/number-or (:offset params) 0.0)
             t (zone-remap/pattern-t (assoc params :clock :global :restart-on nil) {:beats {:global beats} :pulses pulses})]
         (nth ids (zone-remap/ring-index (zone-remap/step-index offset rate t) n (:path params)))))))
 
@@ -288,7 +286,7 @@
    :from is where a picture comes from, so it doesn't count."
   [state params]
   (let [inputs (rig/rig-inputs state)
-        lasers (filterv #(not (contains? (:excluded inputs) %)) (:order inputs))]
+        lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
     (zone-remap/lane (:zones params) #(known-ref? state %) lasers)))
 
 
