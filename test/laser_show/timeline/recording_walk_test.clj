@@ -19,7 +19,8 @@
    voice clip has a target (6); Record never lights the output in the dark
    (7); no take is removed and no item of one changes by recording (9);
    every stamp lies in its pass (12); no HIT press while a session exists
-   taps the tempo (13); one pass's takes share a name (14); Capture changes
+   taps the tempo (13); one pass's takes share a name (14); with Punch,
+   every pass lies in the brace, the loop on or off (15); Capture changes
    nothing but the document, in one undo step, removes no take and names
    its take \"Capture\".
    RECORD_FUZZ_SEED=<seed> for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n;
@@ -449,6 +450,20 @@
                    {:invariant :ledger :why "a press item no press played" :item [(:role i) (:timeline/start i)]
                     :presses (mapv (juxt :role :beat) presses)}))))))
 
+(defn- punch-pass-problem
+  "Invariant 15 for rec, the recording runtime after a tick on state: with
+   Punch, every pass of the session lies in its brace, the loop on or off
+   (02 §7.3)."
+  [state rec]
+  (let [sess (recording/session state)
+        [a b] (:punch sess)]
+    (when (and a (= (:id sess) (:session rec)))
+      (first (for [[n p] (:passes rec)
+                   :let [s (double (:start p)) e (:end p)]
+                   :when (or (< s (- (double a) 1e-6)) (>= s (double b))
+                             (and e (> (double e) (+ (double b) 1e-6))))]
+               {:invariant 15 :pass n :span [s e] :punch [a b]})))))
+
 (defn- w-tick
   "The clock one tick on: show time stepped from the world's state, its
    reports queued 1-3 ticks late."
@@ -456,6 +471,12 @@
   (let [now (+ (double now) tick)
         jitter (- (.nextInt rnd 3) 1)
         {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms jitter)} now)
+        rec (:recording runtime)
+        punch-problem (punch-pass-problem state rec)
+        w (cond-> w
+            punch-problem (assoc :problem punch-problem)
+            (:punch (recording/session state))
+            (update :punched (fnil into #{}) (keep (fn [[n p]] (when (:end p) [(:session rec) n]))) (:passes rec)))
         mine (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)
         others (remove #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)
         delay-ticks (inc (.nextInt rnd 3))
@@ -598,7 +619,7 @@
                       (if (:problem w)
                         {:failure (assoc (:problem w) :step i)}
                         {:passes (:written w 0) :verified (:verified w 0) :captured (:captured w 0) :same-beat (:same-beat w 0)
-                         :paused (:paused w 0) :opens (:opens w 0)}))
+                         :paused (:paused w 0) :opens (:opens w 0) :punched (count (:punched w))}))
         :else (let [w (try (run-step w step)
                            (catch Throwable e (assoc w :problem {:threw (str e) :at step})))
                     w (if (:problem w) w (if-let [p (check-doc (:state w))] (assoc w :problem p) w))]
@@ -607,27 +628,30 @@
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
 
 (deftest recording-walk-test
-  (let [written (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0) paused (atom 0) opens (atom 0)]
+  (let [written (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0) paused (atom 0) opens (atom 0) punched (atom 0)]
   (doseq [seed seeds]
     (let [rnd (SplittableRandom. (long seed))
           steps (vec (repeatedly steps-per-seed #(gen-step rnd)))
-          {:keys [failure passes] n :verified c :captured b :same-beat pz :paused o :opens} (run-walk seed steps)]
+          {:keys [failure passes] n :verified c :captured b :same-beat pz :paused o :opens pp :punched} (run-walk seed steps)]
       (swap! written + (long (or passes 0)))
       (swap! captured + (long (or c 0)))
       (swap! verified + (long (or n 0)))
       (swap! same-beat + (long (or b 0)))
       (swap! paused + (long (or pz 0)))
       (swap! opens + (long (or o 0)))
+      (swap! punched + (long (or pp 0)))
       (when failure
         (let [{:keys [steps failure]} (walk/shrink steps #(replay seed %) {:budget 6000})]
           (is false (str "RECORD_FUZZ_SEED=" seed ": " (pr-str failure) "\nsteps: " (pr-str steps)))))
       (is (nil? failure))))
   (println "RECORD_FUZZ:" @written "passes written," @verified "presses checked against the ledger," @same-beat "clips checked on their cause's beat,"
-           @captured "captures written," @paused "sessions a pause ended," @opens "Opens refused, over" (count seeds) "seeds")
+           @captured "captures written," @paused "sessions a pause ended," @opens "Opens refused," @punched "Punch passes in their brace, over"
+           (count seeds) "seeds")
   (is (<= (* 3 (count seeds)) @written) "the walk records: three passes a seed on average")
   (is (<= (count seeds) @captured) "and captures: one a seed on average")
   (is (<= (quot (count seeds) 2) @verified) "and a press every two seeds checked against the walk's own beats (about one a seed in a 200-seed sweep)")
   (is (<= (quot (count seeds) 3) @same-beat)
       "and a clip every three seeds checked on its press's or vibe change's beat (125 in the first 200-seed sweep)")
   (is (<= (quot (count seeds) 2) @paused) "and a session a pause ended every two seeds")
-  (is (<= (quot (count seeds) 2) @opens) "and an Open refused while recording every two seeds")))
+  (is (<= (quot (count seeds) 2) @opens) "and an Open refused while recording every two seeds")
+  (is (<= (quot (count seeds) 2) @punched) "and a Punch pass checked against its brace every two seeds (81 in 40 seeds)")))
