@@ -7,7 +7,8 @@
    - Accessor functions for querying modulator metadata
    - Helper functions for working with modulated values
    
-   This file has NO dependencies on other modulator files.")
+   This file has NO dependencies on other modulator files."
+  (:require [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 
@@ -48,8 +49,14 @@
     :pulse
     :internal})
 
+(defn- param-defaults
+  [params]
+  (u/filter-vals (u/map-into :key :default params) some?))
+
 (defn register-modulator!
-  "Register a modulator type in the global registry.
+  "Register a modulator type in the global registry, with its parameters'
+   defaults cached in its metadata (get-defaults), which neither = nor
+   registries/descriptor sees.
    
    Required keys:
    - :id        - Keyword identifier (e.g., :sine)
@@ -90,7 +97,7 @@
                                       :per-point? per-point?
                                       :retrigger? retrigger?)
                          icon-style (assoc :icon-style icon-style))]
-    (swap! !modulators assoc id full-modulator)
+    (swap! !modulators assoc id (vary-meta full-modulator assoc ::defaults (param-defaults params)))
     full-modulator))
 
 (defn get-modulator
@@ -132,6 +139,12 @@
    Returns empty vector if modulator not found."
   [id]
   (or (:params (get @!modulators id)) []))
+
+(defn get-defaults
+  "{key default} of a modulator type's parameters that have a default, as
+   cached when it was registered; nil for a type not registered."
+  [id]
+  (::defaults (meta (get @!modulators id))))
 
 (defn valid-modulator-type?
   "Check if the given id is a registered modulator type."

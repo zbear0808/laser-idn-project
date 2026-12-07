@@ -19,7 +19,8 @@
      (sim/add-deck! 2 {:model \"CDJ-2000NXS2\" :caps {:precise? false :metadata? true :beats? true}})
      (sim/play! 1) (sim/set-master! 1) (sim/set-pitch! 1 1.06) (sim/seek! 1 60000)
      (sim/stop!)"
-  (:require [laser-show.djlink.decks :as decks]
+  (:require [laser-show.common.timing :as timing]
+            [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]))
 
@@ -33,7 +34,6 @@
 
 (defonce ^:private lock (Object.))
 
-(defn- now-ns [] (System/nanoTime))
 (defn- now-ms [] (System/currentTimeMillis))
 
 (defn running?
@@ -98,7 +98,7 @@
 (defn- move!
   [player f]
   (when-let [entry (get (djlink/positions) player)]
-    (let [now (now-ns)]
+    (let [now (timing/nanotime)]
       (djlink/put-position! player (f (assoc entry :ms (decks/position-at entry now) :at-ns now))))))
 
 (defn- with-track
@@ -114,7 +114,7 @@
 (defn- place!
   [player {:keys [precise? beats?]} loaded?]
   (if (and loaded? (or precise? beats?))
-    (djlink/put-position! player {:ms 0 :at-ns (now-ns) :pitch 1.0 :playing? false :reverse? false
+    (djlink/put-position! player {:ms 0 :at-ns (timing/nanotime) :pitch 1.0 :playing? false :reverse? false
                                   :precise? (boolean precise?)})
     (djlink/remove-position! player)))
 

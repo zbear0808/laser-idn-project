@@ -88,9 +88,7 @@
   [taken id p]
   (if (= :idn (:driver p :idn))
     (rig/unique-projector-id taken (:host p) (:service-id p))
-    (->> (map #(keyword (str (name id) "-" %)) (iterate inc 2))
-         (remove #(contains? taken %))
-         first)))
+    (rig/unique-projector-id taken id)))
 
 (defn pin-map
   "{show-id rig-id} for each projector in a show's hardware (its

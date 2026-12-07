@@ -143,6 +143,16 @@
     {:result result
      :ms (quot (long nanos) 1000000)}))
 
+(defn ms->nanos
+  "Convert milliseconds to nanoseconds."
+  ^long [^long ms]
+  (* ms 1000000))
+
+(defn nanos->ms
+  "Convert nanoseconds to whole milliseconds, rounded toward zero."
+  ^long [^long nanos]
+  (quot nanos 1000000))
+
 (defn nanos->micros
   "Convert nanoseconds to microseconds."
   ^long [^long nanos]

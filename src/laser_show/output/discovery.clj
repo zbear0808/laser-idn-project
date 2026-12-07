@@ -15,6 +15,7 @@
    in its future. All discoverers, including IDN, share the scan's deadline."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.idn.hello :as idn-hello]
             [laser-show.output.driver :as driver])
   (:import [java.net Inet4Address InterfaceAddress NetworkInterface SocketException]))
@@ -51,7 +52,7 @@
    each once, in interface order: [\"192.168.1.255\" \"10.0.0.255\"], or []."
   [interfaces]
   (into []
-        (comp (filter :up?) (remove :loopback?) (keep #(first (filter string? (:broadcasts %)))) (distinct))
+        (comp (filter :up?) (remove :loopback?) (keep #(u/seek string? (:broadcasts %))) (distinct))
         interfaces))
 
 (defn- idn-devices
@@ -95,7 +96,7 @@
     (some #(not (or (nil? (:name %)) (string? (:name %)))) outputs) "an output's :name isn't text"
     (not-every? #(and (map? (:driver-config %)) (plain? (:driver-config %))) outputs)
     "an output's :driver-config isn't a map of plain data"
-    :else (when-let [[id] (first (filter (fn [[_ n]] (< 1 n)) (frequencies (map :output-id outputs))))]
+    :else (when-let [[id] (u/seek (fn [[_ n]] (< 1 n)) (frequencies (map :output-id outputs)))]
             (str "two outputs have :output-id " id))))
 
 (defn- device-problem

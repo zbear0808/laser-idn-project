@@ -10,6 +10,7 @@
    the pure functions below take that map and return it changed."
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.events :as events]))
 
 (def default-mappings
@@ -55,10 +56,13 @@
 (defn- parse-osc-value
   [arg]
   (cond
-    (float? arg) (double arg)
     (integer? arg) (/ (double arg) 127.0)
     (number? arg) (double arg)
     :else 1.0))
+
+(defn- bad-number?
+  [arg]
+  (and (number? arg) (nil? (cue-timing/finite arg))))
 
 (defn- tap
   [[press :as evts]]
@@ -105,14 +109,17 @@
 
 (defn osc-msg->events
   "Converts an OSC message to unified input events based on address mappings.
-   Returns a sequence of events (may be empty). A message without arguments
+   Returns a sequence of events (may be empty: none for a message with a
+   number that isn't finite). A message without arguments
    presses a button (an unmapped address, a mapped note or trigger) and
    lets go of it at once (tap).
    
    This is a pure function - mappings are passed as parameter."
   [msg address-mappings]
-  (cond-> (message-events msg address-mappings)
-    (empty? (:args msg)) tap))
+  (if (some bad-number? (:args msg))
+    []
+    (cond-> (message-events msg address-mappings)
+      (empty? (:args msg)) tap)))
 
 (defn create-osc-handler
   "Creates a handler function for incoming OSC messages.

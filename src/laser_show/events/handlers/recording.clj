@@ -13,7 +13,8 @@
    that ended with no pass open as :recording/session-ended. Arm, a track's
    input and the options are session state or one undo step each; Clear
    Record Control is one undo step the show lock refuses."
-  (:require [laser-show.events.helpers :as h]
+  (:require [laser-show.common.util :as u]
+            [laser-show.events.helpers :as h]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
@@ -83,7 +84,7 @@
     {:state (update-in state [:recording :armed show-id] (fnil (if armed? conj disj) #{}) track-id)}))
 
 (defn- apply-op [state show-id op]
-  (if-let [cue (get-in state (shows/show-path show-id))]
+  (if-let [cue (shows/show-at state show-id)]
     (let [cue' (model/apply-op cue op)]
       (if (identical? cue cue')
         state
@@ -103,7 +104,7 @@
 
 (defn- handle-add-performance-tracks
   [{:keys [state show-id]}]
-  (if (or (nil? (get-in state (shows/show-path show-id))) (recording-show? state show-id))
+  (if (or (nil? (shows/show-at state show-id)) (recording-show? state show-id))
     {:state state}
     (let [folder (random-uuid)
           ids (mapv (fn [_] (random-uuid)) performance-tracks)
@@ -129,7 +130,7 @@
   [{:keys [state action]}]
   (let [type (if (= :capture action) :capture :record)
         m (get-in state [:config :input :trigger-map])
-        kept (into {} (remove (fn [[_ a]] (= type (:type a)))) m)]
+        kept (u/remove-vals m #(= type (:type %)))]
     (if (= (count m) (count kept))
       {:state state}
       {:state (assoc-in state [:config :input :trigger-map] kept)

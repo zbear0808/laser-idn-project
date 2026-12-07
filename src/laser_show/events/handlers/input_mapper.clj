@@ -76,7 +76,7 @@
     (do
       (when (and (= :osc (:source event)) (:path event) (number? (:value event)))
         (update-input-value! [:osc (:path event)]
-                             (max 0.0 (min 1.0 (double (:value event))))))
+                             (Math/clamp (double (:value event)) 0.0 1.0)))
       (when-not (and (or (input-events/note-on? event) (input-events/trigger? event))
                      (:learn-only? event))
         (if-let [dispatch @*dispatch-fn]

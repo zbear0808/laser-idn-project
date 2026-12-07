@@ -5,7 +5,8 @@
    hovering out. A drop is one stateless decision, unlike the
    press-move-release gestures in timeline.gesture.
    See plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8 §4.4."
-  (:require [laser-show.timeline.model :as model]
+  (:require [laser-show.common.util :as u]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]))
 
 (defn valid-payload?
@@ -85,7 +86,5 @@
    [min-x width] in the same coordinates: before the first card whose centre
    is right of x, else after the last."
   [spans x]
-  (or (first (keep-indexed (fn [i [min-x w]]
-                             (when (> (+ (double min-x) (/ (double w) 2.0)) (double x)) i))
-                           spans))
+  (or (u/index-where (fn [[min-x w]] (> (+ (double min-x) (/ (double w) 2.0)) (double x))) spans)
       (count spans)))

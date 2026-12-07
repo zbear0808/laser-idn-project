@@ -744,6 +744,13 @@
           (ticks! 20 50000000)
           (is (nil? (cue-warnings))))))))
 
+(deftest cue-warnings-round-only-finite-numbers-test
+  (testing "review 02 B5: a warning's number that isn't finite is nil, so the tick's status still goes"
+    (with-redefs [compose/cue-warnings (constantly {[0 0] {:projector :p1 :points 2013 :fps ##NaN :min-fps nil
+                                                           :scan-rate 25000 :item {:id :x :points ##Inf}}})]
+      (is (= {[0 0] {:projector :p1 :points 2010 :fps nil :min-fps nil :scan-rate 25000 :item {:id :x :points nil}}}
+             (#'show-clock/cue-warnings {}))))))
+
 (deftest edited-cue-names-its-heaviest-item-test
   (init! {[0 0] (heavy-cue)})
   (two-lasers!)

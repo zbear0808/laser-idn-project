@@ -5,6 +5,7 @@
    laser-show.input.djlink's; this shows [:config :djlink] and
    [:backend :djlink] through subs/djlink-status and subs/djlink-decks."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
@@ -60,13 +61,13 @@
                :hgap 12
                :vgap 4
                :children
-               (into (vec (map-indexed (fn [i [_ header]]
+               (into (u/mapv-indexed (fn [i [_ header]]
                                          {:fx/type :label
                                           :grid-pane/row 0
                                           :grid-pane/column i
                                           :text header
                                           :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-weight: bold;")})
-                                       columns))
+                                       columns)
                      (for [[r {:keys [player driving?] :as row}] (map-indexed vector rows)
                            [i [k _]] (map-indexed vector columns)]
                        {:fx/type :label

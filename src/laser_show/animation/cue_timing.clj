@@ -47,13 +47,28 @@
       (when (Double/isFinite d)
         (if (instance? Double x) x d)))))
 
-(defn tempo
-  "x as a double when it is a usable BPM, finite and positive, else nil:
-   how a tempo from app state, a file or a show's lock is read. A locked
-   tempo of ##Inf, 0 or text is no lock."
+(defn finite-in
+  "x clamped to [lo, hi] (Math/clamp) when it is a finite number, else
+   default (not clamped): how a saved or asked-for number with a range is
+   read."
+  ^double [x ^double lo ^double hi ^double default]
+  (if-let [v (finite x)]
+    (Math/clamp (double v) lo hi)
+    default))
+
+(defn positive
+  "x as a double when it is a finite number above 0, else nil."
   [x]
-  (when-let [b (finite x)]
-    (when (pos? (double b)) (double b))))
+  (when-let [v (finite x)]
+    (let [d (double v)]
+      (when (pos? d) d))))
+
+(defn tempo
+  "x as a double when it is a usable BPM, finite and positive (positive),
+   else nil: how a tempo from app state, a file or a show's lock is read. A
+   locked tempo of ##Inf, 0 or text is no lock."
+  [x]
+  (positive x))
 
 (defn- with-aligned-target
   [{:keys [accumulated-beats phase-offset effective-beats] :as timing}]
@@ -193,7 +208,7 @@
                wrapped-beats (if (and looping?
                                       (>= new-accumulated-beats (+ loop-start loop-duration)))
                                (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
-                                 (+ loop-start (mod overshoot loop-duration)))
+                                 (+ loop-start (u/mod-double overshoot (double loop-duration))))
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
@@ -277,7 +292,7 @@
    
    Returns: Initial cue timing state map"
   [current-time-ms global-clock-beats]
-  (let [target-phase (mod global-clock-beats 1.0)]
+  (let [target-phase (u/mod-double (double global-clock-beats) 1.0)]
     {:trigger-time current-time-ms
      :accumulated-beats 0.0
      :accumulated-ms 0.0

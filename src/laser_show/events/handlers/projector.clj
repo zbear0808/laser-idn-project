@@ -28,6 +28,7 @@
    - Test patterns"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.idn.stream :as stream]
@@ -349,7 +350,7 @@
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
         id (driver/projector-driver-id p)
-        spec (some #(when (= key (:key %)) %) (:fields (descriptor-of state id)))
+        spec (u/seek #(= key (:key %)) (:fields (descriptor-of state id)))
         {:keys [ok] :as result} (when (and p (not= :idn id) spec) (driver/coerce-field spec value))
         stored (:driver-config p)
         config (driver/stored-config p)
@@ -396,7 +397,7 @@
   [key value]
   (case key
     (:reduce-points? :dim?) (boolean? value)
-    (:min-fps :point-floor :dim-floor) (and (number? value) (Double/isFinite (double value)))
+    (:min-fps :point-floor :dim-floor) (h/finite-number? value)
     false))
 
 (defn- handle-projectors-set-fit
@@ -412,7 +413,7 @@
   [groups group-id]
   (let [groups (or groups [])]
     (if (some #{group-id} groups)
-      (vec (remove #{group-id} groups))
+      (u/removev #{group-id} groups)
       (conj (vec groups) group-id))))
 
 (defn- handle-projectors-toggle-zone-group
@@ -434,10 +435,6 @@
               (contains? (:projectors state) projector-id)
               (update-in [:chains :projector-effects projector-id :items] conj effect-with-fields))}))
 
-(defn- projector-label [state projector-id]
-  (let [n (get-in state [:projectors projector-id :name])]
-    (if (and (string? n) (not (str/blank? n))) n (name projector-id))))
-
 (defn- handle-projectors-request-remove
   [{:keys [projector-id state]}]
   (if-not (contains? (:projectors state) projector-id)
@@ -449,7 +446,7 @@
           pinned (zone-groups/pinned-text (count cues) (count cells) (count shows))]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
-                                 :title (str "Remove " (projector-label state projector-id) "?")
+                                 :title (str "Remove " (rig/projector-name state projector-id) "?")
                                  :message (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off."
                                                (when pinned (str " " pinned)))
                                  :confirm-label "Remove"
@@ -487,14 +484,13 @@
                       (update-in [:chains :projector-effects] dissoc projector-id)
                       (update-in [:ui :projector-effect-ui-state] dissoc projector-id)
                       (update :list-ui dissoc [:projector-effects projector-id])
-                      (update :virtual-projectors
-                              #(into {} (remove (fn [[_ vp]] (= projector-id (:parent-projector-id vp)))) %))
-                      (update-in [:rig :order] #(filterv (complement #{projector-id}) %))
+                      (update :virtual-projectors (fnil u/remove-vals {}) #(= projector-id (:parent-projector-id %)))
+                      (update-in [:rig :order] #(u/removev #{projector-id} %))
                       (h/prune-projector-ui)
                       (update-in [:projector-ui :discovered-devices] drop-discovered-output p))]
       (if owners
         (h/show-notice removed
-                       (str "Removed " (projector-label state projector-id) " · "
+                       (str "Removed " (rig/projector-name state projector-id) " · "
                             (zone-groups/replaced-text state owners target))
                        :info)
         {:state removed}))

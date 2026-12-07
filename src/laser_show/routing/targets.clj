@@ -18,6 +18,7 @@
    came from, {:target t :from level :via id}, for the editors' \"from
    column 3\"."
   (:require [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.timeline.takes :as takes]))
 
 (defn normalize-target
@@ -225,7 +226,7 @@
   [tracks]
   (if (empty? tracks)
     {}
-    (if-let [[_ result] (some #(when (identical? tracks (first %)) %) @!track-cache)]
+    (if-let [[_ result] (u/seek #(identical? tracks (first %)) @!track-cache)]
       result
       (let [result (compute-track-targets tracks)]
         (swap! !track-cache #(into [[tracks result]] (take (dec track-cache-size)) %))
@@ -321,7 +322,7 @@
    name} ([:zones :labels], the zones' names) :places {laser-ref n} (each
    laser's place, from 1, in target-groups' rig order)}."
   [target-groups labels]
-  {:groups (into {} (map (juxt :id identity)) target-groups)
+  {:groups (u/map-into :id target-groups)
    :order (mapv :id target-groups)
    :labels (or labels {})
    :places (into {} (map-indexed (fn [i g] [(:id g) (inc i)])) (filter #(= :laser (:kind %)) target-groups))})
@@ -438,7 +439,7 @@
   (let [ts (sort-by (juxt (comp boolean vector?) str) (disj (set (map normalize-target targets)) nil :all))]
     [(sort (keep zone-index (remove vector? ts)))
      (filterv #(and (vector? %) (some zone-ref? %)) ts)
-     (filterv #(not (or (zone-ref? %) (and (vector? %) (some zone-ref? %)))) ts)]))
+     (u/removev #(or (zone-ref? %) (and (vector? %) (some zone-ref? %))) ts)]))
 
 (defn badge
   "A grid cell's badge (§8.5) for the targets its cue's enabled content

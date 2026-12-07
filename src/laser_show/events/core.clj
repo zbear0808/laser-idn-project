@@ -105,6 +105,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
             [laser-show.common.util :as u]
+            [laser-show.common.worker :as worker]
             [laser-show.input.devices :as devices]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.learn :as learn]
@@ -276,10 +277,7 @@
 (defonce ^{:private true}
   gesture-alarm-executor
   (delay (Executors/newSingleThreadScheduledExecutor
-          (reify ThreadFactory
-            (newThread [_ r]
-              (doto (Thread. ^Runnable r "laser-show-gesture-alarm")
-                (.setDaemon true)))))))
+          (worker/daemon-factory "laser-show-gesture-alarm"))))
 
 (defn schedule-gesture-wake!
   "Run task once, delay-ms from now, on the wake-ups' thread; returns a fn
@@ -999,8 +997,7 @@
   (Executors/newSingleThreadExecutor
    (reify ThreadFactory
      (newThread [_ r]
-       (let [t (doto (Thread. ^Runnable r ^String event-thread-name)
-                 (.setDaemon true))]
+       (let [t (worker/daemon-thread event-thread-name r)]
          (reset! !event-thread t)
          t)))))
 

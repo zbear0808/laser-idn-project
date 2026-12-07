@@ -26,7 +26,6 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
-            [laser-show.animation.effects.common :as common]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
@@ -399,7 +398,7 @@
                               [:blanked-point #(p2-blanked-point-as-before a b) #(t/blanked-point a b)]
                               [:update-point-rgb #(p2-update-point-rgb-as-before [a b 0.1 0.2 0.3] a b c)
                                #(t/update-point-rgb [a b 0.1 0.2 0.3] a b c)]
-                              [:clamp-normalized #(p2-clamp-normalized-as-before a) #(common/clamp-normalized a)]]
+                              [:clamp-normalized #(p2-clamp-normalized-as-before a) #(t/clamp-unit a)]]
               :when (not (p2-same? old new))]
         (swap! bad conj [what a b c d])))
     (is (empty? @bad) (pr-str (take 5 @bad)))))

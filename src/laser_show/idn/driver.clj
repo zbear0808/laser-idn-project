@@ -70,14 +70,14 @@
 
 (defn- current-timestamp-us
   ^long [session ^long now-ns]
-  (quot (- now-ns (long (:start-ns session))) 1000))
+  (timing/nanos->micros (- now-ns (long (:start-ns session)))))
 
 (defn- should-resend-config?
   [session ^long now-ns]
   (let [last-ns @(:last-config-ns session)]
     (or (nil? last-ns)
         (>= (+ (- now-ns (long last-ns)) (* 1000 (long (:frame-interval-us session))))
-            (* CONFIG_RESEND_INTERVAL_MS 1000000)))))
+            (timing/ms->nanos CONFIG_RESEND_INTERVAL_MS)))))
 
 (defn- wire-duration-us
   ^long [session frame include-config?]

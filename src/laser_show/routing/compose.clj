@@ -28,6 +28,7 @@
    draws its whole content only, a picture on both halves among it, once,
    and never splits."
   (:require [laser-show.animation.frames :as frames]
+            [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]))
 
 (defn- ref-order [ref]
@@ -111,7 +112,7 @@
   (->> zone-frames
        (keep (fn [[k f]]
                (when (seq f)
-                 (let [entries (into [] (mapcat #(rig/resolve-ref-for routing % pid)) (rig/key-refs k))]
+                 (let [entries (u/mapcatv #(rig/resolve-ref-for routing % pid) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
                       :frame f
@@ -127,7 +128,7 @@
    both have it. In order of each picture's first key."
   [contribs]
   (reduce (fn [acc c]
-            (if-let [i (first (keep-indexed (fn [i m] (when (identical? (:frame m) (:frame c)) i)) acc))]
+            (if-let [i (u/index-where #(identical? (:frame %) (:frame c)) acc)]
               (update acc i (fn [m] {:keys (into (:keys m) (:keys c))
                                      :frame (:frame m)
                                      :region (region-of [(:region m) (:region c)])
@@ -153,7 +154,7 @@
    tagged :right reach it, and it has halves."
   [cues routing pid]
   (boolean (and (get-in routing [:outputs pid :regions])
-                (tagged-apart? (into [] (mapcat #(pictures (:zone-frames %) routing pid)) cues)))))
+                (tagged-apart? (u/mapcatv #(pictures (:zone-frames %) routing pid) cues)))))
 
 (defn- plan-of
   [pictures regions split?]
@@ -186,11 +187,11 @@
   "How many points build makes of plan, from the counts: every frame's
    points and 2 per join (frames/concatenate-frames' blanking jump)."
   [plan]
-  (let [fs (concat (:L plan) (:whole plan) (:R plan))
-        n (count fs)]
+  (let [buckets [(:L plan) (:whole plan) (:R plan)]
+        n (transduce (map count) + 0 buckets)]
     (if (zero? n)
       0
-      (+ (reduce + (map count fs)) (* 2 (dec n))))))
+      (+ (transduce (comp cat (map count)) + 0 buckets) (* 2 (dec n))))))
 
 (defn fit-region
   "Spec §7: frame fitted into a half, [cx cy s]: each point (x, y) moves to
@@ -238,7 +239,7 @@
               plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)]
           (cond-> {:frame (or (frames/concatenate-frames (if (== 1 (count plans))
                                                            (pieces (nth plans 0) regions)
-                                                           (into [] (mapcat #(pieces % regions)) plans)))
+                                                           (u/mapcatv #(pieces % regions) plans)))
                               [])
                    :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
             (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true)))))))

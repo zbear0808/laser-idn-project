@@ -37,21 +37,13 @@
 (defn- serialize-effect-params
   [params]
   (when params
-    (into {}
-          (map (fn [[k v]]
-                 (cond
-                   (mod/modulator-config? v)
-                   [k v]
-
-                   (fn? v)
-                   [k 1.0]
-
-                   (instance? clojure.lang.IDeref v)
-                   [k @v]
-
-                   :else
-                   [k v]))
-               params))))
+    (update-vals params
+                 (fn [v]
+                   (cond
+                     (mod/modulator-config? v) v
+                     (fn? v) 1.0
+                     (instance? clojure.lang.IDeref v) @v
+                     :else v)))))
 
 (defn- serialize-effect-chain
   [effects]

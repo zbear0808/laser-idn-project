@@ -40,10 +40,6 @@
 
 (defn- names [ks] (str/join " " (map str ks)))
 
-(defn- clamp
-  ^double [^double v ^double lo ^double hi]
-  (if (< v lo) lo (if (> v hi) hi v)))
-
 (defn- round-away
   ^long [^double v]
   (if (neg? v)
@@ -52,13 +48,13 @@
 
 (defn- xy-code
   ^long [^double v ^long signed ^double scale]
-  (let [v (clamp v -1.0 1.0)]
+  (let [v (t/clamp-coord v)]
     (if (== 1 signed)
       (round-away (* v scale))
       (round-away (* (/ (+ v 1.0) 2.0) scale)))))
 
 (defn- colour-code ^long [^double c ^double scale]
-  (round-away (* (clamp c 0.0 1.0) scale)))
+  (round-away (* (t/clamp-unit c) scale)))
 
 (defn- type-spec [type]
   (or (get types type)

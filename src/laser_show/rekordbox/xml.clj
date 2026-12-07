@@ -23,7 +23,8 @@
    Read with StAX, so a 20 000-track collection isn't held as a DOM. A
    DOCTYPE is refused outright: rekordbox never writes one, and refusing it
    rules out external entities and entity expansion."
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing])
   (:import [java.io File FileInputStream InputStream]
            [java.net URLDecoder]
            [java.nio.charset StandardCharsets]
@@ -37,13 +38,15 @@
 
 (defn- parse-num
   [s]
-  (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double))
+  (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double cue-timing/finite))
+
+(defn- ->long
+  [d]
+  (when (<= (double Long/MIN_VALUE) (double d) (double Long/MAX_VALUE))
+    (long d)))
 
 (defn- parse-int [s]
-  (some-> (parse-num s) long))
-
-(defn- positive [x]
-  (when (and x (pos? x)) x))
+  (some-> (parse-num s) ->long))
 
 (defn- seconds->ms [s]
   (Math/round (* 1000.0 (double s))))
@@ -87,7 +90,7 @@
                   b (if (and battito (<= 1 battito n)) battito 1)
                   ahead (mod (- (inc n) b) n)
                   ms (+ (* 1000.0 inizio)
-                        (if (positive bpm) (* ahead (/ 60000.0 bpm)) 0.0))]
+                        (if (cue-timing/positive bpm) (* ahead (/ 60000.0 bpm)) 0.0))]
               (when (or (nil? next-section) (< ms (* 1000.0 (:inizio next-section))))
                 (/ (Math/round (* ms 1000.0)) 1000.0))))
           (map vector sections (concat (rest sections) [nil])))))
@@ -174,13 +177,13 @@
       :album (blank->nil (attrs "Album"))
       :genre (blank->nil (attrs "Genre"))
       :key (blank->nil (attrs "Tonality"))
-      :bpm (positive (parse-num (attrs "AverageBpm")))
-      :duration-ms (some-> (parse-num (attrs "TotalTime")) positive seconds->ms)
+      :bpm (cue-timing/positive (parse-num (attrs "AverageBpm")))
+      :duration-ms (some-> (parse-num (attrs "TotalTime")) cue-timing/positive seconds->ms)
       :isrc nil
       :master-id (some->> (blank->nil (attrs "TrackID")) (str "xml:"))
       :usb-path nil
       :location path
-      :file-size (some-> (parse-num (attrs "Size")) positive long)
+      :file-size (some-> (parse-num (attrs "Size")) cue-timing/positive ->long)
       :first-beat-ms (first-downbeat-ms tempos)
       :anlz nil}]))
 

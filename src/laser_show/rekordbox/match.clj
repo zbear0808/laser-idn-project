@@ -15,7 +15,8 @@
                      the title (and artist, when it has one)   suggested
    More than one show at the winning level is :ambiguous and never picked.
    The rekordbox track id is never stored or compared."
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [laser-show.common.util :as u])
   (:import [java.text Normalizer Normalizer$Form]))
 
 (def ^:private feat-word "(?:feat\\.?|ft\\.?|featuring)")
@@ -68,7 +69,9 @@
     (let [v (str/upper-case (str/replace (str s) #"[\s-]" ""))]
       (when-not (str/blank? v) v))))
 
-(defn- present [s]
+(defn present
+  "s as trimmed text, or nil when it is nil or blank."
+  [s]
   (when (some? s)
     (let [v (str/trim (str s))]
       (when-not (str/blank? v) v))))
@@ -118,7 +121,7 @@
    {:status :none}"
   [shows track]
   (let [hits (group-by first (keep (fn [[k show]] (when-let [l (level track show)] [l k])) shows))]
-    (if-let [l (first (filter hits levels))]
+    (if-let [l (u/seek hits levels)]
       (let [ks (key-order (map second (hits l)))]
         (if (= 1 (count ks))
           {:status (if (matched-levels l) :matched :suggested) :show-id (first ks) :by l}

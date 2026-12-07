@@ -34,7 +34,7 @@
 (defn- setting
   ^double [rotation-settings k]
   (let [v (get rotation-settings k)]
-    (if (number? v) (double v) (double (get defaults k)))))
+    (if (and (number? v) (Double/isFinite (double v))) (double v) (double (get defaults k)))))
 
 (defn seconds
   "How long a vibe plays before the rotation is armed, in seconds."

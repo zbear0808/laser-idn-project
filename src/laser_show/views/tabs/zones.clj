@@ -19,21 +19,19 @@
      zone_maps_panel.clj)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
-            [laser-show.views.components.group-matrix :as group-matrix]
+            [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-chips :as zone-chips]
             [laser-show.views.components.zone-maps-panel :as zone-maps-panel]))
-
-(defn- id-text [id]
-  (if (keyword? id) (name id) (str id)))
 
 (defn- group-item
   [{:keys [group selected?]}]
   (let [{:keys [id color description] reach :count} group
-        text-id (group-matrix/ref-text id)]
+        text-id (text/ref-text id)]
     {:fx/type :h-box
      :id (str "zone-group-item-" text-id)
      :style-class ["zone-group-item" (if selected? "list-item-selected" "list-item")]
@@ -96,14 +94,14 @@
                  :content {:fx/type :v-box
                            :spacing 4
                            :padding 4
-                           :children (vec (concat (map item (of-kind :all :auto))
+                           :children (u/concatv (map item (of-kind :all :auto))
                                                   (when (seq lasers) (cons (section-header "LASERS") (map item lasers)))
                                                   [(section-header "YOUR GROUPS")]
                                                   (if (seq yours)
                                                     (map item yours)
                                                     [{:fx/type :label
                                                       :text "None yet: + makes one"
-                                                      :style-class ["label-hint"]}])))}}]}))
+                                                      :style-class ["label-hint"]}]))}}]}))
 
 (defn group-explanation
   "The sentence under a group's lasers, saying why they are in it (04 §7).
@@ -151,7 +149,7 @@
   (let [{:keys [id position mark]} laser
         event (member-event group laser)]
     (cond-> {:fx/type :v-box
-             :id (str "zone-output-" (id-text id))
+             :id (str "zone-output-" (text/id-text id))
              :style-class ["zone-output" "list-item"]
              :spacing 4
              :padding 8
@@ -168,7 +166,7 @@
                                              :text (:name laser)
                                              :style-class ["label-bold"]}]}
                                 {:fx/type :label
-                                 :id (str "zone-mark-" (id-text id))
+                                 :id (str "zone-mark-" (text/id-text id))
                                  :text (zone-chips/member-mark mark)
                                  :style (str "-fx-font-size: 15; -fx-text-fill: "
                                              (if (#{:whole :left-half :right-half :member} mark) (:color group) "#808080") ";")}]
@@ -192,7 +190,7 @@
   [{:keys [group vp]}]
   (let [event {:event/type :projectors/vp-toggle-zone-group :vp-id (:id vp) :zone-group-id (:id group)}]
     {:fx/type :h-box
-     :id (str "zone-output-" (id-text (:id vp)))
+     :id (str "zone-output-" (text/id-text (:id vp)))
      :style-class ["list-item"]
      :spacing 8
      :alignment :center-left

@@ -3,7 +3,8 @@
    groups a Zone Selector offers, the lock on All and the automatic groups,
    and the marks that say how a laser is in a group."
   (:require [clj-font-awesome.core :as fa]
-            [clj-font-awesome.fonts :as fa-fonts]))
+            [clj-font-awesome.fonts :as fa-fonts]
+            [laser-show.common.util :as u]))
 
 (defn locked?
   "Is a target group (subs/target-groups) built in: All, an automatic group
@@ -46,6 +47,6 @@
    the groups as they are, with All first, listed once. A show whose groups
    have no :all still offers it."
   [zone-groups]
-  (let [all (or (some #(when (= :all (:id %)) %) zone-groups)
+  (let [all (or (u/seek #(= :all (:id %)) zone-groups)
                 {:id :all :name "All" :color "#888888"})]
     (into [all] (remove #(= :all (:id %))) zone-groups)))

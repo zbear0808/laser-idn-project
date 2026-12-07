@@ -2,7 +2,7 @@
   "Unified input event system for MIDI, OSC, and Keyboard inputs.
    All input sources produce standardized events that can be routed
    to handlers throughout the application."
-  (:require [laser-show.common.util :as u]))
+  (:require [laser-show.animation.types :as t]))
 
 (def event-types
   "All supported event types in the system."
@@ -25,7 +25,7 @@
    :source source
    :channel channel
    :control control
-   :value (u/clamp (double value) 0.0 1.0)
+   :value (t/clamp-unit (double value))
    :timestamp (System/currentTimeMillis)})
 
 (defn note-on
@@ -39,7 +39,7 @@
    :source source
    :channel channel
    :note note
-   :velocity (u/clamp (double velocity) 0.0 1.0)
+   :velocity (t/clamp-unit (double velocity))
    :timestamp (System/currentTimeMillis)})
 
 (defn note-off
@@ -134,9 +134,9 @@
    Pattern is a map where each key-value pair must match the event.
    Example: (matches? event {:type :note-on :channel 0})"
   [event pattern]
-  (every? (fn [[k v]]
-            (= (get event k) v))
-          pattern))
+  (reduce-kv (fn [_ k v] (if (= (get event k) v) true (reduced false)))
+             true
+             pattern))
 
 (defn event-id
   "Returns a unique identifier for this event type (not instance).

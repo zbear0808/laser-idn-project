@@ -156,8 +156,7 @@
 
 (defn- write-points!
   [^ByteBuffer buf points out-config]
-  (doseq [point points]
-    (idn-stream/write-point! buf point out-config)))
+  (run! #(idn-stream/write-point! buf % out-config) points))
 
 (defn write-first-fragment-packet!
   "Write the first fragment of a fragmented frame to buffer.

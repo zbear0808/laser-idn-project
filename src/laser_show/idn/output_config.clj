@@ -69,10 +69,6 @@
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))
 
-(defn- clamp
-  ^double [^double v ^double lo ^double hi]
-  (if (< v lo) lo (if (> v hi) hi v)))
-
 (defn normalized->output-xy
   "Convert normalized coordinate (-1.0 to 1.0) to output format.
    
@@ -82,7 +78,7 @@
    NaN gives 0. The value and the result are primitives, so the encoder's
    calls box nothing."
   ^long [^double value bit-depth]
-  (let [clamped (clamp value -1.0 1.0)]
+  (let [clamped (t/clamp-coord value)]
     (if (= bit-depth BIT_DEPTH_16)
       (long (* clamped 32767))
       (long (Math/rint (* clamped 127.0))))))
@@ -95,7 +91,7 @@
    NaN gives 0. The value and the result are primitives, so the encoder's
    calls box nothing."
   ^long [^double value bit-depth]
-  (let [clamped (clamp value 0.0 1.0)]
+  (let [clamped (t/clamp-unit value)]
     (if (= bit-depth BIT_DEPTH_16)
       (long (* clamped 65535))
       (long (* clamped 255)))))

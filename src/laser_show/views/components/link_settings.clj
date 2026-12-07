@@ -18,20 +18,8 @@
    - Latency compensation setting (how far the aligned beats run ahead)"
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
-            [laser-show.css.core :as css]))
-
-(defn- status-indicator
-  [{:keys [status size]
-    :or {size 8}}]
-  (let [color (case status
-                :connected "#4CAF50"
-                :disconnected "#808080"
-                :partial "#FFA500"
-                :syncing "#2196F3"
-                "#808080")]
-    {:fx/type :circle
-     :radius (/ size 2)
-     :fill color}))
+            [laser-show.css.core :as css]
+            [laser-show.views.components.status-dot :as status-dot]))
 
 (defn- dual-status-row
   [{:keys [carabiner-connected? connecting link-enabled? link-bpm link-peers]}]
@@ -44,7 +32,7 @@
    [{:fx/type :h-box
      :spacing 8
      :alignment :center-left
-     :children (cond-> [{:fx/type status-indicator
+     :children (cond-> [{:fx/type status-dot/status-indicator
                          :status (if carabiner-connected? :connected :disconnected)
                          :size 10}
                         {:fx/type :label
@@ -68,7 +56,7 @@
      :spacing 8
      :alignment :center-left
      :children (filterv some?
-                 [{:fx/type status-indicator
+                 [{:fx/type status-dot/status-indicator
                    :status (cond
                              (and carabiner-connected? link-enabled?) :connected
                              carabiner-connected? :partial

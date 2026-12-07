@@ -15,6 +15,7 @@
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.migration :as migration]
@@ -170,7 +171,7 @@
     files))
 
 (def ^:private all-path-specs
-  (vec (mapcat :paths (vals persistent-state-mapping))))
+  (u/mapcatv :paths (vals persistent-state-mapping)))
 
 (defn owned-paths
   "The saved paths owner (:show or :rig) owns."

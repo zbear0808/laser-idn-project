@@ -25,7 +25,9 @@
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
+            [clojure.set :as set]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
@@ -47,7 +49,7 @@
   {:sync :timecode? :title :title :artist :artist :album :album :bpm :bpm :key :key :genre :genre
    :duration :duration-s :tc-start :tc-start-s :tc-end :tc-end-s})
 
-(def ^:private column-of-sort (into {} (map (fn [[c s]] [s c])) sort-keys))
+(def ^:private column-of-sort (set/map-invert sort-keys))
 
 (def ^:private editable-columns #{:title :artist :album :bpm :key :genre :tc-start})
 
@@ -67,7 +69,7 @@
 (defn- apply-sort!
   [^TableView table {:keys [column dir]}]
   (let [id (some-> (column-of-sort column) column-id)]
-    (when-let [^TableColumn col (some #(when (= id (.getId ^TableColumn %)) %) (.getColumns table))]
+    (when-let [^TableColumn col (u/seek #(= id (.getId ^TableColumn %)) (.getColumns table))]
       (.setSortType col (if (= :desc dir) TableColumn$SortType/DESCENDING TableColumn$SortType/ASCENDING))
       (when-not (= [col] (vec (.getSortOrder table)))
         (.setAll (.getSortOrder table) ^java.util.Collection [col])))))
@@ -94,7 +96,7 @@
 (defn- apply-selection!
   [^TableView table {:keys [ids]}]
   (let [sm (.getSelectionModel table)
-        idx (vec (keep-indexed (fn [i r] (when (contains? ids (:id r)) i)) (.getItems table)))]
+        idx (u/keepv-indexed (fn [i r] (when (contains? ids (:id r)) i)) (.getItems table))]
     (when-not (= (set idx) (set (.getSelectedIndices sm)))
       (.clearSelection sm)
       (when (seq idx)
@@ -141,7 +143,9 @@
     (case column
       :title (if v [v nil] ["Untitled" "shows-cell-muted"])
       :bpm (if v [(format "%.1f" (double v)) nil] ["—" "shows-cell-muted"])
-      :tc-start [(tc/format-tc (tc/seconds->tc (or (:tc-start-s row) 0.0) (or (:fps row) 30))) "shows-cell-mono"]
+      :tc-start (if-let [s (:tc-start-s row)]
+                  [(tc/format-tc (tc/seconds->tc s (or (:fps row) 30))) "shows-cell-mono"]
+                  ["—" "shows-cell-muted"])
       :tc-end (if-let [e (:tc-end-s row)]
                 [(tc/format-tc (tc/seconds->tc-ceil e (or (:fps row) 30))) "shows-cell-mono"]
                 ["—" "shows-cell-muted"])

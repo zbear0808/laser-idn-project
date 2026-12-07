@@ -200,7 +200,12 @@
   (testing "no clock, no tempo: at once"
     (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm 120.0 :clock? false})))
     (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm 0.0 :clock? true})))
-    (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm nil :clock? true}))))
+    (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm nil :clock? true})))
+    (doseq [bpm [##NaN ##Inf ##-Inf -120.0 "120"]]
+      (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm bpm :clock? true})) (str "a tempo of " (pr-str bpm))))
+    (doseq [beats [##NaN ##Inf ##-Inf nil "16.5"]]
+      (is (nil? (zone-maps/switch-at {:beats beats :bpm 120.0 :clock? true})) (str "beats of " (pr-str beats))))
+    (is (= 17.0 (zone-maps/switch-at {:beats 33/2 :bpm 120 :clock? true})) "a ratio and a long read as doubles"))
   (testing "the window follows the tempo: 0.2 beat at 240 BPM"
     (is (nil? (zone-maps/switch-at {:beats 16.15 :bpm 240.0 :clock? true})))
     (is (= 17.0 (zone-maps/switch-at {:beats 16.25 :bpm 240.0 :clock? true}))))

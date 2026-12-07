@@ -13,11 +13,10 @@
    Refactored to Stateless Interactive Canvas."
   (:require
    [laser-show.common.util :as u]
-   [laser-show.css.theme :as theme]
+   [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton]
-           [javafx.scene.paint Color]
            [javafx.scene.text Font FontWeight TextAlignment]))
 
 (def ^:private marker-size 10)
@@ -25,12 +24,6 @@
 (def ^:private padding-left 30)
 (def ^:private padding-right 30)
 (def ^:private padding-top 25)
-(def ^:private playhead-color "#FFD700")
-(def ^:private selected-color "#00BFFF")
-(def ^:private normal-color "#AAAAAA")
-(def ^:private hover-color "#FFFFFF")
-(def ^:private timeline-bg-color "#2A2A2A")
-(def ^:private timeline-border-color "#444444")
 
 (defn- position-to-x
   ^double [^double position ^double width]
@@ -43,20 +36,15 @@
         clamped-x (max padding-left (min (- width padding-right) x))]
     (/ (- clamped-x padding-left) usable-width)))
 
-(defn- draw-background
-  [^GraphicsContext gc ^double width ^double height]
-  (.setFill gc (Color/web (:bg-base theme/base-colors)))
-  (.fillRect gc 0 0 width height))
-
 (defn- draw-timeline-bar
   [^GraphicsContext gc ^double width ^double height]
   (let [bar-y (+ padding-top 5)
         bar-height 8
         bar-x padding-left
         bar-width (- width padding-left padding-right)]
-    (.setFill gc (Color/web timeline-bg-color))
+    (.setFill gc cc/kf-bar)
     (.fillRoundRect gc bar-x bar-y bar-width bar-height 4 4)
-    (.setStroke gc (Color/web timeline-border-color))
+    (.setStroke gc cc/kf-bar-border)
     (.setLineWidth gc 1.0)
     (.strokeRoundRect gc bar-x bar-y bar-width bar-height 4 4)))
 
@@ -65,9 +53,9 @@
   (let [bar-y (+ padding-top 5)
         tick-positions [0.0 0.25 0.5 0.75 1.0]
         labels ["0%" "25%" "50%" "75%" "100%"]]
-    (.setStroke gc (Color/web "#555555"))
+    (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
-    (.setFill gc (Color/web "#888888"))
+    (.setFill gc cc/kf-tick-label)
     (.setFont gc (Font/font "System" 9.0))
     (.setTextAlign gc TextAlignment/CENTER)
 
@@ -83,10 +71,10 @@
           bar-y (+ padding-top 5)
           top-y (- bar-y 4)
           bottom-y (+ bar-y 16)]
-      (.setStroke gc (Color/web playhead-color))
+      (.setStroke gc cc/kf-playhead)
       (.setLineWidth gc 2.0)
       (.strokeLine gc x top-y x bottom-y)
-      (.setFill gc (Color/web playhead-color))
+      (.setFill gc cc/kf-playhead)
       (.fillPolygon gc
                     (double-array [(- x 4) x (+ x 4)])
                     (double-array [top-y (+ top-y 5) top-y])
@@ -97,23 +85,23 @@
   (let [x (double x)
         y (double y)
         color (cond
-                selected? selected-color
-                hover? hover-color
-                :else normal-color)
+                selected? cc/kf-selected
+                hover? cc/ve-ink
+                :else cc/kf-marker)
         size (if (or selected? hover?) (+ marker-half 2) marker-half)]
-    (.setFill gc (Color/web color))
+    (.setFill gc color)
     (.fillPolygon gc
                   (double-array [(- x size) x (+ x size) x])
                   (double-array [y (- y size) y (+ y size)])
                   4)
-    (.setStroke gc (Color/web "#FFFFFF" 0.8))
+    (.setStroke gc cc/ve-handle-ring)
     (.setLineWidth gc (if selected? 2.0 1.0))
     (.strokePolygon gc
                     (double-array [(- x size) x (+ x size) x])
                     (double-array [y (- y size) y (+ y size)])
                     4)
     (when selected?
-      (.setFill gc (Color/web selected-color))
+      (.setFill gc cc/kf-selected)
       (.fillPolygon gc
                     (double-array [(- x 4) x (+ x 4)])
                     (double-array [(+ y size 4) (+ y size 10) (+ y size 4)])
@@ -140,17 +128,20 @@
               text (format "%.0f%%" (* 100 (:position kf)))
               tx (+ x 12)
               ty (- y 8)]
-          (.setFill gc (Color/web "#000000" 0.9))
+          (.setFill gc cc/ve-tooltip-bg-strong)
           (.fillRoundRect gc (- tx 4) (- ty 10) 40 14 3 3)
-          (.setFill gc (Color/web "#FFFFFF"))
+          (.setFill gc cc/ve-ink)
           (.setFont gc (Font/font "Consolas" FontWeight/NORMAL 10.0))
           (.setTextAlign gc TextAlignment/LEFT)
           (.fillText gc text tx ty))))))
 
-(defn- get-zone-color [zone-id zone-groups]
+(defn- zone-fill
+  [zone-id zone-groups selected?]
   (if (= zone-id :all)
-    "#888888"
-    (or (some #(when (= (:id %) zone-id) (:color %)) zone-groups) "#666666")))
+    (if selected? cc/kf-zone-all cc/kf-zone-all-dim)
+    (if-let [hex (some #(when (= (:id %) zone-id) (:color %)) zone-groups)]
+      (cc/color hex (if selected? 1.0 0.7))
+      (if selected? cc/kf-zone-other cc/kf-zone-other-dim))))
 
 (defn- draw-step-segments
   [^GraphicsContext gc {:keys [width keyframes selected-idx param-key zone-groups]}]
@@ -165,12 +156,11 @@
             x2 (if next-kf (position-to-x (:position next-kf) width) (+ padding-left usable-width))
             seg-width (- x2 x1)
             zone-id (get-in kf [:params param-key] :all)
-            color (get-zone-color zone-id zone-groups)
             selected? (= idx selected-idx)]
         (when (> seg-width 0)
-          (.setFill gc (Color/web color (if selected? 1.0 0.7)))
+          (.setFill gc (zone-fill zone-id zone-groups selected?))
           (.fillRect gc x1 bar-y seg-width bar-height)
-          (.setStroke gc (Color/web (if selected? "#FFFFFF" "#333333")))
+          (.setStroke gc (if selected? cc/ve-ink cc/kf-segment-border))
           (.setLineWidth gc (if selected? 1.5 1.0))
           (.strokeRect gc x1 bar-y seg-width bar-height))))))
 
@@ -179,16 +169,9 @@
   (let [marker-y (+ padding-top 9)]
     (when (and (seq keyframes)
                (< (Math/abs (- my marker-y)) threshold))
-      (let [results
-            (for [[idx kf] (map-indexed vector keyframes)]
-              (let [kf-x (position-to-x (:position kf) width)
-                    dist (Math/abs (- mx kf-x))]
-                {:idx idx :dist dist}))]
-        (->> results
-             (filter #(< (:dist %) threshold))
-             (sort-by :dist)
-             first
-             :idx)))))
+      (ci/nearest-within threshold
+                         (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
+                         (range (count keyframes))))))
 
 (defn- find-keyframe-segment
   [mx my keyframes width height threshold]
@@ -234,7 +217,7 @@
     (fn [^Canvas canvas keyframes drag-info]
       (let [gc (.getGraphicsContext2D canvas)
             hover-idx (:hover-id drag-info)]
-        (draw-background gc width height)
+        (ci/draw-background! gc width height cc/kf-bg)
         (draw-timeline-bar gc width height)
         (when (= param-type :zone-group-id)
           (draw-step-segments gc (u/->map width keyframes selected-idx param-key zone-groups)))
@@ -262,7 +245,7 @@
 
           (and (= button MouseButton/PRIMARY) (nil? hit-idx))
           (let [position (x-to-position mx width)
-                clamped-pos (max 0.0 (min 1.0 position))]
+                clamped-pos (Math/clamp position 0.0 1.0)]
             (when on-add
               {:dispatch (assoc on-add :position clamped-pos)}))
 
@@ -272,14 +255,13 @@
     (fn [mx my keyframes drag-info]
       (let [keyframe-idx (:drag-id drag-info)
             position (x-to-position mx width)
-            clamped-pos (max 0.0 (min 1.0 position))
+            clamped-pos (Math/clamp position 0.0 1.0)
             new-idx (when (and (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
                       (->> (map-indexed vector keyframes)
                            (map (fn [[i kf]] [i (if (= i keyframe-idx) clamped-pos (:position kf))]))
                            (sort-by second)
                            (map first)
-                           (keep-indexed (fn [sorted-i i] (when (= i keyframe-idx) sorted-i)))
-                           first))]
+                           (u/index-where #(= % keyframe-idx))))]
         (when on-move
           (cond-> {:dispatch (assoc on-move
                                     :keyframe-idx keyframe-idx
