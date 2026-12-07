@@ -6,12 +6,12 @@
    (plans/2026-11-18-vibe-mode/05@f4139d43 §11)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.fixtures :as fixtures]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.learn :as learn]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
@@ -94,13 +94,13 @@
           (is (some? (get-in (app-state) [:playback :active-cues cell])))
           (events/event-handler {:event/type :input/start-learn :target-action {:type :vibe :role :accent}
                                  :document-id (h/document-id (app-state))})
-          (is (= {:type :vibe :role :accent} (input-handlers/learning-target (app-state))))
-          (is (= (:learn-id (input-handlers/active-learn (app-state))) (router/learn-listener-id)) "its listener is in the slot")
+          (is (= {:type :vibe :role :accent} (learn-attempt/learning-target (app-state))))
+          (is (= (:learn-id (learn-attempt/active-learn (app-state))) (router/learn-listener-id)) "its listener is in the slot")
           (router/dispatch! (input :note-off :note 36 :timestamp 2000))
           (is (nil? (get-in (app-state) [:vibe-runtime :held :hit])) "the role is let go")
           (is (false? (get-in (app-state) [:playback :pulses :hit :held?])) "and its pulse")
           (is (nil? (get-in (app-state) [:playback :active-cues cell])) "held a second: its cue stops, as a release does")
-          (is (= {:type :vibe :role :accent} (input-handlers/learning-target (app-state)))
+          (is (= {:type :vibe :role :accent} (learn-attempt/learning-target (app-state)))
               "the learn still waits for its press")
           (is (= {hit-key {:type :vibe :role :hit}} (get-in (app-state) [:config :input :trigger-map]))))
         (finally

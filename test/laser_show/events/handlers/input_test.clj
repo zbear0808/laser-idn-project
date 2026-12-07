@@ -6,6 +6,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as fixtures]
             [laser-show.input.learn :as learn]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
@@ -214,8 +215,8 @@
     (with-redefs [events/new-learn-id (fn [] (let [[[id]] (swap-vals! left rest)] id))]
       (f))))
 
-(defn- active [state] (input/active-learn state))
-(defn- learning-target [state] (input/learning-target state))
+(defn- active [state] (learn-attempt/active-learn state))
+(defn- learning-target [state] (learn-attempt/learning-target state))
 (defn- wizard [state] (:wizard (active state)))
 
 (defn- start-learn
@@ -305,8 +306,8 @@
     (testing "Identify MIDI input: one attempt, for MIDI, that binds nothing; only registered effects"
       (is (uuid? l1))
       (is (= {:learn-id l1 :owner :settings :capture :observe :source :midi} (active s1)))
-      (is (= l1 (input/identify-id s1 :midi)))
-      (is (nil? (input/identify-id s1 :osc)))
+      (is (= l1 (learn-attempt/identify-id s1 :midi)))
+      (is (nil? (learn-attempt/identify-id s1 :osc)))
       (is (nil? (learning-target s1)) "no control waits to be bound")
       (is (= {:retire nil :arm {:learn-id l1 :capture :observe :source :midi}} (:input/sync-learn start)))
       (is (every? (set (keys events/effects)) (keys start))))
@@ -347,7 +348,7 @@
     (testing "OSC's identify supersedes MIDI's: one attempt"
       (let [s (piped midi {:event/type :input/osc-start-learn})]
         (is (= :osc (:source (active s))))
-        (is (nil? (input/identify-id s :midi)))))
+        (is (nil? (learn-attempt/identify-id s :midi)))))
     (testing "leaving Settings, or MIDI going (off, or its last input gone), ends MIDI's identify"
       (doseq [event [{:event/type :ui/set-active-tab :tab-id :grid}
                      {:event/type :input/midi-disable}]]

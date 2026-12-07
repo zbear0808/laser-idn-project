@@ -15,9 +15,9 @@
             [laser-show.css.theme :as theme]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
+            [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as input-router]
             [laser-show.input.store :as store]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -245,7 +245,7 @@
       (is (zero? (rt :started))))
     (ui/right-click-node! robot (ui/query "#vibe-pad-hit"))
     (ui/click! robot "#vibe-pad-hit-learn")
-    (ui/wait-for! #(= {:type :vibe :role :hit} (input/learning-target (app-state))))
+    (ui/wait-for! #(= {:type :vibe :role :hit} (learn-attempt/learning-target (app-state))))
     (ui/assert-text! "#vibe-pad-hit-badge" "LEARN")
     (ui/assert-text! "#vibe-learn-prompt" "Press the key for HIT")
     (is (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-learning"))
