@@ -37,6 +37,11 @@
       (- 1.0 beat-phase)
       (- beat-phase))))
 
+(def default-bpm
+  "The tempo when none is set or the set one is bad. It lives here, not in
+   state.domains, so the pure dirs can read it without loading state.core."
+  120.0)
+
 (defn finite
   "x as a double when it is a finite number, else nil: how show time reads
    a cue's numbers, which a hand-edited or foreign file can make anything

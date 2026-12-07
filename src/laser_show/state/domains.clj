@@ -14,13 +14,14 @@
    REPL use events/write-state!.
    
    NOTE: This is the single source of truth for ALL application state."
-  (:require [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
 
 
 ;; Default Constants
 
 
-(def default-bpm 120.0)
+(def default-bpm cue-timing/default-bpm)
 (def default-osc-port 8000)
 (def default-window-width 1200)
 (def default-window-height 800)
