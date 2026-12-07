@@ -4,6 +4,7 @@
    Separates trigger configuration from cue and effect content pickers, since triggers
    apply to the cell as a whole."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.dialogs.common :as common]))
@@ -38,7 +39,7 @@
        :style-class "dialog-header"
        :children
        [{:fx/type :label
-         :text (str mode-title " " (common/cell-label col row))
+         :text (str mode-title " " (u/cell-label col row))
          :style-class "header-primary"}
         {:fx/type :label
          :text (str "Target: " cell-label)
@@ -87,5 +88,5 @@
         mode-title (if (= cell-mode :effects) "Effect Cell" "Cue Cell")]
     {:fx/type common/dialog-stage
      :dialog-id :trigger-editor
-     :title (str "Triggers — " mode-title " " (common/cell-label col row))
+     :title (str "Triggers — " mode-title " " (u/cell-label col row))
      :content {:fx/type cell-trigger-editor-sized}}))

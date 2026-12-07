@@ -1,6 +1,20 @@
 (ns laser-show.views.components.text
   "Text the views share for ids and numbers."
-  (:require [laser-show.animation.cue-timing :as cue-timing]))
+  (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]))
+
+(defn id-text
+  "An id as part of a node id: a keyword's name, else the id as text."
+  [id]
+  (if (keyword? id) (name id) (str id)))
+
+(defn ref-text
+  "A ref as part of a node id: :all is all, :auto/left auto-left, :graphics
+   graphics, :auto.laser/p1 auto-laser-p1."
+  [ref]
+  (if (keyword? ref)
+    (str/replace (str (when-let [space (namespace ref)] (str space "-")) (name ref)) "." "-")
+    (str ref)))
 
 (defn whole-long
   "x as a long when it is a whole number a long holds, else nil: NaN, the

@@ -12,16 +12,10 @@
            [javafx.scene Parent]
            [javafx.scene.input KeyCode KeyEvent]))
 
-(defn cell-label
-  "A grid cell's name, as the grid's row letters and column numbers read:
-   \"A1\" for [0 0], \"D8\" for col 7, row 3. A nil col or row counts as 0."
-  [col row]
-  (u/cell-label col row))
-
 (defn default-name
   "A chain's name until it has its own: \"Cell A1\"."
   [col row]
-  (str "Cell " (cell-label col row)))
+  (str "Cell " (u/cell-label col row)))
 
 (defn window-title
   "\"Cue Chain Editor - Intro (Cell A1)\", or \"Cue Chain Editor - Cell A1\"
