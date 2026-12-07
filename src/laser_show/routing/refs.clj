@@ -183,7 +183,7 @@
   [coll xs]
   (if (vector? coll) (vec xs) (apply list xs)))
 
-(defn- same-or
+(defn- same-elements-or
   "coll when xs holds the same elements in the same order, else xs in
    coll's form."
   [coll xs]
@@ -205,7 +205,7 @@
    its refs."
   [xs replacements]
   (if (some #(moves? replacements %) xs)
-    (same-or xs (each-ref-once (remove #{::cleared} (map #(re-pointed replacements %) xs))))
+    (same-elements-or xs (each-ref-once (remove #{::cleared} (map #(re-pointed replacements %) xs))))
     xs))
 
 (defn- rewrite-params
@@ -221,9 +221,9 @@
         step' (fn [step]
                 (if (sequential? step)
                   (let [s (re-pointed-seq step replacements)]
-                    (if rank (same-or step (sort-by #(get rank % Long/MAX_VALUE) s)) s))
+                    (if rank (same-elements-or step (sort-by #(get rank % Long/MAX_VALUE) s)) s))
                   step))
-        steps' (if (sequential? steps) (same-or steps (map step' steps)) steps)
+        steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)
         from' (re-pointed replacements from)]
     (cond-> params
       (not (identical? zones zones')) (assoc :zones zones')
