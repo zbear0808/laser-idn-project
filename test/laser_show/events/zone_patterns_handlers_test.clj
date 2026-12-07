@@ -143,10 +143,13 @@
 
 (deftest no-clock-switches-at-once-test
   (doseq [[label s c] [["the clock thread off" (fresh) (clock 16.5 :running? false)]
-                       ["the transport stopped" (assoc-in (fresh) [:playback :playing?] false) (clock 16.5)]
-                       ["no tempo" (assoc-in (fresh) [:timing :bpm] 0.0) (clock 16.5)]]]
+                       ["the transport stopped" (assoc-in (fresh) [:playback :playing?] false) (clock 16.5)]]]
     (testing label
-      (is (= {:style :swap :pending nil} (pads (schedule s :swap c)))))))
+      (is (= {:style :swap :pending nil} (pads (schedule s :swap c))))))
+  (testing "a tempo of 0 or ##NaN in app state reads as the default (ex/bpm): the next beat; switch-at's own no-tempo case is zone-maps-test's"
+    (doseq [bad [0.0 ##NaN]]
+      (is (= 17.0 (get-in (schedule (assoc-in (fresh) [:timing :bpm] bad) :swap (clock 16.5)) [:pattern-pads :pending :at-beat]))
+          (pr-str bad)))))
 
 (deftest input-time-backs-the-beats-off-test
   (is (= {:style :chase :pending nil} (pads (schedule (fresh) :chase (clock 16.32 :now-ms 10150) :input-time 10000)))
