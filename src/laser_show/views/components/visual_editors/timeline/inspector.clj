@@ -362,7 +362,7 @@
       :id "timeline-summary"
       :text (str (count clips) " clips · "
                  (when (pos? take-count) (str take-count (if (= 1 take-count) " take · " " takes · ")))
-                 (if enabled? "loops" (str "stops at beat " (format "%.2f" (double length)))))
+                 (if (model/loop-of cue) "loops" (str "stops at beat " (format "%.2f" (double length)))))
       :style-class "tl-field-value"}
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
@@ -380,7 +380,7 @@
                  (cell 1 1 (if locked
                              (beats-field {:id "timeline-tempo-bpm" :value locked
                                            :event-for #(op-event show-id {:op :set-tempo :bpm %})})
-                             {:fx/type :label :text (format "follows %.1f" (double (or global-bpm 120.0)))
+                             {:fx/type :label :text (format "follows %.1f" (double global-bpm))
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
                             :text (if locked "Follow" "Lock")

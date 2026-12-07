@@ -20,7 +20,8 @@
    as an event. Every switch lands through commit."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.state.extractors :as ex]))
 
 
 ;; The maps
@@ -239,7 +240,7 @@
                                                    :key :map}
                                                   map-id bar?
                                                   (assoc clock
-                                                         :bpm (get-in state [:timing :bpm])
+                                                         :bpm (ex/bpm state)
                                                          :playing? (boolean (get-in state [:playback :playing?]))))]
       (assoc-in (reduce commit state landed) [:zone-map :pending] pending))))
 

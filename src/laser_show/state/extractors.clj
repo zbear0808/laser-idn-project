@@ -14,7 +14,9 @@
    
    Example UI subscription:
      (fx/sub-val context ex/bpm)"
-  (:require [laser-show.animation.chains :as chains]))
+  (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.state.domains :as domains]))
 
 
 (defn resolve-items-path
@@ -87,8 +89,14 @@
 (defn timing [state]
   (:timing state))
 
-(defn bpm [state]
-  (:bpm (timing state)))
+(defn bpm
+  "The tempo: [:timing :bpm] when it is a finite positive number, else
+   domains/default-bpm, so a ##NaN, ##Inf, 0 or text there plays at the
+   default (AGENTS.md, Bad values). The app reads the state's tempo only
+   here."
+  ^double [state]
+  (let [b (cue-timing/finite (:bpm (timing state)))]
+    (if (and b (pos? (double b))) (double b) domains/default-bpm)))
 
 
 ;; Global Clock Extractors
