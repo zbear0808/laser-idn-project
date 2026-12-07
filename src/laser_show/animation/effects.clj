@@ -372,6 +372,13 @@
    :mod-ctx (delay (mod/make-context timing-ctx))
    :base-ctx (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))})
 
+(defn clamp-after?
+  "Does an XY effect bound its points at once? ctx is the frame context its
+   transducer gets: false only when its instance asks to leave that to the
+   chain's end (make-effect-transducer), else true."
+  [ctx]
+  (:clamp-after? ctx true))
+
 (defn make-effect-transducer
   "Create a transducer for a single effect instance.
    
