@@ -48,9 +48,7 @@
 (defn- keys-text
   "A pad's controls; a row of nine pads leaves room for a short hint."
   [bindings]
-  (if (seq bindings)
-    (str/join " · " (map trigger-bank/binding-label bindings))
-    "Right-click to learn"))
+  (trigger-bank/bindings-text bindings "Right-click to learn"))
 
 (defn- tooltip [id bindings]
   (str (tooltips id) (when (seq bindings) (str " · " (keys-text bindings)))))
