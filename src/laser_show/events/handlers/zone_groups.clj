@@ -126,13 +126,6 @@
    :label "Replace references with:"
    :options (retarget-options state ref)})
 
-(defn- and-list
-  "\"a\", \"a and b\", \"a, b and c\"."
-  [parts]
-  (if (next parts)
-    (str (str/join ", " (butlast parts)) " and " (last parts))
-    (first parts)))
-
 (defn owners-text
   "\"2 cues\", \"1 effect cell\", \"2 cues and 1 effect cell\", \"2 cues, 1
    effect cell and 1 show\": the cues, the effect cells and the shows that
@@ -145,7 +138,7 @@
                  (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
                  (pos? show-count) (conj (plural show-count "show" "shows")))]
      (when (seq parts)
-       (and-list parts)))))
+       (u/and-list parts)))))
 
 (defn pinned-text
   "What removing or forgetting a laser says refers to it: \"2 cues are
@@ -203,18 +196,18 @@
                  (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
                  (pos? show-count) (conj (plural show-count "show" "shows"))
                  (seq cols) (conj (if (next cols)
-                                    (str "columns " (and-list (map #(str (inc %)) cols)))
+                                    (str "columns " (u/and-list (map #(str (inc %)) cols)))
                                     (str "column " (inc (first cols)))))
                  default? (conj "the show default")
                  (seq maps) (conj (if (next maps)
-                                    (str "the maps " (and-list maps))
+                                    (str "the maps " (u/and-list maps))
                                     (str "the map " (first maps))))
                  (pos? outputs) (conj (plural outputs "projector" "projectors")))
          one? (and (= 1 (count parts))
                    (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 (count maps)) (= 1 outputs)))]
      (if (empty? parts)
        "Nothing uses it."
-       (let [text (and-list parts)]
+       (let [text (u/and-list parts)]
          (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it.")))))))
 
 (defn- handle-zone-groups-request-remove
