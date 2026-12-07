@@ -43,9 +43,7 @@
    of 0, works as that end here, and chain-decimate, which reads the static
    params, predicts the budget the effect keeps."
   ^double [v param]
-  (if-let [v (cue-timing/finite v)]
-    (Math/clamp (double v) (double (:min param)) (double (:max param)))
-    (double (:default param))))
+  (cue-timing/finite-in v (double (:min param)) (double (:max param)) (double (:default param))))
 
 (defn decimate
   "frame with the points over its budget at kpps and fps, ⌊kpps · 1000 /

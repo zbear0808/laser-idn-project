@@ -36,8 +36,8 @@
    :max-hold-secs], the default when the project has none or one that is no
    finite positive number."
   ^double [state]
-  (let [v (cue-timing/finite (-> state :config :vibes :settings :max-hold-secs))]
-    (* 1000.0 (double (if (and v (pos? (double v))) v default-secs)))))
+  (* 1000.0 (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
+                        default-secs))))
 
 (def ^:private pulse-roles [:hit :accent :flash])
 

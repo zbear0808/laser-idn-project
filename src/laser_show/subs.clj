@@ -908,10 +908,9 @@
   (some->> (cue-timing/tempo bpm) (format "%.2f")))
 
 (defn- import-length-text [ms]
-  (when-let [ms (cue-timing/finite ms)]
-    (when (pos? (double ms))
-      (let [s (long (Math/round (/ (double ms) 1000.0)))]
-        (format "%d:%02d" (quot s 60) (rem s 60))))))
+  (when-let [ms (cue-timing/positive ms)]
+    (let [s (long (Math/round (/ (double ms) 1000.0)))]
+      (format "%d:%02d" (quot s 60) (rem s 60)))))
 
 (defn- import-sync
   "The Sync column for a resolved row: {:text :refused?}."

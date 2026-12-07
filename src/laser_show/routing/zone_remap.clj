@@ -146,9 +146,8 @@
    0), its fraction dropped: 1 unless it is a finite number, and n for one
    too big for a long, which (long width) would throw on."
   ^long [width n]
-  (let [n (long n)
-        w (double (or (cue-timing/finite width) 1.0))]
-    (max 1 (min n (long (Math/clamp w 1.0 (double (max 1 n))))))))
+  (let [n (long n)]
+    (max 1 (min n (long (cue-timing/finite-in width 1.0 (double (max 1 n)) 1.0))))))
 
 (defn- window
   "width places of l from start, wrapping."
