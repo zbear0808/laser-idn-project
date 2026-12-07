@@ -1,6 +1,6 @@
 # ILDAWave add-on: Laser Show streams to ILDAWaveX16 boards over ILW
 
-**Status:** Proposed (2026-12-06)   **Last verified against:** `3a4b5257` (host), ILDAWaveX16V2 `c545ef3`, laser-show-pangolin-addon `8521df4`
+**Status:** In progress (answered 2026-12-06)   **Last verified against:** `3a4b5257` (host), ILDAWaveX16V2 `c545ef3`, laser-show-pangolin-addon `8521df4`
 **Depends on:** none (output API 1 as it is)   **Supersedes:** none   **Related findings:** ILDAWave `docs/galvo-safety-review.md` F11; ILDAWave `docs/research/protocols.md` §7 items 2, 9 and 10
 
 | Doc | What |
@@ -19,14 +19,14 @@ Paths: `src/…` and `docs/…` are this repo's. `ILW/` is the sibling checkout 
 
 **The hard part** (§2): the app sends whole frames at 60 fps. ILW wants an unbroken stream at exactly the configured rate, and it never replies. The driver keeps the board's buffer topped up from an estimate, as the FB4 driver does (`FB/src/pangolin/flashback/pacing.clj:1-68`). It reads the board's web API to clamp the rate to the board's scanner limit and to notice a board that stopped taking points.
 
-Next is the owner's answers below, then P0 (`02-phases.md`).
+**Answered 2026-12-06:** every ★, except that the repo is **public** (IW-1), under GPLv3 like this app and the board's firmware. Next is P0 (`02-phases.md`).
 
 ### Questions for the owner
 
 **IW-0. Must files, add-ons or bridges made before this change still work?** Nothing here changes the host or API 1, so every existing add-on, bridge and saved show is untouched. ★ Yes, by construction. The add-on's own `:driver-config` keys (§5) become a saved format once anyone saves a rig with an ILW projector.
 
 **IW-1. Where the add-on lives.** It needs a repo and a jar.
-- ★ **A new private repo, `zbear0808/laser-show-ildawave-addon`, cloned next to this one.** It copies the Pangolin repo's build, CI and jar-load test (`FB/build.clj`, `FB/.github/workflows/build.yml`, `FB/test/pangolin/flashback/jar_load_test.clj`). One jar per vendor, as OD-8 intended. Costs a repo.
+- ★ **A new repo, `zbear0808/laser-show-ildawave-addon`, cloned next to this one** (answered: public, GPLv3). It copies the Pangolin repo's build, CI and jar-load test (`FB/build.clj`, `FB/.github/workflows/build.yml`, `FB/test/pangolin/flashback/jar_load_test.clj`). One jar per vendor, as OD-8 intended. Costs a repo.
 - A second driver in the Pangolin add-on: no new repo, but one jar mixing two vendors, and Pangolin's private research travels with it.
 - A built-in `:ilw` driver in this repo: `output-watch` could cover it, but it is a tier-2 change to `src/`, and the plan for drivers keeps vendor protocols out of the app.
 Blocks P0.
