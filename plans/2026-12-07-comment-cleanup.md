@@ -1,10 +1,10 @@
 # Comment cleanup: no `;` comments except spec values, docstrings on public vars only
 
-**Status:** Ready (2026-12-07; Q4 open, blocks phase 3 only)   **Last verified against:** a42821f7
+**Status:** Ready (2026-12-07, every decision answered)   **Last verified against:** a42821f7
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 ## Start here
-The owner wants every `;` comment gone from the Clojure code (src, test, dev), reasons included. One kind stays: a comment on a magic number or value that comes from a spec, saying where in the spec (e.g. `;; IDN-Stream §2.1: Total Size SHALL be 0x0008..0xFF00`). Docstrings stay on public vars only, and private ones lose theirs. `(comment …)` blocks stay in `dev/user.clj` only. The owner answered Q1, Q2, Q3, Q5 and Q6 on 2026-12-07 (§11); Q4 is reworded and still open. Next is phase 0: the tool and the gate.
+The owner wants every `;` comment gone from the Clojure code (src, test, dev), reasons included. One kind stays: a comment on a magic number or value that comes from a spec, saying where in the spec (e.g. `;; IDN-Stream §2.1: Total Size SHALL be 0x0008..0xFF00`). Docstrings stay on public vars only, and private ones lose theirs. `(comment …)` blocks stay in `dev/user.clj` only. No comment or docstring ever talks about a workaround: that invites the next agent to add another one. The owner answered every question on 2026-12-07 (§11). Next is phase 0: the tool and the gate.
 
 This changes no behaviour. Every phase proves it: each file's forms, read with the Clojure reader, are equal before and after, once private docstrings and the deleted `(comment …)` blocks are set aside (§7). Behaviour-wise that makes this tier 0, but it is a plan because it touches every file, changes repo rules, and runs as several lanes.
 
@@ -36,7 +36,7 @@ The rule asks for why-comments only, but nothing enforces it except the excuse-c
 |---|---|
 | `test/laser_show/css/colour_literals_test.clj:63-112`: scans `src/` text, telling comments, strings, `#_` and `(comment …)` apart | Its approach becomes the gate test's |
 | `test/laser_show/docs_test.clj:9` plan-link check | Code links to plans are comments, so they all go. The check then covers docs only |
-| CI step `build-and-test.yml:80` | Deleted if Q4 ★: the gate test covers it |
+| CI step `build-and-test.yml:80` | Deleted. The gate tests cover comments, and `no-workaround-text` covers docstrings |
 | `deslop` skill | Its comment rule becomes "delete every comment, except a spec citation" |
 
 ## 4. Changes per namespace
@@ -46,7 +46,7 @@ The rule asks for why-comments only, but nothing enforces it except the excuse-c
   3. It removes top-level `(comment …)` forms in every file except `dev/user.clj`.
 
   Then it reads the old and new text with `clojure.core/read` (comments discarded), applies steps 2 and 3 to the old forms, and fails the file if the forms differ. `--check` only reports. The tool is a script rather than a deps alias because it runs once. Justification for NEW: no namespace edits source today.
-- **NEW** `test/laser_show/comments_test.clj`: `comments-test/only-spec-citations` fails on any `;` comment in `src/`, `test/` or `dev/` that doesn't match the keep rule. `comments-test/no-private-docstrings` fails on a docstring on a private var. `comments-test/comment-blocks-only-in-user` fails on a `(comment …)` form outside `dev/user.clj`. Each prints `file:line` and the text.
+- **NEW** `test/laser_show/comments_test.clj`: `comments-test/only-spec-citations` fails on any `;` comment in `src/`, `test/` or `dev/` that doesn't match the keep rule. `comments-test/no-private-docstrings` fails on a docstring on a private var. `comments-test/comment-blocks-only-in-user` fails on a `(comment …)` form outside `dev/user.clj`. `comments-test/no-workaround-text` fails on a public docstring that matches `workaround|for now|TODO|FIXME|XXX|HACK|temporary` (case-insensitive). The lanes rewrite or drop those sentences; the stripper doesn't touch public docstrings. Each prints `file:line` and the text.
 - Every `src/` file (phase 1) and every `test/` and `dev/` file (phase 2) gets its comments and private docstrings stripped. Exclusions: `test/laser_show/idn/reference_test.clj`, whose literals and notes come from outside the repo (AGENTS.md "Outside oracles"); it keeps its comments.
 - The safety-stage files (`animation/safety.clj` 11 lines, `events/safety_guard.clj` 3, `idn/frame_rules.clj` 0) lose comments only. AGENTS.md calls refactors that leave the safety assertions alone free. The reader-equality check proves nothing else moved, and no `Safety-reviewed:` trailer is needed.
 - Docs (phase 3): `AGENTS.md:70` Comments bullet, `deslop/SKILL.md:18,37`, `planning-guide.md:45` (no more code links to plans), and `plan_links.clj` (deleted if no code links remain). The `build-and-test.yml:80-97` step is deleted.
@@ -80,11 +80,12 @@ Invariants:
 2. kondo (`--fail-level warning`) and the reflection check stay green, with no change to `test-resources/reflection-baseline.edn` (it counts per file, not per line).
 3. No line in a stripped file holds only whitespace left behind, and the file has no two blank lines in a row.
 4. Public vars and `ns` forms keep their docstrings. No private var has one.
+5. No comment or docstring mentions a workaround, a TODO or a temporary fix (Q4).
 
 Cost: plans cite `file:line`, and those line numbers go stale where comments are deleted. Open plans get re-verified when they're next worked, as rule "Last verified against" already expects.
 
 ## 8. Tests (named test vars + fixtures)
-- **NEW** `laser-show.comments-test/only-spec-citations`, `…/no-private-docstrings`, `…/comment-blocks-only-in-user`: the gate. It is red on master until phase 2 lands, so it lands with phase 2, and phase 1 runs it scoped to `src/`.
+- **NEW** `laser-show.comments-test/only-spec-citations`, `…/no-private-docstrings`, `…/comment-blocks-only-in-user`, `…/no-workaround-text`: the gate. It is red on master until phase 2 lands, so it lands with phase 2, and phase 1 runs it scoped to `src/`.
 - **NEW** `laser-show.comments-test/keep-rule-examples`: the §7 table as data, run through the tool's strip fn.
 - **NEW** `scripts/strip_comments.clj --check` on fixture files `test-resources/strip-comments/*.clj` (trailing comment in a vector, `;` in a string, `#_` directive, reader conditional, `defn-` with docstring and attr-map, `^:private` def with docstring, multi-arity `defn-` with docstring), with expected outputs beside them.
 - Unchanged and must stay green: the full unit suite, the headless UI suite (in CI on the branch), kondo, reflection, `laser-show.docs-test`, `laser-show.css.colour-literals-test`, `laser-show.events.routing-contract-test`.
@@ -116,11 +117,4 @@ Answered 2026-12-07:
 - **Q3 Exceptions:** only a comment on a magic number or value that comes from a spec, citing where (§7 keep rule).
 - **Q5 Tests and dev code:** the same rules. `idn/reference_test.clj` is an outside oracle and is left alone.
 - **Q6 `(comment …)` blocks:** kept in `dev/user.clj`, deleted everywhere else. The dead `#_` form at `common/util.clj:141` is deleted too.
-
-Open:
-- **Q4 Notes about temporary fixes.** When code works around a problem instead of fixing it (e.g. a sleep to dodge a JavaFX race), the rule (`AGENTS.md:70`) asks for a comment naming the plan that tracks the real fix, like `;; workaround for the focus race (plans/…/F3)`. A CI check (`build-and-test.yml:80`) fails any TODO, FIXME or "workaround" comment that names no plan. Once every comment is gone, where does "this is temporary, plan X fixes it" live?
-  ★ (a) In the plan that tracks it (which names the `file:line`) and in the commit message, not in the code. The CI check is deleted, since the new gate fails any comment. The cost: someone reading the code doesn't see that it's temporary.
-  (b) Keep `;; workaround: <plan id> …` as a second allowed comment, and keep the CI check. The cost: there are two kinds of exception, and "workaround" comments may grow back.
-  Blocks phase 3 only, so phases 0 to 2 can start now.
-
-Reply ★, or (b).
+- **Q4 Notes about temporary fixes:** never in the code, neither as a comment nor in a docstring. A note like that invites the next agent to write another workaround. If a workaround is tracked at all, the plan that tracks it names the `file:line`. Phase 3 rewrites `AGENTS.md:70` to say so. It also deletes the CI step `build-and-test.yml:80-97` and the plan-id carve-out in `deslop/SKILL.md:37`.
