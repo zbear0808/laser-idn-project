@@ -26,6 +26,32 @@
 
 (def ^:private default-timeout-ms 3000)
 
+(defn- read-time-scale
+  "The JVM property laser-show.test.time-scale, else the environment variable
+   LASER_SHOW_TEST_TIME_SCALE, else 1. Not a positive number: an error, so a
+   typo in CI doesn't silently mean 1."
+  []
+  (let [s (or (System/getProperty "laser-show.test.time-scale")
+              (System/getenv "LASER_SHOW_TEST_TIME_SCALE"))
+        scale (if (or (nil? s) (= "" (.trim ^String s))) 1.0 (parse-double (.trim ^String s)))]
+    (when-not (and scale (pos? scale))
+      (throw (ex-info (str "laser-show.test.time-scale must be a positive number, not " (pr-str s)) {:value s})))
+    scale))
+
+(def time-scale
+  "How many times longer than on a developer's machine a UI wait may take
+   (read-time-scale). CI sets it on its slow macOS runner. It stretches every
+   wait-for! timeout, and so every assert-*'s: a timeout is only how long to
+   wait for something that should happen, so a longer one proves the same.
+   It never changes a threshold the app itself uses."
+  (read-time-scale))
+
+(defn scaled-ms
+  "ms stretched by time-scale: for a test's own allowance for a slow machine
+   (a wait, or the margin of a bound), never for the app's own timing."
+  [ms]
+  (long (Math/ceil (* (double ms) time-scale))))
+
 (defn init-toolkit!
   "Initialize TestFX's primary stage once per test namespace."
   []
@@ -188,10 +214,12 @@
     (catch Throwable _ nil)))
 
 (defn wait-for!
-  "Poll pred until it returns truthy, flushing JavaFX events between attempts."
+  "Poll pred until it returns truthy, flushing JavaFX events between attempts.
+   Gives up after timeout-ms (default 3 s) times time-scale."
   ([pred] (wait-for! default-timeout-ms pred))
   ([timeout-ms pred]
-   (let [deadline (+ (System/nanoTime) (* timeout-ms 1000000))]
+   (let [timeout-ms (scaled-ms timeout-ms)
+         deadline (+ (System/nanoTime) (* timeout-ms 1000000))]
      (loop []
        (sync-fx!)
        (if (binding [*synced* true] (pred))
@@ -200,6 +228,7 @@
            (do (Thread/sleep 50) (recur))
            (throw (ex-info "Timed out waiting for UI condition"
                            {:timeout-ms timeout-ms
+                            :time-scale time-scale
                             :windows (window-titles)
                             :focus-owner (focus-owner-desc)}))))))))
 
