@@ -65,7 +65,7 @@
   "The split width, clamped to 0.5-1.0. A slider's drag is one undo step."
   [{:keys [split-width state]}]
   (if (and (number? split-width) (not (Double/isNaN (double split-width))))
-    {:state (assoc-in state [:rig :split-width] (max 0.5 (min 1.0 (double split-width))))
+    {:state (assoc-in state [:rig :split-width] (Math/clamp (double split-width) 0.5 1.0))
      :history/coalesce-key [:rig :split-width]}
     {:state state}))
 
