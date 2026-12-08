@@ -177,8 +177,11 @@
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/duplicate :show-ids [id]}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/delete :show-ids [id]}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))]
-                       {:event/type :shows/set-info :show-id id :field (one-of rng [:name :artist]) :value (one-of rng ["Strobe" "Opus" ""])}))
-     (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/set-bpm :show-id id :text (one-of rng ["128" "90" ""])}))
+                       {:event/type :shows/start-edit :show-id id :column (one-of rng [:title :artist :bpm])}))
+     (fn [rng state] (when-let [{:keys [show-id column]} (get-in state [:ui :shows :editing])]
+                       {:event/type :shows/edit-draft :show-id show-id :column column :text (one-of rng ["Strobe" "Opus" "128" "90" ""])}))
+     (fn [_ state] (when-let [{:keys [show-id column]} (get-in state [:ui :shows :editing])]
+                     {:event/type :shows/commit-edit :show-id show-id :column column}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :timeline/add-track :show-id id}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))]
                        {:event/type :timeline/apply-op :show-id id

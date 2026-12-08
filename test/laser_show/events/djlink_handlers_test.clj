@@ -176,6 +176,14 @@
   (let [effects (events/handle-event-pipeline (assoc event :state state))]
     [(or (:state effects) state) effects]))
 
+(defn- djlink-show-edit
+  [state id column text]
+  (reduce (fn [[s] event] (pipeline-run s (assoc event :show-id id :column column)))
+          [state]
+          [{:event/type :shows/start-edit}
+           {:event/type :shows/edit-draft :text text}
+           {:event/type :shows/commit-edit}]))
+
 (defn- loaded
   [library]
   (let [[on session] (enabled)
@@ -188,8 +196,8 @@
     (is (nil? (get-in s0 [:backend :djlink :decks 1 :show-id])) "no identity yet: no show")
     (is (nil? (get-in s0 [:backend :djlink :driving])))
     (testing "an edit gives the show Strobe's identity while it is loaded: found at once, and it drives"
-      (let [[s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})
-            [s2] (pipeline-run s1 {:event/type :shows/set-info :show-id id :field :album :value "x"})]
+      (let [[s1] (djlink-show-edit s0 id :artist "deadmau5")
+            [s2] (djlink-show-edit s1 id :album "x")]
         (is (nil? (get-in s2 [:backend :djlink :decks 1 :show-id])) "a name alone is never a match")
         (let [with-track (fn [{:keys [state]}] {:state (assoc-in state [:chains :shows id :show/track] fx/strobe)})
               s3 (:state ((timeline-handlers/wrap-normalize-timelines with-track)
@@ -233,7 +241,7 @@
       (let [[s0] (loaded library)
             asked (atom 0)]
         (with-redefs [djlink-handlers/deck-show (fn [& _] (swap! asked inc) nil)]
-          (let [[s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})]
+          (let [[s1] (djlink-show-edit s0 id :artist "deadmau5")]
             (is (= 0 @asked))
             (is (= id (get-in s1 [:backend :djlink :decks 1 :show-id])))))))
     (testing "no decks: nothing to do"
