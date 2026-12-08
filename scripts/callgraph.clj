@@ -68,9 +68,7 @@
   [ns-sym]
   (symbol (str ns-sym) "<load>"))
 
-(defn relative
-  "filename's path under root."
-  [root filename]
+(defn- relative [root filename]
   (str/replace-first filename (str (canonical root) "/") ""))
 
 (defn- origin-of [paths rel]
@@ -80,9 +78,7 @@
 (defn- defined-by [d]
   (set (keep d [:defined-by :defined-by->lint-as])))
 
-(defn inside?
-  "Whether inner's line is in outer's form, in the same file."
-  [outer inner]
+(defn- inside? [outer inner]
   (and (= (:filename outer) (:filename inner))
        (<= (:row outer) (:row inner) (:end-row outer))))
 
