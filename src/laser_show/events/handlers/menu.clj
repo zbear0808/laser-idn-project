@@ -2,7 +2,7 @@
   "Event handlers for menu commands (File/Edit/View/Help).
    
    Handles:
-   - File menu: New, Open, Save, Save As, Exit
+   - File menu: New, Open, Open Recent, Save, Save As, Exit
    - Edit menu: Undo, Redo, Copy, Paste, Clear
    - View menu: Show Preview, Fullscreen
    - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
@@ -148,6 +148,24 @@
                                    authorized (assoc :authorized authorized))
                       :on-failed {:event/type :file/project-load-failed}}})
     {}))
+
+(defn- handle-file-open-recent
+  [{:keys [state file-path] :as event}]
+  (cond
+    (recording-waits? state) (wait-for-recording state)
+    (guard-needed? state event) (ask-first state event)
+    :else (do (log/info "File > Open Recent")
+              (handle-file-open-result {:file-path file-path}))))
+
+(defn- handle-file-recent-refresh
+  [{:keys [state]}]
+  (if-let [path (get-in state [:recent :path])]
+    {:recent/read {:path path :on-result {:event/type :file/recent-loaded}}}
+    {}))
+
+(defn- handle-file-recent-loaded
+  [{:keys [state shows]}]
+  {:state (assoc-in state [:recent :shows] shows)})
 
 (defn- file-name
   [file-path]
@@ -457,6 +475,9 @@
     :file/new-project (handle-file-new-project event)
     :file/open (handle-file-open event)
     :file/open-result (handle-file-open-result event)
+    :file/open-recent (handle-file-open-recent event)
+    :file/recent-refresh (handle-file-recent-refresh event)
+    :file/recent-loaded (handle-file-recent-loaded event)
     :file/project-loaded (handle-file-project-loaded event)
     :file/project-load-failed (handle-file-project-load-failed event)
     :file/save (handle-file-save event)
