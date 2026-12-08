@@ -229,6 +229,12 @@
               (rf result v))
             result)))))))
 
+(defn error-text
+  "What a notice says of throwable t: its message, else its class's simple
+   name (\"NoSuchFileException\")."
+  [t]
+  (or (not-empty (ex-message t)) (.getSimpleName (class t))))
+
 (defn cell-label
   "A grid cell's name, as the grid's row letters and column numbers read:
    \"A1\" for [0 0], \"D8\" for col 7, row 3. A nil col or row counts as 0."
