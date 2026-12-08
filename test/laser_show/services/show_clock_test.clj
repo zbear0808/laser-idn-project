@@ -288,7 +288,7 @@
         (with-redefs [frame-service/generate-frames-by-zone (fn [& args] (swap! renders inc) (apply render args))]
           (with-engines n
             (fn []
-              (dotimes [i 60]
+              (dotimes [_ 60]
                 (show-clock/tick! (System/nanoTime))
                 (Thread/sleep 5))
               (is (= 60 @renders) (str n " projector(s)")))))))))
