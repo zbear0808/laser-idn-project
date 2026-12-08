@@ -659,9 +659,11 @@
       (dispatch (merge on-result {:request-id request-id :playlist-id playlist-id} result)))))
 
 (defn- effect-ilda-read
-  [{:keys [path on-result]} dispatch]
+  [{:keys [path resource on-result]} dispatch]
   (future
-    (dispatch (merge on-result (ilda-files/read-file path)))))
+    (dispatch (merge on-result (if (some? resource)
+                                 (ilda-files/read-resource resource)
+                                 (ilda-files/read-file path))))))
 
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
@@ -892,7 +894,8 @@
    - :rekordbox/read - read a rekordbox stick or XML (and a playlist's track
      analysis), then dispatch :on-result with :library or :error (later,
      future)
-   - :ilda/read - import an .ild file (ilda-files/read-file), then dispatch
+   - :ilda/read - import an .ild file (ilda-files/read-file, its :path) or a
+     shipped test pattern (ilda-files/read-resource, its :resource), then dispatch
      :on-result with its result: :file, :projector and :skipped-projectors,
      or :error (later, future)
    - :window/set-fullscreen - set fullscreen on the main window (FX thread)
