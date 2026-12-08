@@ -1,6 +1,6 @@
 # Dead and test-only code: what it is, and what to do with it
 
-**Status:** In progress (2026-12-08; D0 and D1 built and merged on `consolidation/integration`)   **Last verified against:** 998732ea
+**Status:** In progress (2026-12-08; D0 and D1 on master at `8045f8f9`; wave 3 running)   **Last verified against:** 998732ea
 **Depends on:** repo-deslop (lands first); tech-debt/07 P1, 06 P3, 03 P3, 05 P3, 08 § 1.5, 11 P2 (items they own stay there, § 4)   **Supersedes:** none   **Related findings:** this folder's 02 F5/F6, 03 F9/F13, 04 #1/#3/#16, 05 F1/F2, 08 F4/F10
 
 Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans/` or `.clj-kondo/`.
@@ -235,6 +235,16 @@ Reply all ★, or name the ids you'd change.
 - **F-6. JFR.** `00-overview.md` Q2 (a) keeps saving a recording the moment a spike happens, which needs `start-recording!` and `dump-recording!`, the fns 05 F1 option A deletes. (a) ★ Keep those two with the spike capture and delete the rest; (b) keep only the frame event.
 
 Reply all ★, or name the ids you'd change.
+
+## 10b. The owner's answers, 2026-12-08 (round 2)
+
+- **F-1 … F-6: all ★.**
+- **D2: go.** Delete what the open tech-debt plans own, but build only their deletions. Their other refactors stay with them.
+- **One reversal of D-1:** the IDN spec constants stay, used or not. The owner wants them documented and available for the rest of the spec later. So wave 3:
+  - restores the 28 that `ccb66525` deleted;
+  - keeps every spec constant tech-debt/07 P1 would delete;
+  - tells both lint (clojure-lsp's unused-public-var) and the call-graph script to leave public IDN constants alone.
+- **Wave 3 lanes:** `brief-wave3.md`.
 
 ## 11. As built (consolidation/integration, 2026-12-08)
 
