@@ -13,6 +13,7 @@
 | `16b891cd` | Batch 5: rekordbox `assign` without `:or`, `sequence-no`, `positive` through `cue-timing/positive`, `shows/untitled`, `test-support.timeline-close/close?`. |
 | `deaaff68` | D1: the 3 unused bindings kondo's `:unused-binding` found in my files (all in tests). |
 | `3387a24f` | Views batch 1's sites in my files: cursor, selection, browser tabs, detail height and the ruler's fps. |
+| `c733b3d3` | Round 2 (the integrator's note): `playback/clip-timing-ctx` loses `(dissoc :trigger-time)` and its docstring sentence. At `1090ed7b` every timing context comes from `cue-timing/get-cue-timing-context` or `get-global-timing-context`, and neither puts `:trigger-time` in. `time/elapsed`'s fallback to it only runs without accumulators, and this fn always sets them. **Deleted with it (D6):** `playback-test/clip-timing-ctx-test`'s fixture key `:trigger-time 12345`, its `(is (not (contains? ctx :trigger-time)))`, and the `(dissoc ctx :trigger-time)` around its first assertion. Those only checked the deleted dissoc; the local-time assertion stays. |
 | `75faf83d` | Round 2: `draw.clj:66` reads the offset with `takes/clip-offset`. No other `(or (:timeline/offset …) 0.0)` is left in my files: `replay.clj`'s `saved-offset` is a `finite` reader. |
 
 ## Tests
