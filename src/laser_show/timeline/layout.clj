@@ -380,7 +380,7 @@
   (let [[_ cy _ ch] (clip-rect view row item)
         s (double (or (model/clip-start item) 0.0))
         e (double (or (model/clip-end item) s))
-        origin (- s (double (or (:timeline/offset item) 0.0)))
+        origin (- s (takes/clip-offset item))
         pts (into [] (comp (filter model/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
                   (:points item))
         value-at (fn [beat]

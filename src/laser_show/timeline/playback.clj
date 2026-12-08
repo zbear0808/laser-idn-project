@@ -18,6 +18,7 @@
             [laser-show.djlink.decks :as decks]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
 (defn cue-bpm
@@ -62,7 +63,7 @@
   [timing-ctx clip bpm]
   (let [absolute (window-beats timing-ctx)
         local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
-                 (double (or (:timeline/offset clip) 0.0)))
+                 (takes/clip-offset clip))
         ms (* local (/ 60000.0 (double bpm)))]
     (-> timing-ctx
         (dissoc :trigger-time)
