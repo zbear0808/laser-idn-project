@@ -48,8 +48,6 @@
    Parameters:
    - time-ms: Current time in milliseconds
    - bpm: Current BPM
-   - trigger-time: (hand-built contexts only) what time-ms counts from when
-     there are no accumulators; timing contexts from cue-timing don't have it
    - input-values: Map of input values from generic router (optional)
    - pulses: the presses tap reactions follow (pulses/view), on the render's
      timing contexts (optional)
@@ -64,16 +62,17 @@
    - accumulated-beats: Running total of beats since cue trigger (incremental)
    - accumulated-ms: Running total of ms since cue trigger (incremental)
    - phase-offset: Current smoothed phase correction offset
-   - effective-beats: accumulated-beats + phase-offset (use for looping modulators)"
-  [{:keys [time-ms bpm trigger-time input-values pulses
+   - effective-beats: accumulated-beats + phase-offset (use for looping modulators)
+   An accumulator not given is 0: a context made without timing is at beat 0."
+  [{:keys [time-ms bpm input-values pulses
            x y point-index point-count
            accumulated-beats accumulated-ms phase-offset]
     :or {input-values {}
          accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
   (u/->map&
-   time-ms bpm trigger-time input-values pulses x y point-index
+   time-ms bpm input-values pulses x y point-index
    point-count accumulated-beats accumulated-ms phase-offset
-   :effective-beats (+ (double (or accumulated-beats 0.0)) (double (or phase-offset 0.0)))))
+   :effective-beats (+ (double accumulated-beats) (double phase-offset))))
 
 (defn make-base-context
   "Create a base modulation context optimized for per-point iteration.
@@ -89,14 +88,15 @@
   - point-count: Total number of points in frame
   - pulses: the presses tap reactions follow (optional, as make-context)
   - timing-ctx: Optional map with accumulated-beats, accumulated-ms, phase-offset"
-  [{:keys [time-ms bpm point-count trigger-time input-values pulses
+  [{:keys [time-ms bpm point-count input-values pulses
            accumulated-beats accumulated-ms phase-offset]
-    :or {input-values {}}}]
-  (let [acc-beats (double (or accumulated-beats 0.0))
-        acc-ms (double (or accumulated-ms 0.0))
-        phase-off (double (or phase-offset 0.0))]
+    :or {input-values {}
+         accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
+  (let [acc-beats (double accumulated-beats)
+        acc-ms (double accumulated-ms)
+        phase-off (double phase-offset)]
     (u/->map&
-     time-ms bpm trigger-time input-values pulses point-count
+     time-ms bpm input-values pulses point-count
      :accumulated-beats acc-beats
      :accumulated-ms acc-ms
      :phase-offset phase-off

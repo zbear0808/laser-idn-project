@@ -90,15 +90,13 @@
         time-unit (get params :time-unit :beats)
         wave-shape (get params :wave-shape :exp)
         direction (get params :direction :forward)
-        point-count (long (or (:point-count ctx) 1))
+        point-count (long (:point-count ctx))
 
-        time-value (double
-                    (if (= time-unit :seconds)
-                      (/ (double (or (:accumulated-ms timing-ctx) time-ms 0.0)) 1000.0)
-                      (double (or (:effective-beats timing-ctx)
-                                  (when (and time-ms bpm (pos? (double bpm)))
-                                    (time/ms->beats time-ms bpm))
-                                  0.0))))]
+        time-value (if timing-ctx
+                     (if (= time-unit :seconds)
+                       (time/get-seconds-from-context timing-ctx)
+                       (time/get-beats-from-context timing-ctx))
+                     0.0)]
 
     (effects/map-points
      (fn [^long idx pt]

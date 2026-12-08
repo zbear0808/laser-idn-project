@@ -71,8 +71,8 @@
    held at the last tick and let go since is stamped let go now. A source app
    state no longer has is forgotten."
   [stamps app-pulses pulse-clock]
-  (let [beat (double (or (:accumulated-beats pulse-clock) 0.0))
-        ms (double (or (:accumulated-ms pulse-clock) 0.0))]
+  (let [beat (double (:accumulated-beats pulse-clock))
+        ms (double (:accumulated-ms pulse-clock))]
     (reduce-kv (fn [acc source pulse]
                  (if (:id pulse)
                    (assoc acc source (stamp-one (get stamps source) pulse beat ms))
@@ -114,8 +114,8 @@
    ACCENT and FLASH together: their counts summed, the newest press's ages,
    their :recent merged."
   [stamps pulse-clock]
-  (let [beat (double (or (:accumulated-beats pulse-clock) 0.0))
-        ms (double (or (:accumulated-ms pulse-clock) 0.0))
+  (let [beat (double (:accumulated-beats pulse-clock))
+        ms (double (:accumulated-ms pulse-clock))
         v (reduce-kv (fn [acc source s]
                        (if (:press-beat s) (assoc acc source (age s beat ms)) acc))
                      {}

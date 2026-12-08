@@ -456,12 +456,11 @@
              (at half-a-beat-in)))
       (is (not= (at half-a-beat-in) (at (assoc half-a-beat-in :accumulated-beats 0.75 :effective-beats 0.75)))
           "a quarter beat later, another frame: the modulators read the context's time"))
-    (testing "the effects get the context's time and tempo: with no accumulators, trace fade
-              at 250 ms and 120 BPM is half a beat in"
+    (testing "the effects get the context's time: trace fade half a beat in"
       (let [fade {:effects [{:id :fade :effect-id :trace-fade :enabled? true
                              :params {:period 1.0 :tail-length 0.5}}]}]
         (is (= (each-param-its-own-context frame fade half-a-beat-in)
-               (effects/apply-effect-chain frame fade {:time-ms 250.0 :bpm 120.0})))))
+               (effects/apply-effect-chain frame fade half-a-beat-in)))))
     (testing "without a timing context, a static chain still applies"
       (let [shift {:effects [{:id :hue :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}]}]
         (is (= (each-param-its-own-context frame shift nil)

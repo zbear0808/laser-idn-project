@@ -10,6 +10,7 @@
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.keyframes :as kf]
+   [laser-show.animation.modulation :as mod]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.routing.legacy-shows-test :as legacy]
    [laser-show.state.persistent :as persistent]))
@@ -22,7 +23,7 @@
                    (conj path 0 :keyframe-modulator))]
     (is (true? (:normalize? km)) "stored ticked, as the panel shows it and the engine plays it")
     (is (< (Math/abs (- (/ 1.0 (Math/sqrt 2.0))
-                        (kf/get-keyframe-position (assoc km :driver :radial) 0 {:x 1.0 :y 0.0})))
+                        (kf/get-keyframe-position (assoc km :driver :radial) {:x 1.0 :y 0.0})))
            1e-9)
         "and on the Radial driver it plays normalized")))
 
@@ -37,7 +38,7 @@
         km (get-in opened [:chains :cue-chains [0 0] :items 0 :effects 0 :keyframe-modulator])]
     (is (= kf/default-config (select-keys km (keys kf/default-config)))
         "opened with every setting the panel shows")
-    (is (= 80.0 (:x-scale (kf/eval-keyframe km 0 {:effective-beats 3.6 :bpm 120.0})))
+    (is (= 80.0 (:x-scale (kf/eval-keyframe km (mod/make-context {:accumulated-beats 3.6 :bpm 120.0}))))
         "3.6 beats into 4 is past the last keyframe, which Clamp holds")))
 
 (deftest spatial-driver?-test
@@ -58,107 +59,104 @@
 (deftest get-keyframe-position-time-driver-test
   (testing "time driver uses time calculation"
     (let [config {:driver :time :period 1.0 :time-unit :beats}
-          context {:time-ms 250 :bpm 120.0}]
-      (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config 250 context))) 0.01))))
+          context (mod/make-context {:accumulated-beats 0.5 :accumulated-ms 250.0 :time-ms 250 :bpm 120.0})]
+      (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config context))) 0.01))))
   
   (testing "time driver uses effective-beats directly when available"
     (let [config {:driver :time :period 1.0 :time-unit :beats}
           context {:effective-beats 0.5 :bpm 120.0}]
-      (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config 0 context))) 0.01))))
+      (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config context))) 0.01))))
   
   (testing "time driver defaults when driver not specified"
     (let [config {:period 1.0 :time-unit :beats}
-          context {:time-ms 250 :bpm 120.0}]
-      (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config 250 context))) 0.01)))))
+          context (mod/make-context {:accumulated-beats 0.5 :accumulated-ms 250.0 :time-ms 250 :bpm 120.0})]
+      (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config context))) 0.01)))))
 
 (deftest get-keyframe-position-seconds-loop-test
   (testing ":seconds time-unit in loop mode uses real time, independent of BPM"
     (let [config {:driver :time :period 2.0 :time-unit :seconds :loop-mode :loop}]
       (doseq [bpm [60.0 120.0 174.0]]
         (is (< (Math/abs (- 0.25 (kf/get-keyframe-position
-                                  config 0 {:accumulated-ms 500.0
-                                            :effective-beats (* 0.5 (/ bpm 60.0))
-                                            :bpm bpm})))
+                                  config {:accumulated-ms 500.0
+                                          :effective-beats (* 0.5 (/ bpm 60.0))
+                                          :bpm bpm})))
                1e-9)
-            (str "bpm " bpm)))
-      (testing "falls back to time-ms without accumulators"
-        (is (< (Math/abs (- 0.75 (kf/get-keyframe-position config 1500 {:time-ms 1500 :bpm 90.0})))
-               1e-9))))))
+            (str "bpm " bpm))))))
 
 (deftest get-keyframe-position-point-index-driver-test
   (testing "point-index driver uses context"
     (let [config {:driver :point-index}
           context {:point-index 2 :point-count 5}]
-      (is (== 0.5 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.5 (kf/get-keyframe-position config context)))))
   
   (testing "point-index with first point"
     (let [config {:driver :point-index}
           context {:point-index 0 :point-count 10}]
-      (is (== 0.0 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.0 (kf/get-keyframe-position config context)))))
   
   (testing "point-index with last point"
     (let [config {:driver :point-index}
           context {:point-index 9 :point-count 10}]
-      (is (== 1.0 (kf/get-keyframe-position config 0 context)))))
+      (is (== 1.0 (kf/get-keyframe-position config context)))))
   
   (testing "point-index with single point"
     (let [config {:driver :point-index}
           context {:point-index 0 :point-count 1}]
-      (is (== 0.0 (kf/get-keyframe-position config 0 context))))))
+      (is (== 0.0 (kf/get-keyframe-position config context))))))
 
 (deftest get-keyframe-position-pos-x-driver-test
   (testing "pos-x driver uses x coordinate"
     (let [config {:driver :pos-x}
           context {:x 0.5}]
-      (is (== 0.75 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.75 (kf/get-keyframe-position config context)))))
   
   (testing "pos-x at left edge"
     (let [config {:driver :pos-x}
           context {:x -1.0}]
-      (is (== 0.0 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.0 (kf/get-keyframe-position config context)))))
   
   (testing "pos-x at right edge"
     (let [config {:driver :pos-x}
           context {:x 1.0}]
-      (is (== 1.0 (kf/get-keyframe-position config 0 context)))))
+      (is (== 1.0 (kf/get-keyframe-position config context)))))
   
   (testing "pos-x at center"
     (let [config {:driver :pos-x}
           context {:x 0.0}]
-      (is (== 0.5 (kf/get-keyframe-position config 0 context))))))
+      (is (== 0.5 (kf/get-keyframe-position config context))))))
 
 (deftest get-keyframe-position-pos-y-driver-test
   (testing "pos-y driver uses y coordinate"
     (let [config {:driver :pos-y}
           context {:y 0.5}]
-      (is (== 0.75 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.75 (kf/get-keyframe-position config context)))))
   
   (testing "pos-y at bottom edge"
     (let [config {:driver :pos-y}
           context {:y -1.0}]
-      (is (== 0.0 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.0 (kf/get-keyframe-position config context)))))
   
   (testing "pos-y at top edge"
     (let [config {:driver :pos-y}
           context {:y 1.0}]
-      (is (== 1.0 (kf/get-keyframe-position config 0 context))))))
+      (is (== 1.0 (kf/get-keyframe-position config context))))))
 
 (deftest get-keyframe-position-radial-driver-test
   (testing "radial driver at center"
     (let [config {:driver :radial}
           context {:x 0.0 :y 0.0}]
-      (is (== 0.0 (kf/get-keyframe-position config 0 context)))))
+      (is (== 0.0 (kf/get-keyframe-position config context)))))
   
   (testing "radial driver at corner (normalized)"
     (let [config {:driver :radial :normalize? true}
           context {:x 1.0 :y 1.0}]
-      (is (< (Math/abs (- 1.0 (kf/get-keyframe-position config 0 context))) 0.001))))
+      (is (< (Math/abs (- 1.0 (kf/get-keyframe-position config context))) 0.001))))
   
   (testing "radial driver at edge"
     (let [config {:driver :radial :normalize? true}
           context {:x 1.0 :y 0.0}
           sqrt-2 (Math/sqrt 2.0)]
-      (is (< (Math/abs (- (/ 1.0 sqrt-2) (kf/get-keyframe-position config 0 context))) 0.001)))))
+      (is (< (Math/abs (- (/ 1.0 sqrt-2) (kf/get-keyframe-position config context))) 0.001)))))
 
 (deftest eval-keyframe-with-drivers-test
   (let [keyframes [{:position 0.0 :params {:scale 0.0}}
@@ -171,28 +169,28 @@
                     :time-unit :beats
                     :keyframes keyframes}
             context {:effective-beats 0.5 :bpm 120.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
+        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
     
     (testing "point-index driver"
       (let [config {:enabled? true
                     :driver :point-index
                     :keyframes keyframes}
             context {:point-index 2 :point-count 5}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
+        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
     
     (testing "pos-x driver"
       (let [config {:enabled? true
                     :driver :pos-x
                     :keyframes keyframes}
             context {:x 0.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
+        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
     
     (testing "pos-y driver"
       (let [config {:enabled? true
                     :driver :pos-y
                     :keyframes keyframes}
             context {:y 0.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
+        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
     
     (testing "radial driver"
       (let [config {:enabled? true
@@ -200,15 +198,15 @@
                     :edge-behavior :clamp
                     :keyframes keyframes}
             context {:x 0.0 :y 0.0}]
-        (is (< (Math/abs (- 0.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
+        (is (< (Math/abs (- 0.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
 
     (testing "radial driver away from the center: its distance over the corner's"
       (let [config {:enabled? true
                     :driver :radial
                     :normalize? true
                     :keyframes keyframes}]
-        (is (< (Math/abs (- 100.0 (:scale (kf/eval-keyframe config 0 {:x 1.0 :y 1.0})))) 0.001))
-        (is (< (Math/abs (- (/ 50.0 (Math/sqrt 2.0)) (:scale (kf/eval-keyframe config 0 {:x 0.5 :y 0.0})))) 0.001))))
+        (is (< (Math/abs (- 100.0 (:scale (kf/eval-keyframe config {:x 1.0 :y 1.0})))) 0.001))
+        (is (< (Math/abs (- (/ 50.0 (Math/sqrt 2.0)) (:scale (kf/eval-keyframe config {:x 0.5 :y 0.0})))) 0.001))))
     
     (testing "backward compatibility - no driver defaults to time"
       (let [config {:enabled? true
@@ -216,7 +214,7 @@
                     :time-unit :beats
                     :keyframes keyframes}
             context {:effective-beats 0.5 :bpm 120.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))))
+        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))))
 
 (deftest edge-behavior-clamp-test
   (let [keyframes [{:position 0.2 :params {:value 0.2} :interpolation :linear}
@@ -227,21 +225,21 @@
                     :driver :point-index 
                     :edge-behavior :clamp
                     :keyframes keyframes}]
-        (is (== 0.2 (:value (kf/eval-keyframe config 0 {:point-index 0 :point-count 10}))))))
+        (is (== 0.2 (:value (kf/eval-keyframe config {:point-index 0 :point-count 10}))))))
     
     (testing "clamp stays at last keyframe value for positions after last"
       (let [config {:enabled? true 
                     :driver :point-index 
                     :edge-behavior :clamp
                     :keyframes keyframes}]
-        (is (== 0.8 (:value (kf/eval-keyframe config 0 {:point-index 9 :point-count 10}))))))
+        (is (== 0.8 (:value (kf/eval-keyframe config {:point-index 9 :point-count 10}))))))
     
     (testing "clamp interpolates correctly between keyframes"
       (let [config {:enabled? true 
                     :driver :point-index 
                     :edge-behavior :clamp
                     :keyframes keyframes}]
-        (is (< (Math/abs (- 0.5 (:value (kf/eval-keyframe config 0 {:point-index 5 :point-count 11})))) 0.01))))))
+        (is (< (Math/abs (- 0.5 (:value (kf/eval-keyframe config {:point-index 5 :point-count 11})))) 0.01))))))
 
 (deftest edge-behavior-wrap-test
   (let [keyframes [{:position 0.0 :params {:value 0.0} :interpolation :linear}
@@ -253,7 +251,7 @@
                     :driver :point-index 
                     :edge-behavior :wrap
                     :keyframes keyframes}]
-        (is (< (Math/abs (- 0.5 (:value (kf/eval-keyframe config 0 {:point-index 2 :point-count 9})))) 0.01))))))
+        (is (< (Math/abs (- 0.5 (:value (kf/eval-keyframe config {:point-index 2 :point-count 9})))) 0.01))))))
 
 (deftest eval-keyframe-applies-the-defaults-test
   (testing "a spatial driver past its first or last keyframe holds that keyframe (clamp)"
@@ -261,14 +259,14 @@
                         :driver :pos-x
                         :keyframes [{:position 0.2 :params {:value 10.0}}
                                     {:position 0.8 :params {:value 90.0}}])]
-      (is (< (Math/abs (- 10.0 (:value (kf/eval-keyframe config 0 {:x -1.0})))) 0.001))
-      (is (< (Math/abs (- 90.0 (:value (kf/eval-keyframe config 0 {:x 1.0})))) 0.001))))
+      (is (< (Math/abs (- 10.0 (:value (kf/eval-keyframe config {:x -1.0})))) 0.001))
+      (is (< (Math/abs (- 90.0 (:value (kf/eval-keyframe config {:x 1.0})))) 0.001))))
   (testing "a time driver loops: 1.5 beats into a 1-beat period is half way"
     (let [config (assoc kf/default-config
                         :period 1.0
                         :keyframes [{:position 0.0 :params {:value 0.0}}
                                     {:position 1.0 :params {:value 100.0}}])]
-      (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config {:time-ms 750.0 :bpm 120.0})))) 0.001)))))
+      (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config (mod/make-context {:accumulated-beats 1.5 :accumulated-ms 750.0 :time-ms 750.0 :bpm 120.0}))))) 0.001)))))
 
 (deftest calculate-spatial-position-test
   (testing "point-index calculation"
@@ -300,17 +298,17 @@
           config {:driver :point-index
                   :edge-behavior :clamp
                   :keyframes keyframes}]
-      (is (< (Math/abs (- 0.0 (:hue (kf/eval-keyframe config 0 {:point-index 0 :point-count 5})))) 0.001))
-      (is (< (Math/abs (- 180.0 (:hue (kf/eval-keyframe config 0 {:point-index 2 :point-count 5})))) 0.001))
-      (is (< (Math/abs (- 360.0 (:hue (kf/eval-keyframe config 0 {:point-index 4 :point-count 5})))) 0.001))))
+      (is (< (Math/abs (- 0.0 (:hue (kf/eval-keyframe config {:point-index 0 :point-count 5})))) 0.001))
+      (is (< (Math/abs (- 180.0 (:hue (kf/eval-keyframe config {:point-index 2 :point-count 5})))) 0.001))
+      (is (< (Math/abs (- 360.0 (:hue (kf/eval-keyframe config {:point-index 4 :point-count 5})))) 0.001))))
   
   (testing "eval-keyframe returns nil for empty keyframes"
     (let [config {:driver :point-index :keyframes []}]
-      (is (nil? (kf/eval-keyframe config 0 {:point-index 0 :point-count 5})))))
+      (is (nil? (kf/eval-keyframe config {:point-index 0 :point-count 5})))))
   
   (testing "eval-keyframe returns nil for missing keyframes"
     (let [config {:driver :point-index}]
-      (is (nil? (kf/eval-keyframe config 0 {:point-index 0 :point-count 5}))))))
+      (is (nil? (kf/eval-keyframe config {:point-index 0 :point-count 5}))))))
 
 (deftest eval-keyframe-interpolation-modes-test
   (let [keyframes [{:position 0.0 :params {:val 0.0} :interpolation :linear}
@@ -319,28 +317,28 @@
     (testing "linear interpolation"
       (let [config {:driver :point-index
                     :keyframes keyframes}
-            result (:val (kf/eval-keyframe config 0 {:point-index 2 :point-count 5}))]
+            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
         (is (< (Math/abs (- 50.0 result)) 0.001))))
     
     (testing "step interpolation holds until end"
       (let [config {:driver :point-index
                     :keyframes [{:position 0.0 :params {:val 0.0} :interpolation :step}
                                 {:position 1.0 :params {:val 100.0}}]}
-            result (:val (kf/eval-keyframe config 0 {:point-index 2 :point-count 5}))]
+            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
         (is (< (Math/abs (- 0.0 result)) 0.001))))
     
     (testing "exp-decay (ease-out) curves faster at start"
       (let [config {:driver :point-index
                     :keyframes [{:position 0.0 :params {:val 0.0} :interpolation :exp-decay}
                                 {:position 1.0 :params {:val 100.0}}]}
-            result (:val (kf/eval-keyframe config 0 {:point-index 2 :point-count 5}))]
+            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
         (is (> result 50.0))))
     
     (testing "exp-grow (ease-in) curves slower at start"
       (let [config {:driver :point-index
                     :keyframes [{:position 0.0 :params {:val 0.0} :interpolation :exp-grow}
                                 {:position 1.0 :params {:val 100.0}}]}
-            result (:val (kf/eval-keyframe config 0 {:point-index 2 :point-count 5}))]
+            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
         (is (< result 50.0))))))
 
 (deftest context-handling-test
@@ -348,13 +346,13 @@
     (let [config {:driver :point-index
                   :keyframes [{:position 0.0 :params {:v 0.0}}
                               {:position 1.0 :params {:v 100.0}}]}]
-      (is (number? (:v (kf/eval-keyframe config 0 {}))))))
+      (is (number? (:v (kf/eval-keyframe config {}))))))
   
   (testing "nil context uses defaults"
     (let [config {:driver :pos-x
                   :keyframes [{:position 0.0 :params {:v 0.0}}
                               {:position 1.0 :params {:v 100.0}}]}]
-      (is (number? (:v (kf/eval-keyframe config 0 nil))))))
+      (is (number? (:v (kf/eval-keyframe config nil))))))
   
   (testing "2-arity call with context map"
     (let [config {:driver :point-index
@@ -370,13 +368,13 @@
         accent (fn [beats]
                  (assoc cue :pulses {:accent {:count 1 :beats beats :ms (* 500.0 beats) :held? false
                                               :since-release beats :recent [beats]}}))]
-    (is (= 1.0 (kf/calculate-time-position (dissoc config :restart-on) 3000.0 cue)) "today: done 6 beats into its cue")
-    (is (= 1.0 (kf/calculate-time-position config 3000.0 cue)) "no ACCENT yet: done, at rest")
-    (is (= 0.5 (kf/calculate-time-position config 3000.0 (accent 1.0))) "ACCENT a beat ago: half way through")
+    (is (= 1.0 (kf/calculate-time-position (dissoc config :restart-on) cue)) "today: done 6 beats into its cue")
+    (is (= 1.0 (kf/calculate-time-position config cue)) "no ACCENT yet: done, at rest")
+    (is (= 0.5 (kf/calculate-time-position config (accent 1.0))) "ACCENT a beat ago: half way through")
     (is (< (Math/abs (- 50.0 (:v (kf/eval-keyframe config (accent 1.0))))) 1e-9))
     (testing "looping, it runs as today until the first press, then from it"
       (let [looping (assoc config :loop-mode :loop)
             later (assoc cue :accumulated-beats 6.5 :effective-beats 6.5)]
-        (is (= (kf/calculate-time-position (dissoc looping :restart-on) 3000.0 later)
-               (kf/calculate-time-position looping 3000.0 later)))
-        (is (= 0.25 (kf/calculate-time-position looping 3000.0 (accent 0.5))))))))
+        (is (= (kf/calculate-time-position (dissoc looping :restart-on) later)
+               (kf/calculate-time-position looping later)))
+        (is (= 0.25 (kf/calculate-time-position looping (accent 0.5))))))))

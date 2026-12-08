@@ -182,6 +182,11 @@
       (is (close? (+ 9.0 (/ 1.0 30)) (beats rt1 TL)) "seeked, then advanced")
       (is (close? (+ 9.0 (/ 2.0 30)) (beats rt2 TL)) "the same intent again: a seek applies once"))))
 
+(defn- anim-global-clock
+  [clock]
+  (let [c (merge (:global show-time/initial-runtime) clock)]
+    (assoc c :effective-beats (+ (:accumulated-beats c) (:phase-offset c)))))
+
 (defn- with-runs
   [runtime cell->timing]
   (reduce-kv (fn [rt cell timing] (update-in rt [:runs (run-id cell)] merge timing))
@@ -192,8 +197,8 @@
   (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
   (handle! {:event/type :grid/trigger-cell :col 1 :row 0})
   (let [rt (-> (run-at (:runtime start) 0.0 1000.0)
-               (assoc :global {:accumulated-beats 10.0 :accumulated-ms 5000.0 :phase-offset 0.0
-                               :phase-offset-target 0.0 :last-frame-time 1000.0})
+               (assoc :global (anim-global-clock {:accumulated-beats 10.0 :accumulated-ms 5000.0 :phase-offset 0.0
+                                                  :phase-offset-target 0.0 :last-frame-time 1000.0}))
                (with-runs {[0 0] {:accumulated-beats 5.0 :accumulated-ms 2500.0 :phase-offset 0.3
                                   :phase-offset-target 0.5 :last-frame-time 1000.0}
                            [1 0] {:accumulated-beats 3.0 :accumulated-ms 1500.0 :phase-offset 0.2
@@ -219,8 +224,8 @@
   (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
   (handle! {:event/type :timeline/play :show-id tl :from 4.35})
   (let [rt (-> (run-at (:runtime start) 1000.0)
-               (assoc :global {:accumulated-beats 12.35 :accumulated-ms 6175.0 :phase-offset 0.0
-                               :phase-offset-target 0.0 :last-frame-time 1000.0})
+               (assoc :global (anim-global-clock {:accumulated-beats 12.35 :accumulated-ms 6175.0 :phase-offset 0.0
+                                                  :phase-offset-target 0.0 :last-frame-time 1000.0}))
                (with-runs {[0 0] {:accumulated-beats 4.35 :phase-offset 0.0 :phase-offset-target 0.0}}))]
     (handle! {:event/type :timing/tap-tempo :time 2000})
     (let [rt1 (run-at rt 1000.0)]
@@ -231,7 +236,7 @@
       (is (close? 4.35 (beats rt1 TL))))
     (testing "past the half beat it pulls forward"
       (handle! {:event/type :timing/tap-tempo :time 2500})
-      (is (close? 0.2 (:phase-offset-target (:global (run-at (assoc-in rt [:global :accumulated-beats] 12.8)
+      (is (close? 0.2 (:phase-offset-target (:global (run-at (update rt :global assoc :accumulated-beats 12.8 :effective-beats 12.8)
                                                              1000.0))))))))
 
 (deftest shift-request-adds-the-offset-test
@@ -267,7 +272,7 @@
     (handle! {:event/type :transport/retrigger})
     (show-time/reset-runtime! (state/get-raw-state))
     (is (= (show-time/request-ids (state/get-raw-state)) (:applied @show-time/!runtime)))
-    (let [ten-beats {:accumulated-beats 10.0 :accumulated-ms 5000.0 :last-frame-time 0.0}]
+    (let [ten-beats (anim-global-clock {:accumulated-beats 10.0 :accumulated-ms 5000.0 :last-frame-time 0.0})]
       (is (close? 11.0 (get-in (run-at (assoc @show-time/!runtime :global ten-beats) 500.0)
                                [:global :accumulated-beats])))
       (testing "(a runtime reset without the state applies it)"

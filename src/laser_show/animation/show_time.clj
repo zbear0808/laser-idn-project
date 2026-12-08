@@ -121,9 +121,7 @@
   250.0)
 
 (defn- effective-beats ^double [clock]
-  (double (or (:effective-beats clock)
-              (+ (double (or (:accumulated-beats clock) 0.0))
-                 (double (or (:phase-offset clock) 0.0))))))
+  (double (:effective-beats clock)))
 
 (def ^:private request-kinds [:restart :align :shift :look-touch :re-enable])
 
@@ -140,7 +138,7 @@
         request-kinds))
 
 (defn- shift-target [offset timing]
-  (assoc timing :phase-offset-target (+ (double (or (:phase-offset timing) 0.0)) offset)))
+  (assoc timing :phase-offset-target (+ (double (:phase-offset timing)) offset)))
 
 (defn- apply-request
   [runtime kind request]
@@ -213,7 +211,7 @@
         {:keys [id beat]} (:seek intent)]
     (if (and (some? id) (not= id (:seek-id run)))
       (-> run
-          (cue-timing/seek (or beat 0.0))
+          (cue-timing/seek beat)
           (assoc :seek-id id))
       run)))
 
@@ -728,9 +726,9 @@
     (when (and t0-ns last-frame-time)
       (let [since-ms (- (/ (- (long now-ns) (long t0-ns)) 1e6) (double last-frame-time))]
         (when (<= since-ms STALE_MS)
-          (let [beats (+ (double (or accumulated-beats 0.0)) (* since-ms (/ (double bpm) 60000.0)))]
-            {:current (+ beats (double (or phase-offset 0.0)))
-             :settled (+ beats (double (or phase-offset-target 0.0)))}))))))
+          (let [beats (+ (double accumulated-beats) (* since-ms (/ (double bpm) 60000.0)))]
+            {:current (+ beats (double phase-offset))
+             :settled (+ beats (double phase-offset-target))}))))))
 
 (defn set-clock-running!
   "Whether a clock thread is running (show-clock/start! and stop!). While it
