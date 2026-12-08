@@ -1429,15 +1429,12 @@
         (into (map #(assoc % :open? true)) (:short cut))
         (into (map #(assoc % :open? true)) (:long cut)))))
 
-(defn- sp-end ^double [span]
-  (+ (double (:timeline/start span)) (double (:timeline/duration span))))
-
 (defn- sp-first-ending-after
   ^long [spans ^double x]
   (loop [lo 0 hi (count spans)]
     (if (< lo hi)
       (let [mid (quot (+ lo hi) 2)]
-        (if (< (sp-end (nth spans mid)) x) (recur (inc mid) hi) (recur lo mid)))
+        (if (< (takes/end-of (nth spans mid)) x) (recur (inc mid) hi) (recur lo mid)))
       lo)))
 
 (defn pass-view-spans
@@ -1452,7 +1449,7 @@
   [acc b0 b1 end]
   (let [b0 (double b0) b1 (double b1)
         margin (* 2.0 span-lag)
-        in? (fn [span] (and (< (double (:timeline/start span)) b1) (> (sp-end span) b0)))
+        in? (fn [span] (and (< (double (:timeline/start span)) b1) (> (takes/end-of span) b0)))
         short (:short acc)
         long (:long acc)
         n (count short)
@@ -1460,7 +1457,7 @@
         out (loop [i (sp-first-ending-after short (- b0 margin)) out (transient [])]
               (if (< i n)
                 (let [span (nth short i)]
-                  (if (> (sp-end span) stop)
+                  (if (> (takes/end-of span) stop)
                     out
                     (recur (inc i) (cond-> out (in? span) (conj! span)))))
                 out))

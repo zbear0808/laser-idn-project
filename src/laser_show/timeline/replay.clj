@@ -63,7 +63,7 @@
   (when (and (some? (get-in item [:recorded :role]))
              (not (contains? takes/no-light-types (:type item))))
     (let [s (takes/start-of item)
-          o (double (saved-offset (:timeline/offset item)))
+          o (takes/clip-offset item)
           origin (- s o)]
       (when (and (<= o 0.0) (< origin (takes/end-of item)))
         origin))))
@@ -144,7 +144,7 @@
                      (let [pts (sort-by first (filter model/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
-                          :offset (max 0.0 (double (saved-offset (:timeline/offset item))))
+                          :offset (max 0.0 (takes/clip-offset item))
                           :xs (double-array (map first pts))
                           :vs (double-array (map #(clamp01 (second %)) pts))}))))
                  playing)]
