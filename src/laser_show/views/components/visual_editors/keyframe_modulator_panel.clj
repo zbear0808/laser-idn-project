@@ -41,7 +41,7 @@
    [laser-show.views.components.applied-value :as applied-value]
    [laser-show.views.components.zone-chips :as zone-chips]
    [laser-show.common.util :as u]
-   [laser-show.views.components.visual-editors.keyframe-timeline :as timeline]))
+   [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]))
 
 (defn- format-position
   [position]
@@ -310,7 +310,7 @@
    :children [{:fx/type :label
                :text "Timeline:"
                :style-class "label-secondary"}
-              {:fx/type timeline/keyframe-timeline
+              {:fx/type keyframe-timeline/keyframe-timeline
                :width 450
                :height 60
                :keyframes keyframes

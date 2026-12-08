@@ -26,7 +26,7 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.backend.multi-engine :as multi-engine]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.events.core :as events]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -125,7 +125,7 @@
 (defn- sent-frames
   [snapshot]
   (into (sorted-map)
-        (map (fn [pid] [pid (#'multi-engine/projector-frame pid snapshot)]))
+        (map (fn [pid] [pid (#'me/projector-frame pid snapshot)]))
         (sort (keys (get-in snapshot [:routing :outputs])))))
 
 (defn- golden-and-sent

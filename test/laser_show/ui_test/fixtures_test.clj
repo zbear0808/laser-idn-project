@@ -6,7 +6,7 @@
    that throws is an error of the test it was for, which then doesn't run,
    instead of ending the whole run."
   (:require [clojure.java.io :as io]
-            [clojure.test :as t :refer [deftest is use-fixtures]]
+            [clojure.test :as test :refer [deftest is use-fixtures]]
             [laser-show.app :as app]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
@@ -45,11 +45,11 @@
 (defn- f-run-nested
   [vars]
   (let [reports (atom [])]
-    (binding [t/report (fn [m]
-                         (when (#{:fail :error} (:type m))
-                           (swap! reports conj (assoc m :var (first t/*testing-vars*)))))
-              t/*report-counters* (ref t/*initial-report-counters*)]
-      (t/test-vars vars))
+    (binding [test/report (fn [m]
+                            (when (#{:fail :error} (:type m))
+                              (swap! reports conj (assoc m :var (first test/*testing-vars*)))))
+                 test/*report-counters* (ref test/*initial-report-counters*)]
+      (test/test-vars vars))
     @reports))
 
 (defn- f-root-message [^Throwable e]
@@ -57,7 +57,7 @@
 
 (deftest fx-thread-exception-fails-its-own-test-test
   (let [nested (doto (create-ns 'laser-show.ui-test.fixtures-test.f-nested)
-                 (alter-meta! assoc ::t/each-fixtures [fixtures/with-app]))
+                 (alter-meta! assoc ::test/each-fixtures [fixtures/with-app]))
         throws (f-nested-test! nested 'f-throws-on-the-fx-thread
                                #(do (Platform/runLater (fn [] (throw (ex-info "f-thrown in its test" {}))))
                                     (ui/sync-fx!)
@@ -91,7 +91,7 @@
 
 (deftest a-mount-that-throws-is-an-error-of-its-test-test
   (let [nested (doto (create-ns 'laser-show.ui-test.fixtures-test.f-mounts)
-                 (alter-meta! assoc ::t/each-fixtures [fixtures/with-app]))
+                 (alter-meta! assoc ::test/each-fixtures [fixtures/with-app]))
         ran (atom [])
         fails (f-nested-test! nested 'f-its-mount-throws #(swap! ran conj :first))
         mounts (f-nested-test! nested 'f-mounts-after-it
@@ -120,7 +120,7 @@
                         (if (app/test-mode?)
                           (f)
                           (throw (ex-info "f-thrown by a later fixture, with no app" {}))))
-        _ (alter-meta! nested assoc ::t/each-fixtures [fixtures/with-app needs-the-app])
+        _ (alter-meta! nested assoc ::test/each-fixtures [fixtures/with-app needs-the-app])
         ran (atom [])
         fails (f-nested-test! nested 'f-its-mount-throws-too #(swap! ran conj :first))
         mounts (f-nested-test! nested 'f-mounts-after-that

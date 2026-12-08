@@ -2,7 +2,7 @@
   (:require [clojure.edn]
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.shows :as shows-handlers]
@@ -58,7 +58,7 @@
 
 (defn- uuids [x]
   (let [found (volatile! #{})]
-    (walk/postwalk #(do (when (uuid? %) (vswap! found conj %)) %) x)
+    (cwalk/postwalk #(do (when (uuid? %) (vswap! found conj %)) %) x)
     @found))
 
 (deftest create-test

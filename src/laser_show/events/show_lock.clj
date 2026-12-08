@@ -26,7 +26,7 @@
    refused too: each goes through the pipeline."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
-            [laser-show.events.handlers.history :as history]
+            [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.zone-patterns :as zone-patterns]))
@@ -128,7 +128,7 @@
   "What the Perform tab says under the switch when the lock refused an event
    of type: \"Move Cell refused\"."
   [type]
-  (str (history/format-event-description type) " refused"))
+  (str (history-handlers/format-event-description type) " refused"))
 
 (defn notice-text
   "What the status bar says when the lock refuses an event of type, or with

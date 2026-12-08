@@ -5,7 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
-            [laser-show.animation.modulator-registry :as modulator-registry]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.modulators]
             [laser-show.animation.registries :as registries]
             [laser-show.dev.reload :as reload]
@@ -31,9 +31,9 @@
     (is (= {:effects {} :modulators {}} (get-in s0 [:backend :registries])) "nothing before the first")
     (is (= :registries/published (:event/type event)))
     (is (= (set (map :id (effects/list-effects))) (set (keys effects))) "every registered effect")
-    (is (= (set (keys @modulator-registry/!modulators)) (set (keys modulators))) "every modulator type")
+    (is (= (set (keys @reg/!modulators)) (set (keys modulators))) "every modulator type")
     (is (= (dissoc (effects/get-effect :scale) :apply-transducer) (:scale effects)) "an effect without its function")
-    (is (= (dissoc (modulator-registry/get-modulator :envelope) :evaluator) (:envelope modulators))
+    (is (= (dissoc (reg/get-modulator :envelope) :evaluator) (:envelope modulators))
         "a modulator type without its evaluator")
     (is (data? effects))
     (is (data? modulators))

@@ -15,7 +15,7 @@
             [clojure.java.io :as io]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
-            [laser-show.backend.streaming-engine :as engine]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
@@ -556,7 +556,7 @@
   30000)
 
 (def ^:private stop-returns-within-ms
-  (+ engine/STOP_JOIN_MS engine/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
+  (+ se/STOP_JOIN_MS se/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
 
 (deftest ^:os-specific not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)

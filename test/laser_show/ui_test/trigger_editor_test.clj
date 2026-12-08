@@ -5,7 +5,7 @@
             [laser-show.events.core :as events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
@@ -41,11 +41,11 @@
     (ui/on-fx-thread #(mapv :name (.getItems combo)))))
 
 (defn- space-press! []
-  (input-router/dispatch! {:type :trigger
-                           :source :keyboard
-                           :id :space
-                           :state :pressed
-                           :timestamp (System/currentTimeMillis)}))
+  (router/dispatch! {:type :trigger
+                     :source :keyboard
+                     :id :space
+                     :state :pressed
+                     :timestamp (System/currentTimeMillis)}))
 
 (deftest cell-trigger-editor-opens-and-closes-modal
   (events/dispatch! {:event/type :ui/open-dialog
@@ -131,11 +131,11 @@
     (ui/assert-visible! "#trigger-learn-button")
     (ui/click! robot "#trigger-learn-button")
     (ui/assert-visible! "#trigger-learning-panel")
-    (input-router/dispatch! {:type :trigger
-                              :source :keyboard
-                              :id :space
-                              :state :pressed
-                              :timestamp (System/currentTimeMillis)})
+    (router/dispatch! {:type :trigger
+                        :source :keyboard
+                        :id :space
+                        :state :pressed
+                        :timestamp (System/currentTimeMillis)})
     (ui/wait-for! #(some? (get-in (state/get-raw-state)
                                   [:config :input :trigger-map
                                    {:source :keyboard :id :space}])))
@@ -198,8 +198,8 @@
 (defn- undo-count [] (count (get-in (app-state) [:history :undo-stack])))
 
 (defn- key-press! [id]
-  (input-router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
-                           :timestamp (System/currentTimeMillis)}))
+  (router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
+                     :timestamp (System/currentTimeMillis)}))
 
 (defn- with-held-captures
   [f]
@@ -225,12 +225,12 @@
       (ui/assert-visible! "#trigger-learning-panel")
       (ui/wait-for! #(= :follow (get-in (attempt) [:target-action :behavior])))
       (let [waiting (:learn-id (attempt))]
-        (ui/wait-for! #(= waiting (input-router/learn-listener-id)))
+        (ui/wait-for! #(= waiting (router/learn-listener-id)))
         (ui/select! robot "#trigger-behavior-selector" while-held)
         (ui/wait-for! #(= :momentary (get-in (attempt) [:target-action :behavior])))
         (ui/wait-for! #(= while-held (behavior-shown)))
         (is (= waiting (:learn-id (attempt))) "the same attempt")
-        (is (= waiting (input-router/learn-listener-id)) "with its listener")
+        (is (= waiting (router/learn-listener-id)) "with its listener")
         (ui/assert-visible! "#trigger-learning-panel")
         (is (zero? (undo-count)) "the choice alone on a cell with no binding: no undo step")
         (is (false? (get-in (app-state) [:project :dirty?])))
@@ -247,7 +247,7 @@
       (ui/wait-for! #(= follow (behavior-shown)))
       (ui/click! robot "#trigger-learn-button")
       (ui/wait-for! #(= {:type :trigger-cue :target [1 0] :behavior :follow} (:target-action (attempt))))
-      (ui/wait-for! #(= (:learn-id (attempt)) (input-router/learn-listener-id)))
+      (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
       (key-press! :b)
       (ui/wait-for! #(= {:type :trigger-cue :target [1 0] :behavior :follow} (binding :b)))
       (ui/wait-for! #(nil? (attempt)))
@@ -269,12 +269,12 @@
               (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (app-state) [:ui :dialogs :trigger-editor]))))
               (ui/click! robot "#trigger-learn-button")
               (ui/wait-for! #(= {:type :trigger-cue :target cell} (learn-attempt/learning-target (app-state))))
-              (ui/wait-for! #(= (:learn-id (attempt)) (input-router/learn-listener-id)))
+              (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
               (let [held (:learn-id (attempt))]
                 (key-press! key-id)
                 (away!)
                 (ui/wait-for! #(nil? (attempt)))
-                (ui/wait-for! #(nil? (input-router/learn-listener-id)))
+                (ui/wait-for! #(nil? (router/learn-listener-id)))
                 (release!)
                 (ui/wait-for! #(not (contains? (learn/waiting) held)))
                 (is (events/flush!))

@@ -52,7 +52,7 @@
   "The scan rate a projector set to rate draws at with its driver
    (descriptor): rate, or stream/DEFAULT_SCAN_RATE when it isn't a finite
    number, lowered to the driver's maximum (clamp). Its engine sends at it
-   (multi-engine/create-engine-for-projector), and its routing's fit guard
+   (me/create-engine-for-projector), and its routing's fit guard
    and cue warnings count with it (routing.rig/routing)."
   [descriptor rate]
   (or (clamp descriptor rate)

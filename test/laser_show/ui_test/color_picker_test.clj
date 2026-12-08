@@ -12,7 +12,7 @@
    static value (N3)."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.state.core :as state]
@@ -42,7 +42,7 @@
 (defn- java-objects
   [x]
   (let [found (atom [])]
-    (walk/postwalk #(do (when (and (some? %) (.startsWith (.getName (class %)) "javafx.")) (swap! found conj %)) %) x)
+    (cwalk/postwalk #(do (when (and (some? %) (.startsWith (.getName (class %)) "javafx.")) (swap! found conj %)) %) x)
     @found))
 
 (def ^:private white {:red 1.0 :green 1.0 :blue 1.0})

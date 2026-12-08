@@ -45,7 +45,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.state.extractors :as ex]
-            [laser-show.input.store :as input-store]
+            [laser-show.input.store :as store]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.pulses :as pulses]
             [laser-show.timeline.model :as model]
@@ -483,7 +483,7 @@
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
-                                            (input-store/get-all-continuous-values)
+                                            (store/get-all-continuous-values)
                                             (show-time/global-clock))))
   ([cue-chain timing-ctx {:keys [dark?] :as render-ctx}]
    (if dark?

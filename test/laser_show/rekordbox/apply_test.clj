@@ -1,7 +1,7 @@
 (ns laser-show.rekordbox.apply-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
-            [laser-show.rekordbox.apply :as apply]
+            [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.rekordbox.match :as match]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
@@ -32,8 +32,8 @@
 (deftest apply-keeps-clips-test
   (let [shows {[0 0] aligned-show}
         rows [(row 0 strobe {:show-id [0 0]} {:status :matched :show-id [0 0] :by :isrc})]
-        out (apply/apply-import shows rows {:new-key-fn keys-from
-                                            :timecode {:scheme :hour-per-track :fps 30}})
+        out (rk-apply/apply-import shows rows {:new-key-fn keys-from
+                                               :timecode {:scheme :hour-per-track :fps 30}})
         s (get-in out [:shows [0 0]])]
     (is (identical? (:items aligned-show) (:items s)))
     (is (identical? (:tracks aligned-show) (:tracks s)))
@@ -43,7 +43,7 @@
     (is (= {:matched 1 :created 0 :skipped 0} (:counts out)))))
 
 (deftest new-show-from-track-test
-  (let [out (apply/apply-import {} [(row 0 strobe :new) (row 1 ghosts :new)] {:new-key-fn keys-from})
+  (let [out (rk-apply/apply-import {} [(row 0 strobe :new) (row 1 ghosts :new)] {:new-key-fn keys-from})
         s (get-in out [:shows [:new 0]])]
     (is (= [[:new 0] [:new 1]] (:created out)))
     (is (= {:matched 0 :created 2 :skipped 0} (:counts out)))
@@ -69,59 +69,59 @@
     (is (not (contains? s :timeline/tc-start)))
     (is (= {:artist "deadmau5"} (:show/info (get-in out [:shows [:new 1]]))) "blank info is left out")
     (testing "fallbacks: no title, no BPM"
-      (let [s (apply/new-show {:usb-path "/Contents/x/Untitled 4.mp3" :duration-ms 1000})]
+      (let [s (rk-apply/new-show {:usb-path "/Contents/x/Untitled 4.mp3" :duration-ms 1000})]
         (is (= "Untitled 4.mp3" (:name s)))
         (is (= 0.0 (:show/anchor-ms s)))
         (is (not-any? #(contains? s %) [:timeline/tempo-bpm :timeline/length :show/info]))))
     (testing "no :new-key-fn"
-      (is (thrown? clojure.lang.ExceptionInfo (apply/apply-import {} [(row 0 strobe :new)] {}))))
+      (is (thrown? clojure.lang.ExceptionInfo (rk-apply/apply-import {} [(row 0 strobe :new)] {}))))
     (testing "a key already in use"
       (is (thrown? clojure.lang.ExceptionInfo
-                   (apply/apply-import {[:new 0] aligned-show} [(row 0 strobe :new)] {:new-key-fn keys-from}))))))
+                   (rk-apply/apply-import {[:new 0] aligned-show} [(row 0 strobe :new)] {:new-key-fn keys-from}))))))
 
 (deftest existing-tempo-kept-test
   (let [shows {:locked (assoc aligned-show :timeline/tempo-bpm 126.0)
                :free aligned-show}
-        out (apply/apply-import shows [(row 0 strobe {:show-id :locked}) (row 1 ghosts {:show-id :free})] {})]
+        out (rk-apply/apply-import shows [(row 0 strobe {:show-id :locked}) (row 1 ghosts {:show-id :free})] {})]
     (is (= 126.0 (get-in out [:shows :locked :timeline/tempo-bpm])) "never overwritten")
     (is (= 128.0 (get-in out [:shows :free :timeline/tempo-bpm])) "set when unset")
-    (is (= {:show-bpm 126.0 :track-bpm 128.0} (apply/tempo-difference (:locked shows) strobe)))
-    (is (nil? (apply/tempo-difference (get-in out [:shows :free]) ghosts)))
-    (is (nil? (apply/tempo-difference (:free shows) strobe)) "no locked tempo, no difference")
+    (is (= {:show-bpm 126.0 :track-bpm 128.0} (rk-apply/tempo-difference (:locked shows) strobe)))
+    (is (nil? (rk-apply/tempo-difference (get-in out [:shows :free]) ghosts)))
+    (is (nil? (rk-apply/tempo-difference (:free shows) strobe)) "no locked tempo, no difference")
     (testing "a track with no BPM leaves the tempo unset"
-      (is (nil? (get-in (apply/apply-import {:free aligned-show} [(row 0 (dissoc ghosts :bpm) {:show-id :free})] {})
+      (is (nil? (get-in (rk-apply/apply-import {:free aligned-show} [(row 0 (dissoc ghosts :bpm) {:show-id :free})] {})
                         [:shows :free :timeline/tempo-bpm]))))))
 
 (deftest track-bpm-is-a-tempo-a-show-can-lock-to-test
   (testing "finite, and clamped as :set-tempo clamps"
-    (is (= 128.0 (apply/track-bpm {:bpm 128.0})))
-    (is (= 128.0 (apply/track-bpm {:bpm 128})))
-    (is (= 999.0 (apply/track-bpm {:bpm 5000.0})))
-    (is (= 20.0 (apply/track-bpm {:bpm 10.0}))))
+    (is (= 128.0 (rk-apply/track-bpm {:bpm 128.0})))
+    (is (= 128.0 (rk-apply/track-bpm {:bpm 128})))
+    (is (= 999.0 (rk-apply/track-bpm {:bpm 5000.0})))
+    (is (= 20.0 (rk-apply/track-bpm {:bpm 10.0}))))
   (testing "none: NaN, an infinity, not positive, not a number"
     (doseq [b [##Inf ##-Inf ##NaN 0 -5.0 "128" nil]]
-      (is (nil? (apply/track-bpm {:bpm b})) (pr-str b))))
+      (is (nil? (rk-apply/track-bpm {:bpm b})) (pr-str b))))
   (testing "an import of a track whose BPM is infinite: no tempo, and no length from it"
     (let [infinite (assoc strobe :bpm ##Inf)
-          created (get-in (apply/apply-import {} [(row 0 infinite :new)] {:new-key-fn keys-from}) [:shows [:new 0]])
-          updated (get-in (apply/apply-import {:free aligned-show} [(row 0 infinite {:show-id :free})] {})
+          created (get-in (rk-apply/apply-import {} [(row 0 infinite :new)] {:new-key-fn keys-from}) [:shows [:new 0]])
+          updated (get-in (rk-apply/apply-import {:free aligned-show} [(row 0 infinite {:show-id :free})] {})
                           [:shows :free])]
       (is (not-any? #(contains? created %) [:timeline/tempo-bpm :timeline/length]))
       (is (not (contains? updated :timeline/tempo-bpm)))
-      (is (nil? (apply/tempo-difference (assoc aligned-show :timeline/tempo-bpm 126.0) infinite))))))
+      (is (nil? (rk-apply/tempo-difference (assoc aligned-show :timeline/tempo-bpm 126.0) infinite))))))
 
 (deftest anchor-for-hand-aligned-show-test
   (testing "Q-3: tc-start minus its whole hour"
-    (let [out (apply/apply-import {:s aligned-show} [(row 0 strobe {:show-id :s})] {})]
+    (let [out (rk-apply/apply-import {:s aligned-show} [(row 0 strobe {:show-id :s})] {})]
       (is (= 120.0 (get-in out [:shows :s :show/anchor-ms])))
       (is (= 3600.12 (get-in out [:shows :s :timeline/tc-start])) "tc-start untouched without a scheme")))
   (testing "the order: own anchor, tc-start, first downbeat, 0"
-    (is (= 250.0 (apply/anchor-ms {:show/anchor-ms 250.0 :timeline/tc-start 7200.5} strobe)))
-    (is (= 500.0 (apply/anchor-ms {:timeline/tc-start 7200.5} strobe)))
-    (is (= 0.0 (apply/anchor-ms {:timeline/tc-start 7200.0} strobe)))
-    (is (= 120.0 (apply/anchor-ms {} strobe)))
-    (is (= 120.0 (apply/anchor-ms nil strobe)))
-    (is (= 0.0 (apply/anchor-ms {} (dissoc strobe :first-beat-ms))))))
+    (is (= 250.0 (rk-apply/anchor-ms {:show/anchor-ms 250.0 :timeline/tc-start 7200.5} strobe)))
+    (is (= 500.0 (rk-apply/anchor-ms {:timeline/tc-start 7200.5} strobe)))
+    (is (= 0.0 (rk-apply/anchor-ms {:timeline/tc-start 7200.0} strobe)))
+    (is (= 120.0 (rk-apply/anchor-ms {} strobe)))
+    (is (= 120.0 (rk-apply/anchor-ms nil strobe)))
+    (is (= 0.0 (rk-apply/anchor-ms {} (dissoc strobe :first-beat-ms))))))
 
 (deftest apply-with-timecode-test
   (let [radio (assoc strobe :title "Strobe (Radio Edit)" :duration-ms 214000 :isrc "OTHER" :signature "b00")
@@ -132,8 +132,8 @@
               (row 2 radio nil {:status :suggested :show-id :s :by :name})
               (row 3 radio {:show-id :old})
               (row 4 radio :skip)]
-        out (apply/apply-import shows rows {:new-key-fn keys-from
-                                            :timecode {:scheme :hour-per-track :fps 25}})
+        out (rk-apply/apply-import shows rows {:new-key-fn keys-from
+                                               :timecode {:scheme :hour-per-track :fps 25}})
         old (get-in out [:shows :old])
         made (get-in out [:shows [:new 0]])]
     (is (= {:matched 1 :created 1 :skipped 3} (:counts out)) "a show chosen twice is applied once")
@@ -152,16 +152,16 @@
     (is (= aligned-show (get-in out [:shows :s])) "an unchosen show is untouched")
     (testing "a refused row's show keeps its timecode"
       (let [long-show (assoc aligned-show :timeline/tempo-bpm 120.0 :timeline/length (* 2 3900.0))
-            out (apply/apply-import {:a long-show :b aligned-show}
-                                    [(row 0 strobe {:show-id :a}) (row 1 ghosts {:show-id :b})]
-                                    {:timecode {:scheme :hour-per-track :fps 30}})]
+            out (rk-apply/apply-import {:a long-show :b aligned-show}
+                                       [(row 0 strobe {:show-id :a}) (row 1 ghosts {:show-id :b})]
+                                       {:timecode {:scheme :hour-per-track :fps 30}})]
         (is (= [0] (mapv :index (get-in out [:timecode :refused]))))
         (is (= 3600.12 (get-in out [:shows :a :timeline/tc-start])))
         (is (nil? (get-in out [:shows :a :timeline/chase])))
         (is (< (Math/abs (- 7200.12 (get-in out [:shows :b :timeline/tc-start]))) 1e-9)
             "b keeps its hand alignment (anchor 120 ms, not the 40 ms downbeat)")))
     (testing ":none leaves timecode alone"
-      (let [out (apply/apply-import shows [(row 0 strobe {:show-id :s})] {:timecode {:scheme :none}})]
+      (let [out (rk-apply/apply-import shows [(row 0 strobe {:show-id :s})] {:timecode {:scheme :none}})]
         (is (= 3600.12 (get-in out [:shows :s :timeline/tc-start])))
         (is (not (contains? (get-in out [:shows :s]) :timeline/chase)))))))
 
@@ -172,7 +172,7 @@
               (row 1 ghosts :new)
               (row 2 (dissoc ghosts :bpm) {:show-id :free})
               (row 3 strobe :skip)]
-        out (apply/apply-import shows rows {:new-key-fn keys-from :timecode {:scheme :djlink}})]
+        out (rk-apply/apply-import shows rows {:new-key-fn keys-from :timecode {:scheme :djlink}})]
     (testing "RK-8: the chosen shows with a track and a BPM follow the CDJs"
       (is (= :djlink (get-in out [:shows :s :timeline/chase])))
       (is (= :djlink (get-in out [:shows [:new 0] :timeline/chase])))
@@ -183,14 +183,14 @@
     (is (= [:s [:new 0]] (get-in out [:timecode :followers])))
     (is (= {} (get-in out [:timecode :assignments]))))
   (testing "a show with no track can't follow: follow-djlink on its own"
-    (is (= {:followers [] :refused [{:index 0 :reason apply/needs-track}]}
-           (apply/follow-djlink [(row 0 strobe {:show-id :s})] {:s (assoc aligned-show :timeline/tempo-bpm 120.0)})))))
+    (is (= {:followers [] :refused [{:index 0 :reason rk-apply/needs-track}]}
+           (rk-apply/follow-djlink [(row 0 strobe {:show-id :s})] {:s (assoc aligned-show :timeline/tempo-bpm 120.0)})))))
 
 (deftest anchor-skips-numbers-that-are-not-finite-test
   (testing "a bad anchor or tc-start from a show file falls to the next rule"
-    (is (= 500.0 (apply/anchor-ms {:show/anchor-ms ##NaN :timeline/tc-start 7200.5} strobe)))
-    (is (= 120.0 (apply/anchor-ms {:timeline/tc-start ##Inf} strobe)))
-    (is (= 120.0 (apply/anchor-ms {:timeline/tc-start ##NaN} strobe))))
+    (is (= 500.0 (rk-apply/anchor-ms {:show/anchor-ms ##NaN :timeline/tc-start 7200.5} strobe)))
+    (is (= 120.0 (rk-apply/anchor-ms {:timeline/tc-start ##Inf} strobe)))
+    (is (= 120.0 (rk-apply/anchor-ms {:timeline/tc-start ##NaN} strobe))))
   (testing "a bad first downbeat from the track counts as none"
-    (is (= 0.0 (apply/anchor-ms {} (assoc strobe :first-beat-ms ##NaN))))
-    (is (= 0.0 (apply/anchor-ms {} (assoc strobe :first-beat-ms ##-Inf))))))
+    (is (= 0.0 (rk-apply/anchor-ms {} (assoc strobe :first-beat-ms ##NaN))))
+    (is (= 0.0 (rk-apply/anchor-ms {} (assoc strobe :first-beat-ms ##-Inf))))))

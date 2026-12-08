@@ -27,7 +27,7 @@
    stuck key (vibes.watchdog)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
-            [laser-show.events.handlers.input :as input]
+            [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
             [laser-show.vibes.engine :as engine]
@@ -161,13 +161,13 @@
 
 (defn- handle-learn-all
   [event]
-  (input/start event {:owner :learn-all :capture :press
-                      :target-action {:type :vibe :role (first library/roles)}
-                      :wizard {:queue (vec library/roles) :done []}}))
+  (input-handlers/start event {:owner :learn-all :capture :press
+                               :target-action {:type :vibe :role (first library/roles)}
+                               :wizard {:queue (vec library/roles) :done []}}))
 
 (defn- handle-wizard-cancel
   [event]
-  (input/cancel event))
+  (input-handlers/cancel event))
 
 (def ^:private look-roles
   #{:flash :vibe})

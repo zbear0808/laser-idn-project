@@ -2,7 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
-            [laser-show.idn.frame-rules :as rules]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.test-support.walk :as walk]))
 
 (defn- d [x y] [x y 0.0 0.0 0.0])
@@ -259,7 +259,7 @@
 (deftest sanitize-changes-nothing-but-a-dark-start-test
   (check-zones!
    (fn [s frame out]
-     (let [sanitized (rules/sanitize-frame out)]
+     (let [sanitized (frame-rules/sanitize-frame out)]
        (is (or (= out sanitized)
                (and (seq out) (= (into [(d ((first out) 0) ((first out) 1))] out) sanitized))
                (and (= 1 (count out)) (= [(first out) (first out)] sanitized)))

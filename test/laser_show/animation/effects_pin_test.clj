@@ -32,10 +32,10 @@
             [laser-show.animation.effects.zone]
             [laser-show.animation.interpolation :as interp]
             [laser-show.animation.modulation :as mod]
-            [laser-show.animation.modulator-evaluators :as me]
+            [laser-show.animation.modulator-evaluators :as mod-eval]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]
-            [laser-show.backend.output-errors :as oe]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.util :as u])
   (:import [java.util SplittableRandom]))
 
@@ -108,7 +108,7 @@
 (defn- p2-apply
   [effect-instance frame ctx]
   (let [failures (volatile! 0)
-        out (with-redefs [oe/report! (fn [_ _] (vswap! failures inc))]
+        out (with-redefs [output-errors/report! (fn [_ _] (vswap! failures inc))]
               (effects/apply-effect-chain frame {:effects [effect-instance]} ctx))]
     [out @failures]))
 
@@ -435,14 +435,14 @@
             [what old new]
             (concat
              (for [cfg [{:min 0.0 :max 1.0} {:min -1.0 :max 3.0 :wrap? true}]]
-               [[:point-index cfg] (p2-compile-point-index-as-before cfg pc) (me/compile-point-index cfg pc)])
+               [[:point-index cfg] (p2-compile-point-index-as-before cfg pc) (mod-eval/compile-point-index cfg pc)])
              (for [driver [:point-index :pos-x :pos-y :radial :nonesuch]
                    normalize? [true false]
                    kfs [keyframes [] (take 1 keyframes)]
                    :let [cfg {:param-key :a :keyframe-mod {:driver driver :normalize? normalize? :keyframes kfs}}]]
                [[:keyframes driver normalize? (count kfs)]
                 (p2-compile-unified-keyframe-param-as-before cfg pc)
-                (me/compile-unified-keyframe-param cfg pc)]))
+                (mod-eval/compile-unified-keyframe-param cfg pc)]))
             [x y idx] points
             :when (not= (p2-call old x y idx) (p2-call new x y idx))]
       (swap! bad conj [what pc x y idx]))

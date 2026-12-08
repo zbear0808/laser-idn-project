@@ -18,7 +18,7 @@
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.drag-drop-cell :as drag-drop-cell]
+            [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event Event]
            [javafx.scene Node]
@@ -511,7 +511,7 @@
 
 (defn- e-start-list-drag!
   [^Node row]
-  (with-redefs-fn {#'drag-drop-cell/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
+  (with-redefs-fn {#'dd/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
     #(ui/fire-drag-detected! row)))
 
 (deftest ^:os-specific a-list-drag-whose-content-is-hidden-drops-in-its-own-list-test
@@ -524,7 +524,7 @@
     (let [rows (effect-rows)
           row (rows "Rotation")
           scene (ui/on-fx-thread #(.getScene ^Node row))
-          kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::drag-drop-cell/active-drag)))
+          kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::dd/active-drag)))
           marked? #(ui/on-fx-thread (fn [] (.contains (.getStyleClass ^Node row) "chain-item-dragging")))]
       (e-start-list-drag! row)
       (ui/wait-for! #(= #{(:id c)} (set (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids]))))

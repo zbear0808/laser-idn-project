@@ -15,8 +15,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.events.helpers :as h]
             [laser-show.events.handlers.grid :as grid]
-            [laser-show.events.handlers.effects :as effects]
-            [laser-show.events.handlers.history :as history]
+            [laser-show.events.handlers.effects :as effects-handlers]
+            [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]))
 
 (def ^:private confirm-path [:ui :dialogs :unsaved-confirm])
@@ -322,12 +322,12 @@
 (defn- handle-edit-undo
   [event]
   (log/debug "Edit > Undo")
-  (history/handle-undo event))
+  (history-handlers/handle-undo event))
 
 (defn- handle-edit-redo
   [event]
   (log/debug "Edit > Redo")
-  (history/handle-redo event))
+  (history-handlers/handle-redo event))
 
 (defn- handle-edit-copy
   [{:keys [state time]}]
@@ -342,7 +342,7 @@
         (log/debug "Edit > Copy: delegating to" active-tab "handler" {:col col :row row})
         (case active-tab
           :grid (grid/handle {:event/type :grid/copy-cell :col col :row row :state state :time time})
-          :effects (effects/handle {:event/type :effects/copy-cell :col col :row row :state state :time time})
+          :effects (effects-handlers/handle {:event/type :effects/copy-cell :col col :row row :state state :time time})
           {:state state}))
       (do
         (log/debug "Edit > Copy: No cell selected")
@@ -360,7 +360,7 @@
         (log/debug "Edit > Paste: delegating to" active-tab "handler" {:col col :row row})
         (case active-tab
           :grid (grid/handle {:event/type :grid/paste-cell :col col :row row :state state :time time})
-          :effects (effects/handle {:event/type :effects/paste-cell :col col :row row :state state :time time})
+          :effects (effects-handlers/handle {:event/type :effects/paste-cell :col col :row row :state state :time time})
           {:state state}))
       (do
         (log/debug "Edit > Paste: No cell selected")
@@ -378,7 +378,7 @@
         (log/debug "Edit > Clear Cell: delegating to" active-tab "handler" {:col col :row row})
         (case active-tab
           :grid (grid/handle {:event/type :grid/clear-cell :col col :row row :state state})
-          :effects (effects/handle {:event/type :effects/clear-cell :col col :row row :state state})
+          :effects (effects-handlers/handle {:event/type :effects/clear-cell :col col :row row :state state})
           {:state state}))
       (do
         (log/debug "Edit > Clear Cell: No cell selected")

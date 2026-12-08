@@ -10,7 +10,7 @@
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.common.util :as u]
-            [laser-show.events.handlers.step-grid :as step-grid]))
+            [laser-show.events.handlers.step-grid :as step-grid-handlers]))
 
 (defn- handle-ui-set-active-tab
   [{:keys [tab-id state]}]
@@ -46,7 +46,7 @@
   (let [review (when (= :confirm dialog-id) (get-in state [:ui :dialogs :confirm :safety-review :id]))]
     {:state (cond
               (= :add-projector-manual dialog-id) (assoc-in state [:ui :dialogs dialog-id] {:open? false})
-              (= :step-grid-editor dialog-id) (step-grid/close-editor state editor-id)
+              (= :step-grid-editor dialog-id) (step-grid-handlers/close-editor state editor-id)
               (and (= :confirm dialog-id) (or (some? review-id) (some? review)))
               (if (and (some? review-id) (= review-id review))
                 (assoc-in state [:ui :dialogs :confirm] {:open? false})

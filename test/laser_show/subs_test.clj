@@ -12,7 +12,7 @@
    [laser-show.animation.effects.points]
    [laser-show.animation.effects.shape]
    [laser-show.animation.effects.zone]
-   [laser-show.animation.modulator-registry :as modulator-registry]
+   [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.registries :as registries]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.output.driver]
@@ -2798,7 +2798,7 @@
         (effects/register-effect! scale)))))
 
 (deftest tap-reactions-follow-published-modulators-test
-  (let [envelope (modulator-registry/get-modulator :envelope)
+  (let [envelope (reg/get-modulator :envelope)
         default-source (fn [source] (update envelope :params (fn [ps] (mapv #(cond-> % (= :source (:key %)) (assoc :default source)) ps))))
         s (-> groove
               (assoc-in [:chains :effect-chains [7 3]]
@@ -2818,7 +2818,7 @@
     (is (= "Vibes" (:badge before)) "HIT moves effects: no error")
     (try
       (testing "the default source re-registered as ACCENT: Perform's pads, the Vibes tab's reactions and its lint follow, once published"
-        (modulator-registry/register-modulator! (default-source :accent))
+        (reg/register-modulator! (default-source :accent))
         (let [ctx' (published ctx)
               {:keys [pads edited badge lint]} (shown ctx')]
           (is (= {:hit [] :accent ["Swell"]} pads))
@@ -2826,12 +2826,12 @@
           (is (= "Vibes ⚠ 1" badge) "HIT does nothing now")
           (is (= (library/lint (in-state ctx')) lint))))
       (testing "its category re-registered as a wave's, which follows no press: no reaction at all"
-        (modulator-registry/register-modulator! (assoc envelope :category :wave))
+        (reg/register-modulator! (assoc envelope :category :wave))
         (let [{:keys [pads edited]} (shown (published ctx))]
           (is (= {:hit [] :accent []} pads))
           (is (= {} edited))))
       (finally
-        (modulator-registry/register-modulator! envelope)))
+        (reg/register-modulator! envelope)))
     (is (= before (shown (published ctx))) "put back, and published: as before")))
 
 (deftest show-list-rows-test

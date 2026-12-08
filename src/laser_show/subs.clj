@@ -28,7 +28,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
-            [laser-show.state.clipboard :as clipboard-rules]
+            [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
@@ -96,7 +96,7 @@
    and says when it finds nothing (keyboard plan D13 B)."
   [context target]
   (let [clip (fx/sub-ctx context clipboard)]
-    (or (nil? clip) (clipboard-rules/accepts? clip target))))
+    (or (nil? clip) (clipboard/accepts? clip target))))
 
 (defn notice
   "The status bar's notice, {:id :text :level}, or nil."

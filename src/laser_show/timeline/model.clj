@@ -30,7 +30,7 @@
    Pure: used by event handlers, views, frame-service and persistence.
    Must not require views, events or state."
   (:require [clojure.string]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -923,9 +923,9 @@
 
 (defn- bare
   [x]
-  (walk/postwalk #(if (map? %) (dissoc % :id) %)
-                 (dissoc x :take-id :take/source :timeline/start :timeline/duration :timeline/offset
-                         :collapsed? :muted?)))
+  (cwalk/postwalk #(if (map? %) (dissoc % :id) %)
+                  (dissoc x :take-id :take/source :timeline/start :timeline/duration :timeline/offset
+                          :collapsed? :muted?)))
 
 (defn- close? [a b]
   (< (Math/abs (- (double (or a 0.0)) (double (or b 0.0)))) 1e-9))

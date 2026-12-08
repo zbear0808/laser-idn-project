@@ -34,7 +34,7 @@
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.state.core :as state]
-   [laser-show.views.components.drag-drop-cell :as drag-drop-cell])
+   [laser-show.views.components.drag-drop-cell :as dd])
   (:import
    [javafx.scene Node]
    [javafx.scene.input ClipboardContent DragEvent MouseEvent TransferMode]))
@@ -50,15 +50,15 @@
   "What a list drag of item-id in list component-id puts on its dragboard,
    under the app's private format, not text another app could take."
   ^ClipboardContent [component-id item-id]
-  (drag-drop-cell/drag-content drag-type (payload component-id item-id)))
+  (dd/drag-content drag-type (payload component-id item-id)))
 
 (defn- list-drag?
   [^DragEvent e]
-  (drag-drop-cell/has-payload? (.getDragboard e) drag-type))
+  (dd/has-payload? (.getDragboard e) drag-type))
 
 (defn- own-dragging
   [^DragEvent e component-id ui-state]
-  (let [{from :component-id} (drag-drop-cell/read-payload e drag-type #(contains? % :component-id))
+  (let [{from :component-id} (dd/read-payload e drag-type #(contains? % :component-id))
         dragging-ids (:dragging-ids ui-state)]
     (when (and (some? from) (= component-id from) (seq dragging-ids))
       dragging-ids)))
@@ -126,7 +126,7 @@
    
    When drag starts:
    1. Starts it with its list and item in the app's format
-      (drag-drop-cell/start-drag!, which keeps it on the scene for a
+      (dd/start-drag!, which keeps it on the scene for a
       platform that hides the content until the drop)
    2. Dispatches :list/start-drag event, in the list at (address)
    3. Adds 'chain-item-dragging' CSS class
@@ -142,8 +142,8 @@
                         (on-fx-event
                          (fn [^MouseEvent event]
                            (when-let [{:keys [component-id items-path]} (address)]
-                             (when (drag-drop-cell/start-drag! node drag-type (payload component-id item-id)
-                                                               [TransferMode/MOVE])
+                             (when (dd/start-drag! node drag-type (payload component-id item-id)
+                                                   [TransferMode/MOVE])
                                (reset! dragging-in component-id)
                                (start-drag! component-id item-id items-path)
                                (.add (.getStyleClass node) "chain-item-dragging"))
@@ -151,7 +151,7 @@
     (.setOnDragDone node
                     (on-fx-event
                      (fn [^DragEvent event]
-                       (drag-drop-cell/end-drag! node)
+                       (dd/end-drag! node)
                        (.remove (.getStyleClass node) "chain-item-dragging")
                        (when-let [old-target @current-drop-target-node]
                          (clear-drop-indicator-classes! old-target))

@@ -15,7 +15,7 @@
    Everything else here is a re-export: the behaviour is the namespaces'
    behind it. Nothing here reaches app state or events (01 §1.4 C-6)."
   (:require [clojure.string :as str]
-            [clojure.tools.logging :as tlog]
+            [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
             [laser-show.animation.types :as t]
             [laser-show.idn.stream :as stream]
@@ -97,7 +97,7 @@
    (when-not (some #{level} log-levels)
      (throw (IllegalArgumentException.
              (str "Unknown log level " (pr-str level) "; use one of " (str/join " " log-levels)))))
-   (let [logger (tlog-impl/get-logger tlog/*logger-factory* (str logger-name))]
+   (let [logger (tlog-impl/get-logger log/*logger-factory* (str logger-name))]
      (when (tlog-impl/enabled? logger level)
-       (tlog/log* logger level (when (instance? Throwable throwable) throwable) (str message))))
+       (log/log* logger level (when (instance? Throwable throwable) throwable) (str message))))
    nil))

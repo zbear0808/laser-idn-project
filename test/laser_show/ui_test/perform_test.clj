@@ -18,7 +18,7 @@
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
@@ -238,23 +238,23 @@
     (ui/assert-text! "#vibe-learn-prompt" "Press the key for HIT")
     (is (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-learning"))
     (is (empty? (rt :held)) "the menu pressed nothing")
-    (input-router/dispatch! (note :note-on 36))
+    (router/dispatch! (note :note-on 36))
     (ui/wait-for! #(= {:type :vibe :role :hit} (get-in (app-state) [:config :input :trigger-map note-key])))
     (ui/assert-text! "#vibe-pad-hit-keys" "MIDI Ch 1 Note 36")
     (ui/wait-for! #(not (ui/visible? "#vibe-pad-hit-badge")))
     (is (not (ui/visible? "#vibe-learn-prompt")))
-    (input-router/dispatch! (note :note-off 36))))
+    (router/dispatch! (note :note-off 36))))
 
 (deftest a-learned-note-plays-through-the-mapper-test
   (let [robot (ui/robot)]
     (bind! 36 :hit)
     (open-perform! robot)
     (ui/assert-text! "#vibe-pad-hit-keys" "MIDI Ch 1 Note 36")
-    (input-router/dispatch! (note :note-on 36))
+    (router/dispatch! (note :note-on 36))
     (ui/wait-for! #(= :input (rt :held :hit :src)))
     (is (some? (intent (rt :voices :hit :cell))))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held"))
-    (input-router/dispatch! (note :note-off 36))
+    (router/dispatch! (note :note-off 36))
     (ui/wait-for! #(nil? (rt :held :hit)))
     (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))))
 
@@ -274,7 +274,7 @@
     (open-perform! robot)
     (notify-focus! true)
     (ui/press-node! robot "#vibe-pad-hit")
-    (input-router/dispatch! (note :note-on 37))
+    (router/dispatch! (note :note-on 37))
     (ui/wait-for! #(and (= :pad (rt :held :hit :src)) (= :input (rt :held :accent :src))))
     (notify-focus! false)
     (is (false? (.isFocused (main-stage))))
@@ -283,13 +283,13 @@
     (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
     (is (ui/has-style-class? "#vibe-pad-accent" "vibe-pad-held"))
     (testing "the mouse's late release doesn't let go of a key's hold"
-      (input-router/dispatch! (note :note-on 36))
+      (router/dispatch! (note :note-on 36))
       (ui/wait-for! #(= :input (rt :held :hit :src)))
       (ui/release-node! robot "#vibe-pad-hit")
       (is (events/flush!))
       (is (= :input (rt :held :hit :src))))
-    (input-router/dispatch! (note :note-off 36))
-    (input-router/dispatch! (note :note-off 37))
+    (router/dispatch! (note :note-off 36))
+    (router/dispatch! (note :note-off 37))
     (ui/wait-for! #(empty? (rt :held)))))
 
 (defn- vibe-runtime! [m]
@@ -437,7 +437,7 @@
         tick! (meter-ticks)
         controls {:slider-1 1 :slider-2 2}
         fader! (fn [slot v]
-                 (input-router/dispatch! (input-events/control-change :midi 0 (controls slot) v))
+                 (router/dispatch! (input-events/control-change :midi 0 (controls slot) v))
                  (tick!))]
     (try
       (store/clear-continuous-values!)
@@ -476,7 +476,7 @@
       (store/clear-continuous-values!)
       (events/write-state! assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})
       (open-perform! robot)
-      (input-router/dispatch! (input-events/control-change :midi 0 7 0.3))
+      (router/dispatch! (input-events/control-change :midi 0 7 0.3))
       (tick!)
       (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 30 %")
       (testing "Cleared: the meter says – (the Master is at its default), though the control keeps its value"
@@ -719,7 +719,7 @@
                    (update :items (fn [items] (mapv #(cond-> % (= :a1 (:id %)) (assoc :points [[0.0 0.75]])) items)))
                    model/normalize-timeline-cue)
           fader! (fn [v]
-                   (input-router/dispatch! (input-events/control-change :midi 0 1 v))
+                   (router/dispatch! (input-events/control-change :midi 0 1 v))
                    (tick!))]
       (try
         (store/clear-continuous-values!)
