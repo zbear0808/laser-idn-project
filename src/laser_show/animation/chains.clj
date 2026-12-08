@@ -45,13 +45,6 @@
                     0))
                 items))))
 
-(defn can-add-group-at-path?
-  "Check if a new group can be added at the given path without exceeding max depth.
-   Path is a vector like [1 :items 0] where :items segments indicate group nesting."
-  [_chain path]
-  (let [current-depth (count (filter #(= :items %) path))]
-    (< current-depth max-nesting-depth)))
-
 (defn- conj-leaves!
   [acc items]
   (reduce (fn [acc item]

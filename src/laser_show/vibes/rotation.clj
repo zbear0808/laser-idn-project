@@ -15,13 +15,6 @@
 
 (def ^:private defaults (get-in library/empty-library [:settings :rotation]))
 
-(defn settings
-  "The rotation settings ([:config :vibes :settings :rotation], saved):
-   :mode (:auto or :off), :seconds a vibe plays before it is armed and the
-   :pause-beats of a phrase gap; a key the project lacks as its default."
-  [state]
-  (merge defaults (get-in state [:config :vibes :settings :rotation])))
-
 (defn auto?
   "Is auto-advance on: the Perform tab's switch ([:vibe-runtime :auto?])
    once it has been used, else the saved :mode."
