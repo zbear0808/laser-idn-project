@@ -23,6 +23,9 @@
 (def ^:private ctx
   {:accumulated-beats 4.0 :effective-beats 4.0 :phase-offset 0.0 :accumulated-ms 2000.0 :time-ms 2000.0 :bpm 120.0})
 
+(defn- zone-reaction? [t]
+  (boolean (some #(= :zone-pattern (:effect-id %)) (:effects t))))
+
 (defn- press [source beats]
   {source {:count 1 :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}})
 
@@ -85,7 +88,7 @@
             (the point effects here; the zone reactions move frames between places: zone-reactions-at-rest-test)"
     (let [plain (render nil)]
       (doseq [{:keys [kind into] :as template} reactions/templates
-              :when (and (not= :flash-fx into) (not (reactions/zone-reaction? template)))
+              :when (and (not= :flash-fx into) (not (zone-reaction? template)))
               :let [r (render (reactions/reaction-cell kind nil))]]
         (if (= :pump kind)
           (is (< (max-diff (scaled plain 0.35 :rgb? true) r) 1e-9) "Pump: 35 % between hits, by design")
@@ -296,7 +299,7 @@
             :let [t (reactions/template kind)
                   [fx & more] (:effects t)]]
       (testing (name kind)
-        (is (reactions/zone-reaction? t))
+        (is (zone-reaction? t))
         (is (= [role menu cell-name] ((juxt :role :menu :name) t)))
         (is (nil? more) "one effect")
         (is (= :zone-pattern (:effect-id fx)))
@@ -307,7 +310,7 @@
   (testing "their places (§12.3): Every laser for the moves, zones for the trades"
     (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b]
             :zone-chase [:lane/lasers]}
-           (into {} (for [t reactions/templates :when (reactions/zone-reaction? t)]
+           (into {} (for [t reactions/templates :when (zone-reaction? t)]
                       [(:kind t) (get-in t [:effects 0 :params :zones])]))))
     (is (= :clock (get-in (reactions/template :zone-chase) [:effects 0 :params :step-on])) "the chase runs on the beat")
     (is (= :flash-fx (:into (reactions/template :zone-chase))) "only on while FLASH is held")
@@ -317,7 +320,7 @@
            (get-in (reactions/reaction-cell :zone-hop "Groove" [:auto.laser/p1 :auto.laser/p3]) [:items 0 :params :zones])))
     (is (= (reactions/reaction-cell :punch-size "Groove") (reactions/reaction-cell :punch-size "Groove" [:zone/a]))
         "a point effect has no places"))
-  (is (= [:zone-hop :zone-swap :zone-shift :zone-chase] (mapv :kind (filter reactions/zone-reaction? reactions/templates)))
+  (is (= [:zone-hop :zone-swap :zone-shift :zone-chase] (mapv :kind (filter zone-reaction? reactions/templates)))
       "Phase 4's templates are point effects"))
 
 (deftest zone-reactions-at-rest-test

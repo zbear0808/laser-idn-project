@@ -17,30 +17,6 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
 
-(def sample-effect-1
-  {:effect-id :scale :params {:x-scale 1.5} :enabled? true})
-
-(def sample-effect-2
-  {:effect-id :rotate :params {:angle 45} :enabled? true})
-
-(def sample-group
-  {:type :group
-   :id "group-1"
-   :name "Test Group"
-   :collapsed? false
-   :enabled? true
-   :items [sample-effect-1 sample-effect-2]})
-
-(deftest effect?-test
-  (testing "identifies effects correctly"
-    (is (effects/effect? sample-effect-1))
-    (is (effects/effect? {:effect-id :scale}))
-    (is (effects/effect? {:type :effect :effect-id :scale})))
-
-  (testing "returns false for groups"
-    (is (not (effects/effect? sample-group)))
-    (is (not (effects/effect? {:type :group :items []})))))
-
 (defn make-test-frame
   "Create a test frame with points at specified x positions.
    All points start white (r=g=b=1.0)."
@@ -381,15 +357,14 @@
                            {:id :e4 :effect-id :test-shift-x :enabled? true :params {}}
                            {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]}
           timing-ctx {:time-ms 250 :bpm 120.0}
-          frame-ctx {:point-count (count frame) :timing-ctx timing-ctx}
           composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
                                     (fn [& _] (throw (ex-info "the single pass fell back" {})))}
                      #(effects/apply-effect-chain frame chain timing-ctx))
-          one-by-one (resolve 'laser-show.animation.effects/apply-effects-one-by-one)]
-      (is (some? one-by-one) "the per-effect fallback exists")
-      (when one-by-one
-        (is (= composed (one-by-one frame chain frame-ctx))
-            "applying the effects one at a time gives the same frame")))))
+          one-by-one (with-redefs-fn {#'effects/compose-pairs
+                                      (fn [& _] (throw (ex-info "the composed pass fails" {})))}
+                       #(effects/apply-effect-chain frame chain timing-ctx))]
+      (is (= composed one-by-one)
+          "applying the effects one at a time gives the same frame"))))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 

@@ -13,12 +13,9 @@
   (is (= [[0 8]] (takes/merge-spans [[0 8] [2 3]])) "inside")
   (let [spans [[0.0 4.0] [5.0 6.0]]]
     (is (identical? spans (takes/merge-spans spans)) "in normal form already: itself"))
-  (testing "intersect, subtract, overlaps?"
+  (testing "intersect, overlaps?"
     (is (= [[2.0 4.0] [5.0 6.0]] (takes/intersect [[0 4] [5 8]] [2 6])))
     (is (= [] (takes/intersect [[0 4]] [4 6])))
-    (is (= [[0.0 2.0] [6.0 8.0]] (takes/subtract [[0 8]] [2 6])))
-    (is (= [[0.0 4.0]] (takes/subtract [[0 4]] [4 6])))
-    (is (= [] (takes/subtract [[2 4]] [0 8])))
     (is (takes/overlaps? [[0 8]] [2 4]))
     (is (not (takes/overlaps? [[0 8]] [8 10])) "a point isn't a meeting")
     (is (not (takes/overlaps? [] [0 1])))))

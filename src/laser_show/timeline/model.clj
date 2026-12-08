@@ -124,13 +124,6 @@
         (comp (filter leaf-track?) (map :id))
         (tree-seq (fn [t] (and (map? t) (track-group? t))) #(:items % []) {:type :group :items tracks})))
 
-(defn parent-track
-  "The folder directly containing track-id, or nil for top-level/unknown tracks."
-  [tracks track-id]
-  (when-let [path (chains/find-path-by-id tracks track-id)]
-    (when (> (count path) 1)
-      (get-in (vec tracks) (vec (drop-last 2 path))))))
-
 (defn muted-track-ids
   "Ids of tracks with :muted? true, plus every descendant of a muted folder."
   [tracks]
@@ -148,32 +141,6 @@
   (into #{}
         (comp (drop 1) (map :id))
         (tree-seq track-group? #(:items % []) track)))
-
-(defn flatten-visible-tracks
-  "Takes a nested vector of tracks and returns a flat view of all tracks
-   that should be visible on the canvas: every top-level track, plus the
-   children of folders that aren't :collapsed?.
-   
-   Each row carries its effective :target (its folder's when it has none;
-   nil at the top: the cue's). A collapsed folder's row also has
-   :hidden-descendants, the ids of every track hidden under it."
-  [tracks]
-  (letfn [(flatten-level [level-tracks parent-target]
-            (mapcat (fn [track]
-                      (let [effective (or (targets/normalize-target (:target track)) parent-target)
-                            row (if (some? effective) (assoc track :target effective) (dissoc track :target))]
-                        (cond
-                          (not (track-group? track))
-                          [row]
-
-                          (:collapsed? track false)
-                          [(assoc row :hidden-descendants (descendant-ids track))]
-
-                          :else
-                          (into [row]
-                                (flatten-level (:items track []) effective)))))
-                    level-tracks))]
-    (vec (flatten-level tracks nil))))
 
 (def default-clip-length 4.0)
 
@@ -829,12 +796,6 @@
       (if (and ends? (not pass) (not= (double end') end))
         (trim-end moved end' nil)
         moved))))
-
-(defn quantize-items
-  "Every item of items quantized by opts {:grid beats :amount :starts? :ends?
-   :pass}; :automation items as they are."
-  [items opts]
-  (mapv #(quantize-item % opts) items))
 
 (defn- valid-pass? [{[s e :as span] :span}]
   (let [s (cue-timing/finite s) e (cue-timing/finite e)]
