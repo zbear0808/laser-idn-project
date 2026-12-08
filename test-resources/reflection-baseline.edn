@@ -9,7 +9,6 @@
  "laser_show/events/core.clj" 1
  "laser_show/events/handlers/menu.clj" 3
  "laser_show/input/link.clj" 1
- "laser_show/profiling/jfr_profiler.clj" 13
  "laser_show/state/rig_store.clj" 1
  "laser_show/state/serialization.clj" 5
  "laser_show/views/components/midi_settings.clj" 2

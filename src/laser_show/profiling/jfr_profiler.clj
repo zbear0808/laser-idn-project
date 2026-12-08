@@ -1,44 +1,25 @@
 (ns laser-show.profiling.jfr-profiler
-  "Java Flight Recorder integration for low-overhead continuous profiling.
-   
-   JFR provides near-zero overhead profiling (<1%) suitable for continuous
-   use during development and production. Key features:
-   
-   - Continuous recording with circular buffer (dump on demand)
-   - Real-time event streaming for spike detection
-   - A custom JFR event for frame timing (FrameGenerationEvent)
-   - Correlation with JVM events (GC, JIT, thread states)
-   
-   Quick Start:
-   ```clojure
-   (start-recording!)            ; Start continuous recording
-   (start-spike-detection! 5000) ; Alert when frame >5ms
-   ;; ... use app ...
-   (dump-recording!)             ; Save last 5 min to file
-   (stop-recording!)             ; Stop when done
-   ```
-   
-   Analysis:
-   - Open .jfr files in JDK Mission Control
-   - View timeline to see frame timing over time
-   - Correlate with GC pauses and JIT compilation events"
+  "Java Flight Recorder: the show clock's frame event, a REPL recording and
+   live spike detection.
+
+   - emit-frame-event!: the show clock emits a FrameGenerationEvent for
+     each tick's render (compile it once with clj -T:build compile-java).
+   - start-recording! and dump-recording!: a recording of the last 5
+     minutes, saved under ./profiling-results/jfr/. The :jfr alias's
+     JVM-wide recording is a separate one, for jcmd and Mission Control.
+   - start-spike-detection!: an alert when a frame takes longer than a
+     threshold; spike-auto-dump! saves the recording the moment one does.
+
+   Open .jfr files in JDK Mission Control."
   (:require [clojure.tools.logging :as log]
             [clojure.java.io :as io])
   (:import [jdk.jfr Configuration Recording]
            [jdk.jfr.consumer RecordingStream RecordedEvent]
            [java.time Duration]
-           [java.time.format DateTimeFormatter]
-           [java.time LocalDateTime]
            [java.nio.file Paths]
            [java.util.function Consumer]))
 
-(declare stop-recording!)
-(declare stop-spike-detection!)
-
 (def ^:private output-dir "./profiling-results/jfr")
-
-(def ^:private default-max-age "5m")
-(def ^:private default-max-size "100m")
 
 (defn- ensure-output-dir!
   []
@@ -49,339 +30,123 @@
 
 (defonce ^:private !recording (atom nil))
 (defonce ^:private !stream (atom nil))
-(defonce ^:private !spike-callback (atom nil))
-
-(defn- parse-size
-  [size-str]
-  (let [s (str size-str)
-        multiplier (case (last s)
-                     (\k \K) 1024
-                     (\m \M) (* 1024 1024)
-                     (\g \G) (* 1024 1024 1024)
-                     1)
-        num-str (if (Character/isDigit (last s))
-                  s
-                  (subs s 0 (dec (count s))))]
-    (* (Long/parseLong num-str) multiplier)))
-
-(defn- parse-duration
-  [duration-str]
-  (let [s (str duration-str)
-        unit (case (last s)
-               (\s \S) "S"
-               (\m \M) "M"
-               (\h \H) "H"
-               "S")
-        num-str (if (Character/isDigit (last s))
-                  s
-                  (subs s 0 (dec (count s))))]
-    (Duration/parse (str "PT" num-str unit))))
 
 (defn start-recording!
-  "Start a continuous JFR recording.
-   
-   The recording runs with low overhead and stores events in a circular
-   buffer that can be dumped on demand. Events older than max-age are
-   discarded automatically.
-   
-   Options:
-   - :max-age  - How long to keep events (default \"5m\", e.g., \"10m\", \"1h\")
-   - :max-size - Maximum recording size (default \"100m\", e.g., \"500m\", \"1g\")
-   - :settings - JFR settings: :default, :profile, or path to .jfc file
-                 :default = minimal overhead, :profile = more detail
-   
-   Returns: The Recording object
-   
-   Example:
-   ```clojure
-   (start-recording!)
-   (start-recording! {:max-age \"10m\" :settings :profile})
-   ```"
-  ([] (start-recording! {}))
-  ([{:keys [max-age max-size settings]
-     :or {max-age default-max-age 
-          max-size default-max-size 
-          settings :profile}}]
-   (when @!recording
-     (log/info "Stopping existing recording before starting new one")
-     (stop-recording!))
-   
-   (ensure-output-dir!)
-   
-   (try
-     (let [config (case settings
-                    :default (Configuration/getConfiguration "default")
-                    :profile (Configuration/getConfiguration "profile")
-                    (Configuration/create (Paths/get settings (into-array String []))))
-           recording (doto (Recording. config)
-                       (.setMaxAge (parse-duration max-age))
-                       (.setMaxSize (parse-size max-size))
-                       (.setName "laser-show-continuous")
-                       (.setToDisk true)
-                       (.start))]
-       (reset! !recording recording)
-       (log/info "JFR recording started" {:max-age max-age :max-size max-size :settings settings})
-       (println (format "🔴 JFR recording started (max-age: %s, max-size: %s, settings: %s)"
-                        max-age max-size settings))
-       recording)
-     (catch Exception e
-       (log/error "Failed to start JFR recording" e)
-       (println "❌ Failed to start JFR recording:" (.getMessage e))
-       nil))))
-
-(defn stop-recording!
-  "Stop the current JFR recording.
-   
-   Also stops spike detection if active.
-   
-   Example:
-   ```clojure
-   (stop-recording!)
-   ```"
+  "Start a JFR recording with the profile settings that keeps the last 5
+   minutes, at most 100 MB, in place of the one started before. Returns the
+   Recording, or nil when JFR refuses."
   []
-  (stop-spike-detection!)
-  (when-let [recording @!recording]
-    (try
-      (.stop recording)
-      (.close recording)
-      (reset! !recording nil)
-      (log/info "JFR recording stopped")
-      (println "⏹️  JFR recording stopped")
-      (catch Exception e
-        (log/error "Error stopping JFR recording" e)
-        (println "❌ Error stopping JFR recording:" (.getMessage e))))))
-
-(defn recording-active?
-  []
-  (boolean @!recording))
+  (when-let [^Recording old @!recording]
+    (.close old)
+    (reset! !recording nil))
+  (ensure-output-dir!)
+  (try
+    (let [recording (doto (Recording. (Configuration/getConfiguration "profile"))
+                      (.setMaxAge (Duration/ofMinutes 5))
+                      (.setMaxSize (* 100 1024 1024))
+                      (.setName "laser-show-continuous")
+                      (.setToDisk true)
+                      (.start))]
+      (reset! !recording recording)
+      (log/info "JFR recording started")
+      (println "🔴 JFR recording started (the last 5 minutes, at most 100 MB)")
+      recording)
+    (catch Exception e
+      (log/error "Failed to start JFR recording" e)
+      (println "❌ Failed to start JFR recording:" (.getMessage e))
+      nil)))
 
 (defn dump-recording!
-  "Dump the current recording to a file.
-   
-   The recording continues after dumping, so you can dump multiple times
-   to capture different time windows. Useful when you observe an issue
-   and want to save the events leading up to it.
-   
-   Parameters:
-   - filename: (optional) Output filename (default: timestamped .jfr file)
-   
-   Returns: Path to the saved file, or nil on error
-   
-   Example:
-   ```clojure
-   (dump-recording!)
-   (dump-recording! \"spike-investigation.jfr\")
-   ```"
-  ([] (dump-recording! nil))
-  ([filename]
-   (if-let [recording @!recording]
-     (try
-       (ensure-output-dir!)
-       (let [ts (LocalDateTime/now)
-             formatter (DateTimeFormatter/ofPattern "yyyyMMdd_HHmmss")
-             fname (or filename
-                       (format "%s-frame-profile.jfr" (.format ts formatter)))
-             full-path (str output-dir "/" fname)
-             path (Paths/get full-path (into-array String []))]
-         (.dump recording path)
-         (log/info "JFR recording dumped" {:path full-path})
-         (println (str "💾 Recording dumped to: " full-path))
-         full-path)
-       (catch Exception e
-         (log/error "Failed to dump JFR recording" e)
-         (println "❌ Failed to dump recording:" (.getMessage e))
-         nil))
-     (do
-       (println "⚠️  No active recording. Call (start-recording!) first.")
-       nil))))
+  "Save the recording start-recording! began as filename under
+   ./profiling-results/jfr/; it keeps recording. Returns the file's path, or
+   nil when there is no recording or the dump fails."
+  [filename]
+  (if-let [^Recording recording @!recording]
+    (try
+      (ensure-output-dir!)
+      (let [full-path (str output-dir "/" filename)]
+        (.dump recording (Paths/get full-path (into-array String [])))
+        (log/info "JFR recording dumped" {:path full-path})
+        (println (str "💾 Recording dumped to: " full-path))
+        full-path)
+      (catch Exception e
+        (log/error "Failed to dump JFR recording" e)
+        (println "❌ Failed to dump recording:" (.getMessage e))
+        nil))
+    (do
+      (println "⚠️  No active recording. Call (start-recording!) first.")
+      nil)))
+
+(defn stop-spike-detection!
+  "Stop the watch start-spike-detection! began, if one runs."
+  []
+  (when-let [^RecordingStream stream @!stream]
+    (try
+      (.close stream)
+      (catch Exception e
+        (log/debug "Error closing JFR stream" e)))
+    (reset! !stream nil)
+    (log/info "JFR spike detection stopped")
+    (println "👁️  Spike detection stopped")))
+
+(defn- print-spike [{:keys [total-time-us base-time-us effects-time-us effect-count point-count]}]
+  (println (format "⚠️  SPIKE: %d µs total (base: %d µs, effects: %d µs) [effects: %d, points: %d]"
+                   total-time-us base-time-us effects-time-us effect-count point-count)))
 
 (defn start-spike-detection!
-  "Start real-time monitoring for frame latency spikes.
-   
-   Uses JFR event streaming to detect when frame generation exceeds
-   the threshold. This is more efficient than polling and provides
-   immediate notification of performance issues.
-   
-   Parameters:
-   - threshold-us: Microseconds threshold for alerts (e.g., 5000 for 5ms)
-   - callback: (optional) Function called with event data when spike detected.
-               Receives map with :total-time-us, :base-time-us, :effects-time-us,
-               :effect-count, :point-count. Default prints alert to console.
-   
-   Example:
-   ```clojure
-   ;; Alert on frames >5ms (typical frame budget at 60 FPS is 16.7ms)
-   (start-spike-detection! 5000)
-   
-   ;; Custom callback for logging or other handling
-   (start-spike-detection! 5000 
-     (fn [{:keys [total-time-us effect-count]}]
-       (log/warn \"Frame spike:\" total-time-us \"us with\" effect-count \"effects\")))
-   ```"
+  "Watch the frame events live, in place of the watch started before, and
+   call callback with {:total-time-us :base-time-us :effects-time-us
+   :effect-count :point-count} for each frame longer than threshold-us
+   microseconds. With no callback, print each one."
   ([threshold-us]
-   (start-spike-detection! threshold-us nil))
+   (start-spike-detection! threshold-us print-spike))
   ([threshold-us callback]
-   (when @!stream
-     (stop-spike-detection!))
-   
-   (let [cb (or callback
-                (fn [{:keys [total-time-us base-time-us effects-time-us effect-count point-count]}]
-                  (println (format "⚠️  SPIKE: %d µs total (base: %d µs, effects: %d µs) [effects: %d, points: %d]"
-                                   total-time-us base-time-us effects-time-us effect-count point-count))))
-         threshold-long (long threshold-us)
+   (stop-spike-detection!)
+   (let [threshold-long (long threshold-us)
          event-consumer (reify Consumer
                           (accept [_ event]
                             (let [^RecordedEvent recorded-event event
                                   total (.getLong recorded-event "totalTimeUs")]
                               (when (> total threshold-long)
-                                (cb {:total-time-us total
-                                     :base-time-us (.getLong recorded-event "baseTimeUs")
-                                     :effects-time-us (.getLong recorded-event "effectsTimeUs")
-                                     :effect-count (.getInt recorded-event "effectCount")
-                                     :point-count (.getInt recorded-event "pointCount")})))))
+                                (callback {:total-time-us total
+                                           :base-time-us (.getLong recorded-event "baseTimeUs")
+                                           :effects-time-us (.getLong recorded-event "effectsTimeUs")
+                                           :effect-count (.getInt recorded-event "effectCount")
+                                           :point-count (.getInt recorded-event "pointCount")})))))
          stream (doto (RecordingStream.)
                   (.enable "laser_show.FrameGeneration")
                   (.onEvent "laser_show.FrameGeneration" event-consumer))]
-     
      (future
        (try
          (.start stream)
          (catch Exception e
            (when-not (instance? InterruptedException e)
              (log/error "JFR stream error" e)))))
-     
      (reset! !stream stream)
-     (reset! !spike-callback cb)
      (log/info "JFR spike detection started" {:threshold-us threshold-us})
      (println (format "👁️  Spike detection started (threshold: %d µs = %.2f ms)"
                       threshold-us (/ threshold-us 1000.0))))))
 
-(defn stop-spike-detection!
-  "Stop real-time spike detection.
-   
-   Example:
-   ```clojure
-   (stop-spike-detection!)
-   ```"
-  []
-  (when-let [stream @!stream]
-    (try
-      (.close stream)
-      (catch Exception e
-        (log/debug "Error closing JFR stream" e)))
-    (reset! !stream nil)
-    (reset! !spike-callback nil)
-    (log/info "JFR spike detection stopped")
-    (println "👁️  Spike detection stopped")))
-
-(defn spike-detection-active?
-  []
-  (boolean @!stream))
-
 (defn spike-auto-dump!
-  "Start spike detection that automatically dumps recording on spike.
-   
-   Useful for capturing the events leading up to a performance issue.
-   When a spike is detected, the current recording buffer is saved
-   automatically. A cooldown prevents excessive dumps.
-   
-   Parameters:
-   - threshold-us: Microseconds threshold for auto-dump (e.g., 10000 for 10ms)
-   - cooldown-sec: (optional) Minimum seconds between dumps (default 30)
-   
-   Example:
-   ```clojure
-   (start-recording!)          ; Must have recording active
-   (spike-auto-dump! 10000)    ; Dump on any frame >10ms
-   (spike-auto-dump! 5000 60)  ; Dump on >5ms, max once per minute
-   ```"
+  "Watch for frames longer than threshold-us microseconds, and save the
+   recording start-recording! began the moment one comes, at most once
+   each cooldown-sec seconds (30 with no cooldown-sec)."
   ([threshold-us]
    (spike-auto-dump! threshold-us 30))
   ([threshold-us cooldown-sec]
    (if-not @!recording
      (println "⚠️  No active recording. Call (start-recording!) first.")
      (let [last-dump (atom 0)
-           cooldown-ms (* cooldown-sec 1000)]
+           cooldown-ms (* (long cooldown-sec) 1000)]
        (start-spike-detection! threshold-us
-         (fn [{:keys [total-time-us effect-count point-count]}]
-           (let [now (System/currentTimeMillis)
-                 since-last (- now @last-dump)]
-             (when (> since-last cooldown-ms)
+         (fn [{:keys [total-time-us]}]
+           (let [now (System/currentTimeMillis)]
+             (when (> (- now (long @last-dump)) cooldown-ms)
                (reset! last-dump now)
                (println (format "⚠️  SPIKE: %d µs - Auto-dumping recording..." total-time-us))
                (dump-recording! (format "spike-%dus-%d.jfr" total-time-us now))))))
        (println (format "🤖 Auto-dump enabled (threshold: %d µs, cooldown: %d sec)"
                         threshold-us cooldown-sec))))))
-
-(defn status
-  "Get current JFR profiler status.
-   
-   Returns a map with:
-   - :recording-active? - Whether recording is running
-   - :spike-detection-active? - Whether spike detection is running
-   - :output-dir - Directory for JFR files
-   
-   Example:
-   ```clojure
-   (status)
-   ```"
-  []
-  {:recording-active? (recording-active?)
-   :spike-detection-active? (spike-detection-active?)
-   :output-dir output-dir})
-
-(defn print-status
-  "Print current JFR profiler status.
-   
-   Example:
-   ```clojure
-   (print-status)
-   ```"
-  []
-  (let [{:keys [recording-active? spike-detection-active? output-dir]} (status)]
-    (println "📊 JFR Profiler Status:")
-    (println (format "   Recording: %s" (if recording-active? "ACTIVE 🔴" "inactive")))
-    (println (format "   Spike Detection: %s" (if spike-detection-active? "ACTIVE 👁️" "inactive")))
-    (println (format "   Output Directory: %s" output-dir))))
-
-(defn list-recordings
-  "List all JFR recordings in the output directory.
-   
-   Returns: Vector of maps with :file, :path, :size-mb, :modified
-   
-   Example:
-   ```clojure
-   (list-recordings)
-   ```"
-  []
-  (let [dir (io/file output-dir)]
-    (when (.exists dir)
-      (->> (.listFiles dir)
-           (filter #(.endsWith (.getName %) ".jfr"))
-           (mapv (fn [f]
-                   {:file (.getName f)
-                    :path (.getAbsolutePath f)
-                    :size-mb (format "%.2f" (/ (.length f) 1024.0 1024.0))
-                    :modified (java.util.Date. (.lastModified f))}))
-           (sort-by :modified)
-           reverse
-           vec))))
-
-(defn print-recordings
-  "Print list of JFR recordings.
-   
-   Example:
-   ```clojure
-   (print-recordings)
-   ```"
-  []
-  (let [recordings (list-recordings)]
-    (if (seq recordings)
-      (do
-        (println "📁 JFR Recordings:")
-        (doseq [{:keys [file size-mb modified]} recordings]
-          (println (format "   %s (%s MB) - %s" file size-mb modified))))
-      (println "📁 No JFR recordings found in" output-dir))))
 
 (def ^:private frame-event-method
   (delay
@@ -391,24 +156,10 @@
       (catch Throwable _ nil))))
 
 (defn emit-frame-event!
-  "Emit a FrameGenerationEvent to the JFR recording.
-   
-   Called by the show clock (services/show_clock.clj) for each tick's render.
-   Can also be called manually for testing.
-   
-   Parameters map:
-   - :base-time-us - Base frame generation time (microseconds)
-   - :effects-time-us - Effect chain application time (microseconds)
-   - :effect-count - Number of effects applied
-   - :point-count - Number of laser points in the frame
-   
-   Example:
-   ```clojure
-   (emit-frame-event! {:base-time-us 150
-                        :effects-time-us 80
-                        :effect-count 3
-                        :point-count 500})
-   ```"
+  "Emit a FrameGenerationEvent to JFR: the show clock's call for each
+   tick's render, with :base-time-us, :effects-time-us (microseconds),
+   :effect-count and :point-count. Nothing happens when the event class
+   isn't compiled."
   [{:keys [base-time-us effects-time-us effect-count point-count]}]
   (when-let [^java.lang.reflect.Method m @frame-event-method]
     (try
