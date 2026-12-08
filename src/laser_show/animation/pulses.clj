@@ -78,7 +78,7 @@
                    (assoc acc source (stamp-one (get stamps source) pulse beat ms))
                    acc))
                {}
-               (or app-pulses {}))))
+               app-pulses)))
 
 (defn- age [{:keys [count press-beat press-ms held? release-beat recent]} ^double beat ^double ms]
   {:count count

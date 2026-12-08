@@ -290,7 +290,7 @@
 
 (defn- with-defaults [params]
   (reduce-kv (fn [p k v] (if (nil? (get p k)) (assoc p k v) p))
-             (or params {})
+             params
              pattern-defaults))
 
 (defn pattern-rate

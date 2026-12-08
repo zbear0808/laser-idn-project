@@ -227,8 +227,7 @@
    show is ordered by IP, then name, and a newly found laser lands after the
    placed ones."
   [stored projectors]
-  (let [projectors (or projectors {})
-        placed (into [] (comp (filter #(contains? projectors %)) (distinct)) stored)
+  (let [placed (into [] (comp (filter #(contains? projectors %)) (distinct)) stored)
         placed? (set placed)]
     (into placed
           (comp (remove (comp placed? key))
@@ -258,7 +257,7 @@
    :excluded #{id} :middle :split-width :member-of {id [custom group]}
    :groups #{custom group defined in [:zone-groups]}}."
   [state]
-  (let [projectors (or (:projectors state) {})
+  (let [projectors (:projectors state)
         rig (:rig state)
         order (effective-order (:order rig) projectors)]
     {:order order
@@ -570,7 +569,7 @@
    :custom; a laser's also has :projector-id. state needs :projectors,
    :rig and :zone-groups."
   [state]
-  (let [projectors (or (:projectors state) {})
+  (let [projectors (:projectors state)
         derived (for [ref (cons :all auto-refs)]
                   (assoc (group-defs ref) :id ref :kind (if (= :all ref) :all :auto)))
         lasers (for [id (effective-order (get-in state [:rig :order]) projectors)

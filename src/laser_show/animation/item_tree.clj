@@ -216,7 +216,7 @@
   [items group-id new-items]
   (update-by-id items group-id
                 (fn [group]
-                  (update group :items #(into (vec (or % [])) new-items)))))
+                  (update group :items #(into (vec %) new-items)))))
 
 (defn- descendant-of-any?
   [source-items target-id]
@@ -224,7 +224,7 @@
    (some
     (fn [item]
       (when (chains/group? item)
-        (contains? (or (chains/collect-descendant-ids item) #{}) target-id)))
+        (contains? (chains/collect-descendant-ids item) target-id)))
     source-items)))
 
 (defn move-items
