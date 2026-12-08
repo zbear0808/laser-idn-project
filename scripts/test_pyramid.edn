@@ -118,9 +118,10 @@
                        "org.testfx.api.FxRobot" :ui}
              :methods {}}
  :observers #{laser-show.state.core/get-raw-state}
- :unit-depth 1
+ :unit-depth 2
  :reach-stops {:vars #{laser-show.events.handlers/handle-event}
-               :namespaces #{laser-show.app laser-show.events.core laser-show.views.root}}
+               :namespaces #{laser-show.app laser-show.events.core laser-show.views.root}
+               :var-patterns ["^laser-show\\.events\\.handlers\\.[a-z.-]+/handle$"]}
  :dont-flag {:test-meta {:timing "^:timing" :performance "^:performance" :os-specific "^:os-specific"}
              :test-namespaces {laser-show.animation.safety-test "safety stage"
                                laser-show.animation.safety-as-before-test "safety stage"
