@@ -17,7 +17,7 @@
   [{:keys [addons drivers dir state]}]
   {:state (update-in state [:backend :output] assoc
                      :addons (vec addons)
-                     :drivers (or drivers {})
+                     :drivers drivers
                      :dir dir
                      :pending-installs [])})
 

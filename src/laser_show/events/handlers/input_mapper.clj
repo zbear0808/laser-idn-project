@@ -63,7 +63,7 @@
   [event]
   (cond
     (input-events/control-change? event)
-    (let [val (double (or (:value event) 0.0))]
+    (let [val (double (:value event))]
       (run! #(update-input-value! % val) (store-keys event))
       (when-let [dispatch (and (all-notes-off? event) @*dispatch-fn)]
         (dispatch {:event/type :vibe/release-all :input-time (:timestamp event)})

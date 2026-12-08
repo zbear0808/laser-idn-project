@@ -63,7 +63,7 @@
   (let [!first (atom {})]
     (fn [event]
       (when-let [ks (seq (input-mapper/store-keys event))]
-        (let [v (Math/clamp (double (or (:value event) 0.0)) 0.0 1.0)
+        (let [v (double (:value event))
               seen (swap! !first (fn [m] (reduce #(cond-> %1 (not (contains? %1 %2)) (assoc %2 v)) m ks)))]
           (when-let [k (u/seek #(>= (Math/abs (- v (double (get seen %)))) fader-travel) ks)]
             (deliver-capture! gate (assoc event :store-key k))))))))

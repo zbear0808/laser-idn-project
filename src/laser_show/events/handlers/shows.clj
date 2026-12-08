@@ -442,7 +442,7 @@
   (cond
     (nil? column)
     {:state (assoc-in state [:ui :shows :sort]
-                      {:column (get-in state [:ui :shows :sort :column] :title) :dir :asc})}
+                      {:column (get-in state [:ui :shows :sort :column]) :dir :asc})}
 
     (and (contains? shows/sort-columns column) (#{:asc :desc} dir))
     {:state (assoc-in state [:ui :shows :sort] {:column column :dir dir})}

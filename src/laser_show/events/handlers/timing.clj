@@ -55,7 +55,7 @@
 (defn- handle-timing-tap-tempo
   [{:keys [state] :as event}]
   (let [now (or (:input-time event) (h/current-time-ms event))
-        taps (get-in state [:timing :tap] (tap/make))
+        taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
     {:state (if (or (ex/link-sync-enabled? state) (identical? taps taps'))
               state
@@ -228,7 +228,7 @@
 
 (defn- handle-timing-link-toggle
   [{:keys [state]}]
-  (let [link-enabled? (get-in state [:backend :link :link-enabled?] false)
+  (let [link-enabled? (get-in state [:backend :link :link-enabled?])
         link-state (get-in state [:backend :link])
         new-link-state (if link-enabled?
                          (link/disable-link! link-state)
@@ -253,11 +253,11 @@
 
 (defn- handle-timing-link-peers-changed
   [{:keys [state peers]}]
-  {:state (assoc-in state [:backend :link :link-peers] (or peers 0))})
+  {:state (assoc-in state [:backend :link :link-peers] peers)})
 
 (defn- handle-timing-carabiner-auto-connect
   [{:keys [state]}]
-  (if (get-in state [:backend :link :auto-connect?] true)
+  (if (get-in state [:backend :link :auto-connect?])
     {:state (assoc-in state [:backend :link :connecting] :auto)
      :link/connect {}}
     {}))

@@ -9,7 +9,8 @@
                     :link-enabled? true
                     :sync-enabled? false
                     :link-bpm 120.0
-                    :link-peers 1}}
+                    :link-peers 1
+                    :auto-connect? true}}
    :timing {:bpm 120.0}
    :playback {:accumulated-beats 4.5
               :phase-offset-target 0.0}})

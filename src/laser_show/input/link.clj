@@ -253,7 +253,7 @@
         (when (aligning? state)
           (when-let [q (query-connection! token generation)]
             (let [now-ns (System/nanoTime)
-                  ahead-us (* 1000 (long (or (get-in state [:backend :link :latency-ms]) 0)))
+                  ahead-us (* 1000 (long (get-in state [:backend :link :latency-ms])))
                   link-phase (query-phase! q (+ (timing/nanos->micros now-ns) ahead-us))
                   app (show-time/global-beats-at @show-time/!runtime (ex/bpm state) now-ns)]
               (when-let [offset (and link-phase app (beat-correction link-phase app))]
