@@ -170,6 +170,14 @@
       (is (true? (get-in (handle (:state connected) {:event/type :input/midi-disconnect-all})
                          [:input/midi-disconnect :all?]))))))
 
+(deftest midi-channel-filter-takes-channels-or-all-test
+  (let [handle #(input-handlers/handle {:event/type :input/midi-set-channel-filter :channels % :state (initial-state)})
+        filter-of #(get-in (:state (handle %)) [:backend :input :midi :channel-filter])]
+    (is (= #{1 2} (filter-of [1 2])))
+    (is (nil? (filter-of nil)) "all channels")
+    (is (= {} (handle #{})) "no channel would pass, so all MIDI but timecode would go silent: refused")
+    (is (= {} (handle [])))))
+
 (defn- shown
   ([] (shown (initial-state)))
   ([state] (-> state persistent/begin-document history/mark-clean)))

@@ -142,10 +142,12 @@
     (ui/fill! robot "#midi-channel-filter-field" "1, 2")
     (ui/submit! robot "#midi-channel-filter-field")
     (ui/wait-for! #(= #{1 2} (channels)))
-    (testing "empty: all channels again"
-      (ui/fill! robot "#midi-channel-filter-field" "")
+    (testing "a channel MIDI doesn't have refuses the edit: the field shows the filter that is set again"
+      (ui/fill! robot "#midi-channel-filter-field" "1, 16")
       (ui/submit! robot "#midi-channel-filter-field")
-      (ui/wait-for! #(nil? (channels))))))
+      (ui/wait-for! #(= "1, 2" (ui/node-text "#midi-channel-filter-field")))
+      (is (events/flush!))
+      (is (= #{1 2} (channels))))))
 
 (deftest osc-has-one-switch-test
   (let [robot (ui/robot)]
