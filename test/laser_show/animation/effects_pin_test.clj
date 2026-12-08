@@ -245,6 +245,16 @@
                      :else        [c 0.0 x])]
     [(+ (double r') m) (+ (double g') m) (+ (double b') m)]))
 
+(defn- p2-rgb->hsv [r g b]
+  (let [r (double r) g (double g) b (double b)]
+    [(colors/hsv-hue r g b) (colors/hsv-saturation r g b) (colors/hsv-value r g b)]))
+
+(defn- p2-rgb->oklab [r g b]
+  (colors/let-oklab [[L a b'] [r g b]] [L a b']))
+
+(defn- p2-oklab->oklch [L a b]
+  (colors/let-oklch [[C h] [a b]] [L C h]))
+
 (defn- p2-normalized->hsv-as-before [r g b]
   (let [r' (double r)
         g' (double g)
@@ -409,10 +419,10 @@
         bad (atom [])]
     (doseq [[a b c] (p2-triples vs)]
       (doseq [[what old new] [[:hsv->normalized #(p2-hsv->normalized-as-before a b c) #(colors/hsv->normalized a b c)]
-                              [:normalized->hsv #(p2-normalized->hsv-as-before a b c) #(colors/normalized->hsv a b c)]
-                              [:rgb->oklab #(p2-rgb->oklab-as-before a b c) #(colors/rgb->oklab a b c)]
+                              [:normalized->hsv #(p2-normalized->hsv-as-before a b c) #(p2-rgb->hsv a b c)]
+                              [:rgb->oklab #(p2-rgb->oklab-as-before a b c) #(p2-rgb->oklab a b c)]
                               [:oklab->rgb #(p2-oklab->rgb-as-before a b c) #(colors/oklab->rgb a b c)]
-                              [:oklab->oklch #(p2-oklab->oklch-as-before a b c) #(colors/oklab->oklch a b c)]
+                              [:oklab->oklch #(p2-oklab->oklch-as-before a b c) #(p2-oklab->oklch a b c)]
                               [:oklch->oklab #(p2-oklch->oklab-as-before a b c) #(colors/oklch->oklab a b c)]
                               [:interpolate-value #(p2-interpolate-value-as-before a b c) #(interp/interpolate-value a b c)]
                               [:mod-double #(double (mod a b)) #(u/mod-double a b)]]
