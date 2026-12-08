@@ -209,18 +209,21 @@
 (defn- id-text [id]
   (if (keyword? id) (str (symbol id)) (str id)))
 
+(defn- ipv4-first
+  [ip]
+  [(if ip 0 1) (or ip [0 0 0 0])])
+
 (defn placement-key
   "Where a projector goes when it has no place yet: IPv4 hosts first, as
    four numbers, then other hosts by text; then name, service id and id."
   [id p]
   (let [ip (ipv4 (:host p))
         n (:name p)]
-    [(if ip 0 1)
-     (or ip [0 0 0 0])
-     (if ip "" (str/lower-case (str (:host p))))
-     (if (string? n) (str/lower-case n) "")
-     (output-number (:service-id p))
-     (id-text id)]))
+    (conj (ipv4-first ip)
+          (if ip "" (str/lower-case (str (:host p))))
+          (if (string? n) (str/lower-case n) "")
+          (output-number (:service-id p))
+          (id-text id))))
 
 (defn effective-order
   "The projectors from left to right: the stored order (ids that still
@@ -711,8 +714,7 @@
             (group-by own (keys own)))))
 
 (defn- address-key [address]
-  (let [ip (ipv4 address)]
-    [(if ip 0 1) (or ip [0 0 0 0]) (str address)]))
+  (conj (ipv4-first (ipv4 address)) (str address)))
 
 (defn- count-word [n]
   (if (= 2 n) "Two" (str n)))
