@@ -128,6 +128,13 @@
       (finally
         (driver/unregister! :acme/nova)))))
 
+(deftest idn-bit-depth-default-test
+  (doseq [[output-config colour xy] [[nil 8 16] [{} 8 16] [{:color-bit-depth 16} 16 16] [{:xy-bit-depth 8} 8 8]]]
+    (is (= (output-config/make-config colour xy)
+           (:output-config (second (driver/projector-config (cond-> {:host "10.0.0.5"}
+                                                              output-config (assoc :output-config output-config))))))
+        (str (pr-str output-config) ": " colour "-bit colour, " xy "-bit XY, as a new projector has (D2)"))))
+
 (deftest projector-config-test
   (testing "IDN (01 §5.2), even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
@@ -136,7 +143,7 @@
              (driver/projector-config {:host "10.0.0.5" :port 7255 :service-id 1
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}})))
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 0 :channel-id 0
-                    :output-config output-config/default-config}]
+                    :output-config output-config/standard-config}]
              (driver/projector-config {:host "10.0.0.5"})))
       (is (= :idn (first (driver/projector-config {:driver :idn :host "10.0.0.5"}))) "a :driver :idn is the same")
       (is (= (output-config/make-config 16 16)

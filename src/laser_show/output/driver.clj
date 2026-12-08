@@ -194,10 +194,10 @@
      :port (or (:port projector) 7255)
      :service-id service-id
      :channel-id service-id
-     :output-config (if-let [cfg (:output-config projector)]
-                      (output-config/make-config (idn-bit-depth "colour" (or (:color-bit-depth cfg) 8))
-                                                 (idn-bit-depth "XY" (or (:xy-bit-depth cfg) 16)))
-                      output-config/default-config)}))
+     :output-config (let [cfg (:output-config projector)
+                          depth (fn [k] (or (get cfg k) (get output-config/standard-config k)))]
+                      (output-config/make-config (idn-bit-depth "colour" (depth :color-bit-depth))
+                                                 (idn-bit-depth "XY" (depth :xy-bit-depth))))}))
 
 (defn projector-config
   "[driver-id config] for projector (01 §5.2). IDN's config comes from the
