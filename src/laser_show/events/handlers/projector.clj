@@ -31,6 +31,7 @@
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.idn.stream :as stream]
+            [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
@@ -46,9 +47,9 @@
   [{:effect-id :rgb-curves
     :id (random-uuid)
     :enabled? true
-    :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]
-             :g-curve-points [[0.0 0.0] [1.0 1.0]]
-             :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+    :params {:r-curve-points curves/identity-points
+             :g-curve-points curves/identity-points
+             :b-curve-points curves/identity-points}}
    {:effect-id :corner-pin
     :id (random-uuid)
     :enabled? true

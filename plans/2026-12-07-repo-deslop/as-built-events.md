@@ -55,3 +55,22 @@ Branch `repo-deslop/events`, from `repo-deslop/integration` at `fdf46b50`. Repor
   - Make `:timing :tap`'s default `(tap/make)` (`laser-show.triggers.tap-tempo`). It now repeats tap/make's map, and `handlers/timing.clj` reads the key bare.
 - **Lane views, `subs.clj:2014-2018`:** delete `link-connected?`, which has no callers. Then the integrator deletes `state/extractors.clj` `link-connected?` (`:151-157`).
 - **Integrator, `events/handlers/projector.clj:64`:** my `:or` no longer has `port`; the body reads `:port (or port stream/IDN_PORT)`, because callers pass an explicit nil. Phase 1's service-id default goes on the same line, and it needs the same body `or` if callers pass nil.
+
+## Round 2 (from `repo-deslop/integration` at `6e5f5a31`)
+
+| Commit | Item |
+|---|---|
+| `af4b13c7` refactor(state): deslop domains: tap's default is tap/make, :active-cue goes | 1 |
+| `9160ec9c` refactor(state): serialization's cause-text pass-through goes: u/error-text directly | 3 |
+| `df655246` refactor(events): deslop phase 1's leftovers: identity curves, resync rate | 4 |
+
+- **1:** `state.domains` may require `triggers.tap-tempo`: that namespace is pure and requires nothing, and no kondo ns-group bans it (lint is clean).
+- **2, not built:** `rig/output-number` is private (`routing/rig.clj:151`, `defn-`), and `routing/` belongs to lane anim. The two `(or service-id 0)` readers (`events/handlers/projector.clj:229`, `:463`) stay until it's public (see Requests).
+- **3:** every user-facing site in this lane's files uses `u/error-text`. `serialization.clj`'s `cause-text` just called it, so it's gone. Left: `ex-message` in log lines, and `events/core.clj:412`, the scan failure. Its handler drops a blank error and shows only "Could not scan the network", so `u/error-text` would add a class name to that notice.
+- **4:** the only phase-1 home still read through an `or` was `ex/resync-rate`, which now reads bare. `projector.clj:79` `(or port stream/IDN_PORT)` is the constructor, the port's one home: callers pass an explicit nil. No `tc/default-fps` `or` is left in these files.
+- **5, already done in round 1** (`e24562cd`): `events/core.clj` has no `addons-dir` fallback. `app/start!` names the folder once (`load-addons {:dir (addons/addons-dir)}`). `start-test!` always sets `[:backend :output :dir]`. The install and open-folder effects read it from their maps.
+- **Tests:** timing-handlers, persistent, migration, subs, serialization, extractors, projector-handlers, show-time, show-clock, playback, and the 20 namespaces that tick show time or render frames (default seeds): all green. Reflection check passes. kondo on `src test` is clean.
+
+### Requests (round 2)
+
+- **Lane anim, or the integrator, `routing/rig.clj:151`:** make `output-number` public, with the docstring `"A projector's IDN service id as its scan and stable ids number it: the integer, else 0 (a hand-added projector has none)."`. Then `events/handlers/projector.clj:229` becomes `(let [service (rig/output-number service-id)`, and `:463` becomes `#(not= (rig/output-number service-id) (rig/output-number (:service-id %)))`.
