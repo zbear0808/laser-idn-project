@@ -38,7 +38,8 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.quantize :as quantize]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.timecode :as tc]))
 
 (def track-palette
   "Track colours, assigned round-robin to new tracks (clip colour = track colour)."
@@ -1298,7 +1299,7 @@
                  (assoc cue :timeline/tempo-bpm (clamp-tempo bpm))
                  (dissoc cue :timeline/tempo-bpm))
     :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (:seconds o))))
-    :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
+    :set-tc-fps (if (tc/frame-rate? (:fps o))
                   (assoc cue :timeline/tc-fps (:fps o))
                   cue)
     :set-chase (if (#{:mtc :djlink} (:source o))
@@ -1393,17 +1394,22 @@
 (def ^:private timing-keys
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
+(def ^:private required-numbers
+  {:set-tc-start :seconds :nudge-alignment :ms})
+
 (defn- finite-numbers?
   [op]
   (and (every? (fn [v] (or (not (number? v)) (cue-timing/finite v))) (vals op))
-       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
+       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)
+       (if-let [k (required-numbers (:op op))] (number? (get op k)) true)))
 
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
    (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
-   and so does an op with a number that isn't finite, or a time, a length
-   or a tempo that isn't a number (finite-numbers?), so every timing
-   number in a show stays finite.
+   and so does an op with a number that isn't finite, a time, a length or
+   a tempo that isn't a number, or no :seconds for :set-tc-start or :ms for
+   :nudge-alignment (finite-numbers?), so every timing number in a show
+   stays finite.
    opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
    ignores snapping (e.g. Shift held during a drag)."
   ([cue op] (apply-op cue op nil))

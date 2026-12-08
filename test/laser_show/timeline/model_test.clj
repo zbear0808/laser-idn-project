@@ -478,6 +478,13 @@
                   {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
                   {:op :set-tc-fps :fps ##Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "an op with no number where it needs one, or text: refused"
+      (doseq [op [{:op :set-tc-start}
+                  {:op :set-tc-start :seconds nil}
+                  {:op :nudge-alignment :ms nil}
+                  {:op :set-tc-fps :fps "25"}
+                  {:op :set-tc-fps}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "finite numbers still apply, and nil still clears"
       (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
       (is (= 999.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 5000} q))) "clamped, as before")
