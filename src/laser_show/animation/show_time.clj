@@ -225,7 +225,7 @@
                           acc
                           (assoc acc (:run intent) (run-for runs global k intent now-ms g))))
                       {}
-                      (or (get-in state [:playback :active-cues]) {})))))
+                      (ex/active-cues state)))))
 
 (defn- recorded-key
   [state]
@@ -300,7 +300,7 @@
                      (vswap! failed assoc k (output-errors/message e))
                      (update pb :active-cues dissoc k)))))
              pb
-             (or cues {})))
+             cues))
 
 (defn- chase
   [runtime state {:keys [mtc djlink]} bpm now-ms]
@@ -333,7 +333,7 @@
 
 (defn- chase-reports
   [runtime state]
-  (let [intents (or (get-in state [:playback :active-cues]) {})
+  (let [intents (ex/active-cues state)
         chase (:chase runtime)
         ks (sort shows/key-order
                  (distinct (concat (keys chase)
@@ -363,7 +363,7 @@
 
 (defn- pending-reports
   [runtime state failed-before]
-  (let [intents (or (get-in state [:playback :active-cues]) {})
+  (let [intents (ex/active-cues state)
         pending (get-in state [:zone-map :pending])
         style-pending (get-in state [:pattern-pads :pending])
         beats (effective-beats (:global runtime))]
@@ -613,7 +613,7 @@
    episode (:stopped?, chase)."
   ([state] (active-runs state @!runtime))
   ([state {:keys [runs chase replay automation]}]
-   (let [intents (or (get-in state [:playback :active-cues]) {})
+   (let [intents (ex/active-cues state)
          overridden (:overridden automation)
          entry (fn [k run-id timing]
                  (let [chain (shows/cue-at state k)]
