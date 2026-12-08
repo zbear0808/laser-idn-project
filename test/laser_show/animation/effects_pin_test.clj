@@ -87,7 +87,8 @@
   (when-let [{:keys [key min max]} (first (p2-numeric-params effect-def))]
     (let [lo (double (or min -1.0)) hi (double (or max 1.0))]
       (for [driver [:point-index :pos-x :radial]]
-        {:enabled? true :driver driver :period 4.0 :time-unit :beats
+        {:enabled? true :driver driver :period 4.0 :time-unit :beats :loop-mode :loop
+         :edge-behavior :clamp :normalize? true
          :keyframes [{:position 0.0 :params {key lo}}
                      {:position 0.6 :params {key (+ lo (* 0.8 (- hi lo)))} :interpolation :exp-decay}
                      {:position 1.0 :params {key hi}}]}))))

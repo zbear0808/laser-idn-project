@@ -10,6 +10,7 @@
    filter, which nothing reads."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -395,3 +396,22 @@
       (is (= cycle (nth cell 2)) "a Map cycle's maps are map ids")
       (is (= :left (get-in cue [:zone-patterns 0 :keyframe-modulator :restart-on])) "a keyframe animation's setting"))
     (is (= once (convert once)) "converting again changes nothing")))
+
+(deftest keyframe-defaults-fill-what-is-missing-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}
+        state {:chains {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [fx]}]}]}}
+                        :effect-chains {[1 0] {:items [fx]}}
+                        :shows {:s {:tracks [{:effects [fx]}]}}}}
+        filled (migration/keyframe-defaults state)
+        filled-km (merge kf/default-config km)]
+    (is (= filled-km (get-in filled [:chains :cue-chains [0 0] :items 0 :items 0 :effects 0 :keyframe-modulator]))
+        "in a group's preset, every missing setting, and what it has kept")
+    (is (= filled-km (get-in filled [:chains :effect-chains [1 0] :items 0 :keyframe-modulator])))
+    (is (= filled-km (get-in filled [:chains :shows :s :tracks 0 :effects 0 :keyframe-modulator])))
+    (is (= :radial (get-in filled [:chains :effect-chains [1 0] :items 0 :keyframe-modulator :driver])))
+    (is (identical? filled (migration/keyframe-defaults filled)) "safe to run twice")
+    (let [plain (assoc-in state [:chains :effect-chains [1 0] :items] [(dissoc fx :keyframe-modulator)])]
+      (is (identical? (:effect-chains (:chains plain))
+                      (:effect-chains (:chains (migration/keyframe-defaults plain))))
+          "a chain with no animation comes back identical"))))

@@ -12,9 +12,12 @@
     :effect-id :translate
     :params {:x 0.5 :y 0.3}  ;; Static base values
     :keyframe-modulator {:enabled? true
+                         :driver :time
                          :period 4.0
                          :time-unit :beats
                          :loop-mode :loop
+                         :edge-behavior :clamp
+                         :normalize? true
                          :selected-keyframe 0
                          :keyframes [{:position 0.0 :params {...}}
                                      {:position 0.5 :params {...}}
@@ -30,6 +33,7 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
@@ -119,14 +123,10 @@
     (if (and enabled? (nil? current-mod))
       (let [params (get-effect-params state config effect-path)
             normalized-params (normalize-params-for-keyframes params)
-            new-mod {:enabled? true
-                     :driver :time
-                     :period 4.0
-                     :time-unit :beats
-                     :loop-mode :loop
-                     :edge-behavior :clamp
-                     :selected-keyframe 0
-                     :keyframes (create-default-keyframes normalized-params)}]
+            new-mod (assoc kf/default-config
+                           :enabled? true
+                           :selected-keyframe 0
+                           :keyframes (create-default-keyframes normalized-params))]
         (-> state
             (update-effect-params config effect-path deactivate-all-modulators)
             (set-keyframe-modulator config effect-path new-mod)))

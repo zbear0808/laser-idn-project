@@ -273,8 +273,7 @@
    
    Returns: The interpolated value for the specified param key"
   [{:keys [keyframe-mod param-key]} context]
-  (let [{:keys [keyframes driver normalize?]
-         :or {driver :point-index normalize? true}} keyframe-mod
+  (let [{:keys [keyframes driver normalize?]} keyframe-mod
         {:keys [x y point-index point-count]} context]
     (if (seq keyframes)
       (let [position (calculate-spatial-position-for-driver
@@ -287,8 +286,7 @@
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (calculate-interp-factor before after position)
-            interpolation (or (:interpolation before) :linear)
-            curved-t (interp/apply-interpolation t interpolation)
+            curved-t (interp/apply-interpolation t (:interpolation before))
             v1 (get-in before [:params param-key] 0.0)
             v2 (get-in after [:params param-key] 0.0)]
         (if (and (number? v1) (number? v2))
@@ -442,8 +440,7 @@
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config point-count]
   (let [{:keys [keyframe-mod param-key]} config
-        {:keys [keyframes driver normalize?]
-         :or {driver :point-index normalize? true}} keyframe-mod
+        {:keys [keyframes driver normalize?]} keyframe-mod
         point-count' (long point-count)]
 
     (if (seq keyframes)
@@ -482,7 +479,7 @@
                           (map #(double (get-in % [:params param-key] 0.0))
                                sorted-keyframes))
 
-            interp-modes (mapv #(or (:interpolation %) :linear) sorted-keyframes)]
+            interp-modes (mapv :interpolation sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
           (let [position (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')

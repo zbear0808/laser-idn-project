@@ -91,6 +91,19 @@
                             (= "△ Triangle" (shown "#modulator-type-amount")) (= config (amount))))
         "Redo restores the stored modulator and its controls")))
 
+(deftest new-keyframes-show-normalize-as-they-play-test
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                       {:active? false
+                        :items [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (ui/wait-for! #(some? (node ".keyframe-panel-header .check-box")))
+  (ui/on-fx-thread #(.fire ^CheckBox (node ".keyframe-panel-header .check-box")))
+  (ui/wait-for! #(some? (node "#keyframe-driver")))
+  (choose! "#keyframe-driver" :radial)
+  (is (ui/wait-for! #(and (some? (node "#keyframe-normalize")) (ui/selected? "#keyframe-normalize")))
+      "a new animation on the Radial driver shows Normalize ticked, as it plays")
+  (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :normalize?]))))
+
 (deftest modulate-queued-behind-a-reorder-turns-on-its-own-effect-test
   (let [a (random-uuid)
         b (random-uuid)
