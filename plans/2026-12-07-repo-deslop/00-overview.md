@@ -1,7 +1,7 @@
 # Repo deslop: the deslop skill's pass over the whole tree
 
 **Status:** In progress (decisions answered 2026-12-07, all ★; phase 1 started)   **Last verified against:** c3a1394f (origin/master 39169412)
-**Depends on:** alias-drift/sweep (D1)   **Supersedes:** survey-followups Q2 (if D1 ★)   **Related findings:** this folder's 01–06 (the survey); tech-debt/01 D3, 02 P1, 03 P3, 05 P1, 06 P3, 07, 09 (items they own stay there, § 9)
+**Depends on:** none (alias-drift/sweep, D1, landed on master at `70bfeb4e`)   **Supersedes:** survey-followups Q2 (if D1 ★)   **Related findings:** this folder's 01–06 (the survey); tech-debt/01 D3, 02 P1, 03 P3, 05 P1, 06 P3, 07, 09 (items they own stay there, § 9)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.clj-kondo/`.
 
@@ -14,7 +14,8 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.
 - **Timing.** `scripts/lanes` shows no unmerged branch but this one (2026-12-07). That is the window `alias-drift` and survey-followups Q2 were waiting for (D1).
 - **Answered 2026-12-07: all ★** (§ 11). Reassessed the same day after pulling master: origin/master hadn't moved from `39169412`, the commit the survey read, so every citation holds.
 - **Order, as reassessed.** alias-drift's sweep script is idempotent: a branch that merges master after the sweep runs it again. So phase 1 runs **alongside** the alias sweep instead of after it: `alias-drift/sweep` lands first, then `repo-deslop/homes` merges master, reruns `scripts/alias_sweep.clj`, lints, and lands. The six phase-2 lanes fork from master only after both have landed, so they start on swept, homed code.
-- **Next is** phase 1 on `repo-deslop/homes` (worktree `../laser-idn-worktrees/repo-deslop-homes`) and the alias sweep on `alias-drift/sweep` (`../laser-idn-worktrees/alias-drift-sweep`), both running.
+- **alias-drift landed** on master at `70bfeb4e` (82 rows; CI green on the branch, run 47989883174). Its plan is deleted.
+- **Next is** phase 1 on `repo-deslop/homes` (worktree `../laser-idn-worktrees/repo-deslop-homes`), running: when it's done it merges master and reruns `scripts/alias_sweep.clj`.
 
 ## 1. Current behaviour (file:line)
 
