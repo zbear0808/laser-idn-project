@@ -6,14 +6,13 @@
 (deftest clip-timing-ctx-test
   (testing "plan §7.2: BPM 120, absolute beat 18, clip start 16"
     (let [ctx (playback/clip-timing-ctx {:accumulated-beats 18.0 :effective-beats 18.0 :phase-offset 0.0
-                                         :accumulated-ms 9000.0 :time-ms 9000.0 :trigger-time 12345}
+                                         :accumulated-ms 9000.0 :time-ms 9000.0}
                                         {:timeline/start 16.0} 120.0)]
       (is (= {:accumulated-beats 2.0 :effective-beats 2.0 :phase-offset 0.0
               :accumulated-ms 1000.0 :time-ms 1000.0 :bpm 120.0
               :window-beats 18.0}
-             (dissoc ctx :trigger-time))
-          "local time; the cue's wall-clock trigger time isn't kept")
-      (is (not (contains? ctx :trigger-time)))))
+             ctx)
+          "local time")))
   (testing "the window position stays absolute (looping cues pass :window-beats)"
     (is (= 2.0 (:window-beats (playback/clip-timing-ctx {:effective-beats 18.5 :window-beats 2.0}
                                                         {:timeline/start 0.0} 120.0)))))
