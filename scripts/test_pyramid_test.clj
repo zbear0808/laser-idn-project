@@ -54,12 +54,12 @@
     (is (= '[fx.core-test/slow-runner-test fx.core-test/timed-test fx.core-test/events-test
              fx.os-test/os-clock-test]
            (mapv :test rows)))
-    (is (= {:score 1.8 :secs 3.0 :test 'fx.core-test/slow-runner-test :file "test/fx/core_test.clj" :line 12
+    (is (= {:score 2.25 :secs 3.0 :test 'fx.core-test/slow-runner-test :file "test/fx/core_test.clj" :line 15
             :machinery {:sleep 1} :fixtures {}
             :calls {:pure 0 :impure 1}
-            :reach {:pure 3 :impure 2}
+            :reach {:pure 6 :impure 2}
             :events []
-            :leads '[fx.core/scaled fx.core/uncovered]
+            :leads '[fx.core/deep-c fx.core/scaled fx.core/uncovered]
             :dont-flag nil}
            (first rows)))
     (testing "the reach stops at :reach-stops"
@@ -81,11 +81,16 @@
     (is (= "safety stage" (:dont-flag (nth rows 2))))))
 
 (deftest leads-are-pure-fns-only-machinery-tests-reach
-  (is (= [{:score 6.0 :secs 3.0 :var 'fx.core/scaled :file "src/fx/core.clj" :line 8 :lines 2 :tests 1
+  (is (= [{:score 6.0 :secs 3.0 :var 'fx.core/deep-c :file "src/fx/core.clj" :line 43 :lines 2 :tests 1
+           :slowest 'fx.core-test/slow-runner-test}
+          {:score 6.0 :secs 3.0 :var 'fx.core/scaled :file "src/fx/core.clj" :line 8 :lines 2 :tests 1
            :slowest 'fx.core-test/slow-runner-test}
           {:score 6.0 :secs 3.0 :var 'fx.core/uncovered :file "src/fx/core.clj" :line 34 :lines 2 :tests 1
            :slowest 'fx.core-test/slow-runner-test}]
-         (tp/lead-rows @fixture))))
+         (tp/lead-rows @fixture)))
+  (testing "a test without machinery covers what it calls and :unit-depth calls on, not further"
+    (is (contains? (:unit-reach @fixture) 'fx.core/deep-b))
+    (is (not (contains? (:unit-reach @fixture) 'fx.core/deep-c)))))
 
 (deftest reports-are-the-same-bytes-each-run
   (doseq [command ["tests" "impure" "leads"]]
@@ -102,7 +107,7 @@
 
 (deftest text-format-aligns-its-columns
   (let [[header first-row] (str/split-lines (tp/report fixture-root "leads" fixture-opts))]
-    (is (= (.indexOf ^String header "file:line") (.indexOf ^String first-row "src/fx/core.clj:8")))))
+    (is (= (.indexOf ^String header "file:line") (.indexOf ^String first-row "src/fx/core.clj:43")))))
 
 (deftest check-names-what-the-config-has-and-the-tree-lacks
   (is (= ["fx.core/gone" "fx.gone" "src/fx/gone.clj"] (tp/stale-config @fixture)))

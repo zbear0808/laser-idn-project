@@ -9,6 +9,9 @@
 (deftest total-test
   (is (= 6 (core/total [1 2 3]))))
 
+(deftest deep-test
+  (is (= 4 (core/deep-a 2))))
+
 (deftest slow-runner-test
   (is (= -3 (run-slowly {:xs [1] :n 0}))))
 
