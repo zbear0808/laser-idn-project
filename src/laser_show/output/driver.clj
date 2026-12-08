@@ -21,11 +21,9 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.api :as api]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.scan-rate :as scan-rate]))
-
-(def ^:private api-version
-  1)
 
 (def ^:private transports
   #{:network :usb :other})
@@ -89,8 +87,8 @@
                                            (not (str/blank? (:short-name driver))))))
         (conj ":short-name must be a non-blank string")
 
-        (and (has? :api) (not= api-version (:api driver)))
-        (conj (str ":api must be " api-version))
+        (and (has? :api) (not= api/api-version (:api driver)))
+        (conj (str ":api must be " api/api-version))
 
         (and (has? :transport) (not (contains? transports (:transport driver))))
         (conj ":transport must be one of :network :usb :other")
@@ -194,6 +192,8 @@
      :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
      :channel-id service-id
+     :target-mtu idn-driver/DEFAULT_TARGET_MTU
+     :fragmentation-enabled? false
      :output-config (let [cfg (:output-config projector)
                           depth (fn [k] (or (get cfg k) (get output-config/standard-config k)))]
                       (output-config/make-config (idn-bit-depth "colour" (depth :color-bit-depth))
@@ -340,7 +340,7 @@
 
 (defn summary
   "One line for projector on a card or in the projector settings: for IDN,
-   its address as before (\"10.0.0.7 #1\"); for any other driver, its name
+   its address (\"10.0.0.7 #1\"); for any other driver, its name
    and the :summary? fields (\"LSPS · 127.0.0.1:7266\"), the field defaults
    filled in; for one whose driver isn't installed (not in descriptors),
    \"acme/nova · not installed\"."
@@ -363,7 +363,7 @@
    :capabilities :scan-rate :default, else stream/DEFAULT_SCAN_RATE, kept in
    its range."
   [descriptor]
-  (clamp-scan-rate descriptor (or (get-in descriptor [:capabilities :scan-rate :default])
+  (scan-rate/clamp-to-range descriptor (or (get-in descriptor [:capabilities :scan-rate :default])
                                   stream/DEFAULT_SCAN_RATE)))
 
 (def ^:const MAX_STATUS_STRING

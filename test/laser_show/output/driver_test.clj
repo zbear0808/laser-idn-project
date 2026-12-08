@@ -141,10 +141,12 @@
   (testing "IDN (01 §5.2), even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 1 :channel-id 1
+                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config (output-config/make-config 8 16)}]
              (driver/projector-config {:host "10.0.0.5" :port 7255 :service-id 1
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}})))
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 0 :channel-id 0
+                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config output-config/standard-config}]
              (driver/projector-config {:host "10.0.0.5"})))
       (is (= :idn (first (driver/projector-config {:driver :idn :host "10.0.0.5"}))) "a :driver :idn is the same")

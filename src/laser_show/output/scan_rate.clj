@@ -34,11 +34,10 @@
         hi (min hi)))))
 
 (defn clamp-to-range
-  "What an edit of the setting stores (driver/clamp-scan-rate, 01 §1):
-   rate (pts/s) through stream/clamp-scan-rate, then into the driver's
-   :min–:max, each when it is a finite number, the core's 1,000–100,000
-   winning last (bound); as on master for every finite bound inside the
-   core's range. nil unless rate is a finite number."
+  "What an edit of the setting stores (the settings handler and field,
+   01 §1): rate (pts/s) through stream/clamp-scan-rate, then into the
+   driver's :min–:max, each when it is a finite number, the core's
+   1,000–100,000 winning last (bound). nil unless rate is a finite number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
     (let [{lo :min hi :max} (range-of descriptor)

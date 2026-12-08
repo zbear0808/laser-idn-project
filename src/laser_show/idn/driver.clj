@@ -36,22 +36,21 @@
 (defn- open
   [{:keys [host port channel-id service-id output-config target-mtu fragmentation-enabled?]}
    {:keys [id scan-rate fps]}]
-  (let [output-config (or output-config output-config/default-config)
-        max-samples {true (stream/max-points-per-message output-config true)
+  (let [max-samples {true (stream/max-points-per-message output-config true)
                      false (stream/max-points-per-message output-config false)}
         packet-buffer (stream/create-packet-buffer)
         socket (hello/create-udp-socket)]
     {:id id
      :target-host host
-     :target-port (or port DEFAULT_PORT)
-     :channel-id (or channel-id DEFAULT_CHANNEL_ID)
+     :target-port port
+     :channel-id channel-id
      :service-id (or service-id 0)
      :output-config output-config
      :fps fps
      :frame-interval-us (stream/frame-duration-us fps)
      :scan-rate scan-rate
      :max-samples max-samples
-     :target-mtu (or target-mtu DEFAULT_TARGET_MTU)
+     :target-mtu target-mtu
      :fragmentation-enabled? (boolean fragmentation-enabled?)
      :packet-buffer packet-buffer
      :socket socket
@@ -64,8 +63,8 @@
 (defn- describe
   [{:keys [host port service-id channel-id output-config fragmentation-enabled?]}]
   (format "%s:%d service %d channel %d (%s, fragmentation=%s)"
-          host (or port DEFAULT_PORT) (or service-id 0) (or channel-id DEFAULT_CHANNEL_ID)
-          (output-config/config-name (or output-config output-config/default-config))
+          host port (or service-id 0) channel-id
+          (output-config/config-name output-config)
           (if fragmentation-enabled? "enabled" "disabled")))
 
 (defn- current-timestamp-us
