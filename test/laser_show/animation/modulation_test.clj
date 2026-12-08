@@ -972,6 +972,19 @@
     (is (= 0.0 ((get mod-eval/modulator-evaluators :macro) {:slot :slider-2 :min 0.0 :max 1.0} {}))
         "the evaluator alone, without the registry's defaults")))
 
+(deftest saved-nil-param-plays-as-the-registry-default-test
+  (testing "M1: a saved :cc nil is the editor's CC 1, not CC 0"
+    (is (approx= 0.8 (at {:type :midi :channel 1 :cc nil :min 0.0 :max 1.0}
+                         {:input-values {[:midi 0 1] 0.8 [:midi 0 0] 0.2}})
+                 1e-9)))
+  (testing "any nil param reads its registry default, as a missing one does"
+    (doseq [[cfg why] [[{:type :sine :min nil :max 1.0 :period nil} "sine"]
+                       [{:type :decay :min 0.0 :max 1.0 :duration nil :decay-curve nil} "decay"]
+                       [{:type :envelope :source nil :min 0.0 :max 1.0 :release nil} "envelope"]
+                       [{:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default nil} "macro"]
+                       [{:type :pos-x :min nil :max 2.0} "pos-x"]]]
+      (is (= (at (into {} (remove (comp nil? val)) cfg) cue-ctx) (at cfg cue-ctx)) why))))
+
 (deftest macro-is-registered-and-listed-test
   (is (some #{:macro} (map :id (reg/all-ui-modulators))) "a choice on every modulatable parameter")
   (let [{:keys [name category per-point? retrigger?]} (reg/get-modulator :macro)

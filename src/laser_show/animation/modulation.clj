@@ -188,10 +188,17 @@
     (within v lo hi)
     v))
 
+(defn- with-defaults
+  [config]
+  (reduce-kv (fn [m k v] (if (nil? v) m (assoc m k v)))
+             (reg/get-defaults (:type config))
+             config))
+
 (defn evaluate-modulator
   "Evaluate a modulator config with the given context.
    Uses the modulator registry to look up the evaluator fn (hot path).
-   Merges in default values from registry for any missing config keys.
+   A key config lacks, or holds nil, gets its registry default
+   (reg/get-defaults).
    A config whose :restart-on names a source (not :own) is evaluated at
    the time since that source's newest press (pulses/rebase; a Decay
    counts as once-mode).
@@ -200,8 +207,7 @@
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [defaults (reg/get-defaults (:type config))
-           full-config (merge defaults config)
+     (let [full-config (with-defaults config)
            source (:restart-on full-config)]
        (eval-fn full-config
                 (if (or (nil? source) (= :own source))
@@ -243,7 +249,7 @@
    
    This is the main entry point for modulator compilation. It:
    1. Looks up the compiler from the registry
-   2. Merges defaults with config
+   2. Gives config its registry defaults, as evaluate-modulator does
    3. Calls the compiler to produce an optimized function
    4. Keeps its values inside the range config was bound to (bounded): as
       within does, and with nothing boxed when the compiled fn is an
@@ -259,9 +265,7 @@
    Returns: (fn [^double x ^double y ^long idx] -> double) or nil"
   [config point-count]
   (when-let [compiler (reg/get-compiler (:type config))]
-    (let [defaults (reg/get-defaults (:type config))
-          full-config (merge defaults config)
-          f (compiler full-config point-count)]
+    (let [f (compiler (with-defaults config) point-count)]
       (if-let [[lo hi] (::bounds config)]
         (if (instance? IFn$DDLD f)
           (let [lo? (some? lo) hi? (some? hi)
