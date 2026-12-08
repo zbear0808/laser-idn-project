@@ -473,6 +473,15 @@
       (is (empty? (corrections sent)))
       (is (nil? (shift-asked))))))
 
+(deftest a-nan-phase-from-carabiner-is-no-correction-test
+  (with-link-beats {:ahead 0.3 :hold? true}
+    (fn [{:keys [server sent]}]
+      (swap! server assoc :phase-at (constantly ##NaN))
+      (deliver (:hold @server) true)
+      (is (eventually? #(< 5 (count (:received @server)))) "checked all along")
+      (is (empty? (corrections sent)))
+      (is (nil? (shift-asked))))))
+
 (deftest the-latency-compensation-runs-the-beats-ahead-test
   (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}
     (fn [{:keys [sent]}]

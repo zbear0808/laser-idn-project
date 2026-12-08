@@ -9,7 +9,8 @@
    And the rig file's (09 §6): a write's result, Retry, and the startup
    notice. The writes themselves are asked for by the pipeline
    (handlers/rig_autosave.clj)."
-  (:require [laser-show.common.util :as u]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
@@ -54,8 +55,8 @@
 
 (defn- handle-set-split-width
   [{:keys [split-width state]}]
-  (if (and (number? split-width) (not (Double/isNaN (double split-width))))
-    {:state (assoc-in state [:rig :split-width] (Math/clamp (double split-width) 0.5 1.0))
+  (if-let [w (cue-timing/finite split-width)]
+    {:state (assoc-in state [:rig :split-width] (Math/clamp (double w) 0.5 1.0))
      :history/coalesce-key [:rig :split-width]}
     {:state state}))
 
