@@ -1212,9 +1212,15 @@
     (u/insert-at effects index fx)
     (conj effects fx)))
 
+(defn anchor-ms
+  "The track time of show's beat 0, in ms: its :show/anchor-ms, or 0.0
+   without one or with one that isn't a finite number."
+  ^double [show]
+  (or (cue-timing/finite (:show/anchor-ms show)) 0.0))
+
 (defn- nudge-alignment
   [cue ms]
-  (let [anchor (double (or (:show/anchor-ms cue) 0.0))
+  (let [anchor (anchor-ms cue)
         tc (cue-timing/finite (:timeline/tc-start cue))
         floor (cond-> (- anchor) (some? tc) (max (* -1000.0 (double tc))))
         d (max floor (double (or ms 0.0)))]

@@ -173,6 +173,11 @@
 (defn- near? [expected actual]
   (and (number? actual) (< (Math/abs (- (double expected) (double actual))) 1e-3)))
 
+(deftest djlink-beat-with-nan-anchor-test
+  (doseq [bad [##NaN ##Inf "x"]]
+    (is (near? 128.0 (playback/djlink-beat (assoc cdj-show :show/anchor-ms bad) 60000 0 120.0))
+        (str (pr-str bad) " reads as no anchor: beat 0 at the track's start, as the Sync panel shows it"))))
+
 (deftest djlink-beat-test
   (testing "00 §7, every row: bpm 128, anchor 120 ms, length 512"
     (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0 120.0)) "{:ms 60120 :playing? true}, latency 0")

@@ -17,6 +17,7 @@
    column refuse the same shows."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
@@ -70,7 +71,7 @@
                                 (update :seen conj k)
                                 (update :out conj (let [show (get shows k)]
                                                     {:index (:index row) :key k :show show
-                                                     :anchor-s (/ (double (or (:show/anchor-ms show) 0.0)) 1000.0)
+                                                     :anchor-s (/ (model/anchor-ms show) 1000.0)
                                                      :length (length-s show)}))))))
                 {:seen #{} :out []}
                 (sort-by :index rows))))

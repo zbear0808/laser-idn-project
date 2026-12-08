@@ -2842,6 +2842,9 @@
 (defn- has-show? [state id]
   (contains? (get-in state [:chains :shows]) id))
 
+(defn- show-anchor-ms [state id]
+  (model/anchor-ms (get-in state [:chains :shows id])))
+
 (defn show-alignment
   "Show id's alignment, for the inspector and the nudge buttons:
    {:anchor-ms (0 without one) :track {:title :artist} (nil without a
@@ -2849,9 +2852,8 @@
    show."
   [context id]
   (when (fx/sub-val context has-show? id)
-    (let [track (fx/sub-val context get-in [:chains :shows id :show/track])
-          anchor (fx/sub-val context get-in [:chains :shows id :show/anchor-ms])]
-      {:anchor-ms (or (cue-timing/finite anchor) 0.0)
+    (let [track (fx/sub-val context get-in [:chains :shows id :show/track])]
+      {:anchor-ms (fx/sub-val context show-anchor-ms id)
        :track (when (seq track) (select-keys track [:title :artist]))
        :bpm (cue-timing/tempo (fx/sub-val context get-in [:chains :shows id :timeline/tempo-bpm]))})))
 
