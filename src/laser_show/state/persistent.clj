@@ -417,7 +417,7 @@
 
 (defn read-project
   "Read a project zip: the {filename data} of its members (zip-filenames),
-   each read strictly (ser/load-from-zip :strict?) and then
+   each read strictly (ser/load-from-zip) and then
    checked (checked-project-files). nil when the file is missing, can't be
    read, or holds no show this build can open; the reason is logged, once."
   [zip-path]
@@ -425,7 +425,7 @@
     (if-not (.exists (java.io.File. ^String zip-path))
       (do (log/warn "Project file does not exist:" zip-path)
           nil)
-      (checked-project-files (ser/load-from-zip zip-path :strict? true :filenames member-names)))
+      (checked-project-files (ser/load-from-zip zip-path :filenames member-names)))
     (catch Exception e
       (log/error "Could not read project" zip-path "-" (ex-message e))
       nil)))
