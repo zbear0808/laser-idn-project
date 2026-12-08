@@ -20,8 +20,6 @@
 (defn- presses
   [[col row]]
   {:click {:event/type :grid/trigger-cell :col col :row row}
-   :old-click-shown-empty {:event/type :grid/cell-clicked :col col :row row :has-content? false}
-   :old-click-shown-full {:event/type :grid/cell-clicked :col col :row row :has-content? true}
    :key (:dispatch (triggers/handle-input
                     {:state {:config {:input {:trigger-map {{:source :keyboard :id :a}
                                                             {:type :trigger-cue :target [col row]}}}}}
@@ -246,11 +244,7 @@
       (testing "a click that starts a cue, and one that stops it"
         (let [s1 (run s0 {:event/type :grid/trigger-cell :col 0 :row 0})]
           (is (= {:id 1} (cue-pulse s1)))
-          (is (= {:id 1} (cue-pulse (run s1 {:event/type :grid/trigger-cell :col 0 :row 0}))))
-          (testing "(by the click's old name, whatever it says the cell showed)"
-            (let [s1 (run s0 {:event/type :grid/cell-clicked :col 0 :row 0 :has-content? false})]
-              (is (= {:id 1} (cue-pulse s1)))
-              (is (= {:id 1} (cue-pulse (run s1 {:event/type :grid/cell-clicked :col 0 :row 0 :has-content? true}))))))))
+          (is (= {:id 1} (cue-pulse (run s1 {:event/type :grid/trigger-cell :col 0 :row 0}))))))
       (testing "a restart pulses again, with a new run"
         (let [s (assoc-in s0 [:config :cue :trigger-mode] :retrigger)
               s1 (run s {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -275,5 +269,4 @@
         (testing ", nor one with only a name and an empty group"
           (let [s (assoc-in s0 [:chains :cue-chains [7 3]] {:name "Draft" :items [{:type :group :items []}]})]
             (is (nil? (cue-pulse (run s {:event/type :grid/activate-cell :col 7 :row 3}))))
-            (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 7 :row 3}))))
-            (is (nil? (cue-pulse (run s {:event/type :grid/cell-clicked :col 7 :row 3 :has-content? true}))))))))))
+            (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 7 :row 3}))))))))))

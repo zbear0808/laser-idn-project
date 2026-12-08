@@ -119,8 +119,8 @@
 
 (deftest runtime-events-do-not-trigger-history-test
   (testing "runtime events such as selection do not push undo snapshots"
-    (let [s1 (run (test-state) {:event/type :grid/select-cell :col 1 :row 1})]
-      (is (= [1 1] (get-in s1 [:grid :selected-cell])))
+    (let [s1 (run (test-state) {:event/type :ui/set-active-tab :tab-id :effects})]
+      (is (= :effects (get-in s1 [:ui :active-tab])))
       (is (= 0 (undo-count s1))))))
 
 (deftest bpm-changes-are-not-undoable-test
@@ -712,9 +712,9 @@
           (is (= [1 0] (get-in selected [:grid :selected-cell])) "an empty neighbour, selected")
           (doseq [s [started stopped selected]]
             (kept s0 s)))))
-    (testing "a press after Clear, by the click shown before it: nothing starts, nothing is recorded"
+    (testing "a press after Clear: nothing starts, nothing is recorded"
       (let [cleared (run (clean-state) {:event/type :grid/clear-cell :col 0 :row 0})
-            pressed (run cleared {:event/type :grid/cell-clicked :col 0 :row 0 :has-content? true})]
+            pressed (run cleared {:event/type :grid/trigger-cell :col 0 :row 0})]
         (is (= 1 (undo-count cleared)))
         (is (true? (get-in cleared [:project :dirty?])))
         (is (= [0 0] (get-in pressed [:grid :selected-cell])))
