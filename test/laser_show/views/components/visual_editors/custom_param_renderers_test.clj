@@ -2,6 +2,8 @@
   "The visual editors read a stored value that isn't a finite number as the
    param's default. Pure: the descriptions only."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.shape]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]))
@@ -15,6 +17,7 @@
     (testing (pr-str bad)
       (let [canvas (renderers-child-of-type
                     (renderers/scale-visual-editor {:current-params {:x-scale bad :y-scale 2.0}
+                                                    :param-specs (:parameters (effects/get-effect :scale))
                                                     :event-template {:event/type :x}
                                                     :reset-event {:event/type :y}
                                                     :fx-key :k})
