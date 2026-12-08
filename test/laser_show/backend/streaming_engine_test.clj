@@ -35,7 +35,6 @@
 (deftest close-uses-engine-sequence-test
   (testing "Close packets continue the engine's own sequence and end with IDN-RT close"
     (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      (dotimes [_ 500] (hello/wrap-channel-message (byte-array 0)))
       (let [engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
                                      :port (.getLocalPort receiver)
                                      :channel-id 3)]

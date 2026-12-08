@@ -115,8 +115,6 @@
    (let [header (create-packet-header CMD_SERVICE_MAP_REQUEST client-group sequence)]
      (send-packet socket header host stream/IDN_PORT))))
 
-(def ^:private sequence-counter (atom 0))
-
 (defn wrap-channel-message
   "Wrap an IDN-Stream channel message with IDN-Hello header for transmission.
    The IDN-Hello header is prepended to the IDN-Stream message.
@@ -129,24 +127,16 @@
    - idn-stream-message: byte array containing the IDN-Stream channel message
    - opts: Optional map with:
      - :client-group - Client group (0-15, default 0)
-     - :sequence - Sequence number (default auto-increment)
+     - :sequence - Sequence number (required: each session counts its own)
    
    Returns: byte array with IDN-Hello header + IDN-Stream message"
-  (^bytes [idn-stream-message]
-   (wrap-channel-message idn-stream-message {}))
-  (^bytes [^bytes idn-stream-message {:keys [client-group sequence]
-                                      :or {client-group 0}}]
-   (let [seq-num (or sequence (swap! sequence-counter #(bit-and (inc %) 0xFFFF)))
-         header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group seq-num)
-         result (byte-array (+ 4 (alength idn-stream-message)))]
-     (System/arraycopy header 0 result 0 4)
-     (System/arraycopy idn-stream-message 0 result 4 (alength idn-stream-message))
-     result)))
-
-(defn reset-sequence-counter!
-  "Reset the auto-increment sequence counter to 0."
-  []
-  (reset! sequence-counter 0))
+  ^bytes [^bytes idn-stream-message {:keys [client-group sequence]
+                                     :or {client-group 0}}]
+  (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group sequence)
+        result (byte-array (+ 4 (alength idn-stream-message)))]
+    (System/arraycopy header 0 result 0 4)
+    (System/arraycopy idn-stream-message 0 result 4 (alength idn-stream-message))
+    result))
 
 (defn parse-packet-header
   "Parses the 4-byte IDN-Hello packet header from received data.

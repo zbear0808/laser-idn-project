@@ -170,7 +170,6 @@
 
 (deftest wrap-channel-message-test
   (testing "Wraps message with header"
-    (hello/reset-sequence-counter!)
     (let [input-msg (byte-array [0xAA 0xBB 0xCC])
           wrapped (hello/wrap-channel-message input-msg {:client-group 5 :sequence 1000})
           parsed (hello/parse-packet-header wrapped)]
@@ -178,13 +177,7 @@
       (is (= hello/CMD_RT_CHANNEL_MESSAGE (:command parsed)))
       (is (= 5 (:client-group parsed)))
       (is (= 1000 (:sequence parsed)))
-      (is (= 3 (alength (:payload parsed))))))
-  
-  (testing "Auto-increments sequence"
-    (hello/reset-sequence-counter!)
-    (let [parsed1 (hello/parse-packet-header (hello/wrap-channel-message (byte-array [0x00])))
-          parsed2 (hello/parse-packet-header (hello/wrap-channel-message (byte-array [0x00])))]
-      (is (= 1 (- (:sequence parsed2) (:sequence parsed1)))))))
+      (is (= 3 (alength (:payload parsed)))))))
 
 (deftest wrap-channel-message-allocates-only-the-packet-test
   (testing "Wrapping, done for every packet sent, allocates about the packet itself
