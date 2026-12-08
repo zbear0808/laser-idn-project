@@ -332,7 +332,7 @@
    areas, comes back as it is (identical?)."
   [s frame]
   (let [{:keys [limit blocked] :as zone} (normalize s)]
-    (if (and (= [-1.0 -1.0 1.0 1.0] limit) (empty? blocked))
+    (if (and (= (:limit default-safety) limit) (empty? blocked))
       frame
       (let [z (zone-doubles zone)]
         (cond
