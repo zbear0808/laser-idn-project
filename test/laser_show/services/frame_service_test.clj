@@ -10,6 +10,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.presets :as presets]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.routing.compose :as compose]
@@ -398,7 +399,7 @@
       (let [ctx (frame-service/render-context (-> (domains/build-initial-state)
                                                   (assoc-in [:grid :column-targets] {2 :zone/a})
                                                   (assoc-in [:config :default-target] :zone/b))
-                                              {} {:effective-beats 0.0})]
+                                              {} (:global show-time/initial-runtime))]
         (is (= {2 :zone/a} (:column-targets ctx)))
         (is (= :zone/b (:show-target ctx)))))))
 
@@ -409,9 +410,9 @@
           raw {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-2] 0.0}
           prepared {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.75}
           inputs (juxt :input-values (comp :input-values :global-ctx))]
-      (is (= [prepared prepared] (inputs (frame-service/render-context state raw {:effective-beats 0.0})))
+      (is (= [prepared prepared] (inputs (frame-service/render-context state raw (:global show-time/initial-runtime))))
           "the learned trigger's value at fader 1's slot, the stale slot gone")
-      (let [ctx (frame-service/render-context-with-inputs state prepared {:effective-beats 0.0} nil {})]
+      (let [ctx (frame-service/render-context-with-inputs state prepared (:global show-time/initial-runtime) nil {})]
         (is (= [prepared prepared] (inputs ctx)))
         (is (identical? prepared (:input-values ctx)) "not looked up again")))))
 
@@ -422,7 +423,7 @@
                  (let [ctx (frame-service/render-context (-> (domains/build-initial-state)
                                                              (assoc-in [:grid :column-targets] {0 :zone/c})
                                                              (assoc-in [:zone-map :active] active))
-                                                         {} {:effective-beats 0.0})]
+                                                         {} (:global show-time/initial-runtime))]
                    (frame-service/generate-frames-by-zone cue test-timing-ctx
                                                           (assoc ctx :column-target (get-in ctx [:column-targets 0])))))]
     (is (= #{:zone/a [:graphics :zone/b] :zone/c} (set (keys (render :map/left-right)))) "the zones, not their lanes")
@@ -580,7 +581,7 @@
       (is (= [:sc] (mapv :id (:effects (frame-service/get-active-global-effects state)))))
       (is (nil? (frame-service/get-active-global-effects {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)]}}}}))
           "a cell of patterns only: no point chain at all")
-      (is (= [:p] (mapv (comp :id :effect) (:zone-effects (frame-service/render-context state {} {:effective-beats 0.0}))))
+      (is (= [:p] (mapv (comp :id :effect) (:zone-effects (frame-service/render-context state {} (:global show-time/initial-runtime)))))
           "the render context carries them apart"))))
 
 (deftest copy-gets-point-effects-once-test

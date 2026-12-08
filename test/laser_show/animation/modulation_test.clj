@@ -886,7 +886,9 @@
       (is (approx= 0.0 (at swing (with-press cue-ctx :hit 1.0)) 1e-9) "a beat after it: at rest again"))
     (testing "probe v15 turned around: a Decay on an effects-grid cell fires on each HIT"
       (let [decay {:type :decay :min 1.0 :max 1.5 :duration 1.0 :time-unit :beats :decay-curve :exp}
-            grid (cue-timing/get-global-timing-context {:accumulated-beats 8.0 :accumulated-ms 4000.0} 120.0)
+            grid (cue-timing/get-global-timing-context (assoc (cue-timing/reset-global-clock {}) :accumulated-beats 8.0
+                                                         :accumulated-ms 4000.0 :effective-beats 8.0)
+                                                  120.0)
             on-hit (assoc decay :restart-on :hit)]
         (is (approx= 1.0 (at decay grid) 1e-9) "8 beats into the clock: done, for ever")
         (is (approx= 1.0 (at on-hit grid) 1e-9) "no HIT yet: at rest")

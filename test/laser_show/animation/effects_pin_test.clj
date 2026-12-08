@@ -44,8 +44,8 @@
 (defn- p2-drive [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
 
 (def ^:private p2-contexts
-  [(assoc (cue-timing/get-global-timing-context {} 120.0) :input-values p2-input-values)
-   (assoc (cue-timing/get-global-timing-context {} 128.0) :accumulated-beats 1.3 :effective-beats 1.31
+  [(assoc (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0) :input-values p2-input-values)
+   (assoc (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 128.0) :accumulated-beats 1.3 :effective-beats 1.31
           :accumulated-ms 609.0 :time-ms 609.0 :input-values {[:midi 0 7] 0.2})])
 
 (defn- p2-circle [n]
