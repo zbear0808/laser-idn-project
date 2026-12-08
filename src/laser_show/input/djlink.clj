@@ -41,6 +41,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.djlink.decks :as decks])
   (:import [java.net BindException NetworkInterface]
@@ -86,7 +87,7 @@
   [^Throwable t]
   (if (some #(instance? BindException %) (take-while some? (iterate #(.getCause ^Throwable %) t)))
     port-in-use
-    (str "Couldn't connect to the CDJ network: " (or (ex-message t) (.getName (class t))) ".")))
+    (str "Couldn't connect to the CDJ network: " (u/error-text t) ".")))
 
 (defn interfaces-warning
   "A warning when more than one network interface sees the players

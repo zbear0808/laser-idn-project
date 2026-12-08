@@ -14,7 +14,8 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
-            [clojure.tools.logging :as log])
+            [clojure.tools.logging :as log]
+            [laser-show.common.util :as u])
   (:import [java.util.zip ZipOutputStream ZipInputStream ZipEntry ZipFile CRC32]
            [java.io ByteArrayOutputStream PushbackReader StringReader]
            [java.nio ByteBuffer]
@@ -304,7 +305,7 @@
       :else bytes)))
 
 (defn- cause-text [^Throwable t]
-  (or (ex-message t) (.getName (class t))))
+  (u/error-text t))
 
 (defn- load-strict
   [zip-path filenames]
