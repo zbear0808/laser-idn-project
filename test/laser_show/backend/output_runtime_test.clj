@@ -30,9 +30,6 @@
   [message]
   {:message message})
 
-(def ^:private stuck-error
-  {:state :error :kind :stuck :error "The output driver is not responding"})
-
 (deftest timings-are-the-contracts-test
   (testing "docs/OUTPUT_DRIVERS.md's values, which the app runs with"
     (is (= 1000 se/REOPEN_MS))
@@ -65,7 +62,8 @@
       (is (= {:state :error :kind :safety :error "Safety error: output off" :detail "zone unreadable"}
              (status stuck {[:safety :a] (error-of "zone unreadable") [:engine :a] (error-of "send failed")}))))
     (testing "then a stuck driver, before an error"
-      (is (= stuck-error (status stuck {[:engine :a] (error-of "send failed")}))))
+      (is (= {:state :error :kind :stuck :error "The output driver is not responding"}
+             (status stuck {[:engine :a] (error-of "send failed")}))))
     (testing "then an error of the engine, the frame provider or the projector's effects, the engine's first"
       (is (= {:state :error :error "send failed"}
              (status (streamed {}) {[:engine :a] (error-of "send failed") [:provider :a] (error-of "provider broke")})))
