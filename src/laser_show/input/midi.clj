@@ -29,7 +29,6 @@
       [])))
 
 (defn list-device-names
-  "Returns just the names of available MIDI input devices."
   []
   (mapv :name (list-devices)))
 
@@ -162,7 +161,6 @@
         (throw e)))))
 
 (defn connected-devices
-  "Returns set of currently connected device names."
   [midi-state]
   (:connected-devices midi-state #{}))
 

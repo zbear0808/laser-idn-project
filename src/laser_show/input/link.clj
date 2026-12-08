@@ -435,12 +435,10 @@
       (assoc :link-enabled? false)))
 
 (defn carabiner-connected?
-  "Returns true if Carabiner daemon is connected."
   [link-state]
   (:carabiner-connected? link-state false))
 
 (defn link-enabled?
-  "Returns true if Link sync is enabled."
   [link-state]
   (:link-enabled? link-state false))
 

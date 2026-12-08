@@ -1,8 +1,7 @@
 (ns laser-show.events.handlers.projector
   "Event handlers for projector configuration and effects.
    
-   SIMPLIFIED ARCHITECTURE (v2):
-   - Projectors have corner-pin geometry directly (no separate zones)
+   - Projectors have corner-pin geometry directly
    - Projectors are assigned to zone groups directly
    - Virtual projectors provide alternate corner-pin with inherited color curves
    

@@ -233,12 +233,10 @@
           :fields field-specs}))
 
 (defn get-registered-domains
-  "Get all registered domains. Useful for building initial state."
   []
   @*domain-registry)
 
 (defn build-initial-state-from-domains
-  "Build the initial state map from all registered domains."
   []
   (update-vals @*domain-registry :initial))
 
