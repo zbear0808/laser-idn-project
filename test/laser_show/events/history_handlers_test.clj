@@ -733,7 +733,7 @@
 
 (deftest track-mute-is-not-undoable-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/set-track-muted :show-id timeline-u :track-id :t1 :muted? true})]
+        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])))
     (is (= (undo-count s0) (undo-count s1)))
     (is (false? (get-in s1 [:project :dirty?])))))
@@ -749,7 +749,7 @@
 
 (deftest undo-does-not-unmute-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/set-track-muted :show-id timeline-u :track-id :t1 :muted? true})
+        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})
         s2 (run s1 {:event/type :timeline/apply-op :show-id timeline-u
                     :op {:op :move-clips :clip-ids #{item-id} :delta 8.0}})
         s3 (run s2 {:event/type :edit/undo})]
@@ -770,7 +770,7 @@
   (let [s0 (timeline-state)
         s (reduce run s0 [{:event/type :timeline/play :show-id timeline-u}
                           {:event/type :timeline/seek :show-id timeline-u :beat 2.0}
-                          {:event/type :timeline/pause :show-id timeline-u}
+                          {:event/type :timeline/toggle-play :show-id timeline-u}
                           {:event/type :timeline/stop :show-id timeline-u}
                           {:event/type :timeline/set-ruler-mode :mode :time}])]
     (is (= (undo-count s0) (undo-count s)))
