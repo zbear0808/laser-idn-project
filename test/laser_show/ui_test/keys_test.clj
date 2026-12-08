@@ -106,7 +106,7 @@
     (into #{} (filter (partial keys/claims? node)) [:left :right :up :down :tab :space])))
 
 (deftest hue-arrows-follow-editability-without-replacing-the-canvas-test
-  (let [desc {:fx/type hue-canvas/hue-canvas :on-hue-change {:event/type :chain/update-param}}
+  (let [desc {:fx/type hue-canvas/hue-canvas :hue 0.0 :on-hue-change {:event/type :chain/update-param}}
         [before during after same-node?]
         (ui/on-fx-thread
          #(let [editable (fx/create-component desc)
@@ -123,6 +123,7 @@
 
 (deftest spatial-point-editing-keeps-tab-and-the-four-arrows-test
   (let [desc {:fx/type spatial-canvas/spatial-canvas
+              :width 300 :height 300
               :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
               :points [{:id :center :x 0.0 :y 0.0 :color "white"}]
               :on-point-drag {:event/type :chain/update-spatial-params}}
@@ -143,6 +144,7 @@
                 (ui/on-fx-thread
                  #(let [component (fx/create-component
                                    {:fx/type spatial-canvas/spatial-canvas
+                                    :width 300 :height 300
                                     :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
                                     :points [{:id :center :x 0.0 :y 0.0 :color "white"}]
                                     :on-point-drag {:event/type :chain/update-spatial-params}})]

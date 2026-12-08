@@ -421,7 +421,7 @@
   (let [opts (context-opts)
         stage (ui/on-fx-thread
                #(let [component (fx/create-component
-                                 {:fx/type mod-param/modulator-param-control
+                                 {:fx/type mod-param/modulator-param-control :label-width 80
                                   :param-key :amount
                                   :param-spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
                                   :current-value {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
@@ -540,7 +540,7 @@
   (let [spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
         amount-of (fn [cell] (get-in (state/get-raw-state) [:chains :effect-chains cell :items 0 :params :amount]))
         slider (fn [cell & {:keys [param-key value] :or {param-key :amount value 1.0}}]
-                 {:fx/type param-controls/param-slider
+                 {:fx/type param-controls/param-slider :label-width 80
                   :param-key param-key :param-spec (assoc spec :key param-key :label (str/capitalize (name param-key)))
                   :current-value value
                   :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key cell :effect-path [0]}
@@ -619,7 +619,7 @@
             _ (events/write-state! assoc-in [:chains :effect-chains [0 0] :items 0 :params :amount] config)
             id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
             before (count (undo-labels))
-            [stage _] (mount-desc! {:fx/type mod-param/modulator-param-control
+            [stage _] (mount-desc! {:fx/type mod-param/modulator-param-control :label-width 80
                                     :param-key :amount :param-spec spec :current-value config
                                     :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]}
                                     :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key [0 0] :effect-path [0]}
@@ -642,11 +642,11 @@
         intensity (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
         amount-of (fn [i] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items i :params :amount]))
         address (fn [id i] {:domain :effect-chains :entity-key [0 0] :effect-path [i] :effect-instance-id id})
-        slider (fn [id i] {:fx/type param-controls/param-slider
+        slider (fn [id i] {:fx/type param-controls/param-slider :label-width 80
                            :param-key :amount :param-spec spec :current-value 1.0
                            :on-change-event (assoc (address id i) :event/type :chain/update-param)
                            :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)})
-        modulator (fn [id i] {:fx/type mod-param/modulator-param-control
+        modulator (fn [id i] {:fx/type mod-param/modulator-param-control :label-width 80
                               :param-key :amount :param-spec spec :current-value wave
                               :on-change-event (assoc (address id i) :event/type :chain/update-param)
                               :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)
@@ -775,7 +775,7 @@
     (testing "a parameter list's slider (param-slider, one press)"
       (let [id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
             address {:domain :effect-chains :entity-key [0 0] :effect-path [0] :effect-instance-id id}
-            desc (fn [] {:fx/type param-controls/param-slider
+            desc (fn [] {:fx/type param-controls/param-slider :label-width 80
                          :param-key :fps
                          :param-spec {:key :fps :label "Target fps" :type :int :default 30 :min 5 :max 120}
                          :current-value (param-of :fps)

@@ -91,7 +91,7 @@
                :style (str "-fx-text-fill: " (css/text-secondary) ";")}
               {:fx/type commit-field/commit-field
                :id "djlink-latency-field"
-               :text (str (or latency-ms 0))
+               :text (str latency-ms)
                :pref-width 70
                :on-commit (fn [typed]
                             (when-let [ms (parse-long (.trim ^String typed))]

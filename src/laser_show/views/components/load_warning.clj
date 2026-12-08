@@ -136,11 +136,7 @@
    while the cue is too heavy for a laser; out of the layout otherwise."
   [{:keys [fx/context cue-key]}]
   (let [text (cue-line-text (fx/sub-ctx context subs/key-cue-warning cue-key))]
-    {:fx/type :label
-     :id "cue-load-warning"
-     :text (or text "")
-     :wrap-text true
-     :max-width Double/MAX_VALUE
-     :style-class "dialog-warning-line"
-     :visible (some? text)
-     :managed (some? text)}))
+    (text/optional-label text {:id "cue-load-warning"
+                               :wrap-text true
+                               :max-width Double/MAX_VALUE
+                               :style-class "dialog-warning-line"})))

@@ -161,6 +161,23 @@
                          (clear-drag-state! component-id))
                        (.consume event))))))
 
+(defn- item-drop-target
+  [event address target-id]
+  (when (list-drag? event)
+    (when-let [{:keys [component-id]} (address)]
+      (when-let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
+        (when-not (contains? dragging-ids target-id)
+          component-id)))))
+
+(defn- drop-position
+  [y height group?]
+  (if group?
+    (cond
+      (< y (* height 0.25)) :before
+      (> y (* height 0.75)) :after
+      :else :into)
+    (if (< y (* height 0.5)) :before :after)))
+
 (defn setup-drag-target!
   "Setup drag target handlers on a node, for its own list's drags only
    (own-dragging).
@@ -180,40 +197,26 @@
     (.setOnDragOver node
                     (on-fx-event
                      (fn [^DragEvent event]
-                       (when (list-drag? event)
-                         (when-let [{:keys [component-id]} (address)]
-                           (when-let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
-                             (when-not (contains? dragging-ids target-id)
-                               (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
-                               (let [bounds (.getBoundsInLocal node)
-                                     y (.getY event)
-                                     height (.getHeight bounds)
-                                     new-pos (if group?
-                                               (cond
-                                                 (< y (* height 0.25)) :before
-                                                 (> y (* height 0.75)) :after
-                                                 :else :into)
-                                               (if (< y (* height 0.5)) :before :after))]
-                                 (when (not= @drop-position-atom new-pos)
-                                   (reset! drop-position-atom new-pos)
-                                   (set-drop-indicator-class! node new-pos group?)
-                                   (update-drop-target! component-id target-id new-pos)))))))
+                       (when-let [component-id (item-drop-target event address target-id)]
+                         (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
+                         (let [new-pos (drop-position (.getY event) (.getHeight (.getBoundsInLocal node)) group?)]
+                           (when (not= @drop-position-atom new-pos)
+                             (reset! drop-position-atom new-pos)
+                             (set-drop-indicator-class! node new-pos group?)
+                             (update-drop-target! component-id target-id new-pos))))
                        (.consume event))))
     (.setOnDragEntered node
                        (on-fx-event
                         (fn [^DragEvent event]
-                          (when (list-drag? event)
-                            (when-let [{:keys [component-id]} (address)]
-                              (when-let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
-                                (when-not (contains? dragging-ids target-id)
-                                  (when-let [old-target @current-drop-target-node]
-                                    (when (not= old-target node)
-                                      (clear-drop-indicator-classes! old-target)))
-                                  (reset! current-drop-target-node node)
-                                  (let [initial-pos (if group? :into :before)]
-                                    (reset! drop-position-atom initial-pos)
-                                    (set-drop-indicator-class! node initial-pos group?)
-                                    (update-drop-target! component-id target-id initial-pos))))))
+                          (when-let [component-id (item-drop-target event address target-id)]
+                            (when-let [old-target @current-drop-target-node]
+                              (when (not= old-target node)
+                                (clear-drop-indicator-classes! old-target)))
+                            (reset! current-drop-target-node node)
+                            (let [initial-pos (if group? :into :before)]
+                              (reset! drop-position-atom initial-pos)
+                              (set-drop-indicator-class! node initial-pos group?)
+                              (update-drop-target! component-id target-id initial-pos)))
                           (.consume event))))
     (.setOnDragExited node
                       (on-fx-event

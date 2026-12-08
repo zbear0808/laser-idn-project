@@ -20,7 +20,6 @@
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
@@ -212,7 +211,7 @@
                                               :text (str stored-rate)
                                               :pref-width 80
                                               :on-commit (fn [typed]
-                                                           (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
+                                                           (let [rate (scan-rate/clamp-to-range descriptor (parse-scan-rate typed))]
                                                              (when (and rate (not= rate stored-rate))
                                                                {:event/type :projectors/update-settings
                                                                 :projector-id id
@@ -413,7 +412,7 @@
                   
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
-                   :params params
+                   :current-params params
                    :event-template (assoc address :event/type :chain/update-spatial-params)
                    :reset-event (assoc address
                                        :event/type :chain/reset-params
