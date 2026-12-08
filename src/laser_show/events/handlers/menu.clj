@@ -5,7 +5,8 @@
    - File menu: New, Open, Open Recent, Save, Save As, Exit
    - Edit menu: Undo, Redo, Copy, Paste, Clear
    - View menu: Show Preview, Fullscreen
-   - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
+   - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug,
+     Save State Debug"
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
@@ -459,12 +460,16 @@
   {:dev/reload :app})
 
 (defn- handle-help-save-state-debug
-  [{:keys [state]}]
+  [_event]
   (log/info "Help > Save State Debug")
-  (require 'laser-show.state.core)
-  (let [path ((resolve 'laser-show.state.core/save-state-debug!))]
-    (log/info "State debug saved to:" path))
-  {:state state})
+  {:debug/save-state {:dir (str persistent/default-projects-dir "/debug-output")
+                      :on-result {:event/type :help/state-debug-saved}}})
+
+(defn- handle-help-state-debug-saved
+  [{:keys [state path error]}]
+  (if path
+    (h/show-notice state (str "State saved to " path) :info)
+    (h/show-notice state (str "Could not save the state: " error) :error)))
 
 (defn handle
   "Dispatch menu events to their handlers.
@@ -507,5 +512,6 @@
     :help/reload-styles (handle-help-reload-styles event)
     :help/reload-app (handle-help-reload-app event)
     :help/save-state-debug (handle-help-save-state-debug event)
+    :help/state-debug-saved (handle-help-state-debug-saved event)
     
     {}))
