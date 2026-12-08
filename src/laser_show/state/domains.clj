@@ -18,7 +18,8 @@
             [laser-show.idn.stream :as stream]
             [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
             [laser-show.timeline.editor-defaults :as editor-defaults]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.triggers.tap-tempo :as tap]))
 
 (def default-bpm cue-timing/default-bpm)
 (def default-osc-port 8000)
@@ -33,7 +34,7 @@
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
-   :tap {:default {:taps [] :bpm nil :last-tap nil}
+   :tap {:default (tap/make)
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
    :beat-position {:default 0.0
                    :doc "Position within current beat (0.0-1.0)"}
@@ -59,9 +60,6 @@
      clock's newest tick (show-time/latest)"
   {:playing? {:default false
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
-   :active-cue {:default nil
-                :doc "Currently active cue data (legacy, may remove)"}
-
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a grid cell [col row] or a
                        show [:show id] (timeline.shows/play-key), with no position:
