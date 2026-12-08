@@ -183,13 +183,30 @@
                   :when (and t secs)]
               [secs t]))))
 
+(defn near
+  "The nodes adj reaches from starts within depth steps, a step being an
+  edge into a node that step? holds for: other nodes, such as a def of
+  data between two fns, cost nothing."
+  [adj step? starts depth]
+  (loop [dist (zipmap starts (repeat 0))
+         todo (into clojure.lang.PersistentQueue/EMPTY starts)]
+    (if-let [n (peek todo)]
+      (let [d (dist n)
+            nxt (for [v (adj n)
+                      :let [dv (if (step? v) (inc d) d)]
+                      :when (and (<= dv depth) (or (not (contains? dist v)) (< dv (dist v))))]
+                  [v dv])]
+        (recur (into dist nxt) (into (pop todo) (map first) nxt)))
+      (set (keys dist)))))
+
 (defn model
   "What the commands read, for the repo at root under config, with times
   (by read-times): the :graph; :markers, each src var's own markers;
   :impure, the src vars that are; :tests, each deftest with machinery as
   a map of :test, :file, :line, :secs, :machinery and :fixtures (marker
   sites), :calls (the src vars it and its helpers call), :reach, :near
-  (its calls and what they call within :unit-depth steps), :events and
+  (its calls and what they reach within :unit-depth calls of a fn; a def
+  on the way costs none), :events and
   :dont-flag; :unit-reach, the :near of the tests with no machinery; and
   :test-callers, each var's count of direct test callers."
   [root config times]
@@ -209,7 +226,12 @@
         test-adj (into {} (for [[k vs] use-adj] [k (set (filter test-node? vs))]))
         test-callers (frequencies (for [[k vs] use-adj :when (test-node? k) v vs :when (src? v)] v))
         stops (:reach-stops config)
-        stop? #(or (contains? (:vars stops) %) (contains? (:namespaces stops) (symbol (namespace %))))
+        stop-res (map re-pattern (:var-patterns stops))
+        stop? #(or (contains? (:vars stops) %)
+                   (contains? (:namespaces stops) (symbol (namespace %)))
+                   (some (fn [re] (re-find re (str %))) stop-res))
+        step-adj #(remove stop? (src-adj %))
+        fn-like? #((:fn-definers config) (lint-as (defs %)))
         machinery (by-node (marker-sites a (:machinery config) user held-by))
         mach-vars (set (keys (get-in config [:machinery :vars])))
         ns-uses (update-vals (group-by user (:var-usages a)) #(set (map :to %)))
@@ -224,17 +246,17 @@
                           calls (->> (mapcat use-adj own) (filter src?)
                                      (remove mach-vars) (remove (:observers config)) set)
                           starts (remove stop? calls)
-                          reach (cg/reach #(remove stop? (src-adj %)) starts)
-                          near (into (set starts) (mapcat #(keys (cg/walk (fn [v] (remove stop? (src-adj v))) % (:unit-depth config)))) starts)]]
+                          reach (cg/reach step-adj starts)
+                          close (near step-adj fn-like? starts (:unit-depth config))]]
                 {:test id :file (:file n) :line (:line n) :secs (get times (str id) 0.0)
                  :machinery? (boolean (seq (concat own-sites fixture-sites)))
                  :machinery own-sites :fixtures fixture-sites
-                 :calls calls :reach reach :near near
+                 :calls calls :reach reach :near close
                  :events (set (mapcat events own))
                  :dont-flag (dont-flag-test config id (merge (ns-meta (:ns n)) (:meta (defs id)))
                                             (into own fixtures) ns-uses)})]
     {:graph g :defs defs :config config :markers markers :impure impure
-     :src-adj src-adj :fn-like? #((:fn-definers config) (lint-as (defs %)))
+     :src-adj src-adj :fn-like? fn-like?
      :tests (vec (sort-by (comp str :test) (filter :machinery? tests)))
      :unit-reach (into #{} (comp (remove :machinery?) (mapcat :near)) tests)
      :test-callers test-callers}))

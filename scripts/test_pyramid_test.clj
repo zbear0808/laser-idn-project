@@ -62,8 +62,10 @@
             :leads '[fx.core/deep-c fx.core/scaled fx.core/uncovered]
             :dont-flag nil}
            (first rows)))
-    (testing "the reach stops at :reach-stops"
-      (is (not (contains? (:reach (first (:tests @fixture))) 'fx.core/hidden-behind-hub))))
+    (testing "the reach stops at :reach-stops, by name and by pattern"
+      (let [reach (:reach (first (filter #(= 'fx.core-test/slow-runner-test (:test %)) (:tests @fixture))))]
+        (is (not (contains? reach 'fx.core/hidden-behind-hub)))
+        (is (not (contains? reach 'fx.core/behind-pattern)))))
     (testing "an event type it names counts as pure"
       (is (= {:score 0.5 :events [:fx/go]}
              (select-keys (first (filter #(= 'fx.core-test/events-test (:test %)) rows)) [:score :events]))))
@@ -81,7 +83,7 @@
     (is (= "safety stage" (:dont-flag (nth rows 2))))))
 
 (deftest leads-are-pure-fns-only-machinery-tests-reach
-  (is (= [{:score 6.0 :secs 3.0 :var 'fx.core/deep-c :file "src/fx/core.clj" :line 43 :lines 2 :tests 1
+  (is (= [{:score 6.0 :secs 3.0 :var 'fx.core/deep-c :file "src/fx/core.clj" :line 49 :lines 2 :tests 1
            :slowest 'fx.core-test/slow-runner-test}
           {:score 6.0 :secs 3.0 :var 'fx.core/scaled :file "src/fx/core.clj" :line 8 :lines 2 :tests 1
            :slowest 'fx.core-test/slow-runner-test}
@@ -91,6 +93,13 @@
   (testing "a test without machinery covers what it calls and :unit-depth calls on, not further"
     (is (contains? (:unit-reach @fixture) 'fx.core/deep-b))
     (is (not (contains? (:unit-reach @fixture) 'fx.core/deep-c)))))
+
+(deftest near-counts-steps-into-fns-only
+  (let [adj {'a #{'table} 'table #{'b} 'b #{'c} 'c #{'d}}
+        fn? #{'a 'b 'c 'd}]
+    (is (= '#{a table b} (tp/near adj fn? ['a] 1)))
+    (is (= '#{a table b c} (tp/near adj fn? ['a] 2)))
+    (is (= '#{a table} (tp/near adj fn? ['a] 0)))))
 
 (deftest reports-are-the-same-bytes-each-run
   (doseq [command ["tests" "impure" "leads"]]
@@ -107,7 +116,7 @@
 
 (deftest text-format-aligns-its-columns
   (let [[header first-row] (str/split-lines (tp/report fixture-root "leads" fixture-opts))]
-    (is (= (.indexOf ^String header "file:line") (.indexOf ^String first-row "src/fx/core.clj:43")))))
+    (is (= (.indexOf ^String header "file:line") (.indexOf ^String first-row "src/fx/core.clj:49")))))
 
 (deftest check-names-what-the-config-has-and-the-tree-lacks
   (is (= ["fx.core/gone" "fx.gone" "src/fx/gone.clj"] (tp/stale-config @fixture)))
