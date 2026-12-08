@@ -11,8 +11,7 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control ComboBox Labeled]
            [javafx.scene.control.skin ComboBoxListViewSkin]
-           [javafx.scene.layout BackgroundFill Region VBox]
-           [javafx.scene.paint Color]))
+           [javafx.scene.layout Region VBox]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -68,14 +67,6 @@
                                  [:ui :dialogs :trigger-editor :open?])))
   (ui/assert-no-node! "#trigger-editor-dialog"))
 
-(defn- fill-hex
-  [^Region region]
-  (ui/on-fx-thread
-   #(do (.applyCss region)
-        (when-let [^Color c (some-> region .getBackground .getFills ^BackgroundFill first .getFill)]
-          (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
-            (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c))))))))
-
 (defn- height-wanted-and-had
   []
   (let [^Region root (ui/query "#trigger-editor-dialog")]
@@ -105,7 +96,7 @@
     (is (= 12.0 (ui/on-fx-thread #(do (.applyCss dialog) (.getSpacing dialog)))))
     (ui/wait-for! #(every? (fn [gap] (<= 11.5 gap)) (gaps)))
     (is (every? #(<= 11.5 % 12.5) (gaps)) "12 px between them, not touching")
-    (is (= "#121212" (fill-hex dialog)) "the dialog's background, as before")
+    (is (= "#121212" (ui/fill-hex dialog)) "the dialog's background, as before")
     (testing "its window fits it, whatever the platform's fonts and title bar"
       (is (fits-window?) (str "with a binding: " (height-wanted-and-had)))
       (events/write-state! update-in [:config :input :trigger-map] assoc

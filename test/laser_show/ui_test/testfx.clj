@@ -6,10 +6,12 @@
   (:require [clojure.test :refer [is]])
   (:import [javafx.application Platform]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox Control Labeled ScrollPane TextInputControl ToggleButton]
+           [javafx.scene.control CheckBox ComboBox Control Labeled ScrollPane Slider TextInputControl ToggleButton]
            [javafx.scene SnapshotParameters]
            [javafx.scene.image PixelFormat]
            [javafx.event ActionEvent Event]
+           [javafx.scene.layout BackgroundFill Region]
+           [javafx.scene.paint Color]
            [javafx.scene.text Text]
            [javafx.stage Stage Window]
            [javafx.embed.swing SwingFXUtils]
@@ -158,6 +160,15 @@
                (and (instance? ComboBox node)
                     (some? (.getValue ^ComboBox node)))))
          (query-all selector))))
+
+(defn ticked
+  "Whether the first visible node matching selector, a CheckBox or a
+   ToggleButton, is selected; nil when none shows."
+  [selector]
+  (when-let [node (query selector)]
+    (run-on-fx-thread! #(if (instance? CheckBox node)
+                          (.isSelected ^CheckBox node)
+                          (.isSelected ^ToggleButton node)))))
 
 (declare node-text)
 
@@ -378,12 +389,6 @@
   (sync-fx!)
   robot-instance)
 
-(defn modifier-click!
-  "Click a selector while holding a keyboard modifier."
-  [^FxRobot robot-instance ^String selector ^KeyCode modifier]
-  (wait-for! #(some? (query selector)))
-  (modifier-click-node! robot-instance (query selector) modifier))
-
 (defn- fire-mouse!
   [^Node node event-type]
   (run-on-fx-thread!
@@ -398,6 +403,37 @@
                      false false false false
                      (= event-type MouseEvent/MOUSE_PRESSED) false false
                      false false true nil))))))
+
+(defn fire-mouse-at!
+  "Fire a primary-button MouseEvent of event-type at node-local (x, y) of
+   node, the button down on all but a release. Runs on the FX thread, inline
+   when called from it, and doesn't sync."
+  [^Node node event-type x y]
+  (run-on-fx-thread!
+   #(let [scene (.localToScene node (double x) (double y))
+          screen (.localToScreen node (double x) (double y))]
+      (Event/fireEvent node
+                       (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
+                                    MouseButton/PRIMARY 1 false false false false
+                                    (not= event-type MouseEvent/MOUSE_RELEASED) false false
+                                    false false false nil)))))
+
+(defn fire-slider-track!
+  "Fire a primary-button MouseEvent of event-type on slider's track at
+   fraction (0..1) of its width, as fire-mouse-at! does."
+  [^Slider slider event-type fraction]
+  (run-on-fx-thread!
+   #(let [^Node track (.lookup slider ".track")
+          b (.getLayoutBounds track)]
+      (fire-mouse-at! track event-type (* fraction (.getWidth b)) (/ (.getHeight b) 2.0)))))
+
+(defn click-slider-track!
+  "Press and release the primary button on slider's track at fraction (0..1)
+   of its width. Doesn't sync."
+  [slider fraction]
+  (run-on-fx-thread!
+   #(doseq [event-type [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED]]
+      (fire-slider-track! slider event-type fraction))))
 
 (defn press-node!
   "Press the primary mouse button on the node found by selector and keep it
@@ -434,16 +470,6 @@
   [robot-instance selector]
   (press-node! robot-instance selector)
   (release-node! robot-instance selector))
-
-(defn drag-node!
-  "Drag one queried node onto another node using TestFX mouse movement."
-  [^FxRobot robot-instance ^Node source ^Node target]
-  (.moveTo ^FxRobotInterface robot-instance source)
-  (.drag ^FxRobotInterface robot-instance
-         (into-array MouseButton [MouseButton/PRIMARY]))
-  (.dropTo ^FxRobotInterface robot-instance target)
-  (sync-fx!)
-  robot-instance)
 
 (defn drag-node-to!
   "Real drag-and-drop with the mouse robot: press on the centre of source,
@@ -580,14 +606,8 @@
                                        (/ (+ (.getMinY b) (.getMaxY b)) 2)]))
         fire! (fn [event-type x y]
                 (run-on-fx-thread!
-                 #(let [screen (.localToScreen node (.sceneToLocal node (double x) (double y)))]
-                    (Event/fireEvent
-                     node
-                     (MouseEvent. event-type (double x) (double y) (.getX screen) (.getY screen)
-                                  MouseButton/PRIMARY 1
-                                  false false false false
-                                  (not= event-type MouseEvent/MOUSE_RELEASED) false false
-                                  false false false nil))))
+                 #(let [local (.sceneToLocal node (double x) (double y))]
+                    (fire-mouse-at! node event-type (.getX local) (.getY local))))
                 (sync-fx!))
         release! #(fire! MouseEvent/MOUSE_RELEASED (+ x0 dx) (+ y0 dy))]
     (fire! MouseEvent/MOUSE_PRESSED x0 y0)
@@ -617,6 +637,15 @@
                    (.positionCaret node (count text)))))
     (sync-fx!)
     robot-instance))
+
+(defn fill-node!
+  "Set the text of field and fire its action, as typing a value and pressing
+   Enter does. Runs on the FX thread, inline when called from it, and doesn't
+   sync."
+  [^TextInputControl field ^String text]
+  (run-on-fx-thread!
+   #(do (.setText field text)
+        (.fireEvent field (ActionEvent.)))))
 
 (defn type!
   "Clear a TextInputControl, then type text with real key events. Needs a
@@ -759,6 +788,25 @@
        (let [image (.snapshot node (SnapshotParameters.) nil)]
          (ImageIO/write (SwingFXUtils/fromFXImage image nil) "png" file))))
     file-path))
+
+(defn color-hex
+  "A colour as #RRGGBB, its opacity left out."
+  [^Color c]
+  (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
+    (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c)))))
+
+(defn background-fill
+  "The colour of region's first background fill once its CSS is applied, or
+   nil when it has none."
+  ^Color [^Region region]
+  (run-on-fx-thread!
+   #(do (.applyCss region)
+        (some-> region .getBackground .getFills ^BackgroundFill first .getFill))))
+
+(defn fill-hex
+  "region's first background fill as #RRGGBB (color-hex), or nil."
+  [region]
+  (some-> (background-fill region) color-hex))
 
 (defn node-pixels
   "The pixels of the first node matching selector, from a snapshot on the FX
