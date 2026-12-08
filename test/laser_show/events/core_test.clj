@@ -856,7 +856,7 @@
    {:name "en1" :up? true :loopback? false :broadcasts ["10.0.0.255"]}])
 
 (def ^:private idn-raw
-  {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port nil :status {:ok true}
+  {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port 7255 :status {:ok true}
    :protocol-version {:major 1 :minor 0} :services [{:service-id 1 :name "Out 1"}] :relays nil :extra 1})
 
 (def ^:private idn-found
