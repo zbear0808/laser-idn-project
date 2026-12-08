@@ -99,7 +99,7 @@
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.helpers :as h]
-            [laser-show.events.safety-guard :as safety-guard]
+            [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
@@ -732,7 +732,7 @@
    unsaved-changes flag derived for every event
    (see handlers/history.clj), then the safety versions: a change to a
    projector's safety zone (undo included) moves its versions on
-   (safety-guard/wrap-safety-versions), then the output sync: a change to
+   (guard/wrap-safety-versions), then the output sync: a change to
    what the engines are built from (undo included) requests a refresh while
    streaming (handlers/output_sync.clj), and the rig autosave: a change to
    the rig (undo included) requests a write of the rig file
@@ -755,7 +755,7 @@
       recording-handlers/wrap-capture
       history-handlers/wrap-history
       history-handlers/wrap-dirty
-      safety-guard/wrap-safety-versions
+      guard/wrap-safety-versions
       output-sync/wrap-output-sync
       rig-autosave/wrap-rig-autosave
       input-handlers/wrap-learn-lifetime

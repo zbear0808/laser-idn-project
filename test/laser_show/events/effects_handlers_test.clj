@@ -5,9 +5,9 @@
    from chain.clj. Effects-specific operations use :effects/*."
   (:require
    [clojure.test :refer [deftest is testing]]
-   [laser-show.animation.effects :as registry]
+   [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.shape]
-   [laser-show.events.handlers.effects :as effects]
+   [laser-show.events.handlers.effects :as effects-handlers]
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.state.domains :refer [build-initial-state]]))
 
@@ -141,7 +141,7 @@
     (let [event {:event/type :effects/toggle-cell
                  :col 0 :row 1
                  :state sample-state}
-          result (effects/handle event)]
+          result (effects-handlers/handle event)]
       (is (nil? (get-in result [:state :chains :effect-chains [0 1]])))
       (is (= [0 1] (get-in result [:state :effects :selected-cell])))))
   
@@ -149,7 +149,7 @@
     (let [event {:event/type :effects/toggle-cell
                  :col 0 :row 0
                  :state sample-state}
-          result (effects/handle event)]
+          result (effects-handlers/handle event)]
       (is (false? (get-in result [:state :chains :effect-chains [0 0] :active?])))))
   
   (testing "With :fx/event true, sets cell active regardless of current state"
@@ -157,7 +157,7 @@
                  :col 0 :row 0
                  :fx/event true
                  :state sample-state}
-          result (effects/handle event)]
+          result (effects-handlers/handle event)]
       (is (true? (get-in result [:state :chains :effect-chains [0 0] :active?])))))
   
   (testing "With :fx/event false, sets cell inactive regardless of current state"
@@ -165,7 +165,7 @@
                  :col 0 :row 0
                  :fx/event false
                  :state sample-state}
-          result (effects/handle event)]
+          result (effects-handlers/handle event)]
       (is (false? (get-in result [:state :chains :effect-chains [0 0] :active?]))))))
 
 (deftest handle-effects-clear-cell-test
@@ -173,13 +173,13 @@
     (let [event {:event/type :effects/clear-cell
                  :col 0 :row 0
                  :state sample-state}
-          result (effects/handle event)]
+          result (effects-handlers/handle event)]
       (is (empty? (get-in result [:state :chains :effect-chains [0 0] :items]))))))
 
 (deftest new-reaction-fills-an-empty-cell-test
   (let [s0 (build-initial-state)
         new-reaction (fn [s col row kind]
-                       (:state (effects/handle {:event/type :effects/new-reaction :col col :row row :kind kind :state s})))
+                       (:state (effects-handlers/handle {:event/type :effects/new-reaction :col col :row row :kind kind :state s})))
         s1 (new-reaction s0 2 1 :step-colour)
         cell (get-in s1 [:chains :effect-chains [2 1]])]
     (is (= "Step colour" (:name cell)))
@@ -200,11 +200,11 @@
         (is (= off (new-reaction off 2 1 :flip)))))))
 
 (deftest add-effect-from-bank-reads-the-registry-test
-  (let [scale (registry/get-effect :scale)
+  (let [scale (effects/get-effect :scale)
         add (fn [event]
-              (effects/handle (merge {:event/type :effect-chain/add-effect-from-bank :col 2 :row 1 :state base-state} event)))]
+              (effects-handlers/handle (merge {:event/type :effect-chain/add-effect-from-bank :col 2 :row 1 :state base-state} event)))]
     (try
-      (registry/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
+      (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
             [added & more] (get-in state [:chains :effect-chains [2 1] :items])]
         (is (= :scale (:effect-id added)))
@@ -216,6 +216,6 @@
         (is (= {:event/type :list/select-item :component-id [:effect-chain 2 1] :item-id (:id added) :mode :single}
                dispatch)))
       (finally
-        (registry/register-effect! scale)))
+        (effects/register-effect! scale)))
     (is (= {:state base-state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")
     (is (= {:state base-state} (add {:item scale})) "no id: nothing, whatever definition the event carries")))

@@ -36,7 +36,7 @@
             [laser-show.common.worker :as worker]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.frame-rules :as frame-rules]
-            [laser-show.idn.stream :as idn-stream]
+            [laser-show.idn.stream :as stream]
             [laser-show.idn.output-config :as output-config]
             [laser-show.animation.types :as t]
             [laser-show.output.driver :as driver]
@@ -121,7 +121,7 @@
        below it counts as MIN_FPS, so the engine's own pace never leaves more
        than MAX_GAP_MS between frames (max-gap-ns)
      - :scan-rate - Points per second the projector draws (default
-       idn-stream/DEFAULT_SCAN_RATE, clamped by idn-stream/clamp-scan-rate). It
+       stream/DEFAULT_SCAN_RATE, clamped by stream/clamp-scan-rate). It
        sets each frame's duration, so the galvos never run faster than it
      - :frame-signal - The show clock's ticks to send on (show-time/frame-signal):
        {:tick :running? :await}. While (:running?) is true the engine sends each
@@ -141,7 +141,7 @@
    :frame-provider frame-provider
    :frame-signal frame-signal
    :fps (max fps MIN_FPS)
-   :scan-rate (or (idn-stream/clamp-scan-rate scan-rate) idn-stream/DEFAULT_SCAN_RATE)
+   :scan-rate (or (stream/clamp-scan-rate scan-rate) stream/DEFAULT_SCAN_RATE)
    :running? (atom false)
    :thread (atom nil)
    :stats (atom initial-stats)
@@ -266,8 +266,8 @@
   ^long [engine frame]
   (let [n (count frame)]
     (if (zero? n)
-      (idn-stream/frame-duration-us (:fps engine))
-      (idn-stream/scan-duration-us n (:scan-rate engine)))))
+      (stream/frame-duration-us (:fps engine))
+      (stream/scan-duration-us n (:scan-rate engine)))))
 
 (defn- transfers? [x]
   (and (integer? x) (not (neg? x))))

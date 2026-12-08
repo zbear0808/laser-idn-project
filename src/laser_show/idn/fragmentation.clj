@@ -16,7 +16,7 @@
    driver fragments only when its config says :fragmentation-enabled?
    (streaming-engine/create-engine's option); a projector's config never does
    (output.driver/projector-config)."
-  (:require [laser-show.idn.stream :as idn-stream]
+  (:require [laser-show.idn.stream :as stream]
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer]))
 
@@ -56,17 +56,17 @@
       :or {target-mtu DEFAULT_TARGET_MTU
            sequel? false}}]
   (let [bytes-per-pt (output-config/bytes-per-sample out-config)
-        tags (idn-stream/get-tags-for-config out-config)
-        [_scwc padded-tags] (idn-stream/calculate-scwc tags)
+        tags (stream/get-tags-for-config out-config)
+        [_scwc padded-tags] (stream/calculate-scwc tags)
         overhead (if sequel?
-                   (+ idn-stream/channel-message-header-size
+                   (+ stream/channel-message-header-size
                       IDN_HELLO_HEADER_SIZE)
-                   (+ idn-stream/channel-message-header-size
-                      idn-stream/channel-config-header-size
-                      (idn-stream/service-config-size padded-tags)
-                      idn-stream/frame-chunk-header-size
+                   (+ stream/channel-message-header-size
+                      stream/channel-config-header-size
+                      (stream/service-config-size padded-tags)
+                      stream/frame-chunk-header-size
                       IDN_HELLO_HEADER_SIZE))
-        available-bytes (- (min target-mtu (+ idn-stream/MAX_MESSAGE_SIZE IDN_HELLO_HEADER_SIZE))
+        available-bytes (- (min target-mtu (+ stream/MAX_MESSAGE_SIZE IDN_HELLO_HEADER_SIZE))
                            overhead)]
     (max MIN_POINTS_PER_FRAGMENT
          (quot available-bytes bytes-per-pt))))
@@ -151,12 +151,12 @@
         sequel-timestamp (+ base-timestamp-us fragment-number)]
     (.putShort buf (unchecked-short total-size))
     (.put buf (unchecked-byte cnl-byte))
-    (.put buf (unchecked-byte idn-stream/CHUNK_TYPE_FRAME_SAMPLES_SEQUEL))
+    (.put buf (unchecked-byte stream/CHUNK_TYPE_FRAME_SAMPLES_SEQUEL))
     (.putInt buf (unchecked-int (bit-and sequel-timestamp 0xFFFFFFFF)))))
 
 (defn- write-points!
   [^ByteBuffer buf points out-config]
-  (run! #(idn-stream/write-point! buf % out-config) points))
+  (run! #(stream/write-point! buf % out-config) points))
 
 (defn write-first-fragment-packet!
   "Write the first fragment of a fragmented frame to buffer.
@@ -180,26 +180,26 @@
          include-config? true
          single-scan? false}}]
   (let [point-count (count fragment)
-        tags (idn-stream/get-tags-for-config output-config)
-        [scwc padded-tags] (idn-stream/calculate-scwc tags)
+        tags (stream/get-tags-for-config output-config)
+        [scwc padded-tags] (stream/calculate-scwc tags)
         total-size (if include-config?
-                     (idn-stream/packet-size-with-config point-count padded-tags output-config)
-                     (idn-stream/packet-size-without-config point-count output-config))
-        cfl-flags idn-stream/CFL_ROUTING
+                     (stream/packet-size-with-config point-count padded-tags output-config)
+                     (stream/packet-size-without-config point-count output-config))
+        cfl-flags stream/CFL_ROUTING
         chunk-flags (if single-scan? 0x01 0x00)]
     
     (.clear buf)
     
-    (idn-stream/write-channel-message-header! buf total-size channel-id
-                                              idn-stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST
-                                              timestamp-us include-config?)
+    (stream/write-channel-message-header! buf total-size channel-id
+                                          stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST
+                                          timestamp-us include-config?)
     
     (when include-config?
-      (idn-stream/write-channel-config-header! buf scwc cfl-flags service-id
-                                               idn-stream/SERVICE_MODE_GRAPHIC_DISCRETE)
-      (idn-stream/write-service-config-tags! buf padded-tags))
+      (stream/write-channel-config-header! buf scwc cfl-flags service-id
+                                           stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+      (stream/write-service-config-tags! buf padded-tags))
     
-    (idn-stream/write-frame-chunk-header! buf chunk-flags duration-us)
+    (stream/write-frame-chunk-header! buf chunk-flags duration-us)
     
     (write-points! buf fragment output-config)
     
@@ -233,7 +233,7 @@
    {:keys [output-config]
     :or {output-config output-config/default-config}}]
   (let [point-count (count fragment)
-        total-size (+ idn-stream/channel-message-header-size
+        total-size (+ stream/channel-message-header-size
                       (* (output-config/bytes-per-sample output-config) point-count))]
     
     (.clear buf)
@@ -280,13 +280,13 @@
               :single-scan? single-scan?}]
     (if-not (needs-fragmentation? frame output-config :target-mtu target-mtu)
       [(if include-config?
-         (idn-stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
-                                               :service-id service-id
-                                               :output-config output-config
-                                               :single-scan? single-scan?)
-         (idn-stream/frame->packet buf frame channel-id timestamp-us duration-us
-                                   :output-config output-config
-                                   :single-scan? single-scan?))]
+         (stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
+                                           :service-id service-id
+                                           :output-config output-config
+                                           :single-scan? single-scan?)
+         (stream/frame->packet buf frame channel-id timestamp-us duration-us
+                               :output-config output-config
+                               :single-scan? single-scan?))]
       (let [fragments (split-frame-into-fragments frame output-config :target-mtu target-mtu)
             fragment-count (count fragments)]
         (into []

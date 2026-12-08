@@ -16,23 +16,23 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as mapper]
+            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.events.handlers.timing :as timing]
-            [laser-show.input.events :as ie]
+            [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.router :as router]
-            [laser-show.input.store :as input-store]
+            [laser-show.input.store :as store]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.services.frame-service :as fs]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -42,7 +42,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
-            [laser-show.views.components.slider-meters :as meters])
+            [laser-show.views.components.slider-meters :as slider-meters])
   (:import [java.util.concurrent CountDownLatch]))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
@@ -283,8 +283,8 @@
     (trigger! 0 0)
     (doseq [n [0 1 4]]
       (let [renders (atom 0)
-            render fs/generate-frames-by-zone]
-        (with-redefs [fs/generate-frames-by-zone (fn [& args] (swap! renders inc) (apply render args))]
+            render frame-service/generate-frames-by-zone]
+        (with-redefs [frame-service/generate-frames-by-zone (fn [& args] (swap! renders inc) (apply render args))]
           (with-engines n
             (fn []
               (dotimes [i 60]
@@ -501,10 +501,10 @@
     (two-lasers!)
     (trigger! 0 0)
     (let [seen (atom [])
-          render fs/generate-frames-by-zone]
-      (with-redefs [fs/generate-frames-by-zone (fn [& args]
-                                                 (swap! seen conj (get-in @show-time/!runtime [:routing-cache :routing]))
-                                                 (apply render args))]
+          render frame-service/generate-frames-by-zone]
+      (with-redefs [frame-service/generate-frames-by-zone (fn [& args]
+                                                            (swap! seen conj (get-in @show-time/!runtime [:routing-cache :routing]))
+                                                            (apply render args))]
         (let [s (show-clock/tick! 0)]
           (is (= 1 (count @seen)))
           (is (some? (first @seen)) "made before the render, the first tick after a reset too")
@@ -599,11 +599,11 @@
   (init! {[0 0] (cue :circle) [1 0] (cue :square)})
   (trigger! 0 0)
   (trigger! 1 0)
-  (let [render fs/generate-frames-by-zone]
-    (with-redefs [fs/generate-frames-by-zone (fn [chain & args]
-                                               (if (= :square (get-in chain [:items 0 :preset-id]))
-                                                 (throw (ex-info "test: render failed" {}))
-                                                 (apply render chain args)))]
+  (let [render frame-service/generate-frames-by-zone]
+    (with-redefs [frame-service/generate-frames-by-zone (fn [chain & args]
+                                                          (if (= :square (get-in chain [:items 0 :preset-id]))
+                                                            (throw (ex-info "test: render failed" {}))
+                                                            (apply render chain args)))]
       (let [cues (into {} (map (juxt :cell :zone-frames)) (:cues (ticks! 2)))]
         (is (= {} (get cues [1 0])) "the failing cue renders nothing")
         (is (seq (get-in cues [[0 0] :all])) "the other still renders")
@@ -628,7 +628,7 @@
           jump (subvec zone (count a) (+ 2 (count a)))]
       (is (= (+ (count a) 2 (count b)) (count zone)))
       (is (every? (fn [[_ _ r g b]] (= 0.0 r g b)) jump) "dark from the end of one to the start of the next")
-      (is (= (fs/concatenate-frames [a b]) zone))
+      (is (= (frame-service/concatenate-frames [a b]) zone))
       (is (= #{[0 0] [1 0]} (set (keys (:cue-destinations @(:preview s)))))))))
 
 (deftest render-is-timed-test
@@ -824,11 +824,11 @@
                                 (swap! reads update k inc))
                               (apply f args)))
           get-raw-state state/get-raw-state
-          get-all-continuous-values input-store/get-all-continuous-values]
+          get-all-continuous-values store/get-all-continuous-values]
       (with-redefs [events/dispatch! (fn [_])]
         (show-clock/tick! 0)
         (with-redefs [state/get-raw-state (counted :app-state get-raw-state)
-                      input-store/get-all-continuous-values (counted :input-store get-all-continuous-values)]
+                      store/get-all-continuous-values (counted :input-store get-all-continuous-values)]
           (let [s (show-clock/tick! 16666667)]
             (is (= {:all 2 :left 1} (frequencies (mapcat (comp keys :zone-frames) (:cues s))))
                 "3 cues on 2 zones, each zone frame through the global effects")
@@ -849,11 +849,11 @@
                                    :params {:x-scale (punch 1.0 1.2) :y-scale 1.0}}]})
   (trigger! 0 0)
   (let [seen (atom [])
-        render fs/generate-frames-by-zone]
+        render frame-service/generate-frames-by-zone]
     (with-redefs [events/dispatch! (fn [_])
-                  fs/generate-frames-by-zone (fn [chain ctx render-ctx]
-                                               (swap! seen conj [(:pulses ctx) (get-in render-ctx [:global-ctx :pulses])])
-                                               (render chain ctx render-ctx))]
+                  frame-service/generate-frames-by-zone (fn [chain ctx render-ctx]
+                                                          (swap! seen conj [(:pulses ctx) (get-in render-ctx [:global-ctx :pulses])])
+                                                          (render chain ctx render-ctx))]
       (let [rest-width (width (get-in (ticks! 2) [:cues 0 :zone-frames :all]))]
         (state/assoc-in-state! [:playback :pulses :hit] {:id 1 :held? true})
         (let [s (show-clock/tick! (* 2 16666667))
@@ -895,19 +895,19 @@
                          (persistent/begin-document)
                          (history/mark-clean)))
   (show-time/reset-runtime!)
-  (input-store/clear-continuous-values!)
-  (mapper/set-dispatch-fn! (fn [_]))
-  (mapper/start-mapper!)
+  (store/clear-continuous-values!)
+  (input-mapper/set-dispatch-fn! (fn [_]))
+  (input-mapper/start-mapper!)
   (try
     (with-redefs [events/dispatch! (fn [_])]
       (trigger! 0 0)
       (f))
     (finally
       (learn/retire!)
-      (mapper/stop-mapper!)
-      (mapper/set-dispatch-fn! nil)
+      (input-mapper/stop-mapper!)
+      (input-mapper/set-dispatch-fn! nil)
       (router/clear-handlers!)
-      (input-store/clear-continuous-values!))))
+      (store/clear-continuous-values!))))
 
 (def ^:private !ticks (atom 0))
 
@@ -915,7 +915,7 @@
   []
   ((juxt brightness :faders) (show-clock/tick! (* (swap! !ticks inc) 16666667))))
 
-(defn- cc! [control v] (router/dispatch! (ie/control-change :midi 0 control v)))
+(defn- cc! [control v] (router/dispatch! (input-events/control-change :midi 0 control v)))
 
 (defn- start-fader-learn!
   [slot]
@@ -926,7 +926,7 @@
   (start-fader-learn! slot)
   (let [{:keys [learn-id document-id]} (learn-attempt/active-learn (state/get-raw-state))]
     (events/event-handler {:event/type :input/learn-captured :learn-id learn-id :document-id document-id
-                           :input-event (assoc (ie/control-change :midi 0 control 0.5) :store-key [:midi 0 control])})))
+                           :input-event (assoc (input-events/control-change :midi 0 control 0.5) :store-key [:midi 0 control])})))
 
 (defn- macro-map [] (get-in (state/get-raw-state) [:config :input :macro-map]))
 
@@ -1007,7 +1007,7 @@
             (testing "File > New: the starter Master, full, though the store still holds the old fader at 0"
               (events/event-handler {:event/type :file/new-project :force? true})
               (is (= {} (macro-map)))
-              (is (zero? (input-store/get-continuous-value [:midi 0 7] nil)))
+              (is (zero? (store/get-continuous-value [:midi 0 7] nil)))
               (trigger! 0 0)
               (is (= [true {}] ((juxt #(close? full (first %)) second) (tick-faders)))))
             (testing "File > Open of a project with no fader learned: full"
@@ -1306,7 +1306,7 @@
         fader-values faders/fader-values
         cycle-pick zone-patterns/cycle-pick
         s (with-redefs [state/get-raw-state (counted :app-state get-raw-state)
-                        input-store/get-all-continuous-values (counted :input-store (constantly raw))
+                        store/get-all-continuous-values (counted :input-store (constantly raw))
                         faders/fader-values (counted :fader-values fader-values)
                         zone-patterns/cycle-pick (fn [params & more]
                                                    (swap! offsets conj (:offset params))
@@ -1365,7 +1365,7 @@
       (with-redefs [mtc/current (constantly {:state :stopped})]
         (let [next-ns (let [n (atom -1)] #(* (swap! n inc) 16666667))
               stale {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.0}
-              meter #(meters/meter-text "Intensity" (get-in % [:faders :slider-1]) true)
+              meter #(slider-meters/meter-text "Intensity" (get-in % [:faders :slider-1]) true)
               [ref] (counted-tick! (next-ns) {})
               full (brightness ref)]
           (is (pos? full))
@@ -1434,7 +1434,7 @@
       (let [before (System/currentTimeMillis)]
         (ticks! 2)
         (is (<= before (:wall-ms @seen) (System/currentTimeMillis)) "the wall clock, read with the tick's state")
-        (is (= (:faders (faders/tick-inputs (input-store/get-all-continuous-values) (get-in (state/get-raw-state) [:config :input :macro-map])))
+        (is (= (:faders (faders/tick-inputs (store/get-all-continuous-values) (get-in (state/get-raw-state) [:config :input :macro-map])))
                (:faders @seen))
             "the tick's fader values")))))
 

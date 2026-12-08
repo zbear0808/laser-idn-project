@@ -346,7 +346,7 @@
    member looked up by its name under default-show-resource with
    resource-fn (default io/resource, which finds a checkout's file: URL and
    the jar's jar: one alike; a jar's folder can't be listed, so the names
-   are zip-filenames'), read strictly (serialization/read-edn-member) and
+   are zip-filenames'), read strictly (ser/read-edn-member) and
    then checked (checked-project-files). A member that isn't there is left
    out, as a zip's would be. nil when the show isn't there or doesn't read;
    the reason is logged."
@@ -418,7 +418,7 @@
 
 (defn read-project
   "Read a project zip: the {filename data} of its members (zip-filenames),
-   each read strictly (serialization/load-from-zip :strict?) and then
+   each read strictly (ser/load-from-zip :strict?) and then
    checked (checked-project-files). nil when the file is missing, can't be
    read, or holds no show this build can open; the reason is logged, once."
   [zip-path]

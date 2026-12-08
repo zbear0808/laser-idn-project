@@ -10,7 +10,7 @@
             [laser-show.input.devices :as devices]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
-            [laser-show.input.osc :as osc-input]
+            [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -162,8 +162,8 @@
 (defn- with-fake-osc-server
   [f]
   (let [opened (atom [])]
-    (with-redefs [osc-input/open-server! (fn [port _handler] (swap! opened conj port) {::port port})
-                  osc-input/close-server! identity]
+    (with-redefs [osc/open-server! (fn [port _handler] (swap! opened conj port) {::port port})
+                  osc/close-server! identity]
       (try
         (f opened)
         (finally
@@ -260,7 +260,7 @@
   (let [bindings (get-in (state/get-raw-state) [:config :input])
         history (get-in (state/get-raw-state) [:history])
         osc-mappings (get-in (state/get-raw-state) [:backend :input :osc :address-mappings])
-        push (fn [] (run! router/dispatch! (osc-input/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 1.0)) {})))
+        push (fn [] (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 1.0)) {})))
         note-60 (fn [] (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 1 60 127))))]
     (testing "MIDI: an OSC message doesn't finish it; MIDI channel 2's note 60 does"
       (identify! :midi)

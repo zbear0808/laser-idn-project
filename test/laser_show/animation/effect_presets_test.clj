@@ -14,7 +14,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
-            [laser-show.animation.modulator-registry :as mod-reg]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.modulators]
             [laser-show.animation.types :as t]))
 
@@ -37,7 +37,7 @@
       (some #{v} (:choices param-def))))
 
 (defn- modulator-problems [m]
-  (let [mod-def (mod-reg/get-modulator (:type m))
+  (let [mod-def (reg/get-modulator (:type m))
         param-defs (into {} (map (juxt :key identity)) (:params mod-def))]
     (cond
       (nil? mod-def) [(str "unknown modulator type " (:type m))]

@@ -8,7 +8,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
-            [laser-show.input.fixtures :as fixtures]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -126,7 +126,7 @@
 
 (defn- cc
   [channel control value-127]
-  (midi/midi-msg->event (fixtures/control-change channel control value-127)))
+  (midi/midi-msg->event (input-fixtures/control-change channel control value-127)))
 
 (defn- written [] (store/get-all-continuous-values))
 
@@ -173,7 +173,7 @@
 (deftest unmapped-osc-value-can-be-a-macro-test
   (with-macro-map {[:osc "/fader/1"] :slider-1}
     (fn [_]
-      (let [events (osc/osc-msg->events (fixtures/osc-msg "/fader/1" (float 0.3)) {})
+      (let [events (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.3)) {})
             v (double (float 0.3))]
         (is (= [:trigger] (mapv :type events)) "an unmapped address is a trigger carrying its value")
         (run! router/dispatch! events)
@@ -186,7 +186,7 @@
       (fn [_]
         (is (nil? (get-in (state/get-raw-state) [:config :input :macro-map])))
         (router/dispatch! (cc 0 1 64))
-        (run! router/dispatch! (osc/osc-msg->events (fixtures/osc-msg "/fader/1" (float 0.3)) {}))
+        (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.3)) {}))
         (is (= #{[:midi 0 1] [:osc "/fader/1"]} (set (keys (written)))) "every control writes its own key, no fader")))))
 
 (deftest store-keys-name-what-the-mapper-writes-test
@@ -196,17 +196,17 @@
                            (input :control-change :source :osc :control 6 :value 0.5)
                            (input :control-change :source :keyboard :path "/k" :value 0.5)]
                           (gamepad/diff-controller-states {} {1 {:buttons {} :axes {:right-x 0.9}}})
-                          (osc/osc-msg->events (fixtures/osc-msg "/fader/2" (float 0.6)) {})
-                          (osc/osc-msg->events (fixtures/osc-msg "/fader/2" (float 0.0)) {})
-                          (osc/osc-msg->events (fixtures/osc-msg "/fader1" (float 0.4)) osc/default-mappings)
-                          (osc/osc-msg->events (fixtures/osc-msg "/go") {})
+                          (osc/osc-msg->events (input-fixtures/osc-msg "/fader/2" (float 0.6)) {})
+                          (osc/osc-msg->events (input-fixtures/osc-msg "/fader/2" (float 0.0)) {})
+                          (osc/osc-msg->events (input-fixtures/osc-msg "/fader1" (float 0.4)) osc/default-mappings)
+                          (osc/osc-msg->events (input-fixtures/osc-msg "/go") {})
                           discrete
-                          [(midi/midi-msg->event (fixtures/note-on 0 36 100))])]
+                          [(midi/midi-msg->event (input-fixtures/note-on 0 36 100))])]
       (with-macro-map {}
         (fn [_]
           (router/dispatch! event)
           (is (= (set (input-mapper/store-keys event)) (set (keys (written)))) (pr-str event)))))
-    (is (= [] (input-mapper/store-keys (midi/midi-msg->event (fixtures/note-on 0 36 100)))) "a note writes none")
+    (is (= [] (input-mapper/store-keys (midi/midi-msg->event (input-fixtures/note-on 0 36 100)))) "a note writes none")
     (is (= [[:gamepad 1 :right-x]] (input-mapper/store-keys (first (gamepad/diff-controller-states {} {1 {:buttons {} :axes {:right-x 0.9}}}))))
         "a gamepad's axis")))
 
@@ -221,7 +221,7 @@
   (input-mapper/set-dispatch-fn! events/event-handler)
   (input-mapper/start-mapper!)
   (try
-    (router/dispatch! (midi/midi-msg->event (fixtures/note-on 0 36 100)))
+    (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 0 36 100)))
     (events/event-handler {:event/type :vibe/press :role :accent :src :pad})
     (f)
     (finally
@@ -271,8 +271,8 @@
   (input-mapper/set-dispatch-fn! events/event-handler)
   (input-mapper/start-mapper!)
   (try
-    (router/dispatch! (midi/midi-msg->event (fixtures/note-on 0 36 100)))
-    (router/dispatch! (midi/midi-msg->event (fixtures/note-on 0 60 100)))
+    (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 0 36 100)))
+    (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 0 60 100)))
     (f)
     (finally
       (input-mapper/stop-mapper!)
@@ -296,18 +296,18 @@
         (is (nil? (:hit (held))))
         (is (empty? (midi-activations)) "no MIDI key holds anything")
         (testing "a key's next press plays again: it isn't a repeat of the press before"
-          (router/dispatch! (midi/midi-msg->event (fixtures/note-on 0 36 100)))
-          (router/dispatch! (midi/midi-msg->event (fixtures/note-on 0 60 100)))
+          (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 0 36 100)))
+          (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 0 60 100)))
           (is (= :input (get-in (held) [:hit :src])) "HIT is held again")
           (is (uuid? (a1-run)))
           (is (not= first-run (a1-run)) "A1 started again")
-          (router/dispatch! (midi/midi-msg->event (fixtures/note-off 0 60)))
-          (router/dispatch! (midi/midi-msg->event (fixtures/note-off 0 36)))
+          (router/dispatch! (midi/midi-msg->event (input-fixtures/note-off 0 60)))
+          (router/dispatch! (midi/midi-msg->event (input-fixtures/note-off 0 36)))
           (is (nil? (a1-run)) "and its note-off ends it")
           (is (nil? (:hit (held))))
           (is (empty? (midi-activations))))
         (testing "All Sound Off, on another channel, too"
-          (router/dispatch! (midi/midi-msg->event (fixtures/note-on 0 60 100)))
+          (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 0 60 100)))
           (router/dispatch! (cc 5 120 0))
           (is (nil? (a1-run)))
           (is (empty? (midi-activations))))))))
@@ -320,8 +320,8 @@
       (events/event-handler {:event/type :vibe/press :role :hit :src :pad})
       (let [run (a1-run)]
         (is (uuid? run))
-        (router/dispatch! (midi/midi-msg->event (fixtures/note-off 0 60)))
-        (router/dispatch! (midi/midi-msg->event (fixtures/note-off 0 36)))
+        (router/dispatch! (midi/midi-msg->event (input-fixtures/note-off 0 60)))
+        (router/dispatch! (midi/midi-msg->event (input-fixtures/note-off 0 36)))
         (is (= run (a1-run)) "the keys' late note-offs end nothing: the click's A1 plays on")
         (is (= :pad (get-in (held) [:hit :src])) "and the pad's HIT holds on")
         (is (empty? (midi-activations)))))))

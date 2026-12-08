@@ -8,10 +8,10 @@
             [cljfx.event-handler :as event-handler]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging.test :as log-test]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.input.devices :as devices]
-            [laser-show.input.fixtures :as fixtures]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
@@ -65,7 +65,7 @@
   []
   (eventually? #(and (empty? (input-state :midi :requests)) (empty? (input-state :osc :requests)))))
 
-(defn- note-on [n] (fixtures/short-message ShortMessage/NOTE_ON 0 n 100))
+(defn- note-on [n] (input-fixtures/short-message ShortMessage/NOTE_ON 0 n 100))
 
 (defn- counting-notes!
   []
@@ -91,7 +91,7 @@
           (let [entered (promise)
                 gate (promise)
                 held (fn [v] (deliver entered true) (deref gate 5000 nil) v)
-                pad (fixtures/midi-source "Pad")]
+                pad (input-fixtures/midi-source "Pad")]
             (with-redefs [midi/list-devices #(held [pad])
                           osc/open-server! (fn [port _] (held {:port port}))
                           osc/close-server! identity]
@@ -112,7 +112,7 @@
   (with-app
     (fn [dispatch]
       (let [calls (atom [])
-            pad (fixtures/midi-source "Pad" calls)
+            pad (input-fixtures/midi-source "Pad" calls)
             notes (counting-notes!)]
         (with-redefs [midi/list-devices (constantly [pad])]
           (dispatch {:event/type :input/midi-auto-connect})
@@ -123,14 +123,14 @@
           (is (answered?))
           (is (= 1 (transmitters pad)) "one transmitter, one receiver")
           (is (= 1 (calls-of calls :get-transmitter)))
-          (fixtures/send-midi! pad (note-on 60))
+          (input-fixtures/send-midi! pad (note-on 60))
           (is (= [60] @notes) "one note, one delivery")
           (testing "connecting it by its name, or part of it, is the same input"
             (dispatch {:event/type :input/midi-connect-device :device-name "Pad"})
             (dispatch {:event/type :input/midi-connect-device :device-name "pa"})
             (is (handled? dispatch 2000))
             (is (answered?))
-            (fixtures/send-midi! pad (note-on 61))
+            (input-fixtures/send-midi! pad (note-on 61))
             (is (= [60 61] @notes))
             (is (= 1 (calls-of calls :get-transmitter)))
             (is (= #{"Pad"} (input-state :midi :connected-devices)))
@@ -141,8 +141,8 @@
     (fn [dispatch]
       (let [pad-calls (atom [])
             keys-calls (atom [])
-            pad (fixtures/midi-source "Pad" pad-calls)
-            keyboard (fixtures/midi-source "Keys" keys-calls)
+            pad (input-fixtures/midi-source "Pad" pad-calls)
+            keyboard (input-fixtures/midi-source "Keys" keys-calls)
             notes (counting-notes!)
             connected #(input-state :midi :connected-devices)]
         (with-redefs [midi/list-devices (constantly [pad keyboard])]
@@ -156,8 +156,8 @@
             (is (= [:open :get-transmitter :set-receiver :set-receiver :close-transmitter :close-device]
                    (map #(if (vector? %) (first %) %) @pad-calls)))
             (is (nil? (second (nth @pad-calls 3))) "the second setReceiver detaches"))
-          (fixtures/send-midi! pad (note-on 60))
-          (fixtures/send-midi! keyboard (note-on 70))
+          (input-fixtures/send-midi! pad (note-on 60))
+          (input-fixtures/send-midi! keyboard (note-on 70))
           (is (= [70] @notes) "the other input still plays")
           (testing "disconnecting it again closes nothing"
             (dispatch {:event/type :input/midi-disconnect-device :device-name "Pad"})
@@ -174,7 +174,7 @@
             (dispatch {:event/type :input/midi-connect-device :device-name "Pad"})
             (is (eventually? #(= #{"Pad"} (connected))))
             (is (= 1 (transmitters pad)))
-            (fixtures/send-midi! pad (note-on 62))
+            (input-fixtures/send-midi! pad (note-on 62))
             (is (= [70 62] @notes))))))))
 
 (deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
@@ -183,7 +183,7 @@
                 (setReceiver [_ r] (if r (reset! receiver r) (throw (IllegalStateException. "stuck"))))
                 (getReceiver [_] @receiver)
                 (close [_] (throw (IllegalStateException. "stuck"))))
-        source (assoc (fixtures/midi-source "Stuck")
+        source (assoc (input-fixtures/midi-source "Stuck")
                       :device (reify MidiDevice
                                 (isOpen [_] true)
                                 (getTransmitter [_] stuck)
@@ -271,7 +271,7 @@
     (fn [dispatch]
       (with-fake-server
         (fn [_ _]
-          (with-redefs [midi/list-devices (constantly [(fixtures/midi-source "Pad")])]
+          (with-redefs [midi/list-devices (constantly [(input-fixtures/midi-source "Pad")])]
             (run! dispatch [{:event/type :input/midi-refresh-devices}
                             {:event/type :input/midi-auto-connect}
                             {:event/type :input/osc-start-server}])
@@ -280,9 +280,9 @@
             (is (answered?))
             (let [plain? #(or (nil? %) (string? %) (keyword? %) (number? %) (boolean? %) (uuid? %) (coll? %))
                   leaves (atom [])]
-              (walk/postwalk #(do (when-not (coll? %) (swap! leaves conj %)) %)
-                             (-> (get-in (state/get-raw-state) [:backend :input])
-                                 (select-keys [:midi :osc])))
+              (cwalk/postwalk #(do (when-not (coll? %) (swap! leaves conj %)) %)
+                              (-> (get-in (state/get-raw-state) [:backend :input])
+                                  (select-keys [:midi :osc])))
               (is (seq @leaves))
               (is (every? plain? @leaves) (str "no device, server or fn in app state: " (remove plain? @leaves))))))))))
 
@@ -290,7 +290,7 @@
   (log-test/with-log
     (let [entered (promise)
           gate (promise)
-          pad (fixtures/midi-source "Pad")
+          pad (input-fixtures/midi-source "Pad")
           old (app-dispatcher)]
       (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
         (try
@@ -317,7 +317,7 @@
   (with-fake-server
     (fn [_ closed]
       (let [calls (atom [])
-            pad (fixtures/midi-source "Pad" calls)
+            pad (input-fixtures/midi-source "Pad" calls)
             results (atom [])]
         (with-redefs [midi/list-devices (constantly [pad])]
           (is (devices/submit! {:op :midi/connect :request-id 1 :auto? true} (submitted results)))
@@ -346,7 +346,7 @@
 
 (deftest a-port-opened-during-release-is-closed-test
   (let [calls (atom [])
-        pad (fixtures/midi-source "Pad" calls)
+        pad (input-fixtures/midi-source "Pad" calls)
         entered (promise)
         gate (promise)
         results (atom [])]
@@ -366,7 +366,7 @@
   (with-fake-server
     (fn [_ closed]
       (let [calls (atom [])
-            pad (fixtures/midi-source "Pad" calls)
+            pad (input-fixtures/midi-source "Pad" calls)
             results (atom [])
             entered (promise)
             interrupted (promise)]

@@ -22,7 +22,7 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.drag-drop-cell :as dd]
-            [laser-show.views.components.list-dnd :as dnd]
+            [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.visual-editors.timeline.drop :as drop])
   (:import [javafx.css PseudoClass]
@@ -239,8 +239,8 @@
      :fx/key track-id
      :on-created (fn [node]
                    (let [address #(track-list node)]
-                     (dnd/setup-drag-source! node track-id address)
-                     (dnd/setup-drag-target! node track-id folder? address))
+                     (list-dnd/setup-drag-source! node track-id address)
+                     (list-dnd/setup-drag-target! node track-id folder? address))
                    (bank-drop-target! node))
      :desc
      {:fx/type :label
@@ -445,7 +445,7 @@
                        (.bind (.widthProperty clip) (.widthProperty pane))
                        (.bind (.heightProperty clip) (.heightProperty pane))
                        (.setClip pane clip))
-                     (dnd/setup-container-drop-target! pane #(track-list pane)))
+                     (list-dnd/setup-container-drop-target! pane #(track-list pane)))
        :desc {:fx/type :pane
               :min-height 0
               :pref-height 0

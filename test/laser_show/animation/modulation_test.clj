@@ -1,14 +1,14 @@
 (ns laser-show.animation.modulation-test
   "Tests for the parameter modulation system."
   (:require [clojure.test :refer [deftest testing is]]
-            [laser-show.animation.cue-timing :as ct]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
             [laser-show.animation.interpolation :as interp]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-evaluators :as mod-eval]
-            [laser-show.animation.modulator-registry :as mod-reg]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.registries :as registries]
             [laser-show.timeline.playback :as playback]))
 
@@ -149,18 +149,18 @@
                         0.1))))))
 
 (deftest ui-modulator-list-test
-  (let [ids (set (map :id (mod-reg/all-ui-modulators)))]
+  (let [ids (set (map :id (reg/all-ui-modulators)))]
     (testing "internal modulators are hidden from the dropdown"
       (is (not (contains? ids :unified-keyframe-param)))
-      (is (not-any? #(= :internal (:category %)) (mod-reg/all-ui-modulators))))
+      (is (not-any? #(= :internal (:category %)) (reg/all-ui-modulators))))
     (testing "user-facing modulators, including MIDI/OSC, are listed"
       (is (every? ids [:sine :triangle :sawtooth :square :random :decay
                        :pos-x :pos-y :radial :point-index :angle :midi :osc])))
     (testing "and the three that follow a press, under :pulse"
       (is (every? ids [:envelope :step :energy]))
-      (is (= #{:pulse} (set (map #(:category (mod-reg/get-modulator %)) [:envelope :step :energy])))))
+      (is (= #{:pulse} (set (map #(:category (reg/get-modulator %)) [:envelope :step :energy])))))
     (testing "internal modulator is still registered for keyframe evaluation"
-      (is (mod-reg/valid-modulator-type? :unified-keyframe-param)))))
+      (is (reg/valid-modulator-type? :unified-keyframe-param)))))
 
 (deftest decay-modulator-test
   (let [base {:type :decay :min 0.0 :max 1.0 :duration 2.0 :time-unit :beats}
@@ -468,16 +468,16 @@
         (is (= final-val held-val) "Should hold at exact final position")))))
 
 (defn- cue-timing
-  ([t0 ms bpm] (cue-timing (ct/start-timing t0 0.0 {}) t0 ms bpm))
+  ([t0 ms bpm] (cue-timing (cue-timing/start-timing t0 0.0 {}) t0 ms bpm))
   ([timing from ms bpm]
-   (reduce (fn [t now] (ct/update-cue-timing t now bpm 1.0 nil))
+   (reduce (fn [t now] (cue-timing/update-cue-timing t now bpm 1.0 nil))
            timing
            (concat (range from (+ from ms) 33) [(+ from ms)]))))
 
 (defn- scaled-x
   ([x-scale t bpm] (scaled-x {:x-scale x-scale :y-scale 1.0} nil t bpm))
   ([params keyframe-mod t bpm]
-   (let [ctx (ct/get-cue-timing-context t bpm)
+   (let [ctx (cue-timing/get-cue-timing-context t bpm)
          effect (cond-> {:id :fx :effect-id :scale :enabled? true :params params}
                   keyframe-mod (assoc :keyframe-modulator keyframe-mod))]
      (get-in (effects/apply-effect-chain [[0.5 0.0 1.0 1.0 1.0]] {:effects [effect]} ctx)
@@ -518,7 +518,7 @@
 (deftest once-mode-restarts-on-retrigger-test
   (let [t0 (System/currentTimeMillis)
         played (cue-timing t0 1000 120.0)
-        retriggered (ct/reset-cue-timing played)]
+        retriggered (cue-timing/reset-cue-timing played)]
     (is (approx= 0.25 (scaled-x once-saw played 120.0)))
     (is (approx= 0.5 (scaled-x once-saw retriggered 120.0)) "back at the start")
     (is (approx= 0.375 (scaled-x once-saw (cue-timing retriggered (+ t0 1000) 500 120.0) 120.0))
@@ -877,7 +877,7 @@
                                   :since-release beats :recent [beats]}))
 
 (def ^:private cue-ctx
-  (ct/get-cue-timing-context {:accumulated-beats 9.0 :accumulated-ms 4500.0} 120.0))
+  (cue-timing/get-cue-timing-context {:accumulated-beats 9.0 :accumulated-ms 4500.0} 120.0))
 
 (defn- at [cfg ctx] (mod/resolve-param cfg (mod/make-context ctx)))
 
@@ -907,7 +907,7 @@
       (is (approx= 0.0 (at swing (with-press cue-ctx :hit 1.0)) 1e-9) "a beat after it: at rest again"))
     (testing "probe v15 turned around: a Decay on an effects-grid cell fires on each HIT"
       (let [decay {:type :decay :min 1.0 :max 1.5 :duration 1.0 :time-unit :beats :decay-curve :exp}
-            grid (ct/get-global-timing-context {:accumulated-beats 8.0 :accumulated-ms 4000.0} 120.0)
+            grid (cue-timing/get-global-timing-context {:accumulated-beats 8.0 :accumulated-ms 4000.0} 120.0)
             on-hit (assoc decay :restart-on :hit)]
         (is (approx= 1.0 (at decay grid) 1e-9) "8 beats into the clock: done, for ever")
         (is (approx= 1.0 (at on-hit grid) 1e-9) "no HIT yet: at rest")
@@ -926,7 +926,7 @@
 
 (deftest restart-on-random-gives-a-new-value-per-press-test
   (let [cfg {:type :random :min 0.0 :max 1.0 :period 1.0 :time-unit :beats :loop-mode :once :once-periods 1.0}
-        restarted (ct/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0} 120.0)]
+        restarted (cue-timing/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0} 120.0)]
     (testing "probe v16: today every restart of a once-mode random lands on the same value"
       (is (= 1 (count (set (repeatedly 5 #(at cfg restarted)))))))
     (testing "with Restart on, a different value after each press"
@@ -973,22 +973,22 @@
         "the evaluator alone, without the registry's defaults")))
 
 (deftest macro-is-registered-and-listed-test
-  (is (some #{:macro} (map :id (mod-reg/all-ui-modulators))) "a choice on every modulatable parameter")
-  (let [{:keys [name category per-point? retrigger?]} (mod-reg/get-modulator :macro)
-        params (into {} (map (juxt :key identity)) (mod-reg/get-params :macro))]
+  (is (some #{:macro} (map :id (reg/all-ui-modulators))) "a choice on every modulatable parameter")
+  (let [{:keys [name category per-point? retrigger?]} (reg/get-modulator :macro)
+        params (into {} (map (juxt :key identity)) (reg/get-params :macro))]
     (is (= ["Fader" :external false false] [name category per-point? retrigger?]))
     (is (= [:slider-1 :slider-2] (get-in params [:slot :choices])))
     (is (= :slider-1 (get-in params [:slot :default])))
     (is (= [0.0 1.0 0.0] ((juxt :min :max :default) (:default params))) "where it sits until moved, on the fader's 0..1")
-    (is (= [:slot :min :max :default] (mapv :key (mod-reg/get-params :macro))))))
+    (is (= [:slot :min :max :default] (mapv :key (reg/get-params :macro))))))
 
 (deftest zone-step-is-a-source-test
   (doseq [type [:envelope :step :energy]]
-    (let [{:keys [choices labels]} (some #(when (= :source (:key %)) %) (mod-reg/get-params type))]
+    (let [{:keys [choices labels]} (some #(when (= :source (:key %)) %) (reg/get-params type))]
       (is (= [:hit :accent :flash :vibe :any :cue :zone-step] choices) (str type "'s Follows"))
       (is (= "Zone step key" (get labels :zone-step)))))
   (doseq [type [:sine :square :triangle :sawtooth :random :decay]]
-    (let [{:keys [choices labels]} (some #(when (= :restart-on (:key %)) %) (mod-reg/get-params type))]
+    (let [{:keys [choices labels]} (some #(when (= :restart-on (:key %)) %) (reg/get-params type))]
       (is (= [:own :hit :accent :flash :vibe :any :cue :zone-step] choices) (str type "'s Restart on"))
       (is (= "Zone step key" (get labels :zone-step)))))
   (testing "a Step following it steps on each of its presses"
@@ -1017,19 +1017,19 @@
         "compiled per point: pos-x 7.5 at x 0.5")))
 
 (deftest defaults-are-cached-when-a-modulator-registers-test
-  (let [sine (mod-reg/get-modulator :sine)
+  (let [sine (reg/get-modulator :sine)
         defaults (fn [params] (into {} (keep #(when (some? (:default %)) [(:key %) (:default %)])) params))]
     (try
-      (is (= (defaults (:params sine)) (mod-reg/get-defaults :sine)))
-      (is (seq (mod-reg/get-defaults :sine)))
-      (mod-reg/register-modulator! (update sine :params conj {:key :hr-a-extra :default 3.0}))
-      (is (= 3.0 (:hr-a-extra (mod-reg/get-defaults :sine))) "registered again: the new defaults")
-      (is (= (mod-reg/get-modulator :sine) (update sine :params conj {:key :hr-a-extra :default 3.0}))
+      (is (= (defaults (:params sine)) (reg/get-defaults :sine)))
+      (is (seq (reg/get-defaults :sine)))
+      (reg/register-modulator! (update sine :params conj {:key :hr-a-extra :default 3.0}))
+      (is (= 3.0 (:hr-a-extra (reg/get-defaults :sine))) "registered again: the new defaults")
+      (is (= (reg/get-modulator :sine) (update sine :params conj {:key :hr-a-extra :default 3.0}))
           "the cache isn't part of the registration")
       (is (nil? (meta (:sine (:modulators (registries/descriptors))))) "nor published")
-      (is (nil? (mod-reg/get-defaults :no-such-type)))
+      (is (nil? (reg/get-defaults :no-such-type)))
       (finally
-        (mod-reg/register-modulator! sine)))))
+        (reg/register-modulator! sine)))))
 
 (deftest compiled-spatial-keyframes-at-a-nan-position-test
   (let [cfg {:param-key :a :keyframe-mod {:driver :pos-x

@@ -11,7 +11,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [overtone.midi :as m]
-            [laser-show.input.events :as events]
+            [laser-show.input.events :as input-events]
             [laser-show.input.mtc :as mtc]
             [laser-show.common.util :as u])
   (:import [javax.sound.midi MidiDevice Transmitter]))
@@ -73,11 +73,11 @@
         data2 (:velocity msg (:data2 msg))]
     (case command
       :note-on (if (and data2 (pos? data2))
-                 (events/note-on :midi channel data1 (events/midi-to-normalized data2))
-                 (events/note-off :midi channel data1))
-      :note-off (events/note-off :midi channel data1)
-      :control-change (events/control-change :midi channel data1 (events/midi-to-normalized data2))
-      :program-change (events/program-change :midi channel data1)
+                 (input-events/note-on :midi channel data1 (input-events/midi-to-normalized data2))
+                 (input-events/note-off :midi channel data1))
+      :note-off (input-events/note-off :midi channel data1)
+      :control-change (input-events/control-change :midi channel data1 (input-events/midi-to-normalized data2))
+      :program-change (input-events/program-change :midi channel data1)
       nil)))
 
 (defn create-midi-handler

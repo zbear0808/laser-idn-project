@@ -21,9 +21,9 @@
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-editor]
-            [laser-show.views.harness :as h]
-            [laser-show.views.tabs.projectors :as projectors])
+            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]
+            [laser-show.views.harness :as harness]
+            [laser-show.views.tabs.projectors :as projectors-tab])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Labeled MenuButton MenuItem ScrollPane SplitPane]))
 
@@ -56,11 +56,11 @@
   [state desc effect-id new-name]
   (let [registered (effects/get-effect effect-id)]
     (try
-      (h/each-render (published state) h/lru-512 desc
-                     [(fn [s]
-                        (effects/register-effect! (assoc registered :name new-name))
-                        (published s))]
-                     (comp shown :root))
+      (harness/each-render (published state) harness/lru-512 desc
+                           [(fn [s]
+                              (effects/register-effect! (assoc registered :name new-name))
+                              (published s))]
+                           (comp shown :root))
       (finally
         (effects/register-effect! registered)))))
 
@@ -114,7 +114,7 @@
                      (assoc-in [:chains :cue-chains [0 0]]
                                {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
                                 :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id (random-uuid))]}))
-                 {:fx/type @#'zone-pattern-editor/content}
+                 {:fx/type @#'zone-pattern-dialog/content}
                  :zone-pattern "Moves")]
       (is (= [#{"PARAMETERS: Zone pattern"} #{"PARAMETERS: Moves"}]
              (headers steps ["PARAMETERS: Zone pattern" "PARAMETERS: Moves"])))))
@@ -146,7 +146,7 @@
                                [{:id c :type :effect :effect-id :axis-transform :enabled? true
                                  :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
                      (selected [:projector-effects :p1] #{c}))
-                 {:fx/type @#'projectors/projector-config-panel}
+                 {:fx/type @#'projectors-tab/projector-config-panel}
                  :axis-transform "Mirror")
           offered (fn [step name] (boolean (some #{name} (get-in step [:by-id "projector-add-effect-menu"]))))]
       (is (= [#{"Axis Transform"} #{"Mirror"}] (map :rows steps)))

@@ -23,9 +23,9 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
-            [laser-show.backend.multi-engine :as multi-engine]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
-            [laser-show.backend.streaming-engine :as engine]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
@@ -109,7 +109,7 @@
   [projector-id]
   (let [entry (get @!registry projector-id)
         {:keys [wanted busy?]} @!intent]
-    (or (some-> (:engine entry) engine/thumbnail)
+    (or (some-> (:engine entry) se/thumbnail)
         (if (or entry (contains? wanted projector-id) busy? (seq @!queue))
           :unknown
           :off))))
@@ -118,7 +118,7 @@
   [ids]
   (let [entries (into [] (keep #(find @!registry %)) ids)]
     (when (seq entries)
-      (let [stopped (engine/stop-all! (mapv (comp :engine val) entries))
+      (let [stopped (se/stop-all! (mapv (comp :engine val) entries))
             stopped? (fn [e] (some #(identical? e %) stopped))]
         (swap! !registry (fn [r]
                            (reduce (fn [r [id entry]]
@@ -139,7 +139,7 @@
 (defn- create-engine
   [id projector]
   (try
-    (or (multi-engine/create-engine-for-projector id projector)
+    (or (me/create-engine-for-projector id projector)
         (do (swap! !intent assoc-in [:failed id] "No host")
             nil))
     (catch Throwable t
@@ -153,12 +153,12 @@
   (when-let [e (create-engine id projector)]
     (when (register! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)})
       (try
-        (engine/start! e)
+        (se/start! e)
         (swap! !intent update :failed dissoc id)
         (when (closed?) (stop-engines! [id]))
         (catch Throwable t
           (log/error t "Output: could not start" id)
-          (engine/stop-all! [e])
+          (se/stop-all! [e])
           (swap! !registry #(if (identical? e (get-in % [id :engine])) (dissoc % id) %))
           (swap! !intent assoc-in [:failed id] (output-errors/message t)))))))
 
@@ -198,9 +198,9 @@
 
 (defn- stuck?
   [e ^Thread thread]
-  (let [{:keys [opening-since-ns last-attempt-ns]} (engine/get-stats e)
+  (let [{:keys [opening-since-ns last-attempt-ns]} (se/get-stats e)
         since (or opening-since-ns last-attempt-ns)]
-    (boolean (and since thread (.isAlive thread) (engine/running? e)
+    (boolean (and since thread (.isAlive thread) (se/running? e)
                   (> (- (System/nanoTime) (long since)) (timing/ms->nanos STUCK_MS))))))
 
 (defn- load-of
@@ -223,14 +223,14 @@
         engine-error (:message (get errors [:engine id]))
         error (some #(:message (get errors [% id])) [:engine :provider :projector-effects])
         ^Thread thread @(:thread e)
-        {:keys [frames-sent draw-fps scan-limited? fit]} (engine/get-stats e)
-        {driver-level :level driver-message :message driver-info :info} (engine/driver-status e)]
+        {:keys [frames-sent draw-fps scan-limited? fit]} (se/get-stats e)
+        {driver-level :level driver-message :message driver-info :info} (se/driver-status e)]
     (cond->
      (cond
        safety-error {:state :error :kind :safety :error "Safety error: output off" :detail safety-error}
        (stuck? e thread) {:state :error :kind :stuck :error "The output driver is not responding"}
        error (cond-> {:state :error :error error}
-               (and engine-error (engine/busy? e)) (assoc :busy? true))
+               (and engine-error (se/busy? e)) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
        (and thread (not (.isAlive thread)) (not= Thread$State/NEW (.getState thread)))
        {:state :error :error "The streaming thread ended"}
@@ -297,7 +297,7 @@
 (defn- poll-driver-statuses!
   []
   (doseq [{e :engine} (vals @!registry)]
-    (engine/poll-driver-status! e)))
+    (se/poll-driver-status! e)))
 
 (defn- publish-status!
   []
@@ -377,7 +377,7 @@
     (if (= :done first-wait)
       false
       (do (.shutdownNow executor)
-          (or (= :interrupted (await-termination executor engine/CLOSE_MS))
+          (or (= :interrupted (await-termination executor se/CLOSE_MS))
               (= :interrupted first-wait))))))
 
 (defn drain!

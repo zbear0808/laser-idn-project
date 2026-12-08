@@ -11,7 +11,7 @@
    Load this namespace to populate the modulator registry."
   (:require
    [laser-show.animation.modulator-registry :as reg]
-   [laser-show.animation.modulator-evaluators :as eval]))
+   [laser-show.animation.modulator-evaluators :as mod-eval]))
 
 (def source-labels
   "How the editor names what a reaction follows (a :choice param's :labels);
@@ -139,7 +139,7 @@
   :name        "Sine"
   :icon        "∿"
   :category    :wave
-  :evaluator   (get eval/modulator-evaluators :sine)
+  :evaluator   (get mod-eval/modulator-evaluators :sine)
   :params      wave-params
   :per-point?  false
   :retrigger?  true})
@@ -149,7 +149,7 @@
   :name        "Triangle"
   :icon        "△"
   :category    :wave
-  :evaluator   (get eval/modulator-evaluators :triangle)
+  :evaluator   (get mod-eval/modulator-evaluators :triangle)
   :params      wave-params
   :per-point?  false
   :retrigger?  true})
@@ -159,7 +159,7 @@
   :name        "Sawtooth"
   :icon        "⟋|"
   :category    :wave
-  :evaluator   (get eval/modulator-evaluators :sawtooth)
+  :evaluator   (get mod-eval/modulator-evaluators :sawtooth)
   :params      wave-params
   :per-point?  false
   :retrigger?  true})
@@ -169,7 +169,7 @@
   :name        "Square"
   :icon-name   :wave-square
   :category    :wave
-  :evaluator   (get eval/modulator-evaluators :square)
+  :evaluator   (get mod-eval/modulator-evaluators :square)
   :params      square-params
   :per-point?  false
   :retrigger?  true})
@@ -179,7 +179,7 @@
   :name        "Random"
   :icon-name   :shuffle
   :category    :wave
-  :evaluator   (get eval/modulator-evaluators :random)
+  :evaluator   (get mod-eval/modulator-evaluators :random)
   :params      random-params
   :per-point?  false
   :retrigger?  true})
@@ -189,7 +189,7 @@
   :name        "Decay"
   :icon        "↘"
   :category    :wave
-  :evaluator   (get eval/modulator-evaluators :decay)
+  :evaluator   (get mod-eval/modulator-evaluators :decay)
   :params      decay-params
   :per-point?  false
   :retrigger?  true})
@@ -199,7 +199,7 @@
   :name        "Envelope"
   :icon        "⋀"
   :category    :pulse
-  :evaluator   (get eval/modulator-evaluators :envelope)
+  :evaluator   (get mod-eval/modulator-evaluators :envelope)
   :params      envelope-params
   :per-point?  false
   :retrigger?  false
@@ -210,7 +210,7 @@
   :name        "Step"
   :icon        "⊓"
   :category    :pulse
-  :evaluator   (get eval/modulator-evaluators :step)
+  :evaluator   (get mod-eval/modulator-evaluators :step)
   :params      step-params
   :per-point?  false
   :retrigger?  false
@@ -221,7 +221,7 @@
   :name        "Energy"
   :icon        "⚡"
   :category    :pulse
-  :evaluator   (get eval/modulator-evaluators :energy)
+  :evaluator   (get mod-eval/modulator-evaluators :energy)
   :params      energy-params
   :per-point?  false
   :retrigger?  false
@@ -232,62 +232,62 @@
   :name        "Position X"
   :icon        "↔"
   :category    :special
-  :evaluator   (get eval/modulator-evaluators :pos-x)
+  :evaluator   (get mod-eval/modulator-evaluators :pos-x)
   :params      min-max-params
   :per-point?  true
   :retrigger?  false})
-(reg/register-compiler! :pos-x (get eval/modulator-compilers :pos-x))
+(reg/register-compiler! :pos-x (get mod-eval/modulator-compilers :pos-x))
 
 (reg/register-modulator!
  {:id          :pos-y
   :name        "Position Y"
   :icon        "↕"
   :category    :special
-  :evaluator   (get eval/modulator-evaluators :pos-y)
+  :evaluator   (get mod-eval/modulator-evaluators :pos-y)
   :params      min-max-params
   :per-point?  true
   :retrigger?  false})
-(reg/register-compiler! :pos-y (get eval/modulator-compilers :pos-y))
+(reg/register-compiler! :pos-y (get mod-eval/modulator-compilers :pos-y))
 
 (reg/register-modulator!
  {:id          :radial
   :name        "Radial"
   :icon        "◎"
   :category    :special
-  :evaluator   (get eval/modulator-evaluators :radial)
+  :evaluator   (get mod-eval/modulator-evaluators :radial)
   :params      radial-params
   :per-point?  true
   :retrigger?  false})
-(reg/register-compiler! :radial (get eval/modulator-compilers :radial))
+(reg/register-compiler! :radial (get mod-eval/modulator-compilers :radial))
 
 (reg/register-modulator!
  {:id          :point-index
   :name        "Point Index"
   :icon-name   :arrow-up-9-1
   :category    :special
-  :evaluator   (get eval/modulator-evaluators :point-index)
+  :evaluator   (get mod-eval/modulator-evaluators :point-index)
   :params      point-index-params
   :per-point?  true
   :retrigger?  false})
-(reg/register-compiler! :point-index (get eval/modulator-compilers :point-index))
+(reg/register-compiler! :point-index (get mod-eval/modulator-compilers :point-index))
 
 (reg/register-modulator!
  {:id          :angle
   :name        "Angle"
   :icon        "∠"
   :category    :special
-  :evaluator   (get eval/modulator-evaluators :angle)
+  :evaluator   (get mod-eval/modulator-evaluators :angle)
   :params      min-max-params
   :per-point?  true
   :retrigger?  false})
-(reg/register-compiler! :angle (get eval/modulator-compilers :angle))
+(reg/register-compiler! :angle (get mod-eval/modulator-compilers :angle))
 
 (reg/register-modulator!
  {:id          :midi
   :name        "MIDI CC"
   :icon        "🎹"
   :category    :external
-  :evaluator   (get eval/modulator-evaluators :midi)
+  :evaluator   (get mod-eval/modulator-evaluators :midi)
   :params      midi-params
   :per-point?  false
   :retrigger?  false
@@ -298,7 +298,7 @@
   :name        "OSC"
   :icon-name   :ear-listen
   :category    :external
-  :evaluator   (get eval/modulator-evaluators :osc)
+  :evaluator   (get mod-eval/modulator-evaluators :osc)
   :params      osc-params
   :per-point?  false
   :retrigger?  false
@@ -309,7 +309,7 @@
   :name        "Fader"
   :icon-name   :sliders
   :category    :external
-  :evaluator   (get eval/modulator-evaluators :macro)
+  :evaluator   (get mod-eval/modulator-evaluators :macro)
   :params      macro-params
   :per-point?  false
   :retrigger?  false
@@ -320,9 +320,9 @@
   :name        "Unified Keyframe Param"
   :icon        "⬡"
   :category    :internal
-  :evaluator   (get eval/modulator-evaluators :unified-keyframe-param)
+  :evaluator   (get mod-eval/modulator-evaluators :unified-keyframe-param)
   :params      []
   :per-point?  true
   :retrigger?  false
   :description "Internal modulator for per-point keyframe param evaluation"})
-(reg/register-compiler! :unified-keyframe-param (get eval/modulator-compilers :unified-keyframe-param))
+(reg/register-compiler! :unified-keyframe-param (get mod-eval/modulator-compilers :unified-keyframe-param))

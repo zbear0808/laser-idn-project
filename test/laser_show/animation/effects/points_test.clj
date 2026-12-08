@@ -9,9 +9,9 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.effects.shape]
-            [laser-show.animation.fit-guard :as fg]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.modulation :as mod]
-            [laser-show.backend.output-errors :as oe]))
+            [laser-show.backend.output-errors :as output-errors]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -76,7 +76,7 @@
   (let [frame (tagged anchored)
         out (decimated frame)
         at (mapv #(nth % 5) out)
-        anchors (vec (keep-indexed (fn [i keep?] (when keep? i)) (fg/keep-mask anchored)))]
+        anchors (vec (keep-indexed (fn [i keep?] (when keep? i)) (fit-guard/keep-mask anchored)))]
     (is (= [1628 44] [(count anchored) (count anchors)]) "over the budget, 833")
     (is (= 833 (count out)) "thinned to it: the edges have points enough to lose")
     (is (apply < at) "in order, each point once")
@@ -96,12 +96,12 @@
 (deftest anchors-win-over-the-budget-test
   (let [dashes (vec (mapcat (fn [i] (let [x (- (* 0.004 i) 0.8)] [(dark x 0.0) (lit x 0.1) (lit x 0.2)]))
                             (range 400)))]
-    (is (every? true? (fg/keep-mask dashes)) "short dashes: every point dark or a dash's end")
+    (is (every? true? (fit-guard/keep-mask dashes)) "short dashes: every point dark or a dash's end")
     (is (= dashes (decimated dashes)) "back whole, 1,200 points, though the budget is 833")))
 
 (deftest decimate-in-a-chain-test
   (let [circle (lit-circle 3000)
-        thinned (fg/thin (effects/apply-effect-chain circle {:effects [(scale 0.5)]}) (- 3000 833))
+        thinned (fit-guard/thin (effects/apply-effect-chain circle {:effects [(scale 0.5)]}) (- 3000 833))
         out (effects/apply-effect-chain circle {:effects [(scale 0.5) (decimate) (translate 0.2)]})]
     (is (= 833 (count out)) "the count drops to the budget")
     (is (= (effects/apply-effect-chain thinned {:effects [(translate 0.2)]}) out)
@@ -119,7 +119,7 @@
 
 (deftest decimate-through-the-one-by-one-fallback-test
   (run! effects/register-effect! failing-effects)
-  (oe/clear!)
+  (output-errors/clear!)
   (try
     (log-test/with-log
       (let [circle (lit-circle 3000)
@@ -132,14 +132,14 @@
         (testing "an effect after it fails on the points it emits"
           (is (= expected (effects/apply-effect-chain circle {:effects [s d (failing :test-fails-per-point) t]}))))
         (testing "only the failing effects are reported"
-          (is (= #{[:effect :test-fails-at-point-100] [:effect :test-fails-per-point]} (set (keys (oe/snapshot)))))))
+          (is (= #{[:effect :test-fails-at-point-100] [:effect :test-fails-per-point]} (set (keys (output-errors/snapshot)))))))
       (testing "one at a time with no error is the composed pass"
         (let [circle (lit-circle 3000)
               chain {:effects [(scale 0.5) (decimate) (translate 0.2)]}]
           (is (= (effects/apply-effect-chain circle chain)
                  (#'effects/apply-effects-one-by-one circle chain {:point-count 3000 :timing-ctx nil}))))))
     (finally
-      (oe/clear!)
+      (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))
 
 (deftest decimate-passes-reduced-on-test

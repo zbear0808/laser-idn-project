@@ -27,7 +27,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.views.components.load-warning :as lw])
+            [laser-show.views.components.load-warning :as load-warning])
   (:import [java.net DatagramSocket UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
@@ -436,10 +436,10 @@
                   :guard-fps 30 :reduced-pct 72 :dim-pct 0 :regions 0}
                  (:load (status :a)))
               "the count Decimate left as it is: it is its budget, so it doesn't flicker")
-          (is (= 67 (lw/load-percent (:load (status :a)))) "833 of its 1,250, green")
+          (is (= 67 (load-warning/load-percent (:load (status :a)))) "833 of its 1,250, green")
           (is (false? (:low? (status :a))) "30 fps")
           (is (not (contains? (:load (status :b)) :effect-points)))
-          (is (= 240 (lw/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before (Q-Z3-4 A)")
+          (is (= 240 (load-warning/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before (Q-Z3-4 A)")
           (is (stop-streaming!)))))))
 
 (deftest safety-error-shows-in-status-test

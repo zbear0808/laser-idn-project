@@ -13,7 +13,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.timeline.shows :as shows]
-            [laser-show.triggers.tap-tempo :as tap-tempo]))
+            [laser-show.triggers.tap-tempo :as tap]))
 
 (deftest timing-set-bpm-test
   (testing "Set BPM updates state"
@@ -35,11 +35,11 @@
 
 (defn- taps
   [times]
-  (reduce tap-tempo/tap (tap-tempo/make) times))
+  (reduce tap/tap (tap/make) times))
 
 (deftest timing-tap-tempo-test
   (testing "Tap tempo records timestamp"
-    (let [state {:timing {:bpm 90.0 :tap (tap-tempo/make)}}
+    (let [state {:timing {:bpm 90.0 :tap (tap/make)}}
           event {:event/type :timing/tap-tempo
                  :state state
                  :time 1000}
@@ -88,21 +88,21 @@
 
 (deftest tap-history-keeps-the-last-5-test
   (let [times (vec (range 1000 11000 500))
-        states (reductions tap {:timing {:tap (tap-tempo/make)}} times)
+        states (reductions tap {:timing {:tap (tap/make)}} times)
         kept (get-in (last states) [:timing :tap :taps])]
     (is (= 20 (count times)))
     (is (every? #(<= (count (get-in % [:timing :tap :taps])) 5) states)
         "HIT taps on every press: the history mustn't grow for a whole set")
     (is (= (subvec times 15) kept) "the last 5, all the median reads")
     (testing "20 steady taps give the BPM all of them give"
-      (is (= 120.0 (get-in (last states) [:timing :bpm]) (tap-tempo/beats-per-minute times))))
+      (is (= 120.0 (get-in (last states) [:timing :bpm]) (tap/beats-per-minute times))))
     (testing "and so does a tempo that drifts"
       (let [drifting (vec (reductions + 1000 (range 400 600 10)))]
-        (is (= (tap-tempo/beats-per-minute drifting)
-               (get-in (reduce tap {:timing {:tap (tap-tempo/make)}} drifting) [:timing :bpm])))))))
+        (is (= (tap/beats-per-minute drifting)
+               (get-in (reduce tap {:timing {:tap (tap/make)}} drifting) [:timing :bpm])))))))
 
 (deftest bounced-tap-requests-no-align-test
-  (let [s1 (tap {:timing {:tap (tap-tempo/make)} :playback {}} 2000)
+  (let [s1 (tap {:timing {:tap (tap/make)} :playback {}} 2000)
         s2 (tap s1 2050)]
     (is (uuid? (get-in s1 [:playback :requests :align :id])))
     (is (identical? s1 s2) "50 ms after the last tap: a bounce, which moves neither the tempo nor the beat phase")
@@ -110,7 +110,7 @@
         "100 ms after it: a tap, which aligns")))
 
 (deftest input-time-wins-over-time-test
-  (let [state {:timing {:bpm 90.0 :tap (tap-tempo/make)}}
+  (let [state {:timing {:bpm 90.0 :tap (tap/make)}}
         handle #(:state (timing/handle (assoc %2 :event/type :timing/tap-tempo :state %1)))
         s1 (handle state {:time 5000 :input-time 1000})
         s2 (handle s1 {:time 5100 :input-time 1500})]
@@ -360,7 +360,7 @@
 
 (deftest timing-tap-tempo-phase-alignment-test
   (testing "Tap tempo asks the show clock to align to the nearest beat (its numbers: show-time-test)"
-    (let [state {:timing {:tap (tap-tempo/make)} :playback {:active-cues {[0 0] {:run (random-uuid)}}}}
+    (let [state {:timing {:tap (tap/make)} :playback {:active-cues {[0 0] {:run (random-uuid)}}}}
           result (timing/handle {:event/type :timing/tap-tempo :state state :time 2000})
           align (get-in result [:state :playback :requests :align])]
       (is (uuid? (:id align)))

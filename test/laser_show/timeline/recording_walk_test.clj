@@ -31,7 +31,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.recording :as recording-handlers]
-            [laser-show.events.handlers.step-grid :as step-grid]
+            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :as domains]
@@ -97,7 +97,7 @@
   (-> handlers/handle-event
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
-      step-grid/wrap-step-grid-control-target
+      step-grid-handlers/wrap-step-grid-control-target
       timeline-handlers/wrap-normalize-timelines))
 
 (defn- capture-problem
