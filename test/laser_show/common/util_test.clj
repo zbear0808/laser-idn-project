@@ -87,3 +87,10 @@
   (let [a 1 b 2]
     (is (= {:a 1 :b 2} (u/->map a b))))
   (is (some? (:doc (meta #'u/->map)))))
+
+(deftest error-text-test
+  (is (= "disk full" (u/error-text (java.io.IOException. "disk full"))) "its message")
+  (is (= "NoSuchFileException" (u/error-text (java.nio.file.NoSuchFileException. nil)))
+      "without one, its class's simple name")
+  (is (= "ExceptionInfo" (u/error-text (ex-info "" {}))) "an empty message counts as none")
+  (is (= "BindException" (u/error-text (java.net.BindException.)))))
