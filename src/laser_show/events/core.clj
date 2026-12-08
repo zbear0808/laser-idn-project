@@ -336,6 +336,21 @@
   [{:keys [path file-path]} _dispatch]
   (recent-file/remember! path file-path))
 
+(defn- effect-save-state-debug
+  [{:keys [dir on-result]} dispatch]
+  (future
+    (dispatch (merge on-result
+                     (try
+                       {:path (state/save-state-debug! dir)}
+                       (catch Exception e
+                         (log/warn "Could not save the state to" dir "-" (ex-message e))
+                         {:error (u/error-text e)}))))))
+
+(defn- effect-read-recent
+  [{:keys [path on-result]} dispatch]
+  (future
+    (dispatch (assoc on-result :shows (recent-file/shows path)))))
+
 (defn- carried-then
   [waiting instance]
   (when waiting
@@ -880,6 +895,11 @@
      :on-failed with the :reason save-problem gives (inline)
    - :project/load - read project zip from disk, then :on-loaded (inline)
    - :recent/remember - put a show opened or saved first in recent.edn (inline)
+   - :debug/save-state - write the state to a timestamped file in :dir
+     (state/save-state-debug!), then dispatch :on-result with its :path or
+     the :error (later, future)
+   - :recent/read - list recent.edn's shows (recent-file/shows), then
+     dispatch :on-result with :shows (later, future)
    - :rig/write - hand the rig file's contents to the rig writer; :rig/written
      or :rig/write-failed comes back (later, rig-writer thread)
    - :rig/flush - wait for the rig writer to finish what it was given (at
@@ -934,6 +954,8 @@
     :project/save effect-save-project
     :project/load effect-load-project
     :recent/remember effect-remember-recent
+    :recent/read effect-read-recent
+    :debug/save-state effect-save-state-debug
     :rig/write effect-rig-write
     :rig/flush effect-rig-flush
     :addons/install effect-addons-install
