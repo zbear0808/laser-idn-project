@@ -9,6 +9,12 @@
    show-id]). Zoom and scroll are the editor's own."
   {:selection #{} :cursor-beat 0.0})
 
+(defn view
+  "A show's editor view state as stored ([:ui :timeline-editor show-id],
+   nil before it is touched) over default-view."
+  [stored]
+  (merge default-view stored))
+
 (def default-prefs
   "The editor-wide timeline preferences before any change ([:ui
    :timeline-prefs])."

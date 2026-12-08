@@ -150,8 +150,7 @@
   (get-in state [:config :vibes :library id :name]))
 
 (defn- cursor-beat ^double [state show-id]
-  (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat])
-              (:cursor-beat editor-defaults/default-view))))
+  (double (:cursor-beat (editor-defaults/view (get-in state [:ui :timeline-editor show-id])))))
 
 (defn- voice-name [entry cue]
   (let [[col row] (:cell entry)]
