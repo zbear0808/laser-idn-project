@@ -16,14 +16,16 @@
    routed becomes a :target, and the Zone Selector goes.
 
    keyframe-defaults gives a keyframe animation missing a setting the one it
-   is made with, and retired-keys runs last: it drops what nothing reads
+   is made with, vibe-role-defaults a vibe's HIT or ACCENT missing its mode
+   or length a new vibe's, and retired-keys runs last: it drops what nothing reads
    any more."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.vibes.library :as library]))
 
 (defn- zone-selector? [fx]
   (= :zone-selector (:effect-id fx)))
@@ -268,6 +270,34 @@
    same state (identical?) when none misses one."
   [state]
   (u/update-same state :chains keyframes-filled))
+
+(def ^:private role-settings [:mode :beats])
+
+(defn- role-filled
+  [made role]
+  (if (and (map? role) (not-every? #(contains? role %) role-settings))
+    (merge (select-keys made role-settings) role)
+    role))
+
+(defn- vibe-filled
+  [vibe]
+  (if (map? vibe)
+    (let [made (library/new-vibe (:id vibe) 1 (:name vibe))]
+      (-> vibe
+          (u/update-same :hit #(role-filled (:hit made) %))
+          (u/update-same :accent #(role-filled (:accent made) %))))
+    vibe))
+
+(defn vibe-role-defaults
+  "state with each vibe's HIT and ACCENT given the :mode and :beats it is
+   missing, as library/new-vibe makes them (HIT 1 beat, ACCENT 2, both
+   decaying). The same state (identical?) when none misses one."
+  [state]
+  (u/update-same state :config
+                 (fn [config]
+                   (u/update-same config :vibes
+                                  (fn [vibes]
+                                    (u/update-same vibes :library #(u/update-vals-same % vibe-filled)))))))
 
 (defn retired-keys
   "state without the keys nothing reads any more, so an old show doesn't
