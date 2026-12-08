@@ -159,8 +159,7 @@
              {:pattern "^laser-show\\.events\\.handlers\\.(?!input-mapper$)" :name handlers}]
 
  :config-in-ns
- {;; discover-devices' unread timeout-ms and -main's args: tech-debt/07 § 1 Discovery fixes them,
-  ;; then this goes.
+ {;; discover-devices' unread timeout-ms: tech-debt/07 § 1 Discovery fixes it, then this goes.
   laser-show.idn.hello {:linters {:unused-binding {:level :off}}}
   test-code {:linters {:discouraged-var {:level :off}
                        :discouraged-java-method
