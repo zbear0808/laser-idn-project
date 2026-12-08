@@ -748,16 +748,17 @@
       calls)))
 
 (deftest reopen-error-closes-and-reopens-test
-  (testing "G1: a send throws {:reopen? true}"
-    (let [rec (rd/recording-driver {:fail-send? #(when (= 3 %) {:reopen? true})})
-          calls (check-reopen! rec #"test: send 3 failed")]
-      (is (= [:open :send :send :send :send :close :open :send] (subvec (kinds calls) 0 8))
-          "the fourth send fails, the session is closed, then a new one streams")))
-  (testing "G1: :ready? throws {:reopen? true}"
-    (let [rec (rd/recording-driver {:ready (constantly true) :fail-ready? #(when (= 2 %) {:reopen? true})})
-          calls (check-reopen! rec #"test: ready\? 2 failed")]
-      (is (= [:open :ready? :send :ready? :send :ready? :close :open :ready? :send] (subvec (kinds calls) 0 10))
-          "nothing is sent to the session after its :ready? asked for the reopen"))))
+  (with-redefs [se/REOPEN_MS 300]
+    (testing "G1: a send throws {:reopen? true}"
+      (let [rec (rd/recording-driver {:fail-send? #(when (= 3 %) {:reopen? true})})
+            calls (check-reopen! rec #"test: send 3 failed")]
+        (is (= [:open :send :send :send :send :close :open :send] (subvec (kinds calls) 0 8))
+            "the fourth send fails, the session is closed, then a new one streams")))
+    (testing "G1: :ready? throws {:reopen? true}"
+      (let [rec (rd/recording-driver {:ready (constantly true) :fail-ready? #(when (= 2 %) {:reopen? true})})
+            calls (check-reopen! rec #"test: ready\? 2 failed")]
+        (is (= [:open :ready? :send :ready? :send :ready? :close :open :ready? :send] (subvec (kinds calls) 0 10))
+            "nothing is sent to the session after its :ready? asked for the reopen")))))
 
 (deftest error-without-reopen-keeps-the-session-test
   (testing "without :reopen? (here false), an error is handled as before: :on-error, the blanking

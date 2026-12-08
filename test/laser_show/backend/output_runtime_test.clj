@@ -2,7 +2,8 @@
   "The output runtime's status rules on plain data: projector-status and
    stuck? over an engine's observation, with no engine, thread or clock."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.backend.output-runtime :as output-runtime]))
+            [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.backend.streaming-engine :as se]))
 
 (def ^:private now
   10000000000)
@@ -32,9 +33,16 @@
 (def ^:private stuck-error
   {:state :error :kind :stuck :error "The output driver is not responding"})
 
+(deftest timings-are-the-contracts-test
+  (testing "docs/OUTPUT_DRIVERS.md's values, which the app runs with"
+    (is (= 1000 se/REOPEN_MS))
+    (is (= 500 se/CLOSE_MS))
+    (is (= 1000 se/STOP_JOIN_MS))
+    (is (= 250 output-runtime/STATUS_INTERVAL_MS))
+    (is (= 1000 output-runtime/STUCK_MS) "C-5")))
+
 (deftest stuck-needs-a-running-live-engine-past-stuck-ms-test
   (testing "C-5: STUCK_MS since the open began, or, with no open under way, since the last frame tried"
-    (is (= 1000 output-runtime/STUCK_MS))
     (doseq [[label observation stuck?]
             [["a frame tried 10 ms ago" (streamed {}) false]
              ["a frame tried 1 000 ms ago: not yet" (with-stats {:last-attempt-ns (ms-ago 1000)}) false]

@@ -51,12 +51,12 @@
   "How often a device-paced driver's :ready? is asked again (01 §1.3)."
   500)
 
-(def ^:const REOPEN_MS
+(def REOPEN_MS
   "How long the streaming thread waits before it tries a driver's :open
    again after it threw (01 §1.1)."
   1000)
 
-(def ^:const CLOSE_MS
+(def CLOSE_MS
   "How long stopping an engine waits for its driver's :close!, which runs on
    its own thread (01 §1.1). One that takes longer is logged and left behind."
   500)
@@ -541,7 +541,7 @@
         (let [owner (open-observation! engine run)]
           (when (streaming-loop engine session owner)
             (drop-session! engine session owner)
-            (recur REOPEN_MS)))))
+            (recur (long REOPEN_MS))))))
     (finally
       (retire-run! engine run))))
 
@@ -576,7 +576,7 @@
   (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
   engine)
 
-(def ^:const STOP_JOIN_MS
+(def STOP_JOIN_MS
   "How long stop-all! waits, in total, for the engines' threads to end."
   1000)
 
