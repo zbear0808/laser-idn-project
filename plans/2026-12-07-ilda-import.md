@@ -1,6 +1,6 @@
 # ILDA file import
 
-**Status:** Ready (owner's answers 2026-12-08)   **Last verified against:** 39169412
+**Status:** Done (2026-12-08; I1 `cf1e5eb2`, I2 `a851e39f`, I3 `de487189`, I4 `b73875c2`, review fixes `2ae13de5`; as built in §12)   **Last verified against:** 2ae13de5
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (no plan or review in `plans/` covers `.ild` files)
 **Related plans:** `2026-12-07-text-cues.md` touches the same seams (`presets.clj`, `chain/params.clj` `param-number`, `parameter_controls.clj`, `registry_property_test.clj`, a NEW `presets/item-label` for cue labels, and its Q4b, a param editor for show clips). Its Q2b wants presets that see the show clock, and phase I1 here builds that (`:timed-generator`). I4 here builds the clip param editor. Whichever lands second rebases onto the first, and whichever lands first creates `item-label`.
 
@@ -339,3 +339,18 @@ One agent does them in order, alone on the machine for I1's scorecard and I2's s
 - **Q2, files to test against:** published ILDA files (§8's table: ILDA's samples, and laser-dac's MIT format-5 file).
 - **Q3, playback speed:** the default, 30 fps, with Timing switchable to beats (one loop over N beats).
 - **Q4, the timeline:** yes. Import from the show editor too, at the cursor on the insert track, and the clip's playback and timing are editable there (I4).
+
+## 12. As built (2026-12-08)
+
+All four phases are on master. Where the build differs from §§4-8:
+
+- **Open is strict.** A show whose zip lacks an ILDA member its clips name, or holds one whose hash isn't its name, or one longer than 64 MiB, doesn't open ("Could not open X"); §4's `:ilda-missing` notice and its "opens with a notice" line (`menu.clj`) weren't built. The reason is logged, not shown: a notice that names it is a follow-up.
+- **Save names what's missing.** A save of a show with a clip whose file this session never read (pasted from another run) is refused, and its notice says which files (`persistent/save-problem`). No `:ilda-shas` on `:project/save`: the effect reads the files from the document it's given.
+- **Where the I/O lives:** `state/ilda_files.clj` (`read-file`, `admit!`, `zip-member`, `read-members`, `max-bytes`), not `events/core.clj` and `persistent.clj`. `persistent/read-project` only reads and checks (the save's read-back uses it); `persistent/open-project` also puts the files in the store (File > Open, the reopen at start).
+- **One reader of a clip's file:** `ilda/clip-file` (and `as-file`, `file-frames`, clamped to `max-frames`) for the labels, the render, the File row and the save. `presets/item-name` is the label (§4's `item-label`), and `cue-chains/grid-content` gives `:first-file-name`.
+- **The bank:** the Import button is a tab header (`tabbed-bank`'s `:headers`), not an item, and `:import-disabled?` is a prop, not `:import-then` (the import ends with the bank's own `:item-event-template`). The file buttons come from `subs/ilda-files-in-use`, looked up only while the ILDA tab shows.
+- **A timeline clip's length** comes from the preset (`:clip-beats`, `presets/clip-beats`) in `:timeline/add-preset-to-track`, not as `:length` on `:ilda/imported`, so a dragged file button gets it too. A track deleted while the chooser is open puts the clip on the show's first track, as a click does (`imported-clip-lands-on-a-track-test`); a deleted show gets nothing.
+- **Clip params:** the op is `:set-clip-params` (several keys, one step), with `:timeline/update-clip-param` and `:timeline/update-clip-color`; the inspector and the cue editor share `parameter-controls/preset-param-rows`, so colour is one picker.
+- **The decoded-frame budget** also caps one file bigger than it (its other frames are cleared), and the count is kept frame by frame.
+- **Evidence:** contact sheets of GHOST at frames 0, 458 and 915, TEST_30K, the laser-dac file and a `:once` clip past its end, and a circle cue byte-identical on master and the branch (outside the repo, `../laser-idn-worktrees/ilda-review/sheets/`). `ILDA_FUZZ_SEEDS=200` and `EFFECT_FUZZ_SEEDS=200` (presets) clean. Scorecard: `ilda-decode` 231,730 B, `ilda-frame-hit` 450 B, `tick-ilda` 45,290 B a tick (escape analysis off).
+- **Not built:** a check that the laser-dac file's red and blue aren't swapped beyond "colours not in the palette" (its source gives no known colour to pin); a notice on paste of a clip whose file isn't in the store.
