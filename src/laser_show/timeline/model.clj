@@ -266,7 +266,7 @@
   [item new-start snap-opts]
   (let [start (double (or (clip-start item) 0.0))
         end (double (or (clip-end item) (+ start default-clip-length)))
-        offset (double (or (:timeline/offset item) 0.0))
+        offset (takes/clip-offset item)
         lo (if (= :automation (:type item)) (max 0.0 (- start offset)) 0.0)
         s (-> (snap new-start snap-opts) (max lo) (min (- end min-clip-length)))]
     (-> item
@@ -816,7 +816,7 @@
     item
     (let [start (double (clip-start item))
           end (double (or (clip-end item) (+ start default-clip-length)))
-          offset (double (or (:timeline/offset item) 0.0))
+          offset (takes/clip-offset item)
           edge (if (neg? offset) (- start offset) start)
           [edge' end'] (quantize/quantize-span [edge end] opts)
           delta (- (double edge') edge)
@@ -885,7 +885,7 @@
           (and (== s' s) (== e' e)) item
           :else (-> item
                     (assoc :timeline/start s' :timeline/duration (- e' s'))
-                    (with-offset (+ (double (or (:timeline/offset item) 0.0)) (- s' s)))))))))
+                    (with-offset (+ (takes/clip-offset item) (- s' s)))))))))
 
 (defn split-clip
   "[left right]: item split at beat at, both halves keeping its content in
