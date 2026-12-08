@@ -1,6 +1,6 @@
 (ns laser-show.input.gamepad-test
   (:require [clojure.test :refer [deftest testing is]]
-            [laser-show.events.handlers.input-mapper :as mapper]
+            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
@@ -47,8 +47,8 @@
   (store/clear-continuous-values!)
   (let [dispatched (atom [])]
     (try
-      (mapper/set-dispatch-fn! #(swap! dispatched conj %))
-      (mapper/start-mapper!)
+      (input-mapper/set-dispatch-fn! #(swap! dispatched conj %))
+      (input-mapper/start-mapper!)
       (doseq [e (gamepad/diff-controller-states {0 (ctrl {} {})}
                                                 {0 (ctrl {:a true} {:left-x 0.8})})]
         (router/dispatch! e))
@@ -59,7 +59,7 @@
         (is (= 0.8 (store/get-continuous-value [:gamepad 0 :left-x] nil))))
       (finally
         (router/clear-handlers!)
-        (mapper/set-dispatch-fn! nil)
+        (input-mapper/set-dispatch-fn! nil)
         (store/clear-continuous-values!)))))
 
 (defn- run-scripted-polls
@@ -92,12 +92,12 @@
   (store/clear-continuous-values!)
   (let [app-events (atom [])]
     (try
-      (mapper/set-dispatch-fn! #(swap! app-events conj %))
-      (mapper/start-mapper!)
+      (input-mapper/set-dispatch-fn! #(swap! app-events conj %))
+      (input-mapper/start-mapper!)
       (f app-events)
       (finally
         (router/clear-handlers!)
-        (mapper/set-dispatch-fn! nil)
+        (input-mapper/set-dispatch-fn! nil)
         (store/clear-continuous-values!)))))
 
 (defn- fields [event] ((juxt :type :source :channel :control :value) event))

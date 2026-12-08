@@ -15,7 +15,7 @@
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.views.components.visual-editors.gradient-cache :as gc])
+            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
@@ -29,8 +29,8 @@
         gradient-top 0.0]
     (.clearRect gc 0 0 w h)
 
-    (let [gradient (gc/get-hsv-gradient! (int w))]
-      (gc/draw-gradient-strip! gc gradient 0 gradient-top w gradient-height))
+    (let [gradient (gradient-cache/get-hsv-gradient! (int w))]
+      (gradient-cache/draw-gradient-strip! gc gradient 0 gradient-top w gradient-height))
 
     (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)

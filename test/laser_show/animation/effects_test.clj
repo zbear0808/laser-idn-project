@@ -11,7 +11,7 @@
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.types :as t]
-            [laser-show.backend.output-errors :as oe]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
@@ -240,11 +240,11 @@
 (defn- call-with-test-effects
   [f]
   (run! effects/register-effect! test-effects)
-  (oe/clear!)
+  (output-errors/clear!)
   (try
     (f)
     (finally
-      (oe/clear!)
+      (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id test-effects))))))
 
 (defmacro ^:private with-test-effects [& body]
@@ -326,7 +326,7 @@
                            {:effects [(instance :test-shift-x)
                                       {:type :group :id "g" :enabled? true
                                        :items [(instance :test-fails-per-point) (instance :test-halve-red)]}]}))))
-        (is (= 6 (get-in (oe/snapshot) [[:effect :test-fails-per-point-1] :count])))
+        (is (= 6 (get-in (output-errors/snapshot) [[:effect :test-fails-per-point-1] :count])))
         (is (= 1 (count (error-log-entries))) "logged once")))))
 
 (deftest effect-that-fails-to-build-is-skipped-test
@@ -335,11 +335,11 @@
       (let [chain {:effects [(instance :test-shift-x) (instance :test-fails-to-build) (instance :test-halve-red)]}]
         (dotimes [_ 5]
           (is (= a-then-c (effects/apply-effect-chain error-frame chain))))
-        (is (= 5 (get-in (oe/snapshot) [[:effect :test-fails-to-build-1] :count])))
+        (is (= 5 (get-in (output-errors/snapshot) [[:effect :test-fails-to-build-1] :count])))
         (is (= 1 (count (error-log-entries))) "logged once, not every frame")))))
 
 (deftest a-nan-parameter-is-reported-once-per-effect-test
-  (oe/clear!)
+  (output-errors/clear!)
   (try
     (log-test/with-log
       (let [frame [[0.0 0.0 1.0 1.0 1.0]]
@@ -347,27 +347,27 @@
             chain! (fn [& fx] (effects/apply-effect-chain frame {:effects (vec fx)}))]
         (testing "review 03 #16: a NaN amount darkens the point, and [:effect-params id] says why"
           (is (Double/isNaN (double (nth (first (chain! (dim :a ##NaN))) 2))))
-          (is (= #{[:effect-params :a]} (set (keys (oe/snapshot)))))
-          (is (re-find #"Intensity" (:message (get (oe/snapshot) [:effect-params :a])))))
+          (is (= #{[:effect-params :a]} (set (keys (output-errors/snapshot)))))
+          (is (re-find #"Intensity" (:message (get (output-errors/snapshot) [:effect-params :a])))))
         (testing "every frame it stays NaN counts again, under the one key, logged once"
           (chain! (dim :a ##NaN))
           (chain! (dim :a ##NaN))
-          (is (= 3 (get-in (oe/snapshot) [[:effect-params :a] :count])))
+          (is (= 3 (get-in (output-errors/snapshot) [[:effect-params :a] :count])))
           (is (= 1 (count (error-log-entries)))))
         (testing "a NaN among a modulator's numbers, or a keyframe's, each under its own key"
           (chain! (dim :b {:type :sine :min ##NaN :max 1.0 :period 1.0})
                   (assoc (dim :c 1.0) :keyframe-modulator {:enabled? true :driver :time :period 4.0
                                                            :keyframes [{:position 0.0 :params {:amount 1.0}}
                                                                        {:position 1.0 :params {:amount ##NaN}}]}))
-          (is (= #{[:effect-params :a] [:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
+          (is (= #{[:effect-params :a] [:effect-params :b] [:effect-params :c]} (set (keys (output-errors/snapshot))))))
         (testing "a number again: cleared, and the point is the number's"
           (is (= [[0.0 0.0 0.5 0.5 0.5]] (chain! (dim :a 0.5))))
-          (is (= #{[:effect-params :b] [:effect-params :c]} (set (keys (oe/snapshot))))))
+          (is (= #{[:effect-params :b] [:effect-params :c]} (set (keys (output-errors/snapshot))))))
         (testing "a switched-off effect is never read, nor reported"
-          (oe/clear!)
+          (output-errors/clear!)
           (chain! (assoc (dim :d ##NaN) :enabled? false))
-          (is (= {} (oe/snapshot))))))
-    (finally (oe/clear!))))
+          (is (= {} (output-errors/snapshot))))))
+    (finally (output-errors/clear!))))
 
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
@@ -575,7 +575,7 @@
 (defn- d-trace-frames
   [params keyframes times]
   (let [frame (mapv (fn [i] [(- (* i 0.2) 0.9) 0.0 1.0 1.0 1.0]) (range 10))]
-    (oe/clear!)
+    (output-errors/clear!)
     (vec (for [ms times]
            (effects/apply-effect-chain frame
                                        {:effects [(cond-> {:id :tf :effect-id :trace-fade :enabled? true :params params}
@@ -597,7 +597,7 @@
         keyed (d-trace-frames d-trace-params [{:position 0.0 :params d-trace-params}
                                               {:position 1.0 :params d-trace-params}]
                               times)
-        errors (oe/snapshot)]
+        errors (output-errors/snapshot)]
     (is (= {} errors))
     (is (d-same-frames? plain keyed) "review 03 #7: under identical keyframes, the frames of no keyframes, its Seconds and Reverse kept")
     (is (not= (d-trace-frames (assoc d-trace-params :time-unit :beats :direction :forward) nil times) plain)
@@ -609,7 +609,7 @@
         lacking (fn [keyframe k] (update keyframe :params dissoc k))
         keyed (fn [& keyframes]
                 (let [frames (d-trace-frames d-trace-params (vec keyframes) times)]
-                  [frames (oe/snapshot)]))
+                  [frames (output-errors/snapshot)]))
         [good] (keyed (kf 0.0 {:tail-length 0.3}) (kf 1.0 {:tail-length 0.6}))]
     (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) good)) "the keyframes animate Tail Length, so the cases can see it")
     (testing "review 03 #7: a number the effect declares reads as the editor shows each keyframe, so text where it goes, or none, is its default there (Period 1.0, Tail Length 0.3), and the key still runs along the points"
@@ -638,15 +638,15 @@
             half {:id :half :effect-id :intensity :enabled? true :params {:amount 0.5}}]
         (doseq [driver [:point-index :time]
                 keyframes [[(kf 0.0 {}) (kf "1" {})] 5]]
-          (oe/clear!)
+          (output-errors/clear!)
           (let [out (effects/apply-effect-chain frame
                                                 {:effects [{:id :tf :effect-id :trace-fade :enabled? true :params d-trace-params
                                                             :keyframe-modulator {:enabled? true :driver driver :keyframes keyframes}}
                                                            half]}
                                                 {:time-ms 0.0 :bpm 120.0 :accumulated-ms 0.0 :accumulated-beats 0.0 :effective-beats 0.0})]
             (is (= [[0.0 0.0 0.5 0.5 0.5] [0.5 0.0 0.5 0.5 0.5]] out) (pr-str driver keyframes))
-            (is (= #{[:effect :tf]} (set (keys (oe/snapshot)))) (pr-str driver keyframes))))
-        (oe/clear!)))))
+            (is (= #{[:effect :tf]} (set (keys (output-errors/snapshot)))) (pr-str driver keyframes))))
+        (output-errors/clear!)))))
 
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)

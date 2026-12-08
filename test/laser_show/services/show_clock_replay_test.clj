@@ -16,7 +16,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
             [laser-show.input.mtc :as mtc]
-            [laser-show.input.store :as input-store]
+            [laser-show.input.store :as store]
             [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.routing.targets :as targets]
             [laser-show.services.show-clock :as show-clock]
@@ -59,7 +59,7 @@
                       (try (with-redefs [mtc/current (constantly {:state :stopped})]
                              (f))
                            (finally
-                             (input-store/clear-continuous-values!)
+                             (store/clear-continuous-values!)
                              (show-clock/stop!)
                              (show-time/reset-runtime!)
                              (output-errors/clear!)))))
@@ -462,7 +462,7 @@
 (defn- faders!
   [levels]
   (state/swap-state! assoc-in [:config :input :macro-map] (into {} (map (fn [[s k]] [k s])) fader-keys))
-  (doseq [[slot v] levels] (input-store/set-continuous-value! (fader-keys slot) v)))
+  (doseq [[slot v] levels] (store/set-continuous-value! (fader-keys slot) v)))
 
 (defn- run-faders
   [show beat n levels & {:keys [chains overridden vr]}]
@@ -486,7 +486,7 @@
 
 (deftest fader-automation-dims-the-show-test
   (testing "§7.6's dimmer table: a lit point ends at the curve × the live Master"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (let [at (fn [show beat & opts] (max-channel (frames (apply run-faders show beat 1 {:slider-1 0.8} :chains live-master opts) k1)))]
       (is (near? 0.4 (at (curves-only) 5.0)) "live 0.8, F's 0.5: 0.4")
       (is (near? 0.8 (at (without (curves-only) :a1 :a3) 5.0)) "no curve on slot 1: the live Master alone")
@@ -542,11 +542,11 @@
       (is (near? 0.9 live) "live, the clip's own Intensity at 0.3 × 3")
       (is (near? live replayed) "F's curve at 1.0 reads as the live 0.3, no brighter"))))
 
-(defn- fader! [slot v] (input-store/set-continuous-value! (fader-keys slot) v))
+(defn- fader! [slot v] (store/set-continuous-value! (fader-keys slot) v))
 
 (deftest moving-a-fader-overrides-its-automation-test
   (testing "§7.7: a fader moved more than 0.02 from where it was when F began hands F's curve on it back"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (let [s (run-faders (curves-only) 5.0 2 {:slider-1 0.8 :slider-2 0.3} :chains live-master)]
       (is (near? 0.4 (max-channel (frames s k1))))
       (is (= {} (overridden)))
@@ -565,7 +565,7 @@
       (ticks! 9 20)
       (is (= {k1 #{:slider-1}} (get-in (state/get-raw-state) [:playback :automation])) "the status copy lights Back to show")))
   (testing "two shows that began at different fader values each keep their own ref"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (init! {s1 (curves-only) s2 (curves-only)} {})
     (faders! {:slider-1 0.5})
     (play! s1 0.0)
@@ -577,7 +577,7 @@
     (quiet #(ticks! 4 2))
     (is (= {k1 #{:slider-1}} (overridden)) "F's ref 0.5: moved 0.03; the second show's 0.515: moved 0.015"))
   (testing "a fader with no value yet takes its first one as its ref"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (init! {s1 (curves-only)} {})
     (faders! {})
     (play! s1 0.0)
@@ -594,7 +594,7 @@
     (is (= {} (overridden)))))
 
 (deftest re-enable-restores-automation-test
-  (input-store/clear-continuous-values!)
+  (store/clear-continuous-values!)
   (run-faders (curves-only) 5.0 2 {:slider-1 0.8} :chains live-master)
   (fader! :slider-1 0.9)
   (quiet #(ticks! 3 2))
@@ -612,7 +612,7 @@
 
 (deftest a-recorded-slot-is-never-overridden-test
   (testing "a pass that records F's faders: moving them never hands their curves back; its end writes the curves and takes the refs again"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:chains :shows s1] (curves-only))
@@ -648,15 +648,15 @@
 
 (deftest live-slots-are-never-written-test
   (testing "invariant 11: F's curves never write the input store or the snapshot's live :faders"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (let [s (run-faders (fixture) 5.0 30 {:slider-1 0.8 :slider-2 0.3} :chains live-master)]
-      (is (= {[:midi 0 7] 0.8 [:midi 0 8] 0.3} (input-store/get-all-continuous-values)))
+      (is (= {[:midi 0 7] 0.8 [:midi 0 8] 0.3} (store/get-all-continuous-values)))
       (is (= {:slider-1 0.8 :slider-2 0.3} (:faders s)))
       (is (some? (:automation s)) "F's curves play"))))
 
 (deftest live-master-caps-a-dimmed-replay-test
   (testing "S-3 with the curve below 1: F whole, a look Intensity at 3.0, the live Master at 0.3: at most 0.3 × the curve, the FX set on or off"
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
                                               :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
                                               :timeline/start 0.0 :timeline/duration 16.0})

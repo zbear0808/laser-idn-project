@@ -64,12 +64,12 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.projector :as projector]
+            [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.input.store :as input-store]
+            [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
@@ -166,9 +166,9 @@
                          (assoc-in [:timing :bpm] 120.0)))
   (show-time/reset-runtime!)
   (output-errors/clear!)
-  (input-store/clear-continuous-values!)
+  (store/clear-continuous-values!)
   (try
-    (doseq [[k v] input-values] (input-store/set-continuous-value! k v))
+    (doseq [[k v] input-values] (store/set-continuous-value! k v))
     (doseq [col (range 4)]
       (events/event-handler {:event/type :grid/trigger-cell :col col :row 0}))
     (with-redefs [events/dispatch! (fn [_])]
@@ -180,7 +180,7 @@
          :radius (reduce max 0.0 (for [frame frames [x y] frame] (Math/hypot x y)))
          :errors (output-errors/snapshot)}))
     (finally
-      (input-store/clear-continuous-values!)
+      (store/clear-continuous-values!)
       (show-time/reset-runtime!)
       (output-errors/clear!)
       (state/init-state! (domains/build-initial-state)))))
@@ -315,11 +315,11 @@
     (swap! show-time/!runtime assoc :recording {:session (:id session) :key k :passes {} :next 2 :stamped-to 0
                                                 :closed-ms [[0.0 1.0]] :reports {1 report} :nil-stamps {}})
     (output-errors/clear!)
-    (input-store/clear-continuous-values!)
+    (store/clear-continuous-values!)
     (try
       (with-redefs [events/dispatch! (fn [_])]
         (let [per-call (bytes-per-call (fn [i]
-                                         (input-store/set-continuous-value! fader-key (* 0.001 (double (mod (long i) 1000))))
+                                         (store/set-continuous-value! fader-key (* 0.001 (double (mod (long i) 1000))))
                                          (show-clock/tick! (* (long i) tick-ns))))
               snapshot (show-clock/tick! (* (+ warm-up measured) tick-ns))
               frames (mapcat (comp vals :zone-frames) (:cues snapshot))]
@@ -330,7 +330,7 @@
            :samples (count (get-in snapshot [:recording :passes (get-in snapshot [:recording :current]) :samples :slider-1]))
            :errors (output-errors/snapshot)}))
       (finally
-        (input-store/clear-continuous-values!)
+        (store/clear-continuous-values!)
         (show-time/reset-runtime!)
         (output-errors/clear!)
         (state/init-state! (domains/build-initial-state))))))
@@ -393,7 +393,7 @@
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
-   [:calibration (chain projector/DEFAULT_PROJECTOR_EFFECTS)]
+   [:calibration (chain projector-handlers/DEFAULT_PROJECTOR_EFFECTS)]
    [:encode (encode)]
    [:tick (tick)]
    [:tick-show-plain (tick-show (plain-show))]
@@ -496,7 +496,7 @@
           (report results baselines (str "recorded on " recorded-on))
           (testing "the inputs are what the metrics say"
             (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
-            (is (every? (comp effects/get-effect :effect-id) projector/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
+            (is (every? (comp effects/get-effect :effect-id) projector-handlers/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
             (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
             (is (= (+ 4 8 4 (* 8 1001)) (get-in by-metric [:encode :floor :bytes]))
                 "encode's packet: a dark point in front, then the 1,000")

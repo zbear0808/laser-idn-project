@@ -5,7 +5,7 @@
    from chain.clj. Cue-chain specific operations (add-preset, etc.) use :cue-chain/*."
   (:require
    [clojure.test :refer [deftest is testing]]
-   [laser-show.animation.effects :as registry]
+   [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.intensity]
    [laser-show.animation.effects.shape]
    [laser-show.events.core :as events]
@@ -13,8 +13,8 @@
    [laser-show.state.history :as history]
    [laser-show.events.handlers.cue-chain :as cue-chain]
    [laser-show.events.handlers.chain.core :as chain]
-   [laser-show.events.handlers.list :as list]
-   [laser-show.views.components.list :as list-comp]
+   [laser-show.events.handlers.list :as list-handlers]
+   [laser-show.views.components.list :as list-view]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 (def base-state
@@ -282,7 +282,7 @@
           result (cue-chain/handle event)
           items (get-in result [:state :chains :cue-chains [0 0] :items])
           dispatch-result (when-let [dispatch-event (:dispatch result)]
-                            (list/handle (assoc dispatch-event :state (:state result))))
+                            (list-handlers/handle (assoc dispatch-event :state (:state result))))
           final-state (if dispatch-result (:state dispatch-result) (:state result))
           new-item-id (:id (first items))
           selected-ids (get-in final-state [:list-ui [:cue-chain 0 0] :selected-ids])]
@@ -301,7 +301,7 @@
           result (cue-chain/handle event)
           items (get-in result [:state :chains :cue-chains [0 0] :items])
           dispatch-result (when-let [dispatch-event (:dispatch result)]
-                            (list/handle (assoc dispatch-event :state (:state result))))
+                            (list-handlers/handle (assoc dispatch-event :state (:state result))))
           final-state (if dispatch-result (:state dispatch-result) (:state result))
           new-item-id (:id (second items))
           selected-ids (get-in final-state [:list-ui [:cue-chain 0 0] :selected-ids])]
@@ -311,14 +311,14 @@
       (is (= #{new-item-id} selected-ids)))))
 
 (deftest add-effect-from-bank-reads-the-registry-test
-  (let [scale (registry/get-effect :scale)
+  (let [scale (effects/get-effect :scale)
         state (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items 0 :id] :circle)
         add (fn [event]
               (cue-chain/handle (merge {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle
                                         :state state}
                                        event)))]
     (try
-      (registry/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
+      (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
             [added & more] (get-in state [:chains :cue-chains [0 0] :items 0 :effects])]
         (is (= :scale (:effect-id added)))
@@ -328,7 +328,7 @@
         (is (= {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id (:id added) :mode :single}
                dispatch)))
       (finally
-        (registry/register-effect! scale)))
+        (effects/register-effect! scale)))
     (is (= {:state state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")))
 
 (def ^:private with-effect
@@ -626,7 +626,7 @@
   (testing "list-editor component description can be constructed with context menu"
     (let [items [{:id (java.util.UUID/randomUUID) :preset-id :circle}
                  {:type :group :id (java.util.UUID/randomUUID) :name "Group" :items []}]
-          desc {:fx/type list-comp/list-editor
+          desc {:fx/type list-view/list-editor
                 :items items
                 :component-id [:test-list 0 0]
                 :get-context-menu (fn [item]
@@ -637,7 +637,7 @@
                                            :items [{:fx/type :menu-item :text "Group Action"}]})
                 :header-label "TEST"}]
       (is (map? desc))
-      (is (= list-comp/list-editor (:fx/type desc))))))
+      (is (= list-view/list-editor (:fx/type desc))))))
 
 (deftest set-name-clears-given-dialog-flag-test
   (let [s0 {:ui {:dialogs {:timeline-cue-editor {:editing-name? true}

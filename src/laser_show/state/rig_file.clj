@@ -8,7 +8,7 @@
    rig's lasers are in (group-copy), so New Project can bring them along and
    a show that doesn't define them can be told so."
   (:require [clojure.string :as str]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.animation.safety :as safety]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
@@ -313,7 +313,7 @@
 
 (defn- strip-ids
   [items]
-  (walk/postwalk #(if (map? %) (dissoc % :id :collapsed?) %) (vec items)))
+  (cwalk/postwalk #(if (map? %) (dissoc % :id :collapsed?) %) (vec items)))
 
 (defn- setup-differs
   [state hardware chains]

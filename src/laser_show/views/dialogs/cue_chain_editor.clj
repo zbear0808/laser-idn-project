@@ -17,11 +17,11 @@
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
             [laser-show.events.core :as events]
-            [laser-show.views.components.list :as list]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.preset-bank :as preset-bank]
             [laser-show.views.components.preset-param-editor :as preset-param-editor]
-            [laser-show.views.components.effect-parameter-editor :as effect-param-editor]
+            [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.target-control :as target-control]
@@ -52,7 +52,7 @@
         effect-def (when selected-effect
                      (fx/sub-ctx context subs/effect-descriptor (:effect-id selected-effect)))]
     (if selected-effect
-      {:fx/type effect-param-editor/effect-parameter-editor
+      {:fx/type param-editor/effect-parameter-editor
        :domain :cue-chains
        :entity-key [col row]
        :effect-path effect-path
@@ -250,7 +250,7 @@
                              :style-class "cue-chain-left-column"
                              :children [{:fx/type :v-box
                                          :pref-height 300
-                                         :children [{:fx/type list/list-editor
+                                         :children [{:fx/type list-view/list-editor
                                                      :v-box/vgrow :always
                                                      :items (:items cue-chain)
                                                      :component-id [:cue-chain col row]
@@ -270,7 +270,7 @@
                                          :v-box/vgrow :always
                                          :style-class "dialog-separator"
                                          :children (if has-item?
-                                                     [{:fx/type list/list-editor
+                                                     [{:fx/type list-view/list-editor
                                                        :v-box/vgrow :always
                                                        :items item-effects
                                                        :component-id [:item-effects col row]

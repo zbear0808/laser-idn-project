@@ -34,7 +34,7 @@
             [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
-            [laser-show.backend.streaming-engine :as engine]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
@@ -237,10 +237,10 @@
             frame-provider (create-projector-frame-provider projector-id)]
         (log/info (format "Creating engine for %s -> %s %s"
                           projector-id driver-id (pr-str (dissoc config :output-config))))
-        (engine/create-driver-engine output-driver config frame-provider
-                                     :id projector-id
-                                     :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
-                                     :frame-signal show-time/frame-signal)))))
+        (se/create-driver-engine output-driver config frame-provider
+                                 :id projector-id
+                                 :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
+                                 :frame-signal show-time/frame-signal)))))
 
 (defn create-engines
   "Create streaming engines for all enabled projectors.

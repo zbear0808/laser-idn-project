@@ -21,7 +21,7 @@
    ;; ... trigger frame rendering ...
    (diag/get-captured-data)"
   (:require [laser-show.animation.modulation :as mod]
-            [clojure.pprint :as pp]))
+            [clojure.pprint :as pprint]))
 
 (defonce !diagnostic-state 
   (atom {:enabled? false
@@ -102,7 +102,7 @@
   (let [analysis (analyze-params params)]
     (println "=== Params Analysis ===")
     (println "Input params:")
-    (pp/pprint params)
+    (pprint/pprint params)
     (println)
     (println "Analysis:")
     (println "  Requires per-point?:" (:requires-per-point? analysis))
@@ -136,5 +136,5 @@
       (println "No frames captured. Use (enable-capture! n) first.")
       (doseq [[idx frame] (map-indexed vector frames)]
         (println (str "=== Frame " idx " ==="))
-        (pp/pprint frame)
+        (pprint/pprint frame)
         (println)))))

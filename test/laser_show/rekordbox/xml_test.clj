@@ -2,7 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.rekordbox.xml :as rx])
+            [laser-show.rekordbox.xml :as xml])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
@@ -21,7 +21,7 @@
 (defn- ≈ [a b] (and a b (< (Math/abs (- (double a) (double b))) 1e-3)))
 
 (deftest reads-tracks-and-tempo-test
-  (let [lib (rx/read-xml fixture)]
+  (let [lib (xml/read-xml fixture)]
     (testing "source"
       (is (= {:kind :xml :path fixture :formats #{:xml}} (:source lib))))
     (testing "every track with a Location; the one without is skipped"
@@ -50,23 +50,23 @@
 (deftest first-downbeat-battito-test
   (testing "Battito says how far into the bar the grid starts (4/4)"
     (doseq [[battito ms] [[1 120.0] [2 (+ 120 (* 3 468.75))] [3 (+ 120 (* 2 468.75))] [4 (+ 120 468.75)]]]
-      (is (≈ ms (rx/first-downbeat-ms [{:inizio 0.12 :bpm 128.0 :metro "4/4" :battito battito}]))
+      (is (≈ ms (xml/first-downbeat-ms [{:inizio 0.12 :bpm 128.0 :metro "4/4" :battito battito}]))
           (str "Battito " battito))))
   (testing "3/4: Battito 2 is two beats from the downbeat"
-    (is (≈ 1000.0 (rx/first-downbeat-ms [{:inizio 0.0 :bpm 120.0 :metro "3/4" :battito 2}]))))
+    (is (≈ 1000.0 (xml/first-downbeat-ms [{:inizio 0.0 :bpm 120.0 :metro "3/4" :battito 2}]))))
   (testing "sections are taken in time order"
-    (is (≈ 500.0 (rx/first-downbeat-ms [{:inizio 30.0 :bpm 120.0 :battito 1}
-                                        {:inizio 0.5 :bpm 120.0 :battito 1}]))))
+    (is (≈ 500.0 (xml/first-downbeat-ms [{:inizio 30.0 :bpm 120.0 :battito 1}
+                                         {:inizio 0.5 :bpm 120.0 :battito 1}]))))
   (testing "the next section decides when it starts before the computed downbeat"
-    (is (≈ 1428.571 (rx/first-downbeat-ms [{:inizio 0.0 :bpm 120.0 :metro "4/4" :battito 2}
-                                           {:inizio 1.0 :bpm 140.0 :metro "4/4" :battito 4}]))
+    (is (≈ 1428.571 (xml/first-downbeat-ms [{:inizio 0.0 :bpm 120.0 :metro "4/4" :battito 2}
+                                            {:inizio 1.0 :bpm 140.0 :metro "4/4" :battito 4}]))
         "3 beats at 120 would pass 1.0 s, so 1 beat at 140 from there"))
   (testing "missing Battito or Metro means a 4/4 downbeat; no sections means nil"
-    (is (≈ 250.0 (rx/first-downbeat-ms [{:inizio 0.25 :bpm 128.0}])))
-    (is (nil? (rx/first-downbeat-ms [])))
-    (is (nil? (rx/first-downbeat-ms [{:inizio nil :bpm 128.0}]))))
+    (is (≈ 250.0 (xml/first-downbeat-ms [{:inizio 0.25 :bpm 128.0}])))
+    (is (nil? (xml/first-downbeat-ms [])))
+    (is (nil? (xml/first-downbeat-ms [{:inizio nil :bpm 128.0}]))))
   (testing "the fixture tracks"
-    (let [tracks (:tracks (rx/read-xml fixture))]
+    (let [tracks (:tracks (xml/read-xml fixture))]
       (is (≈ 1033.607 (get-in tracks [lights-key :first-beat-ms])) "Battito 3 at 122 BPM: +2 beats")
       (is (≈ 486.538 (get-in tracks [glue-key :first-beat-ms])) "Battito 4 at 130 BPM: +1 beat")
       (is (≈ 211.0 (get-in tracks [innerbloom-key :first-beat-ms]))))))
@@ -78,19 +78,19 @@
                       {:id 3 :name "Saturday" :folder? false
                        :tracks [innerbloom-key glue-key]}]}
           {:id 4 :name "Warm up" :folder? false :tracks [intro-key]}]
-         (:playlists (rx/read-xml fixture)))
+         (:playlists (xml/read-xml fixture)))
       "ROOT isn't listed; KeyType 0 keys are TrackIDs, KeyType 1 keys are Locations; unknown keys are dropped"))
 
 (deftest url-decodes-location-test
   (testing "percent-encoded UTF-8 and spaces; a literal + stays a plus"
-    (is (contains? (:tracks (rx/read-xml fixture)) innerbloom-key)))
+    (is (contains? (:tracks (xml/read-xml fixture)) innerbloom-key)))
   (testing "Windows drive paths lose the leading slash"
     (is (= "C:/Users/dj/Music/A b.mp3"
-           (rx/location->path "file://localhost/C:/Users/dj/Music/A%20b.mp3"))))
+           (xml/location->path "file://localhost/C:/Users/dj/Music/A%20b.mp3"))))
   (testing "file:/// URLs and malformed escapes"
-    (is (= "/Music/x.mp3" (rx/location->path "file:///Music/x.mp3")))
-    (is (= "/Music/100% Pure.mp3" (rx/location->path "file://localhost/Music/100% Pure.mp3")))
-    (is (nil? (rx/location->path "")))))
+    (is (= "/Music/x.mp3" (xml/location->path "file:///Music/x.mp3")))
+    (is (= "/Music/100% Pure.mp3" (xml/location->path "file://localhost/Music/100% Pure.mp3")))
+    (is (nil? (xml/location->path "")))))
 
 (deftest rejects-external-entities-test
   (let [dir (Files/createTempDirectory "rekordbox-xxe" (make-array FileAttribute 0))
@@ -103,7 +103,7 @@
                       "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
                       "<TRACK TrackID=\"1\" Name=\"x\" Location=\"file://localhost/a.mp3\">&xxe;</TRACK>"
                       "</COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
-      (let [e (try (rx/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e))]
+      (let [e (try (xml/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e))]
         (is (some? e) "read-xml refuses the file")
         (is (= :doctype (:reason (ex-data e))))
         (is (= (str evil) (:path (ex-data e))))
@@ -111,11 +111,11 @@
       (testing "a file that isn't rekordbox XML"
         (spit evil "<?xml version=\"1.0\"?><plist><dict/></plist>")
         (is (= :not-rekordbox
-               (:reason (ex-data (try (rx/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e)))))))
+               (:reason (ex-data (try (xml/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e)))))))
       (testing "a broken file gives a parse error, not a crash"
         (spit evil "<DJ_PLAYLISTS><COLLECTION>")
         (is (= :parse
-               (:reason (ex-data (try (rx/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e)))))))
+               (:reason (ex-data (try (xml/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e)))))))
       (finally
         (run! #(.delete ^java.io.File %) [secret evil (.toFile dir)])))))
 
@@ -129,7 +129,7 @@
                    " AverageBpm=\"120\" TotalTime=\"200\" Size=\"1e300\">"
                    "<TEMPO Inizio=\"0.1\" Bpm=\"120\" Metro=\"1e300/4\" Battito=\"1e300\"/>"
                    "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
-      (let [track (get-in (rx/read-xml f) [:tracks "x:/a.mp3"])]
+      (let [track (get-in (xml/read-xml f) [:tracks "x:/a.mp3"])]
         (is (some? track) "read-xml reads the file rather than throw out of (long 1e300)")
         (is (= {:file-size nil :first-beat-ms 100.0}
                (select-keys track [:file-size :first-beat-ms]))
@@ -147,7 +147,7 @@
                    " AverageBpm=\"Infinity\" TotalTime=\"Infinity\" Size=\"NaN\">"
                    "<TEMPO Inizio=\"Infinity\" Bpm=\"NaN\" Metro=\"4/4\" Battito=\"1\"/>"
                    "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
-      (let [track (get-in (rx/read-xml f) [:tracks "x:/a.mp3"])]
+      (let [track (get-in (xml/read-xml f) [:tracks "x:/a.mp3"])]
         (is (some? track))
         (is (= {:bpm nil :duration-ms nil :file-size nil :first-beat-ms nil}
                (select-keys track [:bpm :duration-ms :file-size :first-beat-ms]))))

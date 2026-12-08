@@ -4,7 +4,7 @@
    sends anything: interfaces only reads the machine's own list, and IDN's
    discovery is redefined where its devices are read."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.idn.hello :as idn-hello]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]))
 
 (defn- iface [name & {:keys [up? loopback? broadcasts] :or {up? true loopback? false broadcasts []}}]
@@ -44,7 +44,7 @@
   (testing "a name field of zeros reads as \"\" (Hello §4.1.2, §4.2.3): a unit without a name is
             named after its address, and a service without one loses its blank :name, so a new
             projector for it is named after the unit (events/handlers/projector.clj)"
-    (with-redefs [idn-hello/discover-devices-with-services
+    (with-redefs [hello/discover-devices-with-services
                   (fn [& _] [{:address "10.0.0.5" :host-name "" :unit-id "07 01 00 04 A3 93 DB FB" :port 7255
                               :services [{:service-id 1 :service-type 0x01 :name ""}
                                          {:service-id 2 :service-type 0x01 :name "Center"}]

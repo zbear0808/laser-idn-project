@@ -7,7 +7,7 @@
    [cljfx.api :as fx]
    [laser-show.subs :as subs]
    [laser-show.views.components.grid-tab :as grid-tab]
-   [laser-show.views.components.grid-cell :as cell]))
+   [laser-show.views.components.grid-cell :as grid-cell]))
 
 (defn effects-tab
   "Complete effects tab with grid.
@@ -16,7 +16,7 @@
    they are for and how to start one."
   [{:keys [fx/context]}]
   {:fx/type grid-tab/generic-grid-tab
-   :cell-component cell/effects-cell
+   :cell-component grid-cell/effects-cell
    :header-text "Effects Grid"
    :hint-text "Click: on or off · Double-click or right-click: edit · Drag: move"
    :empty-hint (when (fx/sub-ctx context subs/effects-grid-empty?)

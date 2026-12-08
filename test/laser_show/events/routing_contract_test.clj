@@ -10,7 +10,7 @@
             [clojure.tools.reader :as reader]
             [clojure.tools.reader.reader-types :as reader-types]
             [laser-show.events.handlers :as handlers]
-            [laser-show.events.handlers.timeline :as timeline]))
+            [laser-show.events.handlers.timeline :as timeline-handlers]))
 
 (def ^:private a-known-exceptions
   #{:preset/apply})
@@ -103,7 +103,7 @@
                     (conj seen v)
                     (into types (mapcat a-case-types (filter a-type-case? (tree-seq coll? seq form)))))))
          (cond-> types
-           (= #'timeline/handle handler) (into (keys @#'timeline/show-handlers))))))))
+           (= #'timeline-handlers/handle handler) (into (keys @#'timeline-handlers/show-handlers))))))))
 
 (defn- a-failures
   [literals fails?]

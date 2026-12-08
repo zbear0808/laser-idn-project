@@ -4,13 +4,13 @@
    the :list/perform-drop it dispatches use the same snapshot, and so does
    a drop on the list's background. Each test serves one snapshot per
    read, a different one each time. A list takes only its own drags, in
-   the app's private format (dnd/drag-content), and a drop that moves
+   the app's private format (list-dnd/drag-content), and a drop that moves
    nothing doesn't complete."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
-            [laser-show.views.components.list-dnd :as dnd])
+            [laser-show.views.components.list-dnd :as list-dnd])
   (:import [com.sun.javafx.scene.input DragboardHelper]
            [com.sun.javafx.tk TKClipboard]
            [javafx.scene.input ClipboardContent DragEvent TransferMode]
@@ -78,23 +78,23 @@
 (deftest a-row-drop-reads-the-drag-once-test
   (let [target (random-uuid)
         dragged (random-uuid)
-        row (doto (Pane.) (dnd/setup-drag-target! target false (constantly address)))]
+        row (doto (Pane.) (list-dnd/setup-drag-target! target false (constantly address)))]
     (testing "the drag as the drop read it: dispatched, even if app state changes after"
       (is (= {:drops [[dragged]] :completed? true}
-             (drop-with-reads row (dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{target})]))))
+             (drop-with-reads row (list-dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{target})]))))
     (testing "the row itself in the drag: no drop, whatever a later read says"
       (is (= {:drops [] :completed? false}
-             (drop-with-reads row (dnd/drag-content component-id target) [(dragging #{target}) (dragging #{dragged})]))))))
+             (drop-with-reads row (list-dnd/drag-content component-id target) [(dragging #{target}) (dragging #{dragged})]))))))
 
 (deftest a-background-drop-reads-the-drag-once-test
   (let [dragged (random-uuid)
-        background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))]
+        background (doto (Pane.) (list-dnd/setup-container-drop-target! (constantly address)))]
     (is (= {:drops [[dragged]] :completed? true}
-           (drop-with-reads background (dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{(random-uuid)})])))))
+           (drop-with-reads background (list-dnd/drag-content component-id dragged) [(dragging #{dragged}) (dragging #{(random-uuid)})])))))
 
 (deftest a-text-drag-from-another-app-is-refused-test
-  (let [row (doto (Pane.) (dnd/setup-drag-target! (random-uuid) false (constantly address)))
-        background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))
+  (let [row (doto (Pane.) (list-dnd/setup-drag-target! (random-uuid) false (constantly address)))
+        background (doto (Pane.) (list-dnd/setup-container-drop-target! (constantly address)))
         in-flight (dragging #{(random-uuid)})]
     (doseq [[what node] [["a row" row] ["the background" background]]]
       (testing what
@@ -103,12 +103,12 @@
             "dropped on it anyway: nothing moves, and the drop says so")))
     (testing "a list drag that moves nothing doesn't complete either"
       (is (= {:drops [] :completed? false}
-             (drop-with-reads background (dnd/drag-content component-id (random-uuid)) [(dragging nil)]))))))
+             (drop-with-reads background (list-dnd/drag-content component-id (random-uuid)) [(dragging nil)]))))))
 
 (deftest a-drag-from-another-list-is-refused-test
-  (let [row (doto (Pane.) (dnd/setup-drag-target! (random-uuid) false (constantly address)))
-        background (doto (Pane.) (dnd/setup-container-drop-target! (constantly address)))
-        elsewhere (dnd/drag-content [:effect-chain 0 0] (random-uuid))
+  (let [row (doto (Pane.) (list-dnd/setup-drag-target! (random-uuid) false (constantly address)))
+        background (doto (Pane.) (list-dnd/setup-container-drop-target! (constantly address)))
+        elsewhere (list-dnd/drag-content [:effect-chain 0 0] (random-uuid))
         left-over (dragging #{(random-uuid)})]
     (doseq [[what node] [["a row" row] ["the background" background]]]
       (testing what
@@ -118,4 +118,4 @@
     (testing "a row of a selected group dragged in this list: the group goes, though the ids don't hold the row"
       (let [group (random-uuid)]
         (is (= {:drops [[group]] :completed? true}
-               (drop-with-reads row (dnd/drag-content component-id (random-uuid)) [(dragging #{group})])))))))
+               (drop-with-reads row (list-dnd/drag-content component-id (random-uuid)) [(dragging #{group})])))))))

@@ -8,11 +8,11 @@
    Create handlers with make-drag-* functions and pass them as inline props:
    
    {:fx/type :stack-pane
-    :on-drag-detected (drag-drop/make-drag-detected-handler
+    :on-drag-detected (dd/make-drag-detected-handler
                         {:drag-type :grid-cell :col 0 :row 0 :has-content? true})
-    :on-drag-done (drag-drop/make-drag-done-handler)
-    :on-drag-over (drag-drop/make-drag-over-handler {:drag-type :grid-cell})
-    :on-drag-dropped (drag-drop/make-drag-dropped-handler
+    :on-drag-done (dd/make-drag-done-handler)
+    :on-drag-over (dd/make-drag-over-handler {:drag-type :grid-cell})
+    :on-drag-dropped (dd/make-drag-dropped-handler
                        {:drag-type :grid-cell :col 0 :row 0
                         :on-drop {:event/type :grid/move-cell}})}
    

@@ -7,11 +7,11 @@
    - What the preview shows for a tick's rendered cues (preview-data)
    - Per-item zone routing generates separate frames per zone"
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [laser-show.animation.cue-timing :as ct]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.fit-guard :as fit-guard]
-            [laser-show.backend.output-errors :as oe]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -278,11 +278,11 @@
                            :items [(clip-at 0.0)]})
         t0 (System/currentTimeMillis)
         width-at (fn [ms]
-                   (let [t (reduce (fn [t now] (ct/update-cue-timing t now 120.0 1.0 {:enabled? false} {:length 64.0}))
-                                   (ct/start-timing t0 0.0 {:timeline? true :start-beat 0.0})
+                   (let [t (reduce (fn [t now] (cue-timing/update-cue-timing t now 120.0 1.0 {:enabled? false} {:length 64.0}))
+                                   (cue-timing/start-timing t0 0.0 {:timeline? true :start-beat 0.0})
                                    (concat (range t0 (+ t0 ms) 33) [(+ t0 ms)]))
                          frame (get (frame-service/generate-frames-by-zone
-                                     cue (ct/get-cue-timing-context t 120.0))
+                                     cue (cue-timing/get-cue-timing-context t 120.0))
                                     :all)
                          xs (map first (remove #(every? zero? (subvec % 2 5)) frame))]
                      (- (apply max xs) (apply min xs))))]
@@ -593,14 +593,14 @@
   (let [P (the-circle)
         broken (pattern-fx :broken :chase :cue :zones :zone/a)
         good (pattern-fx :good :chase :cue :zones [:zone/a :zone/b])]
-    (oe/clear!)
+    (output-errors/clear!)
     (is (= {:zone/b P} (render-with (circle-cue broken good) 1.0 1.0)) "the broken one is skipped, the next one runs")
-    (is (some? (get (oe/snapshot) [:zone-patterns :cue :broken])) "reported under its id")
+    (is (some? (get (output-errors/snapshot) [:zone-patterns :cue :broken])) "reported under its id")
     (is (= {:all P} (render-with (circle-cue broken) 1.0 1.0)) "alone: the frames as they were")
     (testing "a cell's too"
       (is (= {:all P} (render-with (circle-cue) 1.0 1.0 :cells [{:cell [2 1] :effect (assoc broken :id :cell-broken)}])))
-      (is (some? (get (oe/snapshot) [:zone-patterns :effects :cell-broken]))))
-    (oe/clear!)))
+      (is (some? (get (output-errors/snapshot) [:zone-patterns :effects :cell-broken]))))
+    (output-errors/clear!)))
 
 (deftest timeline-cue-pattern-loops-with-the-cue-test
   (let [cue (assoc (timeline-cue {:items [(clip-at 0.0)]})

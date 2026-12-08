@@ -17,7 +17,7 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
-            [laser-show.views.components.step-grid :as step-grid]
+            [laser-show.views.components.step-grid :as step-grid-view]
             [laser-show.views.dialogs.common :as common])
   (:import [javafx.stage WindowEvent]))
 
@@ -80,9 +80,9 @@
               :id "step-grid-edit-area"
               :spacing 12
               :disable (some? guard)
-              :children [{:fx/type step-grid/toolbar :target target :grid grid}
-                         {:fx/type step-grid/grid-view :editor-id editor-id :target target :grid grid}
-                         {:fx/type step-grid/moves-and-pads :target target :grid grid}]}]
+              :children [{:fx/type step-grid-view/toolbar :target target :grid grid}
+                         {:fx/type step-grid-view/grid-view :editor-id editor-id :target target :grid grid}
+                         {:fx/type step-grid-view/moves-and-pads :target target :grid grid}]}]
             (when guard
               [(note "step-grid-guard" guard "zone-pattern-warning" "zone-pattern-warning-warn")])
             (when-let [text (:every-laser-note grid)]
@@ -104,7 +104,7 @@
        :spacing 12
        :style-class "dialog-footer"
        :children (cond-> []
-                   grid (conj {:fx/type step-grid/now-line :grid grid})
+                   grid (conj {:fx/type step-grid-view/now-line :grid grid})
                    :always (into [{:fx/type :region :h-box/hgrow :always}
                                   {:fx/type :button
                                    :id "step-grid-close"

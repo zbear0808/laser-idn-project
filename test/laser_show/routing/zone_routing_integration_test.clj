@@ -16,7 +16,7 @@
    [laser-show.animation.types :as t]
    [laser-show.routing.compose :as compose]
    [laser-show.routing.rig :as rig]
-   [laser-show.services.frame-service :as fs]
+   [laser-show.services.frame-service :as frame-service]
    [laser-show.state.core :as state]
    [laser-show.state.migration :as migration]
    [laser-show.state.domains :as domains]))
@@ -125,7 +125,7 @@
 
 (defn- render
   [cue-chain timing-ctx]
-  (fs/generate-frames-by-zone (migration/cue-z4 cue-chain) timing-ctx))
+  (frame-service/generate-frames-by-zone (migration/cue-z4 cue-chain) timing-ctx))
 
 (defn make-timing-ctx
   "Create a timing context for a given beat position."

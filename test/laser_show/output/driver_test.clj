@@ -3,7 +3,7 @@
    §1, §5.2, §5.4): validation, registering, the pure-data descriptors, the
    config a projector's driver opens with, and the context classloader."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.backend.multi-engine :as me]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
@@ -119,11 +119,11 @@
                (get all :test/stream))
             "a built-in has no add-on, and no :discover")
         (let [impure (atom [])]
-          (walk/postwalk #(do (when-not (or (nil? %) (keyword? %) (string? %) (number? %) (boolean? %)
-                                            (map? %) (vector? %) (map-entry? %) (seq? %) (set? %))
-                                (swap! impure conj %))
-                              %)
-                         all)
+          (cwalk/postwalk #(do (when-not (or (nil? %) (keyword? %) (string? %) (number? %) (boolean? %)
+                                             (map? %) (vector? %) (map-entry? %) (seq? %) (set? %))
+                                 (swap! impure conj %))
+                               %)
+                          all)
           (is (= [] @impure) "no functions, no classloader: only data")))
       (finally
         (driver/unregister! :acme/nova)))))

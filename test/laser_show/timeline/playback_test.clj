@@ -1,6 +1,6 @@
 (ns laser-show.timeline.playback-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.cue-timing :as ct]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.timeline.playback :as playback]))
 
 (deftest clip-timing-ctx-test
@@ -65,11 +65,11 @@
     (let [rnd (java.util.Random. 11)]
       (dotimes [_ 50]
         (let [bpm (+ 60.0 (* 120.0 (.nextDouble rnd)))
-              t0 (ct/start-timing 0 (* 10 (.nextDouble rnd)) {:timeline? true :start-beat 0.0})
+              t0 (cue-timing/start-timing 0 (* 10 (.nextDouble rnd)) {:timeline? true :start-beat 0.0})
               steps (reductions + (repeatedly 20 #(+ 5 (.nextInt rnd 40))))
-              t (reduce (fn [t now] (ct/update-cue-timing t now bpm 4.0 {:enabled? false} {:length 1000.0}))
+              t (reduce (fn [t now] (cue-timing/update-cue-timing t now bpm 4.0 {:enabled? false} {:length 1000.0}))
                         t0 steps)
-              ctx (ct/get-cue-timing-context t bpm)]
+              ctx (cue-timing/get-cue-timing-context t bpm)]
           (is (= (:accumulated-beats t) (:effective-beats ctx))))))))
 
 (def ^:private chasing-cue
