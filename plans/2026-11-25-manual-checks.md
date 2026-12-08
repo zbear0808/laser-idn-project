@@ -180,7 +180,7 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 
 ## H14 · ILDA test patterns on a projector (P2)
 
-**Why:** an ILDA clip draws a file's points as they are (`animation/ilda.clj`). Each file is made for a scan rate, and the ILDA test patterns are made to show a scanner's overshoot and its blanking at theirs. Loopback can't show either. From the ILDA import (`plans/2026-12-07-ilda-import.md`, §7b).
+**Why:** an ILDA clip draws a file's points as they are (`animation/ilda.clj`). Each file is made for a scan rate, and the ILDA test patterns are made to show a scanner's overshoot and its blanking at theirs. Loopback can't show either. From the ILDA import (`plans/2026-12-07-ilda-import.md@ea98ff56`, §7b).
 
 1. Import `test-resources/ilda-files/TEST_12K.ILD` into a cue, set the projector to 12 kpps, and play it. The circle sits inside the square, the lines meet at their marks, and no blanking line shows. Then do the same with `TEST_30K.ILD` at 30 kpps.
 2. Play `TEST_12K.ILD` at 30 kpps. It looks worse (more overshoot), but it still draws only where the safety zone lets it.
