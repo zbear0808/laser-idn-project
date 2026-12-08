@@ -241,19 +241,9 @@
         (cond-> {:state (assoc state :trigger-runtime forgotten)}
           (seq events) (assoc :dispatch-n events))))))
 
-(defn handle-fire
-  [{:keys [state trigger-id input-event time]}]
-  (if-let [definition (get-in state [:triggers :definitions trigger-id])]
-    (let [event (or input-event (:match definition))]
-      (run-action state event (bindings/configured-action state event) time))
-    {:state state}))
-
 (defn handle
   [{:keys [event/type] :as event}]
   (case type
     :trigger/input (handle-input event)
-    :trigger/fire (handle-fire event)
     :trigger/retire (handle-retire event)
-    :trigger/tap-tempo
-    {:dispatch {:event/type :timing/tap-tempo}}
     {}))

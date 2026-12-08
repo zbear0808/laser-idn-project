@@ -77,7 +77,7 @@
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
 (defstate triggers
-  "Internal trigger definitions (laser-show.events.handlers.triggers, :trigger/fire)."
+  "Trigger definitions, matched by input (laser-show.triggers.bindings)."
   {:definitions {:default {}
                  :doc "Map of trigger ID to trigger definition"}})
 
