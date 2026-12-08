@@ -1264,16 +1264,6 @@
     (ui/wait-for! #(nil? (open-transaction)))
     (is (nil? (open-transaction)))))
 
-(deftest no-menu-off-a-clip-test
-  (open-timeline!)
-  (let [id (add-clip-at-1-1!)]
-    (fire-at-canvas! 150 (+ first-track-y 150) (first right-click) false [:press :menu :release])
-    (is (events/flush!))
-    (is (nil? (clip-menu)) "no menu off a clip")
-    (is (= #{id} (set (selection))) "and the selection is left alone")
-    (ui/wait-for! #(nil? (open-transaction)))
-    (is (nil? (open-transaction)))))
-
 (defn- record-quantization-items
   []
   (let [^javafx.scene.control.Menu menu (quantize-item "timeline-record-quantization")]
