@@ -1871,10 +1871,6 @@
   [context action-type col row]
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
 
-(defn trigger-definitions
-  [context]
-  (fx/sub-val context get-in [:triggers :definitions]))
-
 (defn link-sync-enabled?
   "Check if Link BPM sync is enabled.
    Depends on: backend domain"

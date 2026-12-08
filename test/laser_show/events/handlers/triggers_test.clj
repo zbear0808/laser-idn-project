@@ -36,11 +36,8 @@
            (get-in result [:state :trigger-runtime :held-inputs])))))
 
 (deftest bound-agrees-with-handle-input-test
-  (let [state {:triggers {:definitions {:stop {:match {:source :keyboard :state :pressed :id #{:a :b}}
-                                                :action {:type :stop-all}}
-                                       :off {:match {:source :keyboard :id #{:c :d}}
-                                             :enabled? false :action {:type :stop-all}}}}
-               :config {:input {:trigger-map {{:source :keyboard :id :b} {:type :tap-tempo}
+  (let [state {:config {:input {:trigger-map {{:source :keyboard :id :a} {:type :stop-all}
+                                              {:source :keyboard :id :b} {:type :stop-all}
                                               {:source :keyboard :id :c} {:type :tap-tempo}}}}}]
     (doseq [[id expected] [[:a :transport/stop]
                            [:b :transport/stop]
@@ -108,20 +105,18 @@
 (defn- no-trigger-holds? [{:keys [trigger-runtime]}]
   (every? empty? ((juxt :activations :held-inputs :active-triggers) trigger-runtime)))
 
-(deftest keyboard-release-balances-press-only-definition-test
-  (let [state {:chains {:cue-chains {[0 0] {:items [P]}}}
-               :triggers {:definitions {:cue {:match {:source :keyboard :id :j :type :trigger :state :pressed}
-                                              :action {:type :trigger-cue :target [0 0]}
-                                              :behavior :momentary}}}
-               :config {:input {:trigger-map {{:source :keyboard :id :j} {:type :vibe :role :hit}}}}}
+(deftest keyboard-release-balances-a-momentary-cue-press-test
+  (let [cue {:type :trigger-cue :target [0 0] :behavior :momentary}
+        state {:chains {:cue-chains {[0 0] {:items [P]}}}
+               :config {:input {:trigger-map {{:source :keyboard :id :j} cue}}}}
         press (keyboard-edge state :j :pressed)
         playing (:state (handlers/handle-event (assoc (:dispatch press) :state (:state press))))
         release (keyboard-edge playing :j :released)
         stopped (:state (handlers/handle-event (assoc (:dispatch release) :state (:state release))))]
     (is (contains? (get-in playing [:playback :active-cues]) [0 0]))
     (is (bindings/bound? playing (input-events/trigger :keyboard :j :released)))
-    (is (= [:grid/release-cell :cue] [(get-in release [:dispatch :event/type])
-                                      (get-in release [:dispatch :source-trigger :trigger-id])]))
+    (is (= [:grid/release-cell cue] [(get-in release [:dispatch :event/type])
+                                     (get-in release [:dispatch :source-trigger])]))
     (is (not (contains? (get-in stopped [:playback :active-cues]) [0 0])))
     (is (no-trigger-holds? stopped))))
 
