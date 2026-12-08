@@ -201,7 +201,7 @@
 
 (defn- root-message [^Throwable e]
   (let [root (last (take-while some? (iterate #(.getCause ^Throwable %) e)))]
-    (or (ex-message root) (.getName (class root)))))
+    (u/error-text root)))
 
 (defn- forget-failed-load!
   [ns-sym]

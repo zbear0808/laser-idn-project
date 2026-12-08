@@ -464,7 +464,7 @@
          (log/warn "Could not install add-on" file-path ":" (.getMessage t))
          {:event/type :addons/install-failed
           :file-path file-path
-          :error (or (ex-message t) (.getName (class t)))})))))
+          :error (u/error-text t)})))))
 
 (defonce ^{:private true}
   !exit-fn
@@ -641,7 +641,7 @@
   [source ^Throwable t]
   (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
     (ex-message t)
-    (str "Couldn't read " (:path source) ": " (or (ex-message t) (.getSimpleName (class t))) ".")))
+    (str "Couldn't read " (:path source) ": " (u/error-text t) ".")))
 
 (defn- effect-rekordbox-read
   [{:keys [source library playlist-id request-id on-result]} dispatch]
