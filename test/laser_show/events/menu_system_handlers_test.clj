@@ -12,7 +12,8 @@
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
    [laser-show.state.rig-store :as rig-store]
-   [laser-show.test-support.files :as test-files]))
+   [laser-show.test-support.files :as test-files]
+   [laser-show.test-support.wait :as wait]))
 
 (use-fixtures :each (fn [f]
                       (state/init-state! (domains/build-initial-state))
@@ -73,13 +74,6 @@
     (do (rig-store/release! k) true)
     false))
 
-(defn- eventually
-  [pred]
-  (loop [n 0]
-    (cond (pred) true
-          (< n 200) (do (Thread/sleep 10) (recur (inc n)))
-          :else false)))
-
 (defn- gated-write
   [entered gate]
   (let [write! rig-store/write!]
@@ -127,7 +121,8 @@
         entered (promise)
         gate (promise)]
     (events/set-exit-fn! #(swap! exits inc))
-    (with-redefs [rig-store/write! (gated-write entered gate)]
+    (with-redefs [rig-store/write! (gated-write entered gate)
+                  rig-store/write-delay-ms 50]
       (try
         (state/swap-state! (constantly (update (rigged path) :rig-file assoc :status :write-failed :error "No space left on device")))
         (events/event-handler {:event/type :rig/retry-write})
@@ -137,11 +132,10 @@
         (events/event-handler {:event/type :file/confirm-retry})
         (events/event-handler {:event/type :rig/set-middle :middle :both})
         (deliver gate true)
-        (is (eventually #(= 1 @exits)) "the newer rig is written, and Exit carries on")
+        (is (wait/until #(= 1 @exits)) "the newer rig is written, and Exit carries on")
         (is (= :both (get-in (rig-store/read! path) [:doc :rig :middle])) "with the edit in the file")
         (is (= :saved (get-in (state/get-raw-state) [:rig-file :status])))
-        (Thread/sleep 600)
-        (is (= 1 @exits) "once")
+        (is (wait/holds-for 200 #(= 1 @exits)) "once")
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
@@ -164,7 +158,7 @@
                                     (is (false? (lock-free? path)) "the lock stays held while it runs")
                                     (when edit-text (rename-cue! edit-text))
                                     (deliver gate true)
-                                    (is (eventually #(= :saved (get-in (state/get-raw-state) [:rig-file :status]))))
+                                    (is (wait/until #(= :saved (get-in (state/get-raw-state) [:rig-file :status]))))
                                     (finally
                                       (deliver gate true))))))]
     (events/set-exit-fn! #(do (swap! exits conj {:state (state/get-raw-state) :lock-free? (lock-free? path)})
@@ -173,17 +167,17 @@
       (is (true? (rig-store/lock! path)) "this window's lock, as start-up takes it")
       (testing "an edit made while the rig was written is asked about before quitting"
         (exit-while-writing! "While the rig was written")
-        (is (eventually #(:open? (confirm-dialog))))
+        (is (wait/until #(:open? (confirm-dialog))))
         (is (= {:event/type :file/exit} (:pending (confirm-dialog))))
         (is (empty? @exits))
         (is (false? (lock-free? path)) "the lock is still this window's"))
       (testing "nothing changed: Exit quits once the write is done, and only then is the lock let go"
         (exit-while-writing! nil)
-        (is (eventually #(= 1 (count @exits))))
+        (is (wait/until #(= 1 (count @exits))))
         (let [{at-exit :state :keys [lock-free?]} (first @exits)]
           (is (= :saved (get-in at-exit [:rig-file :status])) "the rig was written before the exit")
           (is (false? lock-free?) "held until shutdown"))
-        (is (eventually #(lock-free? path)) "let go by shutdown, after the write")
+        (is (wait/until #(lock-free? path)) "let go by shutdown, after the write")
         (is (= 1 (count @exits))))
       (finally
         (rig-store/flush! 2000)
@@ -207,8 +201,7 @@
             (try
               (gated! entered)
               (let [stopped (future (#'app/stop-rig-file!))]
-                (Thread/sleep 100)
-                (is (not (realized? stopped)) "shutdown waits for the writer")
+                (is (wait/holds-for 100 #(not (realized? stopped))) "shutdown waits for the writer")
                 (is (false? (lock-free? path)))
                 (deliver gate true)
                 (is (not= :timeout (deref stopped 5000 :timeout)))
@@ -259,7 +252,7 @@
         (is (true? (deref entered 2000 false)) "the writer has taken the rig")
         (events/event-handler {:event/type :file/exit})
         (deliver gate true)
-        (is (eventually #(= :rig (:reason (confirm-dialog)))) "the rig's question")
+        (is (wait/until #(= :rig (:reason (confirm-dialog)))) "the rig's question")
         (let [s (state/get-raw-state)]
           (is (= {:status :write-failed :error "No space left on device"}
                  (select-keys (:rig-file s) [:status :error])))

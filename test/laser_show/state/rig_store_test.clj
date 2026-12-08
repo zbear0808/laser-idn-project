@@ -12,7 +12,8 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.wait :as wait])
   (:import [java.io File]
            [java.time LocalDateTime ZoneId]
            [java.util.concurrent Executors ScheduledExecutorService ScheduledThreadPoolExecutor TimeUnit]))
@@ -153,34 +154,45 @@
       (rig-store/release! again))
     (is (nil? (rig-store/unlock!)) "unlock! with nothing held does nothing")))
 
+(deftest submit-writes-write-delay-ms-after-test
+  (is (= 500 rig-store/write-delay-ms) "half a second after the last change")
+  (with-redefs [rig-store/write-delay-ms 100]
+    (let [done (promise)
+          t0 (System/currentTimeMillis)]
+      (rig-store/submit! (rig-path) (doc "A") #(deliver done %))
+      (is (<= 90 (- (:at (deref done 5000 nil) 0) t0)) "submit's 3-arity waits write-delay-ms"))))
+
 (deftest writer-keeps-only-the-newest-test
   (let [results (atom [])
         done (promise)
         on-result (fn [r] (swap! results conj r) (deliver done r))
-        last-submit (do (rig-store/submit! (rig-path) (doc "A") on-result)
-                        (rig-store/submit! (rig-path) (doc "B") on-result)
+        last-submit (do (rig-store/submit! (rig-path) (doc "A") on-result 100)
+                        (rig-store/submit! (rig-path) (doc "B") on-result 100)
                         (System/currentTimeMillis))]
-    (rig-store/submit! (rig-path) (doc "C") on-result)
+    (rig-store/submit! (rig-path) (doc "C") on-result 100)
     (is (not (.exists (file "rig.edn"))) "nothing is written at once")
     (let [{:keys [at]} (deref done 5000 nil)]
       (is (some? at))
-      (is (<= 450 (- at last-submit)) "half a second after the last submit"))
-    (Thread/sleep 700)
-    (is (= 1 (count @results)) "one write, for the newest")
+      (is (<= 90 (- at last-submit)) "the delay after the last submit"))
+    (is (wait/holds-for 200 #(= 1 (count @results))) "one write, for the newest")
     (is (= (doc "C") (:doc (rig-store/read! (rig-path)))))
     (is (not (.exists (file "rig.edn.bak"))) "the superseded ones were never written")))
 
 (deftest flush-writes-the-pending-document-test
   (let [results (atom [])
         t0 (System/currentTimeMillis)]
-    (rig-store/submit! (rig-path) (doc "A") #(swap! results conj %))
+    (rig-store/submit! (rig-path) (doc "A") #(swap! results conj %) 500)
     (is (true? (rig-store/flush! 2000)))
     (is (= 1 (count @results)) "written, and its result reported, before flush! returns")
-    (is (< (- (:at (first @results)) t0) 450) "without waiting for the half second")
+    (is (< (- (:at (first @results)) t0) 450) "without waiting for the delay")
     (is (= (doc "A") (:doc (rig-store/read! (rig-path)))))
-    (Thread/sleep 600)
-    (is (= 1 (count @results)) "and only once")
     (is (true? (rig-store/flush! 2000)) "nothing pending: at once")))
+
+(deftest flushed-rig-is-not-written-again-when-its-delay-ends-test
+  (let [results (atom [])]
+    (rig-store/submit! (rig-path) (doc "A") #(swap! results conj %) 100)
+    (is (true? (rig-store/flush! 2000)))
+    (is (wait/holds-for 200 #(= 1 (count @results))) "only once")))
 
 (defn- gated-write
   [entered gate]
@@ -206,8 +218,7 @@
           (is (not (.exists (file "rig.edn")))))
         (testing "flush! waits for the write running, and its result"
           (let [flushed (future (rig-store/flush! 5000))]
-            (Thread/sleep 100)
-            (is (not (realized? flushed)) "not while A is being written")
+            (is (wait/holds-for 100 #(not (realized? flushed))) "not while A is being written")
             (deliver gate true)
             (is (true? (deref flushed 5000 :timeout)))
             (is (= 1 (count @results)) "A's result was reported before flush! returned")
