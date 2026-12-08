@@ -1853,6 +1853,12 @@
   [context]
   (fx/sub-val context get-in [:backend :input :midi :enabled?]))
 
+(defn gamepad-enabled?
+  "Is gamepad input on: the poller reads controllers only while it is.
+   Depends on: backend domain"
+  [context]
+  (fx/sub-val context get-in [:backend :input :gamepad :enabled?]))
+
 (defn midi-connected-devices
   "Get set of connected MIDI device names.
    Depends on: backend domain"

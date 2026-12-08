@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.settings-test
   "The Settings tab: its cards, the MIDI card's buttons and fields, the OSC
-   and keyboard switches, and each card's Identify (reactivity plan 24).
+   keyboard and gamepad switches, and each card's Identify (reactivity plan 24).
    Nothing here opens a device or a socket:
    the connected and listening states are put in the state by hand, or the
    device worker (input.devices) finds a fake MIDI input or opens a stand-in
@@ -74,6 +74,21 @@
     (ui/wait-for! #(false? (enabled?)))
     (ui/click! robot switch)
     (ui/wait-for! #(true? (enabled?)))))
+
+(deftest gamepad-card-has-its-switch-test
+  (open-settings!)
+  (let [robot (ui/robot)
+        switch "#gamepad-enabled"
+        enabled? #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?])]
+    (is (contains? (texts) "Gamepad"))
+    (ui/assert-selected! switch)
+    (ui/scroll-into-view! switch)
+    (ui/click! robot switch)
+    (ui/wait-for! #(false? (enabled?)))
+    (ui/wait-for! #(not (ui/selected? switch)))
+    (ui/click! robot switch)
+    (ui/wait-for! #(true? (enabled?)))
+    (ui/wait-for! #(ui/selected? switch))))
 
 (deftest keyboard-card-lists-overridden-shortcuts-test
   (open-settings!)
