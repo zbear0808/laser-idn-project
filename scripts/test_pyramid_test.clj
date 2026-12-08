@@ -34,7 +34,7 @@
 
 (deftest impurity-flows-up-the-call-graph
   (is (= '#{fx.core/!registry fx.core/bump! fx.core/fresh-id fx.core/lookup fx.core/report
-            fx.core/runner fx.core/stamp fx.safe/guard}
+            fx.core/runner fx.core/stamp fx.safe/guard fx.wide/summary}
          (:impure @fixture)))
   (is (= [:through '[fx.core/report fx.core/lookup]
           (get-in @fixture [:markers 'fx.core/lookup])]
@@ -43,9 +43,10 @@
 
 (deftest times-keep-each-tests-slowest-from-test-times-files
   (is (= {"fx.core-test/slow-runner-test" 3.0 "fx.core-test/events-test" 0.5
-          "fx.core-test/timed-test" 1.0 "fx.core-test/total-test" 0.01}
+          "fx.core-test/timed-test" 1.0 "fx.core-test/total-test" 0.01 "fx.os-test/os-clock-test" 1.0}
          (tp/read-times (str fixture-root "/times"))))
-  (is (= {"fx.core-test/slow-runner-test" 2.0 "fx.core-test/events-test" 0.5 "fx.core-test/timed-test" 1.0}
+  (is (= {"fx.core-test/slow-runner-test" 2.0 "fx.core-test/events-test" 0.5 "fx.core-test/timed-test" 1.0
+          "fx.os-test/os-clock-test" 1.0}
          (tp/read-times (str fixture-root "/times/test-times.tsv"))))
   (is (= {} (tp/read-times (str fixture-root "/no-such-file.tsv")))))
 
@@ -60,6 +61,7 @@
             :reach {:pure 6 :impure 2}
             :events []
             :leads '[fx.core/deep-c fx.core/scaled fx.core/uncovered]
+            :mark nil
             :dont-flag nil}
            (first rows)))
     (testing "the reach stops at :reach-stops, by name and by pattern"
@@ -70,17 +72,22 @@
       (is (= {:score 0.5 :events [:fx/go]}
              (select-keys (first (filter #(= 'fx.core-test/events-test (:test %)) rows)) [:score :events]))))
     (is (= "^:timing" (:dont-flag (second rows))))
-    (testing "a namespace's metadata counts for its tests"
-      (is (= "^:os-specific" (:dont-flag (first (filter #(= 'fx.os-test/os-clock-test (:test %)) rows))))))))
+    (testing "a namespace's metadata marks its tests, and a mark doesn't hide a row"
+      (is (= {:mark "^:os-specific" :dont-flag nil}
+             (select-keys (first (filter #(= 'fx.os-test/os-clock-test (:test %)) rows)) [:mark :dont-flag]))))))
 
 (deftest impure-fns-rank-by-logic-per-marker-and-slow-cover
   (let [rows (tp/impure-rows @fixture)]
-    (is (= '[fx.core/stamp fx.core/lookup fx.safe/guard fx.core/bump! fx.core/fresh-id] (mapv :var rows)))
+    (is (= '[fx.core/stamp fx.wide/summary fx.safe/guard fx.core/bump! fx.core/lookup fx.core/fresh-id] (mapv :var rows)))
+    (testing "slow seconds outweigh logic: 1 + seconds / :slow-scale"
+      (is (= [44.0 26.0] (mapv :score (take 2 rows)))))
     (is (= {:var 'fx.core/stamp :lines 5 :markers {:clock 1} :pure-callees '[fx.core/scaled fx.core/total]
             :impure-callees [] :tests 0 :tested-pure 1 :slow-secs 3.0 :slow-tests 1}
            (select-keys (first rows) [:var :lines :markers :pure-callees :impure-callees :tests :tested-pure
                                       :slow-secs :slow-tests])))
-    (is (= "safety stage" (:dont-flag (nth rows 2))))))
+    (is (= "safety stage" (:dont-flag (nth rows 2))))
+    (testing "a marked test's seconds don't weigh a src fn"
+      (is (= 0.0 (:slow-secs (first (filter #(= 'fx.core/lookup (:var %)) rows))))))))
 
 (deftest leads-are-pure-fns-only-machinery-tests-reach
   (is (= [{:score 6.0 :secs 3.0 :var 'fx.core/deep-c :file "src/fx/core.clj" :line 49 :lines 2 :tests 1
@@ -108,11 +115,12 @@
 
 (deftest dont-flag-rows-show-only-with-all
   (is (not (re-find #"timed-test" (tp/report fixture-root "tests" fixture-opts))))
+  (is (re-find #"os-clock-test .*\^:os-specific" (tp/report fixture-root "tests" fixture-opts)))
   (is (re-find #"timed-test .*\[\^:timing\]" (tp/report fixture-root "tests" (assoc fixture-opts :all true)))))
 
 (deftest edn-format-reads-back-and-limit-cuts
   (let [rows (edn/read-string (tp/report fixture-root "impure" (assoc fixture-opts :format "edn" :limit "2")))]
-    (is (= '[fx.core/stamp fx.core/lookup] (mapv :var rows)))))
+    (is (= '[fx.core/stamp fx.wide/summary] (mapv :var rows)))))
 
 (deftest text-format-aligns-its-columns
   (let [[header first-row] (str/split-lines (tp/report fixture-root "leads" fixture-opts))]

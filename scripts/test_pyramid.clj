@@ -26,8 +26,9 @@
 
   impure: each src fn with markers, by how much of it is logic (its lines
   and pure callees over its marker lines and impure callees), weighted by
-  its markers' kinds and by the seconds of the machinery tests that reach
-  it, and halved when a test calls it directly.
+  its markers' kinds, times 1 + the seconds of the unmarked machinery
+  tests that reach it over :slow-scale, and halved when a test calls it
+  directly.
 
   leads: each pure src fn that only machinery tests reach (none calls it
   directly, and no test without machinery covers it), by its lines times
@@ -40,8 +41,9 @@
   --times is a TSV (seconds, a tab, ns/test) or a folder of them, such as
   CI's test-times-* artifacts, where a test's time is its slowest; default
   test-results/test-times.tsv. Rows the config's :dont-flag names (the
-  safety stage, the IDN oracles, ^:timing and ^:os-specific tests) are left
-  out, and with --all shown with the reason. --limit 0 shows every row.
+  safety stage, the IDN oracles, ^:timing tests) are left out, and with
+  --all shown with the reason; a test the config's :marks name
+  (^:os-specific) is shown, with its mark in a column. --limit 0 shows every row.
   --config names the config (scripts/test_pyramid.edn). The output is
   sorted: the same tree and inputs give the same bytes."
   (:require [callgraph :as cg]
@@ -53,8 +55,8 @@
 (defn read-config
   "The config at path: :callgraph (the call graph's config, from the
   root), :fn-definers, :mutable, the :impure and :machinery marker tables,
-  :local-mutation, :kind-weights, :bang-kind, :observers, :reach-stops,
-  :unit-depth and :dont-flag."
+  :local-mutation, :kind-weights, :bang-kind, :slow-scale, :marks,
+  :observers, :reach-stops, :unit-depth and :dont-flag."
   [path]
   (edn/read-string (slurp path)))
 
@@ -205,7 +207,7 @@
   a map of :test, :file, :line, :secs, :machinery and :fixtures (marker
   sites), :calls (the src vars it and its helpers call), :reach, :near
   (what its calls reach within :unit-depth calls of a fn; a def on the
-  way costs none), :events and :dont-flag; :unit-reach, the :near of the
+  way costs none), :events, :mark and :dont-flag; :unit-reach, the :near of the
   tests with no machinery; and :test-callers, each var's count of direct
   test callers."
   [root config times]
@@ -246,14 +248,15 @@
                                      (remove mach-vars) (remove (:observers config)) set)
                           starts (remove stop? calls)
                           reach (cg/reach step-adj starts)
-                          close (near step-adj fn-like? starts (:unit-depth config))]]
+                          close (near step-adj fn-like? starts (:unit-depth config))
+                          meta (merge (ns-meta (:ns n)) (:meta (defs id)))]]
                 {:test id :file (:file n) :line (:line n) :secs (get times (str id) 0.0)
                  :machinery? (boolean (seq (concat own-sites fixture-sites)))
                  :machinery own-sites :fixtures fixture-sites
                  :calls calls :reach reach :near close
                  :events (set (mapcat events own))
-                 :dont-flag (dont-flag-test config id (merge (ns-meta (:ns n)) (:meta (defs id)))
-                                            (into own fixtures) ns-uses)})]
+                 :mark (some (fn [[k mark]] (when (get meta k) mark)) (sort-by key (:marks config)))
+                 :dont-flag (dont-flag-test config id meta (into own fixtures) ns-uses)})]
     {:graph g :defs defs :config config :markers markers :impure impure
      :src-adj src-adj :fn-like? fn-like?
      :tests (vec (sort-by (comp str :test) (filter :machinery? tests)))
@@ -263,11 +266,11 @@
 (defn- kind-counts [sites]
   (into (sorted-map) (frequencies (map :kind sites))))
 
-(defn- slow-cover [m]
+(defn- slow-cover [tests]
   (reduce (fn [acc t]
             (reduce #(update %1 %2 (fnil (fn [[s ts]] [(+ s (:secs t)) (conj ts (:test t))]) [0.0 []])) acc (:reach t)))
           {}
-          (remove :dont-flag (:tests m))))
+          (remove :dont-flag tests)))
 
 (defn- lead? [m id]
   (let [{:keys [impure fn-like? test-callers unit-reach]} m]
@@ -282,7 +285,9 @@
   event types it names), :secs, :test, :file, :line, :machinery and
   :fixtures (kind to count), :calls and :reach (pure and impure counts),
   :events, :leads (the pure fns it reaches that no test calls directly
-  and no test without machinery covers) and :dont-flag."
+  and no test without machinery covers), :mark (the reason of the first
+  of the config's :marks its metadata or its namespace's has: shown, not
+  hidden) and :dont-flag."
   [m]
   (let [impure (:impure m)]
     (->> (for [{:keys [secs reach events calls] :as t} (:tests m)
@@ -294,6 +299,7 @@
             :reach {:pure pure-reach :impure (- (count reach) pure-reach)}
             :events (vec (sort events))
             :leads (leads-of m reach)
+            :mark (:mark t)
             :dont-flag (:dont-flag t)})
          (sort-by (juxt (comp - :score) (comp - :secs) (comp str :test))))))
 
@@ -305,16 +311,17 @@
   "The src fns of model m with markers (a name ending in ! alone isn't
   one here) but those the :impure table names, best candidates first: :score is (lines + 3 × pure callees)
   / (marker lines + impure callees), times its heaviest marker kind's
-  weight (the config's :kind-weights), times log2 (2 + :slow-secs), and
-  halved when a test calls it directly. Each row also has :var, :file,
+  weight (the config's :kind-weights), times 1 + :slow-secs / the
+  config's :slow-scale, and halved when a test calls it directly. Each row also has :var, :file,
   :line, :lines, :markers (kind to count), :sites (each
   marker's [line kind what]), :pure-callees, :impure-callees, :tests (its
   direct test callers), :tested-pure (its pure callees a test calls),
-  :slow-secs and :slow-tests (the machinery tests that reach it) and
-  :dont-flag."
+  :slow-secs and :slow-tests (the machinery tests that reach it, but
+  marked ones: a mark is a judgement call, and its time is its slowest
+  OS's) and :dont-flag."
   [m]
   (let [{:keys [graph defs markers impure src-adj fn-like? config test-callers]} m
-        cover (slow-cover m)]
+        cover (slow-cover (remove :mark (:tests m)))]
     (->> (for [[id all-sites] markers
                :let [sites (remove #(= (:bang-kind config) (:kind %)) all-sites)]
                :when (and (fn-like? id) (seq sites) (not (get-in config [:impure :vars id])))
@@ -328,7 +335,7 @@
                      [secs ts] (get cover id [0.0 []])]]
            {:score (round2 (* (ratio (+ lines (* 3 (count pure))) (+ (count (distinct (map :line sites))) (count impure-callees)))
                               (apply max (map (:kind-weights config) (map :kind sites)))
-                              (/ (Math/log (+ 2.0 secs)) (Math/log 2.0))
+                              (+ 1.0 (/ secs (:slow-scale config)))
                               (if (contains? test-callers id) 0.5 1.0)))
             :var id :file (:file n) :line (:line n) :lines lines
             :markers (kind-counts sites)
@@ -348,7 +355,7 @@
   [m]
   (let [{:keys [graph defs]} m
         secs-of (into {} (map (juxt :test :secs)) (:tests m))]
-    (->> (for [[id [secs ts]] (slow-cover m)
+    (->> (for [[id [secs ts]] (slow-cover (:tests m))
                :when (lead? m id)
                :let [n (get-in graph [:nodes id]) d (defs id)]]
            (let [lines (inc (- (:end-row d) (:row d)))]
@@ -417,12 +424,13 @@
   (str s (when-let [df (:dont-flag r)] (str " [" df "]"))))
 
 (defn- test-text [rows]
-  (aligned ["score" "secs" "file:line" "test" "machinery" "fixtures" "reach p/i" "events" "leads"]
+  (aligned ["score" "secs" "file:line" "test" "machinery" "fixtures" "reach p/i" "events" "mark" "leads"]
            (for [r rows]
              [(fmt (:score r)) (fmt (:secs r)) (file-line r) (str (:test r))
               (counts-str (:machinery r)) (str/join "," (map name (keys (:fixtures r))))
               (str (get-in r [:reach :pure]) "/" (get-in r [:reach :impure]))
               (str (count (:events r)))
+              (or (:mark r) "-")
               (flagged (names-str (:leads r) 3) r)])))
 
 (defn- impure-text [rows]
