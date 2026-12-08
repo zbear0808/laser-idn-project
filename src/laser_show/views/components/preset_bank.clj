@@ -1,7 +1,7 @@
 (ns laser-show.views.components.preset-bank
   "Preset bank component for the cue chain editor.
    
-   Displays available presets organized by category tabs (Geometric, Wave, Beam, Abstract).
+   Displays available presets organized by category tabs (Geometric, Wave, Beam).
    Each preset can be added to the cue chain with a single click.
    
    Uses the data-driven tabbed-bank component for the UI structure."
