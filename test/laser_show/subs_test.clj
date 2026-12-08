@@ -3169,3 +3169,12 @@
            (subs/preview-grid-layout (context opened)))
         "a saved preview without a layout opens with the domain's")
     (is (false? (get-in opened [:config :preview :show-labels?])) "what it saved stays")))
+
+(deftest show-ilda-files-test
+  (let [file (fn [sha n] {:sha sha :name n :frames 3})
+        clip (fn [f] {:type :preset :preset-id :ilda :params {:file f}})
+        s (-> (domains/build-initial-state)
+              (assoc-in [:chains :cue-chains [0 0] :items] [(clip (file "b" "zeta.ild")) (clip (file "a" "alpha.ild"))])
+              (assoc-in [:chains :shows #uuid "00000000-0000-4000-8000-0000000000f1" :items] [(clip (file "b" "zeta.ild")) (clip (file "c" "mid.ild"))]))]
+    (is (= ["alpha.ild" "mid.ild" "zeta.ild"] (mapv :name (fx/sub-ctx (context s) subs/ilda-files-in-use))))
+    (is (= [] (fx/sub-ctx (context (domains/build-initial-state)) subs/ilda-files-in-use)))))

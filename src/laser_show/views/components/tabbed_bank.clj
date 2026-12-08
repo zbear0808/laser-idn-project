@@ -32,15 +32,17 @@
 
 (defn- item-button
   [{:keys [item event-template drag-kind]}]
-  (let [item-id (:id item)]
+  (let [{item-id :id :keys [params]} item]
     (cond-> {:fx/type :button
              :text (get item :name "Unknown")
              :style-class "bank-item-btn"
-             :on-action (merge event-template {:item-id item-id})}
+             :on-action (cond-> (merge event-template {:item-id item-id})
+                          (some? params) (assoc :params params))}
       drag-kind
       (assoc :on-drag-detected (fn [^MouseEvent e]
                                  (dd/start-drag! (.getSource e) :bank-item
-                                                 {:kind drag-kind :id item-id :category (:category item)}
+                                                 (cond-> {:kind drag-kind :id item-id :category (:category item)}
+                                                   (some? params) (assoc :params params))
                                                  [TransferMode/COPY])
                                  (.consume e))
              :on-drag-done (fn [^DragEvent e]
@@ -64,7 +66,10 @@
    - :items - Direct vector of items to display (ignores tabs/categories)
    - :items-by-category - Map of category-id -> items vector
    
-   Items are maps with an :id and a :name.
+   Items are maps with an :id and a :name, and optionally:
+   - :params - added to the item's event and drag payload (an ILDA file's
+     clip: the preset bank's ILDA tab)
+   - :key - told apart from items with the same :id
    - :item-event-template - Event map base, will have :item-id merged
    - :drag-kind - :preset or :effect: buttons can also be dragged (see item-button)
    
@@ -74,14 +79,17 @@
    - :padding - Padding around flow pane
    - :fill? - Grow with the parent instead of the fixed 80 px height
    - :hint, :hint-id - A line under the items (the effects grid's Zone tab
-     says what order its patterns run in), and its node's id"
+     says what order its patterns run in), and its node's id
+   - :headers - {tab-id desc}: a node before that tab's items (the preset
+     bank's Import ILDA file… button)"
  [{:keys [tab-definitions active-tab on-tab-change
           items items-by-category
-          item-event-template drag-kind empty-text hgap vgap padding fill? hint hint-id]}]
+          item-event-template drag-kind empty-text hgap vgap padding fill? hint hint-id headers]}]
   (let [active (or active-tab (:id (first tab-definitions)))
         display-items (or items
                          (get items-by-category active)
                          [])
+        header (get headers active)
         h 80
         bg-color (::theme/bg-primary theme/theme)]
     {:fx/type :v-box
@@ -103,16 +111,19 @@
                            :vgap vgap
                            :padding padding
                            :style (str "-fx-background-color: " bg-color ";")
-                           :children (if (seq display-items)
-                                       (vec (for [item display-items]
-                                              {:fx/type item-button
-                                               :fx/key (:id item)
-                                               :item item
-                                               :event-template item-event-template
-                                               :drag-kind drag-kind}))
-                                       [{:fx/type :label
-                                         :text empty-text
-                                         :style-class "text-muted"}])}}
+                           :children (cond
+                                       (seq display-items)
+                                       (into (if header [(assoc header :fx/key ::header)] [])
+                                             (for [item display-items]
+                                               {:fx/type item-button
+                                                :fx/key [(:id item) (:key item)]
+                                                :item item
+                                                :event-template item-event-template
+                                                :drag-kind drag-kind}))
+                                       header [header]
+                                       :else [{:fx/type :label
+                                               :text empty-text
+                                               :style-class "text-muted"}])}}
                 (when hint
                   (cond-> {:fx/type :label
                            :text hint

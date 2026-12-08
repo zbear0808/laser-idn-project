@@ -144,7 +144,7 @@
                     (first p2-frames) (first p2-contexts))])
          (for [{:keys [id]} presets/all-presets
                params [{} {:red 1.5 :green -0.2 :blue 0.3} {:red 0.0 :green 0.0 :blue 0.0} {:num-points 7}]]
-           [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params))]))))
+           [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params {:time-ms 0.0 :effective-beats 0.0}))]))))
 
 (defn- p2-group-hashes
   []

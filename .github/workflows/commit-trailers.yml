@@ -2,7 +2,8 @@ name: Commit trailers
 
 # On every push and PR, docs-only ones too (the IDN oracle's README is a .md,
 # which build-and-test ignores). Each non-merge commit in the range (a PR's
-# base..head, a push's before..after) that changes the IDN oracle needs an
+# base..head, a push's before..after) that changes an outside oracle (the IDN
+# or the ILDA files) needs an
 # Oracle-change: trailer, or the job fails (agent practices 07 §5.3); one that
 # changes the safety stage without a Safety-reviewed: trailer gets a warning
 # (20 §5.2). Agents write trailers too: this shows such a change, it can't
@@ -38,7 +39,7 @@ jobs:
         HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event.after }}
       run: |
         set -eu
-        oracle='^(test-resources/idn-reference/|test/laser_show/idn/reference_test\.clj$)'
+        oracle='^(test-resources/idn-reference/|test-resources/ilda-files/|test/laser_show/idn/reference_test\.clj$)'
         # The safety stage (AGENTS.md, ask first): these files whole, ...
         safety='^(src/laser_show/animation/safety\.clj|src/laser_show/idn/frame_rules\.clj|src/laser_show/events/safety_guard\.clj|test/laser_show/animation/safety_test\.clj|test/laser_show/idn/frame_rules_test\.clj|test/laser_show/ui_test/safety_editor_test\.clj)$'
         # ... and in these, a hunk whose changed lines, or (@@) the top-level
@@ -89,7 +90,7 @@ jobs:
                           echo yes || true)
           if { grep -qE "$oracle" <<< "$files" || [ -n "$moves_decoder" ]; } &&
              [ -z "$(git log -1 --format='%(trailers:key=Oracle-change,valueonly)' "$c")" ]; then
-            echo "::error title=Oracle-change trailer missing::$what changes the IDN oracle (test-resources/idn-reference/, idn.reference-test, or the idn-mock-receiver pin in deps.edn), which comes from outside this repo. Don't edit, regenerate or loosen it to make a test pass; if the change is meant, give the reason in an Oracle-change: trailer."
+            echo "::error title=Oracle-change trailer missing::$what changes an outside oracle (test-resources/idn-reference/, test-resources/ilda-files/, idn.reference-test, or the idn-mock-receiver pin in deps.edn), which comes from outside this repo. Don't edit, regenerate or loosen it to make a test pass; if the change is meant, give the reason in an Oracle-change: trailer."
             status=1
           fi
           touched=$(safety_touched "$c" "$files")

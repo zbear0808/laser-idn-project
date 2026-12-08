@@ -38,6 +38,7 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
@@ -187,6 +188,19 @@
   (= [col row] (case action-type
                  :trigger-cue (fx/sub-ctx context selected-grid-cell)
                  :trigger-effect (fx/sub-ctx context selected-effects-cell))))
+
+(defn- ilda-files-of [cue-chains shows]
+  (->> (ilda/files-in [(map :items (vals cue-chains)) (map :items (vals shows))])
+       vals
+       (sort-by (juxt (comp str :name) :sha))
+       vec))
+
+(defn ilda-files-in-use
+  "The ILDA files the grid's cues and the shows' clips play (ilda/files-in),
+   by name: [{:sha :name :frames} …], the preset bank's ILDA tab."
+  [context]
+  (ilda-files-of (fx/sub-val context get-in [:chains :cue-chains])
+                 (fx/sub-val context get-in [:chains :shows])))
 
 (defn cue-cell-chain
   "Cue chain stored at [col row], or {:items []} when the cell is empty.
@@ -376,7 +390,8 @@
 (defn cue-label-data
   "What the cue at [col row] shows as its label (views/components/
    grid_cell.clj cell-label's keys, and :has-content?): {:name
-   :first-preset-id :preset-count :timeline? :has-content?}, all but :name
+   :first-preset-id :first-file-name :preset-count :timeline? :has-content?}
+   (:first-file-name only for an ILDA clip), all but :name
    cue-chains/grid-content's. Only that cell's chain: not whether it plays,
    nor the grid's selection."
   [context col row]
@@ -399,14 +414,14 @@
 
 (defn playing-cues
   "The grid cues that play (not shows), in grid order, each as what its cell's label is made
-   from (cue-label-data): {:col :row :name :first-preset-id :preset-count
-   :timeline?}. None while Stop holds them (output-held?): nothing is drawn
+   from (cue-label-data): {:col :row :name :first-preset-id :first-file-name
+   :preset-count :timeline?}. None while Stop holds them (output-held?): nothing is drawn
    then."
   [context]
   (if (fx/sub-ctx context playing?)
     (mapv (fn [[col row]]
             (-> (fx/sub-ctx context cue-label-data col row)
-                (select-keys [:name :first-preset-id :preset-count :timeline?])
+                (select-keys [:name :first-preset-id :first-file-name :preset-count :timeline?])
                 (assoc :col col :row row)))
           (fx/sub-ctx context cue-cells-in-grid-order))
     []))
@@ -613,7 +628,7 @@
     (let [n (:name item)]
       (cond
         (and (string? n) (not (str/blank? n))) n
-        (:preset-id item) (or (get-in presets/presets-by-id [(:preset-id item) :name]) (name (:preset-id item)))
+        (:preset-id item) (or (presets/item-name item) (name (:preset-id item)))
         :else "Group"))))
 
 (defn key-cue-warning

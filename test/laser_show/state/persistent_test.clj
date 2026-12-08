@@ -8,6 +8,10 @@
   (:require [clojure.edn]
             [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.state.ilda-files :as ilda-files]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
@@ -41,7 +45,7 @@
     (when (.exists file)
       (.delete file))))
 
-(use-fixtures :each cleanup-test-files)
+(use-fixtures :each cleanup-test-files ilda-support/with-empty-store)
 
 (defn test-state []
   (-> (domains/build-initial-state)
@@ -963,7 +967,7 @@
   (let [^File dir (test-files/temp-dir! "checked-open")
         zip-of! (fn [file-name files]
                   (let [path (str (io/file dir file-name))]
-                    (is (ser/save-to-zip! path files) "written as an older build wrote it")
+                    (is (ser/save-to-zip! path files {}) "written as an older build wrote it")
                     path))]
     (try
       (testing "the six shows from before zones Z4"
@@ -1125,3 +1129,90 @@
         fresh (persistent/new-project-state rigged)]
     (is (= (:projectors rigged) (:projectors fresh)) "the rig stays")
     (is (= {:id :mine :name "Mine"} (get-in fresh [:zone-groups :mine])) "its lasers' groups come into the new show")))
+
+(defn- persistent-ilda-file! [file-name]
+  (assoc (ilda-support/load-fixture! file-name) :bytes (ilda-support/fixture-bytes file-name)))
+
+(defn- ilda-item [id file]
+  {:type :preset :id id :preset-id :ilda :effects [] :enabled? true
+   :params {:file (dissoc file :bytes) :playback :loop :timing :fps :fps 30.0 :beats 4.0}})
+
+(defn- ilda-show-state [grid-file clip-file]
+  (-> (test-state)
+      (assoc-in [:chains :cue-chains [1 0] :items] [(ilda-item #uuid "a0000000-0000-4000-8000-000000000001" grid-file)])
+      (assoc-in [:chains :shows #uuid "a0000000-0000-4000-8000-0000000000aa"]
+                (model/normalize-timeline-cue
+                 {:editor-type :timeline :name "ILDA show"
+                  :tracks [{:id #uuid "a0000000-0000-4000-8000-0000000000bb" :type :track :name "T"}]
+                  :items [(assoc (ilda-item #uuid "a0000000-0000-4000-8000-000000000002" clip-file)
+                                 :track-id #uuid "a0000000-0000-4000-8000-0000000000bb"
+                                 :timeline/start 0.0 :timeline/duration 8.0)]}))))
+
+(defn- zip-member-names [path]
+  (with-open [zip (java.util.zip.ZipFile. (io/file path))]
+    (set (map #(.getName ^java.util.zip.ZipEntry %) (enumeration-seq (.entries zip))))))
+
+(deftest ilda-show-round-trip-test
+  (let [ghost (persistent-ilda-file! "GHOST.ild")
+        dac (persistent-ilda-file! "laser-dac-test.ild")
+        state (ilda-show-state ghost dac)
+        files (persistent/project-files state)]
+    (is (= {(:sha ghost) "GHOST.ild" (:sha dac) "laser-dac-test.ild"} (persistent/referenced-ilda files)))
+    (is (persistent/write-project! test-project-file files))
+    (is (= #{"project-metadata.edn" "hardware.edn" "content.edn"
+             (ilda-files/zip-member (:sha ghost)) (ilda-files/zip-member (:sha dac))}
+           (zip-member-names test-project-file)))
+    (ilda-support/empty-store!)
+    (is (= files (persistent/read-project test-project-file)) "the document reads back as it was")
+    (is (nil? (ilda-store/entry (:sha ghost))) "a read changes nothing")
+    (let [contents (persistent/open-project test-project-file)]
+      (is (= files contents) "the document comes back as it was")
+      (is (java.util.Arrays/equals ^bytes (:bytes ghost) ^bytes (:bytes (ilda-store/entry (:sha ghost)))) "GHOST.ild's bytes are in the store again")
+      (is (java.util.Arrays/equals ^bytes (:bytes dac) ^bytes (:bytes (ilda-store/entry (:sha dac)))))
+      (is (= 916 (count (:frames (:index (ilda-store/entry (:sha ghost))))))))
+    (is (seq (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0}))
+        "and its clips play")))
+
+(deftest save-refuses-missing-ilda-bytes-test
+  (let [ghost (persistent-ilda-file! "GHOST.ild")
+        gone {:sha (apply str (repeat 64 "0")) :name "gone.ild" :frames 3}]
+    (is (false? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost gone)))))
+    (is (not (.exists (io/file test-project-file))) "nothing written")
+    (is (= "its clips play gone.ild, not read in this session; import it again, or delete those clips"
+           (persistent/save-problem (persistent/project-files (ilda-show-state ghost gone)))))
+    (is (nil? (persistent/save-problem (persistent/project-files (ilda-show-state ghost ghost)))))))
+
+(deftest unreferenced-ilda-dropped-on-save-test
+  (let [ghost (persistent-ilda-file! "GHOST.ild")
+        unused (persistent-ilda-file! "TEST_12K.ILD")]
+    (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+    (is (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha ghost))))
+    (is (not (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha unused)))))))
+
+(defn- rewrite-zip! [path f]
+  (let [members (with-open [zip (java.util.zip.ZipFile. (io/file path))]
+                  (into {} (map (fn [^java.util.zip.ZipEntry e]
+                                  [(.getName e) (with-open [in (.getInputStream zip e)] (.readAllBytes in))]))
+                        (enumeration-seq (.entries zip))))]
+    (with-open [out (java.util.zip.ZipOutputStream. (io/output-stream path))]
+      (doseq [[n ^bytes data] (f members)]
+        (.putNextEntry out (java.util.zip.ZipEntry. ^String n))
+        (.write out data)
+        (.closeEntry out)))))
+
+(deftest tampered-or-missing-ilda-member-refuses-open-test
+  (let [ghost (persistent-ilda-file! "GHOST.ild")
+        member (ilda-files/zip-member (:sha ghost))]
+    (testing "a member whose bytes aren't the hash it's named by"
+      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (rewrite-zip! test-project-file #(update % member (fn [^bytes b] (doto (aclone b) (aset-byte 100 (unchecked-byte 7))))))
+      (is (nil? (persistent/read-project test-project-file))))
+    (testing "a member left out"
+      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (rewrite-zip! test-project-file #(dissoc % member))
+      (is (nil? (persistent/read-project test-project-file))))
+    (testing "a member longer than an ILDA file can be"
+      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (with-redefs [ilda-files/max-bytes 1000]
+        (is (nil? (persistent/read-project test-project-file)))
+        (is (nil? (persistent/open-project test-project-file)))))))

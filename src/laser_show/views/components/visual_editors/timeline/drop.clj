@@ -10,14 +10,16 @@
             [laser-show.timeline.takes :as takes]))
 
 (defn valid-payload?
-  "A bank-item drag payload: {:kind :preset|:effect :id kw :category kw|#{kw}|nil}."
+  "A bank-item drag payload: {:kind :preset|:effect :id kw :category
+   kw|#{kw}|nil}, and :params, a map (an ILDA file's clip), when it has one."
   [m]
   (boolean
    (and (map? m)
         (contains? #{:preset :effect} (:kind m))
         (keyword? (:id m))
         (let [c (:category m)]
-          (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c)))))))
+          (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
+        (or (not (contains? m :params)) (map? (:params m))))))
 
 (defn zone-effect?
   "Zone effects reroute a clip's content, so they only go on clips."
@@ -77,7 +79,9 @@
     (when (and (valid-payload? payload) (map? hit))
       (let [base {:show-id show-id :item-id (:id payload)}]
         (case (:kind payload)
-          :preset (preset-target (assoc base :event/type :timeline/add-preset-to-track) hit opts)
+          :preset (preset-target (cond-> (assoc base :event/type :timeline/add-preset-to-track)
+                                   (contains? payload :params) (assoc :params (:params payload)))
+                                 hit opts)
           :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit))))
     (catch Exception _ nil)))
 
