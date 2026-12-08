@@ -11,8 +11,7 @@
      views never see a function.
    - projector-config gives the config a projector's driver opens with.
    - coerce-field and coerce-config check what is typed into a driver's
-     fields (01 §5.4); summary is the line a card shows; clamp-scan-rate
-     keeps a scan rate in a driver's :capabilities range. All pure, over
+     fields (01 §5.4); summary is the line a card shows. All pure, over
      descriptors.
    - The built-in drivers are registered at the end of this namespace."
   (:require [clojure.string :as str]
@@ -348,17 +347,6 @@
    \"acme/nova · not installed\"."
   [projector descriptors]
   (str/join " · " (remove nil? (summary-parts projector descriptors))))
-
-(defn clamp-scan-rate
-  "What an edit of a projector's scan rate stores (the settings handler and
-   field, 01 §1): rate (pts/s) clamped into its driver's :capabilities
-   :scan-rate :min–:max, each bound only when it is a finite number, and
-   the core's 1,000–100,000 winning last (scan-rate/clamp-to-range). A
-   stored rate runs only lowered to a finite :max, and one under :min runs
-   as it is (scan-rate/clamp, decision 32). nil unless rate is a finite
-   number."
-  [descriptor rate]
-  (scan-rate/clamp-to-range descriptor rate))
 
 (defn default-scan-rate
   "The scan rate a new projector of the driver starts with: its
