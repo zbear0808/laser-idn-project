@@ -10,6 +10,7 @@
             [idn-mock.wire :as wire]
             [laser-show.common.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config])
   (:import [java.util Random]))
 
@@ -113,3 +114,23 @@
       (is (= [0 1 2 3 4] (config-frames sent)))
       (is (= [:config :config :config :config] (mapv :rule found)))
       (is (every? #(str/includes? (:detail %) "300000") found)))))
+
+(deftest sequence-wraps-at-16-bits-test
+  (testing "a session whose counter stands at 65534 numbers two frames and the close pair 65535, 0, 1 and 2"
+    (let [fake (dac/start!)
+          {:keys [open send-frame! close!]} idn-driver/driver]
+      (try
+        (let [session (open {:host "127.0.0.1" :port (:port fake) :channel-id 0 :service-id 0
+                             :output-config output-config/standard-config :target-mtu 1400 :fragmentation-enabled? false}
+                            {:id :driver-test :scan-rate 25000 :fps 60})]
+          (reset! (:sequence-counter session) 65534)
+          (try
+            (send-frame! session lit)
+            (send-frame! session lit)
+            (finally
+              (close! session))))
+        (dac/wait-for! #(= 4 (count @(:received fake))) 2000)
+        (is (= [[0x40 65535] [0x40 0] [0x40 1] [0x44 2]]
+               (mapv (comp (juxt :command :sequence) hello/parse-packet-header :bytes) @(:received fake))))
+        (finally
+          (dac/stop! fake))))))

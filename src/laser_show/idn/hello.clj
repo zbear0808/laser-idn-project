@@ -8,6 +8,9 @@
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
+(def ^:const LINK_TIMEOUT_MS 1000) ; IDN-Hello §7.2: the link SHALL time out after 1 second
+
+;; IDN-Hello §2.1: commands
 (def ^:const CMD_PING_REQUEST 0x08)
 (def ^:const CMD_PING_RESPONSE 0x09)
 (def ^:const CMD_CLIENT_GROUP_REQUEST 0x0C)
@@ -86,24 +89,6 @@
          (log/debug "Receive timeout")
          nil)))))
 
-(defn send-ping
-  "Sends a ping request to an IDN-Hello server.
-   - socket: UDP socket to use
-   - host: Target host address
-   - sequence: Sequence number for tracking
-   - client-group: Client group (0-15, default 0)
-   - payload: Optional payload bytes to echo back"
-  ([socket host sequence]
-   (send-ping socket host sequence 0 nil))
-  ([socket host sequence client-group]
-   (send-ping socket host sequence client-group nil))
-  ([socket host sequence client-group payload]
-   (let [header (create-packet-header CMD_PING_REQUEST client-group sequence)
-         data (if payload
-                (byte-array (concat header payload))
-                header)]
-     (send-packet socket data host stream/IDN_PORT))))
-
 (defn send-scan-request
   "Sends a network scan request to discover IDN-Hello devices.
    Can be sent as broadcast/multicast to discover multiple devices.
@@ -130,113 +115,7 @@
    (let [header (create-packet-header CMD_SERVICE_MAP_REQUEST client-group sequence)]
      (send-packet socket header host stream/IDN_PORT))))
 
-(defn send-rt-close
-  "Sends a graceful close command for the realtime connection.
-   The server will finish processing, close channels gracefully, and close the session.
-   - socket: UDP socket to use
-   - host: Target host address
-   - sequence: Sequence number
-   - client-group: Client group (0-15, default 0)
-   - message-data: Optional final IDN-Stream channel message"
-  ([socket host sequence]
-   (send-rt-close socket host sequence 0 nil))
-  ([socket host sequence client-group]
-   (send-rt-close socket host sequence client-group nil))
-  ([socket host sequence client-group message-data]
-   (let [header (create-packet-header CMD_RT_CLOSE client-group sequence)
-         data (if message-data
-                (byte-array (concat header message-data))
-                header)]
-     (send-packet socket data host stream/IDN_PORT))))
-
-(defn send-rt-abort
-  "Sends an abort command to immediately reset the session and close the connection.
-   - socket: UDP socket to use
-   - host: Target host address
-   - sequence: Sequence number
-   - client-group: Client group (0-15, default 0)"
-  ([socket host sequence]
-   (send-rt-abort socket host sequence 0))
-  ([socket host sequence client-group]
-   (let [header (create-packet-header CMD_RT_ABORT client-group sequence)]
-     (send-packet socket header host stream/IDN_PORT))))
-
 (def ^:private sequence-counter (atom 0))
-
-(defonce ^:private !dac-registry
-  (atom {}))
-
-(defn get-dac-registry
-  "Returns the current DAC registry as a map of DAC-id -> DAC-info."
-  []
-  @!dac-registry)
-
-(defn register-dac!
-  "Register a DAC in the registry.
-   - dac-id: Unique identifier for the DAC (e.g., hostname or unit-id)
-   - dac-info: Map containing DAC information:
-     - :address - IP address string
-     - :port - Port number (default stream/IDN_PORT)
-     - :host-name - Human-readable name
-     - :unit-id - Hardware unit ID
-     - :status - Status flags from scan response
-     - :protocol-version - Protocol version map
-     - :client-group - Assigned client group (0-15)
-     - :last-seen - Timestamp of last communication"
-  [dac-id dac-info]
-  (swap! !dac-registry assoc dac-id
-         (merge {:port stream/IDN_PORT
-                 :client-group 0
-                 :last-seen (System/currentTimeMillis)}
-                dac-info)))
-
-(defn unregister-dac!
-  "Remove a DAC from the registry."
-  [dac-id]
-  (swap! !dac-registry dissoc dac-id))
-
-(defn clear-dac-registry!
-  "Clear all DACs from the registry."
-  []
-  (reset! !dac-registry {}))
-
-(defn get-dac
-  "Get DAC info by ID. Returns nil if not found."
-  [dac-id]
-  (get @!dac-registry dac-id))
-
-(defn list-dacs
-  "List all registered DAC IDs."
-  []
-  (keys @!dac-registry))
-
-(defn update-dac!
-  "Update a DAC's info in the registry."
-  [dac-id updates]
-  (when (get @!dac-registry dac-id)
-    (swap! !dac-registry update dac-id merge updates
-           {:last-seen (System/currentTimeMillis)})))
-
-(defonce ^:private !dac-sequence-counters
-  (atom {}))
-
-(defn get-dac-sequence
-  "Get the next sequence number for a specific DAC.
-   Each DAC maintains its own sequence counter."
-  [dac-id]
-  (get (swap! !dac-sequence-counters update dac-id
-              (fn [n] (bit-and (inc (or n 0)) 0xFFFF)))
-       dac-id))
-
-(defn reset-dac-sequence!
-  "Reset the sequence counter for a specific DAC."
-  [dac-id]
-  (swap! !dac-sequence-counters assoc dac-id 0))
-
-(defn reset-all-dac-sequences!
-  "Reset all DAC sequence counters."
-  []
-  (reset! !dac-sequence-counters {}))
 
 (defn wrap-channel-message
   "Wrap an IDN-Stream channel message with IDN-Hello header for transmission.
@@ -387,7 +266,13 @@
         :services (vec (for [i (range service-count)]
                          (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
 
+;; IDN-Stream §1.2: service types
+(def ^:const SERVICE_TYPE_VOID 0x00)
+(def ^:const SERVICE_TYPE_UART 0x04)
+(def ^:const SERVICE_TYPE_DMX512 0x05)
+(def ^:const SERVICE_TYPE_MIDI 0x08)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
+(def ^:const SERVICE_TYPE_AUDIO 0x84)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
 (def service-type-names
@@ -404,108 +289,6 @@
   "Get human-readable name for a service type, or return hex string if unknown"
   [type]
   (get service-type-names type (format "Unknown (0x%02X)" type)))
-
-(defn ping-device
-  "Pings an IDN-Hello device and measures round-trip time.
-   - host: Target device IP address
-   - payload: Optional payload to echo back (useful for timestamp measurements)"
-  ([host]
-   (ping-device host nil))
-  ([host payload]
-   (let [socket (create-udp-socket)
-         start-time (System/nanoTime)]
-     (try
-       (log/info (format "Pinging %s..." host))
-       (send-ping socket host 100 0 payload)
-       
-       (if-let [response (receive-packet socket 1024 5000)]
-         (let [rtt-ms (/ (- (System/nanoTime) start-time) 1000000.0)
-               header (parse-packet-header (:data response))]
-           (if (= (:command header) CMD_PING_RESPONSE)
-             (do
-               (log/info (format "Ping response received in %.2f ms" rtt-ms))
-               (log/debug (format "Sequence: %d, Client group: %d"
-                                 (:sequence header)
-                                 (:client-group header)))
-               (when (:payload header)
-                 (log/debug (format "Payload: %s" (bytes-to-hex (:payload header)))))
-               {:success true :rtt-ms rtt-ms :response header})
-             (do
-               (log/warn "Unexpected response command:" (:command header))
-               {:success false})))
-         (do
-           (log/debug "No response received (timeout)")
-           {:success false}))
-       (finally
-         (.close socket))))))
-
-(defn send-to-dac!
-  "Send an IDN-Stream message to a specific registered DAC.
-   - dac-id: The DAC identifier in the registry
-   - socket: UDP socket to use
-   - idn-stream-message: The IDN-Stream channel message bytes
-   - opts: Optional map with :log-fn for packet logging
-   
-   Returns true if sent successfully, false if DAC not found."
-  ([dac-id socket idn-stream-message]
-   (send-to-dac! dac-id socket idn-stream-message {}))
-  ([dac-id socket ^bytes idn-stream-message {:keys [log-fn]}]
-   (if-let [dac (get-dac dac-id)]
-     (let [{:keys [address port client-group]} dac
-           seq-num (get-dac-sequence dac-id)
-           header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group seq-num)
-           data (byte-array (+ 4 (alength idn-stream-message)))]
-       (System/arraycopy header 0 data 0 4)
-       (System/arraycopy idn-stream-message 0 data 4 (alength idn-stream-message))
-       (send-packet socket data address port log-fn)
-       (update-dac! dac-id {})
-       true)
-     false)))
-
-(defn send-to-all-dacs!
-  "Send an IDN-Stream message to all registered DACs.
-   - socket: UDP socket to use
-   - idn-stream-message: The IDN-Stream channel message bytes
-   - opts: Optional map with :log-fn for packet logging
-   
-   Returns a map of dac-id -> success boolean."
-  ([socket idn-stream-message]
-   (send-to-all-dacs! socket idn-stream-message {}))
-  ([socket idn-stream-message opts]
-   (into {}
-         (for [dac-id (list-dacs)]
-           [dac-id (send-to-dac! dac-id socket idn-stream-message opts)]))))
-
-(defn ping-dac!
-  "Ping a registered DAC by ID.
-   Returns {:success true/false :rtt-ms <round-trip-time>} or nil if DAC not found."
-  [dac-id]
-  (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address]} dac
-          result (ping-device address)]
-      (when (:success result)
-        (update-dac! dac-id {}))
-      result)))
-
-(defn close-dac-connection!
-  "Send a graceful close to a registered DAC.
-   - dac-id: The DAC identifier in the registry
-   - socket: UDP socket to use"
-  [dac-id socket]
-  (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address client-group]} dac
-          seq-num (get-dac-sequence dac-id)]
-      (send-rt-close socket address seq-num client-group))))
-
-(defn abort-dac-connection!
-  "Send an abort to a registered DAC.
-   - dac-id: The DAC identifier in the registry
-   - socket: UDP socket to use"
-  [dac-id socket]
-  (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address client-group]} dac
-          seq-num (get-dac-sequence dac-id)]
-      (send-rt-abort socket address seq-num client-group))))
 
 (defn discover-devices
   "Scans the network for IDN-Hello devices.
@@ -544,50 +327,6 @@
            devices))
        (finally
          (.close socket))))))
-
-(defn discover-and-register!
-  "Scans the network for IDN-Hello devices and registers them in the DAC registry.
-   - broadcast-address: Network broadcast address (e.g., '192.168.1.255')
-   - timeout-ms: How long to wait for responses (default 3000ms)
-   - opts: Optional map with:
-     - :id-fn - Function to generate DAC ID from device info (default: uses :host-name or :address)
-     - :clear-existing - If true, clears existing registry before adding (default: false)
-   
-   Returns the list of registered DAC IDs."
-  ([broadcast-address]
-   (discover-and-register! broadcast-address 3000 {}))
-  ([broadcast-address timeout-ms]
-   (discover-and-register! broadcast-address timeout-ms {}))
-  ([broadcast-address timeout-ms {:keys [id-fn clear-existing]
-                                   :or {id-fn (fn [info]
-                                                (let [name (:host-name info)]
-                                                  (if (and name (not (str/blank? name)))
-                                                    (keyword (str/lower-case (str/replace name #"\s+" "-")))
-                                                    (keyword (:address info)))))
-                                        clear-existing false}}]
-   (when clear-existing
-     (clear-dac-registry!))
-   (let [devices (discover-devices broadcast-address timeout-ms)]
-     (doseq [device devices]
-       (let [dac-id (id-fn device)]
-         (register-dac! dac-id device)
-         (log/info (format "Registered DAC: %s -> %s" dac-id (:address device)))))
-     (vec (list-dacs)))))
-
-(defn get-available-dacs
-  "Returns a list of DACs that are available (not offline, not malfunctioning).
-   Optionally filters by additional criteria."
-  ([]
-   (get-available-dacs {}))
-  ([{:keys [exclude-occupied]}]
-   (for [[dac-id dac-info] (get-dac-registry)
-         :let [status (:status dac-info)]
-         :when (and (not (:offline status))
-                    (not (:malfunction status))
-                    (not (:excluded status))
-                    (or (not exclude-occupied)
-                        (not (:occupied status))))]
-     dac-id)))
 
 (defn enumerate-device-services
   "Query a discovered device for its available services/outputs.
@@ -679,66 +418,3 @@
               (assoc device
                      :services (or laser-services [])
                      :relays (get service-map :relays []))))))))
-
-(defn discover-and-register-with-services!
-  "Scans the network for devices, enumerates their services, and registers
-   each service as a separate DAC entry.
-   
-   This creates one DAC registry entry per laser output service, allowing
-   multiple outputs per device to be configured independently.
-   
-   - broadcast-address: Network broadcast address
-   - timeout-ms: Scan timeout
-   - service-timeout-ms: Service map request timeout
-   - opts: Optional map with:
-     - :clear-existing - If true, clears registry first
-     - :only-laser-outputs - If true (default), only register laser output services
-   
-   Returns vector of registered DAC IDs."
-  ([broadcast-address]
-   (discover-and-register-with-services! broadcast-address 3000 1000 {}))
-  ([broadcast-address timeout-ms]
-   (discover-and-register-with-services! broadcast-address timeout-ms 1000 {}))
-  ([broadcast-address timeout-ms service-timeout-ms]
-   (discover-and-register-with-services! broadcast-address timeout-ms service-timeout-ms {}))
-  ([broadcast-address timeout-ms service-timeout-ms {:keys [clear-existing only-laser-outputs]
-                                                      :or {clear-existing false
-                                                           only-laser-outputs true}}]
-   (when clear-existing
-     (clear-dac-registry!))
-   (let [devices (discover-devices-with-services broadcast-address timeout-ms service-timeout-ms)]
-     (doseq [device devices]
-       (let [host-name (or (:host-name device) (:address device))
-             services (if only-laser-outputs
-                        (filter-laser-services (:services device))
-                        (:services device))]
-         (if (seq services)
-           (doseq [service services]
-             (let [service-name (str host-name " - " (or (:name service) (str "Output " (:service-id service))))
-                   dac-id (keyword (str/lower-case
-                                    (str/replace
-                                     (str (:address device) "-" (:service-id service))
-                                     #"[\s\.]+" "-")))]
-               (register-dac! dac-id
-                              (assoc device
-                                     :service-id (:service-id service)
-                                     :service-name (:name service)
-                                     :service-type (:service-type service)
-                                     :display-name service-name))
-               (log/info (format "Registered: %s -> %s (service %d)"
-                                dac-id (:address device) (:service-id service)))))
-           (let [dac-id (keyword (str/lower-case (str/replace host-name #"[\s\.]+" "-")))]
-             (register-dac! dac-id (assoc device :service-id 0 :display-name host-name))
-             (log/info (format "Registered: %s -> %s (default service)"
-                              dac-id (:address device)))))))
-     (vec (list-dacs)))))
-
-(defn -main
-  "Example usage of the IDN-Hello protocol implementation.
-   Note: Uses println for user-facing output since this is a CLI tool."
-  [& args]
-  (println "IDN-Hello Protocol - Clojure Implementation")
-  (println "===========================================\n")
-  (println "\nTo use this library, call the functions from your REPL or code:")
-  (println "  (discover-devices \"192.168.1.255\")")
-  (println "  (ping-device \"192.168.1.100\")"))
