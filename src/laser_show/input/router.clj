@@ -68,12 +68,12 @@
    (offered). Every one of them is the one registered when it was called.
    Returns the event (useful for chaining)."
   [event]
-  (let [state @!router-state]
-    (when event
-      (let [routed (offered state event)]
-        (doseq [[_id handler-fn] (:global-handlers state)]
-          (try
-            (handler-fn routed)
-            (catch Exception e
-              (log/error "Error in global handler:" (.getMessage e))))))))
+  (when event
+    (let [state @!router-state
+          routed (offered state event)]
+      (doseq [[_id handler-fn] (:global-handlers state)]
+        (try
+          (handler-fn routed)
+          (catch Exception e
+            (log/error "Error in global handler:" (.getMessage e)))))))
   event)
