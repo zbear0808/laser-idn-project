@@ -76,11 +76,6 @@
   zone-lane
   targets/zone-lane)
 
-(def ^{:arglists '([m t])
-       :doc "routing.targets/pin: t with each zone swapped for its lane in m."}
-  pin
-  targets/pin)
-
 (defn due?
   "Has a switch pending at at-beat come, at the global beats?"
   [at-beat beats]
