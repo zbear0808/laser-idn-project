@@ -4,16 +4,6 @@
    to handlers throughout the application."
   (:require [laser-show.animation.types :as t]))
 
-(def event-types
-  "All supported event types in the system."
-  #{:control-change
-    :note-on
-    :note-off
-    :trigger
-    :trigger-release
-    :program-change
-    :pitch-bend})
-
 (defn control-change
   "Creates a control change event (knob/fader movement).
    - source: Input source identifier (:midi, :osc, :keyboard)
@@ -104,18 +94,3 @@
   "Converts MIDI value (0-127) to normalized (0.0-1.0)."
   [midi-value]
   (/ (double midi-value) 127.0))
-
-(defn normalized-to-midi
-  "Converts normalized (0.0-1.0) to MIDI value (0-127)."
-  [normalized-value]
-  (int (* normalized-value 127)))
-
-(defn scale-value
-  "Scales a normalized value (0.0-1.0) to a target range."
-  [normalized-value min-val max-val]
-  (+ min-val (* normalized-value (- max-val min-val))))
-
-(defn unscale-value
-  "Converts a value from a range to normalized (0.0-1.0)."
-  [value min-val max-val]
-  (/ (- value min-val) (- max-val min-val)))
