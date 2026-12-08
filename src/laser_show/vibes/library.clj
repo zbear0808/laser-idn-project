@@ -386,7 +386,7 @@
    :cue-chains]; size: the grid's [cols rows]."
   [vibes cue-chains [cols rows]]
   (reduce (fn [vibes row]
-            (let [cells (filterv #(seq (:items (get cue-chains %))) (for [col (range (or cols 0))] [col row]))
+            (let [cells (filterv #(seq (:items (get cue-chains %))) (for [col (range cols)] [col row]))
                   pools (set (map #(set (get-in % [:hit :cells])) (vals (:library vibes))))]
               (if (or (empty? cells) (contains? pools (set cells)))
                 vibes
@@ -395,7 +395,7 @@
                       (assoc-in [:library id] (assoc-in (new-vibe id n (str "Row " (char (+ 65 row)))) [:hit :cells] cells))
                       (append-id id))))))
           vibes
-          (range (or rows 0))))
+          (range rows)))
 
 (defn cell-index
   "Who names each cell, and as what: {cell [{:vibe :color :role :pos}]}, on
@@ -466,7 +466,7 @@
   (let [hits (filter #(audience-ref? state groups %) (cue-refs state cell cue))
         ref (if (some #{:crowd} hits)
               :crowd
-              (first (sort-by (fn [r] [(boolean (targets/zone-ref? r)) (or (targets/zone-index r) 0) r]) hits)))
+              (first (sort-by (fn [r] [(targets/zone-ref? r) (or (targets/zone-index r) 0) r]) hits)))
         through (cond
                   (nil? ref)
                   (let [[audience] (some #(place-audience state groups (:params %)) (cue-patterns cue))]

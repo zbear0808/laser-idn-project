@@ -186,7 +186,7 @@
            (some? (get-in pb [:active-cues k])) (update pb :active-cues dissoc k)
            :else pb))))
    chase
-   (or cues {})))
+   cues))
 
 (defn djlink-beat
   "Timeline beat for a deck's track position pos-ms (decks/position-at, at
@@ -237,4 +237,4 @@
              (some? (get-in pb [:active-cues k])) (update pb :active-cues dissoc k)
              :else pb))))
      chase
-     (or cues {}))))
+     cues)))

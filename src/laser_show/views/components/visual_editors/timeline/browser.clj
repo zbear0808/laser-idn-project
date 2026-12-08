@@ -37,7 +37,7 @@
        :v-box/vgrow :always
        :fill? true
        :drag-kind :preset
-       :active-tab (or preset-tab :geometric)
+       :active-tab preset-tab
        :on-tab-change {:event/type :timeline/set-add-panel-tab :panel :preset}
        :item-event-template {:event/type :timeline/add-preset-to-track
                              :show-id show-id
@@ -56,7 +56,7 @@
          :fill? true
          :drag-kind :effect
          :scope :item
-         :active-tab (if (= :zone effect-tab) :shape (or effect-tab :shape))
+         :active-tab (if (= :zone effect-tab) :shape effect-tab)
          :on-tab-change {:event/type :timeline/set-add-panel-tab :panel :effect}
          :item-event-template (cond-> {:event/type :timeline/add-effect-to-item :show-id show-id}
                                 (= :clip kind) (assoc :target-item-id (:id entity))
