@@ -36,7 +36,7 @@
   (and (not rig-force?)
        (not rig-waited?)
        (rig-autosave/writable? state)
-       (< (get-in state [:rig-file :written] 0) (get-in state [:rig-file :requested] 0))))
+       (< (get-in state [:rig-file :written]) (get-in state [:rig-file :requested]))))
 
 (defn- parked-request
   [event]
@@ -131,8 +131,7 @@
       (log/info "File > Open")
       {:state state
        :fx/show-file-chooser {:title "Open Project"
-                              :initial-directory (or persistent/default-projects-dir
-                                                    (System/getProperty "user.home"))
+                              :initial-directory persistent/default-projects-dir
                               :extension-filters [{:description "Laser Show Projects"
                                                   :extensions ["*.zip"]}]
                               :on-result {:event/type :file/open-result
@@ -236,8 +235,7 @@
   (let [current-file (get-in state [:project :current-file])
         initial-dir (if current-file
                       (.getParent (java.io.File. current-file))
-                      (or persistent/default-projects-dir
-                          (System/getProperty "user.home")))]
+                      persistent/default-projects-dir)]
     {:state state
      :fx/show-file-chooser {:title "Save Project As"
                             :initial-directory initial-dir

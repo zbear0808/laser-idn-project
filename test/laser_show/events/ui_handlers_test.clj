@@ -211,6 +211,11 @@
       (is (= 0.42 (get-in (persistent/project-files moved)
                           ["project-metadata.edn" :config :window :grid-split]))))))
 
+(deftest grid-split-refuses-a-bad-number-test
+  (doseq [bad [##NaN ##Inf "0.5" nil]]
+    (is (= {} (ui-handlers/handle {:event/type :ui/set-grid-split :position bad :state base-state}))
+        (pr-str bad))))
+
 (deftest ui-confirm-continues-with-its-event-test
   (let [asking (update-in base-state [:ui :dialogs :confirm] merge
                           {:open? true

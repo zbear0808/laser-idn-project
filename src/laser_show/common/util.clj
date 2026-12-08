@@ -68,7 +68,7 @@
   (when m
     (persistent!
      (reduce-kv
-      (fn [m k v]
+      (fn [m k _]
         (if (f k) m (dissoc! m k)))
       (transient m)
       m))))

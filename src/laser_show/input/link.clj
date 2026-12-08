@@ -232,8 +232,8 @@
 
           (str/starts-with? line phase-answer)
           (let [{at :when phase :phase} (edn/read-string (subs line (count phase-answer)))]
-            (if (and (number? at) (== (long at) (long time-us)) (number? phase))
-              (double phase)
+            (if (and (number? at) (== (long at) (long time-us)))
+              (cue-timing/finite phase)
               (recur)))
 
           (str/starts-with? line "bad-")
@@ -253,7 +253,7 @@
         (when (aligning? state)
           (when-let [q (query-connection! token generation)]
             (let [now-ns (System/nanoTime)
-                  ahead-us (* 1000 (long (or (get-in state [:backend :link :latency-ms]) 0)))
+                  ahead-us (* 1000 (long (get-in state [:backend :link :latency-ms])))
                   link-phase (query-phase! q (+ (timing/nanos->micros now-ns) ahead-us))
                   app (show-time/global-beats-at @show-time/!runtime (ex/bpm state) now-ns)]
               (when-let [offset (and link-phase app (beat-correction link-phase app))]
@@ -435,12 +435,10 @@
       (assoc :link-enabled? false)))
 
 (defn carabiner-connected?
-  "Returns true if Carabiner daemon is connected."
   [link-state]
   (:carabiner-connected? link-state false))
 
 (defn link-enabled?
-  "Returns true if Link sync is enabled."
   [link-state]
   (:link-enabled? link-state false))
 
@@ -462,14 +460,6 @@
   "Returns true if BPM sync (Link BPM -> app BPM) is enabled."
   [link-state]
   (:sync-enabled? link-state false))
-
-(defn connected?
-  "DEPRECATED: Use carabiner-connected? or link-enabled?.
-   
-   Returns true if both Carabiner is connected AND Link is enabled."
-  [link-state]
-  (and (:carabiner-connected? link-state false)
-       (:link-enabled? link-state false)))
 
 (def initial-state
   "Default Link state structure."

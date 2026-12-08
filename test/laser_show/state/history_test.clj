@@ -13,7 +13,10 @@
    :playback {:playing? true
               :active-cues {[0 0] {:trigger-time 100}}}
    :grid {:size [8 4]
-          :selected-cell [0 0]}
+          :selected-cell [0 0]
+          :column-targets {}}
+   :zone-maps {}
+   :zones {:labels {}}
    :ui {:active-tab :grid
         :preview {:frame {:points []}}}
    :backend {:streaming {:running? true}}

@@ -1,10 +1,9 @@
 (ns laser-show.events.projector-handlers-test
   "Tests for complex projector handler logic.
    
-   SIMPLIFIED ARCHITECTURE (v2):
    Tests projector operations including:
    - Adding projectors from discovered devices
-   - Corner-pin configuration (now directly on projectors)
+   - Corner-pin configuration (on the projectors)
    - Zone group assignments
    - Virtual projector management
    - Path-based selection with Ctrl/Shift modifiers"
@@ -874,6 +873,13 @@
       (is (= 6000 (get-in (projector-handlers/handle {:event/type :projectors/identify :projector-id :p1 :time 3000
                                                       :state (:state result)})
                           [:state :projector-ui :identify :p1]))))))
+
+(deftest identify-without-a-time-ends-after-now-test
+  (let [before (System/currentTimeMillis)
+        until (get-in (projector-handlers/handle {:event/type :projectors/identify :projector-id :p1
+                                                  :state outputting-state})
+                      [:state :projector-ui :identify :p1])]
+    (is (<= (+ before 3000) until) "3 seconds from the wall clock, not from 1970")))
 
 (deftest identify-ended-clears-only-its-own-test
   (let [s (assoc-in outputting-state [:projector-ui :identify :p1] 6000)]
