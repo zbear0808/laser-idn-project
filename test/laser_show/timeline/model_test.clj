@@ -583,7 +583,11 @@
               leaves (model/leaf-track-ids (:tracks cue'))]
           (is (identical? cue' (model/normalize-timeline-cue cue')) (pr-str op))
           (doseq [c (:items cue')]
-            (is (contains? leaves (:track-id c)) (pr-str op c)))
+            (is (contains? leaves (:track-id c)) (pr-str op c))
+            (is (and (double? (:timeline/start c)) (Double/isFinite (:timeline/start c)) (>= (:timeline/start c) 0.0)
+                     (double? (:timeline/duration c)) (Double/isFinite (:timeline/duration c))
+                     (>= (:timeline/duration c) model/min-clip-length))
+                (str "every top-level item is timed, so its start and length are read bare: " (pr-str op c))))
           (let [by-track (model/takes-by-track (:tracks cue'))]
             (doseq [c (:items cue') :when (:take-id c)]
               (is (some #(= (:take-id c) (:id %)) (get by-track (:track-id c))) (pr-str op c))))

@@ -26,10 +26,10 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
 
-(defn- envelope [source lo hi & {:keys [attack release curve hold?]
-                                 :or {attack 0.0 release 1.0 curve :exp hold? false}}]
-  {:type :envelope :active? true :source source :min lo :max hi
-   :attack attack :release release :curve curve :hold? hold?})
+(defn- envelope [source lo hi & {:as opts}]
+  (merge {:type :envelope :active? true :source source :min lo :max hi
+          :attack 0.0 :release 1.0 :curve :exp :hold? false}
+         opts))
 
 (defn- step [source lo hi steps & {:as opts}]
   (merge {:type :step :active? true :source source :min lo :max hi :steps steps
@@ -163,7 +163,7 @@
    cells made by hand (and after Phase 5's Master, at [0 3]). nil when the
    grid is full."
   [state]
-  (let [[cols rows] (or (get-in state [:grid :size]) [8 4])
+  (let [[cols rows] (get-in state [:grid :size])
         chains (get-in state [:chains :effect-chains])]
     (first (for [row (range (dec rows) -1 -1)
                  col (range cols)

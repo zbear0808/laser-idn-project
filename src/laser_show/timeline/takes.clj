@@ -35,11 +35,16 @@
 (def ^:private origin-tolerance
   1e-9)
 
-(defn- start-of ^double [item]
-  (double (or (:timeline/start item) 0.0)))
+(defn start-of
+  "An item's start in beats. Every top-level item of a show has one
+   (model/normalize-timeline-cue)."
+  ^double [item]
+  (double (:timeline/start item)))
 
-(defn- end-of ^double [item]
-  (+ (start-of item) (double (or (:timeline/duration item) 0.0))))
+(defn end-of
+  "An item's end in beats: start + :timeline/duration."
+  ^double [item]
+  (+ (start-of item) (double (:timeline/duration item))))
 
 (defn clip-offset
   "How far into its own content an item starts, in beats: its

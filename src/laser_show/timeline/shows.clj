@@ -57,6 +57,10 @@
     (show-path (key-show-id k))
     [:chains :cue-chains k]))
 
+(def untitled
+  "The name of a show or track without one."
+  "Untitled")
+
 (defn new-show
   "An empty show named name (\"Untitled\" when blank): a timeline with no
    clips, made as an empty grid cell's was (model/convert-to-timeline: a
@@ -64,7 +68,7 @@
    in the library."
   [{:keys [name]}]
   (assoc (model/convert-to-timeline nil {})
-         :name (if (and (string? name) (not (str/blank? name))) (str/trim name) "Untitled")))
+         :name (if (and (string? name) (not (str/blank? name))) (str/trim name) untitled)))
 
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
@@ -114,17 +118,16 @@
   "{(play-key id) show} for every show that follows MIDI timecode or the
    CDJs: the cues the show clock's chase walks (show-time/chase). Only
    followers, as playback/apply-chase and apply-djlink-chase visit every
-   entry they are given. Until the grid holds no timelines
-   (plans/2026-11-25-timeline-shows@f4086ea1 S2), grid cells whose cue follows are
-   merged in too, keyed by their cell (a deck only ever drives a show, so
-   a grid cue following the CDJs never plays)."
+   entry they are given. Grid cells whose cue follows are merged in too,
+   keyed by their cell (a deck only ever drives a show, so a grid cue
+   following the CDJs never plays)."
   [state]
   (let [grid (reduce-kv (fn [acc cell cue] (if (chased? cue) (assoc acc cell cue) acc))
                         {}
-                        (or (get-in state [:chains :cue-chains]) {}))]
+                        (get-in state [:chains :cue-chains]))]
     (reduce-kv (fn [acc id show] (if (chased? show) (assoc acc (play-key id) show) acc))
                grid
-               (or (get-in state [:chains :shows]) {}))))
+               (get-in state [:chains :shows]))))
 
 (def ^:private tc-eps
   1e-6)
@@ -183,7 +186,7 @@
   (reduce-kv (fn [acc id show]
                (if-let [r (and (follows-mtc? show) (tc-range show))] (assoc acc id r) acc))
              {}
-             (or shows {})))
+             shows))
 
 (defn- problem-against
   [show others]
@@ -283,13 +286,13 @@
    CDJ shows take no part in the overlap rule. [] when they all hold. For
    tests."
   [shows]
-  (let [enabled (by-id-str (filter #(follows-mtc? (val %)) (or shows {})))
+  (let [enabled (by-id-str (filter #(follows-mtc? (val %)) shows))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)
         ranged (sort-by (juxt (comp :start second) (comp str first))
                         (keep (fn [[id show]] (when-let [r (tc-range show)] [id r])) enabled))
         djlink (keep (fn [[id show]] (when (follows-djlink? show)
                                        (when-let [p (djlink-problem show)] [id p])))
-                     (by-id-str (or shows {})))]
+                     (by-id-str shows))]
     (-> (vec unranged)
         (into (second
                (reduce (fn [[latest bad] [id r :as entry]]
@@ -306,7 +309,7 @@
   "What a notice calls show: its :name, or \"Untitled\"."
   [show]
   (let [n (:name show)]
-    (if (and (string? n) (not (str/blank? n))) n "Untitled")))
+    (if (and (string? n) (not (str/blank? n))) n untitled)))
 
 (defn tc-range-text
   "A range ({:start :end :fps}, tc-range's) as a notice writes it, at its

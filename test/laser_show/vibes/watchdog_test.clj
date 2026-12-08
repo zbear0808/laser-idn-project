@@ -6,18 +6,13 @@
    FLASH are as old as the show clock's pulse view says (c-aged), VIBE by
    the wall clock."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.state.domains :as domains]
             [laser-show.test-support.alloc :as alloc]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.watchdog :as watchdog]))
 
 (defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)
-      (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
+  (assoc-in (vibe-starter/state) [:config :vibes :settings :hit-taps-tempo?] false))
 
 (defn- press [state role t] (:state (engine/press state {:role role :time t})))
 (defn- release [state role t] (:state (engine/release state {:role role :time t})))
