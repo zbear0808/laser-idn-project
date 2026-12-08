@@ -38,8 +38,10 @@
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
@@ -65,12 +67,12 @@
    can't make the pattern brighter; one that isn't a finite number is nil,
    and the pattern then fails dark (guard-safety). Pure."
   [state wall-ms]
-  (let [brightness (get-in state [:projector-ui :calibration-brightness] 0.1)]
+  (let [brightness (get-in state [:projector-ui :calibration-brightness]
+                           (:calibration-brightness domains/projector-ui-initial))]
     {:projectors (:projectors state)
      :projector-effects (get-in state [:chains :projector-effects])
      :calibrating (get-in state [:projector-ui :calibrating-projector-id])
-     :brightness (when (and (number? brightness) (Double/isFinite (double brightness)))
-                   (test-pattern/clamp-brightness brightness))
+     :brightness (some-> (cue-timing/finite brightness) test-pattern/clamp-brightness)
      :identify (get-in state [:projector-ui :identify])
      :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
      :wall-ms wall-ms}))
@@ -140,7 +142,7 @@
 
 (defn- test-pattern-frame
   [inputs projector-id snapshot]
-  (let [brightness (:brightness inputs 0.1)]
+  (let [brightness (:brightness inputs)]
     (guard-safety inputs projector-id snapshot
                   (fn [zone]
                     (frame-service/concatenate-frames
