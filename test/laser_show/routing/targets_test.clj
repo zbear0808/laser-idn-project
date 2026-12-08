@@ -42,14 +42,13 @@
   (is (= [:zone/a :zone/b] (targets/target-refs [:zone/b :zone/a]))))
 
 (deftest pin-test
-  (let [lr left-right
-        crowd-sweep {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}}]
-    (is (= :auto/left (targets/pin lr :zone/a)))
-    (is (= [:auto/left :auto/right] (targets/pin lr [:zone/a :zone/b])))
-    (is (= [:graphics :auto/right] (targets/pin lr [:graphics :zone/b])) "a group stays")
-    (is (= :graphics (targets/pin lr :graphics)))
+  (let [crowd-sweep {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}}]
+    (is (= :auto/left (targets/pin left-right :zone/a)))
+    (is (= [:auto/left :auto/right] (targets/pin left-right [:zone/a :zone/b])))
+    (is (= [:graphics :auto/right] (targets/pin left-right [:graphics :zone/b])) "a group stays")
+    (is (= :graphics (targets/pin left-right :graphics)))
     (is (= :graphics (targets/pin {:lanes [nil]} [:zone/a :graphics])) "a zone on an empty lane goes")
-    (is (= :auto/left (targets/pin lr [:zone/a :zone/c])) "and so does one past the lanes")
+    (is (= :auto/left (targets/pin left-right [:zone/a :zone/c])) "and so does one past the lanes")
     (is (nil? (targets/pin {:lanes []} :zone/a)))
     (is (= [:crowd :auto/center] (targets/pin crowd-sweep [:zone/b :zone/c])) "overrides too")))
 
