@@ -392,7 +392,11 @@
     [(bar-beat-sub pos)
      (str (when approx? "≈") (tc/format-tc (tc/seconds->tc seconds (tc/cue-fps cue))))]))
 
-(defn- count-in-text
+(defn count-in-text
+  "The readout's count-in, \"-bar.beat\" (recording/count-in-label), while
+   the show clock's tick snapshot counts in app state's recording session
+   session-id on show-id's play key; else nil, and the readout shows the
+   position. A tick naming another session, or none, never counts in here."
   [snapshot show-id session-id count-in-at]
   (let [{:keys [session key global-beats] :as rec} (:recording snapshot)
         at (:count-in-at rec)]
