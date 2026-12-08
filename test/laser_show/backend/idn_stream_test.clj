@@ -1,10 +1,14 @@
 (ns laser-show.backend.idn-stream-test
   "Tests for IDN-Stream packet format compliance with ILDA spec (Revision 002, July 2025)"
   (:require [clojure.test :refer [deftest is testing]]
+            [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.safety :as safety]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.idn.stream :as stream]
             [laser-show.idn.output-config :as output-config]
             [laser-show.animation.types :as t]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.idn-datagrams :as idn-datagrams])
   (:import [java.nio ByteBuffer ByteOrder]))
 
@@ -400,3 +404,60 @@
                            [27500.4 27500]
                            [nil nil] ["25000" nil] [##NaN nil] [##Inf nil]]]
     (is (= expected (stream/clamp-scan-rate rate)) (pr-str rate))))
+
+(defn- p1c-line
+  [n y]
+  (mapv (fn [i] [(+ -1.0 (/ (* 2.0 i) (dec n))) y 1.0 1.0 1.0]) (range n)))
+
+(def ^:private p1c-frame
+  (safety/apply-safety {:limit [-1.0 -1.0 1.0 1.0] :blocked [[-0.5 -0.2 0.5 0.2]]}
+                       (into (mapv (fn [[x y r g b]] [(* 0.5 x) y r g b]) (p1c-line 50 -0.5))
+                             (p1c-line 7000 0.5))))
+
+(defn- p1c-frames-on-the-wire
+  []
+  (let [fake (dac/start! {:keep 12})
+        engine (test-engines/create-engine "127.0.0.1" (constantly p1c-frame) :port (:port fake) :fps 10)]
+    (try
+      (se/start! engine)
+      (is (dac/wait-for! #(<= 6 (count (dac/frames fake))) 5000))
+      (test-engines/stop! engine)
+      (is (empty? (dac/violations fake :commands #{0x40 0x44})))
+      (dac/frames fake)
+      (finally
+        (test-engines/stop! engine)
+        (dac/stop! fake)))))
+
+(defn- lit-sample? [[_ _ r g b]]
+  (pos? (+ (long r) (long g) (long b))))
+
+(defn- near-input?
+  [[sx sy :as sample] [x y :as pt]]
+  (and (<= (abs (- (long sx) (Math/round (* 32767.0 (double x))))) 1)
+       (<= (abs (- (long sy) (Math/round (* 32767.0 (double y))))) 1)
+       (= (lit-sample? sample) (not (t/blanked? pt)))))
+
+(deftest over-limit-frame-is-cut-test
+  (testing "04 #1 (P1c): a frame the safety zone ends dark, over one message, is cut to 6,524 samples where the config goes with it, the frame's first 6,523 as they were"
+    (is (= 7057 (count p1c-frame)))
+    (is (t/blanked? (peek p1c-frame)) "the safety zone ends it dark")
+    (is (not (t/blanked? (nth p1c-frame 6523))) "its 6,524th point is lit")
+    (is (= 6524 (stream/max-points-per-message output-config/default-config true)))
+    (let [with-config (filterv :has-config? (p1c-frames-on-the-wire))]
+      (is (seq with-config))
+      (doseq [{:keys [samples]} with-config]
+        (is (= 6524 (count samples)))
+        (is (every? true? (map near-input? (subvec samples 0 6523) p1c-frame)))))))
+
+(deftest over-limit-frame-ends-dark-test
+  (testing "F-5 (04 MR1, P1c): the engine cuts the frame to what fits one message with the config, before the driver, and ends it on a dark hold of its last kept point"
+    (let [frames (p1c-frames-on-the-wire)]
+      (is (some :has-config? frames))
+      (is (some (complement :has-config?) frames))
+      (doseq [{:keys [samples has-config?]} frames]
+        (testing (if has-config? "with the config" "without")
+          (is (= 6524 (count samples)) "every message the same frame, whether the config goes with it or not")
+          (is (every? true? (map near-input? (subvec samples 0 6523) p1c-frame)))
+          (is (not (lit-sample? (peek samples))) "it ends dark")
+          (is (= (subvec (nth samples 6522) 0 2) (subvec (peek samples) 0 2))
+              "where its last kept point was, so the jump back to the start is held"))))))

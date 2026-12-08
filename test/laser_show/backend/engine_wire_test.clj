@@ -5,6 +5,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -28,7 +29,7 @@
     (try
       (binding [*dac* fake] (f))
       (finally
-        (run! se/stop! @engines)
+        (run! test-engines/stop! @engines)
         (reset! engines [])
         (let [found (dac/violations fake :commands #{0x40 0x44} :skip @broken-on-purpose)]
           (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
@@ -38,7 +39,7 @@
 
 (defn- start-engine!
   [provider & opts]
-  (let [engine (apply se/create-engine "127.0.0.1" provider :port (:port *dac*) opts)]
+  (let [engine (apply test-engines/create-engine "127.0.0.1" provider :port (:port *dac*) opts)]
     (swap! engines conj engine)
     (se/start! engine)))
 
@@ -70,7 +71,7 @@
 (deftest sequence-counts-up-including-close-test
   (let [engine (start-engine! (constantly frame))]
     (is (wait-for-frames! 5))
-    (se/stop! engine)
+    (test-engines/stop! engine)
     (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
     (let [msgs (dac/messages *dac*)]
       (is (= (range 1 (inc (count msgs))) (map :seq msgs))
@@ -86,7 +87,7 @@
             _ (is (dac/wait-for! #(seq (filter (comp #{port} :port) (dac/frames *dac*))) 3000))
             first-msg (first (filter (comp #{port} :port) (dac/messages *dac*)))
             [_ padded-tags] (stream/calculate-scwc (stream/get-tags-for-config output-config))]
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (is (= {:seq 1 :channel-id 5 :has-config? true :service-id 5
                 :service-mode stream/SERVICE_MODE_GRAPHIC_DISCRETE :close? false
                 :tags padded-tags}
@@ -108,7 +109,7 @@
             mine #(filterv (comp #{port} :port) (dac/frames *dac*))
             label (str fps " fps, " (if (seq provided) "lit" "empty"))]
         (is (dac/wait-for! #(<= frames-to-wait (count (mine))) 3000) label)
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (is (:has-config? (first-frame-message (filterv (comp #{port} :port) (dac/messages *dac*)))) label)
         (let [gaps (config-to-config-us port)]
           (is (seq gaps) (str label ": the config repeats"))
@@ -127,7 +128,7 @@
             port (port-of engine)
             mine #(filterv (comp #{port} :port) (dac/frames *dac*))]
         (is (dac/wait-for! #(<= 3 (count (mine))) 3000))
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (let [fs (mine)]
           (is (some :has-config? fs))
           (is (some (complement :has-config?) fs))
@@ -140,7 +141,7 @@
                                    :idle {:host "127.0.0.1" :zone-groups [:all]}))
         engine (start-engine! provider)]
     (is (wait-for-frames! 5))
-    (se/stop! engine)
+    (test-engines/stop! engine)
     (let [fs (dac/frames *dac*)]
       (is (seq fs))
       (is (every? #(= [] (:samples %)) fs) "every frame message has 0 samples"))))
@@ -148,7 +149,7 @@
 (deftest stop-sends-close-pair-then-silence-test
   (let [engine (start-engine! (constantly frame) :channel-id 2 :service-id 2)]
     (is (wait-for-frames! 3))
-    (se/stop! engine)
+    (test-engines/stop! engine)
     (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
     (let [[close] (take-last 2 (dac/messages *dac*))]
       (is (= 2 (:channel-id close))))
@@ -224,7 +225,7 @@
         (let [fs (dac/frames *dac*)]
           (is (= [] (:samples (nth fs 3))) "an empty frame replaces the one that failed")
           (is (every? #(= dark-then-lit (:samples %)) (concat (take 3 fs) (drop 4 fs)))))
-        (se/stop! engine)))))
+        (test-engines/stop! engine)))))
 
 (deftest failed-sends-leave-the-config-due-test
   (testing "Stream §2.2: sends that fail while the config falls due (the network went away) don't
@@ -256,7 +257,7 @@
   (let [engine (start-engine! (constantly frame))
         port (port-of engine)]
     (is (wait-for-frames! 20))
-    (se/stop! engine)
+    (test-engines/stop! engine)
     (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
     (let [ts (timestamps-of port (dac/messages *dac*))]
       (is (< 20 (count ts)))
@@ -271,7 +272,7 @@
                                 frame))
         port (port-of engine)]
     (is (wait-for-frames! 25))
-    (se/stop! engine)
+    (test-engines/stop! engine)
     (let [ts (timestamps-of port (dac/frames *dac*))
           gaps (mapv - (rest ts) ts)]
       (is (every? #(>= % 8000) gaps)
@@ -307,20 +308,20 @@
       (is (dac/wait-for! #(<= 3 (count (filter (comp #{1001} count :samples) (frames-from port)))) 3000))
       (is (every? #(= 40000 (:duration-us %)) (filter (comp #{1001} count :samples) (frames-from port)))
           "1 001 samples take 40 ms")
-      (se/stop! engine)))
+      (test-engines/stop! engine)))
   (testing "the projector's own scan rate"
     (let [engine (start-engine! (constantly (lit-points 10)) :scan-rate 50000
                                 :output-config output-config/standard-config)
           port (port-of engine)]
       (is (dac/wait-for! #(seq (frames-from port)) 3000))
       (is (= 200 (:duration-us (first (frames-from port)))))
-      (se/stop! engine)))
+      (test-engines/stop! engine)))
   (testing "an empty frame keeps the frame interval"
     (let [engine (start-engine! (constantly []))
           port (port-of engine)]
       (is (dac/wait-for! #(seq (frames-from port)) 3000))
       (is (= 16666 (:duration-us (first (frames-from port)))))
-      (se/stop! engine))))
+      (test-engines/stop! engine))))
 
 (deftest draw-fps-follows-the-scan-rate-test
   (testing "1 001 samples at 25 000 pts/s take 40 ms to draw: 25 fps, set by the scan rate"
@@ -330,11 +331,11 @@
         (is (< 24.0 draw-fps 26.0) (str "draw-fps " draw-fps))
         (is (< 40.0 send-fps) "the engine still sends at its own rate")
         (is (true? scan-limited?)))
-      (se/stop! engine)))
+      (test-engines/stop! engine)))
   (testing "11 samples are drawn faster than they're sent: the projector gets the send rate"
     (let [engine (start-engine! (constantly (lit-points 10)) :output-config output-config/standard-config)]
       (is (dac/wait-for! #(< 40 (:frames-sent (se/get-stats engine))) 3000))
       (let [{:keys [draw-fps send-fps scan-limited?]} (se/get-stats engine)]
         (is (= draw-fps send-fps))
         (is (false? scan-limited?)))
-      (se/stop! engine))))
+      (test-engines/stop! engine))))
