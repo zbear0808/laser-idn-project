@@ -35,10 +35,6 @@
 
 (def ^:private press-roles #{:hit :accent :flash :vibe})
 
-(def sources
-  "The sources a show's own view can hold, in the order it is built."
-  [:hit :accent :flash :vibe :cue])
-
 (defn- strip-masters [items]
   (into []
         (keep (fn [item]
