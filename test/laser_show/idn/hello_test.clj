@@ -2,7 +2,8 @@
   "Unit tests for IDN-Hello protocol implementation."
   (:require [clojure.test :refer [deftest testing is]]
             [clojure.string :as str]
-            [laser-show.idn.hello :as hello]))
+            [laser-show.idn.hello :as hello]
+            [laser-show.test-support.alloc :as alloc]))
 
 (def valid-scan-response
   (byte-array [0x11 0x00 0x00 0x00
@@ -188,15 +189,13 @@
 (deftest wrap-channel-message-allocates-only-the-packet-test
   (testing "Wrapping, done for every packet sent, allocates about the packet itself
             (a reflective alength made it about 90 KB per call)"
-    (let [mx (java.lang.management.ManagementFactory/getThreadMXBean)
-          msg (byte-array 8024)
+    (let [msg (byte-array 8024)
           wrap #(hello/wrap-channel-message msg {:sequence 1})]
-      (when (and (instance? com.sun.management.ThreadMXBean mx)
-                 (.isThreadAllocatedMemorySupported ^com.sun.management.ThreadMXBean mx))
+      (when (alloc/counts-allocations?)
         (dotimes [_ 2000] (wrap))
-        (let [before (.getCurrentThreadAllocatedBytes ^com.sun.management.ThreadMXBean mx)
+        (let [before (alloc/allocated-bytes)
               _ (dotimes [_ 1000] (wrap))
-              per-call (/ (- (.getCurrentThreadAllocatedBytes ^com.sun.management.ThreadMXBean mx)
+              per-call (/ (- (alloc/allocated-bytes)
                              before)
                           1000.0)]
           (is (< per-call (* 2 (+ 4 (alength msg))))

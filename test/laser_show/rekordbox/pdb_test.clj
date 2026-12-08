@@ -5,10 +5,10 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.rekordbox.pdb :as pdb])
+            [laser-show.rekordbox.pdb :as pdb]
+            [laser-show.test-support.files :as test-files])
   (:import [java.nio.charset StandardCharsets]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+           ))
 
 (def ^:private usb-root "test-resources/rekordbox/usb-pdb")
 
@@ -18,9 +18,6 @@
 (def ^:private demo-1 "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3")
 (def ^:private demo-2 "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3")
 (def ^:private horn "t:/Contents/UnknownArtist/UnknownAlbum/HORN.wav")
-
-(defn- temp-dir []
-  (.toFile (Files/createTempDirectory "rekordbox-pdb-test" (make-array FileAttribute 0))))
 
 (deftest reads-fixture-playlist-test
   (let [lib (pdb/read-pdb usb-root)]
@@ -104,7 +101,7 @@
 (deftest bad-track-does-not-throw-test
   (let [lib (pdb/read-pdb usb-root)
         good (get-in lib [:tracks demo-1])
-        dir (temp-dir)
+        dir (test-files/temp-dir! "rekordbox-pdb-test")
         anlz-dir (io/file dir "PIONEER" "USBANLZ" "P000" "00000000")
         none {:first-beat-ms nil :beats nil :signature nil}]
     (try

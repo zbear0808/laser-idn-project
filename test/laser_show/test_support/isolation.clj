@@ -9,13 +9,12 @@
    each test and then clears what it set (isolated), so a REPL that runs UI
    tests keeps its own setting."
   (:require [clojure.java.io :as io]
-            [clojure.string :as str])
-  (:import [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+            [clojure.string :as str]
+            [laser-show.test-support.files :as test-files]))
 
 (defn- temp-dir
   ^java.io.File [prefix]
-  (doto (.toFile (Files/createTempDirectory prefix (make-array FileAttribute 0)))
+  (doto (test-files/temp-dir! prefix)
     (.deleteOnExit)))
 
 (defn isolate-rig-file!

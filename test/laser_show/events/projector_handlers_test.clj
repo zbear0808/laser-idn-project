@@ -23,6 +23,7 @@
    [laser-show.output.driver :as driver]
    [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
+   [laser-show.test-support.files :as test-files]
    [laser-show.vibes.library :as library]
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.state.persistent :as persistent]
@@ -1505,7 +1506,7 @@
 
 (defn- reopened
   [state]
-  (let [dir (.toFile (java.nio.file.Files/createTempDirectory "projector-ids" (make-array java.nio.file.attribute.FileAttribute 0)))]
+  (let [dir (test-files/temp-dir! "projector-ids")]
     (try
       (let [zip (str (io/file dir "show.zip"))
             rig-path (str (io/file dir "rig.edn"))
@@ -1518,7 +1519,7 @@
                  (set (keys (get-in contents ["hardware.edn" :projectors]))))
          :rig (when (= :ok status) (set (keys (:projectors doc))))})
       (finally
-        (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+        (test-files/delete-tree! dir)))))
 
 (deftest ipv6-scan-gives-ids-that-read-back-test
   (let [state (:state (scan base-state (scanned "fe80::1" unit-l 1) (scanned "2001:db8::5" nil)))

@@ -6,10 +6,10 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.app :as app]
-            [laser-show.output.jar-builder :as jar]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.recent-file :as recent-file])
+            [laser-show.state.recent-file :as recent-file]
+            [laser-show.test-support.files :as test-files])
   (:import [java.io File]))
 
 (defn- default-show []
@@ -23,12 +23,8 @@
     (is (persistent/write-project! path (persistent/project-files s)))
     s))
 
-(defn- with-dir [f]
-  (let [dir (jar/temp-dir! "app-startup-test")]
-    (try (f dir) (finally (jar/delete-tree! dir)))))
-
 (deftest no-recent-file-starts-on-default-test
-  (with-dir
+  (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             {:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
@@ -39,7 +35,7 @@
         (is (= (get-in (default-show) [:chains :cue-chains]) (get-in state [:chains :cue-chains])))))))
 
 (deftest reopens-the-last-show-test
-  (with-dir
+  (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             show (str (io/file dir "club set.zip"))
@@ -59,7 +55,7 @@
             (is (map? (get-in state [:ui :dialogs :rig-report :hardware])))))))))
 
 (deftest reopened-show-is-clean-test
-  (with-dir
+  (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             show (str (io/file dir "show.zip"))]
@@ -71,7 +67,7 @@
           (is (uuid? (get-in state [:project :document-id])) "a document of its own"))))))
 
 (deftest missing-show-starts-on-default-with-notice-test
-  (with-dir
+  (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             gone (str (io/file dir "usb" "festival.zip"))]
@@ -84,7 +80,7 @@
               "kept: the drive may be back next time"))))))
 
 (deftest unreadable-show-starts-on-default-test
-  (with-dir
+  (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             broken (str (io/file dir "broken.zip"))]
