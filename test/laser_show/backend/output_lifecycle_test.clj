@@ -324,40 +324,44 @@
   (init-with-projectors! {:a (projector 1 true)
                           :b (assoc (projector 2 true) :host "unresolvable.test")
                           :c (projector 3 false)})
-  (let [status #(get-in (state/get-raw-state) [:backend :streaming :status])
-        writes (atom 0)
-        watch-key ::status-writes]
-    (add-watch (state/get-context-atom) watch-key
-               (fn [_ _ old new]
-                 (when-not (= (get-in (state/root-context->snapshot old) [:backend :streaming :status])
-                              (get-in (state/root-context->snapshot new) [:backend :streaming :status]))
-                   (swap! writes inc))))
-    (try
-      (with-redefs-fn {#'idn-driver/target-address! (unresolvable "unresolvable.test")}
-        (fn []
-          (dispatch! {:event/type :idn/start-multi-streaming})
-          (is (dac/wait-for! #(and (= :streaming (get-in (status) [:projectors :a :state]))
-                                   (= :error (get-in (status) [:projectors :b :state])))
-                             3000)
-              (pr-str (status)))
-          (let [s (status)]
-            (is (= 2 (:engines s)))
-            (is (= 2 (:wanted s)))
-            (is (false? (:pending? s)))
-            (is (pos? (get-in s [:projectors :a :fps])))
-            (is (re-find #"UnknownHostException: unresolvable.test"
-                         (get-in s [:projectors :b :error])))
-            (is (not (contains? (:projectors s) :c)) "disabled projectors aren't listed"))
-          (testing "at most 4 writes a second"
-            (let [before @writes]
-              (Thread/sleep 1000)
-              (is (<= (- @writes before) 5))))
-          (is (empty? (live-objects)))
-          (dispatch! {:event/type :idn/stop-multi-streaming})
-          (is (dac/wait-for! #(nil? (status)) 3000)
-              "once the registry is empty the status says stopped")))
-      (finally
-        (remove-watch (state/get-context-atom) watch-key)))))
+  (let [status #(get-in (state/get-raw-state) [:backend :streaming :status])]
+    (with-redefs-fn {#'idn-driver/target-address! (unresolvable "unresolvable.test")}
+      (fn []
+        (dispatch! {:event/type :idn/start-multi-streaming})
+        (is (dac/wait-for! #(and (= :streaming (get-in (status) [:projectors :a :state]))
+                                 (= :error (get-in (status) [:projectors :b :state])))
+                           3000)
+            (pr-str (status)))
+        (let [s (status)]
+          (is (= 2 (:engines s)))
+          (is (= 2 (:wanted s)))
+          (is (false? (:pending? s)))
+          (is (pos? (get-in s [:projectors :a :fps])))
+          (is (re-find #"UnknownHostException: unresolvable.test"
+                       (get-in s [:projectors :b :error])))
+          (is (not (contains? (:projectors s) :c)) "disabled projectors aren't listed"))
+        (is (empty? (live-objects)))
+        (dispatch! {:event/type :idn/stop-multi-streaming})
+        (is (dac/wait-for! #(nil? (status)) 3000)
+            "once the registry is empty the status says stopped")))))
+
+(deftest status-is-published-only-when-it-changes-test
+  (testing "publish-status! sends :output/status only when the status differs from what app state holds"
+    (init-with-projectors! {})
+    (let [sent (atom [])
+          current (atom {:engines 1 :wanted 1 :pending? false :projectors {:a {:state :starting}}})
+          runtime @#'output-runtime/!runtime]
+      (with-redefs [output-runtime/status (fn [] @current)]
+        (swap! runtime assoc :dispatch #(swap! sent conj %))
+        (#'output-runtime/publish-status!)
+        (is (= [@current] (mapv :status @sent)))
+        (events/write-state! assoc-in output-runtime/status-path @current)
+        (#'output-runtime/publish-status!)
+        (is (= 1 (count @sent)) "what app state already holds isn't sent again")
+        (swap! current assoc-in [:projectors :a] {:state :streaming :fps 60.0})
+        (#'output-runtime/publish-status!)
+        (is (= [:output/status :output/status] (mapv :event/type @sent)))
+        (is (= @current (:status (peek @sent))) "a change is")))))
 
 (deftest status-shows-the-fps-the-projector-draws-test
   (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)})
@@ -373,41 +377,27 @@
         (is (stop-streaming!))))))
 
 (deftest status-carries-each-lasers-load-test
-  (testing "zones plan Z3: each laser's load, rounded, and whether it is low, at most 4 writes a second"
+  (testing "zones plan Z3: each laser's load, rounded, and whether it is low"
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
           heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           frames {:a (with-meta thinned {:fit (assoc record :regions 0)})
-                  :b [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}
-          writes (atom 0)
-          watch-key ::load-writes]
-      (add-watch (state/get-context-atom) watch-key
-                 (fn [_ _ old new]
-                   (when-not (= (get-in (state/root-context->snapshot old) [:backend :streaming :status])
-                                (get-in (state/root-context->snapshot new) [:backend :streaming :status]))
-                     (swap! writes inc))))
-      (try
-        (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
-          (fn []
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(:load (status :a)) 3000) (pr-str (status :a)))
-            (is (= {:points-in 3000 :points 1800 :budget 1250 :min-fps 20 :scan-rate 25000 :est-fps 8 :guard-fps 14
-                    :reduced-pct 40 :dim-pct 0 :regions 0}
-                   (:load (status :a)))
-                "whole fps and percent")
-            (is (true? (:low? (status :a))) "13.9 fps after the guard, under its 20")
-            (is (= :streaming (:state (status :a))))
-            (is (dac/wait-for! #(= :streaming (:state (status :b))) 3000))
-            (is (not (contains? (status :b) :load)) "a frame with no record: no load")
-            (testing "a steady load writes nothing more"
-              (let [before @writes]
-                (Thread/sleep 1000)
-                (is (<= (- @writes before) 5))))
-            (is (stop-streaming!))))
-        (finally
-          (remove-watch (state/get-context-atom) watch-key))))))
+                  :b [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}]
+      (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
+        (fn []
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(:load (status :a)) 3000) (pr-str (status :a)))
+          (is (= {:points-in 3000 :points 1800 :budget 1250 :min-fps 20 :scan-rate 25000 :est-fps 8 :guard-fps 14
+                  :reduced-pct 40 :dim-pct 0 :regions 0}
+                 (:load (status :a)))
+              "whole fps and percent")
+          (is (true? (:low? (status :a))) "13.9 fps after the guard, under its 20")
+          (is (= :streaming (:state (status :a))))
+          (is (dac/wait-for! #(= :streaming (:state (status :b))) 3000))
+          (is (not (contains? (status :b) :load)) "a frame with no record: no load")
+          (is (stop-streaming!)))))))
 
 (deftest load-rounds-only-finite-numbers-test
   (testing "review 02 B5: a fit record's number that isn't finite is nil, not 0 or Long/MAX_VALUE"
