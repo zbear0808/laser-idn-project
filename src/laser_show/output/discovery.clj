@@ -142,7 +142,7 @@
                      #(let [found (discover opts)]
                         (if (= :idn id) {:devices found} (driver-devices id name found))))
                    (catch Throwable t
-                     {:error (or (not-empty (ex-message t)) (.getName (class t)))}))]
+                     {:error (u/error-text t)}))]
       (if (<= (System/nanoTime) (long deadline)) result ::timeout))))
 
 (defn- collect-result [job deadline timeout-ms label]

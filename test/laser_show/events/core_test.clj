@@ -981,7 +981,7 @@
       (is (= ["Acme Nova: no nova in java.library.path"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova"
                                                       (fn [_] (throw (UnsatisfiedLinkError. "no nova in java.library.path"))))]}))))
-      (is (= ["Acme Nova: java.lang.IllegalStateException"]
+      (is (= ["Acme Nova: IllegalStateException"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova" (fn [_] (throw (IllegalStateException.))))]}))))
       (is (= ["Acme Nova: :discover returned something other than a list of devices"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova" (fn [_] nova-device))]}))))

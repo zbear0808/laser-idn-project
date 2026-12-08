@@ -37,6 +37,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.safety-guard :as guard]
             [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
@@ -319,7 +320,7 @@
 
 (defn- clamp-scan-rate-update
   [updates descriptor]
-  (if-let [rate (driver/clamp-scan-rate descriptor (:scan-rate updates))]
+  (if-let [rate (scan-rate/clamp-to-range descriptor (:scan-rate updates))]
     (assoc updates :scan-rate rate)
     (dissoc updates :scan-rate)))
 
