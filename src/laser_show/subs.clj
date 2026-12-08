@@ -811,7 +811,7 @@
       reason {:text reason :refused? true}
       (nil? k) {:text "—"}
       (= :djlink scheme) {:text (if (some #{k} followers) "CDJ" "—")}
-      (contains? assignments k) {:text (tc/format-tc (tc/seconds->tc (get assignments k) (or fps 30)))}
+      (contains? assignments k) {:text (tc/format-tc (tc/seconds->tc (get assignments k) fps))}
       :else {:text "—"})))
 
 (defn rekordbox-import-rows
@@ -2726,14 +2726,14 @@
 (defn show-table-ui
   "The Shows tab header's values: {:query :scope :sort}."
   [context]
-  {:query (or (fx/sub-val context get-in [:ui :shows :query]) "")
-   :scope (or (fx/sub-val context get-in [:ui :shows :scope]) :all)
-   :sort (or (fx/sub-val context get-in [:ui :shows :sort]) {:column :title :dir :asc})})
+  {:query (fx/sub-val context get-in [:ui :shows :query])
+   :scope (fx/sub-val context get-in [:ui :shows :scope])
+   :sort (fx/sub-val context get-in [:ui :shows :sort])})
 
 (defn show-selection
   "The ids of the selected shows, as a set (some may be filtered out)."
   [context]
-  (or (fx/sub-val context get-in [:ui :shows :selected]) #{}))
+  (fx/sub-val context get-in [:ui :shows :selected]))
 
 (defn visible-show-rows
   "The rows the Shows table shows, filtered and in its order (timeline.shows
