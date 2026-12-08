@@ -7,8 +7,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.rekordbox.pdb :as pdb]
             [laser-show.test-support.files :as test-files])
-  (:import [java.nio.charset StandardCharsets]
-           ))
+  (:import [java.nio.charset StandardCharsets]))
 
 (def ^:private usb-root "test-resources/rekordbox/usb-pdb")
 
@@ -125,4 +124,4 @@
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No rekordbox library"
                               (pdb/read-pdb dir))))
       (finally
-        (doseq [f (reverse (file-seq dir))] (.delete ^java.io.File f))))))
+        (test-files/delete-tree! dir)))))

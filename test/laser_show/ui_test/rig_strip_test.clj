@@ -447,9 +447,9 @@
         (is (some? (ui/query "#projector-audience-in-all")) "and the offer stays"))
       (testing "the name, as it is typed"
         (show-lock/attempt! :projectors/update-settings
-                  #(do (ui/focus! robot "#projector-name-field")
-                       (.write robot "!")
-                       (ui/sync-fx!)))
+                            #(do (ui/focus! robot "#projector-name-field")
+                                 (.write robot "!")
+                                 (ui/sync-fx!)))
         (is (= "Laser A" (:name (projector :a))))
         (ui/wait-for! #(= "Laser A" (shown "#projector-name-field")))
         (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A"))
