@@ -37,9 +37,21 @@
 - `hello.clj` `-main`'s `args`: tech-debt/07's. `discover-devices`' `timeout-ms`: a bug (below).
 - The safety lines (S1–S3) are phase 3's.
 
+## Round 2 (base `6e5f5a31`)
+
+| Commit | What |
+|---|---|
+| `78685018` refactor(output) | `rig/output-number` is public now, and it is the one service-id reader: `driver/idn-config`, and `summary-parts`' `#n`, which tested `(and (integer? s) (pos? s))`, the same rule. `idn.driver`'s `:open` and `:describe` read `:service-id` bare, because both config builders set it. A nil or integer service id sends the same bytes as before. A non-integer one from a hand-edited file now sends 0, which is how the rig's stable id already counts it (before, it reached the encoder as it was). `discovered-idn-projector` is in lane events' file. |
+| `c6c70eac` docs(plans) | tech-debt/07 § 1 Discovery: the ignored `timeout-ms`, re-read at `hello.clj:526-555` and `:534`. Its log-guard bullet now notes that `open` reads the service id bare. |
+
+- `u/error-text`: `addons.clj:204` already used it (phase 1). `discovery.clj:145` writes the same fallback but with `.getName` (the full class name), and `events/core_test.clj:984` checks that: `"Acme Nova: java.lang.IllegalStateException"`. Moving it to `u/error-text` changes that notice to `IllegalStateException`, as E1 decided, but it needs that test edit, and the test file is lane events'. Left for the integrator (below). `output_errors/message` is a different rule (class and message), so it stays.
+- `driver/clamp-scan-rate` stays. At `6e5f5a31`, `events/handlers/projector.clj:321` still calls it, and so does `views/tabs/projectors.clj:215`.
+- Tests: `idn.driver-test`, `output.driver-test`, `backend.engine-wire-test`, `idn.encoder-wire-test`, `backend.multi-engine-test`, `backend.streaming-engine-test`, `routing.rig-test`, `output.discovery-test`, `output.lsps-test`, `backend.output-lifecycle-test`, `backend.output-runtime-walk-test` (default seeds), `events.projector-handlers-test`, `subs-test`, `views.tabs.projectors-test`, `output.addons-test`, `docs-test`, `services.frame-service-test`: 499 tests, all green. kondo `src test` 0/0; the reflection check passed (45 outside the output path).
+
 ## Requests for other lanes
+- **Integrator** (one commit, two files): `output/discovery.clj:145` `{:error (or (not-empty (ex-message t)) (.getName (class t)))}` → `{:error (u/error-text t)}`, and `test/laser_show/events/core_test.clj:984` `"Acme Nova: java.lang.IllegalStateException"` → `"Acme Nova: IllegalStateException"`.
 - **events:** `events/handlers/projector.clj` (`clamp-scan-rate` call, ~:322): `driver/clamp-scan-rate` → `scan-rate/clamp-to-range`. **views:** `views/tabs/projectors.clj` (~:215), the same. **Integrator**, after both land: delete `driver/clamp-scan-rate` and the words "; clamp-scan-rate keeps a scan rate in a driver's :capabilities range" from `output/driver.clj`'s ns docstring.
 - **events:** `events/core.clj:458` and `:530` `(or … (addons/addons-dir))`. Give it once where the effect's map is made.
 
 ## Questions for the owner
-- **Bug:** `idn/hello.clj` `discover-devices` ignores `timeout-ms`. A scan ends 1 s after the last reply (`receive-packet … 1000`), whatever timeout discovery passes. Should it wait the whole `timeout-ms`? That changes scan time, and it needs a loopback test.
+- The hello timeout bug is now tech-debt/07's (round 2).
