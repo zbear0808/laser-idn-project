@@ -13,7 +13,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`.
 - **What it buys (estimates).** About **30–35 s of the unit suite's 189 s** (~17 %) and about **60–70 s of each Linux UI run's 627 s** (~11 %), similar on Windows and more on macOS (the two slowest macOS tests alone are 56 s). Plus first direct tests for about a dozen functions nothing tests today, and one user-facing bug.
 - **A real bug.** The MIDI channel filter field (`views/…/midi_settings.clj:40-51`, `:132-136`): typing `16`, `,` or `-1` leaves an empty filter, so all MIDI except timecode goes silent; `1, x` silently clears the filter to all channels; `1, 16` drops 16 without a word (verify-c).
 - **A tool.** A parallel lane is building the `test-pyramid` skill with deterministic scripts that find these tests and functions (branch `test-pyramid-review/skill`, note `as-built-skill.md` there).
-- **Next:** the owner's answers in § 5, then Phase 0 and 1 (§ 4).
+- **Answered** 2026-12-08: all ★. The build is `10-build.md` (lanes in its § 10).
 
 ## 1. Reports
 
