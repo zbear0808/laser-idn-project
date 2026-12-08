@@ -141,16 +141,23 @@
           (events/dispatch! (assoc address :event/type :step-grid/paint-start
                                    :history/gesture-id gesture-id :row row :step step)))))))
 
+(defn paint-event
+  "The event a drag of a press (its gesture/capture: :gesture-id :address
+   :last-cell) to the cell at [row step] makes: a :step-grid/paint with the
+   press's id, or nil while it stays in the cell it last painted."
+  [{:keys [gesture-id address last-cell]} [row step :as at]]
+  (when (not= at last-cell)
+    (assoc address :event/type :step-grid/paint :history/gesture-id gesture-id :row row :step step)))
+
 (defn- body-dragged!
   [^MouseEvent e]
   (let [^Node node (.getSource e)]
-    (when-let [{:keys [gesture-id address last-cell]} (gesture/capture node)]
+    (when-let [{:keys [gesture-id] :as capture} (gesture/capture node)]
       (when (.isPrimaryButtonDown e)
-        (when-let [[row step :as at] (body-cell node e)]
-          (when (not= at last-cell)
+        (when-let [at (body-cell node e)]
+          (when-let [event (paint-event capture at)]
             (gesture/update-capture! node gesture-id assoc :last-cell at)
-            (events/dispatch! (assoc address :event/type :step-grid/paint
-                                     :history/gesture-id gesture-id :row row :step step))))))))
+            (events/dispatch! event)))))))
 
 (defn- body-released!
   [^MouseEvent e]
