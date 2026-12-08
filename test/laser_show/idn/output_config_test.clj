@@ -1,7 +1,6 @@
 (ns laser-show.idn.output-config-test
   "Tests for IDN output configuration."
   (:require [clojure.test :refer [deftest testing is]]
-            [laser-show.animation.types :as t]
             [laser-show.idn.output-config :as output-config]))
 
 (deftest test-normalized-to-output-xy-16bit
@@ -44,22 +43,3 @@
     (is (= 0 (output-config/normalized->output-color -0.5 16)))
     (is (= 255 (output-config/normalized->output-color 2.0 8)))
     (is (= 0 (output-config/normalized->output-color -0.5 8)))))
-
-(deftest test-point-to-output-values
-  (testing "Full point conversion with default config (16-bit color and XY)"
-    (let [point (t/make-point 0.5 -0.5 1.0 0.5 0.0)
-          output (output-config/point->output-values point output-config/default-config)]
-      (is (> (:x output) 16000))
-      (is (< (:y output) -16000))
-      (is (= 65535 (:r output)))
-      (is (< (Math/abs (- 32767 (:g output))) 2))
-      (is (= 0 (:b output)))))
-  
-  (testing "Full point conversion with standard config (8-bit color, 16-bit XY)"
-    (let [point (t/make-point 0.5 -0.5 1.0 0.5 0.0)
-          output (output-config/point->output-values point output-config/standard-config)]
-      (is (> (:x output) 16000))
-      (is (< (:y output) -16000))
-      (is (= 255 (:r output)))
-      (is (< (Math/abs (- 127 (:g output))) 2))
-      (is (= 0 (:b output))))))

@@ -24,7 +24,7 @@
 (deftest channel-message-header-test
   (testing "Empty frame packet has correct header structure"
     (let [buf (stream/create-packet-buffer)
-          packet (stream/empty-frame-packet buf 0 1000000)]
+          packet (stream/frame->packet buf (t/empty-frame) 0 1000000 0)]
       (is (>= (alength packet) 8) "Packet must be at least 8 bytes")
 
       (let [total-size (get-short packet 0)
@@ -87,7 +87,7 @@
 
 (deftest service-config-tags-test
   (testing "Default tags match ISP-DB25 compatibility (Section 3.4.10/3.4.11)"
-    (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/default-graphic-tags)))
+    (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/tags-16bit-xy-8bit-color)))
 
   (testing "Tags are written correctly to packet"
     (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
