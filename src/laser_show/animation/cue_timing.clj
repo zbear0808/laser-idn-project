@@ -114,9 +114,7 @@
    toward phase-offset-target to enable tap-tempo and external sync beat alignment
    without visual snapping.
    
-   resync-rate: beats to reach ~63% of a phase correction.
-
-   Returns: Updated global clock state"
+   resync-rate: beats to reach ~63% of a phase correction."
   [{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target last-frame-time] :as gc}
    current-time-ms bpm resync-rate]
   (let [phase-offset' (double phase-offset)
@@ -164,9 +162,7 @@
    while :hold? is false. A loop whose start or duration isn't a
    finite number (finite) counts as switched off. A run that wraps into its
    loop is marked :wrapped? true until a seek or a reset (a show's replay
-   looks back across the seam only then: timeline.replay/pulses-at).
-   
-   Returns: Updated cue timing state"
+   looks back across the seam only then: timeline.replay/pulses-at)."
   ([ct current-time-ms bpm resync-rate loop-config]
    (update-cue-timing ct current-time-ms bpm resync-rate loop-config nil))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target
@@ -286,9 +282,6 @@
   "Reset cue timing accumulators to zero (for retrigger).
    Keeps the trigger time.
    
-   Parameters:
-   - cue-timing: Cue timing state to reset
-   
    Returns: Reset cue timing state"
   [cue-timing]
   (-> cue-timing
@@ -300,9 +293,6 @@
 
 (defn reset-global-clock
   "Reset global clock accumulators to zero.
-   
-   Parameters:
-   - global-clock: Global clock state to reset
    
    Returns: Reset global clock state"
   [global-clock]

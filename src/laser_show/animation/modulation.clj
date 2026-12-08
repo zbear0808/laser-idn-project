@@ -107,13 +107,7 @@
 
 (defn with-point-context
   "Efficiently update a base context with per-point data.
-  Uses assoc instead of creating a new map, much faster than make-context.
-  
-  Parameters:
-  - base-ctx: Context created by make-base-context
-  - x: Point x coordinate
-  - y: Point y coordinate
-  - point-index: Index of current point"
+  Uses assoc instead of creating a new map, much faster than make-context."
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
@@ -124,7 +118,7 @@
   [config]
   (and (modulator-config? config)
        (reg/per-point? (:type config))
-       (get config :active? true)))
+       (reg/active-modulator? config)))
 
 (defn any-param-requires-per-point?
   "Check if any parameter in a params map requires per-point context.
@@ -152,9 +146,7 @@
    individually since each point has different spatial coordinates.
    
    Parameters:
-   - effect: Effect map with optional :keyframe-modulator key
-   
-   Returns: Boolean"
+   - effect: Effect map with optional :keyframe-modulator key"
   [effect]
   (when-let [km (:keyframe-modulator effect)]
     (when (:enabled? km)
@@ -228,7 +220,7 @@
     (not (modulator-config? param))
     param
 
-    (get param :active? true)
+    (reg/active-modulator? param)
     (evaluate-modulator param context)
 
     :else
@@ -240,7 +232,6 @@
                  param))))
 
 (defn resolve-params
-  "Resolve all parameters in a params map."
   [params context]
   (update-vals params #(resolve-param % context)))
 

@@ -11,7 +11,6 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn bpm->ms-per-beat
-  "Convert BPM to milliseconds per beat."
   ^double [^double bpm]
   (/ 60000.0 bpm))
 

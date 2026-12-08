@@ -166,10 +166,8 @@
     (or value default 0.0)))
 
 (defn active-modulator?
-  "Check if a value is an active modulator config.
-   Returns true only if:
-   - Value is a modulator config (has :type key)
-   - :active? key is true (defaults to true for backward compatibility)"
+  "Is value a modulator (modulated?) that is switched on: :active? true, or
+   not set?"
   [value]
   (and (modulated? value)
        (get value :active? true)))
@@ -191,9 +189,6 @@
 (defn get-compiler
   "Get compiler function for a modulator type.
    Returns nil if no compiler registered (use interpreter fallback).
-   
-   Parameters:
-   - mod-type: Keyword modulator type
    
    Returns: Compiler function or nil"
   [mod-type]
