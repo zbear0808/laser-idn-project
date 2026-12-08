@@ -16,44 +16,22 @@
   "The UDP port IDN-Hello and IDN-Stream use."
   7255)
 
-(def ^:const CONTENT_ID_CHANNEL_MSG_BASE
-  "Content identifier base for channel messages (0x8000-0xFFFF)"
-  0x8000)
-
 ;; IDN-Stream §2.1: chunk types
 (def ^:const CHUNK_TYPE_VOID 0x00)
-(def ^:const CHUNK_TYPE_WAVE_SAMPLES 0x01)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES 0x02)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES_FIRST 0x03)
-(def ^:const CHUNK_TYPE_OCTET_SEGMENT 0x10)
-(def ^:const CHUNK_TYPE_OCTET_STRING 0x11)
-(def ^:const CHUNK_TYPE_DIMMER_LEVELS 0x18)
-(def ^:const CHUNK_TYPE_AUDIO_WAVE 0x20)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES_SEQUEL 0xC0)
 
 ;; IDN-Stream §2.2: service modes
 (def ^:const SERVICE_MODE_VOID 0x00)
-(def ^:const SERVICE_MODE_GRAPHIC_CONTINUOUS 0x01)
 (def ^:const SERVICE_MODE_GRAPHIC_DISCRETE 0x02)
-(def ^:const SERVICE_MODE_EFFECTS_CONTINUOUS 0x03)
-(def ^:const SERVICE_MODE_EFFECTS_DISCRETE 0x04)
-(def ^:const SERVICE_MODE_DMX512_CONTINUOUS 0x05)
-(def ^:const SERVICE_MODE_DMX512_DISCRETE 0x06)
-(def ^:const SERVICE_MODE_AUDIO_CONTINUOUS 0x0C)
 
 ;; IDN-Stream §3.4: configuration tags
 (def ^:const TAG_VOID 0x0000)
-(def ^:const TAG_BREAK 0x1000)
 (def ^:const TAG_NOP 0x4000)
 (def ^:const TAG_PRECISION 0x4010)
-(def ^:const TAG_HINT_NO_SHUTTER 0x4100)
-(def ^:const TAG_HINT_WITH_SHUTTER 0x4101)
 (def ^:const TAG_X 0x4200)
 (def ^:const TAG_Y 0x4210)
-(def ^:const TAG_Z 0x4220)
-(def ^:const TAG_INTENSITY 0x5C10)
-(def ^:const TAG_BEAM_BRUSH 0x5C20)
-(def ^:const TAG_WAVELEN_PREFIX 0x5C00)
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
 (defn color-tag
@@ -66,9 +44,6 @@
 (def ^:const TAG_COLOR_RED (color-tag 638))
 (def ^:const TAG_COLOR_GREEN (color-tag 532))
 (def ^:const TAG_COLOR_BLUE (color-tag 460))
-(def ^:const TAG_COLOR_DEEP_BLUE (color-tag 445))
-(def ^:const TAG_COLOR_YELLOW (color-tag 577))
-(def ^:const TAG_COLOR_CYAN (color-tag 488))
 
 ;; IDN-Stream §2.2: channel configuration flags
 (def ^:const CFL_ROUTING 0x01)
