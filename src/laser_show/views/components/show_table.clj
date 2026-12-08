@@ -28,11 +28,13 @@
             [clojure.set :as set]
             [clojure.string :as str]
             [laser-show.common.util :as u]
+            [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.show-sync :as show-sync]
+            [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.keys :as keys])
   (:import [javafx.animation PauseTransition]
            [javafx.application Platform]
@@ -291,6 +293,10 @@
               {:fx/type approx-duration :id (:id row) :beats (:length-beats row)}
               (cell-label (:id row) :duration (duration-text (or (:duration-s row) 0.0)) nil))}))
 
+(defn- learn-target
+  [show-id]
+  {:type :toggle-show :target (shows/play-key show-id)})
+
 (defn- status-cell
   [{:keys [fx/context show-id]}]
   (let [status (get (fx/sub-ctx context subs/show-row-status) show-id)
@@ -302,6 +308,11 @@
                 :style-class ["label" "shows-tc-chip" "shows-tc-running"]
                 :tooltip {:fx/type :tooltip :text tip}})]
     (cond
+      (fx/sub-ctx context subs/learn-for-target (learn-target show-id))
+      {:fx/type :label :id (str "shows-learn-" show-id) :text "LEARN"
+       :style (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
+       :tooltip {:fx/type :tooltip :text "Press the control for this show"}}
+
       (some? deck) (chip (str "CDJ " deck) (str "CDJ " deck " plays this show's track"))
       (and cdj? (= :timecode status)) (chip "CDJ" "The CDJs drive this show")
       (= :timecode status) (chip "TC" "Timecode drives this show")
@@ -461,29 +472,54 @@
               (start-slow-click! table id col)))
         nil))))
 
+(defn- row-menu
+  [{:keys [fx/context show-id]}]
+  (let [target (learn-target show-id)
+        learn (fx/sub-ctx context subs/learn-for-target target)
+        bindings (fx/sub-ctx context trigger-bank/target-bindings target)]
+    {:fx/type :context-menu
+     :items [{:fx/type :menu-item :text "Play"
+              :on-action {:event/type :shows/play :from-row show-id}}
+             {:fx/type :menu-item :text "Open in Editor"
+              :on-action {:event/type :shows/open-editor :from-row show-id}}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item :text "Sync: Off"
+              :on-action {:event/type :shows/set-sync :from-row show-id :sync nil}}
+             {:fx/type :menu-item :text "Sync: Timecode"
+              :on-action {:event/type :shows/set-sync :from-row show-id :sync :mtc}}
+             {:fx/type :menu-item :text "Sync: CDJ"
+              :on-action {:event/type :shows/set-sync :from-row show-id :sync :djlink}}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item
+              :id (str "shows-row-learn-" show-id)
+              :text "Learn Control…"
+              :on-action {:event/type :input/start-learn :target-action target
+                          :document-id (fx/sub-ctx context subs/document-id)}}
+             {:fx/type :menu-item
+              :id (str "shows-row-cancel-learn-" show-id)
+              :text "Cancel Learning"
+              :disable (nil? learn)
+              :on-action (merge {:event/type :input/cancel-learn} learn)}
+             {:fx/type :menu-item
+              :id (str "shows-row-clear-" show-id)
+              :text (if (seq bindings)
+                      (str "Clear Control (" (trigger-bank/bindings-text bindings "") ")")
+                      "Clear Control")
+              :disable (empty? bindings)
+              :on-action {:event/type :input/clear-cell-triggers :target-action target}}
+             {:fx/type :separator-menu-item}
+             {:fx/type :menu-item :text "Duplicate"
+              :on-action {:event/type :shows/duplicate :from-row show-id}}
+             {:fx/type :menu-item :text "Delete…"
+              :on-action {:event/type :shows/request-delete :from-row show-id}}]}))
+
 (defn- row-desc
   [{:keys [id]}]
   (if (nil? id)
     {}
     {:id (str "shows-row-" id)
-   :on-mouse-clicked row-clicked
-   :context-menu {:fx/type :context-menu
-                  :items [{:fx/type :menu-item :text "Play"
-                           :on-action {:event/type :shows/play :from-row id}}
-                          {:fx/type :menu-item :text "Open in Editor"
-                           :on-action {:event/type :shows/open-editor :from-row id}}
-                          {:fx/type :separator-menu-item}
-                          {:fx/type :menu-item :text "Sync: Off"
-                           :on-action {:event/type :shows/set-sync :from-row id :sync nil}}
-                          {:fx/type :menu-item :text "Sync: Timecode"
-                           :on-action {:event/type :shows/set-sync :from-row id :sync :mtc}}
-                          {:fx/type :menu-item :text "Sync: CDJ"
-                           :on-action {:event/type :shows/set-sync :from-row id :sync :djlink}}
-                          {:fx/type :separator-menu-item}
-                          {:fx/type :menu-item :text "Duplicate"
-                           :on-action {:event/type :shows/duplicate :from-row id}}
-                          {:fx/type :menu-item :text "Delete…"
-                           :on-action {:event/type :shows/request-delete :from-row id}}]}}))
+     :on-mouse-clicked row-clicked
+     :context-menu {:fx/type row-menu :show-id id}}))
 
 (def ^:private claimed-keys
   #{:space :enter :delete :back_space :f2 :up :down})
