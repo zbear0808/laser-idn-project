@@ -126,9 +126,10 @@
 
 (defn- handle-timing-align-to-link-beat
   [{:keys [state offset]}]
-  (if (and (number? offset) (link/aligning? state))
-    {:state (request state :shift {:offset (double offset)})}
-    {}))
+  (let [offset (cue-timing/finite offset)]
+    (if (and offset (link/aligning? state))
+      {:state (request state :shift {:offset offset})}
+      {})))
 
 (defn- handle-timing-set-phase-offset-target
   [{:keys [state offset]}]

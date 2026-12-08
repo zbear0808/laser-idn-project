@@ -111,7 +111,9 @@
   (is (= 40 (get-in (:state (run base {:event/type :djlink/set-latency :ms 40})) [:config :djlink :latency-ms])))
   (is (= 500 (get-in (:state (run base {:event/type :djlink/set-latency :fx/event 900})) [:config :djlink :latency-ms])))
   (is (= -500 (get-in (:state (run base {:event/type :djlink/set-latency :ms -900.0})) [:config :djlink :latency-ms])))
-  (is (= {} (run base {:event/type :djlink/set-latency :ms "x"}))))
+  (is (= {} (run base {:event/type :djlink/set-latency :ms "x"})))
+  (doseq [bad [##NaN ##Inf ##-Inf]]
+    (is (= {} (run base {:event/type :djlink/set-latency :ms bad})) (pr-str bad))))
 
 (deftest sync-follows-the-switch-test
   (testing "off and nothing runs: nothing"

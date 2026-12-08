@@ -232,8 +232,8 @@
 
           (str/starts-with? line phase-answer)
           (let [{at :when phase :phase} (edn/read-string (subs line (count phase-answer)))]
-            (if (and (number? at) (== (long at) (long time-us)) (number? phase))
-              (double phase)
+            (if (and (number? at) (== (long at) (long time-us)))
+              (cue-timing/finite phase)
               (recur)))
 
           (str/starts-with? line "bad-")

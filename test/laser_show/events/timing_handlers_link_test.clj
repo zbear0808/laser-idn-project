@@ -168,7 +168,9 @@
                            ["Align beats with Link off" (assoc-in aligning [:backend :link :beat-sync?] false)]
                            ["Carabiner not connected" (assoc-in aligning [:backend :link :carabiner-connected?] false)]]]
         (is (= {} (align state)) why)))
-    (is (= {} (timing/handle {:state aligning :event/type :timing/align-to-link-beat})) "no offset: nothing")))
+    (is (= {} (timing/handle {:state aligning :event/type :timing/align-to-link-beat})) "no offset: nothing")
+    (doseq [bad [##NaN ##Inf "0.3"]]
+      (is (= {} (timing/handle {:state aligning :event/type :timing/align-to-link-beat :offset bad})) (pr-str bad)))))
 
 (defn- handle [state event] (:state (timing/handle (assoc event :state state))))
 
