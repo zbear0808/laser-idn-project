@@ -31,6 +31,7 @@
    with no error of the run before it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
@@ -264,16 +265,14 @@
 
 (defn- default-duration-us
   ^long [engine frame]
-  (let [n (count frame)]
-    (if (zero? n)
-      (stream/frame-duration-us (:fps engine))
-      (stream/scan-duration-us n (:scan-rate engine)))))
+  (stream/frame-scan-duration-us (count frame) (:scan-rate engine) (:fps engine)))
 
 (defn- transfers? [x]
   (and (integer? x) (not (neg? x))))
 
 (defn- duration? [x]
-  (and (number? x) (Double/isFinite (double x)) (not (neg? x))))
+  (when-let [d (cue-timing/finite x)]
+    (not (neg? d))))
 
 (defn- frame-result
   [engine frame result]

@@ -535,3 +535,12 @@
   (-> (Math/round (/ (* 1e6 (dec samples)) scan-rate))
       (max 1)
       (min 0xFFFFFF)))
+
+(defn frame-scan-duration-us
+  "How long a frame of n points lasts, in µs: one frame interval at fps
+   (frame-duration-us) when n is 0, else scan-duration-us of n at
+   scan-rate."
+  ^long [^long n scan-rate fps]
+  (if (zero? n)
+    (frame-duration-us fps)
+    (scan-duration-us n scan-rate)))

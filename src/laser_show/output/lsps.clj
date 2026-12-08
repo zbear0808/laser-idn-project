@@ -163,9 +163,7 @@
   (let [^ReentrantLock lock (:lock session)
         ^ByteBuffer buf (:buffer session)
         total (min (count frame) MAX_POINTS)
-        duration-us (if (zero? total)
-                      (stream/frame-duration-us (:fps session))
-                      (stream/scan-duration-us total (:scan-rate session)))
+        duration-us (stream/frame-scan-duration-us total (:scan-rate session) (:fps session))
         per-packet (long (:points-per-packet session))
         frame-no (next-frame! session)]
     (.lock lock)
