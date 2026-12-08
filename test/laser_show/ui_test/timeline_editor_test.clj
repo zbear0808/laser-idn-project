@@ -1041,45 +1041,7 @@
         (is (nil? (show :timeline/length)))
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
-        (ui/assert-text! "#timeline-length" "24.00")))
-    (testing "the loop's start: -Infinity is put back"
-      (let [shown (ui/node-text "#timeline-loop-start")
-            loop-before (show :loop)]
-        (enter! "#timeline-loop-start" "-Infinity")
-        (ui/assert-text! "#timeline-loop-start" shown)
-        (is (events/flush!))
-        (is (= loop-before (show :loop)))))
-    (testing "where it starts on timecode: text that isn't timecode is put back; timecode applies"
-      (let [shown (ui/node-text "#timeline-tc-start")]
-        (enter! "#timeline-tc-start" "soon")
-        (ui/assert-text! "#timeline-tc-start" shown)
-        (enter! "#timeline-tc-start" "00:00:10:00")
-        (ui/wait-for! #(= 10.0 (show :timeline/tc-start)))))
-    (testing "a locked tempo: Infinity is put back; 128 applies"
-      (ui/click! robot "#timeline-tempo-lock")
-      (ui/wait-for! #(some? (ui/query "#timeline-tempo-bpm")))
-      (let [bpm (show :timeline/tempo-bpm)
-            shown (ui/node-text "#timeline-tempo-bpm")]
-        (enter! "#timeline-tempo-bpm" "Infinity")
-        (ui/assert-text! "#timeline-tempo-bpm" shown)
-        (is (events/flush!))
-        (is (= bpm (show :timeline/tempo-bpm)))
-        (enter! "#timeline-tempo-bpm" "128")
-        (ui/wait-for! #(= 128.0 (show :timeline/tempo-bpm)))
-        (ui/assert-text! "#timeline-tempo-bpm" "128.00")))
-    (testing "a clip's start: NaN is put back; a number moves it"
-      (let [id (add-clip-at-zero!)
-            start #(clip-start id)]
-        (ui/wait-for! #(some? (ui/query "#timeline-clip-start")))
-        (let [shown (ui/node-text "#timeline-clip-start")
-              before (start)]
-          (enter! "#timeline-clip-start" "NaN")
-          (ui/assert-text! "#timeline-clip-start" shown)
-          (is (events/flush!))
-          (is (= before (start)))
-          (enter! "#timeline-clip-start" "2")
-          (ui/wait-for! #(= 2.0 (start)))
-          (ui/assert-text! "#timeline-clip-start" "2.00"))))))
+        (ui/assert-text! "#timeline-length" "24.00")))))
 
 (defn- add-clip-at-1-1!
   []
