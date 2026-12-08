@@ -646,7 +646,7 @@
        (for [[role {:keys [cell run]}] (vr after :voices)
              :when (and run (not (contains? ours run)) (not (may-play? after vibe cell)))]
          (bad "inv 1: " type " started " cell " for " role ", which " (:id vibe) " may not play")))
-     (for [[[_ role :as k] bag1] (vr after :bags)
+     (for [[k bag1] (vr after :bags)
            :when (not= bag1 (vr before :bags k))
            :let [run (get-in after [:playback :active-cues (:last bag1) :run])]
            :when (not (and run (not (contains? ours run)) (some #(= run (:run %)) (vals (vr after :voices)))))]

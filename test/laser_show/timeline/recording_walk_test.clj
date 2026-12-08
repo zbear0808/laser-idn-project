@@ -137,7 +137,7 @@
 (defn- check-doc
   [state]
   (or
-   (first (for [[sid show] (get-in state [:chains :shows])
+   (first (for [show (vals (get-in state [:chains :shows]))
                 :let [takes (into {} (for [t (rest (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)}))
                                             k (:takes t)] [[(:id t) (:id k)] k]))]
                 i (:items show)
