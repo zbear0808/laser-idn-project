@@ -19,6 +19,7 @@
    modulator toggle to enable animation without switching to numeric mode."
   (:require [cljfx.api :as fx]
             [laser-show.animation.effects.curves :as curves]
+            [laser-show.animation.effects.shape :as shape]
             [laser-show.subs :as subs]
             [laser-show.views.components.zone-chips :as zone-chips]
             [laser-show.events.core :as events]
@@ -96,15 +97,15 @@
    - :hint-text - (optional) Hint text shown above canvas"
   [{:keys [current-params param-specs event-template reset-event fx-key hint-text]}]
   {:pre [(some? event-template)]}
-  (let [corner #(param-controls/static-value {:default %2} (get current-params %1))
-        tl-x (corner :tl-x -1.0)
-        tl-y (corner :tl-y 1.0)
-        tr-x (corner :tr-x 1.0)
-        tr-y (corner :tr-y 1.0)
-        bl-x (corner :bl-x -1.0)
-        bl-y (corner :bl-y -1.0)
-        br-x (corner :br-x 1.0)
-        br-y (corner :br-y -1.0)
+  (let [corner #(param-controls/static-value {:default (shape/corner-pin-identity %)} (get current-params %))
+        tl-x (corner :tl-x)
+        tl-y (corner :tl-y)
+        tr-x (corner :tr-x)
+        tr-y (corner :tr-y)
+        bl-x (corner :bl-x)
+        bl-y (corner :bl-y)
+        br-x (corner :br-x)
+        br-y (corner :br-y)
 
         {:keys [x-min x-max y-min y-max]}
         (if param-specs
@@ -242,13 +243,16 @@
   
   Props:
   - :current-params - Current parameter values {:x-scale :y-scale :uniform? ...}
+  - :param-specs - The scale effect's parameters: a stored scale that
+    isn't a finite number shows its :default
   - :event-template - Base event map for on-scale-change
   - :reset-event - Event to dispatch on right-click reset
   - :fx-key - Unique key for canvas"
-  [{:keys [current-params event-template reset-event fx-key]}]
+  [{:keys [current-params param-specs event-template reset-event fx-key]}]
   {:pre [(some? event-template) (some? reset-event)]}
-  (let [x-scale (param-controls/static-value {:default 1.0} (:x-scale current-params))
-        y-scale (param-controls/static-value {:default 1.0} (:y-scale current-params))
+  (let [spec (fn [k] (u/seek #(= k (:key %)) param-specs))
+        x-scale (param-controls/static-value (spec :x-scale) (:x-scale current-params))
+        y-scale (param-controls/static-value (spec :y-scale) (:y-scale current-params))
         uniform? (get current-params :uniform? false)
         on-uniform-change-event (assoc event-template :param-key :uniform?)]
 

@@ -16,6 +16,7 @@
             [laser-show.subs :as subs]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
@@ -416,10 +417,7 @@
                    :event-template (assoc address :event/type :chain/update-spatial-params)
                    :reset-event (assoc address
                                        :event/type :chain/reset-params
-                                       :defaults-map {:tl-x -1.0 :tl-y 1.0
-                                                      :tr-x 1.0 :tr-y 1.0
-                                                      :bl-x -1.0 :bl-y -1.0
-                                                      :br-x 1.0 :br-y -1.0})
+                                       :defaults-map shape/corner-pin-identity)
                    :fx-key [:projector projector-id effect-path]
                    :hint-text "Drag corners to adjust output geometry"}
                   

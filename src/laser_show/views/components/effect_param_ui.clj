@@ -171,6 +171,7 @@
                       :scale-2d {:fx/type custom-renderers/scale-visual-editor
                                  :fx/key canvas-fx-key
                                  :current-params current-params
+                                 :param-specs (:parameters effect-def)
                                  :event-template (assoc address :event/type :chain/update-scale-params)
                                  :reset-event (assoc address :event/type :chain/reset-params)
                                  :fx-key canvas-fx-key}

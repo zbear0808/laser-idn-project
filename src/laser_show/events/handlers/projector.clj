@@ -32,6 +32,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.idn.stream :as stream]
             [laser-show.animation.effects.curves :as curves]
+            [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
@@ -54,10 +55,7 @@
    {:effect-id :corner-pin
     :id (random-uuid)
     :enabled? true
-    :params {:tl-x -1.0 :tl-y 1.0
-             :tr-x 1.0 :tr-y 1.0
-             :bl-x -1.0 :bl-y -1.0
-             :br-x 1.0 :br-y -1.0}}])
+    :params shape/corner-pin-identity}])
 
 (defn- make-projector-config
   [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?

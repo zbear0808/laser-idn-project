@@ -229,6 +229,14 @@
                       (* u v tr-y))]
           (t/update-point-xy pt new-x new-y clamp?))))))
 
+(def corner-pin-identity
+  "The corner pin's corners when it moves nothing: each at its corner of
+   -1..1, the defaults of its parameters."
+  {:tl-x -1.0 :tl-y 1.0
+   :tr-x 1.0 :tr-y 1.0
+   :bl-x -1.0 :bl-y -1.0
+   :br-x 1.0 :br-y -1.0})
+
 (effects/register-effect!
  {:id :corner-pin
   :transforms-xy? true
@@ -238,49 +246,49 @@
   :parameters [{:key :tl-x
                 :label "Top-Left X"
                 :type :float
-                :default -1.0
+                :default (:tl-x corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :tl-y
                 :label "Top-Left Y"
                 :type :float
-                :default 1.0
+                :default (:tl-y corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :tr-x
                 :label "Top-Right X"
                 :type :float
-                :default 1.0
+                :default (:tr-x corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :tr-y
                 :label "Top-Right Y"
                 :type :float
-                :default 1.0
+                :default (:tr-y corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :bl-x
                 :label "Bottom-Left X"
                 :type :float
-                :default -1.0
+                :default (:bl-x corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :bl-y
                 :label "Bottom-Left Y"
                 :type :float
-                :default -1.0
+                :default (:bl-y corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :br-x
                 :label "Bottom-Right X"
                 :type :float
-                :default 1.0
+                :default (:br-x corner-pin-identity)
                 :min -2.0
                 :max 2.0}
                {:key :br-y
                 :label "Bottom-Right Y"
                 :type :float
-                :default -1.0
+                :default (:br-y corner-pin-identity)
                 :min -2.0
                 :max 2.0}]
   :ui-hints {:renderer :corner-pin-2d
