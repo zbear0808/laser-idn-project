@@ -10,6 +10,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.safety :as safety]
+            [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
@@ -804,6 +805,29 @@
     (testing "the calibration brightness and BLACKOUT as set"
       (is (= [0.4 true] ((juxt :brightness :blackout?)
                          (me/engine-inputs {:projector-ui {:calibration-brightness 0.4} :vibe-runtime {:blackout? :yes}} 5)))))))
+
+(deftest calibration-brightness-reads-the-same-for-bad-values-test
+  (let [brightness (fn [b] (:brightness (me/engine-inputs {:projector-ui {:calibration-brightness b}} 5)))]
+    (testing "a value that isn't a finite number is nil: the pattern fails dark"
+      (doseq [b [##NaN ##Inf ##-Inf "0.3" nil :bright]]
+        (is (nil? (brightness b)) (pr-str b))))
+    (testing "a finite number of any type is clamped, as a double"
+      (doseq [[b want] [[0.3 0.3] [1 0.5] [1/10 0.1] [0 0.05] [-2.0 0.05] [1e300 0.5]]]
+        (is (= want (brightness b)) (pr-str b))
+        (is (instance? Double (brightness b)) (pr-str b))))
+    (testing "none stored: the domain's default"
+      (is (= (test-pattern/clamp-brightness (:calibration-brightness domains/projector-ui-initial))
+             (:brightness (me/engine-inputs {} 5))
+             (:brightness (me/engine-inputs {:projector-ui {}} 5)))))))
+
+(deftest a-test-pattern-without-a-brightness-is-dark-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projector-ui :calibrating-projector-id] :p)))
+  (let [snap (snapshot [] :playing? false)]
+    (is (seq (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
+    (is (zero? (count (#'me/projector-frame :p (update snap :engine-inputs dissoc :brightness))))
+        "inputs with no brightness: dark, never a brightness of its own")))
 
 (def ^:private line-to-08
   [[0.0 0.0 0.0 0.0 0.0] [0.8 0.0 1.0 1.0 1.0]])
