@@ -10,6 +10,7 @@
             [idn-mock.wire :as wire]
             [laser-show.common.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config])
   (:import [java.util Random]))
 
@@ -130,9 +131,6 @@
               (close! session))))
         (dac/wait-for! #(= 4 (count @(:received fake))) 2000)
         (is (= [[0x40 65535] [0x40 0] [0x40 1] [0x44 2]]
-               (mapv (fn [{:keys [^bytes bytes]}]
-                       [(bit-and (aget bytes 0) 0xFF)
-                        (bit-or (bit-shift-left (bit-and (aget bytes 2) 0xFF) 8) (bit-and (aget bytes 3) 0xFF))])
-                     @(:received fake))))
+               (mapv (comp (juxt :command :sequence) hello/parse-packet-header :bytes) @(:received fake))))
         (finally
           (dac/stop! fake))))))
