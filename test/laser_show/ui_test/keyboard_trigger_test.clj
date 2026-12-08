@@ -263,9 +263,7 @@
     (is (empty? @*key-edges*) "Space remained a menu shortcut")))
 
 (deftest bound-key-works-in-the-timeline-window-test
-  (events/write-state! assoc-in [:triggers :definitions :hold-square]
-                       {:match {:source :keyboard :id :h} :behavior :momentary
-                        :action {:type :trigger-cue :target [1 0]}})
+  (bind! :h {:type :trigger-cue :behavior :momentary :target [1 0]})
   (show-editor/new-show-from-cue! 0 0)
   (let [robot (ui/focus! (ui/robot) "#timeline-canvas")]
     (while-held! robot KeyCode/H
