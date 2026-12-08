@@ -67,6 +67,7 @@
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
@@ -410,7 +411,7 @@
                   wall (long (:wall-ms w))
                   {:keys [runtime reports]} (show-time/step (:rt w) state nil (:show-ms w))
                   stuck (watchdog/due state wall (show-time/pulse-view runtime))
-                  report (rotation/due state wall (double (or (get-in state [:timing :bpm]) 120.0)))
+                  report (rotation/due state wall (ex/bpm state))
                   [vibe-sent vibe-reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (vec stuck) report (conj report))
                                                                   (:show-ms w))]
               (reduce c-handle (assoc w :rt (assoc runtime :vibe-sent vibe-sent)) (concat reports vibe-reports))))

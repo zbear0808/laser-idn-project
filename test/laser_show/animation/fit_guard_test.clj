@@ -183,8 +183,8 @@
         (is (= 3000 (count out)))
         (is (close? 50.0 (:dim-pct fit)))))))
 
-(defn- record [guard-fps & {:keys [dark? min-fps] :or {min-fps 20}}]
-  (cond-> {:points-in 1500 :points 1500 :budget 1250 :min-fps min-fps :scan-rate 25000
+(defn- record [guard-fps & {:keys [dark?]}]
+  (cond-> {:points-in 1500 :points 1500 :budget 1250 :min-fps 20 :scan-rate 25000
            :est-fps guard-fps :guard-fps guard-fps :reduced-pct 0.0 :dim-pct 0.0}
     dark? (assoc :dark? true)))
 

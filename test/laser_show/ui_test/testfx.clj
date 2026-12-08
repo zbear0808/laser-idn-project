@@ -573,12 +573,14 @@
                                       0.0 0.0 0.0 0.0 mode node nil nil)))
   (sync-fx!))
 
+(def ^:private drag-steps 4)
+
 (defn drag-by!
   "Press the primary button at (x, y) inside the node found by selector
    (node-local coordinates from its top-left), move by dx/dy in steps, and
    release. With :hold? true, returns before releasing (call release!)."
   ([robot-instance selector x y dx dy] (drag-by! robot-instance selector x y dx dy nil))
-  ([^FxRobot robot-instance ^String selector x y dx dy {:keys [hold? steps] :or {steps 4}}]
+  ([^FxRobot robot-instance ^String selector x y dx dy {:keys [hold? steps] :or {steps drag-steps}}]
    (wait-for! #(some? (query selector)))
    (let [^Node node (query selector)]
      (.moveTo robot-instance node Pos/TOP_LEFT (Point2D. (double x) (double y)) Motion/DIRECT)
@@ -600,7 +602,7 @@
    robot's drag events don't carry the button, so the events after that,
    the release too, go to the nodes under the mouse. A small handle, such as
    a split pane's divider, needs this instead."
-  [^Node node dx dy & {:keys [hold? steps] :or {steps 4}}]
+  [^Node node dx dy & {:keys [hold? steps] :or {steps drag-steps}}]
   (let [[x0 y0] (run-on-fx-thread! #(let [b (.localToScene node (.getBoundsInLocal node))]
                                       [(/ (+ (.getMinX b) (.getMaxX b)) 2)
                                        (/ (+ (.getMinY b) (.getMaxY b)) 2)]))

@@ -1,6 +1,7 @@
 (ns laser-show.views.tabs.zones-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.targets :as targets]
+            [laser-show.state.domains :as domains]
             [laser-show.views.tabs.zones :as zones-tab]))
 
 (def ^:private names
@@ -12,7 +13,7 @@
   (is (= "Used by 3 cues" (zones-tab/cue-usage-text 3))))
 
 (deftest group-explanation-test
-  (let [explain (fn [group & {:keys [n middle middle-name] :or {n 3 middle :split middle-name "Laser C"}}]
+  (let [explain (fn [group & {:keys [n middle middle-name] :or {n 3 middle (get-in (domains/build-initial-state) [:rig :middle]) middle-name "Laser C"}}]
                   (zones-tab/group-explanation group {:n n :middle middle :split-width 0.75} middle-name))
         left {:id :auto/left :kind :auto :name "Left"}
         right {:id :auto/right :kind :auto :name "Right"}]
