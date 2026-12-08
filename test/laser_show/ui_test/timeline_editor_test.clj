@@ -150,6 +150,9 @@
       (ui/wait-for! #(< (slider-value) before))
       (is (< (slider-value) before)))))
 
+(defn- undo-count []
+  (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
 (deftest timeline-snap-toggle-flips-both-ways
   (let [robot (ui/robot)
         snap-path [:ui :timeline-prefs :snap :enabled?]
@@ -160,7 +163,16 @@
     (ui/wait-for! #(not (snap-on?)))
     (ui/click! robot "#timeline-snap-toggle")
     (ui/wait-for! snap-on?)
-    (is (snap-on?))))
+    (is (snap-on?))
+    (testing "the grid's combo sets the value, and shows it by name"
+      (let [steps (undo-count)]
+        (ui/select! robot "#timeline-snap-value" "0.5")
+        (ui/wait-for! #(= 0.5 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
+        (ui/wait-for! #(= "1/8" (ui/on-fx-thread
+                                 (fn [] (.getText (.getButtonCell ^javafx.scene.control.ComboBox
+                                                                  (ui/query "#timeline-snap-value")))))))
+        (is (snap-on?) "the magnet stays on")
+        (is (= steps (undo-count)) "a preference: no undo step")))))
 
 (deftest timeline-open-does-not-convert-twice
   (open-timeline!)
@@ -217,9 +229,6 @@
     (ui/drag-by! robot "#timeline-canvas" 100 (+ 36 27 18) 0 0)
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:history :transaction])))
     (is (nil? (get-in (state/get-raw-state) [:history :transaction])))))
-
-(defn- undo-count []
-  (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn- clip-start [id]
   (some #(when (= id (:id %)) (:timeline/start %))
@@ -500,9 +509,12 @@
         (click-bank-button! robot "Scale")
         (ui/wait-for! #(= [:scale] (mapv :effect-id (clip-fx clip-id))))
         (ui/wait-for! #(= "Scale" (ui/node-text "#timeline-device-name-0"))))
-      (testing "the card's switch turns it off"
-        (ui/click! robot "#timeline-device-enabled-0")
-        (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id))))))
+      (testing "the card's switch turns it off, in one undo step"
+        (let [steps (undo-count)]
+          (ui/click! robot "#timeline-device-enabled-0")
+          (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id)))))
+          (is (events/flush!))
+          (is (= (inc steps) (undo-count)))))
       (testing "and its x removes it"
         (ui/click! robot "#timeline-device-remove-0")
         (ui/wait-for! #(empty? (clip-fx clip-id)))))
