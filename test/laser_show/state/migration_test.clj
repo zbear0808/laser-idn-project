@@ -415,3 +415,15 @@
       (is (identical? (:effect-chains (:chains plain))
                       (:effect-chains (:chains (migration/keyframe-defaults plain))))
           "a chain with no animation comes back identical"))))
+
+(deftest vibe-role-defaults-fill-what-is-missing-test
+  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [[0 0]] :mode :sustain}
+                                              :accent {:cells [] :beats 4.0}}
+                                          :w {:id :w :hit {:cells [] :mode :gate :beats 3.0}
+                                              :accent {:cells [] :mode :decay :beats 2.0}}}}}}
+        filled (migration/vibe-role-defaults state)]
+    (is (= {:cells [[0 0]] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
+    (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
+    (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
+        "a vibe that misses nothing is left as it is")
+    (is (identical? filled (migration/vibe-role-defaults filled)) "safe to run twice")))
