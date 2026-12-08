@@ -203,12 +203,12 @@ The integrator, once on the merged tree: CI on the branch (unit, UI, dev mode); 
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 |---|---|---|---|---|
 | homes | `repo-deslop/homes` | `state/domains.clj`, `state/migration.clj`, the NEW defs and helpers of § 4, and their cross-area call sites | § 8 phase 1 | runs alongside alias-drift/sweep; merges master after the sweep lands and reruns its script; lands on master before any lane starts |
-| views | `repo-deslop/views` | `views/` except `visual_editors/timeline*`, `css/`, `subs.clj` | `01-views.md` § 5 | homes |
-| anim | `repo-deslop/anim` | `animation/` (not `safety.clj`, not `test_pattern.clj`'s brightness), `routing/` | `02-…` § 5 | homes |
-| events | `repo-deslop/events` | `events/` (not `safety_guard.clj`), `state/` but domains and migration, `input/`, `common/`, `profiling/`, `app.clj`, `dev/` | `03-…` § 5 | homes |
-| timeline | `repo-deslop/timeline` | `timeline/`, `vibes/`, `triggers/`, `djlink/`, `rekordbox/`, `views/components/visual_editors/timeline*` | `04-…` § 5 | homes |
-| output | `repo-deslop/output` | `backend/` (not the safety fns), `output/`, `idn/` (not `frame_rules.clj`), `services/` | `05-…` § 5 | homes |
-| tests | `repo-deslop/tests` | `test/laser_show/ui_test/{testfx,fixtures,show_lock}.clj`, `test_support/`, and the callers in `06-…` § 5 (not `safety_editor_test.clj`) | `06-…` § 5 | homes |
+| views | `repo-deslop/views` | `views/` except `visual_editors/timeline*`, `css/`, `subs.clj` | `01-views.md` § 5 | homes and alias-drift/sweep, both on master |
+| anim | `repo-deslop/anim` | `animation/` (not `safety.clj`, not `test_pattern.clj`'s brightness), `routing/` | `02-…` § 5 | homes and alias-drift/sweep, both on master |
+| events | `repo-deslop/events` | `events/` (not `safety_guard.clj`), `state/` but domains and migration, `input/`, `common/`, `profiling/`, `app.clj`, `dev/` | `03-…` § 5 | homes and alias-drift/sweep, both on master |
+| timeline | `repo-deslop/timeline` | `timeline/`, `vibes/`, `triggers/`, `djlink/`, `rekordbox/`, `views/components/visual_editors/timeline*` | `04-…` § 5 | homes and alias-drift/sweep, both on master |
+| output | `repo-deslop/output` | `backend/` (not the safety fns), `output/`, `idn/` (not `frame_rules.clj`), `services/` | `05-…` § 5 | homes and alias-drift/sweep, both on master |
+| tests | `repo-deslop/tests` | `test/laser_show/ui_test/{testfx,fixtures,show_lock}.clj`, `test_support/`, and the callers in `06-…` § 5 (not `safety_editor_test.clj`) | `06-…` § 5 | homes and alias-drift/sweep, both on master |
 | safety | `repo-deslop/safety` | § 4 phase 3's lines | the safety tests of those files | all lanes (D8) |
 
 Each lane edits the tests of its own namespaces. Lane tests edits only the helper callers it lists. A lane that needs a change in another lane's file writes it in its report, and the integrator makes it. The integrator merges the six lanes in any order, then lands everything once (`integrate` skill).
