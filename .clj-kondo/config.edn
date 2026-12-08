@@ -103,8 +103,8 @@
     laser-show.views.harness harness
     laser-show.views.tabs.projectors projectors-tab
     laser-show.views.tabs.zones zones-tab}}
-  ;; The idn/ namespaces keep protocol helpers nothing calls yet (Hello's
-  ;; ping and close, the owner's call on 2026-12-07).
+  ;; The idn/ namespaces define each IDN spec table whole (chunk types,
+  ;; service modes, tags, service types), used or not.
   :clojure-lsp/unused-public-var {:exclude-regex #{"laser-show\\.idn\\..*"}
                                   :exclude-when-defined-by #{laser-show.state.core/defstate}}
   ;; Only the event pipeline writes app state (docs/CLJFX_STATE_MANAGEMENT.md),
@@ -204,7 +204,6 @@
                        clojure.java.io/copy {:level :error :message "Handlers are pure: return a registered effect; a worker dispatches the result"}}}}
   laser-show.state.core {:linters {:discouraged-var {:level :off}}}
   laser-show.events.core {:linters {:discouraged-var {laser-show.state.core/swap-state! {:level :off}
-                                                      laser-show.state.core/reset-state! {:level :off}
                                                       laser-show.state.core/reset-state-vals! {:level :off}
                                                       laser-show.state.core/swap-state-in-epoch! {:level :off}}
                                     ;; :dispatch-later's worker waits out the delay; effects own FX work.
