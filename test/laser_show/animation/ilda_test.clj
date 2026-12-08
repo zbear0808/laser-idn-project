@@ -1,5 +1,6 @@
 (ns laser-show.animation.ilda-test
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.types :as t]
@@ -211,3 +212,20 @@
     (is (= [(/ 100.0 32768.0)]
            (mapv first (ilda/ilda-frame {:file {:sha "abc"} :fps 30.0} {:time-ms 40.0 :effective-beats 0.0}))))
     (is (= [] (ilda/ilda-frame {:file {:sha "abc"} :playback :once :fps 30.0} {:time-ms 100.0 :effective-beats 0.0})))))
+
+(deftest import-texts-test
+  (is (= "GHOST.ild · 916 frames" (ilda/file-text {:sha "a" :name "GHOST.ild" :frames 916})))
+  (is (= "one.ild · 1 frame" (ilda/file-text {:sha "a" :name "one.ild" :frames 1})))
+  (is (= "No file" (ilda/file-text nil)))
+  (is (= "x.ild isn't an ILDA file." (ilda/refusal-text "x.ild" {:reason :not-ilda :frame 0})))
+  (is (= "x.ild isn't a whole ILDA file: it ends inside section 3." (ilda/refusal-text "x.ild" {:reason :truncated :frame 3})))
+  (is (str/includes? (ilda/refusal-text "x.ild" {:reason :format :frame 1 :format 3}) "format 3"))
+  (is (= "x.ild holds no frames." (ilda/refusal-text "x.ild" {:reason :no-frames :frame 0}))))
+
+(deftest files-in-test
+  (let [file {:sha "abc" :name "GHOST.ild" :frames 916}
+        clip {:type :preset :preset-id :ilda :params {:file file}}]
+    (is (= {"abc" file}
+           (ilda/files-in {:cues {[0 0] {:items [{:type :group :items [clip]}]}}
+                           :shows {:s {:items [clip (assoc-in clip [:params :file] nil)
+                                               {:type :preset :preset-id :circle :params {:file file}}]}}})))))

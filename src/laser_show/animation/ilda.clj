@@ -250,3 +250,37 @@
         (frame sha i)
         [])
       [])))
+
+(defn refusal-text
+  "What the import says about a file index refused, from file-name and the
+   ex-data index threw."
+  [file-name {:keys [reason frame format]}]
+  (case reason
+    :not-ilda (if (zero? (long frame))
+                (str file-name " isn't an ILDA file.")
+                (str file-name " isn't a whole ILDA file: section " frame " doesn't start as ILDA sections do."))
+    :format (str file-name " uses ILDA format " format ", which isn't one this app reads (0, 1, 2, 4 and 5).")
+    :truncated (str file-name " isn't a whole ILDA file: it ends inside section " frame ".")
+    :no-frames (str file-name " holds no frames.")
+    (str file-name " couldn't be read as an ILDA file.")))
+
+(defn file-text
+  "An imported file as its clip's File control says it: \"GHOST.ild · 916
+   frames\", or \"No file\" when file ({:sha :name :frames}) isn't one."
+  [file]
+  (if (string? (:sha file))
+    (let [n (:frames file)]
+      (str (:name file) " · " n (if (= 1 n) " frame" " frames")))
+    "No file"))
+
+(defn files-in
+  "{sha file} of every ILDA file data names: the :file ({:sha :name
+   :frames}) of each :ilda preset anywhere in it (a state, a show, a
+   project-files map, a chain)."
+  [data]
+  (into {}
+        (comp (filter #(and (map? %) (= :ilda (:preset-id %))))
+              (keep (fn [item]
+                      (let [file (get-in item [:params :file])]
+                        (when (string? (:sha file)) [(:sha file) file])))))
+        (tree-seq coll? seq data)))

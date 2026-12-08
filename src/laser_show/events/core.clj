@@ -111,6 +111,8 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording :as recording])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
@@ -655,6 +657,35 @@
                      {:error (read-error-sentence source t)}))]
       (dispatch (merge on-result {:request-id request-id :playlist-id playlist-id} result)))))
 
+(def ^:private ilda-max-bytes (* 64 1024 1024))
+
+(defn- read-ilda-file
+  [^String path]
+  (let [file (File. path)
+        file-name (.getName file)]
+    (if (> (.length file) (long ilda-max-bytes))
+      {:error (str file-name " is larger than 64 MB, more than an ILDA file this app reads.")}
+      (let [data (Files/readAllBytes (.toPath file))]
+        (try
+          (let [index (ilda/index data)
+                sha (ilda-store/sha-256 data)]
+            (ilda-store/put! sha file-name data index)
+            {:file {:sha sha :name file-name :frames (count (:frames index))}
+             :projector (:projector (first (:frames index)))
+             :skipped-projectors (:skipped-projectors index)})
+          (catch clojure.lang.ExceptionInfo e
+            {:error (ilda/refusal-text file-name (ex-data e))}))))))
+
+(defn- effect-ilda-read
+  [{:keys [path on-result]} dispatch]
+  (future
+    (let [result (try
+                   (read-ilda-file path)
+                   (catch Throwable t
+                     (log/warn t "Couldn't read the ILDA file at" path)
+                     {:error (str "Couldn't read " (.getName (File. ^String path)) ": " (u/error-text t) ".")}))]
+      (dispatch (merge on-result result)))))
+
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
   (output-runtime/submit-sync! projectors dispatch))
@@ -883,6 +914,9 @@
    - :rekordbox/read - read a rekordbox stick or XML (and a playlist's track
      analysis), then dispatch :on-result with :library or :error (later,
      future)
+   - :ilda/read - read an .ild file (at most 64 MB), index it and put it in
+     the ILDA store, then dispatch :on-result with :file {:sha :name
+     :frames}, :projector and :skipped-projectors, or :error (later, future)
    - :window/set-fullscreen - set fullscreen on the main window (FX thread)
    - :system/exit - end the application through the fn registered with set-exit-fn!
    - :system/open-url - open a URL in the system browser
@@ -927,6 +961,7 @@
     :addons/install effect-addons-install
     :fx/show-file-chooser effect-show-file-chooser
     :rekordbox/read effect-rekordbox-read
+    :ilda/read effect-ilda-read
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url

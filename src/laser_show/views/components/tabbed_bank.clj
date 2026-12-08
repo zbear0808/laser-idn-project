@@ -32,15 +32,21 @@
 
 (defn- item-button
   [{:keys [item event-template drag-kind]}]
-  (let [item-id (:id item)]
+  (let [{item-id :id own-event :event :keys [params button-id]} item]
     (cond-> {:fx/type :button
              :text (get item :name "Unknown")
              :style-class "bank-item-btn"
-             :on-action (merge event-template {:item-id item-id})}
-      drag-kind
+             :on-action (if (some? own-event)
+                          own-event
+                          (cond-> (merge event-template {:item-id item-id})
+                            (some? params) (assoc :params params)))}
+      (some? button-id)
+      (assoc :id button-id)
+      (and drag-kind (nil? own-event))
       (assoc :on-drag-detected (fn [^MouseEvent e]
                                  (dd/start-drag! (.getSource e) :bank-item
-                                                 {:kind drag-kind :id item-id :category (:category item)}
+                                                 (cond-> {:kind drag-kind :id item-id :category (:category item)}
+                                                   (some? params) (assoc :params params))
                                                  [TransferMode/COPY])
                                  (.consume e))
              :on-drag-done (fn [^DragEvent e]
@@ -64,7 +70,12 @@
    - :items - Direct vector of items to display (ignores tabs/categories)
    - :items-by-category - Map of category-id -> items vector
    
-   Items are maps with an :id and a :name.
+   Items are maps with an :id and a :name, and optionally:
+   - :params - added to the item's event and drag payload (an ILDA file's
+     clip: the preset bank's ILDA tab)
+   - :event - the event a click dispatches instead (no template, no drag)
+   - :button-id - the button's node id
+   - :key - told apart from items with the same :id
    - :item-event-template - Event map base, will have :item-id merged
    - :drag-kind - :preset or :effect: buttons can also be dragged (see item-button)
    
@@ -106,7 +117,7 @@
                            :children (if (seq display-items)
                                        (vec (for [item display-items]
                                               {:fx/type item-button
-                                               :fx/key (:id item)
+                                               :fx/key [(:id item) (:key item)]
                                                :item item
                                                :event-template item-event-template
                                                :drag-kind drag-kind}))
