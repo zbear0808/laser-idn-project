@@ -141,8 +141,8 @@
          :socket socket
          :max-packet-bytes max-packet-bytes
          :points-per-packet (quot (- (long max-packet-bytes) HEADER_BYTES) POINT_BYTES)
-         :scan-rate (long (or (:scan-rate ctx) stream/DEFAULT_SCAN_RATE))
-         :fps (or (:fps ctx) 60)
+         :scan-rate (long (:scan-rate ctx))
+         :fps (:fps ctx)
          :buffer buf
          :packet (DatagramPacket. (.array buf) 0 address (int port))
          :next-sequence (atom 0)
