@@ -33,7 +33,6 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
-| `experiments/` | One-off experiments the app doesn't load |
 
 **Dependency direction** (kondo errors): only views, css, subs and `app` require UI code; views and the pure dirs (animation, routing, timeline, vibes) don't require device namespaces (`idn.driver`, `output.lsps`, `backend.streaming-engine`, `input.midi` …); the pure dirs don't require `state.core`; neither they, nor triggers, djlink, views, css or `subs.clj`, require `events.handlers.*` (a handler calls the domain fn, never the reverse).
 
