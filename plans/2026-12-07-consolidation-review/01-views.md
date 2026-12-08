@@ -1,5 +1,7 @@
 # 01 views: consolidation review (views/, css/)
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-a.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Status:** Review (2026-12-07)   **Read at:** `998732ea` (worktree `consolidation-review/review`, `b55800ee` adds only the brief)
 
 Paths are under `src/laser_show/` unless they start with `test/`. Everything is *Read* unless it says *Ran*.

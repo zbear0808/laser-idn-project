@@ -1,5 +1,7 @@
 # 04 timeline / vibes / input: consolidation review
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-d.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Status:** Review (2026-12-07)   **Read at:** `998732ea` (worktree `consolidation-review/review`, HEAD `b55800ee`, which adds only the brief)
 **Scope:** `src/laser_show/{timeline,vibes,input,triggers,djlink,rekordbox}/**` (12,291 lines, 58 files). Paths below are under `src/laser_show/` unless they start with `test/` or `plans/`.
 

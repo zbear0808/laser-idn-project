@@ -1,5 +1,7 @@
 # 08 · Cross-cutting: helpers copied across directories, code organization, repo weight
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-b.md (F2) and verify-f.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Status:** Review (2026-12-07)   **Last verified against:** `998732ea` (worktree head `b55800ee`, which adds only the brief)
 
 ## 1. Summary
