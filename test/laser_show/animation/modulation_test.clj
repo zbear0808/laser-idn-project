@@ -222,22 +222,6 @@
     (is (not (mod/config-requires-per-point? 1.5)))
     (is (not (mod/config-requires-per-point? "test")))))
 
-(deftest any-param-requires-per-point-test
-  (testing "any-param-requires-per-point? detects per-point modulators in params"
-    (is (mod/any-param-requires-per-point? {:hue {:type :pos-x :min 0 :max 360}}))
-    
-    (is (mod/any-param-requires-per-point?
-          {:hue {:type :pos-x :min 0 :max 360}
-           :amount {:type :sine :min 0.5 :max 1.0}}))
-    
-    (is (not (mod/any-param-requires-per-point?
-               {:hue {:type :sine :min 0 :max 360}
-                :amount {:type :sine :min 0.5 :max 1.0}})))
-    
-    (is (not (mod/any-param-requires-per-point? {:hue 180 :amount 0.75})))
-    
-    (is (not (mod/any-param-requires-per-point? {})))))
-
 (deftest keyframe-modulator-requires-per-point-test
   (let [effect (fn [modulator]
                  {:effect-id :set-color

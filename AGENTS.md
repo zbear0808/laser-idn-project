@@ -29,7 +29,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the input router, learn, the store for continuous values |
 | `djlink/` | CDJ decks as plain data. Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
-| `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
+| `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |

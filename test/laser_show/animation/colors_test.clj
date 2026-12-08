@@ -9,6 +9,16 @@
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.colors :as colors]))
 
+(defn- rgb->hsv [r g b]
+  (let [r (double r) g (double g) b (double b)]
+    [(colors/hsv-hue r g b) (colors/hsv-saturation r g b) (colors/hsv-value r g b)]))
+
+(defn- rgb->oklab [r g b]
+  (colors/let-oklab [[L a b'] [r g b]] [L a b']))
+
+(defn- oklab->oklch [L a b]
+  (colors/let-oklch [[C h] [a b]] [L C h]))
+
 (deftest test-hsv-to-normalized
   (testing "HSV to normalized RGB conversion"
     (let [[r g b] (colors/hsv->normalized 0 1.0 1.0)]
@@ -34,15 +44,15 @@
 
 (deftest test-normalized-to-hsv
   (testing "Normalized RGB to HSV conversion"
-    (let [[h s v] (colors/normalized->hsv 1.0 0.0 0.0)]
+    (let [[h s v] (rgb->hsv 1.0 0.0 0.0)]
       (is (or (< h 1) (> h 359)) "Hue should be ~0")
       (is (> s 0.99) "Saturation should be ~1.0")
       (is (> v 0.99) "Value should be ~1.0"))
-    (let [[h s v] (colors/normalized->hsv 0.0 1.0 0.0)]
+    (let [[h s v] (rgb->hsv 0.0 1.0 0.0)]
       (is (and (> h 119) (< h 121)) "Hue should be ~120")
       (is (> s 0.99) "Saturation should be ~1.0")
       (is (> v 0.99) "Value should be ~1.0"))
-    (let [[h s v] (colors/normalized->hsv 0.0 0.0 1.0)]
+    (let [[h s v] (rgb->hsv 0.0 0.0 1.0)]
       (is (and (> h 239) (< h 241)) "Hue should be ~240")
       (is (> s 0.99) "Saturation should be ~1.0")
       (is (> v 0.99) "Value should be ~1.0"))))
@@ -53,7 +63,7 @@
             s [0.0 0.5 1.0]
             v [0.0 0.5 1.0]]
       (let [[r g b] (colors/hsv->normalized h s v)
-            [h2 s2 v2] (colors/normalized->hsv r g b)]
+            [h2 s2 v2] (rgb->hsv r g b)]
         (when (and (> v 0.01) (> s 0.01))
           (is (< (Math/abs (- (mod h 360) (mod h2 360))) 1.0)
               (str "Hue should roundtrip: " h " vs " h2)))
@@ -68,7 +78,7 @@
     (doseq [r [0.0 0.5 1.0]
             g [0.0 0.5 1.0]
             b [0.0 0.5 1.0]]
-      (let [[L a b_] (colors/rgb->oklab r g b)
+      (let [[L a b_] (rgb->oklab r g b)
             [r2 g2 b2] (colors/oklab->rgb L a b_)]
         (is (< (Math/abs (- (double r) (double r2))) 0.001) (str "Red roundtrip: " r " vs " r2))
         (is (< (Math/abs (- (double g) (double g2))) 0.001) (str "Green roundtrip: " g " vs " g2))
@@ -79,7 +89,7 @@
     (doseq [L [0.0 0.5 1.0]
             a [-0.1 0.0 0.1]
             b [-0.1 0.0 0.1]]
-      (let [[L2 C h] (colors/oklab->oklch L a b)
+      (let [[L2 C h] (oklab->oklch L a b)
             [L3 a2 b2] (colors/oklch->oklab L2 C h)]
         (is (< (Math/abs (- (double L) (double L3))) 0.001) (str "L roundtrip: " L " vs " L3))
         (is (< (Math/abs (- (double a) (double a2))) 0.001) (str "a roundtrip: " a " vs " a2))
