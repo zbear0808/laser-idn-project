@@ -118,7 +118,8 @@
 (defn assign
   "Timecode starts for the shows rows chose (rows with :choice
    {:show-id k}, k in shows; any other row is left out). opts:
-   {:scheme :hour-per-track|:back-to-back|:none :gap-s 0 :fps 30}.
+   {:scheme :hour-per-track|:back-to-back|:none :gap-s seconds :fps one of
+   tc/frame-rates}, as the import dialog holds them.
    Returns {:assignments {show-key tc-start-seconds}
             :refused [{:index :reason} …]}, refusals in row order."
   [rows shows {:keys [scheme gap-s fps]}]
