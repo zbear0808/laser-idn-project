@@ -451,7 +451,7 @@
                                  (is (= [:file/exit] (mapv :event/type (:queued (dialog)))) "the Exit waits behind New's question"))]
     (events/set-exit-fn! #(swap! exits inc))
     (testing "in its own app, the Exit asks once the question is answered"
-      (state/reset-state! show)
+      (state/swap-state! (constantly show))
       (with-instance
         (fn [app]
           (exit-waits-behind-new! app)
@@ -459,7 +459,7 @@
           (is (handled? app))
           (is (asking? {:event/type :file/exit})))))
     (testing "an app stopped while it answered"
-      (state/reset-state! show)
+      (state/swap-state! (constantly show))
       (let [entered (promise)
             gate (promise)
             handle menu/handle]
@@ -652,7 +652,7 @@
       (testing "a write by another writer between snapshot and reset logs a WARN"
         (log-test/with-log
           (set-bpm-with-a-write-in-between!
-           #(state/assoc-in-state! [:projectors :elsewhere] {:name "written meanwhile"}))
+           #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
           (let [entries (detector-entries)]
             (is (= 1 (count entries)))
             (is (= :warn (:level (first entries))))
@@ -662,7 +662,7 @@
       (testing "the cues and transport are the event flow's alone now: a write to them in between is a WARN"
         (log-test/with-log
           (set-bpm-with-a-write-in-between!
-           #(state/assoc-in-state! [:playback :active-cues [0 0]] {:run (random-uuid)}))
+           #(state/swap-state! assoc-in [:playback :active-cues [0 0]] {:run (random-uuid)}))
           (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))))))
       (testing "nothing in between logs nothing"
         (log-test/with-log
@@ -683,7 +683,7 @@
                               [[:playback :positions] {[0 0] 2.5}]
                               [[:backend :streaming :current-frame] {:points []}]]]
           (log-test/with-log
-            (set-bpm-with-a-write-in-between! #(state/assoc-in-state! path value))
+            (set-bpm-with-a-write-in-between! #(state/swap-state! assoc-in path value))
             (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))) (str path))))))))
 
 (deftest lost-update-detector-is-off-outside-dev-mode-test
@@ -691,7 +691,7 @@
     (fn []
       (log-test/with-log
         (set-bpm-with-a-write-in-between!
-         #(state/assoc-in-state! [:projectors :elsewhere] {:name "written meanwhile"}))
+         #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
         (is (empty? (detector-entries)))))))
 
 (defn- seen-by-handler

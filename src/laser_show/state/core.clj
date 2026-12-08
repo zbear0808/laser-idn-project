@@ -151,18 +151,9 @@
   (check-write!)
   (swap! *context successor #(apply f % args)))
 
-(defn reset-state!
-  "Reset state to a completely new value.
-   Preserves the context wrapper for memoization.
-   
-   Parameters:
-   - new-state: The new state map"
-  [new-state]
-  (check-write!)
-  (swap! *context successor (constantly new-state)))
-
 (defn reset-state-vals!
-  "Like reset-state!, but returns [old-state new-state], with old-state the
+  "Replaces the state with new-state, keeping the context wrapper for
+   memoization, and returns [old-state new-state], with old-state the
    map it replaced: taken from the old root the atomic swap returned, never
    from reading the atom again, which can already hold a later write. The
    dev lost-update check compares it to the event's snapshot by identity."
@@ -192,18 +183,6 @@
           (if (compare-and-set! *context ctx next-ctx)
             [(root-context->snapshot ctx) (root-context->snapshot next-ctx)]
             (recur)))))))
-
-(defn assoc-in-state!
-  "Set a value at a path in state.
-   
-   Parameters:
-   - path: Vector path into state
-   - value: New value
-   
-   Example:
-   (assoc-in-state! [:timing :bpm] 140.0)"
-  [path value]
-  (swap-state! assoc-in path value))
 
 (defn init-state!
   "Initialize the state atom with the given initial state.
@@ -239,7 +218,7 @@
    State writes come from event handlers, which return {:state new-state}
    for the event pipeline to write; tests and the REPL use
    laser-show.events.core/write-state!. The write fns here (swap-state!,
-   assoc-in-state!, ...) are the pipeline's primitives.
+   reset-state-vals!, ...) are the pipeline's primitives.
    
    State reads should use:
    - extractors directly with get-raw-state for backend/services (thread-safe, no memoization)
