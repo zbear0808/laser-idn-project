@@ -85,7 +85,7 @@
    :pulses {:default {}
             :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
-   :resync-rate {:default 4.0
+   :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
 (defstate triggers

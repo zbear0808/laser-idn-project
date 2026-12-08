@@ -37,6 +37,11 @@
    state.domains, so the pure dirs can read it without loading state.core."
   120.0)
 
+(def default-resync-rate
+  "Beats a cue's phase takes to reach ~63% of a correction when none is
+   set: the shared [:playback :resync-rate]'s default."
+  4.0)
+
 (defn finite
   "x as a double when it is a finite number, else nil: how show time reads
    a cue's numbers, which a hand-edited or foreign file can make anything
@@ -115,16 +120,16 @@
    - global-clock: Current global clock state map
    - current-time-ms: Current time in milliseconds
    - bpm: Current BPM
-   - resync-rate: (optional) Beats to reach ~63% of phase correction, defaults to 4.0
+   - resync-rate: (optional) Beats to reach ~63% of phase correction, default-resync-rate without one
    
    Returns: Updated global clock state"
   ([global-clock current-time-ms bpm]
-   (update-global-clock global-clock current-time-ms bpm 4.0))
+   (update-global-clock global-clock current-time-ms bpm default-resync-rate))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target last-frame-time] :as gc}
     current-time-ms bpm resync-rate]
    (let [phase-offset' (double (or phase-offset 0.0))
          target' (double (or phase-offset-target 0.0))
-         resync-rate' (double (or resync-rate 4.0))]
+         resync-rate' (double (or resync-rate default-resync-rate))]
      (if last-frame-time
        (let [delta-ms (- current-time-ms last-frame-time)]
          (if (> delta-ms 1000)
@@ -197,7 +202,7 @@
                            (glide-phase (double (or phase-offset 0.0))
                                         (double (or phase-offset-target 0.0))
                                         delta-beats
-                                        (double (or resync-rate 4.0))))
+                                        (double (or resync-rate default-resync-rate))))
 
                new-accumulated-beats (+ (or accumulated-beats 0.0) delta-beats)
                loop-start (when enabled? (finite start))
