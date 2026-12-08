@@ -8,9 +8,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans
 ## Start here
 
 - **The question.** 208 public vars under `src/` have no caller in `src/` or `dev/` (`dead-vars.tsv`: 95 with no caller at all, 113 called only by tests). Were they unfinished features, features something else replaced, or something else?
-- **How it was answered.** Five read-only reviewers classified every row by area (`10-dead-input.md`, `10-dead-output.md`, `10-dead-state-subs.md`, `10-dead-animation-routing.md`, `10-dead-timeline-views.md`), with `git log -S` for each one's history. A sixth looked for call-graph tools and built a reachability prototype (`11-call-graph-tooling.md`, `callgraph/`). A seventh is classifying 12 event types that handlers accept but nothing sends (`10-dead-events.md`, § 6).
-- **The answer: nothing here is an unfinished feature.** 0 of 208 rows are class A. Every replaced var's replacement has shipped, with its own tests. The one near-miss is `hello/ping-device`, which the UX review's planned **Test** button would start from (§ 1, D-3).
-- **So the plan is to delete, not to finish.** There are about 1,270 src and 545 test lines to delete. About 620 of the src lines are already owned by open tech-debt plans, so this plan adds about **650 src and 400 test lines**. Reachability adds more: the prototype finds **107 more src vars** that are dead only because dead code is all that uses them (§ 1.3).
+- **How it was answered.** Five read-only reviewers classified every row by area (`10-dead-input.md`, `10-dead-output.md`, `10-dead-state-subs.md`, `10-dead-animation-routing.md`, `10-dead-timeline-views.md`), with `git log -S` for each one's history. A sixth looked for call-graph tools and built a reachability prototype (`11-call-graph-tooling.md`, `callgraph/`). A seventh classified 25 event types that handlers accept but nothing sends (`10-dead-events.md`, § 6).
+- **The answer: only one thing is an unfinished feature,** and it isn't one of the 208 vars: the gamepad on/off switch, an event pair the app handles but no control sends (§ 6, D-8). 0 of the 208 rows are class A. Every replaced var's replacement has shipped, with its own tests. The one near-miss is `hello/ping-device`, which the UX review's planned **Test** button would start from (§ 1, D-3).
+- **So the plan is to delete, apart from that one switch.** There are about 1,410 src and 755 test lines to delete, counting the unsent events. About 620 of the src lines are already owned by open tech-debt plans, so this plan adds about **650 src and 400 test lines**. Reachability adds more: the prototype finds **107 more src vars** that are dead only because dead code is all that uses them (§ 1.3).
 - **Next is** the owner’s answers in § 9. Then phase D1 can go as one lane, and D2–D3 run alongside the tech-debt phases that own the rest.
 
 ## 1. What the 208 rows are
@@ -142,9 +142,29 @@ Order inside the lane: input, state/subs, then the rest. Each group is one commi
   - A new macro that defines names needs a kondo hook.
   - Dead `case` branches need a keyword pass (§ 6).
 
-## 6. Events handlers accept but nothing sends
+## 6. Events handlers accept but nothing sends (`10-dead-events.md`)
 
-The prototype's keyword pass found 12 event types that only a handler's `case` names: `:grid/select-cell`, `:grid/open-cell-editor`, `:grid/cell-clicked`, `:input/gamepad-enable`/`-disable`, `:input/osc-enable`/`-disable`, `:projectors/toggle-device-expand`, `:timeline/pause`, `:timeline/set-track-muted`, `:timing/link-enabled`, `:timing/set-phase-offset-target`. `10-dead-events.md` classifies them; its deletions join D1.
+- **How it was checked.** Nothing in src or dev sends any of the 12 the prototype found. The reviewer read every `(keyword …)` call. The saved trigger actions go through one table (`events/handlers/triggers.clj:30-123`), and add-ons can't dispatch. A keyword pass found **13 more**, so 25 in all.
+- **One class A, the only unfinished feature in this review:** `:input/gamepad-enable`/`-disable`. The poller reads the flag and tests use it. Only a Settings control is missing, and UX IN-16 asks for one (D-8).
+- **Superseded (14):**
+  - `:grid/select-cell` and `:grid/cell-clicked` → `:grid/trigger-cell`
+  - `:input/osc-enable`/`-disable` → OSC server start/stop
+  - `:projectors/toggle-device-expand` → the device cards; nothing reads `:expanded-devices`
+  - `:timeline/pause` → `:timeline/toggle-play`
+  - `:timeline/set-track-muted` → `:timeline/apply-op {:op :set-track-muted}`; the M button exists
+  - `:timing/set-phase-offset-target` → `:timing/align-to-link-beat`
+  - `:projectors/toggle-enabled` and `:projectors/set-service-enabled` → `:projectors/set-enabled`
+  - `:history/undo`/`redo` → `:edit/undo`/`redo`
+  - `:shows/set-timecode` → `:shows/set-sync`
+  - `:trigger/tap-tempo` → the trigger action that sends `:timing/tap-tempo`
+- **Dead (8):** `:grid/open-cell-editor`, `:timing/link-enabled`, `:history/clear`, `:history/record-snapshot`, `:shows/set-info`, `:shows/set-bpm`, `:shows/set-tc-start`, `:trigger/fire`.
+- **Test seam (1), kept:** `:projectors/add-manual` (8 test files).
+- **Where they go:**
+  - Rows 2, 6, 9, 15, 16, 19 and 20 of `10-dead-events.md` join D1.
+  - The rest go with tech-debt/10 P0, which already plans 10 of the 12 but deletes the gamepad pair (D-8).
+  - Five rows remove entries from the show lock's blocked list (D-9).
+  - `:timeline/pause` and `:timeline/set-track-muted` wait for the performance-recording branches. Porting tests off `:timeline/pause` runs `transport_walk_test` and `recording_walk_test`.
+- **NEW test:** a test beside `routing_contract_test` that fails when a handled event type is never sent, with an allow-list of test seams (~30 lines). Size: ~140 src / ~210 test.
 
 ## 7. Tests
 
@@ -174,5 +194,7 @@ The prototype's keyword pass found 12 event types that only a handler's `case` n
 - **D-5. Oklab Lerp,** the effect on the unmerged Jules branch that was never ported. (a) ★ Delete the branch; (b) port the effect (~40 lines on today's API).
 - **D-6. The input router's log, switches and counts.** This is the same as `00-overview.md` Q5: (a) ★ delete; (b) keep.
 - **D-7. The call-graph script.** (a) ★ Commit it as D0, lint and comment-check `scripts/`, and point the skills at it; (b) keep it as a plan attachment only.
+- **D-8. The gamepad on/off switch,** the one unfinished feature. The app can turn gamepad input off, but there is no control for it. (a) ★ Finish it: a Gamepad section in Settings like `keyboard_settings.clj:46`, with a TestFX test (S). The "is one connected" status IN-16 also asks for is a separate M; (b) delete the two events, as tech-debt/10 P0 plans.
+- **D-9. The show lock's blocked list.** Five of the unsent events are on it. Removing them changes nothing on stage, since nothing sends them, but the show lock is safety code. (a) ★ Remove them in the same commit as tech-debt/10 P0, before its P1 golden is recorded, with a `Safety-reviewed:` trailer; (b) leave the list as it is.
 
 Reply all ★, or name the ids you'd change.
