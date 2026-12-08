@@ -8,8 +8,7 @@
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.test-support.files :as test-files])
   (:import [java.io File]
-           [java.nio.file Files StandardCopyOption]
-           ))
+           [java.nio.file Files StandardCopyOption]))
 
 (def ^:private pdb-stick "test-resources/rekordbox/usb-pdb")
 (def ^:private demo-1 "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3")

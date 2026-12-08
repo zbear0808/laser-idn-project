@@ -514,7 +514,7 @@
             (let [node (ui/query pad)]
               (is (false? (bar-item-ticked node)))
               (show-lock/attempt! type #(do (ui/right-click-node! robot node)
-                                  (ui/click! robot (str pad "-bar"))))
+                                            (ui/click! robot (str pad "-bar"))))
               (is (nil? (get-in (app-state) stored)))
               (ui/wait-for! #(false? (bar-item-ticked node)))
               (ui/right-click-node! robot node)
