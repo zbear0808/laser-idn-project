@@ -25,7 +25,7 @@
 (defn- effect-bank-tabs
   [{:keys [col row active-bank-tab]}]
   {:fx/type effect-bank/effect-bank
-   :active-tab (or active-bank-tab :shape)
+   :active-tab active-bank-tab
    :on-tab-change {:event/type :ui/update-dialog-data
                    :dialog-id :effect-chain-editor}
    :item-event-template {:event/type :effect-chain/add-effect-from-bank

@@ -33,7 +33,7 @@
 (defn- effect-bank-tabs
   [{:keys [col row item-id active-effect-tab]}]
   {:fx/type effect-bank/effect-bank
-   :active-tab (or active-effect-tab :shape)
+   :active-tab active-effect-tab
    :on-tab-change {:event/type :cue-chain/set-effect-tab}
    :item-event-template {:event/type :cue-chain/add-effect-from-bank
                          :col col

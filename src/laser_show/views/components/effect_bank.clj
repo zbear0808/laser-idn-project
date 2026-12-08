@@ -36,23 +36,22 @@
    Uses the data-driven tabbed-bank component with stable category data.
    
    Props:
-   - :active-tab - Currently active category tab (default: :shape)
+   - :active-tab - Currently active category tab
    - :on-tab-change - Event map for tab changes
    - :item-event-template - Event map template for adding effects
                           Will receive :item-id (the effect's id)
-   - :scope - :item (the default: a cue's items, the timeline's clips and
-              tracks) or :global (the effects grid): the effects it offers
+   - :scope - :item (a cue's items, the timeline's clips and tracks) or
+              :global (the effects grid): the effects it offers
               (subs/effect-bank-categories); the Zone tab shows while it
               offers one, with its hint (zones plan Z5)
    - :fill? - Grow with the parent (default: fixed 80 px)
    - :drag-kind - :effect to make the buttons drag sources (timeline browser)"
   [{:keys [fx/context active-tab on-tab-change item-event-template scope fill? drag-kind]}]
-  (let [effects-map (fx/sub-ctx context subs/effect-bank-categories (or scope :item))
+  (let [effects-map (fx/sub-ctx context subs/effect-bank-categories scope)
         zone? (seq (:zone effects-map))
         tabs (if zone?
                effect-bank-tab-definitions-with-zone
-               effect-bank-tab-definitions)
-        active-tab (or active-tab :shape)]
+               effect-bank-tab-definitions)]
     {:fx/type tabbed-bank/tabbed-bank
      :tab-definitions tabs
      :hint (when (and zone? (= :zone active-tab)) zone-hint)
@@ -61,9 +60,9 @@
      :on-tab-change on-tab-change
      :items-by-category effects-map
      :item-event-template item-event-template
-     :item-name-key :name
-     :item-id-key :id
-     :button-style-class "bank-item-btn"
      :empty-text "No effects"
+     :hgap 4
+     :vgap 4
+     :padding 8
      :fill? fill?
      :drag-kind drag-kind}))
