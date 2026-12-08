@@ -46,6 +46,7 @@
     (is (every? app '[fixture.app/-main fixture.app/<load> fixture.lib/kept fixture.app/settings
                       fixture.app/timing-initial fixture.app/playback-initial fixture.api/published]))
     (is (not (app 'fixture.api/internal)))
+    (is (= '#{fixture.app/-main} (get-in @fixture [:roots :main])))
     (is (= '#{fixture.user/go fixture.user/<load>} (get-in @fixture [:roots :dev])))))
 
 (deftest dead-vars
@@ -57,18 +58,22 @@
          (dead-rows))))
 
 (deftest why-a-var-is-reached
-  (is (= [:app '[fixture.app/-main fixture.app/start fixture.lib/used fixture.lib/helper]]
-         (cg/why @fixture 'fixture.lib/helper)))
-  (is (= [:app '[fixture.app/<load> fixture.lib/<load> fixture.lib/registered]]
+  (testing "from -main first, though a keep var reaches it in fewer steps"
+    (is (= [:main '[fixture.app/-main fixture.app/start fixture.lib/used fixture.lib/helper]]
+           (cg/why @fixture 'fixture.lib/helper))))
+  (is (= [:main '[fixture.app/-main fixture.app/<load> fixture.lib/<load> fixture.lib/registered]]
          (cg/why @fixture 'fixture.lib/registered)))
+  (testing "then from the app's other roots"
+    (is (= [:app '[fixture.lib/kept fixture.lib/kept-helper]]
+           (cg/why @fixture 'fixture.lib/kept-helper))))
   (is (= [:test '[fixture.lib-test/lib-test fixture.lib/dead-root fixture.lib/dead-helper]]
          (cg/why @fixture 'fixture.lib/dead-helper)))
   (is (nil? (cg/why @fixture 'fixture.api/internal))))
 
 (deftest callers-and-callees
-  (is (= '{fixture.lib/used 1 fixture.app/start 2 fixture.app/-main 3}
+  (is (= '{fixture.lib/used 1 fixture.lib/kept 1 fixture.app/start 2 fixture.app/-main 3}
          (cg/neighbours @fixture :callers 'fixture.lib/helper nil)))
-  (is (= '{fixture.lib/used 1}
+  (is (= '{fixture.lib/used 1 fixture.lib/kept 1}
          (cg/neighbours @fixture :callers 'fixture.lib/helper 1)))
   (is (= '{fixture.app/start 1 fixture.lib/countdown 1 fixture.lib/resolved 1
            fixture.lib/used 2 fixture.lib/helper 3}

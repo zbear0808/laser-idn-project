@@ -15,8 +15,11 @@
 
 (registry/register! ::thing registered)
 
-(defn kept []
+(defn kept-helper []
   :kept)
+
+(defn kept []
+  (helper (kept-helper)))
 
 (defn test-only []
   :test)
