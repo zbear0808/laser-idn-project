@@ -3079,7 +3079,7 @@
                     (assoc-in [:timing :bpm] 128.0))]
           (is (= {:bpm 128.0 :approx? true} (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx?]))
               (pr-str bad)))))
-    (testing "a tc-start that isn't a finite number is no timecode start (shows/tc-start): nil"
+    (testing "a tc-start that isn't a finite number is no timecode start (tc/tc-start): nil"
       (doseq [bad [##NaN ##-Inf "3600"]]
         (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :timeline/tc-start] bad)]
           (is (nil? (:tc-start (fx/sub-ctx (context s) subs/now-playing))) (pr-str bad)))))

@@ -135,10 +135,10 @@
     :else [:other intent]))
 
 (defn chase-beat
-  "Timeline beat for show time `seconds`: beat 0 sits at shows/tc-start. nil
+  "Timeline beat for show time `seconds`: beat 0 sits at tc/tc-start. nil
    when the cue has no timecode start."
   [cue seconds global-bpm]
-  (when-let [start (shows/tc-start cue)]
+  (when-let [start (tc/tc-start cue)]
     (tc/seconds->beats (- (double seconds) (double start))
                        (cue-bpm cue global-bpm))))
 

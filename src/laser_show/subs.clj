@@ -2807,7 +2807,7 @@
        :length (shows/length-beats show)
        :bpm (or locked global)
        :approx? (nil? locked)
-       :tc-start (shows/tc-start show)
+       :tc-start (tc/tc-start show)
        :fps (tc/cue-fps show)
        :loop? (some? (model/loop-of show))})))
 

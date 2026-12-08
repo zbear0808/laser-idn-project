@@ -91,16 +91,27 @@
       (when (and (< (:m tc) 60) (< (:s tc) 60) (< (:f tc) (nominal-fps fps)))
         tc))))
 
+(defn tc-start
+  "show's timecode start, :timeline/tc-start, in seconds as a double: 0.0
+   when it has none (missing or nil), nil when it is set but isn't a finite
+   number. nil is no timecode start: the show has no timecode range
+   (shows/tc-range) and never chases."
+  [show]
+  (let [v (:timeline/tc-start show)]
+    (if (nil? v)
+      0.0
+      (some-> (cue-timing/finite v) double))))
+
 (defn show-seconds
   "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's
    tempo, a fallback chain: its locked tempo (:timeline/tempo-bpm) when
    usable (cue-timing/tempo), else global-bpm, an estimate, so :approx? is
    true. A start that is missing or isn't a finite number counts from 0,
-   where shows/tc-start reads it as no start."
+   where tc-start reads it as no start."
   [cue beats global-bpm]
   (let [locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         bpm (or locked global-bpm)]
-    {:seconds (+ (double (or (cue-timing/finite (:timeline/tc-start cue)) 0.0)) (beats->seconds beats bpm))
+    {:seconds (+ (double (or (tc-start cue) 0.0)) (beats->seconds beats bpm))
      :approx? (nil? locked)}))
 
 (defn cue-fps
