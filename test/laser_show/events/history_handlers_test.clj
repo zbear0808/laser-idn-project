@@ -8,7 +8,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zp]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
 
@@ -318,7 +318,7 @@
 (defn- valid-events
   []
   (let [s (-> (test-state)
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zp/preset-instance :steps :cue) :id grid-id)])
+              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
               (run {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
         press {:editor-id grid-session :target grid-target :history/gesture-id press-g}
         pressed (run s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
@@ -505,7 +505,7 @@
   (let [tree {:active? true
               :items [{:id #uuid "77777777-0000-0000-0000-000000000001" :type :group :name "Outer"
                        :items [{:id #uuid "77777777-0000-0000-0000-000000000002" :type :group :name "Off" :enabled? false
-                                :items [(assoc (zp/preset-instance :chase :cell)
+                                :items [(assoc (zone-patterns/preset-instance :chase :cell)
                                                :id #uuid "77777777-0000-0000-0000-000000000003")
                                         {:id #uuid "77777777-0000-0000-0000-000000000004" :effect-id :scale}]}]}]}
         cell #(get-in %1 [:chains :effect-chains %2])

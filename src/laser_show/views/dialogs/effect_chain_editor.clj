@@ -19,7 +19,7 @@
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.inline-edit :as inline-edit]
-            [laser-show.views.components.list :as list]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.dialogs.common :as common]))
 
 (defn- effect-bank-tabs
@@ -96,7 +96,7 @@
                {:fx/type :h-box
                 :spacing 0
                 :v-box/vgrow :always
-                :children [{:fx/type list/list-editor
+                :children [{:fx/type list-view/list-editor
                             :h-box/hgrow :always
                             :items effect-chain
                             :component-id [:effect-chain col row]

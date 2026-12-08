@@ -13,7 +13,7 @@
    is an error of that test (drain-uncaught!)."
   (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
-            [clojure.test :as t]
+            [clojure.test :as test]
             [clojure.tools.logging :as log]
             [laser-show.app :as app]
             [laser-show.services.show-clock :as show-clock]
@@ -97,7 +97,7 @@
           (ui/cleanup-toolkit!))))))
 
 (defn- screenshot-path []
-  (when-let [v (first t/*testing-vars*)]
+  (when-let [v (first test/*testing-vars*)]
     (let [{:keys [ns name]} (meta v)]
       (str "test-results/" (str/replace (str (ns-name ns)) "." "/")
            "/" name ".png"))))
@@ -136,7 +136,7 @@
   [report v]
   (try
     (when-let [errors (seq (drain-uncaught!))]
-      (binding [t/*testing-vars* (cond-> t/*testing-vars* v (conj v))]
+      (binding [test/*testing-vars* (cond-> test/*testing-vars* v (conj v))]
         (doseq [e errors]
           (report (uncaught-report e "while its app was unmounted")))))
     (catch Throwable e
@@ -167,17 +167,17 @@
   [tests report error]
   (let [skip (Object.)
         [v thrown] (try
-                     (binding [t/report (fn [m]
-                                          (if (= :begin-test-var (:type m))
-                                            (throw (ex-info "skipped: its app didn't mount" {::skip skip :var (:var m)}))
-                                            (report m)))]
+                     (binding [test/report (fn [m]
+                                             (if (= :begin-test-var (:type m))
+                                               (throw (ex-info "skipped: its app didn't mount" {::skip skip :var (:var m)}))
+                                               (report m)))]
                        (tests))
                      [nil nil]
                      (catch Throwable e
                        (if (identical? skip (::skip (ex-data e)))
                          [(:var (ex-data e)) nil]
                          [nil e])))]
-    (binding [t/*testing-vars* (cond-> t/*testing-vars* v (conj v))]
+    (binding [test/*testing-vars* (cond-> test/*testing-vars* v (conj v))]
       (report {:type :error :message "Its app didn't mount, so the test didn't run" :expected nil :actual error})
       (when thrown
         (report {:type :error :message "A fixture after with-app threw, with no app mounted" :expected nil :actual thrown})))
@@ -203,7 +203,7 @@
    this fixture, which would end the whole run."
   [tests]
   (let [starter starter/starter-state
-        report t/report
+        report test/report
         tested (atom nil)]
     (isolation/isolated
      #(with-redefs [bc/connect no-real-carabiner
@@ -216,7 +216,7 @@
                            nil
                            (catch Throwable e e))]
             (reset! tested (skip-unmounted tests report error))
-            (binding [t/report (uncaught-fails-the-test (screenshot-on-failure report (atom false)) tested)]
+            (binding [test/report (uncaught-fails-the-test (screenshot-on-failure report (atom false)) tested)]
               (tests)))
           (finally
             (app/stop!)

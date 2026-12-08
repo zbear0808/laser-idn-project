@@ -57,10 +57,10 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as mapper]
+            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input-events]
-            [laser-show.input.fixtures :as fixtures]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
@@ -204,13 +204,13 @@
 (defn- c-with-input-path
   [f]
   (router/clear-handlers!)
-  (mapper/set-dispatch-fn! #(vswap! c-captured conj %))
-  (mapper/start-mapper!)
+  (input-mapper/set-dispatch-fn! #(vswap! c-captured conj %))
+  (input-mapper/start-mapper!)
   (try
     (f)
     (finally
-      (mapper/stop-mapper!)
-      (mapper/set-dispatch-fn! nil)
+      (input-mapper/stop-mapper!)
+      (input-mapper/set-dispatch-fn! nil)
       (c-clear-learn!)
       (router/clear-handlers!)
       (store/clear-continuous-values!))))
@@ -352,11 +352,11 @@
         state (:state world)]
     (c-flush
      (case source
-       :midi (do (c-midi! state (cond down? (fixtures/note-on channel note 100)
-                                      velocity-0? (fixtures/note-on channel note 0)
-                                      :else (fixtures/note-off channel note)))
+       :midi (do (c-midi! state (cond down? (input-fixtures/note-on channel note 100)
+                                      velocity-0? (input-fixtures/note-on channel note 0)
+                                      :else (input-fixtures/note-off channel note)))
                  world)
-       :osc (do (c-osc! state (fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
+       :osc (do (c-osc! state (input-fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
        :gamepad (c-poll world)
        :keyboard (c-key-filter world (:id key) down?)))))
 
@@ -366,7 +366,7 @@
         down? (get-in world [:controls id :down?])]
     (cond
       (= :bang kind)
-      (do (c-osc! (:state world) (fixtures/osc-msg (:id key)))
+      (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key)))
           (c-flush world))
 
       (case edge :press true :release false (not down?))
@@ -387,10 +387,10 @@
         down? (pos? value)
         world (assoc-in world [:controls :fader :down?] down?)]
     (cond
-      down? (do (c-osc! (:state world) (fixtures/osc-msg (:id key) (float value)))
+      down? (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key) (float value)))
                 (assoc-in (c-flush world) [:controls :fader :lost?] false))
       lose? (assoc-in world [:controls :fader :lost?] true)
-      :else (let [world (do (c-osc! (:state world) (fixtures/osc-msg (:id key) (float value))) (c-flush world))]
+      :else (let [world (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key) (float value))) (c-flush world))]
               (assoc-in world [:controls :fader :lost?] (not (c-released? world key)))))))
 
 (defn- c-cc
@@ -398,8 +398,8 @@
   (let [state (:state world)]
     (c-flush
      (case what
-       :midi (do (c-midi! state (fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
-       :osc (do (c-osc! state (fixtures/osc-msg "/1/fader1" (float value))) world)
+       :midi (do (c-midi! state (input-fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
+       :osc (do (c-osc! state (input-fixtures/osc-msg "/1/fader1" (float value))) world)
        :axis (c-poll (assoc world :axis value))))))
 
 (defn- c-tick
@@ -456,7 +456,7 @@
       :midi-connect (c-answer world {:event/type :input/midi-connect-device :device-name c-device}
                               [:backend :input :midi :requests :connections]
                               {:event/type :input/midi-connected :connected-devices #{c-device}})
-      :all-notes-off (do (c-midi! (:state world) (fixtures/control-change 0 123 0))
+      :all-notes-off (do (c-midi! (:state world) (input-fixtures/control-change 0 123 0))
                          (c-flush world))
       :filter-1 (c-handle world {:event/type :input/midi-set-channel-filter :channels #{1}})
       :filter-all (c-handle world {:event/type :input/midi-set-channel-filter :channels nil})

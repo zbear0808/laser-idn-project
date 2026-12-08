@@ -13,7 +13,7 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
-            [laser-show.views.components.effect-parameter-editor :as effect-param-editor]
+            [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.dialogs.common :as common]))
 
 (defn window-title
@@ -40,7 +40,7 @@
      :pref-height 620
      :children
      [(if pattern
-        {:fx/type effect-param-editor/effect-parameter-editor
+        {:fx/type param-editor/effect-parameter-editor
          :v-box/vgrow :always
          :domain :cue-zone-patterns
          :entity-key cue-key

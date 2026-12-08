@@ -7,7 +7,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
@@ -436,15 +436,15 @@
         (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (learn-attempt/learning-target (app-state))))
         (is (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning"))
         (is (= :map/left-right (active-map)) "the menu pressed nothing")
-        (input-router/dispatch! (note :note-on 36))
+        (router/dispatch! (note :note-on 36))
         (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (get-in (app-state) [:config :input :trigger-map k36])))
         (ui/assert-text! "#zone-map-pad-odd-even-keys" "MIDI Ch 1 Note 36")
         (ui/wait-for! #(not (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning")))
-        (input-router/dispatch! (note :note-off 36))
+        (router/dispatch! (note :note-off 36))
         (testing "the key presses the pad"
-          (input-router/dispatch! (note :note-on 36))
+          (router/dispatch! (note :note-on 36))
           (ui/wait-for! #(= :map/odd-even (active-map)))
-          (input-router/dispatch! (note :note-off 36)))
+          (router/dispatch! (note :note-off 36)))
         (testing "Clear control"
           (ui/right-click-node! robot (ui/query "#zone-map-pad-odd-even"))
           (ui/click! robot "#zone-map-pad-odd-even-clear")

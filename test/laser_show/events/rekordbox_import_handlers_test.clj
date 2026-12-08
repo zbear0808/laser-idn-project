@@ -3,9 +3,9 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
-            [laser-show.events.handlers.rekordbox-import :as rk]
+            [laser-show.events.handlers.rekordbox-import :as rekordbox-import-handlers]
             [laser-show.events.show-lock :as show-lock]
-            [laser-show.rekordbox.read :as read]
+            [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.rekordbox.timecode :as rtc]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -15,7 +15,7 @@
 
 (def xml-path "test-resources/rekordbox/collection.xml")
 
-(def library (delay (read/read-source {:kind :xml :path xml-path})))
+(def library (delay (rekordbox-read/read-source {:kind :xml :path xml-path})))
 
 (defn- playlist-id
   [title]
@@ -45,7 +45,7 @@
 (defn- run [state event]
   (or (:state (pipeline (assoc event :state state))) state))
 
-(defn- dialog [state] (get-in state rk/dialog-path))
+(defn- dialog [state] (get-in state rekordbox-import-handlers/dialog-path))
 
 (defn- opened-on-xml
   [state title]
@@ -58,7 +58,7 @@
 (defn- undo-count [s] (count (get-in s [:history :undo-stack])))
 
 (deftest default-is-closed-test
-  (is (= rk/closed (get-in (domains/build-initial-state) rk/dialog-path))))
+  (is (= rekordbox-import-handlers/closed (get-in (domains/build-initial-state) rekordbox-import-handlers/dialog-path))))
 
 (deftest choose-gives-the-chooser-test
   (let [s (step (base) {:event/type :rekordbox-import/open})]
@@ -107,7 +107,7 @@
            (mapv (comp :title :track) rows)))
     (is (= [{:show-id u} :new :new] (mapv :choice rows)))
     (testing "on a stick, the playlist's analysis is read first"
-      (let [usb (assoc-in s (into rk/dialog-path [:source]) {:kind :usb :path "/Volumes/DJ"})
+      (let [usb (assoc-in s (into rekordbox-import-handlers/dialog-path [:source]) {:kind :usb :path "/Volumes/DJ"})
             r (handle usb {:event/type :rekordbox-import/select-playlist :playlist-id (playlist-id "Saturday")})]
         (is (= (playlist-id "Saturday") (get-in r [:rekordbox/read :playlist-id])))
         (is (= @library (get-in r [:rekordbox/read :library])) "the library already read, not read again")
@@ -242,7 +242,7 @@
            (:timecode (dialog (step s {:event/type :rekordbox-import/set-timecode :scheme :back-to-back :gap-s 5 :fps 25})))))
     (is (= 29.97 (get-in (dialog (step s {:event/type :rekordbox-import/set-timecode :key :fps :fx/event 29.97}))
                          [:timecode :fps])))
-    (is (= rk/default-timecode
+    (is (= rekordbox-import-handlers/default-timecode
            (:timecode (dialog (step s {:event/type :rekordbox-import/set-timecode :scheme :wat :fps 31 :gap-s -1}))))
         "nothing invalid is taken")
     (testing "the choice stays for the next import"
@@ -278,5 +278,5 @@
 
 (deftest every-timecode-problem-has-words-test
   (doseq [reason [:no-bpm :bad-start :empty]]
-    (is (string? (#'rk/problem-text {} {:reason reason})) (str reason)))
-  (is (= "Its timecode start can't be read." (#'rk/problem-text {} {:reason :bad-start}))))
+    (is (string? (#'rekordbox-import-handlers/problem-text {} {:reason reason})) (str reason)))
+  (is (= "Its timecode start can't be read." (#'rekordbox-import-handlers/problem-text {} {:reason :bad-start}))))

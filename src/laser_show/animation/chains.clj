@@ -14,7 +14,7 @@
    - Paths are vectors like [0], [1 :items 0], [1 :items 2 :items 0]
    - Items can be enabled/disabled via :enabled? field (default: true)
    - Flattening respects enabled? at all levels"
-  (:require [clojure.walk :as walk]))
+  (:require [clojure.walk :as cwalk]))
 
 (defn group?
   "Check if an item is a group (contains nested items).
@@ -222,7 +222,7 @@
                         (tree-seq coll? seq x))]
     (if (empty? renames)
       x
-      (walk/postwalk #(if (uuid? %) (get renames % %) %) x))))
+      (cwalk/postwalk #(if (uuid? %) (get renames % %) %) x))))
 
 (defn- with-uuid
   [item]

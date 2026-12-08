@@ -20,7 +20,7 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u]
-            [laser-show.idn.output-config :as oc]
+            [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.test-support.walk :as walk])
   (:import [java.nio ByteBuffer]
@@ -39,14 +39,14 @@
 (defn- p4-xy-as-before
   [value bit-depth]
   (let [clamped (p4-clamp-as-before (double value) -1.0 1.0)]
-    (if (= bit-depth oc/BIT_DEPTH_16)
+    (if (= bit-depth output-config/BIT_DEPTH_16)
       (short (* clamped 32767))
       (int (Math/rint (* clamped 127.0))))))
 
 (defn- p4-colour-as-before
   [value bit-depth]
   (let [clamped (p4-clamp-as-before (double value) 0.0 1.0)]
-    (if (= bit-depth oc/BIT_DEPTH_16)
+    (if (= bit-depth output-config/BIT_DEPTH_16)
       (int (* clamped 65535))
       (int (* clamped 255)))))
 
@@ -70,22 +70,22 @@
       (do (.put buf (unchecked-byte r-out))
           (.put buf (unchecked-byte g-out))
           (.put buf (unchecked-byte b-out))))
-    (let [raw-bytes (+ (* 2 (oc/bytes-per-xy output-config))
-                       (* 3 (oc/bytes-per-color output-config)))
-          padded-bytes (oc/bytes-per-sample output-config)
+    (let [raw-bytes (+ (* 2 (output-config/bytes-per-xy output-config))
+                       (* 3 (output-config/bytes-per-color output-config)))
+          padded-bytes (output-config/bytes-per-sample output-config)
           padding (- padded-bytes raw-bytes)]
       (dotimes [_ padding]
         (.put buf (unchecked-byte 0))))))
 
 (def ^:private p4-configs
-  [oc/default-config oc/standard-config oc/compact-config (oc/make-config 16 8)])
+  [output-config/default-config output-config/standard-config output-config/compact-config (output-config/make-config 16 8)])
 
 (def ^:private p4-odd-depths
   [nil 12 16.0 :x "16" 16N (int 16) (short 8)])
 
 (def ^:private p4-odd-configs
   [{:color-bit-depth 8 :xy-bit-depth 16} {:xy-bit-depth 16} {:color-bit-depth 16} {}
-   (oc/->OutputConfig 16.0 16) (oc/->OutputConfig 16 8.0) {:color-bit-depth :x :xy-bit-depth 16}])
+   (output-config/->OutputConfig 16.0 16) (output-config/->OutputConfig 16 8.0) {:color-bit-depth :x :xy-bit-depth 16}])
 
 (defn- p4-pick [^SplittableRandom rng coll]
   (nth coll (.nextInt rng (count coll))))
@@ -180,8 +180,8 @@
                   path (p4-paths value depth)]
             (vswap! seen update path (fnil inc 0)))
           (doseq [depth (into [16 8] p4-odd-depths)]
-            (let [xy [(p4-outcome #(p4-xy-as-before value depth)) (p4-outcome #(oc/normalized->output-xy value depth))]
-                  colour [(p4-outcome #(p4-colour-as-before value depth)) (p4-outcome #(oc/normalized->output-color value depth))]]
+            (let [xy [(p4-outcome #(p4-xy-as-before value depth)) (p4-outcome #(output-config/normalized->output-xy value depth))]
+                  colour [(p4-outcome #(p4-colour-as-before value depth)) (p4-outcome #(output-config/normalized->output-color value depth))]]
               (doseq [[kind [old new]] [[:xy xy] [:colour colour]]
                       :when (not= old new)]
                 (vswap! problems conj (pr-str {:conversion kind :value value :depth depth :old old :new new})))))))
@@ -247,7 +247,7 @@
                                   :whole)
                     (fnil inc 0))
             (when-not (Arrays/equals o n)
-              (vswap! problems conj (pr-str {:points (count frame) :config (oc/config-name config)
+              (vswap! problems conj (pr-str {:points (count frame) :config (output-config/config-name config)
                                              :with-config? with-config? :octets [(alength o) (alength n)]
                                              :first-difference (p4-first-difference o n)}))))))
       (p4-report "packets" seed @problems)

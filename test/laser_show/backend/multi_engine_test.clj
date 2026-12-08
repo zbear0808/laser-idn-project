@@ -1,7 +1,7 @@
 (ns laser-show.backend.multi-engine-test
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.string :as str]
-            [laser-show.animation.cue-timing :as ct]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -15,7 +15,7 @@
             [laser-show.output.recording-driver :as rd]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.services.frame-service :as fs]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -293,7 +293,7 @@
       (testing ":left and :center content IS included, in the spec's key order: Center before Left (S-4)"
         (is (= [0.5 0.5 0.0 1.0 0.0] (first combined)))
         (is (= [0.1 0.0 1.0 0.0 0.0] (last combined)))
-        (is (= (fs/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
+        (is (= (frame-service/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
       
       (testing "Blanking points exist between zone frames"
         (let [has-blank? (fn [pt] (and (= 0.0 (nth pt 2))
@@ -325,11 +325,11 @@
         runs (show-time/active-runs s)
         cues (mapv (fn [{:keys [cell cue-chain cue-timing]}]
                      (let [cue-bpm (playback/cue-bpm cue-chain bpm)
-                           ctx (assoc (ct/get-cue-timing-context cue-timing cue-bpm) :input-values {})]
-                       {:cell cell :zone-frames (fs/generate-frames-by-zone cue-chain ctx)}))
+                           ctx (assoc (cue-timing/get-cue-timing-context cue-timing cue-bpm) :input-values {})]
+                       {:cell cell :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx)}))
                    runs)
         combined (:frame (compose/projector-frame cues (rig/routing (rig/routing-inputs s nil)) projector-id))
-        ctx (assoc (ct/get-cue-timing-context (:cue-timing (first runs)) bpm) :input-values {})
+        ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm) :input-values {})
         projector-effects (get-in s [:chains :projector-effects projector-id :items])]
     (when combined
       (if (seq projector-effects)
@@ -399,7 +399,7 @@
           {:keys [L R]} (get-in s [:routing :outputs :p :regions])
           out (#'me/projector-frame :p s)]
       (is (and (seq left) (seq right)))
-      (is (= (fs/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
+      (is (= (frame-service/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
           "the circle fitted in the left half, a blanking jump, the wave in the right")
       (is (= (+ (count left) 2 (count right)) (count out)))
       (is (every? (fn [[x]] (<= -1.0 x 0.5)) (compose/fit-region left L)) "Left is the left 75% of the width")

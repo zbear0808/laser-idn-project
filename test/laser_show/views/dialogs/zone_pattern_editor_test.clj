@@ -3,15 +3,15 @@
    and for a show (plans/2026-11-25-timeline-shows/05@f4086ea1 §4.11)."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-editor]))
+            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
 
 (def u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
 (deftest window-title-test
-  (is (= "Zone Pattern — Cue A1 \"Beams\"" (zone-pattern-editor/window-title [0 0] "Beams")))
-  (is (= "Zone Pattern — Cue B3" (zone-pattern-editor/window-title [2 1] nil)))
-  (is (= "Zone Pattern — Show \"Intro\"" (zone-pattern-editor/window-title [:show u] "Intro")))
-  (is (= "Zone Pattern — Show \"Untitled\"" (zone-pattern-editor/window-title [:show u] nil))))
+  (is (= "Zone Pattern — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title [0 0] "Beams")))
+  (is (= "Zone Pattern — Cue B3" (zone-pattern-dialog/window-title [2 1] nil)))
+  (is (= "Zone Pattern — Show \"Intro\"" (zone-pattern-dialog/window-title [:show u] "Intro")))
+  (is (= "Zone Pattern — Show \"Untitled\"" (zone-pattern-dialog/window-title [:show u] nil))))
 
 (deftest step-grid-window-title-test
   (is (= "Step Grid — Cue A1 \"Beams\" · Zone pattern"

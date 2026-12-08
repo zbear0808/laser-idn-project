@@ -1,10 +1,10 @@
 (ns laser-show.events.handlers.input-test
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input :as input]
+            [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.helpers :as h]
             [laser-show.input.events :as input-events]
-            [laser-show.input.fixtures :as fixtures]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
@@ -20,7 +20,7 @@
   (domains/build-initial-state))
 
 (defn- run [state event-type]
-  (:state (input/handle {:event/type event-type :state state})))
+  (:state (input-handlers/handle {:event/type event-type :state state})))
 
 (deftest midi-enable-disable-test
   (let [disabled (run (initial-state) :input/midi-disable)
@@ -56,7 +56,7 @@
 
 (deftest osc-server-is-the-one-switch-test
   (let [osc-of #(get-in % [:backend :input :osc])
-        handle (fn [state event] (input/handle (assoc event :state state)))
+        handle (fn [state event] (input-handlers/handle (assoc event :state state)))
         set-port (:state (handle (initial-state) {:event/type :input/osc-set-port :port 9100}))
         start (handle set-port {:event/type :input/osc-start-server :port 9001})]
     (testing "Start asks the worker for the port set when it is handled, not one the button was drawn with"
@@ -93,7 +93,7 @@
                (:dispatch-later result)))))))
 
 (deftest osc-set-port-takes-only-a-port-test
-  (let [handle #(input/handle {:event/type :input/osc-set-port :port % :state (initial-state)})]
+  (let [handle #(input-handlers/handle {:event/type :input/osc-set-port :port % :state (initial-state)})]
     (doseq [port [1 9100 65535]]
       (is (= port (get-in (handle port) [:state :backend :input :osc :port]))))
     (doseq [bad [0 65536 70000 -1 nil "9100" 9100.5]]
@@ -101,7 +101,7 @@
 
 (deftest a-port-set-while-listening-is-the-next-starts-test
   (let [osc-of #(select-keys (get-in % [:backend :input :osc]) [:port :listening-port :server-running?])
-        handle (fn [state event] (input/handle (assoc event :state state)))
+        handle (fn [state event] (input-handlers/handle (assoc event :state state)))
         start (handle (initial-state) {:event/type :input/osc-start-server})
         listening (:state (handle (:state start) (answer start :input/osc-start :input/osc-started :server-running? true :port 9000)))
         set-port (:state (handle listening {:event/type :input/osc-set-port :port 9100}))]
@@ -160,7 +160,7 @@
             "nor does its failure leave a notice")))))
 
 (deftest midi-connect-results-test
-  (let [handle (fn [state event] (input/handle (assoc event :state state)))
+  (let [handle (fn [state event] (input-handlers/handle (assoc event :state state)))
         auto (handle (initial-state) {:event/type :input/midi-auto-connect})
         connected (handle (:state auto) (answer auto :input/midi-connect :input/midi-connected :connected-devices #{"Pad"}))]
     (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true} (:input/midi-connect auto)))
@@ -550,7 +550,7 @@
         (is (= {:retire (:learn-id (active s)) :arm nil} (:input/sync-learn (pipe s (sent p)))))))
     (testing "about 10 of a CC's 127 steps: 10 aren't enough, 11 are, either way"
       (let [[_ p] (start-fader-learn (shown) slider-1)
-            step! #(router/dispatch! (midi/midi-msg->event (fixtures/control-change 0 9 %)))]
+            step! #(router/dispatch! (midi/midi-msg->event (input-fixtures/control-change 0 9 %)))]
         (step! 64)
         (step! 74)
         (step! 54)
@@ -559,8 +559,8 @@
         (is (= [:midi 0 9] (:store-key (taken p))))))
     (testing "an OSC fader on an address of its own, and a gamepad trigger"
       (let [[_ p] (start-fader-learn (shown) slider-2)]
-        (run! router/dispatch! (osc/osc-msg->events (fixtures/osc-msg "/fader/1" (float 0.2)) {}))
-        (run! router/dispatch! (osc/osc-msg->events (fixtures/osc-msg "/fader/1" (float 0.5)) {}))
+        (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.2)) {}))
+        (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.5)) {}))
         (is (= [:osc "/fader/1"] (:store-key (taken p)))))
       (let [[_ p] (start-fader-learn (shown) slider-2)]
         (router/dispatch! (input-events/control-change :gamepad 0 :trigger-left 0.0))
@@ -904,7 +904,7 @@
   (try
     (let [path "show-24.zip"
           d1-show (-> (shown) (assoc-in [:project :current-file] path) history/mark-clean)
-          cc! #(router/dispatch! (midi/midi-msg->event (fixtures/control-change 15 7 %)))]
+          cc! #(router/dispatch! (midi/midi-msg->event (input-fixtures/control-change 15 7 %)))]
       (doseq [[label replace] [["File > New" {:event/type :file/new-project :force? true}]
                                ["File > Open" {:event/type :file/project-loaded :file-path "other.zip"
                                                :contents (persistent/project-files d1-show)}]

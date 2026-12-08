@@ -8,7 +8,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
-            [laser-show.views.harness :as h])
+            [laser-show.views.harness :as harness])
   (:import [javafx.scene.control ColorPicker Label]
            [javafx.scene.layout Region]
            [javafx.scene.paint Color]))
@@ -23,17 +23,17 @@
 
 (defn- rendered
   [params]
-  (h/mounted (domains/build-initial-state) h/unbounded (desc params) []
-             (fn [{:keys [root]}]
-               (let [^Region swatch (h/node-by-id root "set-color-swatch")
-                     [_ & rgb] (re-find #"rgb\((\d+),(\d+),(\d+)\)" (.getStyle swatch))
-                     ^Color c (.getValue ^ColorPicker (h/node-by-id root "set-color-picker"))]
-                 {:swatch (mapv parse-long rgb)
-                  :labels (into [] (comp (filter #(instance? Label %))
-                                         (map #(.getText ^Label %))
-                                         (filter #(re-find #"^[RGB]: " %)))
-                                (h/nodes root))
-                  :picker [(.getRed c) (.getGreen c) (.getBlue c)]}))))
+  (harness/mounted (domains/build-initial-state) harness/unbounded (desc params) []
+                   (fn [{:keys [root]}]
+                     (let [^Region swatch (harness/node-by-id root "set-color-swatch")
+                           [_ & rgb] (re-find #"rgb\((\d+),(\d+),(\d+)\)" (.getStyle swatch))
+                           ^Color c (.getValue ^ColorPicker (harness/node-by-id root "set-color-picker"))]
+                       {:swatch (mapv parse-long rgb)
+                        :labels (into [] (comp (filter #(instance? Label %))
+                                               (map #(.getText ^Label %))
+                                               (filter #(re-find #"^[RGB]: " %)))
+                                      (harness/nodes root))
+                        :picker [(.getRed c) (.getGreen c) (.getBlue c)]}))))
 
 (def ^:private shapes
   [["numbers" {:red 1.0 :green 0.5 :blue 0.0} [255 127 0] ["R: 100%" "G: 50%" "B: 0%"]]

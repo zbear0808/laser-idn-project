@@ -11,7 +11,7 @@
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.input.events :as events]))
+            [laser-show.input.events :as input-events]))
 
 (def default-mappings
   "Default OSC address mappings for common controllers like TouchOSC.
@@ -67,8 +67,8 @@
 (defn- tap
   [[press :as evts]]
   (cond
-    (events/note-on? press) (conj evts (assoc press :type :note-off :velocity 0.0))
-    (events/trigger? press) (conj evts (-> press (assoc :type :trigger-release :state :released) (dissoc :value)))
+    (input-events/note-on? press) (conj evts (assoc press :type :note-off :velocity 0.0))
+    (input-events/trigger? press) (conj evts (-> press (assoc :type :trigger-release :state :released) (dissoc :value)))
     :else evts))
 
 (defn- message-events
@@ -81,29 +81,29 @@
             channel 0]
         (case (:type mapping)
           :control-change
-          (let [evts [(assoc (events/control-change :osc channel (:control mapping) value)
+          (let [evts [(assoc (input-events/control-change :osc channel (:control mapping) value)
                              :path address)]]
             (if (and (:second-control mapping) (second args))
-              (conj evts (assoc (events/control-change :osc channel 
-                                                       (:second-control mapping) 
-                                                       (parse-osc-value (second args)))
+              (conj evts (assoc (input-events/control-change :osc channel 
+                                                             (:second-control mapping) 
+                                                             (parse-osc-value (second args)))
                                 :path (str address "/y")))
               evts))
           
           :note
           (if (pos? value)
-            [(assoc (events/note-on :osc channel (:note mapping) value) :path address)]
-            [(assoc (events/note-off :osc channel (:note mapping)) :path address)])
+            [(assoc (input-events/note-on :osc channel (:note mapping) value) :path address)]
+            [(assoc (input-events/note-off :osc channel (:note mapping)) :path address)])
           
           :trigger
-          [(assoc (events/trigger :osc (:id mapping) 
-                                  (if (pos? value) :pressed :released))
+          [(assoc (input-events/trigger :osc (:id mapping) 
+                                        (if (pos? value) :pressed :released))
                   :path address)]
           
           []))
       (let [first-arg (first args)
             value (if (seq args) (parse-osc-value first-arg) 1.0)]
-        [(assoc (events/trigger :osc address (if (pos? value) :pressed :released))
+        [(assoc (input-events/trigger :osc address (if (pos? value) :pressed :released))
                 :path address
                 :value value)]))))
 

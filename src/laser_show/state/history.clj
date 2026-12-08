@@ -36,7 +36,7 @@
    |   zones plan Z5), and [:zone-map :cycle-paused?]  |       |          |
    Everything above is still written when the project is saved; the rig
    also has a file of its own, saved by itself (zones plan ZR, state.rig-file)."
-  (:require [clojure.walk :as walk]
+  (:require [clojure.walk :as cwalk]
             [laser-show.common.util :as u]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.vibes.refs :as refs]))
@@ -239,11 +239,11 @@
     restored-entry
     (let [index (live-item-index current-entry)]
       (if (seq index)
-        (walk/postwalk (fn [x]
-                         (if-let [current (and (chain-item? x) (get index (:id x)))]
-                           (graft-live-item x current)
-                           x))
-                       restored-entry)
+        (cwalk/postwalk (fn [x]
+                          (if-let [current (and (chain-item? x) (get index (:id x)))]
+                            (graft-live-item x current)
+                            x))
+                        restored-entry)
         restored-entry))))
 
 (defn- item-id-set [entry]

@@ -38,7 +38,7 @@
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
    [laser-show.subs :as subs]
-   [laser-show.views.components.list-dnd :as dnd]
+   [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
    [laser-show.views.keys :as keys])
   (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
@@ -385,8 +385,8 @@
         header-node {:fx/type fx/ext-on-instance-lifecycle
                      :on-created (fn [node]
                                    (let [address #(list-address node)]
-                                     (dnd/setup-drag-source! node group-id address)
-                                     (dnd/setup-drag-target! node group-id true address)
+                                     (list-dnd/setup-drag-source! node group-id address)
+                                     (list-dnd/setup-drag-target! node group-id true address)
                                      (setup-click-handler! node group-id)))
                      :desc {:fx/type :h-box
                             :style-class header-classes
@@ -458,8 +458,8 @@
         card-node {:fx/type fx/ext-on-instance-lifecycle
                    :on-created (fn [node]
                                  (let [address #(list-address node)]
-                                   (dnd/setup-drag-source! node item-id address)
-                                   (dnd/setup-drag-target! node item-id false address)
+                                   (list-dnd/setup-drag-source! node item-id address)
+                                   (list-dnd/setup-drag-target! node item-id false address)
                                    (setup-click-handler! node item-id)))
                    :desc {:fx/type :h-box
                           :style-class item-classes
@@ -556,7 +556,7 @@
 
 (defn- setup-background-drop!
   [node]
-  (dnd/setup-container-drop-target! node #(list-address node)))
+  (list-dnd/setup-container-drop-target! node #(list-address node)))
 
 (defn- list-sidebar
   [{:keys [fx/context items labels menus show-enable-toggle?

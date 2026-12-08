@@ -18,22 +18,22 @@
             [laser-show.animation.effects.shape]
             [laser-show.state.domains :as domains]
             [laser-show.subs :as subs]
-            [laser-show.views.components.list :as list]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
-            [laser-show.views.harness :as h])
+            [laser-show.views.harness :as harness])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Label]))
 
 (defn- ran
   [step]
   {:bodies (count (:ran step))
-   :lists (frequencies (map :component-id (h/ran-of step list/list-editor)))
-   :sidebars (frequencies (map :component-id (h/ran-of step @#'list/list-sidebar)))
-   :rows (set (map (comp :id :item) (h/ran-of step @#'list/render-list-item)))
-   :cards (set (map (comp :id :item) (h/ran-of step @#'list/list-item-card)))
-   :headers (set (map (comp :id :group) (h/ran-of step @#'list/group-header)))})
+   :lists (frequencies (map :component-id (harness/ran-of step list-view/list-editor)))
+   :sidebars (frequencies (map :component-id (harness/ran-of step @#'list-view/list-sidebar)))
+   :rows (set (map (comp :id :item) (harness/ran-of step @#'list-view/render-list-item)))
+   :cards (set (map (comp :id :item) (harness/ran-of step @#'list-view/list-item-card)))
+   :headers (set (map (comp :id :group) (harness/ran-of step @#'list-view/group-header)))})
 
 (defn- fx-item
   [id effect-id name]
@@ -70,7 +70,7 @@
 
 (defn- cell-list
   [{:keys [fx/context]}]
-  {:fx/type list/list-editor
+  {:fx/type list-view/list-editor
    :items (:items (fx/sub-ctx context subs/effect-cell-chain 0 0) [])
    :component-id [:effect-chain 0 0]
    :items-path [:chains :effect-chains [0 0] :items]
@@ -86,7 +86,7 @@
 (defn- row-nodes
   [root]
   (into {}
-        (for [^Node n (h/nodes root)
+        (for [^Node n (harness/nodes root)
               :let [classes (set (.getStyleClass n))]
               :when (or (classes "chain-item") (classes "group-header"))
               :let [label (some #(when (and (instance? Label %)
@@ -98,13 +98,13 @@
 (deftest another-cells-edit-runs-nothing-in-the-open-editors-test
   (testing "the Effects editor on [0 0]"
     (let [[a b g c d] (repeatedly 5 random-uuid)
-          steps (h/each-render (effects-editor-state [(fx-item a :intensity "A") (fx-item b :scale "B")
-                                                      (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])])
-                               h/lru-512 effects-editor
-                               [#(assoc-in % [:chains :effect-chains [1 0] :name] "Another")
-                                #(update-in % [:chains :effect-chains [1 0] :items] conj (fx-item (random-uuid) :scale "More"))
-                                #(assoc-in % [:chains :effect-chains [0 0] :items 1 :enabled?] false)]
-                               ran)]
+          steps (harness/each-render (effects-editor-state [(fx-item a :intensity "A") (fx-item b :scale "B")
+                                                            (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])])
+                                     harness/lru-512 effects-editor
+                                     [#(assoc-in % [:chains :effect-chains [1 0] :name] "Another")
+                                      #(update-in % [:chains :effect-chains [1 0] :items] conj (fx-item (random-uuid) :scale "More"))
+                                      #(assoc-in % [:chains :effect-chains [0 0] :items 1 :enabled?] false)]
+                                     ran)]
       (is (= #{a b g c d} (:rows (first steps))) "every row rendered once")
       (testing ": [1 0]'s name, then a new effect in it, run no body in it"
         (is (= [0 0] (map :bodies (subvec steps 1 3)))))
@@ -115,11 +115,11 @@
   (testing "the Cue Chain Editor on [0 0]"
     (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
           g (group (random-uuid) "G" [p3])
-          steps (h/each-render (cue-editor-state [p1 p2 g]) h/lru-512 cue-editor
-                               [#(assoc-in % [:chains :cue-chains [1 0] :name] "Another")
-                                #(update-in % [:chains :cue-chains [1 0] :items] conj (preset :star "More"))
-                                #(assoc-in % [:chains :cue-chains [0 0] :items 1 :enabled?] false)]
-                               ran)]
+          steps (harness/each-render (cue-editor-state [p1 p2 g]) harness/lru-512 cue-editor
+                                     [#(assoc-in % [:chains :cue-chains [1 0] :name] "Another")
+                                      #(update-in % [:chains :cue-chains [1 0] :items] conj (preset :star "More"))
+                                      #(assoc-in % [:chains :cue-chains [0 0] :items 1 :enabled?] false)]
+                                     ran)]
       (is (= #{(:id p1) (:id p2) (:id g) (:id p3)} (:rows (first steps))) "every row rendered once")
       (testing ": [1 0]'s name, then a new preset in it, run no body in it"
         (is (= [0 0] (map :bodies (subvec steps 1 3)))))
@@ -132,17 +132,17 @@
 (deftest the-editors-lists-take-equal-descriptions-test
   (testing "the Cue Chain Editor renders for its preset tab: its list doesn't"
     (let [[p1 p2] [(preset :circle "P1") (preset :square "P2")]
-          [_ tab] (h/each-render (cue-editor-state [p1 p2]) h/lru-512 cue-editor
-                                 [#(assoc-in % [:ui :dialogs :cue-chain-editor :active-preset-tab] :organic)]
-                                 ran)]
+          [_ tab] (harness/each-render (cue-editor-state [p1 p2]) harness/lru-512 cue-editor
+                                       [#(assoc-in % [:ui :dialogs :cue-chain-editor :active-preset-tab] :organic)]
+                                       ran)]
       (is (pos? (:bodies tab)) "the editor renders")
       (is (= {:lists {} :sidebars {} :rows #{} :cards #{} :headers #{}} (dissoc tab :bodies)))))
   (testing "a preset selected in the Cue Chain Editor: the editor renders for it, its cue list's
             description stays the same, and the sidebar runs that row"
     (let [[p1 p2] [(preset :circle "P1") (preset :square "P2")]
-          [_ sel] (h/each-render (cue-editor-state [p1 p2]) h/lru-512 cue-editor
-                                 [#(selected % [:cue-chain 0 0] #{(:id p2)})]
-                                 ran)]
+          [_ sel] (harness/each-render (cue-editor-state [p1 p2]) harness/lru-512 cue-editor
+                                       [#(selected % [:cue-chain 0 0] #{(:id p2)})]
+                                       ran)]
       (is (= {:lists {[:item-effects 0 0] 1}
               :sidebars {[:cue-chain 0 0] 1 [:item-effects 0 0] 1}
               :rows #{(:id p2)} :cards #{(:id p2)} :headers #{}}
@@ -152,12 +152,12 @@
 (deftest a-reorder-runs-no-target-menu-test
   (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
         ran-for (fn [step]
-                  {:menus (set (map :item-id (h/ran-of step @#'cue-editor/item-target-menu)))
-                   :fields (set (map :id (h/ran-of step target-control/target-field)))})
-        [first-render reorder] (h/each-render (selected (cue-editor-state [p1 p2 p3]) [:cue-chain 0 0] #{(:id p1)})
-                                              h/lru-512 cue-editor
-                                              [#(assoc-in % [:chains :cue-chains [0 0] :items] [p3 p1 p2])]
-                                              ran-for)]
+                  {:menus (set (map :item-id (harness/ran-of step @#'cue-editor/item-target-menu)))
+                   :fields (set (map :id (harness/ran-of step target-control/target-field)))})
+        [first-render reorder] (harness/each-render (selected (cue-editor-state [p1 p2 p3]) [:cue-chain 0 0] #{(:id p1)})
+                                                    harness/lru-512 cue-editor
+                                                    [#(assoc-in % [:chains :cue-chains [0 0] :items] [p3 p1 p2])]
+                                                    ran-for)]
     (is (= {:menus (set (map :id [p1 p2 p3])) :fields #{"target-chip-item" "target-chip-cue"}} first-render)
         "every row's menu, the item's field and the cue's")
     (is (= {:menus #{} :fields #{}} reorder) "a reorder: no menu, no field")))
@@ -167,18 +167,18 @@
         items [(fx-item a :intensity "A") (fx-item b :scale "B") (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])]
         at [:chains :effect-chains [0 0] :items]
         ui #(update-in %1 [:list-ui [:effect-chain 0 0]] merge %2)
-        steps (h/each-render (effects-editor-state items) h/lru-512 {:fx/type cell-list}
-                             [#(selected % [:effect-chain 0 0] #{a})
-                              #(selected % [:effect-chain 0 0] #{c})
-                              #(update-in % at (fn [[i & more]] (into [i (fx-item x :translate "X")] more)))
-                              #(update-in % at (fn [[i j k l]] [k i j l]))
-                              #(update-in % at (fn [v] (assoc-in v [0 :name] "B2")))
-                              #(ui % {:dragging-ids #{a} :drop-target-id d :drop-position :after})
-                              #(ui % {:dragging-ids nil :drop-target-id nil :drop-position nil :renaming-id x})]
-                             (fn [step]
-                               (assoc (ran step)
-                                      :renames (count (h/ran-of step @#'list/rename-text-field))
-                                      :nodes (row-nodes (:root step)))))
+        steps (harness/each-render (effects-editor-state items) harness/lru-512 {:fx/type cell-list}
+                                   [#(selected % [:effect-chain 0 0] #{a})
+                                    #(selected % [:effect-chain 0 0] #{c})
+                                    #(update-in % at (fn [[i & more]] (into [i (fx-item x :translate "X")] more)))
+                                    #(update-in % at (fn [[i j k l]] [k i j l]))
+                                    #(update-in % at (fn [v] (assoc-in v [0 :name] "B2")))
+                                    #(ui % {:dragging-ids #{a} :drop-target-id d :drop-position :after})
+                                    #(ui % {:dragging-ids nil :drop-target-id nil :drop-position nil :renaming-id x})]
+                                   (fn [step]
+                                     (assoc (ran step)
+                                            :renames (count (harness/ran-of step @#'list-view/rename-text-field))
+                                            :nodes (row-nodes (:root step)))))
         [first-render select-a select-c insert reorder rename drag start-rename] steps
         nodes (fn [step label] (get-in step [:nodes label :node]))]
     (is (= #{a b g c d} (:rows first-render)))
@@ -199,11 +199,11 @@
 
 (deftest a-disabled-groups-items-look-disabled-test
   (let [[a g c d] (repeatedly 4 random-uuid)
-        rows (h/mounted (effects-editor-state [(fx-item a :intensity "A")
-                                               (assoc (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])
-                                                      :enabled? false)])
-                        h/lru-512 {:fx/type cell-list} []
-                        (fn [{:keys [root]}] (update-vals (row-nodes root) :classes)))]
+        rows (harness/mounted (effects-editor-state [(fx-item a :intensity "A")
+                                                     (assoc (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])
+                                                            :enabled? false)])
+                              harness/lru-512 {:fx/type cell-list} []
+                              (fn [{:keys [root]}] (update-vals (row-nodes root) :classes)))]
     (is (contains? (rows "G") "group-header-disabled"))
     (is (every? #(contains? (rows %) "chain-item-disabled") ["C" "D"]) "the group's items look off too")
     (is (not (contains? (rows "A") "chain-item-disabled")))))

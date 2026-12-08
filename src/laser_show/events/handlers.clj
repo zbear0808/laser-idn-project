@@ -3,32 +3,32 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.events.handlers.grid :as grid]
-   [laser-show.events.handlers.effects :as effects]
+   [laser-show.events.handlers.effects :as effects-handlers]
    [laser-show.events.handlers.cue-chain :as cue-chain]
-   [laser-show.events.handlers.projector :as projectors]
-   [laser-show.events.handlers.rig :as rig]
+   [laser-show.events.handlers.projector :as projector-handlers]
+   [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
    [laser-show.events.handlers.zone-maps :as zone-maps]
-   [laser-show.events.handlers.zone-patterns :as zone-patterns]
-   [laser-show.events.handlers.step-grid :as step-grid]
+   [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
+   [laser-show.events.handlers.step-grid :as step-grid-handlers]
    [laser-show.events.handlers.timing :as timing]
-   [laser-show.events.handlers.ui :as ui]
-   [laser-show.events.handlers.files :as project]
+   [laser-show.events.handlers.ui :as ui-handlers]
+   [laser-show.events.handlers.files :as files]
    [laser-show.events.handlers.connection :as connection]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.chain.core :as chain]
-   [laser-show.events.handlers.list :as list]
+   [laser-show.events.handlers.list :as list-handlers]
    [laser-show.events.handlers.modulator :as modulator]
    [laser-show.events.handlers.keyframe :as keyframe]
-   [laser-show.events.handlers.input :as input]
-   [laser-show.events.handlers.djlink :as djlink]
-   [laser-show.events.handlers.rekordbox-import :as rekordbox-import]
+   [laser-show.events.handlers.input :as input-handlers]
+   [laser-show.events.handlers.djlink :as djlink-handlers]
+   [laser-show.events.handlers.rekordbox-import :as rekordbox-import-handlers]
    [laser-show.events.handlers.triggers :as triggers]
    [laser-show.events.handlers.vibes :as vibes]
-   [laser-show.events.handlers.timeline :as timeline]
-   [laser-show.events.handlers.recording :as recording]
-   [laser-show.events.handlers.shows :as shows]
-   [laser-show.events.handlers.history :as history]
+   [laser-show.events.handlers.timeline :as timeline-handlers]
+   [laser-show.events.handlers.recording :as recording-handlers]
+   [laser-show.events.handlers.shows :as shows-handlers]
+   [laser-show.events.handlers.history :as history-handlers]
    [laser-show.events.handlers.addons :as addons]
    [laser-show.events.handlers.registries :as registries]
    [laser-show.events.handlers.dev :as dev]))
@@ -48,25 +48,25 @@
   (let [domain (namespace type)]
     (case domain
       "grid" (grid/handle event)
-      "effects" (effects/handle event)
-      "effect-chain" (effects/handle event)
+      "effects" (effects-handlers/handle event)
+      "effect-chain" (effects-handlers/handle event)
       "cue-chain" (cue-chain/handle event)
-      "projectors" (projectors/handle event)
-      "rig" (rig/handle event)
+      "projectors" (projector-handlers/handle event)
+      "rig" (rig-handlers/handle event)
       "zone-groups" (zone-groups/handle event)
       "zones" (zone-maps/handle event)
       "zone-maps" (zone-maps/handle event)
       "zone-map" (zone-maps/handle event)
-      "zone-patterns" (zone-patterns/handle event)
-      "pattern-pads" (zone-patterns/handle event)
-      "step-grid" (step-grid/handle event)
+      "zone-patterns" (zone-patterns-handlers/handle event)
+      "pattern-pads" (zone-patterns-handlers/handle event)
+      "step-grid" (step-grid-handlers/handle event)
       "timing" (timing/handle event)
       "transport" (timing/handle event)
       "show-clock" (timing/handle event)
       "automation" (timing/handle event)
-      "ui" (ui/handle event)
-      "preview" (ui/handle event)
-      "project" (project/handle event)
+      "ui" (ui-handlers/handle event)
+      "preview" (ui-handlers/handle event)
+      "project" (files/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)
       "config" (connection/handle event)
@@ -75,18 +75,18 @@
       "view" (menu/handle event)
       "help" (menu/handle event)
       "chain" (chain/handle event)
-      "list" (list/handle event)
+      "list" (list-handlers/handle event)
       "modulator" (modulator/handle event)
       "keyframe" (keyframe/handle event)
-      "input" (input/handle event)
-      "djlink" (djlink/handle event)
-      "rekordbox-import" (rekordbox-import/handle event)
+      "input" (input-handlers/handle event)
+      "djlink" (djlink-handlers/handle event)
+      "rekordbox-import" (rekordbox-import-handlers/handle event)
       "trigger" (triggers/handle event)
       "vibe" (vibes/handle event)
-      "timeline" (timeline/handle event)
-      "shows" (shows/handle event)
-      "recording" (recording/handle event)
-      "history" (history/handle event)
+      "timeline" (timeline-handlers/handle event)
+      "shows" (shows-handlers/handle event)
+      "recording" (recording-handlers/handle event)
+      "history" (history-handlers/handle event)
       "addons" (addons/handle event)
       "registries" (registries/handle event)
       "dev" (dev/handle event)
