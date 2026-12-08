@@ -16,7 +16,8 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.
 - **Order, as reassessed.** alias-drift's sweep script is idempotent: a branch that merges master after the sweep runs it again. So phase 1 runs **alongside** the alias sweep instead of after it: `alias-drift/sweep` lands first, then `repo-deslop/homes` merges master, reruns `scripts/alias_sweep.clj`, lints, and lands. The six phase-2 lanes fork from master only after both have landed, so they start on swept, homed code.
 - **alias-drift landed** on master at `70bfeb4e` (82 rows; CI green on the branch, run 47989883174). Its plan is deleted.
 - **Phases 2 and 3 started alongside phase 1** (the owner, 2026-12-07). `repo-deslop/integration` is phase 1 up to `3519e9bf`, merged with master after the alias sweep and the flaky-test tag (`ba5cd4a0`), with the alias script rerun. The seven lanes (six areas, plus safety) fork from it. Phase 1's last three homes (service-id, `u/error-text`, `takes/clip-offset`) merge in later. The lanes leave those sites alone.
-- **Next is** phase 1's finish, then the lanes' reports, merged into `repo-deslop/integration` one by one (§ 10).
+- **Phase 1 done** (§ 12), merged into `repo-deslop/integration` at `c232379a`. Its service-id row wasn't built: a nil `:service-id` marks a hand-added projector for the scan (`routing/rig.clj:793`), so storing 0 would change which projector a scan adopts. Instead, the integrator decided that the five `(or service-id 0)` readers call `rig/output-number` (`routing/rig.clj:146`), with nothing stored differently. That goes to lanes output and events in round 2, with the leftovers § 12 lists.
+- **Next is** the lanes' reports, merged into `repo-deslop/integration` one by one (§ 10), then round 2: each lane gets integration merged in and deletes the copies phase 1's last homes (`u/error-text`, `takes/clip-offset`) and § 12's leftovers replace.
 
 ## 1. Current behaviour (file:line)
 
