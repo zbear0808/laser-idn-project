@@ -1,6 +1,6 @@
 # Dead and test-only code: what it is, and what to do with it
 
-**Status:** Proposed (2026-12-07)   **Last verified against:** 998732ea
+**Status:** In progress (2026-12-08)   **Last verified against:** 998732ea
 **Depends on:** repo-deslop (lands first); tech-debt/07 P1, 06 P3, 03 P3, 05 P3, 08 § 1.5, 11 P2 (items they own stay there, § 4)   **Supersedes:** none   **Related findings:** this folder's 02 F5/F6, 03 F9/F13, 04 #1/#3/#16, 05 F1/F2, 08 F4/F10
 
 Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans/` or `.clj-kondo/`.
@@ -11,7 +11,8 @@ Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans
 - **How it was answered.** Five read-only reviewers classified every row by area (`10-dead-input.md`, `10-dead-output.md`, `10-dead-state-subs.md`, `10-dead-animation-routing.md`, `10-dead-timeline-views.md`), with `git log -S` for each one's history. A sixth looked for call-graph tools and built a reachability prototype (`11-call-graph-tooling.md`, `callgraph/`). A seventh classified 25 event types that handlers accept but nothing sends (`10-dead-events.md`, § 6).
 - **The answer: only one thing is an unfinished feature,** and it isn't one of the 208 vars: the gamepad on/off switch, an event pair the app handles but no control sends (§ 6, D-8). 0 of the 208 rows are class A. Every replaced var's replacement has shipped, with its own tests. The one near-miss is `hello/ping-device`, which the UX review's planned **Test** button would start from (§ 1, D-3).
 - **So the plan is to delete, apart from that one switch.** There are about 1,410 src and 755 test lines to delete, counting the unsent events. About 620 of the src lines are already owned by open tech-debt plans, so this plan adds about **790 src and 610 test lines**. Reachability adds more: the prototype finds **107 more src vars** that are dead only because dead code is all that uses them (§ 1.3).
-- **Next is** the owner’s answers in § 9. Then phase D1 can go as one lane, and D2–D3 run alongside the tech-debt phases that own the rest.
+- **Answered 2026-12-08: all ★** (D-1 … D-9), with one condition from the owner: before anything is deleted, re-check that no other unfinished feature hides in it (the gamepad switch was one: backend built, no UI). Wave 1 runs now: four read-only feature hunts (`13-features-*.md`), lane `consolidation/kondo-defstate` (the `defstate` false positives), lane `consolidation/callgraph` (D0), lane `consolidation/gamepad-switch` (D-8). Brief: `brief-wave1.md`.
+- **Next is** the D1 deletion lanes, once the hunts report: each deletes only what no hunt says to finish.
 
 ## 1. What the 208 rows are
 
