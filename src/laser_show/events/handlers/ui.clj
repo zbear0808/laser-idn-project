@@ -109,8 +109,7 @@
 
 (defn- handle-preview-set-grid-layout
   [{:keys [state] :as event}]
-  (let [layout-str (or (:fx/event event) "2x2")
-        [cols rows] (parse-grid-layout layout-str)
+  (let [[cols rows] (parse-grid-layout (:fx/event event))
         current-cells (get-in state [:config :preview :grid-cells] [])
         zone-groups (vals (get state :zone-groups {}))
         zone-group-ids (mapv :id zone-groups)

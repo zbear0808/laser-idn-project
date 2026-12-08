@@ -540,7 +540,7 @@
     (let [files (-> (persistent/project-files (domains/build-initial-state))
                     (assoc-in ["project-metadata.edn" :config :input] {:trigger-map {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}}}))
           loaded (persistent/apply-loaded-project (persistent/new-project-state (domains/build-initial-state)) files "old.zip")]
-      (is (nil? (get-in loaded [:config :input :macro-map])) "[:config] merges shallowly: readers take nil as {}")
+      (is (= {} (get-in loaded [:config :input :macro-map])) "[:config]'s maps merge over their defaults: the default's empty map")
       (is (= 1 (count (get-in loaded [:config :input :trigger-map]))))
       (is (= {} (get-in loaded [:chains :effect-chains])) "its effects grid as it was: empty")
       (is (false? (get-in loaded [:project :dirty?]))))))

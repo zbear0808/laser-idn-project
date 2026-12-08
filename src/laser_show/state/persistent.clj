@@ -60,7 +60,8 @@
    - :keys - nil means save whole domain, vector means select-keys for partial save
    - :merge-defaults? - when loading, merge the file data over the domain defaults
                         (for settings maps, so keys added after the file was saved
-                        get their default value)
+                        get their default value), a map in it over its default
+                        map too ([:config :preview] without :grid-layout gets it)
    
    When loading: the value at each :path is REPLACED by the file data. Paths
                  missing from the file are reset to their initial value.
@@ -235,7 +236,7 @@
       (assoc-in state path
                 (cond
                   (nil? loaded) default
-                  merge-defaults? (merge default loaded)
+                  merge-defaults? (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
                   :else loaded)))))
 
 (defn- replace-document
