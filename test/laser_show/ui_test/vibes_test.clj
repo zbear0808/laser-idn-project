@@ -10,32 +10,22 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.faders :as faders]
             [laser-show.views.components.applied-value :as applied-value])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control CheckBox Labeled MenuButton MenuItem]))
-
-(defn- with-input-mapper
-  [tests]
-  (input-mapper/set-dispatch-fn! events/dispatch!)
-  (input-mapper/start-mapper!)
-  (try
-    (tests)
-    (finally
-      (input-mapper/stop-mapper!)
-      (input-mapper/set-dispatch-fn! nil))))
+           [javafx.scene.control Labeled MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
-(use-fixtures :each fixtures/with-app with-input-mapper)
+(use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (defn- app-state [] (state/get-raw-state))
 (defn- vibes [& ks] (get-in (app-state) (into [:config :vibes] ks)))
@@ -43,7 +33,7 @@
 (defn- edited [] (get-in (app-state) [:ui :vibes :selected]))
 (defn- undo-stack [] (get-in (app-state) [:history :undo-stack]))
 (defn- undo-label [] (:description (peek (undo-stack))))
-(defn- learning-target [] (learn-attempt/learning-target (app-state)))
+(defn- learning-target [] (:target (learn-attempt/binding-attempt (app-state))))
 (defn- fx-on? [cell] (true? (get-in (app-state) [:chains :effect-chains cell :active?])))
 
 (defn- open-vibes! [robot]
@@ -192,16 +182,16 @@
                        (ui/wait-for! #(= {:type :vibe :role role} (learning-target)))
                        (ui/assert-text! "#vibe-wizard-status"
                                         (str "Press the key for " (str/upper-case (name role)) " (" (inc i) " of 5)"))
-                       (input-router/dispatch! (note :note-on (+ 36 i)))
+                       (router/dispatch! (note :note-on (+ 36 i)))
                        (ui/wait-for! #(= {:type :vibe :role role}
                                          (get-in (app-state) [:config :input :trigger-map (note-key (+ 36 i))])))
-                       (input-router/dispatch! (note :note-off (+ 36 i))))
+                       (router/dispatch! (note :note-off (+ 36 i))))
                      (ui/wait-for! #(nil? (learning-target)))
                      (is (events/flush!)))]
     (open-vibes! robot)
     (learn-all!)
     (is (nil? (learn-attempt/active-learn (app-state))) "invariant 8: it ends, nothing left learning")
-    (is (nil? (input-router/learn-listener-id)) "and no listener")
+    (is (nil? (router/learn-listener-id)) "and no listener")
     (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))
     (ui/assert-text! "#vibe-control-hit-keys" "MIDI Ch 1 Note 36")
     (ui/assert-text! "#vibe-control-blackout-keys" "MIDI Ch 1 Note 40")
@@ -222,8 +212,8 @@
         attempt #(learn-attempt/active-learn (app-state))
         status #(ui/node-text "#vibe-wizard-status")
         press! (fn [n]
-                 (input-router/dispatch! (note :note-on n))
-                 (input-router/dispatch! (note :note-off n)))]
+                 (router/dispatch! (note :note-on n))
+                 (router/dispatch! (note :note-off n)))]
     (with-redefs [learn/deliver-capture! (fn [gate event]
                                            (deliver-capture gate event)
                                            (when (= 1 (swap! deliveries inc))
@@ -233,32 +223,32 @@
         (open-vibes! robot)
         (ui/click! robot "#vibe-learn-all")
         (ui/wait-for! #(and (= {:type :vibe :role :hit} (learning-target))
-                            (= (:learn-id (attempt)) (input-router/learn-listener-id))))
+                            (= (:learn-id (attempt)) (router/learn-listener-id))))
         (let [hit-attempt (:learn-id (attempt))
-              input-thread (future (input-router/dispatch! (note :note-on 36)))]
+              input-thread (future (router/dispatch! (note :note-on 36)))]
           (is (deref entered 2000 false) "HIT's callback delivered, and is held before it returns")
           (ui/wait-for! #(and (= {:type :vibe :role :accent} (learning-target))
-                              (= (:learn-id (attempt)) (input-router/learn-listener-id))))
+                              (= (:learn-id (attempt)) (router/learn-listener-id))))
           (let [accent-attempt (:learn-id (attempt))]
             (is (not= hit-attempt accent-attempt))
             (deliver resume true)
             (is (deref input-thread 2000 false) "HIT's callback returned")
-            (input-router/dispatch! (note :note-off 36))
+            (router/dispatch! (note :note-off 36))
             (is (events/flush!))
-            (is (= accent-attempt (input-router/learn-listener-id)) "ACCENT's listener survives HIT's callback")
+            (is (= accent-attempt (router/learn-listener-id)) "ACCENT's listener survives HIT's callback")
             (ui/assert-text! "#vibe-wizard-status" "Press the key for ACCENT (2 of 5)")
             (testing "36 again: HIT's already, the same step waits again, as an attempt of its own"
               (press! 36)
               (ui/wait-for! #(= "Press the key for ACCENT (2 of 5) · that key is HIT's already" (status)))
               (is (= :hit (get-in (attempt) [:wizard :refused])))
               (is (not= accent-attempt (:learn-id (attempt))))
-              (is (= (:learn-id (attempt)) (input-router/learn-listener-id)))
+              (is (= (:learn-id (attempt)) (router/learn-listener-id)))
               (is (= {(note-key 36) {:type :vibe :role :hit}} (get-in (app-state) [:config :input :trigger-map])) "no edit")
               (is (= 1 (count (undo-stack)))))
             (testing "37 binds ACCENT and FLASH's step listens"
               (press! 37)
               (ui/wait-for! #(and (= {:type :vibe :role :flash} (learning-target))
-                                  (= (:learn-id (attempt)) (input-router/learn-listener-id))))
+                                  (= (:learn-id (attempt)) (router/learn-listener-id))))
               (is (= {:type :vibe :role :accent} (get-in (app-state) [:config :input :trigger-map (note-key 37)])))
               (ui/assert-text! "#vibe-wizard-status" "Press the key for FLASH (3 of 5)"))
             (doseq [[n role] [[38 :flash] [39 :vibe] [40 :blackout]]]
@@ -267,7 +257,7 @@
               (ui/wait-for! #(= {:type :vibe :role role} (get-in (app-state) [:config :input :trigger-map (note-key n)]))))
             (ui/wait-for! #(nil? (attempt)))
             (is (events/flush!))
-            (is (nil? (input-router/learn-listener-id)) "no listener left")
+            (is (nil? (router/learn-listener-id)) "no listener left")
             (is (= (zipmap (map note-key [36 37 38 39 40]) (map #(hash-map :type :vibe :role %) [:hit :accent :flash :vibe :blackout]))
                    (get-in (app-state) [:config :input :trigger-map])))
             (is (= (repeat 5 "Learn Trigger") (map :description (undo-stack))) "five changed bindings, five steps")
@@ -279,7 +269,7 @@
 
 (deftest learn-a-fader-binds-a-slot-test
   (let [robot (ui/robot)
-        cc! (fn [control & vs] (doseq [v vs] (input-router/dispatch! (input-events/control-change :midi 0 control v))))
+        cc! (fn [control & vs] (doseq [v vs] (router/dispatch! (input-events/control-change :midi 0 control v))))
         macro-map #(get-in (app-state) [:config :input :macro-map])
         learning-slider-1? #(= {:type :macro :slot :slider-1} (learning-target))]
     (try
@@ -293,8 +283,8 @@
       (ui/assert-text! "#vibe-control-slider-1-keys" "Move a fader…")
       (ui/assert-text! "#vibe-control-slider-1-learn" "Cancel")
       (testing "invariants 8 and 9: a note, and a fader's wiggle, bind nothing"
-        (input-router/dispatch! (note :note-on 36))
-        (input-router/dispatch! (note :note-off 36))
+        (router/dispatch! (note :note-on 36))
+        (router/dispatch! (note :note-off 36))
         (cc! 7 0.50 0.52)
         (is (events/flush!))
         (is (learning-slider-1?) "still waiting")
@@ -514,58 +504,41 @@
     (events/dispatch! {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [0 0]})
     (ui/wait-for! #(= "Vibes" (tab-text)))))
 
-(defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
-
-(defn- ticked
-  [selector]
-  (when-let [box (ui/query selector)]
-    (ui/on-fx-thread #(.isSelected ^CheckBox box))))
-
-(defn- attempt!
-  [type act!]
-  (let [before (notice-id)]
-    (act!)
-    (ui/wait-for! #(and (some? (notice-id)) (not= before (notice-id))
-                        (= type (get-in (app-state) [:ui :show-lock-notice :event]))))))
-
 (deftest locked-vibe-options-and-name-show-applied-values-test
   (let [robot (ui/robot)
-        shapes #(vibes :library :vibe-1)
-        lock! (fn [locked?]
-                (events/dispatch! {:event/type :vibe/set-show-lock :locked? locked?})
-                (ui/wait-for! #(= locked? (true? (get-in (app-state) [:ui :show-lock?])))))]
+        shapes #(vibes :library :vibe-1)]
     (open-vibes! robot)
     (ui/assert-text! "#vibe-name-field" "Shapes")
-    (lock! true)
+    (show-lock/lock! true)
     (let [depth (count (undo-stack))]
       (testing "Allow audience cells"
-        (attempt! :vibe/set-option #(ui/click! robot "#vibe-allow-audience"))
+        (show-lock/attempt! :vibe/set-option #(ui/click! robot "#vibe-allow-audience"))
         (is (false? (:allow-audience? (shapes))))
-        (ui/wait-for! #(false? (ticked "#vibe-allow-audience"))))
+        (ui/wait-for! #(false? (ui/ticked "#vibe-allow-audience"))))
       (doseq [slot [:flash-cue :flash-fx]]
         (testing (str "Solo, on " (name slot))
           (ui/click! robot (str "#vibe-slot-" (name slot)))
           (ui/wait-for! #(= slot (get-in (app-state) [:ui :vibes :slot])))
-          (ui/wait-for! #(true? (ticked "#vibe-solo")))
-          (attempt! :vibe/set-option #(ui/click! robot "#vibe-solo"))
+          (ui/wait-for! #(true? (ui/ticked "#vibe-solo")))
+          (show-lock/attempt! :vibe/set-option #(ui/click! robot "#vibe-solo"))
           (is (true? (get-in (shapes) [:flash :solo?])))
-          (ui/wait-for! #(true? (ticked "#vibe-solo")))))
+          (ui/wait-for! #(true? (ui/ticked "#vibe-solo")))))
       (testing "another name"
         (ui/fill! robot "#vibe-name-field" "Warm-up")
-        (attempt! :vibe/rename #(ui/submit! robot "#vibe-name-field"))
+        (show-lock/attempt! :vibe/rename #(ui/submit! robot "#vibe-name-field"))
         (is (= "Shapes" (:name (shapes))))
         (ui/assert-text! "#vibe-name-field" "Shapes"))
       (is (= depth (count (undo-stack))) "no undo step"))
     (testing "unlocked, the boxes take real clicks"
-      (lock! false)
+      (show-lock/lock! false)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(true? (:allow-audience? (shapes))))
-      (ui/wait-for! #(true? (ticked "#vibe-allow-audience")))
+      (ui/wait-for! #(true? (ui/ticked "#vibe-allow-audience")))
       (ui/click! robot "#vibe-solo")
       (ui/wait-for! #(false? (get-in (shapes) [:flash :solo?])))
-      (ui/wait-for! #(false? (ticked "#vibe-solo"))))
+      (ui/wait-for! #(false? (ui/ticked "#vibe-solo"))))
     (testing "the name it has, spelled otherwise: no notice, and the stored spelling"
-      (let [before (notice-id)
+      (let [before (show-lock/notice-id)
             depth (count (undo-stack))]
         (ui/fill! robot "#vibe-name-field" " Shapes ")
         (ui/submit! robot "#vibe-name-field")
@@ -575,7 +548,7 @@
         (is (events/flush!))
         (is (= "Shapes" (ui/node-text "#vibe-name-field")) "and leaving the field sends nothing")
         (is (= "Shapes" (:name (shapes))))
-        (is (contains? #{before nil} (notice-id))
+        (is (contains? #{before nil} (show-lock/notice-id))
             "no new notice: the one before may have timed out on a slow runner (CI 47924087681)")
         (is (= depth (count (undo-stack))))))))
 

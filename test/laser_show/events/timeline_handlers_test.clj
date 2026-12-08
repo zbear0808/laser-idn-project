@@ -4,7 +4,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
-            [laser-show.events.handlers.timeline :as timeline]
+            [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :refer [build-initial-state]]
             [laser-show.state.history :as history]
@@ -28,15 +28,15 @@
 (defn- empty-show [] (model/normalize-timeline-cue {:editor-type :timeline :items []}))
 
 (defn- run [state event]
-  (timeline/handle (assoc event :show-id u :state state)))
+  (timeline-handlers/handle (assoc event :show-id u :state state)))
 
 (deftest ui-state-is-per-show-test
   (let [s0 (-> base-state
                (assoc-in [:chains :shows] {u (empty-show) u2 (empty-show)})
                (assoc-in [:ui :timeline-editor u] {:selection #{:x} :cursor-beat 8.0 :zoom-x 80.0})
                (assoc-in [:list-ui [:timeline-tracks u]] {:selected-ids #{:t}}))
-        s1 (:state (timeline/handle {:event/type :timeline/set-cursor-beat :show-id u2 :beat 4.0 :state s0}))
-        s2 (:state (timeline/handle {:event/type :timeline/select-items :show-id u2 :ids [:y] :state s1}))]
+        s1 (:state (timeline-handlers/handle {:event/type :timeline/set-cursor-beat :show-id u2 :beat 4.0 :state s0}))
+        s2 (:state (timeline-handlers/handle {:event/type :timeline/select-items :show-id u2 :ids [:y] :state s1}))]
     (testing "editing another show's view leaves this one alone"
       (is (= {:selection #{:x} :cursor-beat 8.0 :zoom-x 80.0} (get-in s2 [:ui :timeline-editor u])))
       (is (= {:cursor-beat 4.0 :selection #{:y}} (get-in s2 [:ui :timeline-editor u2])))
@@ -44,7 +44,7 @@
     (testing "events without a show use the open editor's show"
       (let [s3 (-> s2
                    (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u2})
-                   (#(:state (timeline/handle {:event/type :timeline/clear-selection :state %}))))]
+                   (#(:state (timeline-handlers/handle {:event/type :timeline/clear-selection :state %}))))]
         (is (= #{} (get-in s3 [:ui :timeline-editor u2 :selection])))
         (is (= #{:x} (get-in s3 [:ui :timeline-editor u :selection])))))))
 
@@ -54,7 +54,7 @@
                (assoc-in [:ui :timeline-editor] {u {:selection #{:a}} u2 {:selection #{:b}}}))
         clear (fn [dialog event]
                 (let [s (assoc-in s0 [:ui :dialogs :timeline-cue-editor] dialog)]
-                  [s (:state (timeline/handle (merge {:event/type :timeline/clear-selection :state s} event)))]))
+                  [s (:state (timeline-handlers/handle (merge {:event/type :timeline/clear-selection :state s} event)))]))
         cleared (fn [s] (set (keep (fn [[id v]] (when (empty? (:selection v)) id)) (get-in s [:ui :timeline-editor]))))]
     (testing "the event's show wins over the dialog's"
       (is (= #{u} (cleared (second (clear {:open? true :show-id u2} {:show-id u}))))))
@@ -199,15 +199,15 @@
 (deftest set-snap-uses-fx-event-false-test
   (testing "an unchecked checkbox (:fx/event false) disables snap"
     (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] true)
-          res (timeline/handle {:event/type :timeline/set-snap :fx/event false :state s0})]
+          res (timeline-handlers/handle {:event/type :timeline/set-snap :fx/event false :state s0})]
       (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))))
   (testing "a checked checkbox enables it"
     (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] false)
-          res (timeline/handle {:event/type :timeline/set-snap :fx/event true :state s0})]
+          res (timeline-handlers/handle {:event/type :timeline/set-snap :fx/event true :state s0})]
       (is (true? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))))
   (testing "the snap-value combo leaves the enabled flag alone"
     (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] false)
-          res (timeline/handle {:event/type :timeline/set-snap :value 0.5 :state s0})]
+          res (timeline-handlers/handle {:event/type :timeline/set-snap :value 0.5 :state s0})]
       (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))
       (is (== 0.5 (get-in res [:state :ui :timeline-prefs :snap :value]))))))
 
@@ -260,7 +260,7 @@
       (let [opened (-> s0
                        (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000d0c9")
                        (assoc-in [:chains :shows u :timeline/length] 4.0))
-            wrapped ((timeline/wrap-normalize-timelines (fn [_] {:state opened})) {:event/type :file/opened :state s0})]
+            wrapped ((timeline-handlers/wrap-normalize-timelines (fn [_] {:state opened})) {:event/type :file/opened :state s0})]
         (is (= {:enabled? true :start 8.0 :duration 6.0} (loop-of (:state wrapped))))))))
 
 (deftest every-switched-on-loop-stays-inside-its-show-test
@@ -345,8 +345,8 @@
 
 (deftest set-track-muted-test
   (let [s0 (show-state {:tracks [{:id :f :type :group :items [{:id :t1 :type :track}]}]})
-        muted (:state (run s0 {:event/type :timeline/set-track-muted :track-id :t1 :muted? true}))
-        unmuted (:state (run muted {:event/type :timeline/set-track-muted :track-id :t1 :muted? false}))]
+        muted (:state (run s0 {:event/type :timeline/apply-op :op {:op :set-track-muted :track-id :t1 :muted? true}}))
+        unmuted (:state (run muted {:event/type :timeline/apply-op :op {:op :set-track-muted :track-id :t1 :muted? false}}))]
     (is (true? (get-in (show-of muted) [:tracks 0 :items 0 :muted?])))
     (is (not (contains? (get-in (show-of unmuted) [:tracks 0 :items 0]) :muted?)))))
 
@@ -366,11 +366,11 @@
       (is (identical? s0 (:state res))))))
 
 (deftest set-snap-toggle-and-inspector-test
-  (let [s1 (:state (timeline/handle {:event/type :timeline/set-snap :toggle? true :state base-state}))
-        s2 (:state (timeline/handle {:event/type :timeline/set-snap :toggle? true :state s1}))]
+  (let [s1 (:state (timeline-handlers/handle {:event/type :timeline/set-snap :toggle? true :state base-state}))
+        s2 (:state (timeline-handlers/handle {:event/type :timeline/set-snap :toggle? true :state s1}))]
     (is (false? (get-in s1 [:ui :timeline-prefs :snap :enabled?])))
     (is (true? (get-in s2 [:ui :timeline-prefs :snap :enabled?]))))
-  (let [s1 (:state (timeline/handle {:event/type :timeline/toggle-inspector :state base-state}))]
+  (let [s1 (:state (timeline-handlers/handle {:event/type :timeline/toggle-inspector :state base-state}))]
     (is (false? (get-in s1 [:ui :timeline-prefs :inspector-open?])))))
 
 (def ^:private addressed-events
@@ -385,7 +385,6 @@
    {:event/type :timeline/quantize-selection}
    {:event/type :timeline/apply-quantize-settings}
    {:event/type :timeline/update-tracks :items [{:id :t2 :type :track}] :history/description "Reorder Items"}
-   {:event/type :timeline/set-track-muted :track-id :t1 :muted? true}
    {:event/type :timeline/add-track}
    {:event/type :timeline/add-folder}
    {:event/type :timeline/set-track-target :track-id :t1 :target :zone/a}
@@ -393,7 +392,6 @@
    {:event/type :timeline/add-preset-to-track :item-id :square :track-id :t1 :start 8.25}
    {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id :c1 :index 1 :select-target? true}
    {:event/type :timeline/play :from 3.0}
-   {:event/type :timeline/pause}
    {:event/type :timeline/toggle-play}
    {:event/type :timeline/stop}
    {:event/type :timeline/seek :beat 6.0}
@@ -423,7 +421,7 @@
     (testing "the open dialog's show, gone (undo removed it): nothing either"
       (let [s (assoc-in s0 [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u})]
         (doseq [event addressed-events]
-          (is (identical? s (:state (timeline/handle (assoc event :state s)))) (str (:event/type event))))))))
+          (is (identical? s (:state (timeline-handlers/handle (assoc event :state s)))) (str (:event/type event))))))))
 
 (deftest no-handler-touches-cue-chains-test
   (let [grid-timeline (assoc (a-show) :timeline/chase :mtc)
@@ -470,7 +468,7 @@
                (assoc-in [:ui :timeline-editor u :cursor-beat] 6.0))
         steps (reductions (fn [s ev] (:state (run s ev))) s0
                           [{:event/type :timeline/play}
-                           {:event/type :timeline/pause}
+                           {:event/type :timeline/toggle-play}
                            {:event/type :timeline/seek :beat 2.0}
                            {:event/type :timeline/stop}])
         [_ played paused sought stopped] steps]
@@ -483,14 +481,12 @@
 
 (deftest pause-freezes-position-test
   (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 2.0}))
-        s2 (:state (run s1 {:event/type :timeline/pause}))
+        s2 (:state (run s1 {:event/type :timeline/toggle-play}))
         s3 (:state (run s2 {:event/type :timeline/play}))]
     (is (true? (:paused? (timing-at s2))))
     (is (false? (:paused? (timing-at s3))) "play resumes")
     (is (= (:run (timing-at s1)) (:run (timing-at s3))) "the same run, so from where it paused")
     (is (nil? (:seek (timing-at s3))) "resuming without :from doesn't seek")
-    (is (nil? (timing-at (:state (run (transport-state) {:event/type :timeline/pause}))))
-        "pausing a stopped timeline does nothing")
     (testing "play with :from while paused resumes and seeks"
       (let [s4 (:state (run s2 {:event/type :timeline/play :from 7.0}))]
         (is (= [false 7.0] ((juxt :paused? (comp :beat :seek)) (timing-at s4))))))))
@@ -510,7 +506,7 @@
 
 (deftest seek-past-the-end-stops-at-the-end-test
   (let [after (fn [s & events] (reduce #(:state (run %1 %2)) s events))
-        paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/pause})]
+        paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/toggle-play})]
     (testing "a paused show seeked past its 16 beats is asked to 16, and stays paused"
       (let [s (after paused {:event/type :timeline/seek :beat 20.0})]
         (is (= 16.0 (get-in (timing-at s) [:seek :beat])))
@@ -554,7 +550,7 @@
 
 (deftest chasing-timeline-ignores-transport-test
   (let [s0 (assoc-in (transport-state) [:chains :shows u :timeline/chase] :mtc)]
-    (doseq [t [:timeline/play :timeline/toggle-play :timeline/pause :timeline/stop]]
+    (doseq [t [:timeline/play :timeline/toggle-play :timeline/stop]]
       (is (= s0 (:state (run s0 {:event/type t}))) (str t)))
     (testing ":set-chase"
       (let [run-op (fn [src] (:timeline/chase (show-of (:state (run (transport-state) {:event/type :timeline/apply-op
@@ -587,10 +583,10 @@
                    (assoc-in [:playback :playing?] true)
                    (assoc-in [:playback :active-cell] (k u0)))
             sources #(get-in % [:playback :chase-sources])
-            edit (fn [s id cue] (timeline/reconcile-chase-sources s (assoc-in s [:chains :shows id] cue)))]
-        (is (identical? s0 (timeline/reconcile-chase-sources s0 s0)) "nothing changed")
+            edit (fn [s id cue] (timeline-handlers/reconcile-chase-sources s (assoc-in s [:chains :shows id] cue)))]
+        (is (identical? s0 (timeline-handlers/reconcile-chase-sources s0 s0)) "nothing changed")
         (let [after (assoc-in s0 [:ui :notice] {:text "x"})]
-          (is (identical? after (timeline/reconcile-chase-sources s0 after)) "the shows identical: nothing to version"))
+          (is (identical? after (timeline-handlers/reconcile-chase-sources s0 after)) "the shows identical: nothing to version"))
         (testing "an edited follower, even one equal to the show it replaced, is a new version; its marker stays"
           (let [s (edit s0 u0 (into {} follower))]
             (is (= {:next 6 :cells {(k u0) 5 (k u1) 4}} (sources s)))
@@ -602,25 +598,25 @@
             (is (= [true (k u2)] ((juxt :playing? :active-cell) (:playback s))) "another show plays on, with the focus")))
         (testing "the last marker going stops the transport"
           (let [alone (update-in s0 [:playback :active-cues] dissoc (k u2))
-                s (timeline/reconcile-chase-sources alone (update-in alone [:chains :shows] dissoc u0))]
+                s (timeline-handlers/reconcile-chase-sources alone (update-in alone [:chains :shows] dissoc u0))]
             (is (= [false {} nil] ((juxt :playing? :active-cues :active-cell) (:playback s))))
             (is (= {:next 5 :cells {(k u1) 4}} (sources s)))))
         (testing "a run at the key (written by the edit itself) stays"
-          (let [s (timeline/reconcile-chase-sources s0 (-> s0
-                                                           (assoc-in [:chains :shows u0] ordinary)
-                                                           (assoc-in [:playback :active-cues (k u0)] {:run :r2})))]
+          (let [s (timeline-handlers/reconcile-chase-sources s0 (-> s0
+                                                                    (assoc-in [:chains :shows u0] ordinary)
+                                                                    (assoc-in [:playback :active-cues (k u0)] {:run :r2})))]
             (is (= {:run :r2} (get-in s [:playback :active-cues (k u0)])))))
         (testing "an ordinary show's edit, and a new follower"
           (is (= (sources s0) (sources (edit s0 u2 (assoc ordinary :name "x")))))
           (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 (k u3) 5}} (sources (edit s0 u3 follower)))))
         (testing "a grid cue that follows (an older file's timeline cell) is versioned by its cell, as before"
-          (let [s (timeline/reconcile-chase-sources s0 (assoc-in s0 [:chains :cue-chains [2 0]] follower))]
+          (let [s (timeline-handlers/reconcile-chase-sources s0 (assoc-in s0 [:chains :cue-chains [2 0]] follower))]
             (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 [2 0] 5}} (sources s)))))
         (testing "a new document: its followers start at 0, shows' and cells' alike, the counter at the new one's"
-          (let [s (timeline/reconcile-chase-sources s0 (-> s0
-                                                           (assoc-in [:project :document-id] :d2)
-                                                           (assoc-in [:chains :cue-chains [5 5]] follower)
-                                                           (assoc :playback (:playback base-state))))]
+          (let [s (timeline-handlers/reconcile-chase-sources s0 (-> s0
+                                                                    (assoc-in [:project :document-id] :d2)
+                                                                    (assoc-in [:chains :cue-chains [5 5]] follower)
+                                                                    (assoc :playback (:playback base-state))))]
             (is (= {:next 1 :cells {(k u0) 0 (k u1) 0 [5 5] 0}} (sources s)))))))
     (testing "through the pipeline: Follow on and off, undo and redo"
       (let [s0 (-> base-state
@@ -673,8 +669,8 @@
 
 (deftest set-detail-height-clamps-test
   (let [height-after (fn [h]
-                       (get-in (timeline/handle {:event/type :timeline/set-detail-height
-                                                 :height h :state base-state})
+                       (get-in (timeline-handlers/handle {:event/type :timeline/set-detail-height
+                                                          :height h :state base-state})
                                [:state :ui :timeline-prefs :detail-height]))]
     (is (= 300.0 (get-in base-state [:ui :timeline-prefs :detail-height])) "the default")
     (is (= 420.5 (height-after 420.5)))
@@ -682,8 +678,8 @@
     (is (= 600.0 (height-after 9999)))
     (is (= 300.0 (height-after nil))))
   (testing "the other prefs are untouched"
-    (let [s (:state (timeline/handle {:event/type :timeline/set-detail-height
-                                      :height 420.5 :state base-state}))]
+    (let [s (:state (timeline-handlers/handle {:event/type :timeline/set-detail-height
+                                               :height 420.5 :state base-state}))]
       (is (= (dissoc (get-in base-state [:ui :timeline-prefs]) :detail-height)
              (dissoc (get-in s [:ui :timeline-prefs]) :detail-height))))))
 
@@ -774,7 +770,7 @@
           [x y] [[413 118] [150 81] [150 49] [3 118]]]
     (let [s0 (assoc-in (drop-state) [:ui :timeline-prefs :snap] snap)
           {:keys [event preview]} (canvas-drop s0 square-payload x y)
-          s1 (:state (timeline/handle (assoc event :state s0)))
+          s1 (:state (timeline-handlers/handle (assoc event :state s0)))
           id (first (selection-of s1))
           clip (some #(when (= id (:id %)) %) (:items (show-of s1)))]
       (is (= [(:row-id (:ghost preview)) (:start (:ghost preview)) (:length (:ghost preview))]
@@ -808,18 +804,18 @@
     (let [s0 (-> (quantize-state #{:v7c})
                  (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u})
                  (assoc-in [:ui :dialogs :quantize-settings :open?] true))
-          s1 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0}))]
+          s1 (:state (timeline-handlers/handle {:event/type :timeline/apply-quantize-settings :state s0}))]
       (is (= 12.0 (item-start s1 :v7c)))
       (is (false? (get-in s1 [:ui :dialogs :quantize-settings :open?])))))
   (testing "nothing selected, or no editor open: nothing"
     (let [s0 (quantize-state #{})]
       (is (identical? s0 (:state (run s0 {:event/type :timeline/quantize-selection})))))
     (let [s0 (quantize-state #{:v7c})]
-      (is (identical? s0 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0})))))
+      (is (identical? s0 (:state (timeline-handlers/handle {:event/type :timeline/apply-quantize-settings :state s0})))))
     (let [s0 (-> (quantize-state #{:v7c})
                  (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? false :show-id u})
                  (assoc-in [:ui :dialogs :quantize-settings :open?] true))]
-      (is (identical? s0 (:state (timeline/handle {:event/type :timeline/apply-quantize-settings :state s0})))
+      (is (identical? s0 (:state (timeline-handlers/handle {:event/type :timeline/apply-quantize-settings :state s0})))
           "the editor closed on the show: its data still names it, but a hidden show isn't edited"))))
 
 (deftest quantize-is-one-undo-step-test
@@ -832,7 +828,7 @@
     (is (= (:items (show-of s0)) (:items (show-of (pipe s1 {:event/type :edit/undo})))))))
 
 (deftest set-quantize-is-session-state-test
-  (let [set-q (fn [s m] (:state (timeline/handle (merge {:event/type :timeline/set-quantize :state s} m))))
+  (let [set-q (fn [s m] (:state (timeline-handlers/handle (merge {:event/type :timeline/set-quantize :state s} m))))
         q (fn [s] (get-in s [:ui :timeline-prefs :quantize]))]
     (is (= (quantize/normalize-settings nil) (q base-state)))
     (is (= 1.0 (:amount (q (set-q base-state {:amount 1.7})))))

@@ -4,7 +4,7 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
-            [laser-show.timeline.takes :as tk])
+            [laser-show.timeline.takes :as takes])
   (:import [java.util Random]))
 
 (deftest track-group?-test
@@ -12,43 +12,6 @@
     (is (model/track-group? {:type :group}))
     (is (model/track-group? {:type :track :items []}))
     (is (not (model/track-group? {:type :track})))))
-
-(deftest flatten-visible-tracks-test
-  (testing "flattens and inherits targets; collapsed folders hide their children"
-    (let [tracks [{:id "t1"
-                   :type :track
-                   :target :zone/a}
-                  {:id "g1"
-                   :type :group
-                   :target :zone/b
-                   :items [{:id "t2"
-                            :type :track}
-                           {:id "t3"
-                            :type :track
-                            :target :zone/c}]}
-                  {:id "g2"
-                   :type :group
-                   :collapsed? true
-                   :target [:graphics :zone/d]
-                   :items [{:id "t4"
-                            :type :track}]}
-                  {:id "t5" :type :track}]
-          result (model/flatten-visible-tracks tracks)]
-
-      (is (= 6 (count result)) "t1, g1, t2, t3, g2, t5")
-      (is (= ["t1" "g1" "t2" "t3" "g2" "t5"] (mapv :id result)))
-      (is (= [:zone/a :zone/b :zone/b :zone/c [:graphics :zone/d] nil] (mapv :target result))
-          "each row its effective target; nil at the top: the cue's"))))
-
-(deftest flatten-visible-tracks-hidden-descendants-test
-  (let [tracks [{:id :f :type :group :collapsed? true
-                 :items [{:id :t1 :type :track}
-                         {:id :g :type :group :items [{:id :t2 :type :track}]}]}
-                {:id :open :type :group :items [{:id :t3 :type :track}]}]
-        rows (model/flatten-visible-tracks tracks)]
-    (is (= [:f :open :t3] (mapv :id rows)))
-    (is (= #{:t1 :g :t2} (:hidden-descendants (first rows))))
-    (is (nil? (:hidden-descendants (second rows))))))
 
 (deftest first-leaf-track-test
   (testing "finds the first non-group track at any depth"
@@ -369,12 +332,6 @@
                               {:id :t4 :type :track}])))
   (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}]))))
 
-(deftest parent-track-test
-  (let [tracks [{:id :f :type :group :items [{:id :t1 :type :track}]} {:id :t2 :type :track}]]
-    (is (= :f (:id (model/parent-track tracks :t1))))
-    (is (nil? (model/parent-track tracks :t2)))
-    (is (nil? (model/parent-track tracks :missing)))))
-
 (defn- legacy-in-timeline-window?
   [item current-beats]
   (let [start (:timeline/start item)
@@ -477,6 +434,13 @@
                   {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
                   {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
                   {:op :set-tc-fps :fps ##Inf}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "an op with no number where it needs one, or text: refused"
+      (doseq [op [{:op :set-tc-start}
+                  {:op :set-tc-start :seconds nil}
+                  {:op :nudge-alignment :ms nil}
+                  {:op :set-tc-fps :fps "25"}
+                  {:op :set-tc-fps}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "finite numbers still apply, and nil still clears"
       (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
@@ -583,7 +547,11 @@
               leaves (model/leaf-track-ids (:tracks cue'))]
           (is (identical? cue' (model/normalize-timeline-cue cue')) (pr-str op))
           (doseq [c (:items cue')]
-            (is (contains? leaves (:track-id c)) (pr-str op c)))
+            (is (contains? leaves (:track-id c)) (pr-str op c))
+            (is (and (double? (:timeline/start c)) (Double/isFinite (:timeline/start c)) (>= (:timeline/start c) 0.0)
+                     (double? (:timeline/duration c)) (Double/isFinite (:timeline/duration c))
+                     (>= (:timeline/duration c) model/min-clip-length))
+                (str "every top-level item is timed, so its start and length are read bare: " (pr-str op c))))
           (let [by-track (model/takes-by-track (:tracks cue'))]
             (doseq [c (:items cue') :when (:take-id c)]
               (is (some #(= (:take-id c) (:id %)) (get by-track (:track-id c))) (pr-str op c))))
@@ -651,6 +619,12 @@
         (is (= [:fx0 :fx1] (mapv :id (:effects (model/find-track (:tracks f) :f)))))
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
     (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
+
+(deftest anchor-ms-bad-value-test
+  (doseq [[stored read] [[120 120.0] [nil 0.0] [##NaN 0.0] [##-Inf 0.0] ["x" 0.0]]]
+    (is (= read (model/anchor-ms (cond-> {} (some? stored) (assoc :show/anchor-ms stored)))) (pr-str stored)))
+  (is (= 10.0 (:show/anchor-ms (model/apply-op {:editor-type :timeline :show/anchor-ms ##NaN} {:op :nudge-alignment :ms 10})))
+      "Nudge repairs a NaN anchor"))
 
 (deftest nudge-alignment-keeps-slot-test
   (let [cue {:editor-type :timeline :items [] :tracks []
@@ -823,20 +797,16 @@
               pass [nil {:span [0.0 16.0]}]
               :let [op (cond-> {:clip-ids ids :grid 0.25 :amount amount :starts? true :ends? true}
                          pass (assoc :pass pass))]]
-        (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op)))
-      (doseq [opts [{:grid 0.25 :amount 1.0 :starts? true :ends? true}
-                    {:grid 0.25 :amount 0.5 :starts? true}
-                    {:grid 0.25 :amount 1.0 :starts? true :pass {:span [0.0 16.0]}}]]
-        (is (= a1 (first (model/quantize-items [a1] opts))) (pr-str opts))))))
+        (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op))))))
 
-(deftest quantize-items-pass-test
+(deftest quantize-op-pass-test
   (let [item (fn [id type start len & kvs]
-               (apply assoc (cond-> {:id id :type type :track-id :t-hit :take-id :k1
-                                     :recorded {:session :rec-1 :pass 1}
-                                     :timeline/start start :timeline/duration len}
-                              (= :press type) (assoc :role :hit :press {:src :input})
-                              (= :group type) (assoc :items [] :recorded {:role :hit :voice :hit :session :rec-1 :pass 1}))
-                      (or (seq kvs) [:id id])))
+               (merge (cond-> {:id id :type type :track-id :t-hit :take-id :k1
+                               :recorded {:session :rec-1 :pass 1}
+                               :timeline/start start :timeline/duration len}
+                        (= :press type) (assoc :role :hit :press {:src :input})
+                        (= :group type) (assoc :items [] :recorded {:role :hit :voice :hit :session :rec-1 :pass 1}))
+                      (apply hash-map kvs)))
         lane [(item :p1 :press 3.92 0.30) (item :v1 :group 3.92 0.94)
               (item :p2 :press 15.90 0.20) (item :v2 :group 15.90 0.10)]
         copies (mapv #(-> % (dissoc :take-id) (assoc :id (keyword (str (name (:id %)) "c"))
@@ -1006,14 +976,14 @@
 (defn- tcue [& items] {:editor-type :timeline :tracks take-tracks :items (vec items)})
 
 (defn- c [id s e & kvs]
-  (apply assoc {:id id :type :preset :preset-id :circle :track-id :t :target :zone/a
-                :timeline/start s :timeline/duration (- e s)}
-         (or (seq kvs) [:id id])))
+  (merge {:id id :type :preset :preset-id :circle :track-id :t :target :zone/a
+          :timeline/start s :timeline/duration (- e s)}
+         (apply hash-map kvs)))
 
 (defn- prs [id s e & kvs]
-  (apply assoc {:id id :type :press :role :hit :track-id :t :timeline/start s :timeline/duration (- e s)
-                :press {:src :input}}
-         (or (seq kvs) [:id id])))
+  (merge {:id id :type :press :role :hit :track-id :t :timeline/start s :timeline/duration (- e s)
+          :press {:src :input}}
+         (apply hash-map kvs)))
 
 (defn- win
   [item]
@@ -1407,8 +1377,8 @@
       (let [split (model/apply-op r {:op :split-clips :clip-ids #{:v} :at 2.0 :snap? false} q)
             [left right] (filter #(and (= :k1 (:take-id %)) (= :preset (:type %))) (:items split))]
         (is (every? #(same? v %) [left right]))
-        (is (= 0.5 (tk/origin left)) "the first half keeps its origin, inside it")
-        (is (< (tk/origin right) (:timeline/start right)) "the second's is before its start: PR-P pulses no :cue there")))))
+        (is (= 0.5 (takes/origin left)) "the first half keeps its origin, inside it")
+        (is (< (takes/origin right) (:timeline/start right)) "the second's is before its start: PR-P pulses no :cue there")))))
 
 (deftest move-clips-between-lanes-test
   (let [mv #(model/apply-op row-1 (merge {:op :move-clips :delta 0.0} %) q)
@@ -1430,7 +1400,7 @@
 (deftest move-tracks-keeps-takes-test
   (let [r (model/apply-op row-1 {:op :move-tracks :track-ids #{:t} :target-id :f :position :into} q)
         t (model/find-track (:tracks r) :t)]
-    (is (= :f (:id (model/parent-track (:tracks r) :t))))
+    (is (some #(= :t (:id %)) (:items (model/find-track (:tracks r) :f))))
     (is (= (t-takes row-1) (:takes t)) "its takes go with it")
     (is (= (:items row-1) (:items r)))))
 

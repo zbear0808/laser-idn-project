@@ -4,7 +4,7 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
-            [laser-show.events.handlers.projector :as projector]))
+            [laser-show.events.handlers.projector :as projector-handlers]))
 
 (def ^:private raised-red
   {:effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
@@ -42,7 +42,7 @@
 (deftest identity-curves-change-nothing-test
   (testing "review 03 #2: a new projector's calibration chain leaves every colour as it is"
     (let [in (d-grey-ramp)
-          chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector/DEFAULT_PROJECTOR_EFFECTS)}]
+          chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector-handlers/DEFAULT_PROJECTOR_EFFECTS)}]
       (is (= 1 (count (:effects chain))))
       (is (= in (effects/apply-effect-chain in chain)))))
   (testing "an identity curve beside one that isn't: its channel is its input, within 1e-12, read through the LUT"
@@ -101,6 +101,15 @@
         through #(effects/apply-effect-chain in {:effects [(d-curves r g b)]})]
     (is (= (bits expected) (bits (through))) "every level, past the ends and NaN, bit for bit")
     (is (= (bits expected) (bits (through))) "the same curves again")))
+
+(deftest rgb-curves-a-saved-nil-or-missing-channel-is-the-identity-test
+  (let [g [[0.0 0.1] [0.7 0.4] [1.0 0.9]]
+        in (d-grey-ramp)
+        through #(effects/apply-effect-chain in {:effects [%]})
+        expected (through (d-curves d-identity-points g d-identity-points))]
+    (is (= expected (through (d-curves nil g nil))) "saved nil")
+    (is (= expected (through (update (d-curves nil g nil) :params dissoc :r-curve-points :b-curve-points)))
+        "missing: the registry's default")))
 
 (deftest rgb-curves-keep-a-bounded-lut-cache-test
   (let [luts #'laser-show.animation.effects.calibration/channel-luts

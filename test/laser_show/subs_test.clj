@@ -12,7 +12,7 @@
    [laser-show.animation.effects.points]
    [laser-show.animation.effects.shape]
    [laser-show.animation.effects.zone]
-   [laser-show.animation.modulator-registry :as modulator-registry]
+   [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.registries :as registries]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.output.driver]
@@ -24,7 +24,9 @@
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
    [laser-show.routing.zone-maps :as zone-maps]
+   [laser-show.routing.legacy-shows-test :as legacy]
    [laser-show.routing.zone-patterns :as zone-patterns]
+   [laser-show.state.persistent :as persistent]
    [laser-show.test-support.starter :as starter]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.engine :as engine]
@@ -1033,20 +1035,6 @@
       ["a warning is no error, and its output counts once" (sample 2 2 false {:a (assoc streams :warning "Corner Pin skipped") :b streams})
        [:streaming "Streaming to 2 of 2"] []]])))
 
-(deftest zone-group-usage-counts-cues-test
-  (let [s (-> base-state
-              (assoc-in [:chains :cue-chains [2 0]] {:target :left
-                                                     :items [{:type :preset :preset-id :line}]})
-              (assoc-in [:chains :cue-chains [3 1]] {:items [{:type :preset :preset-id :line :target :left}]})
-              (assoc-in [:chains :effect-chains [5 5]] {:items [{:effect-id :zone-selector :params {:target-zone :left}}]})
-              (assoc-in [:projectors :p1] {:name "P1" :zone-groups [:all :left]}))
-        usage (fx/sub-ctx (context s) subs/zone-group-usage :left)]
-    (is (= 2 (:cue-count usage)) "two cues name Left; the effects grid isn't a cue")
-    (is (= [[2 0] [3 1]] (vec (:cues usage))))
-    (is (= 1 (:projector-count usage)))
-    (testing "a cue with no destination counts for All"
-      (is (= 2 (:cue-count (fx/sub-ctx (context base-state) subs/zone-group-usage :all)))))))
-
 (deftest vibe-output-banner-sub-test
   (let [streaming (fn [ctx running? status]
                     (fx/swap-context ctx #(-> % (assoc-in [:backend :streaming :running?] running?)
@@ -1750,19 +1738,9 @@
     (let [m (matrix {:a {:host "10.0.0.1"} :b {:host "10.0.0.2"} :c {:host "10.0.0.3"}} :middle :both)]
       (is (= [:whole :whole] ((juxt :auto/left :auto/right) (column m :b)))))))
 
-(deftest zone-group-usage-counts-derived-refs-test
-  (let [s (-> base-state
-              (assoc :projectors {:a {:name "A" :host "10.0.0.1"} :b {:name "B" :host "10.0.0.2"}
-                                  :off {:name "Off" :host "10.0.0.3" :enabled? false :zone-groups [:graphics]}})
-              (assoc-in [:chains :cue-chains [2 0]] {:target :auto/left
-                                                     :items [{:type :preset :preset-id :line}]})
-              (assoc-in [:chains :cue-chains [3 0]] {:target :graphics
-                                                     :items [{:type :preset :preset-id :line :target :auto.laser/b}]}))
-        usage #(fx/sub-ctx (context s) subs/zone-group-usage %)]
-    (is (= [1 1] ((juxt :cue-count :projector-count) (usage :auto/left))) "a cue names Left; Left reaches the left laser")
-    (is (= 2 (:projector-count (usage :all))) "All reaches the lasers that are on")
-    (is (= [1 1] ((juxt :cue-count :projector-count) (usage :auto.laser/b))) "pinned to one laser")
-    (is (= [1 1] ((juxt :cue-count :projector-count) (usage :graphics))) "your groups count their members, as before")
+(deftest zone-groups-tab-counts-derived-refs-test
+  (let [s (assoc base-state :projectors {:a {:name "A" :host "10.0.0.1"} :b {:name "B" :host "10.0.0.2"}
+                                         :off {:name "Off" :host "10.0.0.3" :enabled? false :zone-groups [:graphics]}})]
     (testing "the tab's list counts the lasers each group reaches"
       (is (= {:all 2 :auto/left 1 :auto/center 2 :auto.laser/a 1 :auto.laser/off 0 :graphics 0 :crowd 0}
              (select-keys (into {} (map (juxt :id :count)) (fx/sub-ctx (context s) subs/zone-groups-tab-list))
@@ -2642,14 +2620,6 @@
       (is (= {:l nil :n1a "NV-1" :n1b "NV-1" :n2 "NV-2" :hand nil :b nil :lost "X"} (by-id :device-key driver-rig))
           "the card knows its device, for the menu"))))
 
-(deftest enabled-outputs-cover-drivers-test
-  (is (= #{["10.0.0.5" 1] [:acme/nova "NV-1" 0] [:lsps "X" 0]}
-         (fx/sub-ctx (context (-> driver-rig
-                                  (assoc-in [:projectors :lost :enabled?] true)
-                                  (assoc-in [:projectors :hand :enabled?] true)))
-                     subs/enabled-projector-services))
-      "the found-output keys of the outputs that are on: [host service] for IDN, [driver key output] for a device; none for one added by hand"))
-
 (deftest step-grid-sub-test
   (let [g1 #uuid "00000000-0000-0000-0000-0000000013a1"
         target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}
@@ -2796,7 +2766,7 @@
         (effects/register-effect! scale)))))
 
 (deftest tap-reactions-follow-published-modulators-test
-  (let [envelope (modulator-registry/get-modulator :envelope)
+  (let [envelope (reg/get-modulator :envelope)
         default-source (fn [source] (update envelope :params (fn [ps] (mapv #(cond-> % (= :source (:key %)) (assoc :default source)) ps))))
         s (-> groove
               (assoc-in [:chains :effect-chains [7 3]]
@@ -2816,7 +2786,7 @@
     (is (= "Vibes" (:badge before)) "HIT moves effects: no error")
     (try
       (testing "the default source re-registered as ACCENT: Perform's pads, the Vibes tab's reactions and its lint follow, once published"
-        (modulator-registry/register-modulator! (default-source :accent))
+        (reg/register-modulator! (default-source :accent))
         (let [ctx' (published ctx)
               {:keys [pads edited badge lint]} (shown ctx')]
           (is (= {:hit [] :accent ["Swell"]} pads))
@@ -2824,33 +2794,13 @@
           (is (= "Vibes ⚠ 1" badge) "HIT does nothing now")
           (is (= (library/lint (in-state ctx')) lint))))
       (testing "its category re-registered as a wave's, which follows no press: no reaction at all"
-        (modulator-registry/register-modulator! (assoc envelope :category :wave))
+        (reg/register-modulator! (assoc envelope :category :wave))
         (let [{:keys [pads edited]} (shown (published ctx))]
           (is (= {:hit [] :accent []} pads))
           (is (= {} edited))))
       (finally
-        (modulator-registry/register-modulator! envelope)))
+        (reg/register-modulator! envelope)))
     (is (= before (shown (published ctx))) "put back, and published: as before")))
-
-(deftest show-list-rows-test
-  (let [[a b c d e] (map #(parse-uuid (str "00000000-0000-0000-0000-00000000000" %)) (range 1 6))
-        shows {e {:name "beta" :editor-type :timeline}
-               a {:name nil :editor-type :timeline}
-               d {:name "Alpha" :editor-type :timeline}
-               c {:name "alpha" :editor-type :timeline}
-               b {:name "" :editor-type :timeline}}
-        s (assoc-in base-state [:chains :shows] shows)
-        ctx (context s)
-        rows (fx/sub-ctx ctx subs/show-list-rows)]
-    (is (= [{:id c :title "alpha"} {:id d :title "Alpha"} {:id e :title "beta"}
-            {:id a :title nil} {:id b :title nil}]
-           rows)
-        "by title whatever its case, ties by id, the untitled ones (blank too) last")
-    (is (= [] (fx/sub-ctx (context base-state) subs/show-list-rows)) "an empty library")
-    (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows c :items] [{:id 1 :type :preset}])]
-      (is (identical? rows (fx/sub-ctx ctx' subs/show-list-rows)) "an edit inside a show keeps the rows"))
-    (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] "Aardvark")]
-      (is (= [a c d e b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))) "a rename re-sorts"))))
 
 (def ^:private table-ids
   (mapv #(parse-uuid (str "00000000-0000-0000-0000-0000000000a" %)) (range 1 5)))
@@ -3063,6 +3013,9 @@
                   (assoc-in [:timing :bpm] 128.0))]
         (is (= {:bpm 128.0 :approx? true :title "Untitled" :loop? true}
                (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx? :title :loop?])))))
+    (testing "a name that isn't text: untitled, no throw"
+      (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :name] 42)]
+        (is (= "Untitled" (:title (fx/sub-ctx (context s) subs/now-playing))))))
     (testing "a locked tempo of ##Inf or 0 is no lock: the global BPM, approximate"
       (doseq [bad [##Inf 0.0]]
         (let [s (-> (np-state np-u {ku {:run r}} true)
@@ -3070,7 +3023,7 @@
                     (assoc-in [:timing :bpm] 128.0))]
           (is (= {:bpm 128.0 :approx? true} (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx?]))
               (pr-str bad)))))
-    (testing "a tc-start that isn't a finite number is no timecode start (shows/tc-start): nil"
+    (testing "a tc-start that isn't a finite number is no timecode start (tc/tc-start): nil"
       (doseq [bad [##NaN ##-Inf "3600"]]
         (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :timeline/tc-start] bad)]
           (is (nil? (:tc-start (fx/sub-ctx (context s) subs/now-playing))) (pr-str bad)))))
@@ -3208,3 +3161,11 @@
         problem #(fx/sub-ctx ctx subs/show-timecode-problem %)]
     (is (= :no-bpm (:reason (problem c))) "a follower a file left with no tempo")
     (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
+
+(deftest preview-grid-layout-without-key-is-domain-default-test
+  (let [files (assoc-in (legacy/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
+        opened (persistent/apply-loaded-project (legacy/rig-state) files "no-layout.zip")]
+    (is (= (get-in (domains/build-initial-state) [:config :preview :grid-layout])
+           (subs/preview-grid-layout (context opened)))
+        "a saved preview without a layout opens with the domain's")
+    (is (false? (get-in opened [:config :preview :show-labels?])) "what it saved stays")))

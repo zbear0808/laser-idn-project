@@ -7,7 +7,7 @@
    - Gamepad and keyboard input switches
    - Input learning and bindings: one learn attempt at a time, its
      identity (:learn-id) and data in [:ui :input-learn] (begin-learn,
-     end-learn, wrap-learn-lifetime; laser-show.input.learn runs its
+     wrap-learn-lifetime; laser-show.input.learn runs its
      listener and waiter)
    
    The MIDI inputs and the OSC server belong to the device worker
@@ -128,15 +128,6 @@
         updated-midi (midi/set-channel-filter midi-state channels)]
     {:state (assoc-in state (status/midi-path) updated-midi)}))
 
-(defn- handle-osc-enable
-  [{:keys [state]}]
-  {:state (update-in state (status/osc-path) osc/enable)})
-
-(defn- handle-osc-disable
-  [{:keys [state]}]
-  {:state (update-in state (status/osc-path) osc/disable)
-   :dispatch {:event/type :trigger/retire :source :osc}})
-
 (defn- handle-osc-start-server
   [{:keys [state]}]
   (let [[state id] (request state :osc :server)]
@@ -218,14 +209,6 @@
   [state request fresh-id]
   (cond-> (assoc-in state [:ui :input-learn :active] (assoc request :learn-id fresh-id))
     (= :settings (:owner request)) (update-in [:ui :input-learn :settings] dissoc (:source request))))
-
-(defn end-learn
-  "state with no attempt waiting, when identity (an event's :learn-id, and
-   :document-id for one that binds) names the active attempt; state as it
-   is otherwise."
-  [state identity]
-  (cond-> state
-    (current? state identity) over))
 
 (defn start
   "Effects of a view's Start of request ({:owner :capture :target-action
@@ -484,8 +467,6 @@
     :input/midi-connected (handle-midi-connected event)
     :input/midi-disconnected (handle-midi-disconnected event)
 
-    :input/osc-enable (handle-osc-enable event)
-    :input/osc-disable (handle-osc-disable event)
     :input/osc-start-server (handle-osc-start-server event)
     :input/osc-stop-server (handle-osc-stop-server event)
     :input/osc-set-port (handle-osc-set-port event)

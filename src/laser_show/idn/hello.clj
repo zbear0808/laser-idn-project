@@ -2,13 +2,11 @@
   "IDN-Hello Protocol Implementation for Clojure
    Based on ILDA Digital Network Hello Protocol Specification (Draft 2022-03-27)"
   (:require [clojure.string :as str]
-            [clojure.tools.logging :as log])
+            [clojure.tools.logging :as log]
+            [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket DatagramPacket InetAddress]
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
-
-(def ^:const IDN_HELLO_PORT 7255)
-(def ^:const LINK_TIMEOUT_MS 1000)
 
 (def ^:const CMD_PING_REQUEST 0x08)
 (def ^:const CMD_PING_RESPONSE 0x09)
@@ -84,7 +82,7 @@
         :length (.getLength packet)
         :address (.getAddress packet)
         :port (.getPort packet)}
-       (catch java.net.SocketTimeoutException e
+       (catch java.net.SocketTimeoutException _
          (log/debug "Receive timeout")
          nil)))))
 
@@ -104,7 +102,7 @@
          data (if payload
                 (byte-array (concat header payload))
                 header)]
-     (send-packet socket data host IDN_HELLO_PORT))))
+     (send-packet socket data host stream/IDN_PORT))))
 
 (defn send-scan-request
   "Sends a network scan request to discover IDN-Hello devices.
@@ -117,7 +115,7 @@
    (send-scan-request socket host sequence 0))
   ([socket host sequence client-group]
    (let [header (create-packet-header CMD_SCAN_REQUEST client-group sequence)]
-     (send-packet socket header host IDN_HELLO_PORT))))
+     (send-packet socket header host stream/IDN_PORT))))
 
 (defn send-service-map-request
   "Requests the service map from an IDN-Hello server.
@@ -130,7 +128,7 @@
    (send-service-map-request socket host sequence 0))
   ([socket host sequence client-group]
    (let [header (create-packet-header CMD_SERVICE_MAP_REQUEST client-group sequence)]
-     (send-packet socket header host IDN_HELLO_PORT))))
+     (send-packet socket header host stream/IDN_PORT))))
 
 (defn send-rt-close
   "Sends a graceful close command for the realtime connection.
@@ -149,7 +147,7 @@
          data (if message-data
                 (byte-array (concat header message-data))
                 header)]
-     (send-packet socket data host IDN_HELLO_PORT))))
+     (send-packet socket data host stream/IDN_PORT))))
 
 (defn send-rt-abort
   "Sends an abort command to immediately reset the session and close the connection.
@@ -161,7 +159,7 @@
    (send-rt-abort socket host sequence 0))
   ([socket host sequence client-group]
    (let [header (create-packet-header CMD_RT_ABORT client-group sequence)]
-     (send-packet socket header host IDN_HELLO_PORT))))
+     (send-packet socket header host stream/IDN_PORT))))
 
 (def ^:private sequence-counter (atom 0))
 
@@ -178,7 +176,7 @@
    - dac-id: Unique identifier for the DAC (e.g., hostname or unit-id)
    - dac-info: Map containing DAC information:
      - :address - IP address string
-     - :port - Port number (default IDN_HELLO_PORT)
+     - :port - Port number (default stream/IDN_PORT)
      - :host-name - Human-readable name
      - :unit-id - Hardware unit ID
      - :status - Status flags from scan response
@@ -187,7 +185,7 @@
      - :last-seen - Timestamp of last communication"
   [dac-id dac-info]
   (swap! !dac-registry assoc dac-id
-         (merge {:port IDN_HELLO_PORT
+         (merge {:port stream/IDN_PORT
                  :client-group 0
                  :last-seen (System/currentTimeMillis)}
                 dac-info)))
@@ -389,12 +387,7 @@
         :services (vec (for [i (range service-count)]
                          (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
 
-(def ^:const SERVICE_TYPE_VOID 0x00)
-(def ^:const SERVICE_TYPE_UART 0x04)
-(def ^:const SERVICE_TYPE_DMX512 0x05)
-(def ^:const SERVICE_TYPE_MIDI 0x08)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
-(def ^:const SERVICE_TYPE_AUDIO 0x84)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
 (def service-type-names
@@ -500,7 +493,7 @@
    - socket: UDP socket to use"
   [dac-id socket]
   (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address port client-group]} dac
+    (let [{:keys [address client-group]} dac
           seq-num (get-dac-sequence dac-id)]
       (send-rt-close socket address seq-num client-group))))
 
@@ -510,7 +503,7 @@
    - socket: UDP socket to use"
   [dac-id socket]
   (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address port client-group]} dac
+    (let [{:keys [address client-group]} dac
           seq-num (get-dac-sequence dac-id)]
       (send-rt-abort socket address seq-num client-group))))
 
@@ -746,13 +739,6 @@
   [& args]
   (println "IDN-Hello Protocol - Clojure Implementation")
   (println "===========================================\n")
-  
-  (comment
-    (discover-devices "192.168.1.255"))
-  
-  (comment
-    (ping-device "192.168.1.100"))
-  
   (println "\nTo use this library, call the functions from your REPL or code:")
   (println "  (discover-devices \"192.168.1.255\")")
   (println "  (ping-device \"192.168.1.100\")"))

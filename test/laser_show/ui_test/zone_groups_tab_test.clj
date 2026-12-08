@@ -9,10 +9,10 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.applied-value :as applied-value])
-  (:import [javafx.scene Node]
-           [javafx.scene.control CheckBox]))
+  (:import [javafx.scene Node]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -119,24 +119,6 @@
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(= "□" (ui/node-text "#rig-cell-graphics-a")))))
 
-(defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
-
-(defn- ticked
-  [selector]
-  (when-let [box (ui/query selector)]
-    (ui/on-fx-thread #(.isSelected ^CheckBox box))))
-
-(defn- attempt!
-  [type act!]
-  (let [before (notice-id)]
-    (act!)
-    (ui/wait-for! #(and (some? (notice-id)) (not= before (notice-id))
-                        (= type (get-in (app-state) [:ui :show-lock-notice :event]))))))
-
-(defn- lock! [locked?]
-  (events/dispatch! {:event/type :vibe/set-show-lock :locked? locked?})
-  (ui/wait-for! #(= locked? (true? (get-in (app-state) [:ui :show-lock?])))))
-
 (deftest locked-member-boxes-reflect-the-rig-test
   (let [robot (ui/robot)
         excluded? #(get-in (app-state) [:projectors % :exclude-from-all?])
@@ -146,38 +128,38 @@
     (events/write-state! assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :a :zone-groups []})
     (ui/click! robot "#zones-tab")
     (ui/click! robot "#zone-group-item-all")
-    (ui/wait-for! #(true? (ticked "#zone-output-a .check-box")))
-    (lock! true)
+    (ui/wait-for! #(true? (ui/ticked "#zone-output-a .check-box")))
+    (show-lock/lock! true)
     (let [depth (undo-depth)]
       (testing "All: ticked is in All"
-        (attempt! :projectors/set-exclude-from-all #(ui/click! robot "#zone-output-a .check-box"))
+        (show-lock/attempt! :projectors/set-exclude-from-all #(ui/click! robot "#zone-output-a .check-box"))
         (is (false? (excluded? :a)))
-        (ui/wait-for! #(true? (ticked "#zone-output-a .check-box")))
+        (ui/wait-for! #(true? (ui/ticked "#zone-output-a .check-box")))
         (is (= "■" (ui/node-text "#zone-mark-a"))))
       (ui/click! robot "#zone-group-item-group-balcony")
       (ui/wait-for! #(some? (ui/query "#zone-output-vp1 .check-box")))
       (testing "your group: a laser's box, a virtual projector's, and a click on a laser"
-        (attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-a .check-box"))
+        (show-lock/attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-a .check-box"))
         (is (= [] (groups :a)))
-        (ui/wait-for! #(false? (ticked "#zone-output-a .check-box")))
-        (attempt! :projectors/vp-toggle-zone-group #(ui/click! robot "#zone-output-vp1 .check-box"))
+        (ui/wait-for! #(false? (ui/ticked "#zone-output-a .check-box")))
+        (show-lock/attempt! :projectors/vp-toggle-zone-group #(ui/click! robot "#zone-output-vp1 .check-box"))
         (is (= [] (vp-groups)))
-        (ui/wait-for! #(false? (ticked "#zone-output-vp1 .check-box")))
-        (attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-b .label-bold"))
+        (ui/wait-for! #(false? (ui/ticked "#zone-output-vp1 .check-box")))
+        (show-lock/attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-b .label-bold"))
         (is (= [:graphics] (groups :b)))
-        (is (false? (ticked "#zone-output-b .check-box"))))
+        (is (false? (ui/ticked "#zone-output-b .check-box"))))
       (is (= depth (undo-depth)) "no undo step"))
     (testing "unlocked, a click toggles once"
-      (lock! false)
+      (show-lock/lock! false)
       (let [depth (undo-depth)]
         (ui/click! robot "#zone-output-a .check-box")
         (ui/wait-for! #(= [:group-balcony] (groups :a)))
-        (ui/wait-for! #(true? (ticked "#zone-output-a .check-box")))
+        (ui/wait-for! #(true? (ui/ticked "#zone-output-a .check-box")))
         (Thread/sleep (+ applied-value/settle-ms 100))
         (is (events/flush!))
         (is (= [:group-balcony] (groups :a)))
-        (is (true? (ticked "#zone-output-a .check-box")))
+        (is (true? (ui/ticked "#zone-output-a .check-box")))
         (is (= (inc depth) (undo-depth)))
         (ui/click! robot "#zone-output-vp1 .check-box")
         (ui/wait-for! #(= [:group-balcony] (vp-groups)))
-        (ui/wait-for! #(true? (ticked "#zone-output-vp1 .check-box")))))))
+        (ui/wait-for! #(true? (ui/ticked "#zone-output-vp1 .check-box")))))))

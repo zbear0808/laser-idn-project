@@ -17,7 +17,7 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
-            [laser-show.views.components.step-grid :as step-grid]
+            [laser-show.views.components.step-grid :as step-grid-view]
             [laser-show.views.dialogs.common :as common])
   (:import [javafx.stage WindowEvent]))
 
@@ -27,10 +27,10 @@
   "\"Step Grid — Cue A1 \\\"Beams\\\" · Zone pattern\": where the pattern
    is, and its cue's or cell's name when it has one. A show's pattern (its
    entity-key [:show id]) gives \"Step Grid — Show \\\"Intro\\\" · Zone
-   pattern\", its name Untitled when it has none."
+   pattern\", its name as shows/title reads it."
   [{:keys [domain entity-key]} chain-name]
   (if (shows/play-key? entity-key)
-    (str "Step Grid — Show \"" (if (seq chain-name) chain-name "Untitled") "\" · Zone pattern")
+    (str "Step Grid — Show \"" (shows/title {:name chain-name}) "\" · Zone pattern")
     (let [[col row] entity-key]
       (str "Step Grid — " (if (= :effect-chains domain) "Effects " "Cue ") (u/cell-label col row)
            (when (seq chain-name) (str " \"" chain-name "\""))
@@ -80,9 +80,9 @@
               :id "step-grid-edit-area"
               :spacing 12
               :disable (some? guard)
-              :children [{:fx/type step-grid/toolbar :target target :grid grid}
-                         {:fx/type step-grid/grid-view :editor-id editor-id :target target :grid grid}
-                         {:fx/type step-grid/moves-and-pads :target target :grid grid}]}]
+              :children [{:fx/type step-grid-view/toolbar :target target :grid grid}
+                         {:fx/type step-grid-view/grid-view :editor-id editor-id :target target :grid grid}
+                         {:fx/type step-grid-view/moves-and-pads :target target :grid grid}]}]
             (when guard
               [(note "step-grid-guard" guard "zone-pattern-warning" "zone-pattern-warning-warn")])
             (when-let [text (:every-laser-note grid)]
@@ -104,7 +104,7 @@
        :spacing 12
        :style-class "dialog-footer"
        :children (cond-> []
-                   grid (conj {:fx/type step-grid/now-line :grid grid})
+                   grid (conj {:fx/type step-grid-view/now-line :grid grid})
                    :always (into [{:fx/type :region :h-box/hgrow :always}
                                   {:fx/type :button
                                    :id "step-grid-close"

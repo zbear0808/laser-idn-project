@@ -4,7 +4,7 @@
    capabilities, and never alongside the real connection."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.djlink.decks :as decks]
-            [laser-show.events.handlers.djlink :as handlers]
+            [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.djlink-fixtures :as fx]
             [laser-show.input.djlink-sim :as sim]
@@ -25,7 +25,7 @@
 
 (defn- app-state
   []
-  (reduce (fn [state e] (or (:state (handlers/handle (assoc e :state state))) state))
+  (reduce (fn [state e] (or (:state (djlink-handlers/handle (assoc e :state state))) state))
           (domains/build-initial-state)
           @sent))
 
@@ -78,7 +78,7 @@
   (sim/play! 1)
   (sim/play! 2)
   (sim/set-master! 2)
-  (with-redefs [handlers/deck-show (constantly :a-show)]
+  (with-redefs [djlink-handlers/deck-show (constantly :a-show)]
     (let [djl (get-in (app-state) [:backend :djlink])]
       (is (= 2 (:driving djl)))
       (is (= [false true] (map :master? (vals (:decks djl))))))

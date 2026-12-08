@@ -32,3 +32,13 @@
                  (<= (double Long/MIN_VALUE) d)
                  (< d (double Long/MAX_VALUE)))
         (long d)))))
+
+(defn optional-label
+  "A :label showing text that takes no space while text is nil; props (its
+   :id, :style-class …) are merged in."
+  [text props]
+  (merge {:fx/type :label
+          :text (or text "")
+          :visible (some? text)
+          :managed (some? text)}
+         props))

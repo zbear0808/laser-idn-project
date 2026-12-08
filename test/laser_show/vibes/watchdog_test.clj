@@ -6,19 +6,13 @@
    FLASH are as old as the show clock's pulse view says (c-aged), VIBE by
    the wall clock."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.state.domains :as domains]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.alloc :as alloc]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.engine :as engine]
-            [laser-show.vibes.watchdog :as watchdog])
-  (:import [com.sun.management ThreadMXBean]
-           [java.lang.management ManagementFactory]))
+            [laser-show.vibes.watchdog :as watchdog]))
 
 (defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)
-      (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
+  (assoc-in (vibe-starter/state) [:config :vibes :settings :hit-taps-tempo?] false))
 
 (defn- press [state role t] (:state (engine/press state {:role role :time t})))
 (defn- release [state role t] (:state (engine/release state {:role role :time t})))
@@ -183,9 +177,6 @@
               (is (nil? (rt s' :held :hit)))
               (is (false? (get-in s' [:playback :pulses :hit :held?]))))))))))
 
-(defn- allocated-bytes ^long []
-  (.getCurrentThreadAllocatedBytes ^ThreadMXBean (ManagementFactory/getThreadMXBean)))
-
 (deftest due-allocates-nothing-when-idle-test
   (testing "the clock asks on every tick: while no key is down, the check allocates nothing
             (bytes this thread allocated over 10,000 calls, a count, not a timing)"
@@ -196,8 +187,8 @@
                           ["presses let go of" (-> (starter) (press :hit 1000) (release :hit 1050) (press :flash 2000) (release :flash 2050))]]]
       (is (nil? (watchdog/due state 1000000 {:hit {:held? false :ms 1.0}})) what)
       (dotimes [_ 100] (watchdog/due state 1000000 nil))
-      (allocated-bytes)
-      (let [before (allocated-bytes)]
+      (alloc/allocated-bytes)
+      (let [before (alloc/allocated-bytes)]
         (dotimes [_ 10000] (watchdog/due state 1000000 nil))
-        (let [bytes (- (allocated-bytes) before)]
+        (let [bytes (- (alloc/allocated-bytes) before)]
           (is (< bytes 4096) (str what ": " bytes " bytes")))))))

@@ -86,13 +86,6 @@
           nil
           (filter #(= :decimate (:effect-id %)) (chains/flatten-chain items))))
 
-(defn chain-budget
-  "The budget of the Decimate in a calibration chain's items (chain-decimate):
-   ⌊kpps · 1000 / fps⌋, the smallest when the chain has several; nil without
-   an enabled one."
-  [items]
-  (:budget (chain-decimate items)))
-
 (effects/register-effect!
  {:id :decimate
   :name "Decimate"

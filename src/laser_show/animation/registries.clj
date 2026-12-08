@@ -15,7 +15,7 @@
    that adds an effect from a bank carries the effect's id, and its handler
    reads the definition when it runs."
   (:require [laser-show.animation.effects :as effects]
-            [laser-show.animation.modulator-registry :as modulators]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]))
 
 (defn- descriptor
@@ -27,7 +27,7 @@
    descriptor}}."
   []
   {:effects (update-vals @effects/!effect-registry descriptor)
-   :modulators (update-vals @modulators/!modulators descriptor)})
+   :modulators (update-vals @reg/!modulators descriptor)})
 
 (defn published-event
   "The :registries/published event for what is registered now

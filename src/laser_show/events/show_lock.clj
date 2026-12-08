@@ -26,7 +26,7 @@
    refused too: each goes through the pipeline."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
-            [laser-show.events.handlers.history :as history]
+            [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.zone-patterns :as zone-patterns]))
@@ -37,15 +37,15 @@
   #{:grid/move-cell :grid/clear-cell :grid/paste-cell
     :effects/move-cell :effects/clear-cell :effects/paste-cell
     :edit/clear-cell :edit/paste
-    :edit/undo :edit/redo :history/undo :history/redo
+    :edit/undo :edit/redo
     :file/new-project :file/open :file/open-result :file/project-loaded :file/save :file/save-as
     :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color :vibe/set-energy
     :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/make-from-rows :vibe/clear-control
     :vibe/add-reaction :vibe/add-master :vibe/add-morph
     :recording/clear-control
     :projectors/add-manual :projectors/submit-manual-form :projectors/update-settings
-    :projectors/update-driver-config :projectors/toggle-enabled
-    :projectors/toggle-zone-group :projectors/vp-toggle-zone-group :projectors/set-service-enabled
+    :projectors/update-driver-config
+    :projectors/toggle-zone-group :projectors/vp-toggle-zone-group
     :projectors/enable-all-by-ip :projectors/enable-device :projectors/request-remove :projectors/remove
     :zone-groups/request-remove :zone-groups/remove
     :rig/move-projector :rig/nudge-projector :rig/set-middle :rig/set-split-width
@@ -59,8 +59,7 @@
     :zone-maps/request-delete :zone-maps/delete
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
-    :shows/set-timecode :shows/set-sync
-    :shows/set-bpm :shows/set-tc-start :shows/request-delete :shows/delete
+    :shows/set-sync :shows/request-delete :shows/delete
     :zone-patterns/set-cue-pattern :zone-patterns/new-cell
     :pattern-pads/set-pad-bar :pattern-pads/clear-control
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
@@ -103,8 +102,7 @@
 
 (defn commit-edit-refused?
   "Is event the Shows table's commit of a BPM or TC start edit? Those move
-   what lights when, as :shows/set-bpm and :shows/set-tc-start do; its
-   metadata edits go through."
+   what lights when; its metadata edits go through."
   [{:keys [event/type column]}]
   (and (= :shows/commit-edit type) (contains? #{:bpm :tc-start} column)))
 
@@ -128,7 +126,7 @@
   "What the Perform tab says under the switch when the lock refused an event
    of type: \"Move Cell refused\"."
   [type]
-  (str (history/format-event-description type) " refused"))
+  (str (history-handlers/format-event-description type) " refused"))
 
 (defn notice-text
   "What the status bar says when the lock refuses an event of type, or with

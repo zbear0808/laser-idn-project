@@ -7,21 +7,14 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
-            [laser-show.services.frame-service :as fs]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
-
-(defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)))
 
 (use-fixtures :each (fn [f]
                       (try (f)
@@ -30,6 +23,9 @@
 (def ^:private ctx
   {:accumulated-beats 4.0 :effective-beats 4.0 :phase-offset 0.0 :accumulated-ms 2000.0 :time-ms 2000.0 :bpm 120.0})
 
+(defn- zone-reaction? [t]
+  (boolean (some #(= :zone-pattern (:effect-id %)) (:effects t))))
+
 (defn- press [source beats]
   {source {:count 1 :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}})
 
@@ -37,9 +33,9 @@
   ([cell] (render cell ctx))
   ([cell c]
    (into {}
-         (for [[pos cue] (get-in (starter) [:chains :cue-chains])]
-           [pos (fs/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
-                                                   :global-ctx c})]))))
+         (for [[pos cue] (get-in (vibe-starter/state) [:chains :cue-chains])]
+           [pos (frame-service/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
+                                                              :global-ctx c})]))))
 
 (defn- max-diff
   [a b]
@@ -92,7 +88,7 @@
             (the point effects here; the zone reactions move frames between places: zone-reactions-at-rest-test)"
     (let [plain (render nil)]
       (doseq [{:keys [kind into] :as template} reactions/templates
-              :when (and (not= :flash-fx into) (not (reactions/zone-reaction? template)))
+              :when (and (not= :flash-fx into) (not (zone-reaction? template)))
               :let [r (render (reactions/reaction-cell kind nil))]]
         (if (= :pump kind)
           (is (< (max-diff (scaled plain 0.35 :rgb? true) r) 1e-9) "Pump: 35 % between hits, by design")
@@ -110,7 +106,7 @@
     (is (< (max-diff plain (render punch (assoc ctx :pulses (press :accent 0.0)))) 1e-9) "ACCENT isn't HIT")))
 
 (deftest first-empty-effect-cell-test
-  (let [s (starter)]
+  (let [s (vibe-starter/state)]
     (is (= [0 3] (reactions/first-empty-effect-cell s)) "the bottom row first, out of the way")
     (is (= [1 3] (reactions/first-empty-effect-cell (assoc-in s [:chains :effect-chains [0 3]] {:name "Master" :items []}))))
     (is (= [0 2] (reactions/first-empty-effect-cell
@@ -131,7 +127,7 @@
   (is (nil? (reactions/reaction-cell :no-such-kind "Groove"))))
 
 (deftest strobe-goes-into-flash-fx-test
-  (let [s (reactions/add-to-vibe (starter) :vibe-1 :strobe)]
+  (let [s (reactions/add-to-vibe (vibe-starter/state) :vibe-1 :strobe)]
     (is (= [[0 3]] (get-in s [:config :vibes :library :vibe-1 :flash :fx])))
     (is (= [] (get-in s [:config :vibes :library :vibe-1 :fx])))
     (is (= "Shapes · Strobe" (get-in s [:chains :effect-chains [0 3] :name])))
@@ -144,7 +140,7 @@
                   (+ r g b))))
 
 (deftest fade-in-starts-dark-and-returns-to-full-test
-  (state/init-state! (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false))
+  (state/init-state! (assoc-in (vibe-starter/state) [:config :vibes :settings :hit-taps-tempo?] false))
   (show-time/reset-runtime!)
   (with-redefs [events/dispatch! (fn [_])]
     (events/event-handler {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :fade-in})
@@ -169,7 +165,7 @@
   (let [env (fn [source] {:type :envelope :source source :min 1.0 :max 1.25})
         cell (fn [name & params] {:name name :active? false
                                   :items [{:effect-id :scale :enabled? true :params (apply hash-map params)}]})
-        s (-> (starter)
+        s (-> (vibe-starter/state)
               (assoc-in [:chains :effect-chains [0 3]] (cell "Shapes · Punch size" :x-scale (env :hit)))
               (assoc-in [:chains :effect-chains [1 3]] (cell "Shapes · Energy" :x-scale {:type :energy :min 1.0 :max 1.4}))
               (assoc-in [:chains :effect-chains [2 3]] (cell "Strobe" :x-scale {:type :square :restart-on :flash}))
@@ -213,7 +209,7 @@
    :items [(update (zone-patterns/preset-instance :chase :cell) :params merge params)]})
 
 (deftest pattern-on-hit-is-a-hit-reaction-test
-  (let [s (-> (starter)
+  (let [s (-> (vibe-starter/state)
               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell "Shapes · Run" :step-on :hit))
               (update-in [:config :vibes :library :vibe-1] merge {:fx [[2 1]]}))]
     (is (= #{:hit} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))) "its Step on, a plain parameter")
@@ -241,7 +237,7 @@
   (is (= #{} (reactions/listens-to {:items [(zone-patterns/cycle-instance)]})) "a Map cycle, a bar each"))
 
 (deftest zone-step-is-no-roles-test
-  (let [s (-> (starter)
+  (let [s (-> (vibe-starter/state)
               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell "Run" :step-on :zone-step))
               (update-in [:config :vibes :library :vibe-1] merge {:fx [[2 1]]}))]
     (is (= #{:zone-step} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))))
@@ -249,7 +245,7 @@
     (is (= {} (reactions/reactions s :vibe-1)) "so no role's tap reaction")))
 
 (deftest own-reactions-leave-the-grid-out-test
-  (let [s (-> (starter)
+  (let [s (-> (vibe-starter/state)
               (reactions/add-to-vibe :vibe-1 :punch-size)
               (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :flip nil) :active? true)))]
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]
@@ -265,7 +261,7 @@
    :p2 {:name "Laser 2" :host "10.0.0.2" :zone-groups [] :enabled? true}
    :p3 {:name "Laser 3" :host "10.0.0.3" :zone-groups [] :enabled? true}})
 
-(defn- on-lasers [projectors] (assoc (starter) :projectors projectors))
+(defn- on-lasers [projectors] (assoc (vibe-starter/state) :projectors projectors))
 
 (defn- scanning
   [projectors id & {:as more}]
@@ -286,9 +282,9 @@
 (defn- staged
   [state cell cue beats pulses]
   (let [c (cond-> (assoc ctx :accumulated-beats beats :effective-beats beats) pulses (assoc :pulses pulses))]
-    (fs/generate-frames-by-zone cue c {:zone-effects (mapv (fn [fx] {:cell [1 3] :effect fx}) (:items cell))
-                                       :global-ctx c
-                                       :zone-ctx (fs/zone-ctx (rig/routing (rig/routing-inputs state nil)) nil)})))
+    (frame-service/generate-frames-by-zone cue c {:zone-effects (mapv (fn [fx] {:cell [1 3] :effect fx}) (:items cell))
+                                                  :global-ctx c
+                                                  :zone-ctx (frame-service/zone-ctx (rig/routing (rig/routing-inputs state nil)) nil)})))
 
 (deftest zone-templates-are-zone-patterns-test
   (testing "each is Z5's preset of its style for a cell, stepping on its role's press itself (07 §8.3), not a Step
@@ -303,7 +299,7 @@
             :let [t (reactions/template kind)
                   [fx & more] (:effects t)]]
       (testing (name kind)
-        (is (reactions/zone-reaction? t))
+        (is (zone-reaction? t))
         (is (= [role menu cell-name] ((juxt :role :menu :name) t)))
         (is (nil? more) "one effect")
         (is (= :zone-pattern (:effect-id fx)))
@@ -314,7 +310,7 @@
   (testing "their places (§12.3): Every laser for the moves, zones for the trades"
     (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b]
             :zone-chase [:lane/lasers]}
-           (into {} (for [t reactions/templates :when (reactions/zone-reaction? t)]
+           (into {} (for [t reactions/templates :when (zone-reaction? t)]
                       [(:kind t) (get-in t [:effects 0 :params :zones])]))))
     (is (= :clock (get-in (reactions/template :zone-chase) [:effects 0 :params :step-on])) "the chase runs on the beat")
     (is (= :flash-fx (:into (reactions/template :zone-chase))) "only on while FLASH is held")
@@ -324,13 +320,13 @@
            (get-in (reactions/reaction-cell :zone-hop "Groove" [:auto.laser/p1 :auto.laser/p3]) [:items 0 :params :zones])))
     (is (= (reactions/reaction-cell :punch-size "Groove") (reactions/reaction-cell :punch-size "Groove" [:zone/a]))
         "a point effect has no places"))
-  (is (= [:zone-hop :zone-swap :zone-shift :zone-chase] (mapv :kind (filter reactions/zone-reaction? reactions/templates)))
+  (is (= [:zone-hop :zone-swap :zone-shift :zone-chase] (mapv :kind (filter zone-reaction? reactions/templates)))
       "Phase 4's templates are point effects"))
 
 (deftest zone-reactions-at-rest-test
   (let [s (on-lasers three-lasers)
-        P (:all (fs/generate-frames-by-zone all-cue ctx {}))
-        drawn (fs/generate-frames-by-zone zones-cue ctx {})]
+        P (:all (frame-service/generate-frames-by-zone all-cue ctx {}))
+        drawn (frame-service/generate-frames-by-zone zones-cue ctx {})]
     (testing "the swap and the shift: as drawn, before ACCENT's first press"
       (doseq [kind [:zone-swap :zone-shift]]
         (is (= drawn (staged s (reactions/reaction-cell kind nil) zones-cue 4.0 nil)) (name kind))))
@@ -374,7 +370,7 @@
 
 (deftest zone-swap-and-shift-on-each-accent-test
   (let [s (on-lasers three-lasers)
-        {X :zone/a Y :zone/b} (fs/generate-frames-by-zone zones-cue ctx {})
+        {X :zone/a Y :zone/b} (frame-service/generate-frames-by-zone zones-cue ctx {})
         at (fn [kind n] (staged s (reactions/reaction-cell kind nil (when (= :zone-shift kind) [:zone/a :zone/b :zone/c :zone/d]))
                                 zones-cue 4.0 (presses :accent n)))]
     (testing "the swap: the 1st ACCENT trades A and B (Left and Right under Left / Right), the 2nd trades them back"
@@ -394,7 +390,7 @@
 (deftest zone-chase-restarts-on-each-flash-test
   (let [s (on-lasers three-lasers)
         chase (reactions/reaction-cell :zone-chase nil)
-        P (:all (fs/generate-frames-by-zone all-cue ctx {}))
+        P (:all (frame-service/generate-frames-by-zone all-cue ctx {}))
         at (fn [beats flash] (keys (staged s chase all-cue beats flash)))]
     (testing "a laser a beat, from the first at each FLASH (Restart on), whatever the show's beat"
       (is (= [:auto.laser/p1] (at 9.3 (presses :flash 1 0.0))) "the press: the first laser")

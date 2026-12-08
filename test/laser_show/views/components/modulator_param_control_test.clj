@@ -1,6 +1,8 @@
 (ns laser-show.views.components.modulator-param-control-test
   "What a choice param shows while static (zones plan Z5, 07 S-8)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.modulators]
+            [laser-show.animation.registries :as registries]
             [laser-show.views.components.modulator-param-control :as mod-param]))
 
 (def ^:private spec {:choices [:a :b :c] :default :b})
@@ -59,3 +61,17 @@
       (is (= "1" (hf-status-static-field-text {:type :int} bad)) (str ":int " bad))
       (is (= "1.00" (hf-status-static-field-text {:type :float} bad)) (str ":float " bad))))
   (is (= "2.50" (hf-status-static-field-text {:type :float} 2.5)) "a :float field: two decimals"))
+
+(deftest modulator-choices-hide-the-internal-types-test
+  (let [descriptors (:modulators (registries/descriptors))
+        ids (fn [domain] (set (map :id (mod-param/modulator-choices descriptors domain))))]
+    (testing "internal modulators are hidden from the dropdown"
+      (is (contains? descriptors :unified-keyframe-param) "registered, for keyframe evaluation")
+      (is (not (contains? (ids :cue-chains) :unified-keyframe-param)))
+      (is (not-any? #(= :internal (:category %)) (mod-param/modulator-choices descriptors :cue-chains))))
+    (testing "user-facing modulators, MIDI, OSC and the fader too, are offered"
+      (is (every? (ids :cue-chains) [:sine :triangle :sawtooth :square :random :decay
+                                     :pos-x :pos-y :radial :point-index :angle :midi :osc :macro])))
+    (testing "calibration offers none of the ones that follow a press"
+      (is (not-any? (ids :projector-effects) [:envelope :step :energy]))
+      (is (every? (ids :cue-chains) [:envelope :step :energy])))))

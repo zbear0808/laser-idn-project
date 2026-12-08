@@ -32,8 +32,7 @@
 (defn trigger-mode-dropdown
   "The Trigger picker for the cue at [col row]: Toggle or Retrigger."
   [{:keys [col row trigger-mode]}]
-  (let [current-mode (or trigger-mode :toggle)
-        current-option (or (u/seek #(= (:id %) current-mode) trigger-mode-options)
+  (let [current-option (or (u/seek #(= (:id %) trigger-mode) trigger-mode-options)
                            (first trigger-mode-options))]
     {:fx/type :h-box
      :spacing 8

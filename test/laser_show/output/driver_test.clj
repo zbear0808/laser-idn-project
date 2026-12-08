@@ -3,11 +3,12 @@
    §1, §5.2, §5.4): validation, registering, the pure-data descriptors, the
    config a projector's driver opens with, and the context classloader."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.backend.multi-engine :as me]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.output.driver :as driver])
+            [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate])
   (:import [java.net URL URLClassLoader]))
 
 (defn- test-driver
@@ -69,6 +70,8 @@
            [[{:key :mode :label "Mode" :type :choice :options []}] ["field :mode: a :choice needs :options"]]
            [[{:key :port :label "Port" :type :int :min "1" :max 65535}] ["field :port: :min must be a number"]]
            [[{:key :port :label "Port" :type :int :max nil}] ["field :port: :max must be a number"]]
+           [[{:key :port :label "Port" :type :int :min ##NaN}] ["field :port: :min must be a number"]]
+           [[{:key :port :label "Port" :type :int :max ##Inf}] ["field :port: :max must be a number"]]
            [[{:key :port :label "Port" :type :int} {:key :port :label "Port 2" :type :int}] ["field :port appears 2 times"]]]]
     (is (= problems (driver/validate (test-driver {:fields fields}))) (pr-str fields))))
 
@@ -119,24 +122,33 @@
                (get all :test/stream))
             "a built-in has no add-on, and no :discover")
         (let [impure (atom [])]
-          (walk/postwalk #(do (when-not (or (nil? %) (keyword? %) (string? %) (number? %) (boolean? %)
-                                            (map? %) (vector? %) (map-entry? %) (seq? %) (set? %))
-                                (swap! impure conj %))
-                              %)
-                         all)
+          (cwalk/postwalk #(do (when-not (or (nil? %) (keyword? %) (string? %) (number? %) (boolean? %)
+                                             (map? %) (vector? %) (map-entry? %) (seq? %) (set? %))
+                                 (swap! impure conj %))
+                               %)
+                          all)
           (is (= [] @impure) "no functions, no classloader: only data")))
       (finally
         (driver/unregister! :acme/nova)))))
+
+(deftest idn-bit-depth-default-test
+  (doseq [[output-config colour xy] [[nil 8 16] [{} 8 16] [{:color-bit-depth 16} 16 16] [{:xy-bit-depth 8} 8 8]]]
+    (is (= (output-config/make-config colour xy)
+           (:output-config (second (driver/projector-config (cond-> {:host "10.0.0.5"}
+                                                              output-config (assoc :output-config output-config))))))
+        (str (pr-str output-config) ": " colour "-bit colour, " xy "-bit XY, as a new projector has (D2)"))))
 
 (deftest projector-config-test
   (testing "IDN (01 §5.2), even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 1 :channel-id 1
+                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config (output-config/make-config 8 16)}]
              (driver/projector-config {:host "10.0.0.5" :port 7255 :service-id 1
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}})))
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 0 :channel-id 0
-                    :output-config output-config/default-config}]
+                    :target-mtu 1400 :fragmentation-enabled? false
+                    :output-config output-config/standard-config}]
              (driver/projector-config {:host "10.0.0.5"})))
       (is (= :idn (first (driver/projector-config {:driver :idn :host "10.0.0.5"}))) "a :driver :idn is the same")
       (is (= (output-config/make-config 16 16)
@@ -276,15 +288,15 @@
 
 (deftest clamp-scan-rate-test
   (let [narrow {:capabilities {:scan-rate {:min 5000 :max 30000 :default 40000}}}]
-    (is (= [5000 30000 20000 20000] (mapv #(driver/clamp-scan-rate narrow %) [2000 40000 20000 20000.4]))
+    (is (= [5000 30000 20000 20000] (mapv #(scan-rate/clamp-to-range narrow %) [2000 40000 20000 20000.4]))
         "an edit is kept in the whole range, its minimum too, as on master: decision 32 leaves edits alone")
-    (is (= [1000 100000] (mapv #(driver/clamp-scan-rate nil %) [500 200000])) "without one, the core's range")
-    (is (= 29999 (driver/clamp-scan-rate {:capabilities {:scan-rate {:max 29999.7}}} 60000))
+    (is (= [1000 100000] (mapv #(scan-rate/clamp-to-range nil %) [500 200000])) "without one, the core's range")
+    (is (= 29999 (scan-rate/clamp-to-range {:capabilities {:scan-rate {:max 29999.7}}} 60000))
         "a fractional bound truncated, as on master, so never above it")
-    (is (= 60000 (driver/clamp-scan-rate {:capabilities {:scan-rate '(1000 30000 5)}} 60000))
+    (is (= 60000 (scan-rate/clamp-to-range {:capabilities {:scan-rate '(1000 30000 5)}} 60000))
         "a range that isn't a map (a list of odd length) counts for nothing, and doesn't throw")
-    (is (nil? (driver/clamp-scan-rate narrow "fast")))
-    (is (nil? (driver/clamp-scan-rate narrow ##NaN)))
+    (is (nil? (scan-rate/clamp-to-range narrow "fast")))
+    (is (nil? (scan-rate/clamp-to-range narrow ##NaN)))
     (is (= 30000 (driver/default-scan-rate narrow)) "its default, in its range")
     (is (= 25000 (driver/default-scan-rate nil)))
     (is (= 25000 (driver/default-scan-rate (get (driver/descriptors) :lsps))))))

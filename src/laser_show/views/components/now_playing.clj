@@ -21,7 +21,8 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.gesture :as gesture]
-            [laser-show.views.components.show-sync :as show-sync])
+            [laser-show.views.components.show-sync :as show-sync]
+            [laser-show.views.components.text :as text])
   (:import [javafx.application Platform]
            [javafx.event EventHandler]
            [javafx.scene.control Slider]
@@ -45,7 +46,7 @@
                                    "loop"
                                    (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double (or length 0.0)) pos)) bpm)))))
     (clock-view/set-text! (.get children 3) (str (when approx? "≈")
-                                      (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) (or fps 30)))))
+                                      (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps))))
     (when (and (nil? (gesture/capture slider)) (not= pos (.getValue slider)))
       (.setValue slider pos))))
 
@@ -175,13 +176,9 @@
                :style-class "label-primary"
                :min-width 0
                :text title}
-              {:fx/type :label
-               :id "now-playing-artist"
-               :style-class "text-muted"
-               :min-width 0
-               :text (or artist "")
-               :visible (some? artist)
-               :managed (some? artist)}
+              (text/optional-label artist {:id "now-playing-artist"
+                                           :style-class "text-muted"
+                                           :min-width 0})
               (clock-box (assoc np :tc? chased?))
               (assoc (show-sync/nudge-buttons {:id-prefix "now-playing-nudge" :show-id show-id
                                                :bpm (when-not approx? bpm)})

@@ -44,14 +44,14 @@ The per-frame path: effects and generators in `animation/`, `routing/`, `service
 
 Mechanical checks only: kondo and `laser-show.comments-test` do the rest. Run it alone on a diff or the tree, or as a lens for the `review-plan` skill.
 
-- **Alias drift:** flag a namespace required under two or more aliases (79 at `ce4d3dda`; `laser-show.input.events` is `events`, `ie`, `input` and `input-events`):
+- **Alias drift:** kondo's `:consistent-alias` (`.clj-kondo/config.edn`) gives each listed namespace one alias, and fails any other. The grep finds new drift: a namespace the table doesn't list, required under two or more aliases (none when the table went in):
 
   ```sh
-  grep -rhoE '\[[a-z][a-z0-9._-]+ :as [a-z0-9.-]+' src test | sort -u | awk '{print $1}' | uniq -c | awk '$1 > 1' | sort -rn
+  grep -rhoE --exclude=reference_test.clj '\[[a-z][a-z0-9-]*\.[a-z0-9._-]+ :as [a-z0-9.-]+' src test dev | sort -u | awk '{print $1}' | uniq -c | awk '$1 > 1' | sort -rn
   ```
 
-  Propose one alias each: the last segment, or the last two joined when that is ambiguous.
-- **Printing:** `println` or `prn` in `src/` outside `experiments/`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
+  Give it a row: the most-used alias, unless it is ambiguous or another namespace has it; then the last segment, or the last two joined (`events.handlers.X` is `X-handlers`, `views.tabs.X` is `X-tab`). No two rows share an alias. Then `clj -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}}' -M scripts/alias_sweep.clj` renames every use, and refuses a table alias that two namespaces share. `reference_test.clj` is an outside oracle: the linter is off for it.
+- **Printing:** `println` or `prn` in `src/`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
 - A rule the codebase departs from consistently is one finding, a decision (change the code or the rule), not one per site.
 - Report each as `file:line — rule — note`. Fix only when asked: the mechanical fixes in one commit, each structural one in its own.
 

@@ -6,7 +6,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.pulses :as pulses]
-            [laser-show.routing.zone-remap :as zr]))
+            [laser-show.routing.zone-remap :as zone-remap]))
 
 (defn- pic
   [n x]
@@ -25,62 +25,62 @@
    {:beats {:cue t :global t} :pulses pulse-view :known? (constantly true) :lasers [:p1 :p2 :p3]}))
 
 (defn- run [frames params t]
-  (zr/apply-pattern frames params (ctx t)))
+  (zone-remap/apply-pattern frames params (ctx t)))
 
 (deftest step-index-test
-  (is (= [0 0 1 1 2] (mapv #(zr/step-index 0.0 1.0 %) [0.0 0.99 1.0 1.5 2.0])) "the floor")
-  (is (= 3 (zr/step-index 0.0 1.0 2.9999999999)) "a Step's 2.9999999999 is on 3")
-  (is (= 2 (zr/step-index 0.0 1.0 2.999)) "but 2.999 isn't")
-  (is (= [0 -1 -2 -3] (mapv #(zr/step-index 0.0 -1.0 %) [0.0 0.5 1.5 2.5])) "a backwards rate: negative steps")
-  (is (= [0 0 1 1] (mapv #(zr/step-index 0.0 0.5 %) [0.0 1.0 2.0 3.0])) "rate 0.5: a step every 2 beats")
-  (is (= [0 1 2 3] (mapv #(zr/step-index 0.0 2.0 %) [0.0 0.5 1.0 1.5])) "rate 2: every half beat")
-  (is (= 4 (zr/step-index 3.5 1.0 0.5)) "the offset is steps at t = 0")
-  (is (= 7 (zr/step-index 0.0 1.0 7)) "presses: a count steps one a press"))
+  (is (= [0 0 1 1 2] (mapv #(zone-remap/step-index 0.0 1.0 %) [0.0 0.99 1.0 1.5 2.0])) "the floor")
+  (is (= 3 (zone-remap/step-index 0.0 1.0 2.9999999999)) "a Step's 2.9999999999 is on 3")
+  (is (= 2 (zone-remap/step-index 0.0 1.0 2.999)) "but 2.999 isn't")
+  (is (= [0 -1 -2 -3] (mapv #(zone-remap/step-index 0.0 -1.0 %) [0.0 0.5 1.5 2.5])) "a backwards rate: negative steps")
+  (is (= [0 0 1 1] (mapv #(zone-remap/step-index 0.0 0.5 %) [0.0 1.0 2.0 3.0])) "rate 0.5: a step every 2 beats")
+  (is (= [0 1 2 3] (mapv #(zone-remap/step-index 0.0 2.0 %) [0.0 0.5 1.0 1.5])) "rate 2: every half beat")
+  (is (= 4 (zone-remap/step-index 3.5 1.0 0.5)) "the offset is steps at t = 0")
+  (is (= 7 (zone-remap/step-index 0.0 1.0 7)) "presses: a count steps one a press"))
 
 (deftest ring-index-loop-and-bounce-test
-  (is (= [0 1 2 0 1 2] (mapv #(zr/ring-index % 3 :loop) (range 6))))
-  (is (= [0 1 2 1 0 1] (mapv #(zr/ring-index % 3 :bounce) (range 6))))
-  (is (= [2 1 0 2] (mapv #(zr/ring-index % 3 :loop) [-1 -2 -3 -4])) "backwards")
-  (is (= [1 2 1 0] (mapv #(zr/ring-index % 3 :bounce) [-1 -2 -3 -4])) "backwards, there and back")
-  (is (= [0 1 0 1] (mapv #(zr/ring-index % 2 :bounce) (range 4))) "two places bounce as they loop")
-  (is (= [0 0 0] (mapv #(zr/ring-index % 1 :loop) [0 5 -3])) "one place: always it")
-  (is (= 0 (zr/ring-index 4 0 :loop)) "none: 0"))
+  (is (= [0 1 2 0 1 2] (mapv #(zone-remap/ring-index % 3 :loop) (range 6))))
+  (is (= [0 1 2 1 0 1] (mapv #(zone-remap/ring-index % 3 :bounce) (range 6))))
+  (is (= [2 1 0 2] (mapv #(zone-remap/ring-index % 3 :loop) [-1 -2 -3 -4])) "backwards")
+  (is (= [1 2 1 0] (mapv #(zone-remap/ring-index % 3 :bounce) [-1 -2 -3 -4])) "backwards, there and back")
+  (is (= [0 1 0 1] (mapv #(zone-remap/ring-index % 2 :bounce) (range 4))) "two places bounce as they loop")
+  (is (= [0 0 0] (mapv #(zone-remap/ring-index % 1 :loop) [0 5 -3])) "one place: always it")
+  (is (= 0 (zone-remap/ring-index 4 0 :loop)) "none: 0"))
 
 (deftest scatter-sequence-test
   (is (= [:zone/c :zone/a :zone/c :zone/b :zone/d :zone/c]
-         (mapv #(nth abcd (zr/scatter-index % 4 0)) (range 6)))
+         (mapv #(nth abcd (zone-remap/scatter-index % 4 0)) (range 6)))
       "07 §8.2: C A C B D C for four zones")
   (testing "Phase 4a's Step :scatter, at step + seed"
     (doseq [n [3 4 5 9 16] seed [0 3 7] k (range 50)]
-      (is (= (pulses/step-index :scatter n (+ k seed)) (zr/scatter-index k n seed)))))
-  (is (= [1 0 1 0] (mapv #(zr/scatter-index % 2 1) (range 4))) "two: (step + seed) mod 2")
-  (is (= [0 0] [(zr/scatter-index 5 1 3) (zr/scatter-index -5 0 0)]) "one place, or none"))
+      (is (= (pulses/step-index :scatter n (+ k seed)) (zone-remap/scatter-index k n seed)))))
+  (is (= [1 0 1 0] (mapv #(zone-remap/scatter-index % 2 1) (range 4))) "two: (step + seed) mod 2")
+  (is (= [0 0] [(zone-remap/scatter-index 5 1 3) (zone-remap/scatter-index -5 0 0)]) "one place, or none"))
 
 (deftest scatter-never-repeats-test
   (doseq [n (range 2 17) seed (range 10)]
-    (let [forwards (mapv #(zr/scatter-index % n seed) (range 10001))
-          backwards (mapv #(zr/scatter-index (- %) n seed) (range 10001))]
+    (let [forwards (mapv #(zone-remap/scatter-index % n seed) (range 10001))
+          backwards (mapv #(zone-remap/scatter-index (- %) n seed) (range 10001))]
       (is (not-any? (fn [[a b]] (= a b)) (partition 2 1 forwards)) (str n " places, seed " seed))
       (is (not-any? (fn [[a b]] (= a b)) (partition 2 1 backwards)) (str n " places, seed " seed ", backwards")))))
 
 (deftest scatter-runs-backwards-test
   (doseq [n (range 2 17) k (range -500 0)]
-    (is (< -1 (zr/scatter-index k n 0) n) (str n " places, step " k)))
-  (is (= [1 0 1 0] (mapv #(zr/scatter-index % 2 0) [-1 -2 -3 -4])) "two places backwards: never negative"))
+    (is (< -1 (zone-remap/scatter-index k n 0) n) (str n " places, step " k)))
+  (is (= [1 0 1 0] (mapv #(zone-remap/scatter-index % 2 0) [-1 -2 -3 -4])) "two places backwards: never negative"))
 
 (deftest lane-expands-every-laser-and-drops-unknown-test
   (let [known? #{:zone/a :zone/b :graphics :auto/left :auto/right :auto.laser/p1 :auto.laser/p2 :auto.laser/p3}]
-    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (zr/lane [:lane/lasers] known? [:p1 :p2 :p3]))
+    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (zone-remap/lane [:lane/lasers] known? [:p1 :p2 :p3]))
         "Every laser, left to right")
-    (is (= [:auto/left :auto/right] (zr/lane [:lane/lasers] known? [:p1])) "one laser: its halves")
-    (is (= [] (zr/lane [:lane/lasers] known? [])) "no laser: no place")
-    (is (= [:zone/a :graphics :zone/b] (zr/lane [:zone/a :front :graphics :zone/a :zone/b :graphics] known? [:p1 :p2]))
+    (is (= [:auto/left :auto/right] (zone-remap/lane [:lane/lasers] known? [:p1])) "one laser: its halves")
+    (is (= [] (zone-remap/lane [:lane/lasers] known? [])) "no laser: no place")
+    (is (= [:zone/a :graphics :zone/b] (zone-remap/lane [:zone/a :front :graphics :zone/a :zone/b :graphics] known? [:p1 :p2]))
         "unknown refs (Front) and repeats go, the order stays")
-    (is (= [:auto.laser/p1 :auto.laser/p2 :graphics] (zr/lane [:lane/lasers :graphics :auto.laser/p2] known? [:p1 :p2])))
-    (is (= [:zone/a :zone/b] (zr/lane [:zone/a nil "x" :zone/b] nil [])) "with no known?, every ref; nothing that isn't one")))
+    (is (= [:auto.laser/p1 :auto.laser/p2 :graphics] (zone-remap/lane [:lane/lasers :graphics :auto.laser/p2] known? [:p1 :p2])))
+    (is (= [:zone/a :zone/b] (zone-remap/lane [:zone/a nil "x" :zone/b] nil [])) "with no known?, every ref; nothing that isn't one")))
 
 (deftest styles-table-test
-  (let [lit (fn [style params k] (set (zr/lit-set style params abcd k)))
+  (let [lit (fn [style params k] (set (zone-remap/lit-set style params abcd k)))
         z #(set (map (fn [c] (keyword "zone" (str c))) %))]
     (is (= (mapv z ["ac" "bd" "ac" "bd" "ac" "bd"]) (mapv #(lit :alternate {} %) (range 6))) "Alternate")
     (is (= (mapv z ["a" "b" "c" "d" "a" "b"]) (mapv #(lit :chase {} %) (range 6))) "Chase")
@@ -90,18 +90,18 @@
     (is (= (mapv z ["c" "a" "c" "b" "d" "c"]) (mapv #(lit :random {} %) (range 6))) "Random, seed 0")
     (is (= (mapv #(lit :random {} (+ % 3)) (range 6)) (mapv #(lit :random {:seed 3} %) (range 6))) "a seed starts it that many steps on")
     (is (= [:zone/a :zone/b :zone/c :zone/d :zone/a :zone/b]
-           (mapv #(get (zr/permutation :shift abcd %) :zone/a :zone/a) (range 6)))
+           (mapv #(get (zone-remap/permutation :shift abcd %) :zone/a :zone/a) (range 6)))
         "Shift: where A's content is")
     (is (= [{} {:zone/a :zone/b :zone/b :zone/a} {} {:zone/a :zone/b :zone/b :zone/a} {} {:zone/a :zone/b :zone/b :zone/a}]
-           (mapv #(zr/permutation :swap abcd %) (range 6)))
+           (mapv #(zone-remap/permutation :swap abcd %) (range 6)))
         "Swap: A ⇄ B on odd steps, as drawn on even ones")
     (testing "a bouncing window stays inside the lane"
       (is (= (mapv z ["ab" "bc" "cd" "bc" "ab" "bc"]) (mapv #(lit :chase {:width 2 :path :bounce} %) (range 6)))))
     (testing "widths past the lane light all of it; Alternate on one place lights it on even steps only; none, nothing"
       (is (= (z "abcd") (lit :chase {:width 8} 3)))
-      (is (= [#{:zone/a} #{}] (mapv #(set (zr/lit-set :alternate {} [:zone/a] %)) [0 1])))
-      (is (= [#{:zone/a} #{:zone/a}] (mapv #(set (zr/lit-set :random {} [:zone/a] %)) [0 1])))
-      (is (= #{} (set (zr/lit-set :chase {} [] 2)))))))
+      (is (= [#{:zone/a} #{}] (mapv #(set (zone-remap/lit-set :alternate {} [:zone/a] %)) [0 1])))
+      (is (= [#{:zone/a} #{:zone/a}] (mapv #(set (zone-remap/lit-set :random {} [:zone/a] %)) [0 1])))
+      (is (= #{} (set (zone-remap/lit-set :chase {} [] 2)))))))
 
 (deftest move-takes-the-picture-from-all-test
   (testing "spec §6.2 a's frames: Alternate over A, B moves the All picture"
@@ -140,7 +140,7 @@
   (testing "an empty lane is the identity"
     (let [frames {:all P :graphics Y}]
       (is (identical? frames (run frames {:style :chase :zones []} 1.0)))
-      (is (identical? frames (zr/apply-pattern frames {:style :chase :zones [:front]} (assoc (ctx 1.0) :known? #{:graphics})))
+      (is (identical? frames (zone-remap/apply-pattern frames {:style :chase :zones [:front]} (assoc (ctx 1.0) :known? #{:graphics})))
           "unknown places go first"))))
 
 (deftest gate-keeps-lit-content-test
@@ -216,35 +216,33 @@
 
 (deftest no-pattern-is-the-same-map-test
   (let [frames {:all P :zone/a X}]
-    (is (identical? frames (zr/apply-zone-stage frames [] (ctx 3.0))) "no pattern")
-    (is (identical? frames (zr/apply-zone-stage frames nil (ctx 3.0))))
-    (is (identical? frames (zr/apply-pattern frames {:style :shift :zones [:zone/q :zone/r]} (ctx 1.0)))
+    (is (identical? frames (zone-remap/apply-pattern frames {:style :shift :zones [:zone/q :zone/r]} (ctx 1.0)))
         "a pattern that touches no key")
     (let [none {}]
-      (is (identical? none (zr/apply-pattern none {:style :chase :zones abcd} (ctx 1.0))) "nothing drawn"))))
+      (is (identical? none (zone-remap/apply-pattern none {:style :chase :zones abcd} (ctx 1.0))) "nothing drawn"))))
 
 (deftest off-and-pads-only-change-followers-test
   (let [frames {:all P}
         follower {:style :alternate :zones [:zone/a :zone/b]}
         own {:style :alternate :zones [:zone/a :zone/b] :follow-pads? false}
-        at (fn [params live t] (zr/apply-pattern frames params (assoc (ctx t) :live-style live)))]
+        at (fn [params live t] (zone-remap/apply-pattern frames params (assoc (ctx t) :live-style live)))]
     (is (identical? frames (at follower :off 1.0)) "Off: a follower doesn't move")
     (is (= {:zone/b P} (at own :off 1.0)) "one that doesn't follow plays its own")
     (is (= {:zone/b P} (at follower nil 1.0)) "As set (nil): its own style")
     (is (= {:zone/b P} (at follower :chase 1.0)) "Chase over its own zones")
     (is (identical? frames (at follower :swap 1.0)) "Swap trades what's in A and B: nothing, so All stays")
-    (is (= :off (zr/effective-style follower :off)))
-    (is (= :alternate (zr/effective-style own :chase)))
-    (is (= :chase (zr/effective-style follower :chase)))))
+    (is (= :off (zone-remap/effective-style follower :off)))
+    (is (= :alternate (zone-remap/effective-style own :chase)))
+    (is (= :chase (zone-remap/effective-style follower :chase)))))
 
 (deftest item-points-follow-the-keys-test
-  (let [stage (zr/run-stage {:all P :zone/a X} [{:id :p1 :params {:style :chase :zones [:zone/a :zone/b] :source :picture}}] (ctx 1.0))
+  (let [{:keys [frames step f]} (zone-remap/run-pattern {:all P :zone/a X} {:style :chase :zones [:zone/a :zone/b] :source :picture} (ctx 1.0))
         item-points [[:i1 {:all 33}] [:i2 {:zone/a 33}] [:i3 {:graphics 9}]]]
-    (is (= {:zone/a X :zone/b P} (:frames stage)))
-    (is (= {:p1 1} (:steps stage)) "each pattern's step")
+    (is (= {:zone/a X :zone/b P} frames))
+    (is (= 1 step) "the pattern's step")
     (is (= [[:i1 {:zone/b 33}] [:i2 {:zone/a 33}] [:i3 {:graphics 9}]]
-           (reduce zr/rekey-item-points item-points (:fs stage))))
-    (is (nil? (zr/rekey-item-points nil (first (:fs stage)))))))
+           (zone-remap/rekey-item-points item-points f)))
+    (is (nil? (zone-remap/rekey-item-points nil f)))))
 
 (def ^:private abc [:zone/a :zone/b :zone/c])
 
@@ -262,13 +260,13 @@
            (mapv #(run {:all P} g %) [0.0 1.0 2.0 3.0]))
         "each step moves the All picture to that step's own zones")
     (is (identical? P (:zone/b (run {:all P} g 1.0))) "the same picture, moved")
-    (is (= [#{:zone/a} #{:zone/b} #{:zone/a :zone/c} #{:zone/c}] (mapv #(set (zr/lit-set :steps g abc %)) (range 4)))
+    (is (= [#{:zone/a} #{:zone/b} #{:zone/a :zone/c} #{:zone/c}] (mapv #(set (zone-remap/lit-set :steps g abc %)) (range 4)))
         "lit-set: step k's refs")
     (is (= {:graphics Y :zone/b P} (run {:all P :graphics Y} g 1.0)) "what the grid doesn't move stays"))
   (testing "a step lights only rows: a ref that isn't one, or that the rig no longer knows, stays dark"
     (is (= {:zone/a P} (run {:all P} (grid [[:zone/a :zone/d]]) 0.0)) "D isn't a row")
-    (is (= {:zone/a P} (zr/apply-pattern {:all P} (grid [[:zone/a :graphics]] :zones [:zone/a :graphics])
-                                         (assoc (ctx 0.0) :known? #{:zone/a})))
+    (is (= {:zone/a P} (zone-remap/apply-pattern {:all P} (grid [[:zone/a :graphics]] :zones [:zone/a :graphics])
+                                                 (assoc (ctx 0.0) :known? #{:zone/a})))
         "Graphics is gone"))
   (testing "a row can be any ref: a group, a laser"
     (is (= {[:graphics :auto.laser/p2] P}
@@ -276,7 +274,7 @@
 
 (deftest steps-wrap-at-their-length-test
   (let [g (grid [[:zone/a] [:zone/b] [:zone/c]])
-        lit #(set (zr/lit-set :steps g abc %))]
+        lit #(set (zone-remap/lit-set :steps g abc %))]
     (is (= (mapv lit (range 3)) (mapv lit (range 3 6)) (mapv lit (range 30 33))) "step k lights steps[k mod 3]")
     (is (= [#{:zone/c} #{:zone/b} #{:zone/a}] (mapv lit [-1 -2 -3])) "backwards: k mod L, never negative")
     (is (= {:zone/a P} (run {:all P} g 3.0)) "the beat after the last step: the first again")
@@ -325,26 +323,26 @@
   (let [frames {:all P :zone/a X}]
     (doseq [g [(grid []) (dissoc (grid []) :steps) (grid nil) (grid {:type :sine :min 0.0 :max 1.0})]]
       (is (identical? frames (run frames g 2.0)) (str "steps " (pr-str (:steps g)))))
-    (let [stage (zr/run-stage frames [{:id :p1 :params (grid [])}] (ctx 2.0))]
-      (is (identical? frames (:frames stage)))
-      (is (= {:p1 2} (:steps stage)) "it still has a step")
-      (is (= [] (:fs stage)) "and no key function"))
-    (is (= #{} (set (zr/lit-set :steps (grid []) abc 0))))))
+    (let [result (zone-remap/run-pattern frames (grid []) (ctx 2.0))]
+      (is (identical? frames (:frames result)))
+      (is (= 2 (:step result)) "it still has a step")
+      (is (nil? (:f result)) "and no key function"))
+    (is (= #{} (set (zone-remap/lit-set :steps (grid []) abc 0))))))
 
 (deftest steps-on-a-press-test
   (let [g (grid [[:zone/a] [:zone/b] [:zone/c] []] :step-on :hit)
-        at (fn [params n] (zr/apply-pattern {:all P} params (ctx 99.0 (when (pos? n) {:hit (press n 0.25)}))))]
+        at (fn [params n] (zone-remap/apply-pattern {:all P} params (ctx 99.0 (when (pos? n) {:hit (press n 0.25)}))))]
     (is (= [{:zone/a P} {:zone/b P} {:zone/c P} {} {:zone/a P}] (mapv #(at g %) [0 1 2 3 4]))
         "each HIT is one step: HIT's count in the tick's pulse view, whatever the beats")
     (is (= {:zone/c P} (at (assoc g :rate 2.0) 3)) "the rate is steps a press: 3 HITs at 2 is step 6, so 6 mod 4")
-    (is (= {:zone/b P} (zr/apply-pattern {:all P} (assoc g :step-on :zone-step) (ctx 7.0 {:zone-step (press 1 0.0)})))
+    (is (= {:zone/b P} (zone-remap/apply-pattern {:all P} (assoc g :step-on :zone-step) (ctx 7.0 {:zone-step (press 1 0.0)})))
         "the Zone step key")
-    (is (= {:zone/a P} (zr/apply-pattern {:all P} (assoc g :step-on :accent) (ctx 7.0 {:hit (press 5 0.0)})))
+    (is (= {:zone/a P} (zone-remap/apply-pattern {:all P} (assoc g :step-on :accent) (ctx 7.0 {:hit (press 5 0.0)})))
         "ACCENT's count, not HIT's: none yet, step 0")))
 
 (deftest steps-restart-on-a-press-test
   (let [g (grid [[:zone/a] [:zone/b] [:zone/c] [:zone/a :zone/b]] :restart-on :flash)
-        at (fn [t pulses] (zr/apply-pattern {:all P} g (ctx t pulses)))]
+        at (fn [t pulses] (zone-remap/apply-pattern {:all P} g (ctx t pulses)))]
     (is (= {:zone/a P} (at 7.25 {:flash (press 1 0.0)})) "a FLASH this tick: the first step again")
     (is (= {:zone/c P} (at 7.25 {:flash (press 2 2.5)})) "2.5 beats after the newest FLASH: step 2")
     (is (= {:zone/b P} (at 5.0 {:hit (press 1 0.5)})) "before the first FLASH, its own clock: beat 5 is step 5 mod 4")))
@@ -354,7 +352,7 @@
         at (fn [more t] (run {:all P} (merge (grid steps) more) t))]
     (is (= {[:zone/a :zone/b] P} (at {:offset 4.0} 0.0)) "offset 4: step 4 at the start")
     (is (= {[:zone/b :zone/c] P} (at {:offset 4.0} 1.0)) "then a step a beat")
-    (is (= 12 (zr/pattern-step (assoc (grid steps) :offset 4.0) (ctx 8.0))) "the step itself goes on: the playhead is step mod 8")
+    (is (= 12 (zone-remap/pattern-step (assoc (grid steps) :offset 4.0) (ctx 8.0))) "the step itself goes on: the playhead is step mod 8")
     (testing "a Step modulator on Offset with the palette [0 4] (resolved before the stage): each value jumps the grid half way round"
       (is (= [{:zone/b P} {[:zone/b :zone/c] P}] (mapv #(at {:offset %} 1.0) [0.0 4.0]))))
     (testing "rate 0 and a Fader on Offset from 0 to 7.9: the fader scrubs the grid by hand"
@@ -412,7 +410,7 @@
             (is (= out (run (into (array-map) (reverse (vec frames))) params t)))))))))
 
 (deftest a-width-that-isnt-a-finite-number-is-one-place-test
-  (let [lit (fn [style params k] (set (zr/lit-set style params abcd k)))]
+  (let [lit (fn [style params k] (set (zone-remap/lit-set style params abcd k)))]
     (doseq [style [:chase :ping-pong :random]
             width [##NaN ##Inf ##-Inf "2" nil]]
       (is (= (lit style {} 1) (lit style {:width width} 1)) (str style " " (pr-str width) ": as no width, one place")))
@@ -423,21 +421,21 @@
 
 (deftest a-rate-or-offset-that-isnt-a-finite-number-is-the-default-test
   (doseq [bad [##NaN ##Inf ##-Inf "2" nil {:type :sine}]]
-    (is (= 1.0 (zr/pattern-rate {:rate bad})) (str "pattern rate " (pr-str bad)))
-    (is (= zr/cycle-default-rate (zr/cycle-rate {:rate bad})) (str "cycle rate " (pr-str bad)))
-    (is (= 0.0 (zr/offset {:offset bad})) (str "offset " (pr-str bad)))
+    (is (= 1.0 (zone-remap/pattern-rate {:rate bad})) (str "pattern rate " (pr-str bad)))
+    (is (= zone-remap/cycle-default-rate (zone-remap/cycle-rate {:rate bad})) (str "cycle rate " (pr-str bad)))
+    (is (= 0.0 (zone-remap/offset {:offset bad})) (str "offset " (pr-str bad)))
     (doseq [t [0.0 2.5 7.0]]
-      (is (= (zr/pattern-step {:rate 1.0 :offset 0.0} (ctx t))
-             (zr/pattern-step {:rate bad :offset bad} (ctx t)))
+      (is (= (zone-remap/pattern-step {:rate 1.0 :offset 0.0} (ctx t))
+             (zone-remap/pattern-step {:rate bad :offset bad} (ctx t)))
           (str (pr-str bad) " at beat " t ": steps as the defaults"))
       (is (= (run {:all P} {:style :chase :zones abcd} t)
              (run {:all P} {:style :chase :zones abcd :rate bad :offset bad} t))
           (str (pr-str bad) " at beat " t ": lights as the defaults"))))
-  (is (= 2.5 (zr/pattern-rate {:rate 2.5})) "a finite rate is itself")
-  (is (= -3.0 (zr/offset {:offset -3})) "a whole offset, as a double"))
+  (is (= 2.5 (zone-remap/pattern-rate {:rate 2.5})) "a finite rate is itself")
+  (is (= -3.0 (zone-remap/offset {:offset -3})) "a whole offset, as a double"))
 
 (deftest a-seed-that-isnt-a-finite-number-is-the-default-test
-  (let [lit (fn [params k] (set (zr/lit-set :random params abcd k)))]
+  (let [lit (fn [params k] (set (zone-remap/lit-set :random params abcd k)))]
     (doseq [seed [##NaN ##Inf ##-Inf "7" nil]
             k (range 6)]
       (is (= (lit {} k) (lit {:seed seed} k)) (str (pr-str seed) " at step " k ": as no seed")))

@@ -14,6 +14,11 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
+(def identity-points
+  "The curve that leaves every value as it is: just the corners (0, 0) and
+   (1, 1). An RGB Curves channel starts as it."
+  [[0.0 0.0] [1.0 1.0]])
+
 (defn- catmull-rom-segment
   [[x0' y0'] [x1' y1'] [x2' y2'] [x3' y3'] t]
   (let [t (double t)
@@ -36,10 +41,6 @@
    
    Control points must be sorted by X coordinate.
    For X values outside the control point range, clamps to endpoint values.
-   
-   Parameters:
-   - control-points: Sorted vector of [x y] points
-   - target-x: X coordinate to interpolate at
    
    Returns interpolated Y value."
   ^double [control-points ^double target-x]
@@ -92,9 +93,6 @@
    where X and Y are normalized values in [0.0, 1.0] range.
    Returns a vector of 256 normalized float values (0.0-1.0).
    
-   Parameters:
-   - control-points: Vector of [x y] pairs with normalized values, sorted by X
-   
    Returns vector of 256 floats in [0.0, 1.0] range."
   [control-points]
   (if (or (nil? control-points) (empty? control-points))
@@ -141,7 +139,7 @@
    (sample-curve-for-display control-points 256))
   ([control-points num-samples]
    (if (or (nil? control-points) (empty? control-points))
-     [[0.0 0.0] [1.0 1.0]]
+     identity-points
      (let [sorted-points (vec (sort-by first control-points))
            num-samples-long (long num-samples)
            step (/ 1.0 (double (dec num-samples-long)))]

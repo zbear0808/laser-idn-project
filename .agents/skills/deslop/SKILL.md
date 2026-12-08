@@ -22,6 +22,7 @@ Adapted from cursor/plugins `deslop`. The diff should read as if someone who kno
 5. **Dead code:** unused bindings, arguments, requires and private fns. kondo leaves `:unused-binding` off, so turn it on for your files:
    `clj -M:kondo --lint <files> --config '{:linters {:unused-binding {:level :warning :exclude-destructured-keys-in-fn-args true :exclude-destructured-as true}}}'`.
    A cljfx component's unread `:keys` are fine.
+   For public vars, `clj -M:callgraph dead` lists the src vars the app's roots don't reach (none, test-only or dev-only), and `clj -M:callgraph callers '<ns/var>'` shows who still uses one before you delete it (`scripts/callgraph.clj`).
 6. **Nesting:** `(if a (if b …))` that `cond`, `when-let`, `some->` or `cond->` flattens. Clojure has no early return, so a form six or more levels deep gets a named helper.
 7. **Copies:** the same check, refusal or reader pasted into two or more places in the diff becomes one helper in the namespace that owns the data. If the copies disagree, that's a bug (see Scope).
 8. **Hand-made finite checks:** `Double/isFinite`, `Double/isNaN`, or `number?` or `pos?` guarding a value from a file or device become `cue-timing/finite`.
@@ -40,6 +41,6 @@ These look like slop, but this repo requires them:
 
 ## Then
 
-1. kondo as CI runs it (`clj -M:kondo --lint src test --parallel --fail-level warning`), the focused tests of each touched namespace (UI code: the `targeted-ui-testing` skill), and the reflection check if hints moved.
+1. kondo as CI runs it (`clj -M:kondo --lint src test scripts --parallel --fail-level warning`), the focused tests of each touched namespace (UI code: the `targeted-ui-testing` skill), and the reflection check if hints moved.
 2. One commit, `refactor: deslop <branch>`, with no behaviour change.
 3. Reply with what you changed, by kind, and what you left alone and why.

@@ -17,7 +17,9 @@
    
    Single-parameter visual editors (rotation, hue, hue-shift) support optional
    modulator toggle to enable animation without switching to numeric mode."
-  (:require [cljfx.api :as fx] 
+  (:require [cljfx.api :as fx]
+            [laser-show.animation.effects.curves :as curves]
+            [laser-show.animation.effects.shape :as shape]
             [laser-show.subs :as subs]
             [laser-show.views.components.zone-chips :as zone-chips]
             [laser-show.events.core :as events]
@@ -33,70 +35,44 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.common.util :as u]))
 
+(def ^:private canvas-size 280)
+
 (defn translate-visual-editor
   "Visual editor for translate effect - single draggable center point.
    
    Props:
-   - :current-params - Current parameter values {:x ... :y ...} (or :params as alias)
+   - :current-params - Current parameter values {:x ... :y ...}
    - :event-template - Base event map for on-point-drag (will add :param-map)
-   - :param-specs - (optional) Parameter specifications for extracting bounds
-   - :fx-key - (optional) Unique key for spatial canvas
-   - :width, :height - (optional) Canvas dimensions, default 280x280
-   - :hint-text - (optional) Hint text shown above canvas
-   - :bounds - (optional) {:x-min :x-max :y-min :y-max}, defaults from param-specs or ±2.0"
-  [{:keys [current-params params param-specs
-           event-template fx-key width height hint-text bounds]
-    :or {width 280 height 280}
-    :as props}]
+   - :param-specs - Parameter specifications: the canvas spans :x's and :y's ranges
+   - :fx-key - Unique key for spatial canvas"
+  [{:keys [current-params param-specs event-template fx-key]}]
   {:pre [(some? event-template)]}
-  (let [params-map (or current-params params {})
-
-        x-value (get params-map :x 0.0)
-        y-value (get params-map :y 0.0)
-        x (if (number? x-value) x-value (reg/get-static-value x-value 0.0))
-        y (if (number? y-value) y-value (reg/get-static-value y-value 0.0))
-
-        {:keys [x-min x-max y-min y-max]}
-        (or bounds
-            (when param-specs
-              (let [x-spec (u/seek #(= :x (:key %)) param-specs)
-                    y-spec (u/seek #(= :y (:key %)) param-specs)]
-                {:x-min (or (:min x-spec) -2.0)
-                 :x-max (or (:max x-spec) 2.0)
-                 :y-min (or (:min y-spec) -2.0)
-                 :y-max (or (:max y-spec) 2.0)}))
-            {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0})
-
-        param-map {:center {:x :x :y :y}}
-        on-point-drag-event (assoc event-template :param-map param-map)
-
-        canvas-key (or fx-key :visual-editor)
-
-        actual-hint (or hint-text "Drag the point to adjust translation")]
+  (let [x-spec (u/seek #(= :x (:key %)) param-specs)
+        y-spec (u/seek #(= :y (:key %)) param-specs)
+        x (param-controls/static-value x-spec (:x current-params))
+        y (param-controls/static-value y-spec (:y current-params))
+        on-point-drag-event (assoc event-template :param-map {:center {:x :x :y :y}})]
 
     {:fx/type :v-box
      :spacing 8
      :padding 8
      :style-class ["card"]
      :children [{:fx/type :label
-                 :text actual-hint
+                 :text "Drag the point to adjust translation"
                  :style-class ["label-hint"]}
 
                 {:fx/type spatial-canvas/spatial-canvas
-                 :fx/key canvas-key
-                 :width width
-                 :height height
-                 :bounds {:x-min x-min :x-max x-max
-                          :y-min y-min :y-max y-max}
+                 :fx/key fx-key
+                 :width canvas-size
+                 :height canvas-size
+                 :bounds {:x-min (:min x-spec) :x-max (:max x-spec)
+                          :y-min (:min y-spec) :y-max (:max y-spec)}
                  :points [{:id :center
                            :x x
                            :y y
                            :color "#4CAF50"
                            :label ""}]
-                 :on-point-drag on-point-drag-event
-                 :show-grid true
-                 :show-axes true
-                 :show-labels true}
+                 :on-point-drag on-point-drag-event}
 
                 {:fx/type :h-box
                  :spacing 12
@@ -112,48 +88,38 @@
   "Visual editor for corner pin effect - 4 draggable corners.
    
    Props:
-   - :current-params - Current parameter values {:tl-x :tl-y :tr-x ...} (or :params as alias)
+   - :current-params - Current parameter values {:tl-x :tl-y :tr-x ...}
    - :event-template - Base event map for on-point-drag (will add :param-map)
    - :reset-event - (optional) Event to dispatch on reset button click
-   - :param-specs - (optional) Parameter specifications for extracting bounds
-   - :fx-key - (optional) Unique key for spatial canvas
-   - :width, :height - (optional) Canvas dimensions, default 280x280
-   - :hint-text - (optional) Hint text shown above canvas
-   - :bounds - (optional) {:x-min :x-max :y-min :y-max}, defaults to ±1.0 or from param-specs"
-  [{:keys [current-params params param-specs
-           event-template reset-event fx-key width height hint-text bounds]
-    :or {width 280 height 280}
-    :as props}]
+   - :param-specs - (optional) Parameter specifications: the canvas spans
+     :tl-x's and :tl-y's ranges, else -1 to 1
+   - :fx-key - Unique key for spatial canvas
+   - :hint-text - (optional) Hint text shown above canvas"
+  [{:keys [current-params param-specs event-template reset-event fx-key hint-text]}]
   {:pre [(some? event-template)]}
-  (let [params-map (or current-params params {})
-
-        tl-x (get params-map :tl-x -1.0)
-        tl-y (get params-map :tl-y 1.0)
-        tr-x (get params-map :tr-x 1.0)
-        tr-y (get params-map :tr-y 1.0)
-        bl-x (get params-map :bl-x -1.0)
-        bl-y (get params-map :bl-y -1.0)
-        br-x (get params-map :br-x 1.0)
-        br-y (get params-map :br-y -1.0)
+  (let [corner #(param-controls/static-value {:default (shape/corner-pin-identity %)} (get current-params %))
+        tl-x (corner :tl-x)
+        tl-y (corner :tl-y)
+        tr-x (corner :tr-x)
+        tr-y (corner :tr-y)
+        bl-x (corner :bl-x)
+        bl-y (corner :bl-y)
+        br-x (corner :br-x)
+        br-y (corner :br-y)
 
         {:keys [x-min x-max y-min y-max]}
-        (or bounds
-            (when param-specs
-              (let [x-spec (u/seek #(= :tl-x (:key %)) param-specs)
-                    y-spec (u/seek #(= :tl-y (:key %)) param-specs)]
-                {:x-min (or (:min x-spec) -2.0)
-                 :x-max (or (:max x-spec) 2.0)
-                 :y-min (or (:min y-spec) -2.0)
-                 :y-max (or (:max y-spec) 2.0)}))
-            {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0})
+        (if param-specs
+          (let [x-spec (u/seek #(= :tl-x (:key %)) param-specs)
+                y-spec (u/seek #(= :tl-y (:key %)) param-specs)]
+            {:x-min (:min x-spec) :x-max (:max x-spec)
+             :y-min (:min y-spec) :y-max (:max y-spec)})
+          {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0})
 
         corner-param-map {:tl {:x :tl-x :y :tl-y}
                           :tr {:x :tr-x :y :tr-y}
                           :bl {:x :bl-x :y :bl-y}
                           :br {:x :br-x :y :br-y}}
         on-point-drag-event (assoc event-template :param-map corner-param-map)
-
-        canvas-key (or fx-key :visual-editor)
 
         actual-hint (or hint-text "Drag corners to adjust perspective mapping")]
 
@@ -168,9 +134,9 @@
                    :style-class ["visual-editor-hint"]}
 
                   {:fx/type spatial-canvas/spatial-canvas
-                   :fx/key canvas-key
-                   :width width
-                   :height height
+                   :fx/key fx-key
+                   :width canvas-size
+                   :height canvas-size
                    :bounds {:x-min x-min :x-max x-max
                             :y-min y-min :y-max y-max}
                    :points [{:id :tl :x tl-x :y tl-y :color "#FF5722" :label "TL"}
@@ -182,10 +148,7 @@
                            {:from :br :to :bl :color "#7AB8FF" :line-width 2}
                            {:from :bl :to :tl :color "#7AB8FF" :line-width 2}]
                    :polygon {:points [:tl :tr :br :bl] :color "#4A6FA520"}
-                   :on-point-drag on-point-drag-event
-                   :show-grid true
-                   :show-axes true
-                   :show-labels true}
+                   :on-point-drag on-point-drag-event}
 
                   {:fx/type :v-box
                    :spacing 4
@@ -218,34 +181,21 @@
   "Visual editor for rotation effect - circular dial.
   
   Props:
-  - :current-params - Current parameter values {:angle ...} (or :params as alias)
+  - :current-params - Current parameter values {:angle ...}
   - :event-template - Base event map for on-angle-change (will add :param-key :value)
   - :reset-event - Event to dispatch on right-click reset
-  - :fx-key - (optional) Unique key for canvas
-  - :width, :height - (optional) Canvas dimensions, default 280x280
-  - :hint-text - (optional) Hint text shown above canvas
+  - :fx-key - Unique key for canvas
+  - :param-spec - Parameter spec for :angle (used by modulator)
   
   Modulator support (optional):
-  - :enable-modulator? - Show modulator toggle button (default false)
-  - :param-spec - Parameter spec for :angle (used by modulator)
+  - :enable-modulator? - Show modulator toggle button
   - :modulator-event-base - Base event for modulator operations"
-  [{:keys [current-params params
-           event-template reset-event fx-key width height hint-text
-           enable-modulator? param-spec modulator-event-base]
-    :or {width 280 height 280}
-    :as props}]
+  [{:keys [current-params event-template reset-event fx-key
+           enable-modulator? param-spec modulator-event-base]}]
   {:pre [(some? event-template) (some? reset-event)]}
-  (let [params-map (or current-params params {})
-
-        angle-value (get params-map :angle 0.0)
+  (let [angle-value (get current-params :angle 0.0)
         is-modulated? (reg/active-modulator? angle-value)
-        static-angle (reg/get-static-value angle-value 0.0)
-
-        canvas-key (or fx-key :visual-editor)
-
-        actual-hint (or hint-text "Drag dial to adjust rotation • Right-click to reset")
-
-        angle-param-spec (or param-spec {:min -360.0 :max 360.0 :default 0.0 :label "Angle"})]
+        static-angle (param-controls/static-value param-spec angle-value)]
 
     {:fx/type :v-box
      :spacing 8
@@ -255,26 +205,26 @@
                         [(when (and enable-modulator? modulator-event-base)
                            {:fx/type mod-param/visual-editor-modulator-header
                             :param-key :angle
-                            :param-spec angle-param-spec
+                            :param-spec param-spec
                             :current-value angle-value
                             :modulator-event-base modulator-event-base})
 
                          (when is-modulated?
                            {:fx/type mod-param/visual-editor-modulator-params
                             :param-key :angle
-                            :param-spec angle-param-spec
+                            :param-spec param-spec
                             :current-value angle-value
                             :modulator-event-base modulator-event-base})
 
                          (when-not is-modulated?
                            {:fx/type :label
-                            :text actual-hint
+                            :text "Drag dial to adjust rotation • Right-click to reset"
                             :style-class ["visual-editor-hint"]})
 
                          {:fx/type rotate-canvas/rotate-canvas
-                          :fx/key canvas-key
-                          :width width
-                          :height height
+                          :fx/key fx-key
+                          :width canvas-size
+                          :height canvas-size
                           :angle static-angle
                           :on-angle-change (when-not is-modulated? event-template)
                           :on-reset (when-not is-modulated? reset-event)}
@@ -292,41 +242,32 @@
   "Visual editor for scale effect - centered rectangle with handles.
   
   Props:
-  - :current-params - Current parameter values {:x-scale :y-scale :uniform? ...} (or :params as alias)
+  - :current-params - Current parameter values {:x-scale :y-scale :uniform? ...}
+  - :param-specs - The scale effect's parameters: a stored scale that
+    isn't a finite number shows its :default
   - :event-template - Base event map for on-scale-change
   - :reset-event - Event to dispatch on right-click reset
-  - :fx-key - (optional) Unique key for canvas
-  - :width, :height - (optional) Canvas dimensions, default 280x280
-  - :hint-text - (optional) Hint text shown above canvas"
-  [{:keys [current-params params
-           event-template reset-event fx-key width height hint-text]
-    :or {width 280 height 280}
-    :as props}]
+  - :fx-key - Unique key for canvas"
+  [{:keys [current-params param-specs event-template reset-event fx-key]}]
   {:pre [(some? event-template) (some? reset-event)]}
-  (let [params-map (or current-params params {})
-
-        x-scale (get params-map :x-scale 1.0)
-        y-scale (get params-map :y-scale 1.0)
-        uniform? (get params-map :uniform? false)
-
-        on-uniform-change-event (assoc event-template :param-key :uniform?)
-
-        canvas-key (or fx-key :visual-editor)
-
-        actual-hint (or hint-text "Drag handles to scale • Right-click to reset")]
+  (let [spec (fn [k] (u/seek #(= k (:key %)) param-specs))
+        x-scale (param-controls/static-value (spec :x-scale) (:x-scale current-params))
+        y-scale (param-controls/static-value (spec :y-scale) (:y-scale current-params))
+        uniform? (get current-params :uniform? false)
+        on-uniform-change-event (assoc event-template :param-key :uniform?)]
 
     {:fx/type :v-box
      :spacing 8
      :padding 8
      :style-class ["visual-editor-padded"]
      :children [{:fx/type :label
-                 :text actual-hint
+                 :text "Drag handles to scale • Right-click to reset"
                  :style-class ["visual-editor-hint"]}
 
                 {:fx/type scale-canvas/scale-canvas
-                 :fx/key canvas-key
-                 :width width
-                 :height height
+                 :fx/key fx-key
+                 :width canvas-size
+                 :height canvas-size
                  :x-scale x-scale
                  :y-scale y-scale
                  :uniform? uniform?
@@ -366,7 +307,6 @@
   [{:keys [event-template channel current-points]}]
   (let [{:keys [domain entity-key effect-path]} event-template
         color (curve-channel-color channel)
-        points (or current-points [[0.0 0.0] [1.0 1.0]])
         add-event (assoc event-template
                          :event/type :chain/add-curve-point
                          :channel channel)
@@ -382,10 +322,10 @@
      :padding 8
      :children [{:fx/type curve-canvas/curve-canvas
                  :fx/key canvas-key
-                 :width 280
-                 :height 280
+                 :width canvas-size
+                 :height canvas-size
                  :color color
-                 :control-points points
+                 :control-points current-points
                  :on-add-point add-event
                  :on-update-point update-event
                  :on-remove-point remove-event}
@@ -409,9 +349,9 @@
                                             :active-curve-channel]
                                :r)
 
-        r-points (get current-params :r-curve-points [[0.0 0.0] [1.0 1.0]])
-        g-points (get current-params :g-curve-points [[0.0 0.0] [1.0 1.0]])
-        b-points (get current-params :b-curve-points [[0.0 0.0] [1.0 1.0]])
+        r-points (get current-params :r-curve-points curves/identity-points)
+        g-points (get current-params :g-curve-points curves/identity-points)
+        b-points (get current-params :b-curve-points curves/identity-points)
 
         active-points (case active-channel
                         :r r-points
@@ -491,22 +431,17 @@
    Props:
    - :current-params - Current parameter values {:hue ...}
    - :event-template - Base event for on-drag (will add :param-key :value)
-   - :fx-key - (optional) Unique key for canvas (should NOT include current value)
-   - :hint-text - (optional) Hint text above canvas
+   - :fx-key - Unique key for canvas (should NOT include current value)
+   - :param-spec - Parameter spec for :hue (used by modulator)
    
    Modulator support (optional):
-   - :enable-modulator? - Show modulator toggle button (default false)
-   - :param-spec - Parameter spec for :hue (used by modulator)
+   - :enable-modulator? - Show modulator toggle button
    - :modulator-event-base - Base event for modulator operations"
-  [{:keys [current-params event-template fx-key hint-text
+  [{:keys [current-params event-template fx-key
            enable-modulator? param-spec modulator-event-base]}]
-  (let [params-map (or current-params {})
-        hue-value (get params-map :hue 0.0)
+  (let [hue-value (get current-params :hue 0.0)
         is-modulated? (reg/active-modulator? hue-value)
-        static-hue (reg/get-static-value hue-value 0.0)
-        actual-hint (or hint-text "Drag to select hue")
-        canvas-key (or fx-key [:hue-editor])
-        hue-param-spec (or param-spec {:min 0.0 :max 360.0 :default 0.0 :label "Hue"})]
+        static-hue (param-controls/static-value param-spec hue-value)]
     {:fx/type :v-box
      :spacing 8
      :padding 8
@@ -515,24 +450,24 @@
                         [(when (and enable-modulator? modulator-event-base)
                            {:fx/type mod-param/visual-editor-modulator-header
                             :param-key :hue
-                            :param-spec hue-param-spec
+                            :param-spec param-spec
                             :current-value hue-value
                             :modulator-event-base modulator-event-base})
 
                          (when is-modulated?
                            {:fx/type mod-param/visual-editor-modulator-params
                             :param-key :hue
-                            :param-spec hue-param-spec
+                            :param-spec param-spec
                             :current-value hue-value
                             :modulator-event-base modulator-event-base})
 
                          (when-not is-modulated?
                            {:fx/type :label
-                            :text actual-hint
+                            :text "Drag to select hue"
                             :style-class ["visual-editor-hint"]})
 
                          {:fx/type hue-canvas/hue-canvas
-                          :fx/key canvas-key
+                          :fx/key fx-key
                           :hue static-hue
                           :on-hue-change (when-not is-modulated? event-template)}
 
@@ -558,23 +493,18 @@
    - :current-params - Current parameter values {:degrees ...}
    - :event-template - Base event for on-drag (will add :param-key :value)
    - :color-fn - Function (degrees -> Color) for rendering the hue gradient strips
-   - :gradient-key - Which cached gradient to use (:hsv or :oklab), default :hsv
-   - :fx-key - (optional) Unique key for canvas (should NOT include current value)
-   - :hint-text - (optional) Hint text above canvas
+   - :gradient-key - Which cached gradient to use (:hsv or :oklab)
+   - :fx-key - Unique key for canvas (should NOT include current value)
+   - :param-spec - Parameter spec for :degrees (used by modulator)
    
    Modulator support (optional):
-   - :enable-modulator? - Show modulator toggle button (default false)
-   - :param-spec - Parameter spec for :degrees (used by modulator)
+   - :enable-modulator? - Show modulator toggle button
    - :modulator-event-base - Base event for modulator operations"
-  [{:keys [current-params event-template color-fn gradient-key fx-key hint-text
+  [{:keys [current-params event-template color-fn gradient-key fx-key
            enable-modulator? param-spec modulator-event-base]}]
-  (let [params-map (or current-params {})
-        degrees-value (get params-map :degrees 0.0)
+  (let [degrees-value (get current-params :degrees 0.0)
         is-modulated? (reg/active-modulator? degrees-value)
-        static-degrees (reg/get-static-value degrees-value 0.0)
-        actual-hint (or hint-text "Drag left/right to shift hue")
-        canvas-key (or fx-key [:hue-shift-editor])
-        degrees-param-spec (or param-spec {:min -180.0 :max 180.0 :default 0.0 :label "Degrees"})]
+        static-degrees (param-controls/static-value param-spec degrees-value)]
     {:fx/type :v-box
      :spacing 8
      :padding 8
@@ -583,17 +513,17 @@
                         [(when (and enable-modulator? modulator-event-base)
                            {:fx/type mod-param/visual-editor-modulator-header
                             :param-key :degrees
-                            :param-spec degrees-param-spec
+                            :param-spec param-spec
                             :current-value degrees-value
                             :modulator-event-base modulator-event-base})
 
                          (when-not is-modulated?
                            {:fx/type :label
-                            :text actual-hint
+                            :text "Drag left/right to shift hue"
                             :style-class ["visual-editor-hint"]})
 
                          {:fx/type hue-shift-canvas/hue-shift-canvas
-                          :fx/key canvas-key
+                          :fx/key fx-key
                           :degrees static-degrees
                           :color-fn color-fn
                           :gradient-key gradient-key
@@ -602,7 +532,7 @@
                          (when is-modulated?
                            {:fx/type mod-param/visual-editor-modulator-params
                             :param-key :degrees
-                            :param-spec degrees-param-spec
+                            :param-spec param-spec
                             :current-value degrees-value
                             :modulator-event-base modulator-event-base})
 
@@ -632,19 +562,15 @@
   Props:
   - :current-params - Current parameter values {:red :green :blue ...}
   - :event-template - Base event for the color change (gets :color)
-  - :fx-key - (optional) Unique key for color picker
-  - :hint-text - (optional) Hint text above picker"
-  [{:keys [current-params event-template fx-key hint-text]}]
-  (let [params-map (or current-params {})
-        [red green blue] (map #(param-controls/color-channel (get params-map %)) [:red :green :blue])
-        actual-hint (or hint-text "Click to select color")
-        picker-key (or fx-key [:set-color-picker])]
+  - :fx-key - Unique key for color picker"
+  [{:keys [current-params event-template fx-key]}]
+  (let [[red green blue] (map #(param-controls/color-channel (get current-params %)) [:red :green :blue])]
     {:fx/type :v-box
      :spacing 8
      :padding 8
      :style-class ["visual-editor-padded"]
      :children [{:fx/type :label
-                 :text actual-hint
+                 :text "Click to select color"
                  :style-class ["visual-editor-hint"]}
 
                 {:fx/type :h-box
@@ -665,18 +591,18 @@
                             {:fx/type :v-box
                              :spacing 2
                              :children [{:fx/type :label
-                                         :text (channel-text "R" red (:red params-map))
+                                         :text (channel-text "R" red (:red current-params))
                                          :style-class ["text-monospace" "text-small"]}
                                         {:fx/type :label
-                                         :text (channel-text "G" green (:green params-map))
+                                         :text (channel-text "G" green (:green current-params))
                                          :style-class ["text-monospace" "text-small"]}
                                         {:fx/type :label
-                                         :text (channel-text "B" blue (:blue params-map))
+                                         :text (channel-text "B" blue (:blue current-params))
                                          :style-class ["text-monospace" "text-small"]}]}]}
 
                 {:fx/type param-controls/color-picker
-                 :fx/key picker-key
+                 :fx/key fx-key
                  :id "set-color-picker"
-                 :current-params params-map
+                 :current-params current-params
                  :event event-template
                  :style "-fx-color-label-visible: false;"}]}))

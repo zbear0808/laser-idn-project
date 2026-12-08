@@ -4,7 +4,7 @@
    and the deck that drives."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.djlink :as djlink]
+            [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.input.djlink-fixtures :as fx]
             [laser-show.state.domains :as domains]
@@ -13,7 +13,7 @@
 (def ^:private base (domains/build-initial-state))
 
 (defn- run [state event]
-  (djlink/handle (assoc event :state state)))
+  (djlink-handlers/handle (assoc event :state state)))
 
 (defn- backend [result] (get-in (:state result) [:backend :djlink]))
 
@@ -73,7 +73,7 @@
 (deftest decks-event-sets-driving-test
   (let [[on session] (enabled)
         other {:title "Ghosts 'n' Stuff" :artist "deadmau5" :duration-ms 380000}]
-    (with-redefs [djlink/deck-show (fn [_ track] (get {fx/strobe :show-a other :show-b} track))]
+    (with-redefs [djlink-handlers/deck-show (fn [_ track] (get {fx/strobe :show-a other :show-b} track))]
       (testing "the master with a show drives"
         (let [r (run on (fx/decks-event session [(fx/deck 1 :playing? true :master? true)
                                                  (fx/deck 2 :playing? true :track other :started-at 10)]))]
@@ -98,7 +98,7 @@
 (deftest deck-track-change-matches-show-test
   (let [[on session] (enabled)
         asked (atom [])]
-    (with-redefs [djlink/deck-show (fn [_ track] (swap! asked conj track) :show-a)]
+    (with-redefs [djlink-handlers/deck-show (fn [_ track] (swap! asked conj track) :show-a)]
       (let [s1 (:state (run on (fx/decks-event session [(fx/deck 1)])))
             s2 (:state (run s1 (fx/decks-event session [(fx/deck 1 :playing? true)])))
             other {:title "Other" :artist "x" :duration-ms 1000}
@@ -111,7 +111,9 @@
   (is (= 40 (get-in (:state (run base {:event/type :djlink/set-latency :ms 40})) [:config :djlink :latency-ms])))
   (is (= 500 (get-in (:state (run base {:event/type :djlink/set-latency :fx/event 900})) [:config :djlink :latency-ms])))
   (is (= -500 (get-in (:state (run base {:event/type :djlink/set-latency :ms -900.0})) [:config :djlink :latency-ms])))
-  (is (= {} (run base {:event/type :djlink/set-latency :ms "x"}))))
+  (is (= {} (run base {:event/type :djlink/set-latency :ms "x"})))
+  (doseq [bad [##NaN ##Inf ##-Inf]]
+    (is (= {} (run base {:event/type :djlink/set-latency :ms bad})) (pr-str bad))))
 
 (deftest sync-follows-the-switch-test
   (testing "off and nothing runs: nothing"
@@ -174,6 +176,14 @@
   (let [effects (events/handle-event-pipeline (assoc event :state state))]
     [(or (:state effects) state) effects]))
 
+(defn- djlink-show-edit
+  [state id column text]
+  (reduce (fn [[s] event] (pipeline-run s (assoc event :show-id id :column column)))
+          [state]
+          [{:event/type :shows/start-edit}
+           {:event/type :shows/edit-draft :text text}
+           {:event/type :shows/commit-edit}]))
+
 (defn- loaded
   [library]
   (let [[on session] (enabled)
@@ -186,8 +196,8 @@
     (is (nil? (get-in s0 [:backend :djlink :decks 1 :show-id])) "no identity yet: no show")
     (is (nil? (get-in s0 [:backend :djlink :driving])))
     (testing "an edit gives the show Strobe's identity while it is loaded: found at once, and it drives"
-      (let [[s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})
-            [s2] (pipeline-run s1 {:event/type :shows/set-info :show-id id :field :album :value "x"})]
+      (let [[s1] (djlink-show-edit s0 id :artist "deadmau5")
+            [s2] (djlink-show-edit s1 id :album "x")]
         (is (nil? (get-in s2 [:backend :djlink :decks 1 :show-id])) "a name alone is never a match")
         (let [with-track (fn [{:keys [state]}] {:state (assoc-in state [:chains :shows id :show/track] fx/strobe)})
               s3 (:state ((timeline-handlers/wrap-normalize-timelines with-track)
@@ -219,20 +229,20 @@
         show (assoc (shows/new-show {:name "Opener"}) :show/track fx/strobe)
         library {id show}]
     (testing "identities-changed?"
-      (is (false? (djlink/identities-changed? library library)) "identical")
-      (is (false? (djlink/identities-changed? library {id (assoc show :name "Renamed")})) "a rename")
-      (is (false? (djlink/identities-changed? library {id (assoc show :show/track (into {} fx/strobe))}))
+      (is (false? (djlink-handlers/identities-changed? library library)) "identical")
+      (is (false? (djlink-handlers/identities-changed? library {id (assoc show :name "Renamed")})) "a rename")
+      (is (false? (djlink-handlers/identities-changed? library {id (assoc show :show/track (into {} fx/strobe))}))
           "an equal identity")
-      (is (true? (djlink/identities-changed? library {id (assoc show :show/track {:title "Other"})})))
-      (is (true? (djlink/identities-changed? library {})) "deleted")
-      (is (true? (djlink/identities-changed? library (assoc library (random-uuid) show))) "added")
-      (is (true? (djlink/identities-changed? library {(random-uuid) show})) "replaced under another id"))
+      (is (true? (djlink-handlers/identities-changed? library {id (assoc show :show/track {:title "Other"})})))
+      (is (true? (djlink-handlers/identities-changed? library {})) "deleted")
+      (is (true? (djlink-handlers/identities-changed? library (assoc library (random-uuid) show))) "added")
+      (is (true? (djlink-handlers/identities-changed? library {(random-uuid) show})) "replaced under another id"))
     (testing "no matching at all for an edit that leaves identities alone"
       (let [[s0] (loaded library)
             asked (atom 0)]
-        (with-redefs [djlink/deck-show (fn [& _] (swap! asked inc) nil)]
-          (let [[s1] (pipeline-run s0 {:event/type :shows/set-info :show-id id :field :artist :value "deadmau5"})]
+        (with-redefs [djlink-handlers/deck-show (fn [& _] (swap! asked inc) nil)]
+          (let [[s1] (djlink-show-edit s0 id :artist "deadmau5")]
             (is (= 0 @asked))
             (is (= id (get-in s1 [:backend :djlink :decks 1 :show-id])))))))
     (testing "no decks: nothing to do"
-      (is (= base (djlink/rematch-decks base {}))))))
+      (is (= base (djlink-handlers/rematch-decks base {}))))))

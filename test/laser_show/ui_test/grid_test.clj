@@ -5,18 +5,17 @@
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.drag-drop-cell :as drag-drop])
+            [laser-show.views.components.drag-drop-cell :as dd])
   (:import [java.io File]
            [javafx.scene Group Node Scene]
            [javafx.scene.control Labeled MenuItem SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
-           [javafx.scene.layout BackgroundFill BorderStroke Region]
-           [javafx.scene.paint Color]
+           [javafx.scene.layout BorderStroke Region]
            [javafx.stage Stage]
            [org.testfx.api FxRobot FxRobotInterface]
            [org.testfx.robot Motion]))
@@ -33,18 +32,7 @@
   ^Node [selector]
   (first (ui/query-all selector)))
 
-(defn- hex
-  [^Color c]
-  (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
-    (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c)))))
-
-(defn- fill-hex
-  [selector]
-  (let [^Region region (node selector)]
-    (ui/on-fx-thread
-     #(do (.applyCss region)
-          (when-let [^Color c (some-> region .getBackground .getFills ^BackgroundFill first .getFill)]
-            (hex c))))))
+(defn- fill-hex [selector] (ui/fill-hex (node selector)))
 
 (defn- outline
   [selector]
@@ -52,7 +40,7 @@
     (ui/on-fx-thread
      #(do (.applyCss region)
           (when-let [^BorderStroke s (some-> region .getBorder .getStrokes first)]
-            {:color (hex (.getTopStroke s))
+            {:color (ui/color-hex (.getTopStroke s))
              :dashed? (boolean (seq (.getDashArray (.getTopStyle s))))})))))
 
 (defn- opacity [selector]
@@ -456,9 +444,9 @@
 (defn- drags-started
   [selector]
   (let [started (atom [])]
-    (with-redefs [drag-drop/start-drag! (fn [_ drag-type payload modes]
-                                          (swap! started conj [drag-type payload (vec modes)])
-                                          nil)]
+    (with-redefs [dd/start-drag! (fn [_ drag-type payload modes]
+                                   (swap! started conj [drag-type payload (vec modes)])
+                                   nil)]
       (ui/fire-drag-detected! (node selector)))
     @started))
 
@@ -509,7 +497,7 @@
         (is (= [] (drags-started neighbour)))
         (testing "; dropped on that cell, the whole tree moves there"
           (let [[[drag-type payload]] drags]
-            (is (:completed? (ui/fire-drop! (node neighbour) (drag-drop/drag-content drag-type payload) 20 20
+            (is (:completed? (ui/fire-drop! (node neighbour) (dd/drag-content drag-type payload) 20 20
                                             :mode TransferMode/MOVE)))
             (ui/wait-for! #(and (nil? (effects-cell 2 1)) (= tree (effects-cell 3 1))))
             (ui/wait-for! #(= "zone pattern +1" (label-text (str neighbour " .grid-cell-label"))))
@@ -532,8 +520,8 @@
 
 (defn- key-press!
   [id]
-  (input-router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
-                           :timestamp (System/currentTimeMillis)}))
+  (router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
+                     :timestamp (System/currentTimeMillis)}))
 
 (defn- trigger-marks
   [selector]
@@ -543,7 +531,7 @@
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
   (let [robot (ui/robot)
-        learning #(learn-attempt/learning-target (state/get-raw-state))
+        learning #(:target (learn-attempt/binding-attempt (state/get-raw-state)))
         bound (fn [id] (some-> (get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id id}])
                                (select-keys [:type :target])))
         waiting {:learn? true :trigger? false :menu ["Cancel Learning Trigger"]}
@@ -596,7 +584,7 @@
 
 (defn- format-of
   [drag-type]
-  (key (first (drag-drop/drag-content drag-type {}))))
+  (key (first (dd/drag-content drag-type {}))))
 
 (defn- hidden
   [drag-type]
@@ -612,7 +600,7 @@
 (defn- start!
   ([node] (start! node :ok))
   ([node how]
-   (with-redefs-fn {#'drag-drop/open-dragboard!
+   (with-redefs-fn {#'dd/open-dragboard!
                     (fn [_ modes]
                       (swap! !native-starts inc)
                       (case how
@@ -625,11 +613,11 @@
 
 (defn- kept?
   [^Scene scene]
-  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::drag-drop/active-drag)))
+  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
 
 (defn- kept
   [^Scene scene]
-  (ui/on-fx-thread #(some-> (.get (.getProperties scene) ::drag-drop/active-drag)
+  (ui/on-fx-thread #(some-> (.get (.getProperties scene) ::dd/active-drag)
                             (select-keys [:source :drag-type]))))
 
 (defn- doc
@@ -662,7 +650,7 @@
               cell (fn [col row] (node (sel col row)))
               drop! (fn [[col row] content & opts]
                       (apply ui/fire-drop! (cell col row) content 20 20 :mode TransferMode/MOVE opts))
-              payload (fn [col row] (drag-drop/encode-payload drag-type col row))]
+              payload (fn [col row] (dd/encode-drag-payload drag-type {:col col :row row}))]
           (events/write-state! #(-> %
                                     (assoc-in [:chains chains [2 1]] a)
                                     (assoc-in [:chains chains [5 0]] b)
@@ -681,12 +669,12 @@
                     "text only")
                 (is (= ignored (drop! [7 3] (doto (ClipboardContent.) (.putFiles [(File. "show.zip")])) :gesture-source A))
                     "files only")
-                (is (= ignored (drop! [7 3] (drag-drop/drag-content other {:col 2 :row 1}) :gesture-source A))
+                (is (= ignored (drop! [7 3] (dd/drag-content other {:col 2 :row 1}) :gesture-source A))
                     "the other grid's")
                 (is (= before (doc chains)))))
             (testing " a readable board is the payload, whatever A's drag keeps (§7 case 2)"
               (let [before (doc chains)]
-                (doseq [bad ["{" (drag-drop/encode-payload other 2 1) (payload -1 0) 42]]
+                (doseq [bad ["{" (dd/encode-drag-payload other {:col 2 :row 1}) (payload -1 0) 42]]
                   (is (= refused (drop! [7 3] (native drag-type bad) :gesture-source A)) (pr-str bad)))
                 (is (= before (doc chains)) "an unreadable one is none: never A's")
                 (is (= moved (drop! [7 3] (native drag-type (payload 5 0)) :gesture-source A)))

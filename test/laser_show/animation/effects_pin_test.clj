@@ -32,10 +32,10 @@
             [laser-show.animation.effects.zone]
             [laser-show.animation.interpolation :as interp]
             [laser-show.animation.modulation :as mod]
-            [laser-show.animation.modulator-evaluators :as me]
+            [laser-show.animation.modulator-evaluators :as mod-eval]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]
-            [laser-show.backend.output-errors :as oe]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.util :as u])
   (:import [java.util SplittableRandom]))
 
@@ -44,8 +44,8 @@
 (defn- p2-drive [lo hi] {:type :midi :channel 1 :cc 7 :min lo :max hi})
 
 (def ^:private p2-contexts
-  [(assoc (cue-timing/get-global-timing-context {} 120.0) :input-values p2-input-values)
-   (assoc (cue-timing/get-global-timing-context {} 128.0) :accumulated-beats 1.3 :effective-beats 1.31
+  [(assoc (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0) :input-values p2-input-values)
+   (assoc (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 128.0) :accumulated-beats 1.3 :effective-beats 1.31
           :accumulated-ms 609.0 :time-ms 609.0 :input-values {[:midi 0 7] 0.2})])
 
 (defn- p2-circle [n]
@@ -87,7 +87,8 @@
   (when-let [{:keys [key min max]} (first (p2-numeric-params effect-def))]
     (let [lo (double (or min -1.0)) hi (double (or max 1.0))]
       (for [driver [:point-index :pos-x :radial]]
-        {:enabled? true :driver driver :period 4.0 :time-unit :beats
+        {:enabled? true :driver driver :period 4.0 :time-unit :beats :loop-mode :loop
+         :edge-behavior :clamp :normalize? true
          :keyframes [{:position 0.0 :params {key lo}}
                      {:position 0.6 :params {key (+ lo (* 0.8 (- hi lo)))} :interpolation :exp-decay}
                      {:position 1.0 :params {key hi}}]}))))
@@ -107,7 +108,7 @@
 (defn- p2-apply
   [effect-instance frame ctx]
   (let [failures (volatile! 0)
-        out (with-redefs [oe/report! (fn [_ _] (vswap! failures inc))]
+        out (with-redefs [output-errors/report! (fn [_ _] (vswap! failures inc))]
               (effects/apply-effect-chain frame {:effects [effect-instance]} ctx))]
     [out @failures]))
 
@@ -434,14 +435,14 @@
             [what old new]
             (concat
              (for [cfg [{:min 0.0 :max 1.0} {:min -1.0 :max 3.0 :wrap? true}]]
-               [[:point-index cfg] (p2-compile-point-index-as-before cfg pc) (me/compile-point-index cfg pc)])
+               [[:point-index cfg] (p2-compile-point-index-as-before cfg pc) (mod-eval/compile-point-index cfg pc)])
              (for [driver [:point-index :pos-x :pos-y :radial :nonesuch]
                    normalize? [true false]
                    kfs [keyframes [] (take 1 keyframes)]
                    :let [cfg {:param-key :a :keyframe-mod {:driver driver :normalize? normalize? :keyframes kfs}}]]
                [[:keyframes driver normalize? (count kfs)]
                 (p2-compile-unified-keyframe-param-as-before cfg pc)
-                (me/compile-unified-keyframe-param cfg pc)]))
+                (mod-eval/compile-unified-keyframe-param cfg pc)]))
             [x y idx] points
             :when (not= (p2-call old x y idx) (p2-call new x y idx))]
       (swap! bad conj [what pc x y idx]))

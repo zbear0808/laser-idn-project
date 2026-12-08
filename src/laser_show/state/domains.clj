@@ -15,7 +15,11 @@
    
    NOTE: This is the single source of truth for ALL application state."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
+            [laser-show.idn.stream :as stream]
+            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.triggers.tap-tempo :as tap]))
 
 (def default-bpm cue-timing/default-bpm)
 (def default-osc-port 8000)
@@ -23,24 +27,13 @@
 (def default-window-height 800)
 (def default-grid-cols 8)
 (def default-grid-rows 4)
-(def default-log-path "idn-packets.log")
 
-#_{:clojure-lsp/ignore [:clojure-lsp/unused-public-var]}
 (defstate timing
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
-   :tap {:default {:taps [] :bpm nil :last-tap nil}
+   :tap {:default (tap/make)
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
-   :beat-position {:default 0.0
-                   :doc "Position within current beat (0.0-1.0)"}
-   :bar-position {:default 0.0
-                  :doc "Position within current bar (0.0-1.0)"}
-   :last-beat-time {:default 0
-                    :doc "Timestamp of last beat"}
-   :beats-elapsed {:default 0
-                   :doc "Total beats elapsed since start"}
-
    :beat-index {:default 0
                 :doc "The beat in the bar, 0-3 (0 = downbeat), from the show clock's global clock (:show-clock/status, on each beat). The clock itself is show time (show-time/global-clock): only reset by Stop and Retrigger."}})
 
@@ -56,9 +49,6 @@
      clock's newest tick (show-time/latest)"
   {:playing? {:default false
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
-   :active-cue {:default nil
-                :doc "Currently active cue data (legacy, may remove)"}
-
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a grid cell [col row] or a
                        show [:show id] (timeline.shows/play-key), with no position:
@@ -82,11 +72,11 @@
    :pulses {:default {}
             :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
-   :resync-rate {:default 4.0
+   :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
 (defstate triggers
-  "Internal trigger definitions (laser-show.events.handlers.triggers, :trigger/fire)."
+  "Trigger definitions, matched by input (laser-show.triggers.bindings)."
   {:definitions {:default {}
                  :doc "Map of trigger ID to trigger definition"}})
 
@@ -97,9 +87,7 @@
    :held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
-                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}
-   :last-input-time {:default nil
-                     :doc "Timestamp of the most recent discrete input"}})
+                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}})
 
 (defstate recording
   "Recording the vibe pads into a show (performance recording PR-R,
@@ -170,9 +158,7 @@
 
 (defstate ui
   "UI interaction state including window, preview, and component references."
-  {:selected-preset {:default nil
-                     :doc "currently selected preset in browser"}
-   :clipboard {:default nil
+  {:clipboard {:default nil
                :doc "The clipboard: the last clip copied in this app ({:type :copied-at ...}, state/clipboard.clj), or one a paste read from the OS clipboard while this was nil. Written only in the :state copy and paste handlers return; not saved, not undone, kept across Open and New"}
    :active-tab {:default :grid
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
@@ -188,6 +174,7 @@
                                           :col nil
                                           :row nil
                                           :active-preset-tab :geometric
+                                          :active-effect-tab :shape
                                           :selected-effect-id nil
                                           :item-effects-ui {}}
                        :effect-chain-editor {:open? false
@@ -217,7 +204,7 @@
                        :rekordbox-import {:open? false :request-id nil :reading? false
                                           :source nil :library nil :error nil
                                           :playlist-id nil :rows []
-                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps 30}}
+                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps tc/default-fps}}
                        :confirm {:open? false}
                        :about {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}
@@ -230,12 +217,7 @@
              :doc "preview panel state"}
    :timeline-editor {:default {}
                      :doc "timeline editor view state per show: show-id -> {:selection #{clip-id} :cursor-beat}; for the session, reset on New and Open"}
-   :timeline-prefs {:default {:snap {:enabled? true :value 0.25}
-                              :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
-                              :inspector-open? true
-                              :ruler-mode :bars
-                              :detail-height 300.0
-                              :quantize {:grid :current :amount 1.0 :starts? true :ends? false :record nil}}
+   :timeline-prefs {:default editor-defaults/default-prefs
                     :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
    :preview-zone-selector-open {:default nil
                                 :doc "Cell index whose zone selector popup is open, or nil if none"}
@@ -304,7 +286,7 @@
                                     {:target :auto/center}]
                        :show-labels? true}
              :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config), and an old show's :zone-group-filter goes when it opens (state.migration/retired-keys). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
-   :idn {:default {:host nil :port 7255}
+   :idn {:default {:host nil :port stream/IDN_PORT}
          :doc "default IDN connection settings"}
    :osc {:default {:enabled? false :port default-osc-port}
          :doc "OSC server settings"}
@@ -313,7 +295,7 @@
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
    :input {:default {:trigger-map {} :macro-map {}}
-           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map ([:config] merges shallowly on load): read nil as {}"}
+           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map, and opens with this default's {} (the open merges each [:config] map over its default)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
    :zone-map-pads {:default {}
@@ -417,9 +399,7 @@
    :scan-id {:default nil
              :doc "The id of the scan in progress (a random UUID each Scan, and the one at start-up, gets), which its result brings back: a result with another id (an earlier scan's, or one already in) changes nothing (handlers/projector.clj current-scan?). nil when no scan runs"}
    :broadcast-address {:default "255.255.255.255"
-                       :doc "Broadcast address for device discovery"}
-   :expanded-devices {:default #{}
-                      :doc "Set of device addresses expanded in discovery panel"}})
+                       :doc "Broadcast address for device discovery"}})
 
 (defstate zone-groups
   "Zone group definitions - routing targets for cues.
@@ -563,9 +543,7 @@
                             :available-devices []
                             :connected-devices #{}
                             :requests {}
-                            :channel-filter nil
-                            :note-mappings {}
-                            :cc-mappings {}}
+                            :channel-filter nil}
                      :osc {:enabled? false
                            :server-running? false
                            :listening-port nil
@@ -575,15 +553,8 @@
                      :mtc {:state :stopped :fps nil :text nil}
                      :gamepad {:enabled? true}
                      :keyboard {:enabled? true}
-                     :router {:handlers {}
-                              :event-log []
-                              :enabled? true}
                      :values {}}
            :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result)"}
-   :logging {:default {:enabled? false
-                       :file nil
-                       :path default-log-path}
-             :doc "Packet logging state"}
    :link {:default {:carabiner-connected? false
                     :link-enabled? false
                     :sync-enabled? false

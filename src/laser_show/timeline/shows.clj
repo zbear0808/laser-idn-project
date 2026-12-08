@@ -57,6 +57,13 @@
     (show-path (key-show-id k))
     [:chains :cue-chains k]))
 
+(def untitled
+  "The name of a show or track without one."
+  "Untitled")
+
+(defn- text-value [v]
+  (when (and (string? v) (not (str/blank? v))) v))
+
 (defn new-show
   "An empty show named name (\"Untitled\" when blank): a timeline with no
    clips, made as an empty grid cell's was (model/convert-to-timeline: a
@@ -64,7 +71,7 @@
    in the library."
   [{:keys [name]}]
   (assoc (model/convert-to-timeline nil {})
-         :name (if (and (string? name) (not (str/blank? name))) (str/trim name) "Untitled")))
+         :name (or (some-> (text-value name) str/trim) untitled)))
 
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
@@ -114,17 +121,16 @@
   "{(play-key id) show} for every show that follows MIDI timecode or the
    CDJs: the cues the show clock's chase walks (show-time/chase). Only
    followers, as playback/apply-chase and apply-djlink-chase visit every
-   entry they are given. Until the grid holds no timelines
-   (plans/2026-11-25-timeline-shows@f4086ea1 S2), grid cells whose cue follows are
-   merged in too, keyed by their cell (a deck only ever drives a show, so
-   a grid cue following the CDJs never plays)."
+   entry they are given. Grid cells whose cue follows are merged in too,
+   keyed by their cell (a deck only ever drives a show, so a grid cue
+   following the CDJs never plays)."
   [state]
   (let [grid (reduce-kv (fn [acc cell cue] (if (chased? cue) (assoc acc cell cue) acc))
                         {}
-                        (or (get-in state [:chains :cue-chains]) {}))]
+                        (get-in state [:chains :cue-chains]))]
     (reduce-kv (fn [acc id show] (if (chased? show) (assoc acc (play-key id) show) acc))
                grid
-               (or (get-in state [:chains :shows]) {}))))
+               (get-in state [:chains :shows]))))
 
 (def ^:private tc-eps
   1e-6)
@@ -132,17 +138,6 @@
 (defn- locked-bpm
   [show]
   (cue-timing/tempo (:timeline/tempo-bpm show)))
-
-(defn tc-start
-  "show's timecode start, :timeline/tc-start, in seconds as a double: 0.0
-   when it has none (missing or nil), nil when it is set but isn't a finite
-   number. nil is no timecode start: the show has no timecode range
-   (tc-range) and never chases."
-  [show]
-  (let [v (:timeline/tc-start show)]
-    (if (nil? v)
-      0.0
-      (some-> (cue-timing/finite v) double))))
 
 (defn length-beats
   "show's length in beats (model/effective-length): 0.0 when it isn't a
@@ -161,7 +156,7 @@
   [show]
   (let [bpm (locked-bpm show)
         len (length-beats show)
-        start (tc-start show)]
+        start (tc/tc-start show)]
     (when (and bpm (pos? len) start)
       {:start start
        :end (+ (double start) (tc/beats->seconds len bpm))
@@ -183,13 +178,13 @@
   (reduce-kv (fn [acc id show]
                (if-let [r (and (follows-mtc? show) (tc-range show))] (assoc acc id r) acc))
              {}
-             (or shows {})))
+             shows))
 
 (defn- problem-against
   [show others]
   (cond
     (not (locked-bpm show)) {:reason :no-bpm}
-    (nil? (tc-start show)) {:reason :bad-start}
+    (nil? (tc/tc-start show)) {:reason :bad-start}
     :else (if-let [r (tc-range show)]
             (some (fn [[id2 r2]] (when (tc-overlap? r r2) {:reason :overlap :with id2 :range r2}))
                   others)
@@ -283,13 +278,13 @@
    CDJ shows take no part in the overlap rule. [] when they all hold. For
    tests."
   [shows]
-  (let [enabled (by-id-str (filter #(follows-mtc? (val %)) (or shows {})))
+  (let [enabled (by-id-str (filter #(follows-mtc? (val %)) shows))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)
         ranged (sort-by (juxt (comp :start second) (comp str first))
                         (keep (fn [[id show]] (when-let [r (tc-range show)] [id r])) enabled))
         djlink (keep (fn [[id show]] (when (follows-djlink? show)
                                        (when-let [p (djlink-problem show)] [id p])))
-                     (by-id-str (or shows {})))]
+                     (by-id-str shows))]
     (-> (vec unranged)
         (into (second
                (reduce (fn [[latest bad] [id r :as entry]]
@@ -305,8 +300,7 @@
 (defn title
   "What a notice calls show: its :name, or \"Untitled\"."
   [show]
-  (let [n (:name show)]
-    (if (and (string? n) (not (str/blank? n))) n "Untitled")))
+  (or (text-value (:name show)) untitled))
 
 (defn tc-range-text
   "A range ({:start :end :fps}, tc-range's) as a notice writes it, at its
@@ -330,9 +324,6 @@
     {:seconds (tc/beats->seconds len (or locked (usable-bpm global-bpm)))
      :approx? (and (nil? locked) (pos? len))}))
 
-(defn- text-value [v]
-  (when (and (string? v) (not (str/blank? v))) v))
-
 (defn- row [id show]
   (let [info (:show/info show)
         {:keys [seconds approx?]} (duration-s show nil)]
@@ -346,7 +337,7 @@
      :length-beats (length-beats show)
      :duration-s (when-not approx? seconds)
      :approx? approx?
-     :tc-start-s (tc-start show)
+     :tc-start-s (tc/tc-start show)
      :tc-end-s (:end (tc-range show))
      :fps (tc/cue-fps show)
      :timecode? (= :mtc (:timeline/chase show))

@@ -55,7 +55,6 @@
   (str/join ", " (sort channels)))
 
 (defn midi-settings-section
-  "MIDI configuration section for settings tab."
   [{:keys [fx/context]}]
   (let [midi-config (fx/sub-ctx context subs/midi-config)
         enabled? (:enabled? midi-config)

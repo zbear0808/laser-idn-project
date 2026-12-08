@@ -5,15 +5,15 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
@@ -359,16 +359,6 @@
   (events/dispatch! {:event/type :ui/set-active-tab :tab-id :perform})
   (ui/wait-for! #(ui/visible? "#vibe-pad-row")))
 
-(defn- with-input-mapper
-  [f]
-  (input-mapper/set-dispatch-fn! events/dispatch!)
-  (input-mapper/start-mapper!)
-  (try
-    (f)
-    (finally
-      (input-mapper/stop-mapper!)
-      (input-mapper/set-dispatch-fn! nil))))
-
 (defn- note [type n]
   {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
    :timestamp (System/currentTimeMillis)})
@@ -423,7 +413,7 @@
     (ui/assert-text! "#zone-map-pad-odd-even-state" "next bar")))
 
 (deftest map-pad-learns-a-note-test
-  (with-input-mapper
+  (fixtures/with-input-mapper
     (fn []
       (let [robot (ui/robot)
             k36 {:source :midi :channel 0 :note 36}]
@@ -433,18 +423,18 @@
         (ui/assert-text! "#zone-map-pad-odd-even-keys" "Right-click to learn a control")
         (ui/right-click-node! robot (ui/query "#zone-map-pad-odd-even"))
         (ui/click! robot "#zone-map-pad-odd-even-learn")
-        (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (learn-attempt/learning-target (app-state))))
+        (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (:target (learn-attempt/binding-attempt (app-state)))))
         (is (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning"))
         (is (= :map/left-right (active-map)) "the menu pressed nothing")
-        (input-router/dispatch! (note :note-on 36))
+        (router/dispatch! (note :note-on 36))
         (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (get-in (app-state) [:config :input :trigger-map k36])))
         (ui/assert-text! "#zone-map-pad-odd-even-keys" "MIDI Ch 1 Note 36")
         (ui/wait-for! #(not (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning")))
-        (input-router/dispatch! (note :note-off 36))
+        (router/dispatch! (note :note-off 36))
         (testing "the key presses the pad"
-          (input-router/dispatch! (note :note-on 36))
+          (router/dispatch! (note :note-on 36))
           (ui/wait-for! #(= :map/odd-even (active-map)))
-          (input-router/dispatch! (note :note-off 36)))
+          (router/dispatch! (note :note-off 36)))
         (testing "Clear control"
           (ui/right-click-node! robot (ui/query "#zone-map-pad-odd-even"))
           (ui/click! robot "#zone-map-pad-odd-even-clear")
@@ -591,19 +581,6 @@
       (is (= :map/unison (active-map)) "browsing chooses nothing")
       (is (paused?)))))
 
-(defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
-
-(defn- attempt!
-  [type act!]
-  (let [before (notice-id)]
-    (act!)
-    (ui/wait-for! #(and (some? (notice-id)) (not= before (notice-id))
-                        (= type (get-in (app-state) [:ui :show-lock-notice :event]))))))
-
-(defn- lock! [locked?]
-  (events/dispatch! {:event/type :vibe/set-show-lock :locked? locked?})
-  (ui/wait-for! #(= locked? (true? (get-in (app-state) [:ui :show-lock?])))))
-
 (defn- box-ticked [selector text]
   (when-let [^CheckBox box (get (combine-boxes selector) text)]
     (ui/on-fx-thread #(.isSelected box))))
@@ -619,7 +596,7 @@
     (tick! "#target-chip-item" "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
     (ui/wait-for! #(true? (box-ticked "#target-chip-item" "A → Left")))
-    (lock! true)
+    (show-lock/lock! true)
     (let [depth (undo-depth)]
       (testing "Combine, open: a second ref refused isn't left ticked"
         (let [^MenuButton chip (ui/query "#target-chip-item")
@@ -631,7 +608,7 @@
               ^CheckBox b (ui/on-fx-thread #(box "B → Right"))]
           (ui/on-fx-thread #(do (.show chip) (.show combine)))
           (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing combine))))
-          (attempt! :cue-chain/set-item-target #(do (ui/on-fx-thread (fn [] (.fire b))) (ui/sync-fx!)))
+          (show-lock/attempt! :cue-chain/set-item-target #(do (ui/on-fx-thread (fn [] (.fire b))) (ui/sync-fx!)))
           (is (= :zone/a (item-target)))
           (ui/wait-for! #(false? (ui/on-fx-thread (fn [] (.isSelected b)))))
           (is (true? (ui/on-fx-thread #(.isSelected a))))
@@ -647,7 +624,7 @@
                                   (assoc-in [:ui :zone-maps :selected] :map/custom-1)))
         (open-zones-tab!)
         (ui/wait-for! #(some? (ui/query "#zone-map-override-zone-a")))
-        (attempt! :zone-maps/set-override #(ui/select! robot "#zone-map-override-zone-a" ":zone/b"))
+        (show-lock/attempt! :zone-maps/set-override #(ui/select! robot "#zone-map-override-zone-a" ":zone/b"))
         (is (= {:zone/a :all} (get-in (app-state) [:zone-maps :map/custom-1 :overrides])))
         (ui/wait-for! #(= :zone/a (combo-value "#zone-map-override-zone-a")))
         (is (nil? (ui/query "#zone-map-override-zone-b")) "no override for B"))

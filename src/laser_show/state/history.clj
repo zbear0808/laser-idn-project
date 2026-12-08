@@ -36,7 +36,7 @@
    |   zones plan Z5), and [:zone-map :cycle-paused?]  |       |          |
    Everything above is still written when the project is saved; the rig
    also has a file of its own, saved by itself (zones plan ZR, state.rig-file)."
-  (:require [clojure.walk :as walk]
+  (:require [clojure.walk :as cwalk]
             [laser-show.common.util :as u]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.vibes.refs :as refs]))
@@ -44,6 +44,10 @@
 (def default-max-depth
   "Default maximum number of history snapshots to retain."
   50)
+
+(def default-description
+  "An undo step's description when its edit gave none."
+  "Action")
 
 (def coalesce-window-ms
   "Pushes with the same :coalesce-key within this window merge into one undo step."
@@ -78,14 +82,14 @@
   (let [{:keys [config timing grid projectors virtual-projectors zone-groups rig chains zone-maps zones]} state]
     {:config config
      :timing {:bpm (:bpm timing)}
-     :grid {:size (:size grid) :column-targets (or (:column-targets grid) {})}
-     :projectors (or projectors {})
-     :virtual-projectors (or virtual-projectors {})
-     :zone-groups (or zone-groups {})
-     :rig (or rig {})
-     :chains (or chains {})
-     :zone-maps (or zone-maps {})
-     :zones {:labels (or (:labels zones) {})}}))
+     :grid {:size (:size grid) :column-targets (:column-targets grid)}
+     :projectors projectors
+     :virtual-projectors virtual-projectors
+     :zone-groups zone-groups
+     :rig rig
+     :chains chains
+     :zone-maps zone-maps
+     :zones {:labels (:labels zones)}}))
 
 (defn document-roots-identical?
   "True when no document root changed between the two states (cheap fast path)."
@@ -239,11 +243,11 @@
     restored-entry
     (let [index (live-item-index current-entry)]
       (if (seq index)
-        (walk/postwalk (fn [x]
-                         (if-let [current (and (chain-item? x) (get index (:id x)))]
-                           (graft-live-item x current)
-                           x))
-                       restored-entry)
+        (cwalk/postwalk (fn [x]
+                          (if-let [current (and (chain-item? x) (get index (:id x)))]
+                            (graft-live-item x current)
+                            x))
+                        restored-entry)
         restored-entry))))
 
 (defn- item-id-set [entry]
@@ -341,14 +345,14 @@
     (-> state
         (assoc :config restored-config)
         (assoc-in [:grid :size] (:size grid))
-        (assoc-in [:grid :column-targets] (or (:column-targets grid) {}))
-        (assoc :projectors (or projectors {}))
-        (assoc :virtual-projectors (or virtual-projectors {}))
-        (assoc :zone-groups (or zone-groups {}))
-        (assoc :zone-maps (or zone-maps {}))
-        (assoc-in [:zones :labels] (or (:labels zones) {}))
-        (assoc :rig (or rig {}))
-        (assoc :chains (graft-live-chains (:chains state) (or chains {}))))))
+        (assoc-in [:grid :column-targets] (:column-targets grid))
+        (assoc :projectors projectors)
+        (assoc :virtual-projectors virtual-projectors)
+        (assoc :zone-groups zone-groups)
+        (assoc :zone-maps zone-maps)
+        (assoc-in [:zones :labels] (:labels zones))
+        (assoc :rig rig)
+        (assoc :chains (graft-live-chains (:chains state) chains)))))
 
 (defn restore-snapshot
   "Restore snapshot into state: its document (restore-document), and the
@@ -414,11 +418,13 @@
    its membership needs (restore-snapshot), and :effect-owners
    (vibes.refs/fx-owners), who owns the effect cells that are on, which a
    restore gives a cell a move had replaced back to (replaced-effect-cells).
-   Neither the document nor the saved baseline holds them."
+   Neither the document nor the saved baseline holds them. A step given no
+   description is default-description's."
   [{:keys [state description ui-context timestamp]}]
   (let [document-state (extract-document-state state)
         rig-only-group-definitions (rig-only-definitions state)
         effect-owners (refs/fx-owners state)
+        description (or description default-description)
         snapshot-time (or timestamp (System/currentTimeMillis))]
     (cond-> (u/->map& document-state rig-only-group-definitions description ui-context
                       :timestamp snapshot-time)
@@ -426,10 +432,9 @@
 
 (defn- cap-stack
   [stack max-depth]
-  (let [limit (or max-depth default-max-depth)]
-    (if (>= (count stack) limit)
-      (subvec stack (- (count stack) (dec limit)))
-      stack)))
+  (if (>= (count stack) max-depth)
+    (subvec stack (- (count stack) (dec max-depth)))
+    stack))
 
 (defn push-undo-snapshot
   "Pushes a snapshot onto the undo stack and clears the redo stack.
@@ -460,12 +465,10 @@
               :redo-stack [])))))
 
 (defn can-undo?
-  "Returns true if an undo action is available."
   [history-state]
   (boolean (seq (:undo-stack history-state))))
 
 (defn can-redo?
-  "Returns true if a redo action is available."
   [history-state]
   (boolean (seq (:redo-stack history-state))))
 
@@ -580,12 +583,12 @@
   [history-state current-state current-ui-context]
   (when (can-undo? history-state)
     (let [snapshot-to-restore (peek (:undo-stack history-state))
-          undo-description (or (:description snapshot-to-restore) "Action")
+          undo-description (:description snapshot-to-restore)
           redo-snapshot (make-snapshot {:state current-state
                                         :description undo-description
                                         :ui-context current-ui-context})
           new-undo (pop (:undo-stack history-state))
-          new-redo (conj (or (:redo-stack history-state) []) redo-snapshot)]
+          new-redo (conj (:redo-stack history-state) redo-snapshot)]
       {:history (assoc history-state
                        :undo-stack new-undo
                        :redo-stack new-redo
@@ -601,7 +604,7 @@
   ([history-state current-state current-ui-context max-depth]
    (when (can-redo? history-state)
      (let [snapshot-to-restore (peek (:redo-stack history-state))
-           redo-description (or (:description snapshot-to-restore) "Action")
+           redo-description (:description snapshot-to-restore)
            undo-snapshot (make-snapshot {:state current-state
                                          :description redo-description
                                          :ui-context current-ui-context})
@@ -612,10 +615,3 @@
                         :redo-stack new-redo
                         :transaction nil)
         :snapshot snapshot-to-restore}))))
-
-(defn clear-history
-  "Clears all undo and redo history."
-  [_history-state]
-  {:undo-stack []
-   :redo-stack []
-   :transaction nil})

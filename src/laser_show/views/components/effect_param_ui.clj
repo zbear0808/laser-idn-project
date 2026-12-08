@@ -161,7 +161,6 @@
                       :rotation-dial {:fx/type custom-renderers/rotate-visual-editor
                                       :fx/key canvas-fx-key
                                       :current-params current-params
-                                      :param-specs (:parameters effect-def)
                                       :event-template on-change-event
                                       :reset-event (assoc address :event/type :chain/reset-params)
                                       :fx-key canvas-fx-key

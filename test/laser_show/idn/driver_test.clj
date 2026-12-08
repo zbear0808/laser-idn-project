@@ -9,8 +9,8 @@
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
             [laser-show.common.timing :as timing]
-            [laser-show.idn.driver :as driver]
-            [laser-show.idn.output-config :as oc])
+            [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.output-config :as output-config])
   (:import [java.util Random]))
 
 (def ^:private lit
@@ -20,10 +20,11 @@
   [ctx times-ms frame-at]
   (let [fake (dac/start!)
         clock (atom 0)
-        {:keys [open send-frame! close!]} driver/driver]
+        {:keys [open send-frame! close!]} idn-driver/driver]
     (try
       (with-redefs [timing/nanotime (fn ^long [] (long @clock))]
-        (let [session (open {:host "127.0.0.1" :port (:port fake) :output-config oc/standard-config}
+        (let [session (open {:host "127.0.0.1" :port (:port fake) :channel-id 0 :service-id 0
+                             :output-config output-config/standard-config :target-mtu 1400 :fragmentation-enabled? false}
                             (merge {:id :driver-test :scan-rate 25000 :fps 60} ctx))]
           (try
             (doseq [t times-ms]

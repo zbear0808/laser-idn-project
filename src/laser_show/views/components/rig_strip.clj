@@ -19,7 +19,7 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
-            [laser-show.views.components.drag-drop-cell :as dnd]
+            [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.group-matrix :as group-matrix]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.preview :as preview]
@@ -350,11 +350,11 @@
                                                  (events/dispatch! {:event/type :projectors/select-projector
                                                                     :projector-id id})))
                            :on-drag-detected (fn [^MouseEvent e]
-                                               (dnd/start-drag! (.getSource e) :rig-card {:projector-id id} [TransferMode/MOVE])
+                                               (dd/start-drag! (.getSource e) :rig-card {:projector-id id} [TransferMode/MOVE])
                                                (.consume e))
-                           :on-drag-done (fn [^DragEvent e] (dnd/end-drag! (.getSource e)))
+                           :on-drag-done (fn [^DragEvent e] (dd/end-drag! (.getSource e)))
                            :on-drag-over (fn [^DragEvent e]
-                                           (when (dnd/has-payload? (.getDragboard e) :rig-card)
+                                           (when (dd/has-payload? (.getDragboard e) :rig-card)
                                              (.acceptTransferModes e (into-array TransferMode [TransferMode/MOVE]))
                                              (let [s (side-of e)]
                                                (when-not (= {:projector-id id :side s} drop-mark)
@@ -362,7 +362,7 @@
                                            (.consume e))
                            :on-drag-exited (fn [_] (events/dispatch! {:event/type :rig/drag-exit}))
                            :on-drag-dropped (fn [^DragEvent e]
-                                              (if-let [{from :projector-id} (dnd/read-payload e :rig-card drag-payload?)]
+                                              (if-let [{from :projector-id} (dd/read-payload e :rig-card drag-payload?)]
                                                 (do (events/dispatch! {:event/type :rig/move-projector
                                                                        :projector-id from :target id :side (side-of e)})
                                                     (.setDropCompleted e true))
@@ -408,7 +408,7 @@
 
 (defn- cards-height
   [n detail-line?]
-  (+ 72 6 (+ thumbnail-size 2) 14 (if detail-line? 14 0) (if (> n 6) 8 0)))
+  (+ 72 6 thumbnail-size 2 14 (if detail-line? 14 0) (if (> n 6) 8 0)))
 
 (defn- strip-height
   [rows n detail-line?]

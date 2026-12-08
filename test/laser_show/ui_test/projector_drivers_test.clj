@@ -15,13 +15,14 @@
             [clojure.java.io :as io]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
-            [laser-show.backend.streaming-engine :as engine]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
             [laser-show.state.core :as state]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
@@ -214,7 +215,7 @@
           "and whole in its tooltip"))))
 
 (deftest ^:os-specific addon-driver-is-in-the-type-combo-test
-  (let [dir (jar/temp-dir! "laser-show-d2-addons")
+  (let [dir (test-files/temp-dir! "laser-show-d2-addons")
         addons-dir (io/file dir "addons")]
     (try
       (jar/build! addons-dir "udp")
@@ -243,7 +244,7 @@
         (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button")))
       (finally
         (app/stop!)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest add-button-disabled-until-fields-valid-test
   (let [robot (ui/robot)]
@@ -556,7 +557,7 @@
   30000)
 
 (def ^:private stop-returns-within-ms
-  (+ engine/STOP_JOIN_MS engine/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
+  (+ se/STOP_JOIN_MS se/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
 
 (deftest ^:os-specific not-responding-driver-shows-on-card-test
   (let [robot (ui/robot)

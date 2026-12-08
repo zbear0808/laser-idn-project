@@ -14,6 +14,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
+            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
 
@@ -131,7 +132,7 @@
   (handle! {:event/type :timeline/play :show-id tl :from 2.0})
   (let [rt (run-at (:runtime start) 0.0)]
     (is (close? 2.0 (beats rt TL)))
-    (handle! {:event/type :timeline/pause :show-id tl})
+    (handle! {:event/type :timeline/toggle-play :show-id tl})
     (let [rt (run-at rt 500.0)]
       (is (close? 2.0 (beats rt TL)) "held")
       (handle! {:event/type :timeline/play :show-id tl})
@@ -140,7 +141,7 @@
 (deftest a-paused-show-made-shorter-moves-to-its-new-end-test
   (init! {} {tl (timeline {})})
   (handle! {:event/type :timeline/play :show-id tl :from 10.0})
-  (handle! {:event/type :timeline/pause :show-id tl})
+  (handle! {:event/type :timeline/toggle-play :show-id tl})
   (let [r (run-id TL)
         op! #(handle! {:event/type :timeline/apply-op :show-id tl :op %})
         rt (run-at (:runtime start) 0.0 100.0)
@@ -181,6 +182,11 @@
       (is (close? (+ 9.0 (/ 1.0 30)) (beats rt1 TL)) "seeked, then advanced")
       (is (close? (+ 9.0 (/ 2.0 30)) (beats rt2 TL)) "the same intent again: a seek applies once"))))
 
+(defn- anim-global-clock
+  [clock]
+  (let [c (merge (:global show-time/initial-runtime) clock)]
+    (assoc c :effective-beats (+ (:accumulated-beats c) (:phase-offset c)))))
+
 (defn- with-runs
   [runtime cell->timing]
   (reduce-kv (fn [rt cell timing] (update-in rt [:runs (run-id cell)] merge timing))
@@ -191,8 +197,8 @@
   (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
   (handle! {:event/type :grid/trigger-cell :col 1 :row 0})
   (let [rt (-> (run-at (:runtime start) 0.0 1000.0)
-               (assoc :global {:accumulated-beats 10.0 :accumulated-ms 5000.0 :phase-offset 0.0
-                               :phase-offset-target 0.0 :last-frame-time 1000.0})
+               (assoc :global (anim-global-clock {:accumulated-beats 10.0 :accumulated-ms 5000.0 :phase-offset 0.0
+                                                  :phase-offset-target 0.0 :last-frame-time 1000.0}))
                (with-runs {[0 0] {:accumulated-beats 5.0 :accumulated-ms 2500.0 :phase-offset 0.3
                                   :phase-offset-target 0.5 :last-frame-time 1000.0}
                            [1 0] {:accumulated-beats 3.0 :accumulated-ms 1500.0 :phase-offset 0.2
@@ -218,8 +224,8 @@
   (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
   (handle! {:event/type :timeline/play :show-id tl :from 4.35})
   (let [rt (-> (run-at (:runtime start) 1000.0)
-               (assoc :global {:accumulated-beats 12.35 :accumulated-ms 6175.0 :phase-offset 0.0
-                               :phase-offset-target 0.0 :last-frame-time 1000.0})
+               (assoc :global (anim-global-clock {:accumulated-beats 12.35 :accumulated-ms 6175.0 :phase-offset 0.0
+                                                  :phase-offset-target 0.0 :last-frame-time 1000.0}))
                (with-runs {[0 0] {:accumulated-beats 4.35 :phase-offset 0.0 :phase-offset-target 0.0}}))]
     (handle! {:event/type :timing/tap-tempo :time 2000})
     (let [rt1 (run-at rt 1000.0)]
@@ -230,7 +236,7 @@
       (is (close? 4.35 (beats rt1 TL))))
     (testing "past the half beat it pulls forward"
       (handle! {:event/type :timing/tap-tempo :time 2500})
-      (is (close? 0.2 (:phase-offset-target (:global (run-at (assoc-in rt [:global :accumulated-beats] 12.8)
+      (is (close? 0.2 (:phase-offset-target (:global (run-at (update rt :global assoc :accumulated-beats 12.8 :effective-beats 12.8)
                                                              1000.0))))))))
 
 (deftest shift-request-adds-the-offset-test
@@ -241,7 +247,9 @@
                (assoc-in [:global :phase-offset] 0.1)
                (assoc-in [:global :phase-offset-target] 0.1)
                (with-runs {[0 0] {:phase-offset 0.05 :phase-offset-target 0.05}}))]
-    (handle! {:event/type :timing/set-phase-offset-target :offset 0.25})
+    (events/write-state! update-in [:backend :link] assoc
+                         :carabiner-connected? true :link-enabled? true :sync-enabled? true :beat-sync? true)
+    (handle! {:event/type :timing/align-to-link-beat :offset 0.25})
     (is (= 0.25 (get-in (state/get-raw-state) [:playback :requests :shift :offset])))
     (let [rt1 (run-at rt 1000.0)]
       (is (close? 0.35 (:phase-offset-target (:global rt1))))
@@ -266,7 +274,7 @@
     (handle! {:event/type :transport/retrigger})
     (show-time/reset-runtime! (state/get-raw-state))
     (is (= (show-time/request-ids (state/get-raw-state)) (:applied @show-time/!runtime)))
-    (let [ten-beats {:accumulated-beats 10.0 :accumulated-ms 5000.0 :last-frame-time 0.0}]
+    (let [ten-beats (anim-global-clock {:accumulated-beats 10.0 :accumulated-ms 5000.0 :last-frame-time 0.0})]
       (is (close? 11.0 (get-in (run-at (assoc @show-time/!runtime :global ten-beats) 500.0)
                                [:global :accumulated-beats])))
       (testing "(a runtime reset without the state applies it)"
@@ -869,7 +877,7 @@
           (is (identical? before (deliver! rt [(off-report CS nil [:chase k1])]))
               "an old Off for k1 leaves both"))))
     (testing "example 4: C's follower X replaced by Y, beat 0 at 3,604 s, while timecode runs at 3,605.55 s"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (let [{rt-x :runtime x-reports :reports} (step rt1 100.0 stopped)]
         (is (= [(off-report CS 0 [:chase k1])] x-reports) "X's Off, held")
         (handle! {:event/type :timeline/apply-op :show-id cs :op {:op :set-tc-start :seconds 3604.0}})
@@ -889,7 +897,7 @@
           (is (= (marker k2) (intent CS)))
           (is (= [true {B b CS nil} CS] (transport)) "rebound: the focus and the transport as they were"))))
     (testing "Follow off, then Undo and Redo: one edit; timecode takes C again only while it runs; reports aren't edits"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (let [undos (count (get-in (state/get-raw-state) [:history :undo-stack]))]
         (follow! CS false)
         (is (= (inc undos) (count (get-in (state/get-raw-state) [:history :undo-stack]))))
@@ -923,7 +931,7 @@
       (is (= [(off-report C nil [:chase k1])]
              (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) {:mtc (mtc-at 100)} 100.0)))))
     (testing "clearing C instead: no C position, nothing drawn there, no Off"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/clear-cell :col 2 :row 0})
       (is (= [true {B b} B] (transport)))
       (let [{rt :runtime reports :reports} (step rt1 100.0 (mtc-at 100))]
@@ -932,7 +940,7 @@
         (is (= {B 1} (drawn rt)))
         (is (= [] reports) "Clear took the marker already")))
     (testing "B's circle pasted over C: the follower's marker goes with it"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/copy-cell :col 1 :row 0})
       (handle! {:event/type :grid/paste-cell :col 2 :row 0})
       (is (= [:circle nil] ((juxt (comp :preset-id first :items) :timeline/chase)
@@ -945,7 +953,7 @@
         (is (= {B 1} (drawn rt)))
         (is (= [] reports))))
     (testing "C moved to D: its marker moves with it, not ended, and is rebound there"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/move-cell :from-col 2 :from-row 0 :to-col 3 :to-row 0})
       (let [D [3 0]
             v (version D)
@@ -988,7 +996,7 @@
       (let [rt (:runtime (step rt1 32.0 stopped))]
         (is (= [{} {} {}] [(:runs rt) (:chase rt) (show-time/positions rt)]))))
     (testing "delivered after Follow off, timeline Stop and Play, and Follow on again: the new run survives"
-      (state/reset-state! queued)
+      (state/swap-state! (constantly queued))
       (follow! CS false)
       (is (= r1 (:run (intent CS))) "Follow off leaves a run alone")
       (handle! {:event/type :timeline/stop :show-id cs})
@@ -1001,11 +1009,11 @@
         (is (< v1 (version CS)) "following again: another version")
         (is (identical? before (deliver! rt1 reports)) "its whole intent, the focus and the transport")))
     (testing "the owner guard alone: the same show, version and absent episode, another run in r1's place"
-      (state/reset-state! (assoc-in queued [:playback :active-cues CS :run] (random-uuid)))
+      (state/swap-state! (constantly (assoc-in queued [:playback :active-cues CS :run] (random-uuid))))
       (let [before (state/get-raw-state)]
         (is (identical? before (deliver! rt1 reports)))))
     (testing "nor once a later episode took the cell over"
-      (state/reset-state! queued)
+      (state/swap-state! (constantly queued))
       (let [{rt2 :runtime ons :reports} (step rt1 300.0 (running 10.0))
             k (chase-id rt2 CS)]
         (is (= [(on-report CS v1 [:run r1] k {:restart nil :allowed? true})] ons))
@@ -1015,7 +1023,7 @@
           (is (identical? before (deliver! rt2 reports)) "the clock on that episode")
           (is (identical? before (deliver! rt1 reports)) "the clock on none"))))
     (testing "a missing owner is no :none"
-      (state/reset-state! (update queued :playback cue-timing/deactivate-cue CS))
+      (state/swap-state! (constantly (update queued :playback cue-timing/deactivate-cue CS)))
       (let [{rt2 :runtime [on :as ons] :reports} (step rt1 300.0 (running 10.0))
             before (state/get-raw-state)]
         (is (= [:none {:restart nil :allowed? true}] ((juxt :expected-owner :start) on)))
@@ -1024,12 +1032,12 @@
         (is (= (marker (:chase-id on)) (intent CS)) "the same On, with its :none")
         (is (= [true {CS nil} CS] (transport)))))
     (testing "a pending report goes again after 250 ms, a changed owner's at once"
-      (state/reset-state! queued)
+      (state/swap-state! (constantly queued))
       (let [{rt-a :runtime a :reports} (step rt0 16.0 stopped)
             {rt-b :runtime b :reports} (step rt-a 200.0 stopped)
             {rt-c :runtime c :reports} (step rt-b 266.0 stopped)
             r2 (random-uuid)
-            _ (state/reset-state! (assoc-in queued [:playback :active-cues CS :run] r2))
+            _ (state/swap-state! (constantly (assoc-in queued [:playback :active-cues CS :run] r2)))
             {d :reports} (step rt-c 300.0 stopped)]
         (is (= [reports [] reports] [a b c]) "the same report, at 16 and 266 ms")
         (is (= [(off-report CS v1 [:run r2])] d) "34 ms later, for another run")))))
@@ -1147,7 +1155,7 @@
           (is (identical? pressed (deliver! rt3 [(on-report C 0 :none k1 {:restart nil :allowed? true})]))
               "a late On for k1 changes nothing")))
       (testing "timecode stops, then runs again: a new episode, which plays"
-        (state/reset-state! pressed)
+        (state/swap-state! (constantly pressed))
         (let [{rt2 :runtime offs :reports} (step rt1 670.0 (mtc-at 670))
               {rt3 :runtime ons :reports} (step rt2 1000.0 (running 3610.0))
               k2 (chase-id rt3 C)]
@@ -1160,7 +1168,7 @@
           (is (= {} (stopped-for)) "C's stop is over")
           (is (= {B 1 C 1} (drawn rt3)))))
       (testing "pressed again while stopped: it follows k1 again, from the next tick"
-        (state/reset-state! pressed)
+        (state/swap-state! (constantly pressed))
         (press! C)
         (is (= {} (stopped-for)))
         (is (= [true {B b} B] (transport)) "until the clock says where timecode is")
@@ -1172,11 +1180,11 @@
           (is (= {B 1 C 1} (drawn rt2)))
           (is (= before-press (history-and-dirty)))))
       (testing "the only cue: its stop closes the transport, and k1 doesn't open it again"
-        (state/reset-state! pressed)
+        (state/swap-state! (constantly pressed))
         (press! B)
         (is (= [false {} nil] (transport)) "B stopped, the last")
         (is (= {C k1} (stopped-for)) "C's stop is C's")
-        (let [{rt2 :runtime r2 :reports} (step rt1 370.0 (mtc-at 370))]
+        (let [{r2 :reports} (step rt1 370.0 (mtc-at 370))]
           (is (= [] r2))
           (is (= [false {} nil] (transport))))
         (press! B)
@@ -1186,7 +1194,7 @@
         (doseq [[label event] [["New" {:event/type :file/new-project}]
                                ["Open" {:event/type :file/project-loaded :file-path "/tmp/show.zip"
                                         :contents (persistent/project-files pressed)}]]]
-          (state/reset-state! pressed)
+          (state/swap-state! (constantly pressed))
           (handle! event)
           (is (= {} (stopped-for)) label))))))
 
@@ -1519,6 +1527,15 @@
         (deliver! rt2 r2)
         (is (= [{DB nil} DB] ((juxt #(update-vals (:active-cues %) :run) :active-cell) (:playback (state/get-raw-state)))))))))
 
+(defn- with-bad-anchor-throwing
+  [f]
+  (let [beat playback/djlink-beat]
+    (with-redefs [playback/djlink-beat (fn [cue & args]
+                                         (if (string? (:show/anchor-ms cue))
+                                           (throw (ClassCastException. "an anchor typed as text"))
+                                           (apply beat cue args)))]
+      (f))))
+
 (deftest a-malformed-follower-stops-only-itself-test
   (let [failures (fn [reports] (filterv #(= :show-clock/run-failed (:event/type %)) reports))
         cdj-at (fn [ms] (cdj-inputs {1 (playing-at ms)}))]
@@ -1535,18 +1552,25 @@
           (let [{rt2 :runtime r2 :reports} (step rt 100.0 (mtc-at 100))]
             (is (some? (chase-at rt2 S2)))
             (is (empty? (failures r2)))))))
-    (testing "review 03 #4, the CDJ chase: an anchor typed as text goes dark and is reported by its key"
+    (testing "an anchor typed as text is no anchor (timeline.model/anchor-ms): beat 0 at the track's start, and nothing fails"
       (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120")})
       (decks! {1 (deck 1 strobe da)})
       (let [{rt :runtime reports :reports} (step-cdj (:runtime start) 70.0 (cdj-at 60120))]
+        (is (close? (/ (* 60120.0 128.0) 60000.0) (chase-at rt DA)))
+        (is (nil? (:failed rt)))
+        (is (empty? (failures reports)))))
+    (testing "review 03 #4, the CDJ chase: a follower whose beat throws goes dark and is reported by its key"
+      (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120")})
+      (decks! {1 (deck 1 strobe da)})
+      (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120)))]
         (is (not (contains? (:chase rt) DA)))
         (is (= [DA] (keys (:failed rt))))
         (is (= [DA] (map :cell (failures reports))))
         (is (re-find #"ClassCastException" (str (:message (first (failures reports))))))
         (testing "mended, it chases, and the report says it goes on again, once"
           (state/swap-state! assoc-in [:chains :shows da :show/anchor-ms] 120)
-          (let [{rt2 :runtime r2 :reports} (step-cdj rt 100.0 (cdj-at 60150))
-                {r3 :reports} (step-cdj rt2 200.0 (cdj-at 60250))]
+          (let [{rt2 :runtime r2 :reports} (with-bad-anchor-throwing #(step-cdj rt 100.0 (cdj-at 60150)))
+                {r3 :reports} (with-bad-anchor-throwing #(step-cdj rt2 200.0 (cdj-at 60250)))]
             (is (some? (chase-at rt2 DA)))
             (is (= [{:event/type :show-clock/run-failed :cell DA :message nil}] (failures r2)))
             (is (empty? (failures r3)))
@@ -1554,9 +1578,9 @@
     (testing "documented, not fixed (second review of lane D, 1): reported while its source runs; its deck paused, no beat is read from it, so its report says it goes on again, and the deck playing again reports it afresh"
       (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120")})
       (decks! {1 (deck 1 strobe da)})
-      (let [rt1 (:runtime (step-cdj (:runtime start) 70.0 (cdj-at 60120)))
-            {rt2 :runtime r2 :reports} (step-cdj rt1 100.0 (cdj-inputs {1 (assoc (playing-at 60120) :playing? false)}))
-            {r3 :reports} (step-cdj rt2 200.0 (cdj-at 60220))]
+      (let [rt1 (:runtime (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120))))
+            {rt2 :runtime r2 :reports} (with-bad-anchor-throwing #(step-cdj rt1 100.0 (cdj-inputs {1 (assoc (playing-at 60120) :playing? false)})))
+            {r3 :reports} (with-bad-anchor-throwing #(step-cdj rt2 200.0 (cdj-at 60220)))]
         (is (= [{:event/type :show-clock/run-failed :cell DA :message nil}] (failures r2)))
         (is (not (contains? (:chase rt2) DA)))
         (is (= [DA] (map :cell (failures r3))))
@@ -1572,10 +1596,10 @@
         (state/swap-state! assoc-in [:chains :shows u2 :timeline/tc-start] "01:00:00:00")
         (let [{rt2 :runtime} (step rt1 100.0 (mtc-at 100))]
           (is (= #{S1} (set (keys (:chase rt2))))))))
-    (testing "a CDJ show's anchor that is text: dark and reported, the timecode show beside it chases"
+    (testing "a CDJ show whose beat throws: dark and reported, the timecode show beside it chases"
       (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120") u1 follower})
       (decks! {1 (deck 1 strobe da)})
-      (let [{rt :runtime reports :reports} (step-cdj (:runtime start) 70.0 (cdj-inputs {1 (playing-at 60120)} (mtc-at 70)))]
+      (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-inputs {1 (playing-at 60120)} (mtc-at 70))))]
         (is (= #{S1} (set (keys (:chase rt)))))
         (is (= [DA] (map :cell (failures reports))))))
     (testing "with a run that throws at the same tick, both are reported, in key order"
@@ -1583,7 +1607,7 @@
       (decks! {1 (deck 1 strobe da)})
       (handle! {:event/type :timeline/play :show-id u2})
       (state/swap-state! assoc-in [:chains :shows u2 :timeline/length] "16")
-      (let [{rt :runtime reports :reports} (step-cdj (:runtime start) 70.0 (cdj-at 60120))]
+      (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120)))]
         (is (= (sort shows/key-order [DA S2]) (map :cell (failures reports))))
         (is (= #{DA S2} (set (keys (:failed rt)))))))))
 

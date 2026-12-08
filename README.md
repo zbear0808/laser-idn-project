@@ -79,7 +79,7 @@ What you can build a cue from:
   - Shape: Translate, Rotation, Scale, Smart Size, Lens Distortion, Corner Pin, Decimate.
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
   - Intensity: Intensity, Blackout, Threshold, Trace Fade (Comet).
-  - Zone: Zone Selector, Zone pattern, Map cycle.
+  - Zone: Zone pattern, Map cycle.
   - Calibration (per projector): Axis Transform, RGB Curves, Corner Pin, Decimate.
 - **Modulators** ([`src/laser_show/animation/modulators.clj`](src/laser_show/animation/modulators.clj)): Sine, Triangle, Sawtooth, Square, Random and Decay waves; Envelope, Step and Energy pulses; Position X, Position Y, Radial, Point Index and Angle, which vary a parameter along the shape; and MIDI CC, OSC and Fader, which follow a controller. Modulators count in beats or seconds, so they follow the tempo.
 
@@ -121,7 +121,7 @@ Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_s
 
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows).
 - **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, but not of BLACKOUT's key (see **BLACKOUT** in [Vibe Mode](#vibe-mode)) nor of the cue.
-- **Gamepad**: Xbox-style controllers (through Jamepad). There's no settings page: learn a button like any other control.
+- **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off for the session.
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
 

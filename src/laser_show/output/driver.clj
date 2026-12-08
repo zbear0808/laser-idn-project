@@ -11,8 +11,7 @@
      views never see a function.
    - projector-config gives the config a projector's driver opens with.
    - coerce-field and coerce-config check what is typed into a driver's
-     fields (01 §5.4); summary is the line a card shows; clamp-scan-rate
-     keeps a scan rate in a driver's :capabilities range. All pure, over
+     fields (01 §5.4); summary is the line a card shows. All pure, over
      descriptors.
    - The built-in drivers are registered at the end of this namespace."
   (:require [clojure.string :as str]
@@ -21,11 +20,10 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.api :as api]
             [laser-show.output.lsps :as lsps]
-            [laser-show.output.scan-rate :as scan-rate]))
-
-(def ^:private api-version
-  1)
+            [laser-show.output.scan-rate :as scan-rate]
+            [laser-show.routing.rig :as rig]))
 
 (def ^:private transports
   #{:network :usb :other})
@@ -57,9 +55,9 @@
         (not (contains? field-types type)) (conj (str what ": :type must be one of :host :string :int :choice :boolean"))
         (and (= :choice type) (not (and (sequential? options) (seq options))))
         (conj (str what ": a :choice needs :options"))
-        (and (= :int type) (contains? spec :min) (not (number? min)))
+        (and (= :int type) (contains? spec :min) (nil? (cue-timing/finite min)))
         (conj (str what ": :min must be a number"))
-        (and (= :int type) (contains? spec :max) (not (number? max)))
+        (and (= :int type) (contains? spec :max) (nil? (cue-timing/finite max)))
         (conj (str what ": :max must be a number"))))))
 
 (defn- fields-problems [fields]
@@ -89,8 +87,8 @@
                                            (not (str/blank? (:short-name driver))))))
         (conj ":short-name must be a non-blank string")
 
-        (and (has? :api) (not= api-version (:api driver)))
-        (conj (str ":api must be " api-version))
+        (and (has? :api) (not= api/api-version (:api driver)))
+        (conj (str ":api must be " api/api-version))
 
         (and (has? :transport) (not (contains? transports (:transport driver))))
         (conj ":transport must be one of :network :usb :other")
@@ -189,15 +187,17 @@
 
 (defn- idn-config
   [projector]
-  (let [service-id (or (:service-id projector) 0)]
+  (let [service-id (rig/output-number (:service-id projector))]
     {:host (:host projector)
-     :port (or (:port projector) 7255)
+     :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
      :channel-id service-id
-     :output-config (if-let [cfg (:output-config projector)]
-                      (output-config/make-config (idn-bit-depth "colour" (or (:color-bit-depth cfg) 8))
-                                                 (idn-bit-depth "XY" (or (:xy-bit-depth cfg) 16)))
-                      output-config/default-config)}))
+     :target-mtu idn-driver/DEFAULT_TARGET_MTU
+     :fragmentation-enabled? false
+     :output-config (let [cfg (:output-config projector)
+                          depth (fn [k] (or (get cfg k) (get output-config/standard-config k)))]
+                      (output-config/make-config (idn-bit-depth "colour" (depth :color-bit-depth))
+                                                 (idn-bit-depth "XY" (depth :xy-bit-depth))))}))
 
 (defn projector-config
   "[driver-id config] for projector (01 §5.2). IDN's config comes from the
@@ -331,8 +331,9 @@
   [projector descriptors]
   (let [id (projector-driver-id projector)]
     (if (= :idn id)
-      (let [{:keys [host service-id]} projector]
-        [(if (and (integer? service-id) (pos? service-id)) (str host " #" service-id) (str host)) nil])
+      (let [{:keys [host service-id]} projector
+            n (rig/output-number service-id)]
+        [(if (pos? n) (str host " #" n) (str host)) nil])
       (if-let [d (get descriptors id)]
         (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (stored-config projector)))]
           [(display-name d id) (when (seq values) (str/join " · " values))])
@@ -340,30 +341,19 @@
 
 (defn summary
   "One line for projector on a card or in the projector settings: for IDN,
-   its address as before (\"10.0.0.7 #1\"); for any other driver, its name
+   its address (\"10.0.0.7 #1\"); for any other driver, its name
    and the :summary? fields (\"LSPS · 127.0.0.1:7266\"), the field defaults
    filled in; for one whose driver isn't installed (not in descriptors),
    \"acme/nova · not installed\"."
   [projector descriptors]
   (str/join " · " (remove nil? (summary-parts projector descriptors))))
 
-(defn clamp-scan-rate
-  "What an edit of a projector's scan rate stores (the settings handler and
-   field, 01 §1): rate (pts/s) clamped into its driver's :capabilities
-   :scan-rate :min–:max, each bound only when it is a finite number, and
-   the core's 1,000–100,000 winning last (scan-rate/clamp-to-range). A
-   stored rate runs only lowered to a finite :max, and one under :min runs
-   as it is (scan-rate/clamp, decision 32). nil unless rate is a finite
-   number."
-  [descriptor rate]
-  (scan-rate/clamp-to-range descriptor rate))
-
 (defn default-scan-rate
   "The scan rate a new projector of the driver starts with: its
    :capabilities :scan-rate :default, else stream/DEFAULT_SCAN_RATE, kept in
    its range."
   [descriptor]
-  (clamp-scan-rate descriptor (or (get-in descriptor [:capabilities :scan-rate :default])
+  (scan-rate/clamp-to-range descriptor (or (get-in descriptor [:capabilities :scan-rate :default])
                                   stream/DEFAULT_SCAN_RATE)))
 
 (def ^:const MAX_STATUS_STRING

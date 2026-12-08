@@ -28,7 +28,8 @@
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
-            [laser-show.events.handlers.djlink :as djlink]
+            [laser-show.events.handlers.djlink :as djlink-handlers]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.item-tree :as item-tree]
@@ -38,19 +39,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]))
 
-(def default-view
-  "Per-show editor view state. Zoom and scroll are view-local in the editor."
-  {:selection #{} :cursor-beat 0.0})
-
-(def default-prefs
-  "Editor-wide timeline preferences."
-  {:snap {:enabled? true :value 0.25}
-   :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
-   :inspector-open? true
-   :ruler-mode :bars
-   :detail-height layout/default-detail-height
-   :quantize quantize/default-settings})
-
 (defn view-path [show-id] [:ui :timeline-editor show-id])
 
 (defn tracks-list-id
@@ -59,13 +47,13 @@
   [:timeline-tracks show-id])
 
 (defn- view-get [state show-id k]
-  (get-in state (conj (view-path show-id) k) (get default-view k)))
+  (get (editor-defaults/view (get-in state (view-path show-id))) k))
 
 (defn- view-assoc [state show-id k v]
   (assoc-in state (conj (view-path show-id) k) v))
 
 (defn- prefs-get [state ks]
-  (get-in state (into [:ui :timeline-prefs] ks) (get-in default-prefs ks)))
+  (get-in state (into [:ui :timeline-prefs] ks)))
 
 (defn- prefs-assoc [state ks v]
   (assoc-in state (into [:ui :timeline-prefs] ks) v))
@@ -194,9 +182,10 @@
 
 (defn- handle-select-items
   [{:keys [show-id ids mode state]}]
-  (let [current (view-get state show-id :selection)
+  (let [mode (or mode :replace)
+        current (view-get state show-id :selection)
         id-set (set ids)
-        new-selection (case (or mode :replace)
+        new-selection (case mode
                         :replace id-set
                         :add (into current id-set)
                         :toggle (reduce (fn [sel id]
@@ -205,7 +194,7 @@
                                             (conj sel id)))
                                         current id-set))]
     {:state (cond-> (view-assoc state show-id :selection new-selection)
-              (= :replace (or mode :replace)) (update-in (view-path show-id) dissoc :range))}))
+              (= :replace mode) (update-in (view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
@@ -225,7 +214,7 @@
 
 (defn- handle-set-cursor-beat
   [{:keys [show-id beat state]}]
-  (let [snapped (max 0.0 (model/snap (or beat 0.0) (snap-opts state)))]
+  (let [snapped (max 0.0 (model/snap beat (snap-opts state)))]
     {:state (view-assoc state show-id :cursor-beat snapped)}))
 
 (defn- leaf-at [cue track-id]
@@ -323,10 +312,6 @@
               (-> (update-in (conj path :items) item-tree/remove-by-ids orphan-ids)
                   (view-assoc show-id :selection
                               (reduce disj (view-get state show-id :selection) orphan-ids))))}))
-
-(defn- handle-set-track-muted
-  [{:keys [show-id track-id muted? state]}]
-  (op-effects state show-id {:op :set-track-muted :track-id track-id :muted? muted?}))
 
 (defn- handle-set-track-target
   [{:keys [show-id track-id target state]}]
@@ -456,7 +441,7 @@
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [beat (max 0.0 (double (or beat 0.0)))]
+  (let [beat (max 0.0 (double beat))]
     {:state (cond-> (view-assoc state show-id :cursor-beat beat)
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
@@ -473,7 +458,7 @@
 
 (defn- versioned
   [state cell]
-  (let [n (get-in state [:playback :chase-sources :next] 1)]
+  (let [n (get-in state [:playback :chase-sources :next])]
     (-> state
         (assoc-in [:playback :chase-sources :cells cell] n)
         (assoc-in [:playback :chase-sources :next] (inc n)))))
@@ -605,7 +590,7 @@
    follow the change with the versions of the cues that follow timecode
    (reconcile-chase-sources), which also drops a turned-off show's chase
    marker in this same event, and find the loaded CDJ decks' shows again
-   when the library's track identities changed (djlink/rematch-decks: an
+   when the library's track identities changed (djlink-handlers/rematch-decks: an
    import, an edit, a delete; rekordbox plan R5). Undo and redo restore theirs as they were
    (not normalized again, no turn-off, no loop fitted), and are versioned
    too, as is a new show (New, Open: no turn-off and no loop fitted either,
@@ -640,7 +625,7 @@
                                (turn-off-invalid (get-in before [:chains :shows]) library))
               checked (if (seq off) (assoc-in fitted [:chains :shows] library') fitted)
               after' (-> (reconcile-chase-sources before checked)
-                         (djlink/rematch-decks (get-in before [:chains :shows])))
+                         (djlink-handlers/rematch-decks (get-in before [:chains :shows])))
               effects' (if (identical? after' after) effects (assoc effects :state after'))]
           (if (seq off)
             (h/merge-notice effects' before (turn-off-text library off) :warning)
@@ -668,13 +653,11 @@
    :timeline/apply-quantize-settings handle-apply-quantize-settings
 
    :timeline/play (partial unless-chasing handle-play)
-   :timeline/pause (partial unless-chasing handle-pause)
    :timeline/toggle-play (partial unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 
    :timeline/update-tracks handle-update-tracks
-   :timeline/set-track-muted handle-set-track-muted
    :timeline/add-track handle-add-track
    :timeline/add-folder handle-add-folder
    :timeline/set-track-target handle-set-track-target

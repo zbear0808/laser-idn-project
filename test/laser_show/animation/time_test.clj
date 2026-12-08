@@ -15,11 +15,7 @@
   (testing "a wall-clock trigger time next to the accumulators is ignored"
     (is (near? 2.0 (time/elapsed {:accumulated-beats 2.0 :accumulated-ms 1000.0 :time-ms 1000.0
                                   :trigger-time 1794905667401}
-                                 :beats))))
-  (testing "without accumulators: time-ms - trigger-time, as beats at the context's BPM"
-    (is (near? 1.0 (time/elapsed {:time-ms 10500 :trigger-time 10000 :bpm 120.0} :beats)))
-    (is (near? 0.5 (time/elapsed {:time-ms 10500 :trigger-time 10000} :seconds)))
-    (is (near? 2.0 (time/elapsed {:time-ms 1000 :bpm 120.0} :beats)) "no trigger time counts from 0")))
+                                 :beats)))))
 
 (deftest once-progress-examples-test
   (let [grid-cue {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0
@@ -34,6 +30,4 @@
                                                  4.0 :beats))
         "retriggered: back to the start")
     (is (near? 0.25 (time/calculate-once-progress {:accumulated-ms 500.0 :accumulated-beats 99.0} 2.0 :seconds)))
-    (is (near? 0.5 (time/calculate-once-progress {:time-ms 1000 :trigger-time 0 :bpm 120.0} 4.0 :beats))
-        "a hand-built context without accumulators, as today")
     (is (near? 1.0 (time/calculate-once-progress grid-cue 0.0 :beats)) "a zero duration is done")))

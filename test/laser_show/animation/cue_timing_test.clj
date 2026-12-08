@@ -1,29 +1,29 @@
 (ns laser-show.animation.cue-timing-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.cue-timing :as ct]))
+            [laser-show.animation.cue-timing :as cue-timing]))
 
 (def ^:private no-loop {:enabled? false :start 0.0 :duration 4.0})
 
 (deftest tempo-is-a-finite-positive-bpm-or-nil-test
-  (is (= 128.0 (ct/tempo 128.0)))
-  (is (= 90.0 (ct/tempo 90)) "a long, as a double")
+  (is (= 128.0 (cue-timing/tempo 128.0)))
+  (is (= 90.0 (cue-timing/tempo 90)) "a long, as a double")
   (doseq [bad [nil ##NaN ##Inf ##-Inf "128" 0.0 -40.0]]
-    (is (nil? (ct/tempo bad)) (pr-str bad))))
+    (is (nil? (cue-timing/tempo bad)) (pr-str bad))))
 
 (deftest positive-is-a-finite-number-above-0-or-nil-test
-  (is (= 0.5 (ct/positive 0.5)))
-  (is (= 3.0 (ct/positive 3)) "a long, as a double")
-  (is (instance? Double (ct/positive 3)))
+  (is (= 0.5 (cue-timing/positive 0.5)))
+  (is (= 3.0 (cue-timing/positive 3)) "a long, as a double")
+  (is (instance? Double (cue-timing/positive 3)))
   (doseq [bad [nil ##NaN ##Inf ##-Inf "3" 0 0.0 -0.0 -1.0]]
-    (is (nil? (ct/positive bad)) (pr-str bad))))
+    (is (nil? (cue-timing/positive bad)) (pr-str bad))))
 
 (deftest finite-in-clamps-a-finite-number-or-gives-the-default-test
-  (is (= 0.25 (ct/finite-in 0.25 0.0 1.0 1.0)))
-  (is (= 1.0 (ct/finite-in 7 0.0 1.0 0.5)) "a long past the top: the top")
-  (is (= 0.0 (ct/finite-in -3.0 0.0 1.0 0.5)) "past the bottom: the bottom")
-  (is (= 9.0 (ct/finite-in ##NaN 0.0 1.0 9.0)) "the default is not clamped")
+  (is (= 0.25 (cue-timing/finite-in 0.25 0.0 1.0 1.0)))
+  (is (= 1.0 (cue-timing/finite-in 7 0.0 1.0 0.5)) "a long past the top: the top")
+  (is (= 0.0 (cue-timing/finite-in -3.0 0.0 1.0 0.5)) "past the bottom: the bottom")
+  (is (= 9.0 (cue-timing/finite-in ##NaN 0.0 1.0 9.0)) "the default is not clamped")
   (doseq [bad [nil ##NaN ##Inf ##-Inf "0.5"]]
-    (is (= 0.5 (ct/finite-in bad 0.0 1.0 0.5)) (pr-str bad))))
+    (is (= 0.5 (cue-timing/finite-in bad 0.0 1.0 0.5)) (pr-str bad))))
 
 (defn- timeline-at [beats]
   {:timeline? true :accumulated-beats beats :accumulated-ms 0.0
@@ -32,7 +32,7 @@
 (defn- tick
   ([t delta-beats cfg loop] (tick t delta-beats cfg loop 120.0))
   ([t delta-beats cfg loop bpm]
-   (ct/update-cue-timing t (long (* delta-beats (/ 60000.0 bpm))) bpm 4.0 loop cfg)))
+   (cue-timing/update-cue-timing t (long (* delta-beats (/ 60000.0 bpm))) bpm 4.0 loop cfg)))
 
 (deftest timeline-update-examples-test
   (testing "plan §7.1"
@@ -47,7 +47,7 @@
     (let [t (assoc (timeline-at 3.3) :phase-offset-target 0.4)]
       (is (= 0.0 (:phase-offset (tick t 0.5 {:length 32.0} no-loop))) "no phase glide"))
     (testing "a locked tempo is the bpm the cue advances at"
-      (let [r (ct/update-cue-timing (timeline-at 0.0) 500 120.0 4.0 no-loop {:length 32.0})]
+      (let [r (cue-timing/update-cue-timing (timeline-at 0.0) 500 120.0 4.0 no-loop {:length 32.0})]
         (is (< (Math/abs (- 1.0 (:accumulated-beats r))) 1e-9)))))
   (testing "an ended cue stays put"
     (let [r (tick (assoc (timeline-at 16.0) :ended? true) 1.0 {:length 16.0} no-loop)]
@@ -84,88 +84,72 @@
 
 (deftest timeline-cue-ignores-phase-alignment-test
   (let [t (assoc (timeline-at 3.3) :phase-offset 0.0)]
-    (is (identical? t (ct/align-cue-timing-phase t))))
-  (is (not= 0.0 (:phase-offset-target (ct/align-cue-timing-phase
+    (is (identical? t (cue-timing/align-cue-timing-phase t))))
+  (is (not= 0.0 (:phase-offset-target (cue-timing/align-cue-timing-phase
                                        {:accumulated-beats 3.3 :phase-offset 0.0 :phase-offset-target 0.0})))
       "other cues still align"))
 
 (deftest timing-context-is-relative-test
   (let [t0 (System/currentTimeMillis)
-        t (-> (ct/start-timing t0 0.0 {})
-              (ct/update-cue-timing t0 120.0 4.0 no-loop)
-              (ct/update-cue-timing (+ t0 1000) 120.0 4.0 no-loop))
-        ctx (ct/get-cue-timing-context t 120.0)]
+        t (-> (cue-timing/start-timing t0 0.0 {})
+              (cue-timing/update-cue-timing t0 120.0 4.0 no-loop)
+              (cue-timing/update-cue-timing (+ t0 1000) 120.0 4.0 no-loop))
+        ctx (cue-timing/get-cue-timing-context t 120.0)]
     (is (not (contains? ctx :trigger-time)) "no wall-clock time in a timing context")
     (is (= 1000.0 (:accumulated-ms ctx)))
     (is (< (Math/abs (- 2.0 (:accumulated-beats ctx))) 1e-9))
-    (is (not (contains? (ct/get-global-timing-context {:accumulated-beats 1.0 :accumulated-ms 500.0} 120.0)
-                        :trigger-time))))
-  (testing "missing keys count as 0 instead of throwing"
-    (is (= 0.0 (:effective-beats (ct/get-cue-timing-context {} 120.0))))))
-
-(deftest update-cue-timing-is-nil-safe-test
-  (testing "a timing map with only :last-frame-time advances instead of throwing"
-    (let [r (ct/update-cue-timing {:last-frame-time 0} 500 120.0 4.0 no-loop)]
-      (is (< (Math/abs (- 1.0 (:accumulated-beats r))) 1e-9))
-      (is (= 500.0 (double (:accumulated-ms r))))))
-  (testing "a missing resync rate uses the default"
-    (is (some? (ct/update-cue-timing {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0
-                                      :phase-offset-target 0.3 :last-frame-time 0}
-                                     500 120.0 nil no-loop)))))
+    (is (not (contains? (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0)
+                        :trigger-time)))))
 
 (deftest phase-glide-is-the-same-for-both-clocks-test
   (let [start {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0
                :phase-offset-target 0.25 :last-frame-time 0}
         expected (+ 0.25 (* -0.25 (Math/exp -0.25)))]
     (testing "1 beat with a resync rate of 4 beats: exponential decay toward the target"
-      (is (< (Math/abs (- expected (:phase-offset (ct/update-cue-timing start 500 120.0 4.0 no-loop)))) 1e-12))
-      (is (< (Math/abs (- expected (:phase-offset (ct/update-global-clock start 500 120.0 4.0)))) 1e-12)))
+      (is (< (Math/abs (- expected (:phase-offset (cue-timing/update-cue-timing start 500 120.0 4.0 no-loop)))) 1e-12))
+      (is (< (Math/abs (- expected (:phase-offset (cue-timing/update-global-clock start 500 120.0 4.0)))) 1e-12)))
     (testing "within 0.02 beats of the target it snaps"
       (let [near (assoc start :phase-offset 0.24)]
-        (is (= 0.25 (:phase-offset (ct/update-cue-timing near 500 120.0 4.0 no-loop))))
-        (is (= 0.25 (:phase-offset (ct/update-global-clock near 500 120.0 4.0))))))))
+        (is (= 0.25 (:phase-offset (cue-timing/update-cue-timing near 500 120.0 4.0 no-loop))))
+        (is (= 0.25 (:phase-offset (cue-timing/update-global-clock near 500 120.0 4.0))))))))
 
 (deftest align-phase-targets-test
   (testing "the target moves the phase to the nearest whole beat, the shorter way"
     (doseq [[timing target] [[{:accumulated-beats 3.3 :phase-offset 0.0} -0.3]
                              [{:accumulated-beats 4.7 :phase-offset 0.1} 0.3]
                              [{:effective-beats 2.25 :accumulated-beats 9.0 :phase-offset 0.05} -0.2]]]
-      (is (< (Math/abs (- target (:phase-offset-target (ct/align-cue-timing-phase timing)))) 1e-9) (pr-str timing))
-      (is (< (Math/abs (- target (:phase-offset-target (ct/align-global-clock-phase timing)))) 1e-9) (pr-str timing))))
-  (testing "the global clock starts from zeros when there is none yet"
-    (is (= {:accumulated-beats 0.0 :accumulated-ms 0.0 :last-frame-time 0
-            :phase-offset 0.0 :phase-offset-target 0.0}
-           (ct/align-global-clock-phase nil)))))
+      (is (< (Math/abs (- target (:phase-offset-target (cue-timing/align-cue-timing-phase timing)))) 1e-9) (pr-str timing))
+      (is (< (Math/abs (- target (:phase-offset-target (cue-timing/align-global-clock-phase timing)))) 1e-9) (pr-str timing)))))
 
 (deftest non-timeline-cue-unchanged-test
-  (let [t (ct/create-cue-timing-state 0 2.25)
+  (let [t (cue-timing/create-cue-timing-state 0 2.25)
         r (-> t
-              (ct/update-cue-timing 0 120.0 4.0 no-loop)
-              (ct/update-cue-timing 500 120.0 4.0 no-loop))]
+              (cue-timing/update-cue-timing 0 120.0 4.0 no-loop)
+              (cue-timing/update-cue-timing 500 120.0 4.0 no-loop))]
     (is (= 0.25 (:phase-offset-target t)))
     (is (< (Math/abs (- 1.0 (:accumulated-beats r))) 1e-9))
     (is (< 0.0 (:phase-offset r) 0.25) "glides toward the global phase")
     (is (not (:ended? r))))
   (testing "the 5-arity (no timeline cfg) still works and never ends"
-    (let [r (ct/update-cue-timing {:accumulated-beats 100.0 :accumulated-ms 0.0 :phase-offset 0.0
-                                   :phase-offset-target 0.0 :last-frame-time 0}
-                                  500 120.0 4.0 no-loop)]
+    (let [r (cue-timing/update-cue-timing {:accumulated-beats 100.0 :accumulated-ms 0.0 :phase-offset 0.0
+                                           :phase-offset-target 0.0 :last-frame-time 0}
+                                          500 120.0 4.0 no-loop)]
       (is (not (:ended? r))))))
 
 (deftest activate-deactivate-match-grid-behaviour-test
   (let [r (random-uuid)
-        p (ct/activate-cue {:active-cues {}} [1 2] r {:timeline? false})]
+        p (cue-timing/activate-cue {:active-cues {}} [1 2] r {:timeline? false})]
     (is (true? (:playing? p)))
     (is (= [1 2] (:active-cell p)))
     (is (= {:run r} (get-in p [:active-cues [1 2]])) "an intent: the show clock starts the run")
-    (let [p2 (ct/deactivate-cue p [1 2])]
+    (let [p2 (cue-timing/deactivate-cue p [1 2])]
       (is (false? (:playing? p2)))
       (is (empty? (:active-cues p2)))))
   (testing "timeline intents say where to start"
     (is (= {:run :r :timeline? true :start-beat 8.0}
-           (get-in (ct/activate-cue {} [0 0] :r {:timeline? true :start-beat 8}) [:active-cues [0 0]]))))
+           (get-in (cue-timing/activate-cue {} [0 0] :r {:timeline? true :start-beat 8}) [:active-cues [0 0]]))))
   (testing "deactivating one of two keeps playing"
-    (let [p (-> {} (ct/activate-cue [0 0] :r1 {}) (ct/activate-cue [1 0] :r2 {}) (ct/deactivate-cue [1 0]))]
+    (let [p (-> {} (cue-timing/activate-cue [0 0] :r1 {}) (cue-timing/activate-cue [1 0] :r2 {}) (cue-timing/deactivate-cue [1 0]))]
       (is (true? (:playing? p)))
       (is (= [0 0] (:active-cell p))))))
 
@@ -177,40 +161,40 @@
         two (fn [playing? focus] {:playing? playing? :active-cell focus :active-cues {a ia b ib}})]
     (testing "one of two goes: the gate stays as it was (Stop holds the other), the other intent as it was"
       (doseq [playing? [true false]]
-        (is (= {:playing? playing? :active-cell b :active-cues {b ib}} (ct/deactivate-cue (two playing? a) a))
+        (is (= {:playing? playing? :active-cell b :active-cues {b ib}} (cue-timing/deactivate-cue (two playing? a) a))
             (str "the focused cell, playing? " playing?))
-        (is (= {:playing? playing? :active-cell a :active-cues {a ia}} (ct/deactivate-cue (two playing? a) b))
+        (is (= {:playing? playing? :active-cell a :active-cues {a ia}} (cue-timing/deactivate-cue (two playing? a) b))
             (str "another cell keeps the focus, playing? " playing?))))
     (testing "the last one goes: the gate closes, and nothing has the focus"
       (doseq [playing? [true false]]
         (is (= {:playing? false :active-cell nil :active-cues {}}
-               (-> (two playing? a) (ct/deactivate-cue b) (ct/deactivate-cue a)))
+               (-> (two playing? a) (cue-timing/deactivate-cue b) (cue-timing/deactivate-cue a)))
             (str "playing? " playing?))))
     (testing "no intent at the cell: nothing changes"
       (let [empty-play {:playing? true :active-cell nil :active-cues {}}
             held (two false a)]
-        (is (identical? empty-play (ct/deactivate-cue empty-play a)) "Play with no cue stays on")
-        (is (identical? held (ct/deactivate-cue held [5 5])) "held cues stay held")
-        (is (identical? held (ct/deactivate-cue held nil)))))))
+        (is (identical? empty-play (cue-timing/deactivate-cue empty-play a)) "Play with no cue stays on")
+        (is (identical? held (cue-timing/deactivate-cue held [5 5])) "held cues stay held")
+        (is (identical? held (cue-timing/deactivate-cue held nil)))))))
 
 (deftest position-ids-test
   (testing "the ids of the requests that put the cue at cell where it is: the restart's and its own seek's"
-    (is (= {:restart nil :seek nil} (ct/position-ids {} [0 0])) "nil before each, never left out")
-    (is (= {:restart nil :seek nil} (ct/position-ids {:active-cues {[0 0] {:run :r}}} [0 0])))
+    (is (= {:restart nil :seek nil} (cue-timing/position-ids {} [0 0])) "nil before each, never left out")
+    (is (= {:restart nil :seek nil} (cue-timing/position-ids {:active-cues {[0 0] {:run :r}}} [0 0])))
     (let [pb {:requests {:restart {:id :k} :align {:id :al} :shift {:id :sh :offset 0.5}}
               :active-cues {[0 0] {:run :r :seek {:id :s1 :beat 2.0}}
                             [1 0] {:run :b :seek {:id :s2 :beat 4.0}}}}]
-      (is (= {:restart :k :seek :s1} (ct/position-ids pb [0 0])) "align and shift don't move a timeline")
-      (is (= {:restart :k :seek :s2} (ct/position-ids pb [1 0])) "each cell its own seek")
-      (is (= {:restart :k :seek nil} (ct/position-ids pb [2 0]))))))
+      (is (= {:restart :k :seek :s1} (cue-timing/position-ids pb [0 0])) "align and shift don't move a timeline")
+      (is (= {:restart :k :seek :s2} (cue-timing/position-ids pb [1 0])) "each cell its own seek")
+      (is (= {:restart :k :seek nil} (cue-timing/position-ids pb [2 0]))))))
 
 (deftest activate-cue-writes-decay-keys-test
   (is (= {:run :r :decay-beats 1.0 :hold? true}
-         (get-in (ct/activate-cue {} [1 0] :r {:decay-beats 1 :hold? true}) [:active-cues [1 0]])))
+         (get-in (cue-timing/activate-cue {} [1 0] :r {:decay-beats 1 :hold? true}) [:active-cues [1 0]])))
   (is (= {:run :r :hold? true}
-         (get-in (ct/activate-cue {} [6 0] :r {:hold? true}) [:active-cues [6 0]]))
+         (get-in (cue-timing/activate-cue {} [6 0] :r {:hold? true}) [:active-cues [6 0]]))
       "a held flash: no decay")
-  (is (= {:run :r} (get-in (ct/activate-cue {} [0 0] :r {:decay-beats nil :hold? nil}) [:active-cues [0 0]]))
+  (is (= {:run :r} (get-in (cue-timing/activate-cue {} [0 0] :r {:decay-beats nil :hold? nil}) [:active-cues [0 0]]))
       "nil keys leave the intent as before"))
 
 (defn- plain-at
@@ -222,7 +206,7 @@
 (defn- after
   ([t delta-beats] (after t delta-beats 120.0))
   ([t delta-beats bpm]
-   (ct/update-cue-timing t (+ (:last-frame-time t) (* delta-beats (/ 60000.0 bpm))) bpm 4.0 no-loop)))
+   (cue-timing/update-cue-timing t (+ (:last-frame-time t) (* delta-beats (/ 60000.0 bpm))) bpm 4.0 no-loop)))
 
 (deftest decay-ends-a-plain-run-test
   (testing "probe v7: a plain run counted beats for ever; with :decay-beats it ends once let go"
@@ -253,18 +237,18 @@
   (testing "a grid cue starts at 0 and glides toward the global beat phase"
     (is (= {:trigger-time 1000 :accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0
             :phase-offset-target 0.5 :last-frame-time 1000}
-           (ct/start-timing 1000 3.5 {:timeline? false}))))
+           (cue-timing/start-timing 1000 3.5 {:timeline? false}))))
   (testing "timeline cues start where asked with no glide"
-    (let [t (ct/start-timing 1000 3.5 {:timeline? true :start-beat 8.0})]
+    (let [t (cue-timing/start-timing 1000 3.5 {:timeline? true :start-beat 8.0})]
       (is (= [true 8.0 0.0 0.0 false]
              ((juxt :timeline? :accumulated-beats :phase-offset :phase-offset-target :paused?) t))))))
 
 (deftest request-seek-test
-  (is (= {:run :r :seek {:id :s :beat 4.0}} (ct/request-seek {:run :r} 4 :s)))
-  (is (= 0.0 (get-in (ct/request-seek {:run :r} -2.0 :s) [:seek :beat])) "never before beat 0"))
+  (is (= {:run :r :seek {:id :s :beat 4.0}} (cue-timing/request-seek {:run :r} 4 :s)))
+  (is (= 0.0 (get-in (cue-timing/request-seek {:run :r} -2.0 :s) [:seek :beat])) "never before beat 0"))
 
 (deftest seek-test
-  (let [t (ct/seek (assoc (timeline-at 16.0) :ended? true) 4.0)]
+  (let [t (cue-timing/seek (assoc (timeline-at 16.0) :ended? true) 4.0)]
     (is (= 4.0 (:accumulated-beats t)))
     (is (not (contains? t :ended?)))))
 
@@ -279,5 +263,5 @@
 
 (deftest seek-and-restart-forget-the-wrap-test
   (let [w (assoc (timeline-at 1.0) :wrapped? true)]
-    (is (nil? (:wrapped? (ct/seek w 2.0))))
-    (is (nil? (:wrapped? (ct/reset-cue-timing w))))))
+    (is (nil? (:wrapped? (cue-timing/seek w 2.0))))
+    (is (nil? (:wrapped? (cue-timing/reset-cue-timing w))))))

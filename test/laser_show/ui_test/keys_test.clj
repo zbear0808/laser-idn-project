@@ -6,8 +6,8 @@
             [laser-show.events.core :as events]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.visual-editors.hue-canvas :as hue]
-            [laser-show.views.components.visual-editors.spatial-canvas :as spatial]
+            [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node Scene]
@@ -106,7 +106,7 @@
     (into #{} (filter (partial keys/claims? node)) [:left :right :up :down :tab :space])))
 
 (deftest hue-arrows-follow-editability-without-replacing-the-canvas-test
-  (let [desc {:fx/type hue/hue-canvas :on-hue-change {:event/type :chain/update-param}}
+  (let [desc {:fx/type hue-canvas/hue-canvas :hue 0.0 :on-hue-change {:event/type :chain/update-param}}
         [before during after same-node?]
         (ui/on-fx-thread
          #(let [editable (fx/create-component desc)
@@ -122,7 +122,8 @@
     (is same-node? "keeps the same canvas")))
 
 (deftest spatial-point-editing-keeps-tab-and-the-four-arrows-test
-  (let [desc {:fx/type spatial/spatial-canvas
+  (let [desc {:fx/type spatial-canvas/spatial-canvas
+              :width 300 :height 300
               :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
               :points [{:id :center :x 0.0 :y 0.0 :color "white"}]
               :on-point-drag {:event/type :chain/update-spatial-params}}
@@ -142,7 +143,8 @@
                 (reset! sent [])
                 (ui/on-fx-thread
                  #(let [component (fx/create-component
-                                   {:fx/type spatial/spatial-canvas
+                                   {:fx/type spatial-canvas/spatial-canvas
+                                    :width 300 :height 300
                                     :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
                                     :points [{:id :center :x 0.0 :y 0.0 :color "white"}]
                                     :on-point-drag {:event/type :chain/update-spatial-params}})]

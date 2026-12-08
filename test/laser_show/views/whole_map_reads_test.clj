@@ -19,7 +19,7 @@
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-map-pads :as zone-map-pads]
-            [laser-show.views.harness :as h]))
+            [laser-show.views.harness :as harness]))
 
 (def ^:private watched
   {#'subs/zones-in-use :zones-in-use
@@ -49,16 +49,16 @@
                           :scope :item
                           :on-set {:event/type :cue-chain/set-item-target :col 2 :row 0 :item-id :probe}}]}
         steps (with-redefs-fn counted
-                #(h/each-render show state/cache-factory root
-                                [(fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
-                                 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.2))
-                                 (fn [s] (assoc-in s [:chains :cue-chains [7 0] :items 0 :params :length] 0.9))
-                                 (fn [s] (assoc-in s [:chains :cue-chains [7 0] :name] "Lines end"))
-                                 (fn [s] (update-in s [:chains :effect-chains [4 0] :active?] not))]
-                                (fn [step]
-                                  (let [selectors @runs]
-                                    (reset! runs {})
-                                    {:views (count (:ran step)) :selectors selectors}))))
+                #(harness/each-render show state/cache-factory root
+                                      [(fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
+                                       (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.2))
+                                       (fn [s] (assoc-in s [:chains :cue-chains [7 0] :items 0 :params :length] 0.9))
+                                       (fn [s] (assoc-in s [:chains :cue-chains [7 0] :name] "Lines end"))
+                                       (fn [s] (update-in s [:chains :effect-chains [4 0] :active?] not))]
+                                      (fn [step]
+                                        (let [selectors @runs]
+                                          (reset! runs {})
+                                          {:views (count (:ran step)) :selectors selectors}))))
         [_ switched dragged cue-dragged renamed cycle-off] steps]
     (is (every? zero? (map :views [switched dragged cue-dragged renamed]))
         "no view runs for them: what they show didn't change")

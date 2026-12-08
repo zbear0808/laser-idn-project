@@ -15,8 +15,9 @@
    in its future. All discoverers, including IDN, share the scan's deadline."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
-            [laser-show.idn.hello :as idn-hello]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver])
   (:import [java.net Inet4Address InterfaceAddress NetworkInterface SocketException]))
 
@@ -63,13 +64,13 @@
                          :host-name (let [name (:host-name device)]
                                       (if (str/blank? name) (:address device) name))
                          :unit-id (:unit-id device)
-                         :port (or (:port device) 7255)
+                         :port (:port device)
                          :status (:status device)
                          :protocol-version (:protocol-version device)
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
-                      (idn-hello/discover-devices-with-services broadcast-address timeout-ms 1000))]
+                      (hello/discover-devices-with-services broadcast-address timeout-ms 1000))]
     (log/info (format "Found %d IDN device(s)" (count devices)))
     (doseq [device devices]
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))
@@ -80,7 +81,7 @@
   (cond
     (or (nil? x) (boolean? x) (string? x) (keyword? x) (symbol? x) (char? x)
         (integer? x) (decimal? x) (ratio? x) (uuid? x) (inst? x)) true
-    (float? x) (Double/isFinite (double x))
+    (float? x) (some? (cue-timing/finite x))
     (record? x) false
     (map? x) (every? (fn [[k v]] (and (plain? k) (plain? v))) x)
     (or (vector? x) (set? x) (list? x)) (every? plain? x)
@@ -140,7 +141,7 @@
                      #(let [found (discover opts)]
                         (if (= :idn id) {:devices found} (driver-devices id name found))))
                    (catch Throwable t
-                     {:error (or (not-empty (ex-message t)) (.getName (class t)))}))]
+                     {:error (u/error-text t)}))]
       (if (<= (System/nanoTime) (long deadline)) result ::timeout))))
 
 (defn- collect-result [job deadline timeout-ms label]

@@ -20,6 +20,7 @@
            [laser-show.animation.effects :as effects]
            [laser-show.events.helpers :as h]
            [laser-show.routing.zone-maps :as zone-maps]
+           [laser-show.state.domains :as domains]
            [laser-show.vibes.reactions :as reactions]
            [laser-show.vibes.refs :as refs]))
 
@@ -84,13 +85,13 @@
     {:state state}))
 
 (defn- handle-effect-chain-open-editor
-  [{:keys [col row state initial-tab]}]
+  [{:keys [col row state]}]
   {:state (-> state
               (update-in [:ui :dialogs :effect-chain-editor] merge
                          {:open? true
                           :col col
                           :row row
-                          :active-bank-tab (or initial-tab :shape)
+                          :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
                           :editing-name? false}))
    :dispatch {:event/type :list/auto-select-single-item
               :component-id [:effect-chain col row]

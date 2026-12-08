@@ -245,8 +245,7 @@
 
 (defn- pool-options
   [{:keys [id role mode beats select]}]
-  (let [mode (or mode :decay)
-        set-option (fn [k v] {:event/type :vibe/set-option :vibe id :role role :key k :value v})
+  (let [set-option (fn [k v] {:event/type :vibe/set-option :vibe id :role role :key k :value v})
         label (fn [text] {:fx/type :label :style-class "label-secondary" :text text})]
     {:fx/type :h-box
      :spacing 6
@@ -257,7 +256,7 @@
                    (cond-> (= :decay mode)
                      (-> (conj (label "   Beats"))
                          (into (map (fn [[v id-part text]]
-                                      (option (str "vibe-beats-" id-part) text (== v (or beats 1.0)) (set-option :beats v))))
+                                      (option (str "vibe-beats-" id-part) text (== v beats) (set-option :beats v))))
                                beat-options)))
                    (conj (label "   Order"))
                    (into (map (fn [[s text]] (option (str "vibe-select-" (name s)) text (= s (or select :shuffle)) (set-option :select s))))

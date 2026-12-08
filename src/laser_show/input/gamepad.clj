@@ -9,7 +9,7 @@
    context)."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.worker :as worker]
-            [laser-show.input.events :as events])
+            [laser-show.input.events :as input-events])
   (:import [com.studiohartman.jamepad ControllerManager ControllerIndex ControllerButton ControllerAxis]))
 
 (def buttons
@@ -60,8 +60,8 @@
    control-change when they are more than a small threshold from prev's."
   [prev next]
   (let [button-event (fn [ctrl-id btn-kw pressed?]
-                       (events/trigger :gamepad [ctrl-id btn-kw]
-                                       (if pressed? :pressed :released)))]
+                       (input-events/trigger :gamepad [ctrl-id btn-kw]
+                                             (if pressed? :pressed :released)))]
     (vec
      (concat
       (for [[ctrl-id ctrl-state] next
@@ -74,7 +74,7 @@
                    (for [[axis-kw value] (:axes ctrl-state)
                          :let [prev-value (get-in prev-ctrl [:axes axis-kw] 0.5)]
                          :when (> (Math/abs (- (double value) (double prev-value))) axis-threshold)]
-                     (events/control-change :gamepad ctrl-id axis-kw value)))]
+                     (input-events/control-change :gamepad ctrl-id axis-kw value)))]
         event)
       (for [[ctrl-id prev-ctrl] prev
             :when (not (contains? next ctrl-id))
@@ -85,7 +85,7 @@
 (defn- next-poll-baseline
   [prev sample emitted]
   (reduce (fn [baseline {:keys [channel control value] :as event}]
-            (if (events/control-change? event)
+            (if (input-events/control-change? event)
               (assoc-in baseline [channel :axes control] value)
               baseline))
           (reduce-kv (fn [baseline ctrl-id {:keys [buttons axes]}]

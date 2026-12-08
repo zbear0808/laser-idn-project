@@ -7,6 +7,7 @@
   (:require
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.app :as app]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.files :as files]
@@ -17,7 +18,8 @@
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
    [laser-show.state.recent-file :as recent-file]
-   [laser-show.state.serialization :as ser])
+   [laser-show.state.serialization :as ser]
+   [laser-show.test-support.files :as test-files])
   (:import [java.io File]
            [java.nio.file AtomicMoveNotSupportedException Files]
            [javafx.event ActionEvent]))
@@ -133,7 +135,7 @@
 
 (deftest save-as-pipeline-test
   (testing "Save As through the wired pipeline writes the zip and keeps the file/clean flag"
-    (state/reset-state! document-state)
+    (state/swap-state! (constantly document-state))
     (events/event-handler {:event/type :file/save-as-result :file-path test-file})
     (let [s (state/get-raw-state)]
       (is (.exists (io/file test-file)))
@@ -211,8 +213,8 @@
 (deftest open-pipeline-test
   (testing "Open through the wired pipeline replaces the document and skips undo"
     (persistent/write-project! test-file (zip-contents-of document-state))
-    (state/reset-state! (-> (domains/build-initial-state)
-                            (assoc-in [:chains :cue-chains [7 3]] {:items [{:type :preset :preset-id :old}]})))
+    (state/swap-state! (constantly (-> (domains/build-initial-state)
+                                        (assoc-in [:chains :cue-chains [7 3]] {:items [{:type :preset :preset-id :old}]}))))
     (events/event-handler {:event/type :file/open-result :file-path test-file})
     (let [s (state/get-raw-state)]
       (is (= 140.0 (get-in s [:timing :bpm])))
@@ -221,7 +223,7 @@
       (is (= [] (get-in s [:history :undo-stack]))))))
 
 (deftest open-missing-file-keeps-state-test
-  (state/reset-state! document-state)
+  (state/swap-state! (constantly document-state))
   (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
   (is (= document-state (assoc-in (state/get-raw-state) [:ui :notice] nil))
       "only the notice changed"))
@@ -236,7 +238,7 @@
            (:dispatch-later result)))
     (is (= document-state (assoc-in (:state result) [:ui :notice] nil)) "the document is kept"))
   (testing "through the pipeline, as Open does it"
-    (state/reset-state! document-state)
+    (state/swap-state! (constantly document-state))
     (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
     (is (= "Could not open does-not-exist.zip"
            (get-in (state/get-raw-state) [:ui :notice :text])))))
@@ -251,14 +253,14 @@
   (vec (Files/readAllBytes (.toPath (io/file path)))))
 
 (deftest corrupt-open-keeps-current-show-test
-  (let [^File dir (jar/temp-dir! "corrupt-open")
+  (let [^File dir (test-files/temp-dir! "corrupt-open")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         companions {"project-metadata.edn" (pr-str {:timing {:bpm 90.0} :grid {:size [4 2]}})
                     "hardware.edn" (pr-str {:zone-groups {:group-b {:id :group-b :name "B's"}}})}
         b-zip! (fn [entries] (str (jar/write-jar! (io/file b-path) entries)))]
     (try
-      (state/reset-state! (with-runtime document-state))
+      (state/swap-state! (constantly (with-runtime document-state)))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved"})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved again"})
@@ -269,7 +271,7 @@
                                                                     :hardware {} :chains {} :pins {}})))
       (let [editing (state/get-raw-state)
             open! (fn [path]
-                    (state/reset-state! editing)
+                    (state/swap-state! (constantly editing))
                     (events/event-handler {:event/type :file/open-result :file-path path})
                     (state/get-raw-state))
             kept? (fn [label after]
@@ -297,7 +299,7 @@
           (let [contents {"project-metadata.edn" {:timing {:bpm 90.0}}}]
             (is (= {:dispatch {:event/type :file/project-load-failed :file-path b-path}}
                    (menu/handle {:event/type :file/project-loaded :file-path b-path :contents contents :state editing})))
-            (state/reset-state! editing)
+            (state/swap-state! (constantly editing))
             (events/event-handler {:event/type :file/project-loaded :file-path b-path :contents contents})
             (kept? "handed in" (state/get-raw-state))))
         (testing "content.edn alone, both grids empty, beside a thumbnail: B opens, empty and clean"
@@ -313,7 +315,7 @@
             (is (nil? (get-in opened [:ui :notice])))
             (assert-runtime-kept opened))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest new-project-resets-document-only-test
   (let [current (-> document-state
@@ -390,6 +392,16 @@
         (is (false? (get-in not-now [:ui :dialogs :rig-report :open?])))
         (is (= {} (:projectors not-now)))
         (is (true? (get-in (open not-now two-lasers) [:ui :dialogs :rig-report :open?])))))))
+
+(deftest open-fills-keyframe-settings-in-the-show-s-laser-effects-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        show (assoc-in two-lasers [:chains :projector-effects :p-l]
+                       {:items [{:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}]})
+        opened (:state (menu/handle {:event/type :file/project-loaded :file-path "shows/friday.zip"
+                                     :contents (zip-contents-of show) :state document-state}))]
+    (is (= (merge kf/default-config km)
+           (get-in opened [:ui :dialogs :rig-report :chains :p-l :items 0 :keyframe-modulator]))
+        "the show's laser effects, which Set up rig and Use the show's setup copy, open with every setting")))
 
 (deftest open-shows-the-report-only-with-a-warning-test
   (let [open (fn [show]
@@ -532,7 +544,7 @@
 
 (deftest save-then-continue-pipeline-test
   (testing "Save in the dialog writes the zip, and only then replaces the document"
-    (state/reset-state! (assoc-in document-state [:project :current-file] test-file))
+    (state/swap-state! (constantly (assoc-in document-state [:project :current-file] test-file)))
     (events/event-handler {:event/type :file/new-project})
     (let [asking (state/get-raw-state)]
       (is (true? (:open? (confirm-dialog asking))))
@@ -550,7 +562,7 @@
   (testing "when the zip can't be written the pending action never runs"
     (spit test-file "not a zip")
     (let [unwritable (str test-file "/inside.zip")]
-      (state/reset-state! (assoc-in document-state [:project :current-file] unwritable))
+      (state/swap-state! (constantly (assoc-in document-state [:project :current-file] unwritable)))
       (events/event-handler {:event/type :file/new-project})
       (events/event-handler {:event/type :file/confirm-save})
       (let [s (state/get-raw-state)]
@@ -559,7 +571,7 @@
         (is (false? (:open? (confirm-dialog s))))))))
 
 (deftest exit-waits-for-verified-show-test
-  (let [^File dir (jar/temp-dir! "exit-waits")
+  (let [^File dir (test-files/temp-dir! "exit-waits")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         amount [:chains :effect-chains [1 1] :items 0 :params :amount]
@@ -572,7 +584,7 @@
                           (events/event-handler {:event/type :file/confirm-save}))]
     (events/set-exit-fn! #(swap! exits conj {:state (state/get-raw-state) :file (persistent/read-project a-path)}))
     (try
-      (state/reset-state! (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0}))
+      (state/swap-state! (constantly (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0})))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
       (let [a-bytes (file-bytes a-path)
@@ -588,7 +600,7 @@
         (is (= a-path (get-in dirty [:project :current-file])))
         (is (true? (get-in dirty [:project :dirty?])))
         (testing "an ActionEvent where the amount's value goes: the write is refused, and Exit with it"
-          (state/reset-state! (assoc-in dirty (conj amount :value) (ActionEvent.)))
+          (state/swap-state! (constantly (assoc-in dirty (conj amount :value) (ActionEvent.))))
           (let [before (state/get-raw-state)]
             (with-redefs [ser/save-to-zip! (fn [& args]
                                              (reset! during-write (:project (state/get-raw-state)))
@@ -599,7 +611,7 @@
             (is (= #{"A.zip"} (names-in dir)) "no temporary file left")))
         (testing "a cue with :tracks 42 (readable, but this build can't open it): nothing is written"
           (reset! during-write ::not-written)
-          (state/reset-state! (assoc-in dirty [:chains :cue-chains [3 0]] {:tracks 42 :items []}))
+          (state/swap-state! (constantly (assoc-in dirty [:chains :cue-chains [3 0]] {:tracks 42 :items []})))
           (let [before (state/get-raw-state)]
             (with-redefs [ser/save-to-zip! (fn [& args]
                                              (reset! during-write (:project (state/get-raw-state)))
@@ -611,7 +623,7 @@
           (is (persistent/write-project! b-path (persistent/project-files (assoc-in document-state [:timing :bpm] 77.0))))
           (let [b-bytes (file-bytes b-path)
                 moves (atom 0)]
-            (state/reset-state! dirty)
+            (state/swap-state! (constantly dirty))
             (with-redefs-fn {#'persistent/publish-project! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "B.zip.tmp" "B.zip" "can't replace it in one step")))}
@@ -623,7 +635,7 @@
             (is (= (:project dirty) (:project (state/get-raw-state))) "A is still the file, and unsaved")
             (is (empty? @exits))))
         (testing "0.42 and the cue named \"#object\": A.zip is replaced, then marked saved, then Exit, once"
-          (state/reset-state! (assoc-in dirty (conj amount :value) 0.42))
+          (state/swap-state! (constantly (assoc-in dirty (conj amount :value) 0.42)))
           (with-redefs-fn {#'persistent/publish-project! (fn [staged target]
                                                            (reset! during-write (:project (state/get-raw-state)))
                                                            (publish! staged target))}
@@ -640,10 +652,10 @@
             (is (= #{"A.zip" "B.zip"} (names-in dir))))))
       (finally
         (events/set-exit-fn! nil)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest discard-pipeline-test
-  (state/reset-state! document-state)
+  (state/swap-state! (constantly document-state))
   (events/event-handler {:event/type :file/new-project})
   (events/event-handler {:event/type :file/confirm-discard})
   (let [s (state/get-raw-state)]
@@ -708,7 +720,7 @@
          :file-path file-path))
 
 (deftest document-id-rotates-on-successful-new-and-open-test
-  (let [^File dir (jar/temp-dir! "document-id")
+  (let [^File dir (test-files/temp-dir! "document-id")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         id #(document-id (state/get-raw-state))
@@ -721,7 +733,7 @@
         (let [starter (#'app/starter-state)]
           (is (uuid? (document-id starter)))
           (is (not= (document-id starter) (document-id (#'app/starter-state))))
-          (state/reset-state! starter)))
+          (state/swap-state! (constantly starter))))
       (let [a (id)]
         (testing "it is the session's, not the show's: not saved, not in an undo step, no unsaved change"
           (rename-cue! "Edited")
@@ -763,10 +775,10 @@
             (is (every? uuid? [b c d e]))
             (is (= 5 (count (distinct [a b c d e])))))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest chooser-open-rechecks-a-document-changed-while-choosing-test
-  (let [^File dir (jar/temp-dir! "open-rechecks")
+  (let [^File dir (test-files/temp-dir! "open-rechecks")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         clean (-> document-state
@@ -785,11 +797,11 @@
         (is (= {:document-id (document-id clean) :dirty? false}
                (:authorized (pick-b {:event/type :file/open} clean)))))
       (testing "nothing changed while choosing: B.zip opens"
-        (state/reset-state! clean)
+        (state/swap-state! (constantly clean))
         (events/event-handler (pick-b {:event/type :file/open} clean))
         (is (b-open? (now))))
       (testing "an edit landed while choosing"
-        (state/reset-state! clean)
+        (state/swap-state! (constantly clean))
         (rename-cue! "While choosing")
         (events/event-handler (pick-b {:event/type :file/open} clean))
         (let [asking (now)]
@@ -800,54 +812,54 @@
             (is (true? (get-in asking [:project :dirty?])))
             (is (= (document-id clean) (document-id asking))))
           (testing "; Cancel keeps the show"
-            (state/reset-state! asking)
+            (state/swap-state! (constantly asking))
             (events/event-handler {:event/type :file/confirm-cancel})
             (is (= "While choosing" (get-in (now) [:chains :cue-chains [2 0] :name])))
             (is (false? (:open? (confirm-dialog (now))))))
           (testing "; Don't Save opens B.zip"
-            (state/reset-state! asking)
+            (state/swap-state! (constantly asking))
             (events/event-handler {:event/type :file/confirm-discard})
             (is (b-open? (now))))
           (testing "; Save writes A.zip with the edit, then opens B.zip"
-            (state/reset-state! asking)
+            (state/swap-state! (constantly asking))
             (events/event-handler {:event/type :file/confirm-save})
             (is (b-open? (now)))
             (is (= "While choosing" (get-in (persistent/read-project a-path) ["content.edn" :chains :cue-chains [2 0] :name]))))))
       (testing "the show was replaced while choosing"
         (testing "by one with no unsaved changes: nothing to lose, B.zip opens"
-          (state/reset-state! clean)
+          (state/swap-state! (constantly clean))
           (events/event-handler {:event/type :file/new-project})
           (events/event-handler (pick-b {:event/type :file/open} clean))
           (is (b-open? (now))))
         (testing "by one with unsaved changes: they are asked about first"
-          (state/reset-state! clean)
+          (state/swap-state! (constantly clean))
           (events/event-handler {:event/type :file/new-project})
           (rename-cue! "In the new show")
           (events/event-handler (pick-b {:event/type :file/open} clean))
           (is (asked? (now)))
           (is (= "In the new show" (get-in (now) [:chains :cue-chains [2 0] :name])))))
       (testing "unsaved changes Don't Save had already let go"
-        (state/reset-state! clean)
+        (state/swap-state! (constantly clean))
         (rename-cue! "Confirmed")
         (let [dirty (now)
               confirmed (pick-b {:event/type :file/open :force? true} dirty)]
           (is (= {:document-id (document-id clean) :dirty? true} (:authorized confirmed)))
           (testing ": B.zip opens without asking again"
-            (state/reset-state! dirty)
+            (state/swap-state! (constantly dirty))
             (events/event-handler confirmed)
             (is (b-open? (now))))
           (testing ", but not over another show's"
-            (state/reset-state! dirty)
+            (state/swap-state! (constantly dirty))
             (events/event-handler {:event/type :file/new-project :force? true})
             (rename-cue! "Another show's")
             (events/event-handler confirmed)
             (is (asked? (now)))
             (is (= "Another show's" (get-in (now) [:chains :cue-chains [2 0] :name]))))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest an-open-asked-about-again-waits-for-the-question-open-test
-  (let [^File dir (jar/temp-dir! "open-waits")
+  (let [^File dir (test-files/temp-dir! "open-waits")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         clean (-> document-state
@@ -861,7 +873,7 @@
         asking? (fn [pending] (= {:open? true :pending pending} (select-keys (confirm-dialog (now)) [:open? :pending])))
         waiting #(mapv (fn [e] (select-keys e [:event/type :file-path])) (:queued (confirm-dialog (now))))
         b-back-while-asking! (fn [question]
-                               (state/reset-state! clean)
+                               (state/swap-state! (constantly clean))
                                (let [picked (chooser-result {:event/type :file/open} clean b-path)]
                                  (rename-cue! "While choosing")
                                  (events/event-handler question)
@@ -902,7 +914,7 @@
       (is (zero? @exits))
       (finally
         (events/set-exit-fn! nil)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
   (let [clip {:type :cue-chain :data {:items [{:type :preset :preset-id :star}]} :copied-at 1}
@@ -916,7 +928,7 @@
     (testing "Edit > Paste with nothing copied in this app waits for the OS clipboard, for this show"
       (is (= {:event/type :grid/paste-cell :col 5 :row 2 :document-id (document-id show)} parked)))
     (testing "back in the same show, the read pastes"
-      (state/reset-state! show)
+      (state/swap-state! (constantly show))
       (events/event-handler (assoc parked :clipboard/system clip))
       (is (= (:data clip) (get-in (now) [:chains :cue-chains [5 2]]))))
     (doseq [[label replace!] [["File > New" #(events/event-handler {:event/type :file/new-project})]
@@ -924,7 +936,7 @@
                                                                       :contents (zip-contents-of show)})]]
             [found what] [[clip "a cue"] [nil "nothing"]]]
       (testing (str "back after " label ", with " what ": nothing at all")
-        (state/reset-state! show)
+        (state/swap-state! (constantly show))
         (replace!)
         (let [replaced (now)
               back (assoc parked :clipboard/system found)]
@@ -942,18 +954,18 @@
                                                           :state show})
                            [:clipboard/read :then])]
         (is (= (document-id show) (:document-id parked)))
-        (state/reset-state! show)
+        (state/swap-state! (constantly show))
         (events/event-handler (assoc parked :clipboard/system triangle))
         (is (= [:circle :triangle] (mapv :preset-id (get-in (now) [:chains :cue-chains [0 0] :items])))
             "in the same show, pasted")
-        (state/reset-state! show)
+        (state/swap-state! (constantly show))
         (events/event-handler {:event/type :file/new-project})
         (let [replaced (now)]
           (events/event-handler (assoc parked :clipboard/system triangle))
           (is (= replaced (now)) "after New, nothing"))))))
 
 (deftest save-as-chooser-for-a-replaced-document-saves-nothing-test
-  (let [^File dir (jar/temp-dir! "save-as-replaced")
+  (let [^File dir (test-files/temp-dir! "save-as-replaced")
         path (str (io/file dir "A.zip"))
         show (assoc-in document-state [:project :document-id] (random-uuid))
         exits (atom 0)
@@ -963,7 +975,7 @@
       (testing "Save As's chooser answers for the show it was opened on"
         (is (= (document-id show) (:document-id (chosen nil)))))
       (testing "that show was replaced while choosing: nothing is written, and what waited for the save doesn't run"
-        (state/reset-state! show)
+        (state/swap-state! (constantly show))
         (events/event-handler {:event/type :file/new-project :force? true})
         (let [replaced (state/get-raw-state)
               back (chosen {:event/type :file/exit :force? true})]
@@ -973,14 +985,14 @@
           (is (not (.exists (io/file path))))
           (is (zero? @exits))))
       (testing "the same show: written, then Exit"
-        (state/reset-state! show)
+        (state/swap-state! (constantly show))
         (events/event-handler (chosen {:event/type :file/exit :force? true}))
         (is (= path (get-in (state/get-raw-state) [:project :current-file])))
         (is (= 140.0 (get-in (persistent/read-project path) ["project-metadata.edn" :timing :bpm])))
         (is (= 1 @exits)))
       (finally
         (events/set-exit-fn! nil)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (def ^:private recent-path "test-output/menu-file-handlers-recent.edn")
 
@@ -1022,9 +1034,9 @@
         abs #(str (.normalize (.toAbsolutePath (.toPath (io/file %)))))]
     (try
       (persistent/write-project! other (zip-contents-of document-state))
-      (state/reset-state! (-> document-state
-                              (assoc-in [:recent :path] recent-path)
-                              (assoc-in [:project :current-file] test-file)))
+      (state/swap-state! (constantly (-> document-state
+                                          (assoc-in [:recent :path] recent-path)
+                                          (assoc-in [:project :current-file] test-file))))
       (events/event-handler {:event/type :file/save :then {:event/type :file/open-result :file-path other}})
       (is (= other (get-in (state/get-raw-state) [:project :current-file])) "the parked Open ran")
       (is (= [(abs other) (abs test-file)] (:projects (recent-file/read-file recent-path)))
@@ -1049,9 +1061,9 @@
           abs #(str (.normalize (.toAbsolutePath (.toPath (io/file %)))))]
       (try
         (testing "Save writes the show, then puts it first"
-          (state/reset-state! (-> document-state
-                                  (assoc-in [:recent :path] recent-path)
-                                  (assoc-in [:project :current-file] test-file)))
+          (state/swap-state! (constantly (-> document-state
+                                              (assoc-in [:recent :path] recent-path)
+                                              (assoc-in [:project :current-file] test-file))))
           (events/event-handler {:event/type :file/save})
           (is (= [(abs test-file)] (:projects (recent-file/read-file recent-path)))))
         (testing "Open puts the opened show first"

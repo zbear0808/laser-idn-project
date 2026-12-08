@@ -29,7 +29,8 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.effects :as effects]
             [laser-show.events.handlers.chain.params :as params]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.state.domains :as domains]))
 
 (defn- cue-chain-path
   [col row]
@@ -43,14 +44,14 @@
       (some->> (chains/find-path-by-id (vec items) item-id) (into items-path)))))
 
 (defn- handle-cue-chain-open-editor
-  [{:keys [col row state initial-tab]}]
+  [{:keys [col row state]}]
   (log/debug "Opening cue chain editor" {:col col :row row})
   {:state (-> state
               (update-in [:ui :dialogs :cue-chain-editor] merge
                          {:open? true
                           :col col
                           :row row
-                          :active-preset-tab (or initial-tab :geometric)
+                          :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
                           :selected-effect-id nil
                           :item-effects-ui {}
                           :editing-name? false}))
@@ -121,7 +122,7 @@
 
 (defn- handle-cue-chain-set-effect-tab
   [{:keys [tab-id state]}]
-  {:state (assoc-in state [:ui :dialogs :cue-chain-editor :active-effect-tab] (or tab-id :shape))})
+  {:state (assoc-in state [:ui :dialogs :cue-chain-editor :active-effect-tab] tab-id)})
 
 (defn- handle-cue-chain-set-item-effects
   [{:keys [col row item-id items state]}]
@@ -155,11 +156,11 @@
       {})))
 
 (defn- handle-cue-chain-set-name
-  [{:keys [col row name dialog-id state]}]
+  [{:keys [col row name state]}]
   (let [name-path [:chains :cue-chains [col row] :name]]
     {:state (-> state
                 (assoc-in name-path (when (seq name) name))
-                (assoc-in [:ui :dialogs (or dialog-id :cue-chain-editor) :editing-name?] false))}))
+                (assoc-in [:ui :dialogs :cue-chain-editor :editing-name?] false))}))
 
 (defn- handle-cue-chain-set-trigger-mode
   [{:keys [col row fx/event state]}]

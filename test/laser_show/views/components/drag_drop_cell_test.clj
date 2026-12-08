@@ -2,38 +2,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.views.components.drag-drop-cell :as dd]))
 
-(deftest payload-round-trips
-  (is (= {:type :grid-cell :col 3 :row 1}
-         (dd/parse-payload (dd/encode-payload :grid-cell 3 1) :grid-cell))))
-
-(deftest payload-rejects-foreign-or-malformed-input
-  (testing "wrong drag type"
-    (is (nil? (dd/parse-payload (dd/encode-payload :effects-cell 0 0) :grid-cell))))
-  (testing "plain text and non-strings"
-    (doseq [s ["hello" "" "   " "{" nil 42 "[1 2 3]" "{:col 0 :row 0 :type :grid-cell}"]]
-      (is (nil? (dd/parse-payload s :grid-cell)) (pr-str s))))
-  (testing "bad coordinates"
-    (is (nil? (dd/parse-payload
-               (pr-str {:laser-show/cell-drag true :type :grid-cell :col -1 :row 0})
-               :grid-cell)))
-    (is (nil? (dd/parse-payload
-               (pr-str {:laser-show/cell-drag true :type :grid-cell :col "0" :row 0})
-               :grid-cell))))
-  (testing "reader eval and tagged literals are not evaluated"
-    (let [evaluated (atom false)]
-      (intern 'laser-show.views.components.drag-drop-cell-test 'boom!
-              (fn [] (reset! evaluated true) {}))
-      (is (nil? (dd/parse-payload
-                 "#=(laser-show.views.components.drag-drop-cell-test/boom!)"
-                 :grid-cell)))
-      (is (false? @evaluated)))
-    (is (nil? (dd/parse-payload "#foo/bar {:col 0}" :grid-cell))))
-  (testing "oversized input"
-    (is (nil? (dd/parse-payload (apply str (repeat 2000 "[")) :grid-cell))))
-  (testing "bad coordinates in the current encoding"
-    (is (nil? (dd/parse-payload (dd/encode-drag-payload :grid-cell {:col -1 :row 0}) :grid-cell)))
-    (is (nil? (dd/parse-payload (dd/encode-drag-payload :grid-cell {:col "0" :row 0}) :grid-cell)))))
-
 (def ^:private preset-payload {:kind :preset :id :square :category :geometric})
 
 (defn- bank-item? [m] (keyword? (:id m)))
@@ -56,7 +24,7 @@
 (deftest bank-payload-rejects-foreign-input-test
   (testing "another drag type"
     (is (nil? (dd/parse-drag-payload (dd/encode-drag-payload :grid-cell preset-payload) :bank-item bank-item?)))
-    (is (nil? (dd/parse-drag-payload (dd/encode-payload :bank-item 0 0) :bank-item bank-item?))
+    (is (nil? (dd/parse-drag-payload (dd/encode-drag-payload :bank-item {:col 0 :row 0}) :bank-item bank-item?))
         "a cell payload under the bank type fails the validator"))
   (testing "untagged maps, plain text and non-strings"
     (doseq [s [(pr-str preset-payload) "square" "" "{" nil 42 "[:preset :square]"]]
@@ -69,3 +37,10 @@
     (is (nil? (dd/parse-drag-payload "#foo/bar {:id :x}" :bank-item bank-item?)))
     (is (nil? (dd/parse-drag-payload (dd/encode-drag-payload :bank-item (assoc preset-payload :pad (apply str (repeat 1100 "x"))))
                                      :bank-item bank-item?)))))
+
+(deftest cell-payload-takes-only-whole-coordinates-test
+  (let [cell-coords? @#'dd/cell-coords?
+        parse #(dd/parse-drag-payload (dd/encode-drag-payload :grid-cell %) :grid-cell cell-coords?)]
+    (is (= {:col 2 :row 3} (dissoc (parse {:col 2 :row 3}) :laser-show/drag)))
+    (doseq [bad [{:col -1 :row 0} {:col "0" :row 0} {:col 0} {:col 1.5 :row 0}]]
+      (is (nil? (parse bad)) (pr-str bad)))))

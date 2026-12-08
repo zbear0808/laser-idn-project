@@ -1,6 +1,7 @@
 (ns laser-show.timeline.shows-test
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
@@ -456,7 +457,7 @@
         state (fn [ui & [bpm]]
                 {:chains {:shows lib}
                  :ui {:shows (merge {:query "" :scope :all :sort {:column :title :dir :asc}} ui)}
-                 :timing {:bpm (or bpm 120.0)}})]
+                 :timing {:bpm (or bpm domains/default-bpm)}})]
     (is (= [u2 u4 u1 u3] (shows/visible-ids (state {}))))
     (is (= [u3 u1 u4 u2] (shows/visible-ids (state {:sort {:column :title :dir :desc}}))))
     (is (= [u2 u1] (shows/visible-ids (state {:query "daft"}))))
@@ -545,13 +546,13 @@
     (is (nil? (shows/show-at state nil)))))
 
 (deftest tc-start-reads-a-finite-start-or-none-test
-  (is (= 3600.0 (shows/tc-start {:timeline/tc-start 3600.0})))
-  (is (= 12.0 (shows/tc-start {:timeline/tc-start 12})) "a long reads as a double")
-  (is (instance? Double (shows/tc-start {:timeline/tc-start 12})))
-  (is (= 0.0 (shows/tc-start {})) "no start: 0")
-  (is (= 0.0 (shows/tc-start {:timeline/tc-start nil})) "a nil start: 0")
+  (is (= 3600.0 (tc/tc-start {:timeline/tc-start 3600.0})))
+  (is (= 12.0 (tc/tc-start {:timeline/tc-start 12})) "a long reads as a double")
+  (is (instance? Double (tc/tc-start {:timeline/tc-start 12})))
+  (is (= 0.0 (tc/tc-start {})) "no start: 0")
+  (is (= 0.0 (tc/tc-start {:timeline/tc-start nil})) "a nil start: 0")
   (doseq [bad [##Inf ##-Inf ##NaN "3600"]]
-    (is (nil? (shows/tc-start {:timeline/tc-start bad})) (pr-str bad))))
+    (is (nil? (tc/tc-start {:timeline/tc-start bad})) (pr-str bad))))
 
 (deftest length-beats-reads-a-finite-length-or-0-test
   (is (= 64.0 (shows/length-beats (timed 120.0 64.0 0.0))))

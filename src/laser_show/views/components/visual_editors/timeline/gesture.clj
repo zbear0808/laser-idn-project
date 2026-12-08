@@ -56,7 +56,7 @@
    row's clip carries :lane {:track-id :take-id}, for its click."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
-        selection (or (:selection view) #{})
+        selection (:selection view)
         row-kind (:kind (:row hit))]
     (cond
       (and (= :lane (:type hit)) (= :take row-kind))
@@ -120,8 +120,8 @@
     (into #{}
           (comp (mapcat #(:clips (nth rows % nil)))
                 (filter (fn [c]
-                          (let [s (double (or (model/clip-start c) 0.0))
-                                e (double (or (model/clip-end c) s))]
+                          (let [s (double (model/clip-start c))
+                                e (double (model/clip-end c))]
                             (and (< s b1) (> e b0)))))
                 (map :id))
           (range first-row (inc last-row)))))
@@ -205,11 +205,6 @@
       {:select {:ids [(:clip-id gesture)] :mode :replace}}
 
       :else nil)))
-
-(defn cancel
-  "Abandon the gesture (Escape). Nothing is committed."
-  [_gesture]
-  nil)
 
 (defn preview
   "The cue as it would be if the gesture were released now, its loop kept

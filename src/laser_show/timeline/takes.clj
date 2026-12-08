@@ -35,16 +35,28 @@
 (def ^:private origin-tolerance
   1e-9)
 
-(defn- start-of ^double [item]
-  (double (or (:timeline/start item) 0.0)))
+(defn start-of
+  "An item's start in beats. Every top-level item of a show has one
+   (model/normalize-timeline-cue)."
+  ^double [item]
+  (double (:timeline/start item)))
 
-(defn- end-of ^double [item]
-  (+ (start-of item) (double (or (:timeline/duration item) 0.0))))
+(defn end-of
+  "An item's end in beats: start + :timeline/duration, for an item or span
+   that has both (model/clip-end is nil for one that hasn't)."
+  ^double [item]
+  (+ (start-of item) (double (:timeline/duration item))))
+
+(defn clip-offset
+  "How far into its own content an item starts, in beats: its
+   :timeline/offset, 0 without one (with-offset drops a 0)."
+  ^double [item]
+  (double (or (:timeline/offset item) 0.0)))
 
 (defn origin
   "Where an item's own beat 0 falls: start − offset."
   ^double [item]
-  (- (start-of item) (double (or (:timeline/offset item) 0.0))))
+  (- (start-of item) (clip-offset item)))
 
 (defn same-origin?
   "Do two items' own beat 0 fall at the same beat, within 1e-9?"
@@ -84,19 +96,6 @@
                          (let [s' (max a (double s)) e' (min b (double e))]
                            (when (< s' e') [s' e'])))
                        spans))))
-
-(defn subtract
-  "spans with [a b] taken out, in normal form."
-  [spans [a b]]
-  (let [a (double a) b (double b)]
-    (merge-spans (mapcat (fn [[s e]]
-                           (let [s (double s) e (double e)]
-                             (if (or (<= e a) (>= s b))
-                               [[s e]]
-                               (cond-> []
-                                 (< s a) (conj [s a])
-                                 (> e b) (conj [b e])))))
-                         spans))))
 
 (defn overlaps?
   "Does any of spans meet [a b) in more than a point?"

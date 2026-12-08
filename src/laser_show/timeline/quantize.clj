@@ -2,7 +2,7 @@
   "Quantize's maths, grids and settings (plans/2026-12-02-performance-
    recording/01-quantize.md §4, §7). Beats in, beats out: nothing here
    touches an item, so model, the handlers and the views can all require it.
-   model/quantize-items moves the items."
+   model's :quantize op moves the items."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (def ^:private eps 1e-9)
@@ -66,7 +66,7 @@
    line itself, so a second run finds it there."
   ^double [beat {:keys [grid amount]}]
   (let [b (double beat)
-        a (double (or amount 1.0))
+        a (double amount)
         q (grid-line b grid)]
     (if (== 1.0 a) q (+ b (* a (- q b))))))
 
@@ -103,7 +103,7 @@
       (let [s' (pass-start start grid pass)] [s' (+ s' length)])
       (let [s' (if starts? (max 0.0 (quantize-beat start opts)) start)
             e' (if ends?
-                 (let [a (double (or (:amount opts) 1.0))
+                 (let [a (double (:amount opts))
                        q (grid-line end grid)
                        target (if (> q (+ s' eps)) q (next-line s' grid))]
                    (if (== 1.0 a) target (+ end (* a (- target end)))))

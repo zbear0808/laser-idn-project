@@ -18,7 +18,7 @@
 
 (defn- resolve-trigger-mode
   [state col row]
-  (let [global-mode (get-in state [:config :cue :trigger-mode] :default)
+  (let [global-mode (get-in state [:config :cue :trigger-mode])
         cue-mode (get-in state [:chains :cue-chains [col row] :trigger-mode] :toggle)
         resolved-mode (if (= global-mode :default) cue-mode global-mode)]
     (log/info "Trigger mode resolution:"
@@ -82,10 +82,6 @@
     {:state (untrigger-cue state col row)}
     {:state state}))
 
-(defn- handle-grid-select-cell
-  [{:keys [col row state]}]
-  {:state (assoc-in state [:grid :selected-cell] [col row])})
-
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
   (let [cue-chain-data (get-in state [:chains :cue-chains [from-col from-row]])]
@@ -141,12 +137,8 @@
   (if (integer? col)
     (let [chosen (if (contains? event :target) (:target event) (:id (:fx/event event)))
           t (when-not (= :inherit chosen) (targets/normalize-target chosen))]
-      {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc (or % {}) col t) (dissoc (or % {}) col)))})
+      {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
-
-(defn- handle-grid-open-cell-editor
-  [{:keys [col row]}]
-  {:dispatch {:event/type :cue-chain/open-editor :col col :row row}})
 
 (defn handle
   "Dispatch grid events to their handlers.
@@ -157,9 +149,6 @@
     :grid/trigger-cell (handle-grid-trigger-cell event)
     :grid/activate-cell (handle-grid-activate-cell event)
     :grid/release-cell (handle-grid-release-cell event)
-    :grid/cell-clicked (handle-grid-trigger-cell event)
-    :grid/select-cell (handle-grid-select-cell event)
-    :grid/open-cell-editor (handle-grid-open-cell-editor event)
     :grid/move-cell (handle-grid-move-cell event)
     :grid/copy-cell (handle-grid-copy-cell event)
     :grid/paste-cell (handle-grid-paste-cell event)

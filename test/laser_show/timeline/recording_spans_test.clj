@@ -17,7 +17,8 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
-            [laser-show.timeline.replay :as replay])
+            [laser-show.timeline.replay :as replay]
+            [laser-show.timeline.takes :as takes])
   (:import [java.util SplittableRandom]))
 
 (def ^:private sp-s1 #uuid "00000000-0000-4000-8000-0000000005e1")
@@ -142,7 +143,7 @@
              (sp-by-role (group-by :role spans)))))
     (testing "in beats, as stamped: the HIT's clip from its press to its decay's end, the press a tick at 8.5"
       (let [hit (sort-by (juxt :timeline/start :type) (filter #(= :hit (:role %)) spans))]
-        (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · Cue 3.1"] [:press 8.5 (- 8.62 8.5) nil]]
+        (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · A3"] [:press 8.5 (- 8.62 8.5) nil]]
                (mapv (juxt :type :timeline/start :timeline/duration :name) hit)))))
     (testing "each on the tracks the write lays its role on, at the same start and length"
       (let [state (:state (recording/write-pass world report))
@@ -382,7 +383,7 @@
   [v f]
   (let [n (atom 0)
         orig @v
-        counted (if (= v #'recording/sp-end)
+        counted (if (= v #'takes/end-of)
                   (fn ^double [span] (swap! n inc) (double (orig span)))
                   (fn [& args] (swap! n inc) (apply orig args)))]
     [(with-redefs-fn {v counted} f) @n]))
@@ -397,8 +398,9 @@
     (is (= 10000 (count log)))
     (is (identical? (:acc p) (:acc p2)) "a tick with nothing new folds nothing")
     (is (= 1258.1 (:end p2)) "the open pass ends at the playhead")
-    (let [[in-view ends] (sp-counting #'recording/sp-end #(recording/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1))]
+    (let [[in-view ends] (sp-counting #'takes/end-of #(recording/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1))]
       (is (= 64 (count in-view)) "the 32 HITs in the view, a clip and a press each")
+      (is (pos? ends) "the count reads the spans' ends")
       (is (< ends 400) (str "found reading " ends " spans' ends: those near the view, not the pass's 5,000 (a scan reads 10,000)")))
     (testing "a new entry is folded on its own"
       (let [e {:seq 10001 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}

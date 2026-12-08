@@ -27,7 +27,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.views.components.load-warning :as lw])
+            [laser-show.views.components.load-warning :as load-warning])
   (:import [java.net DatagramSocket UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
@@ -212,8 +212,8 @@
   (dispatch! {:event/type :idn/start-multi-streaming})
   (is (wait-for-senders! 1))
   (with-redefs [se/start! (slowed-start! 100 (promise))]
-    (dispatch! {:event/type :projectors/toggle-enabled :projector-id :b})
-    (dispatch! {:event/type :projectors/toggle-enabled :projector-id :c})
+    (dispatch! {:event/type :projectors/set-enabled :projector-id :b :enabled? true})
+    (dispatch! {:event/type :projectors/set-enabled :projector-id :c :enabled? true})
     (is (wait-settled!)))
   (is (wait-for-senders! 3))
   (let [per-channel (->> (dac/frames *dac* :since-ns (dac/ms-ago 150))
@@ -436,10 +436,10 @@
                   :guard-fps 30 :reduced-pct 72 :dim-pct 0 :regions 0}
                  (:load (status :a)))
               "the count Decimate left as it is: it is its budget, so it doesn't flicker")
-          (is (= 67 (lw/load-percent (:load (status :a)))) "833 of its 1,250, green")
+          (is (= 67 (load-warning/load-percent (:load (status :a)))) "833 of its 1,250, green")
           (is (false? (:low? (status :a))) "30 fps")
           (is (not (contains? (:load (status :b)) :effect-points)))
-          (is (= 240 (lw/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before (Q-Z3-4 A)")
+          (is (= 240 (load-warning/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before (Q-Z3-4 A)")
           (is (stop-streaming!)))))))
 
 (deftest safety-error-shows-in-status-test
@@ -856,7 +856,7 @@
     (with-driver rec
       (fn []
         (init-with-projectors! {:a (projector 1 true) :r (driver-projector :test/config {:port 1})})
-        (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
+        (state/swap-state! assoc-in [:backend :output :drivers] (driver/descriptors))
         (dispatch! {:event/type :idn/start-multi-streaming})
         (is (wait-for-senders! 1))
         (is (dac/wait-for! #(pos? (sends-of rec)) 1000))
@@ -876,7 +876,7 @@
     (is (= {:state :starting} (#'output-runtime/engine-status e {} :unstarted))
         "start! sets :thread before the thread starts; a status read in between isn't an ended thread")))
 
-(deftest failing-open-is-reported-and-retried-test
+(deftest ^:timing failing-open-is-reported-and-retried-test
   (let [rec (rd/recording-driver {:id :test/flaky :fail-open? #{0 1}})
         status #(get-in (output-runtime/status) [:projectors :flaky])]
     (with-driver rec

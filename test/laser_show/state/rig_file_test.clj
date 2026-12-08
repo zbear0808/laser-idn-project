@@ -3,6 +3,7 @@
    rig file holds, and how a show's lasers and groups are matched onto this
    rig. Pure."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.animation.safety :as safety]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -30,6 +31,10 @@
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:zone-groups :group-beams] {:id :group-beams :name "Beams" :color "#123456"})))
 
+(defn- rig-file-owned-paths [owner]
+  (into [] (comp (mapcat :paths) (filter #(= owner (:owner %))) (map :path))
+        (vals persistent/persistent-state-mapping)))
+
 (deftest rig-document-holds-only-rig-paths-test
   (let [state (rigged)
         doc (rig-file/rig-document state)]
@@ -46,10 +51,10 @@
       (is (= {:graphics (get-in state [:zone-groups :graphics])} (:zone-groups doc))
           "of the show's groups, only the copy of the one Laser L is in"))
     (testing "the paths it holds are the ones the project's mapping marks :rig"
-      (is (= (set rig-file/rig-paths) (set (persistent/owned-paths :rig))))
+      (is (= (set rig-file/rig-paths) (set (rig-file-owned-paths :rig))))
       (is (= #{[:config] [:timing] [:grid] [:zone-groups] [:chains :cue-chains] [:chains :effect-chains]
                [:chains :shows] [:zone-map] [:zone-maps] [:zones]}
-             (set (persistent/owned-paths :show)))
+             (set (rig-file-owned-paths :show)))
           "the zone maps, the zones' labels and the map in use are the show's (zones plan Z4), and so is the timeline show library")
       (is (every? #{:show :rig} (map :owner (mapcat :paths (vals persistent/persistent-state-mapping))))
           "every saved path is the show's or the rig's"))
@@ -70,6 +75,16 @@
         (is (= {} (:projectors applied)))
         (is (= {} (get-in applied [:chains :projector-effects])))
         (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))))))
+
+(deftest rig-document-fills-keyframe-settings-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        doc {:rig-file/version 1
+             :chains {:projector-effects {:p {:items [{:effect-id :translate :id 1 :params {:x 0.0}
+                                                       :keyframe-modulator km}]}}}}
+        applied (rig-file/apply-rig-document (rigged) doc)]
+    (is (= (merge kf/default-config km)
+           (get-in applied [:chains :projector-effects :p :items 0 :keyframe-modulator]))
+        "a rig file's projector effects open with keyframes/default-config's missing settings")))
 
 (deftest rig-changed-ignores-show-edits-test
   (let [s (rigged)]

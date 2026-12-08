@@ -1,7 +1,7 @@
 (ns laser-show.idn.frame-rules-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.types :as t]
-            [laser-show.idn.frame-rules :as rules]))
+            [laser-show.idn.frame-rules :as frame-rules]))
 
 (defn- d [x y] [x y 0.0 0.0 0.0])
 
@@ -16,7 +16,7 @@
            [[[##NaN ##NaN 1.0 1.0 1.0]] []]
            [[[##Inf 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]] [[0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]]
            [[(d -0.5 0.0) [2.0 0.0 1.0 1.0 1.0]] [(d -0.5 0.0) [2.0 0.0 1.0 1.0 1.0]]]]]
-    (is (= output (rules/sanitize-frame input)) (pr-str input))))
+    (is (= output (frame-rules/sanitize-frame input)) (pr-str input))))
 
 (def ^:private bad-values [##NaN ##Inf ##-Inf nil])
 
@@ -38,7 +38,7 @@
   (let [rng (java.util.Random. 20261116)]
     (dotimes [_ 2000]
       (let [input (random-frame rng)
-            output (rules/sanitize-frame input)
+            output (frame-rules/sanitize-frame input)
             good (filterv finite-point? input)]
         (testing (pr-str input)
           (is (every? finite-point? output) "no nil, NaN or ±Inf value")
@@ -46,7 +46,7 @@
             (is (t/blanked? (first output)) "starts dark")
             (is (<= 2 (count output)) "at least 2 samples"))
           (is (= (empty? good) (empty? output)) "empty only when no good point is left")
-          (is (= output (rules/sanitize-frame output)) "idempotent")
+          (is (= output (frame-rules/sanitize-frame output)) "idempotent")
           (is (= (set (map #(subvec % 0 2) good)) (set (map #(subvec % 0 2) output)))
               "never moves a point and adds no new position")
           (is (= (set (remove t/blanked? good)) (set (remove t/blanked? output)))

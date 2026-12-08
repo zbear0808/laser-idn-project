@@ -11,6 +11,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.state.domains :as domains]
             [laser-show.test-support.walk :as walk]))
 
 (def ^:private crowd-sweep
@@ -112,7 +113,7 @@
 (defn- zm-fuzz-state
   [steps]
   (let [lasers (filter #(= :laser (:op %)) steps)
-        {:keys [built-in middle] :or {middle :split}} (some #(when (= :map (:op %)) %) steps)]
+        {:keys [built-in middle] :or {middle (get-in (domains/build-initial-state) [:rig :middle])}} (some #(when (= :map (:op %)) %) steps)]
     {:projectors (into {} (map-indexed (fn [i {:keys [id enabled? excluded? groups]}]
                                          [id {:name (name id) :host (str "10.0.1." (inc i)) :service-id 1
                                               :enabled? enabled? :exclude-from-all? excluded? :zone-groups groups}])
@@ -298,18 +299,6 @@
                                                                                   :playing? (get-in s [:playback :playing?])))]
               (is (= {:active active :pending pending} (select-keys (:zone-map (zone-maps/schedule s map-id bar? (c beats))) [:active :pending])))
               (is (vector? landed)))))))))
-
-(deftest pin-test
-  (let [lr (zone-maps/map-by-id state :map/left-right)]
-    (is (= :auto/left (zone-maps/pin lr :zone/a)))
-    (is (= [:auto/left :auto/right] (zone-maps/pin lr [:zone/a :zone/b])))
-    (is (= [:graphics :auto/right] (zone-maps/pin lr [:graphics :zone/b])) "a group stays")
-    (is (= :graphics (zone-maps/pin lr :graphics)))
-    (is (= :graphics (zone-maps/pin {:lanes [nil]} [:zone/a :graphics])) "a zone on an empty lane goes")
-    (is (= :auto/left (zone-maps/pin lr [:zone/a :zone/c])) "and so does one past the lanes")
-    (is (nil? (zone-maps/pin {:lanes []} :zone/a)))
-    (is (= [:crowd :auto/center] (zone-maps/pin crowd-sweep [:zone/b :zone/c])) "overrides too")
-    (is (= targets/pin zone-maps/pin))))
 
 (deftest map-warnings-test
   (let [names (targets/names [{:id :all :name "All" :kind :all} {:id :auto/left :name "Left" :kind :auto}

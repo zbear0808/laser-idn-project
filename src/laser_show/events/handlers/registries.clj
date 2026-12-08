@@ -11,8 +11,8 @@
 (defn- handle-published
   [{:keys [effects modulators state]}]
   {:state (update-in state [:backend :registries] assoc
-                     :effects (or effects {})
-                     :modulators (or modulators {}))})
+                     :effects effects
+                     :modulators modulators)})
 
 (defn handle
   "Dispatch :registries/* events to their handlers."

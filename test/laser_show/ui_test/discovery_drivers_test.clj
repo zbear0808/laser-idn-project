@@ -7,7 +7,7 @@
    output path.
 
    Nothing reaches the network: IDN's discovery
-   (idn-hello/discover-devices-with-services) and the interface list are
+   (hello/discover-devices-with-services) and the interface list are
    replaced for every test, and every driver with :discover is a fake that
    returns data (with-fake-discovery checks that no other one is
    registered). The streaming test sends only to the loopback LSPS receiver
@@ -17,7 +17,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
-            [laser-show.idn.hello :as idn-hello]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps :as lsps]
@@ -65,7 +65,7 @@
   (reset! idn-calls [])
   (reset! nova-devices [])
   (reset! fakes #{})
-  (with-redefs [idn-hello/discover-devices-with-services (fn [& args] (swap! idn-calls conj (vec args)) [])
+  (with-redefs [hello/discover-devices-with-services (fn [& args] (swap! idn-calls conj (vec args)) [])
                 discovery/interfaces (constantly [{:name "en0" :up? true :loopback? false :broadcasts ["192.0.2.255"]}])]
     (try
       (register-fake! nova)

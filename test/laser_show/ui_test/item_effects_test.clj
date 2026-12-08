@@ -13,9 +13,9 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.list-dnd :as list-dnd])
-  (:import [javafx.event ActionEvent Event]
+  (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control Button Labeled TextField]
+           [javafx.scene.control Button Labeled]
            [javafx.scene.input DragEvent TransferMode]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -70,11 +70,6 @@
       (Event/fireEvent row (DragEvent. type db (.getX scene) (.getY scene) (.getX screen) (.getY screen)
                                        TransferMode/MOVE nil row nil)))))
 
-(defn- type-into!
-  [^TextField field text]
-  (.setText field text)
-  (.fireEvent field (ActionEvent.)))
-
 (defn- bank-button
   ^Button [effect-name]
   (some #(when (= effect-name (.getText ^Labeled %)) %) (ui/query-all ".bank-item-btn")))
@@ -111,7 +106,7 @@
       (let [before (undo-depth)
             field (node "#param-amount-field")]
         (ui/on-fx-thread #(do (reorder!)
-                              (type-into! field "0.4")))
+                              (ui/fill-node! field "0.4")))
         (is (ui/wait-for! #(= [1.0 0.4] (pop (amounts circle)))) "A's (Circle's second effect), Circle now second")
         (is (= [square circle] (mapv :id (items))))
         (is (= [1.0] (amounts square)) "Square's C, where A was shown, as it was")
@@ -129,7 +124,7 @@
       (ui/on-fx-thread #(do (set-items! (filterv (fn [i] (not= circle (:id i))) (items)))
                             (drop-after! b-row a)
                             (.fire ^Button scale)
-                            (type-into! field "0.4")
+                            (ui/fill-node! field "0.4")
                             (.fire ^Button delete)))
       (is (ui/wait-for! #(= [square] (mapv :id (items)))))
       (is (events/flush!))

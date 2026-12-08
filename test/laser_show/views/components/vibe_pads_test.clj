@@ -8,7 +8,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]
-            [laser-show.views.harness :as h])
+            [laser-show.views.harness :as harness])
   (:import [javafx.scene.control Label]))
 
 (def ^:private run-id #uuid "00000000-0000-0000-0000-0000000003a1")
@@ -20,13 +20,13 @@
                   (assoc-in [:playback :active-cues [0 0]] {:run run-id})
                   (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run run-id})
                   (assoc-in [:grid :selected-cell] [0 0]))
-        steps (h/each-render state h/lru-512 {:fx/type vibe-pads/pad :role :hit}
-                             [#(assoc-in % [:grid :selected-cell] [1 0])
-                              #(assoc-in % [:chains :cue-chains [0 0] :items 0 :params :radius] 0.8)
-                              #(assoc-in % [:chains :cue-chains [0 0] :name] "Opener")]
-                             (fn [{:keys [root] :as step}]
-                               {:runs (count (h/ran-of step vibe-pads/pad))
-                                :now (.getText ^Label (h/node-by-id (.getGraphic ^Label root) "vibe-pad-hit-now"))}))]
+        steps (harness/each-render state harness/lru-512 {:fx/type vibe-pads/pad :role :hit}
+                                   [#(assoc-in % [:grid :selected-cell] [1 0])
+                                    #(assoc-in % [:chains :cue-chains [0 0] :items 0 :params :radius] 0.8)
+                                    #(assoc-in % [:chains :cue-chains [0 0] :name] "Opener")]
+                                   (fn [{:keys [root] :as step}]
+                                     {:runs (count (harness/ran-of step vibe-pads/pad))
+                                      :now (.getText ^Label (harness/node-by-id (.getGraphic ^Label root) "vibe-pad-hit-now"))}))]
     (is (= ["circle" "circle" "circle" "Opener"] (map :now steps)))
     (is (= [1 0 0 1] (map :runs steps))
         "another cell selected, then a preset's radius: no render; the cue renamed: one")))

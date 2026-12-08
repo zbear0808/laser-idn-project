@@ -6,7 +6,7 @@
    
    - Continuous recording with circular buffer (dump on demand)
    - Real-time event streaming for spike detection
-   - Custom JFR events for frame timing (FrameGenerationEvent, etc.)
+   - A custom JFR event for frame timing (FrameGenerationEvent)
    - Correlation with JVM events (GC, JIT, thread states)
    
    Quick Start:
@@ -152,7 +152,6 @@
         (println "❌ Error stopping JFR recording:" (.getMessage e))))))
 
 (defn recording-active?
-  "Check if a JFR recording is currently active."
   []
   (boolean @!recording))
 
@@ -276,7 +275,6 @@
     (println "👁️  Spike detection stopped")))
 
 (defn spike-detection-active?
-  "Check if spike detection is currently active."
   []
   (boolean @!stream))
 
@@ -392,20 +390,6 @@
         (.getMethod cls "emit" (into-array Class [Long/TYPE Long/TYPE Integer/TYPE Integer/TYPE])))
       (catch Throwable _ nil))))
 
-(def ^:private effect-chain-event-method
-  (delay
-    (try
-      (let [cls (Class/forName "laser_show.profiling.EffectChainEvent")]
-        (.getMethod cls "emit" (into-array Class [Long/TYPE Integer/TYPE Integer/TYPE])))
-      (catch Throwable _ nil))))
-
-(def ^:private idn-streaming-event-method
-  (delay
-    (try
-      (let [cls (Class/forName "laser_show.profiling.IdnStreamingEvent")]
-        (.getMethod cls "emit" (into-array Class [Long/TYPE Long/TYPE Integer/TYPE String])))
-      (catch Throwable _ nil))))
-
 (defn emit-frame-event!
   "Emit a FrameGenerationEvent to the JFR recording.
    
@@ -425,64 +409,12 @@
                         :effect-count 3
                         :point-count 500})
    ```"
-  [{:keys [base-time-us effects-time-us effect-count point-count]
-    :or {base-time-us 0 effects-time-us 0 effect-count 0 point-count 0}}]
+  [{:keys [base-time-us effects-time-us effect-count point-count]}]
   (when-let [^java.lang.reflect.Method m @frame-event-method]
     (try
       (.invoke m nil (to-array [(long base-time-us)
                                 (long effects-time-us)
                                 (int effect-count)
                                 (int point-count)]))
-      (catch Exception _
-        nil))))
-
-(defn emit-effect-chain-event!
-  "Emit an EffectChainEvent to the JFR recording.
-   
-   Parameters map:
-   - :duration-us - Time to apply all effects (microseconds)
-   - :effect-count - Number of effects applied
-   - :point-count - Number of points processed
-   
-   Example:
-   ```clojure
-   (emit-effect-chain-event! {:duration-us 80
-                               :effect-count 3
-                               :point-count 500})
-   ```"
-  [{:keys [duration-us effect-count point-count]
-    :or {duration-us 0 effect-count 0 point-count 0}}]
-  (when-let [^java.lang.reflect.Method m @effect-chain-event-method]
-    (try
-      (.invoke m nil (to-array [(long duration-us)
-                                (int effect-count)
-                                (int point-count)]))
-      (catch Exception _
-        nil))))
-
-(defn emit-idn-streaming-event!
-  "Emit an IdnStreamingEvent to the JFR recording.
-   
-   Parameters map:
-   - :interval-us - Time since last frame (microseconds)
-   - :packet-bytes - Size of the packet in bytes
-   - :point-count - Number of points in the frame
-   - :target-host - Target projector IP address
-   
-   Example:
-   ```clojure
-   (emit-idn-streaming-event! {:interval-us 16667
-                                :packet-bytes 2048
-                                :point-count 500
-                                :target-host \"192.168.1.100\"})
-   ```"
-  [{:keys [interval-us packet-bytes point-count target-host]
-    :or {interval-us 0 packet-bytes 0 point-count 0 target-host ""}}]
-  (when-let [^java.lang.reflect.Method m @idn-streaming-event-method]
-    (try
-      (.invoke m nil (to-array [(long interval-us)
-                                (long packet-bytes)
-                                (int point-count)
-                                (str target-host)]))
       (catch Exception _
         nil))))

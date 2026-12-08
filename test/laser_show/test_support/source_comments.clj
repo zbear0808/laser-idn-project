@@ -16,7 +16,8 @@
 
 (def roots
   "The paths the rule covers, from the repo's root."
-  ["src" "test" "dev" "build.clj" ".clj-kondo/hooks" ".agents/skills" "test-resources/addons"])
+  ["src" "test" "dev" "build.clj" "scripts" ".clj-kondo/hooks" ".agents/skills" "test-resources/addons"
+   "test-resources/callgraph-fixture"])
 
 (def exempt
   "Files the rule leaves alone: the IDN reference test's contents come from
@@ -143,7 +144,7 @@
           end (if (= \newline (.charAt s (dec (long to)))) (dec (long to)) to)]
       [ws-start end])))
 
-(defn- docstring-cut [^String s starts doc-loc]
+(defn- docstring-cut [starts doc-loc]
   (let [[from to] (span starts doc-loc)
         next-start (some->> (z/right* doc-loc)
                             (iterate z/right*)
@@ -274,7 +275,7 @@
         docs (keep private-docstring-loc tops)
         meta-docs (mapcat private-meta-doc-entries tops)]
     (collapse-blank-lines
-     (apply-cuts first-pass (merge-cuts (concat (map #(docstring-cut first-pass starts2 %) docs)
+     (apply-cuts first-pass (merge-cuts (concat (map #(docstring-cut starts2 %) docs)
                                                 (map #(meta-doc-cut starts2 %) meta-docs)))))))
 
 (defn- row-of [loc] (first (z/position loc)))
@@ -294,7 +295,7 @@
      (for [loc tops {:keys [value]} (private-meta-doc-entries loc)]
        {:kind :private-docstring :line (row-of value) :text (str (n/sexpr (z/node value)))})
      (when-not keep-blocks?
-       (for [loc tops :when (comment-block? loc)]
+       (for [loc all :when (comment-block? loc)]
          {:kind :comment-block :line (row-of loc) :text (first (str/split-lines (n/string (z/node loc))))}))
      (for [loc all
            :when (string-node? (z/node loc))

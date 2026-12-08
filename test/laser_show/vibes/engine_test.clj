@@ -7,7 +7,8 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
@@ -16,10 +17,7 @@
 
 (defn- starter
   []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)
+  (-> (vibe-starter/state)
       (assoc-in [:chains :cue-chains [0 1]] shape)
       (assoc-in [:chains :cue-chains [1 1]] shape)
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})
@@ -112,6 +110,18 @@
     (is (= (rt s1 :voices :hit) (rt state :voices :hit)) "HIT untouched")
     (is (= (intent s1 (rt s1 :voices :hit :cell)) (intent state (rt s1 :voices :hit :cell))))
     (is (nil? dispatch) "only HIT taps the tempo")))
+
+(deftest role-without-beats-test
+  (let [old (update-in (starter) [:config :vibes :library :vibe-1] #(-> %
+                                                                         (update :hit dissoc :mode :beats)
+                                                                         (update :accent dissoc :mode :beats)))
+        opened (persistent/apply-loaded-project (domains/build-initial-state) (persistent/project-files old) "old.zip")
+        hit (press opened :hit 1000)
+        accent (press hit :accent 1520)]
+    (is (= {:run (rt hit :voices :hit :run) :decay-beats 1.0 :hold? true} (intent hit (rt hit :voices :hit :cell)))
+        "HIT without a mode or a length decays over 1 beat, as a new vibe's")
+    (is (= {:run (rt accent :voices :accent :run) :decay-beats 2.0 :hold? true} (intent accent [4 0]))
+        "ACCENT over 2, as a new vibe's")))
 
 (defn- sustained-hit
   []

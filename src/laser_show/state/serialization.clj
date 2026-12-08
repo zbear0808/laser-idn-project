@@ -1,22 +1,14 @@
 (ns laser-show.state.serialization
-  "Centralized EDN serialization/deserialization utilities.
-   
-   Provides consistent, reusable serialization logic for:
-   - Drag & Drop data transfer
-   - System clipboard operations
-   - File-based persistence
-   - Network data exchange (future)
-   
-   This namespace consolidates duplicated serialization code from:
-   - laser-show.ui.drag-drop
-   - laser-show.state.clipboard
-   - laser-show.state.persistent"
+  "EDN text and the project zip: serialize (the clipboard, the rig and
+   recent files), deserialize (the clipboard), save-to-zip!, load-from-zip
+   and read-edn-member (projects)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
-            [clojure.tools.logging :as log])
-  (:import [java.util.zip ZipOutputStream ZipInputStream ZipEntry ZipFile CRC32]
-           [java.io ByteArrayOutputStream PushbackReader StringReader]
+            [clojure.tools.logging :as log]
+            [laser-show.common.util :as u])
+  (:import [java.util.zip ZipOutputStream ZipEntry ZipFile CRC32]
+           [java.io PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 
@@ -24,240 +16,55 @@
   "Serialize Clojure data to EDN string.
    
    Options:
-   - :pretty? - Pretty print with newlines (default false)
+   - :pretty? - Pretty print with newlines
    
    Returns: EDN string
    
    Example:
    (serialize {:type :cue :data {:name \"test\"}})
    => \"{:type :cue, :data {:name \\\"test\\\"}}\""
-  [data & {:keys [pretty?] :or {pretty? false}}]
+  [data & {:keys [pretty?]}]
   (if pretty?
     (with-out-str (pprint/pprint data))
     (pr-str data)))
 
 (defn deserialize
-  "Deserialize EDN string to Clojure data.
-   
-   Options:
-   - :on-error - Error handler fn: (on-error exception) -> value
-                 Default returns nil and prints error
-   - :default - Default value to return on error (overrides :on-error)
-   - :silent? - Don't print errors (default false)
-   
-   Returns: Deserialized data or error value
-   
+  "The first EDN form in edn-str, ::eof when there is none. Throws on text
+   that isn't EDN.
+
    Example:
    (deserialize \"{:type :cue}\")
-   => {:type :cue}
-   
-   (deserialize \"invalid\" :default {})
-   => {}"
-  [edn-str & {:keys [on-error default silent?]}]
-  (try
-    (edn/read-string {:eof ::eof} edn-str)
-    (catch Exception e
-      (cond
-        default default
-        on-error (on-error e)
-        :else (do
-                (when-not silent?
-                  (log/error "Deserialization error:" (.getMessage e))
-                  (log/debug "Input string (first 100 chars):" (subs (str edn-str) 0 (min 100 (count (str edn-str))))))
-                nil)))))
-
-(defn deserialize-with-schema
-  "Deserialize and validate against a schema predicate.
-   
-   Options:
-   - :schema-fn - Predicate function: (schema-fn data) -> boolean
-                  Required if you want validation
-   - :on-error - Error handler for deserialization errors
-   - :on-invalid - Handler for schema validation failures
-                   Default returns nil and prints error
-   - :default - Default value to return on error or invalid data
-   
-   Returns: Validated data or nil/default
-   
-   Example:
-   (deserialize-with-schema \"{:type :cue}\"
-     :schema-fn (fn [data] (and (map? data) (contains? data :type))))
    => {:type :cue}"
-  [edn-str & {:keys [schema-fn on-error on-invalid default]}]
-  (let [data (deserialize edn-str :on-error on-error :default default)]
-    (cond
-      (not (and data schema-fn)) data
-      (schema-fn data) data
-      default default
-      on-invalid (on-invalid data)
-      :else (do
-              (log/warn "Schema validation failed for data:" data)
-              nil))))
-
-(defn with-type-check
-  "Create a schema validator that checks for a specific :type field.
-   
-   Returns a predicate function suitable for :schema-fn option.
-   
-   Example:
-   (deserialize-with-schema str :schema-fn (with-type-check :cue))"
-  [expected-type]
-  (fn [data]
-    (and (map? data)
-         (= (:type data) expected-type))))
-
-(defn with-required-keys
-  "Create a schema validator that checks for required keys.
-   
-   Returns a predicate function suitable for :schema-fn option.
-   
-   Example:
-   (deserialize-with-schema str :schema-fn (with-required-keys #{:type :data}))"
-  [required-keys]
-  (fn [data]
-    (and (map? data)
-         (every? #(contains? data %) required-keys))))
-
-(defn- ensure-parent-dirs!
-  [filepath]
-  (when-let [parent (.getParentFile (io/file filepath))]
-    (when-not (.exists parent)
-      (.mkdirs parent))))
-
-(defn save-to-file!
-  "Serialize data and save to file.
-   
-   Options:
-   - :pretty? - Pretty print (default true for files)
-   - :create-dirs? - Create parent directories (default true)
-   - :on-error - Error handler: (on-error exception) -> value
-   
-   Returns: true on success, false on failure
-   
-   Example:
-   (save-to-file! \"config/settings.edn\" {:grid {:cols 8}})"
-  [filepath data & {:keys [pretty? create-dirs? on-error]
-                    :or {pretty? true create-dirs? true}}]
-  (try
-    (when create-dirs?
-      (ensure-parent-dirs! filepath))
-    (let [edn-str (serialize data :pretty? pretty?)]
-      (spit filepath edn-str))
-    true
-    (catch Exception e
-      (if on-error
-        (on-error e)
-        (do
-          (log/error "Error saving to file" filepath ":" (.getMessage e))
-          false)))))
-
-(defn load-from-file
-  "Load and deserialize data from file.
-   
-   Options:
-   - :if-not-found - Value to return if file doesn't exist (default nil)
-   - :on-error - Error handler for read/parse errors
-   - :schema-fn - Optional validation predicate
-   - :default - Default value on any error
-   
-   Returns: Deserialized data or default value
-   
-   Example:
-   (load-from-file \"config/settings.edn\" :if-not-found {})"
-  [filepath & {:keys [if-not-found on-error schema-fn default]
-               :or {if-not-found nil}}]
-  (let [file (io/file filepath)]
-    (if-not (.exists file)
-      if-not-found
-      (try
-        (let [content (slurp file)
-              data (deserialize content :on-error on-error :default default)]
-          (cond
-            (not schema-fn) data
-            (schema-fn data) data
-            :else (or default if-not-found)))
-        (catch Exception e
-          (cond
-            on-error (on-error e)
-            :else (do
-                    (log/error "Error loading file" filepath ":" (.getMessage e))
-                    (or default if-not-found))))))))
-
-(defn serialize-for-clipboard
-  "Serialize data for clipboard transfer.
-   Uses pretty-printed format so users can see full EDN in clipboard.
-   
-   Example:
-   (serialize-for-clipboard {:type :cell-assignment :preset-id :circle})"
-  [data]
-  (serialize data :pretty? true))
-
-(defn deserialize-from-clipboard
-  "Deserialize clipboard data with optional validation.
-   
-   Options:
-   - :schema-fn - Validation predicate
-   - :required-keys - Set of required keys that must be present
-   - :on-error - Error handler
-   - :on-invalid - Handler for schema validation failures
-   - :default - Default value on error
-   
-   Returns: Validated data or nil
-   
-   Example:
-   (deserialize-from-clipboard str :required-keys #{:type})"
-  [edn-str & {:keys [schema-fn required-keys on-error on-invalid default]}]
-  (let [validator (cond
-                    schema-fn schema-fn
-                    required-keys (with-required-keys required-keys)
-                    :else nil)]
-    (if validator
-      (deserialize-with-schema edn-str
-                               :schema-fn validator
-                               :on-error on-error
-                               :on-invalid on-invalid
-                               :default default)
-      (deserialize edn-str :on-error on-error :default default))))
+  [edn-str]
+  (edn/read-string {:eof ::eof} edn-str))
 
 (defn save-to-zip!
-  "Save multiple files to a zip archive.
+  "Save multiple files to a zip archive, in a folder that exists.
    
    Parameters:
    - zip-path: Path to the zip file to create
-   - files: Map of {filename data} where data will be serialized to EDN
+   - files: Map of {filename data}, each data written as pretty-printed EDN
    
-   Options:
-   - :pretty? - Pretty print EDN (default true)
-   - :create-dirs? - Create parent directories (default true)
-   - :on-error - Error handler: (on-error exception) -> value
-   
-   Returns: true on success, false on failure
+   Returns: true on success, false on failure (logged)
    
    Example:
    (save-to-zip! \"project.zip\"
                  {\"metadata.edn\" {:config {...}}
                   \"hardware.edn\" {:projectors {...}}})"
-  [zip-path files & {:keys [pretty? create-dirs? on-error]
-                     :or {pretty? true create-dirs? true}}]
+  [zip-path files]
   (try
-    (when create-dirs?
-      (ensure-parent-dirs! zip-path))
-    
     (with-open [file-out (io/output-stream zip-path)
                 zip-out (ZipOutputStream. file-out)]
       (doseq [[filename data] files]
         (let [entry (ZipEntry. filename)
-              edn-str (serialize data :pretty? pretty?)]
+              edn-str (serialize data :pretty? true)]
           (.putNextEntry zip-out entry)
           (.write zip-out (.getBytes edn-str "UTF-8"))
           (.closeEntry zip-out))))
     true
     (catch Exception e
-      (if on-error
-        (on-error e)
-        (do
-          (log/error "Error saving to zip" zip-path ":" (.getMessage e))
-          false)))))
+      (log/error "Error saving to zip" zip-path ":" (.getMessage e))
+      false)))
 
 (defn- utf-8-text
   ^String [^bytes bytes]
@@ -303,9 +110,6 @@
 
       :else bytes)))
 
-(defn- cause-text [^Throwable t]
-  (or (ex-message t) (.getName (class t))))
-
 (defn- load-strict
   [zip-path filenames]
   (try
@@ -324,68 +128,30 @@
                          [entry-name (read-edn-member entry-name (entry-bytes zip e))]
                          (catch Exception t
                            (throw (ex-info (if (= entry-name (:entry (ex-data t)))
-                                             (cause-text t)
-                                             (str entry-name ": " (cause-text t)))
+                                             (u/error-text t)
+                                             (str entry-name ": " (u/error-text t)))
                                            {:entry entry-name}
                                            t)))))))
               entries)))
     (catch Exception t
-      (throw (ex-info (cause-text t)
+      (throw (ex-info (u/error-text t)
                       (merge (select-keys (ex-data t) [:entry]) {:zip-path (str zip-path)})
                       t)))))
 
 (defn load-from-zip
-  "Load files from a zip archive and deserialize EDN content.
-   
-   Parameters:
-   - zip-path: Path to the zip file to read
-   
-   Options:
-   - :if-not-found - Value to return if file doesn't exist (default nil)
-   - :on-error - Error handler for read/parse errors (not with :strict?)
-   - :filenames - Optional set of filenames to load (loads all if not specified)
-   - :strict? - Read a project file (state.persistent/read-project): the zip
-     by its central directory, and each member named in :filenames read to
-     its end, with the size and CRC-32 the zip records, as exactly one EDN
-     form (read-edn-member). A member that isn't, a name the zip holds twice,
-     or a file that isn't a whole zip throws ex-info: its :zip-path, and its
-     :entry when one member is the reason. Never a partial map, and nothing
-     in place of a member that can't be read. Other members (folders, a
-     thumbnail) aren't read at all.
-   
-   Returns: Map of {filename data} or default value
-   
+  "Read a project zip (state.persistent/read-project): the zip by its
+   central directory, and each member named in :filenames (every member
+   when it is nil) read to its end, with the size and CRC-32 the zip
+   records, as exactly one EDN form (read-edn-member). A member that isn't,
+   a name the zip holds twice, or a file that isn't a whole zip throws
+   ex-info: its :zip-path, and its :entry when one member is the reason.
+   Never a partial map, and nothing in place of a member that can't be
+   read. Other members (folders, a thumbnail) aren't read at all.
+
+   Returns: Map of {filename data}
+
    Example:
    (load-from-zip \"project.zip\")
    => {\"metadata.edn\" {:config {...}}, \"hardware.edn\" {:projectors {...}}}"
-  [zip-path & {:keys [if-not-found on-error filenames strict?]
-               :or {if-not-found nil}}]
-  (let [file (io/file zip-path)]
-    (cond
-      (not (.exists file))
-      if-not-found
-
-      strict?
-      (load-strict zip-path filenames)
-
-      :else
-      (try
-        (with-open [file-in (io/input-stream zip-path)
-                    zip-in (ZipInputStream. file-in)]
-          (loop [result {}]
-            (if-let [entry (.getNextEntry zip-in)]
-              (let [filename (.getName entry)]
-                (if (or (nil? filenames) (contains? filenames filename))
-                  (let [baos (ByteArrayOutputStream.)]
-                    (io/copy zip-in baos)
-                    (let [content (.toString baos "UTF-8")
-                          data (deserialize content :on-error on-error)]
-                      (recur (assoc result filename data))))
-                  (recur result)))
-              result)))
-        (catch Exception e
-          (cond
-            on-error (on-error e)
-            :else (do
-                    (log/error "Error loading from zip" zip-path ":" (.getMessage e))
-                    if-not-found)))))))
+  [zip-path & {:keys [filenames]}]
+  (load-strict zip-path filenames))

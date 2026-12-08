@@ -31,7 +31,8 @@
      timeline;
    - at every tick, every run playing but the foreign show's moves on: a
      malformed show stops only itself; and no follower is chased while its
-     timecode start or its anchor is text;
+     timecode start is text (an anchor that is text reads as none,
+     timeline.model/anchor-ms);
    - every effect an event returns is one events/effects registers (run).
    A failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
@@ -231,9 +232,7 @@
   [state runtime]
   (for [k (keys (:chase runtime))
         :let [show (shows/cue-at state k)
-              text (cond
-                     (and (playback/chases-mtc? show) (string? (:timeline/tc-start show))) "timecode start"
-                     (and (playback/chases-djlink? show) (string? (:show/anchor-ms show))) "anchor")]
+              text (when (and (playback/chases-mtc? show) (string? (:timeline/tc-start show))) "timecode start")]
         :when text]
     (str k " is chased, its " text " text")))
 
@@ -296,12 +295,11 @@
       (< r100 25) {:kind :malform :what (one-of rng [:tempo :loop-start :tc-start :anchor])}
       (< r100 35) (event {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})
       (< r100 55) (let [id (show)]
-                    (event (case (.nextInt rng 6)
+                    (event (case (.nextInt rng 5)
                              0 {:event/type :timeline/play :show-id id}
                              1 {:event/type :timeline/play :show-id id :from (* 0.5 (.nextInt rng 80))}
-                             2 {:event/type :timeline/pause :show-id id}
-                             3 {:event/type :timeline/toggle-play :show-id id}
-                             4 {:event/type :timeline/stop :show-id id}
+                             2 {:event/type :timeline/toggle-play :show-id id}
+                             3 {:event/type :timeline/stop :show-id id}
                              {:event/type :timeline/seek :show-id id :beat (- (* 0.5 (.nextInt rng 80)) 1.0)})))
       (< r100 65) (event {:event/type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-cell :grid/release-cell])
                           :col c :row r})
@@ -416,7 +414,7 @@
         s (reduce (fn [s [e t]] (run s e t))
                   (world-state)
                   [[{:event/type :timeline/play :show-id short-show} 1000]
-                   [{:event/type :timeline/pause :show-id short-show} 1001]
+                   [{:event/type :timeline/toggle-play :show-id short-show} 1001]
                    [{:event/type :timeline/seek :show-id short-show :beat 3.0} 1002]])
         rt (reduce #(:runtime (show-time/step %1 s nil %2)) show-time/initial-runtime [1003.0 1020.0])]
     (is (every? #(<= 0.0 (double %) 2.0) (keep (show-time/positions rt) [k]))

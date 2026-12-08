@@ -81,7 +81,7 @@ There are no new namespaces. The new functions sit next to the ones they extend.
   - NEW op `:add-automation` and NEW op `:set-automation-points` (§6, §7.4), both in `op-types` (`:1446`) and `op-label`.
   - `with-partners` (`:833`) gains NEW `curve-key`: a `:param` curve joins the top-level clip whose effects (at any depth, `chains/flatten-chain`) hold its `:effect`.
   - `move-clips` moves such a curve in time only: it keeps its own track on a `:to-track` move.
-  - `quantize-items` (`:946`) moves it by its clip's delta. It is still never quantized on its own (`:905`).
+  - the `:quantize` op (the private `quantize-clips`, which runs `quantize-item` on each clip; `quantize-items` was deleted in consolidation D1) moves it by its clip's delta. It is still never quantized on its own (`:905`).
   - `:remove-effect` (`:1399`) also removes the `:param` curves naming that effect.
 - **`laser-show.timeline.layout`** (existing): NEW `automation-point-at [view row item x y]` returns the index of the point within 5 px, or nil. `hit-test` (`:474`) reports `{:type :clip … :point i}` on a selected automation item.
 - **`laser-show.views.components.visual-editors.timeline.gesture`** (existing): NEW gesture kinds `:point` (press on a point) and `:add-point` (press on a selected curve's body, away from points), described in §7.5.

@@ -32,7 +32,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 **Dead code, with no caller in `src/` or `dev/`.**
 - **04 #16's ranges, confirmed:** `send-ping` and the `send-rt-*` helpers (`:110-126`, `:154-221`); the global counter, the DAC registry and its per-DAC counters (`:227-310`); `reset-sequence-counter!` (`:338-341`); ping and the DAC sends (`:520-624`); `discover-and-register!` and `get-available-dacs` (`:668-710`); `discover-and-register-with-services!` and a `-main` that only prints (`:808-897`).
-- **Also dead, and not in 04 #16:** `LINK_TIMEOUT_MS` (`:13`); five service-type constants, `service-type-names` and `service-type-name` (`:493-496`, `:498`, `:501-514`); and three arities: `create-udp-socket [port]` (`:69-70`), `send-packet`'s `log-fn` (`:83-86`) and `receive-packet`'s 5 s default (`:90-91`).
+- **Also dead, and not in 04 #16:** ~~`LINK_TIMEOUT_MS` (`:13`); five service-type constants~~ (deleted by consolidation D1, `ccb66525`); `service-type-names` and `service-type-name` (`:493-496`, `:498`, `:501-514`); and three arities: `create-udp-socket [port]` (`:69-70`), `send-packet`'s `log-fn` (`:83-86`) and `receive-packet`'s 5 s default (`:90-91`).
 - **Who uses it:** only tests (`hello_test.clj:196`, `:206-210`, `:233-323`; `test/integration/idn_hello_test.clj:12-34`).
 - **Why nobody noticed:** clojure-lsp's `:clojure-lsp/unused-public-var` skips `laser-show.idn.hello` entirely (`.clj-kondo/config.edn:15-16`).
 
@@ -61,7 +61,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 **The driver's debug log (B7, 04 #17).**
 - `stream-log-counter` (`idn/driver.clj:198`) is one atom shared by every session. It is bumped once a frame, whether logging is on or off (`:218`).
-- Its guard `(= service-id (or service-id 0))` (`:228`) is always true, because `open` sets `:service-id (or service-id 0)` (`:70`).
+- Its guard `(= service-id (or service-id 0))` (`:228`) is always true, because `open` sets `:service-id (or service-id 0)` (`:70`). Since repo-deslop (2026-12-07) `open` reads it bare: both config builders set it (`output/driver.clj` `idn-config` through `rig/output-number`, `streaming-engine/create-engine`'s `:or`), so the guard is still always true.
 
 **Fragmentation (04 #17).**
 - `MAX_FRAGMENTS_PER_FRAME` (`idn/fragmentation.clj:41-43`) caps only `fragment-count` (`:120`). The split (`:122-156`) and `frame->fragmented-packets` (`:286-346`) never apply it.
@@ -77,6 +77,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 **Discovery (04 #8).**
 - `discover-devices` ignores `timeout-ms`. Each receive waits 1 s, and every reply is kept, duplicates included (`hello.clj:638-664`).
+- Re-read 2026-12-07 at `repo-deslop/integration` `6e5f5a31` (lane output): the 2-arity `discover-devices` (`hello.clj:526-555`) never reads `timeout-ms`; its loop's `receive-packet socket 1024 1000` (`:534`) ends the scan the first time 1 s passes with no reply. So a scan lasts 1 s after the last reply, whatever `timeout-ms` discovery passes (`output/discovery.clj` `idn-devices`): a DAC slower than 1 s to answer is never found, and a longer timeout changes nothing. kondo's `:unused-binding` (repo-deslop D1) is on at warning, with `laser-show.idn.hello` exempt in `.clj-kondo/config.edn` `:config-in-ns` for this binding and `-main`'s `args` (`:747`): the fix belongs here, and removes that exemption.
 - Then each unit's service map is asked for in turn, each on its own socket, with up to 1 s for each (`:731-767`, `:799-806`).
 - IDN scans only the selected address (`output/discovery.clj:67`, `:80`), not `:broadcast-addresses` (`:186`).
 - The scan drops a late discoverer whole (`:156-165`).
