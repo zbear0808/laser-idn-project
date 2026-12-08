@@ -1,13 +1,13 @@
 (ns laser-show.state.serialization
   "EDN text and the project zip: serialize (the clipboard, the rig and
-   recent files), deserialize (the clipboard), save-to-zip!, load-from-zip
-   and read-edn-member (projects)."
+   recent files), deserialize (the clipboard), save-to-zip!, load-from-zip,
+   member-bytes and read-edn-member (projects)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u])
-  (:import [java.util.zip ZipOutputStream ZipEntry ZipFile CRC32]
+  (:import [java.util.zip CRC32 Deflater ZipEntry ZipFile ZipOutputStream]
            [java.io PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
@@ -44,23 +44,30 @@
    Parameters:
    - zip-path: Path to the zip file to create
    - files: Map of {filename data}, each data written as pretty-printed EDN
+   - binaries: Map of {filename bytes}, each written as it is
    
    Returns: true on success, false on failure (logged)
    
    Example:
    (save-to-zip! \"project.zip\"
                  {\"metadata.edn\" {:config {...}}
-                  \"hardware.edn\" {:projectors {...}}})"
-  [zip-path files]
+                  \"hardware.edn\" {:projectors {...}}}
+                 {})"
+  [zip-path files binaries]
   (try
     (with-open [file-out (io/output-stream zip-path)
                 zip-out (ZipOutputStream. file-out)]
       (doseq [[filename data] files]
-        (let [entry (ZipEntry. filename)
+        (let [entry (ZipEntry. ^String filename)
               edn-str (serialize data :pretty? true)]
           (.putNextEntry zip-out entry)
           (.write zip-out (.getBytes edn-str "UTF-8"))
-          (.closeEntry zip-out))))
+          (.closeEntry zip-out)))
+      (.setLevel zip-out Deflater/BEST_SPEED)
+      (doseq [[filename ^bytes data] binaries]
+        (.putNextEntry zip-out (ZipEntry. ^String filename))
+        (.write zip-out data)
+        (.closeEntry zip-out)))
     true
     (catch Exception e
       (log/error "Error saving to zip" zip-path ":" (.getMessage e))
@@ -137,6 +144,22 @@
       (throw (ex-info (u/error-text t)
                       (merge (select-keys (ex-data t) [:entry]) {:zip-path (str zip-path)})
                       t)))))
+
+(defn member-bytes
+  "{name bytes} of the members of the zip at zip-path named in names, each
+   read to its end with the size and CRC-32 the zip records. A name the zip
+   doesn't hold is left out. Throws ex-info naming the :entry when a member
+   can't be read whole."
+  [zip-path names]
+  (with-open [zip (ZipFile. (io/file zip-path))]
+    (into {}
+          (keep (fn [entry-name]
+                  (when-let [e (.getEntry zip ^String entry-name)]
+                    (try
+                      [entry-name (entry-bytes zip e)]
+                      (catch Exception t
+                        (throw (ex-info (str entry-name ": " (u/error-text t)) {:entry entry-name} t)))))))
+          names)))
 
 (defn load-from-zip
   "Read a project zip (state.persistent/read-project): the zip by its

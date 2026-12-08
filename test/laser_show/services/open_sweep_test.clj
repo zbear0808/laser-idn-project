@@ -9,7 +9,8 @@
    show (press, FX, BLACKOUT and automation items), the recorded-show
    fixture's (takes and their spans, lane items, main-lane copies, offsets),
    a show following timecode and one following a CDJ, all chasing, a cue
-   with a zone pattern and an effect cell with a Map cycle, on a 3-laser
+   with a zone pattern, a cue and a show clip playing an ILDA file, and an
+   effect cell with a Map cycle, on a 3-laser
    rig: a saved field the fixture doesn't hold isn't swept. A zone pattern
    or Map cycle that fails is skipped, which costs only its cue, but a bad
    rate, offset, width or seed is read as its default, so the sweep fails
@@ -19,6 +20,8 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app]
             [laser-show.backend.output-errors :as output-errors]
@@ -62,6 +65,18 @@
                     :timeline/start 0.0 :timeline/duration 8.0}]}
           extra)))
 
+(def ^:private sweep-ilda-file
+  (delay
+    (let [data (java.nio.file.Files/readAllBytes (.toPath (java.io.File. "test-resources/ilda-files/laser-dac-test.ild")))
+          sha (ilda-store/sha-256 data)
+          index (ilda/index data)]
+      (ilda-store/put! sha "laser-dac-test.ild" data index)
+      {:sha sha :name "laser-dac-test.ild" :frames (count (:frames index))})))
+
+(defn- sweep-ilda-item [timing]
+  (assoc (cue-chains/create-preset-instance :ilda {:params {:file @sweep-ilda-file :timing timing}})
+         :id (if (= :beats timing) #uuid "5a5a5a5a-0000-0000-0000-0000000001da" #uuid "5a5a5a5a-0000-0000-0000-0000000000da")))
+
 (defn- base-state []
   (let [rig (rigs/rig-state 3 :groups {1 [:graphics] 3 [:crowd]})
         st (-> (domains/build-initial-state)
@@ -80,6 +95,7 @@
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)]})
+               (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/cycle-instance) :id map-cycle-id)]})
                (assoc-in [:chains :shows]
@@ -88,7 +104,9 @@
                                  mtc-show (timeline {:name "TC" :timeline/chase :mtc :timeline/tc-start 3600.0 :timeline/tc-fps 25
                                                      :timeline/tempo-bpm 120.0 :timeline/length 16.0})
                                  cdj-show (timeline {:name "Strobe" :timeline/chase :djlink :timeline/tempo-bpm 128.0
-                                                     :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})}
+                                                     :show/anchor-ms 120 :show/track strobe :timeline/length 64.0
+                                                     :items [(assoc (sweep-ilda-item :beats) :track-id :t
+                                                                    :timeline/start 0.0 :timeline/duration 8.0)]})}
                                 (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
                                              model/normalize-timeline-cue)))
                (assoc-in [:backend :djlink :session] session))
@@ -157,7 +175,9 @@
                      ":zone-patterns :i :params :rate" ":zone-patterns :i :params :offset"
                      ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
                      ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
-                     ":keyframe-modulator :period"])
+                     ":keyframe-modulator :period"
+                     ":cue-chains :cell :items [:preset false] :params :fps"
+                     "[:preset false] :params :beats" "[:preset false] :params :file :frames"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
@@ -166,7 +186,14 @@
                                                            [:timing :bpm] b)))]
                           :when r]
                       [b r]))
-            "a bad BPM in app state, past the one Open reads (persistent/opened-bpm)"))
+            "a bad BPM in app state, past the one Open reads (persistent/opened-bpm)")
+        (is (empty? (for [b [nil "GHOST.ild" 7 {:sha 7} {:sha "not-a-file"} {:sha nil :name 3}]
+                          :let [r (trouble (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [2 2] :items 0 :params :file] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "an ILDA clip's file made bad costs only its own cue"))
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))
