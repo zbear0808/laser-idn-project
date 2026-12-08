@@ -8,6 +8,8 @@
      (state.rig-file, state.rig-store), the zip keeping a copy of it
    - Loading persistent state from disk on app startup
    - Saving persistent state to disk on user request
+   - The ILDA files a show's clips play: each one's bytes in the zip as
+     ilda/<sha-256>.ild, beside the three EDN members (referenced-ilda)
    
    The state.core namespace is agnostic about persistence - it just holds state.
    This namespace decides what gets saved and loaded."
@@ -15,6 +17,8 @@
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -415,17 +419,53 @@
                            (replace-document state initial {} #{:rig})
                            machine-config-keys))))
 
+(defn ilda-member
+  "The zip member that holds the ILDA file whose SHA-256 is sha."
+  [sha]
+  (str "ilda/" sha ".ild"))
+
+(defn referenced-ilda
+  "{sha name} of every ILDA file data names: the :file ({:sha :name}) of
+   each :ilda preset anywhere in it, a project-files map, a state or a
+   show."
+  [data]
+  (into {}
+        (comp (filter #(and (map? %) (= :ilda (:preset-id %))))
+              (keep (fn [item]
+                      (let [{:keys [sha] file-name :name} (get-in item [:params :file])]
+                        (when (string? sha) [sha (str file-name)])))))
+        (tree-seq coll? seq data)))
+
+(defn- read-ilda-members
+  [zip-path refs]
+  (let [found (ser/member-bytes zip-path (map ilda-member (keys refs)))]
+    (into {}
+          (map (fn [[sha file-name]]
+                 (let [^bytes data (get found (ilda-member sha))]
+                   (when-not data
+                     (throw (ex-info (str "the ILDA file " file-name " isn't in it") {:entry (ilda-member sha)})))
+                   (when-not (= sha (ilda-store/sha-256 data))
+                     (throw (ex-info (str "the ILDA file " file-name " isn't the one its show names") {:entry (ilda-member sha)})))
+                   [sha {:name file-name :bytes data :index (ilda/index data)}])))
+          refs)))
+
 (defn read-project
   "Read a project zip: the {filename data} of its members (zip-filenames),
    each read strictly (ser/load-from-zip) and then
-   checked (checked-project-files). nil when the file is missing, can't be
-   read, or holds no show this build can open; the reason is logged, once."
+   checked (checked-project-files). Every ILDA file its clips name
+   (referenced-ilda) must be in it, whole and with the hash it is named
+   by; each is put in the ILDA store (animation.ilda-store), so the show's
+   clips play once it's open. nil when the file is missing, can't be read,
+   or holds no show this build can open; the reason is logged, once."
   [zip-path]
   (try
     (if-not (.exists (java.io.File. ^String zip-path))
       (do (log/warn "Project file does not exist:" zip-path)
           nil)
-      (checked-project-files (ser/load-from-zip zip-path :filenames member-names)))
+      (let [files (checked-project-files (ser/load-from-zip zip-path :filenames member-names))]
+        (doseq [[sha {file-name :name data :bytes index :index}] (read-ilda-members zip-path (referenced-ilda files))]
+          (ilda-store/put! sha file-name data index))
+        files))
     (catch Exception e
       (log/error "Could not read project" zip-path "-" (ex-message e))
       nil)))
@@ -443,11 +483,13 @@
   "Write a project-files map (see project-files) to zip-path, without ever
    leaving zip-path half written or unreadable:
    1. its folder is made when it isn't there, and the zip is written to a
-      new file beside it (staging-file), every value printed in full;
+      new file beside it (staging-file), every value printed in full, with
+      the bytes of each ILDA file files names (referenced-ilda, from the
+      ILDA store: a file the store doesn't have refuses the save);
    2. that file must read back (read-project, as Open reads it) as files,
-      each of the three members equal to its value here: a value that
-      doesn't print as EDN, a member left out or a writer that wrote
-      something else fails here;
+      each of the three members equal to its value here and each ILDA file
+      with the hash it is named by: a value that doesn't print as EDN, a
+      member left out or a writer that wrote something else fails here;
    3. it is moved onto zip-path in one step (publish-project!).
    Returns true when zip-path holds the new show. false when any step
    failed (logged), with zip-path as it was, or still absent. The staged
@@ -458,22 +500,31 @@
                  (log/error "Not saving" zip-path "-" why)
                  false)]
     (try
-      (if-not (and (map? files) (every? #(contains? files %) member-names))
-        (refuse (str "a save needs all of " (str/join ", " (sort member-names))))
-        (let [target (.toAbsolutePath (.toPath (io/file zip-path)))]
-          (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
-          (vreset! staged (staging-file target))
-          (cond
-            (not (binding [*print-length* nil *print-level* nil *print-meta* false]
-                   (ser/save-to-zip! (str @staged) files)))
-            (refuse "the zip couldn't be written")
+      (let [refs (when (map? files) (referenced-ilda files))
+            binaries (ilda-store/bytes-of (keys refs))
+            missing (sort (keep (fn [[sha file-name]] (when-not (contains? binaries sha) file-name)) refs))]
+        (cond
+          (not (and (map? files) (every? #(contains? files %) member-names)))
+          (refuse (str "a save needs all of " (str/join ", " (sort member-names))))
 
-            (not= files (read-project (str @staged)))
-            (refuse "what was written doesn't read back as the show")
+          (seq missing)
+          (refuse (str "the ILDA files " (str/join ", " missing) " weren't read in this session"))
 
-            :else
-            (do (publish-project! @staged target)
-                true))))
+          :else
+          (let [target (.toAbsolutePath (.toPath (io/file zip-path)))]
+            (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
+            (vreset! staged (staging-file target))
+            (cond
+              (not (binding [*print-length* nil *print-level* nil *print-meta* false]
+                     (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-member))))
+              (refuse "the zip couldn't be written")
+
+              (not= files (read-project (str @staged)))
+              (refuse "what was written doesn't read back as the show")
+
+              :else
+              (do (publish-project! @staged target)
+                  true)))))
       (catch Exception e
         (log/error "Could not save project" zip-path "-" (ex-message e))
         false)

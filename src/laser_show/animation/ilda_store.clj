@@ -11,7 +11,9 @@
    clip decodes a frame once and then reads the same vector every tick.
    Together they stay under decoded-point-budget points: a decode that would
    pass it first clears every other file's frames."
-  (:import [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
+  (:import [java.security MessageDigest]
+           [java.util HexFormat]
+           [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
 
 (set! *warn-on-reflection* true)
 
@@ -22,6 +24,12 @@
   1000000)
 
 (defonce ^:private files (atom {}))
+
+(defn sha-256
+  "The SHA-256 of data as lowercase hex: the name a file has in the store,
+   in a show's :file param and in its zip."
+  [^bytes data]
+  (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") data)))
 
 (defn put!
   "Keep a file's bytes and its index under sha. A sha the store already has
