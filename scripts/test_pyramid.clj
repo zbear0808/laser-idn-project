@@ -6,6 +6,7 @@
     clj -M:test-pyramid impure [--times PATH] [--format text|edn] [--limit 20] [--all]
     clj -M:test-pyramid leads  [--times PATH] [--format text|edn] [--limit 20]
     clj -M:test-pyramid why 'laser-show.backend.output-runtime/engine-status'
+    clj -M:test-pyramid check
 
   A src var is impure when it has a marker (the config's :impure table; a
   use of a def that holds an atom or another :mutable value; that def
@@ -31,6 +32,8 @@
   those tests' seconds: logic that only long tests cover.
 
   why: a var's own markers, or the shortest call path to a var with some.
+
+  check: the config's names that the tree no longer defines.
 
   --times is a TSV (seconds, a tab, ns/test) or a folder of them, such as
   CI's test-times-* artifacts, where a test's time is its slowest; default
@@ -337,6 +340,28 @@
                             target (first (sort-by (juxt dist str) (filter markers (keys dist))))]
                         [:through (cg/path src-adj [id] target) (markers target)]))))
 
+(defn stale-config
+  "The names in model m's config that the tree doesn't define, sorted: a
+  var or namespace counts when its namespace's first segment is one of
+  the tree's (so a library's names are left alone), and a file under
+  :dont-flag :src-files when the graph has no node in it."
+  [m]
+  (let [{:keys [graph config]} m
+        nodes (:nodes graph)
+        nss (set (map (comp str :ns) (vals nodes)))
+        files (set (map :file (vals nodes)))
+        ours? (set (map #(first (str/split % #"\.")) nss))
+        mine? #(ours? (first (str/split (str %) #"\.")))
+        vars (concat (keys (get-in config [:impure :vars])) (keys (get-in config [:machinery :vars]))
+                     (:observers config) (get-in config [:reach-stops :vars])
+                     (keys (get-in config [:dont-flag :src-vars])))
+        namespaces (concat (keys (get-in config [:impure :namespaces])) (keys (get-in config [:machinery :namespaces]))
+                           (get-in config [:reach-stops :namespaces]) (keys (get-in config [:dont-flag :test-namespaces]))
+                           (keys (get-in config [:dont-flag :test-uses])))]
+    (vec (sort (concat (for [v vars :when (and (mine? (namespace v)) (not (nodes v)))] (str v))
+                       (for [n namespaces :when (and (mine? n) (not (nss (str n))))] (str n))
+                       (for [f (keys (get-in config [:dont-flag :src-files])) :when (not (files f))] f))))))
+
 (defn- counts-str [m]
   (str/join " " (for [[k v] m] (str (name k) ":" v))))
 
@@ -418,6 +443,7 @@
       "tests" (out (shown opts (test-rows m)) test-text)
       "impure" (out (shown opts (impure-rows m)) impure-text)
       "leads" (out (shown opts (lead-rows m)) lead-text)
+      "check" (str/join (for [s (stale-config m)] (str s " is in the config but not the tree\n")))
       "why" (let [id (symbol (first (:positional opts)))
                   [how a b] (why m id)
                   site-lines #(str/join (for [s %] (str "  " (:line s) " " (name (:kind s)) " " (:what s) "\n")))]
@@ -427,7 +453,7 @@
                 (str id " is pure, or not a src var\n"))))))
 
 (defn -main
-  "Runs a command: tests, impure, leads or why."
+  "Runs a command: tests, impure, leads, why or check."
   [command & args]
   (print (report "." command (merge defaults (parse-args args))))
   (flush)
