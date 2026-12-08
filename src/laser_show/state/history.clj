@@ -418,11 +418,13 @@
    its membership needs (restore-snapshot), and :effect-owners
    (vibes.refs/fx-owners), who owns the effect cells that are on, which a
    restore gives a cell a move had replaced back to (replaced-effect-cells).
-   Neither the document nor the saved baseline holds them."
+   Neither the document nor the saved baseline holds them. A step given no
+   description is default-description's."
   [{:keys [state description ui-context timestamp]}]
   (let [document-state (extract-document-state state)
         rig-only-group-definitions (rig-only-definitions state)
         effect-owners (refs/fx-owners state)
+        description (or description default-description)
         snapshot-time (or timestamp (System/currentTimeMillis))]
     (cond-> (u/->map& document-state rig-only-group-definitions description ui-context
                       :timestamp snapshot-time)
@@ -581,7 +583,7 @@
   [history-state current-state current-ui-context]
   (when (can-undo? history-state)
     (let [snapshot-to-restore (peek (:undo-stack history-state))
-          undo-description (or (:description snapshot-to-restore) default-description)
+          undo-description (:description snapshot-to-restore)
           redo-snapshot (make-snapshot {:state current-state
                                         :description undo-description
                                         :ui-context current-ui-context})
@@ -602,7 +604,7 @@
   ([history-state current-state current-ui-context max-depth]
    (when (can-redo? history-state)
      (let [snapshot-to-restore (peek (:redo-stack history-state))
-           redo-description (or (:description snapshot-to-restore) default-description)
+           redo-description (:description snapshot-to-restore)
            undo-snapshot (make-snapshot {:state current-state
                                          :description redo-description
                                          :ui-context current-ui-context})

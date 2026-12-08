@@ -86,7 +86,7 @@
   [{:keys [description ui-context state time]}]
   (let [state (settle state)
         snapshot (history/make-snapshot {:state state
-                                         :description (or description history/default-description)
+                                         :description description
                                          :ui-context ui-context
                                          :timestamp time})]
     {:state (update state :history history/push-undo-snapshot snapshot)}))
