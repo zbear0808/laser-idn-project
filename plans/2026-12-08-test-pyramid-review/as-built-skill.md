@@ -115,7 +115,7 @@ Times: master's green run 48007269405 (`test-results/ci-times/`, copied from `..
 ## Against the hand review (`../test-pyramid-review/plans/2026-12-08-test-pyramid-review/01`–`05`, `00-overview.md`)
 
 **Ranked high:**
-- 01 F3 (the show-lock refusal family, ~35 s): 7 of its 12 tests are in `tests`' top 15 (`zone-patterns` :462 #1, :555 #5, :617 #11; `vibes` :507 #4; `zone-groups-tab` :122 #6; `timeline-editor` :971 #15), and `applied-value/native-property` is lead #5 (01: its only direct test covers a spinner).
+- 01 F3 (the show-lock refusal family, ~35 s): 6 of its 12 tests are in `tests`' top 15 (`zone-patterns` :462 #1, :555 #5, :617 #11; `vibes` :507 #4; `zone-groups-tab` :122 #6; `timeline-editor` :971 #15), `rig-strip` :417 #22, and `applied-value/native-property` is lead #5 (01: its only direct test covers a spinner).
 - 01 F2 (`intra-cell-motion-dispatches-nothing-test`) #2; 01 F4 (bad text through fields) `inspector-numbers-apply…` #3, `inactive-modulator-field…` #9, `keyframe-field…` #17.
 - 02 F5 (`busy-open-says-in-use-test`, 7.1 s) #7 in `tests`, and its pure core `busy-message` is lead #2. 02 F3/04 F2 (`sanitize-status`, `cut-status-string`, `plain-edn`, no direct test) are leads #8, #7, #10. 02 F10 `aligning?` is lead #28.
 - 04 F9/02 S3 `should-resend-config?` is `impure` #16; 05 F3 (show time's runtime in a pure dir) `active-runs` #4; 05 F7 (views that dispatch; the MIDI filter bug) `midi-settings-section` #2 and the timeline editor's `toolbar` #12.
