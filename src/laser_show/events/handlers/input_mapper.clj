@@ -39,9 +39,9 @@
   (cond
     (input-events/control-change? event)
     (case source
-      :midi [[:midi (or channel 0) control]]
-      :osc (cond-> [] path (conj [:osc path]) (some? control) (conj [:osc (or channel 0) control]))
-      (cond-> [] path (conj [:input path]) (some? control) (conj [source (or channel 0) control])))
+      :midi [(store/store-key :midi channel control)]
+      :osc (cond-> [] path (conj [:osc path]) (some? control) (conj (store/store-key :osc channel control)))
+      (cond-> [] path (conj [:input path]) (some? control) (conj (store/store-key source channel control))))
 
     (and (#{:note-on :note-off :trigger :trigger-release} type) (= :osc source) path (number? value))
     [[:osc path]]

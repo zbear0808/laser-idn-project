@@ -3,6 +3,12 @@
    Decoupled from the cljfx root UI state atom to eliminate CAS retries,
    GC churn, and UI re-renders on high-frequency controller input.")
 
+(defn store-key
+  "The key a control's continuous value is stored under: [source channel
+   control], a missing channel as 0 (a MIDI channel 0-15)."
+  [source channel control]
+  [source (or channel 0) control])
+
 (defonce ^:private !continuous-values
   (atom {}))
 

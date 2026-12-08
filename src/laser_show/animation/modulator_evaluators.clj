@@ -14,7 +14,8 @@
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.pulses :as pulses]
-   [laser-show.common.util :as u])
+   [laser-show.common.util :as u]
+   [laser-show.input.store :as store])
   (:import
    [clojure.lang IFn$DDLLD]))
 
@@ -154,7 +155,7 @@
   [{:keys [channel cc min max] :or {min 0.0 max 1.0}} {:keys [input-values]}]
   (let [ch (if (number? channel) (clojure.core/max 0 (dec (long channel))) 0)
         cc-num (or cc 0)
-        val (or (get input-values [:midi ch cc-num]) 0.0)
+        val (or (get input-values (store/store-key :midi ch cc-num)) 0.0)
         cc-val (double val)
         range-v (- (double max) (double min))]
     (+ (double min) (* cc-val range-v))))
@@ -163,7 +164,7 @@
   [{:keys [path channel control min max] :or {min 0.0 max 1.0}} {:keys [input-values]}]
   (let [val (or (when path (get input-values [:osc path]))
                 (when (some? control)
-                  (get input-values [:osc (or channel 0) control]))
+                  (get input-values (store/store-key :osc channel control)))
                 0.0)
         osc-val (double val)
         range-v (- (double max) (double min))]
