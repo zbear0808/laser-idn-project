@@ -32,7 +32,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 **Dead code, with no caller in `src/` or `dev/`.**
 - **04 #16's ranges, confirmed:** `send-ping` and the `send-rt-*` helpers (`:110-126`, `:154-221`); the global counter, the DAC registry and its per-DAC counters (`:227-310`); `reset-sequence-counter!` (`:338-341`); ping and the DAC sends (`:520-624`); `discover-and-register!` and `get-available-dacs` (`:668-710`); `discover-and-register-with-services!` and a `-main` that only prints (`:808-897`).
-- **Also dead, and not in 04 #16:** `LINK_TIMEOUT_MS` (`:13`); five service-type constants, `service-type-names` and `service-type-name` (`:493-496`, `:498`, `:501-514`); and three arities: `create-udp-socket [port]` (`:69-70`), `send-packet`'s `log-fn` (`:83-86`) and `receive-packet`'s 5 s default (`:90-91`).
+- **Also dead, and not in 04 #16:** ~~`LINK_TIMEOUT_MS` (`:13`); five service-type constants~~ (deleted by consolidation D1, `ccb66525`); `service-type-names` and `service-type-name` (`:493-496`, `:498`, `:501-514`); and three arities: `create-udp-socket [port]` (`:69-70`), `send-packet`'s `log-fn` (`:83-86`) and `receive-packet`'s 5 s default (`:90-91`).
 - **Who uses it:** only tests (`hello_test.clj:196`, `:206-210`, `:233-323`; `test/integration/idn_hello_test.clj:12-34`).
 - **Why nobody noticed:** clojure-lsp's `:clojure-lsp/unused-public-var` skips `laser-show.idn.hello` entirely (`.clj-kondo/config.edn:15-16`).
 

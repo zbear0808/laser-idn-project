@@ -5,7 +5,7 @@
     clj -M:callgraph graph [--out target/callgraph] [--dot]
     clj -M:callgraph dead
     clj -M:callgraph why 'laser-show.animation.colors/oklab->rgb'
-    clj -M:callgraph callers 'laser-show.input.router/register-handler!' [--depth 1] [--dot]
+    clj -M:callgraph callers 'laser-show.input.router/register-global-handler!' [--depth 1] [--dot]
     clj -M:callgraph callees 'laser-show.app/start!' [--depth 2] [--dot]
     clj -M:callgraph ns-single
 

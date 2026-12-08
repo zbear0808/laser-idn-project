@@ -7,6 +7,8 @@ Paths are under `src/laser_show/` unless they start with `test/`, `.clj-kondo/` 
 
 ## Start here
 
+- **Router deletions done by consolidation D1** (`consolidation/del-input`, `510af989`, 2026-12-08). The router is now `dispatch!`, the global handlers, `unregister-handler!`, `clear-handlers!` and the learn slot. Its pattern map, `on-*` helpers, `dispatch-many!`, event log, enable/disable, `list-handlers` and `handler-count` are gone, as are `scale-value`, `unscale-value` and `normalized-to-midi` (★2). The owner reversed this plan's keep of the log, switches and `list-handlers` (consolidation Q5 ★). P3's router and input-events steps are built. Re-read the rest of P3 at HEAD before building it.
+
 - **What.** The input mapper is the router's listener that writes the input store and queues trigger events. It lives under `events/handlers/` with a kondo exemption and a second dispatch global. This plan builds three phases:
   - **P1:** the mapper's decision becomes a pure `map-input`. It moves to `laser-show.input.mapper`, and `start!` takes its dispatch.
   - **P2:** unbound inputs cost nothing: 05 QW4, item 3.1.
@@ -257,7 +259,7 @@ On each commit:
 - **Plan 08's files.** QW6 steps 4–5, step 3's `link/connected?`, and `input/midi.clj:233-243`'s unread `initial-state` are all in plan 08's files.
 - **05 M1** (item 1.7) lands separately, in `input/osc.clj` and `input/learn.clj:55-78`. P1 makes it easier: its invariant "every numeric message still writes `[:osc path]`" becomes a row of `map-input-table-test`, and a level that no longer presses can reach the store as an OSC control change with a `:path` and no `:control`, which `store-keys` already covers (`input_mapper.clj:46`), with no mapper change.
 - **05 L2** (item 2.6): the mapper copies `:timestamp`, so L2 changes nothing here.
-- **The router's event log, enable/disable and `list-handlers`** (an API only tests use) stay.
+- ~~**The router's event log, enable/disable and `list-handlers`** (an API only tests use) stay.~~ Reversed by the owner: deleted by consolidation D1 (`510af989`).
 
 ## 10. Lanes and merge order
 
