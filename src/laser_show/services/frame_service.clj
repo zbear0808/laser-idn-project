@@ -185,10 +185,6 @@
       (presets/generate-frame-with-params preset-id params)
       (presets/generate-frame preset-id))))
 
-(defn- window-beats
-  ^double [timing-ctx]
-  (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
-
 (defn- wrap-into-loop
   ^double [beats cue]
   (let [beats (double beats)]
@@ -199,7 +195,7 @@
 
 (defn- apply-item-effects
   [frame item timing-ctx]
-  (let [current-beats (window-beats timing-ctx)
+  (let [current-beats (playback/window-beats timing-ctx)
         item-effects (->> (:effects item [])
                           (filterv #(model/active-at? % current-beats)))]
     (if (seq item-effects)
@@ -237,7 +233,7 @@
 
 (defn- render-item-tree-by-zone
   [item parent timing-ctx by-track fallback]
-  (let [current-beats (window-beats timing-ctx)]
+  (let [current-beats (playback/window-beats timing-ctx)]
     (if-not (and (:enabled? item true)
                  (model/active-at? item current-beats))
       {}
@@ -541,7 +537,7 @@
          stage (when (seq patterns)
                  (run-zone-stage combined-by-zone patterns
                                  (assoc zone-ctx
-                                        :beats {:cue (window-beats timing-ctx)
+                                        :beats {:cue (playback/window-beats timing-ctx)
                                                 :global (double (or (:effective-beats global-ctx) 0.0))}
                                         :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
          steps (:steps stage)

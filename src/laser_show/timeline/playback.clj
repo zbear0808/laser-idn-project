@@ -41,6 +41,13 @@
   [cue beat]
   (max 0.0 (min (shows/length-beats cue) (double beat))))
 
+(defn window-beats
+  "Where a timing context is in its cue's timeline, in beats: its
+   :window-beats (a clip's absolute window) when set, else its
+   :effective-beats."
+  ^double [timing-ctx]
+  (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
+
 (defn clip-timing-ctx
   "The cue's timing context made local to a clip: beats and ms count its
    own time, beats − :timeline/start + :timeline/offset, so a cut clip
@@ -53,7 +60,7 @@
    :window-beats keeps the absolute position, because nested clips and
    effects keep absolute windows (decision D5)."
   [timing-ctx clip bpm]
-  (let [absolute (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0)))
+  (let [absolute (window-beats timing-ctx)
         local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
                  (double (or (:timeline/offset clip) 0.0)))
         ms (* local (/ 60000.0 (double bpm)))]
