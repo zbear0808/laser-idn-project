@@ -3,58 +3,97 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.css.core :as css]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
+            [laser-show.views.components.trigger-bank :as trigger-bank]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
             [laser-show.views.components.text :as text]))
 
 (defn transport-button
-  "A transport control button (play/stop/etc).
-   Uses style-class for base styling, inline :style only for dynamic active state."
-  [{:keys [icon tooltip on-action active?]}]
-  {:fx/type :button
-   :id (case icon
-         :play "play-btn"
-         :stop "stop-btn"
-         :rotate-right "retrigger-btn"
-         "transport-btn")
-   :graphic {:fx/type fa/icon
-             :name icon
-             :size 12}
-   :style-class (if active? "transport-btn-active" "transport-btn")
-   :tooltip {:fx/type :tooltip :text tooltip}
-   :focus-traversable false
-   :on-action on-action})
+  "A transport control button (play/stop/etc), with context-menu when
+   given."
+  [{:keys [icon tooltip on-action active? context-menu]}]
+  (cond-> {:fx/type :button
+           :id (case icon
+                 :play "play-btn"
+                 :stop "stop-btn"
+                 :rotate-right "retrigger-btn"
+                 "transport-btn")
+           :graphic {:fx/type fa/icon
+                     :name icon
+                     :size 12}
+           :style-class (if active? "transport-btn-active" "transport-btn")
+           :tooltip {:fx/type :tooltip :text tooltip}
+           :focus-traversable false
+           :on-action on-action}
+    context-menu (assoc :context-menu context-menu)))
 
 (defn- cues-text
   [n]
   (text/count-text n "cue" "cues"))
 
+(def ^:private stop-target
+  {:type :stop-all})
+
+(defn- stop-menu
+  [learn bindings document-id]
+  {:fx/type :context-menu
+   :items [{:fx/type :menu-item
+            :id "transport-stop-learn"
+            :text "Learn Stop Control…"
+            :on-action {:event/type :input/start-learn :target-action stop-target :document-id document-id}}
+           {:fx/type :menu-item
+            :id "transport-stop-cancel-learn"
+            :text "Cancel Learning"
+            :disable (nil? learn)
+            :on-action (merge {:event/type :input/cancel-learn} learn)}
+           {:fx/type :menu-item
+            :id "transport-stop-clear"
+            :text (if (seq bindings)
+                    (str "Clear Stop Control (" (trigger-bank/bindings-text bindings "") ")")
+                    "Clear Stop Control")
+            :disable (empty? bindings)
+            :on-action {:event/type :input/clear-cell-triggers :target-action stop-target}}]})
+
 (defn transport-controls
   "Play/Stop/Retrigger controls. Stop is the blackout: it holds the cues in
-   play (subs/held-cue-count), and Play resumes them."
+   play (subs/held-cue-count), and Play resumes them. Play/Stop's menu
+   learns a control for Stop (:stop-all), which its tooltip names."
   [{:keys [fx/context]}]
   (let [playing? (fx/sub-ctx context subs/playing?)
-        held (fx/sub-ctx context subs/held-cue-count)]
+        held (fx/sub-ctx context subs/held-cue-count)
+        learn (fx/sub-ctx context subs/learn-for-target stop-target)
+        bindings (fx/sub-ctx context trigger-bank/target-bindings stop-target)
+        tip (cond
+              playing? "Stop (blackout)"
+              (pos? held) (str "Resume " (cues-text held))
+              :else "Play")]
     {:fx/type :h-box
      :spacing 4
      :alignment :center-left
      :children [{:fx/type transport-button
                  :icon (if playing? :stop :play)
-                 :tooltip (cond
-                            playing? "Stop (blackout)"
-                            (pos? held) (str "Resume " (cues-text held))
-                            :else "Play")
+                 :tooltip (if (seq bindings)
+                            (str tip "\nStop control: " (trigger-bank/bindings-text bindings ""))
+                            tip)
                  :on-action {:event/type (if playing? :transport/stop :transport/play)}
-                 :active? playing?}
+                 :active? playing?
+                 :context-menu (stop-menu learn bindings (fx/sub-ctx context subs/document-id))}
                 {:fx/type transport-button
                  :icon :rotate-right
                  :tooltip "Retrigger"
                  :on-action {:event/type :transport/retrigger}
-                 :active? false}]}))
+                 :active? false}
+                {:fx/type :label
+                 :id "transport-learn-prompt"
+                 :text "Press the control for Stop"
+                 :style (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
+                 :visible (some? learn)
+                 :managed (some? learn)}]}))
 
 (def trigger-mode-options
   "Options for global trigger mode dropdown."

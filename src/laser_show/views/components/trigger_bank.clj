@@ -3,9 +3,11 @@
    
    Provides UI for assigning MIDI, OSC, or Keyboard inputs to trigger
    the current cue or effect cell."
-  (:require [clojure.string :as str]
+  (:require [cljfx.api :as fx]
+            [clojure.string :as str]
             [laser-show.common.util :as u]
-            [laser-show.input.keyboard :as keyboard])
+            [laser-show.input.keyboard :as keyboard]
+            [laser-show.input.learn-attempt :as learn-attempt])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -47,6 +49,16 @@
   (if (seq bindings)
     (str/join " · " (map binding-label bindings))
     empty-hint))
+
+(defn target-bindings
+  "A subscription: the trigger-map keys bound to target (learn-attempt/
+   learn-target: {:type :stop-all}, {:type :toggle-show :target [:show
+   id]}), in a stable order."
+  [context target]
+  (->> (fx/sub-val context get-in [:config :input :trigger-map])
+       (keep (fn [[k action]] (when (= target (learn-attempt/learn-target action)) k)))
+       (sort-by pr-str)
+       vec))
 
 (defn- binding-row [{:keys [source id] :as trigger-key}]
   (let [shortcut (when (= :keyboard source) (keyboard/builtin-shortcut id))]
