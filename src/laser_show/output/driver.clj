@@ -23,7 +23,8 @@
             [laser-show.idn.stream :as stream]
             [laser-show.output.api :as api]
             [laser-show.output.lsps :as lsps]
-            [laser-show.output.scan-rate :as scan-rate]))
+            [laser-show.output.scan-rate :as scan-rate]
+            [laser-show.routing.rig :as rig]))
 
 (def ^:private transports
   #{:network :usb :other})
@@ -187,7 +188,7 @@
 
 (defn- idn-config
   [projector]
-  (let [service-id (or (:service-id projector) 0)]
+  (let [service-id (rig/output-number (:service-id projector))]
     {:host (:host projector)
      :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
@@ -331,8 +332,9 @@
   [projector descriptors]
   (let [id (projector-driver-id projector)]
     (if (= :idn id)
-      (let [{:keys [host service-id]} projector]
-        [(if (and (integer? service-id) (pos? service-id)) (str host " #" service-id) (str host)) nil])
+      (let [{:keys [host service-id]} projector
+            n (rig/output-number service-id)]
+        [(if (pos? n) (str host " #" n) (str host)) nil])
       (if-let [d (get descriptors id)]
         (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (stored-config projector)))]
           [(display-name d id) (when (seq values) (str/join " · " values))])

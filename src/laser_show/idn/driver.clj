@@ -44,7 +44,7 @@
      :target-host host
      :target-port port
      :channel-id channel-id
-     :service-id (or service-id 0)
+     :service-id service-id
      :output-config output-config
      :fps fps
      :frame-interval-us (stream/frame-duration-us fps)
@@ -63,7 +63,7 @@
 (defn- describe
   [{:keys [host port service-id channel-id output-config fragmentation-enabled?]}]
   (format "%s:%d service %d channel %d (%s, fragmentation=%s)"
-          host port (or service-id 0) channel-id
+          host port service-id channel-id
           (output-config/config-name output-config)
           (if fragmentation-enabled? "enabled" "disabled")))
 
